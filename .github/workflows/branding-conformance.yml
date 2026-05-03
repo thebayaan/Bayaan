@@ -1,0 +1,42 @@
+name: Branding Conformance
+
+on:
+  push:
+    branches: [qariah-main]
+  pull_request:
+    branches: [qariah-main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  branding:
+    name: No hardcoded Bayaan brand strings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Scan for hardcoded brand strings
+        run: |
+          set -e
+          # Look for hardcoded "Bayaan" or "thebayaan" / "thebayaan.com" in TypeScript / TSX source.
+          # Allowed in: branding config, comments (// or /* */), markdown docs, package metadata,
+          # i18n keys, the divergence ledger.
+          # The branding config is the single sanctioned home for these strings.
+          ALLOWED='config/branding.ts|DIVERGENCE_LEDGER\.md|planning/|docs/|README|CHANGELOG|LICENSE|CONTRIBUTING|CODE_OF_CONDUCT|GOVERNANCE|TRADEMARKS|THIRD_PARTY|SECURITY|package\.json|package-lock\.json|pnpm-lock\.yaml|\.github/PULL_REQUEST_TEMPLATE|\.github/ISSUE_TEMPLATE|\.github/workflows/branding-conformance\.yml'
+
+          MATCHES=$(grep -rEn 'Bayaan|thebayaan' \
+            --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' \
+            --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=ios --exclude-dir=android \
+            . 2>/dev/null | grep -vE "$ALLOWED" || true)
+
+          if [ -n "$MATCHES" ]; then
+            echo "::error::Hardcoded Bayaan brand strings detected outside config/branding.ts."
+            echo "Each match below must either be moved to config/branding.ts or have its file path added to the allowlist in this workflow:"
+            echo ""
+            echo "$MATCHES"
+            exit 1
+          fi
+
+          echo "✓ No hardcoded Bayaan brand strings found in source files."

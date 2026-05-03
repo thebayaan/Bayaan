@@ -158,10 +158,18 @@ assets/data/timestamps.db.playwright-mcp/
 migration-log.json
 
 # AI assistant instructions (private — contains internal operational paths)
-CLAUDE.md
+# Qariah divergence: project-versioned Claude Code skills + scheduled tasks live in .claude/.
+# Machine-local .claude/ state (sessions, settings.local.json, scheduled_tasks.lock, worktrees,
+# session caches) is still ignored. CLAUDE.md is versioned for Qariah's fork.
+# See DIVERGENCE_LEDGER.md for the upstream-PR plan.
 GEMINI.md
 AGENTS.md
-.claude/
+.claude/*
+!.claude/skills/
+!.claude/scheduled-tasks/
+.claude/settings.local.json
+.claude/scheduled_tasks.lock
+.claude/worktrees/
 
 # Build/release configs (contain owner-specific IDs)
 ExportOptions.plist
