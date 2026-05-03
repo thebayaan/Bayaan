@@ -16,11 +16,22 @@ export const branding = {
   /** Display name shown in the app, app stores, and lock-screen metadata. */
   appName: 'Qariah',
 
-  /** App / package identity. Used in the manifest, OAuth client config, etc. */
+  /**
+   * App / package identity.
+   * - `slug` is the Expo project slug (lowercase, no spaces); used internally by EAS.
+   * - `scheme` is the URL scheme for deep links (lowercase).
+   * - `bundleId` is the iOS bundle id / Android applicationId.
+   * - `associatedDomain` is the universal-link host (https). Optional; leaving
+   *   it unset disables universal-link registration.
+   */
+  slug: 'qariah',
+  scheme: 'qariah',
   bundleId: {
     ios: 'com.qariah.app',
     android: 'com.qariah.app',
   },
+  /** Universal-link host. Set when DNS + apple-app-site-association are wired up. */
+  associatedDomain: undefined as string | undefined,
 
   /** External-facing URLs (settings → about, links from the app, etc.). */
   urls: {
@@ -37,10 +48,38 @@ export const branding = {
     defaultPrimaryColor: 'Indigo',
   },
 
-  /** Asset paths. App icons, splash screens, etc. live under assets/branding/. */
+  /**
+   * Asset paths. Brand-controlled images live under `assets/branding/`.
+   * Schemas mirror Expo's `app.config` icon/splash slots so the config can
+   * read them directly. Until the design team ships final Qariah artwork,
+   * these intentionally point at the inherited Bayaan PNGs copied verbatim
+   * into `assets/branding/` — that way the build succeeds end-to-end and
+   * only the artwork layer needs swapping later (DIVERGENCE_LEDGER tracks).
+   */
   assets: {
-    appIcon: './assets/branding/qariah-icon.png',
-    splashScreen: './assets/branding/qariah-splash.png',
+    appIcon: {
+      /** Square legacy iOS icon (used by the asset catalog as the primary). */
+      iosLegacy: './assets/branding/icon.png',
+      /** iOS 18+ tinted/dark/light icon variants. */
+      ios: {
+        dark: './assets/branding/ios-dark.png',
+        light: './assets/branding/ios-light.png',
+        tinted: './assets/branding/ios-tinted.png',
+      },
+      /** Android adaptive icon (foreground PNG + background color). */
+      androidAdaptive: {
+        foregroundImage: './assets/branding/adaptive-icon.png',
+        backgroundColor: '#8dc9d6',
+      },
+      /** Android notification icon (single-color, see expo-notifications). */
+      androidNotification: './assets/branding/notification_icon.png',
+    },
+    splash: {
+      image: './assets/branding/splash-icon.png',
+      imageDark: './assets/branding/splash-icon-dark.png',
+      backgroundColor: '#ffffff',
+      backgroundColorDark: '#000000',
+    },
   },
 
   /**
