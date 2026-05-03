@@ -2,110 +2,109 @@
 
 **For the next Claude Code session, started fresh from `~/claude/qariah-v2`.**
 
-This file is a one-shot context dump. Read it once at session start; from then on the in-repo CLAUDE.md, planning docs, and DIVERGENCE_LEDGER.md are your operational source of truth.
+Read this once at session start. From then on the in-repo `CLAUDE.md`, planning docs (`planning/sprint-1-plan.md`, `planning/retro-sprint-0.md`), and `DIVERGENCE_LEDGER.md` are your operational source of truth.
 
 ---
 
-## What just happened (the previous session)
+## State at handoff (2026-05-03, end of session)
 
-The previous session was working from `~/claude/qariah` and produced:
+- **Sprint 0 — CLOSED** (boot-gate ✓ both platforms). The renamed app `com.qariah.app` (label "Qariah") builds + installs + launches past splash on iPhone 16 Pro Simulator and `qariah_pixel_7` Android emulator. Retro: [`planning/retro-sprint-0.md`](planning/retro-sprint-0.md).
+- **Sprint 1 — OPEN.** Plan at [`planning/sprint-1-plan.md`](planning/sprint-1-plan.md). 5 stories, hard exit criterion: branding-conformance CI lint must go GREEN.
+- **Branch state:** `origin/qariah-main` is at commit `3c3c28d` (Sprint 1 plan).
+  ```
+  3c3c28d docs(sprint-1): kickoff plan — catalog swap + multi-tenant feature gates
+  31630d6 docs(sprint-0): close-out paperwork — retro, ledger, plan, CLAUDE.md
+  43d7ca5 chore(sprint-0): regenerate native folders with Qariah identity (boot-gate verified)
+  a9bf428 chore(sprint-0): branding identity layer reads from config/branding.ts
+  91691eb docs: handoff prompt for resuming in a fresh session
+  ```
+- **Worktree:** Sprint 1 work continues in `~/claude/qariah-v2/.claude/worktrees/reverent-pasteur-42a2ff/` (warm `node_modules`, warm iOS `Pods`). The parent checkout `~/claude/qariah-v2` may be stale at `91691eb`; run `cd ~/claude/qariah-v2 && git fetch && git pull --ff-only origin qariah-main` if you need it current.
+- **Branding-conformance lint is RED** — 133 inherited Bayaan UI strings still hardcoded. This is **expected** and tracked as Sprint 1's primary work. The CI gate going green is Sprint 1's hard exit criterion.
 
-1. A long planning conversation that converged on **forking `thebayaan/Bayaan` and rebranding it as Qariah** rather than rebuilding Qariah from scratch on top of `@bayaan/*` packages. Full plan at `~/.claude/plans/dapper-chasing-pinwheel.md`.
-2. **A research verdict from a sub-agent** that QF's user-data API is rich enough (collections, bookmarks, reading-sessions, preferences, notes, 13 typed resource categories) to host Qariah's user state — verdict B (constrained but well-modeled). Saves us a backend.
-3. **An SDLC inventory from a sub-agent** that proposed the fork-discipline tooling (weekly upstream-sync cron, branding-conformance lint, divergence ledger, upstream-first refactor check, sprint kickoff/post-sprint extensions).
-4. **The repo and SDLC scaffolding for Qariah v2** — committed and pushed at `omar-zarka/qariah-v2` (private, AGPL-3.0-or-later). Initial commit: `7547dad`.
-5. **Archived `omar-zarka/quran-core`** — folder renamed to `~/claude/quran-core-archived-sprint-10`; GitHub repo set to `isArchived: true`. The Sprint 0–10 RN rewrite is preserved as reference but no longer the development target.
+## What just happened (Sprint 0 finish)
 
-## The locked strategy (one paragraph)
+This session converted the renamed scaffolding into a build that actually carries Qariah identity end-to-end:
 
-Qariah v2 is a fork-and-rebrand of Bayaan. Inherits 100% of Bayaan's UI/feature surface. Diverges only at: branding (`config/branding.ts`), feature flags (`config/featureFlags.ts`), audio catalog (Qariah's own female-reciter `catalog.json`), auth (QF OAuth, `services/auth/`), user-state sync (QF user-data API, `services/userState/`). Discipline: every divergence is multi-tenant-first when possible (refactor in Bayaan, PR upstream, Qariah just sets a different config); feature flags rather than deletions; weekly upstream sync; branding-conformance CI gate; DIVERGENCE_LEDGER.md is single source of truth.
+1. **Branding identity layer** (commit `a9bf428`):
+   - `config/branding.ts` → `config/branding.js` + `config/branding.d.ts`. Runtime is plain CommonJS so Expo CLI's `@expo/require-utils` can `require()` it from `app.config.ts` (it does NOT recursively transpile TS imports — see `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/feedback_expo_app_config_imports.md`). The `.d.ts` carries literal-narrow types.
+   - `app.config.js` → `app.config.ts`. Reads `name`, `slug`, `scheme`, `bundleId.{ios,android}`, all icon variants, splash colors, privacy URL, BG task identifier, URL types from `branding`. **First multi-tenant refactor that's directly PR-able to Bayaan upstream** — when Bayaan adopts the same pattern, Qariah's only delta is the values in `branding`.
+   - Extended `branding` asset schema (iOS dark/light/tinted, Android adaptive, notification icon, splash light/dark backgrounds).
+   - Added `assets/branding/` with placeholder PNGs (verbatim copies of Bayaan's artwork). Design team swaps these in-place without code changes. README in the dir explains the swap workflow.
+   - `package.json` `name`: `bayaan` → `qariah`.
 
-## What's where
+2. **Native folder regeneration** (commit `43d7ca5`):
+   - `npm run prebuild` (= `expo prebuild --clean`) regenerated 70+ native files:
+     - `ios/Bayaan*` → `ios/Qariah*` (Xcode project, workspace, app target, bridging header, entitlements)
+     - `android/com/bayaan/app/` → `android/com/qariah/app/`
+     - `AndroidManifest` deep-link scheme `bayaan` → `qariah`; `applicationId`/`namespace` → `com.qariah.app`
+     - `strings.xml` `app_name`: Bayaan → Qariah
+     - iOS ShareExtension regenerated by `expo-share-intent` for the new bundle id + team id
+   - Dropped Bayaan's Google Play listing metadata + `sentry.properties` files. Qariah will author its own Play listing in Sprint 5 (production readiness) and configure its own Sentry project then. Tracked in the ledger.
 
-### Qariah v2 (active development)
-- **Path:** `~/claude/qariah-v2`
-- **GitHub:** `omar-zarka/qariah-v2` (private, AGPL-3.0-or-later)
-- **Upstream:** `thebayaan/Bayaan` (configured as `upstream` remote)
-- **Branch:** `qariah-main` (tracks `origin/qariah-main`)
-- **Status:** Sprint 0 SDLC scaffolding committed + pushed; ready for Sprint 0 finish (initial branding pass + boot-gate verification) or Sprint 1 (catalog swap) work
+3. **Boot-gate verified** on both platforms:
+   - **Android:** built in 2m48s with `JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home` + `ANDROID_HOME=$HOME/Library/Android/sdk` + `android/local.properties` (gitignored — write fresh on each fork checkout). App installed as `com.qariah.app`, label "Qariah" visible in launcher.
+   - **iOS:** built on iPhone 16 Pro Simulator. `npm run ios` already prefixes `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` so CocoaPods doesn't bomb. Launched to "Welcome to Qariah" onboarding (Expo dev sheet labelled `Qariah` `exposdk:55.0.0`).
+   - Screenshots at `/tmp/qariah-boot-gate-screenshots/{android-launch,android-launcher,ios-launch}.png`.
 
-### Bayaan platform extraction (parallel workstream, untouched by this work)
-- **Path:** `~/claude/Bayaan` — fork of `thebayaan/Bayaan`, used to ship the `@bayaan/*` extraction RFCs
-- **Path:** `~/claude/bayaan-platform` — planning + ADR repo for the extraction
-- **Status:** RFC-003 (`@bayaan/test-utils` + CI gate) PR #234 open and CI-green; awaiting OKKHALIL3 review. Cron `bayaan-extraction-poll` (in `~/.claude/scheduled-tasks/`) drives this independently.
+4. **Sprint 0 close paperwork** (commit `31630d6`):
+   - Retro at [`planning/retro-sprint-0.md`](planning/retro-sprint-0.md) — what shipped, what went well, what didn't, action items.
+   - DIVERGENCE_LEDGER updated with all Sprint 0 divergences (identity layer, app.config.ts conversion, assets/branding/, package.json rename, native rename, drops).
+   - CLAUDE.md "Last updated" bumped; references throughout updated to `config/branding.{js,d.ts}`.
+   - Branding-conformance workflow allowlist regex updated to accept `.ts`, `.js`, and `.d.ts`.
+   - Memory updated: `project_sprint_state.md` rolled to Sprint 1 active; new `feedback_expo_app_config_imports.md` capturing the TS-import gotcha.
 
-### Archived
-- **`~/claude/quran-core-archived-sprint-10`** — RN Qariah rewrite, Sprints 0–10. GitHub repo also archived. Reference only.
+5. **Sprint 1 kickoff** (commit `3c3c28d`):
+   - `qariah-sprint-kickoff` skill executed: upstream check (clean — `upstream/develop` at `qariah-main`), ledger review (no blockers), Sprint 1 plan drafted at [`planning/sprint-1-plan.md`](planning/sprint-1-plan.md).
 
-### Other
-- **`~/claude/qariah`** — was the previous session's working dir. Mostly empty (just a `.claude/` housekeeping dir). Can be cleaned up later; don't touch from this new session unless the user asks.
+## What's next (Sprint 1 — start here)
 
-## Critical files in `~/claude/qariah-v2`
+Read [`planning/sprint-1-plan.md`](planning/sprint-1-plan.md) for the full plan. The five stories in execution order:
 
-| File | Purpose |
-|---|---|
-| `CLAUDE.md` | **Read first every cold start.** Operational doc for this repo. |
-| `planning/qariah-v2-rebuild-plan.md` | Sprint plan (Sprint 0–5), feature surface decisions |
-| `planning/qariah-v2-backend-plan.md` | Static catalog + QF Content + QF OAuth + QF user-data |
-| `planning/adr-qariah-0001-fork-and-rebrand.md` | Strategy ADR |
-| `planning/adr-qariah-0002-auth-and-user-state.md` | QF OAuth + user-store ADR |
-| `DIVERGENCE_LEDGER.md` | Every divergence from upstream, with upstream-able status |
-| `CONTRIBUTING-QARIAH.md` | Fork-specific contribution rules layered on Bayaan's CONTRIBUTING |
-| `config/branding.ts` | All brand strings, URLs, OAuth scopes |
-| `config/featureFlags.ts` | Feature gates (adhkar off, ambient off, push off, etc.) |
-| `.github/workflows/branding-conformance.yml` | CI lint against hardcoded "Bayaan" / "thebayaan.com" |
-| `.claude/skills/qariah-sprint-kickoff/SKILL.md` | Sprint kickoff with fork-discipline pre-checks |
-| `.claude/skills/qariah-post-sprint/SKILL.md` | Post-sprint with divergence-ledger + branding-conformance steps |
-| `.claude/skills/upstream-first-refactor-check/SKILL.md` | Pre-flight before any divergent change |
-| `.claude/skills/divergence-audit/SKILL.md` | Quarterly audit |
-| `.claude/scheduled-tasks/qariah-upstream-sync/SKILL.md` | Weekly upstream-sync cron |
-
-External:
-- **Plan / strategy:** `~/.claude/plans/dapper-chasing-pinwheel.md`
-- **Project memory:** `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/`
-
-## Next concrete actions (Sprint 0 finish)
-
-The SDLC scaffolding is in place but Sprint 0's user-facing acceptance criteria aren't done yet:
-
-1. **Initial branding pass.** Update `app.config.js`, iOS bundle ID, Android applicationId, app name, placeholder app icon, placeholder splash screen — all to read from `config/branding.ts`. Refactor anywhere in Bayaan's source that hardcodes "Bayaan" or `thebayaan.com` to read from this config (PR upstream as multi-tenant per the discipline).
-2. **Boot-gate verification.** `npm install`, then `npm run ios` and `npm run android`. Both must build and launch past splash with the renamed app showing "Qariah" branding. Do NOT mark Sprint 0 done until this passes on both platforms.
-3. **Schedule the qariah-upstream-sync cron** if it isn't already running (it's a SKILL.md only at this point — needs the corresponding scheduled-task harness registration; check `mcp__scheduled-tasks__list_scheduled_tasks` to see if it's registered, register it via `mcp__scheduled-tasks__create_scheduled_task` if not).
-
-After Sprint 0 closes (post-sprint skill: boot-gate, retro, divergence-ledger update, branding-conformance lint), kickoff Sprint 1 (catalog swap + multi-tenant feature gates).
+1. **S1.1 — Author Qariah's `assets/data/catalog.json`** matching Bayaan's `data/reciters-fallback.json` schema. Cross-ref archived `~/claude/quran-core-archived-sprint-10/` for canonical female-reciter audio paths. AC: at least one reciter with full ayah-timing data, all `server` URLs HEAD-200.
+2. **S1.2 — Wire catalog loader to read from `branding.catalog.{liveUrl,bundledFallback}`** instead of hardcoding `data/reciters-fallback.json`. PR upstream as multi-tenant catalog source.
+3. **S1.3 — Activate feature flags at gate sites.** Hide adhkar / ambient audio / user uploads / word-by-word / push / colored highlights / verse notes / background-video. Code stays — flags gate entry points only. PR upstream as multi-tenant flag layer.
+4. **S1.4 — Branding multi-tenant string refactor** (lint-green driver). Refactor 133 inherited Bayaan strings to read from `config/branding`. Per-dir batches: settings, components, utils, scripts. Watch out for AsyncStorage key migration (`@Bayaan:hasRated` → `@Qariah:hasRated` with a one-shot upgrade copy). Strings that genuinely can't move to config (i18n keys with semantic meaning, etc.) get added to the workflow allowlist with a ledger row explaining why. **This is the lint-green driver — Sprint 1 doesn't close until lint exits 0.**
+5. **S1.5 — Boot-gate verification + post-sprint close.** Re-run `npm run ios` and `npm run android` with the Qariah catalog loaded; confirm Qariah reciters render and hidden features are unreachable. Then run `qariah-post-sprint` skill steps 1–11.
 
 ## Standing rules (don't break)
 
-1. **Multi-tenant first.** Run `upstream-first-refactor-check` skill before any divergent change.
-2. **Feature flags, not deletions.** Hide via `config/featureFlags.ts`; never delete code that exists in Bayaan.
-3. **DIVERGENCE_LEDGER.md** is the single source of truth. Update on every divergence in the same PR.
-4. **Branding-conformance CI** is a hard gate. No hardcoded brand strings outside `config/branding.ts` (allowlist exists for docs, package metadata, etc.).
-5. **Boot-gate** verification on iOS + Android is non-negotiable for closing a sprint or shipping a PR.
-6. **No force-push, no `--no-verify`, no commit amends.** All inherited from Bayaan + Qariah's hard-rules.
-7. **AGPL-3.0-or-later.** Qariah's source must remain open.
+1. **Multi-tenant first.** Run `upstream-first-refactor-check` skill before any divergent change. Default to upstreaming.
+2. **Feature flags, not deletions.** Hide via `config/featureFlags.ts`; never delete code that exists in Bayaan — deletions cause merge conflicts on every weekly sync.
+3. **DIVERGENCE_LEDGER.md is the single source of truth.** Update on every divergence in the same PR.
+4. **Branding-conformance lint is a hard CI gate.** No hardcoded "Bayaan" / "thebayaan.com" outside `config/branding.{js,d.ts}` (or the workflow allowlist).
+5. **Boot-gate on iOS + Android is non-negotiable** for closing a sprint or shipping a PR. Typecheck-passing is not enough. Build screenshot evidence into retros.
+6. **No force-push, no `--no-verify`, no commit amends.** Always new commits.
+7. **AGPL-3.0-or-later.** Source must remain open.
 
-## Open follow-ups (not blocking)
+## Build environment notes (apply on every cold start)
 
-- **Email `developers@quran.com`** to start the production QF `client_id`/`client_secret` request before Sprint 5. For development, reuse the existing dev creds from the archived `quran-core/api-v2/apps/app/src/config/qf.config.ts`.
-- **Catalog authoring CMS** — fast-follow post-launch. Until then, hand-edit `catalog.json` and `aws s3 cp` to publish.
-- **Ayah-timing backfill pipeline (aeneas + manual review)** — v2.x project; ship v2 with the one reciter who already has timing.
-- **Bayaan upstream PR for multi-tenant `.gitignore` template** — captured in DIVERGENCE_LEDGER.md as upstream-able.
-- **Bayaan upstream PR for branding multi-tenancy** — refactor hardcoded "Bayaan" / `thebayaan.com` into a `config/branding.ts` Bayaan reads from. Captured in ledger.
+- **Android:** export `JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home` and `ANDROID_HOME=$HOME/Library/Android/sdk` before `npm run android`. Confirm `android/local.properties` exists with `sdk.dir=$HOME/Library/Android/sdk` (gitignored, write fresh per checkout).
+- **iOS:** `npm run ios` already wraps with `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8` for CocoaPods. Don't strip it.
+- **Imports from `app.config.ts`** must resolve as `.js` at runtime (Expo CLI doesn't recursively transpile TS imports). Pattern: `.js` runtime + `.d.ts` types — see `config/branding.{js,d.ts}` for the canonical example.
+
+## Open follow-ups (not blocking Sprint 1)
+
+- Email `developers@quran.com` for the production QF `client_id`/`client_secret` request before Sprint 5. For dev, reuse the existing creds from the archived `quran-core/api-v2/apps/app/src/config/qf.config.ts`.
+- Sprint 0 retro action items: add `LANG=en_US.UTF-8` prefix to the `prebuild` npm script; add `android/local.properties` bootstrap to `npm install`; build a `scripts/wait-for-app-launch.sh` for boot-gate auto-detect (Sprint 5 or any sprint with bandwidth).
+- Bayaan upstream PRs queued for Sprint 1 close: catalog source, feature flags, branding strings (bundle with Sprint 0's `app.config.ts` refactor).
 
 ## How to start the next session
 
 ```bash
-cd ~/claude/qariah-v2
-# Then prompt:
-# "Read CLAUDE.md, then HANDOFF.md, then planning/qariah-v2-rebuild-plan.md.
-#  We left off at the end of Sprint 0 SDLC scaffolding (commit 7547dad on qariah-main).
-#  Next: finish Sprint 0 — initial branding pass + boot-gate verification on iOS + Android.
-#  After Sprint 0 closes, run qariah-sprint-kickoff for Sprint 1 (catalog swap)."
+cd ~/claude/qariah-v2/.claude/worktrees/reverent-pasteur-42a2ff
+# Then prompt the agent (verbatim):
+# "Read CLAUDE.md, then HANDOFF.md, then planning/sprint-1-plan.md.
+#  We're on commit 3c3c28d (Sprint 1 plan landed on qariah-main). Start
+#  Sprint 1 with story S1.1 — author assets/data/catalog.json from
+#  Qariah's existing female-reciter inventory, schema-aligned with
+#  data/reciters-fallback.json. Cross-reference the archived
+#  ~/claude/quran-core-archived-sprint-10/ for canonical audio paths.
+#  Run the upstream-first-refactor-check skill before any divergence."
 ```
 
-Or, if jumping straight into Sprint 1 work, replace the second sentence with: "Skip ahead to Sprint 1 — catalog swap + multi-tenant feature gates per planning/qariah-v2-rebuild-plan.md."
+Or to start with S1.4 (branding string refactor — the lint-green driver) instead of S1.1: replace the last sentence with "Start Sprint 1 with story S1.4 — refactor inherited Bayaan UI strings to read from `config/branding`. Pre-flight count is 133 violations; work in per-directory batches. The CI lint exiting 0 is Sprint 1's hard exit criterion."
 
 ---
 
-**Last updated:** 2026-05-03, end of the planning + SDLC bootstrap session.
-**Next session starting point:** `~/claude/qariah-v2` (cold start).
+**Last updated:** 2026-05-03, end of Sprint 0 close + Sprint 1 kickoff session.
+**Next session starting point:** worktree at `~/claude/qariah-v2/.claude/worktrees/reverent-pasteur-42a2ff` (warm node_modules + iOS Pods).
