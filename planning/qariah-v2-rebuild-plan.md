@@ -18,11 +18,25 @@ Every divergence is logged in `DIVERGENCE_LEDGER.md` with a "Upstream-able?" sta
 
 ## Sprint plan
 
-### Sprint 0 — Repo + SDLC bootstrap (~3–5 days)
+### Sprint 0 — Repo + SDLC bootstrap (~3–5 days) ✅ COMPLETE 2026-05-03
 Repo forked, SDLC scaffolding in place, qariah-v2 builds on both platforms with placeholder Qariah branding. (See sprint plan in dapper-chasing-pinwheel.md for the full task list.)
 
+**Acceptance criteria — all met:**
+- ✅ Repo forked from `thebayaan/Bayaan` to `omar-zarka/qariah-v2`
+- ✅ SDLC scaffolding in place: `DIVERGENCE_LEDGER.md`, `config/branding.{js,d.ts}`, `config/featureFlags.ts`, branding-conformance CI lint, fork-discipline skills, weekly upstream-sync cron
+- ✅ Multi-tenant identity layer: `app.config.ts` reads name/slug/scheme/bundleId/icon/splash/privacy URL from `config/branding`
+- ✅ Boot-gate verified on both platforms: Android emulator (`com.qariah.app` installed, "Qariah" label, launched past splash); iOS Simulator iPhone 16 Pro (Welcome-to-Qariah onboarding rendered, brand icon visible)
+
+Retro: see [retro-sprint-0.md](./retro-sprint-0.md).
+
 ### Sprint 1 — Catalog swap + multi-tenant feature gates (~1 week)
-Author `catalog.json` from existing Qariah reciter data, schema-aligned with Bayaan's `reciters-fallback.json`. Bundle as fallback. Hide adhkar / ambient / push / background-video via feature flags. PR multi-tenant refactors upstream to Bayaan.
+Author `catalog.json` from existing Qariah reciter data, schema-aligned with Bayaan's `reciters-fallback.json`. Bundle as fallback. Hide adhkar / ambient / push / background-video via feature flags. PR multi-tenant refactors upstream to Bayaan. Refactor every inherited Bayaan UI string (settings, share text, credits, watermark, etc.) to read from `config/branding` so the branding-conformance CI lint goes green.
+
+**Sprint 1 exit criteria (must be met before close):**
+- All Sprint 1 acceptance criteria pass on device (catalog rendered, hidden features actually hidden)
+- **Branding-conformance CI lint is GREEN** — every hardcoded "Bayaan" / "thebayaan.com" outside the workflow allowlist either reads from `config/branding` or has been moved to a justified allowlist exception
+- Boot-gate passes on iOS + Android with the Qariah catalog loaded
+- New divergence rows in `DIVERGENCE_LEDGER.md` for each multi-tenant refactor; upstream PRs drafted for the ✅ ones
 
 ### Sprint 2 — Audio playback against Qariah catalog (~1 week)
 Verify audio URL resolution, fix any CDN-specific quirks, wire one reciter's existing ayah-timing data to validate the follow-along codepath at launch.

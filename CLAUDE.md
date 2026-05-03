@@ -8,7 +8,7 @@ This file is the single source of truth for Claude Code sessions working in `~/c
 
 Qariah v2 is a **fork-and-rebrand of `thebayaan/Bayaan`**. We inherit Bayaan's full UI/UX/feature surface verbatim and override only at well-defined seams:
 
-1. **Branding** (`config/branding.ts`) — app name, links, icons, colors
+1. **Branding** (`config/branding.js` + `config/branding.d.ts`) — app name, links, icons, colors. CJS at runtime so Expo CLI's `@expo/require-utils` can `require()` it from `app.config.ts`; sibling `.d.ts` carries literal-narrow types for TS callers.
 2. **Feature flags** (`config/featureFlags.ts`) — hide features Qariah doesn't ship
 3. **Audio catalog** — Qariah's female-reciter catalog at a different CDN, schema-aligned with Bayaan
 4. **Auth** — QF OAuth (`services/auth/`); Bayaan has none
@@ -21,7 +21,7 @@ For the full reasoning, see `planning/adr-qariah-0001-fork-and-rebrand.md` and `
 | Path | Purpose | Versioned? |
 |---|---|---|
 | `planning/` | Sprint plans, ADRs, backend plan | Yes |
-| `config/` | Branding + feature flags (Qariah's override layer) | Yes |
+| `config/` | Branding (`branding.js`+`.d.ts`) + feature flags (Qariah's override layer) | Yes |
 | `services/auth/`, `services/userState/` | Qariah-only divergence — QF OAuth + sync | Yes |
 | `assets/data/catalog.json` | Bundled fallback reciter catalog | Yes |
 | `data/reciters-fallback.json` | Replaced with Qariah's catalog (Bayaan schema preserved) | Yes |
@@ -43,7 +43,7 @@ For the full reasoning, see `planning/adr-qariah-0001-fork-and-rebrand.md` and `
 1. **Multi-tenant first.** Before adding any divergent change, ask: "can this be a multi-tenant config in Bayaan?" Run the `upstream-first-refactor-check` skill. Default to upstreaming.
 2. **Feature flags, not deletions.** Hide upstream features via `config/featureFlags.ts`. Never delete code that exists in Bayaan — deletions cause merge conflicts on every weekly sync.
 3. **DIVERGENCE_LEDGER.md** is the single source of truth for fork debt. Update on every divergence in the same PR.
-4. **Branding-conformance lint is a hard CI gate.** No hardcoded "Bayaan" or "thebayaan.com" outside `config/branding.ts` (or the CI allowlist).
+4. **Branding-conformance lint is a hard CI gate.** No hardcoded "Bayaan" or "thebayaan.com" outside `config/branding.{js,d.ts}` (or the CI allowlist).
 5. **Boot-gate verification.** A sprint or PR is not done until both `npm run ios` and `npm run android` build and launch past splash. Typecheck-passing is not enough.
 6. **No force-push.** Ever.
 7. **No `--no-verify`.** Ever.
@@ -83,4 +83,4 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
-2026-05-03 — Sprint 0 (Repo + SDLC bootstrap) initial commit.
+2026-05-03 — Sprint 0 (Repo + SDLC bootstrap) **CLOSED**. Boot-gate verified on iOS + Android. See `planning/retro-sprint-0.md`. Sprint 1 (catalog swap + multi-tenant feature gates) opens next; lint-green is its hard exit criterion.

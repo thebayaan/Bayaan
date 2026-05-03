@@ -49,7 +49,7 @@ cd ~/claude/qariah-v2
 grep -rEn 'Bayaan|thebayaan' \
   --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' \
   --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=ios --exclude-dir=android \
-  . 2>/dev/null | grep -vE 'config/branding\.ts|DIVERGENCE_LEDGER|planning/|docs/|README|CHANGELOG|LICENSE|CONTRIBUTING|CODE_OF_CONDUCT|GOVERNANCE|TRADEMARKS|THIRD_PARTY|SECURITY|package\.json|package-lock\.json|pnpm-lock\.yaml|\.github/PULL_REQUEST_TEMPLATE|\.github/ISSUE_TEMPLATE|\.github/workflows/branding-conformance\.yml' || echo "✓ No hardcoded brand strings"
+  . 2>/dev/null | grep -vE 'config/branding\.(ts|js|d\.ts)|DIVERGENCE_LEDGER|planning/|docs/|README|CHANGELOG|LICENSE|CONTRIBUTING|CODE_OF_CONDUCT|GOVERNANCE|TRADEMARKS|THIRD_PARTY|SECURITY|package\.json|package-lock\.json|pnpm-lock\.yaml|\.github/PULL_REQUEST_TEMPLATE|\.github/ISSUE_TEMPLATE|\.github/workflows/branding-conformance\.yml' || echo "✓ No hardcoded brand strings"
 ```
 
 If matches appear:
