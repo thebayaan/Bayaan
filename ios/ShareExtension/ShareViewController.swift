@@ -10,9 +10,9 @@ import Social
 import UIKit
 
 class ShareViewController: UIViewController {
-  let hostAppGroupIdentifier = "group.com.bayaan.app"
-  let shareProtocol = "bayaan"
-  let sharedKey = "bayaanShareKey"
+  let hostAppGroupIdentifier = "group.com.qariah.app"
+  let shareProtocol = "qariah"
+  let sharedKey = "qariahShareKey"
   var sharedMedia: [SharedMediaFile] = []
   var sharedWebUrl: [WebUrl] = []
   var sharedText: [String] = []
