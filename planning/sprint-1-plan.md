@@ -2,8 +2,8 @@
 
 **Opens:** 2026-05-03 (immediately after Sprint 0 close)
 **Estimated duration:** ~1 week
-**Worktree:** `~/claude/qariah-v2/.claude/worktrees/reverent-pasteur-42a2ff` (re-used from Sprint 0 finish; node_modules + iOS Pods already warm)
-**Branch:** `claude/reverent-pasteur-42a2ff` → fast-forwards to `qariah-main` at close
+**Worktree:** `~/claude/qariah-v2-sprint-1` (fresh sprint-coded worktree per the `qariah-sprint-kickoff` skill — created from `qariah-main` at session start, removed at close)
+**Branch:** `sprint-1-qariah-catalog-multi-tenant` → fast-forwards to `qariah-main` at close
 
 ## Goal
 

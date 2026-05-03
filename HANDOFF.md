@@ -18,7 +18,7 @@ Read this once at session start. From then on the in-repo `CLAUDE.md`, planning 
   a9bf428 chore(sprint-0): branding identity layer reads from config/branding.ts
   91691eb docs: handoff prompt for resuming in a fresh session
   ```
-- **Worktree:** Sprint 1 work continues in `~/claude/qariah-v2/.claude/worktrees/reverent-pasteur-42a2ff/` (warm `node_modules`, warm iOS `Pods`). The parent checkout `~/claude/qariah-v2` may be stale at `91691eb`; run `cd ~/claude/qariah-v2 && git fetch && git pull --ff-only origin qariah-main` if you need it current.
+- **Worktree:** Sprint 1 starts with a fresh sprint-coded worktree per the `qariah-sprint-kickoff` skill — see "How to start the next session" below for the create command. The previous session's worktree (`claude/reverent-pasteur-42a2ff`) and its local branch were cleaned up at session close. The parent checkout `~/claude/qariah-v2` is the canonical workspace and stays available for the weekly upstream-sync cron.
 - **Branding-conformance lint is RED** — 133 inherited Bayaan UI strings still hardcoded. This is **expected** and tracked as Sprint 1's primary work. The CI gate going green is Sprint 1's hard exit criterion.
 
 ## What just happened (Sprint 0 finish)
@@ -91,20 +91,34 @@ Read [`planning/sprint-1-plan.md`](planning/sprint-1-plan.md) for the full plan.
 ## How to start the next session
 
 ```bash
-cd ~/claude/qariah-v2/.claude/worktrees/reverent-pasteur-42a2ff
-# Then prompt the agent (verbatim):
-# "Read CLAUDE.md, then HANDOFF.md, then planning/sprint-1-plan.md.
-#  We're on commit 3c3c28d (Sprint 1 plan landed on qariah-main). Start
-#  Sprint 1 with story S1.1 — author assets/data/catalog.json from
-#  Qariah's existing female-reciter inventory, schema-aligned with
-#  data/reciters-fallback.json. Cross-reference the archived
-#  ~/claude/quran-core-archived-sprint-10/ for canonical audio paths.
-#  Run the upstream-first-refactor-check skill before any divergence."
+# 1. Sync the parent checkout
+cd ~/claude/qariah-v2
+git fetch
+git pull --ff-only origin qariah-main
+
+# 2. Create a fresh Sprint 1 worktree off qariah-main (per qariah-sprint-kickoff skill)
+git worktree add ../qariah-v2-sprint-1 -b sprint-1-qariah-catalog-multi-tenant qariah-main
+
+# 3. Cold-start dependencies in the new worktree
+cd ../qariah-v2-sprint-1
+echo "sdk.dir=$HOME/Library/Android/sdk" > android/local.properties
+npm install
+# (iOS pod install runs automatically on first `npm run ios` — ~5 min cold)
 ```
 
-Or to start with S1.4 (branding string refactor — the lint-green driver) instead of S1.1: replace the last sentence with "Start Sprint 1 with story S1.4 — refactor inherited Bayaan UI strings to read from `config/branding`. Pre-flight count is 133 violations; work in per-directory batches. The CI lint exiting 0 is Sprint 1's hard exit criterion."
+Then prompt the agent (verbatim):
+
+> Read CLAUDE.md, then HANDOFF.md, then planning/sprint-1-plan.md, then planning/retro-sprint-0.md.
+>
+> We're at commit `7a99ac2` on `qariah-main`. Sprint 0 is closed (boot-gate ✓ both platforms, native folders renamed to Qariah, identity reads from `config/branding`). Sprint 1 is open: catalog swap + multi-tenant feature gates, with branding-conformance CI lint going GREEN as the hard exit criterion.
+>
+> Start Sprint 1 with story S1.1 — author `assets/data/catalog.json` from Qariah's existing female-reciter inventory, schema-aligned with `data/reciters-fallback.json`. Cross-reference the archived `~/claude/quran-core-archived-sprint-10/` for canonical audio paths and existing ayah-timing data. Verify the schema with TS types and HEAD-200 every `server` URL (rate-limit at 1 RPS).
+>
+> Run the `upstream-first-refactor-check` skill before any divergence. Build environment: export `JAVA_HOME=/Library/Java/JavaVirtualMachines/temurin-21.jdk/Contents/Home` and `ANDROID_HOME=$HOME/Library/Android/sdk` before any Android build (`android/local.properties` already written). iOS uses `npm run ios` which prefixes `LANG=en_US.UTF-8`.
+
+To start with S1.4 (the branding string refactor that drives lint to green) instead of S1.1, replace the "Start Sprint 1 with..." paragraph with: "Start Sprint 1 with story S1.4 — refactor inherited Bayaan UI strings to read from `config/branding`. Pre-flight count is 133 violations across settings/share/credits/about/watermark/etc. Work in per-directory batches (one PR per top-level dir). Watch out for AsyncStorage key migration (`@Bayaan:hasRated` → `@Qariah:hasRated`). The CI lint exiting 0 is Sprint 1's hard exit criterion."
 
 ---
 
 **Last updated:** 2026-05-03, end of Sprint 0 close + Sprint 1 kickoff session.
-**Next session starting point:** worktree at `~/claude/qariah-v2/.claude/worktrees/reverent-pasteur-42a2ff` (warm node_modules + iOS Pods).
+**Next session starting point:** create fresh worktree `~/claude/qariah-v2-sprint-1` from `qariah-main` per the commands above.
