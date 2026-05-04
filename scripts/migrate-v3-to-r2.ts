@@ -15,10 +15,22 @@
  *
  * Usage:
  *   # Source from .env.local (R2 creds + optional QARIAH_API_TOKEN override):
- *   npx tsx scripts/migrate-v3-to-r2.ts                  # dry run
- *   npx tsx scripts/migrate-v3-to-r2.ts --apply          # actually upload
+ *   npx tsx scripts/migrate-v3-to-r2.ts                       # dry run
+ *   npx tsx scripts/migrate-v3-to-r2.ts --apply               # actually upload
  *   npx tsx scripts/migrate-v3-to-r2.ts --apply --reciter "Zaynab Talha"
- *   npx tsx scripts/migrate-v3-to-r2.ts --apply --skip-existing  # skip if HEAD 200 already
+ *   npx tsx scripts/migrate-v3-to-r2.ts --apply --skip-existing
+ *   npx tsx scripts/migrate-v3-to-r2.ts --apply --allow-non-mp3  # legacy: skip transcoding
+ *
+ * Sprint 3 hardening: the v3 backend serves heterogeneous source formats
+ * (MP3, M4A, WAV) all under `recitation.file`. The catalog/URL contract is
+ * `{server}/{NNN}.mp3`, so non-MP3 sources caused silent iOS playback
+ * failures (Safa Ghoulem 4 surahs in Sprint 2). This script now sniffs the
+ * downloaded buffer's magic bytes and, if not real MP3, transcodes via
+ * ffmpeg (192k CBR LAME) before uploading. Pass `--allow-non-mp3` to bypass
+ * (Sprint 2 behavior — kept for diagnostic comparison only; not for
+ * production runs).
+ *
+ * Requires: ffmpeg in PATH (only when --apply and not --allow-non-mp3).
  *
  * Environment (.env.local in repo root, gitignored):
  *   CF_ACCT_ID         Cloudflare account ID
@@ -33,6 +45,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as https from 'https';
+import {spawnSync} from 'child_process';
 import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
 
 // ─── Env ─────────────────────────────────────────────────────────────────────
@@ -291,12 +304,83 @@ function httpGetBuffer(url: string, redirectsLeft = 5): Promise<Buffer> {
   });
 }
 
+// ─── Audio format sniffing + transcoding ────────────────────────────────────
+//
+// Sprint 3 lesson: the v3 backend stored Safa Ghoulem's recordings as a mix
+// of MP3, M4A (Apple AAC-LC), and WAV — all served at the same `recitation.file`
+// URL with no content-type discrimination. The original Sprint 2 migration
+// uploaded these to R2 with `.mp3` keys and `audio/mpeg` content-type, which
+// iOS's audio decoder silently rejects for M4A files (spinner → no sound).
+//
+// Defense: sniff magic bytes after download. If it's not real MP3, transcode
+// via ffmpeg before upload. This keeps the catalog/URL contract simple
+// (`{server}/{NNN}.mp3`) while accepting heterogeneous source content.
+
+type AudioFormat = 'mp3' | 'm4a' | 'wav' | 'ogg' | 'flac' | 'unknown';
+
+function sniffAudioFormat(buf: Buffer): AudioFormat {
+  if (buf.length < 12) return 'unknown';
+  // ID3v2 header → MP3
+  if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) return 'mp3';
+  // MPEG audio frame sync (0xFFE0 mask) → MP3
+  if (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) return 'mp3';
+  // RIFF....WAVE → WAV
+  if (
+    buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
+    buf[8] === 0x57 && buf[9] === 0x41 && buf[10] === 0x56 && buf[11] === 0x45
+  ) return 'wav';
+  // ISO BMFF (M4A/MP4): bytes 4..7 = 'ftyp'
+  if (buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70) return 'm4a';
+  // OggS → Ogg Vorbis
+  if (buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53) return 'ogg';
+  // fLaC → FLAC
+  if (buf[0] === 0x66 && buf[1] === 0x4c && buf[2] === 0x61 && buf[3] === 0x43) return 'flac';
+  return 'unknown';
+}
+
+function checkFfmpegAvailable(): void {
+  const r = spawnSync('ffmpeg', ['-version'], {stdio: 'ignore'});
+  if (r.error || r.status !== 0) {
+    throw new Error(
+      'ffmpeg not found in PATH. Install with `brew install ffmpeg` (macOS) or apt/yum (linux). ' +
+        'The migration needs it to transcode non-MP3 source files to MP3 before upload.',
+    );
+  }
+}
+
+/**
+ * Transcode an in-memory audio buffer of any format ffmpeg understands into
+ * a 192k CBR MP3 buffer. Uses pipe stdin/stdout — no temp files.
+ */
+function transcodeToMp3(input: Buffer): Buffer {
+  const r = spawnSync(
+    'ffmpeg',
+    [
+      '-loglevel', 'error',
+      '-i', 'pipe:0',
+      '-codec:a', 'libmp3lame',
+      '-b:a', '192k',
+      '-map_metadata', '0',
+      '-id3v2_version', '3',
+      '-f', 'mp3',
+      'pipe:1',
+    ],
+    {input, maxBuffer: 200 * 1024 * 1024}, // 200MB cap (some WAV originals are 60MB+)
+  );
+  if (r.status !== 0) {
+    throw new Error(`ffmpeg transcode failed (${r.status}): ${r.stderr.toString().slice(0, 500)}`);
+  }
+  return r.stdout;
+}
+
 // ─── Main ────────────────────────────────────────────────────────────────────
 
 interface Args {
   apply: boolean;
   reciterFilter?: string;
   skipExisting: boolean;
+  /** Skip the magic-byte sniff and transcode-to-MP3 step (legacy Sprint 2 behavior). */
+  allowNonMp3: boolean;
 }
 
 function parseArgs(): Args {
@@ -306,6 +390,7 @@ function parseArgs(): Args {
     apply: argv.includes('--apply'),
     reciterFilter: reciterIdx >= 0 ? argv[reciterIdx + 1] : undefined,
     skipExisting: argv.includes('--skip-existing'),
+    allowNonMp3: argv.includes('--allow-non-mp3'),
   };
 }
 
@@ -316,11 +401,15 @@ function pad(n: number): string {
 async function main(): Promise<void> {
   const args = parseArgs();
   const env = loadEnv();
+  if (args.apply && !args.allowNonMp3) {
+    checkFfmpegAvailable();
+  }
   const catalogPath = path.join(__dirname, '..', 'assets', 'data', 'catalog.json');
   const catalog: CatalogReciter[] = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
 
   const plans = planUploads(catalog, args.reciterFilter);
   console.log(`Mode: ${args.apply ? 'APPLY' : 'DRY-RUN'}`);
+  console.log(`Transcode policy: ${args.allowNonMp3 ? 'permissive (--allow-non-mp3)' : 'strict (sniff + transcode non-MP3 to MP3)'}`);
   console.log(`Bucket: ${env.CF_BUCKET}  endpoint: ${env.CF_ACCT_ID}.r2.cloudflarestorage.com`);
   console.log(`Plan: ${plans.length} (reciter, narration) groups`);
   for (const p of plans) {
@@ -377,7 +466,16 @@ async function main(): Promise<void> {
         continue;
       }
       try {
-        const body = await httpGetBuffer(recitation.file);
+        let body = await httpGetBuffer(recitation.file);
+        const fmt = sniffAudioFormat(body);
+        if (fmt !== 'mp3' && !args.allowNonMp3) {
+          if (fmt === 'unknown') {
+            throw new Error(`Source bytes are not a recognized audio format (first 12 bytes: ${body.slice(0, 12).toString('hex')})`);
+          }
+          const orig = body.length;
+          body = transcodeToMp3(body);
+          console.log(`  surah ${pad(surah)}: source was ${fmt}, transcoded to MP3 (${orig.toLocaleString()} → ${body.length.toLocaleString()} bytes)`);
+        }
         await r2Put(client, env.CF_BUCKET, key, body);
         console.log(`  surah ${pad(surah)}: uploaded ${body.length.toLocaleString()} bytes`);
         uploaded++;
