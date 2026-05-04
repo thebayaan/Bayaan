@@ -8,7 +8,7 @@
       {
         "id": "1704fd97-9f48-5a5b-8045-67f7a12bc669",
         "reciter_id": "e2287cf5-e218-5e20-93a0-0063a99f4340",
-        "name": "Hafs 'an 'Asim",
+        "name": "Hafs A'n Assem",
         "style": "murattal",
         "server": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/reciters/zaynab-talha/hafs",
         "surah_total": 114,
@@ -142,7 +142,7 @@
       {
         "id": "106fcd73-d1c3-55c5-90e8-b4a0deb8a98c",
         "reciter_id": "02f115c5-5691-55c0-b812-47effdde9222",
-        "name": "Hafs 'an 'Asim",
+        "name": "Hafs A'n Assem",
         "style": "murattal",
         "server": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/reciters/muna-abdifatar/hafs",
         "surah_total": 62,
@@ -224,7 +224,7 @@
       {
         "id": "e046559d-1fbe-52fe-b0c4-1ec79ede79fd",
         "reciter_id": "ae38793f-701a-57f3-aa55-f3e2bd032a7d",
-        "name": "Warsh 'an Nafi'",
+        "name": "Warsh A'n Nafi'",
         "style": "murattal",
         "server": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/reciters/hajar-boussaq/warsh",
         "surah_total": 44,
@@ -288,7 +288,7 @@
       {
         "id": "b8fa309d-eb3e-5025-b96f-a3e833c3522e",
         "reciter_id": "b241e6c5-e410-5566-87f8-16eb82502d98",
-        "name": "Qaloon 'an Nafi'",
+        "name": "Qalon A'n Nafi'",
         "style": "murattal",
         "server": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/reciters/safa-ghoulem/qaloon",
         "surah_total": 24,
@@ -324,7 +324,7 @@
       {
         "id": "04efd999-8308-5b9b-bb6e-5568d5892c16",
         "reciter_id": "b241e6c5-e410-5566-87f8-16eb82502d98",
-        "name": "Susi 'an Abi 'Amr",
+        "name": "Assosi A'n Abi Amr",
         "style": "murattal",
         "server": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/reciters/safa-ghoulem/susi",
         "surah_total": 1,
