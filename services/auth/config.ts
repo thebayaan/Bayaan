@@ -1,0 +1,103 @@
+/**
+ * QF OAuth2 + user-data API configuration.
+ *
+ * Reads from EXPO_PUBLIC_QF_* env vars; falls back to the public dev (prelive)
+ * client id for development. The default client id is committed to source — it
+ * is a public client (PKCE replaces client_secret; no secret is ever used or
+ * committed).
+ *
+ * To switch environments:
+ *   - Set EXPO_PUBLIC_QF_ENV=production in .env.local for prod builds.
+ *   - Set EXPO_PUBLIC_QF_CLIENT_ID=<prod-id> once fresh creds are obtained
+ *     from developers@quran.com (Sprint 5).
+ *
+ * Source for endpoints: archived api-v2 qf.config.ts (quran-core Sprint 10).
+ * Auth server: Ory Hydra at oauth2.quran.foundation / prelive-oauth2.quran.foundation.
+ * API base: apis.quran.foundation / apis-prelive.quran.foundation.
+ */
+
+export type QfEnv = 'prelive' | 'production';
+
+const ENV_CONFIG: Record<QfEnv, {authBaseUrl: string; apiBaseUrl: string}> = {
+  prelive: {
+    authBaseUrl: 'https://prelive-oauth2.quran.foundation',
+    apiBaseUrl: 'https://apis-prelive.quran.foundation',
+  },
+  production: {
+    authBaseUrl: 'https://oauth2.quran.foundation',
+    apiBaseUrl: 'https://apis.quran.foundation',
+  },
+};
+
+/**
+ * Public dev client id from the archived api-v2 QF integration.
+ * Safe to commit — PKCE replaces client_secret; no secret is needed.
+ * Sprint 5: replace with fresh production credentials.
+ */
+const DEFAULT_CLIENT_ID = '184475da-e69c-460b-97f1-843c2fc86d26';
+
+/**
+ * Callback scheme registered with the QF dev OAuth client.
+ * Must match the redirect URI registered at auth.quran.foundation.
+ * Sprint 5: replace with 'qariah:/quranoauth2redirect' once prod creds
+ * register a qariah:// redirect.
+ */
+const DEFAULT_REDIRECT_URI = 'com.qariah.app:/quranoauth2redirect';
+
+/**
+ * OAuth2 scopes needed for user-data sync (Sprint 3+).
+ * Matches the upstream scopes used by api-v2's QF integration.
+ */
+const DEFAULT_SCOPES = [
+  'openid',
+  'offline_access',
+  'user',
+  'collection',
+  'reading_session',
+  'bookmark',
+  'goal',
+];
+
+export interface QfOAuthConfig {
+  env: QfEnv;
+  clientId: string;
+  redirectUri: string;
+  scopes: string[];
+  endpoints: {
+    /** Ory Hydra authorization endpoint. */
+    authorize: string;
+    /** Ory Hydra token endpoint (code exchange + refresh). */
+    token: string;
+  };
+}
+
+export function getQfOAuthConfig(): QfOAuthConfig {
+  const envRaw = process.env.EXPO_PUBLIC_QF_ENV;
+  const env: QfEnv = envRaw === 'production' ? 'production' : 'prelive';
+  const envCfg = ENV_CONFIG[env];
+
+  const clientId = process.env.EXPO_PUBLIC_QF_CLIENT_ID || DEFAULT_CLIENT_ID;
+  const redirectUri = process.env.EXPO_PUBLIC_QF_REDIRECT_URI || DEFAULT_REDIRECT_URI;
+
+  return {
+    env,
+    clientId,
+    redirectUri,
+    scopes: DEFAULT_SCOPES,
+    endpoints: {
+      authorize: `${envCfg.authBaseUrl}/oauth2/auth`,
+      token: `${envCfg.authBaseUrl}/oauth2/token`,
+    },
+  };
+}
+
+/**
+ * Base URL for QF user-data API requests.
+ * Used by services/userState/ HTTP wrappers.
+ * Headers required: x-auth-token (access token), x-client-id (client id).
+ */
+export function getQfApiBase(): string {
+  const envRaw = process.env.EXPO_PUBLIC_QF_ENV;
+  const env: QfEnv = envRaw === 'production' ? 'production' : 'prelive';
+  return ENV_CONFIG[env].apiBaseUrl;
+}

@@ -33,6 +33,9 @@ web-build/
 .mcp.json
 
 config.ts
+# Qariah: services/auth/config.ts is non-sensitive (public client IDs + QF endpoint URLs only).
+# Negation exception so it gets committed alongside the other auth service files.
+!services/auth/config.ts
 
 # Large data files
 assets/data/timestamps.db
