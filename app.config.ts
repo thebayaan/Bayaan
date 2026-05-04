@@ -24,10 +24,16 @@ const ASSOCIATED_DOMAIN =
 const PRIVACY_POLICY_URL =
   process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? branding.urls.privacy;
 
+// Secondary URL scheme used as the OAuth callback host. The QF dev OAuth
+// client registered the redirect URI `com.qariah.app:/quranoauth2redirect`,
+// so the app must answer to that scheme as well as the primary `qariah://`.
+// See services/auth/config.ts and planning/adr-qariah-0002-auth-and-user-state.md.
+const OAUTH_CALLBACK_SCHEME = 'com.qariah.app';
+
 const config: ExpoConfig = {
   name: branding.appName,
   slug: branding.slug,
-  scheme: branding.scheme,
+  scheme: [branding.scheme, OAUTH_CALLBACK_SCHEME],
   version: versionInfo.semanticVersion,
   orientation: 'portrait',
   cli: {
@@ -59,7 +65,7 @@ const config: ExpoConfig = {
       UIBackgroundModes: ['audio', 'remote-notification'],
       CFBundleURLTypes: [
         {
-          CFBundleURLSchemes: [branding.scheme],
+          CFBundleURLSchemes: [branding.scheme, OAUTH_CALLBACK_SCHEME],
         },
       ],
       NSPrivacyPolicyURL: PRIVACY_POLICY_URL,

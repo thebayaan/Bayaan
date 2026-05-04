@@ -50,6 +50,8 @@ import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import * as Sentry from '@sentry/react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import {AuthProvider} from '@/services/auth';
+import {isOnboarded} from '@/services/onboarding/onboardingState';
 
 // Configure Reanimated logger
 configureReanimatedLogger({
@@ -367,26 +369,45 @@ function RootLayout() {
     resetShareIntent,
   ]);
 
-  // Restore mushaf screen if it was open when the app was killed.
-  // MMKV reads are synchronous — no hydration wait needed.
+  // First-launch onboarding redirect, OR mushaf-screen restore if last open.
+  // Onboarding wins over mushaf restore: a fresh-install user shouldn't be
+  // dropped into a restored mushaf state. AsyncStorage read is async; gate
+  // mushafRestoreHandled until both checks complete.
+  // Qariah-only: upstream has no first-launch flow.
   useEffect(() => {
     if (!appIsReady || !isPlayerReady || hasShareIntent) return;
 
-    const lastScreenWasMushaf = mushafSessionStore.getLastScreenWasMushaf();
-    const lastReadPage = mushafSessionStore.getLastReadPage();
+    let cancelled = false;
+    (async () => {
+      const onboarded = await isOnboarded();
+      if (cancelled) return;
+      if (!onboarded) {
+        router.replace('/onboarding');
+        InteractionManager.runAfterInteractions(() => {
+          if (!cancelled) setMushafRestoreHandled(true);
+        });
+        return;
+      }
 
-    if (lastScreenWasMushaf) {
-      router.push({
-        pathname: '/mushaf',
-        params: lastReadPage ? {page: String(lastReadPage)} : undefined,
-      });
-      // Let the navigation animation finish behind the splash before revealing
-      InteractionManager.runAfterInteractions(() => {
+      const lastScreenWasMushaf = mushafSessionStore.getLastScreenWasMushaf();
+      const lastReadPage = mushafSessionStore.getLastReadPage();
+
+      if (lastScreenWasMushaf) {
+        router.push({
+          pathname: '/mushaf',
+          params: lastReadPage ? {page: String(lastReadPage)} : undefined,
+        });
+        InteractionManager.runAfterInteractions(() => {
+          if (!cancelled) setMushafRestoreHandled(true);
+        });
+      } else {
         setMushafRestoreHandled(true);
-      });
-    } else {
-      setMushafRestoreHandled(true);
-    }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [appIsReady, isPlayerReady, hasShareIntent]);
 
   // Hide splash once mushaf restore (if any) has settled.
@@ -448,6 +469,7 @@ function RootLayout() {
           captureScreens: true,
         }}>
         <AnalyticsConnector />
+        <AuthProvider>
         <ThemeProvider value={navigationTheme}>
           <SafeAreaProvider>
             <ExpoAudioProvider>
@@ -472,6 +494,10 @@ function RootLayout() {
                       options={{headerShown: false}}
                     />
                     <Stack.Screen
+                      name="onboarding"
+                      options={{headerShown: false, animation: 'fade'}}
+                    />
+                    <Stack.Screen
                       name="mushaf"
                       options={{
                         headerShown: USE_GLASS,
@@ -494,6 +520,7 @@ function RootLayout() {
             </ExpoAudioProvider>
           </SafeAreaProvider>
         </ThemeProvider>
+        </AuthProvider>
       </PostHogProvider>
     </ErrorBoundary>
   );

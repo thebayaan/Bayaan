@@ -1,3 +1,15 @@
+/**
+ * What's-New / first-launch onboarding pages.
+ *
+ * Filtered + rewritten for Qariah v2: dropped pages for features hidden by
+ * `config/featureFlags.ts` (adhkar, user uploads, word-by-word, colored
+ * highlights, per-verse notes), and rewrote copy to lead with Qariah's
+ * mission — the first Quran app celebrating contemporary female reciters.
+ *
+ * Upstream keeps the full page list; this is a Qariah-only edit.
+ * Tracked in DIVERGENCE_LEDGER.md row "data/onboardingPages.ts".
+ */
+
 export interface OnboardingPage {
   id: string;
   icon: string;
@@ -15,9 +27,18 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     id: 'welcome',
     icon: 'app-icon',
     title: 'Welcome to Qariah',
-    subtitle: 'A New Chapter',
+    subtitle: 'Hear the Qurʾan in her voice',
     description:
-      'A beautiful Mushaf, ayah highlighting, word-by-word translation, adhkar, ambient sounds, and so much more.',
+      'The first Qurʾan app celebrating contemporary female reciters — bringing voices long unheard to a global audience.',
+    minVersion: '2.0',
+  },
+  {
+    id: 'reciters',
+    icon: 'people-outline',
+    gradientColors: ['#EC4899', '#BE185D'],
+    title: 'A Curated Catalog',
+    description:
+      'Launching with four reciters across multiple narrations: Zaynab Talha, Muna Abdifatar, Hajar Boussaq, and Safa Ghoulem. More on the way.',
     minVersion: '2.0',
   },
   {
@@ -36,7 +57,7 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     gradientColors: ['#8B5CF6', '#6D28D9'],
     title: 'Follow Along',
     description:
-      'Each ayah highlights in sync with the recitation so you never lose your place. Available for most of your favorite reciters, and coming to all reciters soon.',
+      'Each ayah highlights in sync with the recitation so you never lose your place. Available for select reciters at launch, expanding soon.',
     minVersion: '2.0',
   },
   {
@@ -46,16 +67,7 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     gradientColors: ['#6366F1', '#4338CA'],
     title: 'Listen to Memorize',
     description:
-      'Repeat a single ayah, play a range of verses, or loop an entire page. Perfect for hifdh and review.',
-    minVersion: '2.0',
-  },
-  {
-    id: 'uploads',
-    icon: 'cloud-upload-outline',
-    gradientColors: ['#06B6D4', '#0891B2'],
-    title: 'Personal Recitations',
-    description:
-      'Import your own audio recordings, tag them with surah and reciter metadata, and organize your personal collection.',
+      'Repeat a single ayah, play a range of verses, or loop an entire page. Built for hifdh and review.',
     minVersion: '2.0',
   },
   {
@@ -65,37 +77,8 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     gradientColors: ['#10B981', '#059669'],
     title: 'Ambient Sounds',
     description:
-      'Layer calming nature soundscapes like rain, ocean, forest, and more over your recitation for a focused experience.',
+      'Layer calming nature soundscapes — rain, ocean, forest — over your recitation for a focused listening experience.',
     minVersion: '2.0',
-  },
-  {
-    id: 'verse-interactions',
-    icon: 'bookmark-outline',
-    gradientColors: ['#F59E0B', '#D97706'],
-    title: 'Verse Interactions',
-    description:
-      'Bookmark, highlight, take notes, copy, and share any verse. Your annotations sync across the app.',
-    minVersion: '2.0',
-  },
-  {
-    id: 'adhkar',
-    icon: 'flower-outline',
-    isCustomIcon: true,
-    gradientColors: ['#EC4899', '#DB2777'],
-    title: 'Adhkar (Remembrance)',
-    description:
-      'The complete Hisnul Muslim collection with audio playback, Play All mode, and saved favorites.',
-    minVersion: '2.0',
-  },
-  {
-    id: 'wbw',
-    icon: 'text-outline',
-    isCustomIcon: true,
-    gradientColors: ['#0EA5E9', '#0284C7'],
-    title: 'Word by Word',
-    description:
-      'Tap any word to see its meaning, transliteration, and grammar — right in the mushaf or player.',
-    minVersion: '2.1',
   },
   {
     id: 'translations',
@@ -105,7 +88,7 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     title: 'Translations & Tafseer',
     description:
       'Browse dozens of translations and scholarly commentaries in multiple languages, all downloadable for offline use.',
-    minVersion: '2.1',
+    minVersion: '2.0',
   },
   {
     id: 'themes',
@@ -115,7 +98,7 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     title: 'Thematic Highlighting',
     description:
       'Verses are color-coded by theme so you can see the structure and topics of each surah at a glance.',
-    minVersion: '2.1',
+    minVersion: '2.0',
   },
   {
     id: 'indopak',
@@ -124,7 +107,7 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     title: 'IndoPak Script',
     description:
       'Switch to the IndoPak Nastaliq script in the mushaf for the style used across South Asia.',
-    minVersion: '2.1',
+    minVersion: '2.0',
   },
   {
     id: 'downloads',
@@ -134,7 +117,7 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     title: 'Offline Downloads',
     description:
       'Download individual surahs or entire playlists so you can listen without an internet connection.',
-    minVersion: '1.3',
+    minVersion: '2.0',
   },
   {
     id: 'playlists',
@@ -144,6 +127,6 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     title: 'Playlists',
     description:
       'Create custom playlists, reorder tracks, and build your own listening routines.',
-    minVersion: '1.3',
+    minVersion: '2.0',
   },
 ];
