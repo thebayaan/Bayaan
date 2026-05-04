@@ -15,7 +15,7 @@
 | Plan B — harden `migrate-v3-to-r2.ts` | ✅ Done | Added `sniffAudioFormat()` magic-byte detection + on-the-fly `ffmpeg` transcode. Strict-by-default; `--allow-non-mp3` flag preserves Sprint 2 behavior for diagnostics only. |
 | S3.2–S3.5 — `services/userState/` user-state sync | ⏸️ **Deferred to Sprint 4** | Scope pivoted when audio bug surfaced. Sprint 4 picks up this scope unchanged. |
 | S3.6 — Sprint 0 carry-overs | ⏸️ Deferred to Sprint 4 | npm env-prefix, local.properties postinstall, boot-gate auto-detect script. |
-| S3.7 — Boot-gate close | 🔄 In progress | iOS confirmed live by user mid-session. Android boot-gate skipped this sprint (audio fix verified content-side, not requiring full iOS+Android matrix). |
+| S3.7 — Boot-gate close | ✅ Done | iOS confirmed live by user mid-session; post-fix verification 2026-05-04 — user re-tested Safa Qaloon 55/56/57 + Safa Susi 29 on iOS and all four stream cleanly. Android boot-gate skipped this sprint (audio fix verified content-side, not requiring full iOS+Android matrix). |
 
 ---
 

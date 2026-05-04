@@ -11,7 +11,7 @@ Read this once at session start. From then on the in-repo `CLAUDE.md`, `planning
 - **Sprint 3 — CLOSED, but pivoted.** Original scope was user-state sync via QF user-data API. The S3.1 fast-verify of Sprint 2's R2 migration uncovered a real bug — Safa Ghoulem's audio playback was broken for 4 surahs because the migration uploaded M4A files at `.mp3` keys. iOS silently rejected them. Sprint 3 pivoted to fix the audio integrity issue and harden the migration script so it can't recur. **The user-state sync scope is preserved and moves to Sprint 4 unchanged** — `planning/sprint-3-plan.md` is still the authoritative scope document, just renumbered as Sprint 4 stories at kickoff.
 - **What shipped in Sprint 3:**
   - Sprint 2 cleanup — restored missing `services/auth/config.ts` (caught by upstream's blanket `.gitignore config.ts` rule). Commit `950cb57`.
-  - All 7 of Safa's broken-format files transcoded to real MP3 with ffmpeg (192k CBR LAME) and re-uploaded to R2. iOS playback now works for surahs 55, 56, 57 Qaloon + 29 Susi (previously M4A → silent), and surahs 58, 59, 60 dropped 75% in size (previously WAV → working but bloated).
+  - All 7 of Safa's broken-format files transcoded to real MP3 with ffmpeg (192k CBR LAME) and re-uploaded to R2. **User-confirmed on iOS (2026-05-04):** previously-broken surahs 55, 56, 57 Qaloon + 29 Susi now stream cleanly (previously M4A → silent). Surahs 58, 59, 60 dropped 75% in size (previously WAV → working but bloated).
   - Hardened `scripts/migrate-v3-to-r2.ts` with `sniffAudioFormat()` magic-byte detection + `transcodeToMp3()` ffmpeg pipeline. Strict by default; `--allow-non-mp3` flag for diagnostic comparison.
   - Sprint 3 retro at `planning/retro-sprint-3.md`.
 - **Branch state:** `origin/qariah-main` is at the Sprint 3 close commit. Sprint 4 starts fresh from `~/claude/qariah-v2-sprint-4`.
@@ -28,7 +28,7 @@ This session ran the kickoff + a single-pivoted-story sprint cycle in one pass:
 
 3. **PIVOT decision** — calling it Sprint 3 instead of bolting onto Sprint 2's retro keeps the sprint cadence honest. User-state sync moves to Sprint 4.
 
-4. **Audio integrity fix** — 7 broken-format files (4 M4A + 3 WAV) transcoded locally with ffmpeg, uploaded to R2 via `scripts/fix-safa-formats.mjs` (one-shot). All 7 files verified post-upload: HEAD 200 + magic bytes confirm real MP3.
+4. **Audio integrity fix** — 7 broken-format files (4 M4A + 3 WAV) transcoded locally with ffmpeg, uploaded to R2 via `scripts/fix-safa-formats.mjs` (one-shot). All 7 files verified post-upload: HEAD 200 + magic bytes confirm real MP3. User confirmed on iOS device the same day — previously-failing surahs 55/56/57 Qaloon + 29 Susi all play cleanly.
 
 5. **Migration script hardened** — `scripts/migrate-v3-to-r2.ts` now sniffs magic bytes after each download and transcodes via `spawnSync('ffmpeg', ...)` if the source isn't real MP3. New `--allow-non-mp3` flag preserves Sprint 2 behavior for diagnostic comparison only. ffmpeg availability check at startup (helpful error if missing). Tsc clean.
 
