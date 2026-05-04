@@ -24,7 +24,7 @@ export const featureFlags = {
   adhkar: false, // v2.x
 
   /** Ambient audio overlay during reading sessions. Bayaan-specific UX polish. */
-  ambientAudioOverlay: false, // v2.x
+  ambientAudioOverlay: true, // v2
 
   /** User uploads / custom MP3 imports. DRM ambiguity, malware risk. */
   userUploads: false, // v2.x

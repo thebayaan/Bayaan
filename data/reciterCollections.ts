@@ -219,5 +219,9 @@ export function getReciterCollection(
   }
 }
 
-/** Alias for getBayaanOriginalsReciters using the Qariah-neutral name. */
-export const getCuratedReciters = getBayaanOriginalsReciters;
+// @ai Qariah has a small hand-picked catalog — every reciter in it is curated.
+// Returning all loaded reciters is the correct behaviour here, not the
+// Bayaan-Originals name filter which looks for Bayaan's reciter names.
+export function getCuratedReciters(count?: number): Reciter[] {
+  return count ? RECITERS.slice(0, count) : [...RECITERS];
+}

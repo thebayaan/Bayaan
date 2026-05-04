@@ -38,6 +38,7 @@ const REWAYAT_REGISTRY: readonly RewayatEntry[] = [
     aliases: [
       "Warsh A'n Nafi' Men Tariq Alazraq",
       "Warsh A'n Nafi' Men Tariq Abi Baker Alasbahani",
+      "Warsh 'an Nafi'", // @ai Qariah catalog transliteration
     ],
   },
   {
@@ -47,7 +48,10 @@ const REWAYAT_REGISTRY: readonly RewayatEntry[] = [
     description: "Narration of Qalun from Imam Nafi'",
     teacher: "Nafi'",
     student: 'Qalun',
-    aliases: ["Qalon A'n Nafi' Men Tariq Abi Nasheet"],
+    aliases: [
+      "Qalon A'n Nafi' Men Tariq Abi Nasheet",
+      "Qaloon 'an Nafi'", // @ai Qariah catalog transliteration
+    ],
   },
   // Ibn Kathir
   {
@@ -85,7 +89,7 @@ const REWAYAT_REGISTRY: readonly RewayatEntry[] = [
     description: 'Narration of Al-Susi from Abu Amr',
     teacher: 'Abu Amr',
     student: 'Al-Susi',
-    aliases: [],
+    aliases: ["Susi 'an Abi 'Amr"], // @ai Qariah catalog transliteration
   },
   // Ibn Amir
   {
@@ -114,7 +118,8 @@ const REWAYAT_REGISTRY: readonly RewayatEntry[] = [
     description: 'Narration of Hafs from Imam Asim',
     teacher: 'Asim',
     student: 'Hafs',
-    aliases: [],
+    // @ai Qariah catalog (sourced from api.v3.qariah.app) uses this transliteration
+    aliases: ["Hafs 'an 'Asim"],
   },
   {
     id: 'shubah-an-assem',
