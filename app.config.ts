@@ -63,11 +63,11 @@ const config: ExpoConfig = {
       NSCameraUsageDescription: 'This app does not use the camera.',
       BGTaskSchedulerPermittedIdentifiers: [`${branding.bundleId.ios}.audio`],
       UIBackgroundModes: ['audio', 'remote-notification'],
-      CFBundleURLTypes: [
-        {
-          CFBundleURLSchemes: [branding.scheme, OAUTH_CALLBACK_SCHEME],
-        },
-      ],
+      // CFBundleURLTypes intentionally omitted: Expo auto-generates URL
+      // schemes from the top-level `scheme` field above (which is the
+      // `[branding.scheme, OAUTH_CALLBACK_SCHEME]` array). Setting this
+      // explicitly here as well causes a nested-array merge that breaks
+      // expo-share-intent's plugin compatibility check.
       NSPrivacyPolicyURL: PRIVACY_POLICY_URL,
       UISupportedInterfaceOrientations: [
         'UIInterfaceOrientationPortrait',

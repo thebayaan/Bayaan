@@ -83,4 +83,4 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
-2026-05-03 — Sprint 0 (Repo + SDLC bootstrap) **CLOSED**. Boot-gate verified on iOS + Android. See `planning/retro-sprint-0.md`. Sprint 1 (catalog swap + multi-tenant feature gates) opens next; lint-green is its hard exit criterion.
+2026-05-03 — Sprint 2 (QF OAuth + onboarding rewrite) **CLOSED**. Boot-gate verified on iOS + Android. `services/auth/` provides direct PKCE OAuth against QF (no backend); `app/onboarding/` is the first-launch sign-in flow with skip path; `data/onboardingPages.ts` filtered to launch surface and rewritten with the female-reciter mission. R2 migration script (`scripts/migrate-v3-to-r2.ts`) ready but blocked on rotated CF API creds; runs in Sprint 3 S3.1. See `planning/retro-sprint-2.md`. Sprint 3 (user-state sync via QF) opens next.

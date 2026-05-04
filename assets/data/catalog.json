@@ -10,7 +10,7 @@
         "reciter_id": "e2287cf5-e218-5e20-93a0-0063a99f4340",
         "name": "Hafs A'n Assem",
         "style": "murattal",
-        "server": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/reciters/zaynab-talha/hafs",
+        "server": "https://pub-7672860e80264854b543f2298b587464.r2.dev/reciters/zaynab-talha/hafs",
         "surah_total": 114,
         "surah_list": [
           1,
@@ -144,7 +144,7 @@
         "reciter_id": "02f115c5-5691-55c0-b812-47effdde9222",
         "name": "Hafs A'n Assem",
         "style": "murattal",
-        "server": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/reciters/muna-abdifatar/hafs",
+        "server": "https://pub-7672860e80264854b543f2298b587464.r2.dev/reciters/muna-abdifatar/hafs",
         "surah_total": 62,
         "surah_list": [
           2,
@@ -226,7 +226,7 @@
         "reciter_id": "ae38793f-701a-57f3-aa55-f3e2bd032a7d",
         "name": "Warsh A'n Nafi'",
         "style": "murattal",
-        "server": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/reciters/hajar-boussaq/warsh",
+        "server": "https://pub-7672860e80264854b543f2298b587464.r2.dev/reciters/hajar-boussaq/warsh",
         "surah_total": 44,
         "surah_list": [
           2,
@@ -290,7 +290,7 @@
         "reciter_id": "b241e6c5-e410-5566-87f8-16eb82502d98",
         "name": "Qalon A'n Nafi'",
         "style": "murattal",
-        "server": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/reciters/safa-ghoulem/qaloon",
+        "server": "https://pub-7672860e80264854b543f2298b587464.r2.dev/reciters/safa-ghoulem/qaloon",
         "surah_total": 24,
         "surah_list": [
           1,
@@ -326,7 +326,7 @@
         "reciter_id": "b241e6c5-e410-5566-87f8-16eb82502d98",
         "name": "Assosi A'n Abi Amr",
         "style": "murattal",
-        "server": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/reciters/safa-ghoulem/susi",
+        "server": "https://pub-7672860e80264854b543f2298b587464.r2.dev/reciters/safa-ghoulem/susi",
         "surah_total": 1,
         "surah_list": [
           29
