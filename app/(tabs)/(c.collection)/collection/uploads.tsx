@@ -30,6 +30,7 @@ import {NowPlayingIndicator} from '@/components/NowPlayingIndicator';
 import {GradientText} from '@/components/GradientText';
 import {ReciterImage} from '@/components/ReciterImage';
 import {useCollectionNativeHeader} from '@/hooks/useCollectionNativeHeader';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 function stripExtension(filename: string): string {
   return filename.replace(/\.[^/.]+$/, '');
@@ -223,6 +224,7 @@ const UploadListItem: React.FC<UploadListItemProps> = React.memo(
 UploadListItem.displayName = 'UploadListItem';
 
 export default function UploadsScreen() {
+  if (!isFeatureEnabled('userUploads')) return null;
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();

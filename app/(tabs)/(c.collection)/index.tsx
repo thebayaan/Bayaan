@@ -1,6 +1,7 @@
 import React, {useCallback, useState} from 'react';
 import {View, ScrollView, Text, Pressable} from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
+import {isFeatureEnabled} from '@/config/featureFlags';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useRouter} from 'expo-router';
 import {moderateScale, ScaledSheet} from 'react-native-size-matters';
@@ -120,7 +121,7 @@ export default function CollectionScreen() {
       emptyText: 'No bookmarks yet',
       route: '/collection/bookmarks',
     },
-    {
+    ...(isFeatureEnabled('verseNotes') ? [{
       id: 'notes',
       label: 'Notes',
       icon: (
@@ -130,8 +131,8 @@ export default function CollectionScreen() {
       count: noteCount,
       emptyText: 'No notes yet',
       route: '/collection/notes',
-    },
-    {
+    }] : []),
+    ...(isFeatureEnabled('userUploads') ? [{
       id: 'uploads',
       label: 'Uploads',
       icon: <MicrophoneIcon color="#8B5CF6" size={moderateScale(22)} />,
@@ -139,7 +140,7 @@ export default function CollectionScreen() {
       count: uploadsTotalCount,
       emptyText: 'No uploads yet',
       route: '/collection/uploads',
-    },
+    }] : []),
   ];
 
   return (

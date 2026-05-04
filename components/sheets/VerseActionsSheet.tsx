@@ -57,6 +57,7 @@ import {TranslationContent} from './verse-actions/TranslationContent';
 import {TafseerContent} from './verse-actions/TafseerContent';
 import {ThemeContent} from './verse-actions/ThemeContent';
 import {WBWContent} from './verse-actions/WBWContent';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 const surahData = require('@/data/surahData.json');
 const quranVerses = require('@/data/quran.json');
@@ -596,7 +597,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     onBack={handleBack}
                   />
                 )}
-                {activeScreen === 'wbw' && (
+                {isFeatureEnabled('wordByWordTransliteration') && activeScreen === 'wbw' && (
                   <WBWContent
                     surahNumber={surahNumber}
                     ayahNumber={ayahNumber}
@@ -606,7 +607,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
               </View>
             ) : (
               <>
-                {activeScreen === 'highlight' && (
+                {isFeatureEnabled('coloredHighlights') && activeScreen === 'highlight' && (
                   <HighlightContent
                     verseKey={verseKey}
                     surahNumber={surahNumber}
@@ -616,7 +617,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     onDone={handleDismiss}
                   />
                 )}
-                {activeScreen === 'note' && (
+                {isFeatureEnabled('verseNotes') && activeScreen === 'note' && (
                   <NoteContent
                     verseKey={verseKey}
                     surahNumber={surahNumber}
@@ -712,42 +713,50 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   {isBookmarked ? 'Remove Bookmark' : 'Bookmark'}
                 </Text>
               </Pressable>
-              <View style={styles.divider} />
-              <Pressable
-                style={({pressed}) => [
-                  styles.option,
-                  pressed && styles.optionPressed,
-                ]}
-                onPress={handleHighlight}>
-                {isHighlighted ? (
-                  <Feather
-                    name="minus-circle"
-                    size={moderateScale(18)}
-                    color={theme.colors.text}
-                  />
-                ) : (
-                  <HighlightIcon
-                    size={moderateScale(18)}
-                    color={theme.colors.text}
-                  />
-                )}
-                <Text style={styles.optionText}>
-                  {isHighlighted ? 'Remove Highlight' : 'Highlight'}
-                </Text>
-              </Pressable>
-              <View style={styles.divider} />
-              <Pressable
-                style={({pressed}) => [
-                  styles.option,
-                  pressed && styles.optionPressed,
-                ]}
-                onPress={handleNote}>
-                <PageQuillIcon
-                  size={moderateScale(18)}
-                  color={theme.colors.text}
-                />
-                <Text style={styles.optionText}>Add Note</Text>
-              </Pressable>
+              {isFeatureEnabled('coloredHighlights') && (
+                <>
+                  <View style={styles.divider} />
+                  <Pressable
+                    style={({pressed}) => [
+                      styles.option,
+                      pressed && styles.optionPressed,
+                    ]}
+                    onPress={handleHighlight}>
+                    {isHighlighted ? (
+                      <Feather
+                        name="minus-circle"
+                        size={moderateScale(18)}
+                        color={theme.colors.text}
+                      />
+                    ) : (
+                      <HighlightIcon
+                        size={moderateScale(18)}
+                        color={theme.colors.text}
+                      />
+                    )}
+                    <Text style={styles.optionText}>
+                      {isHighlighted ? 'Remove Highlight' : 'Highlight'}
+                    </Text>
+                  </Pressable>
+                </>
+              )}
+              {isFeatureEnabled('verseNotes') && (
+                <>
+                  <View style={styles.divider} />
+                  <Pressable
+                    style={({pressed}) => [
+                      styles.option,
+                      pressed && styles.optionPressed,
+                    ]}
+                    onPress={handleNote}>
+                    <PageQuillIcon
+                      size={moderateScale(18)}
+                      color={theme.colors.text}
+                    />
+                    <Text style={styles.optionText}>Add Note</Text>
+                  </Pressable>
+                </>
+              )}
             </View>
 
             {/* EXPLORE */}
@@ -799,7 +808,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   </Pressable>
                 </>
               ) : null}
-              {!isRange ? (
+              {isFeatureEnabled('wordByWordTransliteration') && !isRange ? (
                 <>
                   <View style={styles.divider} />
                   <Pressable

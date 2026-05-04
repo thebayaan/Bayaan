@@ -66,6 +66,7 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import {reciterShareUrl, shareUrl} from '@/utils/shareUtils';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 interface ReciterProfileProps {
   id: string;
@@ -691,7 +692,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   // The pager uses opacity-gated reveal to scroll to index 1 before showing.
   const tabs = useMemo(() => {
     const result: Array<{id: string; label: string}> = [];
-    result.push({id: 'uploads', label: 'My Uploads'});
+    if (isFeatureEnabled('userUploads')) result.push({id: 'uploads', label: 'My Uploads'});
     if (reciter?.rewayat) {
       reciter.rewayat.forEach(r => {
         const style =

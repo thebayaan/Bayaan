@@ -31,6 +31,7 @@ import {
 import {useResponsive} from '@/hooks/useResponsive';
 import {TabletPlayerReciterColumn} from '@/components/tablet/TabletPlayerReciterColumn';
 import {TabletPlayerControlsColumn} from '@/components/tablet/TabletPlayerControlsColumn';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 export const PlayerSheet = () => {
   const {theme} = useTheme();
@@ -320,7 +321,7 @@ export const PlayerSheet = () => {
       onSpeedPress={handleShowSpeedSheet}
       onSleepTimerPress={handleShowSleepTimerSheet}
       onMushafLayoutPress={handleShowMushafLayoutSheet}
-      onAmbientPress={handleShowAmbientSheet}
+      onAmbientPress={isFeatureEnabled('ambientAudioOverlay') ? handleShowAmbientSheet : undefined}
       onOptionsPress={handleShowOptionsSheet}
       onFollowAlongPress={handleFollowAlongPress}
     />
@@ -329,7 +330,7 @@ export const PlayerSheet = () => {
       onSpeedPress={handleShowSpeedSheet}
       onSleepTimerPress={handleShowSleepTimerSheet}
       onMushafLayoutPress={handleShowMushafLayoutSheet}
-      onAmbientPress={handleShowAmbientSheet}
+      onAmbientPress={isFeatureEnabled('ambientAudioOverlay') ? handleShowAmbientSheet : undefined}
       onOptionsPress={handleShowOptionsSheet}
       onFollowAlongPress={handleFollowAlongPress}
     />
@@ -383,7 +384,7 @@ export const PlayerSheet = () => {
                   onSpeedPress={handleShowSpeedSheet}
                   onSleepTimerPress={handleShowSleepTimerSheet}
                   onMushafLayoutPress={handleShowMushafLayoutSheet}
-                  onAmbientPress={handleShowAmbientSheet}
+                  onAmbientPress={isFeatureEnabled('ambientAudioOverlay') ? handleShowAmbientSheet : undefined}
                   onOptionsPress={handleShowOptionsSheet}
                   onFollowAlongPress={handleFollowAlongPress}
                 />

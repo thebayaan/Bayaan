@@ -36,6 +36,7 @@ import {MushafRepeatOptionsSheet} from './MushafRepeatOptionsSheet';
 import {FollowAlongSheet} from './FollowAlongSheet';
 import {WordDetailSheet} from './WordDetailSheet';
 import {HomeCardOptionsSheet} from './HomeCardOptionsSheet';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 // Register all sheets
 registerSheet('surah-options', SurahOptionsSheet);
@@ -49,13 +50,13 @@ registerSheet('player-options', PlayerOptionsSheet);
 registerSheet('playback-speed', PlaybackSpeedSheet);
 registerSheet('sleep-timer', SleepTimerSheet);
 registerSheet('mushaf-layout', MushafLayoutSheet);
-registerSheet('adhkar-layout', AdhkarLayoutSheet);
-registerSheet('adhkar-copy-options', AdhkarCopyOptionsSheet);
+if (isFeatureEnabled('adhkar')) registerSheet('adhkar-layout', AdhkarLayoutSheet);
+if (isFeatureEnabled('adhkar')) registerSheet('adhkar-copy-options', AdhkarCopyOptionsSheet);
 registerSheet('organize-recitation', OrganizeRecitationSheet);
 registerSheet('download-options', DownloadOptionsSheet);
-registerSheet('upload-options', UploadOptionsSheet);
+if (isFeatureEnabled('userUploads')) registerSheet('upload-options', UploadOptionsSheet);
 registerSheet('add-to-collection', AddToCollectionSheet);
-registerSheet('ambient-sounds', AmbientSoundsSheet);
+if (isFeatureEnabled('ambientAudioOverlay')) registerSheet('ambient-sounds', AmbientSoundsSheet);
 registerSheet('collection-options', CollectionOptionsSheet);
 registerSheet('verse-actions', VerseActionsSheet);
 registerSheet('verse-copy', VerseCopySheet);

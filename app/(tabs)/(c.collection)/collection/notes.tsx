@@ -24,6 +24,7 @@ import {SheetManager} from 'react-native-actions-sheet';
 import Color from 'color';
 import {useCollectionNativeHeader} from '@/hooks/useCollectionNativeHeader';
 import type {VerseNote} from '@/types/verse-annotations';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 interface NoteData {
   note: VerseNote;
@@ -31,6 +32,7 @@ interface NoteData {
 }
 
 const NotesScreen = () => {
+  if (!isFeatureEnabled('verseNotes')) return null;
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();

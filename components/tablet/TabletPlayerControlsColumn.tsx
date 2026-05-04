@@ -55,7 +55,7 @@ interface TabletPlayerControlsColumnProps {
   onSpeedPress: () => void;
   onSleepTimerPress: () => void;
   onMushafLayoutPress: () => void;
-  onAmbientPress: () => void;
+  onAmbientPress?: () => void;
   onOptionsPress: () => void;
   onFollowAlongPress: () => void;
   showQueue: boolean;
@@ -522,18 +522,20 @@ export const TabletPlayerControlsColumn: React.FC<
                   filled={isTimerActive}
                 />
               </Pressable>
-              <Pressable
-                style={[
-                  styles.tool,
-                  ambientEnabled && {backgroundColor: toolActiveBg},
-                ]}
-                onPress={onAmbientPress}>
-                <AmbientIcon
-                  size={moderateScale(20)}
-                  color={textColor}
-                  filled={ambientEnabled}
-                />
-              </Pressable>
+              {onAmbientPress && (
+                <Pressable
+                  style={[
+                    styles.tool,
+                    ambientEnabled && {backgroundColor: toolActiveBg},
+                  ]}
+                  onPress={onAmbientPress}>
+                  <AmbientIcon
+                    size={moderateScale(20)}
+                    color={textColor}
+                    filled={ambientEnabled}
+                  />
+                </Pressable>
+              )}
               <Pressable
                 style={[
                   styles.tool,

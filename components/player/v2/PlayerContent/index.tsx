@@ -40,7 +40,7 @@ interface PlayerContentProps {
   onSpeedPress: () => void;
   onSleepTimerPress: () => void;
   onMushafLayoutPress: () => void;
-  onAmbientPress: () => void;
+  onAmbientPress?: () => void;
   onOptionsPress: () => void;
   onFollowAlongPress: () => void;
 }

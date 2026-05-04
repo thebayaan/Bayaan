@@ -46,6 +46,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAdhkarStore} from '@/store/adhkarStore';
 import {AdhkarBentoCard} from '@/components/adhkar/AdhkarBentoCard';
 import {SuperCategory} from '@/types/adhkar';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 interface RecitersViewProps {
   onReciterPress: (reciter: Reciter) => void;
@@ -590,7 +591,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       )}
 
       {/* Adhkar section */}
-      {adhkarLoaded && adhkarCategories.length > 0 && (
+      {isFeatureEnabled('adhkar') && adhkarLoaded && adhkarCategories.length > 0 && (
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, {color: theme.colors.text}]}>

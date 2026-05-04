@@ -31,7 +31,7 @@ interface ControlButtonsProps {
   onQueuePress: () => void;
   showQueue: boolean;
   onMushafLayoutPress?: () => void;
-  onAmbientPress: () => void;
+  onAmbientPress?: () => void;
   onFollowAlongPress: () => void;
   followAlongActive: boolean;
   followAlongAvailable: boolean;
@@ -164,18 +164,20 @@ export const ControlButtons: React.FC<ControlButtonsProps> = ({
         />
       </Pressable>
 
-      <Pressable
-        onPress={onAmbientPress}
-        style={[
-          styles.button,
-          ambientEnabled && {backgroundColor: activeBackgroundColor},
-        ]}>
-        <AmbientIcon
-          color={ambientEnabled ? activeIconColor : defaultIconColor}
-          size={moderateScale(20)}
-          filled={ambientEnabled}
-        />
-      </Pressable>
+      {onAmbientPress && (
+        <Pressable
+          onPress={onAmbientPress}
+          style={[
+            styles.button,
+            ambientEnabled && {backgroundColor: activeBackgroundColor},
+          ]}>
+          <AmbientIcon
+            color={ambientEnabled ? activeIconColor : defaultIconColor}
+            size={moderateScale(20)}
+            filled={ambientEnabled}
+          />
+        </Pressable>
+      )}
 
       <Pressable
         onPress={onFollowAlongPress}

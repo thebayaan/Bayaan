@@ -71,7 +71,7 @@ interface TabletPlayerProps {
   onSpeedPress: () => void;
   onSleepTimerPress: () => void;
   onMushafLayoutPress: () => void;
-  onAmbientPress: () => void;
+  onAmbientPress?: () => void;
   onOptionsPress: () => void;
   onFollowAlongPress: () => void;
   measuredParentWidth?: number;
@@ -665,15 +665,17 @@ const TabletPlayer: React.FC<TabletPlayerProps> = ({
           filled={isTimerActive}
         />
       </Pressable>
-      <Pressable
-        style={[styles.tool, ambientEnabled && {backgroundColor: toolActiveBg}]}
-        onPress={onAmbientPress}>
-        <AmbientIcon
-          size={moderateScale(20)}
-          color={textColor}
-          filled={ambientEnabled}
-        />
-      </Pressable>
+      {onAmbientPress && (
+        <Pressable
+          style={[styles.tool, ambientEnabled && {backgroundColor: toolActiveBg}]}
+          onPress={onAmbientPress}>
+          <AmbientIcon
+            size={moderateScale(20)}
+            color={textColor}
+            filled={ambientEnabled}
+          />
+        </Pressable>
+      )}
       <Pressable
         style={[
           styles.tool,
