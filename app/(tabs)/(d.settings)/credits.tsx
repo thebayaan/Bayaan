@@ -92,7 +92,7 @@ const CREDITS: {
     items: [
       {
         title: 'Our Contributors',
-        description: 'Everyone who helped make Bayaan better',
+        description: 'Everyone who helped make Qariah better',
       },
       {
         title: 'Beta Testers',
@@ -138,7 +138,7 @@ export default function CreditsScreen() {
         showsVerticalScrollIndicator={false}>
         <View>
           <Text style={styles.introText}>
-            Bayaan wouldn&apos;t be possible without the incredible work of
+            Qariah wouldn&apos;t be possible without the incredible work of
             these projects, organizations, and individuals. We&apos;re deeply
             grateful for their contributions to the Muslim community and the
             tech world.
@@ -182,7 +182,7 @@ export default function CreditsScreen() {
             </View>
           ))}
 
-          <Text style={styles.footerText}>Made with ❤️ by the Bayaan team</Text>
+          <Text style={styles.footerText}>Made with ❤️ by the Qariah team</Text>
         </View>
       </ScrollView>
     </View>

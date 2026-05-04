@@ -1,5 +1,5 @@
 /**
- * System Playlists - Curated playlists created by Bayaan
+ * System Playlists - Curated playlists created by Qariah
  * These are read-only playlists that provide themed collections of Quranic recitations
  */
 
@@ -281,10 +281,10 @@ export const SYSTEM_PLAYLISTS: SystemPlaylist[] = [
     order: 5,
   },
 
-  // Trending: Bayaan Essentials
+  // Trending: Qariah Essentials
   {
     id: 'bayaan-essentials',
-    title: 'Bayaan Essentials',
+    title: 'Qariah Essentials',
     description: 'Our top recommendations for every listener',
     backgroundColor: '#DC2626', // Deep red
     type: 'surah-only',

@@ -20,7 +20,7 @@ export async function sendVerificationEmail(
       TemplateAlias: POSTMARK_TEMPLATE_ALIAS,
       TemplateModel: {
         verification_code: verificationCode,
-        product_name: 'Bayaan',
+        product_name: 'Qariah',
       },
     });
     console.log('Verification email sent successfully');

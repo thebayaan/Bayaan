@@ -30,7 +30,7 @@ import {
   getMemorizationReciters,
   getBeginnerFriendlyReciters,
   getFeaturedReciters,
-  getBayaanOriginalsReciters,
+  getCuratedReciters,
   getFollowAlongReciters,
 } from '@/data/reciterCollections';
 import {useTimestampStore} from '@/store/timestampStore';
@@ -457,7 +457,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     [sessionSeed],
   );
   const bayaanOriginalsReciters = useMemo(
-    () => seededShuffle(getBayaanOriginalsReciters(10), sessionSeed + 3),
+    () => seededShuffle(getCuratedReciters(10), sessionSeed + 3),
     [sessionSeed],
   );
   const beginnerFriendlyReciters = useMemo(

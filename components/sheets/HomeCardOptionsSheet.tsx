@@ -138,11 +138,11 @@ export const HomeCardOptionsSheet = (
         const surahLabel = surahName ?? `surah ${surahId}`;
         shareUrl(
           url,
-          `Listen to ${displayName} reciting ${surahLabel} on Bayaan`,
+          `Listen to ${displayName} reciting ${surahLabel} on Qariah`,
         );
         return;
       }
-      shareUrl(reciterShareUrl(slug), `Listen to ${displayName} on Bayaan`);
+      shareUrl(reciterShareUrl(slug), `Listen to ${displayName} on Qariah`);
     }, 300);
   }, [
     reciterId,

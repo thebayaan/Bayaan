@@ -14,7 +14,7 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
   {
     id: 'welcome',
     icon: 'app-icon',
-    title: 'Welcome to Bayaan',
+    title: 'Welcome to Qariah',
     subtitle: 'A New Chapter',
     description:
       'A beautiful Mushaf, ayah highlighting, word-by-word translation, adhkar, ambient sounds, and so much more.',

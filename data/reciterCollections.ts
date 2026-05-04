@@ -218,3 +218,6 @@ export function getReciterCollection(
       return [];
   }
 }
+
+/** Alias for getBayaanOriginalsReciters using the Qariah-neutral name. */
+export const getCuratedReciters = getBayaanOriginalsReciters;

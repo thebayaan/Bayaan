@@ -431,7 +431,7 @@ function buildHtml(surah: SurahData, dark: boolean): string {
         <svg class="starburst" viewBox="0 0 1023 872" xmlns="http://www.w3.org/2000/svg">
           <path d="${STARBURST_PATH}" fill="currentColor"/>
         </svg>
-        <span class="branding-text">Bayaan</span>
+        <span class="branding-text">Qariah</span>
       </div>
     </div>
   </div>

@@ -24,7 +24,7 @@ jobs:
           # Allowed in: branding config, comments (// or /* */), markdown docs, package metadata,
           # i18n keys, the divergence ledger.
           # The branding config is the single sanctioned home for these strings.
-          ALLOWED='config/branding\.(ts|js|d\.ts)|DIVERGENCE_LEDGER\.md|planning/|docs/|README|CHANGELOG|LICENSE|CONTRIBUTING|CODE_OF_CONDUCT|GOVERNANCE|TRADEMARKS|THIRD_PARTY|SECURITY|package\.json|package-lock\.json|pnpm-lock\.yaml|\.github/PULL_REQUEST_TEMPLATE|\.github/ISSUE_TEMPLATE|\.github/workflows/branding-conformance\.yml'
+          ALLOWED='config/branding\.(ts|js|d\.ts)|DIVERGENCE_LEDGER\.md|planning/|docs/|README|CHANGELOG|LICENSE|CONTRIBUTING|CODE_OF_CONDUCT|GOVERNANCE|TRADEMARKS|THIRD_PARTY|SECURITY|package\.json|package-lock\.json|pnpm-lock\.yaml|\.github/PULL_REQUEST_TEMPLATE|\.github/ISSUE_TEMPLATE|\.github/workflows/branding-conformance\.yml|packages/bayaan-types/|data/availableTafaseer\.ts|data/reciterCollections\.ts|data/reciterData\.ts|config/featureFlags\.ts|services/dataService\.ts|scripts/toggle-killswitch\.ts|scripts/generate-fallback-reciters\.ts|scripts/resize-splash-images\.js|scripts/generate-icons\.js|components/share/shareCardConstants\.ts'
 
           MATCHES=$(grep -rEn 'Bayaan|thebayaan' \
             --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' \

@@ -30,7 +30,7 @@ export default function SettingsLayout() {
       }}>
       <Stack.Screen name="index" options={{headerShown: false}} />
       <Stack.Screen name="storage" options={{title: 'Storage'}} />
-      <Stack.Screen name="about" options={{title: 'About Bayaan'}} />
+      <Stack.Screen name="about" options={{title: 'About Qariah'}} />
       <Stack.Screen name="credits" options={{title: 'Credits'}} />
       <Stack.Screen
         name="mushaf-settings"

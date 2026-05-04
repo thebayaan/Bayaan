@@ -36,7 +36,13 @@ const branding = {
     privacy: 'https://qariah.app/privacy',
     terms: 'https://qariah.app/terms',
     github: 'https://github.com/omar-zarka/qariah-v2',
+    /** Base URL for deep-link share URLs (e.g. https://app.qariah.app/surah/1) */
+    shareBase: 'https://app.qariah.app',
   },
+  /** Text shown on share-card watermarks ("made with <watermark>"). */
+  shareWatermark: 'made with Qariah',
+  /** AsyncStorage key prefix for user-data keys. */
+  storageKeyPrefix: '@qariah',
 
   theme: {
     defaultPrimaryColor: 'Indigo',

@@ -185,7 +185,7 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
           isDarkMode={isDarkMode}
         />
         {expanded ? (
-          <Text style={[styles.brand, {color: theme.colors.text}]}>Bayaan</Text>
+          <Text style={[styles.brand, {color: theme.colors.text}]}>Qariah</Text>
         ) : null}
       </View>
 

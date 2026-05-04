@@ -291,7 +291,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                   const slug = reciter?.slug ?? currentReciterId;
                   shareUrl(
                     reciterShareUrl(slug),
-                    `Listen to ${reciter?.name ?? 'this reciter'} on Bayaan`,
+                    `Listen to ${reciter?.name ?? 'this reciter'} on Qariah`,
                   );
                 }}
                 hitSlop={8}>
@@ -1163,7 +1163,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                 const slug = reciter?.slug ?? currentReciterId;
                 shareUrl(
                   reciterShareUrl(slug),
-                  `Listen to ${reciter?.name ?? 'this reciter'} on Bayaan`,
+                  `Listen to ${reciter?.name ?? 'this reciter'} on Qariah`,
                 );
               }}
             />

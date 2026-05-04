@@ -172,7 +172,7 @@ const SuperCategoryListScreen: React.FC = () => {
   const handleShare = useCallback(() => {
     if (!superId) return;
     const url = adhkarShareUrl(superId);
-    shareUrl(url, `Check out ${displayTitle} on Bayaan`);
+    shareUrl(url, `Check out ${displayTitle} on Qariah`);
   }, [superId, displayTitle]);
 
   // Play All handler

@@ -45,6 +45,8 @@ interface QuranEntry {
   text: string;
 }
 const quranRaw = require('@/data/quran.json') as Record<string, QuranEntry>;
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const {branding} = require('@/config/branding') as typeof import('@/config/branding');
 const textByKey: Record<string, string> = {};
 for (const key of Object.keys(quranRaw)) {
   const entry = quranRaw[key];
@@ -314,7 +316,7 @@ export function buildShareCardParagraphs(
     rewayahLabelHeight = rewayahLabelParagraph.getHeight();
   }
 
-  // Watermark: logo + "made with Bayaan" (left-aligned, manually centered in canvas)
+  // Watermark: logo + share watermark text (left-aligned, manually centered in canvas)
   let watermarkParagraph: SkParagraph | null = null;
   let watermarkHeight = 0;
   let watermarkTextWidth = 0;
@@ -330,7 +332,7 @@ export function buildShareCardParagraphs(
       fontFamilies: ['ManropeSemiBold'],
       fontSize: watermarkFontSize,
     });
-    wmBuilder.addText('made with Bayaan');
+    wmBuilder.addText(branding.shareWatermark);
     wmBuilder.pop();
     watermarkParagraph = wmBuilder.build();
     watermarkParagraph.layout(contentWidth);

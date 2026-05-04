@@ -274,7 +274,7 @@ export const PlayerOptionsSheet = (props: SheetProps<'player-options'>) => {
       rewayat.id,
       timestampSec,
     );
-    shareUrl(url, `Listen to Surah ${surahNum} on Bayaan`);
+    shareUrl(url, `Listen to Surah ${surahNum} on Qariah`);
   }, [reciterId, rewayatId, surah]);
 
   const handleSheetChange = useCallback((index: number) => {

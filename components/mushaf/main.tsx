@@ -668,7 +668,7 @@ export default function MushafViewer({
 
   const handleSharePage = useCallback(() => {
     const url = mushafShareUrl(currentPage, isDarkMode ? 'dark' : 'light');
-    shareUrl(url, `Check out page ${currentPage} of the Quran on Bayaan`);
+    shareUrl(url, `Check out page ${currentPage} of the Quran on Qariah`);
   }, [currentPage, isDarkMode]);
 
   // iOS 26: configure Stack navigator header based on current mode

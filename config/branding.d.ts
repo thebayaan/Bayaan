@@ -21,7 +21,10 @@ export declare const branding: {
     readonly privacy: string;
     readonly terms: string;
     readonly github: string;
+    readonly shareBase: string;
   };
+  readonly shareWatermark: string;
+  readonly storageKeyPrefix: string;
   readonly theme: {
     readonly defaultPrimaryColor: string;
   };

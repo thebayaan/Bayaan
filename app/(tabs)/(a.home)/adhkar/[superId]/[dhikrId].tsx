@@ -186,7 +186,7 @@ const DhikrReaderScreen: React.FC = () => {
   const handleShareDhikr = useCallback(() => {
     if (!superId || !currentDhikr) return;
     const url = dhikrShareUrl(superId, currentDhikr.id);
-    shareUrl(url, `Check out this dhikr on Bayaan`);
+    shareUrl(url, `Check out this dhikr on Qariah`);
   }, [superId, currentDhikr]);
 
   // Set native header with title + position subtitle

@@ -29,6 +29,8 @@ import {
 } from '@/components/Icons';
 import {useDevSettingsStore} from '@/store/devSettingsStore';
 import {ThemePicker} from '@/components/settings/ThemePicker';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const {branding} = require('@/config/branding') as typeof import('@/config/branding');
 
 const isExternalLink = (type: string): boolean => {
   return [
@@ -112,14 +114,14 @@ const settingsItems = [
       {
         title: 'Help & Support',
         type: 'support',
-        description: 'Get assistance with using Bayaan',
+        description: `Get assistance with using ${branding.appName}`,
         icon: 'chatBubble',
         iconType: 'custom',
       },
     ],
   },
   {
-    section: 'About Bayaan',
+    section: `About ${branding.appName}`,
     items: [
       {
         title: "What's New",
@@ -129,7 +131,7 @@ const settingsItems = [
         iconType: 'custom',
       },
       {
-        title: 'About Bayaan',
+        title: `About ${branding.appName}`,
         type: 'about',
         description: 'Learn more about our mission',
         icon: 'infoRounded',
@@ -146,7 +148,7 @@ const settingsItems = [
         title: 'Contribute on GitHub',
         type: 'github',
         description:
-          'Bayaan is now open source. Star, report issues, or submit a PR',
+          `${branding.appName} is open source. Star, report issues, or submit a PR`,
         icon: 'github',
         iconType: 'feather',
       },
@@ -260,16 +262,16 @@ export default function SettingsScreen() {
         router.push('/(d.settings)/whats-new');
         break;
       case 'support':
-        await Linking.openURL('https://thebayaan.com/support');
+        await Linking.openURL(branding.urls.support);
         break;
       case 'featureRequest':
-        await Linking.openURL('https://thebayaan.com/support');
+        await Linking.openURL(branding.urls.support);
         break;
       case 'terms':
-        await Linking.openURL('https://thebayaan.com/terms');
+        await Linking.openURL(branding.urls.terms);
         break;
       case 'privacy':
-        await Linking.openURL('https://thebayaan.com/privacy');
+        await Linking.openURL(branding.urls.privacy);
         break;
       case 'about':
         router.push('/(d.settings)/about');
@@ -278,7 +280,7 @@ export default function SettingsScreen() {
         router.push('/(d.settings)/credits');
         break;
       case 'github':
-        await Linking.openURL('https://github.com/thebayaan/Bayaan');
+        await Linking.openURL(branding.urls.github);
         break;
       default:
         break;
