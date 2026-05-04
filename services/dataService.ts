@@ -4,10 +4,17 @@ import {Reciter, Rewayat, RECITERS} from '../data/reciterData';
 import {usePlayerStore} from './player/store/playerStore';
 import {useReciterStore} from '../store/reciterStore';
 import {useApiHealthStore} from '../store/apiHealthStore';
-import fallbackReciters from '../data/reciters-fallback.json';
+// @ai bundled fallback is now Qariah's catalog; path driven by branding.catalog.bundledFallback
+import catalogFallback from '../assets/data/catalog.json';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const {branding} = require('../config/branding') as typeof import('../config/branding');
 
 const BAYAAN_API_URL = process.env.EXPO_PUBLIC_BAYAAN_API_URL;
 const BAYAAN_API_KEY = process.env.EXPO_PUBLIC_BAYAAN_API_KEY;
+// Non-empty → fetch a static catalog JSON array from this URL (Qariah path).
+// Empty/absent → fall back to the Bayaan paginated API (BAYAAN_API_URL).
+// Update this URL in config/branding.js once the audio CDN is finalised. // @ai
+const CATALOG_LIVE_URL: string = branding.catalog.liveUrl;
 
 // ── Killswitch ───────────────────────────────────────────────────────────────
 // Only fetched when EXPO_PUBLIC_KILLSWITCH_URL is set. Forks that don't
@@ -113,6 +120,22 @@ async function fetchAllRecitersFromApi(): Promise<Reciter[]> {
   return allReciters;
 }
 
+// @ai fetches a static catalog JSON (Qariah's CDN) — simpler than the Bayaan
+// paginated API; expects a top-level array matching the Reciter[] schema.
+async function fetchCatalogFromLiveUrl(url: string): Promise<Reciter[]> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetch(url, {signal: controller.signal});
+    if (!res.ok) throw new Error(`Catalog fetch failed: ${res.status}`);
+    const data = await res.json();
+    if (!Array.isArray(data)) throw new Error('Catalog response is not an array');
+    return data as Reciter[];
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 // ── Surah functions ───────────────────────────────────────────────────────────
 
 export async function getAllSurahs(): Promise<Surah[]> {
@@ -148,13 +171,17 @@ export async function getAllReciters(): Promise<Reciter[]> {
   const {setDisrupted, setRetryFn, clearDisruption} =
     useApiHealthStore.getState();
 
+  // @ai prefer catalog JSON URL (Qariah) over Bayaan paginated API when configured
+  const canFetchFromCatalogUrl = Boolean(CATALOG_LIVE_URL);
   const canFetchFromApi = Boolean(API_BASE && API_KEY);
 
-  if (!canFetchFromApi) {
+  if (!canFetchFromCatalogUrl && !canFetchFromApi) {
     console.warn(
-      '[dataService] EXPO_PUBLIC_BAYAAN_API_URL or EXPO_PUBLIC_BAYAAN_API_KEY is not set.',
+      '[dataService] Neither branding.catalog.liveUrl nor EXPO_PUBLIC_BAYAAN_API_URL is set.',
     );
   }
+
+  const canFetch = canFetchFromCatalogUrl || canFetchFromApi;
 
   const retry = async () => {
     await getAllReciters();
@@ -162,13 +189,13 @@ export async function getAllReciters(): Promise<Reciter[]> {
   setRetryFn(retry);
 
   // Killswitch check — if backend is disabled via CDN config, use bundled fallback
-  if (canFetchFromApi) {
+  if (canFetch) {
     const backendEnabled = await isBackendEnabled();
     if (!backendEnabled) {
       console.log(
         '[dataService] Killswitch active — using bundled fallback data',
       );
-      const fallback = fallbackReciters as Reciter[];
+      const fallback = catalogFallback as Reciter[];
       populateReciters(fallback);
       return fallback;
     }
@@ -178,24 +205,26 @@ export async function getAllReciters(): Promise<Reciter[]> {
 
   if (cached && cached.data.length > 0) {
     populateReciters(cached.data);
-    if (canFetchFromApi) {
+    if (canFetch) {
       refreshRecitersInBackground().catch(() => {});
     }
     return cached.data;
   }
 
-  // First launch — fetch from API (blocking)
-  if (canFetchFromApi) {
+  // First launch — fetch live data (blocking)
+  if (canFetch) {
     try {
-      const apiReciters = await fetchAllRecitersFromApi();
-      if (apiReciters.length > 0) {
-        await setStoredData(RECITERS_KEY, apiReciters);
-        populateReciters(apiReciters);
+      const liveReciters = canFetchFromCatalogUrl
+        ? await fetchCatalogFromLiveUrl(CATALOG_LIVE_URL)
+        : await fetchAllRecitersFromApi();
+      if (liveReciters.length > 0) {
+        await setStoredData(RECITERS_KEY, liveReciters);
+        populateReciters(liveReciters);
         clearDisruption();
-        return apiReciters;
+        return liveReciters;
       }
     } catch (err) {
-      console.warn('[dataService] API fetch failed on first load:', err);
+      console.warn('[dataService] Live fetch failed on first load:', err);
       // Try stale cache before giving up
       const stale = await getStoredData<Reciter[]>(RECITERS_KEY, {
         allowStale: true,
@@ -210,7 +239,7 @@ export async function getAllReciters(): Promise<Reciter[]> {
   }
 
   // Last resort — bundled fallback data
-  const fallback = fallbackReciters as Reciter[];
+  const fallback = catalogFallback as Reciter[];
   if (fallback.length > 0) {
     console.log('[dataService] Using bundled fallback data');
     populateReciters(fallback);
@@ -223,10 +252,13 @@ export async function getAllReciters(): Promise<Reciter[]> {
 async function refreshRecitersInBackground(): Promise<void> {
   const {setDisrupted, clearDisruption} = useApiHealthStore.getState();
   try {
-    const apiReciters = await fetchAllRecitersFromApi();
-    if (apiReciters.length > 0) {
-      await setStoredData(RECITERS_KEY, apiReciters);
-      populateReciters(apiReciters);
+    // @ai prefer catalog URL (Qariah) over Bayaan paginated API when configured
+    const freshReciters = CATALOG_LIVE_URL
+      ? await fetchCatalogFromLiveUrl(CATALOG_LIVE_URL)
+      : await fetchAllRecitersFromApi();
+    if (freshReciters.length > 0) {
+      await setStoredData(RECITERS_KEY, freshReciters);
+      populateReciters(freshReciters);
       clearDisruption();
     }
   } catch {
