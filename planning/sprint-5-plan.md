@@ -5,9 +5,26 @@
 **Worktree:** `~/claude/qariah-v2-sprint-5`
 **Branch:** `sprint-5-qariah-prod-readiness` → fast-forwards to `qariah-main` at close
 
-## Goal
+## Mid-sprint pivot (2026-05-04)
 
-Take the Sprint 4-built user-state plumbing through its first end-to-end real-user QA, swap in production-grade backing services (custom R2 domain, prod PostHog/Sentry, prod QF creds when available), author Play Store + App Store listing metadata, and ship the first TestFlight build. By close: Qariah v2 is one signed binary + one credential flip away from launch.
+S5.1 (end-to-end QA) surfaced an architectural finding: **QF user-data API is not a viable backend for Qariah's user state.** It's purpose-built for Quran.com's UI (Quran-content-typed schemas, fixed allowed keys/values for preferences, no generic key-value capacity). Sprint 4's `services/userState/` was designed against an unverified assumption that QF preferences was a generic KV store.
+
+What S5.1 did prove (real wins, locked in):
+- ✅ QF OAuth2 PKCE + confidential-client (`client_secret_basic`) auth working end-to-end on iOS prelive.
+- ✅ `services/auth/config.ts` + `qfOAuth.ts` + `tokenStore.ts` patches landed.
+- ✅ Token persistence with version-bumped key prefix (`qariah.auth.v2.*`) for forward-compat scope-change invalidation.
+- ✅ Scope handling (bare resource names, not dotted permissions).
+
+What S5.1 deferred:
+- ❌ User-state sync end-to-end QA (the original S5.1 acceptance criteria) → **Sprint 6** once a backend decision is made.
+
+**See `planning/adr-qariah-0003-user-state-backend.md`** — supersedes ADR-0002's "user state via QF user-data API" section. Recommends Option 2: re-target `services/userState/` to `api.v3.qariah.app` (Qariah's existing backend). Decision pending Osman + api-v3 endpoint audit.
+
+Sprint 5 stories that don't depend on user-state sync continue as planned (S5.2, S5.3, S5.5, S5.6, S5.7).
+
+## Goal (revised)
+
+Lock in the QF auth wins from S5.1, swap in production-grade backing services (custom R2 domain, prod PostHog/Sentry, store listing metadata), and ship the first TestFlight build. Document the user-state-backend architectural finding clearly via ADR-0003 so Sprint 6 can pick it up cleanly. By close: Qariah v2 is one signed binary + one credential flip + one user-state-backend decision away from launch.
 
 ## Pre-flight (done at kickoff, 2026-05-04)
 
@@ -33,32 +50,37 @@ The user requested "reuse the QF prod creds from quran-core." Audit finding (thi
 
 ## Stories
 
-### S5.1 — End-to-end OAuth + user-data API QA on prelive (with quran-core's pre-prod creds, already in source defaults)
+### S5.1 — End-to-end OAuth + user-data API QA on prelive  ✅ PARTIALLY COMPLETE / 🅿️ Concept-mapping deferred to Sprint 6
 
-**Goal:** Validate the Sprint 4-built `services/userState/` plumbing against a real QF prelive user — first time end-to-end OAuth → token → API → cache → resync round-trip is exercised. This was Sprint 4 retro item #1 ("blockers carried to Sprint 5") and the critical de-risking story for everything that follows.
+**Original goal:** Validate the Sprint 4-built `services/userState/` plumbing against a real QF prelive user — first end-to-end OAuth → token → API → cache → resync round-trip.
 
-**Acceptance criteria:**
-- Cold install on iOS sim (and Android emu) → onboarding → "Sign in with QF" → QF Hydra prompts for credentials → app receives callback → `tokenStore` writes refresh + access tokens → `<UserStateProvider>` mounts → `pullQfStateIntoCache()` populates `userState.db`.
-- Add a favorite reciter → see `[userState] enqueued favorites sync (3 ids)` in Metro logs → `flushSyncQueue()` POSTs to `/preferences` with `qariah:favoriteReciterIds` JSON → 200 OK → `cache_preferences` row updated.
-- Tap a surah to start playback → `[userState] enqueued reading_session` log → `POST /reading-sessions` 200 OK → row in `cache_reading_sessions`.
-- Force-quit + reinstall → onboarding → sign in → migrationShim is a no-op (QF is already populated) OR populates if QF is empty → favorites + last-played restore from QF.
-- Run a manual offline scenario: airplane mode → make changes → flip back online → `flushSyncQueue` drains.
-- Document any QF-side response quirks discovered (snake_case fields, 4xx semantics) inline in the relevant resource wrapper.
+**Completed during this story (2026-05-04):**
+- ✅ Cold install on iOS sim → onboarding → "Sign in with QF" → QF Hydra prompts → user signs in → app receives callback → `tokenStore` writes tokens → `<UserStateProvider>` mounts → DB ready.
+- ✅ Discovered + fixed three auth bugs (committed as `fix(sprint-5): QF confidential-client auth + corrected scopes`):
+  1. QF dev OAuth client `184475da-...` is **confidential**, not public — requires `client_secret`. Pure PKCE returns 401 `invalid_client`. Patched `qfOAuth.ts` to send HTTP Basic auth (`client_secret_basic` per token_endpoint_auth_method).
+  2. Sprint 4's scope list omitted `preference` entirely → 403 on every `/preferences/*` call. Patched `services/auth/config.ts` to use bare resource-name scopes per QF user-APIs quickstart, not the dotted permission names from the scopes reference page.
+  3. iOS Keychain entries persist across app uninstall on simulator — bumped `tokenStore.ts` key prefix to `qariah.auth.v2.*` to invalidate stale-scope tokens on scope changes.
+- ✅ Reused QF prelive `client_secret` from quran-core archive (`apps/qariah/.env.secrets`) — same `184475da-...` + secret pair. Stored in gitignored `.env.local` as `EXPO_PUBLIC_QF_CLIENT_SECRET`.
 
-**Files touched:**
-- Likely zero code changes — this is QA against the existing Sprint 4 build.
-- IF discovered bugs: targeted fixes in `services/userState/` (likely `qfApiClient.ts` for header / response-shape issues; `migrationShim.ts` for envelope-parsing edge cases).
+**Deferred to Sprint 6 (architectural finding — see `planning/adr-qariah-0003-user-state-backend.md`):**
+- QF user-data API is **schema-strict** and **Quran-content-typed**, not a generic key-value backend. Sprint 4's design (`qariah:favoriteReciterIds` etc. as preference keys) is invalid: QF preferences accepts only fixed groups (`tafsirs`, `audio`, `theme`, `quranReaderStyles`, ...) with fixed allowed keys per group. Bookmarks are Quran positions, collections only have a name field.
+- Mapping audit: only `theme` maps cleanly; reciter/rewayah/favorites/reciter-specific-progress have NO QF fit because Qariah's reciters aren't in QF's catalog and the qira'at concept doesn't exist in QF.
+- ADR-0003 recommends Option 2: re-target `services/userState/` to `api.v3.qariah.app` (Qariah's existing backend). Sprint 4's cache + sync queue + bus all stay; only the HTTP wire format changes.
 
-**Risks:**
-- Pre-prod token + client_id pairing requires `EXPO_PUBLIC_QF_ENV` unset (defaults to prelive in `services/auth/config.ts`) — verify the auth + API base URLs both resolve to `*-prelive.quran.foundation` before testing.
-- Pre-prod QF user-data tables may be empty or schema-drifted relative to docs. `getDefaultCollection()` returns null on 404 (handled). `getLatestReadingSession()` returns null on empty (handled). `getPreference<T>(key)` returns null on 404 (handled). If anything else 4xxs, capture the response and decide: defensive fallback in our wrapper, or surface as bug.
-- The QF dev OAuth client's redirect URI is `com.qariah.app:/quranoauth2redirect` — this is why the secondary scheme exists. Don't drop the secondary scheme until S5.4.
+**Other findings logged for retro:**
+- `expo-dev-client` intercepts `com.qariah.app:/quranoauth2redirect` deep-link callbacks on Android (DevLauncherActivity NPE on `Set.addAll(null)`). Won't affect release builds (no DevLauncherActivity). Documented as a Sprint 5 lesson; no fix needed.
+- `branding.liveUrl = qariahaudio.s3.wasabisys.com/catalog/catalog-v1.json` returns 403 — Wasabi access removed during Sprint 2 R2 migration. App falls back to bundled catalog (works fine). Folded into S5.2 below.
 
-**Estimate:** 1.5 days (1 day exploratory QA + 0.5 day buffer for discovered bugs). If serious schema drift surfaces, may pivot like Sprint 3 did.
+**Files touched (committed):**
+- `services/auth/config.ts` — clientSecret support + corrected scopes.
+- `services/auth/qfOAuth.ts` — HTTP Basic auth for confidential client.
+- `services/auth/tokenStore.ts` — bumped key prefix to `qariah.auth.v2.*`.
 
-### S5.2 — R2 custom domain swap (`qariah-storage.xyz`)
+**Estimate:** Original 1.5 days; spent ~3h on the auth fixes + investigation; user-state-sync QA → Sprint 6.
 
-**Goal:** Replace `pub-7672860e80264854b543f2298b587464.r2.dev` with `qariah-storage.xyz` across `assets/data/catalog.json`. This is a launch-readiness item — the public R2 dev URL is fine for testing but not for an App Store listing.
+### S5.2 — R2 custom domain swap (`qariah-storage.xyz`) + drop stale Wasabi liveUrl
+
+**Goal:** Replace `pub-7672860e80264854b543f2298b587464.r2.dev` with `qariah-storage.xyz` across `assets/data/catalog.json`. This is a launch-readiness item — the public R2 dev URL is fine for testing but not for an App Store listing. Also drops the stale `qariahaudio.s3.wasabisys.com/catalog/catalog-v1.json` liveUrl (S5.1 finding — Wasabi 403 since the Sprint 2 R2 migration; app falls back to bundled catalog correctly but the warning is noise).
 
 **Acceptance criteria:**
 - `qariah-storage.xyz` is on Cloudflare nameservers (manual DNS step — domain must be Cloudflare-managed).
@@ -183,19 +205,20 @@ The user requested "reuse the QF prod creds from quran-core." Audit finding (thi
 
 **Estimate:** 0.5 day.
 
-## Summary of capacity
+## Summary of capacity (revised after S5.1 pivot)
 
-| Story | Estimate |
-|---|---|
-| S5.1 — End-to-end prelive QA | 1.5 day |
-| S5.2 — R2 custom domain | 0.5 day |
-| S5.3 — PostHog + Sentry prod | 0.5 day |
-| S5.4 — Prod QF creds email + flip | 0.25 day work + N days latency |
-| S5.5 — Listing metadata | 0.5–1 day |
-| S5.6 — First TestFlight | 1 day |
-| S5.7 — Boot-gate + retro | 0.5 day |
-| **Total work hours** | **~5 days** |
-| **Total wall-time (incl. QF email latency)** | **~7 days** |
+| Story | Estimate | Status |
+|---|---|---|
+| S5.1 — Auth fixes (auth/config + qfOAuth + tokenStore) | 0.25 day spent | ✅ Done |
+| S5.1 — User-state concept-mapping QA | (was 1.25 day) | 🅿️ Deferred to Sprint 6 (ADR-0003) |
+| S5.2 — R2 custom domain + drop stale Wasabi liveUrl | 0.5 day | Pending |
+| S5.3 — PostHog + Sentry prod | 0.5 day | Pending |
+| S5.4 — Prod QF creds email + flip | 0.25 day work + N days latency | Pending |
+| S5.5 — Listing metadata | 0.5–1 day | Pending |
+| S5.6 — First TestFlight | 1 day | Pending |
+| S5.7 — Boot-gate + retro | 0.5 day | Pending |
+| **Total remaining work hours** | **~3.5 days** | |
+| **Total wall-time (incl. QF email latency)** | **~5–6 days** | |
 
 ## Divergence-ledger impact
 
