@@ -44,6 +44,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
 import * as https from 'https';
 import {spawnSync} from 'child_process';
 import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
@@ -350,27 +351,56 @@ function checkFfmpegAvailable(): void {
 
 /**
  * Transcode an in-memory audio buffer of any format ffmpeg understands into
- * a 192k CBR MP3 buffer. Uses pipe stdin/stdout — no temp files.
+ * a 192k CBR MP3 buffer.
+ *
+ * Sprint 5 lesson (S5.2 follow-on): the original implementation piped both
+ * stdin and stdout through `spawnSync({input})`. That deadlocks once the
+ * source exceeds the OS pipe buffer (~64KB on macOS) — Node's spawnSync
+ * doesn't drain stdout while feeding stdin, so ffmpeg fills its output
+ * buffer and blocks, then the parent process never finishes writing. Result:
+ * ffmpeg sees ~0 bytes on stdin and emits a 150-400 byte empty MP3, which
+ * the calling code then happily uploads to R2 (overwriting the real audio).
+ * The pipe path was never exercised on a large file before Sprint 5 so it
+ * survived undetected.
+ *
+ * Fix: write source to a temp file, ffmpeg reads from disk, output to a
+ * second temp file, both cleaned up after read. Same pattern as Sprint 3's
+ * fix-safa-formats.mjs which always worked. Sanity-checks output size
+ * before returning so silent corruption is caught at this layer.
  */
 function transcodeToMp3(input: Buffer): Buffer {
-  const r = spawnSync(
-    'ffmpeg',
-    [
-      '-loglevel', 'error',
-      '-i', 'pipe:0',
-      '-codec:a', 'libmp3lame',
-      '-b:a', '192k',
-      '-map_metadata', '0',
-      '-id3v2_version', '3',
-      '-f', 'mp3',
-      'pipe:1',
-    ],
-    {input, maxBuffer: 200 * 1024 * 1024}, // 200MB cap (some WAV originals are 60MB+)
-  );
-  if (r.status !== 0) {
-    throw new Error(`ffmpeg transcode failed (${r.status}): ${r.stderr.toString().slice(0, 500)}`);
+  const STAGE_DIR = path.join(os.tmpdir(), 'qariah-transcode');
+  fs.mkdirSync(STAGE_DIR, {recursive: true});
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const inPath = path.join(STAGE_DIR, `in-${stamp}.bin`);
+  const outPath = path.join(STAGE_DIR, `out-${stamp}.mp3`);
+  fs.writeFileSync(inPath, input);
+  try {
+    const r = spawnSync(
+      'ffmpeg',
+      [
+        '-loglevel', 'error',
+        '-i', inPath,
+        '-codec:a', 'libmp3lame',
+        '-b:a', '192k',
+        '-map_metadata', '0',
+        '-id3v2_version', '3',
+        '-f', 'mp3',
+        '-y', outPath,
+      ],
+    );
+    if (r.status !== 0) {
+      throw new Error(`ffmpeg transcode failed (${r.status}): ${r.stderr.toString().slice(0, 500)}`);
+    }
+    const out = fs.readFileSync(outPath);
+    if (out.length < 1024) {
+      throw new Error(`ffmpeg output suspiciously small: ${out.length} bytes (likely empty MP3)`);
+    }
+    return out;
+  } finally {
+    try { fs.unlinkSync(inPath); } catch {}
+    try { fs.unlinkSync(outPath); } catch {}
   }
-  return r.stdout;
 }
 
 // ─── Main ────────────────────────────────────────────────────────────────────

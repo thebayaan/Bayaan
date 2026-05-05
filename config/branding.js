@@ -71,7 +71,13 @@ const branding = {
   },
 
   catalog: {
-    liveUrl: 'https://qariahaudio.s3.wasabisys.com/catalog/catalog-v1.json',
+    // Live-update path. Uploaded by scripts/upload-catalog.mjs to R2 bucket
+    // `qariah-audio` at `catalog/catalog-v1.json`. Sprint 5 S5.2 swap from
+    // the original `qariahaudio.s3.wasabisys.com` Wasabi-hosted JSON (Wasabi
+    // access removed during Sprint 2 R2 migration → 403 since). App falls
+    // back to `bundledFallback` on any non-200; bundled is the source of
+    // truth for shipped builds.
+    liveUrl: 'https://new.qariah-storage.xyz/catalog/catalog-v1.json',
     bundledFallback: './assets/data/catalog.json',
   },
 
