@@ -2,6 +2,9 @@ import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
 import {Reciter} from '@/data/reciterData';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+// @ai Qariah-only: auth-gated QF sync side-effect. No-op for unauthenticated
+// users (upstream-equivalent behavior). See services/userState/syncBus.ts.
+import {enqueueFavoritesSync} from '@/services/userState';
 
 interface FavoriteReciterWithTimestamp extends Reciter {
   favoritedAt: number;
@@ -28,6 +31,7 @@ export const useFavoriteRecitersStore = create<FavoriteRecitersState>()(
       favoriteReciters: {},
 
       addFavoriteReciter: (reciter: Reciter) => {
+        let nextIds: string[] | null = null;
         set(state => {
           if (state.favoriteReciterIds.includes(reciter.id)) {
             return state;
@@ -38,27 +42,34 @@ export const useFavoriteRecitersStore = create<FavoriteRecitersState>()(
             favoritedAt: Date.now(),
           };
 
+          nextIds = [...state.favoriteReciterIds, reciter.id];
           return {
-            favoriteReciterIds: [...state.favoriteReciterIds, reciter.id],
+            favoriteReciterIds: nextIds,
             favoriteReciters: {
               ...state.favoriteReciters,
               [reciter.id]: reciterWithTimestamp,
             },
           };
         });
+        // @ai Qariah-only: mirror to QF preferences if signed in.
+        if (nextIds) enqueueFavoritesSync(nextIds);
       },
 
       removeFavoriteReciter: (reciterId: string) => {
-        set(state => ({
-          favoriteReciterIds: state.favoriteReciterIds.filter(
-            id => id !== reciterId,
-          ),
-          favoriteReciters: Object.fromEntries(
-            Object.entries(state.favoriteReciters).filter(
-              ([id]) => id !== reciterId,
+        let nextIds: string[] | null = null;
+        set(state => {
+          nextIds = state.favoriteReciterIds.filter(id => id !== reciterId);
+          return {
+            favoriteReciterIds: nextIds,
+            favoriteReciters: Object.fromEntries(
+              Object.entries(state.favoriteReciters).filter(
+                ([id]) => id !== reciterId,
+              ),
             ),
-          ),
-        }));
+          };
+        });
+        // @ai Qariah-only: mirror to QF preferences if signed in.
+        if (nextIds) enqueueFavoritesSync(nextIds);
       },
 
       toggleFavoriteReciter: (reciter: Reciter) => {

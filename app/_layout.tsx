@@ -51,6 +51,7 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import * as Sentry from '@sentry/react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {AuthProvider} from '@/services/auth';
+import {UserStateProvider} from '@/services/userState';
 import {isOnboarded} from '@/services/onboarding/onboardingState';
 
 // Configure Reanimated logger
@@ -470,6 +471,7 @@ function RootLayout() {
         }}>
         <AnalyticsConnector />
         <AuthProvider>
+        <UserStateProvider>
         <ThemeProvider value={navigationTheme}>
           <SafeAreaProvider>
             <ExpoAudioProvider>
@@ -520,6 +522,7 @@ function RootLayout() {
             </ExpoAudioProvider>
           </SafeAreaProvider>
         </ThemeProvider>
+        </UserStateProvider>
         </AuthProvider>
       </PostHogProvider>
     </ErrorBoundary>
