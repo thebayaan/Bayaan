@@ -79,6 +79,27 @@ function buildAuthorizeUrl(
   return `${config.endpoints.authorize}?${params.toString()}`;
 }
 
+/**
+ * Build HTTP Basic Authorization header for confidential-client auth.
+ * QF's `184475da-...` is registered with token_endpoint_auth_method =
+ * `client_secret_basic` — the secret must go in the Authorization header,
+ * not the request body. Verified during Sprint 5 S5.1 (the body-encoded
+ * `client_secret_post` form returns 401 with an explicit error message).
+ *
+ * Per RFC 6749 §2.3.1, both forms percent-encode the credentials. Hydra is
+ * strict about this — use encodeURIComponent on each half.
+ */
+function basicAuthHeader(clientId: string, clientSecret: string): string {
+  const creds = `${encodeURIComponent(clientId)}:${encodeURIComponent(clientSecret)}`;
+  // RN's btoa is available via the global polyfill; fall back to Buffer if not.
+  const encoded =
+    typeof btoa === 'function'
+      ? btoa(creds)
+      : // eslint-disable-next-line @typescript-eslint/no-require-imports
+        (require('buffer').Buffer.from(creds, 'utf8').toString('base64') as string);
+  return `Basic ${encoded}`;
+}
+
 async function exchangeCodeForTokens(
   config: QfOAuthConfig,
   code: string,
@@ -86,14 +107,26 @@ async function exchangeCodeForTokens(
 ): Promise<TokenResponse> {
   const body = new URLSearchParams({
     grant_type: 'authorization_code',
-    client_id: config.clientId,
     redirect_uri: config.redirectUri,
     code,
     code_verifier: codeVerifier,
   });
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/x-www-form-urlencoded',
+  };
+  // Confidential-client auth: HTTP Basic header (token_endpoint_auth_method =
+  // `client_secret_basic`). QF's dev client `184475da-...` rejects body-encoded
+  // `client_secret_post` with explicit 401. Public clients (when prod creds
+  // arrive in S5.4 if they register a public client) fall through to client_id
+  // in the body via the else branch.
+  if (config.clientSecret) {
+    headers.Authorization = basicAuthHeader(config.clientId, config.clientSecret);
+  } else {
+    body.set('client_id', config.clientId);
+  }
   const res = await fetch(config.endpoints.token, {
     method: 'POST',
-    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+    headers,
     body: body.toString(),
   });
   if (!res.ok) {
@@ -181,12 +214,20 @@ export async function refreshAccessToken(refreshToken: string): Promise<AuthToke
     const config = getQfOAuthConfig();
     const body = new URLSearchParams({
       grant_type: 'refresh_token',
-      client_id: config.clientId,
       refresh_token: refreshToken,
     });
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    };
+    // Same client_secret_basic vs public-client branching as exchangeCodeForTokens.
+    if (config.clientSecret) {
+      headers.Authorization = basicAuthHeader(config.clientId, config.clientSecret);
+    } else {
+      body.set('client_id', config.clientId);
+    }
     const res = await fetch(config.endpoints.token, {
       method: 'POST',
-      headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+      headers,
       body: body.toString(),
     });
     if (!res.ok) {

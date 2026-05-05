@@ -13,10 +13,17 @@
 
 import * as SecureStore from 'expo-secure-store';
 
-const KEY_ACCESS = 'qariah.auth.access_token';
-const KEY_REFRESH = 'qariah.auth.refresh_token';
-const KEY_ID_TOKEN = 'qariah.auth.id_token';
-const KEY_EXPIRES_AT = 'qariah.auth.expires_at_ms'; // unix ms
+// Key prefix bumped to `v2` during Sprint 5 S5.1 to invalidate any access
+// tokens issued before the scope set was widened to QF's dotted child scopes
+// (preference.read, reading_session.read, etc.). Old-scope tokens 403 silently
+// against /preferences and /reading-sessions; bumping the prefix makes them
+// invisible to loadTokens() and forces a fresh sign-in.
+//
+// Future scope changes that should force re-authentication: bump the version.
+const KEY_ACCESS = 'qariah.auth.v2.access_token';
+const KEY_REFRESH = 'qariah.auth.v2.refresh_token';
+const KEY_ID_TOKEN = 'qariah.auth.v2.id_token';
+const KEY_EXPIRES_AT = 'qariah.auth.v2.expires_at_ms'; // unix ms
 
 const STORE_OPTIONS: SecureStore.SecureStoreOptions = {
   keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK,

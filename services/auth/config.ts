@@ -45,22 +45,43 @@ const DEFAULT_CLIENT_ID = '184475da-e69c-460b-97f1-843c2fc86d26';
 const DEFAULT_REDIRECT_URI = 'com.qariah.app:/quranoauth2redirect';
 
 /**
- * OAuth2 scopes needed for user-data sync (Sprint 3+).
- * Matches the upstream scopes used by api-v2's QF integration.
+ * OAuth2 scopes needed for user-data sync.
+ *
+ * Per QF user-APIs quickstart, scopes are bare resource names — `preference`,
+ * `reading_session`, etc. — not the dotted child names listed on the scopes
+ * reference page (those describe permissions a parent scope grants, not
+ * requestable strings; requesting `preference.read` returns
+ * `invalid_scope: ... not allowed to request scope 'preference.read'`).
+ *
+ * Sprint 5 S5.1 finding: the original list (Sprint 4) omitted `preference`
+ * entirely, so /preferences calls 403'd post-auth even though sign-in succeeded.
+ *
+ * Source: https://api-docs.quran.foundation/docs/tutorials/oidc/user-apis-quickstart/
  */
 const DEFAULT_SCOPES = [
   'openid',
   'offline_access',
   'user',
-  'collection',
+  'preference',
   'reading_session',
+  'collection',
   'bookmark',
   'goal',
+  'streak',
 ];
 
 export interface QfOAuthConfig {
   env: QfEnv;
   clientId: string;
+  /**
+   * QF dev OAuth client `184475da-...` is registered as a CONFIDENTIAL client
+   * at Hydra — token exchange + refresh require `client_secret` in addition to
+   * PKCE. Pure-PKCE-without-secret returns `invalid_client` (401). Set
+   * `EXPO_PUBLIC_QF_CLIENT_SECRET` to enable confidential-client auth. Leave
+   * empty for public-client OAuth (when prod creds register a public client).
+   * Sprint 5 (S5.1) finding — verified end-to-end on iOS sim against prelive.
+   */
+  clientSecret: string | null;
   redirectUri: string;
   scopes: string[];
   endpoints: {
@@ -77,11 +98,13 @@ export function getQfOAuthConfig(): QfOAuthConfig {
   const envCfg = ENV_CONFIG[env];
 
   const clientId = process.env.EXPO_PUBLIC_QF_CLIENT_ID || DEFAULT_CLIENT_ID;
+  const clientSecret = process.env.EXPO_PUBLIC_QF_CLIENT_SECRET || null;
   const redirectUri = process.env.EXPO_PUBLIC_QF_REDIRECT_URI || DEFAULT_REDIRECT_URI;
 
   return {
     env,
     clientId,
+    clientSecret,
     redirectUri,
     scopes: DEFAULT_SCOPES,
     endpoints: {
