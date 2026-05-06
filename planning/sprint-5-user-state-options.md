@@ -2,256 +2,212 @@
 
 **Date:** 2026-05-05
 **Author:** Sprint 5 mid-sprint deep-dive (commissioned after S5.1 found that QF user-data API can't serve as a Qariah KV store).
-**Supersedes (in part):** `planning/adr-qariah-0003-user-state-backend.md` § "Open questions" — those questions are now answered.
+**Revision 2 (2026-05-05):** Original investigation looked at the wrong source tree and missed api-v2 entirely. User supplied the actual production architecture; this rewrite is based on those facts.
+**Supersedes:** `planning/adr-qariah-0003-user-state-backend.md` § "Open questions". Many open questions are now answered.
 **Decision needed before:** Sprint 6 kickoff.
 
 ---
 
 ## What "user state" actually means in Qariah v2
 
-Five concrete pieces of state the app needs to persist (and ideally sync across devices):
-
 | State | Used for | Currently in v2 code |
 |---|---|---|
 | **Favorite reciters** | "Favorites" tab | `useFavoriteRecitersStore` (zustand persist + AsyncStorage `player-favorite-reciters-storage`) |
+| **Favorite surahs** | (planned) | not yet implemented in v2 |
 | **Recently played / last-played track** | "Continue listening" hero | `useRecentlyPlayedStore` (zustand persist + AsyncStorage `player-recently-played-storage`) |
 | **Theme** | Light/dark/auto | `themeStore` (zustand) |
-| **Default reciter** | First-launch + sign-in seeding | not implemented; planned as a Settings option |
-| **Default rewayah** | Same as default reciter | not implemented; planned |
-
-Two additional pieces inherited from Bayaan upstream that we'd lose if we drop the QF integration entirely:
-- Bookmarks (Quran-position bookmarks; ayah/juz/page/surah)
-- Reading position (chapter+verse)
+| **Default reciter / default rewayah** | First-launch + sign-in seeding | not implemented |
+| **User profile** (name, bio, settings) | Settings → Account | not yet implemented in v2 |
+| **Reflections / community posts** (Quran Reflect) | (planned for v2.x; not in v2.0 scope) | not in v2 |
+| **Bookmarks** | (Bayaan-inherited; ayah-position) | inherited from upstream Bayaan, local-only there |
 
 ---
 
-## What the **existing production implementation** actually does (investigated 2026-05-05)
+## What the **existing production implementation** actually does
 
-### v1 Flutter app (currently shipping, `~/gemini/qariah/Qariah-mobile-app`)
+### Production architecture (per user, 2026-05-05)
 
-- **All user state is local-only**, persisted to Flutter `SharedPreferences`.
-  - Favorites: single `PreferenceUtils.favorites` key holds a JSON array of typed objects (`{type: "UsersEntity"|"SurahEntity"|"RecitationsEntity", data: {...}}`). `lib/utils/preference_utils.dart`, `lib/repositories/favorites_repository.dart`.
-  - Player settings (bgVideo, repeat, textMode): `PreferenceUtils.playerSettings`.
-  - Auth tokens: `PreferenceUtils.JWTToken`, `PreferenceUtils.UserToken`.
-- **No QF OAuth**. v1 has its own social-login flow (`/auth/local/social-*` against api-v3) — Google/Apple/email register+login, no Quran Foundation involvement.
-- **api-v3 calls are read-only catalog**: `GET /reciters`, `GET /recitations`, `GET /suwar`. Plus a single write: `POST /recitation-statistics` for play-count tracking. No favorites/preferences sync.
-- **No theme persistence** — the app is hardcoded to `CustomTheme.lightTheme`. No dark mode, no user choice.
-- **No "default reciter" or "default rewayah"** — users select per-session.
-- **Cross-device sync: zero.** Reinstalling loses everything.
+There are **TWO Qariah backends** plus the QF backend:
 
-**Key insight:** The shipping app today doesn't do server-side user-state sync at all. The user-facing pitch for "sync across devices" is brand-new in v2.
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│                       Qariah mobile app                             │
+└─────────────────┬───────────────────┬───────────────┬───────────────┘
+                  │                   │               │
+                  ▼                   ▼               ▼
+       ┌──────────────────┐  ┌─────────────────┐  ┌──────────┐
+       │  api-v2          │  │  api-v3         │  │  Local   │
+       │  api.qariah.app  │  │  api.v3.        │  │  storage │
+       │                  │  │  qariah.app     │  │          │
+       │  MongoDB-backed  │  │                 │  │          │
+       │  user state      │  │  Read-only      │  │  Audio   │
+       │                  │  │  catalog        │  │  cache,  │
+       │  ┌─────────────┐ │  │                 │  │  player  │
+       │  │ Favorites   │ │  │  - reciters     │  │  state   │
+       │  │ User profile│ │  │  - surahs       │  │          │
+       │  │ Qariah-     │ │  │  - recitations  │  └──────────┘
+       │  │ specific    │ │  │  - play counts  │
+       │  │ settings    │ │  │                 │
+       │  └─────────────┘ │  └─────────────────┘
+       │                  │
+       │  ┌─────────────┐ │
+       │  │ QfApi-      │ │  proxy
+       │  │ Controller  │─┼─────────►  ┌──────────────────────────┐
+       │  │ (proxies QF │ │            │  Quran Foundation         │
+       │  │  with user's│ │            │  - OAuth IdP (Hydra)      │
+       │  │  refresh    │ │            │  - Reflections / Quran    │
+       │  │  token)     │ │            │    Reflect community      │
+       │  └─────────────┘ │            │  - User-data API          │
+       └──────────────────┘            └──────────────────────────┘
+```
 
-### api-v3 backend (`https://api.v3.qariah.app/api`)
+### Where each piece of state actually lives
 
-Live probes against the public `Api-Access-Token: Qariah-APP` header confirm:
+**Qariah's own backend (api-v2 → MongoDB):**
+- Favorites (surahs + reciters) — Qariah-shaped, uses Qariah's reciter IDs that match api-v3's catalog.
+- User profile (name, bio, Qariah-specific settings).
+- Refresh tokens (so the app can keep the QF session alive without re-prompting).
 
-- **It is a read-only catalog API.** All probed user-state paths return 404:
-  - `/api/preferences` → 404
-  - `/api/user/preferences` → 404
-  - `/api/user`, `/api/me` → 404
-  - `/api/favorites`, `/api/user/favorites` → 404
-  - `/api/reading-sessions`, `/api/user/reading-sessions` → 404
-  - `/api/docs`, `/api/swagger`, `/api/openapi.json` → 404
-- Documented working endpoints: `/api/reciters`, `/api/reciters/{id}/recitations`, `/api/recitations`, `/api/suwar`. All read-only catalog data.
-- Single write endpoint: `/api/recitation-statistics` (anonymous play-count tracking; no user-binding).
-- `Qariah-APP` is a static, public, shared token — not per-user. Every Qariah install presents the same token. Suitable only for catalog reads.
+**Quran Foundation backend (proxied through api-v2's `QfApiController`):**
+- Reflections, posts, comments (Quran Reflect community features).
+- The proxy attaches the user's QF OAuth tokens server-side, so the QF backend sees a real QF identity.
+- Cross-platform sync: a reflection written in Qariah is visible in Quran.com / other QF-integrated apps using the same QF account, and vice versa.
+- Authentication identity: QF Hydra is source of truth.
 
-**Key insight:** api-v3 is not "the Qariah backend" in any meaningful sense for user state. It's a catalog server. To use it for user state, we'd be **building a new backend service** that happens to share the api-v3 hostname.
+**Local-only on device:**
+- Audio download cache (`expo-file-system`).
+- Player ephemeral state (queue, current position).
+- Legacy favorites for users who haven't migrated to the api-v2-synced format yet (transition still in progress per user's note).
 
-### quran-core RN attempt (archived `~/claude/quran-core-archived-sprint-10/apps/qariah/src`)
+### What this means for v2
 
-This was the previous (now-archived) RN rewrite. It planned a hybrid model:
+**The hybrid model is already built and shipping in v1.** The v2 rebuild's design question isn't "should we sync user state?" — that question was answered in v1 with "yes, hybrid: Qariah backend for Qariah-shaped state, QF backend for community state." The v2 question is narrower: **how does v2 plug into the existing backends?**
 
-- **QF OAuth for auth**, with Qariah's backend exchanging the QF code for an app-issued JWT (the QF refresh token never reaches the client). `apps/qariah/src/auth/qfOAuth.ts`, `apps/qariah/src/stores/authStore.ts:12-15` — explicit note: "The Qariah backend manages the Quran Foundation refresh token server-side."
-- **Favorites via `/api/favourites` on api-v3** — `apps/qariah/src/stores/favoritesStore.ts:84` references `GET /api/favourites`, with `POST /api/favourites` and `DELETE /api/favourites/{targetId}`.
-
-But the live API returns 404 for `/api/favourites` (with or without trailing slash) when probed today. Two possible explanations:
-
-1. The endpoint was never deployed — quran-core's RN code is a planning artifact that never ran end-to-end against prod.
-2. The endpoint was deployed during sprint 0-10 development but later torn down when quran-core was archived.
-
-Either way, **this code did not exercise a live `/api/favourites` endpoint at any sustained scale**. We can't treat it as evidence of a working production system.
-
-quran-core also planned but did NOT build:
-- User preferences endpoint (theme, default reciter, default rewayah, last-played position).
-- Reading-session tracking.
-- Player state sync (queue, current position).
-
-What it DID build and exercise end-to-end:
-- QF OAuth login flow (code exchange via Qariah's backend → app-issued JWT).
-- Mushaf reading position (local-only, AsyncStorage).
-- The `/api/favourites` calls *probably* worked at some point (the code is too detailed to be pure speculation), but no live evidence today.
-
-**Key insight:** "Use the existing api-v3 backend for user state" is what quran-core's archived plan said. The investigation reveals that's a fiction — api-v3 today does not expose user-state endpoints, and the quran-core code referencing `/api/favourites` cannot be verified as having ever worked. **There is no existing production user-state backend to reuse.**
+This invalidates the prior recommendation (Option A, local-only) entirely. Local-only would be a regression from working production behavior.
 
 ---
 
-## The four options, evaluated against this reality
+## The four options, re-evaluated
 
-For each: what it does, what user state it covers, what the migration path looks like for current v1 users, and the honest cost.
+### Option A — Local-only
 
-### Option A — Local-only, no server sync
+**Verdict: regression from prod. Reject.**
 
-**What it does:** Same model as v1 today. Zustand persist + AsyncStorage on device. No backend involvement at all. QF auth still works for sign-in identity (and analytics user-id), but tokens are unused for state.
+v1 already syncs favorites + profile to api-v2. Telling v2 users their favorites won't sync across devices is feature loss compared to what they have today. Ship-blocker.
 
-**Coverage:**
-- ✅ All five state types (favorites, last-played, theme, default reciter, default rewayah) just stay in zustand persist.
-- ❌ Cross-device sync: none.
-- ❌ Reinstall recovery: none. User loses state on any device wipe / fresh install.
+### Option B — QF user-data API only
 
-**Migration path for v1 users:**
-- v1 → v2 first launch reads SharedPreferences (Flutter) or AsyncStorage if v1 happened to use it. Flutter SharedPreferences is platform-native (iOS NSUserDefaults / Android SharedPreferences) and is **not** accessible from RN AsyncStorage by default.
-- Honest answer: v1 favorites are likely lost in the v1→v2 transition unless we write a one-time native bridge to read iOS NSUserDefaults / Android SharedPreferences and seed v2's zustand store.
-- That bridge is ~1-2 days of work but feasible (`expo-modules` can write a native module that reads platform prefs).
+**Verdict: still wrong. Reject.**
 
-**Engineering cost:**
-- Sprint 4's `services/userState/` becomes dead code — delete or refactor as Sprint 6 cleanup. ~1 day to delete cleanly.
-- Native-bridge migration shim (if we want v1 users to keep their state): ~1-2 days.
-- Total: ~2-3 days.
+S5.1 found QF's user-data API is schema-strict and Quran-content-typed. Qariah's reciters aren't in QF's catalog (no integer ID). 80% of Qariah-shaped state has no QF home. Independent of v1's behavior, this option doesn't work.
 
-**Pros:**
-- Cheapest by far. Ships immediately.
-- Zero new backend ops surface.
-- Privacy story: "we don't sync your data to any server." Real, defensible.
+### Option C — Hybrid (QF auth + Qariah-owned backend)
 
-**Cons:**
-- Loses the "restore on reinstall" pitch entirely. Major v2 differentiator gone.
-- For multi-device users (iPhone + iPad + Android), each device starts blank.
+**Verdict: this IS the production architecture. Adopt directly.**
 
-### Option B — QF user-data API
+Map v2 to existing prod infrastructure:
 
-**What it does:** What Sprint 4 attempted. Auth via QF OAuth, all user state via QF's `/preferences`, `/reading-sessions`, `/collections`, `/bookmarks`, `/notes` endpoints.
+| State type | Backend | Endpoint surface (existing in v1) |
+|---|---|---|
+| Favorite reciters | api-v2 MongoDB | likely `/favorites` or `/favourites` (need to inspect actual api-v2 code/schema) |
+| Favorite surahs | api-v2 MongoDB | same |
+| User profile | api-v2 MongoDB | likely `/users/me` or `/profile` |
+| Last-played track | api-v2 MongoDB (extend if not present) | likely a new `/reading-sessions` or extension to user profile |
+| Theme | api-v2 MongoDB (extend if not present) | likely settings sub-object on user profile |
+| Default reciter / rewayah | api-v2 MongoDB (extend if not present) | settings sub-object |
+| Reflections (v2.x) | QF via api-v2's QfApiController | already proxied in v1 |
+| Audio cache + player ephemeral state | Local | unchanged |
 
-**Coverage (per S5.1 investigation):**
-- ✅ Theme (`theme.type ∈ {auto, light, sepia, dark}`).
-- ⚠️ Last-played: only chapter+verse via `reading_session`. Loses reciter context. Singleton (not per-reciter history).
-- ❌ Favorite reciters: no QF resource models a reciter-favorite. Bookmarks are Quran positions; collections are named buckets for Quran-position bookmarks.
-- ❌ Default reciter: `audio.reciter` exists but expects QF's integer reciter ID. Qariah's 4 female reciters aren't in QF's catalog → no integer ID exists.
-- ❌ Default rewayah: no QF concept (closest is `mushafId 1-19` which is mushaf rendering, not qira'at).
+The work for v2 is:
+1. **Audit api-v2's actual user-state schema.** Read the api-v2 codebase. Understand which endpoints exist, which fields each entity has, what's authenticated vs. anonymous, error semantics.
+2. **Refactor `services/userState/` to point at api-v2 instead of QF.** Sprint 4's machinery (cache, queue, bus, schema versioning, side-effect injection in player stores) all stays. Only the resource wrappers (`preferences.ts`, `readingSessions.ts`, `bookmarks.ts`, `collections.ts`, `qfApiClient.ts`) change.
+3. **Add any missing endpoints to api-v2** for state v1 didn't sync (likely: theme, default-reciter, default-rewayah, last-played-track). User says these are "Qariah-specific settings" stored in MongoDB already — needs verification.
+4. **Auth bridging:** the v2 sign-in flow uses QF OAuth (Sprint 5 S5.1 fixes are correct), but the access token is for talking to QF directly. To talk to api-v2, the app needs an api-v2 session. v1 has a server-side QF code exchange that mints a Qariah-app-issued JWT — replicate this. Sprint 5's `services/auth/qfOAuth.ts` does PKCE directly client-side; need to swap to "client opens auth URL → callback hits api-v2's OAuth callback endpoint → api-v2 exchanges code with QF using its own client_secret → api-v2 issues Qariah JWT → app stores Qariah JWT for future api-v2 calls."
 
-**Migration path for v1 users:**
-- No path. v1 users have local-only state. v2 with QF requires sign-in. First launch would offer a one-time "import local state into QF" flow — but only theme has a clean QF home; the other 80% of state has nowhere to go.
-- v1 favorites + last-played would be silently dropped during sign-in.
+This is Sprint 6 scope. Estimate: 1.5–2 weeks (most of the time is verifying api-v2 endpoints + adapting `services/userState/` + the auth bridge change). The endpoints already exist for the core data; only "fill the gaps" endpoints are net-new.
 
-**Engineering cost:**
-- Sprint 4's plumbing already exists. The remaining work is figuring out which 20% of Qariah state actually fits QF's schemas + writing the explicit "we lose these on sign-in" UI.
-- ~3-5 days, with significant product-side scope reduction.
+### Option D — Greenfield microservice
 
-**Pros:**
-- Reuses QF auth for everything. No new backend ops.
-- "Sync across devices" works for the parts we can map.
+**Verdict: reject. Don't build a third backend when api-v2 already has what we need.**
 
-**Cons:**
-- 80% of Qariah state has no QF home. The pitch "sync your favorites across devices" is a lie unless we lie about what favorites means (or only sync theme).
-- Hard product compromise: either redefine "favorites" as "Quran-position bookmarks" (changes the v2 product), or ship cross-device sync that only covers theme.
-- Permanent dependence on QF's roadmap. If QF deprecates or changes a resource, Qariah breaks.
-
-### Option C — Hybrid: QF auth + Qariah-owned backend for state
-
-**What it does:** Use QF OAuth for sign-in (free, working today). Build out api-v3 (or a new microservice) with Qariah-shaped user-state endpoints. Optionally use QF's `reading_session` for chapter+verse continue-reading (since that maps cleanly).
-
-**Coverage:**
-- ✅ All five state types — Qariah-owned endpoints can match Qariah's data model exactly.
-- ✅ Cross-device sync via the Qariah backend.
-- ✅ QF identity ties Qariah accounts to a real verified user.
-
-**Migration path for v1 users:**
-- v1 users are not on QF (v1 uses social login). v1 → v2 means: open v2, see "Sign in with Quran Foundation" prompt, optionally sign in.
-- Local-state migration shim runs on first sign-in: read v1 SharedPreferences → POST v2 favorites/last-played to the Qariah backend. Same native-bridge work as Option A's migration.
-- Users who skip sign-in get Option A behavior (local-only).
-
-**Engineering cost:**
-- Backend build-out is the big cost. Endpoints needed:
-  - `GET /v2/me` (returns user object linked to QF subject claim)
-  - `POST /v2/me/favorites/reciters` `{reciter_id}` + `DELETE /v2/me/favorites/reciters/{reciter_id}` + `GET /v2/me/favorites/reciters`
-  - `POST /v2/me/last-played` `{reciter_id, surah_number, ayah_number, timestamp}` + `GET /v2/me/last-played`
-  - `GET/PUT /v2/me/preferences` (theme, default reciter id, default rewayah)
-  - `POST /v2/auth/qf/exchange` `{code, code_verifier, redirect_uri}` → `{token, user}` (server-side QF code exchange + JWT issuance, mirroring quran-core's approach)
-- ~2-3 weeks for a minimum-viable backend (NodeJS + Postgres + the QF auth bridge), assuming we own the api-v3 deployment.
-- Sprint 4's `services/userState/` plumbing (cache, queue, bus, schema versioning) is reusable — only the wire format changes.
-
-**Pros:**
-- Schema is ours; no impedance mismatch with Qariah's product concepts.
-- QF identity is verified, real users.
-- Sprint 4's investment isn't wasted — most of `services/userState/` is reused.
-- Future-proof: any new Qariah concept (notes, playlists, follow-other-users) is a backend feature, not a constraint negotiation with QF.
-
-**Cons:**
-- Multi-week new-build with operational responsibility (uptime, scaling, security, GDPR).
-- Cost of running a backend (~$20-100/mo for early scale, more later).
-- Two services to monitor (api-v3 catalog reads + new user-state writes), unless we deploy them together.
-
-### Option D — Custom new microservice
-
-**What it does:** Same as C, but built from scratch as a fresh v2-only service rather than extending api-v3.
-
-**Coverage / migration path / engineering cost:** Same as C. The only difference is the deployment surface (fresh repo + fresh CI vs. extending an existing service). For practical purposes it's a sub-variant of C.
-
-**Why I'm not treating this as a separate option:** the answer to "extend api-v3 or build new" is operational, not architectural. If api-v3's existing codebase is healthy, extend it. If it's a 5-year-old NestJS app no one has touched in 18 months, build new. We don't have visibility into that today — would need a code audit of api-v3's repo.
+api-v2's MongoDB schema is the right model — it speaks Qariah-shaped data, already proxies QF, already shipping. Replacing it with a fresh service is throwaway work.
 
 ---
 
 ## Recommendation
 
-**Option C (hybrid: QF auth + Qariah-owned backend) is the right long-term answer, BUT only if we accept a 2-3 week backend build before Qariah v2 ships with cross-device sync. Sprint 5 should not block on that.**
+**Option C, with concrete v2 implementation plan.**
 
-**Concrete recommendation:**
+**For Sprint 5 close (no architectural change):**
 
-1. **For Sprint 5 close + first TestFlight + initial v2 launch: ship Option A (local-only).** Explicitly remove the cross-device sync language from listing copy. The pitch becomes "the only Qur'an app curated entirely from women reciters" — that alone is the v2 differentiator. Cross-device sync is a v2.x feature.
-2. **For Sprint 6: delete `services/userState/` cleanly.** Sprint 4's investment is sunk cost. Recovering it would mean shipping Option B half-heartedly (theme-only sync) which is worse than no sync at all.
-3. **For v2.x (post-launch):** start Option C. The 2-3 week backend build is real but deferrable. By then we'll have analytics (PostHog) to prove cross-device sync is actually a need vs. an assumption — many users may install on one device and never re-install.
-4. **Native-bridge v1 → v2 favorites migration: build it once, share between Option A and Option C.** It's the same code: read iOS NSUserDefaults / Android SharedPreferences → seed v2 local state. Whether v2 then syncs that local state to a backend or not is independent.
-5. **QF auth: keep it.** Even with Option A, sign-in is useful for analytics user-id (cleaner cohorting than device-id) and as the identity primitive for Option C when we get there. The Sprint 5 S5.1 auth fixes (confidential client, scopes, tokenStore) all stand.
+1. Reverse the S5.1 `services/userState/` deprecation that the prior version of this doc proposed. The plumbing is good; only its destination changes.
+2. Update the S5.5 listing copy to NOT drop the "sync across devices" promise — it's real, not aspirational.
+3. ADR-0003: status = "Decided — Option C (hybrid). Re-target `services/userState/` to api-v2 in Sprint 6."
 
----
+**Sprint 6 plan (a sketch):**
 
-## What this means for Sprint 5 close
+| Story | Estimate |
+|---|---|
+| S6.1 — Read api-v2 source code; produce `~/.claude/projects/.../memory/reference_qariah_api_v2.md` documenting every endpoint v2 needs | 1 day |
+| S6.2 — Server-side QF auth bridge: api-v2 OAuth callback endpoint, Qariah JWT issuance. v2 app's `services/auth/qfOAuth.ts` flips from direct PKCE to "redirect to api-v2 → callback returns Qariah JWT" | 1-2 days (most work might be on api-v2 side if the endpoint isn't already there) |
+| S6.3 — Refactor `services/userState/qfApiClient.ts` → `qariahApiClient.ts` (api-v2 base URL, Qariah JWT auth header, response shape adaption) | 0.5 day |
+| S6.4 — Re-implement preferences / favorites / readingSessions / collections / bookmarks wrappers against api-v2 schemas | 1-2 days |
+| S6.5 — Update `migrationShim.ts`: from "api-v2 → QF" (Sprint 4's mistake) to "AsyncStorage → api-v2" (the actual user-state migration that needs to happen for users upgrading from v1 to v2) | 0.5 day |
+| S6.6 — End-to-end QA on iOS + Android sims against prelive QF auth + api-v2 prelive | 1 day |
+| S6.7 — Boot-gate + retro | 0.5 day |
+| **Total** | **~5–7 work-days** |
 
-**Code changes implied by accepting this recommendation (if you do):**
-
-- `app/onboarding/sign-in.tsx` copy: change "Sign in with your Quran Foundation account to keep your favorites, last-played, and bookmarks across devices" → "Sign in with your Quran Foundation account to personalize your experience" (or similar — drop the cross-device claim).
-- `android/app/src/main/play/listings/en-US/full-description.txt` and `planning/app-store-listing.md`: drop the "Bookmark favorite reciters and surahs across devices when you sign in" line. Keep the listing focused on the female-reciter pitch.
-- `services/userState/` (Sprint 4 work): mark as deprecated; deletion deferred to Sprint 6 to avoid scope creep here. Add a top-level deprecation comment in `services/userState/index.ts`.
-- ADR-0003: update Status from "Proposed" to "Decided — Option A for v2.0; Option C for v2.x", with this doc as the supporting investigation.
-
-**Open questions / things to validate before locking the recommendation:**
-
-1. Is api-v3's repo healthy enough to extend, or should the v2.x backend be a fresh service? Needs a code-base audit (can't tell from outside).
-2. Does the user (Omar) actually own api-v3 operationally, or is it owned by an unrelated party? Determines whether Option C extends api-v3 or builds new.
-3. What's the v1 Qariah user count? If <1000 users, the v1→v2 native-bridge migration is overkill; just take the loss. If >1000, build the bridge.
-4. Does Qariah's launch marketing already promise cross-device sync? If yes, that's a marketing-vs-engineering conversation. If no, dropping the language is friction-free.
+Capacity is 1 sprint (~1 week), with risk margin if api-v2 needs new endpoints added (theme, default reciter, etc. — TBD by S6.1's audit).
 
 ---
 
-## What this means for Sprint 4's `services/userState/` (concrete inventory)
+## Migration paths re-evaluated
 
-11 modules built in Sprint 4. Disposition under each option:
+For each user-state state, what happens to v1 users when they install v2:
 
-| Module | Option A | Option B (QF) | Option C (Qariah backend) |
+| State type | v1 storage | v2 with Option C | Migration |
 |---|---|---|---|
-| `qfApiClient.ts` | delete | keep | keep (rebrand to `qariahApiClient.ts`) |
-| `collections.ts` | delete | keep, but only for Quran-position bookmarks | repurpose for Qariah's collection concept if any |
-| `bookmarks.ts` | delete | keep, but only for Quran-position bookmarks | repurpose |
-| `readingSessions.ts` | delete | keep | repurpose |
-| `preferences.ts` | delete | keep but rewrite per QF schema | repurpose (Qariah-owned `/me/preferences`) |
-| `db.ts` | keep (still useful as offline cache backbone) | keep | keep |
-| `syncQueue.ts` | delete | keep | keep |
-| `syncBus.ts` | delete (player stores call zustand persist directly) | keep | keep |
-| `UserStateContext.tsx` | delete | keep | keep |
-| `migrationShim.ts` | delete (no v2-internal migration needed) | replace with QF-shaped shim | replace with Qariah-backend-shaped shim |
-| `index.ts` (barrel) | delete | keep | keep |
+| Favorites (modern) | api-v2 | api-v2 (same) | **None needed.** v2 sign-in → fetches existing api-v2 favorites. Cross-device, working. |
+| Favorites (legacy SharedPreferences) | Local on device | api-v2 | Native bridge reads iOS NSUserDefaults / Android SharedPreferences on first v2 sign-in, POSTs to api-v2's favorites endpoint. ~1-2 days of work; same scope as before. |
+| User profile | api-v2 | api-v2 (same) | None needed. |
+| Reflections | QF (proxied) | QF (proxied) | None needed — Qariah JWT keeps the QF refresh-token chain alive on api-v2's side. |
+| Theme | not persisted in v1 | api-v2 (new endpoint) | None — state didn't exist before. Default to "auto" on first launch. |
+| Default reciter / rewayah | not in v1 | api-v2 (new endpoint) | Same — state didn't exist; pick a default. |
+| Last-played track | not synced in v1 | api-v2 (new endpoint) | Same — start tracking on v2. |
 
-**Reusable across A/B/C:** `db.ts` (the SQLite cache + schema-versioning pattern). Everything else is wire-format-specific.
+**The "v1 has data v2 doesn't preserve" risk is small.** Modern v1 favorites are already in api-v2 (v2 reads them with the same user identity). Legacy SharedPreferences favorites need a bridge — same scope as in any option. Other state types didn't exist in v1.
 
 ---
 
-## Summary table
+## Why this changes the recommendation completely
 
-| Option | Coverage | v1→v2 migration | Engineering cost | Cross-device sync | Long-term lock-in |
-|---|---|---|---|---|---|
-| **A. Local-only** | ✅ all 5 states | local-bridge (~2 days) | ~2-3 days | ❌ none | none |
-| **B. QF user-data API** | ❌ only theme + chapter/verse | none (drop on sign-in) | ~3-5 days | ⚠️ partial | high (QF roadmap) |
-| **C. Hybrid (QF auth + Qariah backend)** | ✅ all 5 states | local-bridge (~2 days) | ~2-3 weeks new build | ✅ full | low (own backend) |
-| **D. Greenfield microservice** | (same as C) | (same as C) | (same as C) | ✅ full | low |
+The original recommendation (Option A: ship local-only for v2.0; build Option C in v2.x) was based on the false premise that **there was no existing production user-state backend to reuse**. With api-v2 in the picture:
 
-**Recommendation:** A for v2.0 launch, C for v2.x. Drop B as not viable.
+- "2-3 week new build" → "1 week refactor of existing v2 code to point at existing prod backend"
+- "Ship-blocker" risk for cross-device sync → small risk; mostly an audit + adapt task
+- "Privacy story 'we don't sync data'" → no longer compelling because v1 already syncs and users expect it
+- Sunk cost on Sprint 4's `services/userState/` → not sunk; >80% reused in Option C
+
+**The shift from rec'd Option A → rec'd Option C means:** v2.0 ships with cross-device sync working; the listing copy promise is real; Sprint 6 absorbs the work. Sprint 5 close and TestFlight are unaffected (both can proceed with the prelive QF auth that Sprint 5 S5.1 wired up — the api-v2 piece comes online in Sprint 6).
+
+---
+
+## Open questions (smaller after this revision)
+
+1. Where is the api-v2 source code? Need read access for S6.1 (endpoint audit). Same question as "where is the latest Qariah codebase" the user asked about earlier.
+2. Does api-v2 today have endpoints for theme / default reciter / default rewayah / last-played, or do those need to be added? Determines S6 scope.
+3. Does api-v2's QF code-exchange endpoint already exist (the server-side OAuth callback that mints Qariah JWTs), or does Sprint 6 need to add it? If it's a v1 feature, it exists.
+4. v1 user count → drives whether the legacy-SharedPreferences → api-v2 bridge is worth building. If small, take the loss.
+5. Does v1's marketing already promise cross-device sync? If yes, v2 must preserve. If no, drop the language and we have flexibility. (Likely yes given the architecture.)
+
+---
+
+## What this means for the immediate next steps
+
+**Sprint 5 close (S5.7) doesn't change.** Boot-gate + retro proceed as planned. ADR-0003 status flips from "Proposed" to "Decided — Option C." Mid-sprint pivot doc gets updated to reflect this revised investigation.
+
+**Sprint 6 scope reshapes.** The original Sprint 6 was "decide between A/B/C/D and start the chosen path." It becomes "execute Option C: re-target `services/userState/` to api-v2."
+
+**Listing copy (`android/.../full-description.txt`, `planning/app-store-listing.md`)** doesn't need rewriting — the cross-device sync language stands.
+
+**ADR-0003** needs a status update + reference to this doc as the supporting investigation for the decision.
