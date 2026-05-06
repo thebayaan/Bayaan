@@ -1,0 +1,72 @@
+# Qariah v2 — Tech Debt Register
+
+**Single source of truth for tech debt across the qariah-v2 fork.** Updated in every post-sprint retro (close-out workflow step #8). Companion to `DIVERGENCE_LEDGER.md`: the ledger tracks fork-divergence; this file tracks debt — bugs, latent risk, refactors due, governance gaps, and process friction. Cross-referenced by row.
+
+Status legend:
+- **OPEN** — known issue, not yet scheduled
+- **PLANNED** — scheduled for a specific upcoming sprint
+- **IN PROGRESS** — actively worked
+- **REPORTED** — filed upstream / with vendor; resolution depends on them
+- **RESOLVED** — fixed or formally accepted (with disposition)
+
+---
+
+## High-priority
+
+| # | Item | Source | Cost-of-delay | Status | Notes |
+|---|---|---|---|---|---|
+| 1 | Branding-conformance lint trips on `Bayaan` in comments | S4 + S5 retros | Trips on every sprint that adds comments touching upstream concepts (~1 fix-up per sprint) | **RESOLVED Sprint 6 (S6.2)** | `.github/workflows/branding-conformance.yml` now drops `//`, `/*`, `*`, `*/` lines. CLAUDE.md standing rule struck through. |
+| 2 | `TECH_DEBT.md` doesn't exist | This file's pre-history | Caused confusion on every close-out (CLAUDE.md step #8 referenced a missing doc) | **RESOLVED Sprint 6 (S6.3)** | This file. |
+| 3 | `tsx` vs `ts-node` mismatch between `package.json` (uses `ts-node`) and HANDOFF/docstrings (say `npx tsx`) | S3 retro | Cosmetic; runtime works via `npx` auto-install. Mild contributor friction. | **RESOLVED Sprint 6 (S6.4)** | Standardized on `tsx`. |
+| 4 | AWS SDK timeouts unset on R2 client construction | S3 retro | Latent risk; only bites on big migrations. Sprint 5's 14 GB backfill ran clean at defaults. | **RESOLVED Sprint 6 (S6.5)** | Inline `requestTimeout: 60000, connectionTimeout: 30000` at all 3 sites. |
+| 5 | iOS Keychain entries persist across app uninstall | S5 ledger row | Bites on auth scope changes (one-time per change). Easy to forget. | OPEN | Workaround documented as standing rule (bump `qariah.auth.v2.*` SecureStore key prefix on scope widening). Codify as release-checklist item in a future sprint. |
+
+## Multi-tenant refactors due upstream
+
+These are divergence-ledger rows we owe Bayaan as PRs (or that became drop-in-replaceable once Bayaan landed equivalent functionality).
+
+| # | Ledger row | Status | Sprint 6 action |
+|---|---|---|---|
+| 6 | `.gitignore` multi-tenant — distinguish project-versioned `.claude/skills/` from machine-local Claude state | Local-only (S0) | OPEN — package as a small upstream PR in a future sprint. |
+| 7 | `app.config.ts` reading from `config/branding` | **MERGED upstream as RFC-007 (PR #235)** | Pre-S6 sync (`6875df2`) absorbed Bayaan's new flat `Branding` interface; Qariah's `app.config.ts` now consumes the upstream shape. The post-#237 cleanup branch staged in S6.6 will land the final small follow-on once PR #237 merges. |
+| 8 | `assets/branding/` directory pattern | Local-only (S0) | OPEN — same multi-tenant PR as #7's follow-ons. Defer to post-#237. |
+| 9 | `config/featureFlags.ts` multi-tenant feature gate layer | **MERGED upstream as RFC-007** | Same as #7 — Bayaan now ships `featureFlags as const` + `keyof typeof` + `isFeatureEnabled` reader. Qariah extends with extra fork-only keys (qfAuth, qfUserStateSync, ayahFollowAlong). |
+| 10 | `services/dataService.ts` pluggable catalog-source path | **PARTIAL UPSTREAM** | Bayaan landed `data/defaultCatalogProvider.ts` + `types/CatalogProvider.ts` via RFC-007 fix `c665e1d`. Qariah's `services/dataService.ts` could migrate to consume the provider pattern in a future sprint; currently keeps its own `branding.catalog.liveUrl` extension. |
+| 11 | Branding-string refactor (~133 inherited UI strings now reading from `config/branding`) | Local-only (S1); PR #237 landed the call sites | PR #237 (`refactor: migrate hardcoded brand strings to config/branding`) is awaiting upstream review. When it merges, the post-S6.6 `qariah/post-rfc-007-cleanup` branch lands cleanly (Qariah's call sites already consume the new field names). |
+| 12 | `package.json` `prebuild` LANG prefix + `bootstrap-android-local-properties.js` postinstall | Local-only (S4) | **PLANNED Sprint 6 (S6.6)** — drafting upstream PR "Make `prebuild` UTF-8-safe + auto-bootstrap `android/local.properties`". Combines #12 + #13. |
+| 13 | `scripts/bootstrap-android-local-properties.js` (50 LOC, generic) | Local-only (S4) | (folded into #12's PR) |
+| 14 | `scripts/wait-for-app-launch.sh` (Android boot-gate auto-detect) | Local-only (S4) | **PLANNED Sprint 6 (S6.6)** — drafting upstream PR "Add Android boot-gate auto-detect script". |
+| 15 | `scripts/migrate-v3-to-r2.ts:transcodeToMp3()` pipe → temp-file fix | Local-only (S5) | OPEN — Bayaan doesn't use this script. Convert the `spawnSync({input})` deadlock pattern into a doc note in Bayaan's CONTRIBUTING.md as a standing-rule callout. |
+| 16 | `scripts/ios-archive.sh` + `ExportOptions.example.plist` | Local-only (S5) | **PLANNED Sprint 6 (S6.6)** — drafting upstream PR "Add fork-agnostic iOS archive helper". |
+
+## Inherited bugs / latent risk
+
+| # | Item | Source | Status |
+|---|---|---|---|
+| 17 | `expo-dev-client` intercepts `com.qariah.app:/quranoauth2redirect` OAuth callbacks on Android (DevLauncherActivity NPE on `Set.addAll(null)`) | S5 retro | **RESOLVED Sprint 6 (S6.7)** — obviated by Sprint 5 Option A (no auth UI). Will revisit if Option C reintroduces sign-in. Upstream issue filed at `thebayaan/Bayaan` for visibility. |
+| 18 | api-v3 leaks each reciter's `qf_access_token` in `GET /reciters` response | S2 retro | **REPORTED Sprint 6 (S6.7)** to Quran Foundation api-v3 maintainer. **Runtime not affected** — the app fetches catalog from R2 (`new.qariah-storage.xyz/catalog/catalog-v1.json`) at runtime; api-v3 is only the SOURCE for `scripts/generate-catalog.mjs`. Long-term decoupling: replace api-v3 regen with admin tooling once we have it. |
+| 19 | Two pre-existing `app.config.ts` Expo type quirks (`teamId`, `screenOrientation`) | S0 retro | **RESOLVED Sprint 6 (S6.7)** — `// @ts-expect-error` with link to Expo upstream issue. |
+| 20 | Project-wide audit for other `spawnSync({input})` anti-pattern usages | S5 retro | **RESOLVED Sprint 6 (S6.7)** — single offender at `scripts/migrate-v3-to-r2.ts` already remediated in Sprint 5. No other call sites. |
+
+## Process / workflow debt
+
+| # | Item | Source | Status |
+|---|---|---|---|
+| 21 | No automated nightly build — every sprint close re-discovers any inherited regression at sprint-close time | implicit | OPEN — low-priority for the dev cadence; revisit when CI minutes budget grows. |
+| 22 | No external-tester invite list in any planning doc | S5 retro | OPEN — Sprint 6 deferred external TestFlight per scope. Captured as Sprint 7 candidate in HANDOFF. |
+| 23 | `HANDOFF.md` was 140 lines and growing every sprint; would be unreadable by Sprint 10 | implicit | **RESOLVED Sprint 6 (S6.8)** — rotated per-sprint. `HANDOFF.md` is now a short pointer + bootstrap commands; full Sprint-N body lives in `planning/handoffs/handoff-sprint-{N}.md`. |
+| 24 | Memory `project_sprint_state.md` was ~127 lines, accumulating per-sprint sections | implicit | **RESOLVED Sprint 6 (S6.8)** — completed-sprint sections moved to `project_sprint_state_archive.md`; main file keeps active + most-recent + one-line list. |
+
+---
+
+## Adding rows
+
+When a sprint surfaces new debt:
+
+1. Add a row to the appropriate section with `OPEN` status.
+2. Cross-reference the divergence ledger row if it's also a divergence.
+3. Source field = the retro / sprint plan / ADR where it was first noted.
+4. Cost-of-delay = a one-line description of what breaks if we don't pay it down.
+5. Update status during the sprint that addresses it: `PLANNED` → `IN PROGRESS` → `RESOLVED`.
+
+When a row is resolved, keep it in the table with `RESOLVED Sprint N (SX.Y)` status — the history is useful for post-mortems and quarterly audits. Prune only if the row is no longer informative (e.g., the affected file was deleted).

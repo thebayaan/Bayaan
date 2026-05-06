@@ -78,6 +78,7 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 - Plan / strategy: `planning/qariah-v2-rebuild-plan.md` + `~/.claude/plans/dapper-chasing-pinwheel.md`
 - ADRs: `planning/adr-qariah-*.md`
 - Backend / data / auth: `planning/qariah-v2-backend-plan.md`
+- Tech debt register: `TECH_DEBT.md` (governance — companion to `DIVERGENCE_LEDGER.md`)
 - Working memory: `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/`
 - Skills: `.claude/skills/` (project-aware) + `~/.claude/skills/` (cross-project)
 
