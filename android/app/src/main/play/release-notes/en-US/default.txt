@@ -2,8 +2,6 @@ Welcome to Qariah v2 — fully rebuilt.
 
 • Four launch reciters: Zaynab Talha (Hafs), Muna Abdifatar Abdifarah (Hafs), Hajar Boussaq (Warsh), Safa Ghoulem (Qālūn + Sūsī).
 
-• Sign in with your Quran Foundation account to keep favorites and last-played in sync across devices.
-
 • Cleaner playback: lock-screen controls, background play, gapless surah-to-surah.
 
 • Faster startup, much less battery drain than v1.

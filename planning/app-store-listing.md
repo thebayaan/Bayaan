@@ -57,7 +57,7 @@ WHAT'S INCLUDED
 
 • Background playback, lock-screen controls, and continue-where-you-left-off.
 
-• Bookmark favorite reciters and surahs across devices when you sign in with your Quran.com / Quran Foundation account.
+• Bookmark your favorite reciters and surahs.
 
 WHO IT'S FOR
 
@@ -69,7 +69,7 @@ WHO IT'S FOR
 
 PRIVACY
 
-We don't show ads. We don't sell data. The only network calls Qariah makes are to fetch audio, sync your sign-in state with Quran Foundation (only if you choose to sign in), and report anonymous crash reports so we can fix bugs.
+We don't show ads. We don't sell data. We don't ask you to sign in. The only network calls Qariah makes are to fetch audio and to report anonymous crash reports so we can fix bugs.
 
 CONTACT
 
@@ -100,8 +100,6 @@ Welcome to Qariah v2 — fully rebuilt.
 
 • Four launch reciters: Zaynab Talha (Hafs), Muna Abdifatar Abdifarah (Hafs), Hajar Boussaq (Warsh), Safa Ghoulem (Qālūn + Sūsī).
 
-• Sign in with your Quran Foundation account to keep favorites and last-played in sync across devices.
-
 • Cleaner playback: lock-screen controls, background play, gapless surah-to-surah.
 
 • Faster startup, much less battery drain than v1.
@@ -128,15 +126,13 @@ None for v2.0. Qariah ships free, ad-free, no IAP.
 
 ## App Privacy (Apple's data-collection questionnaire)
 
-- **Data linked to user (with sign-in):** identifier (Quran Foundation account ID), usage data (which reciter/surah they last played).
-- **Data NOT linked to user:** crash reports (Sentry; anonymized).
+- **Data linked to user:** none. v2.0 ships without sign-in.
+- **Data NOT linked to user:** crash reports (Sentry; anonymized), product analytics (PostHog; device-id only, no PII).
 - **Data NOT collected:** location, contacts, financial info, health, browsing history, payment info, photos, audio.
 
 ## Review notes (for Apple's reviewer)
 
-> Qariah is a Qur'an audio app focused exclusively on women reciters — a feature gap in the existing App Store catalogue. Audio is streamed from our own CDN (`new.qariah-storage.xyz`); recitations are licensed directly from the reciters. Sign-in is optional and uses OAuth2 PKCE against Quran Foundation's standard auth server (oauth2.quran.foundation). No IAP. No ads.
->
-> Tester credentials for the QF prelive auth flow are not required because the same app build can be tested without signing in (every feature works for unauthenticated users; sign-in is purely for cross-device sync of favorites/last-played).
+> Qariah is a Qur'an audio app focused exclusively on women reciters — a feature gap in the existing App Store catalogue. Audio is streamed from our own CDN; recitations are licensed directly from the reciters. v2.0 has no sign-in, no in-app purchases, and no ads. All user data (favorites, last-played) is stored locally on device.
 
 ## Pre-flight before submission
 

@@ -1,7 +1,7 @@
 # ADR-Qariah-0003: User state backend — QF user-data API does not fit; choose alternative
 
 **Date:** 2026-05-04
-**Status:** Proposed
+**Status:** Decided 2026-05-05 — **Option A (local-only) for v2.0; Option C (hybrid, mirroring v1's prod architecture) deferred to a future sprint.** See `planning/sprint-5-user-state-options.md` for the decision rationale and the future-sprint plan sketch. This ADR's body below is preserved as the original proposal; the recommendation it made (Option 2 — re-target to api.v3.qariah.app) was based on incomplete research and is superseded by the options doc.
 **Supersedes (in part):** [ADR-0002 § "User state: QF user-data API as sync backend"](./adr-qariah-0002-auth-and-user-state.md). Auth-via-QF (the OAuth half of ADR-0002) stands; user-state-sync (the user-data API half) is invalidated by this ADR.
 
 ## Context

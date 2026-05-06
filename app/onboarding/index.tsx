@@ -1,8 +1,15 @@
 /**
  * Onboarding — Welcome screen.
  *
- * Qariah's mission pitch + Get Started button. Pure presentational; no auth
- * yet. Tapping Get Started navigates to /onboarding/sign-in.
+ * Qariah's mission pitch + Get Started button. Pure presentational.
+ *
+ * Sprint 5 pivot (2026-05-05): user-state sync (and the QF sign-in flow that
+ * gated it) is deferred to a future sprint. The welcome screen now routes
+ * directly to `/onboarding/done`, skipping the sign-in step entirely. The
+ * sign-in screen file (`./sign-in.tsx`) and the auth services
+ * (`services/auth/`) stay in place so the future sprint can re-enable the
+ * flow with a single `router.push` change here. ADR-0003 + the user-state
+ * options doc track the deferred work.
  */
 
 import React from 'react';
@@ -34,7 +41,7 @@ export default function OnboardingWelcome() {
       </View>
       <View style={styles.footer}>
         <Pressable
-          onPress={() => router.push('/onboarding/sign-in')}
+          onPress={() => router.push('/onboarding/done')}
           style={({pressed}) => [
             styles.cta,
             {backgroundColor: theme.colors.primary},

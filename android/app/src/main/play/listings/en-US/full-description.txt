@@ -18,7 +18,7 @@ WHAT'S INCLUDED
 
 • Background playback, lock-screen controls, and continue-where-you-left-off.
 
-• Bookmark favorite reciters and surahs across devices when you sign in with your Quran.com / Quran Foundation account.
+• Bookmark your favorite reciters and surahs.
 
 WHO IT'S FOR
 
@@ -30,7 +30,7 @@ WHO IT'S FOR
 
 PRIVACY
 
-We don't show ads. We don't sell data. The only network calls Qariah makes are to fetch audio, sync your sign-in state with Quran Foundation (only if you choose to sign in), and report anonymous crash reports so we can fix bugs.
+We don't show ads. We don't sell data. We don't ask you to sign in. The only network calls Qariah makes are to fetch audio and to report anonymous crash reports so we can fix bugs.
 
 CONTACT
 
