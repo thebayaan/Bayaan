@@ -1,7 +1,7 @@
 {
   "name": "qariah",
   "main": "expo-router/entry",
-  "version": "2.2.0",
+  "version": "3.1.0",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "postinstall": "patch-package && node scripts/bootstrap-android-local-properties.js",
