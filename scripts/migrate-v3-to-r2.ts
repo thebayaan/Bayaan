@@ -231,7 +231,7 @@ function matchesNarration(styleName: string, slugNarration: string): boolean {
     case 'susi':
     case 'assosi':
       return style.includes('susi') || style.includes('sūsī') || style.includes('sosi') || style.includes('assosi');
-    // Sprint 6: additional qira'at adopted from upstream Bayaan convention.
+    // Sprint 6: additional qira'at adopted from upstream convention.
     case 'shuba':
       return style.includes("shu'bah") || style.includes('shuba') || style.includes('shu’bah');
     case 'duri':
