@@ -11,6 +11,13 @@ export interface Reciter {
   date: string | null;
   image_url: string | null;
   rewayat: Rewayat[];
+  /**
+   * Sprint 6 — total post-filter recitations across all rewayat
+   * (sum of `rewayat[].surah_total`). Optional + nullable for back-compat
+   * with catalog snapshots predating Sprint 6 + Bayaan API responses
+   * that don't carry it.
+   */
+  recitationsCount?: number | null;
 }
 
 export interface Rewayat {

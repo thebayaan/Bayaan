@@ -225,6 +225,7 @@ async function main() {
     const slug = reciterSlug(r.name);
     const reciterId = stableUuid(`reciter:${r._id}`);
     const rewayat = [];
+    let perReciterRecitations = 0;
 
     for (const [styleName, items] of byStyle) {
       const m = mapStyle(styleName);
@@ -248,6 +249,7 @@ async function main() {
         source_type: 'wasabi',
         created_at: r.created_at ?? new Date().toISOString(),
       });
+      perReciterRecitations += uniqSurahs.length;
       totalRecitations += uniqSurahs.length;
       totalRewayat++;
     }
@@ -262,6 +264,10 @@ async function main() {
       name: r.name,
       date: r.created_at ?? new Date().toISOString(),
       image_url: r.image ?? null,
+      // Sprint 6: post-filter actual recitations count (sum of surah_total
+      // across all kept rewayat). More honest than api-v3's r.recitationsCount,
+      // which counts translations + mixed-qiraat entries we filter out.
+      recitationsCount: perReciterRecitations,
       rewayat,
     });
   }

@@ -23,6 +23,16 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
       ? moderateScale(10)
       : insets.top + moderateScale(50);
 
+  // Sprint 6 — surface post-filter recitations count + narration tag line.
+  // Optional fields, hidden when missing.
+  const recitationsCount = reciter.recitationsCount ?? null;
+  const narrationLabels = reciter.rewayat
+    .map(r => r.name)
+    .filter((n): n is string => Boolean(n));
+  // Show narration tag line only if there's >1 narration to disambiguate.
+  const narrationTagLine =
+    narrationLabels.length > 1 ? narrationLabels.join(' · ') : null;
+
   return (
     <View style={[styles.container, {paddingTop: topPadding}]}>
       {USE_GLASS ? (
@@ -49,6 +59,18 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
       <Text style={styles.reciterName} numberOfLines={2}>
         {reciter.name}
       </Text>
+      {recitationsCount !== null && recitationsCount > 0 ? (
+        <Text style={styles.reciterMeta} numberOfLines={1}>
+          {recitationsCount === 1
+            ? '1 recitation'
+            : `${recitationsCount} recitations`}
+        </Text>
+      ) : null}
+      {narrationTagLine ? (
+        <Text style={styles.reciterNarrations} numberOfLines={1}>
+          {narrationTagLine}
+        </Text>
+      ) : null}
     </View>
   );
 };
@@ -73,5 +95,23 @@ const createStyles = (theme: Theme) =>
       textAlign: 'center',
       marginTop: moderateScale(10),
       lineHeight: moderateScale(26),
+    },
+    reciterMeta: {
+      fontSize: moderateScale(13),
+      fontFamily: 'Manrope-Medium',
+      color: theme.colors.textSecondary ?? theme.colors.text,
+      opacity: 0.7,
+      textAlign: 'center',
+      marginTop: moderateScale(4),
+      lineHeight: moderateScale(18),
+    },
+    reciterNarrations: {
+      fontSize: moderateScale(12),
+      fontFamily: 'Manrope-Regular',
+      color: theme.colors.textSecondary ?? theme.colors.text,
+      opacity: 0.55,
+      textAlign: 'center',
+      marginTop: moderateScale(2),
+      lineHeight: moderateScale(16),
     },
   });
