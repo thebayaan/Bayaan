@@ -231,6 +231,17 @@ function matchesNarration(styleName: string, slugNarration: string): boolean {
     case 'susi':
     case 'assosi':
       return style.includes('susi') || style.includes('sūsī') || style.includes('sosi') || style.includes('assosi');
+    // Sprint 6: additional qira'at adopted from upstream Bayaan convention.
+    case 'shuba':
+      return style.includes("shu'bah") || style.includes('shuba') || style.includes('shu’bah');
+    case 'duri':
+      return style.includes('doori') || style.includes('duri') || style.includes('dūrī');
+    case 'khalaf':
+      return style.includes('khalaf');
+    case 'kisai':
+      return style.includes('kisa');
+    case 'bazzi':
+      return style.includes('bazzi');
     default:
       // Permissive fallback: substring match
       return style.includes(slugNarration);

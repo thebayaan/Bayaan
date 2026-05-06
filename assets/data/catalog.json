@@ -1,13 +1,974 @@
 [
   {
-    "id": "e2287cf5-e218-5e20-93a0-0063a99f4340",
+    "id": "28e402ec-2932-5844-a525-c5d859ff1033",
+    "name": "Maryam Amir",
+    "date": "2021-09-14T05:09:35.906Z",
+    "image_url": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/prod/1d4ed527-e9c0-44ce-8149-3304685da5bd.jpg",
+    "rewayat": [
+      {
+        "id": "0f55a400-a1b4-5452-a950-ed37e95cdda6",
+        "reciter_id": "28e402ec-2932-5844-a525-c5d859ff1033",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/maryam-amir/hafs",
+        "surah_total": 15,
+        "surah_list": [
+          18,
+          19,
+          36,
+          37,
+          43,
+          55,
+          56,
+          58,
+          67,
+          92,
+          93,
+          94,
+          95,
+          96,
+          98
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-09-14T05:09:35.906Z"
+      }
+    ]
+  },
+  {
+    "id": "74cb95c3-3269-5a8b-a21f-fc0416aea79a",
+    "name": "Zeina Chewaf",
+    "date": "2021-09-16T05:09:32.906Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0rnycdb-Screen%20Shot%202022-03-14%20at%209.54.15%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "59356ba2-b90a-51b8-b77d-9cd0cccdd4cf",
+        "reciter_id": "74cb95c3-3269-5a8b-a21f-fc0416aea79a",
+        "name": "Qalon A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/zeina-chewaf/qaloon",
+        "surah_total": 9,
+        "surah_list": [
+          1,
+          3,
+          7,
+          18,
+          29,
+          30,
+          52,
+          100,
+          101
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-09-16T05:09:32.906Z"
+      }
+    ]
+  },
+  {
+    "id": "7292090b-3681-5d3e-a550-4ad1405d83cd",
+    "name": "Assiatou Jallow",
+    "date": "2021-10-14T20:39:13.932Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/dev/405gzq1kw14qud6-PHOTO-2021-11-15-00-07-45.jpg",
+    "rewayat": [
+      {
+        "id": "603bbc2d-23e2-525d-b05b-da7a7794c346",
+        "reciter_id": "7292090b-3681-5d3e-a550-4ad1405d83cd",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/assiatou-jallow/hafs",
+        "surah_total": 24,
+        "surah_list": [
+          82,
+          83,
+          84,
+          88,
+          89,
+          91,
+          92,
+          94,
+          95,
+          97,
+          98,
+          100,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-10-14T20:39:13.932Z"
+      }
+    ]
+  },
+  {
+    "id": "a887cd93-4673-5f5c-97bc-ec07c95f47f7",
+    "name": "Bara'a Mahfouz",
+    "date": "2021-10-14T22:03:51.804Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/dev/405gzq1kwl1b28y-Screen%20Shot%202021-11-21%20at%208.11.12%20AM.png",
+    "rewayat": [
+      {
+        "id": "d9d28ae0-4c89-5008-a96c-cec276f7a3ee",
+        "reciter_id": "a887cd93-4673-5f5c-97bc-ec07c95f47f7",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/baraa-mahfouz/hafs",
+        "surah_total": 5,
+        "surah_list": [
+          46,
+          47,
+          48,
+          49,
+          50
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-10-14T22:03:51.804Z"
+      }
+    ]
+  },
+  {
+    "id": "4a8c7fd3-ae35-5f72-9a26-551b1790543c",
+    "name": "Meriem Ahmed",
+    "date": "2021-11-15T04:14:49.807Z",
+    "image_url": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/prod/cc89892e-213f-400b-85b0-62d8f985d735.jpg",
+    "rewayat": [
+      {
+        "id": "514756d9-bf7f-5ced-baaa-e85be90af9ce",
+        "reciter_id": "4a8c7fd3-ae35-5f72-9a26-551b1790543c",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/meriem-ahmed/warsh",
+        "surah_total": 37,
+        "surah_list": [
+          1,
+          3,
+          14,
+          17,
+          18,
+          26,
+          33,
+          36,
+          37,
+          39,
+          48,
+          49,
+          50,
+          54,
+          57,
+          59,
+          61,
+          69,
+          72,
+          73,
+          74,
+          75,
+          76,
+          82,
+          85,
+          89,
+          91,
+          97,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-15T04:14:49.807Z"
+      },
+      {
+        "id": "94197d33-f733-5610-b086-c1d53661b85b",
+        "reciter_id": "4a8c7fd3-ae35-5f72-9a26-551b1790543c",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/meriem-ahmed/hafs",
+        "surah_total": 1,
+        "surah_list": [
+          78
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-15T04:14:49.807Z"
+      }
+    ]
+  },
+  {
+    "id": "f2820f0a-2872-5314-a1aa-4ae508dce54a",
+    "name": "Umm Jamaal Ud-Din",
+    "date": "2021-11-15T04:39:15.127Z",
+    "image_url": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/prod/um-jamal.jpg",
+    "rewayat": [
+      {
+        "id": "edc8f942-0d98-5f8f-8f57-00c3810ed096",
+        "reciter_id": "f2820f0a-2872-5314-a1aa-4ae508dce54a",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/umm-jamaal-ud-din/hafs",
+        "surah_total": 47,
+        "surah_list": [
+          1,
+          2,
+          18,
+          19,
+          36,
+          50,
+          55,
+          56,
+          67,
+          76,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-15T04:39:15.127Z"
+      }
+    ]
+  },
+  {
+    "id": "ee1dc6c7-18ac-54f5-9b08-9b5f07e75620",
+    "name": "Farah Amchichou",
+    "date": "2021-11-15T04:56:30.155Z",
+    "image_url": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/prod/Farah-Amchichou.jpg",
+    "rewayat": [
+      {
+        "id": "69eee27d-5109-5157-86d1-cdce585d70e5",
+        "reciter_id": "ee1dc6c7-18ac-54f5-9b08-9b5f07e75620",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/farah-amchichou/warsh",
+        "surah_total": 37,
+        "surah_list": [
+          1,
+          3,
+          6,
+          7,
+          10,
+          11,
+          13,
+          14,
+          17,
+          18,
+          22,
+          24,
+          27,
+          31,
+          34,
+          36,
+          39,
+          45,
+          51,
+          56,
+          60,
+          61,
+          62,
+          63,
+          67,
+          70,
+          73,
+          75,
+          79,
+          80,
+          81,
+          82,
+          83,
+          88,
+          89,
+          90,
+          91
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-15T04:56:30.155Z"
+      }
+    ]
+  },
+  {
+    "id": "3c6d9e76-fd52-593b-ad55-68afdc1ae826",
+    "name": "Farah El Bakkali",
+    "date": "2021-11-15T20:47:14.788Z",
+    "image_url": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/prod/405gzo1m86k8qen-Screenshot%202025-03-12%20at%204.37.28%E2%80%AFPM.jpeg",
+    "rewayat": [
+      {
+        "id": "7337b2b0-30ac-56cd-8ee6-41329d57ddda",
+        "reciter_id": "3c6d9e76-fd52-593b-ad55-68afdc1ae826",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/farah-el-bakkali/warsh",
+        "surah_total": 44,
+        "surah_list": [
+          1,
+          3,
+          6,
+          7,
+          10,
+          16,
+          17,
+          18,
+          23,
+          29,
+          30,
+          32,
+          33,
+          36,
+          39,
+          40,
+          43,
+          54,
+          59,
+          60,
+          62,
+          64,
+          67,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          100,
+          101,
+          102,
+          103,
+          104,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-15T20:47:14.788Z"
+      }
+    ]
+  },
+  {
+    "id": "d66987d8-2704-5ce5-8d9a-ea12b9237b04",
+    "name": "A'tii Qah Suhaimi",
+    "date": "2021-11-15T22:31:55.291Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/dev/405gzq1kwl1fx1b-Atiiqah%20Suhaimi%20AOM%202.png",
+    "rewayat": [
+      {
+        "id": "c6410ffb-a600-5c6f-a732-57aff1ab6908",
+        "reciter_id": "d66987d8-2704-5ce5-8d9a-ea12b9237b04",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/atii-qah-suhaimi/hafs",
+        "surah_total": 27,
+        "surah_list": [
+          11,
+          13,
+          14,
+          17,
+          18,
+          25,
+          33,
+          39,
+          41,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-15T22:31:55.291Z"
+      }
+    ]
+  },
+  {
+    "id": "b1f2a1e1-567a-53bb-a7a2-9f97e0e7cf82",
+    "name": "Sa'adah bint Mufadil",
+    "date": "2021-11-16T04:35:11.481Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0sg9lil-PHOTO-2021-11-11-13-06-56.jpeg",
+    "rewayat": [
+      {
+        "id": "ab7ba5a0-5c4c-5e19-b9c5-a387109b6ded",
+        "reciter_id": "b1f2a1e1-567a-53bb-a7a2-9f97e0e7cf82",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/saadah-bint-mufadil/hafs",
+        "surah_total": 10,
+        "surah_list": [
+          62,
+          104,
+          105,
+          106,
+          107,
+          108,
+          110,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-16T04:35:11.481Z"
+      }
+    ]
+  },
+  {
+    "id": "b339860c-7808-5858-a3da-36958e700142",
+    "name": "Wardatun Nisa' Hasan",
+    "date": "2021-11-16T04:51:53.312Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kyyxpj94-PHOTO-2021-11-15-15-34-38.jpeg",
+    "rewayat": [
+      {
+        "id": "395ff22b-bd69-5406-b494-5695cab9c373",
+        "reciter_id": "b339860c-7808-5858-a3da-36958e700142",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/wardatun-nisa-hasan/hafs",
+        "surah_total": 15,
+        "surah_list": [
+          1,
+          3,
+          4,
+          17,
+          18,
+          30,
+          31,
+          36,
+          50,
+          70,
+          78,
+          80,
+          81,
+          82,
+          83
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-16T04:51:53.312Z"
+      }
+    ]
+  },
+  {
+    "id": "a60e3e2d-d55c-542e-b976-3b789a295a6c",
+    "name": "Chaymae Yousfi",
+    "date": "2021-11-17T15:32:23.127Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kyyxql4x-PHOTO-2021-11-17-04-23-59.jpeg",
+    "rewayat": [
+      {
+        "id": "d641779d-a1db-5e02-b5b1-655e912728e4",
+        "reciter_id": "a60e3e2d-d55c-542e-b976-3b789a295a6c",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/chaymae-yousfi/warsh",
+        "surah_total": 12,
+        "surah_list": [
+          1,
+          20,
+          25,
+          33,
+          40,
+          59,
+          67,
+          69,
+          70,
+          71,
+          76,
+          79
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-17T15:32:23.127Z"
+      }
+    ]
+  },
+  {
+    "id": "981176b2-8a81-5c04-a2da-aa3b9c182dd0",
+    "name": "Hibatullah Abdirashid",
+    "date": "2021-11-17T15:34:53.459Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/dev/405gzq1kw3or5qz-PHOTO-2021-11-16-17-37-50.jpg",
+    "rewayat": [
+      {
+        "id": "2e284666-95be-505d-ab94-55d776be00c5",
+        "reciter_id": "981176b2-8a81-5c04-a2da-aa3b9c182dd0",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/hibatullah-abdirashid/hafs",
+        "surah_total": 2,
+        "surah_list": [
+          1,
+          2
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-17T15:34:53.459Z"
+      }
+    ]
+  },
+  {
+    "id": "226ec728-dcfd-5961-8677-6f96b94de44b",
+    "name": "Hajar Hniti",
+    "date": "2021-11-18T04:24:45.752Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kyyxrcej-PHOTO-2021-11-15-13-36-56.jpeg",
+    "rewayat": [
+      {
+        "id": "2325b284-e502-5a9c-b569-b14bec56484e",
+        "reciter_id": "226ec728-dcfd-5961-8677-6f96b94de44b",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/hajar-hniti/warsh",
+        "surah_total": 7,
+        "surah_list": [
+          1,
+          2,
+          12,
+          18,
+          20,
+          24,
+          67
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-18T04:24:45.752Z"
+      }
+    ]
+  },
+  {
+    "id": "6b307d5d-fe20-5286-b937-b49cd5152358",
+    "name": "Meriem Guerroumi",
+    "date": "2021-11-18T04:32:40.637Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0uhue3p-PHOTO-2021-11-15-08-46-45.jpeg",
+    "rewayat": [
+      {
+        "id": "6f3cb8fa-369c-5170-865c-0fce44cf845c",
+        "reciter_id": "6b307d5d-fe20-5286-b937-b49cd5152358",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/meriem-guerroumi/warsh",
+        "surah_total": 11,
+        "surah_list": [
+          2,
+          3,
+          6,
+          17,
+          19,
+          20,
+          33,
+          41,
+          42,
+          73,
+          76
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-18T04:32:40.637Z"
+      }
+    ]
+  },
+  {
+    "id": "7218acbe-e69f-5c33-98a6-5a24f999b7a1",
+    "name": "Ruwaida Shabaan Khamis",
+    "date": "2021-11-18T05:19:42.571Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kyyxs1jd-PHOTO-2021-11-17-12-48-51.jpeg",
+    "rewayat": [
+      {
+        "id": "536e9810-de77-5a23-9b15-f1a1b01a1d2b",
+        "reciter_id": "7218acbe-e69f-5c33-98a6-5a24f999b7a1",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/ruwaida-shabaan-khamis/hafs",
+        "surah_total": 5,
+        "surah_list": [
+          46,
+          47,
+          48,
+          49,
+          51
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-18T05:19:42.571Z"
+      }
+    ]
+  },
+  {
+    "id": "5159dfa7-bbfb-556f-87ed-708edbecace7",
+    "name": "Soumia Almir",
+    "date": "2021-11-18T18:57:49.475Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kyyxsje1-PHOTO-2021-11-15-07-32-30.jpeg",
+    "rewayat": [
+      {
+        "id": "4424f21e-9e85-5c1b-bc0b-74669fcfab0f",
+        "reciter_id": "5159dfa7-bbfb-556f-87ed-708edbecace7",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/soumia-almir/warsh",
+        "surah_total": 25,
+        "surah_list": [
+          1,
+          2,
+          3,
+          10,
+          11,
+          15,
+          16,
+          21,
+          24,
+          33,
+          50,
+          59,
+          67,
+          76,
+          84,
+          90,
+          95,
+          97,
+          98,
+          107,
+          108,
+          110,
+          111,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-18T18:57:49.475Z"
+      }
+    ]
+  },
+  {
+    "id": "aa898ca9-d8c2-5f99-9868-d1876e8fe51d",
+    "name": "Sondos Abu Jaish",
+    "date": "2021-11-18T22:08:46.832Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l2fdocti-WhatsApp%20Image%202022-04-26%20at%2012.07.25%20AM.jpeg",
+    "rewayat": [
+      {
+        "id": "e5545f77-cffd-5927-8639-b7500863824f",
+        "reciter_id": "aa898ca9-d8c2-5f99-9868-d1876e8fe51d",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/sondos-abu-jaish/hafs",
+        "surah_total": 2,
+        "surah_list": [
+          1,
+          50
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-18T22:08:46.832Z"
+      }
+    ]
+  },
+  {
+    "id": "e37a16b9-a180-52d3-99f0-dc2fe533c436",
+    "name": "Abeeer Alhomaidi",
+    "date": "2021-11-21T17:24:05.157Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzo1m6y2au2j-Screenshot%202025-02-09%20at%2020.13.23.jpeg",
+    "rewayat": [
+      {
+        "id": "45d8ffef-b6cc-55ba-9c93-dcf8a2579ab6",
+        "reciter_id": "e37a16b9-a180-52d3-99f0-dc2fe533c436",
+        "name": "Qalon A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/abeeer-alhomaidi/qaloon",
+        "surah_total": 5,
+        "surah_list": [
+          44,
+          59,
+          78,
+          79,
+          80
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-11-21T17:24:05.157Z"
+      }
+    ]
+  },
+  {
+    "id": "dfb7e6a3-7235-5285-a87e-b9ac988537a8",
+    "name": "Hajjah Maria Ulfah",
+    "date": "2021-12-01T02:55:27.671Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kyyxnyup-Screen%20Shot%202022-01-28%20at%201.43.21%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "ab44060f-ce51-53a9-be08-bb8e63bfac19",
+        "reciter_id": "dfb7e6a3-7235-5285-a87e-b9ac988537a8",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/hajjah-maria-ulfah/hafs",
+        "surah_total": 114,
+        "surah_list": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10,
+          11,
+          12,
+          13,
+          14,
+          15,
+          16,
+          17,
+          18,
+          19,
+          20,
+          21,
+          22,
+          23,
+          24,
+          25,
+          26,
+          27,
+          28,
+          29,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-12-01T02:55:27.671Z"
+      }
+    ]
+  },
+  {
+    "id": "5d73b9d3-9a1e-56ee-b53e-baf5995c15c1",
+    "name": "Bouchra Ferhat",
+    "date": "2021-12-05T17:43:25.385Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kyyxipml-PHOTO-2021-11-15-11-52-39.jpeg",
+    "rewayat": [
+      {
+        "id": "5772a2e6-73c7-5979-a57f-563e84d2a678",
+        "reciter_id": "5d73b9d3-9a1e-56ee-b53e-baf5995c15c1",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/bouchra-ferhat/warsh",
+        "surah_total": 42,
+        "surah_list": [
+          2,
+          5,
+          18,
+          19,
+          25,
+          30,
+          36,
+          54,
+          57,
+          62,
+          67,
+          82,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-12-05T17:43:25.385Z"
+      }
+    ]
+  },
+  {
+    "id": "7be32ec8-ddaa-52a0-8bf8-b2cea0108f05",
+    "name": "Khadija Azdad",
+    "date": "2021-12-05T17:55:29.430Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/dev/405gzq1kwtjpayv-Khadija%20Azdad.jpg",
+    "rewayat": [
+      {
+        "id": "5f077fca-a7cf-5cb5-bfaf-67170fe358fb",
+        "reciter_id": "7be32ec8-ddaa-52a0-8bf8-b2cea0108f05",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/khadija-azdad/warsh",
+        "surah_total": 13,
+        "surah_list": [
+          1,
+          2,
+          24,
+          40,
+          59,
+          78,
+          79,
+          81,
+          82,
+          84,
+          95,
+          102,
+          112
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-12-05T17:55:29.430Z"
+      }
+    ]
+  },
+  {
+    "id": "362a60f0-7699-5750-8c8e-fc51d9917121",
     "name": "Zaynab Talha",
-    "date": "2021-12-05T00:00:00+00:00",
+    "date": "2021-12-05T18:23:25.814Z",
     "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/dev/405gzq1kwtkp8kp-zaynab%20talha.jpeg",
     "rewayat": [
       {
-        "id": "1704fd97-9f48-5a5b-8045-67f7a12bc669",
-        "reciter_id": "e2287cf5-e218-5e20-93a0-0063a99f4340",
+        "id": "f543c610-837d-5fc5-825f-0b51752aa3a4",
+        "reciter_id": "362a60f0-7699-5750-8c8e-fc51d9917121",
         "name": "Hafs A'n Assem",
         "style": "murattal",
         "server": "https://new.qariah-storage.xyz/reciters/zaynab-talha/hafs",
@@ -129,23 +1090,1102 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-12-05T00:00:00+00:00"
+        "created_at": "2021-12-05T18:23:25.814Z"
       }
     ]
   },
   {
-    "id": "02f115c5-5691-55c0-b812-47effdde9222",
+    "id": "fce4fbec-022b-557d-b951-261bce109a0e",
+    "name": "Asma Huda Zubair",
+    "date": "2021-12-09T23:28:43.359Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/dev/405gzq1kyd58cmk-Screen%20Shot%202022-01-13%20at%207.44.51%20AM.jpeg",
+    "rewayat": [
+      {
+        "id": "fd2aa5a0-dc95-5d6c-8f00-fb77c58099b5",
+        "reciter_id": "fce4fbec-022b-557d-b951-261bce109a0e",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/asma-huda-zubair/hafs",
+        "surah_total": 10,
+        "surah_list": [
+          49,
+          50,
+          67,
+          80,
+          106,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-12-09T23:28:43.359Z"
+      }
+    ]
+  },
+  {
+    "id": "a2b6c208-fffe-5fae-a07c-a709453a5d99",
+    "name": "Somaya Ait Iguize",
+    "date": "2021-12-10T01:23:50.009Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1loiwr302-WhatsApp%20Image%202023-10-10%20at%208.41.01%20AM.jpeg",
+    "rewayat": [
+      {
+        "id": "eb68c892-d1fc-5ff7-93e5-4144f29a5220",
+        "reciter_id": "a2b6c208-fffe-5fae-a07c-a709453a5d99",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/somaya-ait-iguize/warsh",
+        "surah_total": 77,
+        "surah_list": [
+          12,
+          18,
+          19,
+          20,
+          36,
+          40,
+          41,
+          42,
+          43,
+          44,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
+          78,
+          79,
+          80,
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-12-10T01:23:50.009Z"
+      }
+    ]
+  },
+  {
+    "id": "fd23f3b3-e529-58c2-a795-21e336294916",
+    "name": "Hajer Ben Saleh",
+    "date": "2021-12-14T15:30:53.419Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kzt4zg8z-Screen%20Shot%202022-02-18%20at%205.01.08%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "9b503bd9-44b4-582e-a487-9a4ecc228677",
+        "reciter_id": "fd23f3b3-e529-58c2-a795-21e336294916",
+        "name": "Qalon A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/hajer-ben-saleh/qaloon",
+        "surah_total": 33,
+        "surah_list": [
+          81,
+          82,
+          83,
+          84,
+          85,
+          86,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-12-14T15:30:53.419Z"
+      }
+    ]
+  },
+  {
+    "id": "1113d99c-4860-5e0f-b811-e23beca32511",
+    "name": "Chaymae Belhadri",
+    "date": "2021-12-14T21:22:55.822Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l1jgiz2q-PHOTO-2022-04-03-03-51-57.jpeg",
+    "rewayat": [
+      {
+        "id": "fb4cfd59-3ec8-5c22-aafc-2c17a3871e08",
+        "reciter_id": "1113d99c-4860-5e0f-b811-e23beca32511",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/chaymae-belhadri/warsh",
+        "surah_total": 24,
+        "surah_list": [
+          9,
+          12,
+          13,
+          22,
+          25,
+          27,
+          33,
+          38,
+          39,
+          44,
+          46,
+          47,
+          48,
+          51,
+          55,
+          59,
+          61,
+          62,
+          67,
+          68,
+          74,
+          79,
+          82,
+          96
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-12-14T21:22:55.822Z"
+      }
+    ]
+  },
+  {
+    "id": "9458bf33-6930-556c-8379-a7c641f45fdc",
+    "name": "Farhatul Fairuzah",
+    "date": "2021-12-22T11:44:53.250Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kyyxh516-Farhatul%20Fairuzah.jpeg",
+    "rewayat": [
+      {
+        "id": "10c9cbc1-9d43-5914-bf22-d112d213e66e",
+        "reciter_id": "9458bf33-6930-556c-8379-a7c641f45fdc",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/farhatul-fairuzah/hafs",
+        "surah_total": 12,
+        "surah_list": [
+          18,
+          36,
+          55,
+          56,
+          67,
+          75,
+          76,
+          78,
+          79,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-12-22T11:44:53.250Z"
+      }
+    ]
+  },
+  {
+    "id": "db144088-3db7-5912-8dc8-5e2aca4d202e",
+    "name": "Hanan Fikri",
+    "date": "2021-12-22T12:06:02.955Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0bd4gpk-Screen%20Shot%202022-03-03%20at%2011.09.28%20AM.jpeg",
+    "rewayat": [
+      {
+        "id": "157b876a-88c6-5f75-afa0-58302958db8c",
+        "reciter_id": "db144088-3db7-5912-8dc8-5e2aca4d202e",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/hanan-fikri/warsh",
+        "surah_total": 18,
+        "surah_list": [
+          13,
+          17,
+          18,
+          35,
+          59,
+          78,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          110
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-12-22T12:06:02.955Z"
+      }
+    ]
+  },
+  {
+    "id": "5d1b4f01-1c80-50bf-955a-dd9173e24b02",
+    "name": "Iman Saeed",
+    "date": "2021-12-23T13:56:38.730Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kyyxbere-PHOTO-2021-12-20-06-24-32.jpeg",
+    "rewayat": [
+      {
+        "id": "a33fc6a3-aa07-5f91-a0b7-fc698c1193bb",
+        "reciter_id": "5d1b4f01-1c80-50bf-955a-dd9173e24b02",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/iman-saeed/hafs",
+        "surah_total": 5,
+        "surah_list": [
+          1,
+          2,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2021-12-23T13:56:38.730Z"
+      }
+    ]
+  },
+  {
+    "id": "161243a6-0acc-5034-822f-bcc4b320aeec",
+    "name": "Fatima Zahrae Elmrabet",
+    "date": "2022-01-07T23:56:18.397Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/dev/405gzq1ky550lzk-PHOTO-2022-01-07-17-00-09.jpeg",
+    "rewayat": [
+      {
+        "id": "0afea048-4e4b-5e3c-bce1-35fecd00c7ca",
+        "reciter_id": "161243a6-0acc-5034-822f-bcc4b320aeec",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/fatima-zahrae-elmrabet/warsh",
+        "surah_total": 15,
+        "surah_list": [
+          1,
+          2,
+          63,
+          67,
+          78,
+          79,
+          82,
+          83,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-01-07T23:56:18.397Z"
+      }
+    ]
+  },
+  {
+    "id": "b07192af-680b-5907-bda8-8d35fa671436",
+    "name": "Chaima Belmerabta",
+    "date": "2022-01-09T17:41:34.438Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kzu1id5k-Screen%20Shot%202022-02-19%20at%208.11.33%20AM.jpeg",
+    "rewayat": [
+      {
+        "id": "ca9b60cc-7d3d-52eb-b5d5-bdd686f6b9f0",
+        "reciter_id": "b07192af-680b-5907-bda8-8d35fa671436",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/chaima-belmerabta/warsh",
+        "surah_total": 8,
+        "surah_list": [
+          2,
+          4,
+          14,
+          23,
+          25,
+          50,
+          61,
+          67
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-01-09T17:41:34.438Z"
+      }
+    ]
+  },
+  {
+    "id": "300bfcd3-ec9a-5547-8628-dc8246c9b418",
+    "name": "Rawan Dwaik",
+    "date": "2022-01-13T01:02:13.010Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/dev/405gzq1kyd4cadj-PHOTO-2022-01-13-03-05-11.jpeg",
+    "rewayat": [
+      {
+        "id": "ce1cca8d-9078-59d6-af61-4e53d074f7b6",
+        "reciter_id": "300bfcd3-ec9a-5547-8628-dc8246c9b418",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/rawan-dwaik/hafs",
+        "surah_total": 13,
+        "surah_list": [
+          1,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-01-13T01:02:13.010Z"
+      }
+    ]
+  },
+  {
+    "id": "000bd357-de1b-5fd7-8509-88af7dcc5fc7",
+    "name": "Fatima Ezzahrae Zabouga",
+    "date": "2022-01-19T06:09:11.419Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0rb65v7-fatima%20zabookah.jpeg",
+    "rewayat": [
+      {
+        "id": "d7bf7170-c90e-5c86-a4c7-b99c9a3cb2ec",
+        "reciter_id": "000bd357-de1b-5fd7-8509-88af7dcc5fc7",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/fatima-ezzahrae-zabouga/warsh",
+        "surah_total": 9,
+        "surah_list": [
+          6,
+          13,
+          18,
+          23,
+          33,
+          35,
+          39,
+          66,
+          75
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-01-19T06:09:11.419Z"
+      }
+    ]
+  },
+  {
+    "id": "e4590498-752c-575a-b67f-de50e797efa0",
+    "name": "Hanan Bezziou",
+    "date": "2022-01-20T05:32:07.210Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kzt784vn-hanane%20bezziou.jpeg",
+    "rewayat": [
+      {
+        "id": "ebf8f850-e0e2-5d59-a9ce-a5a568bc91ee",
+        "reciter_id": "e4590498-752c-575a-b67f-de50e797efa0",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/hanan-bezziou/warsh",
+        "surah_total": 30,
+        "surah_list": [
+          3,
+          6,
+          56,
+          59,
+          67,
+          68,
+          69,
+          91,
+          92,
+          93,
+          94,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-01-20T05:32:07.210Z"
+      }
+    ]
+  },
+  {
+    "id": "78389467-97d6-51c0-810e-ff80e02f2ef0",
+    "name": "Ruweyda Kassim Mohamed",
+    "date": "2022-01-26T21:28:39.468Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kzt4vaeq-Screen%20Shot%202022-02-18%20at%204.56.54%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "45c410dc-d9d2-5c3a-a263-0126df199e10",
+        "reciter_id": "78389467-97d6-51c0-810e-ff80e02f2ef0",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/ruweyda-kassim-mohamed/hafs",
+        "surah_total": 5,
+        "surah_list": [
+          3,
+          7,
+          17,
+          30,
+          54
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-01-26T21:28:39.468Z"
+      }
+    ]
+  },
+  {
+    "id": "d0dde169-1390-5963-88bc-0136e2fc9e23",
+    "name": "Chaimae Zaroual",
+    "date": "2022-02-11T01:20:08.387Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kzhq37bl-PHOTO-2022-02-10-12-09-11.jpeg",
+    "rewayat": [
+      {
+        "id": "f3e646fb-ef57-5d0c-a5b2-6c1d1e3e4a03",
+        "reciter_id": "d0dde169-1390-5963-88bc-0136e2fc9e23",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/chaimae-zaroual/warsh",
+        "surah_total": 14,
+        "surah_list": [
+          1,
+          4,
+          12,
+          16,
+          43,
+          45,
+          54,
+          59,
+          67,
+          76,
+          82,
+          86,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-11T01:20:08.387Z"
+      }
+    ]
+  },
+  {
+    "id": "b71f602f-318f-5f26-9cf7-29cc0239cddd",
+    "name": "Nura Ahmed",
+    "date": "2022-02-11T01:52:11.697Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0bd0y69-Screen%20Shot%202022-03-03%20at%2011.06.41%20AM.jpeg",
+    "rewayat": [
+      {
+        "id": "2bad7150-6928-585f-8870-987631da5b1b",
+        "reciter_id": "b71f602f-318f-5f26-9cf7-29cc0239cddd",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/nura-ahmed/hafs",
+        "surah_total": 5,
+        "surah_list": [
+          7,
+          20,
+          21,
+          73,
+          74
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-11T01:52:11.697Z"
+      }
+    ]
+  },
+  {
+    "id": "84ed7bfd-ce83-5b4d-9835-70009f01ae98",
+    "name": "Ramla Hasan",
+    "date": "2022-02-12T23:33:58.833Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0bd0aro-Screen%20Shot%202022-03-03%20at%2011.06.09%20AM.jpeg",
+    "rewayat": [
+      {
+        "id": "511dfb9d-01e0-58a6-b984-33e134e2376b",
+        "reciter_id": "84ed7bfd-ce83-5b4d-9835-70009f01ae98",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/ramla-hasan/hafs",
+        "surah_total": 49,
+        "surah_list": [
+          2,
+          5,
+          16,
+          18,
+          30,
+          31,
+          32,
+          33,
+          34,
+          35,
+          36,
+          37,
+          38,
+          39,
+          40,
+          41,
+          42,
+          43,
+          44,
+          45,
+          46,
+          47,
+          48,
+          49,
+          50,
+          51,
+          52,
+          53,
+          54,
+          55,
+          56,
+          57,
+          58,
+          59,
+          60,
+          61,
+          62,
+          63,
+          64,
+          65,
+          66,
+          67,
+          68,
+          69,
+          70,
+          73,
+          74,
+          75,
+          77
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-12T23:33:58.833Z"
+      }
+    ]
+  },
+  {
+    "id": "c60599f7-4b7a-5bc6-a916-a227420ea60c",
+    "name": "Rogayah Sulang",
+    "date": "2022-02-18T23:14:45.665Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kzt71ni2-Screen%20Shot%202022-02-18%20at%204.52.20%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "e44dfc68-953c-525e-92e6-d8c197d8282d",
+        "reciter_id": "c60599f7-4b7a-5bc6-a916-a227420ea60c",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/rogayah-sulang/hafs",
+        "surah_total": 1,
+        "surah_list": [
+          36
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-18T23:14:45.665Z"
+      }
+    ]
+  },
+  {
+    "id": "7dda65c3-5222-5ca3-92dd-c6bb9e11c36b",
+    "name": "Rahmas Abdullah",
+    "date": "2022-02-19T04:10:09.667Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l08llr83-Screen%20Shot%202022-03-01%20at%2012.43.56%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "a2a424b8-dfdc-5413-85a6-286ede269c69",
+        "reciter_id": "7dda65c3-5222-5ca3-92dd-c6bb9e11c36b",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/rahmas-abdullah/hafs",
+        "surah_total": 7,
+        "surah_list": [
+          2,
+          10,
+          15,
+          23,
+          24,
+          30,
+          67
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-19T04:10:09.667Z"
+      }
+    ]
+  },
+  {
+    "id": "2eb2f068-86c8-5805-998c-a00041308368",
+    "name": "Munira Abduh رحمها الله (~1920s)",
+    "date": "2022-02-21T01:29:10.683Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l00if51c-Screen%20Shot%202022-02-23%20at%208.51.24%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "76e788cd-08e7-58bf-96e2-22840459729a",
+        "reciter_id": "2eb2f068-86c8-5805-998c-a00041308368",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/munira-abduh/hafs",
+        "surah_total": 2,
+        "surah_list": [
+          3,
+          12
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-21T01:29:10.683Z"
+      }
+    ]
+  },
+  {
+    "id": "a6531425-993b-5744-8618-827f8ad04aeb",
+    "name": "Sakina Hassan رحمها الله (~1920s)",
+    "date": "2022-02-21T02:27:12.028Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l00iegrv-Screen%20Shot%202022-02-23%20at%208.50.23%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "63b68df7-0c7e-53de-8a65-3c1677969f66",
+        "reciter_id": "a6531425-993b-5744-8618-827f8ad04aeb",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/sakina-hassan/hafs",
+        "surah_total": 3,
+        "surah_list": [
+          20,
+          33,
+          53
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-21T02:27:12.028Z"
+      }
+    ]
+  },
+  {
+    "id": "73b70e08-7804-5a69-ba03-6e954d99b13a",
+    "name": "Layla Hasan رحمها الله (~1980s)",
+    "date": "2022-02-21T04:35:17.970Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l00ik4qu-Screen%20Shot%202022-02-23%20at%208.56.30%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "5940a5b4-7349-5307-ac28-1c40c50001aa",
+        "reciter_id": "73b70e08-7804-5a69-ba03-6e954d99b13a",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/layla-hasan/hafs",
+        "surah_total": 33,
+        "surah_list": [
+          1,
+          2,
+          3,
+          6,
+          9,
+          11,
+          12,
+          13,
+          14,
+          17,
+          18,
+          19,
+          20,
+          22,
+          23,
+          25,
+          27,
+          28,
+          33,
+          39,
+          40,
+          48,
+          49,
+          59,
+          78,
+          82,
+          85,
+          88,
+          90,
+          93,
+          94,
+          95,
+          96
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-21T04:35:17.970Z"
+      }
+    ]
+  },
+  {
+    "id": "bc5ef50d-de32-598d-805b-25ff1755857c",
+    "name": "Nawal Rifai",
+    "date": "2022-02-23T06:44:27.428Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1kzz6yhsy-picture.jpeg",
+    "rewayat": [
+      {
+        "id": "4260f5e8-17de-52cd-80e0-3a0a5c2d3f8f",
+        "reciter_id": "bc5ef50d-de32-598d-805b-25ff1755857c",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/nawal-rifai/hafs",
+        "surah_total": 21,
+        "surah_list": [
+          1,
+          2,
+          6,
+          12,
+          22,
+          23,
+          33,
+          36,
+          39,
+          40,
+          48,
+          49,
+          50,
+          54,
+          55,
+          59,
+          66,
+          75,
+          76,
+          78,
+          82
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-23T06:44:27.428Z"
+      }
+    ]
+  },
+  {
+    "id": "f2b975d5-14e4-5c18-bfa6-29e6eab550b2",
+    "name": "Shaykha Mabrooka رحمها الله  (~1910s)",
+    "date": "2022-02-23T22:16:34.173Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0uhbhad-shaykha%20mabruka.jpeg",
+    "rewayat": [
+      {
+        "id": "f4dad60a-feb7-587d-874f-59f8569d1290",
+        "reciter_id": "f2b975d5-14e4-5c18-bfa6-29e6eab550b2",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/shaykha-mabrooka/hafs",
+        "surah_total": 1,
+        "surah_list": [
+          17
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-23T22:16:34.173Z"
+      }
+    ]
+  },
+  {
+    "id": "478a7bd6-f9e4-5298-92e8-3960e91d246c",
+    "name": "Nor Azrah Ayub",
+    "date": "2022-02-24T20:22:29.696Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0byhnlr-Screen%20Shot%202022-03-03%20at%209.07.53%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "852b0d0d-8b9f-5a6c-a30c-2661b1d83e1d",
+        "reciter_id": "478a7bd6-f9e4-5298-92e8-3960e91d246c",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/nor-azrah-ayub/hafs",
+        "surah_total": 5,
+        "surah_list": [
+          2,
+          4,
+          10,
+          14,
+          48
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-24T20:22:29.696Z"
+      }
+    ]
+  },
+  {
+    "id": "fb3f7cc1-1157-5d93-b37d-4667c7824960",
+    "name": "Mariama Bah",
+    "date": "2022-02-24T20:23:19.321Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l01fnf77-Screen%20Shot%202022-02-24%20at%2012.21.48%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "491e78eb-19b3-5a39-9c56-97e9877a4196",
+        "reciter_id": "fb3f7cc1-1157-5d93-b37d-4667c7824960",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/mariama-bah/hafs",
+        "surah_total": 9,
+        "surah_list": [
+          1,
+          2,
+          7,
+          28,
+          29,
+          49,
+          78,
+          86,
+          95
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-24T20:23:19.321Z"
+      }
+    ]
+  },
+  {
+    "id": "2902a68d-4d6c-585b-89f9-0a7b9d30baca",
+    "name": "Sabaha Salik",
+    "date": "2022-02-26T04:50:02.898Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l03d6xb5-Screen%20Shot%202022-02-25%20at%208.47.18%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "0f7d3dff-3618-5be1-8612-369a1ebbf62e",
+        "reciter_id": "2902a68d-4d6c-585b-89f9-0a7b9d30baca",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/sabaha-salik/hafs",
+        "surah_total": 7,
+        "surah_list": [
+          3,
+          15,
+          104,
+          106,
+          107,
+          108,
+          111
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-26T04:50:02.898Z"
+      }
+    ]
+  },
+  {
+    "id": "f3c89975-66d9-5572-a484-28d4e323efc1",
+    "name": "Sadie Oumar Abakar",
+    "date": "2022-02-26T06:18:15.822Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l03gcddz-Screen%20Shot%202022-02-25%20at%2010.16.27%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "7dfc844a-7822-5d95-9fc4-e78eac5bced9",
+        "reciter_id": "f3c89975-66d9-5572-a484-28d4e323efc1",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/sadie-oumar-abakar/warsh",
+        "surah_total": 10,
+        "surah_list": [
+          3,
+          15,
+          18,
+          28,
+          49,
+          58,
+          95,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-26T06:18:15.822Z"
+      }
+    ]
+  },
+  {
+    "id": "07df9dad-fa69-5a47-a8e6-2535c58b7ad1",
+    "name": "Saima Yaqoob",
+    "date": "2022-02-27T16:26:59.443Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l05hj1om-index.jpeg",
+    "rewayat": [
+      {
+        "id": "6f79b155-bf7a-5554-8114-e5871c094e5a",
+        "reciter_id": "07df9dad-fa69-5a47-a8e6-2535c58b7ad1",
+        "name": "Al-Kisa'i",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/saima-yaqoob/kisai",
+        "surah_total": 1,
+        "surah_list": [
+          87
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-27T16:26:59.443Z"
+      },
+      {
+        "id": "82749ebb-d965-51f4-9ca7-94456653989a",
+        "reciter_id": "07df9dad-fa69-5a47-a8e6-2535c58b7ad1",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/saima-yaqoob/hafs",
+        "surah_total": 40,
+        "surah_list": [
+          61,
+          62,
+          63,
+          64,
+          70,
+          71,
+          75,
+          78,
+          79,
+          80,
+          81,
+          83,
+          84,
+          85,
+          88,
+          89,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-27T16:26:59.443Z"
+      },
+      {
+        "id": "f106ef9f-1933-5c6c-8e8f-a76e7418ae16",
+        "reciter_id": "07df9dad-fa69-5a47-a8e6-2535c58b7ad1",
+        "name": "Al-Doori A'n Abi Amr",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/saima-yaqoob/duri",
+        "surah_total": 1,
+        "surah_list": [
+          82
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-27T16:26:59.443Z"
+      },
+      {
+        "id": "23b45a19-9693-59d3-ab72-9e01bac2528f",
+        "reciter_id": "07df9dad-fa69-5a47-a8e6-2535c58b7ad1",
+        "name": "Assosi A'n Abi Amr",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/saima-yaqoob/susi",
+        "surah_total": 2,
+        "surah_list": [
+          86,
+          90
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-27T16:26:59.443Z"
+      },
+      {
+        "id": "9b240753-1fe0-5445-96db-f5456bb4da0c",
+        "reciter_id": "07df9dad-fa69-5a47-a8e6-2535c58b7ad1",
+        "name": "Bazzi A'n Ibn Kathir",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/saima-yaqoob/bazzi",
+        "surah_total": 1,
+        "surah_list": [
+          1
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-02-27T16:26:59.443Z"
+      }
+    ]
+  },
+  {
+    "id": "c1de6a3f-660a-56f1-8fa5-54748dc049ba",
     "name": "Muna Abdifatar Abdifarah",
-    "date": "2022-03-01T20:19:15+00:00",
+    "date": "2022-03-01T20:19:15.303Z",
     "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l08kpg71-Screen%20Shot%202022-03-01%20at%2011.11.29%20AM.jpeg",
     "rewayat": [
       {
-        "id": "106fcd73-d1c3-55c5-90e8-b4a0deb8a98c",
-        "reciter_id": "02f115c5-5691-55c0-b812-47effdde9222",
+        "id": "32725c65-30e8-52d1-ab67-be64f97ffabf",
+        "reciter_id": "c1de6a3f-660a-56f1-8fa5-54748dc049ba",
         "name": "Hafs A'n Assem",
         "style": "murattal",
         "server": "https://new.qariah-storage.xyz/reciters/muna-abdifatar/hafs",
-        "surah_total": 62,
+        "surah_total": 63,
         "surah_list": [
           2,
           5,
@@ -153,6 +2193,7 @@
           16,
           49,
           50,
+          57,
           58,
           59,
           60,
@@ -211,19 +2252,306 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-01T20:19:15+00:00"
+        "created_at": "2022-03-01T20:19:15.303Z"
       }
     ]
   },
   {
-    "id": "ae38793f-701a-57f3-aa55-f3e2bd032a7d",
+    "id": "e5bf3680-839c-514f-af50-afbb4b7c1558",
+    "name": "Umi Kalthoom Binti Md Zin",
+    "date": "2022-03-01T20:39:54.885Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l08lg0o6-Screen%20Shot%202022-03-01%20at%2012.36.38%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "88ddf79e-16d5-5f85-a45d-be4bc8c218ca",
+        "reciter_id": "e5bf3680-839c-514f-af50-afbb4b7c1558",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/umi-kalthoom-binti-md-zin/hafs",
+        "surah_total": 9,
+        "surah_list": [
+          9,
+          12,
+          16,
+          23,
+          29,
+          33,
+          36,
+          56,
+          67
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-01T20:39:54.885Z"
+      }
+    ]
+  },
+  {
+    "id": "113cb62f-81e3-521a-b3b6-093ff8a6694b",
+    "name": "Zainab Tanimu Zailani",
+    "date": "2022-03-04T05:54:19.496Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l3vjmk5e-WhatsApp%20Image%202022-05-31%20at%2011.14.56%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "6e9311bb-be07-59e4-91d1-a3ccc910afdc",
+        "reciter_id": "113cb62f-81e3-521a-b3b6-093ff8a6694b",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/zainab-tanimu-zailani/warsh",
+        "surah_total": 1,
+        "surah_list": [
+          75
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-04T05:54:19.496Z"
+      },
+      {
+        "id": "5cf43c67-3cc1-5966-b259-2334f16472d7",
+        "reciter_id": "113cb62f-81e3-521a-b3b6-093ff8a6694b",
+        "name": "Khalaf A'n Hamza",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/zainab-tanimu-zailani/khalaf",
+        "surah_total": 6,
+        "surah_list": [
+          1,
+          2,
+          82,
+          89,
+          103,
+          110
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-04T05:54:19.496Z"
+      },
+      {
+        "id": "e9b010fa-8e5c-51e3-9dab-f1044d0675e0",
+        "reciter_id": "113cb62f-81e3-521a-b3b6-093ff8a6694b",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/zainab-tanimu-zailani/hafs",
+        "surah_total": 1,
+        "surah_list": [
+          18
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-04T05:54:19.496Z"
+      }
+    ]
+  },
+  {
+    "id": "da3a75f5-b676-5301-85ea-7eaff6c39d73",
+    "name": "Aisha Muhammad Auwal",
+    "date": "2022-03-04T22:17:43.013Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0cz9ces-Screen%20Shot%202022-03-04%20at%202.12.02%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "a7635dee-ddec-5b10-9197-a9e93cdb398c",
+        "reciter_id": "da3a75f5-b676-5301-85ea-7eaff6c39d73",
+        "name": "Shu'bah A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/aisha-muhammad-auwal/shuba",
+        "surah_total": 25,
+        "surah_list": [
+          2,
+          3,
+          4,
+          5,
+          6,
+          10,
+          14,
+          17,
+          21,
+          25,
+          26,
+          27,
+          31,
+          35,
+          41,
+          48,
+          49,
+          60,
+          78,
+          79,
+          80,
+          86,
+          103,
+          104,
+          105
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-04T22:17:43.013Z"
+      }
+    ]
+  },
+  {
+    "id": "d2ea3b92-e466-5ff4-bd21-40a65c06b28e",
+    "name": "Fatima Omar Haroon Yunus",
+    "date": "2022-03-07T19:04:30.118Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0h2ofd5-Screen%20Shot%202022-03-03%20at%2010.10.02%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "2d466e34-7daa-50b6-8cd5-a251fc0d0131",
+        "reciter_id": "d2ea3b92-e466-5ff4-bd21-40a65c06b28e",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/fatima-omar-haroon-yunus/hafs",
+        "surah_total": 6,
+        "surah_list": [
+          3,
+          4,
+          19,
+          26,
+          40,
+          53
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-07T19:04:30.118Z"
+      }
+    ]
+  },
+  {
+    "id": "6aa01048-d1ef-5925-92d6-4e313a5d7300",
+    "name": "Zahiyya Sharkas رحمها الله (~2010s)",
+    "date": "2022-03-10T06:23:09.898Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0klsw9x-Screen%20Shot%202022-03-09%20at%2010.20.55%20PM.jpeg",
+    "rewayat": [
+      {
+        "id": "8686c772-a0e4-5c8e-8cf6-2a3681a57215",
+        "reciter_id": "6aa01048-d1ef-5925-92d6-4e313a5d7300",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/zahiyya-sharkas/hafs",
+        "surah_total": 1,
+        "surah_list": [
+          2
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-10T06:23:09.898Z"
+      },
+      {
+        "id": "16d4483f-c4a0-5b34-b723-f036922234c8",
+        "reciter_id": "6aa01048-d1ef-5925-92d6-4e313a5d7300",
+        "name": "Warsh A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/zahiyya-sharkas/warsh",
+        "surah_total": 4,
+        "surah_list": [
+          9,
+          22,
+          31,
+          42
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-10T06:23:09.898Z"
+      },
+      {
+        "id": "484a23ca-8e91-5862-a633-182316f1ffa7",
+        "reciter_id": "6aa01048-d1ef-5925-92d6-4e313a5d7300",
+        "name": "Qalon A'n Nafi'",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/zahiyya-sharkas/qaloon",
+        "surah_total": 2,
+        "surah_list": [
+          6,
+          39
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-10T06:23:09.898Z"
+      },
+      {
+        "id": "8a6c5ae5-e553-529a-927c-59774fc4f262",
+        "reciter_id": "6aa01048-d1ef-5925-92d6-4e313a5d7300",
+        "name": "Shu'bah A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/zahiyya-sharkas/shuba",
+        "surah_total": 3,
+        "surah_list": [
+          3,
+          21,
+          73
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-10T06:23:09.898Z"
+      }
+    ]
+  },
+  {
+    "id": "7d809aa0-3f4d-5501-a76f-ace902957f7a",
+    "name": "Wadouda Badr رحمها الله (~1920s)",
+    "date": "2022-03-12T18:46:41.967Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0o78sk4-DSCN1518.jpeg",
+    "rewayat": [
+      {
+        "id": "4e285b57-d049-530c-9498-71d381ac576c",
+        "reciter_id": "7d809aa0-3f4d-5501-a76f-ace902957f7a",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/wadouda-badr/hafs",
+        "surah_total": 1,
+        "surah_list": [
+          12
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-12T18:46:41.967Z"
+      }
+    ]
+  },
+  {
+    "id": "30e07ba5-0a1d-5b1a-8175-c3bd81365912",
+    "name": "Anwar Mansour رحمها الله (~2010s)",
+    "date": "2022-03-19T14:44:57.439Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0zsuafc-pic%20copy.jpeg",
+    "rewayat": [
+      {
+        "id": "34571060-f68e-52b9-a8fe-19180c95ebbf",
+        "reciter_id": "30e07ba5-0a1d-5b1a-8175-c3bd81365912",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/anwar-mansour/hafs",
+        "surah_total": 7,
+        "surah_list": [
+          1,
+          2,
+          12,
+          31,
+          48,
+          50,
+          59
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-19T14:44:57.439Z"
+      }
+    ]
+  },
+  {
+    "id": "9327647a-30a7-5d6a-8178-4212e9a1085c",
+    "name": "Wadouda AlManialawia رحمها الله (~1920s)",
+    "date": "2022-03-19T16:28:27.044Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l0zt0v8t-DSCN1420%20copy.jpeg",
+    "rewayat": [
+      {
+        "id": "99520639-0a25-5f79-9900-c90532cbe19c",
+        "reciter_id": "9327647a-30a7-5d6a-8178-4212e9a1085c",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/wadouda-almanialawia/hafs",
+        "surah_total": 1,
+        "surah_list": [
+          12
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-03-19T16:28:27.044Z"
+      }
+    ]
+  },
+  {
+    "id": "dca80438-75b5-5e53-8c13-b222fe887b66",
     "name": "Hajar Boussaq",
-    "date": "2022-03-31T15:29:20+00:00",
+    "date": "2022-03-31T15:29:20.861Z",
     "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l18gnojq-Screen%20Shot%202022-03-26%20at%202.49.25%20PM.jpeg",
     "rewayat": [
       {
-        "id": "e046559d-1fbe-52fe-b0c4-1ec79ede79fd",
-        "reciter_id": "ae38793f-701a-57f3-aa55-f3e2bd032a7d",
+        "id": "778daf59-4e66-5320-be6e-d822e5ff41cb",
+        "reciter_id": "dca80438-75b5-5e53-8c13-b222fe887b66",
         "name": "Warsh A'n Nafi'",
         "style": "murattal",
         "server": "https://new.qariah-storage.xyz/reciters/hajar-boussaq/warsh",
@@ -275,19 +2603,60 @@
           94
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-31T15:29:20+00:00"
+        "created_at": "2022-03-31T15:29:20.861Z"
       }
     ]
   },
   {
-    "id": "b241e6c5-e410-5566-87f8-16eb82502d98",
+    "id": "6880e535-a55b-54c6-be8f-16037a508f55",
+    "name": "Faridah Mat Saman",
+    "date": "2022-05-31T03:09:03.038Z",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzr1l3uczxpl-maxresdefault.jpeg",
+    "rewayat": [
+      {
+        "id": "c7f1a1f4-1c97-5d6f-954d-eaefb77771f8",
+        "reciter_id": "6880e535-a55b-54c6-be8f-16037a508f55",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/faridah-mat-saman/hafs",
+        "surah_total": 8,
+        "surah_list": [
+          3,
+          6,
+          18,
+          19,
+          23,
+          33,
+          44,
+          55
+        ],
+        "source_type": "wasabi",
+        "created_at": "2022-05-31T03:09:03.038Z"
+      }
+    ]
+  },
+  {
+    "id": "dd1d9f9f-28ab-5f32-8a09-809aeefda451",
     "name": "Safa Ghoulem",
-    "date": "2024-11-30T06:05:32+00:00",
+    "date": "2024-11-30T06:05:32.977Z",
     "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzo1m43rqo8h-WhatsApp%20Image%202024-11-22%20at%2009.34.25.jpeg",
     "rewayat": [
       {
-        "id": "b8fa309d-eb3e-5025-b96f-a3e833c3522e",
-        "reciter_id": "b241e6c5-e410-5566-87f8-16eb82502d98",
+        "id": "294e52dd-0c7e-5b2d-b0f8-cbfa0fa15483",
+        "reciter_id": "dd1d9f9f-28ab-5f32-8a09-809aeefda451",
+        "name": "Assosi A'n Abi Amr",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/safa-ghoulem/susi",
+        "surah_total": 1,
+        "surah_list": [
+          29
+        ],
+        "source_type": "wasabi",
+        "created_at": "2024-11-30T06:05:32.977Z"
+      },
+      {
+        "id": "812a66d9-a311-5a91-bd53-4286e901bc58",
+        "reciter_id": "dd1d9f9f-28ab-5f32-8a09-809aeefda451",
         "name": "Qalon A'n Nafi'",
         "style": "murattal",
         "server": "https://new.qariah-storage.xyz/reciters/safa-ghoulem/qaloon",
@@ -319,20 +2688,7 @@
           77
         ],
         "source_type": "wasabi",
-        "created_at": "2024-11-30T06:05:32+00:00"
-      },
-      {
-        "id": "04efd999-8308-5b9b-bb6e-5568d5892c16",
-        "reciter_id": "b241e6c5-e410-5566-87f8-16eb82502d98",
-        "name": "Assosi A'n Abi Amr",
-        "style": "murattal",
-        "server": "https://new.qariah-storage.xyz/reciters/safa-ghoulem/susi",
-        "surah_total": 1,
-        "surah_list": [
-          29
-        ],
-        "source_type": "wasabi",
-        "created_at": "2024-11-30T06:05:32+00:00"
+        "created_at": "2024-11-30T06:05:32.977Z"
       }
     ]
   }

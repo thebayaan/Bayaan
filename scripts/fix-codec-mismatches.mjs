@@ -17,8 +17,14 @@
  *
  * Run with `--apply` to actually upload; default is dry-run.
  *
- *   npx tsx scripts/fix-codec-mismatches.mjs           # dry run
+ *   npx tsx scripts/fix-codec-mismatches.mjs           # dry run, default targets
  *   npx tsx scripts/fix-codec-mismatches.mjs --apply
+ *
+ * Sprint 6: pass `--from-verify-log <path>` to derive targets dynamically
+ * from a `verify-catalog-urls.ts` failure log. Cross-refs the catalog to
+ * resolve slug → reciter-name + narration-keyword.
+ *
+ *   node scripts/fix-codec-mismatches.mjs --from-verify-log /tmp/qariah-backfill-verify.log --apply
  */
 import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
 import {spawnSync} from 'node:child_process';
@@ -35,9 +41,9 @@ if (!CF_ACCT_ID || !CF_ACCESS_ID || !CF_SECRET_KEY || !CF_BUCKET) {
   process.exit(1);
 }
 
-// Failing keys from verify-catalog-urls.ts run 2026-05-04.
+// Default failing keys from verify-catalog-urls.ts run 2026-05-04 (Sprint 5).
 // Format: [r2-key, reciter-name-as-in-catalog, narration-keyword, surah-number]
-const TARGETS = [
+const DEFAULT_TARGETS = [
   ['reciters/zaynab-talha/hafs/002.mp3', 'Zaynab Talha', 'hafs', 2],
   ['reciters/zaynab-talha/hafs/040.mp3', 'Zaynab Talha', 'hafs', 40],
   ['reciters/zaynab-talha/hafs/041.mp3', 'Zaynab Talha', 'hafs', 41],
@@ -49,6 +55,80 @@ const TARGETS = [
   ['reciters/hajar-boussaq/warsh/039.mp3', 'Hajar Boussaq', 'warsh', 39],
   ['reciters/safa-ghoulem/qaloon/061.mp3', 'Safa Ghoulem', 'qaloon', 61],
 ];
+
+/**
+ * Sprint 6: derive TARGETS from a verify-catalog-urls.ts log so the script
+ * is reusable for arbitrary backfill failures. Parses lines of the form
+ *
+ *   ✗ [N/M] <Reciter Name> · <Rewayat Name> · surah <NNN> — <reason>
+ *
+ * AND/OR the trailing block:
+ *
+ *   Failed URLs:
+ *     https://<cdn>/reciters/<slug>/<narration>/<NNN>.mp3 → <reason>
+ *
+ * We use the URL block as the source of truth for r2-key, then cross-ref
+ * the catalog (assets/data/catalog.json) for reciter name + narration
+ * keyword (since the URL only has the slug).
+ */
+function parseVerifyLog(logPath, catalogPath) {
+  const log = fs.readFileSync(logPath, 'utf8');
+  const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+  // Build slug → {reciterName, narration} map from catalog
+  const slugToInfo = new Map();
+  for (const r of catalog) {
+    for (const rw of r.rewayat) {
+      const m = rw.server.match(/\/reciters\/([^/]+)\/([^/]+)\/?$/);
+      if (m) slugToInfo.set(`${m[1]}/${m[2]}`, {reciterName: r.name, narration: m[2]});
+    }
+  }
+
+  const targets = [];
+  const seen = new Set();
+  // Match URL lines: any line containing `/reciters/<slug>/<narration>/<NNN>.mp3`
+  const re = /\/reciters\/([^/]+)\/([^/]+)\/(\d{3})\.mp3/g;
+  let match;
+  // We only want failing URLs — the verify log puts ✗ marks on failures.
+  // Walk line-by-line and only keep matches on lines with ✗ or in the
+  // "Failed URLs:" trailing block.
+  let inFailedBlock = false;
+  for (const line of log.split(/\r?\n/)) {
+    if (line.startsWith('Failed URLs:')) { inFailedBlock = true; continue; }
+    if (inFailedBlock && /^\s*$/.test(line)) { inFailedBlock = false; }
+    const isFailLine = line.includes('✗') || inFailedBlock;
+    if (!isFailLine) continue;
+    re.lastIndex = 0;
+    while ((match = re.exec(line))) {
+      const [, slug, narration, padded] = match;
+      const key = `reciters/${slug}/${narration}/${padded}.mp3`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const info = slugToInfo.get(`${slug}/${narration}`);
+      if (!info) {
+        console.warn(`  ⚠ catalog lookup failed for slug=${slug} narration=${narration} — skipping ${key}`);
+        continue;
+      }
+      targets.push([key, info.reciterName, narration, parseInt(padded, 10)]);
+    }
+  }
+  return targets;
+}
+
+function resolveTargets() {
+  const argv = process.argv.slice(2);
+  const i = argv.indexOf('--from-verify-log');
+  if (i >= 0) {
+    const logPath = argv[i + 1];
+    if (!logPath) throw new Error('--from-verify-log requires a path arg');
+    const catalogPath = path.join(process.cwd(), 'assets', 'data', 'catalog.json');
+    const t = parseVerifyLog(logPath, catalogPath);
+    console.log(`Parsed ${t.length} failing keys from ${logPath}`);
+    return t;
+  }
+  return DEFAULT_TARGETS;
+}
+
+const TARGETS = resolveTargets();
 
 const V3_BASE = 'https://api.v3.qariah.app/api';
 
