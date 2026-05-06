@@ -98,7 +98,7 @@ Create a temporary Node script at `scripts/add-timestamp-ids.ts` that:
 **Step 2: Run the script**
 
 ```bash
-npx ts-node scripts/add-timestamp-ids.ts
+npx tsx scripts/add-timestamp-ids.ts
 ```
 
 Expected: ~113 MP3Quran matches + 6 QDC mappings applied.

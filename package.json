@@ -15,10 +15,10 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "generate-reciter-images": "ts-node scripts/generateReciterImages.ts",
+    "generate-reciter-images": "tsx scripts/generateReciterImages.ts",
     "generate-icons": "node scripts/generate-icons.js",
-    "fetch-reciters": "ts-node scripts/fetchReciterData.ts",
-    "resize-splash-images": "ts-node scripts/resize-splash-images.js",
+    "fetch-reciters": "tsx scripts/fetchReciterData.ts",
+    "resize-splash-images": "tsx scripts/resize-splash-images.js",
     "prebuild": "LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 expo prebuild --clean",
     "version:patch": "node scripts/version-bump.js patch",
     "version:minor": "node scripts/version-bump.js minor",
@@ -164,7 +164,7 @@
     "react-test-renderer": "19.2.0",
     "satori": "^0.26.0",
     "sharp": "^0.33.5",
-    "ts-node": "^10.9.2",
+    "tsx": "^4.19.2",
     "typescript": "~5.9.2"
   },
   "overrides": {

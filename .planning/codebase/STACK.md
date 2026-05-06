@@ -63,7 +63,7 @@
 - Jest 29.2.1 - Test runner
 - jest-expo 52.0.3 - Expo test configuration
 - TypeScript - Static type checking
-- ts-node 10.9.2 - TypeScript execution for scripts
+- tsx 4.x - TypeScript execution for scripts
 - sharp 0.33.5 - Image processing for icon generation
 
 ## Key Dependencies
