@@ -21,19 +21,28 @@ jobs:
         run: |
           set -e
           # Look for hardcoded "Bayaan" or "thebayaan" / "thebayaan.com" in TypeScript / TSX source.
-          # Allowed in: branding config, comments (// or /* */), markdown docs, package metadata,
-          # i18n keys, the divergence ledger.
-          # The branding config is the single sanctioned home for these strings.
-          ALLOWED='config/branding\.(ts|js|d\.ts)|DIVERGENCE_LEDGER\.md|planning/|docs/|README|CHANGELOG|LICENSE|CONTRIBUTING|CODE_OF_CONDUCT|GOVERNANCE|TRADEMARKS|THIRD_PARTY|SECURITY|package\.json|package-lock\.json|pnpm-lock\.yaml|\.github/PULL_REQUEST_TEMPLATE|\.github/ISSUE_TEMPLATE|\.github/workflows/branding-conformance\.yml|packages/bayaan-types/|data/availableTafaseer\.ts|data/reciterCollections\.ts|data/reciterData\.ts|config/featureFlags\.ts|services/dataService\.ts|scripts/toggle-killswitch\.ts|scripts/generate-fallback-reciters\.ts|scripts/resize-splash-images\.js|scripts/generate-icons\.js|components/share/shareCardConstants\.ts'
+          # Allowed in:
+          #   - branding config (canonical home)
+          #   - allowlisted file paths (markdown docs, package metadata, i18n keys, etc.)
+          #   - source-code COMMENT lines (// or /* … */ or *) — Sprint 6 (S6.2):
+          #     comments referencing "Bayaan" as a code identifier (`BayaanError`,
+          #     "upstream Bayaan convention", etc.) are legitimate; the comment
+          #     filter prevents false positives that tripped Sprint 4 + 5.
+          ALLOWED='config/branding\.(ts|js|d\.ts)|DIVERGENCE_LEDGER\.md|TECH_DEBT\.md|planning/|docs/|README|CHANGELOG|LICENSE|CONTRIBUTING|CODE_OF_CONDUCT|GOVERNANCE|TRADEMARKS|THIRD_PARTY|SECURITY|package\.json|package-lock\.json|pnpm-lock\.yaml|\.github/PULL_REQUEST_TEMPLATE|\.github/ISSUE_TEMPLATE|\.github/workflows/branding-conformance\.yml|packages/bayaan-|data/availableTafaseer\.ts|data/reciterCollections\.ts|data/reciterData\.ts|config/featureFlags\.ts|services/dataService\.ts|scripts/toggle-killswitch\.ts|scripts/generate-fallback-reciters\.ts|scripts/resize-splash-images\.js|scripts/generate-icons\.js|components/share/shareCardConstants\.ts'
+
+          # Comment-line filter — drop lines whose first non-whitespace token is
+          # //, /*, *, or */. Anchored on `path:line:` prefix from `grep -n`.
+          COMMENT_LINE='^[^:]+:[0-9]+:[[:space:]]*(//|/\*|\*/|\*([[:space:]]|$))'
 
           MATCHES=$(grep -rEn 'Bayaan|thebayaan' \
             --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' \
             --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=ios --exclude-dir=android \
-            . 2>/dev/null | grep -vE "$ALLOWED" || true)
+            . 2>/dev/null | grep -vE "$ALLOWED" | grep -vE "$COMMENT_LINE" || true)
 
           if [ -n "$MATCHES" ]; then
             echo "::error::Hardcoded Bayaan brand strings detected outside config/branding.ts."
-            echo "Each match below must either be moved to config/branding.ts or have its file path added to the allowlist in this workflow:"
+            echo "Each match below must either be moved to config/branding.ts or have its file path added to the allowlist in this workflow."
+            echo "Comments are exempt — if your line is a // or /* … */ comment, prefix it accordingly."
             echo ""
             echo "$MATCHES"
             exit 1

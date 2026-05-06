@@ -95,7 +95,7 @@ Shipped: R2 custom domain swap to `new.qariah-storage.xyz` (apex reserved for le
 
 - `spawnSync({input})` deadlocks on Node pipe buffer >64 KB. For ffmpeg / sharp / any binary subprocess that takes a >64 KB stdin, use the temp-file pattern: write to `os.tmpdir()`, pass the path, clean up in `finally`. Sprint 5 hit this on ~280 KB Opus chunks during catalog backfill.
 - When forking on top of an existing app-record-in-the-store (e.g., reusing v1's bundle identifier), bump `CFBundleShortVersionString` ABOVE the highest-shipped store version BEFORE the first TestFlight upload. v2.0 had to skip 3.0.x because v1 Flutter shipped 3.0.1.
-- Comment-aware allowlist for the branding-conformance lint is still not implemented. Until then: rephrase `Bayaan` mentions in source comments (`upstream Bayaan convention` → `upstream convention`) — the simplest workaround.
+- ~~Comment-aware allowlist for the branding-conformance lint…~~ **Resolved Sprint 6 (S6.2)** — `.github/workflows/branding-conformance.yml` now drops comment lines (`//`, `/*`, `* `, `*/`) before reporting matches. `Bayaan` is freely usable in source-code comments.
 - `ios/ExportOptions.plist` is a build artifact — git-ignore it. Ship `ExportOptions.example.plist` as the template; document the team-id + signing-cert variables there.
 
 **Inherited standing rule (Sprint 4):** `npx expo export --platform ios|android` is the cheapest pre-build smoke test — catches missing imports, type-name typos, circular deps. Still mandatory before any `npm run ios|android` during sprint close.
