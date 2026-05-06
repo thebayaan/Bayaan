@@ -4,17 +4,17 @@ import {Reciter, Rewayat, RECITERS} from '../data/reciterData';
 import {usePlayerStore} from './player/store/playerStore';
 import {useReciterStore} from '../store/reciterStore';
 import {useApiHealthStore} from '../store/apiHealthStore';
-// @ai bundled fallback is now Qariah's catalog; path driven by branding.catalog.bundledFallback
+// @ai bundled fallback is now Qariah's catalog; path driven by branding.catalog.fallbackPath
 import catalogFallback from '../assets/data/catalog.json';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const {branding} = require('../config/branding') as typeof import('../config/branding');
+const branding = require('../config/branding') as typeof import('../config/branding').default;
 
 const BAYAAN_API_URL = process.env.EXPO_PUBLIC_BAYAAN_API_URL;
 const BAYAAN_API_KEY = process.env.EXPO_PUBLIC_BAYAAN_API_KEY;
 // Non-empty → fetch a static catalog JSON array from this URL (Qariah path).
 // Empty/absent → fall back to the Bayaan paginated API (BAYAAN_API_URL).
 // Update this URL in config/branding.js once the audio CDN is finalised. // @ai
-const CATALOG_LIVE_URL: string = branding.catalog.liveUrl;
+const CATALOG_LIVE_URL: string | undefined = branding.catalog.liveUrl;
 
 // ── Killswitch ───────────────────────────────────────────────────────────────
 // Only fetched when EXPO_PUBLIC_KILLSWITCH_URL is set. Forks that don't
@@ -214,9 +214,10 @@ export async function getAllReciters(): Promise<Reciter[]> {
   // First launch — fetch live data (blocking)
   if (canFetch) {
     try {
-      const liveReciters = canFetchFromCatalogUrl
-        ? await fetchCatalogFromLiveUrl(CATALOG_LIVE_URL)
-        : await fetchAllRecitersFromApi();
+      const liveReciters =
+        canFetchFromCatalogUrl && CATALOG_LIVE_URL
+          ? await fetchCatalogFromLiveUrl(CATALOG_LIVE_URL)
+          : await fetchAllRecitersFromApi();
       if (liveReciters.length > 0) {
         await setStoredData(RECITERS_KEY, liveReciters);
         populateReciters(liveReciters);

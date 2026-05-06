@@ -10,7 +10,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 // branding is CommonJS at runtime; .d.ts gives types.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const {branding} = require('@/config/branding') as typeof import('@/config/branding');
+const branding = require('@/config/branding') as typeof import('@/config/branding').default;
 
 const KEY = `${branding.storageKeyPrefix}:onboarded`;
 

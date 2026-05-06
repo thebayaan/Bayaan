@@ -1,9 +1,9 @@
 import {Share, Platform} from 'react-native';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const {branding} = require('@/config/branding') as typeof import('@/config/branding');
+const branding = require('@/config/branding') as typeof import('@/config/branding').default;
 
-const BASE_URL = branding.urls.shareBase;
+const BASE_URL = branding.shareBaseUrl;
 
 export function reciterShareUrl(slug: string): string {
   return `${BASE_URL}/reciter/${slug}`;

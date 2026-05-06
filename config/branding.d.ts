@@ -1,34 +1,69 @@
 /**
  * Qariah v2 — Branding type declarations.
  *
- * Mirrors the runtime values in `branding.js` with full literal-narrow types
- * (matching the original `as const` shape). Values are sourced from `branding.js`
- * at runtime; this file only provides types to TypeScript callers.
+ * Extends upstream's `Branding` interface (RFC-007, merge ebf37ea) with
+ * Qariah-specific fields. Upstream's flat shape (appName, appSlug, urlScheme,
+ * bundleId, supportUrl, termsUrl, privacyUrl, shareBaseUrl, emailProductName,
+ * catalog) is preserved verbatim so PR #237's call-site changes drop in cleanly
+ * once merged. Everything else (urls.home, urls.github, theme, assets,
+ * analytics, auth, shareWatermark, storageKeyPrefix, associatedDomain) is a
+ * Qariah-only extension.
+ *
+ * Values live in `branding.js` (CJS, runtime-loadable from app.config.ts).
+ * This file gives TypeScript callers literal-narrow types.
  */
 
-export declare const branding: {
-  readonly appName: 'Qariah';
-  readonly slug: 'qariah';
-  readonly scheme: 'qariah';
-  readonly bundleId: {
-    readonly ios: 'com.qariah.app';
-    readonly android: 'com.qariah.app';
-  };
-  readonly associatedDomain: string | undefined;
-  readonly urls: {
+/** Catalog source config (upstream RFC-007 shape, with Qariah `liveUrl` extension). */
+export interface BrandingCatalogConfig {
+  /** Where the active catalog comes from at runtime. */
+  source: 'bundled' | 'remote';
+  /** Path to bundled JSON catalog file; undefined = use data/reciters-fallback.json. */
+  fallbackPath?: string;
+  /** Qariah extension: live-update URL when source = 'remote'. */
+  liveUrl?: string;
+}
+
+/** Upstream Branding interface (RFC-007). All forks must satisfy this shape. */
+export interface Branding {
+  appName: string;
+  appSlug: string;
+  urlScheme: string;
+  bundleId: {ios: string; android: string};
+  supportUrl: string;
+  termsUrl: string;
+  privacyUrl: string;
+  shareBaseUrl: string;
+  emailProductName: string;
+  catalog: BrandingCatalogConfig;
+}
+
+/** Qariah-specific extensions on top of upstream's Branding interface. */
+export interface QariahBranding extends Branding {
+  appName: 'Qariah';
+  appSlug: 'qariah';
+  urlScheme: 'qariah';
+  bundleId: {ios: 'com.qariah.app'; android: 'com.qariah.app'};
+
+  /** Universal-link host. Set when DNS + apple-app-site-association are wired. */
+  associatedDomain: string | undefined;
+
+  /** Extra URLs beyond upstream's flat support/terms/privacy/share fields. */
+  urls: {
     readonly home: string;
-    readonly support: string;
-    readonly privacy: string;
-    readonly terms: string;
     readonly github: string;
-    readonly shareBase: string;
   };
-  readonly shareWatermark: string;
-  readonly storageKeyPrefix: string;
-  readonly theme: {
+
+  /** Watermark text shown on share cards ("made with <watermark>"). */
+  shareWatermark: string;
+
+  /** AsyncStorage key prefix for user-data keys. */
+  storageKeyPrefix: string;
+
+  theme: {
     readonly defaultPrimaryColor: string;
   };
-  readonly assets: {
+
+  assets: {
     readonly appIcon: {
       readonly iosLegacy: string;
       readonly ios: {
@@ -49,14 +84,12 @@ export declare const branding: {
       readonly backgroundColorDark: string;
     };
   };
-  readonly catalog: {
-    readonly liveUrl: string;
-    readonly bundledFallback: string;
-  };
-  readonly analytics: {
+
+  analytics: {
     readonly posthogApiKeyEnvVar: string;
   };
-  readonly auth: {
+
+  auth: {
     readonly enabled: boolean;
     readonly provider: 'qf';
     readonly qfOAuthBaseUrl: string;
@@ -65,6 +98,7 @@ export declare const branding: {
     readonly qfClientSecretEnvVar: string;
     readonly scopes: readonly string[];
   };
-};
+}
 
-export type Branding = typeof branding;
+declare const branding: QariahBranding;
+export default branding;

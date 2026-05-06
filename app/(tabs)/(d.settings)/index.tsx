@@ -30,7 +30,7 @@ import {
 import {useDevSettingsStore} from '@/store/devSettingsStore';
 import {ThemePicker} from '@/components/settings/ThemePicker';
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const {branding} = require('@/config/branding') as typeof import('@/config/branding');
+const branding = require('@/config/branding') as typeof import('@/config/branding').default;
 
 const isExternalLink = (type: string): boolean => {
   return [
@@ -262,16 +262,16 @@ export default function SettingsScreen() {
         router.push('/(d.settings)/whats-new');
         break;
       case 'support':
-        await Linking.openURL(branding.urls.support);
+        await Linking.openURL(branding.supportUrl);
         break;
       case 'featureRequest':
-        await Linking.openURL(branding.urls.support);
+        await Linking.openURL(branding.supportUrl);
         break;
       case 'terms':
-        await Linking.openURL(branding.urls.terms);
+        await Linking.openURL(branding.termsUrl);
         break;
       case 'privacy':
-        await Linking.openURL(branding.urls.privacy);
+        await Linking.openURL(branding.privacyUrl);
         break;
       case 'about':
         router.push('/(d.settings)/about');

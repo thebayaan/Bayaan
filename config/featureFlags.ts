@@ -6,10 +6,11 @@
  * every weekly upstream sync. Hide behind a flag instead, and the flag flips
  * back on (or the feature un-hides) when Qariah is ready to launch it.
  *
- * The long-term goal is for Bayaan upstream to read its own feature gates
- * from a compatible flag layer, so Qariah's delta is just different flag
- * values. PR multi-tenant feature-flag refactors upstream — see
- * CONTRIBUTING-QARIAH.md.
+ * Conforms to upstream's RFC-007 feature-flag layer (merge ebf37ea): same
+ * `featureFlags as const` shape + `FeatureFlag` keyof type + `isFeatureEnabled`
+ * reader. Qariah extends with extra fork-only keys (qfAuth, qfUserStateSync,
+ * ayahFollowAlong) — these widen the `FeatureFlag` union automatically via
+ * `keyof typeof`.
  *
  * Status legend on each flag:
  *   - `// v2`        — final state for v2 launch
@@ -43,15 +44,15 @@ export const featureFlags = {
 
   // ───────── Permanently dropped ─────────
 
-  /** Background video overlay (legacy Flutter Qariah feature). Not in Bayaan; not coming back. */
+  /** Background video overlay (legacy Flutter Qariah feature). Not in upstream; not coming back. */
   backgroundVideoOverlay: false, // permanent
 
-  // ───────── Kept (great features Bayaan ships polished) ─────────
+  // ───────── Kept (great features upstream ships polished) ─────────
 
-  /** Multi-translation overlay + reordering. Bayaan's UI is solid. */
+  /** Multi-translation overlay + reordering. */
   multiTranslation: true, // v2
 
-  /** Tafsir overlay. Bayaan's Quran.com integration is solid. */
+  /** Tafsir overlay. */
   tafsir: true, // v2
 
   /** Sleep timer. Standard Quran-app feature. */
@@ -59,7 +60,7 @@ export const featureFlags = {
 
   // ───────── Qariah-only features ─────────
 
-  /** QF OAuth sign-in flow. Bayaan has no auth. */
+  /** QF OAuth sign-in flow. Upstream has no auth. */
   qfAuth: true, // v2
 
   /** Sync user state to QF user-data API. Restore-on-reinstall. */
@@ -71,7 +72,7 @@ export const featureFlags = {
 
 export type FeatureFlag = keyof typeof featureFlags;
 
-/** Read a feature flag. Use this in code instead of the raw object access. */
+/** Read a feature flag. Prefer this over direct object access. */
 export function isFeatureEnabled(flag: FeatureFlag): boolean {
   return featureFlags[flag];
 }

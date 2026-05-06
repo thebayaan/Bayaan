@@ -1,6 +1,8 @@
 // @ts-nocheck
 import * as Postmark from 'postmark';
 import Constants from 'expo-constants';
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const branding = require('@/config/branding') as typeof import('@/config/branding').default;
 
 const POSTMARK_API_KEY = Constants.expoConfig?.extra?.postmarkApiKey;
 const POSTMARK_FROM_EMAIL = Constants.expoConfig?.extra?.postmarkFromEmail;
@@ -20,7 +22,7 @@ export async function sendVerificationEmail(
       TemplateAlias: POSTMARK_TEMPLATE_ALIAS,
       TemplateModel: {
         verification_code: verificationCode,
-        product_name: 'Qariah',
+        product_name: branding.emailProductName,
       },
     });
     console.log('Verification email sent successfully');

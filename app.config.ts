@@ -1,6 +1,6 @@
 import type {ExpoConfig} from 'expo/config';
 
-import {branding} from './config/branding';
+import branding from './config/branding';
 
 // Import version information from Git-based generator
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -22,7 +22,7 @@ const OTA_UPDATES_ENABLED = Boolean(EAS_PROJECT_ID_FROM_ENV);
 const ASSOCIATED_DOMAIN =
   process.env.EXPO_PUBLIC_ASSOCIATED_DOMAIN ?? branding.associatedDomain;
 const PRIVACY_POLICY_URL =
-  process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? branding.urls.privacy;
+  process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? branding.privacyUrl;
 
 // Secondary URL scheme used as the OAuth callback host. The QF dev OAuth
 // client registered the redirect URI `com.qariah.app:/quranoauth2redirect`,
@@ -32,8 +32,8 @@ const OAUTH_CALLBACK_SCHEME = 'com.qariah.app';
 
 const config: ExpoConfig = {
   name: branding.appName,
-  slug: branding.slug,
-  scheme: [branding.scheme, OAUTH_CALLBACK_SCHEME],
+  slug: branding.appSlug,
+  scheme: [branding.urlScheme, OAUTH_CALLBACK_SCHEME],
   version: versionInfo.semanticVersion,
   orientation: 'portrait',
   cli: {
@@ -65,7 +65,7 @@ const config: ExpoConfig = {
       UIBackgroundModes: ['audio', 'remote-notification'],
       // CFBundleURLTypes intentionally omitted: Expo auto-generates URL
       // schemes from the top-level `scheme` field above (which is the
-      // `[branding.scheme, OAUTH_CALLBACK_SCHEME]` array). Setting this
+      // `[branding.urlScheme, OAUTH_CALLBACK_SCHEME]` array). Setting this
       // explicitly here as well causes a nested-array merge that breaks
       // expo-share-intent's plugin compatibility check.
       NSPrivacyPolicyURL: PRIVACY_POLICY_URL,
@@ -227,8 +227,8 @@ const config: ExpoConfig = {
           [
             '@sentry/react-native/expo',
             {
-              organization: process.env.SENTRY_ORG ?? branding.slug,
-              project: process.env.SENTRY_PROJECT ?? branding.slug,
+              organization: process.env.SENTRY_ORG ?? branding.appSlug,
+              project: process.env.SENTRY_PROJECT ?? branding.appSlug,
             },
           ] as [string, Record<string, unknown>],
         ]
