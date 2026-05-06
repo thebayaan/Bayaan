@@ -27,6 +27,7 @@
  *   node scripts/fix-codec-mismatches.mjs --from-verify-log /tmp/qariah-backfill-verify.log --apply
  */
 import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
+import {NodeHttpHandler} from '@smithy/node-http-handler';
 import {spawnSync} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -136,6 +137,11 @@ const s3 = new S3Client({
   region: 'auto',
   endpoint: `https://${CF_ACCT_ID}.r2.cloudflarestorage.com`,
   credentials: {accessKeyId: CF_ACCESS_ID, secretAccessKey: CF_SECRET_KEY},
+  // Sprint 6 (S6.5) — explicit timeout ceilings (see migrate-v3-to-r2.ts).
+  requestHandler: new NodeHttpHandler({
+    requestTimeout: 60_000,
+    connectionTimeout: 30_000,
+  }),
 });
 
 async function v3Fetch(path) {

@@ -37,6 +37,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as https from 'https';
 import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
+import {NodeHttpHandler} from '@smithy/node-http-handler';
 
 // ─── Env ─────────────────────────────────────────────────────────────────────
 
@@ -178,6 +179,11 @@ function r2Client(env: Env): S3Client {
       accessKeyId: env.CF_ACCESS_ID,
       secretAccessKey: env.CF_SECRET_KEY,
     },
+    // Sprint 6 (S6.5) — explicit timeout ceilings (see migrate-v3-to-r2.ts).
+    requestHandler: new NodeHttpHandler({
+      requestTimeout: 60_000,
+      connectionTimeout: 30_000,
+    }),
   });
 }
 

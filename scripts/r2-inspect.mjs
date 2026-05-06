@@ -1,6 +1,7 @@
 // One-off R2 inventory: list buckets, list audio bucket key prefixes,
 // confirm which bucket the catalog/audio lives in. No writes.
 import {S3Client, ListBucketsCommand, ListObjectsV2Command} from '@aws-sdk/client-s3';
+import {NodeHttpHandler} from '@smithy/node-http-handler';
 
 const {CF_ACCT_ID, CF_ACCESS_ID, CF_SECRET_KEY, CF_BUCKET} = process.env;
 if (!CF_ACCT_ID || !CF_ACCESS_ID || !CF_SECRET_KEY) {
@@ -12,6 +13,11 @@ const s3 = new S3Client({
   region: 'auto',
   endpoint: `https://${CF_ACCT_ID}.r2.cloudflarestorage.com`,
   credentials: {accessKeyId: CF_ACCESS_ID, secretAccessKey: CF_SECRET_KEY},
+  // Sprint 6 (S6.5) — explicit timeout ceilings (see migrate-v3-to-r2.ts).
+  requestHandler: new NodeHttpHandler({
+    requestTimeout: 60_000,
+    connectionTimeout: 30_000,
+  }),
 });
 
 console.log('=== Buckets ===');

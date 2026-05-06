@@ -48,6 +48,7 @@ import * as os from 'os';
 import * as https from 'https';
 import {spawnSync} from 'child_process';
 import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
+import {NodeHttpHandler} from '@smithy/node-http-handler';
 
 // ─── Env ─────────────────────────────────────────────────────────────────────
 
@@ -258,6 +259,14 @@ function r2Client(env: Env): S3Client {
       accessKeyId: env.CF_ACCESS_ID,
       secretAccessKey: env.CF_SECRET_KEY,
     },
+    // Sprint 6 (S6.5) — Sprint 3 hit `read ETIMEDOUT` once on a 16 MB upload
+    // at SDK defaults. Sprint 5's 14 GB backfill ran clean but at the edge of
+    // tolerable. Set explicit ceilings so future migrations on flaky networks
+    // (or larger files) don't bisect the default heuristics.
+    requestHandler: new NodeHttpHandler({
+      requestTimeout: 60_000,
+      connectionTimeout: 30_000,
+    }),
   });
 }
 
