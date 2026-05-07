@@ -47,6 +47,10 @@ const config: ExpoConfig = {
     config: {
       usesNonExemptEncryption: false,
     },
+    // @ts-expect-error -- `teamId` is a runtime-supported but not-yet-typed Expo
+    // config field. Tracked upstream at expo/expo (the IOS type def lags the
+    // runtime; teamId is consumed by withIOSTeam.js + xcodebuild). Inherited
+    // bug #19, closed in qariah-v2 Sprint 6 (S6.7).
     teamId: APPLE_TEAM_ID,
     ...(ASSOCIATED_DOMAIN
       ? {associatedDomains: [`applinks:${ASSOCIATED_DOMAIN}`]}
@@ -127,6 +131,10 @@ const config: ExpoConfig = {
       backgroundColor:
         branding.assets.appIcon.androidAdaptive.backgroundColor,
     },
+    // @ts-expect-error -- `screenOrientation` on Android is runtime-supported
+    // (consumed by Expo to configure AndroidManifest.xml) but not typed in
+    // expo's Android config. Tracked upstream at expo/expo. Inherited bug
+    // #19, closed in qariah-v2 Sprint 6 (S6.7).
     screenOrientation: 'portrait',
     ...(ASSOCIATED_DOMAIN
       ? {

@@ -126,6 +126,38 @@ function reciterSlug(name) {
 
 // ── v3 client ───────────────────────────────────────────────────────────────
 
+// Sprint 6 (S6.7) — defensive token redaction. api-v3 leaks
+// `qf_access_token` per-reciter in `GET /reciters` (TECH_DEBT.md inherited
+// bug #18). The script's catalog construction at line ~260 only reads the
+// safe fields (_id, name, image, created_at, is_active, recitationsCount),
+// so leaked tokens never reach catalog.json today. This redaction guarantees
+// future code changes can't accidentally serialize a token via JSON.stringify
+// of a raw v3 reciter object — every leaked field is stripped at the API
+// boundary instead of being trusted not to flow through.
+const SENSITIVE_KEYS = new Set([
+  'qf_access_token',
+  'qf_refresh_token',
+  'access_token',
+  'refresh_token',
+  'api_key',
+  'apiKey',
+  'secret',
+  'password',
+]);
+
+function redactSensitive(value) {
+  if (Array.isArray(value)) return value.map(redactSensitive);
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (SENSITIVE_KEYS.has(k)) continue; // strip
+      out[k] = redactSensitive(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 async function v3Fetch(path) {
   const res = await fetch(`${V3_BASE}${path}`, {
     headers: {'Api-Access-Token': QARIAH_API_TOKEN},
@@ -133,7 +165,7 @@ async function v3Fetch(path) {
   if (!res.ok) throw new Error(`v3 ${res.status} ${res.statusText} — ${path}`);
   const body = await res.json();
   if (body.error) throw new Error(`v3 error ${path}: ${JSON.stringify(body.error)}`);
-  return body.success?.data;
+  return redactSensitive(body.success?.data);
 }
 
 async function listAllReciters() {
