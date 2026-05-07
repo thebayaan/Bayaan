@@ -26,6 +26,7 @@
     "version:current": "node scripts/generate-version.js",
     "ios:archive": "./scripts/ios-archive.sh",
     "ios:archive:upload": "./scripts/ios-archive.sh --upload",
+    "publish-trending": "node scripts/publish-trending-reciters.mjs",
     "build:dev:android": "eas build --profile development --platform android",
     "build:dev:ios": "eas build --profile development --platform ios",
     "build:preview:android": "eas build --profile preview --platform android",

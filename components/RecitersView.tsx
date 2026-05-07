@@ -44,6 +44,7 @@ import {
 } from '@/data/translationCollections';
 import TranslationCard from '@/components/cards/TranslationCard';
 import {useMostPlayedReciters} from '@/hooks/useMostPlayedReciters';
+import {useTrendingReciters} from '@/hooks/useTrendingReciters';
 import {useSettings} from '@/hooks/useSettings';
 import {useRouter} from 'expo-router';
 import Color from 'color';
@@ -555,6 +556,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     [],
   );
   const mostPlayedReciters = useMostPlayedReciters({windowDays: 30, limit: 10});
+  const {reciters: trendingReciters} = useTrendingReciters({limit: 10});
 
   // Handler for country card press — routes to the existing reciter browse
   // screen with a `country` param. The browse screen accepts arbitrary
@@ -695,6 +697,20 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         <Section
           title="Featured Reciters"
           data={featuredReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      )}
+
+      {/* Sprint 8 — Trending This Week. Server-aggregated PostHog events
+          published as static JSON to R2 by
+          scripts/publish-trending-reciters.mjs. Auto-hides when the
+          upstream JSON is empty, missing, or unreachable. */}
+      {isFeatureEnabled('qariahTrendingRow') && trendingReciters.length > 0 && (
+        <Section
+          title="Trending This Week"
+          data={trendingReciters}
           variant="default"
           onReciterPress={onReciterPress}
           theme={theme}

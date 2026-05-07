@@ -92,6 +92,15 @@ export const featureFlags = {
    * the user hasn't listened to anything yet.
    */
   qariahMostPlayedRow: true, // v2 (auto-hides when empty)
+
+  /**
+   * Home-row: "Trending This Week". Backed by a server-side aggregate
+   * of `playback_started` events published as static JSON to R2 by
+   * `scripts/publish-trending-reciters.mjs`. The client fetches with no
+   * auth — same path as the catalog. Auto-hides when the upstream JSON
+   * is missing (404), empty, or unreachable. Safe to leave on.
+   */
+  qariahTrendingRow: true, // v2 (auto-hides when empty / unreachable)
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

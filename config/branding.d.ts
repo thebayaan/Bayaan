@@ -89,6 +89,11 @@ export interface QariahBranding extends Branding {
     readonly posthogApiKeyEnvVar: string;
   };
 
+  /** Sprint 8 — pre-aggregated stats served as static JSON from R2. */
+  stats: {
+    readonly topRecitersUrl: string;
+  };
+
   auth: {
     readonly enabled: boolean;
     readonly provider: 'qf';

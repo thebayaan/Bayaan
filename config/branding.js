@@ -99,6 +99,19 @@ const branding = {
     posthogApiKeyEnvVar: 'EXPO_PUBLIC_POSTHOG_API_KEY',
   },
 
+  /**
+   * Sprint 8 — Qariah-side aggregated stats published as static JSON to R2.
+   * The publisher (`scripts/publish-trending-reciters.mjs`) queries PostHog
+   * with a server-side Personal API Token and writes pre-aggregated results
+   * to these URLs; the client `fetch()`es with no auth. See ledger note
+   * "PostHog → R2 static-aggregate pipeline" for the full pattern.
+   */
+  stats: {
+    /** Top reciters by `playback_started` count over a rolling window. */
+    topRecitersUrl:
+      'https://new.qariah-storage.xyz/stats/top-reciters.json',
+  },
+
   auth: {
     enabled: true,
     provider: 'qf',
