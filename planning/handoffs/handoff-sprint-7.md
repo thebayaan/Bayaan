@@ -24,7 +24,8 @@ Read this once at session start. Operational source-of-truth: `CLAUDE.md`, `plan
 | iOS | `expo export --platform ios` | ✅ 49 MB hbc, no errors |
 | iOS | `scripts/ios-archive.sh --upload` | ✅ UPLOAD SUCCEEDED — Delivery UUID `0b229646-529e-4307-867b-7b05f93adb8d` |
 | iOS | TestFlight processing | ⏳ in flight (5–10 min from 2026-05-06 20:24 PT) |
-| iOS | Real-device launch + UI render | ⏳ user testing today (build 812; build 816 incoming with ReciterImage fix) |
+| iOS | Real-device launch + UI render | ⏳ user testing today (build 812 + 815; 815 ships ReciterImage fix) |
+| iOS | TestFlight 3.1.0 (815) upload | ✅ via Xcode Organizer GUI (post-close addendum) |
 | Android | `expo export --platform android` | ✅ 49 MB hbc, no errors |
 | Android | `./gradlew bundleRelease` | ✅ BUILD SUCCESSFUL — 221 MB signed AAB |
 | Android | Real-device launch + UI render | ✅ **Verified post-close (`qariah_pixel_7` emulator) — TECH_DEBT #26 RESOLVED** |
@@ -64,7 +65,7 @@ User pushed back on close-out compromises. All resolved before Sprint 8 kickoff:
 - ✅ **Android device boot-gate** (TECH_DEBT #26) — actually verified post-close on `qariah_pixel_7` emulator. App launched past splash, reciter profile rendered with R2 photos.
 - ✅ **ReciterImage `imageUrl` prop drop bug** (TECH_DEBT #31) — discovered during boot-gate. Fixed in commit `830150f`. Bug exists verbatim upstream → upstream PR filed: **[thebayaan/Bayaan#244](https://github.com/thebayaan/Bayaan/pull/244)**.
 - ✅ **Version-sync infrastructure** (TECH_DEBT #25) — `scripts/verify-version-sync.js` authored + wired into `scripts/ios-archive.sh` first step. Commit `f28bbcc`.
-- 🔄 **iOS rebuild as 3.1.0 (816)** — kicked off via background agent. TestFlight 812 carries the prop-drop bug; 816 ships with it fixed. Sentry source-maps fire on this archive.
+- ✅ **iOS rebuild as 3.1.0 (815) UPLOADED** to App Store Connect via Xcode Organizer GUI (CLI path blocked on cert-rotation + provisioning-profile mismatch — surfaced TECH_DEBT #32 + #33). Build carries the ReciterImage fix. Apple emitted "Upload Symbols Failed" warnings for `React.framework` / `ReactNativeDependencies.framework` / `hermesvm.framework` — RN-prebuilt-frameworks dSYM gap, tracked as TECH_DEBT #34.
 
 ## What's next (Sprint 8 — start here)
 

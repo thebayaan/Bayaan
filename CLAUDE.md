@@ -100,7 +100,7 @@ Sprint 7 **post-close addendum** (2026-05-07, ~3 hr after first close):
 - ✅ **Android device boot-gate verified** on `qariah_pixel_7` emulator — TECH_DEBT #26 RESOLVED. (User pushed back on the deferral; ran it.)
 - ✅ **`components/ReciterImage.tsx` prop-drop bug** discovered + fixed (commit `830150f`). Component declared `imageUrl?: string` but never destructured / used it; every reciter card silently fell through to bundled-headshot lookup or `ProfileIcon`. Sprint 6's R2 photo migration was effectively invisible until this fix. Bug exists verbatim upstream → upstream PR **[thebayaan/Bayaan#244](https://github.com/thebayaan/Bayaan/pull/244)**.
 - ✅ **`scripts/verify-version-sync.js` authored + wired** into `scripts/ios-archive.sh` first step (commit `f28bbcc`) — TECH_DEBT #25 RESOLVED. Asserts `app.config.ts` (via `generate-version.js`) + `Info.plist` + `build.gradle` agree.
-- 🔄 **iOS rebuild as 3.1.0 (816)** dispatched via background agent. Carries the ReciterImage fix; first archive that uploads Sentry source-maps.
+- ✅ **iOS rebuild as 3.1.0 (815) UPLOADED** to App Store Connect via Xcode Organizer GUI. CLI export path blocked on cert-rotation (Distribution cert that signed 812 had been removed; new cert generated but old provisioning profile bound to revoked cert; `-allowProvisioningUpdates` couldn't regenerate without Xcode account session). Surfaced TECH_DEBT #32 (cert-keychain rotation), #33 (archive-location vs Organizer), #34 (RN dSYM gap — Apple "Upload Symbols Failed" warnings for `React.framework`/`ReactNativeDependencies.framework`/`hermesvm.framework`).
 
 Deferred (with rationale, post-addendum):
 - **Play Store internal track upload** — preserves v1 Flutter patch capability. AAB ready when prioritized.

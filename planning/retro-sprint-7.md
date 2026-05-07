@@ -180,9 +180,17 @@ The retro called this out as a "standing rule candidate." User's Android session
 
 Wired into `scripts/ios-archive.sh` as the FIRST step (before `pod install`). Cheap fail-fast — catches drift before the ~15 min archive runs. Standing rule (#21 in handoff) graduates from "candidate" to enforced.
 
-### A4 — iOS rebuild as 3.1.0 (816) + Sentry source-maps
+### A4 — iOS rebuild as 3.1.0 (815) + Sentry source-maps
 
-Background agent kicked off to archive + upload. Build number was 815 at the start of the post-close session; commit `f28bbcc` bumped it to 816. Sentry source-map upload fires on this archive (first time). TestFlight 812 ships with the prop-drop bug; 816 ships with it fixed.
+Background agent kicked off to archive + upload. Archive at `build/Qariah.xcarchive` succeeded (~6 min). Export FAILED with "No signing certificate iOS Distribution found" — the Distribution cert that signed Sprint 7's build 812 had been removed/rotated. Three older Distribution certs in Apple's portal showed "Not in Keychain" (likely created on different machines; private keys not transferable).
+
+User generated a new Apple Distribution cert via Xcode → Settings → Accounts → Manage Certificates → "+", which auto-installed cert + private key into login keychain. Re-running the CLI export still failed with "No Accounts" + "Provisioning profile doesn't include certificate" because the existing provisioning profile was bound to a now-revoked cert and `-allowProvisioningUpdates` couldn't regenerate it without an Xcode account session.
+
+Fallback path that worked: copied `build/Qariah.xcarchive` to `~/Library/Developer/Xcode/Archives/2026-05-07/Qariah-3.1.0-815.xcarchive` so Xcode Organizer would see it; user did Distribute App → App Store Connect → Upload via the GUI, which regenerated the provisioning profile against the new cert and uploaded successfully.
+
+**Final state:** **3.1.0 (815) UPLOADED to App Store Connect** carrying the ReciterImage fix. Apple's "Upload Symbols Failed" warnings for `React.framework`, `ReactNativeDependencies.framework`, `hermesvm.framework` — known RN ecosystem issue with the prebuilt-frameworks distribution; tracked as TECH_DEBT #34. Sentry source-map upload presumably fired during the archive (the archive was built with the Sentry plugin env vars set), but the dSYM gap means RN-internal crashes will show raw addresses. Most crashes (JS + app's own native) still symbolicate.
+
+Three new TECH_DEBT rows captured during this: #32 (cert-keychain rotation pain), #33 (archive location vs Xcode Organizer), #34 (RN dSYM gap).
 
 ### Lessons from the post-close
 
