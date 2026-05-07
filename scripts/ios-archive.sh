@@ -86,18 +86,23 @@ echo -e "\n${YELLOW}📦 Running pod install...${NC}"
 cd ios && pod install && cd ..
 
 # Archive
+# `-allowProvisioningUpdates` lets xcodebuild refresh provisioning profiles for
+# automatic signing on cold checkouts (Sprint 7 fix — Sprint 5 archive ran in a
+# pre-warmed Xcode session that already had profiles cached).
 echo -e "\n${YELLOW}📦 Archiving...${NC}"
 xcodebuild -workspace "$WORKSPACE" \
     -scheme "$SCHEME" \
     -configuration "$CONFIGURATION" \
     -archivePath "$ARCHIVE_PATH" \
     -destination "generic/platform=iOS" \
+    -allowProvisioningUpdates \
     archive \
     | xcpretty || xcodebuild -workspace "$WORKSPACE" \
     -scheme "$SCHEME" \
     -configuration "$CONFIGURATION" \
     -archivePath "$ARCHIVE_PATH" \
     -destination "generic/platform=iOS" \
+    -allowProvisioningUpdates \
     archive
 
 if [ ! -d "$ARCHIVE_PATH" ]; then
@@ -113,10 +118,12 @@ xcodebuild -exportArchive \
     -archivePath "$ARCHIVE_PATH" \
     -exportPath "$EXPORT_PATH" \
     -exportOptionsPlist "$EXPORT_OPTIONS" \
+    -allowProvisioningUpdates \
     | xcpretty || xcodebuild -exportArchive \
     -archivePath "$ARCHIVE_PATH" \
     -exportPath "$EXPORT_PATH" \
-    -exportOptionsPlist "$EXPORT_OPTIONS"
+    -exportOptionsPlist "$EXPORT_OPTIONS" \
+    -allowProvisioningUpdates
 
 if [ ! -f "$IPA_PATH" ]; then
     echo -e "${RED}❌ Export failed (expected $IPA_PATH)${NC}"

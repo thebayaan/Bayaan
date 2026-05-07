@@ -96,9 +96,11 @@ quran,qur'an,recitation,women,female,reciter,qariah,islam,muslim,arabic,riwayah,
 ## What's New (release notes; max 4000 chars)
 
 ```
-Welcome to Qariah v2 — fully rebuilt.
+Welcome to Qariah v2 — fully rebuilt with a much bigger catalogue.
 
-• Four launch reciters: Zaynab Talha (Hafs), Muna Abdifatar Abdifarah (Hafs), Hajar Boussaq (Warsh), Safa Ghoulem (Qālūn + Sūsī).
+• 63 women reciters now in the library — up from 4 at the start of v2 development. Hafs, Warsh, Qālūn, Sūsī, Shu'bah, Al-Doori, Khalaf, Al-Kisā'ī, and Bazzī recitations across 1,301 surah recordings.
+
+• Each reciter now has a profile page showing their narrations and recitation count.
 
 • Cleaner playback: lock-screen controls, background play, gapless surah-to-surah.
 
