@@ -24,10 +24,10 @@ Read this once at session start. Operational source-of-truth: `CLAUDE.md`, `plan
 | iOS | `expo export --platform ios` | ✅ 49 MB hbc, no errors |
 | iOS | `scripts/ios-archive.sh --upload` | ✅ UPLOAD SUCCEEDED — Delivery UUID `0b229646-529e-4307-867b-7b05f93adb8d` |
 | iOS | TestFlight processing | ⏳ in flight (5–10 min from 2026-05-06 20:24 PT) |
-| iOS | Real-device launch + UI render | ⏳ user testing today |
+| iOS | Real-device launch + UI render | ⏳ user testing today (build 812; build 816 incoming with ReciterImage fix) |
 | Android | `expo export --platform android` | ✅ 49 MB hbc, no errors |
 | Android | `./gradlew bundleRelease` | ✅ BUILD SUCCESSFUL — 221 MB signed AAB |
-| Android | Real-device launch + UI render | ⚠️ **3rd consecutive sprint deferred — Sprint 8 hard requirement** |
+| Android | Real-device launch + UI render | ✅ **Verified post-close (`qariah_pixel_7` emulator) — TECH_DEBT #26 RESOLVED** |
 
 ## Active artifacts (where things live)
 
@@ -57,21 +57,31 @@ Read this once at session start. Operational source-of-truth: `CLAUDE.md`, `plan
 
 5. **Background agents handled three independent tracks.** O (divergence audit) + Q (Bayaan PR #243) + E (Android boot-gate, hit time limit). Net: ~30 min saved.
 
+## Post-close addendum (2026-05-07, ~3 hr after close)
+
+User pushed back on close-out compromises. All resolved before Sprint 8 kickoff:
+
+- ✅ **Android device boot-gate** (TECH_DEBT #26) — actually verified post-close on `qariah_pixel_7` emulator. App launched past splash, reciter profile rendered with R2 photos.
+- ✅ **ReciterImage `imageUrl` prop drop bug** (TECH_DEBT #31) — discovered during boot-gate. Fixed in commit `830150f`. Bug exists verbatim upstream → upstream PR filed: **[thebayaan/Bayaan#244](https://github.com/thebayaan/Bayaan/pull/244)**.
+- ✅ **Version-sync infrastructure** (TECH_DEBT #25) — `scripts/verify-version-sync.js` authored + wired into `scripts/ios-archive.sh` first step. Commit `f28bbcc`.
+- 🔄 **iOS rebuild as 3.1.0 (816)** — kicked off via background agent. TestFlight 812 carries the prop-drop bug; 816 ships with it fixed. Sentry source-maps fire on this archive.
+
 ## What's next (Sprint 8 — start here)
 
 Sprint 8 has not been kicked off. Run `qariah-sprint-kickoff` skill once scope is set. Default candidates by priority:
 
-1. **🔴 Android device boot-gate** (TECH_DEBT #26) — third consecutive sprint deferred; do this Sprint 8. Boot `qariah_pixel_7`, run `npm run android`, navigate to reciter profile, confirm photo + recitations count + narration tags render. ~20 min. Closes the long-standing gap.
-2. **🟢 Test build 812 on real iOS device** — first PostHog events from a real install. First Sentry crash report path (raw frames). 30 min user-action.
+1. ~~🔴 Android device boot-gate~~ ✅ done post-close 2026-05-07.
+2. **🟢 Test build 816 on real iOS device** — first PostHog events from a real install. First Sentry crash report path (now symbolicated, source-maps uploaded by 816's archive). 30 min user-action.
 3. **🟢 PostHog dashboards build-out** — `planning/posthog-dashboards.md` has the full spec; create in PostHog UI.
 4. **🟢 Sentry alerts + synthetic crash test** — `planning/sentry-setup.md` Steps 2 + 3. Validates source-map upload path.
 5. **🟡 App Store Connect listing UI paste-in** — `planning/app-store-listing.md` (description, keywords, "What's New").
 6. **🟡 Decide F path** — track down v1 keystore via the original v1 developer, OR submit reset (lose v1 patch capability), OR ship v2 under a new bundle ID.
 7. **🟡 Bio CSV ingestion** — when the filled CSV comes back: plumb into `assets/data/bios.json` + render in ReciterHeader.
 8. **🟢 Apply Q2 divergence audit's 3 status corrections + queue 4 new upstream-PR candidates.** See `planning/divergence-audit-2026-Q2.md`.
-9. **🟢 Watch upstream PR review queue.** PRs #237, #239, #240, #241, #243 — 5 open against thebayaan/Bayaan. Once any merges, weekly upstream-sync absorbs.
-10. **🟢 `scripts/verify-version-sync.js`** (TECH_DEBT #25) — pre-archive check that `app.config.ts` + `Info.plist` + `build.gradle` agree. ~30 min.
+9. **🟢 Watch upstream PR review queue.** PRs #237, #239, #240, #241, #243, #244 — 6 open against thebayaan/Bayaan. Once any merges, weekly upstream-sync absorbs.
+10. ~~🟢 `verify-version-sync.js`~~ ✅ done post-close (commit `f28bbcc`).
 11. **🟢 Phone screenshots** for store listings (Tech debt #30) — separate session with iOS sim + Android emu.
+12. **🟢 ESLint `no-unused-prop-types` rule** — TECH_DEBT #31's silent-bug pattern (declared-but-never-destructured prop) was invisible to TypeScript + the existing lint config. Investigate adding `eslint-plugin-react`'s `no-unused-prop-types` rule. ~30 min if available; could close a whole class of bugs.
 
 ## Standing rules (don't break)
 
@@ -97,10 +107,13 @@ Sprint 8 has not been kicked off. Run `qariah-sprint-kickoff` skill once scope i
 18. **`git log qariah-main..upstream/develop`** before writing the sprint plan. (S6)
 19. **`@ts-expect-error` with cross-ref** for type defs that lag runtime. (S6)
 20. **Per-sprint memory + handoff archives.** Keep active versions slim. (S6)
-21. **Re-prebuild after `app.config.ts` version bumps** OR add `verify-version-sync.js`. (S7)
+21. **Re-prebuild after `app.config.ts` version bumps** OR run `scripts/verify-version-sync.js`. (S7) ✅ enforced via `scripts/ios-archive.sh` pre-flight as of S7 post-close.
 22. **`xcodebuild -allowProvisioningUpdates` on every archive.** (S7)
 23. **For Sentry source-map upload, organization tokens with `org:ci`** are sufficient. (S7)
 24. **Even mid-stream "let's do X" sessions get a 10-line scope summary up front.** (S7)
+25. **"Defer for this sprint" is not a unilateral call.** Surface the option to skip during close-out, ask, then act. (S7 post-close)
+26. **Visual verification > all other proofs.** TestFlight upload SUCCEEDED + `expo export` GREEN + `tsc --noEmit` clean were all true while the R2 photo rendering was broken. Run the app and look at the affected screen. (S7 post-close)
+27. **A prop declared in the type but never destructured is a silent bug class.** TS doesn't catch it; ESLint may not by default. Investigate `no-unused-prop-types`. (S7 post-close)
 
 ## Build environment notes
 
@@ -125,7 +138,7 @@ Sprint 8 has not been kicked off. Run `qariah-sprint-kickoff` skill once scope i
 - **Bio CSV** — author bios (manual or external)
 - **Q2 divergence audit recommendations** — apply 3 status corrections + queue 4 new upstream-PR candidates
 - **Inherited issue #242** (expo-dev-client OAuth NPE) — filed for visibility
-- **Open upstream PRs:** #237 (call-site brand strings), #239 (UTF-8 prebuild), #240 (boot-gate auto-detect), #241 (fork-agnostic ios-archive), #243 (spawnSync doc note)
+- **Open upstream PRs:** #237 (call-site brand strings), #239 (UTF-8 prebuild), #240 (boot-gate auto-detect), #241 (fork-agnostic ios-archive), #243 (spawnSync doc note), **#244 (ReciterImage imageUrl prop fix — Sprint 7 post-close)**
 
 ## How to start the next session
 

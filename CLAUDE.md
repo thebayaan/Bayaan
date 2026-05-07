@@ -96,23 +96,30 @@ Shipped:
 - **Q2 quarterly divergence audit** (planning/divergence-audit-2026-Q2.md) and **upstream PR #243** (spawnSync doc note) — both completed via parallel background agents.
 - **Documentation:** `planning/posthog-dashboards.md` (3 dashboards × 16 insights), `planning/sentry-setup.md` (alert rules + source-map setup), `planning/play-console-upload-key-reset.md` (step-by-step reset request guide), `planning/retro-sprint-7.md`.
 
-Deferred (with rationale):
+Sprint 7 **post-close addendum** (2026-05-07, ~3 hr after first close):
+- ✅ **Android device boot-gate verified** on `qariah_pixel_7` emulator — TECH_DEBT #26 RESOLVED. (User pushed back on the deferral; ran it.)
+- ✅ **`components/ReciterImage.tsx` prop-drop bug** discovered + fixed (commit `830150f`). Component declared `imageUrl?: string` but never destructured / used it; every reciter card silently fell through to bundled-headshot lookup or `ProfileIcon`. Sprint 6's R2 photo migration was effectively invisible until this fix. Bug exists verbatim upstream → upstream PR **[thebayaan/Bayaan#244](https://github.com/thebayaan/Bayaan/pull/244)**.
+- ✅ **`scripts/verify-version-sync.js` authored + wired** into `scripts/ios-archive.sh` first step (commit `f28bbcc`) — TECH_DEBT #25 RESOLVED. Asserts `app.config.ts` (via `generate-version.js`) + `Info.plist` + `build.gradle` agree.
+- 🔄 **iOS rebuild as 3.1.0 (816)** dispatched via background agent. Carries the ReciterImage fix; first archive that uploads Sentry source-maps.
+
+Deferred (with rationale, post-addendum):
 - **Play Store internal track upload** — preserves v1 Flutter patch capability. AAB ready when prioritized.
-- **Sentry source-map upload** — wired but waits for next natural code change rather than re-archiving build 812 just for source maps.
-- **Android device boot-gate** — 3rd consecutive sprint deferred. **Sprint 8 hard requirement.**
 - **App Store Connect listing UI paste-in** — user pace.
 - **PostHog dashboard creation in UI** — user pace.
 - **Phone screenshots for store listings** — separate session.
 
-**Boot-gate:** iOS TestFlight upload SUCCEEDED (Apple distribution validation = strongest available proof). `expo export` GREEN both platforms. `tsc --noEmit` COMPLETELY CLEAN (Sprint 6 achievement preserved). Branding-conformance lint GREEN. Android device launch deferred for the 3rd consecutive sprint — flagged as Sprint 8 priority. See `planning/retro-sprint-7.md`.
+**Boot-gate:** iOS TestFlight 812 SUCCEEDED + 816 rebuild in flight. `expo export` GREEN both platforms. `tsc --noEmit` COMPLETELY CLEAN. Branding-conformance lint GREEN. Android device launch ✅ verified post-close on emulator. See `planning/retro-sprint-7.md`.
 
-**New standing rules (Sprint 7):**
+**New standing rules (Sprint 7 + post-close):**
 
-- **Re-prebuild after `app.config.ts` version bumps** OR add `scripts/verify-version-sync.js` to assert `Info.plist`/`build.gradle`/`app.config.ts` agree before archive. Sprint 7 hit a 3-way version drift that took an extra archive cycle to surface.
+- **Re-prebuild after `app.config.ts` version bumps** OR run `scripts/verify-version-sync.js` (now wired into `scripts/ios-archive.sh` pre-flight). Sprint 7 hit a 3-way version drift that took an extra archive cycle to surface.
 - **`xcodebuild -allowProvisioningUpdates`** is required on every archive for automatic signing on cold checkouts. Now in `scripts/ios-archive.sh`.
-- **Boot-gate gaps compound across sprints.** ≤2 consecutive sprints of skipped Android device verification; Sprint 8 must run it. Same applies to any platform's device-launch verification.
-- **For Sentry source-map upload via plugin: Sentry organization tokens with `org:ci` scope** are sufficient. Don't bother with personal tokens or custom scope sets.
-- **Sprint 7 was non-kickoff-driven.** Standing pattern moving forward: even mid-stream "let's do X, Y, Z" sessions get a 10-line scope summary up front before execution.
+- **Boot-gate gaps compound across sprints.** ≤2 consecutive sprints of skipped device verification; the next sprint must run it. Same applies to any platform's device-launch verification.
+- **For Sentry source-map upload via plugin: Sentry organization tokens with `org:ci` scope** are sufficient.
+- **Mid-stream "let's do X, Y, Z" sessions get a 10-line scope summary up front** before execution.
+- **"Defer for this sprint" is not a unilateral call.** Surface the option to skip during close-out, ask, then act.
+- **Visual verification > all other proofs.** TestFlight upload SUCCEEDED + `expo export` GREEN + `tsc --noEmit` clean were all true while the R2 photo path was broken. Always run the app on a device/emulator and look at affected screens.
+- **A prop declared but never destructured is a silent bug class.** TS doesn't catch it; default ESLint may not. Investigate `eslint-plugin-react`'s `no-unused-prop-types`.
 
 ---
 

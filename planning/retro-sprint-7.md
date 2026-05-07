@@ -143,3 +143,49 @@ Per HANDOFF (when authored at Step 5 of close-out):
 ## Capacity
 
 Estimated none (no plan). Actual: ~3 hours of foreground work + parallel agent + parallel iOS build time. 7 self-actionable streams resolved or moved out of "blocked" status.
+
+---
+
+## Post-close addendum (2026-05-07, ~3 hours after close)
+
+User pushed back on two close-out compromises and surfaced a third issue. All three resolved before Sprint 8 kickoff:
+
+### A1 — Android device boot-gate, actually run (TECH_DEBT #26 → RESOLVED)
+
+User: *"you should run the android emulator and verify. I didnt say defer that for this sprint."* Booted `qariah_pixel_7` (Pixel 7, 1080×2400, Android 14), `npm run android` built + installed + launched past the onboarding modal. Closes the Sprint 5/6/7 boot-gate gap. Notes: had to `adb uninstall com.qariah.app` first because the emulator carried a previous signed-AAB-signed install whose certificate didn't match the debug build (INSTALL_FAILED_UPDATE_INCOMPATIBLE).
+
+### A2 — Reciter profile pics bug + fix (TECH_DEBT #31 → RESOLVED, commit `830150f`)
+
+User: *"the qariah profile pics are showing build 812. Can you debug?"* (Misphrased — they meant "Sprint 6's R2 migration isn't showing on this build.") Read `components/ReciterImage.tsx`:
+
+- Props interface declared `imageUrl?: string`
+- Component destructured `({reciterName, style, profileIconSize, blurRadius})` — **dropped imageUrl entirely**
+- Call sites all passed `imageUrl={item.image_url || undefined}` (verified at ReciterItem.tsx, ReciterCard.tsx, ReciterHeader/index.tsx, etc.)
+- Component used `reciterImages[formattedName]` (bundled lookup) → ProfileIcon fallback → never `imageUrl`
+
+Net result: build 812 shipped with all 63 reciters showing bundled headshots (where the catalog name happened to match a bundled asset's `formattedName`) or the generic ProfileIcon (otherwise). Sprint 6's R2 migration was effectively invisible.
+
+Fix: destructure `imageUrl`, compute `imageSource = imageUrl ? {uri: imageUrl} : (localImageSource ?? null)` (prefer remote over local), use it in the conditional Image render, and `recyclingKey={imageUrl || formattedName}` for cache invalidation. Tagged `// @ai Sprint 7 fix` in source. User verified on running emulator post-rebuild.
+
+**Bug exists in upstream Bayaan too.** Same prop drop pattern in their `components/ReciterImage.tsx`. Their call sites also pass `image_url`. Likely partially masked for Bayaan because their bundled headshot set is broader, but any reciter without a bundled asset shows the generic icon when their catalog has a valid URL. Upstream fix PR opened: **[thebayaan/Bayaan#244](https://github.com/thebayaan/Bayaan/pull/244)** — `fix(ReciterImage): use imageUrl prop` (single-commit, against `develop`, behavior-preserving for the bundled-headshot case).
+
+### A3 — Version-sync infrastructure landed (TECH_DEBT #25 → RESOLVED, commit `f28bbcc`)
+
+The retro called this out as a "standing rule candidate." User's Android session forced the issue: we needed to rebuild iOS for the ReciterImage fix, which surfaced the version-drift problem yet again. Authored `scripts/verify-version-sync.js`:
+
+- Reads `generate-version.js` JSON output (source of truth: `app.config.ts` + `git rev-list --count HEAD`)
+- Reads `<key>CFBundleShortVersionString</key>` + `<key>CFBundleVersion</key>` from `ios/Qariah/Info.plist`
+- Reads `versionName` + `versionCode` from `android/app/build.gradle`
+- Asserts all three agree; on mismatch prints exact `sed` commands to fix
+
+Wired into `scripts/ios-archive.sh` as the FIRST step (before `pod install`). Cheap fail-fast — catches drift before the ~15 min archive runs. Standing rule (#21 in handoff) graduates from "candidate" to enforced.
+
+### A4 — iOS rebuild as 3.1.0 (816) + Sentry source-maps
+
+Background agent kicked off to archive + upload. Build number was 815 at the start of the post-close session; commit `f28bbcc` bumped it to 816. Sentry source-map upload fires on this archive (first time). TestFlight 812 ships with the prop-drop bug; 816 ships with it fixed.
+
+### Lessons from the post-close
+
+1. **"Defer for this sprint" is not a unilateral call.** The Android boot-gate skip was framed as "3rd consecutive deferral, will do Sprint 8." User wasn't OK with that. Default in close-out: surface the option to skip, ask, then act. (Standing rule candidate.)
+2. **Visual verification > all other proofs.** TestFlight upload SUCCEEDED + `expo export` GREEN + `tsc --noEmit` clean were all true while the R2 photo path was broken. Only running the app on emulator and looking at a reciter card surfaced the bug.
+3. **A prop declared but never destructured is a silent bug.** TypeScript was happy because the prop is optional and the component is `React.FC<...>`. ESLint may or may not catch unused declared props — TBD. Worth investigating an `eslint-plugin-react/no-unused-prop-types` rule.
