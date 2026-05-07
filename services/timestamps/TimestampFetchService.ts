@@ -1,5 +1,9 @@
 import {RECITERS, type Rewayat} from '@/data/reciterData';
 import {timestampDatabaseService} from './TimestampDatabaseService';
+import {
+  getBundledTimings,
+  hasBundledTimings,
+} from '@/assets/data/timings';
 import type {
   AyahTimestamp,
   Mp3QuranAyahTiming,
@@ -28,6 +32,12 @@ class TimestampFetchService {
     if (rewayat.qdc_reciter_id) {
       return {source: 'qdc', apiId: rewayat.qdc_reciter_id};
     }
+    // Sprint 8 — `'local'` source: timing data shipped in the app bundle
+    // for reciters that aren't in MP3Quran/QDC. apiId is unused for local
+    // (the rewayatId is the lookup key). See assets/data/timings/index.ts.
+    if (hasBundledTimings(rewayatId)) {
+      return {source: 'local', apiId: 0};
+    }
     return null;
   }
 
@@ -50,8 +60,11 @@ class TimestampFetchService {
           sourceInfo.apiId,
           surahNumber,
         );
-      } else {
+      } else if (sourceInfo.source === 'qdc') {
         timestamps = await this.fetchFromQdc(sourceInfo.apiId, surahNumber);
+      } else {
+        // 'local' — pull from bundled JSON. No HTTP roundtrip.
+        timestamps = getBundledTimings(rewayatId, surahNumber) ?? [];
       }
 
       if (timestamps.length === 0) return null;

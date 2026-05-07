@@ -68,6 +68,30 @@ export const featureFlags = {
 
   /** Ayah follow-along highlight. Works for reciters with timing data. */
   ayahFollowAlong: true, // v2 (degrades gracefully when timing data is missing)
+
+  // ───────── Sprint 8 — feedback-driven home rows (Qariah-only) ─────────
+
+  /**
+   * Home-row: "Browse by Country/Region". Surfaces reciters grouped by
+   * `Reciter.country`. Hidden until the catalog has country values populated
+   * (planning/reciter-bios-template.csv is the source-of-truth; data ships
+   * via the catalog regen pipeline).
+   */
+  qariahCountryRow: false, // v2.x — flip to true once catalog has country values
+
+  /**
+   * Home-row: "Browse by Translation". Surfaces translations available in
+   * the app, keyed off the multi-translation feature. Hidden until
+   * translation metadata is curated for the home surface.
+   */
+  qariahTranslationsRow: false, // v2.x — flip to true once translation metadata is curated
+
+  /**
+   * Home-row: "Most Played by You". Backed by `LocalAggregationStore`
+   * (MMKV, pure client). Always safe to show — degrades to hidden when
+   * the user hasn't listened to anything yet.
+   */
+  qariahMostPlayedRow: true, // v2 (auto-hides when empty)
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

@@ -18,6 +18,16 @@ export interface Reciter {
    * that don't carry it.
    */
   recitationsCount?: number | null;
+  /**
+   * Sprint 8 — country / region of the reciter (e.g. "Egypt", "Saudi
+   * Arabia", "Morocco"). Optional + nullable for back-compat with catalog
+   * snapshots predating Sprint 8. Source-of-truth lives in
+   * `planning/reciter-bios-template.csv`; gets baked into `catalog.json`
+   * via `scripts/generate-catalog.mjs`. Drives the "Browse by Country" home
+   * row when populated for enough reciters (gated on the
+   * `qariahCountryRow` feature flag).
+   */
+  country?: string | null;
 }
 
 export interface Rewayat {
