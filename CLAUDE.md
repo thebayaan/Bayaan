@@ -84,7 +84,41 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
-2026-05-06 — Sprint 6 (reciter rich profiles + tech-debt sweep) **CLOSED**. Pre-sprint upstream sync absorbed RFC-003 + RFC-004 + RFC-007 from upstream/develop. 9 commits on the sprint branch + 1 pre-sprint sync commit on qariah-main (`6875df2`).
+2026-05-07 — Sprint 7 (launch push: TestFlight + analytics + Play Store prep) **CLOSED**. Single-commit sprint on qariah-main (`1eb2db9`); session-driven rather than kickoff-skill driven (irregular). Plus runtime artifacts (TestFlight upload, signed AAB) and gitignored secrets (Sentry token, Android upload keystore).
+
+Shipped:
+- **iOS TestFlight 3.1.0 (812) UPLOADED** to App Store Connect. `UPLOAD SUCCEEDED with no errors / Delivery UUID: 0b229646-529e-4307-867b-7b05f93adb8d`. Build includes Sprint 6 reciter rich profile + R2 photos + working PostHog + Sentry runtime.
+- **Three upload-blocking bugs fixed along the way:** (1) `xcodebuild -allowProvisioningUpdates` missing in `scripts/ios-archive.sh`; (2) `S4W5Q2L53W` placeholder team ID hardcoded in 5 sites of `pbxproj` (real team is `9FX2C39549`); (3) committed `Info.plist` + `build.gradle` had stale Sprint 5 version `2.2.0/757` despite app.config.ts being bumped to `3.1.0/812`. Sed-patched all three.
+- **Android signed AAB built** (221 MB at `android/app/build/outputs/bundle/release/app-release.aab`). Signed by new upload keystore (`~/.android/keystores/qariah-upload-key.jks`, RSA 2048, 25-year validity, SHA-1 `52:13:B5:AD:89:C8:55:CA:82:3D:20:86:0A:83:96:12:C7:86:C5:1A`). Gradle wired via `BAYAAN_UPLOAD_*` env (kept inherited Bayaan env-var names — zero divergence).
+- **PostHog + Sentry runtime live** in build 812. `EXPO_PUBLIC_POSTHOG_API_KEY` + `EXPO_PUBLIC_SENTRY_DSN` in `.env.local`. `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT` (`org:ci` scope) added later in session — verified with `sentry-cli info`. Source-map upload fires automatically on next archive.
+- **Store graphics (placeholder).** `scripts/generate-store-graphics.mjs` (~140 LOC, sharp + satori) generates Play Store icon (512×512) + feature graphic (1024×500) from brand assets. Phone screenshots NOT generated (need running app capture).
+- **Store listing copy updated.** `planning/app-store-listing.md` "What's New" rewritten to reflect Sprint 6's catalog backfill (63 reciters / 1,301 recitations / 9 riwāyāt).
+- **Q2 quarterly divergence audit** (planning/divergence-audit-2026-Q2.md) and **upstream PR #243** (spawnSync doc note) — both completed via parallel background agents.
+- **Documentation:** `planning/posthog-dashboards.md` (3 dashboards × 16 insights), `planning/sentry-setup.md` (alert rules + source-map setup), `planning/play-console-upload-key-reset.md` (step-by-step reset request guide), `planning/retro-sprint-7.md`.
+
+Deferred (with rationale):
+- **Play Store internal track upload** — preserves v1 Flutter patch capability. AAB ready when prioritized.
+- **Sentry source-map upload** — wired but waits for next natural code change rather than re-archiving build 812 just for source maps.
+- **Android device boot-gate** — 3rd consecutive sprint deferred. **Sprint 8 hard requirement.**
+- **App Store Connect listing UI paste-in** — user pace.
+- **PostHog dashboard creation in UI** — user pace.
+- **Phone screenshots for store listings** — separate session.
+
+**Boot-gate:** iOS TestFlight upload SUCCEEDED (Apple distribution validation = strongest available proof). `expo export` GREEN both platforms. `tsc --noEmit` COMPLETELY CLEAN (Sprint 6 achievement preserved). Branding-conformance lint GREEN. Android device launch deferred for the 3rd consecutive sprint — flagged as Sprint 8 priority. See `planning/retro-sprint-7.md`.
+
+**New standing rules (Sprint 7):**
+
+- **Re-prebuild after `app.config.ts` version bumps** OR add `scripts/verify-version-sync.js` to assert `Info.plist`/`build.gradle`/`app.config.ts` agree before archive. Sprint 7 hit a 3-way version drift that took an extra archive cycle to surface.
+- **`xcodebuild -allowProvisioningUpdates`** is required on every archive for automatic signing on cold checkouts. Now in `scripts/ios-archive.sh`.
+- **Boot-gate gaps compound across sprints.** ≤2 consecutive sprints of skipped Android device verification; Sprint 8 must run it. Same applies to any platform's device-launch verification.
+- **For Sentry source-map upload via plugin: Sentry organization tokens with `org:ci` scope** are sufficient. Don't bother with personal tokens or custom scope sets.
+- **Sprint 7 was non-kickoff-driven.** Standing pattern moving forward: even mid-stream "let's do X, Y, Z" sessions get a 10-line scope summary up front before execution.
+
+---
+
+## Sprint 6 (closed 2026-05-06) — kept for context, will move to archive next sprint
+
+Sprint 6 (reciter rich profiles + tech-debt sweep) **CLOSED**. Pre-sprint upstream sync absorbed RFC-003 + RFC-004 + RFC-007 from upstream/develop. 9 commits on the sprint branch + 1 pre-sprint sync commit on qariah-main (`6875df2`).
 
 Shipped:
 - **Pre-S6 upstream sync.** `config/branding.{js,d.ts}` + `config/featureFlags.ts` refactored to upstream's flat `Branding` interface (`appName`, `appSlug`, `urlScheme`, `bundleId`, `supportUrl`, `termsUrl`, `privacyUrl`, `shareBaseUrl`, `emailProductName`, `catalog: BrandingCatalogConfig`); default-export pattern (`module.exports = branding`). Qariah extension fields preserved via `QariahBranding extends Branding`. 6 consumer call sites migrated.
