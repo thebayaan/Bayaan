@@ -43,10 +43,15 @@ WORKSPACE="${WORKSPACES[0]}"
 APP_NAME="$(basename "$WORKSPACE" .xcworkspace)"
 SCHEME="$APP_NAME"
 CONFIGURATION="Release"
-ARCHIVE_PATH="build/${APP_NAME}.xcarchive"
+
+# Sprint 7 post-close (TECH_DEBT #33): write archive into Xcode's standard
+# archives directory so the Organizer GUI sees it on the first try. Falls
+# back to project-local `build/` if HOME isn't writable for some reason.
+# Filename includes version + build for human-friendly Organizer rows.
 EXPORT_PATH="build/export"
 EXPORT_OPTIONS="ios/ExportOptions.plist"
 IPA_PATH="${EXPORT_PATH}/${APP_NAME}.ipa"
+# ARCHIVE_PATH set after VERSION/BUILD_NUMBER are read.
 
 # Parse arguments
 UPLOAD=false
@@ -59,15 +64,56 @@ for arg in "$@"; do
     esac
 done
 
+# Sprint 7 post-close (TECH_DEBT #32): source `.env.local` so we can pass
+# App Store Connect API key auth flags to xcodebuild. With these, the CLI
+# can regenerate provisioning profiles via `-allowProvisioningUpdates`
+# without needing an active Xcode account session — the Sprint 7 close
+# session got stuck on "No Accounts" because the CLI couldn't see Xcode's
+# account, and the workaround was a manual Organizer GUI upload.
+if [ -f .env.local ]; then
+    set -a
+    # shellcheck disable=SC1091
+    source .env.local
+    set +a
+fi
+
 echo -e "${YELLOW}🔧 iOS Archive Script${NC}"
 echo "========================"
 echo -e "  Workspace: ${GREEN}$WORKSPACE${NC}"
 echo -e "  Scheme:    ${GREEN}$SCHEME${NC}"
+
+# Get version + build number from package.json + generate-version.js
+VERSION=$(node -p "require('./package.json').version")
+BUILD_NUMBER=$(node -e "const j=JSON.parse(require('child_process').execFileSync('node',['$(dirname "$0")/generate-version.js'],{encoding:'utf8'}).match(/\{[\s\S]*?\}/)[0]);process.stdout.write(j.buildNumber)")
+echo -e "  Version:   ${GREEN}$VERSION${NC}"
+echo -e "  Build:     ${GREEN}$BUILD_NUMBER${NC}"
+
+# TECH_DEBT #33: Xcode-standard archive location.
+ARCHIVE_DATE="$(date +%Y-%m-%d)"
+XCODE_ARCHIVES_ROOT="$HOME/Library/Developer/Xcode/Archives/$ARCHIVE_DATE"
+if mkdir -p "$XCODE_ARCHIVES_ROOT" 2>/dev/null; then
+    ARCHIVE_PATH="$XCODE_ARCHIVES_ROOT/${APP_NAME}-${VERSION}-${BUILD_NUMBER}.xcarchive"
+    echo -e "  Archive:   ${GREEN}$ARCHIVE_PATH${NC} ${YELLOW}(visible in Xcode → Organizer)${NC}"
+else
+    ARCHIVE_PATH="build/${APP_NAME}.xcarchive"
+    echo -e "  Archive:   ${YELLOW}$ARCHIVE_PATH (Organizer fallback failed)${NC}"
+fi
 echo -e "  IPA:       ${GREEN}$IPA_PATH${NC}"
 
-# Get version from package.json
-VERSION=$(node -p "require('./package.json').version")
-echo -e "  Version:   ${GREEN}$VERSION${NC}"
+# TECH_DEBT #32: detect API key auth availability for xcodebuild.
+ASC_API_KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
+ASC_AUTH_ARGS=()
+if [ -n "$APP_STORE_CONNECT_API_KEY_ID" ] && [ -n "$APP_STORE_CONNECT_ISSUER_ID" ] && [ -f "$ASC_API_KEY_PATH" ]; then
+    ASC_AUTH_ARGS+=(
+        -authenticationKeyID "$APP_STORE_CONNECT_API_KEY_ID"
+        -authenticationKeyIssuerID "$APP_STORE_CONNECT_ISSUER_ID"
+        -authenticationKeyPath "$ASC_API_KEY_PATH"
+    )
+    echo -e "  ASC auth:  ${GREEN}API key $APP_STORE_CONNECT_API_KEY_ID${NC} (CLI can auto-regen profiles)"
+else
+    echo -e "  ASC auth:  ${YELLOW}none — xcodebuild will rely on Xcode account session${NC}"
+    echo -e "             ${YELLOW}If profiles need regenerating: open Xcode.app first.${NC}"
+fi
 
 # Pre-flight: ExportOptions.plist must exist (created by hand during sprint
 # bootstrap; see planning/ for the team-id-aware template).
@@ -86,9 +132,9 @@ node "$(dirname "$0")/verify-version-sync.js" || {
     exit 1
 }
 
-# Clean build folder
-echo -e "\n${YELLOW}📁 Cleaning build folder...${NC}"
-rm -rf build/
+# Clean build folder (export IPA only — archive lives in Xcode-standard location)
+echo -e "\n${YELLOW}📁 Cleaning build/ (export only — archive is in Xcode Archives/)...${NC}"
+rm -rf build/export
 mkdir -p build/
 
 # Run pod install
@@ -99,21 +145,22 @@ cd ios && pod install && cd ..
 # `-allowProvisioningUpdates` lets xcodebuild refresh provisioning profiles for
 # automatic signing on cold checkouts (Sprint 7 fix — Sprint 5 archive ran in a
 # pre-warmed Xcode session that already had profiles cached).
+# Sprint 7 post-close (TECH_DEBT #32): App Store Connect API key auth flags
+# (`-authenticationKey*`) let the CLI auto-regenerate profiles when the
+# previous Distribution cert has rotated, without requiring an Xcode account
+# session.
 echo -e "\n${YELLOW}📦 Archiving...${NC}"
-xcodebuild -workspace "$WORKSPACE" \
-    -scheme "$SCHEME" \
-    -configuration "$CONFIGURATION" \
-    -archivePath "$ARCHIVE_PATH" \
-    -destination "generic/platform=iOS" \
-    -allowProvisioningUpdates \
-    archive \
-    | xcpretty || xcodebuild -workspace "$WORKSPACE" \
-    -scheme "$SCHEME" \
-    -configuration "$CONFIGURATION" \
-    -archivePath "$ARCHIVE_PATH" \
-    -destination "generic/platform=iOS" \
-    -allowProvisioningUpdates \
+ARCHIVE_CMD=(xcodebuild
+    -workspace "$WORKSPACE"
+    -scheme "$SCHEME"
+    -configuration "$CONFIGURATION"
+    -archivePath "$ARCHIVE_PATH"
+    -destination "generic/platform=iOS"
+    -allowProvisioningUpdates
+    "${ASC_AUTH_ARGS[@]}"
     archive
+)
+"${ARCHIVE_CMD[@]}" | xcpretty || "${ARCHIVE_CMD[@]}"
 
 if [ ! -d "$ARCHIVE_PATH" ]; then
     echo -e "${RED}❌ Archive failed${NC}"
@@ -124,16 +171,14 @@ echo -e "${GREEN}✅ Archive created at $ARCHIVE_PATH${NC}"
 
 # Export
 echo -e "\n${YELLOW}📤 Exporting IPA...${NC}"
-xcodebuild -exportArchive \
-    -archivePath "$ARCHIVE_PATH" \
-    -exportPath "$EXPORT_PATH" \
-    -exportOptionsPlist "$EXPORT_OPTIONS" \
-    -allowProvisioningUpdates \
-    | xcpretty || xcodebuild -exportArchive \
-    -archivePath "$ARCHIVE_PATH" \
-    -exportPath "$EXPORT_PATH" \
-    -exportOptionsPlist "$EXPORT_OPTIONS" \
+EXPORT_CMD=(xcodebuild -exportArchive
+    -archivePath "$ARCHIVE_PATH"
+    -exportPath "$EXPORT_PATH"
+    -exportOptionsPlist "$EXPORT_OPTIONS"
     -allowProvisioningUpdates
+    "${ASC_AUTH_ARGS[@]}"
+)
+"${EXPORT_CMD[@]}" | xcpretty || "${EXPORT_CMD[@]}"
 
 if [ ! -f "$IPA_PATH" ]; then
     echo -e "${RED}❌ Export failed (expected $IPA_PATH)${NC}"
