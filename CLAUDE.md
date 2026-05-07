@@ -84,6 +84,42 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-07 — Sprint 8 (post-launch validation + observability + lint hardening) **CLOSED** same-day kickoff + close. Small/focused sprint on `qariah-main` (Sprint 7 precedent). ~4 hr foreground + parallel background agents. Detail in `planning/retro-sprint-8.md` + `planning/handoffs/handoff-sprint-8.md`.
+
+Headline: **TestFlight 3.1.0 (827) UPLOADED end-to-end via the new CLI flow** — first qariah-v2 build to validate Sprint 7 post-close infrastructure (TECH_DEBT #32 + #33 API-key auth + Xcode-standard archive path) without GUI fallback. Delivery UUID `138857c6-e6fe-4fad-b38e-ab1641c20872`. Build 827 carries: ReciterImage prop-drop fix, synthetic Sentry crash button (Settings → About 5-tap on version), user's parallel S8.6 home rows + 'local' timing source feature (1096 LOC), and Sprint 8 governance.
+
+Sprint 8 deliverables:
+- **S8.5 ESLint rule** `react/no-unused-prop-types` at `'warn'` — 236 inherited findings (TECH_DEBT #35 triage). Bayaan has same count exactly (PR #248).
+- **S8.4 Q2 audit follow-ups** — 3 status corrections + 3 upstream PRs filed (#245 tsx standardization, #246 Claude Code tooling docs, #247 catalog URL verifier). Candidate C dropped (covered by existing #243).
+- **S8.3 synthetic crash button** — production-safe 5-tap-on-version gesture. Pending user trigger after build 827 install.
+- **S8.6 (mine) — iOS rebuild via new CLI flow** — succeeded; validates S7 post-close infra.
+- **User parallel "S8.6"** — home browse-by-region/translation rows + 'local' timing + most-played-reciters + 8 ledger rows + 3 TECH_DEBT (#36/#37/#38). Independent of plan's S8.6.
+
+**10 upstream PRs in flight** at `thebayaan/Bayaan`: #237, #239, #240, #241, #243, #244, #245, #246, #247, #248.
+
+Deferred to Sprint 9:
+- S8.1 real-device install of build 827 + walkthrough (USER, ~30 min).
+- S8.2 PostHog dashboards build-out (USER UI, ~2-3 hr; spec at `planning/posthog-dashboards.md`).
+- S8.3 Sentry alerts UI + synthetic crash trigger (USER UI; ~30 min).
+- TECH_DEBT #35 triage (236 lint findings).
+- TECH_DEBT #36/#37/#38 follow-ups (user's parallel work).
+- App Store Connect listing UI paste-in.
+- Android device boot-gate refresh (1 sprint stale).
+- F path decision (v1 keystore handoff).
+
+**Boot-gate:** iOS TestFlight 827 ✅ end-to-end CLI. `expo export` ✅ both. `tsc --noEmit` ✅ COMPLETELY CLEAN. Branding-conformance lint ✅. Android device launch: 1 sprint stale, refresh in S9.
+
+**New standing rules (Sprint 8):**
+
+- **Don't run PostHog/Sentry wizards on inherited SDK wiring.** They're greenfield-setup tools; will overwrite Bayaan's conventions. Bayaan ships `@sentry/react-native/expo` plugin + `posthog-react-native` already wired.
+- **A prop declared but never destructured is a silent bug class** — `react/no-unused-prop-types` rule landed at `'warn'`. Triage 236 inherited findings before flipping to `'error'`.
+- **Working-tree-first version sync.** Sed-patch Info.plist + build.gradle, archive, THEN commit. Committing the sync first bumps git-rev-list count by 1, leaving native files 1 behind the source-of-truth.
+- **Story labels are advisory; commit content is authoritative.** When parallel sessions land on the same label, distinguish by content + commit hashes in retros + ledgers.
+
+---
+
+## Sprint 7 (closed 2026-05-07) — kept for context, will move to archive next sprint
+
 2026-05-07 — Sprint 7 (launch push: TestFlight + analytics + Play Store prep) **CLOSED**. Single-commit sprint on qariah-main (`1eb2db9`); session-driven rather than kickoff-skill driven (irregular). Plus runtime artifacts (TestFlight upload, signed AAB) and gitignored secrets (Sentry token, Android upload keystore).
 
 Shipped:
