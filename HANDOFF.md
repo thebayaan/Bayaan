@@ -10,7 +10,7 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 **Sprint 6 close (2026-05-06):** [`planning/handoffs/handoff-sprint-6.md`](./planning/handoffs/handoff-sprint-6.md)
 
-Previous handoffs:
+Previous handoffs (per-sprint archive):
 - [Sprint 5 close (2026-05-06)](./planning/handoffs/handoff-sprint-5.md)
 
 ---
