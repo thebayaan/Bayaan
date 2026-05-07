@@ -15,7 +15,7 @@ interface ReciterImageProps {
 }
 
 export const ReciterImage: React.FC<ReciterImageProps> = React.memo(
-  ({reciterName = '', style, profileIconSize, blurRadius}) => {
+  ({imageUrl, reciterName = '', style, profileIconSize, blurRadius}) => {
     const {theme} = useTheme();
 
     const styles = useMemo(
@@ -55,15 +55,25 @@ export const ReciterImage: React.FC<ReciterImageProps> = React.memo(
       return reciterImages[formattedName];
     }, [formattedName]);
 
+    // @ai Sprint 7 fix: prefer remote `imageUrl` (Qariah R2) over the bundled
+    // `localImageSource`. The component previously dropped imageUrl entirely,
+    // which meant the new R2 photos migrated in Sprint 6 (S6.1) were never
+    // shown — users saw legacy bundled headshots instead. Local stays as a
+    // fallback for reciters whose catalog entry has no image_url (defensive
+    // for any catalog-snapshot drift).
+    const imageSource = imageUrl
+      ? {uri: imageUrl}
+      : (localImageSource ?? null);
+
     return (
       <View style={[styles.container, style]}>
         <View style={styles.squircleMask} />
-        {localImageSource ? (
+        {imageSource ? (
           <Image
-            source={localImageSource}
+            source={imageSource}
             style={styles.image}
             contentFit="cover"
-            recyclingKey={formattedName}
+            recyclingKey={imageUrl || formattedName}
             transition={100}
             {...(blurRadius ? {blurRadius} : {})}
           />
