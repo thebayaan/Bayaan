@@ -1,5 +1,6 @@
-import React, {useMemo} from 'react';
-import {View, Text, ScrollView, Image} from 'react-native';
+import React, {useMemo, useRef} from 'react';
+import {View, Text, ScrollView, Image, Pressable, Alert} from 'react-native';
+import * as Sentry from '@sentry/react-native';
 import {useTheme} from '@/hooks/useTheme';
 import {ScaledSheet, moderateScale} from 'react-native-size-matters';
 import {Theme} from '@/utils/themeUtils';
@@ -19,9 +20,43 @@ const Feature = ({title, description, styles}: FeatureProps) => (
   </View>
 );
 
+// Sprint 8 (S8.3, TECH_DEBT #34): hidden 5-tap-on-version gesture sends a
+// synthetic exception to Sentry. Used to validate the crash-reporting
+// path end-to-end (event arrival, source-map symbolication, release
+// tagging, alert delivery) without waiting for an organic crash.
+// Production-safe — requires deliberate gesture; no UI affordance.
+// Window: 5 taps within 2s. Resets on timeout or successful trigger.
+const SYNTHETIC_CRASH_TAP_COUNT = 5;
+const SYNTHETIC_CRASH_TAP_WINDOW_MS = 2000;
+
 export default function AboutScreen() {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+
+  const tapCountRef = useRef(0);
+  const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleVersionTap = () => {
+    if (tapTimerRef.current) {
+      clearTimeout(tapTimerRef.current);
+      tapTimerRef.current = null;
+    }
+    tapCountRef.current += 1;
+    if (tapCountRef.current >= SYNTHETIC_CRASH_TAP_COUNT) {
+      tapCountRef.current = 0;
+      Sentry.captureException(
+        new Error('Sprint 8 synthetic crash test (About → version 5-tap)'),
+      );
+      Alert.alert(
+        'Synthetic crash reported',
+        'A test exception was sent to Sentry. Check the Sentry UI to confirm the event arrived with symbolicated frames.',
+      );
+    } else {
+      tapTimerRef.current = setTimeout(() => {
+        tapCountRef.current = 0;
+      }, SYNTHETIC_CRASH_TAP_WINDOW_MS);
+    }
+  };
 
   return (
     <View style={styles.container}>
@@ -39,7 +74,12 @@ export default function AboutScreen() {
             />
           </View>
 
-          <VersionDisplay style={styles.version} />
+          <Pressable
+            onPress={handleVersionTap}
+            hitSlop={12}
+            accessibilityLabel="App version (tap 5 times for diagnostics)">
+            <VersionDisplay style={styles.version} />
+          </Pressable>
 
           <Text style={styles.tagline}>
             Your Companion for Quranic Recitation
