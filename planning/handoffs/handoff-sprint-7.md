@@ -66,6 +66,7 @@ User pushed back on close-out compromises. All resolved before Sprint 8 kickoff:
 - ✅ **ReciterImage `imageUrl` prop drop bug** (TECH_DEBT #31) — discovered during boot-gate. Fixed in commit `830150f`. Bug exists verbatim upstream → upstream PR filed: **[thebayaan/Bayaan#244](https://github.com/thebayaan/Bayaan/pull/244)**.
 - ✅ **Version-sync infrastructure** (TECH_DEBT #25) — `scripts/verify-version-sync.js` authored + wired into `scripts/ios-archive.sh` first step. Commit `f28bbcc`.
 - ✅ **iOS rebuild as 3.1.0 (815) UPLOADED** to App Store Connect via Xcode Organizer GUI (CLI path blocked on cert-rotation + provisioning-profile mismatch — surfaced TECH_DEBT #32 + #33). Build carries the ReciterImage fix. Apple emitted "Upload Symbols Failed" warnings for `React.framework` / `ReactNativeDependencies.framework` / `hermesvm.framework` — RN-prebuilt-frameworks dSYM gap, tracked as TECH_DEBT #34.
+- ✅ **TECH_DEBT #32 + #33 RESOLVED** in commit `030b635`. `scripts/ios-archive.sh` now sources `.env.local`, passes App Store Connect API key auth flags (`-authenticationKeyID`/`IssuerID`/`Path`) to xcodebuild on archive + export, and writes the archive to `~/Library/Developer/Xcode/Archives/<date>/<APP>-<VER>-<BUILD>.xcarchive`. Next cold-checkout iOS archive should run end-to-end on CLI without cert/profile-rotation blocks. #34 deferred with rationale.
 
 ## What's next (Sprint 8 — start here)
 

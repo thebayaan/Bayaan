@@ -190,7 +190,7 @@ Fallback path that worked: copied `build/Qariah.xcarchive` to `~/Library/Develop
 
 **Final state:** **3.1.0 (815) UPLOADED to App Store Connect** carrying the ReciterImage fix. Apple's "Upload Symbols Failed" warnings for `React.framework`, `ReactNativeDependencies.framework`, `hermesvm.framework` — known RN ecosystem issue with the prebuilt-frameworks distribution; tracked as TECH_DEBT #34. Sentry source-map upload presumably fired during the archive (the archive was built with the Sentry plugin env vars set), but the dSYM gap means RN-internal crashes will show raw addresses. Most crashes (JS + app's own native) still symbolicate.
 
-Three new TECH_DEBT rows captured during this: #32 (cert-keychain rotation pain), #33 (archive location vs Xcode Organizer), #34 (RN dSYM gap).
+Three new TECH_DEBT rows captured during this: #32 (cert-keychain rotation pain), #33 (archive location vs Xcode Organizer), #34 (RN dSYM gap). **#32 + #33 RESOLVED in commit `030b635`** (ios-archive.sh now passes App Store Connect API key auth flags + writes to Xcode-standard archive location). #34 deferred with deep rationale in TECH_DEBT.md (no clean fix without source-build escape hatch).
 
 ### Lessons from the post-close
 
