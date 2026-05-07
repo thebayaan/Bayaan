@@ -76,6 +76,16 @@ if [ ! -f "$EXPORT_OPTIONS" ]; then
     exit 1
 fi
 
+# Sprint 7 (TECH_DEBT #25): assert version sync between app.config.ts source-of-
+# truth + ios/Qariah/Info.plist + android/app/build.gradle BEFORE doing the
+# expensive archive. Sprint 7 paid the version-drift tax twice; this prevents
+# it from recurring.
+echo -e "\n${YELLOW}🔍 Verifying version sync...${NC}"
+node "$(dirname "$0")/verify-version-sync.js" || {
+    echo -e "${RED}❌ Version mismatch — fix before archiving (see output above).${NC}"
+    exit 1
+}
+
 # Clean build folder
 echo -e "\n${YELLOW}📁 Cleaning build folder...${NC}"
 rm -rf build/
