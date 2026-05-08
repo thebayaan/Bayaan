@@ -50,6 +50,17 @@
 
 import {S3Client, PutObjectCommand} from '@aws-sdk/client-s3';
 import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+import {dirname, join} from 'node:path';
+import dotenv from 'dotenv';
+
+// Load .env.local (gitignored) so users can `npm run publish-trending`
+// without manually sourcing. Mirrors the pattern in migrate-v3-to-r2.ts.
+// `override: false` keeps any pre-set process.env (e.g., from CI secrets)
+// taking precedence over file values.
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+dotenv.config({path: join(__dirname, '..', '.env.local'), override: false});
 
 // ── Config ────────────────────────────────────────────────────────────────────
 
