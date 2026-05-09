@@ -1,7 +1,6 @@
 import {Share, Platform} from 'react-native';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const branding = require('@/config/branding') as typeof import('@/config/branding').default;
+import branding from '@/config/branding';
 
 const BASE_URL = branding.shareBaseUrl;
 

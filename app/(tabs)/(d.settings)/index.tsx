@@ -29,8 +29,7 @@ import {
 } from '@/components/Icons';
 import {useDevSettingsStore} from '@/store/devSettingsStore';
 import {ThemePicker} from '@/components/settings/ThemePicker';
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const branding = require('@/config/branding') as typeof import('@/config/branding').default;
+import branding from '@/config/branding';
 
 const isExternalLink = (type: string): boolean => {
   return [
@@ -147,8 +146,7 @@ const settingsItems = [
       {
         title: 'Contribute on GitHub',
         type: 'github',
-        description:
-          `${branding.appName} is open source. Star, report issues, or submit a PR`,
+        description: `${branding.appName} is open source. Star, report issues, or submit a PR`,
         icon: 'github',
         iconType: 'feather',
       },
