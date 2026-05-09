@@ -45,8 +45,7 @@ interface QuranEntry {
   text: string;
 }
 const quranRaw = require('@/data/quran.json') as Record<string, QuranEntry>;
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const branding = require('@/config/branding') as typeof import('@/config/branding').default;
+import branding from '@/config/branding';
 const textByKey: Record<string, string> = {};
 for (const key of Object.keys(quranRaw)) {
   const entry = quranRaw[key];

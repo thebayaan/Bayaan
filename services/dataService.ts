@@ -6,8 +6,7 @@ import {useReciterStore} from '../store/reciterStore';
 import {useApiHealthStore} from '../store/apiHealthStore';
 // @ai bundled fallback is now Qariah's catalog; path driven by branding.catalog.fallbackPath
 import catalogFallback from '../assets/data/catalog.json';
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const branding = require('../config/branding') as typeof import('../config/branding').default;
+import branding from '@/config/branding';
 
 const BAYAAN_API_URL = process.env.EXPO_PUBLIC_BAYAAN_API_URL;
 const BAYAAN_API_KEY = process.env.EXPO_PUBLIC_BAYAAN_API_KEY;
