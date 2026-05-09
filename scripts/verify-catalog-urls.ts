@@ -1,83 +1,121 @@
 /**
- * Verifies that every audio URL in assets/data/catalog.json:
+ * Verifies that every audio URL in a reciter catalog JSON file:
  *   1. Resolves to HTTP 200 with Content-Type: audio/mpeg.
- *   2. (Sprint 4 stretch) The first ~64 bytes of the body are real MP3 magic.
+ *   2. (Default ON) The first ~64 bytes of the body are real MP3 magic.
  *
- * URL construction matches the app's generateAudioUrl():
- *   `${rewayat.server}/${paddedSurahNumber}.mp3`
+ * URL construction matches the runtime audio-url builder used by the player
+ * (see services/audio/*): `${rewayat.server}/${paddedSurahNumber}.mp3`. The
+ * server URL is a per-rewaya base path (with trailing slash) and the file
+ * name is a 3-digit zero-padded surah number.
+ *
+ * Why this exists:
+ *   HEAD-200 with Content-Type: audio/mpeg is necessary but NOT sufficient.
+ *   A misconfigured upload pipeline can place M4A or WAV bytes at .mp3 keys
+ *   with the right Content-Type — every HEAD request returns 200, but iOS
+ *   silently rejects the file at playback time. Fetching the first 64 bytes
+ *   via Range and asserting MP3 magic catches the codec mismatch class
+ *   directly.
  *
  * Usage:
- *   npx tsx scripts/verify-catalog-urls.ts
- *   npx tsx scripts/verify-catalog-urls.ts --fast       # skip 1 RPS delay
- *   npx tsx scripts/verify-catalog-urls.ts --no-sniff   # skip magic-byte check
+ *   npx tsx scripts/verify-catalog-urls.ts                               # default catalog
+ *   npx tsx scripts/verify-catalog-urls.ts --catalog data/foo.json       # custom path
+ *   npx tsx scripts/verify-catalog-urls.ts --fast                        # skip 1 RPS delay
+ *   npx tsx scripts/verify-catalog-urls.ts --no-sniff                    # skip magic-byte check
  *
- * Rate-limit: 1 RPS (configurable via DELAY_MS). Wasabi S3 / R2 handle higher
- * rates, but 1 RPS is polite and matches the sprint plan AC.
+ * Rate-limit: 1 RPS by default (configurable via DELAY_MS). Most CDNs
+ * tolerate higher rates, but 1 RPS is polite and predictable for catalog
+ * sweeps.
  *
- * Exit code: 0 = all URLs passed. Non-zero = failures exist.
- *
- * Sprint 3 lesson: HEAD-200 with Content-Type: audio/mpeg is necessary but not
- * sufficient — Sprint 2's migration uploaded M4A and WAV files at .mp3 keys
- * with the right Content-Type, and they all passed HEAD-200 verification while
- * iOS silently rejected them at playback. The `--no-sniff` escape hatch exists
- * only for diagnostic comparison; default behavior is sniff-on.
+ * Exit code: 0 = all URLs passed. 1 = failures present. 2 = fatal error.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import * as https from 'https';
+import * as http from 'http';
 
 interface Rewayat {
-  id: string;
+  id?: string;
   name: string;
   server: string;
-  surah_list: number[];
-  surah_total: number;
+  surah_list: (number | null)[] | null;
+  surah_total?: number;
 }
 
 interface Reciter {
-  id: string;
+  id?: string;
   name: string;
   rewayat: Rewayat[];
 }
 
-const CATALOG_PATH = path.join(__dirname, '..', 'assets', 'data', 'catalog.json');
-const DELAY_MS = process.argv.includes('--fast') ? 0 : 1000;
-const SNIFF_BYTES = !process.argv.includes('--no-sniff');
-
 type AudioFormat = 'mp3' | 'm4a' | 'wav' | 'ogg' | 'flac' | 'unknown';
 
-function pad(n: number): string {
+const DEFAULT_CATALOG = path.join(
+  __dirname,
+  '..',
+  'data',
+  'reciters-fallback.json',
+);
+
+function parseArgs() {
+  const argv = process.argv.slice(2);
+  const catalogIdx = argv.indexOf('--catalog');
+  const catalogPath = catalogIdx >= 0 ? argv[catalogIdx + 1] : DEFAULT_CATALOG;
+  return {
+    catalogPath: path.resolve(catalogPath),
+    fast: argv.includes('--fast'),
+    sniff: !argv.includes('--no-sniff'),
+  };
+}
+
+function pad3(n: number): string {
   return String(n).padStart(3, '0');
 }
 
 function audioUrl(server: string, surah: number): string {
-  return `${server}/${pad(surah)}.mp3`;
+  // Tolerate servers with or without trailing slash.
+  const trimmed = server.endsWith('/') ? server.slice(0, -1) : server;
+  return `${trimmed}/${pad3(surah)}.mp3`;
 }
 
-function headRequest(url: string): Promise<{ status: number; contentType: string }> {
+function pickClient(url: string): typeof https | typeof http {
+  return url.startsWith('http://') ? http : https;
+}
+
+function headRequest(
+  url: string,
+): Promise<{status: number; contentType: string}> {
   return new Promise((resolve, reject) => {
-    const req = https.request(url, { method: 'HEAD', timeout: 10000 }, res => {
+    const client = pickClient(url);
+    const req = client.request(url, {method: 'HEAD', timeout: 10000}, res => {
       resolve({
         status: res.statusCode ?? 0,
         contentType: res.headers['content-type'] ?? '',
       });
     });
     req.on('error', reject);
-    req.on('timeout', () => { req.destroy(); reject(new Error('timeout')); });
+    req.on('timeout', () => {
+      req.destroy();
+      reject(new Error('timeout'));
+    });
     req.end();
   });
 }
 
 /**
  * Fetches the first 64 bytes of the URL via Range request and returns the
- * detected audio format from magic bytes. Mirrors the production-side
- * sniffAudioFormat() in scripts/migrate-v3-to-r2.ts so behavior stays
- * consistent.
+ * detected audio format from magic bytes. Some CDNs ignore Range and return
+ * the full body; that's fine — we destroy the response once we have enough.
+ *
+ * Note: `http.request` does not follow 3xx redirects. A catalog URL that
+ * 301/302s to the canonical asset will be reported as a failure here. That
+ * is the intended behavior for a verifier — the catalog should reference
+ * canonical URLs directly.
  */
 function sniffFirstBytes(url: string): Promise<AudioFormat> {
   return new Promise((resolve, reject) => {
-    const req = https.request(
+    const client = pickClient(url);
+    const req = client.request(
       url,
       {
         method: 'GET',
@@ -85,8 +123,6 @@ function sniffFirstBytes(url: string): Promise<AudioFormat> {
         timeout: 10000,
       },
       res => {
-        // Some CDNs ignore Range and return the full body; that's fine — we
-        // still only inspect the first 64 bytes.
         const chunks: Buffer[] = [];
         let received = 0;
         res.on('data', (c: Buffer) => {
@@ -96,7 +132,10 @@ function sniffFirstBytes(url: string): Promise<AudioFormat> {
             if (received >= 64) res.destroy();
           }
         });
-        res.on('end', () => resolve(detectFormat(Buffer.concat(chunks))));
+        // Only listen on `'close'` — fires both on natural end-of-stream and
+        // on the `res.destroy()` above, so it's a strict superset of `'end'`.
+        // Avoids the (harmless but unclean) double-resolve when both events
+        // fire after destroy.
         res.on('close', () => resolve(detectFormat(Buffer.concat(chunks))));
         res.on('error', reject);
       },
@@ -115,6 +154,7 @@ function detectFormat(buf: Buffer): AudioFormat {
   // ID3v2 tag → MP3
   if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) return 'mp3';
   // MPEG audio frame sync: 11 set bits → 0xFF 0xEx/0xFx
+  // eslint-disable-next-line no-bitwise
   if (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) return 'mp3';
   // RIFF...WAVE
   if (
@@ -141,11 +181,21 @@ function detectFormat(buf: Buffer): AudioFormat {
     return 'm4a';
   }
   // OggS
-  if (buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53) {
+  if (
+    buf[0] === 0x4f &&
+    buf[1] === 0x67 &&
+    buf[2] === 0x67 &&
+    buf[3] === 0x53
+  ) {
     return 'ogg';
   }
   // fLaC
-  if (buf[0] === 0x66 && buf[1] === 0x4c && buf[2] === 0x61 && buf[3] === 0x43) {
+  if (
+    buf[0] === 0x66 &&
+    buf[1] === 0x4c &&
+    buf[2] === 0x61 &&
+    buf[3] === 0x43
+  ) {
     return 'flac';
   }
   return 'unknown';
@@ -156,13 +206,30 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function main() {
-  const catalog: Reciter[] = JSON.parse(fs.readFileSync(CATALOG_PATH, 'utf8'));
+  const {catalogPath, fast, sniff} = parseArgs();
+  const delayMs = fast ? 0 : 1000;
 
-  // Build URL list: one per (rewaya, surah) pair
-  const checks: Array<{ reciterName: string; rewayatName: string; surah: number; url: string }> = [];
+  if (!fs.existsSync(catalogPath)) {
+    console.error(`Catalog not found: ${catalogPath}`);
+    process.exit(2);
+  }
+
+  const catalog: Reciter[] = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+
+  // Build URL list: one per (rewaya, surah) pair. Skip null surah entries
+  // (api-v3 schema admits sparse lists for partial uploads).
+  const checks: Array<{
+    reciterName: string;
+    rewayatName: string;
+    surah: number;
+    url: string;
+  }> = [];
   for (const reciter of catalog) {
-    for (const rewayat of reciter.rewayat) {
-      for (const surah of rewayat.surah_list) {
+    for (const rewayat of reciter.rewayat ?? []) {
+      const surahs = (rewayat.surah_list ?? []).filter(
+        (n): n is number => typeof n === 'number',
+      );
+      for (const surah of surahs) {
         checks.push({
           reciterName: reciter.name,
           rewayatName: rewayat.name,
@@ -175,32 +242,45 @@ async function main() {
 
   const totalUrls = checks.length;
   const totalReciters = catalog.length;
-  const totalRewayat = catalog.reduce((n, r) => n + r.rewayat.length, 0);
+  const totalRewayat = catalog.reduce(
+    (n, r) => n + (r.rewayat?.length ?? 0),
+    0,
+  );
 
-  console.log(`\nQariah catalog URL verifier`);
-  console.log(`  ${CATALOG_PATH}`);
-  console.log(`  ${totalReciters} reciters · ${totalRewayat} rewayat · ${totalUrls} audio URLs`);
-  console.log(`  Rate: ${DELAY_MS === 0 ? 'no delay (--fast)' : `1 RPS (${DELAY_MS}ms between requests)`}`);
-  console.log(`  Magic-byte sniff: ${SNIFF_BYTES ? 'ON (default)' : 'OFF (--no-sniff)'}\n`);
+  console.log(`\nBayaan catalog URL verifier`);
+  console.log(`  ${catalogPath}`);
+  console.log(
+    `  ${totalReciters} reciters · ${totalRewayat} rewayat · ${totalUrls} audio URLs`,
+  );
+  console.log(
+    `  Rate: ${
+      delayMs === 0 ? 'no delay (--fast)' : `1 RPS (${delayMs}ms between)`
+    }`,
+  );
+  console.log(
+    `  Magic-byte sniff: ${sniff ? 'ON (default)' : 'OFF (--no-sniff)'}\n`,
+  );
 
   let passed = 0;
   let failed = 0;
   const failures: string[] = [];
 
   for (let i = 0; i < checks.length; i++) {
-    const { reciterName, rewayatName, surah, url } = checks[i];
-    const label = `[${i + 1}/${totalUrls}] ${reciterName} · ${rewayatName} · surah ${pad(surah)}`;
+    const {reciterName, rewayatName, surah, url} = checks[i];
+    const label = `[${i + 1}/${totalUrls}] ${reciterName} · ${rewayatName} · surah ${pad3(surah)}`;
 
     try {
-      const { status, contentType } = await headRequest(url);
+      const {status, contentType} = await headRequest(url);
       const headOk = status === 200 && contentType.includes('audio/mpeg');
       if (!headOk) {
         failed++;
-        const reason = status !== 200 ? `HTTP ${status}` : `bad content-type: ${contentType}`;
-        const msg = `  ✗ ${label} — ${reason}`;
-        console.log(msg);
+        const reason =
+          status !== 200
+            ? `HTTP ${status}`
+            : `bad content-type: ${contentType}`;
+        console.log(`  ✗ ${label} — ${reason}`);
         failures.push(`${url} → ${reason}`);
-      } else if (SNIFF_BYTES) {
+      } else if (sniff) {
         const fmt = await sniffFirstBytes(url);
         if (fmt === 'mp3') {
           passed++;
@@ -208,8 +288,7 @@ async function main() {
         } else {
           failed++;
           const reason = `magic-byte mismatch: declared audio/mpeg but bytes are ${fmt}`;
-          const msg = `  ✗ ${label} — ${reason}`;
-          console.log(msg);
+          console.log(`  ✗ ${label} — ${reason}`);
           failures.push(`${url} → ${reason}`);
         }
       } else {
@@ -219,13 +298,12 @@ async function main() {
     } catch (e) {
       failed++;
       const reason = e instanceof Error ? e.message : String(e);
-      const msg = `  ✗ ${label} — ${reason}`;
-      console.log(msg);
+      console.log(`  ✗ ${label} — ${reason}`);
       failures.push(`${url} → ${reason}`);
     }
 
-    if (DELAY_MS > 0 && i < checks.length - 1) {
-      await sleep(DELAY_MS);
+    if (delayMs > 0 && i < checks.length - 1) {
+      await sleep(delayMs);
     }
   }
 
@@ -236,9 +314,15 @@ async function main() {
   if (failed > 0) {
     console.log(`\nFailed URLs:`);
     failures.forEach(f => console.log(`  ${f}`));
-    console.log(`\nIf the failure is "magic-byte mismatch", re-run scripts/migrate-v3-to-r2.ts`);
-    console.log(`without --allow-non-mp3 to transcode the source bytes to real MP3 (Sprint 3 fix).`);
-    console.log(`If "HTTP 4xx", check the catalog server URL or R2 bucket state.\n`);
+    console.log(
+      `\nIf the failure is "magic-byte mismatch", the catalog is serving a non-MP3`,
+    );
+    console.log(
+      `codec at a .mp3 key. Re-encode the source bytes to real MP3 before upload.`,
+    );
+    console.log(
+      `If "HTTP 4xx", check the catalog server URL or bucket state.\n`,
+    );
     process.exit(1);
   }
 

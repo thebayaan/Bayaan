@@ -14,8 +14,6 @@
  *   - Else: print a friendly diagnostic and exit 0 (don't break npm install).
  *
  * Run by package.json `postinstall` after patch-package.
- *
- * Sprint 4 (S4.5) — Sprint 0 retro carry-over.
  */
 
 const fs = require('fs');

@@ -7,11 +7,12 @@
     <key>method</key>
     <string>app-store</string>
 
-    <!-- Apple Developer team that owns the bundle id. Must match -->
-    <!-- APPLE_TEAM_ID in .env.local + DEVELOPMENT_TEAM in the Xcode project -->
-    <!-- (set by withIOSTeam.js config plugin during prebuild). -->
+    <!-- Apple Developer team that owns the bundle id. Replace with your team's -->
+    <!-- 10-character ID from developer.apple.com/account → Membership. Must -->
+    <!-- match APPLE_TEAM_ID in .env.local + DEVELOPMENT_TEAM in the Xcode -->
+    <!-- project (set by withIOSTeam.js config plugin during prebuild). -->
     <key>teamID</key>
-    <string>S4W5Q2L53W</string>
+    <string>YOUR_TEAM_ID</string>
 
     <!-- Upload dSYMs for crash symbolication. Required for Sentry source-map -->
     <!-- correlation (which is set up via @sentry/react-native/expo plugin). -->

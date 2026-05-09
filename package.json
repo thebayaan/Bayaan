@@ -18,6 +18,7 @@
     "generate-reciter-images": "tsx scripts/generateReciterImages.ts",
     "generate-icons": "node scripts/generate-icons.js",
     "fetch-reciters": "tsx scripts/fetchReciterData.ts",
+    "verify-catalog-urls": "tsx scripts/verify-catalog-urls.ts",
     "resize-splash-images": "tsx scripts/resize-splash-images.js",
     "prebuild": "LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 expo prebuild --clean",
     "version:patch": "node scripts/version-bump.js patch",

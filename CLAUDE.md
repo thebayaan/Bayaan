@@ -84,6 +84,45 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-09 — Sprint 9 (upstream sync absorption + lint hardening + tooling polish) **CLOSED** same-day kickoff + close. Worktree at `~/claude/qariah-v2-sprint-9`. ~3 hr foreground. Detail in `planning/retro-sprint-9.md` + `planning/handoffs/handoff-sprint-9.md`.
+
+Headline: **9 of 10 outstanding upstream PRs landed in `thebayaan/Bayaan` between Sprint 8 close and Sprint 9 kickoff.** Sprint 9 was pure debt paydown — absorbed all 9 (20 commits) via single merge `37830ca`, status-flipped 7 ledger rows + 7 TECH_DEBT rows to Resolved/Merged, cleared 197 of 236 ESLint findings (83%), fixed 2 real prop-drop bugs (showFollowAlong on Browse + Circular reciter cards — same class as the Sprint 7 ReciterImage fix that became #244), shipped `verify-version-sync.js --fix` (TECH_DEBT #39 RESOLVED), refreshed Android boot-gate, and filed 2 new upstream PRs (#251 verify-version-sync, #252 showFollowAlong cards).
+
+Sprint 9 deliverables:
+- **S9.1 Upstream sync** — 20 commits absorbed. PRs landed upstream: #237, #238, #239, #240, #241, #243, #246, #247, #248. 11 conflict files all resolved without behavior loss.
+- **S9.2 Ledger + TECH_DEBT cleanup** — 7 ledger rows flipped to Resolved 9; 7 TECH_DEBT rows flipped to MERGED Sprint 9; bonus call-site cleanup of 3 require()-style branding imports → upstream's import idiom (drops 3 eslint-disable directives).
+- **S9.3 ESLint triage (TECH_DEBT #35 partial)** — 236 → 39 findings. 195 cleared via single file-level disable on `components/Icons.tsx` (shared IconProps interface; styling switches not data props — not the bug class the rule guards against). 2 real bugs fixed: `BrowseReciterCard` + `CircularReciterCard` declared `showFollowAlong?: boolean` but never destructured / rendered the badge; only `ReciterItem.tsx` was rendering it.
+- **S9.4 Android boot-gate** — `qariah_pixel_7` emulator. `npm run android` build green; install green (after `adb uninstall` workaround for stale debug-keystore install); JS bundle loaded; full Qariah onboarding rendered. Visual evidence captured.
+- **S9.5 verify-version-sync.js --fix (TECH_DEBT #39 RESOLVED)** — auto-sed-patches working tree on drift; fork-agnostic Info.plist discovery; wired into `scripts/ios-archive.sh` so archive helper auto-patches instead of failing fast. Closes Sprint 8 S8.6's moving-target failure pattern.
+- **S9.6 Upstream PRs** — #251 (verify-version-sync, pairs with merged #241); #252 (showFollowAlong cards, same drop-the-prop pattern as #244).
+
+**5 upstream PRs in flight** at `thebayaan/Bayaan` post-S9: #244, #245, #249, #251, #252.
+
+Deferred to Sprint 10:
+- TECH_DEBT #35 finish — remaining 39 findings (~26 RN renderItem false positives + ~13 real-bug candidates). Goal: flip rule from `'warn'` → `'error'`.
+- TECH_DEBT #36/#37/#38 follow-ups (user S8.6 work).
+- PostHog dashboards UI build-out.
+- Sentry alerts UI (3 rules).
+- App Store Connect listing UI paste-in.
+- Real-device walkthrough of TestFlight 827 (user-paced, in progress).
+- F path / v1 keystore handoff.
+- Phone screenshots for stores.
+- Bio CSV ingestion.
+- Re-prebuild iOS before next archive (Sprint 5's prebuild output drifting; `--fix` flag now handles).
+
+**Boot-gate:** iOS `expo export` ✅; `tsc --noEmit` ✅ COMPLETELY CLEAN. Android device launch ✅ refreshed on emulator (Sprint 7 post-close was 2 sprints ago — done within standing rule's 2-sprint cap). Branding-conformance lint ✅ GREEN.
+
+**New standing rules (Sprint 9):**
+- For stacked Edits to a single file, **serialize** the tool calls — multi-Edit batches in one tool block can silently no-op.
+- Cold emulator with stale debug install: **`adb uninstall com.qariah.app` first** before `npm run android` to skip the install-fail cycle.
+- **Direct `am start -n <pkg>/.MainActivity`** > `monkey` for Android boot-gate launch — more reliable.
+- **Survey-then-attack** on inherited lint surfaces — bucket findings by prop / file frequency before per-case triage. Cleared 195 in one stroke after the survey told us where to aim.
+- **Data-prop drops are bugs; styling-switch drops are convention.** Use this lens to disposition `react/no-unused-prop-types` findings. The bug class the rule guards against is a caller's data being silently dropped.
+
+---
+
+## Sprint 8 (closed 2026-05-07) — kept for context, will move to archive next sprint
+
 2026-05-07 — Sprint 8 (post-launch validation + observability + lint hardening) **CLOSED** same-day kickoff + close. Small/focused sprint on `qariah-main` (Sprint 7 precedent). ~4 hr foreground + parallel background agents. Detail in `planning/retro-sprint-8.md` + `planning/handoffs/handoff-sprint-8.md`.
 
 Headline: **TestFlight 3.1.0 (827) UPLOADED end-to-end via the new CLI flow** — first qariah-v2 build to validate Sprint 7 post-close infrastructure (TECH_DEBT #32 + #33 API-key auth + Xcode-standard archive path) without GUI fallback. Delivery UUID `138857c6-e6fe-4fad-b38e-ab1641c20872`. Build 827 carries: ReciterImage prop-drop fix, synthetic Sentry crash button (Settings → About 5-tap on version), user's parallel S8.6 home rows + 'local' timing source feature (1096 LOC), and Sprint 8 governance.
@@ -159,26 +198,6 @@ Deferred (with rationale, post-addendum):
 
 ---
 
-## Sprint 6 (closed 2026-05-06) — kept for context, will move to archive next sprint
+## Older sprints
 
-Sprint 6 (reciter rich profiles + tech-debt sweep) **CLOSED**. Pre-sprint upstream sync absorbed RFC-003 + RFC-004 + RFC-007 from upstream/develop. 9 commits on the sprint branch + 1 pre-sprint sync commit on qariah-main (`6875df2`).
-
-Shipped:
-- **Pre-S6 upstream sync.** `config/branding.{js,d.ts}` + `config/featureFlags.ts` refactored to upstream's flat `Branding` interface (`appName`, `appSlug`, `urlScheme`, `bundleId`, `supportUrl`, `termsUrl`, `privacyUrl`, `shareBaseUrl`, `emailProductName`, `catalog: BrandingCatalogConfig`); default-export pattern (`module.exports = branding`). Qariah extension fields preserved via `QariahBranding extends Branding`. 6 consumer call sites migrated.
-- **S6.1 Reciter rich profile.** `recitationsCount` field plumbed end-to-end (catalog regen → catalog.json → Reciter type → ReciterHeader). Narration tag line for >1 rewayat. **All 63 reciter avatars migrated Wasabi → R2** at `https://new.qariah-storage.xyz/reciters/{slug}/photo.{ext}` via new `scripts/migrate-reciter-images-to-r2.ts` (0 failures). `planning/reciter-bios-template.csv` for offline bio drafting (63 rows).
-- **S6.2** Comment-aware branding-conformance lint. **S6.3** `TECH_DEBT.md` authored at repo root. **S6.4** `tsx` standardized over `ts-node`. **S6.5** R2 client timeout ceilings (60s request / 30s connection) explicit at all 4 S3Client construction sites.
-- **S6.6 three upstream goodwill PRs filed:** [#239](https://github.com/thebayaan/Bayaan/pull/239), [#240](https://github.com/thebayaan/Bayaan/pull/240), [#241](https://github.com/thebayaan/Bayaan/pull/241). Post-#237 cleanup branch dropped from scope (pre-S6 sync already aligned every consumer).
-- **S6.7 all four inherited bugs closed.** #17 obviated by Option A; upstream issue [#242](https://github.com/thebayaan/Bayaan/issues/242) filed. #18 documented + defensive token redaction in `scripts/generate-catalog.mjs`. #19 closed with `@ts-expect-error` — **`tsc --noEmit` is now COMPLETELY CLEAN** for the first time since Sprint 0. #20 audit found zero `spawnSync({input})` deadlock-prone call sites.
-- **S6.8 workflow debt resolved.** `HANDOFF.md` rotated per-sprint (`planning/handoffs/handoff-sprint-{N}.md`); main HANDOFF.md is now a stable pointer. Memory file split: completed-sprint sections in `project_sprint_state_archive.md`.
-
-**Boot-gate:** `expo export` GREEN both platforms. Branding-conformance lint GREEN. `tsc --noEmit` clean. 5/5 sampled R2 photo URLs return HTTP 200 with correct content-type. App-launch-past-splash not re-verified on device this sprint — pre-S6 sync + S6.1 changes are bundle-tested via expo export; S6.2–S6.8 are governance/CI/script changes. See `planning/retro-sprint-6.md`.
-
-**New standing rules (Sprint 6):**
-
-- Run `git log qariah-main..upstream/develop` BEFORE writing the sprint plan, not just at kickoff Step 1. Discovering unmerged upstream commits during kickoff means re-shaping scope mid-stream. Sprint 6 paid this tax.
-- `@ts-expect-error` with cross-ref is fine for type defs that lag runtime behavior. Don't wait years for upstream fixes; suppress + track + revisit at SDK upgrades.
-- Per-sprint memory + handoff archives: detail accumulates in `project_sprint_state_archive.md` + `planning/handoffs/handoff-sprint-{N}.md`. Keep the active versions slim (~50 lines max).
-
-**Inherited standing rules (S3–S5):** see TECH_DEBT.md + planning/handoffs/handoff-sprint-6.md for the full list.
-
-**Inherited standing rule (Sprint 4):** `npx expo export --platform ios|android` is the cheapest pre-build smoke test — catches missing imports, type-name typos, circular deps. Still mandatory before any `npm run ios|android` during sprint close.
+For Sprint 6 and earlier detail, see `planning/retro-sprint-{N}.md` + `planning/handoffs/handoff-sprint-{N}.md` archives. Standing rules from those sprints carry forward and are tracked in `planning/handoffs/handoff-sprint-9.md` (current handoff) under "Standing rules."

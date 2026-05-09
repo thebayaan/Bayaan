@@ -167,6 +167,9 @@ migration-log.json
 # See DIVERGENCE_LEDGER.md for the upstream-PR plan.
 GEMINI.md
 AGENTS.md
+# Qariah opts into project-versioned Claude Code skills + scheduled tasks
+# (per the upstream-merged convention from thebayaan/Bayaan#246). Machine-local
+# Claude state stays ignored.
 .claude/*
 !.claude/skills/
 !.claude/scheduled-tasks/

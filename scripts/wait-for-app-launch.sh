@@ -15,8 +15,6 @@
 # Designed to be wrapped around `npm run android`:
 #   npm run android & APP_PID=$!
 #   scripts/wait-for-app-launch.sh && echo "boot-gate PASSED"
-#
-# Sprint 4 (S4.5) — Sprint 0 retro carry-over.
 
 set -u
 

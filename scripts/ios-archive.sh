@@ -3,14 +3,22 @@
 # iOS Archive and Upload Script
 # Usage: ./scripts/ios-archive.sh [--upload]
 #
-# Sprint 5 (Qariah v2): rewritten to auto-detect the iOS workspace + scheme
-# rather than hardcoding `Bayaan`. The original Bayaan-named values broke
-# every fork after `expo prebuild --clean` regenerated the native project
-# under the fork's appName. Auto-detection scans `ios/*.xcworkspace`,
-# matches the corresponding scheme inside `xcshareddata/xcschemes/`, and
-# names the archive + IPA accordingly. Drop-in for forks that have a
-# different appName (Qariah, etc.) — no edits needed.
-# Upstream-able: yes; PR to Bayaan once it's been used in two sprints.
+# Auto-detects the iOS workspace + scheme by scanning `ios/*.xcworkspace`,
+# rather than hardcoding the app name. Drop-in for forks that customize the
+# appName via `expo prebuild --clean` — the script names the archive +
+# IPA according to whatever workspace exists, no edits needed.
+#
+# Companion: ios/ExportOptions.example.plist — copy to ios/ExportOptions.plist
+# (gitignored — it contains your team ID) and fill in your APPLE_TEAM_ID.
+#
+# Qariah extensions over upstream (Sprint 7 post-close):
+#   - sources `.env.local` and passes App Store Connect API key auth flags to
+#     xcodebuild so the CLI can regenerate provisioning profiles after cert
+#     rotation without an active Xcode account session (TECH_DEBT #32).
+#   - writes archive to `~/Library/Developer/Xcode/Archives/<date>/` so the
+#     Xcode Organizer GUI sees it immediately (TECH_DEBT #33).
+#   - asserts version sync (Info.plist + build.gradle vs app.config.ts) before
+#     archiving (TECH_DEBT #25).
 
 set -e
 
@@ -123,12 +131,17 @@ if [ ! -f "$EXPORT_OPTIONS" ]; then
 fi
 
 # Sprint 7 (TECH_DEBT #25): assert version sync between app.config.ts source-of-
-# truth + ios/Qariah/Info.plist + android/app/build.gradle BEFORE doing the
+# truth + iOS Info.plist + android/app/build.gradle BEFORE doing the
 # expensive archive. Sprint 7 paid the version-drift tax twice; this prevents
 # it from recurring.
-echo -e "\n${YELLOW}🔍 Verifying version sync...${NC}"
-node "$(dirname "$0")/verify-version-sync.js" || {
-    echo -e "${RED}❌ Version mismatch — fix before archiving (see output above).${NC}"
+#
+# Sprint 9 (TECH_DEBT #39): use --fix so the archive helper auto-patches the
+# working tree on drift instead of failing fast. Resolves the moving-target
+# failure pattern from S8.6 (commit-then-archive bumps the build count).
+# Standing rule still applies: archive BEFORE committing the resulting sync.
+echo -e "\n${YELLOW}🔍 Verifying version sync (auto-fix on drift)...${NC}"
+node "$(dirname "$0")/verify-version-sync.js" --fix || {
+    echo -e "${RED}❌ Version sync patch failed — manual fix needed (see output above).${NC}"
     exit 1
 }
 
