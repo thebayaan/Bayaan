@@ -131,12 +131,17 @@ if [ ! -f "$EXPORT_OPTIONS" ]; then
 fi
 
 # Sprint 7 (TECH_DEBT #25): assert version sync between app.config.ts source-of-
-# truth + ios/Qariah/Info.plist + android/app/build.gradle BEFORE doing the
+# truth + iOS Info.plist + android/app/build.gradle BEFORE doing the
 # expensive archive. Sprint 7 paid the version-drift tax twice; this prevents
 # it from recurring.
-echo -e "\n${YELLOW}🔍 Verifying version sync...${NC}"
-node "$(dirname "$0")/verify-version-sync.js" || {
-    echo -e "${RED}❌ Version mismatch — fix before archiving (see output above).${NC}"
+#
+# Sprint 9 (TECH_DEBT #39): use --fix so the archive helper auto-patches the
+# working tree on drift instead of failing fast. Resolves the moving-target
+# failure pattern from S8.6 (commit-then-archive bumps the build count).
+# Standing rule still applies: archive BEFORE committing the resulting sync.
+echo -e "\n${YELLOW}🔍 Verifying version sync (auto-fix on drift)...${NC}"
+node "$(dirname "$0")/verify-version-sync.js" --fix || {
+    echo -e "${RED}❌ Version sync patch failed — manual fix needed (see output above).${NC}"
     exit 1
 }
 
