@@ -2,8 +2,19 @@
 
 **Goal:** monitor internal + external tester behavior on TestFlight + Play Store internal track. Sprint 7 sets up the wiring; this doc is the source-of-truth for dashboard definitions.
 
-**Project:** Qariah (PostHog Cloud, EU region per the DSN host).
+**Project:** Qariah (PostHog Cloud, **US region** — `us.posthog.com`. Earlier draft of this doc said EU; corrected Sprint 9-post.).
 **Project API key:** in `.env.local` as `EXPO_PUBLIC_POSTHOG_API_KEY` (read by `app/_layout.tsx` PostHogProvider).
+**Personal API token (for dashboard provisioning):** in `.env.local` as `POSTHOG_PERSONAL_API_TOKEN` + `POSTHOG_PROJECT_ID`.
+
+## Quick provision (idempotent)
+
+```bash
+cd ~/claude/qariah-v2
+set -a && source .env.local && set +a
+node scripts/posthog/setup-dashboards.mjs
+```
+
+Creates / updates 3 dashboards + 16 insights. Re-running is safe — looks up dashboards by name and patches existing tiles instead of duplicating. Source-of-truth for the insight queries lives inline in `scripts/posthog/setup-dashboards.mjs` (matches the tables below).
 
 ---
 
@@ -62,25 +73,33 @@ Filter = "Sprint 7 testers".
 
 ---
 
-## Optional: programmatic setup
+## Programmatic setup (done — Sprint 9-post)
 
-If we want to recreate these on every fresh PostHog project (e.g., for prod when we leave the dev project), use PostHog's Dashboard API:
+`scripts/posthog/setup-dashboards.mjs` is the source-of-truth. It uses the modern
+PostHog `query` schema (`InsightVizNode` wrapping `TrendsQuery` / `FunnelsQuery`).
+Dashboards are matched by name; insights are matched by name within their dashboard
+and patched in-place — so re-running keeps share-links + tile layout stable.
 
-```bash
-# One-time, requires a Personal API Token from PostHog → Settings → Personal API Keys
-curl -X POST https://eu.posthog.com/api/projects/<PROJECT_ID>/dashboards/ \
-  -H "Authorization: Bearer <PERSONAL_API_TOKEN>" \
-  -H "Content-Type: application/json" \
-  -d @scripts/posthog/tester-health-dashboard.json
-```
+Notes from initial provisioning:
 
-Defer building those JSON files until we know the dashboards are stable — easier to iterate in the UI first.
+- **Region:** US (`us.posthog.com`). The doc previously said EU; corrected.
+- **Breakdowns:** `playback_started` and `reciter_selected` events carry `reciter_id`
+  (UUID) and `surah_id` (number) but **not** `reciter_name`. Top-N breakdowns use IDs.
+  If you want human-readable reciter names in the dashboard, add `reciter_name` as
+  a property on the analytics event in `services/analytics/`.
+- **Events that don't yet exist:** `playback_completed.completion_pct` and
+  `playback_skipped` were in the original spec but aren't instrumented. Skipped from
+  v1 dashboards; add insights for them once instrumentation lands.
+- **Dashboards created:**
+  - "Qariah — Tester health" (id 1565448) — 5 insights
+  - "Qariah — Listening behavior" (id 1565449) — 8 insights
+  - "Qariah — Errors + quality" (id 1565450) — 3 insights
 
 ---
 
 ## Common PostHog gotchas (from experience)
 
 - **Event volumes look low?** Check that `EXPO_PUBLIC_POSTHOG_API_KEY` is in the build's env, not just dev shell. EAS builds need it set in `eas.json` → env. Local Xcode archive picks up from `.env.local` via the `[Expo] Configure project` build phase.
-- **EU region** — our DSN's `eu.posthog.com` domain matters for some integrations (e.g., S3 export). Use `https://eu.posthog.com` not `https://app.posthog.com` in dashboard URLs.
+- **US region** — our project is on `us.posthog.com` (despite an earlier draft of this doc saying EU). Use `https://us.posthog.com/project/410593/dashboard` for direct dashboard links.
 - **Test devices showing as "anonymous"** — that's expected; we don't have user identities (Option A). Track by `$device_id` for now.
 - **Old test events polluting analytics** — filter out events from before `2026-05-07` (when the analytics keys came back online) until you have enough real-tester data to dilute them.
