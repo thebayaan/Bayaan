@@ -65,13 +65,18 @@ Sprints run in worktrees. Each sprint:
 - `CONTRIBUTING.md` — read alongside `CONTRIBUTING-QARIAH.md`. Bayaan's rules apply (Prettier + ESLint + TS strict, no console.log, AI assistance marked with `// @ai`).
 - Versioning: semantic versioning from git tags; build number = commit count (per Bayaan's `scripts/generate-version.js`). Reset for Qariah's independent version line.
 
-## Parallel workstream: Bayaan platform extraction
+## Upstream Bayaan collaboration
 
-Independent of Qariah, the `@bayaan/*` package extraction (RFC-001 → RFC-006) continues in `~/claude/Bayaan` and `~/claude/bayaan-platform`. Qariah inherits each platform package via the weekly upstream-sync the moment Bayaan adopts it. **No Qariah work is gated on platform velocity.**
+Two ongoing tracks of upstream PRs from this side:
+
+1. **Cross-fork seams** (`XF-NNN` track) — multi-tenancy refactors that let Qariah diverge at config layer (branding, feature flags, catalog provider). The `RFC-007 (XF-pilot)` PR ([thebayaan/Bayaan#235](https://github.com/thebayaan/Bayaan/pull/235), merged 2026-05-06) shipped the first three: `config/branding`, `config/featureFlags`, `CatalogProvider`. New XF RFCs open as Qariah-side product needs surface and the `upstream-first-refactor-check` skill flags them as multi-tenant candidates.
+2. **Goodwill / chore PRs** — build pipeline fixes, CI rule additions, ESLint helpers, version-sync guards. Authored opportunistically when working in the Bayaan tree surfaces a sharp edge.
+
+**The earlier `@bayaan/audio` and `@bayaan/mushaf` package extraction work is paused** as of 2026-05-10. A late audit found Qariah inherits Bayaan's audio + mushaf code verbatim and never modifies it — the speculative "merge conflicts every week" problem the extraction was solving didn't exist. The merged work from that era (RFCs 001–006) sits on `upstream/develop` as benign infrastructure. See `~/claude/bayaan-platform/archive/README.md` for the full context. **Qariah-side planning should not assume the audio/mushaf packages are coming.**
 
 ## Maintainer alignment
 
-Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah being a sister fork — this is what the platform extraction was designed to enable. Communicate before pushing any large multi-tenant refactor PR upstream.
+Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah being a sister fork. Communicate before pushing any non-trivial multi-tenant refactor PR upstream — keep the trust budget positive by shipping focused PRs with doc + code together and both-platform build verification.
 
 ## Quick reference: where to find things
 
