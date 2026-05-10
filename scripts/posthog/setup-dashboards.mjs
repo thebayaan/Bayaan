@@ -246,6 +246,36 @@ const DASHBOARDS = [
         events: [{event: 'download_completed', math: 'total'}],
         dateFrom: '-14d',
       }),
+      // Tiles wired Sprint 9-post — events are instrumented (ExpoAudioProvider + playerStore)
+      // but had no firings yet at provisioning time. Will populate as testers complete /
+      // skip tracks.
+      {
+        name: 'Avg completion percentage (14d)',
+        query: {
+          kind: 'InsightVizNode',
+          source: {
+            kind: 'TrendsQuery',
+            dateRange: {date_from: '-14d'},
+            interval: 'day',
+            series: [
+              {
+                kind: 'EventsNode',
+                event: 'playback_completed',
+                name: 'playback_completed',
+                math: 'avg',
+                math_property: 'completion_pct',
+              },
+            ],
+            trendsFilter: {display: 'ActionsLineGraph'},
+          },
+        },
+      },
+      trendsBar({
+        name: 'Most-skipped surahs (14d)',
+        events: [{event: 'playback_skipped'}],
+        breakdown: 'surah_id',
+        breakdownLimit: 20,
+      }),
     ],
   },
   {
@@ -273,6 +303,14 @@ const DASHBOARDS = [
       trendsLine({
         name: 'Playback paused (daily, possible audio issue signal)',
         events: [{event: 'playback_paused', math: 'total'}],
+        dateFrom: '-14d',
+      }),
+      trendsLine({
+        name: 'Skip vs completion (daily counts)',
+        events: [
+          {event: 'playback_skipped', math: 'total'},
+          {event: 'playback_completed', math: 'total'},
+        ],
         dateFrom: '-14d',
       }),
     ],
