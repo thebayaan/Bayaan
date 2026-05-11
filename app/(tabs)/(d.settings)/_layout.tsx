@@ -41,7 +41,6 @@ export default function SettingsLayout() {
         options={{title: 'Default Reciter'}}
       />
       <Stack.Screen name="reciter-choice" options={{title: 'Reciter Choice'}} />
-      <Stack.Screen name="account" options={{title: 'Account'}} />
       <Stack.Screen
         name="translations"
         options={{title: 'Translations & Tafaseer'}}

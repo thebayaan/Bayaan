@@ -76,11 +76,39 @@ SystemUI.setBackgroundColorAsync(
 
 const analyticsEnabled = process.env.EXPO_PUBLIC_ANALYTICS_ENABLED !== 'false';
 
+// Known-noisy errors to drop before they reach Sentry. Each entry is matched
+// against `event.exception.values[*].value` (and the top-level `event.message`)
+// as a substring. Keep this list TINY — every entry is a future blind spot if
+// the underlying issue mutates. Add a comment explaining what triggers it and
+// what would resolve the suppression.
+const SENTRY_IGNORED_ERROR_SUBSTRINGS: readonly string[] = [
+  // SurahNameV4 typeface load race: when many <SurahDivider> mount at once
+  // (e.g. opening the player playlist), each useFonts() fallback competes
+  // with mushafPreloadService's font registration and Skia surfaces a
+  // transient "Couldn't create typeface for SurahNameV4" — the divider
+  // re-renders and the second pass succeeds. Will be resolved when the
+  // useFonts fallback is replaced with a synchronous read of the preload
+  // store; tracked as TECH_DEBT.md #43 (SurahDivider font race).
+  "Couldn't create typeface for SurahNameV4",
+];
+
 if (analyticsEnabled) {
   Sentry.init({
     dsn: process.env.EXPO_PUBLIC_SENTRY_DSN ?? '',
     tracesSampleRate: 0.2,
     enableAutoSessionTracking: true,
+    beforeSend(event) {
+      const haystacks: string[] = [];
+      if (event.message) haystacks.push(event.message);
+      const values = event.exception?.values ?? [];
+      for (const v of values) {
+        if (v?.value) haystacks.push(v.value);
+      }
+      for (const needle of SENTRY_IGNORED_ERROR_SUBSTRINGS) {
+        if (haystacks.some(h => h.includes(needle))) return null;
+      }
+      return event;
+    },
   });
 }
 
