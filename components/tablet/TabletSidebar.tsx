@@ -3,7 +3,7 @@ import {View, Pressable, Text, StyleSheet} from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
 import {useResponsive} from '@/hooks/useResponsive';
 import {
-  HomeIcon,
+  HeadphonesIcon,
   QuranIcon,
   SearchIcon,
   CollectionIcon,
@@ -33,7 +33,9 @@ function getIcon(
 
   switch (routeName) {
     case '(a.home)':
-      return <HomeIcon filled={isFocused} color={color} size={iconSize} />;
+      return (
+        <HeadphonesIcon filled={isFocused} color={color} size={iconSize} />
+      );
     case '(b.surahs)':
       return (
         <QuranIcon filled={isFocused} color={color} size={iconSize * 1.2} />

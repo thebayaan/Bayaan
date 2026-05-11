@@ -17,10 +17,6 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 
 // PNG tab icons for NativeTabs (iOS) — template-rendered by the native tab bar
 const tabIcons = {
-  home: {
-    default: require('@/assets/images/tab-icons/home-default.png'),
-    selected: require('@/assets/images/tab-icons/home-filled.png'),
-  },
   surahs: {
     default: require('@/assets/images/tab-icons/surahs-default.png'),
     selected: require('@/assets/images/tab-icons/surahs-filled.png'),
@@ -65,8 +61,10 @@ function IOSTabs() {
       <NativeTabs.Trigger
         name="(a.home)"
         contentStyle={{backgroundColor: theme.colors.background}}>
-        <NativeTabs.Trigger.Icon src={tabIcons.home} renderingMode="template" />
-        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          sf={{default: 'headphones', selected: 'headphones'}}
+        />
+        <NativeTabs.Trigger.Label>Listen</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger
@@ -76,7 +74,7 @@ function IOSTabs() {
           src={tabIcons.surahs}
           renderingMode="template"
         />
-        <NativeTabs.Trigger.Label>Surahs</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Mushaf</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
 
       <NativeTabs.Trigger
@@ -128,8 +126,8 @@ function AndroidTabs() {
           },
         }}
         tabBar={tabBarComponent}>
-        <Tabs.Screen name="(a.home)" options={{title: 'Home'}} />
-        <Tabs.Screen name="(b.surahs)" options={{title: 'Surahs'}} />
+        <Tabs.Screen name="(a.home)" options={{title: 'Listen'}} />
+        <Tabs.Screen name="(b.surahs)" options={{title: 'Mushaf'}} />
         <Tabs.Screen name="(b.search)" options={{title: 'Search'}} />
         <Tabs.Screen name="(c.collection)" options={{title: 'Collection'}} />
         <Tabs.Screen name="(d.settings)" options={{title: 'Settings'}} />
@@ -160,8 +158,8 @@ function TabletTabs() {
           },
         }}
         tabBar={tabletSidebarComponent}>
-        <Tabs.Screen name="(a.home)" options={{title: 'Home'}} />
-        <Tabs.Screen name="(b.surahs)" options={{title: 'Surahs'}} />
+        <Tabs.Screen name="(a.home)" options={{title: 'Listen'}} />
+        <Tabs.Screen name="(b.surahs)" options={{title: 'Mushaf'}} />
         <Tabs.Screen name="(b.search)" options={{title: 'Search'}} />
         <Tabs.Screen name="(c.collection)" options={{title: 'Collection'}} />
         <Tabs.Screen name="(d.settings)" options={{title: 'Settings'}} />
