@@ -83,15 +83,23 @@ const branding = {
       },
       androidAdaptive: {
         foregroundImage: './assets/branding/adaptive-icon.png',
-        backgroundColor: '#8dc9d6',
+        // Sage — matches splash light + iOS light icon background. Picked
+        // during Sprint-10 brand-artwork rollout. Was inherited Bayaan teal
+        // (`#8dc9d6`) when this file was authored.
+        backgroundColor: '#a4bba9',
       },
       androidNotification: './assets/branding/notification_icon.png',
     },
     splash: {
       image: './assets/branding/splash-icon.png',
       imageDark: './assets/branding/splash-icon-dark.png',
-      backgroundColor: '#ffffff',
-      backgroundColorDark: '#000000',
+      // Splash bg colors match the iOS icon backgrounds so the launch
+      // transition (splash → first app frame) is seamless. Light splash on
+      // Sage hands off to the cream-app theme; dark splash on Teal hands
+      // off to the night-app theme. Picked during Sprint-10 brand-artwork
+      // rollout. Were `#ffffff` / `#000000` (placeholders) before.
+      backgroundColor: '#a4bba9',
+      backgroundColorDark: '#2f5059',
     },
   },
 
