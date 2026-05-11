@@ -101,7 +101,7 @@ export default function AboutScreen() {
               Qariah is dedicated to making the beautiful recitation of the Holy
               Quran accessible to everyone. We strive to provide a serene and
               intuitive experience for listening to the Quran, featuring the
-              world&apos;s most renowned female reciters.
+              world&apos;s most renowned women reciters.
             </Text>
           </View>
 

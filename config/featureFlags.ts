@@ -21,7 +21,7 @@
 export const featureFlags = {
   // ───────── Hidden in v2 (revisitable in v2.x) ─────────
 
-  /** Adhkar / Tasbeeh module — no female-audio canon at launch. */
+  /** Adhkar / Tasbeeh module — no women-audio canon at launch. */
   adhkar: false, // v2.x
 
   /** Ambient audio overlay during reading sessions. Bayaan-specific UX polish. */

@@ -35,7 +35,7 @@ export default function OnboardingWelcome() {
           Hear the Qurʾan in her voice.
         </Text>
         <Text style={[styles.body, {color: theme.colors.textSecondary}]}>
-          The first Qurʾan app celebrating contemporary female reciters —
+          The first Qurʾan app celebrating contemporary women reciters —
           bringing voices long unheard to a global audience.
         </Text>
       </View>

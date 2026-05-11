@@ -4,7 +4,7 @@
  * Filtered + rewritten for Qariah v2: dropped pages for features hidden by
  * `config/featureFlags.ts` (adhkar, user uploads, word-by-word, colored
  * highlights, per-verse notes), and rewrote copy to lead with Qariah's
- * mission — the first Quran app celebrating contemporary female reciters.
+ * mission — the first Quran app celebrating contemporary women reciters.
  *
  * Upstream keeps the full page list; this is a Qariah-only edit.
  * Tracked in DIVERGENCE_LEDGER.md row "data/onboardingPages.ts".
@@ -29,7 +29,7 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     title: 'Welcome to Qariah',
     subtitle: 'Hear the Qurʾan in her voice',
     description:
-      'The first Qurʾan app celebrating contemporary female reciters — bringing voices long unheard to a global audience.',
+      'The first Qurʾan app celebrating contemporary women reciters — bringing voices long unheard to a global audience.',
     minVersion: '2.0',
   },
   {
