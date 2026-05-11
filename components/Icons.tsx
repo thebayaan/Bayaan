@@ -22,6 +22,7 @@
 
 import React from 'react';
 import Svg, {Path, G, Circle, Rect, Line} from 'react-native-svg';
+import {Feather} from '@expo/vector-icons';
 
 export interface IconProps {
   color: string;
@@ -67,43 +68,14 @@ export const HomeIcon: React.FC<IconProps> = ({color, size, filled}) => (
   </Svg>
 );
 
-export const HeadphonesIcon: React.FC<IconProps> = ({color, size, filled}) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    {filled ? (
-      <>
-        <Path
-          d="M4 14C4 8.47715 8.47715 4 14 4H10C4.47715 4 0 8.47715 0 14V18C0 18.0001 0 18.0002 0 18.0002C0 18.0002 0 18 0 18Z"
-          fill="none"
-        />
-        <Path
-          d="M12 3C7.02944 3 3 7.02944 3 12V14H4C5.65685 14 7 15.3431 7 17V19C7 20.6569 5.65685 22 4 22H3V13C3 8.02944 7.02944 4 12 4C16.9706 4 21 8.02944 21 13V22H20C18.3431 22 17 20.6569 17 19V17C17 15.3431 18.3431 14 20 14H21V12C21 7.02944 16.9706 3 12 3Z"
-          fill={color}
-        />
-      </>
-    ) : (
-      <>
-        <Path
-          d="M4 14V12C4 7.58172 7.58172 4 12 4C16.4183 4 20 7.58172 20 12V14"
-          stroke={color}
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <Path
-          d="M4 18V16C4 14.8954 4.89543 14 6 14H7C8.10457 14 9 14.8954 9 16V19C9 20.1046 8.10457 21 7 21H6C4.89543 21 4 20.1046 4 19V18Z"
-          stroke={color}
-          strokeWidth={2}
-          strokeLinejoin="round"
-        />
-        <Path
-          d="M20 18V16C20 14.8954 19.1046 14 18 14H17C15.8954 14 15 14.8954 15 16V19C15 20.1046 15.8954 21 17 21H18C19.1046 21 20 20.1046 20 19V18Z"
-          stroke={color}
-          strokeWidth={2}
-          strokeLinejoin="round"
-        />
-      </>
-    )}
-  </Svg>
+export const HeadphonesIcon: React.FC<IconProps> = ({color, size}) => (
+  // Use Feather's headphones glyph — matches the rest of the app's icon
+  // family (Settings / Storage / Credits / Collection / Loved / Notes /
+  // Bookmarks / Reciter Choice all use Feather). No `filled` variant: Feather
+  // doesn't ship one and authoring our own kept producing weirder shapes than
+  // the inherited line aesthetic. Tab-bar selection is communicated via
+  // color + label weight instead.
+  <Feather name="headphones" size={size} color={color} />
 );
 
 export const SearchIcon: React.FC<IconProps> = ({color, size, filled}) => (
