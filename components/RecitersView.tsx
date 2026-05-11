@@ -657,6 +657,36 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       )}
 
+      {/* Rewayat collection — Browse by different narration styles.
+          Qariah promotes this to slot #2 to surface narration variety
+          immediately after the user's continue-listening row. */}
+      {rewayatTypes.length > 0 && (
+        <Section
+          title="Explore by Rewayah"
+          data={rewayatTypes}
+          variant="rewayat"
+          onReciterPress={onReciterPress}
+          onRewayatPress={handleRewayatPress}
+          theme={theme}
+        />
+      )}
+
+      {/* Sprint 8 — Trending This Week. Server-aggregated PostHog events
+          published as static JSON to R2 by
+          scripts/publish-trending-reciters.mjs. Auto-hides when the
+          upstream JSON is empty, missing, or unreachable.
+          Qariah promotes this to slot #3 to anchor the social/discovery
+          rhythm at the top of the home tab. */}
+      {isFeatureEnabled('qariahTrendingRow') && trendingReciters.length > 0 && (
+        <Section
+          title="Trending This Week"
+          data={trendingReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      )}
+
       {/* Sprint 8 — Most Played by You. Pure-client aggregate from MMKV.
           Auto-hides when the user hasn't listened to anything recently. */}
       {isFeatureEnabled('qariahMostPlayedRow') &&
@@ -703,20 +733,6 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       )}
 
-      {/* Sprint 8 — Trending This Week. Server-aggregated PostHog events
-          published as static JSON to R2 by
-          scripts/publish-trending-reciters.mjs. Auto-hides when the
-          upstream JSON is empty, missing, or unreachable. */}
-      {isFeatureEnabled('qariahTrendingRow') && trendingReciters.length > 0 && (
-        <Section
-          title="Trending This Week"
-          data={trendingReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
-
       {/* Adhkar section */}
       {isFeatureEnabled('adhkar') && adhkarLoaded && adhkarCategories.length > 0 && (
         <View style={styles.section}>
@@ -757,16 +773,21 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         </View>
       )}
 
-      {/* Follow Along - reciters with verse-by-verse tracking */}
-      {followAlongReciters.length > 0 && (
-        <Section
-          title="Follow Along"
-          data={followAlongReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
+      {/* Follow Along - reciters with verse-by-verse tracking.
+          Hidden from home tab in Qariah v2 via `qariahFollowAlongRow`.
+          The follow-along feature itself still works on individual
+          reciter pages (gated by `ayahFollowAlong`). Row preserved for
+          fork-discipline (feature flags, not deletions). */}
+      {isFeatureEnabled('qariahFollowAlongRow') &&
+        followAlongReciters.length > 0 && (
+          <Section
+            title="Follow Along"
+            data={followAlongReciters}
+            variant="default"
+            onReciterPress={onReciterPress}
+            theme={theme}
+          />
+        )}
 
       {/* User playlists - personal collections */}
       {playlists.length > 0 && (
@@ -780,16 +801,20 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       )}
 
-      {/* Exclusives - exclusive content showcased prominently */}
-      {bayaanOriginalsReciters.length > 0 && (
-        <Section
-          title="Exclusives"
-          data={bayaanOriginalsReciters}
-          variant="featured"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
+      {/* Exclusives - exclusive content showcased prominently.
+          Hidden from home tab in Qariah v2 via `qariahExclusivesRow` —
+          Qariah doesn't have an exclusive-content track yet. Row
+          preserved for fork-discipline (feature flags, not deletions). */}
+      {isFeatureEnabled('qariahExclusivesRow') &&
+        bayaanOriginalsReciters.length > 0 && (
+          <Section
+            title="Exclusives"
+            data={bayaanOriginalsReciters}
+            variant="featured"
+            onReciterPress={onReciterPress}
+            theme={theme}
+          />
+        )}
 
       {/* Purpose-based collections come next */}
       {tajweedReciters.length > 0 && (
@@ -808,18 +833,6 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           data={memorizationReciters}
           variant="default"
           onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
-
-      {/* Rewayat collection - Browse by different narration styles */}
-      {rewayatTypes.length > 0 && (
-        <Section
-          title="Explore by Rewayah"
-          data={rewayatTypes}
-          variant="rewayat"
-          onReciterPress={onReciterPress}
-          onRewayatPress={handleRewayatPress}
           theme={theme}
         />
       )}

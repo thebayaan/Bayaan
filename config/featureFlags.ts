@@ -101,6 +101,21 @@ export const featureFlags = {
    * is missing (404), empty, or unreachable. Safe to leave on.
    */
   qariahTrendingRow: true, // v2 (auto-hides when empty / unreachable)
+
+  /**
+   * Home-row: "Follow Along". Surfaces reciters with verse-by-verse
+   * timing data. Hidden in v2 for home-tab simplification — the
+   * follow-along feature itself remains available on individual
+   * reciter pages (gated by `ayahFollowAlong`).
+   */
+  qariahFollowAlongRow: false, // v2.x — hidden from home tab; feature still works on reciter pages
+
+  /**
+   * Home-row: "Exclusives". Surfaces Bayaan-curated content. Hidden
+   * in v2 — Qariah doesn't have an exclusive-content track of its
+   * own yet, and the upstream curation surfaces Bayaan brand.
+   */
+  qariahExclusivesRow: false, // v2.x — flip when Qariah has an exclusive content track
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;
