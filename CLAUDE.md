@@ -49,6 +49,9 @@ For the full reasoning, see `planning/adr-qariah-0001-fork-and-rebrand.md` and `
 7. **No `--no-verify`.** Ever.
 8. **Never amend commits.** Always new commits — pre-commit hook failures mean the previous commit didn't happen.
 9. **30-minute tick budget for the upstream-sync cron.** If exceeded, abort and surface.
+10. **One worktree per concurrent agent.** When launching ≥2 agents that touch shared paths (`config/featureFlags.ts`, `components/RecitersView.tsx`, `app/(tabs)/_layout.tsx`, etc.), each gets its own `git worktree` explicitly in the prompt. Agents racing in the same working tree stash-juggle each other's edits into limbo. Confirmed in Sprint 10 — three parallel agents deadlocked until two of them retried in isolated worktrees.
+11. **Android emulator + Metro requires `adb reverse`.** `npm run android` defaults the dev-client URL to Expo CLI's host LAN IP, which the emulator's NAT'd network can't reliably reach — the dev client then falls back to a stale cached bundle (symptom: native APK shows correct `versionName` via `pm dump` but the app's Settings → About reads an old version). Fix after install: `adb reverse tcp:8081 tcp:8081` then launch the dev client with the localhost URL: `am start -a android.intent.action.VIEW -d 'exp+qariah://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081'`.
+12. **Don't run broad `pkill -f` patterns while an iOS upload is in flight.** `pkill -f 'expo run:'` during sim teardown can catch `altool` as a child of the `expo run:ios` process tree and silently abort a TestFlight upload mid-asset-transfer. Use targeted PID kills or `xcrun simctl shutdown` / `adb emu kill` instead. Symptom: altool log stops mid-`UPLOAD_COMPLETE`-waiting phase, no `UPLOAD SUCCEEDED` line, IPA still intact. Recovery: re-run `xcrun altool --upload-app` directly from the IPA.
 
 ## Sprint cadence
 
@@ -89,6 +92,45 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-10 — Sprint 10 (production brand artwork rollout + same-day TestFlight) **CLOSED** same-day kickoff + close. **Not kickoff-skill-driven** — opportunistic batch sparked by Sentry dashboard triage; escalated into the full brand-artwork rollout + 3 orthogonal copy/nav improvements driven by parallel agents. ~5 hr foreground. Detail in `planning/retro-sprint-10.md` + `planning/handoffs/handoff-sprint-10.md`.
+
+Headline: **6 PRs landed on `qariah-main` + TestFlight 3.1.0 (872) delivered to App Store Connect.** Delivery UUID `65101aae-5835-48dd-965a-160d07e0d4f5`. First build with production Qariah artwork end-to-end (icons, splash, About-page logo, Android notification icon) — inherited Bayaan placeholders fully retired.
+
+Sprint 10 deliverables:
+- **PR #3 — Sentry noise cleanup** (`ebfa964`) — dead `<Stack.Screen name="account">` + 8× `name="settings/*"` declarations removed; `beforeSend` filter for transient SurahNameV4 typeface race (TECH_DEBT #43 documents the real fix).
+- **PR #4 — Brand artwork rollout** (`a1ed6ec`) — 8 PNG variants generated from one master logo, recipe baked into `assets/branding/README.md`. iOS asset catalog + Android resources at all densities refreshed. `assets/images/icon.png` (4-screen import) also swapped. Sage/Teal palette locked in `config/branding.js`. DIVERGENCE_LEDGER "placeholder artwork" row flipped to Resolved 10.
+- **PR #5 — Home row reorder** (`6a53227`) — top three rows: Continue Listening → Explore by Rewayah → Trending This Week. Follow Along + Exclusives hidden via new `qariahFollowAlongRow` + `qariahExclusivesRow` flags.
+- **PR #6 — `female` → `women`** (`df83ce4`) — 5 user-facing copy edits; Quran translation JSON correctly skipped.
+- **PR #7 — Tab bar rename** (`4232e1b`) — Home → Listen, Surahs → Mushaf. `HeadphonesIcon` added to `components/Icons.tsx`.
+- **PR #8 — Cleaner HeadphonesIcon** (`06a376e`) — third iteration converged on `<Feather name="headphones" />` (matches the dominant icon family across the app). Drops custom-SVG churn.
+
+**Boot-gate:** iOS sim ✅ (iPhone 16 Pro launched past splash with all 4 PR changes visible). Android emulator ✅ (`qariah_pixel_7`, MainActivity topResumed; required `adb reverse` workaround for Metro reach — now a standing rule). TestFlight 872 ✅ uploaded. `tsc --noEmit` ✅ clean on every PR. Branding-conformance ✅ GREEN on all 6 PRs.
+
+**New standing rules (Sprint 10)** — see hard-rules #10–#12 above. Summary:
+- **One worktree per concurrent agent.** Three agents deadlocked in the same working tree until two of them retried in isolated worktrees.
+- **`adb reverse tcp:8081 tcp:8081`** + localhost dev-client URL on Android. The LAN IP that Expo CLI advertises isn't reliably reachable from the emulator's NAT'd network; symptom is a stale JS bundle while the native APK is correct.
+- **Don't `pkill -f 'expo'` while altool is uploading.** Caught altool as a child of the `expo run:ios` process tree during sim teardown — the upload aborted silently mid-asset-transfer. Use targeted PID kills or `xcrun simctl shutdown` instead.
+
+Other lessons (not promoted to hard rules):
+- **When a glyph exists in `@expo/vector-icons`, use it.** Two custom-SVG headphones iterations lost to Feather's stock glyph.
+- **When replacing a placeholder icon, match the placeholder's visual scale**, not iOS's "fill the icon" guideline. Bayaan asterisk was ~50% of canvas; first Qariah icon was ~85% and looked cramped.
+- **Audit ALL `require('@/assets/images/*')` callsites when swapping brand artwork.** Sprint 6 missed `assets/images/icon.png` (a separate copy from `assets/branding/icon.png`); 4 screens kept the Bayaan asterisk for 4 sprints.
+
+**Deferred to Sprint 11:**
+- Companion upstream Bayaan PR for the dead `<Stack.Screen>` routes (PR #3 fix exists verbatim upstream).
+- TECH_DEBT #43 real fix (SurahNameV4 typeface race — replace `useFonts` fallback with sync `useSyncExternalStore` read of `mushafPreloadService.fontMgr`).
+- TECH_DEBT #35 finish (39 remaining lint findings → flip rule to `'error'`).
+- TECH_DEBT #36/#37/#38 follow-ups.
+- PostHog dashboards / Sentry alerts UI / App Store Connect listing — all user-paced.
+- Real-device walkthrough of TestFlight 872.
+- Bio CSV ingestion.
+- Phone screenshots for stores.
+- Move Sprint 8 and Sprint 7 detail sections into archives.
+
+---
+
+## Sprint 9 (closed 2026-05-09) — kept for context, will move to archive next sprint
+
 2026-05-09 — Sprint 9 (upstream sync absorption + lint hardening + tooling polish) **CLOSED** same-day kickoff + close. Worktree at `~/claude/qariah-v2-sprint-9`. ~3 hr foreground. Detail in `planning/retro-sprint-9.md` + `planning/handoffs/handoff-sprint-9.md`.
 
 Headline: **9 of 10 outstanding upstream PRs landed in `thebayaan/Bayaan` between Sprint 8 close and Sprint 9 kickoff.** Sprint 9 was pure debt paydown — absorbed all 9 (20 commits) via single merge `37830ca`, status-flipped 7 ledger rows + 7 TECH_DEBT rows to Resolved/Merged, cleared 197 of 236 ESLint findings (83%), fixed 2 real prop-drop bugs (showFollowAlong on Browse + Circular reciter cards — same class as the Sprint 7 ReciterImage fix that became #244), shipped `verify-version-sync.js --fix` (TECH_DEBT #39 RESOLVED), refreshed Android boot-gate, and filed 2 new upstream PRs (#251 verify-version-sync, #252 showFollowAlong cards).
@@ -126,83 +168,12 @@ Deferred to Sprint 10:
 
 ---
 
-## Sprint 8 (closed 2026-05-07) — kept for context, will move to archive next sprint
-
-2026-05-07 — Sprint 8 (post-launch validation + observability + lint hardening) **CLOSED** same-day kickoff + close. Small/focused sprint on `qariah-main` (Sprint 7 precedent). ~4 hr foreground + parallel background agents. Detail in `planning/retro-sprint-8.md` + `planning/handoffs/handoff-sprint-8.md`.
-
-Headline: **TestFlight 3.1.0 (827) UPLOADED end-to-end via the new CLI flow** — first qariah-v2 build to validate Sprint 7 post-close infrastructure (TECH_DEBT #32 + #33 API-key auth + Xcode-standard archive path) without GUI fallback. Delivery UUID `138857c6-e6fe-4fad-b38e-ab1641c20872`. Build 827 carries: ReciterImage prop-drop fix, synthetic Sentry crash button (Settings → About 5-tap on version), user's parallel S8.6 home rows + 'local' timing source feature (1096 LOC), and Sprint 8 governance.
-
-Sprint 8 deliverables:
-- **S8.5 ESLint rule** `react/no-unused-prop-types` at `'warn'` — 236 inherited findings (TECH_DEBT #35 triage). Bayaan has same count exactly (PR #248).
-- **S8.4 Q2 audit follow-ups** — 3 status corrections + 3 upstream PRs filed (#245 tsx standardization, #246 Claude Code tooling docs, #247 catalog URL verifier). Candidate C dropped (covered by existing #243).
-- **S8.3 synthetic crash button** — production-safe 5-tap-on-version gesture. Pending user trigger after build 827 install.
-- **S8.6 (mine) — iOS rebuild via new CLI flow** — succeeded; validates S7 post-close infra.
-- **User parallel "S8.6"** — home browse-by-region/translation rows + 'local' timing + most-played-reciters + 8 ledger rows + 3 TECH_DEBT (#36/#37/#38). Independent of plan's S8.6.
-
-**10 upstream PRs in flight** at `thebayaan/Bayaan`: #237, #239, #240, #241, #243, #244, #245, #246, #247, #248.
-
-Deferred to Sprint 9:
-- S8.1 real-device install of build 827 + walkthrough (USER, ~30 min).
-- S8.2 PostHog dashboards build-out (USER UI, ~2-3 hr; spec at `planning/posthog-dashboards.md`).
-- S8.3 Sentry alerts UI + synthetic crash trigger (USER UI; ~30 min).
-- TECH_DEBT #35 triage (236 lint findings).
-- TECH_DEBT #36/#37/#38 follow-ups (user's parallel work).
-- App Store Connect listing UI paste-in.
-- Android device boot-gate refresh (1 sprint stale).
-- F path decision (v1 keystore handoff).
-
-**Boot-gate:** iOS TestFlight 827 ✅ end-to-end CLI. `expo export` ✅ both. `tsc --noEmit` ✅ COMPLETELY CLEAN. Branding-conformance lint ✅. Android device launch: 1 sprint stale, refresh in S9.
-
-**New standing rules (Sprint 8):**
-
-- **Don't run PostHog/Sentry wizards on inherited SDK wiring.** They're greenfield-setup tools; will overwrite Bayaan's conventions. Bayaan ships `@sentry/react-native/expo` plugin + `posthog-react-native` already wired.
-- **A prop declared but never destructured is a silent bug class** — `react/no-unused-prop-types` rule landed at `'warn'`. Triage 236 inherited findings before flipping to `'error'`.
-- **Working-tree-first version sync.** Sed-patch Info.plist + build.gradle, archive, THEN commit. Committing the sync first bumps git-rev-list count by 1, leaving native files 1 behind the source-of-truth.
-- **Story labels are advisory; commit content is authoritative.** When parallel sessions land on the same label, distinguish by content + commit hashes in retros + ledgers.
-
----
-
-## Sprint 7 (closed 2026-05-07) — kept for context, will move to archive next sprint
-
-2026-05-07 — Sprint 7 (launch push: TestFlight + analytics + Play Store prep) **CLOSED**. Single-commit sprint on qariah-main (`1eb2db9`); session-driven rather than kickoff-skill driven (irregular). Plus runtime artifacts (TestFlight upload, signed AAB) and gitignored secrets (Sentry token, Android upload keystore).
-
-Shipped:
-- **iOS TestFlight 3.1.0 (812) UPLOADED** to App Store Connect. `UPLOAD SUCCEEDED with no errors / Delivery UUID: 0b229646-529e-4307-867b-7b05f93adb8d`. Build includes Sprint 6 reciter rich profile + R2 photos + working PostHog + Sentry runtime.
-- **Three upload-blocking bugs fixed along the way:** (1) `xcodebuild -allowProvisioningUpdates` missing in `scripts/ios-archive.sh`; (2) `S4W5Q2L53W` placeholder team ID hardcoded in 5 sites of `pbxproj` (real team is `9FX2C39549`); (3) committed `Info.plist` + `build.gradle` had stale Sprint 5 version `2.2.0/757` despite app.config.ts being bumped to `3.1.0/812`. Sed-patched all three.
-- **Android signed AAB built** (221 MB at `android/app/build/outputs/bundle/release/app-release.aab`). Signed by new upload keystore (`~/.android/keystores/qariah-upload-key.jks`, RSA 2048, 25-year validity, SHA-1 `52:13:B5:AD:89:C8:55:CA:82:3D:20:86:0A:83:96:12:C7:86:C5:1A`). Gradle wired via `BAYAAN_UPLOAD_*` env (kept inherited Bayaan env-var names — zero divergence).
-- **PostHog + Sentry runtime live** in build 812. `EXPO_PUBLIC_POSTHOG_API_KEY` + `EXPO_PUBLIC_SENTRY_DSN` in `.env.local`. `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT` (`org:ci` scope) added later in session — verified with `sentry-cli info`. Source-map upload fires automatically on next archive.
-- **Store graphics (placeholder).** `scripts/generate-store-graphics.mjs` (~140 LOC, sharp + satori) generates Play Store icon (512×512) + feature graphic (1024×500) from brand assets. Phone screenshots NOT generated (need running app capture).
-- **Store listing copy updated.** `planning/app-store-listing.md` "What's New" rewritten to reflect Sprint 6's catalog backfill (63 reciters / 1,301 recitations / 9 riwāyāt).
-- **Q2 quarterly divergence audit** (planning/divergence-audit-2026-Q2.md) and **upstream PR #243** (spawnSync doc note) — both completed via parallel background agents.
-- **Documentation:** `planning/posthog-dashboards.md` (3 dashboards × 16 insights), `planning/sentry-setup.md` (alert rules + source-map setup), `planning/play-console-upload-key-reset.md` (step-by-step reset request guide), `planning/retro-sprint-7.md`.
-
-Sprint 7 **post-close addendum** (2026-05-07, ~3 hr after first close):
-- ✅ **Android device boot-gate verified** on `qariah_pixel_7` emulator — TECH_DEBT #26 RESOLVED. (User pushed back on the deferral; ran it.)
-- ✅ **`components/ReciterImage.tsx` prop-drop bug** discovered + fixed (commit `830150f`). Component declared `imageUrl?: string` but never destructured / used it; every reciter card silently fell through to bundled-headshot lookup or `ProfileIcon`. Sprint 6's R2 photo migration was effectively invisible until this fix. Bug exists verbatim upstream → upstream PR **[thebayaan/Bayaan#244](https://github.com/thebayaan/Bayaan/pull/244)**.
-- ✅ **`scripts/verify-version-sync.js` authored + wired** into `scripts/ios-archive.sh` first step (commit `f28bbcc`) — TECH_DEBT #25 RESOLVED. Asserts `app.config.ts` (via `generate-version.js`) + `Info.plist` + `build.gradle` agree.
-- ✅ **iOS rebuild as 3.1.0 (815) UPLOADED** to App Store Connect via Xcode Organizer GUI. CLI export path blocked on cert-rotation (Distribution cert that signed 812 had been removed; new cert generated but old provisioning profile bound to revoked cert; `-allowProvisioningUpdates` couldn't regenerate without Xcode account session). Surfaced TECH_DEBT #32 (cert-keychain rotation), #33 (archive-location vs Organizer), #34 (RN dSYM gap — Apple "Upload Symbols Failed" warnings for `React.framework`/`ReactNativeDependencies.framework`/`hermesvm.framework`).
-
-Deferred (with rationale, post-addendum):
-- **Play Store internal track upload** — preserves v1 Flutter patch capability. AAB ready when prioritized.
-- **App Store Connect listing UI paste-in** — user pace.
-- **PostHog dashboard creation in UI** — user pace.
-- **Phone screenshots for store listings** — separate session.
-
-**Boot-gate:** iOS TestFlight 812 SUCCEEDED + 816 rebuild in flight. `expo export` GREEN both platforms. `tsc --noEmit` COMPLETELY CLEAN. Branding-conformance lint GREEN. Android device launch ✅ verified post-close on emulator. See `planning/retro-sprint-7.md`.
-
-**New standing rules (Sprint 7 + post-close):**
-
-- **Re-prebuild after `app.config.ts` version bumps** OR run `scripts/verify-version-sync.js` (now wired into `scripts/ios-archive.sh` pre-flight). Sprint 7 hit a 3-way version drift that took an extra archive cycle to surface.
-- **`xcodebuild -allowProvisioningUpdates`** is required on every archive for automatic signing on cold checkouts. Now in `scripts/ios-archive.sh`.
-- **Boot-gate gaps compound across sprints.** ≤2 consecutive sprints of skipped device verification; the next sprint must run it. Same applies to any platform's device-launch verification.
-- **For Sentry source-map upload via plugin: Sentry organization tokens with `org:ci` scope** are sufficient.
-- **Mid-stream "let's do X, Y, Z" sessions get a 10-line scope summary up front** before execution.
-- **"Defer for this sprint" is not a unilateral call.** Surface the option to skip during close-out, ask, then act.
-- **Visual verification > all other proofs.** TestFlight upload SUCCEEDED + `expo export` GREEN + `tsc --noEmit` clean were all true while the R2 photo path was broken. Always run the app on a device/emulator and look at affected screens.
-- **A prop declared but never destructured is a silent bug class.** TS doesn't catch it; default ESLint may not. Investigate `eslint-plugin-react`'s `no-unused-prop-types`.
-
----
-
 ## Older sprints
 
-For Sprint 6 and earlier detail, see `planning/retro-sprint-{N}.md` + `planning/handoffs/handoff-sprint-{N}.md` archives. Standing rules from those sprints carry forward and are tracked in `planning/handoffs/handoff-sprint-9.md` (current handoff) under "Standing rules."
+For Sprint 8 and earlier detail, see `planning/retro-sprint-{N}.md` + `planning/handoffs/handoff-sprint-{N}.md`. Standing rules from those sprints carry forward and are tracked in the current handoff (`planning/handoffs/handoff-sprint-10.md`).
+
+Key prior milestones:
+- **Sprint 8** (2026-05-07, retro / handoff in `planning/`) — TestFlight 3.1.0 (827) end-to-end CLI. Sentry/PostHog wiring complete. Lint rule `react/no-unused-prop-types` at `'warn'`.
+- **Sprint 7** (2026-05-07) — TestFlight 3.1.0 (812) first upload. Android signed AAB built (Play Store deferred). PostHog + Sentry runtime live. Android device boot-gate verified post-close. `scripts/verify-version-sync.js` authored + wired into `scripts/ios-archive.sh`.
+- **Sprint 6** (2026-05-04) — Reciter rich profiles + photo R2 migration + governance scaffolding (`TECH_DEBT.md`, comment-aware branding lint, `tsx`/`ts-node` standardization, AWS SDK timeout hardening, `HANDOFF.md` rotation pattern).
+- Older — see retros.
