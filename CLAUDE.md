@@ -157,7 +157,7 @@ Sprint 9 deliverables:
 - **S9.5 verify-version-sync.js --fix (TECH_DEBT #39 RESOLVED)** — auto-sed-patches working tree on drift; fork-agnostic Info.plist discovery; wired into `scripts/ios-archive.sh` so archive helper auto-patches instead of failing fast. Closes Sprint 8 S8.6's moving-target failure pattern.
 - **S9.6 Upstream PRs** — #251 (verify-version-sync, pairs with merged #241); #252 (showFollowAlong cards, same drop-the-prop pattern as #244).
 
-**5 upstream PRs in flight** at `thebayaan/Bayaan` post-S9: #244, #245, #249, #251, #252.
+**5 upstream PRs in flight** at `thebayaan/Bayaan` (snapshot at Sprint 9 close, 2026-05-09): #244, #245, #249, #251, #252. _Current state as of 2026-05-13: #249 + #252 merged; #253/#254 opened then withdrawn; #255 opened. See "Post-Sprint-10 addendum" below for the live queue._
 
 Deferred to Sprint 10:
 - TECH_DEBT #35 finish — remaining 39 findings (~26 RN renderItem false positives + ~13 real-bug candidates). Goal: flip rule from `'warn'` → `'error'`.
