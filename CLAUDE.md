@@ -92,6 +92,25 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-13 — Sprint 12 (user-feedback sprint — TestFlight 3.1.0 (926)) **CLOSED** same-day. ~3 hr foreground. Not kickoff-driven — driven entirely by a real-user WhatsApp feedback session (audio notes + screenshots, 2026-05-12). Detail in `planning/retro-sprint-12.md` + `planning/handoffs/handoff-sprint-12.md`.
+
+Headline: **7 user-reported issues fixed in 1 PR ([#9](https://github.com/omar-zarka/qariah-v2/pull/9)) via 4 parallel worktree agents.** Build 3.1.0 (926) pushed to TestFlight.
+
+Sprint 12 deliverables:
+- **B1** — Mini-player no longer blocks scroll in Browse All (`BrowseGrid.tsx` + `BrowseReciters.tsx` now use `useBottomInset`).
+- **B2** — Queue screen now shows reciter name as subtitle (`QueueList.tsx` `queueTitle` prop).
+- **C1** — Recitation Styles filter (Mojawwad/Molim/Murattal) hidden via `qariahRecitationStyleFilter: false` flag. DIVERGENCE_LEDGER row added.
+- **C2** — Queue track rows now show reciter photos instead of colored squares (`TrackItem.tsx` falls through `catalog image_url → track artwork → local lookup`).
+- **D1** — Every curated playlist now has 4–6 distinct reciters (verified against catalog `surah_list`).
+- **D2** — Stories of the Prophets expanded 6 → 13 surahs (Taha, Al-Anbiya, Ash-Shu'ara, Al-Qasas, As-Saffat, Sad, Muhammad added).
+- **F4** — Mushaf page jump: tap page number → numeric input modal → `navigateToPage(clamp(n, 1, 604))`.
+
+**Boot-gate:** iOS sim ✅ (iPhone 16 Pro, launched past splash). Android pending real-device verification. `tsc --noEmit` ✅ clean. Branding-conformance ✅ GREEN.
+
+**Deferred to Sprint 13:** B3 dual-player RFC, F1 labels system, F2/F3/F5 (pending user clarification).
+
+---
+
 2026-05-13 — Sprint 11 (D1 user-data migration from v1 Qariah → v2) **CLOSED**. Kickoff 2026-05-11, close 2026-05-13. Worktree at `~/claude/qariah-v2-sprint-11`. Detail in `planning/retro-sprint-11.md` + `planning/handoffs/handoff-sprint-11.md`.
 
 Headline: **1,573 v1 Qariah users now have an automatic favorites-restore path on first QF sign-in to v2.**
