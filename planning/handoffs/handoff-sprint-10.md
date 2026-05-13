@@ -76,8 +76,8 @@ gh pr list --repo thebayaan/Bayaan --state open --author '@me'    # 5 in flight 
 - **CLAUDE.md cleanup** — move Sprint 8 + Sprint 7 detail sections into archives (collapse to one-liners under "Older sprints" — DONE in this sprint's close-out already, verify in next session).
 
 **Carry-overs (user-paced):**
-- PostHog dashboards UI build-out (spec at `planning/posthog-dashboards.md`).
-- Sentry alerts UI (3 rules; spec at `planning/sentry-setup.md`).
+- ~~PostHog dashboards UI build-out~~ — **DONE 2026-05-13** (see Post-close addendum below).
+- ~~Sentry alerts UI (3 rules)~~ — **DONE 2026-05-13** (see Post-close addendum below).
 - App Store Connect listing UI paste-in (copy at `planning/app-store-listing.md`).
 - Real-device walkthrough of TestFlight 872 (the new Sprint 10 build).
 - F path / v1 keystore handoff.
@@ -106,6 +106,49 @@ Already in CLAUDE.md under hard rules #10–#12. Restated here for handoff compl
 ## Stash list housekeeping
 
 5 stashes from Sprint 10 agent concurrency races are still in the main worktree's stash list (`stash@{0..4}`). Left in place as evidence of the friction pattern (motivated standing rule #10). Safe to drop in Sprint 11 housekeeping if they're not informative anymore.
+
+## Post-close addendum — 2026-05-13 (mid-Sprint-11)
+
+Three user-paced carry-overs landed via post-close session work on `qariah-main`:
+
+**1. PostHog dashboards LIVE — provisioned programmatically.**
+
+- New script `scripts/posthog/setup-dashboards.mjs` — idempotent. Reads `POSTHOG_PERSONAL_API_TOKEN` + `POSTHOG_PROJECT_ID` from `.env.local`. Modern PostHog `query` API (InsightVizNode / TrendsQuery / FunnelsQuery). Re-runs match dashboards by name and patch tiles in place, keeping share-links + layout stable.
+- Three dashboards now live at `https://us.posthog.com/project/410593/dashboard`:
+  - **Qariah — Tester health** (id 1565448): 5 insights (DAU bold-number, DAU 30d, sessions/day, first-launch funnel, 7d active).
+  - **Qariah — Listening behavior** (id 1565449): 8 + 2 = 10 insights (top surahs / reciters / riwāyāt, meaningful-listen funnel, favorites, profile views, mushaf reads, downloads, **avg completion %, most-skipped surahs**).
+  - **Qariah — Errors + quality** (id 1565450): 3 + 1 = 4 insights (sessions vs plays, app-version dist, playback paused, **skip vs completion**).
+- 19 insights total. Live data verified during provisioning: DAU=4, first-launch funnel 6→2→2→2 (50% drop at reciter-selection), 5 distinct reciters in top-reciters breakdown.
+- **Two doc corrections captured in `planning/posthog-dashboards.md`:**
+  - Region was wrong — doc said EU; project is on `us.posthog.com`.
+  - `playback_started`/`reciter_selected` events carry `reciter_id` (UUID) but NOT `reciter_name`. Dashboards break down by ID for now. Upstream PR **[thebayaan/Bayaan#255](https://github.com/thebayaan/Bayaan/pull/255)** adds `reciter_name` to all 6 playback-event Props schemas; once merged + synced, the "Top reciters" tile will show human-readable names.
+- **`playback_completed` + `playback_skipped` were already instrumented** (services/audio/ExpoAudioProvider.tsx:348 + services/player/store/playerStore.ts:225,297) — they just hadn't fired in test data yet. Added 3 tiles for them; will populate as testers actually finish or skip tracks.
+- Commits: `a0d5342` (initial provisioning + doc fixes), `8d6f2c4` (completed/skipped tiles).
+
+**2. Sentry alerts CONFIGURED in the UI.**
+
+- `SENTRY_AUTH_TOKEN` + `SENTRY_ORG` + `SENTRY_PROJECT` already in `.env.local` (Sprint 7-era). Source-map upload working end-to-end.
+- User configured 3 alert rules in Sentry UI:
+  - Catch-all errors alert (subsumes spec's Alert 1 critical-crash + Alert 2 new-error-in-release).
+  - Alert 3 (error-rate threshold > 5% / 1h).
+  - Alert 4 (P95 transaction performance regression).
+- Synthetic crash test PASSED end-to-end (Step 3 of `planning/sentry-setup.md`).
+- No code changes — purely user-paced UI work.
+
+**3. Bayaan upstream PR #255 OPENED + #251 review addressed.**
+
+- **PR #255 (NEW)** — `feat(analytics): include reciter_name on playback events`. 7 files, +32 / -0. Adds `reciter_name: string` to `PlaybackStartedProps`, `PlaybackPausedProps`, `PlaybackResumedProps`, `PlaybackCompletedProps`, `PlaybackSkippedProps`, `MeaningfulListenProps`. Threads through `AnalyticsService.setTrackDuration` + `MeaningfulListenTracker`. `Track.reciterName` already existed — purely schema + call-site additions, no plumbing. `npx tsc --noEmit` clean, 31 analytics tests pass.
+- **PR #251 (UPDATED)** — Osman left detailed `CHANGES_REQUESTED` review with 6 distinct issues. All 6 addressed across 6 commits already on the branch (`aa4324c`, `7613bf0`, `63bdade`, `939f063`, `17e5211`, `bcad9e4`) — discovered the user had pre-emptively done the fix work. Added 1 prettier-fix commit (`93dbd5f`) to satisfy CI lint. Resolution comment posted with reverse-map table tying each commit to a critique. Now awaiting re-review.
+- **#253 / #254 CLOSED** — withdrawn by us same-day after agreeing with Osman's critique that they were half-built abstractions (`primary` excluded from theme overrides backwards-by-design; tab labels without icons load-bearing too soon). Not maintainer-rejection; scoping lesson.
+
+**Current Bayaan upstream PR queue (4 open, all by us):**
+
+| PR | Title | State |
+|---|---|---|
+| #244 | fix: render reciter photos from catalog `imageUrl` prop | Open since Sprint 7 post-close (6d), no review yet. Worth a polite ping. |
+| #245 | chore: standardize on tsx for TypeScript script execution | Open 5d, CI green, Osman commented but no decision. |
+| #251 | chore: verify-version-sync.js pre-archive guard (with --fix) | All 6 review-points addressed; awaiting re-review. |
+| #255 | feat(analytics): include reciter_name on playback events | Just opened (this session). CI green, awaiting review. |
 
 ## Memory updated
 

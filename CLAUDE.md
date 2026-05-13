@@ -121,7 +121,21 @@ Other lessons (not promoted to hard rules):
 - TECH_DEBT #43 real fix (SurahNameV4 typeface race — replace `useFonts` fallback with sync `useSyncExternalStore` read of `mushafPreloadService.fontMgr`).
 - TECH_DEBT #35 finish (39 remaining lint findings → flip rule to `'error'`).
 - TECH_DEBT #36/#37/#38 follow-ups.
-- PostHog dashboards / Sentry alerts UI / App Store Connect listing — all user-paced.
+- App Store Connect listing UI paste-in — user-paced.
+
+---
+
+## Post-Sprint-10 addendum — 2026-05-13 (mid-Sprint-11)
+
+Three Sprint-10-deferred user-paced items landed via post-close work on `qariah-main`. Detail in `planning/handoffs/handoff-sprint-10.md` → "Post-close addendum" section.
+
+- **PostHog dashboards LIVE.** `scripts/posthog/setup-dashboards.mjs` provisions 3 dashboards × 19 insights at `us.posthog.com/project/410593/` idempotently. Commits `a0d5342` + `8d6f2c4`. Doc corrected: region was EU in spec, project is US.
+- **Sentry alerts CONFIGURED** in UI: catch-all errors (covers spec Alerts 1+2) + Alerts 3 (rate threshold) + 4 (P95 perf). Synthetic crash test PASSED. No code changes.
+- **Bayaan upstream PR #255 NEW** — `feat(analytics): include reciter_name on playback events` (+32 LOC, 7 files, all tests pass). Unblocks PostHog "Top reciters" tile from breaking down by UUID once merged+synced. Tracked as TECH_DEBT #48.
+- **Bayaan upstream PR #251 review ADDRESSED** — all 6 of Osman's `CHANGES_REQUESTED` points resolved across 7 follow-up commits (user had pre-emptively done the fix work; this session added the prettier-fix). Awaiting re-review. TECH_DEBT row #47 added.
+- **Bayaan upstream PRs #253/#254 WITHDRAWN by us** — branding theme + tab label overrides; agreed with Osman's critique that the abstractions were half-built (`primary` excluded backwards-by-design; labels-without-icons load-bearing too soon). Scoping lesson, not maintainer rejection.
+
+**Current Bayaan upstream PR queue (4 open, all by us):** #244 (ReciterImage prop-drop, 6d stale), #245 (tsx standardization), #251 (verify-version-sync, re-review pending), #255 (analytics reciter_name, just opened).
 - Real-device walkthrough of TestFlight 872.
 - Bio CSV ingestion.
 - Phone screenshots for stores.
