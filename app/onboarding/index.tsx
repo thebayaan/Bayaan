@@ -3,13 +3,11 @@
  *
  * Qariah's mission pitch + Get Started button. Pure presentational.
  *
- * Sprint 5 pivot (2026-05-05): user-state sync (and the QF sign-in flow that
- * gated it) is deferred to a future sprint. The welcome screen now routes
- * directly to `/onboarding/done`, skipping the sign-in step entirely. The
- * sign-in screen file (`./sign-in.tsx`) and the auth services
- * (`services/auth/`) stay in place so the future sprint can re-enable the
- * flow with a single `router.push` change here. ADR-0003 + the user-state
- * options doc track the deferred work.
+ * Sprint 11 (2026-05-13): re-enabled sign-in routing. The welcome screen now
+ * pushes to `/onboarding/sign-in` (the QF OAuth flow that Sprint 5 had hidden).
+ * Successful sign-in routes through `/onboarding/done`. Sprint 11 also wires
+ * the v1 → v2 R2 migration restore that runs once on first authenticated
+ * mount — see services/userState/v1Restore.ts.
  */
 
 import React from 'react';
@@ -41,7 +39,7 @@ export default function OnboardingWelcome() {
       </View>
       <View style={styles.footer}>
         <Pressable
-          onPress={() => router.push('/onboarding/done')}
+          onPress={() => router.push('/onboarding/sign-in')}
           style={({pressed}) => [
             styles.cta,
             {backgroundColor: theme.colors.primary},

@@ -214,6 +214,8 @@ const uploadQueueStyles = StyleSheet.create({
 interface QueueListProps {
   onQueueItemPress: (index: number) => void;
   onRemoveQueueItem: (index: number) => void;
+  // @ai B2: source context shown below "Queue" header (reciter name, playlist title, etc.)
+  queueTitle?: string;
 }
 
 interface IndexedTrack extends Track {
@@ -223,6 +225,7 @@ interface IndexedTrack extends Track {
 export const QueueList: React.FC<QueueListProps> = ({
   onQueueItemPress,
   onRemoveQueueItem,
+  queueTitle,
 }) => {
   const {theme} = useTheme();
   const tracks = usePlayerStore(s => s.queue.tracks);
@@ -249,11 +252,13 @@ export const QueueList: React.FC<QueueListProps> = ({
               onPress={() => onQueueItemPress(index)}
             />
           ) : (
+            /* @ai C2: artworkUrl carries track.artwork so reciters with only a remote URL show their photo */
             <TrackItem
               reciterId={item.reciterId}
               surahId={item.surahId || ''}
               rewayatId={item.rewayatId}
               onPress={() => onQueueItemPress(index)}
+              artworkUrl={item.artwork || undefined}
             />
           )}
           <Pressable
@@ -283,6 +288,14 @@ export const QueueList: React.FC<QueueListProps> = ({
           <Text style={[styles.headerTitle, {color: theme.colors.text}]}>
             Queue
           </Text>
+          {/* @ai B2: show source context so user knows where this queue came from */}
+          {queueTitle ? (
+            <Text
+              style={[styles.headerSubtitle, {color: theme.colors.textSecondary}]}
+              numberOfLines={1}>
+              {queueTitle}
+            </Text>
+          ) : null}
         </View>
         <View style={styles.headerRight}>
           <Text style={[styles.queueCount, {color: theme.colors.text}]}>
@@ -291,7 +304,7 @@ export const QueueList: React.FC<QueueListProps> = ({
         </View>
       </View>
     ),
-    [theme.colors.border, theme.colors.text, tracks.length],
+    [theme.colors.border, theme.colors.text, theme.colors.textSecondary, tracks.length, queueTitle],
   );
 
   if (!tracks?.length) {
@@ -363,13 +376,24 @@ const styles = StyleSheet.create({
     paddingVertical: verticalScale(16),
   },
   headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    // @ai B2: column layout so subtitle stacks below title
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    flex: 1,
   },
   headerTitle: {
     fontSize: moderateScale(16),
     fontFamily: 'Manrope-Bold',
     marginLeft: moderateScale(8),
+  },
+  headerSubtitle: {
+    // @ai B2: source context subtitle under "Queue" heading
+    fontSize: moderateScale(12),
+    fontFamily: 'Manrope-Regular',
+    marginLeft: moderateScale(8),
+    marginTop: moderateScale(2),
+    opacity: 0.7,
+    flexShrink: 1,
   },
   headerRight: {
     flexDirection: 'row',

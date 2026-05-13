@@ -4,6 +4,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  Pressable,
   type LayoutChangeEvent,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -54,6 +55,7 @@ interface ReadingPageViewProps {
   bgColor: string;
   isBookLayout: boolean;
   onTap?: () => void;
+  onPageLabelPress?: () => void;
 }
 
 const ReadingPageView: React.FC<ReadingPageViewProps> = ({
@@ -68,6 +70,7 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
   bgColor,
   isBookLayout,
   onTap,
+  onPageLabelPress,
 }) => {
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
@@ -304,8 +307,14 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
       </View>
       {/* Verse items */}
       {items.map(item => renderItem(item))}
-      {/* Bottom page number: sits behind the bottom panel */}
-      <Text style={[styles.pageNumber, {color: labelColor}]}>{pageLabel}</Text>
+      {/* Bottom page number: sits behind the bottom panel; tap to jump @ai */}
+      <Pressable
+        onPress={onPageLabelPress}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel={`Page ${pageLabel}, tap to jump to a page`}>
+        <Text style={[styles.pageNumber, {color: labelColor}]}>{pageLabel}</Text>
+      </Pressable>
     </>
   );
 

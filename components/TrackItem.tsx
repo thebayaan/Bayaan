@@ -29,6 +29,9 @@ interface TrackItemProps {
   hidePlayButton?: boolean;
   onOptionsPress?: () => void;
   onLongPress?: () => void;
+  // @ai C2: pre-resolved artwork URL from the track object, used as fallback
+  // when catalog image_url is null and reciter has no local bundled photo
+  artworkUrl?: string;
 }
 
 export const TrackItem: React.FC<TrackItemProps> = React.memo(
@@ -42,6 +45,7 @@ export const TrackItem: React.FC<TrackItemProps> = React.memo(
     hidePlayButton,
     onOptionsPress,
     onLongPress,
+    artworkUrl,
   }) => {
     const {theme} = useTheme();
 
@@ -137,9 +141,10 @@ export const TrackItem: React.FC<TrackItemProps> = React.memo(
           onPress={onPress}
           onLongPress={onLongPress}>
           <View style={styles.imageContainer}>
+            {/* @ai C2: prefer catalog image_url; artworkUrl (track.artwork) covers reciters with only a remote photo */}
             <ReciterImage
               reciterName={reciter?.name || ''}
-              imageUrl={reciter?.image_url || undefined}
+              imageUrl={reciter?.image_url || artworkUrl || undefined}
               style={styles.reciterImage}
             />
           </View>

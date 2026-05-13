@@ -18,16 +18,19 @@ interface BrowseGridProps {
   keyboardShouldPersistTaps?: 'always' | 'handled' | 'never';
   onScrollBeginDrag?: () => void;
   getRewayatIdForReciter?: (reciter: Reciter) => string | undefined;
+  // @ai B1: allow callers to pass mini-player-aware bottom inset
+  bottomInset?: number;
 }
 
-function createStyles(_theme: Theme) {
+function createStyles(_theme: Theme, bottomInset = 0) {
   return StyleSheet.create({
     container: {
       flex: 1,
     },
     gridContainer: {
       paddingHorizontal: moderateScale(10),
-      paddingBottom: moderateScale(80),
+      // @ai B1: use dynamic bottom inset when provided, else fall back to fixed
+      paddingBottom: Math.max(moderateScale(80), bottomInset + moderateScale(16)),
       paddingTop: moderateScale(8),
     },
     row: {
@@ -61,6 +64,7 @@ const BrowseGrid = React.memo(
     theme,
     onScrollBeginDrag,
     getRewayatIdForReciter,
+    bottomInset = 0,
   }: BrowseGridProps) => {
     const {width: windowWidth} = useWindowDimensions();
     const [isLoading] = useState(false);
@@ -76,7 +80,7 @@ const BrowseGrid = React.memo(
       return createItemRows(reciters, numColumns);
     }, [reciters, numColumns]);
 
-    const styles = useMemo(() => createStyles(theme), [theme]);
+    const styles = useMemo(() => createStyles(theme, bottomInset), [theme, bottomInset]);
 
     // Calculate item dimensions
     const itemDimensions = useMemo(() => {
@@ -169,7 +173,8 @@ const BrowseGrid = React.memo(
     prevProps.theme === nextProps.theme &&
     prevProps.onReciterPress === nextProps.onReciterPress &&
     prevProps.reciters.length === nextProps.reciters.length &&
-    prevProps.getRewayatIdForReciter === nextProps.getRewayatIdForReciter,
+    prevProps.getRewayatIdForReciter === nextProps.getRewayatIdForReciter &&
+    prevProps.bottomInset === nextProps.bottomInset,
 );
 
 BrowseGrid.displayName = 'BrowseGrid';

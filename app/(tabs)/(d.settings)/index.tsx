@@ -1,4 +1,4 @@
-import React, {useMemo} from 'react';
+import React, {useMemo, useState, useEffect} from 'react';
 import {Text, Pressable, ScrollView, View, Linking, Switch} from 'react-native';
 import {useRouter} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
@@ -12,6 +12,9 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {GlassView} from 'expo-glass-effect';
 import {openAppStoreForReview, markAsRated} from '@/utils/reviewUtils';
+import {useAuth} from '@/services/auth';
+import {fetchQfUserInfo} from '@/services/userState/qfUserInfo';
+import {SignOutConfirmModal} from '@/components/auth/SignOutConfirmModal';
 import {
   QuranIcon,
   DualPagesIcon,
@@ -220,6 +223,35 @@ export default function SettingsScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const glassColorScheme = useGlassColorScheme();
   const {showFloatingDevMenu, toggleFloatingDevMenu} = useDevSettingsStore();
+  const {status, signOut} = useAuth();
+  const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [signOutModalOpen, setSignOutModalOpen] = useState(false);
+
+  // Pull the signed-in user's email for display. Best-effort — silent on
+  // failure (network blip just hides the line; chevron and rows still work).
+  useEffect(() => {
+    let cancelled = false;
+    if (status !== 'authenticated') {
+      setUserEmail(null);
+      return;
+    }
+    fetchQfUserInfo()
+      .then(info => {
+        if (cancelled) return;
+        setUserEmail(info?.email ?? null);
+      })
+      .catch(() => {
+        if (!cancelled) setUserEmail(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [status]);
+
+  const handleSignOutConfirm = async () => {
+    setSignOutModalOpen(false);
+    await signOut();
+  };
 
   const iconColor = theme.colors.text;
   const chevronColor = theme.colors.textSecondary;
@@ -313,6 +345,111 @@ export default function SettingsScreen() {
         contentInsetAdjustmentBehavior={USE_GLASS ? 'automatic' : 'never'}
         contentContainerStyle={[styles.scrollContent, contentPadding]}
         showsVerticalScrollIndicator={false}>
+        {/* Account (Sprint 11) */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeader}>ACCOUNT</Text>
+          {renderCard(
+            status === 'authenticated' ? (
+              <>
+                <View style={styles.settingsRow}>
+                  <View style={styles.settingsItemIcon}>
+                    <Feather
+                      name="user-check"
+                      size={moderateScale(20)}
+                      color={iconColor}
+                    />
+                  </View>
+                  <View style={styles.settingsTextContainer}>
+                    <Text style={styles.settingsTitle}>Signed in</Text>
+                    <Text style={styles.settingsDescription}>
+                      {userEmail ?? 'Quran Foundation account'}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.divider} />
+                <Pressable
+                  style={({pressed}) => [
+                    styles.settingsRow,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => router.push('/(d.settings)/data')}>
+                  <View style={styles.settingsItemIcon}>
+                    <Feather
+                      name="download-cloud"
+                      size={moderateScale(20)}
+                      color={iconColor}
+                    />
+                  </View>
+                  <View style={styles.settingsTextContainer}>
+                    <Text style={styles.settingsTitle}>Your data</Text>
+                    <Text style={styles.settingsDescription}>
+                      Export, import, or restore favorites from the original
+                      Qariah app
+                    </Text>
+                  </View>
+                  <Feather
+                    name="chevron-right"
+                    size={moderateScale(16)}
+                    color={chevronColor}
+                  />
+                </Pressable>
+                <View style={styles.divider} />
+                <Pressable
+                  style={({pressed}) => [
+                    styles.settingsRow,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => setSignOutModalOpen(true)}>
+                  <View style={styles.settingsItemIcon}>
+                    <Feather
+                      name="log-out"
+                      size={moderateScale(20)}
+                      color={iconColor}
+                    />
+                  </View>
+                  <View style={styles.settingsTextContainer}>
+                    <Text style={styles.settingsTitle}>Sign out</Text>
+                    <Text style={styles.settingsDescription}>
+                      Your data stays on this device
+                    </Text>
+                  </View>
+                  <Feather
+                    name="chevron-right"
+                    size={moderateScale(16)}
+                    color={chevronColor}
+                  />
+                </Pressable>
+              </>
+            ) : (
+              <Pressable
+                style={({pressed}) => [
+                  styles.settingsRow,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => router.push('/(d.settings)/sign-in')}>
+                <View style={styles.settingsItemIcon}>
+                  <Feather
+                    name="log-in"
+                    size={moderateScale(20)}
+                    color={iconColor}
+                  />
+                </View>
+                <View style={styles.settingsTextContainer}>
+                  <Text style={styles.settingsTitle}>Sign in to Qariah</Text>
+                  <Text style={styles.settingsDescription}>
+                    Restore your favorites from the original Qariah app
+                  </Text>
+                </View>
+                <Feather
+                  name="chevron-right"
+                  size={moderateScale(16)}
+                  color={chevronColor}
+                />
+              </Pressable>
+            ),
+          )}
+        </View>
+
         {/* Appearance */}
         <View style={styles.section}>
           <Text style={styles.sectionHeader}>APPEARANCE</Text>
@@ -392,6 +529,11 @@ export default function SettingsScreen() {
           </View>
         )}
       </ScrollView>
+      <SignOutConfirmModal
+        isVisible={signOutModalOpen}
+        onConfirm={handleSignOutConfirm}
+        onCancel={() => setSignOutModalOpen(false)}
+      />
     </View>
   );
 }

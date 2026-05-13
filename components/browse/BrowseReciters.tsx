@@ -35,7 +35,9 @@ import {QIRAAT_TEACHERS, resolveRewayatName} from '@/data/rewayat';
 import {resolveRewayahFromName} from '@/services/rewayah/RewayahIdentity';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useHeaderHeight} from '@react-navigation/elements';
+import {isFeatureEnabled} from '@/config/featureFlags';
 import {USE_GLASS} from '@/hooks/useGlassProps';
+import {useBottomInset} from '@/hooks/useBottomInset'; // @ai B1: mini-player-aware bottom padding
 
 interface BrowseRecitersProps {
   theme: Theme;
@@ -114,6 +116,7 @@ export default function BrowseReciters({
   const {startNewChain} = useRecentlyPlayedStore();
   const {setReciterPreference} = useSettings();
   const insets = useSafeAreaInsets();
+  const bottomInset = useBottomInset(); // @ai B1: clears mini-player when playing
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   // On iOS, the native Stack header handles the top area; on Android, use custom Header
@@ -237,7 +240,11 @@ export default function BrowseReciters({
       );
     }
 
-    if (advancedFilters.styles.length > 0) {
+    // @ai Qariah-only: styles filter is no-op when qariahRecitationStyleFilter is off
+    if (
+      isFeatureEnabled('qariahRecitationStyleFilter') &&
+      advancedFilters.styles.length > 0
+    ) {
       result = result.filter(reciter =>
         reciter.rewayat.some(rewaya => {
           if (!rewaya.style) return false;
@@ -352,7 +359,8 @@ export default function BrowseReciters({
       selectedTeacher !== null ||
       selectedStudent !== null ||
       searchQuery.trim() !== '' ||
-      advancedFilters.styles.length > 0 ||
+      (isFeatureEnabled('qariahRecitationStyleFilter') &&
+        advancedFilters.styles.length > 0) ||
       advancedFilters.rewayat.length > 0 ||
       advancedFilters.sortBy !== 'featured'
     );
@@ -595,6 +603,7 @@ export default function BrowseReciters({
             keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={() => Keyboard.dismiss()}
             getRewayatIdForReciter={getRewayatIdForReciter}
+            bottomInset={bottomInset}
           />
         </View>
 

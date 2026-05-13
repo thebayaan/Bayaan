@@ -92,6 +92,37 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-13 — Sprint 11 (D1 user-data migration from v1 Qariah → v2) **CLOSED**. Kickoff 2026-05-11, close 2026-05-13. Worktree at `~/claude/qariah-v2-sprint-11`. Detail in `planning/retro-sprint-11.md` + `planning/handoffs/handoff-sprint-11.md`.
+
+Headline: **1,573 v1 Qariah users now have an automatic favorites-restore path on first QF sign-in to v2.**
+
+Sprint 11 deliverables:
+- **S11.1 — Offline migration extractor** (`scripts/extract-v1-migration.ts`). Read-only MongoDB → canonical `QariahUserStateV1` JSON per user → public R2 bucket. 1,573 users / 1,573 primary keys (sha256-email) + 1,573 mirror keys (by-legacy-id, reserved for Sprint 12 D2 Option α). Verifier (`scripts/verify-v1-migration.ts`) green at 30 random samples per run. 0 surah misses, 0 email collisions; only 4 reciters skipped (not in v2 catalog).
+- **S11.2 — api-v2 audit + pivot.** OQ-2 (forgot-password) discovery: api-v2 has no passwords at all; identity is social-provider-keyed. Prod query confirmed 1,566/1,573 (99.6%) are QF users — existing `services/auth/qfOAuth.ts` covers them. The 7 non-QF users (3 Apple, 3 Google, 1 FB) go to concierge via Settings → Your Data → Import. 6 are internal test accounts; 1 real user (Marylin Prince) — outreach deferred. Listed in `planning/sprint-11-concierge-list.md`.
+- **S11.3 — Restore data flow** (commit `7202467`). `services/userState/qfUserInfo.ts` + `v1Restore.ts` + `components/auth/V1RestoreModal.tsx`. Bottom-sheet w/ Restore + Skip, empty-state variant, schema-validation + Sentry capture, union-merge into `useFavoriteRecitersStore` + `useLovedStore` + `@qariah:v1FavoriteSurahs` sidecar key. Wired into `UserStateContext` post-auth.
+- **S11.4 — Sign-in re-enabled** (`aa17baa` + `403aa7b`). One-line flip in onboarding to route to sign-in again (Sprint 5 had hidden it). New Settings Account section (email line + Your Data + Sign out). `SignOutConfirmModal` confirms soft-sign-out. Settings sign-in screen as push route per OQ-3.
+- **S11.5 — Settings → Your Data** (`0e7a832`). `exportImport.ts` builds JSON via `expo-sharing`, picks via `expo-document-picker`, validates against Zod, commits via the same `mergeV1IntoLocalStores` path. `ImportConfirmModal` previews counts. "Restore from Qariah v1 account" row shown when signed-in + flag unset.
+- **R2 bucket public-read enabled** at `pub-df67a0b98f1544aa8e8ba5530478dbd4.r2.dev` per OQ-1 (a). Verified 200 + Cloudflare cache headers via `curl`.
+- **Canonical schema doc** at `planning/qariah-user-state-schema.md` — single source of truth for the shape across extractor, restore, export, import, and the future D2 Worker.
+
+**Boot-gate:** `tsc --noEmit` ✅ COMPLETELY CLEAN on the full project (checked after every phase commit). `expo export --platform ios` ✅. `expo export --platform android` ✅. Branding-conformance lint ✅ GREEN. Device launch deferred to post-close real-device walkthrough.
+
+**New standing rules (Sprint 11)** — see retro for details:
+- **Read the actual API surface before writing client code.** I lost ~15 min designing an email/password form before realizing api-v2 has no passwords. The "check forgot-password" question should have been "what's the identity model" from the start.
+- **`expo-crypto.digestStringAsync` is async.** Watch when porting Node-era sync hash patterns into RN.
+- **Sidecar AsyncStorage keys (`@qariah:v1*`)** preserve data that has no v2 UI yet — keeps the data round-trippable on export/import without forcing premature UI investment.
+
+**Deferred to Sprint 12 (D2 Cloudflare Worker fast-follow):**
+- D2 Worker proper — server-side prefs + last-played sync, JWT validation via api-v2 `JWT_SECRET`, ETag OCC.
+- D2 Option α — email-OTP lookup endpoint for the social-auth tail (uses the by-legacy-id mirror keys).
+- Marylin Prince concierge outreach (template + URL in `planning/sprint-11-concierge-list.md`).
+- Real-device walkthrough of the next TestFlight build (3.2.0 / N).
+- Older deferred items — see `planning/handoffs/handoff-sprint-11.md`.
+
+---
+
+## Sprint 10 (closed 2026-05-10) — kept for context, will move to archive next sprint
+
 2026-05-10 — Sprint 10 (production brand artwork rollout + same-day TestFlight) **CLOSED** same-day kickoff + close. **Not kickoff-skill-driven** — opportunistic batch sparked by Sentry dashboard triage; escalated into the full brand-artwork rollout + 3 orthogonal copy/nav improvements driven by parallel agents. ~5 hr foreground. Detail in `planning/retro-sprint-10.md` + `planning/handoffs/handoff-sprint-10.md`.
 
 Headline: **6 PRs landed on `qariah-main` + TestFlight 3.1.0 (872) delivered to App Store Connect.** Delivery UUID `65101aae-5835-48dd-965a-160d07e0d4f5`. First build with production Qariah artwork end-to-end (icons, splash, About-page logo, Android notification icon) — inherited Bayaan placeholders fully retired.
@@ -143,51 +174,13 @@ Three Sprint-10-deferred user-paced items landed via post-close work on `qariah-
 
 ---
 
-## Sprint 9 (closed 2026-05-09) — kept for context, will move to archive next sprint
-
-2026-05-09 — Sprint 9 (upstream sync absorption + lint hardening + tooling polish) **CLOSED** same-day kickoff + close. Worktree at `~/claude/qariah-v2-sprint-9`. ~3 hr foreground. Detail in `planning/retro-sprint-9.md` + `planning/handoffs/handoff-sprint-9.md`.
-
-Headline: **9 of 10 outstanding upstream PRs landed in `thebayaan/Bayaan` between Sprint 8 close and Sprint 9 kickoff.** Sprint 9 was pure debt paydown — absorbed all 9 (20 commits) via single merge `37830ca`, status-flipped 7 ledger rows + 7 TECH_DEBT rows to Resolved/Merged, cleared 197 of 236 ESLint findings (83%), fixed 2 real prop-drop bugs (showFollowAlong on Browse + Circular reciter cards — same class as the Sprint 7 ReciterImage fix that became #244), shipped `verify-version-sync.js --fix` (TECH_DEBT #39 RESOLVED), refreshed Android boot-gate, and filed 2 new upstream PRs (#251 verify-version-sync, #252 showFollowAlong cards).
-
-Sprint 9 deliverables:
-- **S9.1 Upstream sync** — 20 commits absorbed. PRs landed upstream: #237, #238, #239, #240, #241, #243, #246, #247, #248. 11 conflict files all resolved without behavior loss.
-- **S9.2 Ledger + TECH_DEBT cleanup** — 7 ledger rows flipped to Resolved 9; 7 TECH_DEBT rows flipped to MERGED Sprint 9; bonus call-site cleanup of 3 require()-style branding imports → upstream's import idiom (drops 3 eslint-disable directives).
-- **S9.3 ESLint triage (TECH_DEBT #35 partial)** — 236 → 39 findings. 195 cleared via single file-level disable on `components/Icons.tsx` (shared IconProps interface; styling switches not data props — not the bug class the rule guards against). 2 real bugs fixed: `BrowseReciterCard` + `CircularReciterCard` declared `showFollowAlong?: boolean` but never destructured / rendered the badge; only `ReciterItem.tsx` was rendering it.
-- **S9.4 Android boot-gate** — `qariah_pixel_7` emulator. `npm run android` build green; install green (after `adb uninstall` workaround for stale debug-keystore install); JS bundle loaded; full Qariah onboarding rendered. Visual evidence captured.
-- **S9.5 verify-version-sync.js --fix (TECH_DEBT #39 RESOLVED)** — auto-sed-patches working tree on drift; fork-agnostic Info.plist discovery; wired into `scripts/ios-archive.sh` so archive helper auto-patches instead of failing fast. Closes Sprint 8 S8.6's moving-target failure pattern.
-- **S9.6 Upstream PRs** — #251 (verify-version-sync, pairs with merged #241); #252 (showFollowAlong cards, same drop-the-prop pattern as #244).
-
-**5 upstream PRs in flight** at `thebayaan/Bayaan` (snapshot at Sprint 9 close, 2026-05-09): #244, #245, #249, #251, #252. _Current state as of 2026-05-13: #249 + #252 merged; #253/#254 opened then withdrawn; #255 opened. See "Post-Sprint-10 addendum" below for the live queue._
-
-Deferred to Sprint 10:
-- TECH_DEBT #35 finish — remaining 39 findings (~26 RN renderItem false positives + ~13 real-bug candidates). Goal: flip rule from `'warn'` → `'error'`.
-- TECH_DEBT #36/#37/#38 follow-ups (user S8.6 work).
-- PostHog dashboards UI build-out.
-- Sentry alerts UI (3 rules).
-- App Store Connect listing UI paste-in.
-- Real-device walkthrough of TestFlight 827 (user-paced, in progress).
-- F path / v1 keystore handoff.
-- Phone screenshots for stores.
-- Bio CSV ingestion.
-- Re-prebuild iOS before next archive (Sprint 5's prebuild output drifting; `--fix` flag now handles).
-
-**Boot-gate:** iOS `expo export` ✅; `tsc --noEmit` ✅ COMPLETELY CLEAN. Android device launch ✅ refreshed on emulator (Sprint 7 post-close was 2 sprints ago — done within standing rule's 2-sprint cap). Branding-conformance lint ✅ GREEN.
-
-**New standing rules (Sprint 9):**
-- For stacked Edits to a single file, **serialize** the tool calls — multi-Edit batches in one tool block can silently no-op.
-- Cold emulator with stale debug install: **`adb uninstall com.qariah.app` first** before `npm run android` to skip the install-fail cycle.
-- **Direct `am start -n <pkg>/.MainActivity`** > `monkey` for Android boot-gate launch — more reliable.
-- **Survey-then-attack** on inherited lint surfaces — bucket findings by prop / file frequency before per-case triage. Cleared 195 in one stroke after the survey told us where to aim.
-- **Data-prop drops are bugs; styling-switch drops are convention.** Use this lens to disposition `react/no-unused-prop-types` findings. The bug class the rule guards against is a caller's data being silently dropped.
-
----
-
 ## Older sprints
 
-For Sprint 8 and earlier detail, see `planning/retro-sprint-{N}.md` + `planning/handoffs/handoff-sprint-{N}.md`. Standing rules from those sprints carry forward and are tracked in the current handoff (`planning/handoffs/handoff-sprint-10.md`).
+For Sprint 9 and earlier detail, see `planning/retro-sprint-{N}.md` + `planning/handoffs/handoff-sprint-{N}.md`. Standing rules from those sprints carry forward and are tracked in the current handoff (`planning/handoffs/handoff-sprint-11.md`).
 
 Key prior milestones:
-- **Sprint 8** (2026-05-07, retro / handoff in `planning/`) — TestFlight 3.1.0 (827) end-to-end CLI. Sentry/PostHog wiring complete. Lint rule `react/no-unused-prop-types` at `'warn'`.
+- **Sprint 9** (closed 2026-05-09) — upstream sync absorption + lint hardening. 9 upstream PRs absorbed via `37830ca`; 197/236 ESLint findings cleared; `verify-version-sync.js --fix` shipped (TECH_DEBT #39 RESOLVED).
+- **Sprint 8** (2026-05-07) — TestFlight 3.1.0 (827) end-to-end CLI. Sentry/PostHog wiring complete. Lint rule `react/no-unused-prop-types` at `'warn'`.
 - **Sprint 7** (2026-05-07) — TestFlight 3.1.0 (812) first upload. Android signed AAB built (Play Store deferred). PostHog + Sentry runtime live. Android device boot-gate verified post-close. `scripts/verify-version-sync.js` authored + wired into `scripts/ios-archive.sh`.
 - **Sprint 6** (2026-05-04) — Reciter rich profiles + photo R2 migration + governance scaffolding (`TECH_DEBT.md`, comment-aware branding lint, `tsx`/`ts-node` standardization, AWS SDK timeout hardening, `HANDOFF.md` rotation pattern).
 - Older — see retros.

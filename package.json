@@ -159,6 +159,7 @@
     "jest": "^29.2.1",
     "jest-expo": "~55.0.9",
     "metro": "^0.83.1",
+    "mongodb": "^7.2.0",
     "patch-package": "^8.0.1",
     "playwright": "^1.59.1",
     "prettier": "^3.3.3",

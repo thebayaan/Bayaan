@@ -254,9 +254,11 @@ const PlayerContent: React.FC<PlayerContentProps> = ({
         ]}>
         {showQueue ? (
           <View style={styles.fullArea}>
+            {/* @ai B2: queueTitle passes reciter name so user knows queue source */}
             <QueueList
               onQueueItemPress={handleQueueItemPress}
               onRemoveQueueItem={handleRemoveQueueItem}
+              queueTitle={currentTrack?.artist || undefined}
             />
           </View>
         ) : (

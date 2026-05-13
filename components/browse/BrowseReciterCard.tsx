@@ -116,9 +116,7 @@ const BrowseReciterCard = React.memo(
             {reciter.name}
           </Text>
           <View style={styles.secondaryRow}>
-            <Text
-              style={styles.reciterInfo}
-              numberOfLines={1}>
+            <Text style={styles.reciterInfo} numberOfLines={1}>
               {uniqueRewayatNames.length > 1
                 ? `${uniqueRewayatNames.length} rewayat available`
                 : getDisplayLabelFromName(reciter.rewayat[0]?.name)}

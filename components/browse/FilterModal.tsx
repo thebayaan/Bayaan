@@ -19,6 +19,7 @@ import {
   getShortLabel,
   resolveRewayahFromName,
 } from '@/services/rewayah/RewayahIdentity';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 interface FilterModalProps {
   visible: boolean;
@@ -339,32 +340,34 @@ export default function FilterModal({
                 showsVerticalScrollIndicator={false}
                 nestedScrollEnabled={Platform.OS === 'android'}
                 scrollEventThrottle={16}>
-                {/* Recitation Styles */}
-                <View style={styles.section}>
-                  <Text style={styles.sectionTitle}>Recitation Styles</Text>
-                  <View style={styles.optionsContainer}>
-                    {STYLE_OPTIONS.map(style => (
-                      <TouchableOpacity
-                        key={style.value}
-                        style={[
-                          styles.optionChip,
-                          filters.styles.includes(style.value) &&
-                            styles.optionChipSelected,
-                        ]}
-                        onPress={() => toggleStyle(style.value)}
-                        activeOpacity={0.7}>
-                        <Text
+                {/* Recitation Styles — hidden for Qariah (qariahRecitationStyleFilter=false) */}
+                {isFeatureEnabled('qariahRecitationStyleFilter') && (
+                  <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>Recitation Styles</Text>
+                    <View style={styles.optionsContainer}>
+                      {STYLE_OPTIONS.map(style => (
+                        <TouchableOpacity
+                          key={style.value}
                           style={[
-                            styles.optionText,
+                            styles.optionChip,
                             filters.styles.includes(style.value) &&
-                              styles.optionTextSelected,
-                          ]}>
-                          {style.label}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
+                              styles.optionChipSelected,
+                          ]}
+                          onPress={() => toggleStyle(style.value)}
+                          activeOpacity={0.7}>
+                          <Text
+                            style={[
+                              styles.optionText,
+                              filters.styles.includes(style.value) &&
+                                styles.optionTextSelected,
+                            ]}>
+                            {style.label}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
                   </View>
-                </View>
+                )}
 
                 {/* Rewayat Types */}
                 <View style={styles.section}>

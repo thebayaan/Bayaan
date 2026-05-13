@@ -38,11 +38,23 @@ import {scheduleSyncFlush, flushSyncQueue} from './syncQueue';
 import {getPreference, QARIAH_PREF_KEYS} from './preferences';
 import {getLatestReadingSession} from './readingSessions';
 import {runMigrationShimIfNeeded} from './migrationShim';
+import {checkForV1Restore, type RestoreCandidate} from './v1Restore';
+import {V1RestoreModal} from '@/components/auth/V1RestoreModal';
+import * as Sentry from '@sentry/react-native';
 
 interface UserStateContextValue {
   isReady: boolean;
   /** Force a flush; returns when the in-flight flush settles. */
   syncNow: () => Promise<void>;
+  /**
+   * Sprint 11 — pending v1 restore candidate (R2 JSON found after sign-in).
+   * `null` when no candidate (404, error, empty, or already-done). UI components
+   * consume this via the rendered V1RestoreModal inside this provider; raw
+   * access is exposed so Settings → Your Data can trigger a manual retry.
+   */
+  v1RestoreCandidate: RestoreCandidate | null;
+  /** Programmatic re-trigger for the restore check (Settings → Your Data retry). */
+  retryV1Restore: () => Promise<void>;
 }
 
 const Ctx = createContext<UserStateContextValue | undefined>(undefined);
@@ -50,8 +62,29 @@ const Ctx = createContext<UserStateContextValue | undefined>(undefined);
 export function UserStateProvider({children}: {children: React.ReactNode}) {
   const {status} = useAuth();
   const [isReady, setIsReady] = useState(false);
+  const [v1RestoreCandidate, setV1RestoreCandidate] = useState<RestoreCandidate | null>(null);
   const dbInitRef = useRef<Promise<void> | null>(null);
   const initialPullDoneForUserRef = useRef<string | null>(null);
+
+  const runV1RestoreCheck = useCallback(async (): Promise<void> => {
+    try {
+      const result = await checkForV1Restore();
+      if (result.kind === 'candidate') {
+        setV1RestoreCandidate(result.candidate);
+      } else if (result.kind === 'schema-error') {
+        Sentry.captureMessage(`v1Restore schema error: ${result.detail}`, {
+          tags: {scope: 'v1-restore'},
+          level: 'warning',
+        });
+      } else if (result.kind === 'network-error') {
+        // Silent — user can retry from Settings → Your Data.
+        if (__DEV__) console.warn('[v1Restore] network error:', result.detail);
+      }
+      // 'empty' / 'not-found' / 'already-done' / 'no-auth' — nothing to do.
+    } catch (e) {
+      Sentry.captureException(e, {tags: {scope: 'v1-restore-check'}});
+    }
+  }, []);
 
   // Wire the flush scheduler exactly once.
   useEffect(() => {
@@ -103,12 +136,14 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
       } catch (e) {
         if (__DEV__) console.warn('[userState] migration shim failed:', e);
       }
+      // Sprint 11 — v1 restore check (idempotent; sets done-flag on terminal states).
+      if (!cancelled) await runV1RestoreCheck();
       if (!cancelled) scheduleSyncFlush('initial-auth-pull');
     })();
     return () => {
       cancelled = true;
     };
-  }, [isReady, status]);
+  }, [isReady, status, runV1RestoreCheck]);
 
   // Reset the user marker on sign-out so the next sign-in re-pulls.
   useEffect(() => {
@@ -133,12 +168,33 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
     await flushSyncQueue('manual-syncNow');
   }, [isReady]);
 
+  const retryV1Restore = useCallback(async () => {
+    // Settings → Your Data path: clears the done-flag (via dynamic import to
+    // avoid circular deps at module load) then runs the check again.
+    const {clearV1RestoreFlag} = await import('./v1Restore');
+    await clearV1RestoreFlag();
+    await runV1RestoreCheck();
+  }, [runV1RestoreCheck]);
+
+  const dismissV1Restore = useCallback(() => {
+    setV1RestoreCandidate(null);
+  }, []);
+
   const value = useMemo<UserStateContextValue>(
-    () => ({isReady, syncNow}),
-    [isReady, syncNow],
+    () => ({isReady, syncNow, v1RestoreCandidate, retryV1Restore}),
+    [isReady, syncNow, v1RestoreCandidate, retryV1Restore],
   );
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <Ctx.Provider value={value}>
+      {children}
+      <V1RestoreModal
+        isVisible={v1RestoreCandidate !== null}
+        candidate={v1RestoreCandidate}
+        onDone={dismissV1Restore}
+      />
+    </Ctx.Provider>
+  );
 }
 
 export function useUserState(): UserStateContextValue {

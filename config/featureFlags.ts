@@ -116,6 +116,18 @@ export const featureFlags = {
    * own yet, and the upstream curation surfaces Bayaan brand.
    */
   qariahExclusivesRow: false, // v2.x — flip when Qariah has an exclusive content track
+
+  // ───────── Sprint 11 — Browse filter overrides (Qariah-only) ─────────
+
+  /**
+   * Browse → Filter modal: "Recitation Styles" section (Mojawwad / Molim /
+   * Murattal chips). Bayaan uses this taxonomy; Qariah's female-reciter
+   * catalog does not categorize reciters this way.
+   * Hiding the section prevents user confusion without touching Bayaan's
+   * filter data model — `FilterOptions.styles` field remains on the type
+   * but is always treated as empty when this flag is off.
+   */
+  qariahRecitationStyleFilter: false, // permanent — Qariah does not use this taxonomy
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

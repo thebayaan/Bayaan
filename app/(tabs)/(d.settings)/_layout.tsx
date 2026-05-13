@@ -47,6 +47,8 @@ export default function SettingsLayout() {
       />
       <Stack.Screen name="reading-theme" options={{title: 'Reading Theme'}} />
       <Stack.Screen name="whats-new" options={{title: "What's New"}} />
+      <Stack.Screen name="sign-in" options={{title: 'Sign in'}} />
+      <Stack.Screen name="data" options={{title: 'Your Data'}} />
       </Stack>
     </MaxWidthContainer>
   );
