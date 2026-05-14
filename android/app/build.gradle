@@ -92,8 +92,8 @@ android {
         applicationId 'com.qariah.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 872
-        versionName "3.1.0"
+        versionCode 883
+        versionName "3.1.1"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
