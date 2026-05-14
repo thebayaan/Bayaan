@@ -92,9 +92,13 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
-2026-05-13 — Sprint 13 (Listen tab redesign + Sprint 11 polish) **CLOSED** same-day. ~2–3 hr foreground + 2 parallel worktree sub-agents + 1 code-review sub-agent. Detail in `planning/retro-sprint-13.md` + `planning/handoffs/handoff-sprint-13.md`.
+2026-05-14 — Sprint 13 (Listen tab redesign + Sprint 11 polish) **CLOSED + SHIPPED**. ~3–4 hr foreground + 2 parallel worktree sub-agents + 1 code-review sub-agent. Detail in `planning/retro-sprint-13.md` + `planning/handoffs/handoff-sprint-13.md`.
 
-Headline: **10-row curated Listen tab + thinner reciter-face banner + Sprint 11 polish trio resolved, all in 1 PR.**
+Headline: **10-row curated Listen tab + thinner reciter-face banner + Sprint 11 polish trio resolved + post-merge readability/route fixes — TestFlight 3.1.1 (883) uploaded. Delivery UUID `c6a28c96-2306-42bc-ac79-dc0bba3eef14`.**
+
+Two PRs landed on `qariah-main`:
+- **[#11](https://github.com/omar-zarka/qariah-v2/pull/11)** — feat(s13): Listen tab redesign + Sprint 11 polish + Java 21 fix (S13.1–S13.5).
+- **[#12](https://github.com/omar-zarka/qariah-v2/pull/12)** — fix(s13): banner readability scrim + Explore by Surah → reciter-browse (post-user-feedback follow-up).
 
 Sprint 13 deliverables:
 - **S13.1** — Listen tab row reorder: new order with 5 brand-new rows (Explore by Surah, Honored Reciters, Paradise Reciters, Newly Added, Full Recording) + reveal of Explore by Country (gated on CSV curation, currently empty) + 6 existing rows flag-hidden (Most Played, New to Quran, Featured, Playlists, Tajweed, Memorization, Collection). Your Favorites kept at slot #10.
@@ -113,7 +117,9 @@ Sprint 13 deliverables:
 - D2 Cloudflare Worker deferred again (no sync complaints; Export/Import covers backup; revisit at sync-complaint or 12-month mark).
 - TECH_DEBT #53 (QF public client registration) owner-coordinated externally.
 
-**Boot-gate:** `tsc --noEmit` ✅ COMPLETELY CLEAN throughout. Branding-conformance ✅ GREEN. iOS sim verification as part of close. Android real-device deferred.
+**Boot-gate:** `tsc --noEmit` ✅ COMPLETELY CLEAN throughout. Branding-conformance ✅ GREEN. iOS sim ✅ launched past splash (user verified post-fix). Android emulator ✅ verified end-to-end (banner scrim + new row layout visible on screenshot). TestFlight 3.1.1 (883) ✅ archived + exported + uploaded via `scripts/ios-archive.sh --upload` (Delivery UUID `c6a28c96-2306-42bc-ac79-dc0bba3eef14`).
+
+**TestFlight-cycle env recovery:** during the upload, xcodebuild errored on `iOS 26.5 platform not installed` (the platform support files for the bumped Xcode SDK were missing — manifested earlier in the day as zero-eligible-destinations for sim builds too). Fix: `xcrun devicectl manage unpair --device <id>` removed the leftover Wi-Fi-paired iPhone trust record, then `xcodebuild -downloadAllPlatforms` pulled iOS 26.5 / watchOS 26.5 / tvOS 26.5 (~16 GB). The download then caused the archive to fail with "No space left on device" — cleared by `rm -rf ~/Library/Developer/Xcode/DerivedData/*` to recover 22 GB. **New standing rule** captured: after a major Xcode auto-update, run `xcodebuild -downloadPlatform iOS` BEFORE the first `npm run ios` or archive; budget ~20 GB free disk.
 
 **New standing rules (Sprint 13):**
 - Multi-line JSX `{/* … */}` comments need `* `-prefixed continuation lines so the branding-conformance comment-line filter matches them.
