@@ -745,8 +745,12 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
                 versesCount={item.verses_count}
                 revelationPlace={item.revelation_place}
                 color={GRADIENT_COLORS[item.id % GRADIENT_COLORS.length]}
-                onPress={() => {}}
-                mushafLink
+                onPress={() =>
+                  router.push({
+                    pathname: '/(tabs)/(a.home)/reciter/browse',
+                    params: {view: 'all', surahId: item.id},
+                  })
+                }
               />
             )}
             keyExtractor={item => `surah-${item.id}`}

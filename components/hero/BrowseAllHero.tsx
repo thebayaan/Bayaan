@@ -322,6 +322,31 @@ export function BrowseAllHero({style}: BrowseAllHeroProps) {
             ))}
           </View>
 
+          {/* Sprint 13 follow-up — readability scrim. The face-collage mosaic
+              has uneven brightness across ~63 reciter photos, so the title
+              text loses contrast over light-toned tiles. A flat semi-opaque
+              scrim between the mosaic and the content layer darkens the
+              entire background uniformly when collage is on; the colored-
+              tile fallback (already low-contrast by design) skips it. */}
+          {imageUrls && (
+            <View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  // Dark mode: title is light text → dark scrim.
+                  // Light mode: title is dark text → light scrim. Tuned high
+                  // enough that the title clearly reads on every reciter
+                  // face tile (each photo has different luminance) while
+                  // leaving enough of the mosaic visible for the brand feel.
+                  backgroundColor: isDark
+                    ? 'rgba(0,0,0,0.60)'
+                    : 'rgba(255,255,255,0.65)',
+                },
+              ]}
+            />
+          )}
+
           {/* Content */}
           <View style={styles.content}>
             <View style={styles.textContainer}>
