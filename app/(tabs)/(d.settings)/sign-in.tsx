@@ -11,17 +11,21 @@
 
 import React from 'react';
 import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRouter} from 'expo-router';
 import {moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
 import {useAuth} from '@/services/auth';
+import {useBottomInset} from '@/hooks/useBottomInset';
 
 export default function SettingsSignIn() {
   const {theme} = useTheme();
   const router = useRouter();
   const {status, lastError, signIn} = useAuth();
   const isWorking = status === 'loading';
+  // Sprint 12 fix — the floating mini-player + tab bar overlap the CTA otherwise.
+  // useBottomInset returns 0 extra when no track is queued, so this is harmless
+  // for users who haven't started playback yet.
+  const bottomInset = useBottomInset();
 
   // If sign-in succeeded, pop back to Settings.
   React.useEffect(() => {
@@ -31,9 +35,13 @@ export default function SettingsSignIn() {
   }, [status, router]);
 
   return (
-    <SafeAreaView
-      style={[styles.container, {backgroundColor: theme.colors.background}]}
-      edges={['bottom']}>
+    // Plain View (not SafeAreaView): `useBottomInset()` already adds the
+    // safe-area bottom inset; wrapping in SafeAreaView edges={['bottom']}
+    // would double-deduct on home-indicator iPhones (~34pt of dead space
+    // below the Cancel button). Top safe-area is owned by the Settings
+    // stack header.
+    <View
+      style={[styles.container, {backgroundColor: theme.colors.background}]}>
       <View style={styles.content}>
         <Text style={[styles.title, {color: theme.colors.text}]}>
           Sign in to Qariah
@@ -57,7 +65,7 @@ export default function SettingsSignIn() {
           </View>
         ) : null}
       </View>
-      <View style={styles.footer}>
+      <View style={[styles.footer, {paddingBottom: bottomInset + moderateScale(12)}]}>
         <Pressable
           onPress={signIn}
           disabled={isWorking}
@@ -87,7 +95,7 @@ export default function SettingsSignIn() {
           </Text>
         </Pressable>
       </View>
-    </SafeAreaView>
+    </View>
   );
 }
 

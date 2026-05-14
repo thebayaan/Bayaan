@@ -34,6 +34,7 @@ import {
 } from '@/services/userState/exportImport';
 import {isV1RestoreDone} from '@/services/userState/v1Restore';
 import {ImportConfirmModal} from '@/components/auth/ImportConfirmModal';
+import {useBottomInset} from '@/hooks/useBottomInset';
 import * as Sentry from '@sentry/react-native';
 
 export default function YourDataScreen() {
@@ -42,6 +43,8 @@ export default function YourDataScreen() {
   const glassColorScheme = useGlassColorScheme();
   const {status} = useAuth();
   const {retryV1Restore} = useUserState();
+  // Sprint 12 fix — clear the floating mini-player + tab bar (zero when no track).
+  const bottomInset = useBottomInset();
 
   const [exporting, setExporting] = useState(false);
   const [importPending, setImportPending] = useState(false);
@@ -155,7 +158,7 @@ export default function YourDataScreen() {
     <View style={styles.container}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={styles.scrollContent}>
+        contentContainerStyle={[styles.scrollContent, {paddingBottom: bottomInset + moderateScale(40)}]}>
         <Text style={styles.intro}>
           Your favorites and listening history live on this device. Use Export
           to save a backup or move data to another device, and Import to load
