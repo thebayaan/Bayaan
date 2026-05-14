@@ -179,6 +179,8 @@ export interface RestoreMergeResult {
   surahsAdded: number;
   recitersSkippedNoSlug: number;
   recitationsSkippedNoSlug: number;
+  /** Sprint 13 — distinct from NoSlug: the v1 row had a slug but no surah number. */
+  recitationsSkippedNoSurah: number;
   recitationsSkippedNoReciter: number;
   recitationsSkippedNoRewayat: number;
 }
@@ -192,12 +194,16 @@ export async function mergeV1IntoLocalStores(
     surahsAdded: 0,
     recitersSkippedNoSlug: 0,
     recitationsSkippedNoSlug: 0,
+    recitationsSkippedNoSurah: 0,
     recitationsSkippedNoReciter: 0,
     recitationsSkippedNoRewayat: 0,
   };
 
-  // 1. Reciter favorites — look up v2 Reciter by slug, add via store.
+  // 1. Reciter favorites — look up v2 Reciter by slug, then add via the
+  // batch method so the QF favorites-sync queue gets ONE enqueue with the
+  // final list rather than N enqueues (Sprint 13, TECH_DEBT #52).
   const favStore = useFavoriteRecitersStore.getState();
+  const recitersToAdd: Reciter[] = [];
   for (const v1r of state.favorites.reciters) {
     if (!v1r.slug) {
       result.recitersSkippedNoSlug++;
@@ -209,9 +215,9 @@ export async function mergeV1IntoLocalStores(
       continue;
     }
     if (favStore.isFavoriteReciter(reciter.id)) continue; // already a favorite
-    favStore.addFavoriteReciter(reciter);
-    result.recitersAdded++;
+    recitersToAdd.push(reciter);
   }
+  result.recitersAdded = favStore.addFavoriteRecitersBatch(recitersToAdd);
 
   // 2. Recitation favorites — map (slug, surahNumber, rewayah-name) into lovedStore.
   const loved = useLovedStore.getState();
@@ -221,8 +227,11 @@ export async function mergeV1IntoLocalStores(
       continue;
     }
     if (rec.surahNumber === null) {
-      // Schema allows null; extractor filters; defensive guard.
-      result.recitationsSkippedNoSlug++;
+      // Sprint 13 — was incorrectly bucketed under recitationsSkippedNoSlug
+      // (review caught the mismatch — slug is present here, surah is the
+      // missing field). Schema allows null; extractor filters; defensive
+      // guard.
+      result.recitationsSkippedNoSurah++;
       continue;
     }
     const reciter = findReciterBySlug(rec.reciterSlug);

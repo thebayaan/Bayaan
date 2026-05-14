@@ -8,7 +8,7 @@ import {
   Platform,
 } from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
-import {moderateScale, verticalScale} from 'react-native-size-matters';
+import {moderateScale} from 'react-native-size-matters';
 import {getMultipleRandomTracks} from '@/utils/randomRecitation';
 import * as Haptics from 'expo-haptics';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
@@ -24,8 +24,9 @@ import {
   renderFullWidthBackground,
   getTextColors,
 } from './random-recitation/backgrounds';
-import {SESSION_SEED} from '@/components/hero/heroThemes';
-import {COPY_VARIANTS} from './random-recitation/types';
+// Sprint 13 — COPY_VARIANTS intentionally retained in
+// `./random-recitation/types` for fork-discipline (don't delete upstream
+// data). We bypass it here and render a single "Shuffle" title.
 
 function showToast(message: string) {
   if (Platform.OS === 'android') {
@@ -48,12 +49,6 @@ export function RandomRecitationHero({
   const {theme} = useTheme();
   const {updateQueue, play} = usePlayerActions();
   const {startNewChain} = useRecentlyPlayedStore();
-
-  // Pick a copy variant per session (cycling)
-  const copy = useMemo(() => {
-    const index = Math.abs(SESSION_SEED) % COPY_VARIANTS.length;
-    return COPY_VARIANTS[index];
-  }, []);
 
   // Animation
   const scale = useSharedValue(1);
@@ -138,14 +133,11 @@ export function RandomRecitationHero({
         {/* Always gradient ribbon background */}
         {renderFullWidthBackground('fw-ribbon', theme)}
 
-        {/* Content */}
+        {/* Content — Sprint 13: simplified to a single "Shuffle" label */}
         <View style={styles.content}>
           <View style={styles.textContainer}>
             <Text style={[styles.title, {color: textColors.labelColor}]}>
-              {copy.label}
-            </Text>
-            <Text style={[styles.subtitle, {color: textColors.subtitleColor}]}>
-              {copy.subtitle}
+              Shuffle
             </Text>
           </View>
         </View>
@@ -172,13 +164,8 @@ const createStyles = (theme: Theme) =>
     },
     title: {
       fontFamily: 'Manrope-Bold',
-      fontSize: moderateScale(9),
-      letterSpacing: moderateScale(0.5),
-      marginBottom: verticalScale(2),
+      fontSize: moderateScale(13),
+      letterSpacing: moderateScale(0.3),
       textTransform: 'uppercase',
-    },
-    subtitle: {
-      fontFamily: 'Manrope-Medium',
-      fontSize: moderateScale(11),
     },
   });

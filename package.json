@@ -7,7 +7,7 @@
     "postinstall": "patch-package && node scripts/bootstrap-android-local-properties.js",
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
-    "android": "expo run:android",
+    "android": "JAVA_HOME=$(/usr/libexec/java_home -v 21 2>/dev/null || echo $JAVA_HOME) PATH=$JAVA_HOME/bin:$PATH expo run:android",
     "ios": "LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 expo run:ios",
     "web": "expo start --web",
     "test": "jest --watchAll",

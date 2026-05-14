@@ -91,7 +91,7 @@ export const featureFlags = {
    * (MMKV, pure client). Always safe to show — degrades to hidden when
    * the user hasn't listened to anything yet.
    */
-  qariahMostPlayedRow: true, // v2 (auto-hides when empty)
+  qariahMostPlayedRow: false, // Sprint 13 — hidden from Listen tab (was v2 default-on Sprint 8)
 
   /**
    * Home-row: "Trending This Week". Backed by a server-side aggregate
@@ -128,6 +128,78 @@ export const featureFlags = {
    * but is always treated as empty when this flag is off.
    */
   qariahRecitationStyleFilter: false, // permanent — Qariah does not use this taxonomy
+
+  // ───────── Sprint 13 — Listen tab redesign (Qariah-only) ─────────
+
+  /**
+   * Home-row: "Explore by Surah". Surah-grid row that takes the user
+   * straight into a surah-detail screen. New in Sprint 13 — anchors the
+   * Listen tab's discovery section at slot #2.
+   */
+  qariahExploreBySurahRow: true, // v2
+
+  /**
+   * Home-row: "Honored Reciters". Curated collection of reciters in
+   * `HONORED_RECITER_NAMES` (data/reciterCollections.ts). Empty until
+   * the Sprint 13 curation CSV is filled and applied. Auto-hides when
+   * the resolved list is empty.
+   */
+  qariahHonoredRecitersRow: true, // v2 (auto-hides when empty)
+
+  /**
+   * Home-row: "Paradise Reciters". Curated collection — same pattern as
+   * Honored. Empty until curation lands.
+   */
+  qariahParadiseRecitersRow: true, // v2 (auto-hides when empty)
+
+  /**
+   * Home-row: "Newly Added". Filters `RECITERS` by `Reciter.date` within
+   * the last 30 days. Today's catalog has no reciters in that window;
+   * the row auto-hides when empty and populates as new reciters land via
+   * `scripts/generate-catalog.mjs`.
+   */
+  qariahNewlyAddedRow: true, // v2 (auto-hides when empty)
+
+  /**
+   * Home-row: "Full Recording". Reciters who have at least one rewayat
+   * covering all 114 surahs. Today the catalog has 2 (Hajjah Maria Ulfah
+   * and Zaynab Talha) — populates as catalog grows.
+   */
+  qariahFullRecordingRow: true, // v2 (auto-hides when empty)
+
+  /**
+   * `BrowseAllHero` background: when true, renders an animated mosaic of
+   * reciter photos pulled from `catalog.json` `image_url`; when false,
+   * falls back to the Sprint 0 colored-tile mosaic. Flag is the perf-
+   * degradation safety valve — flip to false if ~280 `<Image>` tiles
+   * drop frames on low-end devices.
+   */
+  qariahReciterFaceCollage: true, // v2 (fallback to colored tiles when false)
+
+  // ───────── Sprint 13 — Rows hidden from Listen tab (Qariah-only) ─────────
+  //
+  // These rows still exist upstream and still render in code (fork-discipline:
+  // never delete). They're flag-gated off in Qariah's Listen tab so the
+  // Sprint 13 product layout shows only the 10 curated rows. Flip back on if
+  // we revisit the layout.
+
+  /** Sprint 13 — Hide the "New to Quran? Start Here" home row. */
+  qariahNewToQuranRow: false, // v2.x
+
+  /** Sprint 13 — Hide the "Featured Reciters" home row (superseded by Honored Reciters). */
+  qariahFeaturedRecitersRow: false, // v2.x
+
+  /** Sprint 13 — Hide the "Your Playlists" home row (playlists still accessible from the player). */
+  qariahYourPlaylistsRow: false, // v2.x
+
+  /** Sprint 13 — Hide the "Best for Tajweed" home row (too narrow for Listen tab). */
+  qariahBestForTajweedRow: false, // v2.x
+
+  /** Sprint 13 — Hide the "Best for Memorization" home row (too narrow for Listen tab). */
+  qariahBestForMemorizationRow: false, // v2.x
+
+  /** Sprint 13 — Hide the "From your Collection" home row (duplicative with Favorites). */
+  qariahFromCollectionRow: false, // v2.x
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

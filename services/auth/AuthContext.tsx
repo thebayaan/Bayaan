@@ -58,6 +58,10 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
 
   const signOut = useCallback(async () => {
     await Auth.signOut();
+    // Sprint 13 (TECH_DEBT #51) — drop the QF /userinfo cache so the next
+    // sign-in re-fetches cleanly without leaking the previous user's email.
+    const {clearQfUserInfoCache} = await import('@/services/userState/qfUserInfo');
+    clearQfUserInfoCache();
     setStatus('unauthenticated');
     setLastError(null);
   }, []);

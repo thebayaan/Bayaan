@@ -1,136 +1,50 @@
 /**
- * One-shot api-v2 → QF migration shim.
+ * Sprint 4 → Sprint 13 — tombstoned.
  *
- * Existing installs (Qariah and inherited upstream layout) hold local state in:
- *   - useFavoriteRecitersStore (zustand persist key 'player-favorite-reciters-storage')
- *   - useRecentlyPlayedStore (zustand persist key 'player-recently-played-storage')
+ * Originally (Sprint 4, S4.4) this module seeded the QF user-data API with
+ * local favorites + reading session on first authenticated mount. The seed
+ * was a one-shot bridge between pre-Sprint-4 local-only installs and the
+ * (deferred-then-cancelled) api-v2-backed sync model.
  *
- * Pre-Sprint-4 these were local-only. After Sprint 4, signed-in users get them
- * mirrored to QF user-data API. To avoid losing already-local state on first
- * sign-in, this shim:
+ * Sprint 11 (D1) changed the identity story entirely: api-v2 has no
+ * passwords, sync is deferred to a future Cloudflare Worker (D2), and
+ * Sprint 11's `v1Restore.ts` covers the only real migration path (R2-keyed
+ * v1 → v2 one-shot restore). The original seed has had no effect since
+ * the QF api-v2 sync was paused.
  *
- *   1. On first authenticated mount (per device), checks `@qariah:v2migrationDone`.
- *   2. If unset:
- *      a. Reads local favorites and recently-played head.
- *      b. Pulls QF preferences + latest reading_session.
- *      c. Seeds QF if QF is empty for that key — never overwrites QF state.
- *      d. Sets `@qariah:v2migrationDone = '1'`.
+ * Sprint 13 (TECH_DEBT #50) — body removed. The exported `MIGRATION_FLAG_KEY`
+ * stays as a tombstone constant so future migration logic doesn't reuse the
+ * AsyncStorage key, and `runMigrationShimIfNeeded` stays as a no-op export
+ * so any out-of-tree caller fails open. UserStateContext no longer invokes it.
  *
- * Idempotent: a second call after the flag is set is a no-op.
- *
- * NOTE on the persist key: Sprint 3 plan referenced 'favorite-reciters-storage'
- * but the actual Zustand persist key (per `services/player/store/favoriteRecitersStore.ts`)
- * is 'player-favorite-reciters-storage'. We read the actual key.
- *
- * Sprint 4 (S4.4).
+ * Do NOT re-enable without a corresponding D2 design — the Sprint 4 shape
+ * predates the canonical `QariahUserStateV1` schema and would corrupt the
+ * post-Sprint-11 invariants.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {getPreference, QARIAH_PREF_KEYS} from './preferences';
-import {getLatestReadingSession} from './readingSessions';
-import {enqueueFavoritesSync, enqueueReadingSessionSync} from './syncBus';
 
-const MIGRATION_FLAG_KEY = '@qariah:v2migrationDone';
-const FAVORITES_PERSIST_KEY = 'player-favorite-reciters-storage';
-const RECENTLY_PLAYED_PERSIST_KEY = 'player-recently-played-storage';
+/**
+ * Tombstone — reserved AsyncStorage key. Sprint 4's old shim used to
+ * write '1' here after a successful seed. The key is never read or
+ * written in Sprint 13+; reserved here to prevent future logic from
+ * reusing it.
+ */
+export const MIGRATION_FLAG_KEY = '@qariah:v2migrationDone';
 
-interface ZustandPersistEnvelope<S> {
-  state: S;
-  version?: number;
-}
-
-interface PersistedFavoritesState {
-  favoriteReciterIds?: string[];
-}
-
-interface PersistedRecentlyPlayedState {
-  recentTracks?: Array<{
-    reciter?: {id?: string};
-    surah?: {id?: number};
-    timestamp?: number;
-  }>;
-}
-
-async function readPersistedJson<T>(asyncStorageKey: string): Promise<T | null> {
-  try {
-    const raw = await AsyncStorage.getItem(asyncStorageKey);
-    if (!raw) return null;
-    const env = JSON.parse(raw) as ZustandPersistEnvelope<T>;
-    return env?.state ?? null;
-  } catch {
-    return null;
-  }
-}
-
+/**
+ * No-op. Originally seeded QF api-v2 from local stores on first auth;
+ * Sprint 13 removed the body — the seed served no purpose post-Sprint-11.
+ */
 export async function runMigrationShimIfNeeded(): Promise<void> {
-  const flag = await AsyncStorage.getItem(MIGRATION_FLAG_KEY).catch(() => null);
-  if (flag) return; // already migrated on this device
-
-  // Read local state ─────────────────────────────────────────────────
-  const localFavorites = await readPersistedJson<PersistedFavoritesState>(
-    FAVORITES_PERSIST_KEY,
-  );
-  const favoriteIds = localFavorites?.favoriteReciterIds ?? [];
-
-  const localRecent = await readPersistedJson<PersistedRecentlyPlayedState>(
-    RECENTLY_PLAYED_PERSIST_KEY,
-  );
-  const recentHead = localRecent?.recentTracks?.[0];
-
-  // Read QF state ───────────────────────────────────────────────────
-  let qfFavorites: string[] | null = null;
-  try {
-    qfFavorites = await getPreference<string[]>(
-      QARIAH_PREF_KEYS.favoriteReciterIds,
-    );
-  } catch {
-    // Treat as unknown — fail-safe to skip migration this round.
-    return;
-  }
-
-  let qfReadingSession;
-  try {
-    qfReadingSession = await getLatestReadingSession();
-  } catch {
-    return;
-  }
-
-  // Seed empty QF keys ───────────────────────────────────────────────
-  const qfFavoritesEmpty =
-    qfFavorites === null ||
-    (Array.isArray(qfFavorites) && qfFavorites.length === 0);
-  if (qfFavoritesEmpty && favoriteIds.length > 0) {
-    enqueueFavoritesSync(favoriteIds);
-  }
-
-  if (
-    qfReadingSession === null &&
-    recentHead?.reciter?.id !== undefined &&
-    recentHead?.surah?.id !== undefined
-  ) {
-    enqueueReadingSessionSync({
-      reciterId: String(recentHead.reciter.id),
-      surahNumber: Number(recentHead.surah.id),
-      ayahNumber: 1,
-      timestamp: recentHead.timestamp
-        ? new Date(recentHead.timestamp).toISOString()
-        : new Date().toISOString(),
-    });
-  }
-
-  // Mark migration complete — survives reinstalls only via QF state, not this
-  // flag. AsyncStorage on a fresh install starts empty, but QF will already
-  // have the data (so the second seed is a no-op).
-  try {
-    await AsyncStorage.setItem(MIGRATION_FLAG_KEY, '1');
-  } catch {
-    // If we can't write the flag, the worst case is the shim runs once more
-    // next launch — both reads will see QF non-empty and seed nothing. Safe.
-  }
+  /* tombstoned — see file header */
 }
 
 /**
- * Test-only — clears the flag so the shim re-runs on next call.
+ * Test-only — clears the (now-unused) flag.
+ * Kept for backwards-compat with any test fixture that may have referenced
+ * it. New tests should not depend on this symbol.
+ *
  * @internal
  */
 export async function _clearMigrationFlag(): Promise<void> {

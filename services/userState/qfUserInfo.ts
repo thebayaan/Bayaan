@@ -33,14 +33,43 @@ export class QfUserInfoError extends Error {
 }
 
 /**
+ * Sprint 13 (TECH_DEBT #51) — module-level cache keyed by access token.
+ * Settings → Account focuses on every Settings tab navigation; without this
+ * cache, each focus pinged QF /userinfo. The cache invalidates automatically
+ * when the access token rotates (sign-out / refresh / re-auth) because the
+ * key changes.
+ */
+let _cache: {token: string; info: QfUserInfo} | null = null;
+
+/**
+ * Clear the QF userinfo cache. Call on sign-out so the next sign-in re-fetches
+ * cleanly without leaking the previous user's email.
+ */
+export function clearQfUserInfoCache(): void {
+  _cache = null;
+}
+
+/**
  * Fetch the user's QF profile from the OAuth /userinfo endpoint.
  *
  * Returns null if no access token is available (not signed in).
  * Throws QfUserInfoError on non-2xx response or network failure.
+ *
+ * Sprint 13 — cached per access token. Calls within the same token's lifetime
+ * return the cached value without a network round-trip. Cache invalidates
+ * automatically when the access token rotates; call `clearQfUserInfoCache()`
+ * on sign-out for an explicit reset.
  */
 export async function fetchQfUserInfo(): Promise<QfUserInfo | null> {
   const token = await getValidAccessToken();
-  if (!token) return null;
+  if (!token) {
+    // Not signed in — make sure we don't keep a stale cached value.
+    if (_cache) _cache = null;
+    return null;
+  }
+  if (_cache && _cache.token === token) {
+    return _cache.info;
+  }
 
   // QF's /userinfo lives on the auth server (Ory Hydra), not the API base.
   // The config's `endpoints.token` is the closest path we already construct;
@@ -75,10 +104,14 @@ export async function fetchQfUserInfo(): Promise<QfUserInfo | null> {
   if (typeof data.email !== 'string' || !data.email) {
     throw new QfUserInfoError(`QF /userinfo returned no email`, res.status);
   }
-  return {
+  const info: QfUserInfo = {
     email: data.email,
     first_name: data.first_name ?? '',
     last_name: data.last_name ?? '',
     sub: data.sub ?? '',
   };
+  // Sprint 13 (TECH_DEBT #51) — cache the success path. Failures + null
+  // (signed-out) paths bypass the cache so transient errors don't get stuck.
+  _cache = {token, info};
+  return info;
 }

@@ -37,7 +37,9 @@ import {
 import {scheduleSyncFlush, flushSyncQueue} from './syncQueue';
 import {getPreference, QARIAH_PREF_KEYS} from './preferences';
 import {getLatestReadingSession} from './readingSessions';
-import {runMigrationShimIfNeeded} from './migrationShim';
+// Sprint 13 — `runMigrationShimIfNeeded` is tombstoned (TECH_DEBT #50). The
+// Sprint 4 seed-to-QF shim served no purpose post-Sprint-11 and was removed.
+// `services/userState/migrationShim.ts` is kept as a tombstone file.
 import {checkForV1Restore, type RestoreCandidate} from './v1Restore';
 import {V1RestoreModal} from '@/components/auth/V1RestoreModal';
 import * as Sentry from '@sentry/react-native';
@@ -131,11 +133,8 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
       } catch (e) {
         if (__DEV__) console.warn('[userState] initial QF pull failed:', e);
       }
-      try {
-        await runMigrationShimIfNeeded();
-      } catch (e) {
-        if (__DEV__) console.warn('[userState] migration shim failed:', e);
-      }
+      // Sprint 13 (TECH_DEBT #50) — Sprint-4 migration shim removed; it was
+      // dead code post-Sprint-11 and added a round-trip on every auth event.
       // Sprint 11 — v1 restore check (idempotent; sets done-flag on terminal states).
       if (!cancelled) await runV1RestoreCheck();
       if (!cancelled) scheduleSyncFlush('initial-auth-pull');

@@ -225,3 +225,75 @@ export function getReciterCollection(
 export function getCuratedReciters(count?: number): Reciter[] {
   return count ? RECITERS.slice(0, count) : [...RECITERS];
 }
+
+// ───────── Sprint 13 — Listen tab redesign (Qariah-only) ─────────
+
+/**
+ * Sprint 13 — Honored Reciters collection. Filled via the curation CSV
+ * at `planning/sprint-13-reciter-curation.csv` (column: `honored=true`)
+ * processed by `scripts/apply-sprint-13-curation.ts`. Starts empty.
+ */
+const HONORED_RECITER_NAMES: string[] = [];
+
+/**
+ * Sprint 13 — Paradise Reciters collection. Same pattern as Honored.
+ */
+const PARADISE_RECITER_NAMES: string[] = [];
+
+/**
+ * Gets reciters tagged as "Honored" via the Sprint 13 curation CSV.
+ * Auto-empty until curation lands; the home-row gate auto-hides on empty.
+ */
+export function getHonoredReciters(count?: number): Reciter[] {
+  const reciters = HONORED_RECITER_NAMES.map(findReciterByName).filter(
+    (reciter): reciter is Reciter => reciter !== undefined,
+  );
+  return count ? reciters.slice(0, count) : reciters;
+}
+
+/**
+ * Gets reciters tagged as "Paradise" via the Sprint 13 curation CSV.
+ */
+export function getParadiseReciters(count?: number): Reciter[] {
+  const reciters = PARADISE_RECITER_NAMES.map(findReciterByName).filter(
+    (reciter): reciter is Reciter => reciter !== undefined,
+  );
+  return count ? reciters.slice(0, count) : reciters;
+}
+
+/**
+ * Sprint 13 — "Newly Added" Listen-tab row.
+ * Filters `RECITERS` by `Reciter.date` within the last `windowDays` days
+ * (default 30). Today's catalog `date` values range 2021-09 → 2024-11,
+ * so the row is empty today; it auto-populates as `scripts/generate-catalog.mjs`
+ * adds new reciters with current dates. Sorts newest-first.
+ */
+export function getNewlyAddedReciters(
+  windowDays = 30,
+  count?: number,
+): Reciter[] {
+  const now = Date.now();
+  const cutoff = now - windowDays * 24 * 60 * 60 * 1000;
+  const reciters = RECITERS.filter(r => {
+    if (!r.date) return false;
+    const t = Date.parse(r.date);
+    return Number.isFinite(t) && t >= cutoff && t <= now;
+  }).sort((a, b) => Date.parse(b.date!) - Date.parse(a.date!));
+  return count ? reciters.slice(0, count) : reciters;
+}
+
+/**
+ * Sprint 13 — "Full Recording" Listen-tab row.
+ * Reciters with at least one rewayat that covers all 114 surahs
+ * (counted as `surah_list.filter(s => s != null).length === 114`).
+ * In today's catalog: Hajjah Maria Ulfah and Zaynab Talha.
+ */
+export function getFullRecordingReciters(count?: number): Reciter[] {
+  const reciters = RECITERS.filter(r =>
+    (r.rewayat || []).some(rw => {
+      const surahs = (rw.surah_list || []).filter(s => s != null);
+      return surahs.length === 114;
+    }),
+  );
+  return count ? reciters.slice(0, count) : reciters;
+}

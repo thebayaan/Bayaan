@@ -92,6 +92,44 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-13 — Sprint 13 (Listen tab redesign + Sprint 11 polish) **CLOSED** same-day. ~2–3 hr foreground + 2 parallel worktree sub-agents + 1 code-review sub-agent. Detail in `planning/retro-sprint-13.md` + `planning/handoffs/handoff-sprint-13.md`.
+
+Headline: **10-row curated Listen tab + thinner reciter-face banner + Sprint 11 polish trio resolved, all in 1 PR.**
+
+Sprint 13 deliverables:
+- **S13.1** — Listen tab row reorder: new order with 5 brand-new rows (Explore by Surah, Honored Reciters, Paradise Reciters, Newly Added, Full Recording) + reveal of Explore by Country (gated on CSV curation, currently empty) + 6 existing rows flag-hidden (Most Played, New to Quran, Featured, Playlists, Tajweed, Memorization, Collection). Your Favorites kept at slot #10.
+- **S13.2** — Banner refresh: top banner 150 → `moderateScale(75)` with reciter-face collage background (`expo-image`, cachePolicy memory-disk, deterministic indexing). Flag `qariahReciterFaceCollage` is the perf safety valve — flip false → falls back to original colored mosaic. Second banner copy collapsed to literal "Shuffle".
+- **S13.3** — Sprint 11 polish trio: TECH_DEBT #50 (migrationShim tombstoned), #51 (cache fetchQfUserInfo), #52 (addFavoriteRecitersBatch).
+- **S13.4** — TECH_DEBT #45: `npm run android` bakes `JAVA_HOME=java21`.
+- **S13.5** — `planning/sprint-13-reciter-curation.csv` + `scripts/apply-sprint-13-curation.ts` — 63-row curation handoff for the user to fill country/honored/paradise offline.
+
+**Code-review-driven fixes** (caught by `feature-dev:code-reviewer` agent before merge):
+- Pre-existing Sprint 11 bug — `recitationsSkippedNoSlug` was being incremented for the `surahNumber === null` branch in `mergeV1IntoLocalStores`. Added a new `recitationsSkippedNoSurah` counter.
+- Performance — new Explore-by-Surah inline `FlatList` lacked `getItemLayout`; added.
+
+**Scope decisions confirmed at kickoff (carry forward):**
+- F2/F3/F5 cancelled (dropped from roadmap).
+- B3 dual-player RFC deferred.
+- D2 Cloudflare Worker deferred again (no sync complaints; Export/Import covers backup; revisit at sync-complaint or 12-month mark).
+- TECH_DEBT #53 (QF public client registration) owner-coordinated externally.
+
+**Boot-gate:** `tsc --noEmit` ✅ COMPLETELY CLEAN throughout. Branding-conformance ✅ GREEN. iOS sim verification as part of close. Android real-device deferred.
+
+**New standing rules (Sprint 13):**
+- Multi-line JSX `{/* … */}` comments need `* `-prefixed continuation lines so the branding-conformance comment-line filter matches them.
+- When sub-agents touch a shared config file (`config/featureFlags.ts`, `data/reciterCollections.ts`, etc.), pre-commit the seam inline BEFORE dispatching.
+
+**Deferred to Sprint 14:**
+- Fill the Sprint-13 curation CSV → run the import script → flip `qariahCountryRow: true`. Verify Honored / Paradise / Country rows render.
+- Verify whether `scripts/generate-catalog.mjs` stamps current dates for new reciters (drives whether "Newly Added" ever populates).
+- `qariahReciterFaceCollage` perf check on a low-end Android device.
+- TECH_DEBT #38 Translations row destination route — needs UX decision.
+- TECH_DEBT #54 XF-NNN RFC for `branding.homeRowOrder` config seam (Bayaan upstream candidate).
+- TECH_DEBT #45 chore PR upstream — Java 21 in `npm android`.
+- All Sprint-12-deferred items still apply (D2 Worker fast-follow when triggered).
+
+---
+
 2026-05-13 — Sprint 12 (user-feedback sprint — TestFlight 3.1.0 (926)) **CLOSED** same-day. ~3 hr foreground. Not kickoff-driven — driven entirely by a real-user WhatsApp feedback session (audio notes + screenshots, 2026-05-12). Detail in `planning/retro-sprint-12.md` + `planning/handoffs/handoff-sprint-12.md`.
 
 Headline: **7 user-reported issues fixed in 1 PR ([#9](https://github.com/omar-zarka/qariah-v2/pull/9)) via 4 parallel worktree agents.** Build 3.1.0 (926) pushed to TestFlight.

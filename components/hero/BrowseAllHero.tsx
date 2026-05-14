@@ -6,6 +6,7 @@ import {
   Pressable,
   InteractionManager,
 } from 'react-native';
+import {Image} from 'expo-image';
 import {Link} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
 import {moderateScale} from 'react-native-size-matters';
@@ -22,6 +23,8 @@ import Svg, {Path} from 'react-native-svg';
 import {SESSION_SEED, pickHeroTheme} from '@/components/hero/heroThemes';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
+import {RECITERS} from '@/data/reciterData';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 const TILE_COLORS = [
   '#fbbf24',
@@ -56,8 +59,8 @@ const LABEL_VARIANTS = [
   'Browse',
 ];
 
-// Match SurahsHero height
-const CARD_HEIGHT = moderateScale(150);
+// Sprint 13 — height matched to the compact RandomRecitationHero (75pt)
+const CARD_HEIGHT = moderateScale(75);
 const TILE_SIZE = moderateScale(16);
 const TILE_RADIUS = moderateScale(3);
 const TILE_GAP = moderateScale(3);
@@ -90,6 +93,7 @@ const COLUMN_CONFIGS = [
 interface TileData {
   fill: string;
   opacity: number;
+  imageUrl?: string;
 }
 
 // Generate tile colors/opacities for a single column
@@ -97,17 +101,24 @@ function generateColumnTiles(
   seed: number,
   colIndex: number,
   count: number,
+  imageUrls?: string[],
 ): TileData[] {
   let s = seed + colIndex * 7919; // different seed per column
   function nextRand() {
     s = (s * 16807 + 11) % 2147483647;
     return (s & 0x7fffffff) / 2147483647;
   }
+  const hasImages = imageUrls && imageUrls.length > 0;
   const tiles: TileData[] = [];
   for (let i = 0; i < count; i++) {
+    // Deterministic image-index pattern: varies by row+col but reproducible
+    const imageUrl = hasImages
+      ? imageUrls![(i * 7 + colIndex * 3) % imageUrls!.length]
+      : undefined;
     tiles.push({
       fill: TILE_COLORS[Math.floor(nextRand() * TILE_COLORS.length)],
       opacity: 0.15 + nextRand() * 0.25,
+      imageUrl,
     });
   }
   return tiles;
@@ -121,20 +132,23 @@ const TileColumn = React.memo(
     tilesPerColumn,
     speed,
     startOffset,
+    imageUrls,
   }: {
     colIndex: number;
     tileOpacity: number;
     tilesPerColumn: number;
     speed: number;
     startOffset: number;
+    imageUrls?: string[];
   }) => {
     const scrollY = useSharedValue(startOffset);
     const mountedRef = useRef(true);
 
     // Generate tiles for this column (doubled for seamless loop)
     const tiles = useMemo(
-      () => generateColumnTiles(SESSION_SEED, colIndex, tilesPerColumn),
-      [colIndex, tilesPerColumn],
+      () =>
+        generateColumnTiles(SESSION_SEED, colIndex, tilesPerColumn, imageUrls),
+      [colIndex, tilesPerColumn, imageUrls],
     );
 
     const singleSetHeight = tilesPerColumn * TILE_STEP;
@@ -170,19 +184,36 @@ const TileColumn = React.memo(
     return (
       <View style={columnStyles.wrapper}>
         <Animated.View style={animatedStyle}>
-          {allTiles.map((tile, i) => (
-            <View
-              key={i}
-              style={[
-                columnStyles.tile,
-                {
-                  backgroundColor: Color(tile.fill)
-                    .alpha(tile.opacity * tileOpacity)
-                    .toString(),
-                },
-              ]}
-            />
-          ))}
+          {allTiles.map((tile, i) =>
+            tile.imageUrl ? (
+              <View
+                key={i}
+                style={[
+                  columnStyles.tile,
+                  {opacity: tile.opacity + tileOpacity},
+                ]}>
+                <Image
+                  source={{uri: tile.imageUrl}}
+                  style={columnStyles.tileImage}
+                  contentFit="cover"
+                  cachePolicy="memory-disk"
+                  transition={0}
+                />
+              </View>
+            ) : (
+              <View
+                key={i}
+                style={[
+                  columnStyles.tile,
+                  {
+                    backgroundColor: Color(tile.fill)
+                      .alpha(tile.opacity * tileOpacity)
+                      .toString(),
+                  },
+                ]}
+              />
+            ),
+          )}
         </Animated.View>
       </View>
     );
@@ -201,6 +232,11 @@ const columnStyles = StyleSheet.create({
     height: TILE_SIZE,
     borderRadius: TILE_RADIUS,
     marginBottom: TILE_GAP,
+    overflow: 'hidden',
+  },
+  tileImage: {
+    width: '100%',
+    height: '100%',
   },
 });
 
@@ -235,6 +271,19 @@ export function BrowseAllHero({style}: BrowseAllHeroProps) {
   // and let flexbox + overflow handle the rest
   const columnCount = COLUMN_CONFIGS.length;
 
+  // Sprint 13 — when the face-collage flag is on, pull reciter image URLs
+  // from RECITERS. RECITERS is populated in-place by dataService on app
+  // boot; if it's still empty (cold start before fetch), fall back to the
+  // colored-tile mosaic for this render.
+  const faceCollageEnabled = isFeatureEnabled('qariahReciterFaceCollage');
+  const imageUrls = useMemo(() => {
+    if (!faceCollageEnabled) return undefined;
+    const urls = RECITERS.map(r => r.image_url).filter(
+      (u): u is string => typeof u === 'string' && u.length > 0,
+    );
+    return urls.length > 0 ? urls : undefined;
+  }, [faceCollageEnabled]);
+
   const scale = useSharedValue(1);
   const pressAnimStyle = useAnimatedStyle(() => ({
     transform: [{scale: scale.value}],
@@ -268,6 +317,7 @@ export function BrowseAllHero({style}: BrowseAllHeroProps) {
                 tilesPerColumn={tilesPerColumn}
                 speed={config.speed}
                 startOffset={config.startOffset}
+                imageUrls={imageUrls}
               />
             ))}
           </View>
@@ -319,26 +369,25 @@ const createStyles = (theme: Theme) =>
     content: {
       flex: 1,
       flexDirection: 'row',
-      alignItems: 'flex-end',
-      paddingHorizontal: moderateScale(16),
-      paddingBottom: moderateScale(14),
+      alignItems: 'center',
+      paddingHorizontal: moderateScale(14),
+      paddingVertical: moderateScale(8),
     },
     textContainer: {
       flex: 1,
-      justifyContent: 'flex-end',
+      justifyContent: 'center',
     },
     label: {
       fontFamily: 'Manrope-Bold',
       fontSize: moderateScale(9),
-      letterSpacing: 1.2,
+      letterSpacing: 0.5,
       marginBottom: moderateScale(2),
     },
     title: {
       fontFamily: 'Manrope-SemiBold',
-      fontSize: moderateScale(14),
+      fontSize: moderateScale(13),
     },
     chevron: {
       marginLeft: moderateScale(8),
-      marginBottom: moderateScale(2),
     },
   });

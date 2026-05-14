@@ -32,7 +32,14 @@ import {
   getFeaturedReciters,
   getCuratedReciters,
   getFollowAlongReciters,
+  getHonoredReciters,
+  getParadiseReciters,
+  getNewlyAddedReciters,
+  getFullRecordingReciters,
 } from '@/data/reciterCollections';
+import {SURAHS} from '@/data/surahData';
+import {SurahCard} from '@/components/cards/SurahCard';
+import {GRADIENT_COLORS} from '@/utils/gradientColors';
 import {useTimestampStore} from '@/store/timestampStore';
 import {getAllRewayatTypes, RewayatInfo} from '@/data/rewayatCollections';
 import RewayatCard from '@/components/cards/RewayatCard';
@@ -541,6 +548,53 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   );
   const rewayatTypes = useMemo(() => getAllRewayatTypes(), []);
 
+  // Sprint 13 — Qariah-specific reciter collections.
+  // Honored + Paradise are curated lists (driven by the Sprint 13 CSV);
+  // they return empty arrays until the CSV is filled in and auto-hide.
+  // Newly Added is algorithmic (catalog `added_at` window) and Full
+  // Recording is algorithmic (catalog flag) — both return non-empty data
+  // today and render whenever data exists.
+  const honoredReciters = useMemo(
+    () =>
+      isFeatureEnabled('qariahHonoredRecitersRow')
+        ? seededShuffle(getHonoredReciters(), sessionSeed + 10)
+        : [],
+    [sessionSeed],
+  );
+  const paradiseReciters = useMemo(
+    () =>
+      isFeatureEnabled('qariahParadiseRecitersRow')
+        ? seededShuffle(getParadiseReciters(), sessionSeed + 11)
+        : [],
+    [sessionSeed],
+  );
+  const newlyAddedReciters = useMemo(
+    () =>
+      isFeatureEnabled('qariahNewlyAddedRow')
+        ? getNewlyAddedReciters(30)
+        : [],
+    [],
+  );
+  const fullRecordingReciters = useMemo(
+    () =>
+      isFeatureEnabled('qariahFullRecordingRow')
+        ? seededShuffle(getFullRecordingReciters(), sessionSeed + 12)
+        : [],
+    [sessionSeed],
+  );
+
+  // Sprint 13 — Explore by Surah row data. The Mushaf tab owns full
+  // surah browsing; this row surfaces the same SURAHS list as a quick
+  // horizontal jumpoff, each card linking directly to /mushaf?surah=N.
+  // Cap at 30 for a punchy horizontal scroll (the full 114 is too long
+  // for a discovery row — users with intent to browse all surahs have
+  // the dedicated Mushaf tab).
+  const exploreSurahs = useMemo(
+    () =>
+      isFeatureEnabled('qariahExploreBySurahRow') ? SURAHS.slice(0, 30) : [],
+    [],
+  );
+
   // Sprint 8 — feedback-driven home rows.
   // Country + translation rows live behind feature flags; their data is
   // computed once per session (cheap, no network). Most-played is hooked
@@ -645,7 +699,18 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       {/* Use the unified RecitersHero component */}
       <RecitersHero />
 
-      {/* Recently played tracks - high priority for immediate access */}
+      {/*
+        * Sprint 13 — Listen tab row layout (Qariah v2):
+        *   1. Continue Listening · 2. Explore by Surah · 3. Explore by Rewaya
+        *   4. Explore by Country · 5. Translations · 6. Honored Reciters
+        *   7. Paradise Reciters · 8. Newly Added · 9. Full Recording
+        *   10. Your Favorites · 11. Trending This Week.
+        *
+        * All other upstream rows below are preserved code-only (flag-hidden)
+        * per fork-discipline rule #2 (feature flags, not deletions).
+        */}
+
+      {/* Slot 1 — Recently played tracks; high priority for immediate access. */}
       {validRecentTracks.length > 0 && (
         <Section
           title="Continue Listening"
@@ -657,12 +722,58 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       )}
 
-      {/* Rewayat collection — Browse by different narration styles.
-          Qariah promotes this to slot #2 to surface narration variety
-          immediately after the user's continue-listening row. */}
+      {/* Slot 2 — Explore by Surah. Sprint 13 NEW.
+          Inline horizontal FlatList of SurahCards (mushafLink=true) so a
+          tap deep-links into /mushaf?surah=N — same destination as the
+          Mushaf tab's surah grid. Capped at 30 entries; the dedicated
+          Mushaf tab covers full 114-surah browsing. Gated by
+          `qariahExploreBySurahRow`. */}
+      {exploreSurahs.length > 0 && (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, {color: theme.colors.text}]}>
+              Explore by Surah
+            </Text>
+          </View>
+          <FlatList
+            data={exploreSurahs}
+            renderItem={({item}) => (
+              <SurahCard
+                id={item.id}
+                name={item.name}
+                translatedName={item.translated_name_english}
+                versesCount={item.verses_count}
+                revelationPlace={item.revelation_place}
+                color={GRADIENT_COLORS[item.id % GRADIENT_COLORS.length]}
+                onPress={() => {}}
+                mushafLink
+              />
+            )}
+            keyExtractor={item => `surah-${item.id}`}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.sectionContent}
+            removeClippedSubviews={true}
+            maxToRenderPerBatch={5}
+            windowSize={3}
+            initialNumToRender={5}
+            // Sprint 13 code-review fix — SurahCard is fixed-width
+            // `moderateScale(120)` + the section's `moderateScale(8)` gap.
+            // Providing getItemLayout lets RN skip per-item measurement on
+            // scroll, matching the pattern used elsewhere in this file.
+            getItemLayout={(_, index) => {
+              const length = moderateScale(120) + moderateScale(8);
+              return {length, offset: length * index, index};
+            }}
+          />
+        </View>
+      )}
+
+      {/* Slot 3 — Explore by Rewaya. Renamed from "Explore by Rewayah"
+          (dropping the trailing 'h') in Sprint 13 per copy review. */}
       {rewayatTypes.length > 0 && (
         <Section
-          title="Explore by Rewayah"
+          title="Explore by Rewaya"
           data={rewayatTypes}
           variant="rewayat"
           onReciterPress={onReciterPress}
@@ -671,12 +782,103 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       )}
 
-      {/* Sprint 8 — Trending This Week. Server-aggregated PostHog events
-          published as static JSON to R2 by
-          scripts/publish-trending-reciters.mjs. Auto-hides when the
-          upstream JSON is empty, missing, or unreachable.
-          Qariah promotes this to slot #3 to anchor the social/discovery
-          rhythm at the top of the home tab. */}
+      {/* Slot 4 — Explore by Country. Moved up from slot #11 in Sprint 13.
+          Still gated by `qariahCountryRow: false` — flips on when the
+          country-curation CSV lands. Auto-hides today. */}
+      {isFeatureEnabled('qariahCountryRow') && countries.length > 0 && (
+        <Section
+          title="Browse by Country"
+          data={countries}
+          variant="country"
+          onReciterPress={onReciterPress}
+          onCountryPress={handleCountryPress}
+          theme={theme}
+        />
+      )}
+
+      {/* Slot 5 — Translations. Moved up from slot #12 in Sprint 13.
+          Still gated by `qariahTranslationsRow: false` — auto-hides
+          until the translation registry is curated. */}
+      {isFeatureEnabled('qariahTranslationsRow') && translations.length > 0 && (
+        <Section
+          title="Browse by Translation"
+          data={translations}
+          variant="translation"
+          onReciterPress={onReciterPress}
+          onTranslationPress={handleTranslationPress}
+          theme={theme}
+        />
+      )}
+
+      {/* Slot 6 — Honored Reciters. Sprint 13 NEW. Curated subset of the
+          catalog (driven by the Sprint 13 CSV). Gated by
+          `qariahHonoredRecitersRow` AND non-empty data — empty until
+          curation lands, then auto-renders. */}
+      {honoredReciters.length > 0 && (
+        <Section
+          title="Honored Reciters"
+          data={honoredReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      )}
+
+      {/* Slot 7 — Paradise Reciters. Sprint 13 NEW. Curated subset
+          (Sprint 13 CSV). Gated by `qariahParadiseRecitersRow` AND
+          non-empty data. */}
+      {paradiseReciters.length > 0 && (
+        <Section
+          title="Paradise Reciters"
+          data={paradiseReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      )}
+
+      {/* Slot 8 — Newly Added. Sprint 13 NEW. Algorithmic: reciters
+          added to the catalog within the past 30 days. Gated by
+          `qariahNewlyAddedRow` AND non-empty data — auto-hides when
+          no recent additions. */}
+      {newlyAddedReciters.length > 0 && (
+        <Section
+          title="Newly Added"
+          data={newlyAddedReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      )}
+
+      {/* Slot 9 — Full Recording. Sprint 13 NEW. Reciters with a complete
+          114-surah catalog (algorithmic). Gated by
+          `qariahFullRecordingRow` AND non-empty data. */}
+      {fullRecordingReciters.length > 0 && (
+        <Section
+          title="Full Recording"
+          data={fullRecordingReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      )}
+
+      {/* Slot 10 — Your Favorites. Moved down from slot #6 in Sprint 13. */}
+      {favoriteRecitersSection.length > 0 && (
+        <Section
+          title="Your Favorites"
+          data={favoriteRecitersSection}
+          variant="circular"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      )}
+
+      {/* Slot 11 — Trending This Week. Moved down from slot #3 in Sprint 13.
+          Server-aggregated PostHog events published as static JSON to R2
+          by scripts/publish-trending-reciters.mjs. Auto-hides when the
+          upstream JSON is empty, missing, or unreachable. */}
       {isFeatureEnabled('qariahTrendingRow') && trendingReciters.length > 0 && (
         <Section
           title="Trending This Week"
@@ -687,8 +889,13 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       )}
 
-      {/* Sprint 8 — Most Played by You. Pure-client aggregate from MMKV.
-          Auto-hides when the user hasn't listened to anything recently. */}
+      {/* ----- Sprint 13 — rows below this line are flag-hidden but
+          preserved in source per fork-discipline rule #2 (feature flags,
+          not deletions). They render when their respective Qariah flags
+          flip to true. ----- */}
+
+      {/* Most Played by You — hidden in Sprint 13 (`qariahMostPlayedRow`
+          flipped from true → false). Pure-client aggregate from MMKV. */}
       {isFeatureEnabled('qariahMostPlayedRow') &&
         mostPlayedReciters.length > 0 && (
           <Section
@@ -700,38 +907,32 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           />
         )}
 
-      {/* Where to start - for new users who need guidance (shown only first 5 times) */}
-      {showNewToQuran && beginnerFriendlyReciters.length > 0 && (
-        <Section
-          title="New to Quran? Start Here"
-          data={beginnerFriendlyReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
+      {/* New to Quran? Start Here — for new users who need guidance
+          (originally shown only first 5 times). Sprint 13 adds the
+          `qariahNewToQuranRow` flag gate; flag is false today. */}
+      {isFeatureEnabled('qariahNewToQuranRow') &&
+        showNewToQuran &&
+        beginnerFriendlyReciters.length > 0 && (
+          <Section
+            title="New to Quran? Start Here"
+            data={beginnerFriendlyReciters}
+            variant="default"
+            onReciterPress={onReciterPress}
+            theme={theme}
+          />
+        )}
 
-      {/* User favorites - personal relevance section */}
-      {favoriteRecitersSection.length > 0 && (
-        <Section
-          title="Your Favorites"
-          data={favoriteRecitersSection}
-          variant="circular"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
-
-      {/* Featured section - showcase spotlighted content prominently */}
-      {featuredReciters.length > 0 && (
-        <Section
-          title="Featured Reciters"
-          data={featuredReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
+      {/* Featured Reciters — Sprint 13 hides via `qariahFeaturedRecitersRow`. */}
+      {isFeatureEnabled('qariahFeaturedRecitersRow') &&
+        featuredReciters.length > 0 && (
+          <Section
+            title="Featured Reciters"
+            data={featuredReciters}
+            variant="default"
+            onReciterPress={onReciterPress}
+            theme={theme}
+          />
+        )}
 
       {/* Adhkar section */}
       {isFeatureEnabled('adhkar') && adhkarLoaded && adhkarCategories.length > 0 && (
@@ -773,24 +974,8 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         </View>
       )}
 
-      {/* Follow Along - reciters with verse-by-verse tracking.
-          Hidden from home tab in Qariah v2 via `qariahFollowAlongRow`.
-          The follow-along feature itself still works on individual
-          reciter pages (gated by `ayahFollowAlong`). Row preserved for
-          fork-discipline (feature flags, not deletions). */}
-      {isFeatureEnabled('qariahFollowAlongRow') &&
-        followAlongReciters.length > 0 && (
-          <Section
-            title="Follow Along"
-            data={followAlongReciters}
-            variant="default"
-            onReciterPress={onReciterPress}
-            theme={theme}
-          />
-        )}
-
-      {/* User playlists - personal collections */}
-      {playlists.length > 0 && (
+      {/* Your Playlists — Sprint 13 hides via `qariahYourPlaylistsRow`. */}
+      {isFeatureEnabled('qariahYourPlaylistsRow') && playlists.length > 0 && (
         <Section
           title="Your Playlists"
           data={seededShuffle(playlists, sessionSeed + 8).slice(0, 10)}
@@ -801,10 +986,8 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       )}
 
-      {/* Exclusives - exclusive content showcased prominently.
-          Hidden from home tab in Qariah v2 via `qariahExclusivesRow` —
-          Qariah doesn't have an exclusive-content track yet. Row
-          preserved for fork-discipline (feature flags, not deletions). */}
+      {/* Exclusives — hidden via `qariahExclusivesRow` (Qariah doesn't
+          have an exclusive-content track yet). Preserved per fork rule. */}
       {isFeatureEnabled('qariahExclusivesRow') &&
         bayaanOriginalsReciters.length > 0 && (
           <Section
@@ -816,63 +999,58 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           />
         )}
 
-      {/* Purpose-based collections come next */}
-      {tajweedReciters.length > 0 && (
-        <Section
-          title="Best for Tajweed"
-          data={tajweedReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
+      {/* Best for Tajweed — Sprint 13 hides via `qariahBestForTajweedRow`. */}
+      {isFeatureEnabled('qariahBestForTajweedRow') &&
+        tajweedReciters.length > 0 && (
+          <Section
+            title="Best for Tajweed"
+            data={tajweedReciters}
+            variant="default"
+            onReciterPress={onReciterPress}
+            theme={theme}
+          />
+        )}
 
-      {memorizationReciters.length > 0 && (
-        <Section
-          title="Best for Memorization"
-          data={memorizationReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
+      {/* Best for Memorization — Sprint 13 hides via
+          `qariahBestForMemorizationRow`. */}
+      {isFeatureEnabled('qariahBestForMemorizationRow') &&
+        memorizationReciters.length > 0 && (
+          <Section
+            title="Best for Memorization"
+            data={memorizationReciters}
+            variant="default"
+            onReciterPress={onReciterPress}
+            theme={theme}
+          />
+        )}
 
-      {/* Sprint 8 — Browse by Country/Region. Gated by feature flag;
-          additionally hidden if no reciter has a populated `country` yet. */}
-      {isFeatureEnabled('qariahCountryRow') && countries.length > 0 && (
-        <Section
-          title="Browse by Country"
-          data={countries}
-          variant="country"
-          onReciterPress={onReciterPress}
-          onCountryPress={handleCountryPress}
-          theme={theme}
-        />
-      )}
+      {/* Follow Along — hidden via `qariahFollowAlongRow`. The
+          follow-along feature itself still works on individual reciter
+          pages (gated by `ayahFollowAlong`). */}
+      {isFeatureEnabled('qariahFollowAlongRow') &&
+        followAlongReciters.length > 0 && (
+          <Section
+            title="Follow Along"
+            data={followAlongReciters}
+            variant="default"
+            onReciterPress={onReciterPress}
+            theme={theme}
+          />
+        )}
 
-      {/* Sprint 8 — Browse by Translation. Gated by feature flag;
-          additionally hidden when the curated translation registry is empty. */}
-      {isFeatureEnabled('qariahTranslationsRow') && translations.length > 0 && (
-        <Section
-          title="Browse by Translation"
-          data={translations}
-          variant="translation"
-          onReciterPress={onReciterPress}
-          onTranslationPress={handleTranslationPress}
-          theme={theme}
-        />
-      )}
-
-      {/* Personal collection at the end */}
-      {collectionReciters.length > 0 && (
-        <Section
-          title="From your Collection"
-          data={collectionReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
+      {/* From your Collection — Sprint 13 hides via
+          `qariahFromCollectionRow`. Aggregated from favorites + loved
+          + downloads. */}
+      {isFeatureEnabled('qariahFromCollectionRow') &&
+        collectionReciters.length > 0 && (
+          <Section
+            title="From your Collection"
+            data={collectionReciters}
+            variant="default"
+            onReciterPress={onReciterPress}
+            theme={theme}
+          />
+        )}
     </ScrollView>
   );
 }
