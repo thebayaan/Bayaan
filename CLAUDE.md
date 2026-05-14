@@ -140,64 +140,12 @@ Sprint 11 deliverables:
 
 ---
 
-## Sprint 10 (closed 2026-05-10) — kept for context, will move to archive next sprint
-
-2026-05-10 — Sprint 10 (production brand artwork rollout + same-day TestFlight) **CLOSED** same-day kickoff + close. **Not kickoff-skill-driven** — opportunistic batch sparked by Sentry dashboard triage; escalated into the full brand-artwork rollout + 3 orthogonal copy/nav improvements driven by parallel agents. ~5 hr foreground. Detail in `planning/retro-sprint-10.md` + `planning/handoffs/handoff-sprint-10.md`.
-
-Headline: **6 PRs landed on `qariah-main` + TestFlight 3.1.0 (872) delivered to App Store Connect.** Delivery UUID `65101aae-5835-48dd-965a-160d07e0d4f5`. First build with production Qariah artwork end-to-end (icons, splash, About-page logo, Android notification icon) — inherited Bayaan placeholders fully retired.
-
-Sprint 10 deliverables:
-- **PR #3 — Sentry noise cleanup** (`ebfa964`) — dead `<Stack.Screen name="account">` + 8× `name="settings/*"` declarations removed; `beforeSend` filter for transient SurahNameV4 typeface race (TECH_DEBT #43 documents the real fix).
-- **PR #4 — Brand artwork rollout** (`a1ed6ec`) — 8 PNG variants generated from one master logo, recipe baked into `assets/branding/README.md`. iOS asset catalog + Android resources at all densities refreshed. `assets/images/icon.png` (4-screen import) also swapped. Sage/Teal palette locked in `config/branding.js`. DIVERGENCE_LEDGER "placeholder artwork" row flipped to Resolved 10.
-- **PR #5 — Home row reorder** (`6a53227`) — top three rows: Continue Listening → Explore by Rewayah → Trending This Week. Follow Along + Exclusives hidden via new `qariahFollowAlongRow` + `qariahExclusivesRow` flags.
-- **PR #6 — `female` → `women`** (`df83ce4`) — 5 user-facing copy edits; Quran translation JSON correctly skipped.
-- **PR #7 — Tab bar rename** (`4232e1b`) — Home → Listen, Surahs → Mushaf. `HeadphonesIcon` added to `components/Icons.tsx`.
-- **PR #8 — Cleaner HeadphonesIcon** (`06a376e`) — third iteration converged on `<Feather name="headphones" />` (matches the dominant icon family across the app). Drops custom-SVG churn.
-
-**Boot-gate:** iOS sim ✅ (iPhone 16 Pro launched past splash with all 4 PR changes visible). Android emulator ✅ (`qariah_pixel_7`, MainActivity topResumed; required `adb reverse` workaround for Metro reach — now a standing rule). TestFlight 872 ✅ uploaded. `tsc --noEmit` ✅ clean on every PR. Branding-conformance ✅ GREEN on all 6 PRs.
-
-**New standing rules (Sprint 10)** — see hard-rules #10–#12 above. Summary:
-- **One worktree per concurrent agent.** Three agents deadlocked in the same working tree until two of them retried in isolated worktrees.
-- **`adb reverse tcp:8081 tcp:8081`** + localhost dev-client URL on Android. The LAN IP that Expo CLI advertises isn't reliably reachable from the emulator's NAT'd network; symptom is a stale JS bundle while the native APK is correct.
-- **Don't `pkill -f 'expo'` while altool is uploading.** Caught altool as a child of the `expo run:ios` process tree during sim teardown — the upload aborted silently mid-asset-transfer. Use targeted PID kills or `xcrun simctl shutdown` instead.
-
-Other lessons (not promoted to hard rules):
-- **When a glyph exists in `@expo/vector-icons`, use it.** Two custom-SVG headphones iterations lost to Feather's stock glyph.
-- **When replacing a placeholder icon, match the placeholder's visual scale**, not iOS's "fill the icon" guideline. Bayaan asterisk was ~50% of canvas; first Qariah icon was ~85% and looked cramped.
-- **Audit ALL `require('@/assets/images/*')` callsites when swapping brand artwork.** Sprint 6 missed `assets/images/icon.png` (a separate copy from `assets/branding/icon.png`); 4 screens kept the Bayaan asterisk for 4 sprints.
-
-**Deferred to Sprint 11:**
-- Companion upstream Bayaan PR for the dead `<Stack.Screen>` routes (PR #3 fix exists verbatim upstream).
-- TECH_DEBT #43 real fix (SurahNameV4 typeface race — replace `useFonts` fallback with sync `useSyncExternalStore` read of `mushafPreloadService.fontMgr`).
-- TECH_DEBT #35 finish (39 remaining lint findings → flip rule to `'error'`).
-- TECH_DEBT #36/#37/#38 follow-ups.
-- App Store Connect listing UI paste-in — user-paced.
-
----
-
-## Post-Sprint-10 addendum — 2026-05-13 (mid-Sprint-11)
-
-Three Sprint-10-deferred user-paced items landed via post-close work on `qariah-main`. Detail in `planning/handoffs/handoff-sprint-10.md` → "Post-close addendum" section.
-
-- **PostHog dashboards LIVE.** `scripts/posthog/setup-dashboards.mjs` provisions 3 dashboards × 19 insights at `us.posthog.com/project/410593/` idempotently. Commits `a0d5342` + `8d6f2c4`. Doc corrected: region was EU in spec, project is US.
-- **Sentry alerts CONFIGURED** in UI: catch-all errors (covers spec Alerts 1+2) + Alerts 3 (rate threshold) + 4 (P95 perf). Synthetic crash test PASSED. No code changes.
-- **Bayaan upstream PR #255 NEW** — `feat(analytics): include reciter_name on playback events` (+32 LOC, 7 files, all tests pass). Unblocks PostHog "Top reciters" tile from breaking down by UUID once merged+synced. Tracked as TECH_DEBT #48.
-- **Bayaan upstream PR #251 review ADDRESSED** — all 6 of Osman's `CHANGES_REQUESTED` points resolved across 7 follow-up commits (user had pre-emptively done the fix work; this session added the prettier-fix). Awaiting re-review. TECH_DEBT row #47 added.
-- **Bayaan upstream PRs #253/#254 WITHDRAWN by us** — branding theme + tab label overrides; agreed with Osman's critique that the abstractions were half-built (`primary` excluded backwards-by-design; labels-without-icons load-bearing too soon). Scoping lesson, not maintainer rejection.
-
-**Current Bayaan upstream PR queue (4 open, all by us):** #244 (ReciterImage prop-drop, 6d stale), #245 (tsx standardization), #251 (verify-version-sync, re-review pending), #255 (analytics reciter_name, just opened).
-- Real-device walkthrough of TestFlight 872.
-- Bio CSV ingestion.
-- Phone screenshots for stores.
-- Move Sprint 8 and Sprint 7 detail sections into archives.
-
----
-
 ## Older sprints
 
-For Sprint 9 and earlier detail, see `planning/retro-sprint-{N}.md` + `planning/handoffs/handoff-sprint-{N}.md`. Standing rules from those sprints carry forward and are tracked in the current handoff (`planning/handoffs/handoff-sprint-11.md`).
+For Sprint 10 and earlier detail, see `planning/retro-sprint-{N}.md` + `planning/handoffs/handoff-sprint-{N}.md`. Standing rules from those sprints carry forward and are tracked in the current handoff (`planning/handoffs/handoff-sprint-12.md`).
 
 Key prior milestones:
+- **Sprint 10** (closed 2026-05-10) — production brand artwork end-to-end + same-day TestFlight 3.1.0 (872). 6 PRs (#3–#8): Sentry noise cleanup, brand icon/splash rollout (Sage/Teal palette locked), home row reorder, `female` → `women` copy, tab bar rename (Home → Listen, Surahs → Mushaf), Feather headphones glyph. Inherited Bayaan placeholders fully retired. Hard-rules #10–#12 added (one worktree per agent; `adb reverse` for Android+Metro; don't `pkill -f 'expo'` mid-altool-upload). Post-close addendum (mid-Sprint-11): PostHog dashboards LIVE; Sentry alerts CONFIGURED; Bayaan PR #255 opened; PR #251 review addressed; PRs #253/#254 withdrawn after maintainer feedback.
 - **Sprint 9** (closed 2026-05-09) — upstream sync absorption + lint hardening. 9 upstream PRs absorbed via `37830ca`; 197/236 ESLint findings cleared; `verify-version-sync.js --fix` shipped (TECH_DEBT #39 RESOLVED).
 - **Sprint 8** (2026-05-07) — TestFlight 3.1.0 (827) end-to-end CLI. Sentry/PostHog wiring complete. Lint rule `react/no-unused-prop-types` at `'warn'`.
 - **Sprint 7** (2026-05-07) — TestFlight 3.1.0 (812) first upload. Android signed AAB built (Play Store deferred). PostHog + Sentry runtime live. Android device boot-gate verified post-close. `scripts/verify-version-sync.js` authored + wired into `scripts/ios-archive.sh`.
