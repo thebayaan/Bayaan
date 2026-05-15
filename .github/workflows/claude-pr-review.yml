@@ -5,7 +5,9 @@ name: Claude PR Review
 # repo owner per CLAUDE.md operating principles.
 #
 # Requirements:
-#   - ANTHROPIC_API_KEY secret in repo settings
+#   - CLAUDE_CODE_OAUTH_TOKEN secret in repo settings — generated locally with
+#     `claude setup-token` (uses the maintainer's Claude Code Pro/Max
+#     subscription quota, not pay-per-token API credits).
 #   - Installed via `/install-github-app` in Claude Code, or follow:
 #     https://github.com/anthropics/claude-code-action/blob/main/docs/setup.md
 
@@ -35,7 +37,7 @@ jobs:
       - name: Claude Code Review
         uses: anthropics/claude-code-action@v1
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: |
             You are reviewing a pull request against the Qariah v2 repo — a
             fork-and-rebrand of `thebayaan/Bayaan`. Read `CLAUDE.md` and
