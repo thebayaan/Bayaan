@@ -50,7 +50,7 @@ jobs:
 
       - name: Publish update
         env:
-          EXPO_PUBLIC_EAS_PROJECT_ID: e31ace41-2d1b-4777-8230-8c8264277d59
+          EXPO_PUBLIC_EAS_PROJECT_ID: 55b936ca-b0fa-4298-a5de-b1b39b77178d
         run: |
           # Sanitize branch name: EAS branch names allow [a-zA-Z0-9._-] only.
           SAFE_BRANCH="$(echo "${GITHUB_REF_NAME}" | tr -c 'a-zA-Z0-9._-' '-')"

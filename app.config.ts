@@ -12,7 +12,7 @@ const versionInfo = require('./scripts/generate-version');
 const APPLE_TEAM_ID = process.env.APPLE_TEAM_ID ?? 'S4W5Q2L53W';
 const EAS_PROJECT_ID_FROM_ENV = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
 const EAS_PROJECT_ID =
-  EAS_PROJECT_ID_FROM_ENV ?? 'e31ace41-2d1b-4777-8230-8c8264277d59';
+  EAS_PROJECT_ID_FROM_ENV ?? '55b936ca-b0fa-4298-a5de-b1b39b77178d';
 // Only enable Expo OTA updates when the EAS project ID is explicitly set via
 // env. Forks that don't set it get no update checks (no phone-home to the
 // maintainer's Expo project).
