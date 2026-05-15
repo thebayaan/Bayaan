@@ -92,6 +92,49 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-15 — Sprint 14 (Curation finalization + Listen-tab top reshape + tech-debt sweep + 2 user-feedback rounds) **CLOSED + SHIPPED**. ~6 hr foreground + 2 parallel worktree sub-agents (ESLint cleanup + code-review) + multiple iteration rounds. Detail in `planning/retro-sprint-14.md` + `planning/handoffs/handoff-sprint-14.md`.
+
+Headline: **3-tile Listen-tab top + 67-reciter catalog (4 translation reciters added) + country/rewayah polish + 5 tech-debt rows resolved — TestFlight 3.1.2 (952) uploaded.**
+
+Three batches landed on `qariah-main`:
+- **[#16](https://github.com/omar-zarka/qariah-v2/pull/16)** — feat(s14): curation finalization + Listen-tab top reshape + tech-debt sweep (S14.1–S14.3 + sub-agent ESLint cleanup + code-review fixes).
+- **`0c9e348` / `04ac169`** (post-merge round 2) — country row data path fix (R2 catalog upload + DATA_VERSION bump) + Shuffle pill width + country filter wiring + rewayah Arabic glyphs + country code monogram badges.
+- **`86f44ad`** (post-merge round 3, cherry-picked) — re-import metadata + 4 missing reciters via api-v3 + Surahs of Prophets +1 + browse-all-surahs header/route fixes + calligraphy cutoff fix.
+
+Sprint 14 deliverables:
+- **S14.1** — Apply combined reciter metadata CSV. New `scripts/apply-reciter-metadata.ts` supersedes Sprint 13's. Country populated for all reciters; bio_en for ~58; paradise=8, honored=5 (round-3 update).
+- **S14.2** — Listen-tab top 3-tile grid (`components/hero/ListenTabTopGrid.tsx` + `SurahPill.tsx`). Stacked Reciter + Surah pills (left, equal-sized, flex 1) + tall Shuffle pill (right, fixed `moderateScale(88)` width). Drops the Sprint-13 Explore-by-Surah row.
+- **S14.3** — Tech debt sweep: #5 (release checklist), #27 (xcpretty SIGPIPE), #28 (iOS team ID drift), #35 (39 → 0 ESLint findings + rule flipped to `'error'`), #55 (delete tombstoned migrationShim).
+- **Round 2 user feedback** — country row data path (live R2 catalog upload + DATA_VERSION bump pattern codified in release checklist), Shuffle pill width, country click → filtered list, rewayah Arabic calligraphy in `ScheherazadeNew-Bold`, country ISO monogram badges replacing globe emoji.
+- **Round 3 user feedback** — re-import updated CSV (5 honored reciters), 4 missing reciters added via `scripts/add-missing-reciters.mjs` (catalog 63 → 67 with 3 marked as translations), Surahs of the Prophets +1 (Al-A'raf), browse-all-surahs header + route + tap-target fixes, calligraphy cutoff fix.
+
+**Sub-agent strategy proven again:** ESLint sub-agent in isolated worktree cleared 39 → 0 findings in parallel; code-review sub-agent caught 2 real bugs (catalog re-write hygiene + SurahPill `%` strings on `<Text>`).
+
+**Boot-gate:** `tsc --noEmit` ✅ COMPLETELY CLEAN throughout. Branding-conformance ✅ GREEN. iOS sim ✅ verified end-to-end across 3 rounds of user feedback. Android — deferred to next-build window. TestFlight 3.1.2 (952) uploaded via `scripts/ios-archive.sh --upload`.
+
+**New standing rules (Sprint 14):**
+- **Catalog data path is two-stage.** Whenever `assets/data/catalog.json` is rewritten locally, `scripts/upload-catalog.mjs` MUST run + `DATA_VERSION` MUST bump in `services/dataService.ts`. Round-1 country-row bug was 100% this. Codified in `CONTRIBUTING-QARIAH.md` release checklist.
+- **`expo-router` Stack.Screen registry needs an entry per route file** to override the default native header. Without an entry the header shows the route filename. Round-3 #4 bug was this.
+- **Auto-merge wins races against late commits.** If a PR has auto-merge enabled, late commits race the merge. Verify PR is still open BEFORE pushing follow-on commits, or push to a fresh branch instead. Round-3 cherry-pick recovery was needed.
+- **`pickHeroTheme(seed)` accepts an optional seed argument** (Sprint 14 added — discovered via `SurahPill` complementary-theme cycling).
+- **Build-number races on squash-merge.** If `git rev-list --count HEAD` drops below the last shipped TestFlight build number, marketing version bump is required (e.g. 3.1.1 → 3.1.2). `verify-version-sync.js --fix` auto-patches but doesn't change marketing.
+
+**Deferred to Sprint 15+:**
+- TECH_DEBT #57 — bio_en data populated, no UI yet (pair with #38).
+- TECH_DEBT #58 — drop `qariahExploreBySurahRow` flag (kept S14 as removal telegraph).
+- TECH_DEBT #59 — XF-NNN RFC for `branding.listenTabTopComponent` (pairs with #54).
+- TECH_DEBT #60 — proper SVG country silhouettes (currently 2-letter monograms).
+- TECH_DEBT #61 — audio mirror to R2 for the 4 newly-added reciters.
+- TECH_DEBT #62 — apply-reciter-metadata.ts regex fragility on `];`-containing names.
+- TECH_DEBT #63 — Translations Listen-tab row UX decision.
+- TECH_DEBT #54 — `branding.homeRowOrder` XF-NNN RFC.
+- TECH_DEBT #45 — Java 21 npm-script chore PR upstream.
+- TECH_DEBT #27 + #28 — paired ios-archive.sh upstream PR.
+- D2 Cloudflare Worker (still deferred; no sync complaints).
+- B3 dual-player RFC (TECH_DEBT #49).
+
+---
+
 2026-05-14 — Sprint 13 (Listen tab redesign + Sprint 11 polish) **CLOSED + SHIPPED**. ~3–4 hr foreground + 2 parallel worktree sub-agents + 1 code-review sub-agent. Detail in `planning/retro-sprint-13.md` + `planning/handoffs/handoff-sprint-13.md`.
 
 Headline: **10-row curated Listen tab + thinner reciter-face banner + Sprint 11 polish trio resolved + post-merge readability/route fixes — TestFlight 3.1.1 (883) uploaded. Delivery UUID `c6a28c96-2306-42bc-ac79-dc0bba3eef14`.**
