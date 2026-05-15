@@ -137,4 +137,5 @@ jobs:
           eas update \
             --branch "${EAS_BRANCH}" \
             --message "${GITHUB_SHA::7} — ${SUBJECT}" \
+            --platform ios \
             --non-interactive
