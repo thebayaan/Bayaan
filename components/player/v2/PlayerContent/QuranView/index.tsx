@@ -10,7 +10,11 @@ import {Surah} from '@/types/quran';
 import {VerseItem} from './VerseItem';
 import BasmalaHeader from './BasmalaHeader';
 import SurahDivider, {computeDividerTotalHeight} from './SurahDivider';
-import {FlashList, type FlashListRef} from '@shopify/flash-list';
+import {
+  FlashList,
+  type FlashListRef,
+  type ListRenderItemInfo,
+} from '@shopify/flash-list';
 import {useBottomSheetScrollableCreator} from '@gorhom/bottom-sheet';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
@@ -226,7 +230,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
 
   // Render verse items — annotations handled inside VerseItem via per-key selectors
   const renderItem = useCallback(
-    ({item}: {item: EnhancedVerse}) => (
+    ({item}: ListRenderItemInfo<EnhancedVerse>) => (
       <VerseItem
         verse={item}
         onVersePress={onVersePress}

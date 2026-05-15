@@ -6,7 +6,14 @@ import React, {
   useMemo,
   useLayoutEffect,
 } from 'react';
-import {View, Text, FlatList, Dimensions, ViewToken} from 'react-native';
+import {
+  View,
+  Text,
+  FlatList,
+  Dimensions,
+  ViewToken,
+  type ListRenderItemInfo,
+} from 'react-native';
 import {useLocalSearchParams, useRouter, useNavigation} from 'expo-router';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ScaledSheet, moderateScale} from 'react-native-size-matters';
@@ -224,7 +231,7 @@ const SavedDhikrReaderScreen: React.FC = () => {
   );
 
   const renderItem = useCallback(
-    ({item}: {item: Dhikr}) => {
+    ({item}: ListRenderItemInfo<Dhikr>) => {
       return (
         <DhikrPage
           dhikr={item}

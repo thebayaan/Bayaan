@@ -7,7 +7,11 @@ import React, {
   forwardRef,
 } from 'react';
 import {View, Platform} from 'react-native';
-import {FlashList, type FlashListRef} from '@shopify/flash-list';
+import {
+  FlashList,
+  type FlashListRef,
+  type ListRenderItemInfo,
+} from '@shopify/flash-list';
 import {
   Canvas,
   Skia,
@@ -845,7 +849,7 @@ const ContinuousMushafView = forwardRef<
     );
 
     const renderItem = useCallback(
-      ({item}: {item: number}) => {
+      ({item}: ListRenderItemInfo<number>) => {
         if (!fontMgr) return null;
         return (
           <MushafPageContent

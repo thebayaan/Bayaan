@@ -229,16 +229,25 @@ export function getCuratedReciters(count?: number): Reciter[] {
 // ───────── Sprint 13 — Listen tab redesign (Qariah-only) ─────────
 
 /**
- * Sprint 13 — Honored Reciters collection. Filled via the curation CSV
- * at `planning/sprint-13-reciter-curation.csv` (column: `honored=true`)
- * processed by `scripts/apply-sprint-13-curation.ts`. Starts empty.
+ * Sprint 13 — Honored Reciters collection. Filled via the reciter metadata
+ * CSV at `planning/reciter-metadata.csv` (column: `honored=true`)
+ * processed by `scripts/apply-reciter-metadata.ts`. Starts empty.
  */
 const HONORED_RECITER_NAMES: string[] = [];
 
 /**
  * Sprint 13 — Paradise Reciters collection. Same pattern as Honored.
  */
-const PARADISE_RECITER_NAMES: string[] = [];
+const PARADISE_RECITER_NAMES: string[] = [
+  'Munira Abduh رحمها الله (~1920s)',
+  'Sakina Hassan رحمها الله (~1920s)',
+  'Layla Hasan رحمها الله (~1980s)',
+  'Shaykha Mabrooka رحمها الله  (~1910s)',
+  'Zahiyya Sharkas رحمها الله (~2010s)',
+  'Wadouda Badr رحمها الله (~1920s)',
+  'Anwar Mansour رحمها الله (~2010s)',
+  'Wadouda AlManialawia رحمها الله (~1920s)',
+];
 
 /**
  * Gets reciters tagged as "Honored" via the Sprint 13 curation CSV.
@@ -296,4 +305,42 @@ export function getFullRecordingReciters(count?: number): Reciter[] {
     }),
   );
   return count ? reciters.slice(0, count) : reciters;
+}
+
+// ───────── Sprint 14 — translation tag (per-reciter) ─────────
+
+/**
+ * Sprint 14 — slug → translation-tag map. Filled from the
+ * `translation` column of the reciter-metadata CSV by
+ * `scripts/apply-reciter-metadata.ts`. Currently empty across all 63
+ * reciters; the column is a placeholder for a future curation pass.
+ *
+ * When populated, drives `getRecitersByTranslation(tag)` and a future
+ * Listen-tab row gated by `qariahTranslationsRow`.
+ */
+const TRANSLATION_RECITER_SLUGS: Record<string, string> = {};
+
+/**
+ * Sprint 14 — returns reciters whose `translation` tag matches `tag`
+ * (case-insensitive). Falls back to the slug map for catalog snapshots
+ * that haven't picked up the new field yet.
+ */
+export function getRecitersByTranslation(
+  tag: string,
+  count?: number,
+): Reciter[] {
+  const lower = tag.toLowerCase();
+  const fromCatalog = RECITERS.filter(
+    r => (r.translation ?? '').toLowerCase() === lower,
+  );
+  const fromMap = Object.entries(TRANSLATION_RECITER_SLUGS)
+    .filter(([, t]) => t.toLowerCase() === lower)
+    .map(([slug]) =>
+      RECITERS.find(r => r.slug === slug || normalizeReciterName(r.name) === slug),
+    )
+    .filter((r): r is Reciter => r !== undefined);
+  // Dedupe (catalog wins).
+  const seen = new Set(fromCatalog.map(r => r.id));
+  const merged = [...fromCatalog, ...fromMap.filter(r => !seen.has(r.id))];
+  return count ? merged.slice(0, count) : merged;
 }

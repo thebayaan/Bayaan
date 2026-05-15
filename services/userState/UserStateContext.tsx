@@ -37,9 +37,10 @@ import {
 import {scheduleSyncFlush, flushSyncQueue} from './syncQueue';
 import {getPreference, QARIAH_PREF_KEYS} from './preferences';
 import {getLatestReadingSession} from './readingSessions';
-// Sprint 13 — `runMigrationShimIfNeeded` is tombstoned (TECH_DEBT #50). The
-// Sprint 4 seed-to-QF shim served no purpose post-Sprint-11 and was removed.
-// `services/userState/migrationShim.ts` is kept as a tombstone file.
+// Sprint 14 — `services/userState/migrationShim.ts` fully deleted
+// (TECH_DEBT #55). The Sprint 4 seed-to-QF shim was tombstoned in Sprint 13
+// (TECH_DEBT #50) after the Sprint 11 R2 v1-restore path superseded it; no
+// out-of-tree callers surfaced over a sprint of observation.
 import {checkForV1Restore, type RestoreCandidate} from './v1Restore';
 import {V1RestoreModal} from '@/components/auth/V1RestoreModal';
 import * as Sentry from '@sentry/react-native';

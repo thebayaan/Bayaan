@@ -2,6 +2,7 @@ import React, {useMemo} from 'react';
 import {Pressable, Text, View, StyleSheet} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import {CountryInfo} from '@/data/countryCollections';
+import {getCountryISO} from '@/data/countryISO';
 import {useTheme} from '@/hooks/useTheme';
 import Color from 'color';
 import {Link} from 'expo-router';
@@ -41,11 +42,19 @@ function CountryCard({
     },
   };
 
+  // Sprint 14 user feedback — replace the cheesy globe emoji fallback
+  // with a stylized 2-letter ISO 3166 monogram badge. Long-term TODO is
+  // proper SVG country silhouettes (TECH_DEBT row); the monogram is a
+  // ship-now interim that's a real visual upgrade over the emoji.
+  const isoCode = getCountryISO(country.id);
+
   const content = (
     <View style={styles.content}>
-      <Text style={styles.flag} numberOfLines={1}>
-        {country.flag ?? '🌍'}
-      </Text>
+      <View style={styles.badge}>
+        <Text style={styles.badgeText} numberOfLines={1}>
+          {isoCode ?? country.name.slice(0, 2).toUpperCase()}
+        </Text>
+      </View>
       <View style={styles.textContainer}>
         <Text style={styles.name} numberOfLines={2}>
           {country.name}
@@ -120,9 +129,21 @@ function createStyles(
       padding: moderateScale(10),
       justifyContent: 'space-between',
     },
-    flag: {
-      fontSize: moderateScale(22),
-      lineHeight: moderateScale(26),
+    badge: {
+      width: moderateScale(34),
+      height: moderateScale(24),
+      borderRadius: moderateScale(4),
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: Color(theme.colors.text).alpha(0.10).toString(),
+      borderWidth: 1,
+      borderColor: Color(theme.colors.text).alpha(0.18).toString(),
+    },
+    badgeText: {
+      fontSize: moderateScale(11),
+      fontFamily: 'Manrope-ExtraBold',
+      color: theme.colors.text,
+      letterSpacing: 1,
     },
     textContainer: {
       gap: moderateScale(2),

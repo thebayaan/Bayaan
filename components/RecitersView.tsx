@@ -25,6 +25,7 @@ import {PlaylistCard} from '@/components/cards/PlaylistCard';
 import {UserPlaylist} from '@/services/playlist/PlaylistService';
 import {Theme} from '@/utils/themeUtils';
 import {RecitersHero} from '@/components/hero/RecitersHero';
+import {ListenTabTopGrid} from '@/components/hero/ListenTabTopGrid';
 import {
   getTajweedReciters,
   getMemorizationReciters,
@@ -37,9 +38,8 @@ import {
   getNewlyAddedReciters,
   getFullRecordingReciters,
 } from '@/data/reciterCollections';
-import {SURAHS} from '@/data/surahData';
-import {SurahCard} from '@/components/cards/SurahCard';
-import {GRADIENT_COLORS} from '@/utils/gradientColors';
+// Sprint 14 — SURAHS / SurahCard / GRADIENT_COLORS imports dropped along with
+// the Sprint-13 standalone "Explore by Surah" row.
 import {useTimestampStore} from '@/store/timestampStore';
 import {getAllRewayatTypes, RewayatInfo} from '@/data/rewayatCollections';
 import RewayatCard from '@/components/cards/RewayatCard';
@@ -102,7 +102,6 @@ const MemoizedFlatList = React.memo(
     onPlaylistPress?: (playlist: UserPlaylist) => void;
     onCountryPress?: (country: CountryInfo) => void;
     onTranslationPress?: (translation: TranslationInfo) => void;
-    theme: Theme;
   }) => (
     <FlatList
       data={data}
@@ -166,8 +165,7 @@ const MemoizedFlatList = React.memo(
     prevProps.onRewayatPress === nextProps.onRewayatPress &&
     prevProps.onPlaylistPress === nextProps.onPlaylistPress &&
     prevProps.onCountryPress === nextProps.onCountryPress &&
-    prevProps.onTranslationPress === nextProps.onTranslationPress &&
-    prevProps.theme === nextProps.theme,
+    prevProps.onTranslationPress === nextProps.onTranslationPress,
 );
 
 MemoizedFlatList.displayName = 'MemoizedFlatList';
@@ -412,7 +410,6 @@ const Section = React.memo(
           onPlaylistPress={onPlaylistPress}
           onCountryPress={onCountryPress}
           onTranslationPress={onTranslationPress}
-          theme={theme}
         />
       </View>
     );
@@ -583,17 +580,8 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     [sessionSeed],
   );
 
-  // Sprint 13 — Explore by Surah row data. The Mushaf tab owns full
-  // surah browsing; this row surfaces the same SURAHS list as a quick
-  // horizontal jumpoff, each card linking directly to /mushaf?surah=N.
-  // Cap at 30 for a punchy horizontal scroll (the full 114 is too long
-  // for a discovery row — users with intent to browse all surahs have
-  // the dedicated Mushaf tab).
-  const exploreSurahs = useMemo(
-    () =>
-      isFeatureEnabled('qariahExploreBySurahRow') ? SURAHS.slice(0, 30) : [],
-    [],
-  );
+  // Sprint 14 — Sprint-13's `exploreSurahs` row is removed; the Surah
+  // pill in `ListenTabTopGrid` is its replacement entry point.
 
   // Sprint 8 — feedback-driven home rows.
   // Country + translation rows live behind feature flags; their data is
@@ -696,8 +684,18 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       contentInsetAdjustmentBehavior={USE_GLASS ? 'automatic' : 'never'}
       showsVerticalScrollIndicator={false}
       removeClippedSubviews={true}>
-      {/* Use the unified RecitersHero component */}
-      <RecitersHero />
+      {/* Sprint 14 — `ListenTabTopGrid` replaces the upstream
+       * `RecitersHero` (BrowseAllHero stacked over RandomRecitationHero)
+       * with a 3-tile grid: stacked Reciter + Surah pills on the left,
+       * tall Shuffle pill on the right. Flag-gated so flipping
+       * `qariahListenTabTopGrid: false` restores the upstream layout. */}
+      {isFeatureEnabled('qariahListenTabTopGrid') ? (
+        <View style={{marginBottom: moderateScale(16)}}>
+          <ListenTabTopGrid />
+        </View>
+      ) : (
+        <RecitersHero />
+      )}
 
       {/*
         * Sprint 13 — Listen tab row layout (Qariah v2):
@@ -722,56 +720,10 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       )}
 
-      {/* Slot 2 — Explore by Surah. Sprint 13 NEW.
-          Inline horizontal FlatList of SurahCards (mushafLink=true) so a
-          tap deep-links into /mushaf?surah=N — same destination as the
-          Mushaf tab's surah grid. Capped at 30 entries; the dedicated
-          Mushaf tab covers full 114-surah browsing. Gated by
-          `qariahExploreBySurahRow`. */}
-      {exploreSurahs.length > 0 && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, {color: theme.colors.text}]}>
-              Explore by Surah
-            </Text>
-          </View>
-          <FlatList
-            data={exploreSurahs}
-            renderItem={({item}) => (
-              <SurahCard
-                id={item.id}
-                name={item.name}
-                translatedName={item.translated_name_english}
-                versesCount={item.verses_count}
-                revelationPlace={item.revelation_place}
-                color={GRADIENT_COLORS[item.id % GRADIENT_COLORS.length]}
-                onPress={() =>
-                  router.push({
-                    pathname: '/(tabs)/(a.home)/reciter/browse',
-                    params: {view: 'all', surahId: item.id},
-                  })
-                }
-              />
-            )}
-            keyExtractor={item => `surah-${item.id}`}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.sectionContent}
-            removeClippedSubviews={true}
-            maxToRenderPerBatch={5}
-            windowSize={3}
-            initialNumToRender={5}
-            // Sprint 13 code-review fix — SurahCard is fixed-width
-            // `moderateScale(120)` + the section's `moderateScale(8)` gap.
-            // Providing getItemLayout lets RN skip per-item measurement on
-            // scroll, matching the pattern used elsewhere in this file.
-            getItemLayout={(_, index) => {
-              const length = moderateScale(120) + moderateScale(8);
-              return {length, offset: length * index, index};
-            }}
-          />
-        </View>
-      )}
+      {/* Sprint 14 — "Explore by Surah" row removed. The Surah pill in
+          `ListenTabTopGrid` (rendered above) is the replacement entry
+          point and routes to the Mod 2 grid at `(a.home)/browse-all-surahs`,
+          which then feeds tap → filtered reciter list per surah. */}
 
       {/* Slot 3 — Explore by Rewaya. Renamed from "Explore by Rewayah"
           (dropping the trailing 'h') in Sprint 13 per copy review. */}

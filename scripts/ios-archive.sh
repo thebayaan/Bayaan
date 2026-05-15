@@ -150,6 +150,19 @@ node "$(dirname "$0")/verify-version-sync.js" --fix || {
     exit 1
 }
 
+# Sprint 14 (TECH_DEBT #28): if APPLE_TEAM_ID is set in env (sourced from
+# .env.local above), pass DEVELOPMENT_TEAM as an xcodebuild build setting so
+# the archive uses the env value regardless of what's currently committed
+# in ios/*.xcodeproj/project.pbxproj. The pbxproj-baked TEAM_ID drifts after
+# `expo prebuild` is re-run from a different machine + .env state. Earlier
+# sprints (S5/S7) chased this with sed scripts; xcodebuild's CLI override is
+# the proper seam.
+TEAM_OVERRIDE_ARGS=()
+if [ -n "$APPLE_TEAM_ID" ]; then
+    TEAM_OVERRIDE_ARGS+=("DEVELOPMENT_TEAM=$APPLE_TEAM_ID")
+    echo -e "${YELLOW}🔑 Forcing DEVELOPMENT_TEAM=$APPLE_TEAM_ID for archive + export${NC}"
+fi
+
 # Clean build folder (export IPA only — archive lives in Xcode-standard location)
 echo -e "\n${YELLOW}📁 Cleaning build/ (export only — archive is in Xcode Archives/)...${NC}"
 rm -rf build/export
@@ -176,9 +189,17 @@ ARCHIVE_CMD=(xcodebuild
     -destination "generic/platform=iOS"
     -allowProvisioningUpdates
     "${ASC_AUTH_ARGS[@]}"
+    "${TEAM_OVERRIDE_ARGS[@]}"
     archive
 )
-"${ARCHIVE_CMD[@]}" | xcpretty || "${ARCHIVE_CMD[@]}"
+# Sprint 14 (TECH_DEBT #27): only pipe through xcpretty if it's installed.
+# Without this check, the SIGPIPE from a missing xcpretty triggers the
+# `||` fallback and we ran the archive twice (~3 min wasted per cycle).
+if command -v xcpretty >/dev/null 2>&1; then
+    "${ARCHIVE_CMD[@]}" | xcpretty
+else
+    "${ARCHIVE_CMD[@]}"
+fi
 
 if [ ! -d "$ARCHIVE_PATH" ]; then
     echo -e "${RED}❌ Archive failed${NC}"
@@ -195,8 +216,13 @@ EXPORT_CMD=(xcodebuild -exportArchive
     -exportOptionsPlist "$EXPORT_OPTIONS"
     -allowProvisioningUpdates
     "${ASC_AUTH_ARGS[@]}"
+    "${TEAM_OVERRIDE_ARGS[@]}"
 )
-"${EXPORT_CMD[@]}" | xcpretty || "${EXPORT_CMD[@]}"
+if command -v xcpretty >/dev/null 2>&1; then
+    "${EXPORT_CMD[@]}" | xcpretty
+else
+    "${EXPORT_CMD[@]}"
+fi
 
 if [ ! -f "$IPA_PATH" ]; then
     echo -e "${RED}❌ Export failed (expected $IPA_PATH)${NC}"

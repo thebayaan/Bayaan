@@ -15,6 +15,7 @@ import {
   Pressable,
   FlatList,
   ViewToken,
+  type ListRenderItemInfo,
 } from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import Animated, {
@@ -130,7 +131,7 @@ export const WhatsNewModal = forwardRef<WhatsNewModalRef>((_, ref) => {
   );
 
   const renderItem = useCallback(
-    ({item, index}: {item: OnboardingPage; index: number}) => (
+    ({item}: ListRenderItemInfo<OnboardingPage>) => (
       <OnboardingPageComponent
         page={item}
         width={pageWidth}

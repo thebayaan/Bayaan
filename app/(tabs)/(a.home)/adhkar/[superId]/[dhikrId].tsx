@@ -13,6 +13,7 @@ import {
   Dimensions,
   ViewToken,
   Pressable,
+  type ListRenderItemInfo,
 } from 'react-native';
 import {useLocalSearchParams, useRouter, useNavigation} from 'expo-router';
 import {Feather} from '@expo/vector-icons';
@@ -282,7 +283,7 @@ const DhikrReaderScreen: React.FC = () => {
   );
 
   const renderItem = useCallback(
-    ({item}: {item: Dhikr}) => {
+    ({item}: ListRenderItemInfo<Dhikr>) => {
       return (
         <DhikrPage
           dhikr={item}

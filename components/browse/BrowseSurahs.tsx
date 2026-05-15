@@ -340,7 +340,6 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
         id={item.id}
         name={item.name}
         translatedName={item.translated_name_english}
-        versesCount={item.verses_count}
         revelationPlace={item.revelation_place}
         color={getColorForSurah(item.id)}
         onPress={() => handleSurahPress(item)}

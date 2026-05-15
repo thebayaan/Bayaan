@@ -5,7 +5,6 @@ import {Feather} from '@expo/vector-icons';
 import {Theme} from '@/utils/themeUtils';
 
 interface SectionHeaderProps {
-  title: string;
   onViewToggle?: () => void;
   isGridView?: boolean;
   theme: Theme;
@@ -19,8 +18,6 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
   return (
     <View
       style={[styles.container, {backgroundColor: theme.colors.background}]}>
-      {/* <Text style={[styles.title, {color: theme.colors.textSecondary}]}>{title}</Text> */}
-
       {onViewToggle && (
         <Pressable style={styles.toggleButton} onPress={onViewToggle}>
           <Feather
@@ -41,12 +38,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: moderateScale(16),
     paddingVertical: moderateScale(8),
-  },
-  title: {
-    fontSize: moderateScale(14),
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
   },
   toggleButton: {
     padding: moderateScale(4),

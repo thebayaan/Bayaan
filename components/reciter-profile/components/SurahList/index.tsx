@@ -125,12 +125,12 @@ export const SurahList = React.forwardRef<
 
     // Render a card item (used by inline mode)
     const renderCardItem = React.useCallback(
+      // eslint-disable-next-line react/no-unused-prop-types -- inline `{item: Surah}` destructure is mis-flagged; called manually with partial shape from `visibleSurahs.map` below
       ({item}: {item: Surah}) => (
         <SurahCard
           id={item.id}
           name={item.name}
           translatedName={item.translated_name_english}
-          versesCount={item.verses_count}
           revelationPlace={item.revelation_place}
           color={getColorForSurah(item.id)}
           onPress={() => onSurahPress(item)}
@@ -185,7 +185,6 @@ export const SurahList = React.forwardRef<
                   id={surah.id}
                   name={surah.name}
                   translatedName={surah.translated_name_english}
-                  versesCount={surah.verses_count}
                   revelationPlace={surah.revelation_place}
                   color={getColorForSurah(surah.id)}
                   onPress={() => onSurahPress(surah)}

@@ -15,7 +15,6 @@ import {useTajweedStore} from '@/store/tajweedStore';
 interface WBWContentProps {
   surahNumber: number;
   ayahNumber: number;
-  onBack: () => void;
 }
 
 export const WBWContent: React.FC<WBWContentProps> = ({

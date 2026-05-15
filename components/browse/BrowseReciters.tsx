@@ -46,6 +46,12 @@ interface BrowseRecitersProps {
   title?: string;
   initialTeacher?: string;
   initialStudent?: string;
+  /**
+   * Sprint 14 — when set, the reciter list is filtered to entries whose
+   * `country` slug matches. Slug shape matches `slugify(reciter.country)`
+   * from `data/countryCollections.ts`.
+   */
+  country?: string;
 }
 
 // Fallback: extract teacher from a rewayat name by splitting on "A'n"
@@ -110,6 +116,7 @@ export default function BrowseReciters({
   title = 'Browse All',
   initialTeacher,
   initialStudent,
+  country,
 }: BrowseRecitersProps) {
   const router = useRouter();
   const {updateQueue, play} = usePlayerActions();
@@ -215,6 +222,18 @@ export default function BrowseReciters({
       });
     }
 
+    // Sprint 14 — country filter. Slug-compares to `Reciter.country`
+    // (kebab-case via `slugify`) so the user feedback "tap country →
+    // show only reciters from that country" works the same way as the
+    // surahId / teacher / student filters above.
+    if (country) {
+      const slugify = (s: string): string =>
+        s.trim().toLowerCase().replace(/\s+/g, '-').replace(/-+/g, '-');
+      result = result.filter(
+        reciter => reciter.country && slugify(reciter.country) === country,
+      );
+    }
+
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase().trim();
       result = result.filter(reciter => {
@@ -298,7 +317,14 @@ export default function BrowseReciters({
     });
 
     return result;
-  }, [selectedTeacher, selectedStudent, searchQuery, surahId, advancedFilters]);
+  }, [
+    selectedTeacher,
+    selectedStudent,
+    searchQuery,
+    surahId,
+    country,
+    advancedFilters,
+  ]);
 
   const handleFilterModalPress = () => {
     setIsFilterModalVisible(true);
@@ -600,7 +626,6 @@ export default function BrowseReciters({
             reciters={filteredReciters}
             onReciterPress={handleReciterPress}
             theme={theme}
-            keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={() => Keyboard.dismiss()}
             getRewayatIdForReciter={getRewayatIdForReciter}
             bottomInset={bottomInset}

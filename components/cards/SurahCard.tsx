@@ -40,7 +40,6 @@ interface SurahCardProps {
   id: number;
   name: string;
   translatedName: string;
-  versesCount: number;
   revelationPlace: string;
   color: string;
   onPress: () => void;
@@ -49,7 +48,6 @@ interface SurahCardProps {
   style?: StyleProp<ViewStyle>;
   isLoved?: boolean;
   isDownloaded?: boolean;
-  isLoading?: boolean;
   enableHaptics?: boolean;
   enableAnimation?: boolean;
   reciterId?: string;
