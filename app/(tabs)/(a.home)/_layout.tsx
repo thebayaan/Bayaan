@@ -47,6 +47,19 @@ export default function HomeLayout() {
           headerShown: USE_GLASS,
         }}
       />
+      <Stack.Screen
+        name="browse-all-surahs"
+        options={{
+          // Sprint 14 — `BrowseSurahs` renders its own custom Header
+          // (and on iOS-glass also drives the native header title via
+          // `navigation.setOptions`). Without this entry the native
+          // header inherited the route filename ("browse-all-surahs")
+          // AND ran alongside the custom Header — visible as the
+          // duplicate title + double back button bug.
+          title: 'All Surahs',
+          headerShown: USE_GLASS,
+        }}
+      />
       </Stack>
     </MaxWidthContainer>
   );

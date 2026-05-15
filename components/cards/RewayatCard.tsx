@@ -51,7 +51,11 @@ function RewayatCard({
       </Text>
       <View style={styles.glyphContainer}>
         {arabicGlyph ? (
-          <Text style={styles.arabicGlyph} numberOfLines={1}>
+          <Text
+            style={styles.arabicGlyph}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.6}>
             {arabicGlyph}
           </Text>
         ) : (
@@ -146,13 +150,18 @@ function createStyles(
       paddingVertical: moderateScale(2),
     },
     arabicGlyph: {
-      fontSize: moderateScale(28),
+      fontSize: moderateScale(24),
       fontFamily: 'ScheherazadeNew-Bold',
       color: theme.colors.text,
       textAlign: 'center',
       // Arabic shaping reads right-to-left; align center so single-word
       // glyphs sit visually centered in the card.
       writingDirection: 'rtl',
+      // Sprint 14 round 3 fix — give the glyph horizontal breathing room
+      // and let it auto-shrink (adjustsFontSizeToFit on the Text element)
+      // so longer transliterations like السوسي / الدوري don't clip.
+      paddingHorizontal: moderateScale(4),
+      width: '100%',
     },
     textContainer: {
       gap: moderateScale(2),

@@ -11,5 +11,5 @@ export default function BrowseAllSurahsScreen() {
     router.back();
   };
 
-  return <BrowseSurahs theme={theme} onBack={handleBack} />;
+  return <BrowseSurahs theme={theme} onBack={handleBack} forceBrowseAll />;
 }

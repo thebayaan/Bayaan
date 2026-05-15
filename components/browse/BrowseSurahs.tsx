@@ -153,9 +153,22 @@ const useStyles = () => {
 interface BrowseSurahsProps {
   theme: Theme;
   onBack: () => void;
+  /**
+   * Sprint 14 — when true, tapping a surah card routes directly to the
+   * filtered reciter list (`reciter/browse?view=all&surahId=N`) without
+   * showing the "Select Reciter" sheet, regardless of the user's
+   * `askEveryTime` preference. Used by the Listen-tab Surah pill entry
+   * point where the user has already declared "I want to browse reciters
+   * for this surah."
+   */
+  forceBrowseAll?: boolean;
 }
 
-export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
+export default function BrowseSurahs({
+  theme,
+  onBack,
+  forceBrowseAll = false,
+}: BrowseSurahsProps) {
   const router = useRouter();
   const navigation = useNavigation();
   const glassColorScheme = useGlassColorScheme();
@@ -265,6 +278,18 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
 
   const handleSurahPress = useCallback(
     (surah: Surah) => {
+      // Sprint 14 — `forceBrowseAll` short-circuits the askEveryTime sheet
+      // so the Listen-tab Surah pill flow goes straight to the filtered
+      // reciter list (the user already declared "browse all" intent at
+      // the pill tap, so the sheet is just friction).
+      if (forceBrowseAll) {
+        router.push({
+          pathname: './reciter/browse',
+          params: {view: 'all', surahId: surah.id},
+        });
+        return;
+      }
+
       // For consistency and immediate feedback, always show select reciter sheet
       // if askEveryTime is true
       if (askEveryTime) {
@@ -313,6 +338,7 @@ export default function BrowseSurahs({theme, onBack}: BrowseSurahsProps) {
       }
     },
     [
+      forceBrowseAll,
       askEveryTime,
       defaultReciterSelection,
       defaultReciter,

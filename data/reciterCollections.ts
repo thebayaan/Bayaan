@@ -233,7 +233,13 @@ export function getCuratedReciters(count?: number): Reciter[] {
  * CSV at `planning/reciter-metadata.csv` (column: `honored=true`)
  * processed by `scripts/apply-reciter-metadata.ts`. Starts empty.
  */
-const HONORED_RECITER_NAMES: string[] = [];
+const HONORED_RECITER_NAMES: string[] = [
+  'Bara\'a Mahfouz',
+  'Ruwaida Shabaan Khamis',
+  'Sondos Abu Jaish',
+  'Iman Saeed',
+  'Rawan Dwaik',
+];
 
 /**
  * Sprint 13 — Paradise Reciters collection. Same pattern as Honored.

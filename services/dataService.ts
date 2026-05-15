@@ -40,7 +40,7 @@ async function isBackendEnabled(): Promise<boolean> {
 
 const RECITERS_KEY = 'bayaan_reciters';
 const RECITER_SERVERS_KEY = 'bayaan_reciter_servers';
-const DATA_VERSION = '5'; // Sprint 14: bust cache for new country/bio_en/translation Reciter fields
+const DATA_VERSION = '6'; // Sprint 14 round 3: bust cache for 4 added reciters (63 → 67)
 
 // ── Storage helpers ───────────────────────────────────────────────────────────
 
