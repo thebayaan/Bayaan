@@ -182,6 +182,10 @@ const config: ExpoConfig = {
         url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
       }
     : {enabled: false},
+  // Required by EAS Update: each app version (3.1.1, 3.1.2, …) gets its
+  // own runtime channel automatically, so updates only target builds
+  // with matching native code. Safe when OTA is disabled — it's metadata.
+  runtimeVersion: {policy: 'appVersion'},
   plugins: [
     'expo-router',
     ['expo-audio', {enableBackgroundPlayback: true}],
