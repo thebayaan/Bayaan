@@ -49,13 +49,18 @@ jobs:
           token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Publish update
+        # Commit message goes through env, NOT template substitution into the
+        # run: block — multi-line / quote / backtick content in a commit body
+        # would otherwise be executed as shell. Only the first line is used.
         env:
           EXPO_PUBLIC_EAS_PROJECT_ID: 55b936ca-b0fa-4298-a5de-b1b39b77178d
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           # Sanitize branch name: EAS branch names allow [a-zA-Z0-9._-] only.
           SAFE_BRANCH="$(echo "${GITHUB_REF_NAME}" | tr -c 'a-zA-Z0-9._-' '-')"
+          SUBJECT="$(printf '%s' "${COMMIT_MESSAGE}" | head -n1)"
           echo "Publishing to EAS branch: ${SAFE_BRANCH}"
           eas update \
             --branch "${SAFE_BRANCH}" \
-            --message "${GITHUB_SHA::7} — ${{ github.event.head_commit.message }}" \
+            --message "${GITHUB_SHA::7} — ${SUBJECT}" \
             --non-interactive
