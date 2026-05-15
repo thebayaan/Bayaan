@@ -3,7 +3,7 @@
  *
  * The single source of truth for user data shape across:
  *   - scripts/extract-v1-migration.ts            (writes to R2 migrations/v1/...)
- *   - services/userState/migrationShim.ts        (reads from R2 on first sign-in)
+ *   - services/userState/v1Restore.ts            (reads from R2 on first sign-in)
  *   - services/userState/exportImport.ts         (in-app Settings → Your Data)
  *   - Sprint 12 D2 Cloudflare Worker             (server-side state, future)
  *

@@ -44,6 +44,19 @@ Sprints run in worktrees. Each sprint:
 2. Work in worktree branch.
 3. Post-sprint: `qariah-post-sprint` skill (boot-gate verification on iOS + Android, retro, update divergence ledger and TECH_DEBT.md).
 
+## Release checklist (TestFlight / App Store)
+
+Run through these whenever a release goes to TestFlight or out the door, in addition to the boot-gate above:
+
+1. **Version sync.** `node scripts/verify-version-sync.js` returns clean (it auto-runs as the first step of `scripts/ios-archive.sh`).
+2. **Branding-conformance CI** is green on the release commit.
+3. **Auth scope-widening guard (TECH_DEBT #5).** If this release widens any QF OAuth scope, adds a new SecureStore key, or changes the token shape: bump the `qariah.auth.v2.*` SecureStore key prefix to `qariah.auth.v3.*` (and increment per-release thereafter). iOS Keychain entries persist across app uninstall — if you don't bump the prefix, returning users from prior installs will read stale tokens with the old scope set and silently fail auth checks. Bumping the prefix forces a re-auth, which is the safe behavior.
+   - Files to update: `services/auth/tokenStore.ts` (key constants), `services/userState/storage.ts` if it mirrors any auth keys, and any AsyncStorage sidecars (`@qariah:v1*`) that depend on the auth scope.
+   - Document the bump in `DIVERGENCE_LEDGER.md` (auth row) and the release retro.
+4. **TestFlight build number is monotonically increasing.** The `verify-version-sync.js` step asserts this; if you squash-merge a stack of PRs the rev-list count drops — bump the marketing version (e.g. 3.1.1 → 3.1.2) so the next build number is again above the last shipped one.
+5. **iOS platform support installed.** After a major Xcode auto-update: `xcodebuild -downloadPlatform iOS` (NOT `-downloadAllPlatforms` — we don't ship watchOS/tvOS, save the ~8 GB).
+6. **DerivedData reclamation.** If `~/Library/Developer/Xcode/DerivedData` is over 20 GB, `rm -rf ~/Library/Developer/Xcode/DerivedData/*` before the archive. Frees up Mac disk space without affecting build correctness.
+
 ## Where things live
 
 - `config/branding.ts` — every brand string, link, color, asset path.
