@@ -19,6 +19,9 @@ on:
 permissions:
   contents: read
   pull-requests: write
+  # Required by anthropics/claude-code-action@v1 — it fetches an OIDC token
+  # to authenticate the action's GitHub App on each run.
+  id-token: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
