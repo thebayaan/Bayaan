@@ -614,7 +614,6 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   <WBWContent
                     surahNumber={surahNumber}
                     ayahNumber={ayahNumber}
-                    onBack={handleBack}
                   />
                 )}
               </View>
@@ -646,8 +645,6 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     surahNumber={surahNumber}
                     ayahNumber={ayahNumber}
                     verseKeys={verseKeys}
-                    arabicText={arabicText}
-                    translation={translation}
                     rewayah={resolvedRewayah}
                     onDone={handleDismiss}
                   />
