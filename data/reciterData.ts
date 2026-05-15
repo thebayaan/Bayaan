@@ -28,6 +28,22 @@ export interface Reciter {
    * `qariahCountryRow` feature flag).
    */
   country?: string | null;
+  /**
+   * Sprint 14 — short English bio (2–3 sentences). Source-of-truth lives
+   * in `planning/reciter-bios-template.csv` (combined with the country
+   * + paradise/honored CSV in Sprint 14). Written into `catalog.json` by
+   * `scripts/apply-reciter-metadata.ts`. Currently NOT rendered in the
+   * `ReciterProfile` UI — that ships in Sprint 15+ once we settle the
+   * placement and i18n model.
+   */
+  bio_en?: string | null;
+  /**
+   * Sprint 14 — translation tag (e.g. "English", "French"). Empty for
+   * the entire catalog as of Sprint 14 — the column is a placeholder
+   * for a future curation pass. When populated, drives the
+   * `getRecitersByTranslation` selector and a future Listen-tab row.
+   */
+  translation?: string | null;
 }
 
 export interface Rewayat {

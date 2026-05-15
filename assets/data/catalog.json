@@ -33,7 +33,9 @@
         "source_type": "wasabi",
         "created_at": "2021-09-14T05:09:35.906Z"
       }
-    ]
+    ],
+    "country": "United States of America",
+    "bio_en": "Hafitha"
   },
   {
     "id": "74cb95c3-3269-5a8b-a21f-fc0416aea79a",
@@ -63,7 +65,9 @@
         "source_type": "wasabi",
         "created_at": "2021-09-16T05:09:32.906Z"
       }
-    ]
+    ],
+    "country": "Mauritania",
+    "bio_en": "Hafitha, Dubai International Competition"
   },
   {
     "id": "7292090b-3681-5d3e-a550-4ad1405d83cd",
@@ -108,7 +112,8 @@
         "source_type": "wasabi",
         "created_at": "2021-10-14T20:39:13.932Z"
       }
-    ]
+    ],
+    "country": "The Gambia"
   },
   {
     "id": "a887cd93-4673-5f5c-97bc-ec07c95f47f7",
@@ -134,7 +139,9 @@
         "source_type": "wasabi",
         "created_at": "2021-10-14T22:03:51.804Z"
       }
-    ]
+    ],
+    "country": "Palestine",
+    "bio_en": "National Quran competitor, Blind"
   },
   {
     "id": "4a8c7fd3-ae35-5f72-9a26-551b1790543c",
@@ -205,7 +212,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-15T04:14:49.807Z"
       }
-    ]
+    ],
+    "country": "Morocco",
+    "bio_en": "Hafitha, Quran teacher"
   },
   {
     "id": "f2820f0a-2872-5314-a1aa-4ae508dce54a",
@@ -273,7 +282,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-15T04:39:15.127Z"
       }
-    ]
+    ],
+    "country": "Australia",
+    "bio_en": "Shaykha, Hafitha, Quran teacher, Convert"
   },
   {
     "id": "ee1dc6c7-18ac-54f5-9b08-9b5f07e75620",
@@ -331,7 +342,8 @@
         "source_type": "wasabi",
         "created_at": "2021-11-15T04:56:30.155Z"
       }
-    ]
+    ],
+    "country": "Morocco"
   },
   {
     "id": "3c6d9e76-fd52-593b-ad55-68afdc1ae826",
@@ -396,7 +408,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-15T20:47:14.788Z"
       }
-    ]
+    ],
+    "country": "Morocco",
+    "bio_en": "Hafitha, International Quran Reciter, Ijaza"
   },
   {
     "id": "d66987d8-2704-5ce5-8d9a-ea12b9237b04",
@@ -444,7 +458,8 @@
         "source_type": "wasabi",
         "created_at": "2021-11-15T22:31:55.291Z"
       }
-    ]
+    ],
+    "country": "Singapore"
   },
   {
     "id": "b1f2a1e1-567a-53bb-a7a2-9f97e0e7cf82",
@@ -475,7 +490,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-16T04:35:11.481Z"
       }
-    ]
+    ],
+    "country": "Nigeria",
+    "bio_en": "Hafitha, Quran Influencer"
   },
   {
     "id": "b339860c-7808-5858-a3da-36958e700142",
@@ -511,7 +528,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-16T04:51:53.312Z"
       }
-    ]
+    ],
+    "country": "Indonesia",
+    "bio_en": "Hafitha, International Quran Winner, Quran teacher"
   },
   {
     "id": "a60e3e2d-d55c-542e-b976-3b789a295a6c",
@@ -544,7 +563,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-17T15:32:23.127Z"
       }
-    ]
+    ],
+    "country": "Morocco",
+    "bio_en": "Hafitha, National Quran Winner"
   },
   {
     "id": "981176b2-8a81-5c04-a2da-aa3b9c182dd0",
@@ -567,7 +588,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-17T15:34:53.459Z"
       }
-    ]
+    ],
+    "country": "Somalia",
+    "bio_en": "Hafitha, Ijaza, Qiraat 10"
   },
   {
     "id": "226ec728-dcfd-5961-8677-6f96b94de44b",
@@ -595,7 +618,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-18T04:24:45.752Z"
       }
-    ]
+    ],
+    "country": "Spain",
+    "bio_en": "Shaykha, Hafitha, Ijazaat, Founder Khayrukum"
   },
   {
     "id": "6b307d5d-fe20-5286-b937-b49cd5152358",
@@ -627,7 +652,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-18T04:32:40.637Z"
       }
-    ]
+    ],
+    "country": "Algeria",
+    "bio_en": "Hafitha, Competitions Winner, TV Reciter"
   },
   {
     "id": "7218acbe-e69f-5c33-98a6-5a24f999b7a1",
@@ -653,7 +680,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-18T05:19:42.571Z"
       }
-    ]
+    ],
+    "country": "Tanzania",
+    "bio_en": "Hafitha, Blind"
   },
   {
     "id": "5159dfa7-bbfb-556f-87ed-708edbecace7",
@@ -699,7 +728,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-18T18:57:49.475Z"
       }
-    ]
+    ],
+    "country": "Morocco",
+    "bio_en": "National Quran Winner and Reciter"
   },
   {
     "id": "aa898ca9-d8c2-5f99-9868-d1876e8fe51d",
@@ -722,7 +753,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-18T22:08:46.832Z"
       }
-    ]
+    ],
+    "country": "Palestine",
+    "bio_en": "National Quran Competitor, Blind"
   },
   {
     "id": "e37a16b9-a180-52d3-99f0-dc2fe533c436",
@@ -748,7 +781,9 @@
         "source_type": "wasabi",
         "created_at": "2021-11-21T17:24:05.157Z"
       }
-    ]
+    ],
+    "country": "Yemen",
+    "bio_en": "Shaykha, Hafitha, Ijaza all Qiraat"
   },
   {
     "id": "dfb7e6a3-7235-5285-a87e-b9ac988537a8",
@@ -883,7 +918,9 @@
         "source_type": "wasabi",
         "created_at": "2021-12-01T02:55:27.671Z"
       }
-    ]
+    ],
+    "country": "Indonesia",
+    "bio_en": "Hafitha, Global Reciter, Quran Teacher, Ijazat"
   },
   {
     "id": "5d73b9d3-9a1e-56ee-b53e-baf5995c15c1",
@@ -946,7 +983,8 @@
         "source_type": "wasabi",
         "created_at": "2021-12-05T17:43:25.385Z"
       }
-    ]
+    ],
+    "country": "Algeria"
   },
   {
     "id": "7be32ec8-ddaa-52a0-8bf8-b2cea0108f05",
@@ -980,7 +1018,8 @@
         "source_type": "wasabi",
         "created_at": "2021-12-05T17:55:29.430Z"
       }
-    ]
+    ],
+    "country": "Spain"
   },
   {
     "id": "362a60f0-7699-5750-8c8e-fc51d9917121",
@@ -1115,7 +1154,9 @@
         "source_type": "wasabi",
         "created_at": "2021-12-05T18:23:25.814Z"
       }
-    ]
+    ],
+    "country": "Algeria",
+    "bio_en": "Hafitha, Shaykha, Ijazaat, Quran Teacher, Ph.D"
   },
   {
     "id": "fce4fbec-022b-557d-b951-261bce109a0e",
@@ -1146,7 +1187,9 @@
         "source_type": "wasabi",
         "created_at": "2021-12-09T23:28:43.359Z"
       }
-    ]
+    ],
+    "country": "Pakistan",
+    "bio_en": "Hafitha, Al Huda Institute Instructor in Canada"
   },
   {
     "id": "a2b6c208-fffe-5fae-a07c-a709453a5d99",
@@ -1244,7 +1287,9 @@
         "source_type": "wasabi",
         "created_at": "2021-12-10T01:23:50.009Z"
       }
-    ]
+    ],
+    "country": "Morocco",
+    "bio_en": "Hafitha, Ijazaat, Quran Competitions Winner"
   },
   {
     "id": "fd23f3b3-e529-58c2-a795-21e336294916",
@@ -1298,7 +1343,9 @@
         "source_type": "wasabi",
         "created_at": "2021-12-14T15:30:53.419Z"
       }
-    ]
+    ],
+    "country": "Tunisia",
+    "bio_en": "Hafitha, International Quran Reciter"
   },
   {
     "id": "1113d99c-4860-5e0f-b811-e23beca32511",
@@ -1343,7 +1390,9 @@
         "source_type": "wasabi",
         "created_at": "2021-12-14T21:22:55.822Z"
       }
-    ]
+    ],
+    "country": "Morocco",
+    "bio_en": "Quran Competitions and Quran Councils"
   },
   {
     "id": "9458bf33-6930-556c-8379-a7c641f45fdc",
@@ -1376,7 +1425,9 @@
         "source_type": "wasabi",
         "created_at": "2021-12-22T11:44:53.250Z"
       }
-    ]
+    ],
+    "country": "Malaysia",
+    "bio_en": "Hafitha, International Qariah, Quran TV Host"
   },
   {
     "id": "db144088-3db7-5912-8dc8-5e2aca4d202e",
@@ -1415,7 +1466,9 @@
         "source_type": "wasabi",
         "created_at": "2021-12-22T12:06:02.955Z"
       }
-    ]
+    ],
+    "country": "Morocco",
+    "bio_en": "Hafitha, National Quran Reciter"
   },
   {
     "id": "5d1b4f01-1c80-50bf-955a-dd9173e24b02",
@@ -1441,7 +1494,9 @@
         "source_type": "wasabi",
         "created_at": "2021-12-23T13:56:38.730Z"
       }
-    ]
+    ],
+    "country": "Canada",
+    "bio_en": "Quran Student, Down syndrome"
   },
   {
     "id": "161243a6-0acc-5034-822f-bcc4b320aeec",
@@ -1477,7 +1532,9 @@
         "source_type": "wasabi",
         "created_at": "2022-01-07T23:56:18.397Z"
       }
-    ]
+    ],
+    "country": "Morocco",
+    "bio_en": "Hafitha, International Quran Winner, Ijaza, Quran teacher"
   },
   {
     "id": "b07192af-680b-5907-bda8-8d35fa671436",
@@ -1506,7 +1563,9 @@
         "source_type": "wasabi",
         "created_at": "2022-01-09T17:41:34.438Z"
       }
-    ]
+    ],
+    "country": "Algeria",
+    "bio_en": "Hafitha, Ijazaat, Quran teacher, TV Reciter"
   },
   {
     "id": "300bfcd3-ec9a-5547-8628-dc8246c9b418",
@@ -1540,7 +1599,9 @@
         "source_type": "wasabi",
         "created_at": "2022-01-13T01:02:13.010Z"
       }
-    ]
+    ],
+    "country": "Jordan",
+    "bio_en": "First recorded Hafitha with Down syndrome"
   },
   {
     "id": "000bd357-de1b-5fd7-8509-88af7dcc5fc7",
@@ -1570,7 +1631,9 @@
         "source_type": "wasabi",
         "created_at": "2022-01-19T06:09:11.419Z"
       }
-    ]
+    ],
+    "country": "Morocco",
+    "bio_en": "Hafitha, Competitions, TV Reciter"
   },
   {
     "id": "e4590498-752c-575a-b67f-de50e797efa0",
@@ -1621,7 +1684,9 @@
         "source_type": "wasabi",
         "created_at": "2022-01-20T05:32:07.210Z"
       }
-    ]
+    ],
+    "country": "Algeria",
+    "bio_en": "Hafitha, Ijazaaat, Quran teacher, Competitions Winner"
   },
   {
     "id": "78389467-97d6-51c0-810e-ff80e02f2ef0",
@@ -1647,7 +1712,9 @@
         "source_type": "wasabi",
         "created_at": "2022-01-26T21:28:39.468Z"
       }
-    ]
+    ],
+    "country": "United States of America",
+    "bio_en": "Hafitha, 2nd place Winner Dubai International Competition"
   },
   {
     "id": "d0dde169-1390-5963-88bc-0136e2fc9e23",
@@ -1682,7 +1749,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-11T01:20:08.387Z"
       }
-    ]
+    ],
+    "country": "Morocco",
+    "bio_en": "Hafitha, Ijaza, Quran Competitions, TV Reciter"
   },
   {
     "id": "b71f602f-318f-5f26-9cf7-29cc0239cddd",
@@ -1708,7 +1777,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-11T01:52:11.697Z"
       }
-    ]
+    ],
+    "country": "United States of America",
+    "bio_en": "Hafitha, Dubai International Quran Winner"
   },
   {
     "id": "84ed7bfd-ce83-5b4d-9835-70009f01ae98",
@@ -1778,7 +1849,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-12T23:33:58.833Z"
       }
-    ]
+    ],
+    "country": "Finland",
+    "bio_en": "Hafitha, Winner International Dubai Quran Competition"
   },
   {
     "id": "c60599f7-4b7a-5bc6-a916-a227420ea60c",
@@ -1800,7 +1873,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-18T23:14:45.665Z"
       }
-    ]
+    ],
+    "country": "Malaysia",
+    "bio_en": "Hafitha, International Quran Winner 1966"
   },
   {
     "id": "7dda65c3-5222-5ca3-92dd-c6bb9e11c36b",
@@ -1828,7 +1903,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-19T04:10:09.667Z"
       }
-    ]
+    ],
+    "country": "Malaysia",
+    "bio_en": "Hafitha, Ijazaat, International Qariah, Quran teacher"
   },
   {
     "id": "2eb2f068-86c8-5805-998c-a00041308368",
@@ -1851,7 +1928,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-21T01:29:10.683Z"
       }
-    ]
+    ],
+    "country": "Egypt",
+    "bio_en": "Reciter Egyptian Quran Radio, Blind, رحمها الله"
   },
   {
     "id": "a6531425-993b-5744-8618-827f8ad04aeb",
@@ -1875,7 +1954,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-21T02:27:12.028Z"
       }
-    ]
+    ],
+    "country": "Egypt",
+    "bio_en": "Reciter Egyptian Quran Radio, رحمها الله"
   },
   {
     "id": "73b70e08-7804-5a69-ba03-6e954d99b13a",
@@ -1929,7 +2010,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-21T04:35:17.970Z"
       }
-    ]
+    ],
+    "country": "Egypt",
+    "bio_en": "Hafitha, Public Qariah in Cairo رحمها الله Combination of Qiraat (for recitation not prayer)"
   },
   {
     "id": "bc5ef50d-de32-598d-805b-25ff1755857c",
@@ -1971,7 +2054,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-23T06:44:27.428Z"
       }
-    ]
+    ],
+    "country": "Egypt",
+    "bio_en": "Hafitha, Famous Qariah, Blind"
   },
   {
     "id": "f2b975d5-14e4-5c18-bfa6-29e6eab550b2",
@@ -1993,7 +2078,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-23T22:16:34.173Z"
       }
-    ]
+    ],
+    "country": "Egypt",
+    "bio_en": "رحمها الله"
   },
   {
     "id": "478a7bd6-f9e4-5298-92e8-3960e91d246c",
@@ -2019,7 +2106,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-24T20:22:29.696Z"
       }
-    ]
+    ],
+    "country": "Malaysia",
+    "bio_en": "Haftiha, International Qariah and Competitions Winner"
   },
   {
     "id": "fb3f7cc1-1157-5d93-b37d-4667c7824960",
@@ -2049,7 +2138,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-24T20:23:19.321Z"
       }
-    ]
+    ],
+    "country": "Guinea",
+    "bio_en": "Hafitha, Dubai International Competition"
   },
   {
     "id": "2902a68d-4d6c-585b-89f9-0a7b9d30baca",
@@ -2077,7 +2168,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-26T04:50:02.898Z"
       }
-    ]
+    ],
+    "country": "Philippines",
+    "bio_en": "International Quran Reciter, Winner Quran Competitions"
   },
   {
     "id": "f3c89975-66d9-5572-a484-28d4e323efc1",
@@ -2108,7 +2201,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-26T06:18:15.822Z"
       }
-    ]
+    ],
+    "country": "Cameroon",
+    "bio_en": "Hafitha, Dubai International Quran Competition"
   },
   {
     "id": "07df9dad-fa69-5a47-a8e6-2535c58b7ad1",
@@ -2222,7 +2317,9 @@
         "source_type": "wasabi",
         "created_at": "2022-02-27T16:26:59.443Z"
       }
-    ]
+    ],
+    "country": "Pakistan",
+    "bio_en": "Ijazaat 10 Qiraat"
   },
   {
     "id": "c1de6a3f-660a-56f1-8fa5-54748dc049ba",
@@ -2306,7 +2403,9 @@
         "source_type": "wasabi",
         "created_at": "2022-03-01T20:19:15.303Z"
       }
-    ]
+    ],
+    "country": "Kenya",
+    "bio_en": "Hafitha, 3rd International Winner Dubai"
   },
   {
     "id": "e5bf3680-839c-514f-af50-afbb4b7c1558",
@@ -2336,7 +2435,9 @@
         "source_type": "wasabi",
         "created_at": "2022-03-01T20:39:54.885Z"
       }
-    ]
+    ],
+    "country": "Malaysia",
+    "bio_en": "Hafitha, International Qariah, Quran teacher"
   },
   {
     "id": "113cb62f-81e3-521a-b3b6-093ff8a6694b",
@@ -2389,7 +2490,9 @@
         "source_type": "wasabi",
         "created_at": "2022-03-04T05:54:19.496Z"
       }
-    ]
+    ],
+    "country": "Nigeria",
+    "bio_en": "Hafitha, Qiraat, Ijazaat, International Qariah"
   },
   {
     "id": "da3a75f5-b676-5301-85ea-7eaff6c39d73",
@@ -2435,7 +2538,9 @@
         "source_type": "wasabi",
         "created_at": "2022-03-04T22:17:43.013Z"
       }
-    ]
+    ],
+    "country": "Nigeria",
+    "bio_en": "Hafitha, Quran Competitions Winner"
   },
   {
     "id": "d2ea3b92-e466-5ff4-bd21-40a65c06b28e",
@@ -2462,7 +2567,9 @@
         "source_type": "wasabi",
         "created_at": "2022-03-07T19:04:30.118Z"
       }
-    ]
+    ],
+    "country": "Nigeria",
+    "bio_en": "Hafitha, International Qariah"
   },
   {
     "id": "6aa01048-d1ef-5925-92d6-4e313a5d7300",
@@ -2529,7 +2636,9 @@
         "source_type": "wasabi",
         "created_at": "2022-03-10T06:23:09.898Z"
       }
-    ]
+    ],
+    "country": "Egypt",
+    "bio_en": "رحمها الله"
   },
   {
     "id": "7d809aa0-3f4d-5501-a76f-ace902957f7a",
@@ -2551,7 +2660,9 @@
         "source_type": "wasabi",
         "created_at": "2022-03-12T18:46:41.967Z"
       }
-    ]
+    ],
+    "country": "Egypt",
+    "bio_en": "رحمها الله"
   },
   {
     "id": "30e07ba5-0a1d-5b1a-8175-c3bd81365912",
@@ -2579,7 +2690,9 @@
         "source_type": "wasabi",
         "created_at": "2022-03-19T14:44:57.439Z"
       }
-    ]
+    ],
+    "country": "Egypt",
+    "bio_en": "رحمها الله"
   },
   {
     "id": "9327647a-30a7-5d6a-8178-4212e9a1085c",
@@ -2601,7 +2714,9 @@
         "source_type": "wasabi",
         "created_at": "2022-03-19T16:28:27.044Z"
       }
-    ]
+    ],
+    "country": "Egypt",
+    "bio_en": "رحمها الله"
   },
   {
     "id": "dca80438-75b5-5e53-8c13-b222fe887b66",
@@ -2666,7 +2781,9 @@
         "source_type": "wasabi",
         "created_at": "2022-03-31T15:29:20.861Z"
       }
-    ]
+    ],
+    "country": "Morocco",
+    "bio_en": "Global Hafitha, Ijaza, Judge at Quran Competitions"
   },
   {
     "id": "6880e535-a55b-54c6-be8f-16037a508f55",
@@ -2695,7 +2812,9 @@
         "source_type": "wasabi",
         "created_at": "2022-05-31T03:09:03.038Z"
       }
-    ]
+    ],
+    "country": "Malaysia",
+    "bio_en": "9x International Winner, Master reciter"
   },
   {
     "id": "dd1d9f9f-28ab-5f32-8a09-809aeefda451",
@@ -2753,6 +2872,8 @@
         "source_type": "wasabi",
         "created_at": "2024-11-30T06:05:32.977Z"
       }
-    ]
+    ],
+    "country": "Tunisia",
+    "bio_en": "Hafitha, International Quran Reciter, Quran teacher"
   }
 ]

@@ -77,7 +77,7 @@ export const featureFlags = {
    * (planning/reciter-bios-template.csv is the source-of-truth; data ships
    * via the catalog regen pipeline).
    */
-  qariahCountryRow: false, // v2.x — flip to true once catalog has country values
+  qariahCountryRow: true, // v2.x — Sprint 14: catalog now has country for all 63 reciters
 
   /**
    * Home-row: "Browse by Translation". Surfaces translations available in
