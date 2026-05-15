@@ -5,6 +5,7 @@ import {
   Pressable,
   StyleSheet,
   Animated as RNAnimated,
+  type ListRenderItemInfo,
 } from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -261,7 +262,7 @@ export default function FavoriteRecitersScreen() {
   );
 
   const renderItem = useCallback(
-    ({item}: {item: Reciter}) => (
+    ({item}: ListRenderItemInfo<Reciter>) => (
       <ReciterItem
         item={item}
         onPress={reciter => handleReciterPress(reciter.id)}

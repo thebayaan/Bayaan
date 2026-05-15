@@ -5,7 +5,14 @@ import React, {
   useMemo,
   useLayoutEffect,
 } from 'react';
-import {View, Text, FlatList, Pressable, StyleSheet} from 'react-native';
+import {
+  View,
+  Text,
+  FlatList,
+  Pressable,
+  StyleSheet,
+  type ListRenderItemInfo,
+} from 'react-native';
 import {useRouter, useNavigation, Link} from 'expo-router';
 import {ScaledSheet, moderateScale} from 'react-native-size-matters';
 import {Ionicons} from '@expo/vector-icons';
@@ -146,7 +153,7 @@ const SavedAdhkarScreen: React.FC = () => {
   ]);
 
   const renderItem = useCallback(
-    ({item, index}: {item: Dhikr; index: number}) => (
+    ({item, index}: ListRenderItemInfo<Dhikr>) => (
       <Link
         href={{
           pathname: '/(tabs)/(a.home)/adhkar/saved/[dhikrId]',

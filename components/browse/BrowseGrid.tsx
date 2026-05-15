@@ -6,7 +6,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
-import {LegendList} from '@legendapp/list';
+import {LegendList, type LegendListRenderItemProps} from '@legendapp/list';
 import {Reciter} from '@/data/reciterData';
 import {Theme} from '@/utils/themeUtils';
 import {BrowseReciterCard} from './BrowseReciterCard';
@@ -15,7 +15,6 @@ interface BrowseGridProps {
   reciters: Reciter[];
   onReciterPress: (reciter: Reciter) => void;
   theme: Theme;
-  keyboardShouldPersistTaps?: 'always' | 'handled' | 'never';
   onScrollBeginDrag?: () => void;
   getRewayatIdForReciter?: (reciter: Reciter) => string | undefined;
   // @ai B1: allow callers to pass mini-player-aware bottom inset
@@ -98,7 +97,7 @@ const BrowseGrid = React.memo(
 
     // Render a row of items
     const renderRow = useCallback(
-      ({item}: {item: Reciter[]}) => (
+      ({item}: LegendListRenderItemProps<Reciter[]>) => (
         <View style={styles.row}>
           {item.map(reciter => (
             <BrowseReciterCard

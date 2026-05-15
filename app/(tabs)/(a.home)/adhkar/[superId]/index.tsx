@@ -14,6 +14,8 @@ import {
   ViewToken,
   Pressable,
   StyleSheet,
+  type ListRenderItemInfo,
+  type SectionListData,
 } from 'react-native';
 import {
   useLocalSearchParams,
@@ -311,7 +313,7 @@ const SuperCategoryListScreen: React.FC = () => {
   ]);
 
   const renderItem = useCallback(
-    ({item}: {item: DhikrItem}) => (
+    ({item}: ListRenderItemInfo<DhikrItem>) => (
       <Link
         href={{
           pathname: '/(tabs)/(a.home)/adhkar/[superId]/[dhikrId]',
@@ -338,9 +340,13 @@ const SuperCategoryListScreen: React.FC = () => {
     [superId, superCategory?.title],
   );
 
-  const renderSectionHeader = useCallback(({section}: {section: Section}) => {
-    return <CategorySectionHeader title={section.shortTitle} />;
-  }, []);
+  const renderSectionHeader = useCallback(
+    // eslint-disable-next-line react/no-unused-prop-types -- SectionList renderSectionHeader receives `{section}`; rule mis-flags inline destructure as PropTypes
+    ({section}: {section: SectionListData<DhikrItem, Section>}) => {
+      return <CategorySectionHeader title={section.shortTitle} />;
+    },
+    [],
+  );
 
   // Track current visible section for the subtitle
   const onViewableItemsChanged = useCallback(
