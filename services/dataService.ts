@@ -40,7 +40,7 @@ async function isBackendEnabled(): Promise<boolean> {
 
 const RECITERS_KEY = 'bayaan_reciters';
 const RECITER_SERVERS_KEY = 'bayaan_reciter_servers';
-const DATA_VERSION = '4'; // Increment: bust cache for R2 CDN URL migration
+const DATA_VERSION = '5'; // Sprint 14: bust cache for new country/bio_en/translation Reciter fields
 
 // ── Storage helpers ───────────────────────────────────────────────────────────
 

@@ -79,7 +79,7 @@ const createStyles = () =>
       height: TOTAL_HEIGHT,
     },
     leftColumn: {
-      flex: 2,
+      flex: 1,
       flexDirection: 'column',
     },
     leftPill: {
@@ -91,8 +91,11 @@ const createStyles = () =>
     columnGap: {
       width: COLUMN_GAP,
     },
+    // Sprint 14 user feedback — narrow the Shuffle rectangle to just fit
+    // the literal "SHUFFLE" label (font size unchanged). 88pt comfortably
+    // accommodates 13pt-bold-uppercase text with the inherited 14pt padding.
     rightColumn: {
-      flex: 1,
+      width: moderateScale(88),
     },
     shufflePill: {
       height: TOTAL_HEIGHT,
