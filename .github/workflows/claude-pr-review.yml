@@ -1,0 +1,82 @@
+name: Claude PR Review
+
+# Auto-reviews every PR opened against qariah-main using Claude.
+# Posts review comments — does NOT auto-merge. Merge decisions stay with the
+# repo owner per CLAUDE.md operating principles.
+#
+# Requirements:
+#   - ANTHROPIC_API_KEY secret in repo settings
+#   - Installed via `/install-github-app` in Claude Code, or follow:
+#     https://github.com/anthropics/claude-code-action/blob/main/docs/setup.md
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [qariah-main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  review:
+    name: Claude review
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Claude Code Review
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            You are reviewing a pull request against the Qariah v2 repo — a
+            fork-and-rebrand of `thebayaan/Bayaan`. Read `CLAUDE.md` and
+            `CONTRIBUTING-REPLIT.md` at the repo root for the full operating
+            rules.
+
+            Apply these priorities, in order:
+
+            1. **Branding conformance.** No hardcoded "Bayaan" or
+               "thebayaan.com" strings outside `config/branding.{js,d.ts}` or
+               the allowlist in `.github/workflows/branding-conformance.yml`.
+               The CI lint also enforces this — flag anything it might miss
+               (e.g. new files in unusual paths).
+
+            2. **Fork discipline.** Before approving any change that hardcodes
+               a Qariah-specific value in upstream Bayaan source: ask whether
+               this should be a multi-tenant config in Bayaan instead (see
+               `.claude/skills/upstream-first-refactor-check/`). If the PR
+               adds divergence, check that `DIVERGENCE_LEDGER.md` is updated
+               in the same PR.
+
+            3. **No native dep changes from external contributors.** Touching
+               `ios/`, `android/`, `Podfile`, `package.json` deps, or
+               `app.config.ts` plugins requires owner review and a dev-client
+               rebuild — call this out prominently if present. Pure JS/TS,
+               assets, copy strings, JSON data, and styling changes are safe
+               for OTA-only delivery.
+
+            4. **Boot-gate sanity.** Look for TypeScript errors, missing
+               imports, obvious runtime crashes, or store-mutation bugs.
+               `tsc --noEmit` must stay clean (Sprint 11+ rule).
+
+            5. **Standard code-review concerns.** Logic bugs, perf
+               regressions in hot paths (FlatList without getItemLayout, N+1
+               fetches), missing error handling at boundaries, secrets in
+               source.
+
+            Format:
+            - Lead with a 1-line verdict: ✅ ready / 🟡 minor fixes / 🔴 blocking issues.
+            - Then bullets per concern, file:line referenced.
+            - Be concise — this is for a kid contributor learning the
+              codebase, so explain the *why* on anything non-obvious, but
+              don't lecture.
+            - If everything looks clean, say so and stop. Don't invent issues.
