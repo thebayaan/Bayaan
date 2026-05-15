@@ -182,10 +182,13 @@ const config: ExpoConfig = {
         url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
       }
     : {enabled: false},
-  // Required by EAS Update: each app version (3.1.1, 3.1.2, …) gets its
-  // own runtime channel automatically, so updates only target builds
-  // with matching native code. Safe when OTA is disabled — it's metadata.
-  runtimeVersion: {policy: 'appVersion'},
+  // Required by EAS Update. Bare workflow (has ios/ + android/ dirs)
+  // doesn't support `{ policy: 'appVersion' }` — must be a literal
+  // string. Tying it to versionInfo.semanticVersion means each version
+  // bump produces a fresh runtime channel: 3.1.1 dev clients won't
+  // accept 3.1.2 bundles, which prevents JS-only updates from being
+  // delivered to native binaries that lack the matching native code.
+  runtimeVersion: versionInfo.semanticVersion,
   plugins: [
     'expo-router',
     ['expo-audio', {enableBackgroundPlayback: true}],
