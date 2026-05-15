@@ -79,6 +79,26 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      - name: Pre-compile app.config.ts for eas-cli compatibility
+        # eas-cli's bundled config loader (in this version) does not
+        # transparently handle TypeScript in app.config.ts — neither
+        # ts-node + TS_NODE_COMPILER_OPTIONS nor NODE_OPTIONS pre-
+        # registration propagates into the loader's process. Workaround:
+        # compile app.config.ts → app.config.js with tsc, then move the
+        # .ts aside so eas-cli falls back to the .js file.
+        # CI checkouts are ephemeral so we do not restore.
+        run: |
+          npx tsc app.config.ts \
+            --module CommonJS \
+            --moduleResolution Node \
+            --target ES2020 \
+            --esModuleInterop \
+            --skipLibCheck \
+            --resolveJsonModule \
+            || true   # Suppress non-fatal type errors; emit still produced.
+          test -f app.config.js
+          mv app.config.ts app.config.ts.bak
+
       - name: Setup EAS CLI
         uses: expo/expo-github-action@v8
         with:
@@ -111,19 +131,6 @@ jobs:
           EXPO_PUBLIC_EAS_PROJECT_ID: 9da1070a-0852-40df-ac56-6f97a1dce359
           MESSAGE_SOURCE: ${{ github.event.head_commit.message || github.event.pull_request.title }}
           EAS_BRANCH: ${{ steps.branch.outputs.name }}
-          # eas-cli (installed globally by expo-github-action) spawns child
-          # Node processes to read app.config.ts but does NOT auto-register
-          # a TS loader. NODE_OPTIONS propagates to children and pre-registers
-          # ts-node before app.config.ts is required. TS_NODE_COMPILER_OPTIONS
-          # overrides the repo's tsconfig.json (module:ESNext + moduleResolution:
-          # bundler — correct for Metro, but ts-node needs CommonJS to produce
-          # output Node can require()). Verified locally:
-          #   NODE_OPTIONS='--require ts-node/register' \
-          #   TS_NODE_COMPILER_OPTIONS='{"module":"CommonJS","moduleResolution":"Node"}' \
-          #     node -e "require('./app.config.ts')"
-          # succeeds; without these vars, Node fails on `import type {...}`.
-          NODE_OPTIONS: '--require ts-node/register'
-          TS_NODE_COMPILER_OPTIONS: '{"module":"CommonJS","moduleResolution":"Node"}'
         run: |
           SUBJECT="$(printf '%s' "${MESSAGE_SOURCE}" | head -n1)"
           echo "Publishing to EAS branch: ${EAS_BRANCH}"
