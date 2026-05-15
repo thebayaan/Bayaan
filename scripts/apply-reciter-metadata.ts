@@ -102,7 +102,8 @@ function parseCSV(text: string): Row[] {
   const cols = parseCSVLine(header).map(s => s.trim());
   const ix = (name: string) => {
     const i = cols.indexOf(name);
-    if (i < 0) throw new Error(`CSV missing column "${name}" (got: ${cols.join(', ')})`);
+    if (i < 0)
+      throw new Error(`CSV missing column "${name}" (got: ${cols.join(', ')})`);
     return i;
   };
   const iSlug = ix('slug');

@@ -65,10 +65,7 @@ export function ListenTabTopGrid() {
           isCompact=false avoids the 75pt forced shrink it would otherwise
           apply. */}
       <View style={styles.rightColumn}>
-        <RandomRecitationHero
-          isCompact={false}
-          style={styles.shufflePill}
-        />
+        <RandomRecitationHero isCompact={false} style={styles.shufflePill} />
       </View>
     </View>
   );

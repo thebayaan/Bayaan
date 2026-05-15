@@ -42,8 +42,10 @@ export function SurahPill({style}: SurahPillProps) {
   const bg = isDark ? heroTheme.bg[0] : heroTheme.bgLight[0];
   const accentDim = isDark ? heroTheme.accentDim : heroTheme.accentDark;
   const accentLight = isDark ? heroTheme.accentLight : heroTheme.accentDark;
-  const glyphColor = Color(isDark ? heroTheme.accentLight : heroTheme.accentDark)
-    .alpha(isDark ? 0.10 : 0.14)
+  const glyphColor = Color(
+    isDark ? heroTheme.accentLight : heroTheme.accentDark,
+  )
+    .alpha(isDark ? 0.1 : 0.14)
     .toString();
   const chevronColor = isDark ? heroTheme.accent : heroTheme.accentDark;
 
