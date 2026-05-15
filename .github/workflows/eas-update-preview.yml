@@ -111,6 +111,11 @@ jobs:
           EXPO_PUBLIC_EAS_PROJECT_ID: 9da1070a-0852-40df-ac56-6f97a1dce359
           MESSAGE_SOURCE: ${{ github.event.head_commit.message || github.event.pull_request.title }}
           EAS_BRANCH: ${{ steps.branch.outputs.name }}
+          # Repo tsconfig.json uses module:ESNext + moduleResolution:bundler
+          # (correct for Metro), but @expo/cli's ts-node-based app.config.ts
+          # loader runs under Node and needs CommonJS resolution. Override
+          # only for the duration of `eas update`.
+          TS_NODE_COMPILER_OPTIONS: '{"module":"CommonJS","moduleResolution":"Node"}'
         run: |
           SUBJECT="$(printf '%s' "${MESSAGE_SOURCE}" | head -n1)"
           echo "Publishing to EAS branch: ${EAS_BRANCH}"
