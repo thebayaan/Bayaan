@@ -53,7 +53,7 @@ jobs:
         # run: block — multi-line / quote / backtick content in a commit body
         # would otherwise be executed as shell. Only the first line is used.
         env:
-          EXPO_PUBLIC_EAS_PROJECT_ID: 55b936ca-b0fa-4298-a5de-b1b39b77178d
+          EXPO_PUBLIC_EAS_PROJECT_ID: 9da1070a-0852-40df-ac56-6f97a1dce359
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           # Sanitize branch name: EAS branch names allow [a-zA-Z0-9._-] only.
