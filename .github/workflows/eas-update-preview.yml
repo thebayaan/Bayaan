@@ -1,13 +1,42 @@
 name: EAS Update Preview
 
-# Publishes a per-branch JS bundle to EAS Update on every push to a non-main
-# branch. The dev client on registered devices can switch to that branch's
-# bundle via its built-in branch picker (Settings → Extensions in
-# expo-dev-client).
+# Publishes a per-branch JS bundle to EAS Update so the dev client on
+# registered devices can switch to it via the built-in branch picker
+# (Settings → Extensions in expo-dev-client).
+#
+# Triggers:
+#   - push to any non-main branch in the upstream repo (full secret access)
+#   - pull_request_target on PRs from forks, but ONLY if the PR author is
+#     in the allowlist (repo variable TRUSTED_FORK_CONTRIBUTORS, a JSON
+#     array of GitHub login strings, e.g. '["alice","bob"]'). For allowed
+#     fork PRs the bundle is published to EAS branch `pr-<number>` so it's
+#     deterministic regardless of the fork's branch name.
+#   - workflow_dispatch (manual re-run from the Actions tab)
+#
+# SECURITY MODEL (pull_request_target)
+#   pull_request_target runs with the BASE branch's permissions, so secrets
+#   are available — but the workflow then checks out the PR HEAD code,
+#   which is untrusted by default. We mitigate by:
+#     1. Allowlist gate (TRUSTED_FORK_CONTRIBUTORS) — only run for known
+#        contributors. Changes to that allowlist live in repo Variables,
+#        not in code.
+#     2. persist-credentials: false — the auto-injected GITHUB_TOKEN is
+#        not left on disk for PR code to use.
+#     3. We do NOT use --ignore-scripts on npm ci because the Expo build
+#        pipeline relies on package postinstall hooks (expo-modules-
+#        autolinking, etc.). The defense here is that any package.json or
+#        package-lock.json change requires owner pre-approval per the
+#        contributor agent contract in CONTRIBUTING-REPLIT.md — the PR
+#        review surface catches dep tampering before merge.
+#     4. EXPO_TOKEN should be scoped to a robot account with update:publish
+#        permission only. Blast radius of compromise is "publish a bad
+#        bundle to EAS Update on this project", which is recoverable by
+#        republishing.
 #
 # Requirements:
-#   - EXPO_TOKEN secret in repo settings (Expo access token from
-#     https://expo.dev/accounts/<owner>/settings/access-tokens)
+#   - EXPO_TOKEN secret in repo settings
+#   - TRUSTED_FORK_CONTRIBUTORS repo variable (JSON array of GitHub
+#     handles); leave unset to disable fork PR previews
 #   - The dev client must have been built with the `development` profile
 #     from eas.json so expo-updates is wired up.
 
@@ -15,23 +44,31 @@ on:
   push:
     branches-ignore:
       - qariah-main
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+    branches: [qariah-main]
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   publish:
     name: Publish JS bundle to branch channel
     runs-on: ubuntu-latest
-    # Forks don't have access to repo secrets, so EXPO_TOKEN will be empty.
-    # Skip publishing for fork PRs — the maintainer can re-run after merge,
-    # or push the same commit to a branch in the upstream repo for preview.
-    if: github.event.repository.fork == false && github.event.pusher.name != ''
+    if: |
+      (github.event_name == 'push' && github.event.repository.fork == false && github.event.pusher.name != '') ||
+      (github.event_name == 'pull_request_target' && contains(fromJson(vars.TRUSTED_FORK_CONTRIBUTORS || '["__none__"]'), github.event.pull_request.user.login)) ||
+      github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # For pull_request_target, default checkout is the BASE branch.
+          # We want the PR's actual code, so explicitly checkout the head SHA.
+          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -48,19 +85,36 @@ jobs:
           eas-version: latest
           token: ${{ secrets.EXPO_TOKEN }}
 
+      - name: Determine EAS branch name
+        id: branch
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PUSH_REF: ${{ github.ref_name }}
+        run: |
+          # For PR previews, use a deterministic `pr-<number>` channel so
+          # the contributor's iPad always knows the branch name. For direct
+          # pushes, sanitize the ref to the EAS-allowed character set.
+          if [ "$EVENT_NAME" = "pull_request_target" ]; then
+            EAS_BRANCH="pr-${PR_NUMBER}"
+          else
+            EAS_BRANCH="$(echo "${PUSH_REF}" | tr -c 'a-zA-Z0-9._-' '-')"
+          fi
+          echo "name=${EAS_BRANCH}" >> "$GITHUB_OUTPUT"
+
       - name: Publish update
-        # Commit message goes through env, NOT template substitution into the
-        # run: block — multi-line / quote / backtick content in a commit body
-        # would otherwise be executed as shell. Only the first line is used.
+        # Commit message / PR title goes through env, NOT template
+        # substitution into the run: block — multi-line / quote / backtick
+        # content would otherwise be executed as shell. Only the first
+        # line is used.
         env:
           EXPO_PUBLIC_EAS_PROJECT_ID: 9da1070a-0852-40df-ac56-6f97a1dce359
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          MESSAGE_SOURCE: ${{ github.event.head_commit.message || github.event.pull_request.title }}
+          EAS_BRANCH: ${{ steps.branch.outputs.name }}
         run: |
-          # Sanitize branch name: EAS branch names allow [a-zA-Z0-9._-] only.
-          SAFE_BRANCH="$(echo "${GITHUB_REF_NAME}" | tr -c 'a-zA-Z0-9._-' '-')"
-          SUBJECT="$(printf '%s' "${COMMIT_MESSAGE}" | head -n1)"
-          echo "Publishing to EAS branch: ${SAFE_BRANCH}"
+          SUBJECT="$(printf '%s' "${MESSAGE_SOURCE}" | head -n1)"
+          echo "Publishing to EAS branch: ${EAS_BRANCH}"
           eas update \
-            --branch "${SAFE_BRANCH}" \
+            --branch "${EAS_BRANCH}" \
             --message "${GITHUB_SHA::7} — ${SUBJECT}" \
             --non-interactive
