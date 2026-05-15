@@ -81,7 +81,12 @@ export function SurahPill({style}: SurahPillProps) {
           {/* Solid background */}
           <View style={[StyleSheet.absoluteFill, {backgroundColor: bg}]} />
 
-          {/* Decorative scattered surah glyphs */}
+          {/* Decorative scattered surah glyphs.
+           * Sprint 14 code-review fix — use moderateScale pixel positions
+           * instead of percentage strings on <Text>. Percentage values for
+           * `left`/`top` on absolutely-positioned <Text> are undocumented
+           * RN behavior and lean on @types/react-native version specifics.
+           * The pill is a known 75pt-tall container so pixel math is fine. */}
           <View style={styles.glyphLayer} pointerEvents="none">
             {glyphIds.map((id, i) => (
               <Text
@@ -90,8 +95,8 @@ export function SurahPill({style}: SurahPillProps) {
                   styles.glyph,
                   {
                     color: glyphColor,
-                    left: `${(i * 13 + 5) % 80}%`,
-                    top: `${(i * 23 + 10) % 60}%`,
+                    left: moderateScale(8 + ((i * 22) % 140)),
+                    top: moderateScale(4 + ((i * 13) % 38)),
                     fontSize: moderateScale(18 + (i % 3) * 4),
                   },
                 ]}>

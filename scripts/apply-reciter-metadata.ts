@@ -170,7 +170,12 @@ function applyCatalogFields(rows: Row[]): {
     }
   }
   const out = Array.isArray(catalog) ? reciters : catalog;
-  fs.writeFileSync(CATALOG_PATH, JSON.stringify(out, null, 2) + '\n');
+  // Sprint 14 code-review fix — only rewrite the file when something
+  // actually changed; otherwise we churn the mtime + dirty git on a
+  // re-run with an unchanged CSV.
+  if (country + bio + translation > 0) {
+    fs.writeFileSync(CATALOG_PATH, JSON.stringify(out, null, 2) + '\n');
+  }
   return {country, bio, translation, total: reciters.length, unmatched};
 }
 
