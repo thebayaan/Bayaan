@@ -111,10 +111,18 @@ jobs:
           EXPO_PUBLIC_EAS_PROJECT_ID: 9da1070a-0852-40df-ac56-6f97a1dce359
           MESSAGE_SOURCE: ${{ github.event.head_commit.message || github.event.pull_request.title }}
           EAS_BRANCH: ${{ steps.branch.outputs.name }}
-          # Repo tsconfig.json uses module:ESNext + moduleResolution:bundler
-          # (correct for Metro), but @expo/cli's ts-node-based app.config.ts
-          # loader runs under Node and needs CommonJS resolution. Override
-          # only for the duration of `eas update`.
+          # eas-cli (installed globally by expo-github-action) spawns child
+          # Node processes to read app.config.ts but does NOT auto-register
+          # a TS loader. NODE_OPTIONS propagates to children and pre-registers
+          # ts-node before app.config.ts is required. TS_NODE_COMPILER_OPTIONS
+          # overrides the repo's tsconfig.json (module:ESNext + moduleResolution:
+          # bundler — correct for Metro, but ts-node needs CommonJS to produce
+          # output Node can require()). Verified locally:
+          #   NODE_OPTIONS='--require ts-node/register' \
+          #   TS_NODE_COMPILER_OPTIONS='{"module":"CommonJS","moduleResolution":"Node"}' \
+          #     node -e "require('./app.config.ts')"
+          # succeeds; without these vars, Node fails on `import type {...}`.
+          NODE_OPTIONS: '--require ts-node/register'
           TS_NODE_COMPILER_OPTIONS: '{"module":"CommonJS","moduleResolution":"Node"}'
         run: |
           SUBJECT="$(printf '%s' "${MESSAGE_SOURCE}" | head -n1)"
