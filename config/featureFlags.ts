@@ -132,11 +132,22 @@ export const featureFlags = {
   // ───────── Sprint 13 — Listen tab redesign (Qariah-only) ─────────
 
   /**
-   * Home-row: "Explore by Surah". Surah-grid row that takes the user
-   * straight into a surah-detail screen. New in Sprint 13 — anchors the
-   * Listen tab's discovery section at slot #2.
+   * Sprint 14 — Listen-tab top region: 3-tile grid (Reciters + Surahs
+   * stacked left, tall Shuffle right). Replaces the Sprint 13 stacked
+   * BrowseAllHero + RandomRecitationHero layout. Setting this `false`
+   * falls back to the upstream `RecitersHero` (BrowseAllHero stacked
+   * over RandomRecitationHero).
    */
-  qariahExploreBySurahRow: true, // v2
+  qariahListenTabTopGrid: true, // v2
+
+  /**
+   * Sprint 13 — Removed in Sprint 14. The standalone "Explore by Surah"
+   * home row is replaced by the Surah pill in the new top grid (see
+   * `qariahListenTabTopGrid`). Flag retained as `false` for one sprint
+   * to telegraph the removal in code review; will be deleted entirely
+   * in Sprint 15+ once the new layout is established.
+   */
+  qariahExploreBySurahRow: false, // Sprint 14 — superseded by ListenTabTopGrid
 
   /**
    * Home-row: "Honored Reciters". Curated collection of reciters in
