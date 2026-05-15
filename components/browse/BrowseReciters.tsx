@@ -600,7 +600,6 @@ export default function BrowseReciters({
             reciters={filteredReciters}
             onReciterPress={handleReciterPress}
             theme={theme}
-            keyboardShouldPersistTaps="handled"
             onScrollBeginDrag={() => Keyboard.dismiss()}
             getRewayatIdForReciter={getRewayatIdForReciter}
             bottomInset={bottomInset}

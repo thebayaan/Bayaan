@@ -54,8 +54,6 @@ interface ShareContentProps {
   surahNumber: number;
   ayahNumber: number;
   verseKeys?: string[];
-  arabicText: string;
-  translation: string;
   rewayah?: RewayahId;
   onDone: () => void;
 }

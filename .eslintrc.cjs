@@ -29,11 +29,11 @@ module.exports = {
     // declared + passed by every call site but never consumed → R2 photos
     // invisible on every reciter card. Upstream PR thebayaan/Bayaan#244
     // ships the same fix at the call site; this rule prevents recurrence.
-    // S8.5 audit surfaced ~236 inherited findings (mostly `filled` on icon
-    // components, `item` on FlatList renderItem children, etc.). Setting
-    // to 'warn' until a triage sprint can audit each + fix → flip to
-    // 'error'. Tracked as TECH_DEBT row #35.
-    'react/no-unused-prop-types': 'warn',
+    // S8.5 audit surfaced ~236 inherited findings. Sprint 9 cleared the
+    // bulk via FollowAlongBadge fixes + Icons file-level disable (236→39).
+    // Sprint 14 (S14.3) cleared the remaining 39 → 0 and flipped to
+    // 'error'. TECH_DEBT #35 RESOLVED.
+    'react/no-unused-prop-types': 'error',
     'react/react-in-jsx-scope': 'off',
     '@typescript-eslint/explicit-function-return-type': 'off',
     '@typescript-eslint/explicit-module-boundary-types': 'off',

@@ -1,5 +1,12 @@
 import React from 'react';
-import {View, Text, TouchableOpacity, FlatList, Keyboard} from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  FlatList,
+  Keyboard,
+  type ListRenderItemInfo,
+} from 'react-native';
 import {ScaledSheet, moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
@@ -59,7 +66,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   // Render list item
   const renderListItem = React.useCallback(
-    ({item}: {item: Surah}) => (
+    ({item}: ListRenderItemInfo<Surah>) => (
       <SurahItem
         item={item}
         onPress={surah => {
@@ -77,12 +84,11 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   // Render card item
   const renderCardItem = React.useCallback(
-    ({item}: {item: Surah}) => (
+    ({item}: ListRenderItemInfo<Surah>) => (
       <SurahCard
         id={item.id}
         name={item.name}
         translatedName={item.translated_name_english}
-        versesCount={item.verses_count}
         revelationPlace={item.revelation_place}
         color={getColorForSurah(item.id)}
         onPress={() => {

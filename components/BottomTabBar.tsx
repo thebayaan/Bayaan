@@ -56,7 +56,6 @@ function getIcon(
 
 interface TabItemProps {
   routeName: string;
-  routeKey: string;
   label: string;
   isFocused: boolean;
   onPress: () => void;
@@ -166,7 +165,6 @@ const BottomTabBar: React.FC<BottomTabBarProps> = ({
             <TabItem
               key={route.key}
               routeName={route.name}
-              routeKey={route.key}
               label={typeof label === 'string' ? label : ''}
               isFocused={isFocused}
               onPress={() => handleTabPress(route, index)}

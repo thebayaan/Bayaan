@@ -102,7 +102,6 @@ const MemoizedFlatList = React.memo(
     onPlaylistPress?: (playlist: UserPlaylist) => void;
     onCountryPress?: (country: CountryInfo) => void;
     onTranslationPress?: (translation: TranslationInfo) => void;
-    theme: Theme;
   }) => (
     <FlatList
       data={data}
@@ -166,8 +165,7 @@ const MemoizedFlatList = React.memo(
     prevProps.onRewayatPress === nextProps.onRewayatPress &&
     prevProps.onPlaylistPress === nextProps.onPlaylistPress &&
     prevProps.onCountryPress === nextProps.onCountryPress &&
-    prevProps.onTranslationPress === nextProps.onTranslationPress &&
-    prevProps.theme === nextProps.theme,
+    prevProps.onTranslationPress === nextProps.onTranslationPress,
 );
 
 MemoizedFlatList.displayName = 'MemoizedFlatList';
@@ -412,7 +410,6 @@ const Section = React.memo(
           onPlaylistPress={onPlaylistPress}
           onCountryPress={onCountryPress}
           onTranslationPress={onTranslationPress}
-          theme={theme}
         />
       </View>
     );

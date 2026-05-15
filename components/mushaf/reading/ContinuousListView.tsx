@@ -6,7 +6,11 @@ import React, {
   forwardRef,
 } from 'react';
 import {View} from 'react-native';
-import {FlashList, type FlashListRef} from '@shopify/flash-list';
+import {
+  FlashList,
+  type FlashListRef,
+  type ListRenderItemInfo,
+} from '@shopify/flash-list';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {moderateScale, verticalScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
@@ -287,7 +291,7 @@ const ContinuousListView = forwardRef<
     );
 
     const renderItem = useCallback(
-      ({item}: {item: ContinuousListItem}) => {
+      ({item}: ListRenderItemInfo<ContinuousListItem>) => {
         if (item.type === 'surah_header') {
           return (
             <View>
