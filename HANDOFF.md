@@ -8,9 +8,11 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 ## Latest handoff
 
-**Sprint 14 close (2026-05-15):** [`planning/handoffs/handoff-sprint-14.md`](./planning/handoffs/handoff-sprint-14.md)
+**Sprint 16 close (2026-05-15):** [`planning/handoffs/handoff-sprint-16.md`](./planning/handoffs/handoff-sprint-16.md)
 
 Previous handoffs (per-sprint archive):
+- [Sprint 15 close (2026-05-15)](./planning/handoffs/handoff-sprint-15.md)
+- [Sprint 14 close (2026-05-15)](./planning/handoffs/handoff-sprint-14.md)
 - [Sprint 13 close (2026-05-14)](./planning/handoffs/handoff-sprint-13.md)
 - [Sprint 12 close (2026-05-13)](./planning/handoffs/handoff-sprint-12.md)
 - [Sprint 11 close (2026-05-13)](./planning/handoffs/handoff-sprint-11.md)
