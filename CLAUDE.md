@@ -92,6 +92,66 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-15 — Sprint 16 (Ops Console v1 — `qariah-ops-console` standalone repo) **CLOSED + PUSHED**. ~3 hr foreground, compressed single-session sprint. Detail in `planning/retro-sprint-16.md` + `planning/handoffs/handoff-sprint-16.md` + ADR `planning/adr-qariah-0004-ops-console.md` + upstream RFC draft `planning/rfc-009-catalog-version-endpoint.md`.
+
+Headline: **Self-service ops console live as a separate Cloudflare Pages + Functions + R2 app at [omar-zarka/qariah-ops-console](https://github.com/omar-zarka/qariah-ops-console). Reciter CRUD, canonical rewayat picker, photo upload, single + bulk audio upload, hard-delete, audit log, QF api-v3 re-import. Build clean: 275 KB JS / 82 KB gzip.**
+
+Sprint 16 deliverables (15 stories, all 11 substantive completed):
+- **S16.1–S16.4** — Repo scaffold + CF Pages Functions middleware (CF Access JWT + dev fallback) + R2 catalog helpers with single-chokepoint `mutateCatalog()` (ETag-OCC → version bump → audit append).
+- **S16.5** — Reciter CRUD endpoints + list/detail/edit/create/delete UI matching the pre-approved mock.
+- **S16.6** — **Canonical rewayat picker.** 20 standard narrations (10 qira'at × 2 rawis) + 10 translation languages in `shared/rewayat.ts`. Free-text rewaya entry intentionally disabled (closes Sprint 14's rewaya-name drift risk).
+- **S16.7** — Photo upload via single presigned PUT, magic-byte client + server validation.
+- **S16.8** — **Bulk audio upload.** Drag-drop folder, auto-detect surah # from filename (`001.mp3`, `1.mp3`, `surah-001.mp3`, …), reject non-MP3 via magic-byte sniff, 3 files × 4 parts in parallel, deferred per-file catalog writes via `bulk: true` flag + single `bulk-commit` endpoint. Per-rewaya counts recomputed from R2 on commit (truth-source).
+- **S16.9** — Hard-delete with typed-confirm modal; recursive R2 prefix purge.
+- **S16.10–S16.11** — Audit log UI + QF api-v3 re-import (preview diff → apply).
+- **S16.12** — README + deploy guide covering CF Pages setup, CF Access policy, R2 CORS, troubleshooting.
+- **S16.13** — Mock HTML at `/tmp/qariah-ops-console-mock.html` updated with bulk upload + rewaya picker.
+- **S16.14** — RFC-009 (`branding.catalogVersionEndpoint`) draft finalized for upstream Bayaan (combined doc+code PR plan per user direction). App-side polling code staged at `planning/staged/catalogVersionPoll.ts`.
+- **S16.15** — Retro + handoff + this CLAUDE.md update + memory + GH repo created + pushed.
+
+**Architecture (ADR-0004):**
+- Cloudflare Pages SPA + Functions + R2 (single chokepoint via `mutateCatalog`).
+- Cloudflare Access (Google SSO at edge) → no auth code to maintain.
+- Browser-direct R2 multipart via `aws4fetch` (Functions stay out of the data path — bypasses CF Workers' 100MB body limit).
+- `catalog.json` becomes the source of truth; `scripts/generate-catalog.mjs` api-v3 regen retired as recurring → repositioned as the dashboard's one-shot importer.
+- No `is_active` field. Hard-delete only (user explicitly dropped soft-delete).
+
+**Boot-gate equivalent:** `tsc --noEmit` ✅ clean; `vite build` ✅ 275 KB JS / 82 KB gzip. (iOS/Android boot-gate N/A — web only.)
+
+**Late additions** (S16.16–S16.21, post-mock-approval — user-requested durability work):
+- **S16.16 — Archive instead of hard-delete.** `archived_at: string \| null` on Reciter. UI button is "Archive reciter" (yellow, no typed-confirm). Active/Archived tabs on list page. `DELETE /api/reciters/:slug` retained but pulled from UI (DMCA/GDPR-only via curl).
+- **S16.17 — Versioned catalog filenames.** Each write ALSO writes `catalog/history/v{N}.json` (immutable, `max-age=31536000, immutable`). `catalog-version.json` carries `url` pointer. Live `catalog-v1.json` stays for backward compat. Closes the CDN-stale window.
+- **S16.18 — Scheduled snapshot Worker** at `snapshot-worker/`. Separate CF Worker, cron `0 3 * * *`, R2 bindings to `qariah-audio` (read) + `qariah-backups` (write). Copies catalog + version + audit nightly into `daily/YYYY-MM-DD/` + `weekly/` Sundays + `monthly/` 1st. **Deployed live at `qariah-ops-snapshot.qariahapp.workers.dev`** — first snapshot already in R2.
+- **S16.19 — R2 setup script** at `scripts/setup-r2.mjs` (pivoted from `.sh` after wrangler v3/v4 CLI mismatch). Idempotent. Creates backups bucket; sets lifecycle rules (5 of them: daily/weekly/monthly/tombstones/monthly-audio); sets CORS. Uses R2 S3-compat API directly via aws4fetch + existing `CF_ACCESS_ID`/`CF_SECRET_KEY` — no separate API token needed.
+- **S16.20 — Plan B: tombstone-on-delete.** Recitation deletes via the UI go through `functions/_lib/tombstone.ts` (GET → PUT to `qariah-backups/tombstones/YYYY-MM-DD/<key>` → DELETE original). 30-day recoverable. Hard-delete via curl stays immediate-purge (DMCA semantic). Added second R2 binding `BACKUPS_R2` to Pages Functions.
+- **S16.21 — Plan C: monthly audio mirror.** Second cron `*/5 * 1 * *` (every 5 min on day 1 only). Each tick batches ~35 files via R2 S3-compat `CopyObject` (server-side, no data transit through worker — keeps under Workers Free 50-subrequest limit). State persists at `state/monthly-audio/YYYY-MM.json` for resumability. Lifecycle 100d (~3 month retention). For 20GB/2000 files at 35/tick, ~5h on day 1 to complete. **Smoke-tested end-to-end** against prod buckets.
+- **S16.22 — Schema alignment with Bayaan upstream.** Live-data audit revealed my ops-console invented an incompatible Reciter/Rewayat shape. Realigned `shared/types.ts` to mirror Bayaan's exact interface (slug optional; Rewayat has surah_list/surah_total/style/source_type/created_at/reciter_id, not my fabricated count/type/name_ar) plus Qariah's optional extensions plus three ops-console-only optional fields (archived_at/honored/paradise), all with `.passthrough()` so unknown fields round-trip safely. Route param `:slug` → `:id` (UUID). **PATCH round-trip verified live against prod catalog: all Bayaan fields preserved, no silent data loss.** Restored Maryam Amir's bio to clean baseline; re-secured dev auth.
+
+**New standing rules (Sprint 16):**
+- `if (!state) return …` narrows in JSX but **not** in closures defined later in the same function — capture into a `const x: T = state;` right after the guard.
+- Every catalog write touches FOUR R2 keys in this order: `catalog-v1.json` (live, `no-cache`) → `catalog/history/v{N}.json` (immutable snapshot) → `catalog-version.json` (cache-key with `url` pointer) → `audit-log.ndjson` (loss-tolerant). Never invert. **Updated from earlier 3-key rule** to include the per-version snapshot.
+- Canonical lists (rewayat, country codes, etc.) live server-side at `/api/<list>`, not bundled in the SPA. Trivial round-trip; means adding a list entry = one Function deploy, not an app rebuild.
+- Bulk operations defer per-item catalog writes via a `bulk: true` flag; final `bulk-commit` endpoint does one mutation for the batch. Without this, batch-of-N becomes N catalog versions + N audit entries.
+- **Prefer archive over hard-delete in admin UIs.** `archived_at: string \| null` is unambiguous (`is_active: false` is not). Restoration is one click vs restore-from-backup. Hard-delete stays as a curl-only escape hatch for DMCA/GDPR.
+- **Immutable per-version URLs are the only honest cache story.** Mutable URL + `no-cache` = full re-download every cold-start. Versioned URL (`v{N}.json`) = CDN caches forever, propagation instant (URL is the cache key), with a tiny version-file (~80 bytes, `no-cache`) as the cheap poll. Use anywhere "infrequently-changing large blob behind polling client."
+- **Always audit live data shape before locking in a schema.** A 30-second `curl | jq '.[0]'` at design time would have saved Sprint 16 a major rework. Read prod data + grep the upstream type before writing the first Zod schema.
+- **Use `.passthrough()` on Zod schemas when the data crosses systems you don't fully own.** Default `.strip()` silently corrupts unknown fields on round-trip. Passthrough is the only safe default for fork-and-rebrand or multi-tenant data.
+- **R2's `httpEtag` returns the HTTP-standard quoted form** (`"hex"`); the binding's `onlyIf: { etagMatches }` wants bare hex. Always unwrap.
+- **`tsc -b` emits `.js` everywhere unless tsconfig has `noEmit: true`.** Use `tsc --noEmit && vite build` if Vite is the bundler.
+
+**Deferred to Sprint 17:**
+- Connect ops console repo to CF Pages, deploy at `ops.qariah.app`, set up CF Access policy, add R2 CORS rule. README is the runbook.
+- Open RFC-009 PR upstream against `thebayaan/Bayaan` (combined doc+code).
+- Merge app-side polling code from `planning/staged/catalogVersionPoll.ts` into `services/` of qariah-v2 (Qariah-only first, refactor to config seam once Bayaan accepts).
+- First real e2e: add a test reciter via the console → watch it appear in the next app cold-start.
+- All Sprint-15 deferrals still apply (5 open upstream PRs Osman ping, `qariah*Row` cleanup, TECH_DEBT #60/#64/#53, etc.).
+
+---
+
+2026-05-15 — Sprint 15 (XF-NNN RFCs + fork-hygiene + reciter-profile polish + audio R2 mirror) **CLOSED**. Detail in `planning/retro-sprint-15.md` + `planning/handoffs/handoff-sprint-15.md`. PR [#20](https://github.com/omar-zalka/qariah-v2/pull/20) open. RFCs [#260](https://github.com/thebayaan/Bayaan/pull/260) (homeRowConfig) + [#261](https://github.com/thebayaan/Bayaan/pull/261) (RFC-008 doc-only) open upstream. TestFlight not advanced; signed sideload APK at `/tmp/qariah-3.1.2-966-s15.apk`.
+
+---
+
 2026-05-15 — Sprint 14 (Curation finalization + Listen-tab top reshape + tech-debt sweep + 2 user-feedback rounds) **CLOSED + SHIPPED**. ~6 hr foreground + 2 parallel worktree sub-agents (ESLint cleanup + code-review) + multiple iteration rounds. Detail in `planning/retro-sprint-14.md` + `planning/handoffs/handoff-sprint-14.md`.
 
 Headline: **3-tile Listen-tab top + 67-reciter catalog (4 translation reciters added) + country/rewayah polish + 5 tech-debt rows resolved — TestFlight 3.1.2 (952) uploaded.**
