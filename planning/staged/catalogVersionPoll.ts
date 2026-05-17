@@ -1,5 +1,6 @@
-// STAGED — not merged. Implements the app-side half of RFC-009
-// (planning/rfc-009-catalog-version-endpoint.md).
+// STAGED — not merged. Implements the app-side half of RFC-010 (was RFC-009
+// pre-2026-05-16; bumped because upstream RFC-009 was taken by translation/tafsir
+// provider seams PR #262). See planning/rfc-010-catalog-version-endpoint.md.
 //
 // Reads `branding.catalogVersionEndpoint?: string`. When set, polls on
 // cold-start (and optionally on AppState 'active') and schedules a

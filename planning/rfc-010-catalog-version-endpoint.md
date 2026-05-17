@@ -1,9 +1,11 @@
-# RFC-009 (XF-NNN draft): `branding.catalogVersionEndpoint` — runtime catalog refresh
+# RFC-010 (XF-NNN draft): `branding.catalogVersionEndpoint` — runtime catalog refresh
 
 **Status:** Draft (Qariah-side; doc-only PR planned for upstream first per fork standing-rule #4)
 **Authors:** Omar Zarka (Qariah)
 **Targets:** `thebayaan/Bayaan` `develop`
 **Related:** RFC-007 (multi-tenant config seam, merged), ADR-Qariah-0004 (ops console)
+
+> **Numbering note (2026-05-16):** Was drafted as RFC-009. Bumped to RFC-010 because an off-sprint session opened [thebayaan/Bayaan#262](https://github.com/thebayaan/Bayaan/pull/262) — *External content provider seams (translations + tafsir)* — which took the RFC-009 slot at upstream first. Local file renamed via `git mv`; content unchanged.
 
 ---
 

@@ -25,7 +25,7 @@
 | S16.11 | QF api-v3 re-import: paste v3 ids → preview diff → apply, all with version bump. |
 | S16.12 | README + `.dev.vars.example` + `wrangler.toml` covering local dev, prod deploy, R2 CORS, troubleshooting. |
 | S16.13 | Mock HTML at `/tmp/qariah-ops-console-mock.html` updated with bulk-upload modal + rewaya picker + Arabic glyphs. |
-| S16.14 | RFC-009 doc finalized in `planning/rfc-009-catalog-version-endpoint.md` (combined doc+code PR plan). App-side polling code sketched at `planning/staged/catalogVersionPoll.ts` (staged in qariah-v2, not merged). |
+| S16.14 | RFC-010 doc finalized in `planning/rfc-010-catalog-version-endpoint.md` (combined doc+code PR plan). App-side polling code sketched at `planning/staged/catalogVersionPoll.ts` (staged in qariah-v2, not merged). |
 | S16.15 | This retro + CLAUDE.md update + memory + GitHub repo created + pushed. |
 | **S16.16** | **Archive instead of hard-delete.** Added `archived_at: string \| null` to Reciter, `POST :slug/archive` + `POST :slug/unarchive` endpoints, `ArchiveReciterModal` (yellow not red, no typed-confirm), Active/Archived tabs on the list page. `DELETE :slug` retained for DMCA/GDPR escape hatches but pulled from the UI. Audio files stay in R2 on archive — restoration is one click. |
 | **S16.17** | **Versioned catalog filenames for instant CDN propagation.** Every catalog write now ALSO writes `catalog/history/v{N}.json` (immutable, `cache-control: max-age=31536000, immutable`). `catalog-version.json` carries a `url` field pointing at the per-version snapshot. Live `catalog-v1.json` stays as the no-cache pointer for backward compat with the existing app. Closes the "CDN serves stale catalog for 5 min after publish" window I'd flagged in Q1. |
@@ -43,7 +43,7 @@
 |---|---|
 | Console repo (private) | `~/claude/qariah-ops-console` + `omar-zarka/qariah-ops-console` |
 | ADR | `qariah-v2/planning/adr-qariah-0004-ops-console.md` |
-| RFC-009 (upstream-ready) | `qariah-v2/planning/rfc-009-catalog-version-endpoint.md` |
+| RFC-010 (upstream-ready) | `qariah-v2/planning/rfc-010-catalog-version-endpoint.md` |
 | Mock HTML | `/tmp/qariah-ops-console-mock.html` |
 | Sprint plan | `qariah-v2/planning/sprint-16-plan.md` |
 | App-side polling stub | `qariah-v2/services/catalogVersionPoll.ts` (branch staged) |
@@ -90,8 +90,8 @@
 | PR/branch | Where | Purpose |
 |---|---|---|
 | `omar-zarka/qariah-ops-console:main` | GitHub | The console itself. Ready to connect to CF Pages. |
-| RFC-009 doc | `qariah-v2/planning/rfc-009-catalog-version-endpoint.md` | Draft for upstream Bayaan. Combined doc+code PR pattern — not yet pushed to a Bayaan branch (next sprint). |
-| App-side polling | `qariah-v2/services/catalogVersionPoll.ts` (staged) | Cold-start poll wiring. Lands once RFC-009 ships, or as a Qariah-only divergence first. |
+| RFC-010 doc | `qariah-v2/planning/rfc-010-catalog-version-endpoint.md` | Draft for upstream Bayaan. Combined doc+code PR pattern — not yet pushed to a Bayaan branch (next sprint). |
+| App-side polling | `qariah-v2/services/catalogVersionPoll.ts` (staged) | Cold-start poll wiring. Lands once RFC-010 ships, or as a Qariah-only divergence first. |
 
 Five Qariah-authored PRs still open at upstream Bayaan from Sprint 15: #245, #251, #255, #260, #261. No movement to chase this sprint — Osman ping recommended whenever Sprint 17 kicks off.
 
@@ -107,7 +107,7 @@ Five Qariah-authored PRs still open at upstream Bayaan from Sprint 15: #245, #25
 - `cd snapshot-worker && npx wrangler deploy` — daily cron starts the next 03:00 UTC.
 
 **Soon:**
-- Open RFC-009 PR upstream (combined doc+code).
+- Open RFC-010 PR upstream (combined doc+code).
 - Merge the app-side polling code into qariah-v2 (Qariah-only first, refactor to `branding.catalogVersionEndpoint` once Bayaan accepts).
 - First real end-to-end test: add a test reciter via the console → watch it appear in the next app cold-start. Then archive it → verify it disappears.
 
@@ -126,7 +126,7 @@ Five Qariah-authored PRs still open at upstream Bayaan from Sprint 15: #245, #25
 
 - Plan: `planning/sprint-16-plan.md`
 - ADR: `planning/adr-qariah-0004-ops-console.md`
-- RFC: `planning/rfc-009-catalog-version-endpoint.md`
+- RFC: `planning/rfc-010-catalog-version-endpoint.md`
 - Mock: `/tmp/qariah-ops-console-mock.html`
 - Console repo: `~/claude/qariah-ops-console` / `omar-zarka/qariah-ops-console`
 - Sprint 15 handoff (for context): `planning/handoffs/handoff-sprint-15.md`

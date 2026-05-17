@@ -60,7 +60,7 @@ Plus in qariah-v2:
 planning/
 ├── sprint-16-plan.md            — what we set out to do
 ├── adr-qariah-0004-ops-console.md — architecture decision
-├── rfc-009-catalog-version-endpoint.md — upstream Bayaan draft
+├── rfc-010-catalog-version-endpoint.md — upstream Bayaan draft
 ├── retro-sprint-16.md           — durable record
 └── handoffs/handoff-sprint-16.md — this file
 
@@ -138,7 +138,7 @@ cd ~/claude/qariah-v2 && git fetch upstream && git log --oneline qariah-main..up
 
 **Carry over to Sprint 17:**
 
-1. **Open RFC-009 upstream.** Branch in `~/claude/Bayaan` not yet staged. Combined doc+code PR. Doc finalized at `qariah-v2/planning/rfc-009-catalog-version-endpoint.md` (now includes the `url` field for versioned snapshots).
+1. **Open RFC-010 upstream.** Branch in `~/claude/Bayaan` not yet staged. Combined doc+code PR. Doc finalized at `qariah-v2/planning/rfc-010-catalog-version-endpoint.md` (now includes the `url` field for versioned snapshots).
 2. **Land app-side polling.** `planning/staged/catalogVersionPoll.ts` is updated to prefer `body.url` (versioned snapshot) over the live catalog URL. Drop into `services/` when ready — Qariah-only first or after Bayaan accepts.
 3. **Restore-from-snapshot UI** (v1.5) — currently restore is `wrangler r2 object cp daily/.../catalog-v1.json catalog/catalog-v1.json`. Worth a UI.
 
@@ -167,7 +167,7 @@ cd ~/claude/qariah-v2 && git fetch upstream && git log --oneline qariah-main..up
 
 - **Catalog ownership shifted.** `catalog.json` is now the source of truth; `scripts/generate-catalog.mjs` regen retired as a recurring job — repositioned as a one-shot importer behind the dashboard's "Import from QF" button.
 - **No `is_active` field.** User explicitly dropped. Hard-delete only — absence from the catalog is the disable semantic.
-- **Combined doc+code RFC-009.** User picked this over doc-only-first since the RFC is shaped like RFC-007 (small config field + small service module).
+- **Combined doc+code RFC-010.** User picked this over doc-only-first since the RFC is shaped like RFC-007 (small config field + small service module).
 - **Canonical rewayat list** (`shared/rewayat.ts`): added at user request, closes Sprint 14's rewayat-drift risk by disabling free-text entry.
 
 ---

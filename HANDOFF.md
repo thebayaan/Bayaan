@@ -10,6 +10,8 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 **Sprint 16 close (2026-05-15):** [`planning/handoffs/handoff-sprint-16.md`](./planning/handoffs/handoff-sprint-16.md)
 
+**📌 Read this BEFORE the Sprint 16 handoff:** [`planning/handoffs/sprint-17-pickup.md`](./planning/handoffs/sprint-17-pickup.md) — off-sprint research brief from 2026-05-16 covering the cross-tenant QF content audit, Bayaan PR #262 (translation + tafsir provider seams), ADR-0005 (content-API auth, **Proposed — needs ratification**), `@quranjs/api/public` SDK POC verdict (RN-viable for User APIs only), and the RFC-009 → RFC-010 renumbering. Contains the suggested kickoff prompt for Sprint 17.
+
 Previous handoffs (per-sprint archive):
 - [Sprint 15 close (2026-05-15)](./planning/handoffs/handoff-sprint-15.md)
 - [Sprint 14 close (2026-05-15)](./planning/handoffs/handoff-sprint-14.md)

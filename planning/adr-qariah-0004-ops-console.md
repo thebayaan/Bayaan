@@ -38,7 +38,7 @@ The catalog regen story (`scripts/generate-catalog.mjs` pulling from QF api-v3) 
 
 Build **`qariah-ops-console`** as a **new standalone repo**, deployed as a **Cloudflare Pages SPA + Pages Functions + R2 + Cloudflare Access**, with **`catalog.json` as the canonical source of truth** (retiring api-v3 regen as a recurring job — keep it as a one-shot importer behind a manual button).
 
-Catalog version is **decoupled from app builds** via a new `catalog-version.json` published alongside `catalog-v1.json`. The app polls this on cold-start and refetches the catalog when the published version exceeds the bundled `DATA_VERSION`. This is the subject of upstream [RFC-009](./rfc-009-catalog-version-endpoint.md) (Qariah-side draft).
+Catalog version is **decoupled from app builds** via a new `catalog-version.json` published alongside `catalog-v1.json`. The app polls this on cold-start and refetches the catalog when the published version exceeds the bundled `DATA_VERSION`. This is the subject of upstream [RFC-010](./rfc-010-catalog-version-endpoint.md) (Qariah-side draft).
 
 ---
 
@@ -209,7 +209,7 @@ The polling endpoint is the linchpin. Without it, every ops change still require
 - If poll fails (offline, CF down) → silently use bundled catalog. No user-visible failure.
 - Bundled `DATA_VERSION` in `services/dataService.ts` remains the cold-start floor.
 
-This is **upstream RFC-009** territory — the `branding.catalogVersionEndpoint` config seam belongs in Bayaan, not just Qariah. See `rfc-009-catalog-version-endpoint.md`.
+This is **upstream RFC-010** territory — the `branding.catalogVersionEndpoint` config seam belongs in Bayaan, not just Qariah. See `rfc-010-catalog-version-endpoint.md`.
 
 ---
 
@@ -249,7 +249,7 @@ This is **upstream RFC-009** territory — the `branding.catalogVersionEndpoint`
 ## Action items
 
 - [ ] Create `qariah-ops-console` GitHub repo (private; under `omar-zarka` or a new `qariah` org).
-- [ ] Open upstream RFC-009 (doc-only PR first per Sprint 15 standing rule #4) — `branding.catalogVersionEndpoint`.
+- [ ] Open upstream RFC-010 (doc-only PR first per Sprint 15 standing rule #4) — `branding.catalogVersionEndpoint`.
 - [ ] CF Pages project + custom domain `ops.qariah.app`.
 - [ ] CF Access policy allowlisting ops team emails.
 - [ ] R2 bucket scoping — reuse existing `new.qariah-storage.xyz` bucket; scope the Functions' R2 binding to write only under `/catalog/` and `/reciters/`.
@@ -262,7 +262,7 @@ This is **upstream RFC-009** territory — the `branding.catalogVersionEndpoint`
   6. Recitation delete + reciter hard-delete (~½ day)
   7. Audit log view (~½ day)
   8. api-v3 one-shot import button (~½ day, lifted from existing scripts)
-- [ ] App-side: add `branding.catalogVersionEndpoint` poll on cold-start (depends on RFC-009 outcome; can ship as Qariah-only first, retrofit to config seam once upstream approves).
+- [ ] App-side: add `branding.catalogVersionEndpoint` poll on cold-start (depends on RFC-010 outcome; can ship as Qariah-only first, retrofit to config seam once upstream approves).
 - [ ] Stop scheduling `scripts/generate-catalog.mjs` as recurring; retain as one-shot importer invoked by the dashboard.
 - [ ] DIVERGENCE_LEDGER row for the catalog-version polling primitive (XF-NNN candidate).
 
@@ -272,6 +272,6 @@ This is **upstream RFC-009** territory — the `branding.catalogVersionEndpoint`
 
 - ADR-0001: Fork-and-rebrand posture (catalog-ownership question)
 - ADR-0003: User-state backend (D1 retirement context)
-- RFC-009 draft: Catalog version polling endpoint (`planning/rfc-009-catalog-version-endpoint.md`)
+- RFC-010 draft: Catalog version polling endpoint (`planning/rfc-010-catalog-version-endpoint.md`)
 - `qariah-v2-rebuild-plan.md` §catalog provider
 - `planning/d2-worker-retirement-decision.md` (precedent: "don't run infra you don't need")

@@ -92,7 +92,7 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
-2026-05-15 — Sprint 16 (Ops Console v1 — `qariah-ops-console` standalone repo) **CLOSED + PUSHED**. ~3 hr foreground, compressed single-session sprint. Detail in `planning/retro-sprint-16.md` + `planning/handoffs/handoff-sprint-16.md` + ADR `planning/adr-qariah-0004-ops-console.md` + upstream RFC draft `planning/rfc-009-catalog-version-endpoint.md`.
+2026-05-15 — Sprint 16 (Ops Console v1 — `qariah-ops-console` standalone repo) **CLOSED + PUSHED**. ~3 hr foreground, compressed single-session sprint. Detail in `planning/retro-sprint-16.md` + `planning/handoffs/handoff-sprint-16.md` + ADR `planning/adr-qariah-0004-ops-console.md` + upstream RFC draft `planning/rfc-010-catalog-version-endpoint.md`.
 
 Headline: **Self-service ops console live as a separate Cloudflare Pages + Functions + R2 app at [omar-zarka/qariah-ops-console](https://github.com/omar-zarka/qariah-ops-console). Reciter CRUD, canonical rewayat picker, photo upload, single + bulk audio upload, hard-delete, audit log, QF api-v3 re-import. Build clean: 275 KB JS / 82 KB gzip.**
 
@@ -106,7 +106,7 @@ Sprint 16 deliverables (15 stories, all 11 substantive completed):
 - **S16.10–S16.11** — Audit log UI + QF api-v3 re-import (preview diff → apply).
 - **S16.12** — README + deploy guide covering CF Pages setup, CF Access policy, R2 CORS, troubleshooting.
 - **S16.13** — Mock HTML at `/tmp/qariah-ops-console-mock.html` updated with bulk upload + rewaya picker.
-- **S16.14** — RFC-009 (`branding.catalogVersionEndpoint`) draft finalized for upstream Bayaan (combined doc+code PR plan per user direction). App-side polling code staged at `planning/staged/catalogVersionPoll.ts`.
+- **S16.14** — RFC-010 (originally drafted as RFC-009, bumped 2026-05-16 — see numbering note below) — `branding.catalogVersionEndpoint` draft finalized for upstream Bayaan (combined doc+code PR plan per user direction). App-side polling code staged at `planning/staged/catalogVersionPoll.ts`.
 - **S16.15** — Retro + handoff + this CLAUDE.md update + memory + GH repo created + pushed.
 
 **Architecture (ADR-0004):**
@@ -141,7 +141,7 @@ Sprint 16 deliverables (15 stories, all 11 substantive completed):
 
 **Deferred to Sprint 17:**
 - Connect ops console repo to CF Pages, deploy at `ops.qariah.app`, set up CF Access policy, add R2 CORS rule. README is the runbook.
-- Open RFC-009 PR upstream against `thebayaan/Bayaan` (combined doc+code).
+- Open RFC-010 PR upstream against `thebayaan/Bayaan` (combined doc+code). **Renumbered from RFC-009 on 2026-05-16** because an off-sprint session opened [thebayaan/Bayaan#262](https://github.com/thebayaan/Bayaan/pull/262) (translation + tafsir provider seams) at the RFC-009 slot first. See `planning/handoffs/sprint-17-pickup.md` for full context.
 - Merge app-side polling code from `planning/staged/catalogVersionPoll.ts` into `services/` of qariah-v2 (Qariah-only first, refactor to config seam once Bayaan accepts).
 - First real e2e: add a test reciter via the console → watch it appear in the next app cold-start.
 - All Sprint-15 deferrals still apply (5 open upstream PRs Osman ping, `qariah*Row` cleanup, TECH_DEBT #60/#64/#53, etc.).
