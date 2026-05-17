@@ -148,7 +148,35 @@ Sprint 16 deliverables (15 stories, all 11 substantive completed):
 
 ---
 
-2026-05-15 — Sprint 15 (XF-NNN RFCs + fork-hygiene + reciter-profile polish + audio R2 mirror) **CLOSED**. Detail in `planning/retro-sprint-15.md` + `planning/handoffs/handoff-sprint-15.md`. PR [#20](https://github.com/omar-zalka/qariah-v2/pull/20) open. RFCs [#260](https://github.com/thebayaan/Bayaan/pull/260) (homeRowConfig) + [#261](https://github.com/thebayaan/Bayaan/pull/261) (RFC-008 doc-only) open upstream. TestFlight not advanced; signed sideload APK at `/tmp/qariah-3.1.2-966-s15.apk`.
+2026-05-15 — Sprint 15 (Upstream RFCs + fork-hygiene + reciter-profile polish) **CLOSED**. ~5 hr foreground, no sub-agents. Post-Sprint-14 strategic divergence review driven — deliberate fork-hygiene sprint. Detail in `planning/retro-sprint-15.md` + `planning/handoffs/handoff-sprint-15.md`. PR [#20](https://github.com/omar-zarka/qariah-v2/pull/20). RFCs [#260](https://github.com/thebayaan/Bayaan/pull/260) (homeRowConfig) + [#261](https://github.com/thebayaan/Bayaan/pull/261) (RFC-008 doc-only) open upstream. TestFlight not advanced; signed sideload APK at `/tmp/qariah-3.1.2-966-s15.apk`.
+
+Headline: **2 upstream RFC PRs opened + Qariah's largest shared-file divergence retired + D2 Worker formally retired + reciter-profile polish bundle + audio R2 mirror (severity-escalated from "sub-optimal" to "broken-fix") + Android boot-gate verified.**
+
+7 stories shipped on `sprint-15-qariah-rfcs-and-polish`:
+- **S15.1** — XF-NNN RFC #54 `branding.homeRowConfig`. Upstream PR [#260](https://github.com/thebayaan/Bayaan/pull/260) OPEN + Qariah-side adoption (`e4d90cf`). Drops `RecitersView.tsx` divergence from ~620 to ~10 Δ lines.
+- **S15.2** — XF-NNN RFC-008 doc-PR `branding.listenTabTopComponent`. Upstream doc-only PR [#261](https://github.com/thebayaan/Bayaan/pull/261) OPEN.
+- **S15.3** — First formal quarterly divergence audit (skill-driven). 7 findings, 5 ledger updates. Macro: 132 ahead / 0 behind upstream after absorbing 405 upstream commits in 90d.
+- **S15.4** — D2 Cloudflare Worker plan formally retired. `planning/d2-worker-retirement-decision.md` includes a "When to re-propose" gate.
+- **S15.5** — Reciter-profile polish bundle (TECH_DEBT #38 + #57 + #63 RESOLVED). Bio + country + translation chips on `ReciterHeader` with "Read more"; Translations row destination wired; `qariahTranslationsRow` on.
+- **S15.6** — TECH_DEBT #61 RESOLVED. **Severity escalation:** Wasabi origin 403'd since Sprint 2; audio was silently broken for all 4 Sprint-14-r3 translation reciters. 211/212 surahs mirrored via `scripts/migrate-translation-reciters-to-r2.ts` (sources via api-v3). Catalog rewritten + uploaded; `DATA_VERSION` 6→7.
+- **S15.7** — Android boot-gate verified on `qariah_pixel_7`. App launched past splash; all S15 features rendering. **First clean Android boot-gate landing since Sprint 11.**
+
+**Boot-gate:** `tsc --noEmit` ✅ throughout. Branding-conformance ✅ green. Android sim ✅ verified end-to-end. iOS device verification deferred (no archive this sprint).
+
+**Notable PR-cycle pattern:** S15.1 deliberately shaped for Osman's mergeable idiom (single file, focused, default preserves Bayaan behavior). S15.2 deliberately broke that idiom (component-as-config is unusual) — opened as doc-only first to de-risk shape approval before code lands. Two RFC strategies, both reasoned, both committed.
+
+**New standing rules (Sprint 15):**
+- `git reset --hard` requires clean `git status` first (uncommitted changes get discarded silently — paid this cost mid-S15.1).
+- `adb shell input tap` uses actual device coordinates, not displayed-viewer coordinates (scale-factor adjust from screencap header).
+- Catalog `Reciter.rewayat[].server` URLs must point at R2 — Wasabi 403s. Codify in any reciter-add script going forward.
+- Unusual structural patterns → doc-only RFC PR first; code PR follows once shape clears. Halves review cycle on contentious designs.
+
+**Deferred to Sprint 16:**
+- Clean up 10 dead `qariah*Row` flags (TECH_DEBT #65; one-sprint observation per rule #2).
+- Osman ping on the 5 open upstream PRs (#245, #251, #255, #260, #261).
+- RFC-008 code PR (fires once #261 doc-PR shape clears).
+- TECH_DEBT #64 (Elizaveta surah 114 ffmpeg transcode), #60 (SVG country silhouettes), #53 (QF public OAuth client — coordinate externally).
+- Sprint 15 also produced a signed release APK for sideload distribution; iOS TestFlight build follows if needed.
 
 ---
 

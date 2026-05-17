@@ -1,8 +1,10 @@
 # Qariah User-State Schema — Canonical Reference
 
-**Single source of truth for the shape of Qariah user state across the v1 → v2 migration, the in-app Export / Import flow, and the future D2 Cloudflare Worker.**
+**Single source of truth for the shape of Qariah user state across the v1 → v2 migration and the in-app Export / Import flow.**
 
 The Zod schema implementation lives at `services/userState/schema.ts` (`QariahUserStateV1Schema`). This document describes the design — read this for context; read the schema file for exact fields.
+
+> **Sprint 15 update (S15.4): D2 Cloudflare Worker plan formally retired.** See `planning/d2-worker-retirement-decision.md` for the full decision record. The `'v2-server'` source enum value is preserved for schema forward-compat but is not produced by any current code path. The `migrations/v1/by-legacy-id/` mirror keys (Option α) remain in R2 as no-op artifacts — fine to leave; cost is negligible. Identity-model section below preserves the historical D2 design notes for future reference only.
 
 ---
 
@@ -20,7 +22,7 @@ source: 'v1-extractor' | 'v2-export' | 'v2-server'
 
 - `v1-extractor` — written by `scripts/extract-v1-migration.ts` from prod api-v2 MongoDB. Sprint 11.
 - `v2-export` — written by Settings → Your Data → Export. Sprint 11.
-- `v2-server` — reserved for the future D2 Cloudflare Worker. Sprint 12.
+- `v2-server` — **retired Sprint 15 (S15.4)**. Was reserved for the D2 Cloudflare Worker; the Worker plan is no longer on the roadmap. The enum value stays for schema forward-compat (importers continue to accept payloads tagged with it from any pre-Sprint-15 server stub) but no current writer produces it.
 
 The merge logic in `v1Restore.ts → mergeV1IntoLocalStores()` treats all three identically — `source` is for telemetry + tooling, not for runtime branching.
 
@@ -30,9 +32,9 @@ Sprint 11 keys all R2 keys by `sha256(normalize(email))` where `normalize = trim
 - For QF users: returned by QF's `/userinfo` endpoint (Hydra OIDC userinfo).
 - For api-v2 users: stored in the `users.email` field (whatever the original provider populated).
 
-Sprint 11 also writes a secondary `migrations/v1/by-legacy-id/{User._id}.json` mirror for the future D2 email-OTP-verified lookup endpoint (Option α).
+Sprint 11 also writes a secondary `migrations/v1/by-legacy-id/{User._id}.json` mirror that was originally reserved for the D2 email-OTP-verified lookup endpoint (Option α). With D2 retired (S15.4) these mirror keys are dead artifacts — they continue to exist in the R2 bucket but no code reads them. Safe to leave (negligible storage cost) or delete in a future cleanup pass.
 
-D2 will switch to keying by the Qariah JWT `sub` claim once D2 issues server state under that identity.
+**Historical D2 design notes (preserved for reference only):** D2 would have switched to keying by the Qariah JWT `sub` claim once it issued server state under that identity. With D2 retired, no JWT-keyed identity layer exists today — local state is the durable answer; Export/Import is the cross-device path.
 
 ## Field-by-field
 
@@ -192,7 +194,7 @@ Same shape, `source: 'v2-export'`, `appVersion` set to the running version, `las
 | `services/userState/v1Restore.ts` → `mergeV1IntoLocalStores()` | Reads + merges into zustand |
 | `services/userState/exportImport.ts` → `buildExportState()` | Writes (one JSON to share sheet) |
 | `services/userState/exportImport.ts` → `pickAndValidateImport()` | Reads (validates picked file) |
-| Sprint 12 D2 Cloudflare Worker (planned) | Reads + writes (server-side state) |
+| ~~Sprint 12+ D2 Cloudflare Worker~~ | ~~Reads + writes (server-side state)~~ — **RETIRED Sprint 15 (S15.4)**, see `planning/d2-worker-retirement-decision.md` |
 
 All read paths validate via `QariahUserStateV1Schema.safeParse()` — never trust an unvalidated payload, including ones we wrote ourselves.
 

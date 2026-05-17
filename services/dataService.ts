@@ -40,7 +40,7 @@ async function isBackendEnabled(): Promise<boolean> {
 
 const RECITERS_KEY = 'bayaan_reciters';
 const RECITER_SERVERS_KEY = 'bayaan_reciter_servers';
-const DATA_VERSION = '6'; // Sprint 14 round 3: bust cache for 4 added reciters (63 → 67)
+const DATA_VERSION = '7'; // Sprint 15 (S15.6): bust cache for 4 translation reciters' R2-mirrored audio URLs (TECH_DEBT #61)
 
 // ── Storage helpers ───────────────────────────────────────────────────────────
 

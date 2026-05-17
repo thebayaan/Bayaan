@@ -23,6 +23,45 @@ export interface BrandingCatalogConfig {
   liveUrl?: string;
 }
 
+/**
+ * Identifier for a Listen-tab home row.
+ *
+ * Upstream PR [thebayaan/Bayaan#260](https://github.com/thebayaan/Bayaan/pull/260)
+ * adds 12 base ids matching Bayaan's existing sections. Qariah extends with
+ * 9 fork-only ids covering its curated catalog surfaces.
+ */
+export type HomeRowId =
+  // Upstream base 12 (PR #260)
+  | 'continue-listening'
+  | 'new-to-quran'
+  | 'favorites'
+  | 'featured'
+  | 'adhkar'
+  | 'follow-along'
+  | 'playlists'
+  | 'exclusives'
+  | 'tajweed'
+  | 'memorization'
+  | 'rewayat'
+  | 'collection'
+  // Qariah extensions — additive only; Qariah relabels 'rewayat' in the title
+  // string rather than introducing a separate id.
+  | 'country'
+  | 'translations'
+  | 'honored'
+  | 'paradise'
+  | 'newly-added'
+  | 'full-recording'
+  | 'trending'
+  | 'most-played';
+
+/** Per-row toggle for the Listen-tab home rows (matches upstream PR #260 shape). */
+export interface HomeRow {
+  id: HomeRowId;
+  /** Whether this row renders. Rows whose data is empty still self-hide. */
+  enabled: boolean;
+}
+
 /** Upstream Branding interface (RFC-007). All forks must satisfy this shape. */
 export interface Branding {
   appName: string;
@@ -35,6 +74,13 @@ export interface Branding {
   shareBaseUrl: string;
   emailProductName: string;
   catalog: BrandingCatalogConfig;
+  /**
+   * Order + visibility of Listen-tab home rows. Tracked upstream as PR #260.
+   * Forks declare their own array; order in the array == render order.
+   * Empty-data rows self-hide regardless of `enabled`. Unknown ids are
+   * silently skipped (forward-compat).
+   */
+  homeRowConfig?: HomeRow[];
 }
 
 /** Qariah-specific extensions on top of upstream's Branding interface. */

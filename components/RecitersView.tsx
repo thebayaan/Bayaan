@@ -63,6 +63,25 @@ import {useAdhkarStore} from '@/store/adhkarStore';
 import {AdhkarBentoCard} from '@/components/adhkar/AdhkarBentoCard';
 import {SuperCategory} from '@/types/adhkar';
 import {isFeatureEnabled} from '@/config/featureFlags';
+import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
+
+/**
+ * Fallback row order used when `branding.homeRowConfig` is undefined.
+ * Mirrors the Sprint 13 + 14 product call. Branding always sets the
+ * field; this default exists for type-safety + future-fork safety.
+ */
+const DEFAULT_HOME_ROW_CONFIG: readonly HomeRow[] = [
+  {id: 'continue-listening', enabled: true},
+  {id: 'rewayat', enabled: true}, // Qariah relabels as "Explore by Rewaya"
+  {id: 'country', enabled: true},
+  {id: 'translations', enabled: true},
+  {id: 'honored', enabled: true},
+  {id: 'paradise', enabled: true},
+  {id: 'newly-added', enabled: true},
+  {id: 'full-recording', enabled: true},
+  {id: 'favorites', enabled: true},
+  {id: 'trending', enabled: true},
+];
 
 interface RecitersViewProps {
   onReciterPress: (reciter: Reciter) => void;
@@ -305,7 +324,11 @@ const RenderSectionItem = React.memo(
       );
     }
 
-    if (variant === 'country' && 'reciterCount' in item && !('teacher' in item)) {
+    if (
+      variant === 'country' &&
+      'reciterCount' in item &&
+      !('teacher' in item)
+    ) {
       const country = item as CountryInfo;
       return (
         <CountryCard
@@ -567,9 +590,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   );
   const newlyAddedReciters = useMemo(
     () =>
-      isFeatureEnabled('qariahNewlyAddedRow')
-        ? getNewlyAddedReciters(30)
-        : [],
+      isFeatureEnabled('qariahNewlyAddedRow') ? getNewlyAddedReciters(30) : [],
     [],
   );
   const fullRecordingReciters = useMemo(
@@ -588,8 +609,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   // computed once per session (cheap, no network). Most-played is hooked
   // from MMKV daily aggregates and recomputes on listening events.
   const countries = useMemo(
-    () =>
-      isFeatureEnabled('qariahCountryRow') ? getAllCountries() : [],
+    () => (isFeatureEnabled('qariahCountryRow') ? getAllCountries() : []),
     [],
   );
   const translations = useMemo(
@@ -614,14 +634,20 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     [router],
   );
 
-  // Handler for translation card press — placeholder; actual destination
-  // wires when the translation deep-link is decided.
+  // Handler for translation card press (Sprint 15 S15.5). Routes to the
+  // same reciter-browse screen as country/rewaya, filtered by
+  // `Reciter.translation`. Mirrors `handleCountryPress` shape.
   const handleTranslationPress = useCallback(
-    (_translation: TranslationInfo) => {
-      // TODO Sprint 8 follow-up: route to /translations or a per-language
-      // browse screen once the destination is decided.
+    (translation: TranslationInfo) => {
+      router.push({
+        pathname: '/(tabs)/(a.home)/reciter/browse',
+        params: {
+          translation: translation.id,
+          translationName: translation.name,
+        },
+      });
     },
-    [],
+    [router],
   );
 
   // Handler for rewayat card press
@@ -698,318 +724,295 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       )}
 
       {/*
-        * Sprint 13 — Listen tab row layout (Qariah v2):
-        *   1. Continue Listening · 2. Explore by Surah · 3. Explore by Rewaya
-        *   4. Explore by Country · 5. Translations · 6. Honored Reciters
-        *   7. Paradise Reciters · 8. Newly Added · 9. Full Recording
-        *   10. Your Favorites · 11. Trending This Week.
-        *
-        * All other upstream rows below are preserved code-only (flag-hidden)
-        * per fork-discipline rule #2 (feature flags, not deletions).
-        */}
-
-      {/* Slot 1 — Recently played tracks; high priority for immediate access. */}
-      {validRecentTracks.length > 0 && (
-        <Section
-          title="Continue Listening"
-          data={validRecentTracks}
-          variant="recent"
-          onReciterPress={onReciterPress}
-          onClear={handleClearRecentTracks}
-          theme={theme}
-        />
-      )}
-
-      {/* Sprint 14 — "Explore by Surah" row removed. The Surah pill in
-          `ListenTabTopGrid` (rendered above) is the replacement entry
-          point and routes to the Mod 2 grid at `(a.home)/browse-all-surahs`,
-          which then feeds tap → filtered reciter list per surah. */}
-
-      {/* Slot 3 — Explore by Rewaya. Renamed from "Explore by Rewayah"
-          (dropping the trailing 'h') in Sprint 13 per copy review. */}
-      {rewayatTypes.length > 0 && (
-        <Section
-          title="Explore by Rewaya"
-          data={rewayatTypes}
-          variant="rewayat"
-          onReciterPress={onReciterPress}
-          onRewayatPress={handleRewayatPress}
-          theme={theme}
-        />
-      )}
-
-      {/* Slot 4 — Explore by Country. Moved up from slot #11 in Sprint 13.
-          Still gated by `qariahCountryRow: false` — flips on when the
-          country-curation CSV lands. Auto-hides today. */}
-      {isFeatureEnabled('qariahCountryRow') && countries.length > 0 && (
-        <Section
-          title="Browse by Country"
-          data={countries}
-          variant="country"
-          onReciterPress={onReciterPress}
-          onCountryPress={handleCountryPress}
-          theme={theme}
-        />
-      )}
-
-      {/* Slot 5 — Translations. Moved up from slot #12 in Sprint 13.
-          Still gated by `qariahTranslationsRow: false` — auto-hides
-          until the translation registry is curated. */}
-      {isFeatureEnabled('qariahTranslationsRow') && translations.length > 0 && (
-        <Section
-          title="Browse by Translation"
-          data={translations}
-          variant="translation"
-          onReciterPress={onReciterPress}
-          onTranslationPress={handleTranslationPress}
-          theme={theme}
-        />
-      )}
-
-      {/* Slot 6 — Honored Reciters. Sprint 13 NEW. Curated subset of the
-          catalog (driven by the Sprint 13 CSV). Gated by
-          `qariahHonoredRecitersRow` AND non-empty data — empty until
-          curation lands, then auto-renders. */}
-      {honoredReciters.length > 0 && (
-        <Section
-          title="Honored Reciters"
-          data={honoredReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
-
-      {/* Slot 7 — Paradise Reciters. Sprint 13 NEW. Curated subset
-          (Sprint 13 CSV). Gated by `qariahParadiseRecitersRow` AND
-          non-empty data. */}
-      {paradiseReciters.length > 0 && (
-        <Section
-          title="Paradise Reciters"
-          data={paradiseReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
-
-      {/* Slot 8 — Newly Added. Sprint 13 NEW. Algorithmic: reciters
-          added to the catalog within the past 30 days. Gated by
-          `qariahNewlyAddedRow` AND non-empty data — auto-hides when
-          no recent additions. */}
-      {newlyAddedReciters.length > 0 && (
-        <Section
-          title="Newly Added"
-          data={newlyAddedReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
-
-      {/* Slot 9 — Full Recording. Sprint 13 NEW. Reciters with a complete
-          114-surah catalog (algorithmic). Gated by
-          `qariahFullRecordingRow` AND non-empty data. */}
-      {fullRecordingReciters.length > 0 && (
-        <Section
-          title="Full Recording"
-          data={fullRecordingReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
-
-      {/* Slot 10 — Your Favorites. Moved down from slot #6 in Sprint 13. */}
-      {favoriteRecitersSection.length > 0 && (
-        <Section
-          title="Your Favorites"
-          data={favoriteRecitersSection}
-          variant="circular"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
-
-      {/* Slot 11 — Trending This Week. Moved down from slot #3 in Sprint 13.
-          Server-aggregated PostHog events published as static JSON to R2
-          by scripts/publish-trending-reciters.mjs. Auto-hides when the
-          upstream JSON is empty, missing, or unreachable. */}
-      {isFeatureEnabled('qariahTrendingRow') && trendingReciters.length > 0 && (
-        <Section
-          title="Trending This Week"
-          data={trendingReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      )}
-
-      {/* ----- Sprint 13 — rows below this line are flag-hidden but
-          preserved in source per fork-discipline rule #2 (feature flags,
-          not deletions). They render when their respective Qariah flags
-          flip to true. ----- */}
-
-      {/* Most Played by You — hidden in Sprint 13 (`qariahMostPlayedRow`
-          flipped from true → false). Pure-client aggregate from MMKV. */}
-      {isFeatureEnabled('qariahMostPlayedRow') &&
-        mostPlayedReciters.length > 0 && (
-          <Section
-            title="Most Played by You"
-            data={mostPlayedReciters}
-            variant="default"
-            onReciterPress={onReciterPress}
-            theme={theme}
-          />
-        )}
-
-      {/* New to Quran? Start Here — for new users who need guidance
-          (originally shown only first 5 times). Sprint 13 adds the
-          `qariahNewToQuranRow` flag gate; flag is false today. */}
-      {isFeatureEnabled('qariahNewToQuranRow') &&
-        showNewToQuran &&
-        beginnerFriendlyReciters.length > 0 && (
-          <Section
-            title="New to Quran? Start Here"
-            data={beginnerFriendlyReciters}
-            variant="default"
-            onReciterPress={onReciterPress}
-            theme={theme}
-          />
-        )}
-
-      {/* Featured Reciters — Sprint 13 hides via `qariahFeaturedRecitersRow`. */}
-      {isFeatureEnabled('qariahFeaturedRecitersRow') &&
-        featuredReciters.length > 0 && (
-          <Section
-            title="Featured Reciters"
-            data={featuredReciters}
-            variant="default"
-            onReciterPress={onReciterPress}
-            theme={theme}
-          />
-        )}
-
-      {/* Adhkar section */}
-      {isFeatureEnabled('adhkar') && adhkarLoaded && adhkarCategories.length > 0 && (
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, {color: theme.colors.text}]}>
-              Adhkar
-            </Text>
-            <Pressable
-              onPress={() => router.push('/(tabs)/(a.home)/adhkar')}
-              hitSlop={8}>
-              <Text
-                style={[
-                  styles.seeMoreButton,
-                  {
-                    color: Color(theme.colors.textSecondary)
-                      .alpha(0.5)
-                      .toString(),
-                  },
-                ]}>
-                See More
-              </Text>
-            </Pressable>
-          </View>
-          <FlatList
-            data={adhkarCategories}
-            renderItem={({item}) => (
-              <AdhkarBentoCard
-                category={item}
-                width={moderateScale(140)}
-                height={moderateScale(100)}
+       * Sprint 15 — Row order + visibility now driven entirely by
+       * `branding.homeRowConfig` (XF-NNN RFC, upstream PR #260). Each
+       * row's data-empty check stays inline; `enabled: false` rows are
+       * registered but skipped at the .filter() step below. The legacy
+       * `qariah*Row` flag-gates were superseded by `enabled` and removed
+       * from this file (the flags themselves stay in featureFlags.ts as
+       * deprecation telegraphs for one sprint).
+       */}
+      {(() => {
+        const rowNodes: Record<HomeRowId, React.ReactNode> = {
+          'continue-listening':
+            validRecentTracks.length > 0 ? (
+              <Section
+                title="Continue Listening"
+                data={validRecentTracks}
+                variant="recent"
+                onReciterPress={onReciterPress}
+                onClear={handleClearRecentTracks}
+                theme={theme}
               />
-            )}
-            keyExtractor={item => item.id}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.sectionContent}
-          />
-        </View>
-      )}
+            ) : null,
 
-      {/* Your Playlists — Sprint 13 hides via `qariahYourPlaylistsRow`. */}
-      {isFeatureEnabled('qariahYourPlaylistsRow') && playlists.length > 0 && (
-        <Section
-          title="Your Playlists"
-          data={seededShuffle(playlists, sessionSeed + 8).slice(0, 10)}
-          variant="playlist"
-          onReciterPress={onReciterPress}
-          onPlaylistPress={handlePlaylistPress}
-          theme={theme}
-        />
-      )}
+          // Bayaan titles this row "Explore by Rewayah"; Qariah renamed to
+          // "Explore by Rewaya" (no trailing h) in Sprint 13 copy review.
+          rewayat:
+            rewayatTypes.length > 0 ? (
+              <Section
+                title="Explore by Rewaya"
+                data={rewayatTypes}
+                variant="rewayat"
+                onReciterPress={onReciterPress}
+                onRewayatPress={handleRewayatPress}
+                theme={theme}
+              />
+            ) : null,
 
-      {/* Exclusives — hidden via `qariahExclusivesRow` (Qariah doesn't
-          have an exclusive-content track yet). Preserved per fork rule. */}
-      {isFeatureEnabled('qariahExclusivesRow') &&
-        bayaanOriginalsReciters.length > 0 && (
-          <Section
-            title="Exclusives"
-            data={bayaanOriginalsReciters}
-            variant="featured"
-            onReciterPress={onReciterPress}
-            theme={theme}
-          />
-        )}
+          country:
+            countries.length > 0 ? (
+              <Section
+                title="Browse by Country"
+                data={countries}
+                variant="country"
+                onReciterPress={onReciterPress}
+                onCountryPress={handleCountryPress}
+                theme={theme}
+              />
+            ) : null,
 
-      {/* Best for Tajweed — Sprint 13 hides via `qariahBestForTajweedRow`. */}
-      {isFeatureEnabled('qariahBestForTajweedRow') &&
-        tajweedReciters.length > 0 && (
-          <Section
-            title="Best for Tajweed"
-            data={tajweedReciters}
-            variant="default"
-            onReciterPress={onReciterPress}
-            theme={theme}
-          />
-        )}
+          translations:
+            translations.length > 0 ? (
+              <Section
+                title="Browse by Translation"
+                data={translations}
+                variant="translation"
+                onReciterPress={onReciterPress}
+                onTranslationPress={handleTranslationPress}
+                theme={theme}
+              />
+            ) : null,
 
-      {/* Best for Memorization — Sprint 13 hides via
-          `qariahBestForMemorizationRow`. */}
-      {isFeatureEnabled('qariahBestForMemorizationRow') &&
-        memorizationReciters.length > 0 && (
-          <Section
-            title="Best for Memorization"
-            data={memorizationReciters}
-            variant="default"
-            onReciterPress={onReciterPress}
-            theme={theme}
-          />
-        )}
+          honored:
+            honoredReciters.length > 0 ? (
+              <Section
+                title="Honored Reciters"
+                data={honoredReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
 
-      {/* Follow Along — hidden via `qariahFollowAlongRow`. The
-          follow-along feature itself still works on individual reciter
-          pages (gated by `ayahFollowAlong`). */}
-      {isFeatureEnabled('qariahFollowAlongRow') &&
-        followAlongReciters.length > 0 && (
-          <Section
-            title="Follow Along"
-            data={followAlongReciters}
-            variant="default"
-            onReciterPress={onReciterPress}
-            theme={theme}
-          />
-        )}
+          paradise:
+            paradiseReciters.length > 0 ? (
+              <Section
+                title="Paradise Reciters"
+                data={paradiseReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
 
-      {/* From your Collection — Sprint 13 hides via
-          `qariahFromCollectionRow`. Aggregated from favorites + loved
-          + downloads. */}
-      {isFeatureEnabled('qariahFromCollectionRow') &&
-        collectionReciters.length > 0 && (
-          <Section
-            title="From your Collection"
-            data={collectionReciters}
-            variant="default"
-            onReciterPress={onReciterPress}
-            theme={theme}
-          />
-        )}
+          'newly-added':
+            newlyAddedReciters.length > 0 ? (
+              <Section
+                title="Newly Added"
+                data={newlyAddedReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+
+          'full-recording':
+            fullRecordingReciters.length > 0 ? (
+              <Section
+                title="Full Recording"
+                data={fullRecordingReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+
+          favorites:
+            favoriteRecitersSection.length > 0 ? (
+              <Section
+                title="Your Favorites"
+                data={favoriteRecitersSection}
+                variant="circular"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+
+          trending:
+            trendingReciters.length > 0 ? (
+              <Section
+                title="Trending This Week"
+                data={trendingReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+
+          'most-played':
+            mostPlayedReciters.length > 0 ? (
+              <Section
+                title="Most Played by You"
+                data={mostPlayedReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+
+          'new-to-quran':
+            showNewToQuran && beginnerFriendlyReciters.length > 0 ? (
+              <Section
+                title="New to Quran? Start Here"
+                data={beginnerFriendlyReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+
+          featured:
+            featuredReciters.length > 0 ? (
+              <Section
+                title="Featured Reciters"
+                data={featuredReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+
+          adhkar:
+            isFeatureEnabled('adhkar') &&
+            adhkarLoaded &&
+            adhkarCategories.length > 0 ? (
+              <View style={styles.section}>
+                <View style={styles.sectionHeader}>
+                  <Text
+                    style={[styles.sectionTitle, {color: theme.colors.text}]}>
+                    Adhkar
+                  </Text>
+                  <Pressable
+                    onPress={() => router.push('/(tabs)/(a.home)/adhkar')}
+                    hitSlop={8}>
+                    <Text
+                      style={[
+                        styles.seeMoreButton,
+                        {
+                          color: Color(theme.colors.textSecondary)
+                            .alpha(0.5)
+                            .toString(),
+                        },
+                      ]}>
+                      See More
+                    </Text>
+                  </Pressable>
+                </View>
+                <FlatList
+                  data={adhkarCategories}
+                  renderItem={renderAdhkarItem}
+                  keyExtractor={adhkarKeyExtractor}
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.sectionContent}
+                />
+              </View>
+            ) : null,
+
+          playlists:
+            playlists.length > 0 ? (
+              <Section
+                title="Your Playlists"
+                data={seededShuffle(playlists, sessionSeed + 8).slice(0, 10)}
+                variant="playlist"
+                onReciterPress={onReciterPress}
+                onPlaylistPress={handlePlaylistPress}
+                theme={theme}
+              />
+            ) : null,
+
+          exclusives:
+            bayaanOriginalsReciters.length > 0 ? (
+              <Section
+                title="Exclusives"
+                data={bayaanOriginalsReciters}
+                variant="featured"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+
+          tajweed:
+            tajweedReciters.length > 0 ? (
+              <Section
+                title="Best for Tajweed"
+                data={tajweedReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+
+          memorization:
+            memorizationReciters.length > 0 ? (
+              <Section
+                title="Best for Memorization"
+                data={memorizationReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+
+          'follow-along':
+            followAlongReciters.length > 0 ? (
+              <Section
+                title="Follow Along"
+                data={followAlongReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+
+          collection:
+            collectionReciters.length > 0 ? (
+              <Section
+                title="From your Collection"
+                data={collectionReciters}
+                variant="default"
+                onReciterPress={onReciterPress}
+                theme={theme}
+              />
+            ) : null,
+        };
+
+        const homeRowConfig = branding.homeRowConfig ?? DEFAULT_HOME_ROW_CONFIG;
+
+        return homeRowConfig
+          .filter(row => row.enabled)
+          .map(row => (
+            <React.Fragment key={row.id}>
+              {rowNodes[row.id] ?? null}
+            </React.Fragment>
+          ));
+      })()}
     </ScrollView>
   );
 }
+
+// Module-level helpers to keep renderItem/keyExtractor references stable
+// across renders (avoids react/no-unstable-nested-components).
+const renderAdhkarItem = ({item}: {item: SuperCategory}) => (
+  <AdhkarBentoCard
+    category={item}
+    width={moderateScale(140)}
+    height={moderateScale(100)}
+  />
+);
+
+const adhkarKeyExtractor = (item: SuperCategory) => item.id;
 
 const styles = StyleSheet.create({
   container: {

@@ -116,9 +116,46 @@ const branding = {
    */
   stats: {
     /** Top reciters by `playback_started` count over a rolling window. */
-    topRecitersUrl:
-      'https://new.qariah-storage.xyz/stats/top-reciters.json',
+    topRecitersUrl: 'https://new.qariah-storage.xyz/stats/top-reciters.json',
   },
+
+  /**
+   * Listen-tab home-row order + visibility (XF-NNN RFC, upstream PR #260).
+   *
+   * Single source of truth for which rows render and in what order. The
+   * legacy `qariah*Row` feature flags are SUPERSEDED by this array as of
+   * Sprint 15: each row's `enabled: true|false` reproduces the prior flag
+   * value verbatim. The flags themselves remain in `config/featureFlags.ts`
+   * as deprecation telegraphs for one observation sprint, then removed.
+   *
+   * Order matches the Sprint 13 product call (Continue → Rewaya → Country
+   * → Translations → Honored → Paradise → Newly Added → Full Recording →
+   * Favorites → Trending), with hidden rows appended at the end.
+   */
+  homeRowConfig: [
+    // ----- Visible rows (Sprint 13 + 14 lineup) -----
+    {id: 'continue-listening', enabled: true},
+    {id: 'rewayat', enabled: true}, // Qariah relabels as "Explore by Rewaya"
+    {id: 'country', enabled: true},
+    {id: 'translations', enabled: true}, // Sprint 15 (S15.5): flipped on — 3 translation reciters surface; auto-hides via empty-data guard if none exist
+    {id: 'honored', enabled: true},
+    {id: 'paradise', enabled: true},
+    {id: 'newly-added', enabled: true},
+    {id: 'full-recording', enabled: true},
+    {id: 'favorites', enabled: true},
+    {id: 'trending', enabled: true}, // auto-hides on empty R2 JSON
+    // ----- Flag-hidden rows (preserved per fork-discipline rule #2) -----
+    {id: 'most-played', enabled: false}, // Sprint 13 hid (was Sprint 8 default-on)
+    {id: 'new-to-quran', enabled: false},
+    {id: 'featured', enabled: false},
+    {id: 'adhkar', enabled: false}, // Qariah doesn't ship adhkar at launch
+    {id: 'playlists', enabled: false},
+    {id: 'exclusives', enabled: false},
+    {id: 'tajweed', enabled: false},
+    {id: 'memorization', enabled: false},
+    {id: 'follow-along', enabled: false},
+    {id: 'collection', enabled: false},
+  ],
 
   auth: {
     enabled: true,

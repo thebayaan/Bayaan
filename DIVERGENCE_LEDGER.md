@@ -293,6 +293,26 @@ Standing rules added (carried into Sprint 12+) — see retro for details:
 | `app/(tabs)/(a.home)/browse-all-surahs.tsx` — pass `forceBrowseAll` | Sprint 14 round 3 — pairs with the BrowseSurahs prop. | Per-fork routing. | ❌ No. | Local-only | 14 |
 | `services/dataService.ts` — `DATA_VERSION` `'5' → '6'` | Sprint 14 round 3. Bust AsyncStorage caches for the 4 added reciters (63 → 67). | Cache invalidation. | ❌ No. | Local-only | 14 |
 
+**Sprint 15 — upstream RFCs + fork-hygiene + reciter-profile polish:**
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `config/branding.d.ts` + `config/branding.js` — new `HomeRowId` union + `HomeRow` interface + `homeRowConfig: HomeRow[]` field. Qariah's `homeRowConfig` declares all 20 rows (10 visible, 10 disabled) in the Sprint 13 + 14 product order. | Sprint 15 (S15.1). XF-NNN RFC #54 lands the seam upstream. | Multi-tenant config seam — Qariah's Listen-tab row order/visibility lives in declarative config instead of forked JSX. | ✅ Yes — Upstream PR [thebayaan/Bayaan#260](https://github.com/thebayaan/Bayaan/pull/260) OPEN. Once merged, Qariah extends the upstream `HomeRowId` union with 8 fork-only ids (country/translations/honored/paradise/newly-added/full-recording/trending/most-played) — additive only. | **Upstream PR #260 OPEN** — Qariah-side adopted ahead of merge | 15 |
+| `components/RecitersView.tsx` — replaced the 21-block inline JSX + `isFeatureEnabled('qariah*Row')` flag-gates with a `rowNodes: Record<HomeRowId, React.ReactNode>` registry driven by `branding.homeRowConfig`. Hoisted Adhkar's inline renderItem to module-level helpers. | Sprint 15 (S15.1). | Retires Qariah's single largest merge-conflict-prone shared-file divergence (was ~620 Δ lines vs upstream; post-S15.1 the diff is the title-string override for the 'rewayat' row + the `import branding` line — ~10 lines). | ✅ Yes — pairs with PR #260. Once #260 merges + Qariah upstream-syncs, this file's divergence is just the 'rewayat' title-string override. | **Pending PR #260 merge** | 15 |
+| `data/changelog.json` — Sprint 15 round-5 entry "Qariah, rebuilt on Bayaan" (3.1.3 version). | Sprint 15 round-5 (post-Sprint-14 ship; covered in feedback round to fix Bayaan-branded "What's New" sheet in TestFlight). Qariah owns this file's 3.1+ entries; older entries remain shared with Bayaan. | Per-fork release notes. | ❌ No — fork-rebrand product asset. Branding-conformance allowlist already covers the file. | Local-only | 15 (round-5) |
+| `docs/rfcs/008-listen-tab-top-slot.md` (NEW, upstream-side) — RFC for `branding.listenTabTopComponent?: ComponentType` slot. | Sprint 15 (S15.2). XF-NNN RFC for the Listen-tab top region (the hardcoded `<RecitersHero />` site that Qariah swaps with `<ListenTabTopGrid />` today). | Multi-tenant component slot — Qariah's hero replacement lives in config instead of forked JSX. | ✅ Yes — Upstream RFC doc-PR [thebayaan/Bayaan#261](https://github.com/thebayaan/Bayaan/pull/261) OPEN (doc-only; code-PR follows once maintainer approves the component-slot pattern). | **Upstream RFC #261 OPEN — awaiting maintainer review** | 15 |
+| `config/featureFlags.ts` — the 10 `qariah*Row` flags are now deprecation telegraphs (superseded by `branding.homeRowConfig.enabled`). | Sprint 15 (S15.1). Flags stay in source for one observation sprint per fork-discipline rule #2 (feature flags, not deletions); removed in Sprint 16. | Transition state. | ❌ No — Qariah-only flags by definition. | **Deprecated — removal queued for Sprint 16** | 15 |
+
+### 2026-05-15 — Sprint 15 quarterly audit
+
+- First formal quarterly audit on the books (Q2 2026 audit ran 2026-05-06 informally, recorded above; this is the first run-through-the-skill format).
+- 195 ledger row-anchors reviewed. 19 Resolved/Merged rows kept for disposition history (per skill convention; not pruned).
+- 7 findings (F-1..F-7); 5 ledger/TECH_DEBT updates applied this sprint. Full detail: `planning/divergence-audit-sprint-15.md`.
+- New rows added: S15.1 (homeRowConfig × 2), S15.2 (RFC-008 doc-PR), `data/changelog.json` ownership, `qariah*Row` flag deprecation telegraph.
+- Brand-string scan: clean.
+- Upstream PRs still open as of audit date: #245 (tsx), #251 (verify-version-sync), #255 (analytics reciter_name), #260 (homeRowConfig — Sprint 15 new), #261 (RFC-008 doc-only — Sprint 15 new).
+- Macro signal: qariah-main is 132 commits ahead / 0 behind upstream/develop after absorbing 405 upstream commits in the last 90 days. Weekly upstream-sync + RFC-007 + multi-tenant seam pattern continue to do their job.
+
 ### 2026-05-15 — Sprint 16 (Ops Console v1 — new standalone repo)
 
 | Area | Divergence | Reason | Upstream-able? | Status | Sprint |

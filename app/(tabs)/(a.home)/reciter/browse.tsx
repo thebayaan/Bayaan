@@ -9,15 +9,25 @@ export default function BrowseScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const {theme} = useTheme();
-  const {surahId, teacher, student, rewayatName, country, countryName} =
-    useLocalSearchParams<{
-      surahId: string;
-      teacher: string;
-      student: string;
-      rewayatName: string;
-      country: string;
-      countryName: string;
-    }>();
+  const {
+    surahId,
+    teacher,
+    student,
+    rewayatName,
+    country,
+    countryName,
+    translation,
+    translationName,
+  } = useLocalSearchParams<{
+    surahId: string;
+    teacher: string;
+    student: string;
+    rewayatName: string;
+    country: string;
+    countryName: string;
+    translation: string;
+    translationName: string;
+  }>();
 
   const handleBack = () => {
     router.back();
@@ -28,9 +38,11 @@ export default function BrowseScreen() {
     ? rewayatName
     : countryName
       ? countryName
-      : surahId
-        ? `Browse Reciters - ${SURAHS[parseInt(surahId, 10) - 1].name}`
-        : 'Browse All';
+      : translationName
+        ? `${translationName} translation`
+        : surahId
+          ? `Browse Reciters - ${SURAHS[parseInt(surahId, 10) - 1].name}`
+          : 'Browse All';
 
   // Set native header title on iOS
   useLayoutEffect(() => {
@@ -48,6 +60,7 @@ export default function BrowseScreen() {
       initialTeacher={teacher}
       initialStudent={student}
       country={country}
+      translation={translation}
     />
   );
 }

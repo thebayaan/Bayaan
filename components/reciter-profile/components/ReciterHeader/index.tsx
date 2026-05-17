@@ -1,5 +1,5 @@
-import React from 'react';
-import {View, Text} from 'react-native';
+import React, {useState, useCallback} from 'react';
+import {View, Text, Pressable} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import {ScaledSheet} from 'react-native-size-matters';
 import {Theme} from '@/utils/themeUtils';
@@ -8,6 +8,12 @@ import {ReciterImage} from '@/components/ReciterImage';
 import {ReciterHeaderProps} from '@/components/reciter-profile/types';
 import {Link} from 'expo-router';
 import {USE_GLASS} from '@/hooks/useGlassProps';
+
+/**
+ * Bio paragraph length above which the "Read more" toggle appears.
+ * 240 chars ~ 3 lines on most screens at the current type scale.
+ */
+const BIO_TRUNCATE_CHARS = 240;
 
 export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
   reciter,
@@ -32,6 +38,22 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
   // Show narration tag line only if there's >1 narration to disambiguate.
   const narrationTagLine =
     narrationLabels.length > 1 ? narrationLabels.join(' · ') : null;
+
+  // Sprint 15 (S15.5) — bio + country + translation surfaces.
+  const country = reciter.country?.trim() || null;
+  const translation = reciter.translation?.trim() || null;
+  const bioRaw = reciter.bio_en?.trim() || null;
+
+  // Bio expand/collapse toggle. Default collapsed; long bios truncate.
+  const [bioExpanded, setBioExpanded] = useState(false);
+  const handleToggleBio = useCallback(() => setBioExpanded(v => !v), []);
+  const bioNeedsTruncation =
+    bioRaw !== null && bioRaw.length > BIO_TRUNCATE_CHARS;
+  const bioDisplayed = !bioRaw
+    ? null
+    : !bioNeedsTruncation || bioExpanded
+      ? bioRaw
+      : bioRaw.slice(0, BIO_TRUNCATE_CHARS).trimEnd() + '…';
 
   return (
     <View style={[styles.container, {paddingTop: topPadding}]}>
@@ -70,6 +92,50 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
         <Text style={styles.reciterNarrations} numberOfLines={1}>
           {narrationTagLine}
         </Text>
+      ) : null}
+
+      {/* Sprint 15 (S15.5) — country + translation chip row. */}
+      {(country || translation) && (
+        <View style={styles.chipRow}>
+          {country ? (
+            <View style={styles.chip}>
+              <Text style={styles.chipText} numberOfLines={1}>
+                {country}
+              </Text>
+            </View>
+          ) : null}
+          {translation ? (
+            <View style={styles.chipEmphasis}>
+              <Text style={styles.chipEmphasisText} numberOfLines={1}>
+                {translation} translation
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      )}
+
+      {/* Sprint 15 (S15.5) — bio (collapsed by default; expand on tap when long). */}
+      {bioDisplayed ? (
+        <Pressable
+          onPress={bioNeedsTruncation ? handleToggleBio : undefined}
+          style={styles.bioContainer}
+          accessibilityRole={bioNeedsTruncation ? 'button' : 'text'}
+          accessibilityHint={
+            bioNeedsTruncation
+              ? bioExpanded
+                ? 'Collapse bio'
+                : 'Expand bio'
+              : undefined
+          }>
+          <Text style={styles.bioText}>
+            {bioDisplayed}
+            {bioNeedsTruncation ? (
+              <Text style={styles.bioToggle}>
+                {bioExpanded ? '  Show less' : '  Read more'}
+              </Text>
+            ) : null}
+          </Text>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -113,5 +179,59 @@ const createStyles = (theme: Theme) =>
       textAlign: 'center',
       marginTop: moderateScale(2),
       lineHeight: moderateScale(16),
+    },
+    chipRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'center',
+      gap: moderateScale(6),
+      marginTop: moderateScale(10),
+    },
+    chip: {
+      paddingHorizontal: moderateScale(10),
+      paddingVertical: moderateScale(4),
+      borderRadius: moderateScale(12),
+      backgroundColor: theme.colors.card ?? 'rgba(0,0,0,0.06)',
+    },
+    chipText: {
+      fontSize: moderateScale(11),
+      fontFamily: 'Manrope-Medium',
+      color: theme.colors.text,
+      opacity: 0.75,
+    },
+    chipEmphasis: {
+      paddingHorizontal: moderateScale(10),
+      paddingVertical: moderateScale(4),
+      borderRadius: moderateScale(12),
+      backgroundColor: theme.colors.primary
+        ? `${theme.colors.primary}22`
+        : 'rgba(0,128,128,0.12)',
+      borderWidth: 1,
+      borderColor: theme.colors.primary
+        ? `${theme.colors.primary}55`
+        : 'rgba(0,128,128,0.3)',
+    },
+    chipEmphasisText: {
+      fontSize: moderateScale(11),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.primary ?? theme.colors.text,
+    },
+    bioContainer: {
+      marginTop: moderateScale(12),
+      paddingHorizontal: moderateScale(4),
+    },
+    bioText: {
+      fontSize: moderateScale(13),
+      fontFamily: 'Manrope-Regular',
+      color: theme.colors.text,
+      opacity: 0.78,
+      textAlign: 'center',
+      lineHeight: moderateScale(19),
+    },
+    bioToggle: {
+      fontSize: moderateScale(13),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.primary ?? theme.colors.text,
+      opacity: 1,
     },
   });

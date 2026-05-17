@@ -52,6 +52,13 @@ interface BrowseRecitersProps {
    * from `data/countryCollections.ts`.
    */
   country?: string;
+  /**
+   * Sprint 15 (S15.5) — when set, the reciter list is filtered to entries
+   * whose `translation` language slug matches. Slug shape matches
+   * `slugifyLanguage(reciter.translation)` from
+   * `data/translationCollections.ts` (lowercase + dash-separated).
+   */
+  translation?: string;
 }
 
 // Fallback: extract teacher from a rewayat name by splitting on "A'n"
@@ -117,6 +124,7 @@ export default function BrowseReciters({
   initialTeacher,
   initialStudent,
   country,
+  translation,
 }: BrowseRecitersProps) {
   const router = useRouter();
   const {updateQueue, play} = usePlayerActions();
@@ -234,6 +242,20 @@ export default function BrowseReciters({
       );
     }
 
+    // Sprint 15 (S15.5) — translation-language filter. Slug-compares to
+    // `Reciter.translation` lowercased and dash-separated, matching
+    // `slugifyLanguage` in `data/translationCollections.ts`. Empty-string
+    // and null translations don't match.
+    if (translation) {
+      const slugifyLang = (s: string): string =>
+        s.toLowerCase().trim().replace(/\s+/g, '-');
+      result = result.filter(
+        reciter =>
+          reciter.translation &&
+          slugifyLang(reciter.translation) === translation,
+      );
+    }
+
     if (searchQuery.trim()) {
       const query = searchQuery.toLowerCase().trim();
       result = result.filter(reciter => {
@@ -323,6 +345,7 @@ export default function BrowseReciters({
     searchQuery,
     surahId,
     country,
+    translation,
     advancedFilters,
   ]);
 
