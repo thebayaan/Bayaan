@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # iOS Archive and Upload Script
-# Usage: ./scripts/ios-archive.sh [--upload]
+# Usage: ./scripts/ios-archive.sh [--upload] [--beta]
 #
 # Auto-detects the iOS workspace + scheme by scanning `ios/*.xcworkspace`,
 # rather than hardcoding the app name. Drop-in for forks that customize the
@@ -19,6 +19,14 @@
 #     Xcode Organizer GUI sees it immediately (TECH_DEBT #33).
 #   - asserts version sync (Info.plist + build.gradle vs app.config.ts) before
 #     archiving (TECH_DEBT #25).
+#
+# Beta variant (--beta): archives under bundle ID `com.qariah.app.beta` (and
+# `com.qariah.app.beta.share-extension` for the share target) so testers can
+# install the TestFlight build alongside the App Store production app. The
+# pbxproj is patched in-place before xcodebuild, then restored via a trap on
+# EXIT — the working tree is left clean regardless of success or failure.
+# See CONTRIBUTING-QARIAH.md → "Beta TestFlight build" for the one-time
+# App Store Connect + provisioning portal setup.
 
 set -e
 
@@ -65,17 +73,36 @@ EXPORT_PATH="build/export"
 EXPORT_OPTIONS="ios/ExportOptions.plist"
 IPA_PATH="${EXPORT_PATH}/${APP_NAME}.ipa"
 # ARCHIVE_PATH set after VERSION/BUILD_NUMBER are read.
+# EXPORT_OPTIONS overridden below when --beta is set.
 
 # Parse arguments
 UPLOAD=false
+BETA=false
 for arg in "$@"; do
     case $arg in
         --upload)
             UPLOAD=true
             shift
             ;;
+        --beta)
+            BETA=true
+            shift
+            ;;
     esac
 done
+
+# Beta-variant identity. Kept in lock-step with config/branding.js's
+# bundleId.ios value (com.qariah.app) — appending `.beta` to it.
+PROD_BUNDLE_ID="com.qariah.app"
+PROD_SHARE_BUNDLE_ID="com.qariah.app.share-extension"
+BETA_BUNDLE_ID="${PROD_BUNDLE_ID}.beta"
+BETA_SHARE_BUNDLE_ID="${PROD_BUNDLE_ID}.beta.share-extension"
+
+PBXPROJ="ios/Qariah.xcodeproj/project.pbxproj"
+VARIANT_SUFFIX=""
+if [ "$BETA" = true ]; then
+    VARIANT_SUFFIX="beta-"
+fi
 
 # Sprint 7 post-close (TECH_DEBT #32): source `.env.local` so we can pass
 # App Store Connect API key auth flags to xcodebuild. With these, the CLI
@@ -94,6 +121,11 @@ echo -e "${YELLOW}🔧 iOS Archive Script${NC}"
 echo "========================"
 echo -e "  Workspace: ${GREEN}$WORKSPACE${NC}"
 echo -e "  Scheme:    ${GREEN}$SCHEME${NC}"
+if [ "$BETA" = true ]; then
+    EXPORT_OPTIONS="ios/ExportOptions.beta.plist"
+    echo -e "  Variant:   ${YELLOW}BETA${NC} (bundle id: ${GREEN}$BETA_BUNDLE_ID${NC})"
+    echo -e "  Export:    ${GREEN}$EXPORT_OPTIONS${NC}"
+fi
 
 # Get version + build number from package.json + generate-version.js
 VERSION=$(node -p "require('./package.json').version")
@@ -105,10 +137,10 @@ echo -e "  Build:     ${GREEN}$BUILD_NUMBER${NC}"
 ARCHIVE_DATE="$(date +%Y-%m-%d)"
 XCODE_ARCHIVES_ROOT="$HOME/Library/Developer/Xcode/Archives/$ARCHIVE_DATE"
 if mkdir -p "$XCODE_ARCHIVES_ROOT" 2>/dev/null; then
-    ARCHIVE_PATH="$XCODE_ARCHIVES_ROOT/${APP_NAME}-${VERSION}-${BUILD_NUMBER}.xcarchive"
+    ARCHIVE_PATH="$XCODE_ARCHIVES_ROOT/${APP_NAME}-${VARIANT_SUFFIX}${VERSION}-${BUILD_NUMBER}.xcarchive"
     echo -e "  Archive:   ${GREEN}$ARCHIVE_PATH${NC} ${YELLOW}(visible in Xcode → Organizer)${NC}"
 else
-    ARCHIVE_PATH="build/${APP_NAME}.xcarchive"
+    ARCHIVE_PATH="build/${APP_NAME}-${VARIANT_SUFFIX%-}.xcarchive"
     echo -e "  Archive:   ${YELLOW}$ARCHIVE_PATH (Organizer fallback failed)${NC}"
 fi
 echo -e "  IPA:       ${GREEN}$IPA_PATH${NC}"
@@ -161,6 +193,34 @@ TEAM_OVERRIDE_ARGS=()
 if [ -n "$APPLE_TEAM_ID" ]; then
     TEAM_OVERRIDE_ARGS+=("DEVELOPMENT_TEAM=$APPLE_TEAM_ID")
     echo -e "${YELLOW}🔑 Forcing DEVELOPMENT_TEAM=$APPLE_TEAM_ID for archive + export${NC}"
+fi
+
+# Beta-variant: patch pbxproj to swap bundle IDs (app + share extension)
+# before archive, with a trap to restore on exit. Working tree stays clean
+# regardless of build outcome. The actual identity-switching live point;
+# xcodebuild reads pbxproj-baked PRODUCT_BUNDLE_IDENTIFIER per target, and
+# workspace-level build-setting overrides apply to all targets uniformly
+# (which would collapse share-extension's ID into the parent's). In-place
+# patch + restore is the only clean way to handle the two-target swap.
+if [ "$BETA" = true ]; then
+    if [ ! -f "$PBXPROJ" ]; then
+        echo -e "${RED}❌ $PBXPROJ not found; cannot apply beta patch.${NC}"
+        exit 1
+    fi
+    if ! grep -q "PRODUCT_BUNDLE_IDENTIFIER = $PROD_BUNDLE_ID;" "$PBXPROJ"; then
+        echo -e "${RED}❌ pbxproj does not contain expected '$PROD_BUNDLE_ID' bundle id; aborting beta patch.${NC}"
+        echo -e "${RED}   If you renamed the prod bundle id, update PROD_BUNDLE_ID at the top of this script.${NC}"
+        exit 1
+    fi
+    cp "$PBXPROJ" "$PBXPROJ.prod.bak"
+    # shellcheck disable=SC2064
+    trap "[ -f '$PBXPROJ.prod.bak' ] && mv '$PBXPROJ.prod.bak' '$PBXPROJ' && echo -e '${YELLOW}🔁 Restored $PBXPROJ to prod bundle id.${NC}'" EXIT
+    sed -i.tmp \
+        -e "s|PRODUCT_BUNDLE_IDENTIFIER = ${PROD_BUNDLE_ID};|PRODUCT_BUNDLE_IDENTIFIER = ${BETA_BUNDLE_ID};|g" \
+        -e "s|PRODUCT_BUNDLE_IDENTIFIER = \"${PROD_SHARE_BUNDLE_ID}\";|PRODUCT_BUNDLE_IDENTIFIER = \"${BETA_SHARE_BUNDLE_ID}\";|g" \
+        "$PBXPROJ"
+    rm -f "$PBXPROJ.tmp"
+    echo -e "${YELLOW}🧬 Patched $PBXPROJ:${NC} ${PROD_BUNDLE_ID} → ${BETA_BUNDLE_ID} (+ share extension)"
 fi
 
 # Clean build folder (export IPA only — archive lives in Xcode-standard location)

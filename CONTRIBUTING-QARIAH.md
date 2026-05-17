@@ -71,6 +71,32 @@ Run through these whenever a release goes to TestFlight or out the door, in addi
 5. **iOS platform support installed.** After a major Xcode auto-update: `xcodebuild -downloadPlatform iOS` (NOT `-downloadAllPlatforms` — we don't ship watchOS/tvOS, save the ~8 GB).
 6. **DerivedData reclamation.** If `~/Library/Developer/Xcode/DerivedData` is over 20 GB, `rm -rf ~/Library/Developer/Xcode/DerivedData/*` before the archive. Frees up Mac disk space without affecting build correctness.
 
+## Beta TestFlight build (`com.qariah.app.beta`)
+
+iOS uses the bundle id as the unique app identity, so the App Store production app (`com.qariah.app`) and a TestFlight beta with the same id are treated as the same app — installing one replaces the other. Testers who want to keep prod alongside the beta need the beta to ship under a separate bundle id.
+
+`scripts/ios-archive.sh --beta` produces an IPA under `com.qariah.app.beta` (and `com.qariah.app.beta.share-extension` for the share target). The script patches `ios/Qariah.xcodeproj/project.pbxproj` in place before xcodebuild and restores it via an `EXIT` trap, so the working tree is left clean regardless of success or failure.
+
+One-time portal setup (do once per Apple developer account):
+
+1. **Apple Developer → Identifiers**: register `com.qariah.app.beta` and `com.qariah.app.beta.share-extension` as App IDs. Match the capabilities of the production identifiers (Push Notifications, Sign in with Apple if used, App Groups containing `group.com.qariah.app`, Background Modes if relevant). Group capability sharing is intentional — beta and prod read the same share-extension drop folder so testers don't need extra setup.
+2. **Apple Developer → Profiles**: with automatic signing in `ExportOptions.beta.plist`, xcodebuild's `-allowProvisioningUpdates` + the App Store Connect API key flags will mint the profiles on first archive. Manual signing? Generate a TestFlight distribution profile for each of the two new App IDs.
+3. **App Store Connect → My Apps → +**: create a new app record for `com.qariah.app.beta`. Reuse the production icon and description for TestFlight-only delivery; no App Store review needed. Enable TestFlight.
+4. **Local config**: copy `ios/ExportOptions.beta.example.plist` to `ios/ExportOptions.beta.plist` (gitignored — contains your team id) and fill in `teamID`. The script will refuse to archive without it.
+
+Then archive + upload with:
+
+```bash
+./scripts/ios-archive.sh --beta --upload
+```
+
+Open caveats — track as TECH_DEBT when promoting beta to a routine release path:
+
+- **Home-screen label.** Both prod and beta render as "Qariah". Distinguishing them visually means either patching `CFBundleDisplayName` during the beta archive (mirroring the pbxproj-swap pattern) or adopting a "Qariah Beta" build setting; deferred until testers complain.
+- **Icon variant.** Beta uses the production icon. Standard practice is an orange-corner-badge variant — would need a second asset catalog entry and `ASSETCATALOG_COMPILER_APPICON_NAME` override in the beta arm.
+- **OAuth callback scheme collision.** The OAuth redirect uri `com.qariah.app:/quranoauth2redirect` is registered with the QF dev client. If both prod and beta are installed and request OAuth, iOS picks one nondeterministically. Real fix: register a beta-specific redirect uri with QF (`com.qariah.app.beta:/quranoauth2redirect`) and add `com.qariah.app.beta` to the beta build's `scheme` array — currently the scheme is inherited from `app.config.ts` and patching it requires either env-driven config or a prebuild step. Workaround for now: testers sign out of one before exercising OAuth in the other.
+- **Shared app group.** Beta and prod read the same `group.com.qariah.app` container, so share-extension drops land in both. Splitting requires a separate registered app group + entitlement patch.
+
 ## Where things live
 
 - `config/branding.ts` — every brand string, link, color, asset path.
