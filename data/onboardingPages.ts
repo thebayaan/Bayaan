@@ -71,16 +71,6 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     minVersion: '2.0',
   },
   {
-    id: 'ambient',
-    icon: 'leaf-outline',
-    isCustomIcon: true,
-    gradientColors: ['#10B981', '#059669'],
-    title: 'Ambient Sounds',
-    description:
-      'Layer calming nature soundscapes — rain, ocean, forest — over your recitation for a focused listening experience.',
-    minVersion: '2.0',
-  },
-  {
     id: 'translations',
     icon: 'language-outline',
     isCustomIcon: true,

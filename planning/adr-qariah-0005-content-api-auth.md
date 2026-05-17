@@ -1,7 +1,7 @@
 # ADR-Qariah-0005: Content API auth model — legacy QDC now; modern surface deferred to Worker
 
-**Date:** 2026-05-16
-**Status:** Proposed — pending ratification before any RFC-009 (Bayaan upstream PR #262) Qariah-side implementation lands
+**Date:** 2026-05-16 (Proposed) · 2026-05-16 (Accepted, Sprint 17 S17.1)
+**Status:** **Accepted.** Option 1 (legacy `api.quran.com/api/v4`) is the chosen content surface for any Qariah-side impl of Bayaan PR #262 provider seams when those land. Option 2 (runtime content Worker) deferred until the documented triggers fire. Option 3 (QF public-client carve-out) held for external coordination (TECH_DEBT #53) and may dovetail with the same QF ask.
 
 > **Numbering note.** This was drafted in an earlier session as "ADR-0004" before the author realized Sprint 16's ops-console ADR already occupies that slot. Renumbered to 0005 on commit.
 

@@ -30,7 +30,7 @@ import {setPreference} from './preferences';
 import {upsertReadingSession} from './readingSessions';
 import {addBookmark, deleteBookmark} from './bookmarks';
 import {createCollection, deleteCollection} from './collections';
-import {QfApiError, QfAuthRequiredError, isQfErrorRetryable} from './qfApiClient';
+import {QfApiError, QfAuthRequiredError, isQfErrorRetryable} from './qfErrors';
 
 const RETRY_DELAYS_MS = [200, 800, 3200];
 
@@ -161,6 +161,7 @@ interface BookmarkCreatePayload {
   verseKey: string;
 }
 interface BookmarkDeletePayload {
+  collectionId: string;
   bookmarkId: string;
 }
 interface CollectionCreatePayload {
@@ -196,7 +197,18 @@ async function dispatchByResource(row: SyncQueueRow): Promise<void> {
       }
       if (row.operation === 'delete') {
         const p = payload as BookmarkDeletePayload;
-        await deleteBookmark(p.bookmarkId);
+        // Sprint 17 (S17.2): QF's bookmark-delete route is
+        // /collections/{collectionId}/bookmarks/{bookmarkId} (the SDK only
+        // exposes this nested form, matching QF's actual surface). Old
+        // queued rows lacking `collectionId` are unreachable — bookmark UI
+        // hadn't shipped yet at the time of the migration, so no real-user
+        // queues contain such rows.
+        if (!p.collectionId || !p.bookmarkId) {
+          throw new Error(
+            `bookmark delete payload missing collectionId or bookmarkId`,
+          );
+        }
+        await deleteBookmark(p.collectionId, p.bookmarkId);
         return;
       }
       throw new Error(`unsupported bookmark operation: ${row.operation}`);

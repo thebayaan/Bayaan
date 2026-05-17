@@ -10,6 +10,15 @@ function getHafsRewayat(reciter: Reciter) {
   return reciter.rewayat.find(r => r.name === HAFS_REWAYAT_NAME);
 }
 
+// Qariah: prefer reciters with a complete (114-surah) recitation as the default.
+// Avoids picking an alphabetically-first Hafs reciter whose catalog only covers
+// a handful of surahs (e.g. Maryam Amir, who has Hafs but only ~5 surahs).
+function hasCompleteQuran(reciter: Reciter) {
+  return reciter.rewayat.some(
+    r => r.surah_list?.filter(id => id !== null).length === 114,
+  );
+}
+
 // Lazy-computed default reciter — avoids .find() scans at module load time
 let _defaultReciter: Reciter | null = null;
 function getDefaultReciter(): Reciter {
@@ -26,11 +35,19 @@ function getDefaultReciter(): Reciter {
       reciter.rewayat.some(r => r.name === HAFS_REWAYAT_NAME),
   );
 
+  // Qariah: prefer a Hafs reciter who has a COMPLETE Quran (114 surahs).
+  const anyCompleteHafsReciter = RECITERS.find(
+    reciter =>
+      hasCompleteQuran(reciter) &&
+      reciter.rewayat.some(r => r.name === HAFS_REWAYAT_NAME),
+  );
+
   const anyHafsReciter = RECITERS.find(reciter =>
     reciter.rewayat.some(r => r.name === HAFS_REWAYAT_NAME),
   );
 
-  const reciter = misharyAlafasi || anyHafsReciter || RECITERS[0];
+  const reciter =
+    misharyAlafasi || anyCompleteHafsReciter || anyHafsReciter || RECITERS[0];
 
   // Ensure the default rewayat is Hafs if available
   const hafsRewayat = getHafsRewayat(reciter);
@@ -94,6 +111,17 @@ export const useReciterStore = create<ReciterState>()(
         removeItem: async name => {
           await AsyncStorage.removeItem(name);
         },
+      },
+      // Qariah: if the persisted default reciter doesn't have a complete Quran
+      // (legacy installs picked Maryam Amir, who only has ~5 surahs), reset to
+      // a sensible default. Runs once on app launch after rehydration.
+      onRehydrateStorage: () => state => {
+        if (!state) return;
+        const current = state.defaultReciter;
+        if (current && current.id && !hasCompleteQuran(current)) {
+          _defaultReciter = null;
+          state.defaultReciter = getDefaultReciter();
+        }
       },
     },
   ),

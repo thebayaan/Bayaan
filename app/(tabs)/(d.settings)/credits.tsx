@@ -17,6 +17,17 @@ const CREDITS: {
   items: Credit[];
 }[] = [
   {
+    section: 'Built on',
+    items: [
+      {
+        title: 'Bayaan',
+        description:
+          'Qariah is rebuilt on top of Bayaan, the open-source Quran app by @OKKHALIL3 and contributors. AGPL-3.0.',
+        link: 'https://github.com/thebayaan/Bayaan',
+      },
+    ],
+  },
+  {
     section: 'Quran Data',
     items: [
       {

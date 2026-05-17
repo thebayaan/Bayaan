@@ -266,6 +266,29 @@ async function refreshRecitersInBackground(): Promise<void> {
   }
 }
 
+// Sprint 17 (S17.6) — RFC-010 callback. The version-poll module hands us
+// the new server version + (optionally) the immutable per-version URL.
+// We prefer the versioned URL when present (CDN-cacheable forever);
+// otherwise fall back to the mutable liveUrl. Catalog version is informational
+// here — the AsyncStorage cache is keyed on DATA_VERSION (schema), and the
+// last-seen catalog version is tracked separately by the poll module.
+export async function refetchCatalogToVersion(
+  _newVersion: number,
+  versionedUrl?: string,
+): Promise<void> {
+  const url = versionedUrl ?? CATALOG_LIVE_URL;
+  if (!url) return;
+  try {
+    const fresh = await fetchCatalogFromLiveUrl(url);
+    if (fresh.length > 0) {
+      await setStoredData(RECITERS_KEY, fresh);
+      populateReciters(fresh);
+    }
+  } catch (err) {
+    if (__DEV__) console.warn('[dataService] refetchCatalogToVersion failed:', err);
+  }
+}
+
 export async function getReciterById(id: string): Promise<Reciter | undefined> {
   const reciters = await getAllReciters();
   return reciters.find(reciter => reciter.id === id);

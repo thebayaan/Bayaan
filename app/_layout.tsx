@@ -41,7 +41,8 @@ import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {ExpoAudioProvider} from '@/services/audio';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {restoreSession} from '@/services/player/utils/restoreSession';
-import {getAllReciters} from '@/services/dataService';
+import {getAllReciters, refetchCatalogToVersion} from '@/services/dataService';
+import {initCatalogVersionPolling} from '@/services/catalogVersionPoll';
 import {useShareIntent} from 'expo-share-intent';
 import {useUploadsStore} from '@/store/uploadsStore';
 import {SheetManager} from 'react-native-actions-sheet';
@@ -81,16 +82,15 @@ const analyticsEnabled = process.env.EXPO_PUBLIC_ANALYTICS_ENABLED !== 'false';
 // as a substring. Keep this list TINY — every entry is a future blind spot if
 // the underlying issue mutates. Add a comment explaining what triggers it and
 // what would resolve the suppression.
-const SENTRY_IGNORED_ERROR_SUBSTRINGS: readonly string[] = [
-  // SurahNameV4 typeface load race: when many <SurahDivider> mount at once
-  // (e.g. opening the player playlist), each useFonts() fallback competes
-  // with mushafPreloadService's font registration and Skia surfaces a
-  // transient "Couldn't create typeface for SurahNameV4" — the divider
-  // re-renders and the second pass succeeds. Will be resolved when the
-  // useFonts fallback is replaced with a synchronous read of the preload
-  // store; tracked as TECH_DEBT.md #43 (SurahDivider font race).
-  "Couldn't create typeface for SurahNameV4",
-];
+//
+// Sprint 17 (S17.11 / TECH_DEBT #43): the "Couldn't create typeface for
+// SurahNameV4" entry has been removed. The underlying race — multiple
+// <SurahDivider> mounts firing concurrent useFonts() fallbacks during
+// mushafPreloadService initialization — was eliminated by replacing the
+// useFonts fallback with a useSyncExternalStore subscription to the
+// preloaded fontMgr. The list is empty for now; the structure stays
+// in place for future, narrowly-scoped noise.
+const SENTRY_IGNORED_ERROR_SUBSTRINGS: readonly string[] = [];
 
 if (analyticsEnabled) {
   Sentry.init({
@@ -98,6 +98,7 @@ if (analyticsEnabled) {
     tracesSampleRate: 0.2,
     enableAutoSessionTracking: true,
     beforeSend(event) {
+      if (SENTRY_IGNORED_ERROR_SUBSTRINGS.length === 0) return event;
       const haystacks: string[] = [];
       if (event.message) haystacks.push(event.message);
       const values = event.exception?.values ?? [];
@@ -248,6 +249,10 @@ function RootLayout() {
         // Fetch reciter data from backend API (or fallback if killswitch active)
         await getAllReciters();
         if (__DEV__) console.log('[App] Reciter data loaded');
+
+        // Sprint 17 (S17.6) — RFC-010 catalog-version polling. No-ops when
+        // branding.catalogVersionEndpoint is unset (e.g. on Bayaan upstream).
+        initCatalogVersionPolling(refetchCatalogToVersion);
 
         // Initialize all SQLite services, adhkar, playlists, mushaf, fonts, stores, etc.
         // This blocks splash screen so everything is ready when the user sees the app
@@ -499,7 +504,6 @@ function RootLayout() {
         }}>
         <AnalyticsConnector />
         <AuthProvider>
-        <UserStateProvider>
         <ThemeProvider value={navigationTheme}>
           <SafeAreaProvider>
             <ExpoAudioProvider>
@@ -508,6 +512,12 @@ function RootLayout() {
                 // @ts-ignore - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
                 overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
                 onLayout={onLayoutRootView}>
+                {/* UserStateProvider must live inside GestureHandlerRootView */}
+                {/* because the V1RestoreModal it renders post-sign-in uses */}
+                {/* gorhom BottomSheet's GestureDetector internally. Pre-S17 */}
+                {/* this provider was a sibling of GHR; the bug only surfaced */}
+                {/* when a fresh QF sign-in produced a v1 candidate match.    */}
+                <UserStateProvider>
                 <NetworkStatusMonitor />
                 <SheetProvider>
                   <Stack
@@ -546,11 +556,11 @@ function RootLayout() {
                   <WhatsNewModal ref={whatsNewModalRef} />
                   <DevMenu whatsNewModalRef={whatsNewModalRef} />
                 </SheetProvider>
+                </UserStateProvider>
               </GestureHandlerRootView>
             </ExpoAudioProvider>
           </SafeAreaProvider>
         </ThemeProvider>
-        </UserStateProvider>
         </AuthProvider>
       </PostHogProvider>
     </ErrorBoundary>

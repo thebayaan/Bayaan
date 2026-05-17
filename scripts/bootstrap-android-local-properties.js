@@ -11,9 +11,19 @@
  *   - If android/local.properties already exists: no-op.
  *   - If $ANDROID_HOME is set: write `sdk.dir=$ANDROID_HOME`.
  *   - Else, on macOS: write `sdk.dir=$HOME/Library/Android/sdk` if it exists.
+ *   - Else, on linux: write `sdk.dir=$HOME/Android/Sdk` if it exists.
  *   - Else: print a friendly diagnostic and exit 0 (don't break npm install).
  *
- * Run by package.json `postinstall` after patch-package.
+ * Sprint 17 (S17.10 / TECH_DEBT #46): also handles a missing .env.local in
+ * worktrees — `npm install`'s `postinstall` runs reliably, but contributors
+ * sometimes copy a worktree by other means or skip `npm install` after
+ * `git worktree add`. Running `npm run bootstrap` directly is the explicit
+ * recovery path. If `.env.local` is missing AND a sibling worktree has one,
+ * we surface the path so the contributor can copy it manually (we do NOT
+ * copy automatically — secrets in `.env.local` could be stale).
+ *
+ * Run by package.json `postinstall` after patch-package, and exposed as
+ * `npm run bootstrap` for explicit re-run.
  */
 
 const fs = require('fs');
@@ -33,6 +43,10 @@ function main() {
 
   if (!sdkDir && process.platform === 'darwin') {
     const candidate = path.join(os.homedir(), 'Library', 'Android', 'sdk');
+    if (fs.existsSync(candidate)) sdkDir = candidate;
+  }
+  if (!sdkDir && process.platform === 'linux') {
+    const candidate = path.join(os.homedir(), 'Android', 'Sdk');
     if (fs.existsSync(candidate)) sdkDir = candidate;
   }
 
@@ -55,4 +69,36 @@ sdk.dir=${sdkDir}
   console.log(`[bootstrap-android] Wrote ${target}`);
 }
 
+// Sprint 17 (S17.10): surface a missing .env.local on worktrees without
+// silently copying — a sibling worktree's value might be stale or env-specific.
+function checkEnvLocal() {
+  const root = path.join(__dirname, '..');
+  const target = path.join(root, '.env.local');
+  if (fs.existsSync(target)) return;
+
+  // Look one level up for sibling worktrees with .env.local already present.
+  const parent = path.dirname(root);
+  let sibling = null;
+  try {
+    for (const entry of fs.readdirSync(parent)) {
+      const candidate = path.join(parent, entry, '.env.local');
+      if (entry !== path.basename(root) && fs.existsSync(candidate)) {
+        sibling = candidate;
+        break;
+      }
+    }
+  } catch {
+    // parent directory not readable; ignore
+  }
+
+  console.log('[bootstrap-android] .env.local is missing. Some features (Sentry, PostHog, QF OAuth, CDN killswitch) will be disabled.');
+  if (sibling) {
+    console.log(`[bootstrap-android] A sibling worktree has one at: ${sibling}`);
+    console.log(`[bootstrap-android] If still current: cp "${sibling}" "${target}"`);
+  } else {
+    console.log('[bootstrap-android] See .env.example for the expected variable shape.');
+  }
+}
+
 main();
+checkEnvLocal();

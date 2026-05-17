@@ -44,6 +44,20 @@ Sprints run in worktrees. Each sprint:
 2. Work in worktree branch.
 3. Post-sprint: `qariah-post-sprint` skill (boot-gate verification on iOS + Android, retro, update divergence ledger and TECH_DEBT.md).
 
+### New-worktree bootstrap
+
+Fresh worktrees (via `git worktree add`) don't carry `android/local.properties` or `.env.local` — both are gitignored. Sequence:
+
+```bash
+git worktree add ../qariah-v2-sprint-N -b sprint-N-qariah-{descriptor} qariah-main
+cd ../qariah-v2-sprint-N
+npm install                       # postinstall normally writes android/local.properties
+npm run bootstrap                 # explicit re-run (idempotent; safe to repeat)
+cp ../qariah-v2/.env.local .      # if a parent worktree has current secrets
+```
+
+`npm run bootstrap` is the explicit recovery if `postinstall` didn't fire (some `git worktree` flows skip it). It writes `android/local.properties` from `$ANDROID_HOME` (or `~/Library/Android/sdk` on macOS / `~/Android/Sdk` on Linux) and surfaces the path to a sibling worktree's `.env.local` if one exists.
+
 ## Release checklist (TestFlight / App Store)
 
 Run through these whenever a release goes to TestFlight or out the door, in addition to the boot-gate above:

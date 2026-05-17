@@ -52,6 +52,14 @@ const branding = {
     liveUrl: 'https://new.qariah-storage.xyz/catalog/catalog-v1.json',
   },
 
+  // Sprint 17 (S17.6) — RFC-010 catalog-version polling endpoint.
+  // Lightweight `{version, url?}` doc served from the same R2 bucket;
+  // published atomically by the ops console after each catalog write.
+  // Mobile clients poll on cold-start + foreground and trigger a refetch
+  // when server-version > last-seen-version. Versioned `url` (when present)
+  // is CDN-cacheable forever — preferred over the live mutable `liveUrl`.
+  catalogVersionEndpoint: 'https://new.qariah-storage.xyz/catalog/catalog-version.json',
+
   // ───────── Qariah extension fields ─────────
 
   /** Universal-link host. Set when DNS + apple-app-site-association are wired up. */
@@ -60,7 +68,7 @@ const branding = {
   /** Extra URLs beyond upstream's flat support/terms/privacy/share fields. */
   urls: {
     home: 'https://qariah.app',
-    github: 'https://github.com/omar-zarka/qariah-v2',
+    github: 'https://github.com/Qariah',
   },
 
   /** Text shown on share-card watermarks ("made with <watermark>"). */

@@ -3,6 +3,7 @@ import {Pressable, Text, View, StyleSheet} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import {CountryInfo} from '@/data/countryCollections';
 import {getCountryISO} from '@/data/countryISO';
+import CountryShape from '@/components/country/CountryShape';
 import {useTheme} from '@/hooks/useTheme';
 import Color from 'color';
 import {Link} from 'expo-router';
@@ -43,17 +44,24 @@ function CountryCard({
   };
 
   // Sprint 14 user feedback — replace the cheesy globe emoji fallback
-  // with a stylized 2-letter ISO 3166 monogram badge. Long-term TODO is
-  // proper SVG country silhouettes (TECH_DEBT row); the monogram is a
-  // ship-now interim that's a real visual upgrade over the emoji.
+  // with a stylized 2-letter ISO 3166 monogram badge.
+  // Sprint 17 S17.9 — `CountryShape` upgrades the badge to a proper SVG
+  // silhouette when one is bundled for the ISO code; the monogram is now
+  // the fallback (still used for codes without a shape asset, e.g.
+  // Palestine — omitted upstream by mapsicon — and East Turkistan, which
+  // has no ISO 3166-1 code).
   const isoCode = getCountryISO(country.id);
+  const fallbackText = isoCode ?? country.name.slice(0, 2).toUpperCase();
 
   const content = (
     <View style={styles.content}>
       <View style={styles.badge}>
-        <Text style={styles.badgeText} numberOfLines={1}>
-          {isoCode ?? country.name.slice(0, 2).toUpperCase()}
-        </Text>
+        <CountryShape
+          code={isoCode}
+          size={moderateScale(20)}
+          color={theme.colors.text}
+          fallbackText={fallbackText}
+        />
       </View>
       <View style={styles.textContainer}>
         <Text style={styles.name} numberOfLines={2}>
@@ -138,12 +146,6 @@ function createStyles(
       backgroundColor: Color(theme.colors.text).alpha(0.10).toString(),
       borderWidth: 1,
       borderColor: Color(theme.colors.text).alpha(0.18).toString(),
-    },
-    badgeText: {
-      fontSize: moderateScale(11),
-      fontFamily: 'Manrope-ExtraBold',
-      color: theme.colors.text,
-      letterSpacing: 1,
     },
     textContainer: {
       gap: moderateScale(2),

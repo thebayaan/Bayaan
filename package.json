@@ -5,6 +5,7 @@
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "postinstall": "patch-package && node scripts/bootstrap-android-local-properties.js",
+    "bootstrap": "node scripts/bootstrap-android-local-properties.js",
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "JAVA_HOME=$(/usr/libexec/java_home -v 21 2>/dev/null || echo $JAVA_HOME) PATH=$JAVA_HOME/bin:$PATH expo run:android",
@@ -51,6 +52,7 @@
     "@gorhom/bottom-sheet": "^5.2.8",
     "@legendapp/list": "^1.0.5",
     "@miblanchard/react-native-slider": "^2.6.0",
+    "@quranjs/api": "3.2.0",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-community/blur": "^4.4.1",
     "@react-native-community/netinfo": "11.5.2",

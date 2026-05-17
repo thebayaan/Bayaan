@@ -68,7 +68,7 @@ export function getAllCountries(): CountryInfo[] {
       flag: CURATED_COUNTRIES[id]?.flag,
       reciterCount: count,
     }))
-    .sort((a, b) => b.reciterCount - a.reciterCount);
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Look up a country by slug; returns reciters whose `country` matches. */

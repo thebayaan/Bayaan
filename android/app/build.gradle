@@ -123,7 +123,11 @@ android {
     }
     buildTypes {
         debug {
-            signingConfig signingConfigs.release
+            // Qariah: use the embedded debug.keystore for dev builds. Original
+            // template pointed at signingConfigs.release, which only works
+            // when BAYAAN_UPLOAD_STORE_FILE is set — fine for CI release builds,
+            // breaks local emu/sim boot-gate on a clean checkout.
+            signingConfig signingConfigs.debug
         }
         release {
             // Caution! In production, you need to generate your own keystore file.

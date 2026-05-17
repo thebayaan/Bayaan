@@ -140,6 +140,16 @@ export interface QariahBranding extends Branding {
     readonly topRecitersUrl: string;
   };
 
+  /**
+   * Sprint 16 RFC-010 (drafted upstream as a Branding field; lives on
+   * QariahBranding while the upstream RFC is in review). Points at a small
+   * JSON containing `{version: number, url?: string}` — version is a
+   * monotonically incrementing counter (catalog mutations), url is an
+   * immutable per-version snapshot. Polled on cold-start + AppState
+   * 'active'; triggers a catalog refetch when server > last-seen.
+   */
+  catalogVersionEndpoint?: string;
+
   auth: {
     readonly enabled: boolean;
     readonly provider: 'qf';

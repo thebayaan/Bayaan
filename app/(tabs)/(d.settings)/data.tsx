@@ -231,7 +231,7 @@ export default function YourDataScreen() {
                 />
               </Pressable>
 
-              {status === 'authenticated' && restoreDone === false && (
+              {status === 'authenticated' && (
                 <>
                   <View style={styles.divider} />
                   <Pressable
@@ -251,10 +251,14 @@ export default function YourDataScreen() {
                     </View>
                     <View style={styles.textContainer}>
                       <Text style={styles.title}>
-                        Restore from Qariah v1 account
+                        {restoreDone
+                          ? 'Re-check Qariah v1 account'
+                          : 'Restore from Qariah v1 account'}
                       </Text>
                       <Text style={styles.description}>
-                        Check the original Qariah app for your saved favorites
+                        {restoreDone
+                          ? 'Pull favorites from the original Qariah app again'
+                          : 'Check the original Qariah app for your saved favorites'}
                       </Text>
                     </View>
                     <Feather

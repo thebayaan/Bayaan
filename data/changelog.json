@@ -1,5 +1,106 @@
 [
   {
+    "version": "3.1.3",
+    "releaseDate": "2026-05-15",
+    "title": "Qariah, rebuilt on Bayaan",
+    "highlights": [
+      {
+        "title": "A new Qariah, built on Bayaan",
+        "description": "Qariah has been rebuilt from the ground up on top of Bayaan, the open-source Quran app. You get a modern app and design with a much fuller feature set — and Qariah's mission stays the same: celebrating contemporary women reciters.",
+        "icon": "sparkles-outline"
+      },
+      {
+        "title": "Reciters with translations",
+        "description": "New reciters with translations of the Quran into English, Spanish, Russian, and more — alongside the classical Hafs catalog. Translation reciters are tagged on every profile.",
+        "icon": "language-outline"
+      },
+      {
+        "title": "Rich reciter profiles",
+        "description": "Every reciter now has a profile with their photo, country, bio, recitation count, and the rewayat they recite in. Browse by country with stylized country badges.",
+        "icon": "people-outline"
+      },
+      {
+        "title": "Curated Listen tab",
+        "description": "A redesigned Listen tab with stacked Reciter and Surah pills, a tall Shuffle pill, and curated rows: Honored Reciters, Paradise Reciters, Newly Added, Full Recordings, Stories of the Prophets, and more.",
+        "icon": "headset-outline"
+      },
+      {
+        "title": "Multiple rewayat",
+        "description": "Read and listen in eight rewayat — Hafs, Warsh, Qalun, Al-Bazzi, Qunbul, Shu'bah, Al-Duri, and Al-Susi — with per-letter and whole-word diff highlighting in the mushaf.",
+        "icon": "layers-outline"
+      },
+      {
+        "title": "Full mushaf with tajweed",
+        "description": "The complete Uthmani mushaf with tajweed coloring, ayah-by-ayah follow-along highlighting, page jumps, bookmarks, and an immersive reading mode.",
+        "icon": "book-outline"
+      },
+      {
+        "title": "Adhkar (Hisnul Muslim)",
+        "description": "The complete Hisnul Muslim collection with audio playback, Play All, and saved favorites.",
+        "icon": "flower-outline"
+      },
+      {
+        "title": "Sign in to restore your favorites",
+        "description": "Sign in with your Quran Foundation account to automatically restore your favorite reciters and surahs from the original Qariah app. Or export and import your data from Settings › Your Data.",
+        "icon": "cloud-download-outline"
+      },
+      {
+        "title": "Offline downloads & custom playlists",
+        "description": "Download individual surahs or entire playlists for offline listening. Create your own playlists, or use curated ones like Surahs of the Prophets and Stories from the Quran.",
+        "icon": "download-outline"
+      },
+      {
+        "title": "Open source",
+        "description": "Qariah is open source on GitHub. Star the repo, report issues, or open a pull request. Link in Settings › Contribute on GitHub.",
+        "icon": "logo-github"
+      }
+    ],
+    "fullChangelog": {
+      "features": [
+        "Rebuilt from the ground up on top of Bayaan (github.com/thebayaan/Bayaan), the open-source Quran app — Qariah inherits Bayaan's full feature surface verbatim, with Qariah-specific catalog, branding, and curation layered on top",
+        "Reciter catalog of contemporary women reciters, hosted on Cloudflare R2 with a bundled offline fallback",
+        "Reciters with translations of the Quran into English, Spanish, Russian, and more — tagged on every profile",
+        "Rich reciter profiles: photo, country, bio, recitation count, narration tabs, and surah list per rewayah",
+        "Browse reciters by country with stylized 2-letter ISO country badges and tap-to-filter",
+        "Curated Listen-tab rows: Honored Reciters, Paradise Reciters, Newly Added, Full Recordings, Explore by Surah, Explore by Country, Your Favorites, and more",
+        "Redesigned Listen-tab top: stacked Reciter and Surah pills with a tall Shuffle pill",
+        "Mushaf reading with the full Uthmani script, tajweed coloring, ayah-level follow-along, page jumps, bookmarks, and immersive reading mode",
+        "Eight rewayat — Hafs, Warsh, Qalun, Al-Bazzi, Qunbul, Shu'bah, Al-Duri (Abu Amr), Al-Susi — with per-letter and whole-word diff highlighting; calligraphy glyphs (ScheherazadeNew) on every rewayah card",
+        "Rewayah-aware player: verse text renders in the currently-playing rewayah; bookmarks remember their rewayah; a toast tells you when it switches",
+        "Custom playlists with reorder + delete, plus curated playlists: Surahs of the Prophets (expanded), Stories from the Quran, and more",
+        "Complete Hisnul Muslim adhkar collection with audio, Play All, and saved favorites",
+        "Sign in with your Quran Foundation account to restore favorite reciters and surahs from the original Qariah app",
+        "Export and Import your data as JSON from Settings › Your Data — round-trippable backups, no account required",
+        "Offline downloads for individual surahs and entire playlists, with progress tracking and storage management",
+        "Deep-linkable share buttons on verses, surahs, mushaf pages, reciters, recitations, adhkar, and dhikr"
+      ],
+      "improvements": [
+        "Settings › Default Reciter now lists all reciters with the complete Quran without requiring a search query",
+        "Default reciter on first launch is now guaranteed to have a complete Quran",
+        "Mini-player no longer blocks scroll in Browse All",
+        "Queue and player rows now show reciter photos instead of colored placeholders",
+        "Reciter name now shows as subtitle on Queue rows",
+        "Stories of the Prophets expanded to include Al-A'raf",
+        "Browse All Surahs header fixed and surah tap now goes straight to the filtered reciter list",
+        "Translations are now a tagged badge on the reciter profile rather than a noisy filter pill"
+      ],
+      "fixes": [
+        "Default Reciter screen no longer requires typing in the search bar to show options",
+        "Calligraphy on rewayah cards no longer gets cut off",
+        "Country tap on the Explore-by-Country row filters the reciter list correctly",
+        "Browse All Surahs no longer shows a duplicate header",
+        "Onboarding carousel updated: the Ambient Sounds slide was removed (the feature is still available in the player)"
+      ],
+      "technical": [
+        "Catalog hosted on Cloudflare R2 with a versioned, cache-busted JSON manifest",
+        "Audio served from R2 with slug-based URL resolution and a legacy-host fallback for newly-added translation reciters",
+        "Sentry crash reporting and PostHog analytics (with opt-out) for build quality and usage signals",
+        "Strict TypeScript across the entire app; CI lints branding, version-sync, and PR checks on every push",
+        "Open source under AGPL-3.0-or-later at github.com/Qariah"
+      ]
+    }
+  },
+  {
     "version": "2.2",
     "releaseDate": "2026-04-22",
     "title": "A More Personal Mushaf",

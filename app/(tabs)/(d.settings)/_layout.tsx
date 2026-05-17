@@ -1,10 +1,33 @@
-import {Stack} from 'expo-router';
+import {Stack, router} from 'expo-router';
+import {Pressable} from 'react-native';
+import {Feather} from '@expo/vector-icons';
+import {moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {MaxWidthContainer} from '@/components/layout/MaxWidthContainer';
 
 export default function SettingsLayout() {
   const {theme} = useTheme();
+
+  // Qariah divergence — use the bolder Feather `arrow-left` glyph (matching
+  // the Collection sub-screens' fixed-back-button affordance) instead of the
+  // thin iOS system chevron the default Stack header would draw. Upstreaming
+  // would require a `branding.headerBackIcon` config seam, which is heavier
+  // than the one-line styling change is worth.
+  const headerLeft = () =>
+    router.canGoBack() ? (
+      <Pressable
+        onPress={() => router.back()}
+        hitSlop={12}
+        accessibilityRole="button"
+        accessibilityLabel="Back">
+        <Feather
+          name="arrow-left"
+          size={moderateScale(22)}
+          color={theme.colors.text}
+        />
+      </Pressable>
+    ) : null;
 
   return (
     <MaxWidthContainer>
@@ -27,6 +50,7 @@ export default function SettingsLayout() {
         },
         headerShadowVisible: false,
         headerBackButtonDisplayMode: 'minimal',
+        headerLeft,
       }}>
       <Stack.Screen name="index" options={{headerShown: false}} />
       <Stack.Screen name="storage" options={{title: 'Storage'}} />

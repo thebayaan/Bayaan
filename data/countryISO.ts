@@ -34,6 +34,7 @@ const SLUG_TO_ISO: Record<string, string> = {
   pakistan: 'PK',
   palestine: 'PS',
   philippines: 'PH',
+  russia: 'RU',
   singapore: 'SG',
   somalia: 'SO',
   spain: 'ES',

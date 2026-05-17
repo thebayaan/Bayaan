@@ -13,6 +13,7 @@ import {View, Text, Pressable, StyleSheet} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import BottomSheetModal from '@/components/BottomSheetModal';
 import {useTheme} from '@/hooks/useTheme';
+import {useBottomInset} from '@/hooks/useBottomInset';
 
 interface SignOutConfirmModalProps {
   isVisible: boolean;
@@ -26,9 +27,17 @@ export function SignOutConfirmModal({
   onCancel,
 }: SignOutConfirmModalProps) {
   const {theme} = useTheme();
+  // Sprint 17 user test: the prior `['38%']` snap point left the
+  // Sign-out + Cancel buttons rendering behind the mini-player + tab bar
+  // overlay whenever a track was loaded. Push the sheet up enough that
+  // the action row sits comfortably above the bottom-inset region.
+  const bottomInset = useBottomInset();
   return (
-    <BottomSheetModal isVisible={isVisible} onClose={onCancel} snapPoints={['38%']}>
-      <View style={styles.container}>
+    <BottomSheetModal
+      isVisible={isVisible}
+      onClose={onCancel}
+      snapPoints={['55%']}>
+      <View style={[styles.container, {paddingBottom: bottomInset}]}>
         <Text style={[styles.title, {color: theme.colors.text}]}>
           Sign out of Qariah?
         </Text>

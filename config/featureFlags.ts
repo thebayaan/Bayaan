@@ -86,36 +86,13 @@ export const featureFlags = {
    */
   qariahTranslationsRow: false, // v2.x — flip to true once translation metadata is curated
 
-  /**
-   * Home-row: "Most Played by You". Backed by `LocalAggregationStore`
-   * (MMKV, pure client). Always safe to show — degrades to hidden when
-   * the user hasn't listened to anything yet.
-   */
-  qariahMostPlayedRow: false, // Sprint 13 — hidden from Listen tab (was v2 default-on Sprint 8)
-
-  /**
-   * Home-row: "Trending This Week". Backed by a server-side aggregate
-   * of `playback_started` events published as static JSON to R2 by
-   * `scripts/publish-trending-reciters.mjs`. The client fetches with no
-   * auth — same path as the catalog. Auto-hides when the upstream JSON
-   * is missing (404), empty, or unreachable. Safe to leave on.
-   */
-  qariahTrendingRow: true, // v2 (auto-hides when empty / unreachable)
-
-  /**
-   * Home-row: "Follow Along". Surfaces reciters with verse-by-verse
-   * timing data. Hidden in v2 for home-tab simplification — the
-   * follow-along feature itself remains available on individual
-   * reciter pages (gated by `ayahFollowAlong`).
-   */
-  qariahFollowAlongRow: false, // v2.x — hidden from home tab; feature still works on reciter pages
-
-  /**
-   * Home-row: "Exclusives". Surfaces Bayaan-curated content. Hidden
-   * in v2 — Qariah doesn't have an exclusive-content track of its
-   * own yet, and the upstream curation surfaces Bayaan brand.
-   */
-  qariahExclusivesRow: false, // v2.x — flip when Qariah has an exclusive content track
+  // (Sprint 17 S17.7 — 11 dead qariah*Row flags removed after Sprint 15
+  // S15.1's `branding.homeRowConfig.enabled` became the sole driver for
+  // which home rows appear. Removed: qariahMostPlayedRow, qariahTrendingRow,
+  // qariahFollowAlongRow, qariahExclusivesRow, qariahExploreBySurahRow,
+  // qariahNewToQuranRow, qariahFeaturedRecitersRow, qariahYourPlaylistsRow,
+  // qariahBestForTajweedRow, qariahBestForMemorizationRow,
+  // qariahFromCollectionRow. Live row flags retained below.)
 
   // ───────── Sprint 11 — Browse filter overrides (Qariah-only) ─────────
 
@@ -139,15 +116,6 @@ export const featureFlags = {
    * over RandomRecitationHero).
    */
   qariahListenTabTopGrid: true, // v2
-
-  /**
-   * Sprint 13 — Removed in Sprint 14. The standalone "Explore by Surah"
-   * home row is replaced by the Surah pill in the new top grid (see
-   * `qariahListenTabTopGrid`). Flag retained as `false` for one sprint
-   * to telegraph the removal in code review; will be deleted entirely
-   * in Sprint 15+ once the new layout is established.
-   */
-  qariahExploreBySurahRow: false, // Sprint 14 — superseded by ListenTabTopGrid
 
   /**
    * Home-row: "Honored Reciters". Curated collection of reciters in
@@ -187,30 +155,6 @@ export const featureFlags = {
    */
   qariahReciterFaceCollage: true, // v2 (fallback to colored tiles when false)
 
-  // ───────── Sprint 13 — Rows hidden from Listen tab (Qariah-only) ─────────
-  //
-  // These rows still exist upstream and still render in code (fork-discipline:
-  // never delete). They're flag-gated off in Qariah's Listen tab so the
-  // Sprint 13 product layout shows only the 10 curated rows. Flip back on if
-  // we revisit the layout.
-
-  /** Sprint 13 — Hide the "New to Quran? Start Here" home row. */
-  qariahNewToQuranRow: false, // v2.x
-
-  /** Sprint 13 — Hide the "Featured Reciters" home row (superseded by Honored Reciters). */
-  qariahFeaturedRecitersRow: false, // v2.x
-
-  /** Sprint 13 — Hide the "Your Playlists" home row (playlists still accessible from the player). */
-  qariahYourPlaylistsRow: false, // v2.x
-
-  /** Sprint 13 — Hide the "Best for Tajweed" home row (too narrow for Listen tab). */
-  qariahBestForTajweedRow: false, // v2.x
-
-  /** Sprint 13 — Hide the "Best for Memorization" home row (too narrow for Listen tab). */
-  qariahBestForMemorizationRow: false, // v2.x
-
-  /** Sprint 13 — Hide the "From your Collection" home row (duplicative with Favorites). */
-  qariahFromCollectionRow: false, // v2.x
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

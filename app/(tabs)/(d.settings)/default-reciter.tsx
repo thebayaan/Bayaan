@@ -20,7 +20,6 @@ import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
 
 export default function DefaultReciterScreen() {
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<Reciter[]>([]);
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const defaultReciter = useReciterStore(state => state.defaultReciter);
@@ -35,22 +34,20 @@ export default function DefaultReciterScreen() {
     );
   }, []);
 
-  const handleSearch = useCallback(
-    (query: string) => {
-      setSearchQuery(query);
-      if (query.trim() === '') {
-        setSearchResults([]);
-      } else {
-        const filtered = RECITERS.filter(
-          reciter =>
-            hasCompleteQuran(reciter) &&
-            reciter.name.toLowerCase().includes(query.toLowerCase()),
-        );
-        setSearchResults(filtered);
-      }
-    },
-    [hasCompleteQuran],
-  );
+  // Show full list of complete-Quran reciters by default; filter on search.
+  const visibleReciters = useMemo(() => {
+    const completeReciters = RECITERS.filter(hasCompleteQuran);
+    const sorted = [...completeReciters].sort((a, b) =>
+      a.name.localeCompare(b.name),
+    );
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return sorted;
+    return sorted.filter(r => r.name.toLowerCase().includes(q));
+  }, [searchQuery, hasCompleteQuran]);
+
+  const handleSearch = useCallback((query: string) => {
+    setSearchQuery(query);
+  }, []);
 
   const handleReciterSelect = useCallback(
     (reciter: Reciter) => {
@@ -61,20 +58,14 @@ export default function DefaultReciterScreen() {
   );
 
   const renderItem = useCallback(
-    ({item}: ListRenderItemInfo<Reciter>) => {
-      if (!hasCompleteQuran(item)) {
-        return null;
-      }
-
-      return (
-        <ReciterItem
-          item={item}
-          onPress={() => handleReciterSelect(item)}
-          isSelected={defaultReciter?.id === item.id}
-        />
-      );
-    },
-    [handleReciterSelect, hasCompleteQuran, defaultReciter],
+    ({item}: ListRenderItemInfo<Reciter>) => (
+      <ReciterItem
+        item={item}
+        onPress={() => handleReciterSelect(item)}
+        isSelected={defaultReciter?.id === item.id}
+      />
+    ),
+    [handleReciterSelect, defaultReciter],
   );
 
   return (
@@ -120,17 +111,19 @@ export default function DefaultReciterScreen() {
         </View>
 
         <FlatList
-          data={searchResults}
+          data={visibleReciters}
           renderItem={renderItem}
           keyExtractor={item => item.id}
           style={styles.reciterList}
-          ListEmptyComponent={
-            <Text style={styles.emptyText}>
-              {searchQuery.trim() === ''
-                ? 'Only reciters with complete Quran are shown'
-                : 'No reciters found'}
+          ListHeaderComponent={
+            <Text style={styles.listHeaderHint}>
+              Only reciters with the complete Quran are shown
             </Text>
           }
+          ListEmptyComponent={
+            <Text style={styles.emptyText}>No reciters found</Text>
+          }
+          keyboardShouldPersistTaps="handled"
         />
       </View>
     </View>
@@ -196,6 +189,14 @@ const createStyles = (theme: Theme) =>
     reciterList: {
       flex: 1,
       paddingHorizontal: moderateScale(15),
+    },
+    listHeaderHint: {
+      fontSize: moderateScale(11.5),
+      fontFamily: 'Manrope-Regular',
+      color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
+      paddingTop: verticalScale(12),
+      paddingBottom: verticalScale(6),
+      marginLeft: moderateScale(2),
     },
     emptyText: {
       fontSize: moderateScale(13),

@@ -205,11 +205,7 @@ export async function mergeV1IntoLocalStores(
   const favStore = useFavoriteRecitersStore.getState();
   const recitersToAdd: Reciter[] = [];
   for (const v1r of state.favorites.reciters) {
-    if (!v1r.slug) {
-      result.recitersSkippedNoSlug++;
-      continue;
-    }
-    const reciter = findReciterBySlug(v1r.slug);
+    const reciter = findReciter(v1r.slug, v1r.name);
     if (!reciter) {
       result.recitersSkippedNoSlug++;
       continue;
@@ -222,10 +218,6 @@ export async function mergeV1IntoLocalStores(
   // 2. Recitation favorites — map (slug, surahNumber, rewayah-name) into lovedStore.
   const loved = useLovedStore.getState();
   for (const rec of state.favorites.recitations) {
-    if (!rec.reciterSlug) {
-      result.recitationsSkippedNoSlug++;
-      continue;
-    }
     if (rec.surahNumber === null) {
       // Sprint 13 — was incorrectly bucketed under recitationsSkippedNoSlug
       // (review caught the mismatch — slug is present here, surah is the
@@ -234,9 +226,13 @@ export async function mergeV1IntoLocalStores(
       result.recitationsSkippedNoSurah++;
       continue;
     }
-    const reciter = findReciterBySlug(rec.reciterSlug);
+    // Sprint 17 — null reciterSlug + intact reciterName is common (the v1
+    // extractor sometimes failed to map legacyReciterId → slug). Pass both
+    // to the resolver so the name-fallback can recover those rows.
+    const reciter = findReciter(rec.reciterSlug, rec.reciterName);
     if (!reciter) {
-      result.recitationsSkippedNoReciter++;
+      if (!rec.reciterSlug) result.recitationsSkippedNoSlug++;
+      else result.recitationsSkippedNoReciter++;
       continue;
     }
     const rewayat = findRewayatByName(reciter, rec.rewayah);
@@ -297,19 +293,79 @@ export async function isV1RestoreDone(): Promise<boolean> {
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-function findReciterBySlug(slug: string): Reciter | undefined {
-  return RECITERS.find((r) => r.slug === slug);
+/**
+ * Sprint 17 user test surfaced: 63/67 catalog reciters have empty `slug`
+ * fields after the Sprint-16 ops-console rewrites. v1 favorites store
+ * reciters by their original kebab-case slug (`safa-ghoulem`, etc.), so
+ * `RECITERS.find(r => r.slug === slug)` returns undefined for nearly
+ * every match and v1-restore silently filters everything out.
+ *
+ * Defence: when the exact slug match fails, fall back to deriving a slug
+ * from `Reciter.name` (`Safa Ghoulem` → `safa-ghoulem`) and matching on
+ * that. This is robust against the catalog data drift and matches the
+ * canonical slug shape the v1 extractor used. The proper long-term fix
+ * is to backfill the catalog slugs (and have the ops console always
+ * write them), tracked as a follow-up.
+ */
+function nameToSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .trim()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/**
+ * Locate a v2 catalog reciter from a v1 (slug, name) pair. Both fields can be
+ * unreliable independently — catalog slugs are empty for ~63/67 rows after the
+ * Sprint-16 ops-console rewrites; v1 slugs sometimes truncate the full name
+ * (`muna-abdifatar` instead of `muna-abdifatar-abdifarah`); some v1
+ * recitations carry `reciterSlug: null` while keeping the reciter name intact.
+ *
+ * Resolution order:
+ *   1. Exact slug match (cheapest, correct for the 4/67 rows with slugs).
+ *   2. nameToSlug(catalog.name) === v1 slug — catches the catalog-slug-drift
+ *      case for `safa-ghoulem`-style v1 slugs.
+ *   3. nameToSlug(v1.name) === nameToSlug(catalog.name) — catches v1
+ *      slug-truncation (`muna-abdifatar` → matches "Muna Abdifatar Abdifarah")
+ *      AND the null-slug-but-name-present case.
+ */
+function findReciter(
+  slug: string | null | undefined,
+  name?: string | null,
+): Reciter | undefined {
+  if (slug) {
+    const direct = RECITERS.find((r) => r.slug === slug);
+    if (direct) return direct;
+    const byCatalogName = RECITERS.find((r) => nameToSlug(r.name ?? '') === slug);
+    if (byCatalogName) return byCatalogName;
+  }
+  if (name) {
+    const v1NameSlug = nameToSlug(name);
+    if (v1NameSlug) {
+      return RECITERS.find((r) => nameToSlug(r.name ?? '') === v1NameSlug);
+    }
+  }
+  return undefined;
 }
 
 function findRewayatByName(
   reciter: Reciter,
   name: string,
 ): Rewayat | undefined {
-  if (!name) return undefined;
+  // Sprint 17 user test: v1 recitations sometimes carry `rewayah: ''` — the
+  // earlier v1 schema didn't always pin a narration. Treat empty/missing as
+  // "use the reciter's first rewayat" so the recitation still lands instead
+  // of being silently dropped to recitationsSkippedNoRewayat.
+  if (!name || !name.trim()) {
+    return reciter.rewayat[0];
+  }
   // Try exact match first, then case-insensitive fallback (v1 has casual casing).
   return (
     reciter.rewayat.find((r) => r.name === name) ??
-    reciter.rewayat.find((r) => r.name.toLowerCase() === name.toLowerCase())
+    reciter.rewayat.find((r) => r.name.toLowerCase() === name.toLowerCase()) ??
+    reciter.rewayat[0]
   );
 }
 

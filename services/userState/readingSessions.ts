@@ -5,15 +5,23 @@
  * Qariah maps "last-played track" onto a reading session: reciter slug + surah
  * number + ayah number (default 1) + ISO timestamp.
  *
- * Endpoints (relative to getQfApiBase()):
+ * Endpoints (relative to {apiBase}/auth/v1, composed by the SDK):
  *   GET  /reading-sessions
  *   POST /reading-sessions       {reciter_id, surah_number, ayah_number, timestamp}
- *   PUT  /reading-sessions/{id}  {reciter_id, surah_number, ayah_number, timestamp}
  *
- * Sprint 4 (S4.1).
+ * Sprint 4 (S4.1) — original hand-rolled client. The pre-S17.2 module
+ * additionally exposed a PUT `/reading-sessions/{id}` path that the SDK
+ * doesn't surface; QF's actual API doesn't have a per-id update (each POST
+ * creates a fresh session, and the list is sorted by timestamp). Existing
+ * call sites passed `existingId` to no real effect — collapsed here to a
+ * single create path.
+ * Sprint 17 (S17.2) — migrated onto `@quranjs/api/public`. SDK auto-camelizes
+ * responses, so the snake → camel `fromRaw` shim from the original module
+ * is dropped.
  */
 
-import {qfGet, qfPost, qfPut} from './qfApiClient';
+import {getQfSdk} from '@/services/auth/sdkClient';
+import {withQfCall} from './qfErrors';
 
 export interface QfReadingSession {
   id: string;
@@ -35,29 +43,17 @@ export interface ReadingSessionPayload {
 }
 
 interface QfReadingSessionsListResponse {
-  reading_sessions?: QfReadingSession[];
+  readingSessions?: QfReadingSession[];
   data?: QfReadingSession[];
 }
 
-interface QfRawReadingSession {
-  id: string;
-  reciter_id: string;
-  surah_number: number;
-  ayah_number: number;
-  timestamp: string;
-}
-
-function fromRaw(r: QfRawReadingSession | QfReadingSession): QfReadingSession {
-  // QF returns snake_case; some clients pass camelCase. Normalize.
-  if ('reciterId' in r) return r;
-  const raw = r as QfRawReadingSession;
-  return {
-    id: raw.id,
-    reciterId: raw.reciter_id,
-    surahNumber: raw.surah_number,
-    ayahNumber: raw.ayah_number,
-    timestamp: raw.timestamp,
-  };
+function unwrapList(res: unknown): QfReadingSession[] {
+  if (Array.isArray(res)) return res as QfReadingSession[];
+  if (res && typeof res === 'object') {
+    const r = res as QfReadingSessionsListResponse;
+    return r.readingSessions ?? r.data ?? [];
+  }
+  return [];
 }
 
 function toRawBody(p: ReadingSessionPayload): Record<string, unknown> {
@@ -70,41 +66,32 @@ function toRawBody(p: ReadingSessionPayload): Record<string, unknown> {
 }
 
 export async function getLatestReadingSession(): Promise<QfReadingSession | null> {
-  const res = await qfGet<
-    QfReadingSessionsListResponse | QfRawReadingSession[] | QfReadingSession[]
-  >('/reading-sessions');
-  let list: Array<QfRawReadingSession | QfReadingSession>;
-  if (Array.isArray(res)) {
-    list = res;
-  } else {
-    list = res.reading_sessions ?? res.data ?? [];
-  }
-  if (list.length === 0) return null;
-  // QF list endpoint is "most recent first"; defensive max-by-timestamp.
-  const normalized = list.map(fromRaw);
-  normalized.sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
-  return normalized[0];
+  return withQfCall('/reading-sessions', async () => {
+    const res = await getQfSdk().auth.readingSessions.list();
+    const list = unwrapList(res);
+    if (list.length === 0) return null;
+    // QF list endpoint is "most recent first"; defensive max-by-timestamp.
+    const sorted = [...list].sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
+    return sorted[0];
+  });
 }
 
 /**
- * Last-write-wins create. Caller can pass a known id to update an existing
- * session (PUT); without an id this creates a new one (POST).
- *
- * The sync queue passes `id` only on retry-after-create.
+ * Creates a new reading session. QF treats reading sessions as append-only —
+ * each call lands a fresh row, and `getLatestReadingSession` returns the
+ * top-by-timestamp. The pre-S17.2 `existingId` PUT path is collapsed away;
+ * the SDK doesn't surface it and QF's docs don't promise an update verb.
  */
 export async function upsertReadingSession(
   payload: ReadingSessionPayload,
-  existingId?: string,
+  // existingId kept in the signature for back-compat with syncQueue dispatch,
+  // but ignored — see file header note.
+  _existingId?: string,
 ): Promise<QfReadingSession> {
-  const body = toRawBody(payload);
-  const raw = existingId
-    ? await qfPut<QfRawReadingSession | QfReadingSession>(
-        `/reading-sessions/${encodeURIComponent(existingId)}`,
-        body,
-      )
-    : await qfPost<QfRawReadingSession | QfReadingSession>(
-        '/reading-sessions',
-        body,
-      );
-  return fromRaw(raw);
+  void _existingId;
+  return withQfCall('/reading-sessions', async () => {
+    const body = toRawBody(payload);
+    const res = await getQfSdk().auth.readingSessions.create(body);
+    return res as QfReadingSession;
+  });
 }
