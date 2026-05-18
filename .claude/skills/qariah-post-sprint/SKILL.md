@@ -1,24 +1,41 @@
 ---
 name: qariah-post-sprint
-description: Closes out a Qariah v2 sprint with fork-discipline. Extends the original post-sprint workflow with two extra steps for divergence-ledger maintenance and branding-conformance verification. Use this skill when the user says "close out the sprint", "wrap up the sprint", "post-sprint", "sprint is done" in the Qariah v2 context. For Qariah v2 specifically — the original post-sprint skill remains correct for the quran-core project.
+description: Closes out a Qariah v2 sprint with fork-discipline. Cold-start safe — reads CLAUDE.md + HANDOFF.md first. Extends the standard post-sprint workflow with divergence-ledger maintenance, TECH_DEBT pruning, branding-conformance verification, carryover-handoff writeup, and a TestFlight beta publish. Use when the user says "close out the sprint", "wrap up the sprint", "post-sprint", "sprint is done", or "/qariah-post-sprint".
 ---
 
 # Qariah v2 Post-Sprint Workflow
 
-This skill extends the original 9-step post-sprint workflow with two Qariah v2-specific steps. Run all 11 steps in order to close out a sprint cleanly before the next kickoff.
+Run these steps **in order** to close out a sprint cleanly before the next kickoff. This skill is **cold-start safe**: invoking `/qariah-post-sprint` in a fresh session is sufficient — Step 0 bootstraps context.
 
-The standard 9 steps are inherited from `~/.claude/skills/post-sprint/SKILL.md`:
-1. Land remaining sprint work via PR
-2. Cross-PR architectural sweep (optional)
-3. Implement review fixes
-4. Mark sprint COMPLETE
-5. **Boot-gate verification** (iOS + Android both build and launch past splash — non-negotiable)
-6. Device acceptance-criteria verification
-7. Retrospective
-8. Update CLAUDE.md and TECH_DEBT.md
-9. Update memory and compact session
+The standard 9 steps are inherited from `~/.claude/skills/post-sprint/SKILL.md`. Five Qariah additions (Step 0 + Steps 10–13) layer fork-discipline + release publishing on top.
 
-The two Qariah v2 additions:
+---
+
+## Step 0 — Cold-start context load
+
+Before doing anything else, read these in full:
+
+1. `~/claude/qariah-v2/CLAUDE.md` — operational doc, hard rules, current sprint summary.
+2. `~/claude/qariah-v2/HANDOFF.md` — stable pointer to the per-sprint handoff at `planning/handoffs/handoff-sprint-{N}.md`. Follow the pointer.
+3. `planning/sprint-{N}-plan.md` for the closing sprint — the acceptance criteria you're closing against.
+
+Also surface: `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/MEMORY.md` (auto-loaded; skim the **Current state** section).
+
+After this step, state in one sentence: which sprint is being closed, what landed vs. what didn't, and any known blockers carrying into close-out.
+
+## Steps 1–9 — Standard post-sprint workflow
+
+Inherited from `~/.claude/skills/post-sprint/SKILL.md`:
+
+1. Land remaining sprint work via PR.
+2. Cross-PR architectural sweep (optional).
+3. Implement review fixes.
+4. Mark sprint COMPLETE.
+5. **Boot-gate verification** (iOS + Android both build and launch past splash — **non-negotiable** per CLAUDE.md hard-rule #5; "deferred to next-build window" is banned).
+6. Device acceptance-criteria verification.
+7. Retrospective at `planning/retro-sprint-{N}.md`.
+8. Update CLAUDE.md (latest-sprint summary, new standing rules).
+9. Update memory + compact session.
 
 ---
 
@@ -36,11 +53,25 @@ For divergences *removed* this sprint (because Bayaan upstreamed equivalent func
 - Update the row's status to "Resolved" with a one-line note on what closed it.
 - Or remove the row entirely if it's no longer informative.
 
-Cross-reference: any new file in `services/auth/`, `services/userState/`, `assets/data/catalog.json`, `config/branding.ts`, or `config/featureFlags.ts` is by definition a divergence and needs a ledger row.
+Cross-reference: any new file in `services/auth/`, `services/userState/`, `assets/data/catalog.json`, `config/branding.{js,d.ts}`, or `config/featureFlags.ts` is by definition a divergence and needs a ledger row.
 
----
+## Step 11 — TECH_DEBT pruning + new-row capture
 
-## Step 11 — Branding-conformance pre-flight
+Open `~/claude/qariah-v2/TECH_DEBT.md`. Two passes:
+
+**Pass A — Close out rows this sprint resolved.**
+- For each row referenced in the sprint plan or retro as "RESOLVED" / "CLOSED": mark the row Resolved with a one-line note (commit SHA, PR #, or sprint #).
+- Spot-check by scanning the sprint's commit messages + retro for `TECH_DEBT #N` mentions — historically a few get closed in passing without being scoped.
+- Don't delete resolved rows; they're a useful audit trail. Move them to the "Resolved" section if the file has one, or leave inline with the status field updated.
+
+**Pass B — Capture new rows discovered mid-sprint.**
+- Walk the sprint's retro "Deferred / new debt" notes.
+- Walk the sprint plan's "Deferred to Sprint N+1" list.
+- For each new finding: add a row with #N, Title, Why-it-matters (1 sentence), Fix path (rough), Owner-input-required? (Y/N), Bucket (per kickoff skill's A/B/C framework — A=autonomous, B=lifecycle, C=defer).
+
+The Bucket field is what the next sprint's kickoff Step 3 reads to triage. Keeping it accurate here is what makes the kickoff loop tight.
+
+## Step 12 — Branding-conformance pre-flight
 
 Run the branding-conformance check locally before the merge:
 
@@ -53,19 +84,77 @@ grep -rEn 'Bayaan|thebayaan' \
 ```
 
 If matches appear:
-- Move the string to `config/branding.ts` and read from there at the call site.
-- If the call site can't reasonably read from config (e.g., it's an i18n key, a translation, or a comment that's referencing a fact about Bayaan): add the file path to the allowlist in `.github/workflows/branding-conformance.yml` and document the exception in the divergence ledger.
+- Move the string to `config/branding.{js,d.ts}` and read from there at the call site.
+- If the call site can't reasonably read from config (e.g., it's an i18n key, a translation, or a comment referencing a fact about Bayaan): add the file path to the allowlist in `.github/workflows/branding-conformance.yml` and document the exception in the divergence ledger.
 
-CI will catch this on the PR but running it locally avoids a retry.
+CI catches this on the PR but running it locally avoids a retry.
+
+## Step 13 — Carryover handoff writeup
+
+Write the per-sprint handoff at `~/claude/qariah-v2/planning/handoffs/handoff-sprint-{N}.md`. This is what the next sprint's kickoff Step 0 reads first — it must be self-sufficient for a cold-start session.
+
+Required sections:
+- **Headline** — one sentence: what closed, what didn't.
+- **What landed** — PR links, commit count, file-diff stats.
+- **What didn't land** — partial scope + why (blocker, deferred, deprioritized).
+- **Deferred to Sprint N+1** — the explicit pickup list. Bullet per item with enough context to act cold. **This is the primary input to the next kickoff.** Cross-ref TECH_DEBT row #s + the rationale.
+- **New standing rules** — anything worth promoting into CLAUDE.md hard-rules.
+- **Boot-gate result** — iOS + Android verification record.
+- **TestFlight build** — if applicable, build number + delivery UUID + bundle ID variant (prod vs `.beta`).
+
+Then update `HANDOFF.md` to point at the new per-sprint file (one-line edit).
+
+## Step 14 — TestFlight beta publish
+
+Publish a Qariah **beta** build to TestFlight using the `--beta` flag, which archives under bundle id `com.qariah.app.beta` (and `com.qariah.app.beta.share-extension`) so testers can install side-by-side with the prod build.
+
+Pre-checks:
+- Step 5 boot-gate (iOS + Android) is GREEN. **Do not proceed if iOS sim didn't launch past splash.**
+- `scripts/verify-version-sync.js` is clean (run `--fix` if not).
+- `xcodebuild -downloadPlatform iOS` has been run if Xcode was recently auto-updated (avoids "platform not installed" mid-archive — codified in Sprint 13 retro).
+- ~10 GB free disk for the archive + IPA + symbols.
+
+Publish:
+
+```bash
+cd ~/claude/qariah-v2
+./scripts/ios-archive.sh --beta --upload
+```
+
+This archives the beta-bundle variant + uploads to TestFlight via `altool`. **Do NOT run broad `pkill -f 'expo'` patterns while the upload is in flight** (CLAUDE.md hard-rule #12 — `altool` is a child of the expo process tree on some configurations and broad kills can silently abort the upload mid-`UPLOAD_COMPLETE`-wait).
+
+After upload, record in Step 13's handoff:
+- Build number (`git rev-list --count HEAD` at archive time)
+- Marketing version (from `app.config.ts`)
+- Delivery UUID (from altool output, format `XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX`)
+- Bundle id: `com.qariah.app.beta`
+
+**Skip this step if:**
+- The sprint was doc-only / RFC-only / ops-console only (no app-side changes).
+- Boot-gate failed (fix that first; TestFlight publish without boot-gate is banned).
+- The user has explicitly deferred TestFlight for this sprint (record the deferral in the handoff's TestFlight section).
+
+If skipped, note in the handoff so the next sprint's kickoff knows whether to pick up the publish.
 
 ---
 
 ## When to use this skill
 
 - Closing a sprint in Qariah v2 (not in the quran-core archived project).
-- User says "close out", "wrap up", "post-sprint", "sprint is done."
+- User says "close out", "wrap up", "post-sprint", "sprint is done", or types `/qariah-post-sprint`.
 
 ## When NOT to use this skill
 
 - Closing a sprint in `~/claude/quran-core` (the archived RN rewrite). Use the original `post-sprint` skill there.
 - Non-sprint cleanup (use Bayaan's CONTRIBUTING.md guidance directly).
+
+---
+
+## Maintenance note — skill upstreaming check
+
+When editing this skill, ask: **is this change Qariah-specific, or is it generic sprint hygiene?**
+
+- Qariah-specific (keep here): divergence-ledger step, branding-conformance grep, TestFlight `--beta` flag specifics, references to `qariah-main` / Bayaan / QF.
+- Generic (consider porting to `~/.claude/skills/post-sprint/`): cold-start read pattern (Step 0), TECH_DEBT pruning framework (Step 11), carryover-handoff structure (Step 13), the boot-gate-non-negotiable framing.
+
+If a change qualifies as generic, port the relevant section back to `~/.claude/skills/post-sprint/SKILL.md` and leave a one-line "see base skill" pointer in the Qariah version. This keeps the fork-discipline principle (multi-tenant first) consistent across tooling, not just app code.
