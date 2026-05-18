@@ -601,8 +601,9 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     [sessionSeed],
   );
 
-  // Sprint 14 — Sprint-13's `exploreSurahs` row is removed; the Surah
-  // pill in `ListenTabTopGrid` is its replacement entry point.
+  // Sprint 14 — Sprint-13's `exploreSurahs` row is removed; the Surahs
+  // tile in `ListenTabTopGrid` (Sprint 19 V1) is its replacement entry
+  // point.
 
   // Sprint 8 — feedback-driven home rows.
   // Country + translation rows live behind feature flags; their data is
@@ -710,10 +711,10 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       contentInsetAdjustmentBehavior={USE_GLASS ? 'automatic' : 'never'}
       showsVerticalScrollIndicator={false}
       removeClippedSubviews={true}>
-      {/* Sprint 14 — `ListenTabTopGrid` replaces the upstream
+      {/* Sprint 19 — `ListenTabTopGrid` replaces the upstream
        * `RecitersHero` (BrowseAllHero stacked over RandomRecitationHero)
-       * with a 3-tile grid: stacked Reciter + Surah pills on the left,
-       * tall Shuffle pill on the right. Flag-gated so flipping
+       * with a single "Browse by" card hosting 3 equal-width tiles
+       * (Reciters / Surahs / Shuffle). Flag-gated so flipping
        * `qariahListenTabTopGrid: false` restores the upstream layout. */}
       {isFeatureEnabled('qariahListenTabTopGrid') ? (
         <View style={{marginBottom: moderateScale(16)}}>

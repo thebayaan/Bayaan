@@ -93,6 +93,44 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-17 — Sprint 19 (Browse-by Listen-tab top redesign V1 + Bucket A tech-debt sweep + Tier 2 upstream housekeeping) **CLOSED**. Single-session autonomous kickoff + close. Detail in `planning/retro-sprint-19.md` + `planning/handoffs/handoff-sprint-19.md` + `planning/sprint-19-plan.md`. PR [#26](https://github.com/omar-zarka/qariah-v2/pull/26). Companion external work: GH issue [quran/api-js#59](https://github.com/quran/api-js/issues/59) + ops-console PR [omar-zarka/qariah-ops-console#1](https://github.com/omar-zarka/qariah-ops-console/pull/1).
+
+Headline: **All 6 in-scope stories landed in 5 commits across +734/−82 lines on 11 files. 4 TECH_DEBT rows closed (#58/#62/#67/#68). No new ledger divergences — feature S19.1 evolves the existing `ListenTabTopGrid.tsx` divergence body.**
+
+Sprint 19 deliverables:
+- **S19.1 (feature)** — Listen-tab top "Browse by" V1 redesign. `components/hero/ListenTabTopGrid.tsx` rewritten to a single "Browse by" card hosting 3 equal-width tiles (Reciters / Surahs / Shuffle), each a white rounded card with a centered Feather glyph + label. Shuffle handler inlined to keep Bayaan upstream's `RandomRecitationHero.tsx` byte-identical. `SurahPill.tsx` deleted (no remaining callers). Mock approved at `/tmp/qariah-listen-tab-top-browse-by-mock.html` (V1 frame).
+- **S19.2** — TECH_DEBT #58 status close (the `qariahExploreBySurahRow` flag was already removed in S17.7; status row updated retroactively).
+- **S19.3** — TECH_DEBT #62: `scripts/apply-reciter-metadata.ts` switched to AST-based mutation via `ts.createSourceFile`. Replaces fragile regex `.replace(/const X:\s*…[\s\S]*?;/, …)` pattern with byte-range surgical replacements that preserve surrounding source verbatim. Verified idempotent (byte-identical output for today's CSV).
+- **S19.4** — TECH_DEBT #67: filed [quran/api-js#59](https://github.com/quran/api-js/issues/59) reporting the missing `UserSession` / `TokenStorage` re-exports from `@quranjs/api/public`.
+- **S19.5a** — TECH_DEBT #68 part (a): new `scripts/backfill-catalog-slugs.ts` filled 63/67 empty `slug` fields on `assets/data/catalog.json` via `nameToSlug(name)`. 4 pre-populated slugs preserved. 0 collisions. `DATA_VERSION` 7 → 8. Live at `new.qariah-storage.xyz/catalog/catalog-v1.json` (verified 67 rows, 0 empty).
+- **S19.5b** — TECH_DEBT #68 part (b): ops-console writer-side slug-emit fallback in `mutateCatalog` step 3b — every reciter row that lands in R2 from this point forward carries a non-empty `slug`. PR at [omar-zarka/qariah-ops-console#1](https://github.com/omar-zarka/qariah-ops-console/pull/1).
+- **S19.6** — Tier 2 Osman ping: single grouped comment at [thebayaan/Bayaan#251](https://github.com/thebayaan/Bayaan/pull/251#issuecomment-4473846638) listing all 9 open Qariah-authored Bayaan PRs (#244, #245, #251, #255, #260, #261, #262, #263, #264). Conditional code-PRs (RFC-008 + Qariah-side #262 impl) deferred — neither prereq has cleared yet.
+
+**Architecture:**
+- `ListenTabTopGrid.tsx` is now a 3-tile Browse-by card. Feather icons (`user` / `book-open` / `shuffle`) with brand-palette accents (teal `#2f5059` / accent purple `#5645a1` / amber `#c97a3b`). `qariahListenTabTopGrid` flag still gates the entire grid for instant rollback.
+- Catalog slug data integrity: write path (ops-console `mutateCatalog`) + read fallback (`v1Restore.ts` name-aware resolver) + one-shot backfill (`scripts/backfill-catalog-slugs.ts`). Three layers; the writer guarantee makes the other two redundant for future rows.
+- `scripts/apply-reciter-metadata.ts` is now AST-driven. Pattern is generic for any "scripted source-code mutation via TypeScript" — re-usable for future tooling.
+
+**Boot-gate:** `tsc --noEmit` ✅ clean. Branding-conformance lint ✅ clean. iOS sim (Debug) ✅ launched past splash to Expo Dev Launcher; Metro served the JS bundle. **iOS Release archive ✅ uploaded to TestFlight as `3.1.4 (975)` on `com.qariah.app.beta` (Delivery UUID `062210bb-151a-4571-8885-2f2436ae9148`)**. Android JS-bundle export proxy ✅ clean (54 MB Hermes; no native deps changed this sprint).
+
+**TestFlight:** Sprint 19 beta is `3.1.4 (975)` on `com.qariah.app.beta`. Marketing bumped 3.1.3 → 3.1.4 per the Sprint-14 standing rule (`git rev-list --count` dropped below the prior beta's 994 after rebasing onto post-PR-#27 qariah-main). `v3.1.4` tag is local-only on the sprint head pending PR #26 squash-merge; re-create on the merge commit then push.
+
+**New standing rules (Sprint 19):**
+1. **Mock-first for visual features.** Build an HTML mock matching design tokens (page bg, fonts, palette) and lock V1/V2/V3 with the user *before* any code change that materially alters a screen.
+2. **`nameToSlug` is duplicated across qariah-v2 + qariah-ops-console intentionally.** Any change to the slug derivation rule must update BOTH `services/userState/v1Restore.ts:nameToSlug` AND `qariah-ops-console/functions/_lib/catalog.ts:nameToSlug`. Both files cite this rule in their docstrings.
+3. **Grouped maintainer ping > fragmented pings.** When ≥ 3 PRs from us are open upstream, post a single round-up comment on the most contextually-rich PR rather than pinging each separately.
+4. **`npm run ios` exits before xcodebuild finishes.** The shell-side `expo run:ios` returns once the build is dispatched to xcodebuild as a daemon; the actual compile + sim launch continues in the background. Don't treat the shell's exit-0 as build-complete. Boot-gate verification has to monitor `xcrun simctl get_app_container <booted-udid> com.qariah.app` or `ps aux | grep xcodebuild` directly, not the npm-script return.
+
+**Deferred to Sprint 20:**
+- RFC-008 code-PR (fires when [#261](https://github.com/thebayaan/Bayaan/pull/261) doc-PR clears — Sprint 19's `ListenTabTopGrid.tsx` V1 is the natural reference implementation).
+- Qariah-side impl of RFC-009 seams (fires when [#262](https://github.com/thebayaan/Bayaan/pull/262) merges).
+- S17.12 TestFlight + signed sideload APK (user-driven; marketing 3.1.3).
+- S17.2 qfOAuth.ts shrink (blocked on TECH_DEBT #53).
+- TECH_DEBT #56 (speculative XF) — defer until Bayaan signals need.
+- TECH_DEBT #29 / #30 / #34 / #36 / #53 — Bucket B/C carry-overs.
+
+---
+
 2026-05-17 — Sprint 18 (Notes + reflections + recent-reading carousel) **CLOSED**. Single-session autonomous run. Detail in `planning/retro-sprint-18.md` + `planning/handoffs/handoff-sprint-18.md` + `planning/sprint-18-plan.md`. PR [#23](https://github.com/omar-zarka/qariah-v2/pull/23). RFC-011 [thebayaan/Bayaan#264](https://github.com/thebayaan/Bayaan/pull/264) opened upstream (`branding.continueReadingHistorySize?: number`).
 
 Headline: **13 stories across 3 slices (notes-local / recent-reading / notes-QF-sync) landed in one session.** Slice B was pulled in mid-sprint per user direction. Notes + reflections feature now end-to-end: long-press → write → save (local always; QF synced when signed in; published to QuranReflect when toggle on). Recent reading hero now a 5-card horizontal carousel behind `qariahRecentPagesCarousel` flag. First-sign-in pull of existing QF notes wired via `notesRestore.ts`.

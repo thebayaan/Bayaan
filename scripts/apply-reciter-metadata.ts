@@ -25,6 +25,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import * as ts from 'typescript';
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_CSV = path.join(REPO_ROOT, 'planning/reciter-metadata.csv');
@@ -201,20 +202,63 @@ function applyCollectionNames(rows: Row[]): {
       ? `const ${mapName}: Record<string, string> = {};`
       : `const ${mapName}: Record<string, string> = {\n${entries.map(([k, v]) => `  '${k}': '${v.replace(/'/g, "\\'")}',`).join('\n')}\n};`;
 
-  let next = file;
-  next = next.replace(
-    /const HONORED_RECITER_NAMES:\s*string\[\]\s*=\s*\[[\s\S]*?\];/,
-    writeList('HONORED_RECITER_NAMES', honored),
+  // Sprint 19 (S19.3, TECH_DEBT #62) — AST-based replacement supersedes
+  // the prior `.replace(/const X:\s*…[\s\S]*?;/, …)` regex pattern. The
+  // greedy regex would have terminated early on any future name containing
+  // a literal `];`. AST locates each VariableStatement by name + only the
+  // exact source-position byte range of its initializer is rewritten;
+  // surrounding source (comments, blank lines, other declarations) is
+  // preserved byte-for-byte.
+  const sf = ts.createSourceFile(
+    COLLECTIONS_PATH,
+    file,
+    ts.ScriptTarget.Latest,
+    /* setParentNodes */ true,
+    ts.ScriptKind.TS,
   );
-  next = next.replace(
-    /const PARADISE_RECITER_NAMES:\s*string\[\]\s*=\s*\[[\s\S]*?\];/,
-    writeList('PARADISE_RECITER_NAMES', paradise),
-  );
-  if (next.includes('const TRANSLATION_RECITER_SLUGS')) {
-    next = next.replace(
-      /const TRANSLATION_RECITER_SLUGS:\s*Record<string,\s*string>\s*=\s*\{[\s\S]*?\};/,
-      writeMap('TRANSLATION_RECITER_SLUGS', translationEntries),
+  type Patch = {start: number; end: number; text: string};
+  const patches: Patch[] = [];
+  for (const stmt of sf.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (!ts.isIdentifier(decl.name)) continue;
+      const name = decl.name.escapedText.toString();
+      if (name === 'HONORED_RECITER_NAMES') {
+        patches.push({
+          start: stmt.getStart(sf),
+          end: stmt.getEnd(),
+          text: writeList('HONORED_RECITER_NAMES', honored),
+        });
+      } else if (name === 'PARADISE_RECITER_NAMES') {
+        patches.push({
+          start: stmt.getStart(sf),
+          end: stmt.getEnd(),
+          text: writeList('PARADISE_RECITER_NAMES', paradise),
+        });
+      } else if (name === 'TRANSLATION_RECITER_SLUGS') {
+        patches.push({
+          start: stmt.getStart(sf),
+          end: stmt.getEnd(),
+          text: writeMap('TRANSLATION_RECITER_SLUGS', translationEntries),
+        });
+      }
+    }
+  }
+  if (patches.findIndex(p => /HONORED_RECITER_NAMES/.test(p.text)) === -1) {
+    throw new Error(
+      'HONORED_RECITER_NAMES VariableStatement not found in collections file via AST scan.',
     );
+  }
+  if (patches.findIndex(p => /PARADISE_RECITER_NAMES/.test(p.text)) === -1) {
+    throw new Error(
+      'PARADISE_RECITER_NAMES VariableStatement not found in collections file via AST scan.',
+    );
+  }
+  // Apply patches back-to-front so earlier patches' byte ranges stay valid.
+  patches.sort((a, b) => b.start - a.start);
+  let next = file;
+  for (const p of patches) {
+    next = next.slice(0, p.start) + p.text + next.slice(p.end);
   }
   fs.writeFileSync(COLLECTIONS_PATH, next);
   return {

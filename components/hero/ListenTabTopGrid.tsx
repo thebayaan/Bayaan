@@ -1,103 +1,266 @@
 /**
- * Sprint 14 — Listen-tab top grid (Qariah-only).
+ * Sprint 19 — Listen-tab top "Browse by" card (Qariah-only).
  *
- * Replaces the Sprint 13 stacked layout (BrowseAllHero + RandomRecitationHero
- * vertical) with a 3-tile grid per the Mod 1 hand sketch:
+ * Replaces Sprint 14's 3-tile pill layout (Reciter + Surah stacked on the
+ * left, tall Shuffle pill on the right) with a single "Browse by" card
+ * that hosts 3 equal-width tiles in a row:
  *
- *   ┌──────────────┬─────────┐
- *   │ Reciters     │         │
- *   ├──────────────┤ Shuffle │
- *   │ Surahs       │         │
- *   └──────────────┴─────────┘
+ *   ┌──────────────────────────────────────────────┐
+ *   │ START LISTENING                              │
+ *   │ Browse by                                    │
+ *   │ ┌────────┐ ┌────────┐ ┌────────┐             │
+ *   │ │ Reciters│ │ Surahs │ │ Shuffle │           │
+ *   │ └────────┘ └────────┘ └────────┘             │
+ *   └──────────────────────────────────────────────┘
  *
- * - Left column: stacked Reciter pill (top) + Surah pill (bottom). Same
- *   dimensions. Each routes to the All-* browse screen for that domain.
- * - Right column: tall Shuffle pill spanning the full height. Wraps
- *   `RandomRecitationHero` with a height override so the existing logic
- *   (face mosaic / random-recitation play) is preserved.
- *
- * Drops the standalone "Explore by Surah" home row from S13 — the Surah
- * pill here is its replacement entry point. Both routes ultimately feed
- * `(a.home)/browse-all-surahs` (which then surfaces filtered reciters per
- * surah on tap).
+ * Each tile is a white rounded card with a centered Feather glyph + label:
+ *   • Reciters → /(tabs)/(a.home)/browse-all
+ *   • Surahs   → /(tabs)/(a.home)/browse-all-surahs
+ *   • Shuffle  → inlined random-recitation handler (mirrors
+ *               `RandomRecitationHero.handleRandomPlay`; Bayaan upstream's
+ *               file is untouched).
  *
  * Rolled back (entirely) by setting `qariahListenTabTopGrid: false` —
  * `RecitersView` falls through to the upstream `RecitersHero`.
  */
 
-import React, {useMemo} from 'react';
-import {View, StyleSheet} from 'react-native';
+import React, {useCallback, useMemo} from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  Pressable,
+  ToastAndroid,
+  Platform,
+} from 'react-native';
+import {Feather} from '@expo/vector-icons';
+import {Link} from 'expo-router';
 import {moderateScale} from 'react-native-size-matters';
-import {BrowseAllHero} from '@/components/hero/BrowseAllHero';
-import {SurahPill} from '@/components/hero/SurahPill';
-import {RandomRecitationHero} from '@/components/hero/RandomRecitationHero';
+import * as Haptics from 'expo-haptics';
+import Animated, {
+  useSharedValue,
+  useAnimatedStyle,
+  withSpring,
+} from 'react-native-reanimated';
+import {useTheme} from '@/hooks/useTheme';
+import {usePlayerActions} from '@/hooks/usePlayerActions';
+import {createTracksForReciter} from '@/utils/track';
+import {getMultipleRandomTracks} from '@/utils/randomRecitation';
+import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
+import {Theme} from '@/utils/themeUtils';
 
-const PILL_HEIGHT = moderateScale(75);
-const COLUMN_GAP = moderateScale(8);
-const ROW_GAP = moderateScale(8);
-const TOTAL_HEIGHT = PILL_HEIGHT * 2 + ROW_GAP;
+const RECITERS_ACCENT = '#2f5059'; // Sage/Teal — Qariah brand
+const SURAHS_ACCENT = '#5645a1'; // lightColors.accent (purple)
+const SHUFFLE_ACCENT = '#c97a3b'; // warm amber
 
-export function ListenTabTopGrid() {
-  const styles = useMemo(() => createStyles(), []);
+function showToast(message: string) {
+  if (Platform.OS === 'android') {
+    ToastAndroid.show(message, ToastAndroid.SHORT);
+  }
+}
+
+interface TileProps {
+  iconName: React.ComponentProps<typeof Feather>['name'];
+  iconColor: string;
+  label: string;
+  onPress?: () => void;
+  href?: string;
+}
+
+function Tile({iconName, iconColor, label, onPress, href}: TileProps) {
+  const {theme} = useTheme();
+  const scale = useSharedValue(1);
+  const animatedStyle = useAnimatedStyle(() => ({
+    transform: [{scale: scale.value}],
+  }));
+  const handlePressIn = () => {
+    scale.value = withSpring(0.97, {damping: 20, stiffness: 400, mass: 0.5});
+  };
+  const handlePressOut = () => {
+    scale.value = withSpring(1, {damping: 20, stiffness: 400, mass: 0.5});
+  };
+  const styles = useMemo(() => createTileStyles(theme), [theme]);
+
+  const inner = (
+    <Pressable
+      onPress={onPress}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      style={styles.pressable}
+      accessibilityRole="button"
+      accessibilityLabel={label}>
+      <View style={styles.iconWrap}>
+        <Feather name={iconName} size={moderateScale(26)} color={iconColor} />
+      </View>
+      <Text style={styles.label}>{label}</Text>
+    </Pressable>
+  );
 
   return (
-    <View style={styles.container}>
-      {/* Left column — stacked Reciter (top) + Surah (bottom) pills.
-          flex: 2 keeps the left column wider than the Shuffle column,
-          matching the Mod 1 sketch proportions while keeping the two
-          left pills the same width as each other. */}
-      <View style={styles.leftColumn}>
-        <View style={styles.leftPill}>
-          <BrowseAllHero />
-        </View>
-        <View style={styles.leftPillSpacer} />
-        <View style={styles.leftPill}>
-          <SurahPill />
-        </View>
-      </View>
+    <Animated.View style={[styles.tile, animatedStyle]}>
+      {href ? (
+        <Link href={href} asChild>
+          {inner}
+        </Link>
+      ) : (
+        inner
+      )}
+    </Animated.View>
+  );
+}
 
-      {/* Column gap */}
-      <View style={styles.columnGap} />
+export function ListenTabTopGrid() {
+  const {theme} = useTheme();
+  const {updateQueue, play} = usePlayerActions();
+  const {startNewChain} = useRecentlyPlayedStore();
+  const styles = useMemo(() => createStyles(theme), [theme]);
 
-      {/* Right column — tall Shuffle pill. RandomRecitationHero accepts a
-          `style` prop that we override with the full-tile height; the
-          component's container style merges {height} = full grid height.
-          isCompact=false avoids the 75pt forced shrink it would otherwise
-          apply. */}
-      <View style={styles.rightColumn}>
-        <RandomRecitationHero isCompact={false} style={styles.shufflePill} />
+  // Shuffle handler — inlines the same logic as
+  // RandomRecitationHero.handleRandomPlay so upstream Bayaan's file stays
+  // untouched. If Bayaan ever adopts a shared `useRandomRecitation` hook,
+  // this collapses to a one-line call.
+  const handleShuffle = useCallback(async () => {
+    try {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      showToast('Finding random recitations from different reciters...');
+
+      const randomTracks = await getMultipleRandomTracks(15, false);
+      if (randomTracks.length === 0) {
+        showToast('Failed to find random recitations. Please try again.');
+        return;
+      }
+
+      const {reciter, surah} = randomTracks[0];
+      showToast(`Playing ${surah.name} by ${reciter.name}`);
+
+      const trackPromises = randomTracks.map(item => {
+        const availableRewayat = item.reciter.rewayat.filter(r =>
+          r.surah_list.includes(item.surah.id),
+        );
+        const rewayahToUse =
+          availableRewayat.length > 0
+            ? availableRewayat[
+                Math.floor(Math.random() * availableRewayat.length)
+              ]
+            : item.reciter.rewayat.reduce(
+                (prev, current) =>
+                  current.surah_total > prev.surah_total ? current : prev,
+                item.reciter.rewayat[0],
+              );
+        return createTracksForReciter(
+          item.reciter,
+          [item.surah],
+          rewayahToUse.id,
+        );
+      });
+
+      const trackBatches = await Promise.all(trackPromises);
+      const tracks = trackBatches.flat();
+      await updateQueue(tracks, 0);
+      await play();
+
+      const firstRewayah =
+        randomTracks[0].reciter.rewayat.filter(r =>
+          r.surah_list.includes(randomTracks[0].surah.id),
+        )[0] || randomTracks[0].reciter.rewayat[0];
+      await startNewChain(reciter, surah, 0, 0, firstRewayah.id);
+    } catch (error) {
+      console.error('Error playing random recitation:', error);
+      showToast('Failed to play random recitation. Please try again.');
+    }
+  }, [updateQueue, play, startNewChain]);
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.eyebrow}>START LISTENING</Text>
+      <Text style={styles.title}>Browse by</Text>
+      <View style={styles.tiles}>
+        <Tile
+          iconName="user"
+          iconColor={RECITERS_ACCENT}
+          label="Reciters"
+          href="/(tabs)/(a.home)/browse-all"
+        />
+        <Tile
+          iconName="book-open"
+          iconColor={SURAHS_ACCENT}
+          label="Surahs"
+          href="/(tabs)/(a.home)/browse-all-surahs"
+        />
+        <Tile
+          iconName="shuffle"
+          iconColor={SHUFFLE_ACCENT}
+          label="Shuffle"
+          onPress={handleShuffle}
+        />
       </View>
     </View>
   );
 }
 
-const createStyles = () =>
+const createStyles = (theme: Theme) =>
   StyleSheet.create({
-    container: {
+    card: {
+      marginHorizontal: moderateScale(16),
+      paddingHorizontal: moderateScale(14),
+      paddingTop: moderateScale(16),
+      paddingBottom: moderateScale(14),
+      backgroundColor: theme.colors.backgroundSecondary,
+      borderRadius: moderateScale(22),
+    },
+    eyebrow: {
+      fontFamily: theme.fonts.bold,
+      fontSize: moderateScale(11),
+      letterSpacing: 1.2,
+      color: theme.colors.textSecondary,
+      opacity: 0.65,
+      marginHorizontal: moderateScale(4),
+      marginBottom: moderateScale(4),
+    },
+    title: {
+      fontFamily: theme.fonts.bold,
+      fontSize: moderateScale(22),
+      color: theme.colors.text,
+      marginHorizontal: moderateScale(4),
+      marginBottom: moderateScale(14),
+      letterSpacing: -0.3,
+    },
+    tiles: {
       flexDirection: 'row',
-      paddingHorizontal: moderateScale(16),
-      height: TOTAL_HEIGHT,
+      gap: moderateScale(10),
     },
-    leftColumn: {
+  });
+
+const createTileStyles = (theme: Theme) =>
+  StyleSheet.create({
+    tile: {
       flex: 1,
-      flexDirection: 'column',
+      backgroundColor: theme.isDarkMode ? theme.colors.light : '#ffffff',
+      borderRadius: moderateScale(16),
+      shadowColor: '#06151c',
+      shadowOpacity: 0.05,
+      shadowOffset: {width: 0, height: 2},
+      shadowRadius: 6,
+      elevation: 2,
     },
-    leftPill: {
-      height: PILL_HEIGHT,
+    pressable: {
+      paddingTop: moderateScale(18),
+      paddingBottom: moderateScale(16),
+      paddingHorizontal: moderateScale(8),
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: moderateScale(10),
     },
-    leftPillSpacer: {
-      height: ROW_GAP,
+    iconWrap: {
+      width: moderateScale(30),
+      height: moderateScale(30),
+      alignItems: 'center',
+      justifyContent: 'center',
     },
-    columnGap: {
-      width: COLUMN_GAP,
-    },
-    // Sprint 14 user feedback — narrow the Shuffle rectangle to just fit
-    // the literal "SHUFFLE" label (font size unchanged). 88pt comfortably
-    // accommodates 13pt-bold-uppercase text with the inherited 14pt padding.
-    rightColumn: {
-      width: moderateScale(88),
-    },
-    shufflePill: {
-      height: TOTAL_HEIGHT,
+    label: {
+      fontFamily: theme.fonts.bold,
+      fontSize: moderateScale(14),
+      color: theme.colors.text,
+      letterSpacing: -0.1,
     },
   });
