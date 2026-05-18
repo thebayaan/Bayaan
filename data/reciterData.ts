@@ -58,6 +58,23 @@ export interface Rewayat {
   created_at: string;
   mp3quran_read_id?: number;
   qdc_reciter_id?: number;
+  /**
+   * Sprint 19 — per-surah completeness metadata backfilled from v1 Qariah.
+   * `is_full: true` means the audio file is the complete surah.
+   * `is_full: false` means the file is a partial recording covering
+   * `range.from..range.to` (inclusive). Optional + only present for surahs
+   * that have v1 data; absent entries default to `is_full: true` for
+   * back-compat with pre-Sprint-19 catalog snapshots.
+   * Storage path follows: full → `{server}/{surah}.mp3`; partial →
+   * `{server}/{surah}-{from}-{to}.mp3`.
+   */
+  surah_metadata?: SurahMetadata[];
+}
+
+export interface SurahMetadata {
+  surah: number;
+  is_full: boolean;
+  range?: {from: number; to: number};
 }
 
 // Mutable array — populated in-place by dataService after API fetch.

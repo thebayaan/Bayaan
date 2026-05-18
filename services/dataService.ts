@@ -40,7 +40,7 @@ async function isBackendEnabled(): Promise<boolean> {
 
 const RECITERS_KEY = 'bayaan_reciters';
 const RECITER_SERVERS_KEY = 'bayaan_reciter_servers';
-const DATA_VERSION = '8'; // Sprint 19 (S19.5a): bust cache after catalog slug backfill on 63/67 rows (TECH_DEBT #68)
+const DATA_VERSION = '8'; // Sprint 19: bust cache for (a) catalog slug backfill on 63/67 rows (S19.5a, TECH_DEBT #68) and (b) v1 recitations is_full/range backfill + photo image_url cache-bust (off-sprint patch 2026-05-18)
 
 // ── Storage helpers ───────────────────────────────────────────────────────────
 

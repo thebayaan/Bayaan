@@ -3,7 +3,7 @@
     "id": "28e402ec-2932-5844-a525-c5d859ff1033",
     "name": "Maryam Amir",
     "date": "2021-09-14T05:09:35.906Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/maryam-amir/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/maryam-amir/photo.jpg?v=1779080237053",
     "recitationsCount": 15,
     "rewayat": [
       {
@@ -31,7 +31,73 @@
           98
         ],
         "source_type": "wasabi",
-        "created_at": "2021-09-14T05:09:35.906Z"
+        "created_at": "2021-09-14T05:09:35.906Z",
+        "surah_metadata": [
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 19,
+            "is_full": true
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 37,
+            "is_full": false,
+            "range": {
+              "from": 180,
+              "to": 182
+            }
+          },
+          {
+            "surah": 43,
+            "is_full": true
+          },
+          {
+            "surah": 55,
+            "is_full": true
+          },
+          {
+            "surah": 56,
+            "is_full": true
+          },
+          {
+            "surah": 58,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "United States of America",
@@ -42,7 +108,7 @@
     "id": "74cb95c3-3269-5a8b-a21f-fc0416aea79a",
     "name": "Zeina Chewaf",
     "date": "2021-09-16T05:09:32.906Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/zeina-chewaf/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/zeina-chewaf/photo.jpg?v=1779080237053",
     "recitationsCount": 9,
     "rewayat": [
       {
@@ -64,7 +130,69 @@
           101
         ],
         "source_type": "wasabi",
-        "created_at": "2021-09-16T05:09:32.906Z"
+        "created_at": "2021-09-16T05:09:32.906Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 62,
+              "to": 70
+            }
+          },
+          {
+            "surah": 7,
+            "is_full": false,
+            "range": {
+              "from": 98,
+              "to": 108
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 6,
+              "to": 16
+            }
+          },
+          {
+            "surah": 29,
+            "is_full": false,
+            "range": {
+              "from": 64,
+              "to": 69
+            }
+          },
+          {
+            "surah": 30,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 7
+            }
+          },
+          {
+            "surah": 52,
+            "is_full": false,
+            "range": {
+              "from": 26,
+              "to": 46
+            }
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Mauritania",
@@ -75,7 +203,7 @@
     "id": "7292090b-3681-5d3e-a550-4ad1405d83cd",
     "name": "Assiatou Jallow",
     "date": "2021-10-14T20:39:13.932Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/assiatou-jallow/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/assiatou-jallow/photo.jpg?v=1779080237053",
     "recitationsCount": 24,
     "rewayat": [
       {
@@ -112,7 +240,105 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-10-14T20:39:13.932Z"
+        "created_at": "2021-10-14T20:39:13.932Z",
+        "surah_metadata": [
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          },
+          {
+            "surah": 84,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "The Gambia",
@@ -122,7 +348,7 @@
     "id": "a887cd93-4673-5f5c-97bc-ec07c95f47f7",
     "name": "Bara'a Mahfouz",
     "date": "2021-10-14T22:03:51.804Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/baraa-mahfouz/photo.png",
+    "image_url": "https://new.qariah-storage.xyz/reciters/baraa-mahfouz/photo.png?v=1779080237053",
     "recitationsCount": 5,
     "rewayat": [
       {
@@ -140,7 +366,37 @@
           50
         ],
         "source_type": "wasabi",
-        "created_at": "2021-10-14T22:03:51.804Z"
+        "created_at": "2021-10-14T22:03:51.804Z",
+        "surah_metadata": [
+          {
+            "surah": 46,
+            "is_full": false,
+            "range": {
+              "from": 33,
+              "to": 35
+            }
+          },
+          {
+            "surah": 47,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 35
+            }
+          },
+          {
+            "surah": 48,
+            "is_full": true
+          },
+          {
+            "surah": 49,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Palestine",
@@ -151,7 +407,7 @@
     "id": "4a8c7fd3-ae35-5f72-9a26-551b1790543c",
     "name": "Meriem Ahmed",
     "date": "2021-11-15T04:14:49.807Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/meriem-ahmed/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/meriem-ahmed/photo.jpg?v=1779080237053",
     "recitationsCount": 38,
     "rewayat": [
       {
@@ -201,7 +457,201 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-15T04:14:49.807Z"
+        "created_at": "2021-11-15T04:14:49.807Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 37,
+              "to": 37
+            }
+          },
+          {
+            "surah": 14,
+            "is_full": false,
+            "range": {
+              "from": 40,
+              "to": 41
+            }
+          },
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 77,
+              "to": 86
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 98,
+              "to": 110
+            }
+          },
+          {
+            "surah": 26,
+            "is_full": false,
+            "range": {
+              "from": 77,
+              "to": 85
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 56,
+              "to": 56
+            }
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 37,
+            "is_full": true
+          },
+          {
+            "surah": 39,
+            "is_full": false,
+            "range": {
+              "from": 61,
+              "to": 75
+            }
+          },
+          {
+            "surah": 48,
+            "is_full": true
+          },
+          {
+            "surah": 49,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          },
+          {
+            "surah": 54,
+            "is_full": true
+          },
+          {
+            "surah": 57,
+            "is_full": false,
+            "range": {
+              "from": 28,
+              "to": 28
+            }
+          },
+          {
+            "surah": 59,
+            "is_full": false,
+            "range": {
+              "from": 18,
+              "to": 24
+            }
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 69,
+            "is_full": false,
+            "range": {
+              "from": 19,
+              "to": 24
+            }
+          },
+          {
+            "surah": 72,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 1
+            }
+          },
+          {
+            "surah": 73,
+            "is_full": true
+          },
+          {
+            "surah": 74,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 85,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       },
       {
         "id": "94197d33-f733-5610-b086-c1d53661b85b",
@@ -214,7 +664,13 @@
           78
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-15T04:14:49.807Z"
+        "created_at": "2021-11-15T04:14:49.807Z",
+        "surah_metadata": [
+          {
+            "surah": 78,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -225,7 +681,7 @@
     "id": "f2820f0a-2872-5314-a1aa-4ae508dce54a",
     "name": "Umm Jamaal Ud-Din",
     "date": "2021-11-15T04:39:15.127Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/umm-jamaal-ud-din/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/umm-jamaal-ud-din/photo.jpg?v=1779080237053",
     "recitationsCount": 47,
     "rewayat": [
       {
@@ -285,7 +741,201 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-15T04:39:15.127Z"
+        "created_at": "2021-11-15T04:39:15.127Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 285,
+              "to": 286
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 19,
+            "is_full": true
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          },
+          {
+            "surah": 55,
+            "is_full": true
+          },
+          {
+            "surah": 56,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          },
+          {
+            "surah": 84,
+            "is_full": true
+          },
+          {
+            "surah": 85,
+            "is_full": true
+          },
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 87,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Australia",
@@ -296,7 +946,7 @@
     "id": "ee1dc6c7-18ac-54f5-9b08-9b5f07e75620",
     "name": "Farah Amchichou",
     "date": "2021-11-15T04:56:30.155Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/farah-amchichou/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/farah-amchichou/photo.jpg?v=1779080237053",
     "recitationsCount": 37,
     "rewayat": [
       {
@@ -346,7 +996,189 @@
           91
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-15T04:56:30.155Z"
+        "created_at": "2021-11-15T04:56:30.155Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 37,
+              "to": 38
+            }
+          },
+          {
+            "surah": 6,
+            "is_full": true
+          },
+          {
+            "surah": 7,
+            "is_full": true
+          },
+          {
+            "surah": 10,
+            "is_full": false,
+            "range": {
+              "from": 9,
+              "to": 10
+            }
+          },
+          {
+            "surah": 11,
+            "is_full": false,
+            "range": {
+              "from": 112,
+              "to": 116
+            }
+          },
+          {
+            "surah": 13,
+            "is_full": false,
+            "range": {
+              "from": 8,
+              "to": 10
+            }
+          },
+          {
+            "surah": 14,
+            "is_full": true
+          },
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 105,
+              "to": 110
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 13,
+              "to": 14
+            }
+          },
+          {
+            "surah": 22,
+            "is_full": true
+          },
+          {
+            "surah": 24,
+            "is_full": true
+          },
+          {
+            "surah": 27,
+            "is_full": false,
+            "range": {
+              "from": 60,
+              "to": 65
+            }
+          },
+          {
+            "surah": 31,
+            "is_full": true
+          },
+          {
+            "surah": 34,
+            "is_full": true
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 39,
+            "is_full": false,
+            "range": {
+              "from": 73,
+              "to": 73
+            }
+          },
+          {
+            "surah": 51,
+            "is_full": true
+          },
+          {
+            "surah": 56,
+            "is_full": true
+          },
+          {
+            "surah": 60,
+            "is_full": true
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 62,
+            "is_full": false,
+            "range": {
+              "from": 9,
+              "to": 10
+            }
+          },
+          {
+            "surah": 63,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 70,
+            "is_full": true
+          },
+          {
+            "surah": 73,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -356,7 +1188,7 @@
     "id": "3c6d9e76-fd52-593b-ad55-68afdc1ae826",
     "name": "Farah El Bakkali",
     "date": "2021-11-15T20:47:14.788Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/farah-el-bakkali/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/farah-el-bakkali/photo.jpg?v=1779080237053",
     "recitationsCount": 44,
     "rewayat": [
       {
@@ -413,7 +1245,249 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-15T20:47:14.788Z"
+        "created_at": "2021-11-15T20:47:14.788Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 14
+            }
+          },
+          {
+            "surah": 6,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 5
+            }
+          },
+          {
+            "surah": 7,
+            "is_full": false,
+            "range": {
+              "from": 143,
+              "to": 144
+            }
+          },
+          {
+            "surah": 10,
+            "is_full": false,
+            "range": {
+              "from": 7,
+              "to": 10
+            }
+          },
+          {
+            "surah": 16,
+            "is_full": false,
+            "range": {
+              "from": 96,
+              "to": 107
+            }
+          },
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 7
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 23,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 14
+            }
+          },
+          {
+            "surah": 29,
+            "is_full": false,
+            "range": {
+              "from": 64,
+              "to": 69
+            }
+          },
+          {
+            "surah": 30,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 5
+            }
+          },
+          {
+            "surah": 32,
+            "is_full": false,
+            "range": {
+              "from": 15,
+              "to": 25
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 70,
+              "to": 73
+            }
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 39,
+            "is_full": false,
+            "range": {
+              "from": 73,
+              "to": 75
+            }
+          },
+          {
+            "surah": 40,
+            "is_full": false,
+            "range": {
+              "from": 41,
+              "to": 52
+            }
+          },
+          {
+            "surah": 43,
+            "is_full": false,
+            "range": {
+              "from": 67,
+              "to": 73
+            }
+          },
+          {
+            "surah": 54,
+            "is_full": true
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 60,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 1
+            }
+          },
+          {
+            "surah": 62,
+            "is_full": true
+          },
+          {
+            "surah": 64,
+            "is_full": false,
+            "range": {
+              "from": 13,
+              "to": 15
+            }
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 87,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -424,7 +1498,7 @@
     "id": "d66987d8-2704-5ce5-8d9a-ea12b9237b04",
     "name": "A'tii Qah Suhaimi",
     "date": "2021-11-15T22:31:55.291Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/atii-qah-suhaimi/photo.png",
+    "image_url": "https://new.qariah-storage.xyz/reciters/atii-qah-suhaimi/photo.png?v=1779080237053",
     "recitationsCount": 27,
     "rewayat": [
       {
@@ -464,7 +1538,137 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-15T22:31:55.291Z"
+        "created_at": "2021-11-15T22:31:55.291Z",
+        "surah_metadata": [
+          {
+            "surah": 11,
+            "is_full": true
+          },
+          {
+            "surah": 13,
+            "is_full": true
+          },
+          {
+            "surah": 14,
+            "is_full": true
+          },
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 85,
+              "to": 95
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 25,
+            "is_full": false,
+            "range": {
+              "from": 70,
+              "to": 70
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 25,
+              "to": 25
+            }
+          },
+          {
+            "surah": 39,
+            "is_full": false,
+            "range": {
+              "from": 53,
+              "to": 63
+            }
+          },
+          {
+            "surah": 41,
+            "is_full": false,
+            "range": {
+              "from": 30,
+              "to": 38
+            }
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Singapore",
@@ -474,7 +1678,7 @@
     "id": "b1f2a1e1-567a-53bb-a7a2-9f97e0e7cf82",
     "name": "Sa'adah bint Mufadil",
     "date": "2021-11-16T04:35:11.481Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/saadah-bint-mufadil/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/saadah-bint-mufadil/photo.jpg?v=1779080237053",
     "recitationsCount": 10,
     "rewayat": [
       {
@@ -497,7 +1701,53 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-16T04:35:11.481Z"
+        "created_at": "2021-11-16T04:35:11.481Z",
+        "surah_metadata": [
+          {
+            "surah": 62,
+            "is_full": false,
+            "range": {
+              "from": 8,
+              "to": 8
+            }
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Nigeria",
@@ -508,7 +1758,7 @@
     "id": "b339860c-7808-5858-a3da-36958e700142",
     "name": "Wardatun Nisa' Hasan",
     "date": "2021-11-16T04:51:53.312Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/wardatun-nisa-hasan/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/wardatun-nisa-hasan/photo.jpg?v=1779080237053",
     "recitationsCount": 15,
     "rewayat": [
       {
@@ -536,7 +1786,97 @@
           83
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-16T04:51:53.312Z"
+        "created_at": "2021-11-16T04:51:53.312Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 129,
+              "to": 134
+            }
+          },
+          {
+            "surah": 4,
+            "is_full": false,
+            "range": {
+              "from": 34,
+              "to": 35
+            }
+          },
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 9,
+              "to": 9
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 23,
+              "to": 27
+            }
+          },
+          {
+            "surah": 30,
+            "is_full": false,
+            "range": {
+              "from": 21,
+              "to": 21
+            }
+          },
+          {
+            "surah": 31,
+            "is_full": false,
+            "range": {
+              "from": 20,
+              "to": 26
+            }
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": false,
+            "range": {
+              "from": 30,
+              "to": 40
+            }
+          },
+          {
+            "surah": 70,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Indonesia",
@@ -547,7 +1887,7 @@
     "id": "a60e3e2d-d55c-542e-b976-3b789a295a6c",
     "name": "Chaymae Yousfi",
     "date": "2021-11-17T15:32:23.127Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/chaymae-yousfi/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/chaymae-yousfi/photo.jpg?v=1779080237053",
     "recitationsCount": 12,
     "rewayat": [
       {
@@ -572,7 +1912,97 @@
           79
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-17T15:32:23.127Z"
+        "created_at": "2021-11-17T15:32:23.127Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 20,
+            "is_full": false,
+            "range": {
+              "from": 17,
+              "to": 18
+            }
+          },
+          {
+            "surah": 25,
+            "is_full": false,
+            "range": {
+              "from": 58,
+              "to": 62
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 40,
+              "to": 40
+            }
+          },
+          {
+            "surah": 40,
+            "is_full": false,
+            "range": {
+              "from": 67,
+              "to": 74
+            }
+          },
+          {
+            "surah": 59,
+            "is_full": false,
+            "range": {
+              "from": 9,
+              "to": 9
+            }
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 69,
+            "is_full": false,
+            "range": {
+              "from": 18,
+              "to": 20
+            }
+          },
+          {
+            "surah": 70,
+            "is_full": false,
+            "range": {
+              "from": 26,
+              "to": 30
+            }
+          },
+          {
+            "surah": 71,
+            "is_full": false,
+            "range": {
+              "from": 26,
+              "to": 28
+            }
+          },
+          {
+            "surah": 76,
+            "is_full": false,
+            "range": {
+              "from": 23,
+              "to": 31
+            }
+          },
+          {
+            "surah": 79,
+            "is_full": false,
+            "range": {
+              "from": 42,
+              "to": 46
+            }
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -583,7 +2013,7 @@
     "id": "981176b2-8a81-5c04-a2da-aa3b9c182dd0",
     "name": "Hibatullah Abdirashid",
     "date": "2021-11-17T15:34:53.459Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/hibatullah-abdirashid/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/hibatullah-abdirashid/photo.jpg?v=1779080237053",
     "recitationsCount": 2,
     "rewayat": [
       {
@@ -598,7 +2028,17 @@
           2
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-17T15:34:53.459Z"
+        "created_at": "2021-11-17T15:34:53.459Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Somalia",
@@ -609,7 +2049,7 @@
     "id": "226ec728-dcfd-5961-8677-6f96b94de44b",
     "name": "Hajar Hniti",
     "date": "2021-11-18T04:24:45.752Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/hajar-hniti/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/hajar-hniti/photo.jpg?v=1779080237053",
     "recitationsCount": 7,
     "rewayat": [
       {
@@ -629,7 +2069,57 @@
           67
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-18T04:24:45.752Z"
+        "created_at": "2021-11-18T04:24:45.752Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 41
+            }
+          },
+          {
+            "surah": 12,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 9
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 87,
+              "to": 110
+            }
+          },
+          {
+            "surah": 20,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 54
+            }
+          },
+          {
+            "surah": 24,
+            "is_full": false,
+            "range": {
+              "from": 34,
+              "to": 35
+            }
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Spain",
@@ -640,7 +2130,7 @@
     "id": "6b307d5d-fe20-5286-b937-b49cd5152358",
     "name": "Meriem Guerroumi",
     "date": "2021-11-18T04:32:40.637Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/meriem-guerroumi/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/meriem-guerroumi/photo.jpg?v=1779080237053",
     "recitationsCount": 11,
     "rewayat": [
       {
@@ -664,7 +2154,97 @@
           76
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-18T04:32:40.637Z"
+        "created_at": "2021-11-18T04:32:40.637Z",
+        "surah_metadata": [
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 285,
+              "to": 286
+            }
+          },
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 33,
+              "to": 37
+            }
+          },
+          {
+            "surah": 6,
+            "is_full": false,
+            "range": {
+              "from": 74,
+              "to": 77
+            }
+          },
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 4,
+              "to": 8
+            }
+          },
+          {
+            "surah": 19,
+            "is_full": false,
+            "range": {
+              "from": 16,
+              "to": 40
+            }
+          },
+          {
+            "surah": 20,
+            "is_full": false,
+            "range": {
+              "from": 125,
+              "to": 126
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 21,
+              "to": 24
+            }
+          },
+          {
+            "surah": 41,
+            "is_full": false,
+            "range": {
+              "from": 30,
+              "to": 37
+            }
+          },
+          {
+            "surah": 42,
+            "is_full": false,
+            "range": {
+              "from": 20,
+              "to": 22
+            }
+          },
+          {
+            "surah": 73,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 18
+            }
+          },
+          {
+            "surah": 76,
+            "is_full": false,
+            "range": {
+              "from": 19,
+              "to": 19
+            }
+          }
+        ]
       }
     ],
     "country": "Algeria",
@@ -675,7 +2255,7 @@
     "id": "7218acbe-e69f-5c33-98a6-5a24f999b7a1",
     "name": "Ruwaida Shabaan Khamis",
     "date": "2021-11-18T05:19:42.571Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/ruwaida-shabaan-khamis/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/ruwaida-shabaan-khamis/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
     "rewayat": [
       {
@@ -693,7 +2273,29 @@
           51
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-18T05:19:42.571Z"
+        "created_at": "2021-11-18T05:19:42.571Z",
+        "surah_metadata": [
+          {
+            "surah": 46,
+            "is_full": true
+          },
+          {
+            "surah": 47,
+            "is_full": true
+          },
+          {
+            "surah": 48,
+            "is_full": true
+          },
+          {
+            "surah": 49,
+            "is_full": true
+          },
+          {
+            "surah": 51,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Tanzania",
@@ -704,7 +2306,7 @@
     "id": "5159dfa7-bbfb-556f-87ed-708edbecace7",
     "name": "Soumia Almir",
     "date": "2021-11-18T18:57:49.475Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/soumia-almir/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/soumia-almir/photo.jpg?v=1779080237053",
     "recitationsCount": 25,
     "rewayat": [
       {
@@ -742,7 +2344,157 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-18T18:57:49.475Z"
+        "created_at": "2021-11-18T18:57:49.475Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 261,
+              "to": 262
+            }
+          },
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 26,
+              "to": 32
+            }
+          },
+          {
+            "surah": 10,
+            "is_full": false,
+            "range": {
+              "from": 3,
+              "to": 10
+            }
+          },
+          {
+            "surah": 11,
+            "is_full": false,
+            "range": {
+              "from": 121,
+              "to": 123
+            }
+          },
+          {
+            "surah": 15,
+            "is_full": false,
+            "range": {
+              "from": 85,
+              "to": 85
+            }
+          },
+          {
+            "surah": 16,
+            "is_full": false,
+            "range": {
+              "from": 93,
+              "to": 102
+            }
+          },
+          {
+            "surah": 21,
+            "is_full": false,
+            "range": {
+              "from": 87,
+              "to": 88
+            }
+          },
+          {
+            "surah": 24,
+            "is_full": false,
+            "range": {
+              "from": 35,
+              "to": 35
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 56,
+              "to": 56
+            }
+          },
+          {
+            "surah": 50,
+            "is_full": false,
+            "range": {
+              "from": 31,
+              "to": 33
+            }
+          },
+          {
+            "surah": 59,
+            "is_full": false,
+            "range": {
+              "from": 19,
+              "to": 19
+            }
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": false,
+            "range": {
+              "from": 5,
+              "to": 30
+            }
+          },
+          {
+            "surah": 84,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -753,7 +2505,7 @@
     "id": "aa898ca9-d8c2-5f99-9868-d1876e8fe51d",
     "name": "Sondos Abu Jaish",
     "date": "2021-11-18T22:08:46.832Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/sondos-abu-jaish/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/sondos-abu-jaish/photo.jpg?v=1779080237053",
     "recitationsCount": 2,
     "rewayat": [
       {
@@ -768,7 +2520,17 @@
           50
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-18T22:08:46.832Z"
+        "created_at": "2021-11-18T22:08:46.832Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Palestine",
@@ -779,7 +2541,7 @@
     "id": "e37a16b9-a180-52d3-99f0-dc2fe533c436",
     "name": "Abeeer Alhomaidi",
     "date": "2021-11-21T17:24:05.157Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/abeeer-alhomaidi/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/abeeer-alhomaidi/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
     "rewayat": [
       {
@@ -797,7 +2559,33 @@
           80
         ],
         "source_type": "wasabi",
-        "created_at": "2021-11-21T17:24:05.157Z"
+        "created_at": "2021-11-21T17:24:05.157Z",
+        "surah_metadata": [
+          {
+            "surah": 44,
+            "is_full": false,
+            "range": {
+              "from": 51,
+              "to": 59
+            }
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Yemen",
@@ -808,7 +2596,7 @@
     "id": "dfb7e6a3-7235-5285-a87e-b9ac988537a8",
     "name": "Hajjah Maria Ulfah",
     "date": "2021-12-01T02:55:27.671Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/hajjah-maria-ulfah/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/hajjah-maria-ulfah/photo.jpg?v=1779080237053",
     "recitationsCount": 114,
     "rewayat": [
       {
@@ -935,7 +2723,465 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-12-01T02:55:27.671Z"
+        "created_at": "2021-12-01T02:55:27.671Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": true
+          },
+          {
+            "surah": 3,
+            "is_full": true
+          },
+          {
+            "surah": 4,
+            "is_full": true
+          },
+          {
+            "surah": 5,
+            "is_full": true
+          },
+          {
+            "surah": 6,
+            "is_full": true
+          },
+          {
+            "surah": 7,
+            "is_full": true
+          },
+          {
+            "surah": 8,
+            "is_full": true
+          },
+          {
+            "surah": 9,
+            "is_full": true
+          },
+          {
+            "surah": 10,
+            "is_full": true
+          },
+          {
+            "surah": 11,
+            "is_full": true
+          },
+          {
+            "surah": 12,
+            "is_full": true
+          },
+          {
+            "surah": 13,
+            "is_full": true
+          },
+          {
+            "surah": 14,
+            "is_full": true
+          },
+          {
+            "surah": 15,
+            "is_full": true
+          },
+          {
+            "surah": 16,
+            "is_full": true
+          },
+          {
+            "surah": 17,
+            "is_full": true
+          },
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 19,
+            "is_full": true
+          },
+          {
+            "surah": 20,
+            "is_full": true
+          },
+          {
+            "surah": 21,
+            "is_full": true
+          },
+          {
+            "surah": 22,
+            "is_full": true
+          },
+          {
+            "surah": 23,
+            "is_full": true
+          },
+          {
+            "surah": 24,
+            "is_full": true
+          },
+          {
+            "surah": 25,
+            "is_full": true
+          },
+          {
+            "surah": 26,
+            "is_full": true
+          },
+          {
+            "surah": 27,
+            "is_full": true
+          },
+          {
+            "surah": 28,
+            "is_full": true
+          },
+          {
+            "surah": 29,
+            "is_full": true
+          },
+          {
+            "surah": 30,
+            "is_full": true
+          },
+          {
+            "surah": 31,
+            "is_full": true
+          },
+          {
+            "surah": 32,
+            "is_full": true
+          },
+          {
+            "surah": 33,
+            "is_full": true
+          },
+          {
+            "surah": 34,
+            "is_full": true
+          },
+          {
+            "surah": 35,
+            "is_full": true
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 37,
+            "is_full": true
+          },
+          {
+            "surah": 38,
+            "is_full": true
+          },
+          {
+            "surah": 39,
+            "is_full": true
+          },
+          {
+            "surah": 40,
+            "is_full": true
+          },
+          {
+            "surah": 41,
+            "is_full": true
+          },
+          {
+            "surah": 42,
+            "is_full": true
+          },
+          {
+            "surah": 43,
+            "is_full": true
+          },
+          {
+            "surah": 44,
+            "is_full": true
+          },
+          {
+            "surah": 45,
+            "is_full": true
+          },
+          {
+            "surah": 46,
+            "is_full": true
+          },
+          {
+            "surah": 47,
+            "is_full": true
+          },
+          {
+            "surah": 48,
+            "is_full": true
+          },
+          {
+            "surah": 49,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          },
+          {
+            "surah": 51,
+            "is_full": true
+          },
+          {
+            "surah": 52,
+            "is_full": true
+          },
+          {
+            "surah": 53,
+            "is_full": true
+          },
+          {
+            "surah": 54,
+            "is_full": true
+          },
+          {
+            "surah": 55,
+            "is_full": true
+          },
+          {
+            "surah": 56,
+            "is_full": true
+          },
+          {
+            "surah": 57,
+            "is_full": true
+          },
+          {
+            "surah": 58,
+            "is_full": true
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 60,
+            "is_full": true
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 62,
+            "is_full": true
+          },
+          {
+            "surah": 63,
+            "is_full": true
+          },
+          {
+            "surah": 64,
+            "is_full": true
+          },
+          {
+            "surah": 65,
+            "is_full": true
+          },
+          {
+            "surah": 66,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 68,
+            "is_full": true
+          },
+          {
+            "surah": 69,
+            "is_full": true
+          },
+          {
+            "surah": 70,
+            "is_full": true
+          },
+          {
+            "surah": 71,
+            "is_full": true
+          },
+          {
+            "surah": 72,
+            "is_full": true
+          },
+          {
+            "surah": 73,
+            "is_full": true
+          },
+          {
+            "surah": 74,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": true
+          },
+          {
+            "surah": 77,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          },
+          {
+            "surah": 84,
+            "is_full": true
+          },
+          {
+            "surah": 85,
+            "is_full": true
+          },
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 87,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Indonesia",
@@ -946,7 +3192,7 @@
     "id": "5d73b9d3-9a1e-56ee-b53e-baf5995c15c1",
     "name": "Bouchra Ferhat",
     "date": "2021-12-05T17:43:25.385Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/bouchra-ferhat/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/bouchra-ferhat/photo.jpg?v=1779080237053",
     "recitationsCount": 42,
     "rewayat": [
       {
@@ -1001,7 +3247,213 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-12-05T17:43:25.385Z"
+        "created_at": "2021-12-05T17:43:25.385Z",
+        "surah_metadata": [
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 216,
+              "to": 216
+            }
+          },
+          {
+            "surah": 5,
+            "is_full": false,
+            "range": {
+              "from": 116,
+              "to": 118
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 20
+            }
+          },
+          {
+            "surah": 19,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 38
+            }
+          },
+          {
+            "surah": 25,
+            "is_full": false,
+            "range": {
+              "from": 74,
+              "to": 74
+            }
+          },
+          {
+            "surah": 30,
+            "is_full": false,
+            "range": {
+              "from": 39,
+              "to": 41
+            }
+          },
+          {
+            "surah": 36,
+            "is_full": false,
+            "range": {
+              "from": 71,
+              "to": 83
+            }
+          },
+          {
+            "surah": 54,
+            "is_full": true
+          },
+          {
+            "surah": 57,
+            "is_full": false,
+            "range": {
+              "from": 12,
+              "to": 14
+            }
+          },
+          {
+            "surah": 62,
+            "is_full": false,
+            "range": {
+              "from": 9,
+              "to": 11
+            }
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 85,
+            "is_full": true
+          },
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 87,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Algeria",
@@ -1011,7 +3463,7 @@
     "id": "7be32ec8-ddaa-52a0-8bf8-b2cea0108f05",
     "name": "Khadija Azdad",
     "date": "2021-12-05T17:55:29.430Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/khadija-azdad/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/khadija-azdad/photo.jpg?v=1779080237053",
     "recitationsCount": 13,
     "rewayat": [
       {
@@ -1037,7 +3489,73 @@
           112
         ],
         "source_type": "wasabi",
-        "created_at": "2021-12-05T17:55:29.430Z"
+        "created_at": "2021-12-05T17:55:29.430Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 124,
+              "to": 127
+            }
+          },
+          {
+            "surah": 24,
+            "is_full": false,
+            "range": {
+              "from": 35,
+              "to": 35
+            }
+          },
+          {
+            "surah": 40,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 16
+            }
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 84,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Spain",
@@ -1047,7 +3565,7 @@
     "id": "362a60f0-7699-5750-8c8e-fc51d9917121",
     "name": "Zaynab Talha",
     "date": "2021-12-05T18:23:25.814Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/zaynab-talha/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/zaynab-talha/photo.jpg?v=1779080237053",
     "recitationsCount": 114,
     "rewayat": [
       {
@@ -1174,7 +3692,465 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-12-05T18:23:25.814Z"
+        "created_at": "2021-12-05T18:23:25.814Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": true
+          },
+          {
+            "surah": 3,
+            "is_full": true
+          },
+          {
+            "surah": 4,
+            "is_full": true
+          },
+          {
+            "surah": 5,
+            "is_full": true
+          },
+          {
+            "surah": 6,
+            "is_full": true
+          },
+          {
+            "surah": 7,
+            "is_full": true
+          },
+          {
+            "surah": 8,
+            "is_full": true
+          },
+          {
+            "surah": 9,
+            "is_full": true
+          },
+          {
+            "surah": 10,
+            "is_full": true
+          },
+          {
+            "surah": 11,
+            "is_full": true
+          },
+          {
+            "surah": 12,
+            "is_full": true
+          },
+          {
+            "surah": 13,
+            "is_full": true
+          },
+          {
+            "surah": 14,
+            "is_full": true
+          },
+          {
+            "surah": 15,
+            "is_full": true
+          },
+          {
+            "surah": 16,
+            "is_full": true
+          },
+          {
+            "surah": 17,
+            "is_full": true
+          },
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 19,
+            "is_full": true
+          },
+          {
+            "surah": 20,
+            "is_full": true
+          },
+          {
+            "surah": 21,
+            "is_full": true
+          },
+          {
+            "surah": 22,
+            "is_full": true
+          },
+          {
+            "surah": 23,
+            "is_full": true
+          },
+          {
+            "surah": 24,
+            "is_full": true
+          },
+          {
+            "surah": 25,
+            "is_full": true
+          },
+          {
+            "surah": 26,
+            "is_full": true
+          },
+          {
+            "surah": 27,
+            "is_full": true
+          },
+          {
+            "surah": 28,
+            "is_full": true
+          },
+          {
+            "surah": 29,
+            "is_full": true
+          },
+          {
+            "surah": 30,
+            "is_full": true
+          },
+          {
+            "surah": 31,
+            "is_full": true
+          },
+          {
+            "surah": 32,
+            "is_full": true
+          },
+          {
+            "surah": 33,
+            "is_full": true
+          },
+          {
+            "surah": 34,
+            "is_full": true
+          },
+          {
+            "surah": 35,
+            "is_full": true
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 37,
+            "is_full": true
+          },
+          {
+            "surah": 38,
+            "is_full": true
+          },
+          {
+            "surah": 39,
+            "is_full": true
+          },
+          {
+            "surah": 40,
+            "is_full": true
+          },
+          {
+            "surah": 41,
+            "is_full": true
+          },
+          {
+            "surah": 42,
+            "is_full": true
+          },
+          {
+            "surah": 43,
+            "is_full": true
+          },
+          {
+            "surah": 44,
+            "is_full": true
+          },
+          {
+            "surah": 45,
+            "is_full": true
+          },
+          {
+            "surah": 46,
+            "is_full": true
+          },
+          {
+            "surah": 47,
+            "is_full": true
+          },
+          {
+            "surah": 48,
+            "is_full": true
+          },
+          {
+            "surah": 49,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          },
+          {
+            "surah": 51,
+            "is_full": true
+          },
+          {
+            "surah": 52,
+            "is_full": true
+          },
+          {
+            "surah": 53,
+            "is_full": true
+          },
+          {
+            "surah": 54,
+            "is_full": true
+          },
+          {
+            "surah": 55,
+            "is_full": true
+          },
+          {
+            "surah": 56,
+            "is_full": true
+          },
+          {
+            "surah": 57,
+            "is_full": true
+          },
+          {
+            "surah": 58,
+            "is_full": true
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 60,
+            "is_full": true
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 62,
+            "is_full": true
+          },
+          {
+            "surah": 63,
+            "is_full": true
+          },
+          {
+            "surah": 64,
+            "is_full": true
+          },
+          {
+            "surah": 65,
+            "is_full": true
+          },
+          {
+            "surah": 66,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 68,
+            "is_full": true
+          },
+          {
+            "surah": 69,
+            "is_full": true
+          },
+          {
+            "surah": 70,
+            "is_full": true
+          },
+          {
+            "surah": 71,
+            "is_full": true
+          },
+          {
+            "surah": 72,
+            "is_full": true
+          },
+          {
+            "surah": 73,
+            "is_full": true
+          },
+          {
+            "surah": 74,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": true
+          },
+          {
+            "surah": 77,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          },
+          {
+            "surah": 84,
+            "is_full": true
+          },
+          {
+            "surah": 85,
+            "is_full": true
+          },
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 87,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Algeria",
@@ -1185,7 +4161,7 @@
     "id": "fce4fbec-022b-557d-b951-261bce109a0e",
     "name": "Asma Huda Zubair",
     "date": "2021-12-09T23:28:43.359Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/asma-huda-zubair/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/asma-huda-zubair/photo.jpg?v=1779080237053",
     "recitationsCount": 10,
     "rewayat": [
       {
@@ -1208,7 +4184,49 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-12-09T23:28:43.359Z"
+        "created_at": "2021-12-09T23:28:43.359Z",
+        "surah_metadata": [
+          {
+            "surah": 49,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Pakistan",
@@ -1219,7 +4237,7 @@
     "id": "a2b6c208-fffe-5fae-a07c-a709453a5d99",
     "name": "Somaya Ait Iguize",
     "date": "2021-12-10T01:23:50.009Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/somaya-ait-iguize/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/somaya-ait-iguize/photo.jpg?v=1779080237053",
     "recitationsCount": 77,
     "rewayat": [
       {
@@ -1309,7 +4327,321 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-12-10T01:23:50.009Z"
+        "created_at": "2021-12-10T01:23:50.009Z",
+        "surah_metadata": [
+          {
+            "surah": 12,
+            "is_full": true
+          },
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 19,
+            "is_full": false,
+            "range": {
+              "from": 26,
+              "to": 98
+            }
+          },
+          {
+            "surah": 20,
+            "is_full": true
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 40,
+            "is_full": true
+          },
+          {
+            "surah": 41,
+            "is_full": true
+          },
+          {
+            "surah": 42,
+            "is_full": true
+          },
+          {
+            "surah": 43,
+            "is_full": true
+          },
+          {
+            "surah": 44,
+            "is_full": true
+          },
+          {
+            "surah": 46,
+            "is_full": true
+          },
+          {
+            "surah": 47,
+            "is_full": true
+          },
+          {
+            "surah": 48,
+            "is_full": true
+          },
+          {
+            "surah": 49,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          },
+          {
+            "surah": 51,
+            "is_full": true
+          },
+          {
+            "surah": 52,
+            "is_full": true
+          },
+          {
+            "surah": 53,
+            "is_full": true
+          },
+          {
+            "surah": 54,
+            "is_full": true
+          },
+          {
+            "surah": 56,
+            "is_full": true
+          },
+          {
+            "surah": 57,
+            "is_full": true
+          },
+          {
+            "surah": 58,
+            "is_full": true
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 60,
+            "is_full": true
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 62,
+            "is_full": true
+          },
+          {
+            "surah": 63,
+            "is_full": true
+          },
+          {
+            "surah": 64,
+            "is_full": true
+          },
+          {
+            "surah": 65,
+            "is_full": true
+          },
+          {
+            "surah": 66,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 68,
+            "is_full": true
+          },
+          {
+            "surah": 69,
+            "is_full": true
+          },
+          {
+            "surah": 70,
+            "is_full": true
+          },
+          {
+            "surah": 71,
+            "is_full": true
+          },
+          {
+            "surah": 72,
+            "is_full": true
+          },
+          {
+            "surah": 73,
+            "is_full": true
+          },
+          {
+            "surah": 74,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": true
+          },
+          {
+            "surah": 77,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          },
+          {
+            "surah": 84,
+            "is_full": true
+          },
+          {
+            "surah": 85,
+            "is_full": true
+          },
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 87,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -1320,7 +4652,7 @@
     "id": "fd23f3b3-e529-58c2-a795-21e336294916",
     "name": "Hajer Ben Saleh",
     "date": "2021-12-14T15:30:53.419Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/hajer-ben-saleh/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/hajer-ben-saleh/photo.jpg?v=1779080237053",
     "recitationsCount": 33,
     "rewayat": [
       {
@@ -1377,7 +4709,7 @@
     "id": "1113d99c-4860-5e0f-b811-e23beca32511",
     "name": "Chaymae Belhadri",
     "date": "2021-12-14T21:22:55.822Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/chaymae-belhadri/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/chaymae-belhadri/photo.jpg?v=1779080237053",
     "recitationsCount": 24,
     "rewayat": [
       {
@@ -1414,7 +4746,177 @@
           96
         ],
         "source_type": "wasabi",
-        "created_at": "2021-12-14T21:22:55.822Z"
+        "created_at": "2021-12-14T21:22:55.822Z",
+        "surah_metadata": [
+          {
+            "surah": 9,
+            "is_full": false,
+            "range": {
+              "from": 14,
+              "to": 14
+            }
+          },
+          {
+            "surah": 12,
+            "is_full": false,
+            "range": {
+              "from": 86,
+              "to": 86
+            }
+          },
+          {
+            "surah": 13,
+            "is_full": false,
+            "range": {
+              "from": 35,
+              "to": 35
+            }
+          },
+          {
+            "surah": 22,
+            "is_full": false,
+            "range": {
+              "from": 19,
+              "to": 24
+            }
+          },
+          {
+            "surah": 25,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 6
+            }
+          },
+          {
+            "surah": 27,
+            "is_full": false,
+            "range": {
+              "from": 88,
+              "to": 88
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 70,
+              "to": 71
+            }
+          },
+          {
+            "surah": 38,
+            "is_full": false,
+            "range": {
+              "from": 45,
+              "to": 46
+            }
+          },
+          {
+            "surah": 39,
+            "is_full": false,
+            "range": {
+              "from": 21,
+              "to": 28
+            }
+          },
+          {
+            "surah": 44,
+            "is_full": false,
+            "range": {
+              "from": 40,
+              "to": 42
+            }
+          },
+          {
+            "surah": 46,
+            "is_full": true
+          },
+          {
+            "surah": 47,
+            "is_full": true
+          },
+          {
+            "surah": 48,
+            "is_full": true
+          },
+          {
+            "surah": 51,
+            "is_full": false,
+            "range": {
+              "from": 56,
+              "to": 57
+            }
+          },
+          {
+            "surah": 55,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 9
+            }
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 62,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": false,
+            "range": {
+              "from": 28,
+              "to": 30
+            }
+          },
+          {
+            "surah": 68,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 18
+            }
+          },
+          {
+            "surah": 74,
+            "is_full": false,
+            "range": {
+              "from": 38,
+              "to": 46
+            }
+          },
+          {
+            "surah": 79,
+            "is_full": false,
+            "range": {
+              "from": 40,
+              "to": 41
+            }
+          },
+          {
+            "surah": 82,
+            "is_full": false,
+            "range": {
+              "from": 6,
+              "to": 9
+            }
+          },
+          {
+            "surah": 96,
+            "is_full": false,
+            "range": {
+              "from": 15,
+              "to": 19
+            }
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -1425,7 +4927,7 @@
     "id": "9458bf33-6930-556c-8379-a7c641f45fdc",
     "name": "Farhatul Fairuzah",
     "date": "2021-12-22T11:44:53.250Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/farhatul-fairuzah/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/farhatul-fairuzah/photo.jpg?v=1779080237053",
     "recitationsCount": 12,
     "rewayat": [
       {
@@ -1450,7 +4952,61 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-12-22T11:44:53.250Z"
+        "created_at": "2021-12-22T11:44:53.250Z",
+        "surah_metadata": [
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 100,
+              "to": 110
+            }
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 55,
+            "is_full": true
+          },
+          {
+            "surah": 56,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Malaysia",
@@ -1461,7 +5017,7 @@
     "id": "db144088-3db7-5912-8dc8-5e2aca4d202e",
     "name": "Hanan Fikri",
     "date": "2021-12-22T12:06:02.955Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/hanan-fikri/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/hanan-fikri/photo.jpg?v=1779080237053",
     "recitationsCount": 18,
     "rewayat": [
       {
@@ -1492,7 +5048,97 @@
           110
         ],
         "source_type": "wasabi",
-        "created_at": "2021-12-22T12:06:02.955Z"
+        "created_at": "2021-12-22T12:06:02.955Z",
+        "surah_metadata": [
+          {
+            "surah": 13,
+            "is_full": false,
+            "range": {
+              "from": 30,
+              "to": 30
+            }
+          },
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 53,
+              "to": 54
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 35,
+            "is_full": false,
+            "range": {
+              "from": 29,
+              "to": 29
+            }
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": false,
+            "range": {
+              "from": 31,
+              "to": 36
+            }
+          },
+          {
+            "surah": 87,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -1503,7 +5149,7 @@
     "id": "5d1b4f01-1c80-50bf-955a-dd9173e24b02",
     "name": "Iman Saeed",
     "date": "2021-12-23T13:56:38.730Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/iman-saeed/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/iman-saeed/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
     "rewayat": [
       {
@@ -1521,7 +5167,33 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2021-12-23T13:56:38.730Z"
+        "created_at": "2021-12-23T13:56:38.730Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 255,
+              "to": 255
+            }
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Canada",
@@ -1532,7 +5204,7 @@
     "id": "161243a6-0acc-5034-822f-bcc4b320aeec",
     "name": "Fatima Zahrae Elmrabet",
     "date": "2022-01-07T23:56:18.397Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/fatima-zahrae-elmrabet/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/fatima-zahrae-elmrabet/photo.jpg?v=1779080237053",
     "recitationsCount": 15,
     "rewayat": [
       {
@@ -1560,7 +5232,73 @@
           98
         ],
         "source_type": "wasabi",
-        "created_at": "2022-01-07T23:56:18.397Z"
+        "created_at": "2022-01-07T23:56:18.397Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 66
+            }
+          },
+          {
+            "surah": 63,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -1571,7 +5309,7 @@
     "id": "b07192af-680b-5907-bda8-8d35fa671436",
     "name": "Chaima Belmerabta",
     "date": "2022-01-09T17:41:34.438Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/chaima-belmerabta/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/chaima-belmerabta/photo.jpg?v=1779080237053",
     "recitationsCount": 8,
     "rewayat": [
       {
@@ -1592,7 +5330,65 @@
           67
         ],
         "source_type": "wasabi",
-        "created_at": "2022-01-09T17:41:34.438Z"
+        "created_at": "2022-01-09T17:41:34.438Z",
+        "surah_metadata": [
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 183,
+              "to": 186
+            }
+          },
+          {
+            "surah": 4,
+            "is_full": false,
+            "range": {
+              "from": 119,
+              "to": 124
+            }
+          },
+          {
+            "surah": 14,
+            "is_full": false,
+            "range": {
+              "from": 24,
+              "to": 33
+            }
+          },
+          {
+            "surah": 23,
+            "is_full": false,
+            "range": {
+              "from": 93,
+              "to": 109
+            }
+          },
+          {
+            "surah": 25,
+            "is_full": false,
+            "range": {
+              "from": 63,
+              "to": 68
+            }
+          },
+          {
+            "surah": 50,
+            "is_full": false,
+            "range": {
+              "from": 16,
+              "to": 22
+            }
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Algeria",
@@ -1603,7 +5399,7 @@
     "id": "300bfcd3-ec9a-5547-8628-dc8246c9b418",
     "name": "Rawan Dwaik",
     "date": "2022-01-13T01:02:13.010Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/rawan-dwaik/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/rawan-dwaik/photo.jpg?v=1779080237053",
     "recitationsCount": 13,
     "rewayat": [
       {
@@ -1629,7 +5425,61 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2022-01-13T01:02:13.010Z"
+        "created_at": "2022-01-13T01:02:13.010Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Jordan",
@@ -1640,7 +5490,7 @@
     "id": "000bd357-de1b-5fd7-8509-88af7dcc5fc7",
     "name": "Fatima Ezzahrae Zabouga",
     "date": "2022-01-19T06:09:11.419Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/fatima-ezzahrae-zabouga/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/fatima-ezzahrae-zabouga/photo.jpg?v=1779080237053",
     "recitationsCount": 9,
     "rewayat": [
       {
@@ -1662,7 +5512,73 @@
           75
         ],
         "source_type": "wasabi",
-        "created_at": "2022-01-19T06:09:11.419Z"
+        "created_at": "2022-01-19T06:09:11.419Z",
+        "surah_metadata": [
+          {
+            "surah": 6,
+            "is_full": false,
+            "range": {
+              "from": 93,
+              "to": 93
+            }
+          },
+          {
+            "surah": 13,
+            "is_full": false,
+            "range": {
+              "from": 26,
+              "to": 26
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 23,
+            "is_full": false,
+            "range": {
+              "from": 12,
+              "to": 23
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 70,
+              "to": 73
+            }
+          },
+          {
+            "surah": 35,
+            "is_full": false,
+            "range": {
+              "from": 15,
+              "to": 24
+            }
+          },
+          {
+            "surah": 39,
+            "is_full": false,
+            "range": {
+              "from": 61,
+              "to": 62
+            }
+          },
+          {
+            "surah": 66,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 13
+            }
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -1673,7 +5589,7 @@
     "id": "e4590498-752c-575a-b67f-de50e797efa0",
     "name": "Hanan Bezziou",
     "date": "2022-01-20T05:32:07.210Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/hanan-bezziou/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/hanan-bezziou/photo.jpg?v=1779080237053",
     "recitationsCount": 30,
     "rewayat": [
       {
@@ -1716,7 +5632,145 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2022-01-20T05:32:07.210Z"
+        "created_at": "2022-01-20T05:32:07.210Z",
+        "surah_metadata": [
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 133,
+              "to": 136
+            }
+          },
+          {
+            "surah": 6,
+            "is_full": false,
+            "range": {
+              "from": 159,
+              "to": 163
+            }
+          },
+          {
+            "surah": 56,
+            "is_full": false,
+            "range": {
+              "from": 75,
+              "to": 96
+            }
+          },
+          {
+            "surah": 59,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 3
+            }
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 68,
+            "is_full": true
+          },
+          {
+            "surah": 69,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Algeria",
@@ -1727,7 +5781,7 @@
     "id": "78389467-97d6-51c0-810e-ff80e02f2ef0",
     "name": "Ruweyda Kassim Mohamed",
     "date": "2022-01-26T21:28:39.468Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/ruweyda-kassim-mohamed/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/ruweyda-kassim-mohamed/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
     "rewayat": [
       {
@@ -1745,7 +5799,49 @@
           54
         ],
         "source_type": "wasabi",
-        "created_at": "2022-01-26T21:28:39.468Z"
+        "created_at": "2022-01-26T21:28:39.468Z",
+        "surah_metadata": [
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 12,
+              "to": 18
+            }
+          },
+          {
+            "surah": 7,
+            "is_full": false,
+            "range": {
+              "from": 143,
+              "to": 147
+            }
+          },
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 56,
+              "to": 63
+            }
+          },
+          {
+            "surah": 30,
+            "is_full": false,
+            "range": {
+              "from": 39,
+              "to": 47
+            }
+          },
+          {
+            "surah": 54,
+            "is_full": false,
+            "range": {
+              "from": 5,
+              "to": 26
+            }
+          }
+        ]
       }
     ],
     "country": "United States of America",
@@ -1756,7 +5852,7 @@
     "id": "d0dde169-1390-5963-88bc-0136e2fc9e23",
     "name": "Chaimae Zaroual",
     "date": "2022-02-11T01:20:08.387Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/chaimae-zaroual/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/chaimae-zaroual/photo.jpg?v=1779080237053",
     "recitationsCount": 14,
     "rewayat": [
       {
@@ -1783,7 +5879,85 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-11T01:20:08.387Z"
+        "created_at": "2022-02-11T01:20:08.387Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 4,
+            "is_full": false,
+            "range": {
+              "from": 79,
+              "to": 86
+            }
+          },
+          {
+            "surah": 12,
+            "is_full": false,
+            "range": {
+              "from": 101,
+              "to": 111
+            }
+          },
+          {
+            "surah": 16,
+            "is_full": false,
+            "range": {
+              "from": 120,
+              "to": 128
+            }
+          },
+          {
+            "surah": 43,
+            "is_full": false,
+            "range": {
+              "from": 24,
+              "to": 43
+            }
+          },
+          {
+            "surah": 45,
+            "is_full": true
+          },
+          {
+            "surah": 54,
+            "is_full": true
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": false,
+            "range": {
+              "from": 23,
+              "to": 31
+            }
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -1794,7 +5968,7 @@
     "id": "b71f602f-318f-5f26-9cf7-29cc0239cddd",
     "name": "Nura Ahmed",
     "date": "2022-02-11T01:52:11.697Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/nura-ahmed/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/nura-ahmed/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
     "rewayat": [
       {
@@ -1812,7 +5986,49 @@
           74
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-11T01:52:11.697Z"
+        "created_at": "2022-02-11T01:52:11.697Z",
+        "surah_metadata": [
+          {
+            "surah": 7,
+            "is_full": false,
+            "range": {
+              "from": 140,
+              "to": 145
+            }
+          },
+          {
+            "surah": 20,
+            "is_full": false,
+            "range": {
+              "from": 131,
+              "to": 135
+            }
+          },
+          {
+            "surah": 21,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 5
+            }
+          },
+          {
+            "surah": 73,
+            "is_full": false,
+            "range": {
+              "from": 20,
+              "to": 20
+            }
+          },
+          {
+            "surah": 74,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 26
+            }
+          }
+        ]
       }
     ],
     "country": "United States of America",
@@ -1823,7 +6039,7 @@
     "id": "84ed7bfd-ce83-5b4d-9835-70009f01ae98",
     "name": "Ramla Hasan",
     "date": "2022-02-12T23:33:58.833Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/ramla-hasan/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/ramla-hasan/photo.jpg?v=1779080237053",
     "recitationsCount": 49,
     "rewayat": [
       {
@@ -1885,7 +6101,217 @@
           77
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-12T23:33:58.833Z"
+        "created_at": "2022-02-12T23:33:58.833Z",
+        "surah_metadata": [
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 40,
+              "to": 76
+            }
+          },
+          {
+            "surah": 5,
+            "is_full": false,
+            "range": {
+              "from": 109,
+              "to": 113
+            }
+          },
+          {
+            "surah": 16,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 11
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 30,
+            "is_full": true
+          },
+          {
+            "surah": 31,
+            "is_full": true
+          },
+          {
+            "surah": 32,
+            "is_full": true
+          },
+          {
+            "surah": 33,
+            "is_full": true
+          },
+          {
+            "surah": 34,
+            "is_full": true
+          },
+          {
+            "surah": 35,
+            "is_full": true
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 37,
+            "is_full": true
+          },
+          {
+            "surah": 38,
+            "is_full": true
+          },
+          {
+            "surah": 39,
+            "is_full": true
+          },
+          {
+            "surah": 40,
+            "is_full": true
+          },
+          {
+            "surah": 41,
+            "is_full": true
+          },
+          {
+            "surah": 42,
+            "is_full": true
+          },
+          {
+            "surah": 43,
+            "is_full": true
+          },
+          {
+            "surah": 44,
+            "is_full": true
+          },
+          {
+            "surah": 45,
+            "is_full": true
+          },
+          {
+            "surah": 46,
+            "is_full": true
+          },
+          {
+            "surah": 47,
+            "is_full": true
+          },
+          {
+            "surah": 48,
+            "is_full": true
+          },
+          {
+            "surah": 49,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          },
+          {
+            "surah": 51,
+            "is_full": true
+          },
+          {
+            "surah": 52,
+            "is_full": true
+          },
+          {
+            "surah": 53,
+            "is_full": true
+          },
+          {
+            "surah": 54,
+            "is_full": true
+          },
+          {
+            "surah": 55,
+            "is_full": true
+          },
+          {
+            "surah": 56,
+            "is_full": true
+          },
+          {
+            "surah": 57,
+            "is_full": true
+          },
+          {
+            "surah": 58,
+            "is_full": true
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 60,
+            "is_full": true
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 62,
+            "is_full": true
+          },
+          {
+            "surah": 63,
+            "is_full": true
+          },
+          {
+            "surah": 64,
+            "is_full": true
+          },
+          {
+            "surah": 65,
+            "is_full": true
+          },
+          {
+            "surah": 66,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 68,
+            "is_full": true
+          },
+          {
+            "surah": 69,
+            "is_full": true
+          },
+          {
+            "surah": 70,
+            "is_full": true
+          },
+          {
+            "surah": 73,
+            "is_full": true
+          },
+          {
+            "surah": 74,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 77,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Finland",
@@ -1896,7 +6322,7 @@
     "id": "c60599f7-4b7a-5bc6-a916-a227420ea60c",
     "name": "Rogayah Sulang",
     "date": "2022-02-18T23:14:45.665Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/rogayah-sulang/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/rogayah-sulang/photo.jpg?v=1779080237053",
     "recitationsCount": 1,
     "rewayat": [
       {
@@ -1910,7 +6336,13 @@
           36
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-18T23:14:45.665Z"
+        "created_at": "2022-02-18T23:14:45.665Z",
+        "surah_metadata": [
+          {
+            "surah": 36,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Malaysia",
@@ -1921,7 +6353,7 @@
     "id": "7dda65c3-5222-5ca3-92dd-c6bb9e11c36b",
     "name": "Rahmas Abdullah",
     "date": "2022-02-19T04:10:09.667Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/rahmas-abdullah/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/rahmas-abdullah/photo.jpg?v=1779080237053",
     "recitationsCount": 7,
     "rewayat": [
       {
@@ -1941,7 +6373,65 @@
           67
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-19T04:10:09.667Z"
+        "created_at": "2022-02-19T04:10:09.667Z",
+        "surah_metadata": [
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 203,
+              "to": 204
+            }
+          },
+          {
+            "surah": 10,
+            "is_full": false,
+            "range": {
+              "from": 71,
+              "to": 80
+            }
+          },
+          {
+            "surah": 15,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 18
+            }
+          },
+          {
+            "surah": 23,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 21
+            }
+          },
+          {
+            "surah": 24,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 11
+            }
+          },
+          {
+            "surah": 30,
+            "is_full": false,
+            "range": {
+              "from": 27,
+              "to": 32
+            }
+          },
+          {
+            "surah": 67,
+            "is_full": false,
+            "range": {
+              "from": 7,
+              "to": 9
+            }
+          }
+        ]
       }
     ],
     "country": "Malaysia",
@@ -1952,7 +6442,7 @@
     "id": "2eb2f068-86c8-5805-998c-a00041308368",
     "name": "Munira Abduh رحمها الله (~1920s)",
     "date": "2022-02-21T01:29:10.683Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/munira-abduh/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/munira-abduh/photo.jpg?v=1779080237053",
     "recitationsCount": 2,
     "rewayat": [
       {
@@ -1967,7 +6457,25 @@
           12
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-21T01:29:10.683Z"
+        "created_at": "2022-02-21T01:29:10.683Z",
+        "surah_metadata": [
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 169,
+              "to": 169
+            }
+          },
+          {
+            "surah": 12,
+            "is_full": false,
+            "range": {
+              "from": 4,
+              "to": 5
+            }
+          }
+        ]
       }
     ],
     "country": "Egypt",
@@ -1978,7 +6486,7 @@
     "id": "a6531425-993b-5744-8618-827f8ad04aeb",
     "name": "Sakina Hassan رحمها الله (~1920s)",
     "date": "2022-02-21T02:27:12.028Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/sakina-hassan/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/sakina-hassan/photo.jpg?v=1779080237053",
     "recitationsCount": 3,
     "rewayat": [
       {
@@ -1994,7 +6502,33 @@
           53
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-21T02:27:12.028Z"
+        "created_at": "2022-02-21T02:27:12.028Z",
+        "surah_metadata": [
+          {
+            "surah": 20,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 22
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 38,
+              "to": 49
+            }
+          },
+          {
+            "surah": 53,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 28
+            }
+          }
+        ]
       }
     ],
     "country": "Egypt",
@@ -2005,7 +6539,7 @@
     "id": "73b70e08-7804-5a69-ba03-6e954d99b13a",
     "name": "Layla Hasan رحمها الله (~1980s)",
     "date": "2022-02-21T04:35:17.970Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/layla-hasan/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/layla-hasan/photo.jpg?v=1779080237053",
     "recitationsCount": 33,
     "rewayat": [
       {
@@ -2051,7 +6585,257 @@
           96
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-21T04:35:17.970Z"
+        "created_at": "2022-02-21T04:35:17.970Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 2
+            }
+          },
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 33,
+              "to": 37
+            }
+          },
+          {
+            "surah": 6,
+            "is_full": false,
+            "range": {
+              "from": 95,
+              "to": 107
+            }
+          },
+          {
+            "surah": 9,
+            "is_full": false,
+            "range": {
+              "from": 111,
+              "to": 119
+            }
+          },
+          {
+            "surah": 11,
+            "is_full": false,
+            "range": {
+              "from": 120,
+              "to": 123
+            }
+          },
+          {
+            "surah": 12,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 2
+            }
+          },
+          {
+            "surah": 13,
+            "is_full": false,
+            "range": {
+              "from": 19,
+              "to": 30
+            }
+          },
+          {
+            "surah": 14,
+            "is_full": false,
+            "range": {
+              "from": 23,
+              "to": 41
+            }
+          },
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 24
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 32,
+              "to": 38
+            }
+          },
+          {
+            "surah": 19,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 36
+            }
+          },
+          {
+            "surah": 20,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 8
+            }
+          },
+          {
+            "surah": 22,
+            "is_full": false,
+            "range": {
+              "from": 73,
+              "to": 78
+            }
+          },
+          {
+            "surah": 23,
+            "is_full": false,
+            "range": {
+              "from": 84,
+              "to": 118
+            }
+          },
+          {
+            "surah": 25,
+            "is_full": false,
+            "range": {
+              "from": 45,
+              "to": 57
+            }
+          },
+          {
+            "surah": 27,
+            "is_full": false,
+            "range": {
+              "from": 15,
+              "to": 26
+            }
+          },
+          {
+            "surah": 28,
+            "is_full": false,
+            "range": {
+              "from": 5,
+              "to": 15
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 38,
+              "to": 48
+            }
+          },
+          {
+            "surah": 39,
+            "is_full": false,
+            "range": {
+              "from": 73,
+              "to": 75
+            }
+          },
+          {
+            "surah": 40,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 2
+            }
+          },
+          {
+            "surah": 48,
+            "is_full": false,
+            "range": {
+              "from": 27,
+              "to": 29
+            }
+          },
+          {
+            "surah": 49,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 8
+            }
+          },
+          {
+            "surah": 59,
+            "is_full": false,
+            "range": {
+              "from": 20,
+              "to": 24
+            }
+          },
+          {
+            "surah": 78,
+            "is_full": false,
+            "range": {
+              "from": 31,
+              "to": 39
+            }
+          },
+          {
+            "surah": 82,
+            "is_full": false,
+            "range": {
+              "from": 6,
+              "to": 19
+            }
+          },
+          {
+            "surah": 85,
+            "is_full": false,
+            "range": {
+              "from": 11,
+              "to": 22
+            }
+          },
+          {
+            "surah": 88,
+            "is_full": false,
+            "range": {
+              "from": 8,
+              "to": 26
+            }
+          },
+          {
+            "surah": 90,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 18
+            }
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 5
+            }
+          }
+        ]
       }
     ],
     "country": "Egypt",
@@ -2062,7 +6846,7 @@
     "id": "bc5ef50d-de32-598d-805b-25ff1755857c",
     "name": "Nawal Rifai",
     "date": "2022-02-23T06:44:27.428Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/nawal-rifai/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/nawal-rifai/photo.jpg?v=1779080237053",
     "recitationsCount": 21,
     "rewayat": [
       {
@@ -2096,7 +6880,161 @@
           82
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-23T06:44:27.428Z"
+        "created_at": "2022-02-23T06:44:27.428Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 284,
+              "to": 286
+            }
+          },
+          {
+            "surah": 6,
+            "is_full": false,
+            "range": {
+              "from": 160,
+              "to": 163
+            }
+          },
+          {
+            "surah": 12,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 10
+            }
+          },
+          {
+            "surah": 22,
+            "is_full": false,
+            "range": {
+              "from": 73,
+              "to": 78
+            }
+          },
+          {
+            "surah": 23,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 16
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 38,
+              "to": 48
+            }
+          },
+          {
+            "surah": 36,
+            "is_full": false,
+            "range": {
+              "from": 77,
+              "to": 83
+            }
+          },
+          {
+            "surah": 39,
+            "is_full": false,
+            "range": {
+              "from": 61,
+              "to": 75
+            }
+          },
+          {
+            "surah": 40,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 20
+            }
+          },
+          {
+            "surah": 48,
+            "is_full": false,
+            "range": {
+              "from": 27,
+              "to": 29
+            }
+          },
+          {
+            "surah": 49,
+            "is_full": false,
+            "range": {
+              "from": 13,
+              "to": 18
+            }
+          },
+          {
+            "surah": 50,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 7
+            }
+          },
+          {
+            "surah": 54,
+            "is_full": false,
+            "range": {
+              "from": 49,
+              "to": 55
+            }
+          },
+          {
+            "surah": 55,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 27
+            }
+          },
+          {
+            "surah": 59,
+            "is_full": false,
+            "range": {
+              "from": 21,
+              "to": 24
+            }
+          },
+          {
+            "surah": 66,
+            "is_full": false,
+            "range": {
+              "from": 4,
+              "to": 12
+            }
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": false,
+            "range": {
+              "from": 31,
+              "to": 40
+            }
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Egypt",
@@ -2107,7 +7045,7 @@
     "id": "f2b975d5-14e4-5c18-bfa6-29e6eab550b2",
     "name": "Shaykha Mabrooka رحمها الله  (~1910s)",
     "date": "2022-02-23T22:16:34.173Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/shaykha-mabrooka/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/shaykha-mabrooka/photo.jpg?v=1779080237053",
     "recitationsCount": 1,
     "rewayat": [
       {
@@ -2121,7 +7059,17 @@
           17
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-23T22:16:34.173Z"
+        "created_at": "2022-02-23T22:16:34.173Z",
+        "surah_metadata": [
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 10
+            }
+          }
+        ]
       }
     ],
     "country": "Egypt",
@@ -2132,7 +7080,7 @@
     "id": "478a7bd6-f9e4-5298-92e8-3960e91d246c",
     "name": "Nor Azrah Ayub",
     "date": "2022-02-24T20:22:29.696Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/nor-azrah-ayub/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/nor-azrah-ayub/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
     "rewayat": [
       {
@@ -2150,7 +7098,49 @@
           48
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-24T20:22:29.696Z"
+        "created_at": "2022-02-24T20:22:29.696Z",
+        "surah_metadata": [
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 219,
+              "to": 223
+            }
+          },
+          {
+            "surah": 4,
+            "is_full": false,
+            "range": {
+              "from": 124,
+              "to": 129
+            }
+          },
+          {
+            "surah": 10,
+            "is_full": false,
+            "range": {
+              "from": 17,
+              "to": 22
+            }
+          },
+          {
+            "surah": 14,
+            "is_full": false,
+            "range": {
+              "from": 5,
+              "to": 8
+            }
+          },
+          {
+            "surah": 48,
+            "is_full": false,
+            "range": {
+              "from": 3,
+              "to": 9
+            }
+          }
+        ]
       }
     ],
     "country": "Malaysia",
@@ -2161,7 +7151,7 @@
     "id": "fb3f7cc1-1157-5d93-b37d-4667c7824960",
     "name": "Mariama Bah",
     "date": "2022-02-24T20:23:19.321Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/mariama-bah/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/mariama-bah/photo.jpg?v=1779080237053",
     "recitationsCount": 9,
     "rewayat": [
       {
@@ -2183,7 +7173,65 @@
           95
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-24T20:23:19.321Z"
+        "created_at": "2022-02-24T20:23:19.321Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 16
+            }
+          },
+          {
+            "surah": 7,
+            "is_full": false,
+            "range": {
+              "from": 38,
+              "to": 43
+            }
+          },
+          {
+            "surah": 28,
+            "is_full": false,
+            "range": {
+              "from": 83,
+              "to": 88
+            }
+          },
+          {
+            "surah": 29,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 4
+            }
+          },
+          {
+            "surah": 49,
+            "is_full": false,
+            "range": {
+              "from": 4,
+              "to": 11
+            }
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Guinea",
@@ -2194,7 +7242,7 @@
     "id": "2902a68d-4d6c-585b-89f9-0a7b9d30baca",
     "name": "Sabaha Salik",
     "date": "2022-02-26T04:50:02.898Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/sabaha-salik/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/sabaha-salik/photo.jpg?v=1779080237053",
     "recitationsCount": 7,
     "rewayat": [
       {
@@ -2214,7 +7262,45 @@
           111
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-26T04:50:02.898Z"
+        "created_at": "2022-02-26T04:50:02.898Z",
+        "surah_metadata": [
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 178,
+              "to": 181
+            }
+          },
+          {
+            "surah": 15,
+            "is_full": false,
+            "range": {
+              "from": 52,
+              "to": 58
+            }
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Philippines",
@@ -2225,7 +7311,7 @@
     "id": "f3c89975-66d9-5572-a484-28d4e323efc1",
     "name": "Sadie Oumar Abakar",
     "date": "2022-02-26T06:18:15.822Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/sadie-oumar-abakar/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/sadie-oumar-abakar/photo.jpg?v=1779080237053",
     "recitationsCount": 10,
     "rewayat": [
       {
@@ -2248,7 +7334,69 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-26T06:18:15.822Z"
+        "created_at": "2022-02-26T06:18:15.822Z",
+        "surah_metadata": [
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 122,
+              "to": 130
+            }
+          },
+          {
+            "surah": 15,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 16
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 83,
+              "to": 97
+            }
+          },
+          {
+            "surah": 28,
+            "is_full": false,
+            "range": {
+              "from": 69,
+              "to": 76
+            }
+          },
+          {
+            "surah": 49,
+            "is_full": true
+          },
+          {
+            "surah": 58,
+            "is_full": false,
+            "range": {
+              "from": 6,
+              "to": 11
+            }
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Cameroon",
@@ -2259,7 +7407,7 @@
     "id": "07df9dad-fa69-5a47-a8e6-2535c58b7ad1",
     "name": "Saima Yaqoob",
     "date": "2022-02-27T16:26:59.443Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/saima-yaqoob/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/saima-yaqoob/photo.jpg?v=1779080237053",
     "recitationsCount": 45,
     "rewayat": [
       {
@@ -2312,7 +7460,169 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-27T16:26:59.443Z"
+        "created_at": "2022-02-27T16:26:59.443Z",
+        "surah_metadata": [
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 62,
+            "is_full": true
+          },
+          {
+            "surah": 63,
+            "is_full": true
+          },
+          {
+            "surah": 64,
+            "is_full": true
+          },
+          {
+            "surah": 70,
+            "is_full": true
+          },
+          {
+            "surah": 71,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          },
+          {
+            "surah": 84,
+            "is_full": true
+          },
+          {
+            "surah": 85,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       },
       {
         "id": "f106ef9f-1933-5c6c-8e8f-a76e7418ae16",
@@ -2325,7 +7635,13 @@
           82
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-27T16:26:59.443Z"
+        "created_at": "2022-02-27T16:26:59.443Z",
+        "surah_metadata": [
+          {
+            "surah": 82,
+            "is_full": true
+          }
+        ]
       },
       {
         "id": "23b45a19-9693-59d3-ab72-9e01bac2528f",
@@ -2339,7 +7655,17 @@
           90
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-27T16:26:59.443Z"
+        "created_at": "2022-02-27T16:26:59.443Z",
+        "surah_metadata": [
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          }
+        ]
       },
       {
         "id": "9b240753-1fe0-5445-96db-f5456bb4da0c",
@@ -2352,7 +7678,13 @@
           1
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-27T16:26:59.443Z"
+        "created_at": "2022-02-27T16:26:59.443Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          }
+        ]
       },
       {
         "id": "6f79b155-bf7a-5554-8114-e5871c094e5a",
@@ -2365,7 +7697,13 @@
           87
         ],
         "source_type": "wasabi",
-        "created_at": "2022-02-27T16:26:59.443Z"
+        "created_at": "2022-02-27T16:26:59.443Z",
+        "surah_metadata": [
+          {
+            "surah": 87,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Pakistan",
@@ -2376,7 +7714,7 @@
     "id": "c1de6a3f-660a-56f1-8fa5-54748dc049ba",
     "name": "Muna Abdifatar Abdifarah",
     "date": "2022-03-01T20:19:15.303Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/muna-abdifatar/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/muna-abdifatar/photo.jpg?v=1779080237053",
     "recitationsCount": 63,
     "rewayat": [
       {
@@ -2452,7 +7790,285 @@
           114
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-01T20:19:15.303Z"
+        "created_at": "2022-03-01T20:19:15.303Z",
+        "surah_metadata": [
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 233,
+              "to": 236
+            }
+          },
+          {
+            "surah": 5,
+            "is_full": false,
+            "range": {
+              "from": 19,
+              "to": 28
+            }
+          },
+          {
+            "surah": 7,
+            "is_full": false,
+            "range": {
+              "from": 44,
+              "to": 51
+            }
+          },
+          {
+            "surah": 16,
+            "is_full": false,
+            "range": {
+              "from": 78,
+              "to": 85
+            }
+          },
+          {
+            "surah": 49,
+            "is_full": false,
+            "range": {
+              "from": 13,
+              "to": 18
+            }
+          },
+          {
+            "surah": 50,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 2
+            }
+          },
+          {
+            "surah": 57,
+            "is_full": true
+          },
+          {
+            "surah": 58,
+            "is_full": true
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 60,
+            "is_full": true
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 62,
+            "is_full": true
+          },
+          {
+            "surah": 63,
+            "is_full": true
+          },
+          {
+            "surah": 64,
+            "is_full": true
+          },
+          {
+            "surah": 66,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 68,
+            "is_full": true
+          },
+          {
+            "surah": 69,
+            "is_full": true
+          },
+          {
+            "surah": 70,
+            "is_full": true
+          },
+          {
+            "surah": 71,
+            "is_full": true
+          },
+          {
+            "surah": 72,
+            "is_full": true
+          },
+          {
+            "surah": 73,
+            "is_full": true
+          },
+          {
+            "surah": 74,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": true
+          },
+          {
+            "surah": 77,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          },
+          {
+            "surah": 84,
+            "is_full": true
+          },
+          {
+            "surah": 85,
+            "is_full": true
+          },
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 87,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Kenya",
@@ -2463,7 +8079,7 @@
     "id": "e5bf3680-839c-514f-af50-afbb4b7c1558",
     "name": "Umi Kalthoom Binti Md Zin",
     "date": "2022-03-01T20:39:54.885Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/umi-kalthoom-binti-md-zin/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/umi-kalthoom-binti-md-zin/photo.jpg?v=1779080237053",
     "recitationsCount": 9,
     "rewayat": [
       {
@@ -2485,7 +8101,77 @@
           67
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-01T20:39:54.885Z"
+        "created_at": "2022-03-01T20:39:54.885Z",
+        "surah_metadata": [
+          {
+            "surah": 9,
+            "is_full": false,
+            "range": {
+              "from": 73,
+              "to": 81
+            }
+          },
+          {
+            "surah": 12,
+            "is_full": false,
+            "range": {
+              "from": 71,
+              "to": 82
+            }
+          },
+          {
+            "surah": 16,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 14
+            }
+          },
+          {
+            "surah": 23,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 19
+            }
+          },
+          {
+            "surah": 29,
+            "is_full": false,
+            "range": {
+              "from": 45,
+              "to": 53
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 21,
+              "to": 29
+            }
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 56,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 50
+            }
+          },
+          {
+            "surah": 67,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 18
+            }
+          }
+        ]
       }
     ],
     "country": "Malaysia",
@@ -2496,7 +8182,7 @@
     "id": "113cb62f-81e3-521a-b3b6-093ff8a6694b",
     "name": "Zainab Tanimu Zailani",
     "date": "2022-03-04T05:54:19.496Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/zainab-tanimu-zailani/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/zainab-tanimu-zailani/photo.jpg?v=1779080237053",
     "recitationsCount": 8,
     "rewayat": [
       {
@@ -2510,7 +8196,13 @@
           75
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-04T05:54:19.496Z"
+        "created_at": "2022-03-04T05:54:19.496Z",
+        "surah_metadata": [
+          {
+            "surah": 75,
+            "is_full": true
+          }
+        ]
       },
       {
         "id": "5cf43c67-3cc1-5966-b259-2334f16472d7",
@@ -2528,7 +8220,37 @@
           110
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-04T05:54:19.496Z"
+        "created_at": "2022-03-04T05:54:19.496Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 6,
+              "to": 24
+            }
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          }
+        ]
       },
       {
         "id": "e9b010fa-8e5c-51e3-9dab-f1044d0675e0",
@@ -2541,7 +8263,17 @@
           18
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-04T05:54:19.496Z"
+        "created_at": "2022-03-04T05:54:19.496Z",
+        "surah_metadata": [
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 75,
+              "to": 83
+            }
+          }
+        ]
       }
     ],
     "country": "Nigeria",
@@ -2552,7 +8284,7 @@
     "id": "da3a75f5-b676-5301-85ea-7eaff6c39d73",
     "name": "Aisha Muhammad Auwal",
     "date": "2022-03-04T22:17:43.013Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/aisha-muhammad-auwal/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/aisha-muhammad-auwal/photo.jpg?v=1779080237053",
     "recitationsCount": 25,
     "rewayat": [
       {
@@ -2590,7 +8322,181 @@
           105
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-04T22:17:43.013Z"
+        "created_at": "2022-03-04T22:17:43.013Z",
+        "surah_metadata": [
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 197,
+              "to": 202
+            }
+          },
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 30,
+              "to": 37
+            }
+          },
+          {
+            "surah": 4,
+            "is_full": false,
+            "range": {
+              "from": 47,
+              "to": 53
+            }
+          },
+          {
+            "surah": 5,
+            "is_full": false,
+            "range": {
+              "from": 87,
+              "to": 90
+            }
+          },
+          {
+            "surah": 6,
+            "is_full": false,
+            "range": {
+              "from": 126,
+              "to": 133
+            }
+          },
+          {
+            "surah": 10,
+            "is_full": false,
+            "range": {
+              "from": 17,
+              "to": 21
+            }
+          },
+          {
+            "surah": 14,
+            "is_full": false,
+            "range": {
+              "from": 28,
+              "to": 33
+            }
+          },
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 40,
+              "to": 50
+            }
+          },
+          {
+            "surah": 21,
+            "is_full": false,
+            "range": {
+              "from": 83,
+              "to": 87
+            }
+          },
+          {
+            "surah": 25,
+            "is_full": false,
+            "range": {
+              "from": 68,
+              "to": 77
+            }
+          },
+          {
+            "surah": 26,
+            "is_full": false,
+            "range": {
+              "from": 22,
+              "to": 37
+            }
+          },
+          {
+            "surah": 27,
+            "is_full": false,
+            "range": {
+              "from": 31,
+              "to": 35
+            }
+          },
+          {
+            "surah": 31,
+            "is_full": false,
+            "range": {
+              "from": 28,
+              "to": 33
+            }
+          },
+          {
+            "surah": 35,
+            "is_full": false,
+            "range": {
+              "from": 29,
+              "to": 34
+            }
+          },
+          {
+            "surah": 41,
+            "is_full": false,
+            "range": {
+              "from": 48,
+              "to": 53
+            }
+          },
+          {
+            "surah": 48,
+            "is_full": false,
+            "range": {
+              "from": 13,
+              "to": 17
+            }
+          },
+          {
+            "surah": 49,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 3
+            }
+          },
+          {
+            "surah": 60,
+            "is_full": false,
+            "range": {
+              "from": 12,
+              "to": 13
+            }
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Nigeria",
@@ -2601,7 +8507,7 @@
     "id": "d2ea3b92-e466-5ff4-bd21-40a65c06b28e",
     "name": "Fatima Omar Haroon Yunus",
     "date": "2022-03-07T19:04:30.118Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/fatima-omar-haroon-yunus/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/fatima-omar-haroon-yunus/photo.jpg?v=1779080237053",
     "recitationsCount": 6,
     "rewayat": [
       {
@@ -2620,7 +8526,53 @@
           53
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-07T19:04:30.118Z"
+        "created_at": "2022-03-07T19:04:30.118Z",
+        "surah_metadata": [
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 18,
+              "to": 27
+            }
+          },
+          {
+            "surah": 4,
+            "is_full": false,
+            "range": {
+              "from": 122,
+              "to": 127
+            }
+          },
+          {
+            "surah": 19,
+            "is_full": false,
+            "range": {
+              "from": 76,
+              "to": 98
+            }
+          },
+          {
+            "surah": 26,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 33
+            }
+          },
+          {
+            "surah": 40,
+            "is_full": false,
+            "range": {
+              "from": 23,
+              "to": 29
+            }
+          },
+          {
+            "surah": 53,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Nigeria",
@@ -2631,7 +8583,7 @@
     "id": "6aa01048-d1ef-5925-92d6-4e313a5d7300",
     "name": "Zahiyya Sharkas رحمها الله (~2010s)",
     "date": "2022-03-10T06:23:09.898Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/zahiyya-sharkas/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/zahiyya-sharkas/photo.jpg?v=1779080237053",
     "recitationsCount": 10,
     "rewayat": [
       {
@@ -2647,7 +8599,33 @@
           73
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-10T06:23:09.898Z"
+        "created_at": "2022-03-10T06:23:09.898Z",
+        "surah_metadata": [
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 36,
+              "to": 36
+            }
+          },
+          {
+            "surah": 21,
+            "is_full": false,
+            "range": {
+              "from": 80,
+              "to": 80
+            }
+          },
+          {
+            "surah": 73,
+            "is_full": false,
+            "range": {
+              "from": 7,
+              "to": 9
+            }
+          }
+        ]
       },
       {
         "id": "16d4483f-c4a0-5b34-b723-f036922234c8",
@@ -2663,7 +8641,41 @@
           42
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-10T06:23:09.898Z"
+        "created_at": "2022-03-10T06:23:09.898Z",
+        "surah_metadata": [
+          {
+            "surah": 9,
+            "is_full": false,
+            "range": {
+              "from": 103,
+              "to": 103
+            }
+          },
+          {
+            "surah": 22,
+            "is_full": false,
+            "range": {
+              "from": 17,
+              "to": 17
+            }
+          },
+          {
+            "surah": 31,
+            "is_full": false,
+            "range": {
+              "from": 20,
+              "to": 20
+            }
+          },
+          {
+            "surah": 42,
+            "is_full": false,
+            "range": {
+              "from": 49,
+              "to": 51
+            }
+          }
+        ]
       },
       {
         "id": "484a23ca-8e91-5862-a633-182316f1ffa7",
@@ -2677,7 +8689,25 @@
           39
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-10T06:23:09.898Z"
+        "created_at": "2022-03-10T06:23:09.898Z",
+        "surah_metadata": [
+          {
+            "surah": 6,
+            "is_full": false,
+            "range": {
+              "from": 161,
+              "to": 161
+            }
+          },
+          {
+            "surah": 39,
+            "is_full": false,
+            "range": {
+              "from": 9,
+              "to": 9
+            }
+          }
+        ]
       },
       {
         "id": "8686c772-a0e4-5c8e-8cf6-2a3681a57215",
@@ -2690,7 +8720,17 @@
           2
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-10T06:23:09.898Z"
+        "created_at": "2022-03-10T06:23:09.898Z",
+        "surah_metadata": [
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 6,
+              "to": 6
+            }
+          }
+        ]
       }
     ],
     "country": "Egypt",
@@ -2701,7 +8741,7 @@
     "id": "7d809aa0-3f4d-5501-a76f-ace902957f7a",
     "name": "Wadouda Badr رحمها الله (~1920s)",
     "date": "2022-03-12T18:46:41.967Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/wadouda-badr/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/wadouda-badr/photo.jpg?v=1779080237053",
     "recitationsCount": 1,
     "rewayat": [
       {
@@ -2715,7 +8755,17 @@
           12
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-12T18:46:41.967Z"
+        "created_at": "2022-03-12T18:46:41.967Z",
+        "surah_metadata": [
+          {
+            "surah": 12,
+            "is_full": false,
+            "range": {
+              "from": 4,
+              "to": 15
+            }
+          }
+        ]
       }
     ],
     "country": "Egypt",
@@ -2726,7 +8776,7 @@
     "id": "30e07ba5-0a1d-5b1a-8175-c3bd81365912",
     "name": "Anwar Mansour رحمها الله (~2010s)",
     "date": "2022-03-19T14:44:57.439Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/anwar-mansour/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/anwar-mansour/photo.jpg?v=1779080237053",
     "recitationsCount": 7,
     "rewayat": [
       {
@@ -2746,7 +8796,57 @@
           59
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-19T14:44:57.439Z"
+        "created_at": "2022-03-19T14:44:57.439Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 6
+            }
+          },
+          {
+            "surah": 12,
+            "is_full": false,
+            "range": {
+              "from": 2,
+              "to": 12
+            }
+          },
+          {
+            "surah": 31,
+            "is_full": false,
+            "range": {
+              "from": 33,
+              "to": 34
+            }
+          },
+          {
+            "surah": 48,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 5
+            }
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          },
+          {
+            "surah": 59,
+            "is_full": false,
+            "range": {
+              "from": 18,
+              "to": 24
+            }
+          }
+        ]
       }
     ],
     "country": "Egypt",
@@ -2757,7 +8857,7 @@
     "id": "9327647a-30a7-5d6a-8178-4212e9a1085c",
     "name": "Wadouda AlManialawia رحمها الله (~1920s)",
     "date": "2022-03-19T16:28:27.044Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/wadouda-almanialawia/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/wadouda-almanialawia/photo.jpg?v=1779080237053",
     "recitationsCount": 1,
     "rewayat": [
       {
@@ -2771,7 +8871,17 @@
           12
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-19T16:28:27.044Z"
+        "created_at": "2022-03-19T16:28:27.044Z",
+        "surah_metadata": [
+          {
+            "surah": 12,
+            "is_full": false,
+            "range": {
+              "from": 4,
+              "to": 15
+            }
+          }
+        ]
       }
     ],
     "country": "Egypt",
@@ -2782,7 +8892,7 @@
     "id": "dca80438-75b5-5e53-8c13-b222fe887b66",
     "name": "Hajar Boussaq",
     "date": "2022-03-31T15:29:20.861Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/hajar-boussaq/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/hajar-boussaq/photo.jpg?v=1779080237053",
     "recitationsCount": 44,
     "rewayat": [
       {
@@ -2839,7 +8949,225 @@
           94
         ],
         "source_type": "wasabi",
-        "created_at": "2022-03-31T15:29:20.861Z"
+        "created_at": "2022-03-31T15:29:20.861Z",
+        "surah_metadata": [
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 197,
+              "to": 202
+            }
+          },
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 190,
+              "to": 195
+            }
+          },
+          {
+            "surah": 9,
+            "is_full": false,
+            "range": {
+              "from": 18,
+              "to": 22
+            }
+          },
+          {
+            "surah": 16,
+            "is_full": false,
+            "range": {
+              "from": 120,
+              "to": 128
+            }
+          },
+          {
+            "surah": 17,
+            "is_full": false,
+            "range": {
+              "from": 9,
+              "to": 17
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 19,
+            "is_full": true
+          },
+          {
+            "surah": 23,
+            "is_full": false,
+            "range": {
+              "from": 57,
+              "to": 72
+            }
+          },
+          {
+            "surah": 25,
+            "is_full": false,
+            "range": {
+              "from": 63,
+              "to": 66
+            }
+          },
+          {
+            "surah": 31,
+            "is_full": true
+          },
+          {
+            "surah": 32,
+            "is_full": true
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 38,
+              "to": 48
+            }
+          },
+          {
+            "surah": 35,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 7
+            }
+          },
+          {
+            "surah": 39,
+            "is_full": false,
+            "range": {
+              "from": 69,
+              "to": 75
+            }
+          },
+          {
+            "surah": 44,
+            "is_full": true
+          },
+          {
+            "surah": 47,
+            "is_full": true
+          },
+          {
+            "surah": 48,
+            "is_full": true
+          },
+          {
+            "surah": 49,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          },
+          {
+            "surah": 53,
+            "is_full": true
+          },
+          {
+            "surah": 55,
+            "is_full": true
+          },
+          {
+            "surah": 56,
+            "is_full": true
+          },
+          {
+            "surah": 57,
+            "is_full": true
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 60,
+            "is_full": true
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 62,
+            "is_full": true
+          },
+          {
+            "surah": 63,
+            "is_full": true
+          },
+          {
+            "surah": 64,
+            "is_full": true
+          },
+          {
+            "surah": 65,
+            "is_full": true
+          },
+          {
+            "surah": 66,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 68,
+            "is_full": true
+          },
+          {
+            "surah": 69,
+            "is_full": true
+          },
+          {
+            "surah": 70,
+            "is_full": true
+          },
+          {
+            "surah": 71,
+            "is_full": true
+          },
+          {
+            "surah": 72,
+            "is_full": true
+          },
+          {
+            "surah": 73,
+            "is_full": true
+          },
+          {
+            "surah": 74,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": true
+          },
+          {
+            "surah": 77,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Morocco",
@@ -2850,7 +9178,7 @@
     "id": "6880e535-a55b-54c6-be8f-16037a508f55",
     "name": "Faridah Mat Saman",
     "date": "2022-05-31T03:09:03.038Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/faridah-mat-saman/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/faridah-mat-saman/photo.jpg?v=1779080237053",
     "recitationsCount": 8,
     "rewayat": [
       {
@@ -2871,7 +9199,73 @@
           55
         ],
         "source_type": "wasabi",
-        "created_at": "2022-05-31T03:09:03.038Z"
+        "created_at": "2022-05-31T03:09:03.038Z",
+        "surah_metadata": [
+          {
+            "surah": 3,
+            "is_full": false,
+            "range": {
+              "from": 102,
+              "to": 111
+            }
+          },
+          {
+            "surah": 6,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 16
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 30,
+              "to": 36
+            }
+          },
+          {
+            "surah": 19,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 21
+            }
+          },
+          {
+            "surah": 23,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 16
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 21,
+              "to": 32
+            }
+          },
+          {
+            "surah": 44,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 26
+            }
+          },
+          {
+            "surah": 55,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 40
+            }
+          }
+        ]
       }
     ],
     "country": "Malaysia",
@@ -2882,7 +9276,7 @@
     "id": "dd1d9f9f-28ab-5f32-8a09-809aeefda451",
     "name": "Safa Ghoulem",
     "date": "2024-11-30T06:05:32.977Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/safa-ghoulem/photo.jpg",
+    "image_url": "https://new.qariah-storage.xyz/reciters/safa-ghoulem/photo.jpg?v=1779080237053",
     "recitationsCount": 25,
     "rewayat": [
       {
@@ -2896,7 +9290,17 @@
           29
         ],
         "source_type": "wasabi",
-        "created_at": "2024-11-30T06:05:32.977Z"
+        "created_at": "2024-11-30T06:05:32.977Z",
+        "surah_metadata": [
+          {
+            "surah": 29,
+            "is_full": false,
+            "range": {
+              "from": 28,
+              "to": 33
+            }
+          }
+        ]
       },
       {
         "id": "812a66d9-a311-5a91-bd53-4286e901bc58",
@@ -2944,7 +9348,7 @@
     "name": "Maryam from Elgo Academy",
     "slug": "maryam-elgo-academy",
     "date": "2024-12-14T19:03:06.323Z",
-    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzo1m4ojojy0-IMG_2076.jpeg",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzo1m4ojojy0-IMG_2076.jpeg?v=1779080237053",
     "recitationsCount": 114,
     "rewayat": [
       {
@@ -3071,7 +9475,461 @@
           114
         ],
         "source_type": "api-v3-direct",
-        "created_at": "2024-12-14T19:01:41.567Z"
+        "created_at": "2024-12-14T19:01:41.567Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 2,
+            "is_full": true
+          },
+          {
+            "surah": 3,
+            "is_full": true
+          },
+          {
+            "surah": 4,
+            "is_full": true
+          },
+          {
+            "surah": 5,
+            "is_full": true
+          },
+          {
+            "surah": 6,
+            "is_full": true
+          },
+          {
+            "surah": 7,
+            "is_full": true
+          },
+          {
+            "surah": 8,
+            "is_full": true
+          },
+          {
+            "surah": 9,
+            "is_full": true
+          },
+          {
+            "surah": 10,
+            "is_full": true
+          },
+          {
+            "surah": 11,
+            "is_full": true
+          },
+          {
+            "surah": 12,
+            "is_full": true
+          },
+          {
+            "surah": 13,
+            "is_full": true
+          },
+          {
+            "surah": 14,
+            "is_full": true
+          },
+          {
+            "surah": 15,
+            "is_full": true
+          },
+          {
+            "surah": 16,
+            "is_full": true
+          },
+          {
+            "surah": 17,
+            "is_full": true
+          },
+          {
+            "surah": 18,
+            "is_full": true
+          },
+          {
+            "surah": 19,
+            "is_full": true
+          },
+          {
+            "surah": 20,
+            "is_full": true
+          },
+          {
+            "surah": 21,
+            "is_full": true
+          },
+          {
+            "surah": 22,
+            "is_full": true
+          },
+          {
+            "surah": 23,
+            "is_full": true
+          },
+          {
+            "surah": 25,
+            "is_full": true
+          },
+          {
+            "surah": 26,
+            "is_full": true
+          },
+          {
+            "surah": 27,
+            "is_full": true
+          },
+          {
+            "surah": 28,
+            "is_full": true
+          },
+          {
+            "surah": 29,
+            "is_full": true
+          },
+          {
+            "surah": 30,
+            "is_full": true
+          },
+          {
+            "surah": 31,
+            "is_full": true
+          },
+          {
+            "surah": 32,
+            "is_full": true
+          },
+          {
+            "surah": 33,
+            "is_full": true
+          },
+          {
+            "surah": 34,
+            "is_full": true
+          },
+          {
+            "surah": 35,
+            "is_full": true
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 37,
+            "is_full": true
+          },
+          {
+            "surah": 38,
+            "is_full": true
+          },
+          {
+            "surah": 39,
+            "is_full": true
+          },
+          {
+            "surah": 40,
+            "is_full": true
+          },
+          {
+            "surah": 41,
+            "is_full": true
+          },
+          {
+            "surah": 42,
+            "is_full": true
+          },
+          {
+            "surah": 43,
+            "is_full": true
+          },
+          {
+            "surah": 44,
+            "is_full": true
+          },
+          {
+            "surah": 45,
+            "is_full": true
+          },
+          {
+            "surah": 46,
+            "is_full": true
+          },
+          {
+            "surah": 47,
+            "is_full": true
+          },
+          {
+            "surah": 48,
+            "is_full": true
+          },
+          {
+            "surah": 49,
+            "is_full": true
+          },
+          {
+            "surah": 50,
+            "is_full": true
+          },
+          {
+            "surah": 51,
+            "is_full": true
+          },
+          {
+            "surah": 52,
+            "is_full": true
+          },
+          {
+            "surah": 53,
+            "is_full": true
+          },
+          {
+            "surah": 54,
+            "is_full": true
+          },
+          {
+            "surah": 55,
+            "is_full": true
+          },
+          {
+            "surah": 56,
+            "is_full": true
+          },
+          {
+            "surah": 57,
+            "is_full": true
+          },
+          {
+            "surah": 58,
+            "is_full": true
+          },
+          {
+            "surah": 59,
+            "is_full": true
+          },
+          {
+            "surah": 60,
+            "is_full": true
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 62,
+            "is_full": true
+          },
+          {
+            "surah": 63,
+            "is_full": true
+          },
+          {
+            "surah": 64,
+            "is_full": true
+          },
+          {
+            "surah": 65,
+            "is_full": true
+          },
+          {
+            "surah": 66,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 68,
+            "is_full": true
+          },
+          {
+            "surah": 69,
+            "is_full": true
+          },
+          {
+            "surah": 70,
+            "is_full": true
+          },
+          {
+            "surah": 71,
+            "is_full": true
+          },
+          {
+            "surah": 72,
+            "is_full": true
+          },
+          {
+            "surah": 73,
+            "is_full": true
+          },
+          {
+            "surah": 74,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": true
+          },
+          {
+            "surah": 77,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          },
+          {
+            "surah": 84,
+            "is_full": true
+          },
+          {
+            "surah": 85,
+            "is_full": true
+          },
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 87,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Spain",
@@ -3083,7 +9941,7 @@
     "name": "Ameera Al-Mutawakil",
     "slug": "ameera-al-mutawakil",
     "date": "2025-02-18T16:46:14.791Z",
-    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzo1m7apuqxc-WhatsApp%20Image%202025-02-17%20at%2021.03.06.jpeg",
+    "image_url": "https://qariahaudio.s3.us-east-1.wasabisys.com/prod/405gzo1m7apuqxc-WhatsApp%20Image%202025-02-17%20at%2021.03.06.jpeg?v=1779080237053",
     "recitationsCount": 56,
     "rewayat": [
       {
@@ -3152,7 +10010,233 @@
           114
         ],
         "source_type": "api-v3-direct",
-        "created_at": "2025-02-18T16:41:48.328Z"
+        "created_at": "2025-02-18T16:41:48.328Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 60,
+            "is_full": true
+          },
+          {
+            "surah": 61,
+            "is_full": true
+          },
+          {
+            "surah": 62,
+            "is_full": true
+          },
+          {
+            "surah": 63,
+            "is_full": true
+          },
+          {
+            "surah": 64,
+            "is_full": true
+          },
+          {
+            "surah": 65,
+            "is_full": true
+          },
+          {
+            "surah": 66,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 68,
+            "is_full": true
+          },
+          {
+            "surah": 69,
+            "is_full": true
+          },
+          {
+            "surah": 70,
+            "is_full": true
+          },
+          {
+            "surah": 71,
+            "is_full": true
+          },
+          {
+            "surah": 72,
+            "is_full": true
+          },
+          {
+            "surah": 73,
+            "is_full": true
+          },
+          {
+            "surah": 74,
+            "is_full": true
+          },
+          {
+            "surah": 75,
+            "is_full": true
+          },
+          {
+            "surah": 76,
+            "is_full": true
+          },
+          {
+            "surah": 77,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 79,
+            "is_full": true
+          },
+          {
+            "surah": 80,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 83,
+            "is_full": true
+          },
+          {
+            "surah": 84,
+            "is_full": true
+          },
+          {
+            "surah": 85,
+            "is_full": true
+          },
+          {
+            "surah": 86,
+            "is_full": true
+          },
+          {
+            "surah": 87,
+            "is_full": true
+          },
+          {
+            "surah": 88,
+            "is_full": true
+          },
+          {
+            "surah": 89,
+            "is_full": true
+          },
+          {
+            "surah": 90,
+            "is_full": true
+          },
+          {
+            "surah": 91,
+            "is_full": true
+          },
+          {
+            "surah": 92,
+            "is_full": true
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 96,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "United States of America",
@@ -3164,7 +10248,7 @@
     "name": "Hayrunnisa Yengilmes",
     "slug": "hayrunnisa-yengilmes",
     "date": "2026-05-15T05:24:57.127Z",
-    "image_url": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/prod/12c42886-0b8a-4133-8f9f-2aa2fd95ba08.jpeg",
+    "image_url": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/prod/12c42886-0b8a-4133-8f9f-2aa2fd95ba08.jpeg?v=1779080237053",
     "recitationsCount": 25,
     "rewayat": [
       {
@@ -3202,7 +10286,109 @@
           114
         ],
         "source_type": "api-v3-direct",
-        "created_at": "2021-09-27T12:29:34.377Z"
+        "created_at": "2021-09-27T12:29:34.377Z",
+        "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": true
+          },
+          {
+            "surah": 36,
+            "is_full": true
+          },
+          {
+            "surah": 48,
+            "is_full": true
+          },
+          {
+            "surah": 55,
+            "is_full": true
+          },
+          {
+            "surah": 67,
+            "is_full": true
+          },
+          {
+            "surah": 78,
+            "is_full": true
+          },
+          {
+            "surah": 81,
+            "is_full": true
+          },
+          {
+            "surah": 82,
+            "is_full": true
+          },
+          {
+            "surah": 97,
+            "is_full": true
+          },
+          {
+            "surah": 98,
+            "is_full": true
+          },
+          {
+            "surah": 99,
+            "is_full": true
+          },
+          {
+            "surah": 100,
+            "is_full": true
+          },
+          {
+            "surah": 101,
+            "is_full": true
+          },
+          {
+            "surah": 102,
+            "is_full": true
+          },
+          {
+            "surah": 103,
+            "is_full": true
+          },
+          {
+            "surah": 104,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "East Turkistan",
@@ -3213,7 +10399,7 @@
     "name": "Elizaveta Mikhailovna Skulskaia",
     "slug": "elizaveta-skulskaia",
     "date": "2026-05-15T05:24:57.847Z",
-    "image_url": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/prod/af3db475-a6fa-40a4-94a9-8cc142b00c46.jpeg",
+    "image_url": "https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/prod/af3db475-a6fa-40a4-94a9-8cc142b00c46.jpeg?v=1779080237053",
     "recitationsCount": 17,
     "rewayat": [
       {
@@ -3243,7 +10429,93 @@
           114
         ],
         "source_type": "api-v3-direct",
-        "created_at": "2026-02-16T18:38:47.524Z"
+        "created_at": "2026-02-16T18:38:47.524Z",
+        "surah_metadata": [
+          {
+            "surah": 6,
+            "is_full": false,
+            "range": {
+              "from": 134,
+              "to": 140
+            }
+          },
+          {
+            "surah": 18,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 28
+            }
+          },
+          {
+            "surah": 32,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 5
+            }
+          },
+          {
+            "surah": 33,
+            "is_full": false,
+            "range": {
+              "from": 9,
+              "to": 11
+            }
+          },
+          {
+            "surah": 93,
+            "is_full": true
+          },
+          {
+            "surah": 94,
+            "is_full": true
+          },
+          {
+            "surah": 95,
+            "is_full": true
+          },
+          {
+            "surah": 105,
+            "is_full": true
+          },
+          {
+            "surah": 106,
+            "is_full": true
+          },
+          {
+            "surah": 107,
+            "is_full": true
+          },
+          {
+            "surah": 108,
+            "is_full": true
+          },
+          {
+            "surah": 109,
+            "is_full": true
+          },
+          {
+            "surah": 110,
+            "is_full": true
+          },
+          {
+            "surah": 111,
+            "is_full": true
+          },
+          {
+            "surah": 112,
+            "is_full": true
+          },
+          {
+            "surah": 113,
+            "is_full": true
+          },
+          {
+            "surah": 114,
+            "is_full": true
+          }
+        ]
       }
     ],
     "country": "Russia",

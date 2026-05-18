@@ -93,6 +93,32 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-18 — **Off-sprint patch landed during Sprint 19's parallel autonomous close** (v1 recitations is_full/range backfill + ops console single-upload UI + photo cache-bust fix). The patch landed directly on `qariah-main` because it combined a user-reported hot bug (photo uploads showed stale image) with a data-integrity gap (326 mislabeled partial recordings) that couldn't wait for Sprint 19's main close. Detail in `planning/handoffs/handoff-sprint-19-offsprint-patch.md`.
+
+Headline: **Catalog now at R2 v12 (unified state). 76 rewayat × 1,454 surahs gained `surah_metadata` (326 partial across 54 reciters). Ops console gained surah-dropdown + complete/range single-upload modal + writes partials to `{surah}-{from}-{to}.mp3` storage path + cache-busts every photo URL on commit. All 67 reciter `image_url` fields cache-busted; slugs preserved from Sprint 19 S19.5a (intentional 3-way merge — see retro).**
+
+Deliverables landed:
+- **qariah-v2** — `data/reciterData.ts` `SurahMetadata` interface + `Rewayat.surah_metadata?` field (optional, back-compat — absent means `is_full: true`). `services/dataService.ts` `DATA_VERSION` already at 8 from Sprint 19 S19.5a; comment broadened to reference both reasons. `assets/data/catalog.json` regenerated with all three (slug + surah_metadata + cache-bust). 7 new scripts: 3 read-only Mongo probes + 3 backfill pipeline (`audit` / `apply` / `bundle`) + photo cache-bust.
+- **qariah-ops-console** — `shared/types.ts` `SurahMetadataSchema` (Zod, `.passthrough()`, `refine` that partials carry `range with from ≤ to`). `functions/api/reciters/[id]/audio/upload-init.ts` accepts `is_full` + `range`, routes partials to `{slug}/{rewaya}/{surah}-{from}-{to}.mp3`. `functions/api/reciters/[id]/audio/upload-complete.ts` writes/updates `surah_metadata` on the catalog mutation. NEW `src/components/SingleUploadModal.tsx` (surah dropdown 1–114 EN+AR · complete/range radio · From/To inputs · drag-drop MP3 · progress). ReciterEdit adds "Add recitation" button per rewaya. **Photo fix:** `functions/api/reciters/[id]/photo/commit.ts` now writes `{url}?v={Date.now()}` to catalog `image_url` on every photo commit, strips any prior `?v=` first.
+- **Live catalog state:** v9 = Sprint 19 slug backfill; v10 = off-sprint surah_metadata backfill; v11 = off-sprint photo cache-bust; v12 = unified state (slug + surah_metadata + cache-bust). Three new `bootstrap` audit log entries from this patch.
+
+**Boot-gate:** `tsc --noEmit` clean both repos (modulo Sprint 17's pre-existing `@quranjs/api/public` import — unrelated). `vite build` clean on ops-console (285 KB / 84 KB gzip). Real-device boot-gate NOT RUN — this is data + server-side + an optional-on-read-side schema extension; the app doesn't render `surah_metadata` yet so the boot path is unchanged. Sprint 19's main close already boot-gated per hard-rule #5.
+
+**Deferred to Sprint 20 (user-requested as next-sprint priority — TECH_DEBT #69):**
+- **Render `surah_metadata` in app UI.** Three surfaces:
+  1. Reciter profile surah list — badge or "ayahs 1–16" string for partial entries.
+  2. Now-playing screen — ayah-range subtitle when track is partial.
+  3. Audio URL construction — fetch `{server}/{surah}-{from}-{to}.mp3` when `surah_metadata[s].is_full === false`. 326 pre-existing partials in catalog probably still reference unsuffixed paths (verify with `scripts/verify-catalog-urls.ts`); decision: re-upload to suffixed path OR keep catalog pointing at existing unsuffixed paths. Probably the latter — cheaper, and the suffixed-path convention applies to future uploads.
+
+**New standing rules (off-sprint patch):**
+1. **Photo URLs at deterministic R2 keys must carry a cache-buster on every write.** CDN + browser + `expo-image` all cache by URL — without `?v={ts}` (or content-hash), identical-URL re-uploads silently show stale bytes. Server-side append in `commit.ts`.
+2. **One-shot migrations bypassing the ops-console API still owe Sprint 16's 4-key chokepoint contract.** `live catalog + immutable history snapshot + version pointer + audit log entry` in that order. Template: `v1-recitations-backfill-bundle.mjs`. Action label: `bootstrap`.
+3. **v1↔v2 transliteration drift defeats simple normalization.** v1 "Hafs 'an 'Asim" vs v2 "Hafs A'n Assem" needs **strip-vowels** in the consonant-only matcher (both → `hfsnsm`). Reuse pattern when joining v1 data to v2 catalog in the future.
+4. **Off-sprint patches go through their own carryover handoff doc.** `handoff-sprint-19-offsprint-patch.md` is the pattern.
+5. **Parallel-merge collision risk:** when an off-sprint patch is in flight on shared paths (catalog.json, dataService.ts), check current main HEAD before pushing the R2 bundle write — Sprint 19's S19.5a slug backfill went to R2 first, then the off-sprint backfill overwrote it (slugs were recovered later via the rebase 3-way merge but the live R2 was inconsistent for ~30 min between v11 and v12).
+
+---
+
 2026-05-17 — Sprint 19 (Browse-by Listen-tab top redesign V1 + Bucket A tech-debt sweep + Tier 2 upstream housekeeping) **CLOSED**. Single-session autonomous kickoff + close. Detail in `planning/retro-sprint-19.md` + `planning/handoffs/handoff-sprint-19.md` + `planning/sprint-19-plan.md`. PR [#26](https://github.com/omar-zarka/qariah-v2/pull/26). Companion external work: GH issue [quran/api-js#59](https://github.com/quran/api-js/issues/59) + ops-console PR [omar-zarka/qariah-ops-console#1](https://github.com/omar-zarka/qariah-ops-console/pull/1).
 
 Headline: **All 6 in-scope stories landed in 5 commits across +734/−82 lines on 11 files. 4 TECH_DEBT rows closed (#58/#62/#67/#68). No new ledger divergences — feature S19.1 evolves the existing `ListenTabTopGrid.tsx` divergence body.**
