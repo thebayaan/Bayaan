@@ -96,6 +96,32 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-18 — **Post-Sprint-19 user-feedback rounds 1 + 2** shipped as standalone PRs against `qariah-main`, ahead of Sprint 20's planned kickoff (`planning/sprint-20-plan.md` — ayah-range UI + onboarding copy + splash resize). Two TestFlight beta builds uploaded.
+
+Headline: **5 fixes from the 2026-05-17 TestFlight beta walkthrough + 3 follow-on QF-sync correctness fixes from a second walkthrough, all on `com.qariah.app.beta` (BETA-banded icon + "Qariah Beta" display name). Latest beta: `3.1.5 (973)`.**
+
+Round 1 — PR [#29](https://github.com/omar-zarka/qariah-v2/pull/29) (commit `6dc8551`), TestFlight `3.1.5 (971)` UUID `adce38fe-9ab2-4752-b589-973e4b121907`:
+- **Continue Reading carousel** dedupes by surah id (was deduping by page → two pages of the same surah produced two cards).
+- **Long-press ayah** now shows **Edit Note** + **Remove Note** when a note exists (mirrors the bookmark UX).
+- **Notes-collection Edit Note** no longer flashes-and-dismisses — `CollectionOptionsSheet` now awaits `SheetManager.hide` before invoking the option's onPress, and the row tap defers one frame.
+- **Beta variant distinguishable**: `scripts/ios-archive.sh --beta` swaps the AppIcon to an orange BETA-banded variant (`assets/branding/ios-*-beta.png`) and patches `CFBundleDisplayName` → "Qariah Beta". Single EXIT trap restores all five artifacts (pbxproj + Info.plist + 3 icons).
+
+Round 2 — PR [#31](https://github.com/omar-zarka/qariah-v2/pull/31) (commit `1af1fb1`), TestFlight `3.1.5 (973)` UUID `e9d30edc-af34-4aef-9bd1-75141a03c44d`:
+- **Edit Note no longer creates a duplicate QuranReflect post.** Round-1's cached `existingNoteId` had a render-time race; tapping Edit before the lookup resolved fell through to the inline Add path → `addNote + pushLocalNoteToQf({publish:true})` → second local row AND second QF post. Now the lookup runs synchronously inside the click handler.
+- **Edit Note now pushes the body update to QF.** `VerseNoteSheet.handleSave`'s comment promised this but the call was missing — only the publish-toggle was synced. `qfNotes.updateNote(qfNoteId, {body})` now fires when the body changes.
+- **Local note deletes propagate to QF.** Both `VerseActionsSheet.handleRemoveNote` (round 1) and `notes.tsx#handleDeleteNote` (Sprint 18) deleted only the local row → fresh-install restore pulled deleted notes back. Both now call `syncDeleteToQf(note)` before the local delete.
+
+**Sprint 20's planned scope (ayah-range UI + onboarding copy bundle + splash resize + RFC-008 code-PR + RFC-009 adoption) has NOT started.** Those stories carry forward — see `planning/sprint-20-plan.md`. Proper sprint kickoff still owed.
+
+**Tag posture.** `v3.1.5` is annotated on PR-#31 merge commit `1af1fb1` and pushed to origin.
+
+**New standing rules (from these rounds):**
+1. **`react-native-actions-sheet` queues show against hide.** Calling `SheetManager.show('new')` from inside a still-animating `SheetManager.hide('old')` flashes-and-dismisses the new sheet. Always `await SheetManager.hide(...)` before `.show(...)`, OR `requestAnimationFrame()` after the gesture's press-out to let the row tap release first.
+2. **External-state writes are not git-mergeable.** When a feature mutates QF / R2 / any external service, the local mirror's mutation path MUST also propagate the write. A "best-effort local-then-server" pattern is fine; a "local-only" delete + restore-from-server is a recipe for "deleted thing comes back". Sprint 18's notes-delete missed this and got caught here. Codified as hard-rule #14 in this doc (separate PR [#32](https://github.com/omar-zarka/qariah-v2/pull/32)).
+3. **`--beta` archive variant should be visually distinct on the home screen.** A side-by-side prod + beta install with identical icons + display names is indistinguishable in user testing. AppIcon overlay (BETA band) + `CFBundleDisplayName` patch is the minimum bar; both must be swapped at archive time and restored via EXIT trap.
+
+---
+
 2026-05-18 — **Off-sprint patch landed during Sprint 19's parallel autonomous close** (v1 recitations is_full/range backfill + ops console single-upload UI + photo cache-bust fix). The patch landed directly on `qariah-main` because it combined a user-reported hot bug (photo uploads showed stale image) with a data-integrity gap (326 mislabeled partial recordings) that couldn't wait for Sprint 19's main close. Detail in `planning/handoffs/handoff-sprint-19-offsprint-patch.md`.
 
 Headline: **Catalog now at R2 v12 (unified state). 76 rewayat × 1,454 surahs gained `surah_metadata` (326 partial across 54 reciters). Ops console gained surah-dropdown + complete/range single-upload modal + writes partials to `{surah}-{from}-{to}.mp3` storage path + cache-busts every photo URL on commit. All 67 reciter `image_url` fields cache-busted; slugs preserved from Sprint 19 S19.5a (intentional 3-way merge — see retro).**
