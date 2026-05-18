@@ -23,6 +23,7 @@ import {
   setNotePublishState,
   syncDeleteToQf,
 } from '@/services/userState/notesSync';
+import * as qfNotes from '@/services/userState/notes';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
 
 export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
@@ -90,13 +91,21 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
         // note), the toggle is hidden so we don't reach this branch.
         if (signedIn && loadedNote?.qfNoteId) {
           try {
-            // Push the body update too — the user may have edited it.
+            // Push the body update to QF so the existing note (and its
+            // already-published reflection) reflects the edit instead of
+            // showing the original text. Previously this comment promised
+            // to push the body but the call was missing — only the
+            // publish toggle was synced — so edits showed stale content
+            // on QuranReflect (sprint-20 round-2 bug A).
+            if (loadedNote.content !== trimmed) {
+              await qfNotes.updateNote(loadedNote.qfNoteId, {body: trimmed});
+            }
             await setNotePublishState(
               {...loadedNote, content: trimmed},
               publish,
             );
           } catch (err) {
-            console.warn('[VerseNoteSheet] publish toggle failed', err);
+            console.warn('[VerseNoteSheet] QF body update or publish toggle failed', err);
           }
         } else if (signedIn && !loadedNote?.qfNoteId) {
           // Note pre-dates QF sync; push it up on first edit.

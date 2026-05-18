@@ -23,6 +23,7 @@ import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
+import {syncDeleteToQf} from '@/services/userState/notesSync';
 import {qulDataService} from '@/services/mushaf/QulDataService';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
@@ -211,24 +212,6 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   );
   const hasNote = useVerseAnnotationsStore(state => state.hasNote(verseKey));
 
-  // Lookup an existing note id when the verse already has a note so the
-  // sheet opens straight into Edit mode instead of a blank "Add Note" form.
-  const [existingNoteId, setExistingNoteId] = useState<string | null>(null);
-  useEffect(() => {
-    if (!hasNote || isRange || !verseKey) {
-      setExistingNoteId(null);
-      return;
-    }
-    let cancelled = false;
-    verseAnnotationService.getNotesForVerse(verseKey).then(notes => {
-      if (cancelled) return;
-      setExistingNoteId(notes[0]?.id ?? null);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [hasNote, isRange, verseKey]);
-
   const handleToggleBookmark = useCallback(async () => {
     lightHaptics();
     const keys = isRange ? verseKeys : [verseKey];
@@ -279,23 +262,32 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     // Edit an existing note via the full VerseNoteSheet (supports the
     // delete affordance + populated text input). Add a new note via the
     // inline NoteContent panel, which is faster for the create case.
-    if (hasNote && existingNoteId && !isRange) {
-      await SheetManager.hide(props.sheetId);
-      SheetManager.show('verse-note', {
-        payload: {
-          verseKey,
-          surahNumber,
-          ayahNumber,
-          noteId: existingNoteId,
-          rewayah: resolvedRewayah,
-        },
-      });
-      return;
+    //
+    // Look the existing note up at click time (not via a pre-loaded
+    // useState/useEffect) so we never race the async fetch — without this
+    // guard, tapping "Edit Note" before the lookup resolved would fall
+    // through to the inline Add path and `NoteContent.handleSave` would
+    // call `addNote` + `pushLocalNoteToQf`, creating a SECOND local note
+    // and a SECOND QuranReflect post. See sprint-20 round-2 bug A.
+    if (!isRange && verseKey) {
+      const existing = await verseAnnotationService.getNotesForVerse(verseKey);
+      const noteIdToEdit = existing[0]?.id;
+      if (noteIdToEdit) {
+        await SheetManager.hide(props.sheetId);
+        SheetManager.show('verse-note', {
+          payload: {
+            verseKey,
+            surahNumber,
+            ayahNumber,
+            noteId: noteIdToEdit,
+            rewayah: resolvedRewayah,
+          },
+        });
+        return;
+      }
     }
     setActiveScreen('note');
   }, [
-    hasNote,
-    existingNoteId,
     isRange,
     verseKey,
     surahNumber,
@@ -311,6 +303,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     const store = useVerseAnnotationsStore.getState();
     const notes = await verseAnnotationService.getNotesForVerse(verseKey);
     for (const n of notes) {
+      // Sync delete to QF first so a fresh-install restore doesn't pull
+      // back the deleted note. Without this the local delete + QF
+      // un-synced state means: delete A → add B → restore → BOTH A
+      // and B come back from QF (see sprint-20 round-2 bug B).
+      await syncDeleteToQf(n);
       await verseAnnotationService.deleteNoteById(n.id);
     }
     store.removeNote(verseKey);

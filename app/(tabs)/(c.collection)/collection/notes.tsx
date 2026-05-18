@@ -17,6 +17,7 @@ import {Feather} from '@expo/vector-icons';
 import {ListRenderItem} from 'react-native';
 import {getSurahById} from '@/services/dataService';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
+import {syncDeleteToQf} from '@/services/userState/notesSync';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {NoteItem} from '@/components/collection/NoteItem';
 import {CollectionStickyHeader} from '@/components/collection/CollectionStickyHeader';
@@ -73,6 +74,10 @@ const NotesScreen = () => {
   );
 
   const handleDeleteNote = useCallback(async (note: VerseNote) => {
+    // Best-effort QF delete first; local delete stays authoritative.
+    // Without this, a fresh-install restore pulls back the deleted note
+    // because QF never received the delete (sprint-20 round-2 bug B).
+    await syncDeleteToQf(note);
     await verseAnnotationService.deleteNoteById(note.id);
     const remaining = await verseAnnotationService.getNotesCountForVerse(
       note.verseKey,
