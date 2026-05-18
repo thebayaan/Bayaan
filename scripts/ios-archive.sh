@@ -231,15 +231,49 @@ if [ "$BETA" = true ]; then
         echo -e "${RED}   If you renamed the prod bundle id, update PROD_BUNDLE_ID at the top of this script.${NC}"
         exit 1
     fi
+    # Sprint 20: visually distinguish the beta variant so testers can tell
+    # the two side-by-side apps apart on the home screen.
+    #   1. pbxproj bundle IDs (app + share extension)
+    #   2. App icon (light/dark/tinted) → beta-banded variants
+    #   3. CFBundleDisplayName → "Qariah Beta"
+    ICON_DIR="ios/Qariah/Images.xcassets/AppIcon.appiconset"
+    INFO_PLIST="ios/Qariah/Info.plist"
+    ICON_LIGHT="$ICON_DIR/App-Icon-1024x1024@1x.png"
+    ICON_DARK="$ICON_DIR/App-Icon-dark-1024x1024@1x.png"
+    ICON_TINTED="$ICON_DIR/App-Icon-tinted-1024x1024@1x.png"
+
+    # Take all backups upfront so the trap covers every artifact even if a
+    # later patch step fails mid-stream.
     cp "$PBXPROJ" "$PBXPROJ.prod.bak"
+    cp "$ICON_LIGHT" "$ICON_LIGHT.prod.bak"
+    cp "$ICON_DARK" "$ICON_DARK.prod.bak"
+    cp "$ICON_TINTED" "$ICON_TINTED.prod.bak"
+    cp "$INFO_PLIST" "$INFO_PLIST.prod.bak"
+
     # shellcheck disable=SC2064
-    trap "[ -f '$PBXPROJ.prod.bak' ] && mv '$PBXPROJ.prod.bak' '$PBXPROJ' && echo -e '${YELLOW}🔁 Restored $PBXPROJ to prod bundle id.${NC}'" EXIT
+    trap "
+        [ -f '$INFO_PLIST.prod.bak' ] && mv '$INFO_PLIST.prod.bak' '$INFO_PLIST'
+        [ -f '$ICON_TINTED.prod.bak' ] && mv '$ICON_TINTED.prod.bak' '$ICON_TINTED'
+        [ -f '$ICON_DARK.prod.bak' ] && mv '$ICON_DARK.prod.bak' '$ICON_DARK'
+        [ -f '$ICON_LIGHT.prod.bak' ] && mv '$ICON_LIGHT.prod.bak' '$ICON_LIGHT'
+        [ -f '$PBXPROJ.prod.bak' ] && mv '$PBXPROJ.prod.bak' '$PBXPROJ'
+        echo -e '${YELLOW}🔁 Restored prod identity (pbxproj + Info.plist + icons).${NC}'
+    " EXIT
+
     sed -i.tmp \
         -e "s|PRODUCT_BUNDLE_IDENTIFIER = ${PROD_BUNDLE_ID};|PRODUCT_BUNDLE_IDENTIFIER = ${BETA_BUNDLE_ID};|g" \
         -e "s|PRODUCT_BUNDLE_IDENTIFIER = \"${PROD_SHARE_BUNDLE_ID}\";|PRODUCT_BUNDLE_IDENTIFIER = \"${BETA_SHARE_BUNDLE_ID}\";|g" \
         "$PBXPROJ"
     rm -f "$PBXPROJ.tmp"
     echo -e "${YELLOW}🧬 Patched $PBXPROJ:${NC} ${PROD_BUNDLE_ID} → ${BETA_BUNDLE_ID} (+ share extension)"
+
+    cp assets/branding/ios-light-beta.png "$ICON_LIGHT"
+    cp assets/branding/ios-dark-beta.png "$ICON_DARK"
+    cp assets/branding/ios-tinted-beta.png "$ICON_TINTED"
+    echo -e "${YELLOW}🎨 Swapped AppIcon to beta-banded variant${NC}"
+
+    /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName Qariah Beta' "$INFO_PLIST"
+    echo -e "${YELLOW}🏷️  Patched CFBundleDisplayName -> Qariah Beta${NC}"
 fi
 
 # Clean build folder (export IPA only — archive lives in Xcode-standard location)

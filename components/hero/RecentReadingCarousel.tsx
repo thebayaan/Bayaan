@@ -68,22 +68,24 @@ export function RecentReadingCarousel({
 
   const entries: DisplayEntry[] = useMemo(() => {
     const now = Date.now();
-    return recent
-      .map((rp, idx): DisplayEntry | null => {
-        const surah = getSurahForPage(rp.page);
-        if (!surah) return null;
-        const title =
-          idx === 0
-            ? 'CONTINUE READING'
-            : relativeTime(now, rp.openedAt).toUpperCase();
-        return {
-          key: `${rp.page}-${rp.openedAt}`,
-          surah,
-          resumePage: rp.page,
-          title,
-        };
-      })
-      .filter((x): x is DisplayEntry => x !== null);
+    const seenSurahIds = new Set<number>();
+    const deduped: DisplayEntry[] = [];
+    for (const rp of recent) {
+      const surah = getSurahForPage(rp.page);
+      if (!surah || seenSurahIds.has(surah.id)) continue;
+      seenSurahIds.add(surah.id);
+      const title =
+        deduped.length === 0
+          ? 'CONTINUE READING'
+          : relativeTime(now, rp.openedAt).toUpperCase();
+      deduped.push({
+        key: `${surah.id}-${rp.page}-${rp.openedAt}`,
+        surah,
+        resumePage: rp.page,
+        title,
+      });
+    }
+    return deduped;
   }, [recent]);
 
   const cardWidth = useMemo(() => {

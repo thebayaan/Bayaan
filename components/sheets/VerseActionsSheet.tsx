@@ -209,6 +209,25 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const isHighlighted = useVerseAnnotationsStore(
     state => !!state.highlights[verseKey],
   );
+  const hasNote = useVerseAnnotationsStore(state => state.hasNote(verseKey));
+
+  // Lookup an existing note id when the verse already has a note so the
+  // sheet opens straight into Edit mode instead of a blank "Add Note" form.
+  const [existingNoteId, setExistingNoteId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!hasNote || isRange || !verseKey) {
+      setExistingNoteId(null);
+      return;
+    }
+    let cancelled = false;
+    verseAnnotationService.getNotesForVerse(verseKey).then(notes => {
+      if (cancelled) return;
+      setExistingNoteId(notes[0]?.id ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hasNote, isRange, verseKey]);
 
   const handleToggleBookmark = useCallback(async () => {
     lightHaptics();
@@ -256,9 +275,47 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     }
   }, [verseKey, verseKeys, isRange, isHighlighted, hideCurrentSheet]);
 
-  const handleNote = useCallback(() => {
+  const handleNote = useCallback(async () => {
+    // Edit an existing note via the full VerseNoteSheet (supports the
+    // delete affordance + populated text input). Add a new note via the
+    // inline NoteContent panel, which is faster for the create case.
+    if (hasNote && existingNoteId && !isRange) {
+      await SheetManager.hide(props.sheetId);
+      SheetManager.show('verse-note', {
+        payload: {
+          verseKey,
+          surahNumber,
+          ayahNumber,
+          noteId: existingNoteId,
+          rewayah: resolvedRewayah,
+        },
+      });
+      return;
+    }
     setActiveScreen('note');
-  }, []);
+  }, [
+    hasNote,
+    existingNoteId,
+    isRange,
+    verseKey,
+    surahNumber,
+    ayahNumber,
+    resolvedRewayah,
+    props.sheetId,
+    setActiveScreen,
+  ]);
+
+  const handleRemoveNote = useCallback(async () => {
+    if (!verseKey || isRange) return;
+    lightHaptics();
+    const store = useVerseAnnotationsStore.getState();
+    const notes = await verseAnnotationService.getNotesForVerse(verseKey);
+    for (const n of notes) {
+      await verseAnnotationService.deleteNoteById(n.id);
+    }
+    store.removeNote(verseKey);
+    await SheetManager.hide(props.sheetId);
+  }, [verseKey, isRange, props.sheetId]);
 
   const handleCopy = useCallback(async () => {
     lightHaptics();
@@ -763,8 +820,28 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       size={moderateScale(18)}
                       color={theme.colors.text}
                     />
-                    <Text style={styles.optionText}>Add Note</Text>
+                    <Text style={styles.optionText}>
+                      {hasNote && !isRange ? 'Edit Note' : 'Add Note'}
+                    </Text>
                   </Pressable>
+                  {hasNote && !isRange ? (
+                    <>
+                      <View style={styles.divider} />
+                      <Pressable
+                        style={({pressed}) => [
+                          styles.option,
+                          pressed && styles.optionPressed,
+                        ]}
+                        onPress={handleRemoveNote}>
+                        <Feather
+                          name="minus-circle"
+                          size={moderateScale(18)}
+                          color={theme.colors.text}
+                        />
+                        <Text style={styles.optionText}>Remove Note</Text>
+                      </Pressable>
+                    </>
+                  ) : null}
                 </>
               )}
             </View>

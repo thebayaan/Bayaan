@@ -84,13 +84,21 @@ const NotesScreen = () => {
   }, []);
 
   const handleNotePress = useCallback((item: NoteData) => {
-    SheetManager.show('verse-note', {
-      payload: {
-        verseKey: item.note.verseKey,
-        surahNumber: item.note.surahNumber,
-        ayahNumber: item.note.ayahNumber,
-        noteId: item.note.id,
-      },
+    // Defer one frame so the row's press-out animation completes before the
+    // sheet mounts. Without this, the gesture-end can fall through onto the
+    // freshly-mounted sheet's backdrop and dismiss it (a sheet that briefly
+    // flashes open then closes is the visible symptom).
+    requestAnimationFrame(() => {
+      SheetManager.show('verse-note', {
+        payload: {
+          verseKey: item.note.verseKey,
+          surahNumber: item.note.surahNumber,
+          ayahNumber: item.note.ayahNumber,
+          verseKeys: item.note.verseKeys,
+          rewayah: item.note.rewayahId,
+          noteId: item.note.id,
+        },
+      });
     });
   }, []);
 
