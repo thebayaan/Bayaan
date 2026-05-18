@@ -7,7 +7,7 @@ description: Closes out a Qariah v2 sprint with fork-discipline. Cold-start safe
 
 Run these steps **in order** to close out a sprint cleanly before the next kickoff. This skill is **cold-start safe**: invoking `/qariah-post-sprint` in a fresh session is sufficient — Step 0 bootstraps context.
 
-The standard 9 steps are inherited from `~/.claude/skills/post-sprint/SKILL.md`. Five Qariah additions (Step 0 + Steps 10–13) layer fork-discipline + release publishing on top.
+The standard 9 steps are inherited from `~/.claude/skills/post-sprint/SKILL.md`. Six Qariah additions (Step 0 + Steps 10–14 + Step 15) layer fork-discipline + release publishing + parallel-sprint coordination on top.
 
 ---
 
@@ -18,10 +18,11 @@ Before doing anything else, read these in full:
 1. `~/claude/qariah-v2/CLAUDE.md` — operational doc, hard rules, current sprint summary.
 2. `~/claude/qariah-v2/HANDOFF.md` — stable pointer to the per-sprint handoff at `planning/handoffs/handoff-sprint-{N}.md`. Follow the pointer.
 3. `planning/sprint-{N}-plan.md` for the closing sprint — the acceptance criteria you're closing against.
+4. **`planning/ACTIVE_SPRINTS.md`** — live manifest. Confirm this sprint's row is in `Closing` (you'll move it to `Closed` in Step 15) and note any other sprints still `Active` (informs the external-state HEAD-check in Step 14).
 
 Also surface: `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/MEMORY.md` (auto-loaded; skim the **Current state** section).
 
-After this step, state in one sentence: which sprint is being closed, what landed vs. what didn't, and any known blockers carrying into close-out.
+After this step, state in one sentence: which sprint is being closed, what landed vs. what didn't, any known blockers, and whether any other sprints are still in flight (those drive the external-state HEAD-check).
 
 ## Steps 1–9 — Standard post-sprint workflow
 
@@ -113,6 +114,10 @@ Pre-checks:
 - `scripts/verify-version-sync.js` is clean (run `--fix` if not).
 - `xcodebuild -downloadPlatform iOS` has been run if Xcode was recently auto-updated (avoids "platform not installed" mid-archive — codified in Sprint 13 retro).
 - ~10 GB free disk for the archive + IPA + symbols.
+- **External-state HEAD-check (parallel-sprint coordination).** Read `planning/ACTIVE_SPRINTS.md`. If any other sprint is `Active` or `Closing` with overlapping external-state-write claims (TestFlight bundle variant, R2 catalog prefixes, ops-console operations, upstream PR targets):
+  - Fetch + verify `qariah-main` HEAD matches the base this branch was cut from (or has only advanced with non-overlapping changes).
+  - If a parallel sprint pushed to the overlapping external state since this sprint branched, **abort and surface to the user.** R2/TestFlight writes are last-writer-wins; pushing now will clobber the parallel sprint's state. Recovery: rebase on the parallel sprint's HEAD, re-verify boot-gate, then retry.
+  - This rule exists because Sprint 19 main and the Sprint 19 off-sprint patch both pushed to the live R2 catalog within a ~30-min window, leaving R2 inconsistent until the next 3-way merge. Git was clean; R2 was not.
 
 Publish:
 
@@ -136,6 +141,14 @@ After upload, record in Step 13's handoff:
 
 If skipped, note in the handoff so the next sprint's kickoff knows whether to pick up the publish.
 
+## Step 15 — Close the sprint in `ACTIVE_SPRINTS.md`
+
+Move this sprint's row from `Closing` to `Closed (last 30 days)` in `planning/ACTIVE_SPRINTS.md`. Fill in the final TestFlight beta build number + Delivery UUID (from Step 14) or note the skip reason.
+
+Prune any `Closed` rows older than 30 days at the bottom of the file — they're useful for cross-reference during nearby sprints, but stale beyond that.
+
+Commit the manifest update as part of the close-out PR or as a follow-on commit to `qariah-main`. The next kickoff reads this file as part of its Step 0; an out-of-date manifest defeats the whole coordination loop.
+
 ---
 
 ## When to use this skill
@@ -154,7 +167,7 @@ If skipped, note in the handoff so the next sprint's kickoff knows whether to pi
 
 When editing this skill, ask: **is this change Qariah-specific, or is it generic sprint hygiene?**
 
-- Qariah-specific (keep here): divergence-ledger step, branding-conformance grep, TestFlight `--beta` flag specifics, references to `qariah-main` / Bayaan / QF.
-- Generic (consider porting to `~/.claude/skills/post-sprint/`): cold-start read pattern (Step 0), TECH_DEBT pruning framework (Step 11), carryover-handoff structure (Step 13), the boot-gate-non-negotiable framing.
+- Qariah-specific (keep here): divergence-ledger step, branding-conformance grep, TestFlight `--beta` flag specifics, R2 external-state HEAD-check, `ACTIVE_SPRINTS.md` references, references to `qariah-main` / Bayaan / QF.
+- Generic (consider porting to `~/.claude/skills/post-sprint/`): cold-start read pattern (Step 0), TECH_DEBT pruning framework (Step 11), carryover-handoff structure (Step 13), the boot-gate-non-negotiable framing, the active-sprints-manifest pattern itself (Step 15) — most projects with parallel work would benefit from this.
 
 If a change qualifies as generic, port the relevant section back to `~/.claude/skills/post-sprint/SKILL.md` and leave a one-line "see base skill" pointer in the Qariah version. This keeps the fork-discipline principle (multi-tenant first) consistent across tooling, not just app code.

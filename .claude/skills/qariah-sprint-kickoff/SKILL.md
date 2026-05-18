@@ -13,14 +13,37 @@ The first hour of every sprint is spent on context-load + upstream review + dive
 
 ## Step 0 — Cold-start context load
 
-Before doing anything else, read these two files in full:
+Before doing anything else, read these in full:
 
 1. `~/claude/qariah-v2/CLAUDE.md` — operational doc, hard rules, latest sprint summary.
 2. `~/claude/qariah-v2/HANDOFF.md` — stable pointer to the most recent per-sprint handoff (under `planning/handoffs/handoff-sprint-{N}.md`). Follow the pointer and read that handoff too — its "Deferred to Sprint N+1" section is the primary input to scope.
+3. **`~/claude/qariah-v2/planning/ACTIVE_SPRINTS.md`** — live manifest of in-flight sprints. The collision-detection step (Step 0.5 below) reads from here.
 
 Also surface from memory: `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/MEMORY.md` is auto-loaded; skim the **Current state** section for the latest sprint-state entry.
 
-After this step, state in one sentence: which sprint just closed, what the headline carryover items are, and what sprint number is being kicked off.
+Run `git worktree list` to corroborate what the manifest says — if a worktree appears on disk but isn't in the manifest (or vice versa), surface the drift to the user before proceeding.
+
+After this step, state in one sentence: which sprint just closed, what the headline carryover items are, what sprint number is being kicked off, and which other sprints (if any) are currently `Active` or `Closing`.
+
+## Step 0.5 — Parallel-sprint collision detection
+
+If `ACTIVE_SPRINTS.md` shows zero `Active` or `Closing` sprints: skip this step; branch off `qariah-main` as normal in Step 5.
+
+If there are active/closing sprints, **before scoping**, draft the new sprint's expected:
+- **File footprint** — list of paths the sprint is likely to heavily touch, inferred from the carryover handoff + TECH_DEBT picks. Best-effort.
+- **External-state-write claims** — any R2 catalog mutations, ops-console operations, upstream PR targets, TestFlight bundle uploads the sprint will perform.
+- **Reserved counter ranges** — next DIVERGENCE_LEDGER row #s, next TECH_DEBT row #s, next `DATA_VERSION` bump.
+
+Then auto-detect overlap with each active sprint's claims in the manifest:
+
+| Overlap type | What it means | Action |
+|---|---|---|
+| **No overlap** | New sprint touches paths none of the in-flight sprints care about | Branch off `qariah-main` (Step 5). Proceed normally. |
+| **File-footprint overlap only** | Shared paths in git-tracked files (e.g., `config/featureFlags.ts`, `DIVERGENCE_LEDGER.md`) | Branch off the overlapping sprint's HEAD instead of `qariah-main` (the Sprint-18-off-Sprint-17 pattern). Rebase or cherry-pick at close. Note this in the sprint plan. |
+| **External-state-write overlap** | Both sprints will write the same R2 prefix, ops-console catalog, upstream PR queue, or TestFlight bundle variant | **STOP and surface to the user.** These collisions are NOT git-mergeable — they're last-writer-wins on live state. Two recovery options: (a) sequence — wait for the other sprint to close + verify HEAD before this one starts external writes, or (b) carve scope so the new sprint avoids the contested external surface. User picks. |
+| **Reserved-counter overlap** | Both sprints reserve the same DIVERGENCE_LEDGER #, TECH_DEBT #, or DATA_VERSION bump | Shift the new sprint's reservation to the next free range. Mechanical. |
+
+Document the detection result + chosen branching strategy in the sprint plan (Step 4).
 
 ## Step 1 — Review upstream Bayaan changes
 
@@ -91,11 +114,15 @@ Combine the carryover stories (from handoff) + Bucket A picks (from step 3) + se
 
 **Verify scope back to the user.** Present the scope as a short summary — goal, story list (max 1-line each), divergences, upstream-PR targets, TECH_DEBT rows being bundled. **Proceed unless the user objects in the same turn.** This is a soft gate, not a hard one — for a cold-start `/qariah-sprint-kickoff` the goal is to move into worktree setup without a second prompt unless the user pushes back.
 
-## Step 5 — Set up the sprint worktree
+## Step 5 — Set up the sprint worktree + register in manifest
+
+Branch off the base chosen in Step 0.5 (default `qariah-main`; the overlapping sprint's HEAD if file-footprint overlap was detected):
 
 ```bash
 cd ~/claude/qariah-v2
-git worktree add ../qariah-v2-sprint-{N} -b sprint-{N}-qariah-{descriptor} qariah-main
+# BASE is qariah-main by default, or e.g. sprint-{M}-qariah-{descriptor} if branching off an active sprint
+BASE=qariah-main
+git worktree add ../qariah-v2-sprint-{N} -b sprint-{N}-qariah-{descriptor} ${BASE}
 cd ../qariah-v2-sprint-{N}
 npm install
 ```
@@ -103,6 +130,15 @@ npm install
 The worktree pattern keeps sprint work isolated from the main `qariah-v2` checkout, so the main tree stays available for upstream-sync reviews and emergency fixes.
 
 If sprint-plan.md wasn't yet written in step 4, write it now under the new worktree's `planning/`.
+
+**Register the new sprint in `planning/ACTIVE_SPRINTS.md`** under the `Active` section. Required fields (per the schema at the top of that file):
+- Sprint #, branch, worktree path, kickoff date, story IDs
+- File footprint (from Step 0.5)
+- External-state-write claims (from Step 0.5)
+- Reserved counter ranges (from Step 0.5)
+- TestFlight beta: `pending` (post-sprint fills in)
+
+Commit this entry on the new sprint branch as the first commit, so subsequent kickoffs see it immediately on the next `git fetch`.
 
 ## Step 6 — Verify the worktree builds
 
@@ -145,7 +181,7 @@ This makes the sprint resumable across Claude Code sessions.
 
 When editing this skill, ask: **is this change Qariah-specific, or is it generic sprint hygiene?**
 
-- Qariah-specific (keep here): divergence-ledger review, TECH_DEBT bucket criteria tied to QF/Bayaan dynamics, references to `qariah-main` / `DIVERGENCE_LEDGER.md` / `upstream-first-refactor-check`.
-- Generic (consider porting to `~/.claude/skills/sprint-planning/` or the team's base kickoff skill if one exists): cold-start read pattern (CLAUDE.md + HANDOFF.md), TECH_DEBT bucket A/B/C framework itself, scope-verification gate, worktree-isolation pattern.
+- Qariah-specific (keep here): divergence-ledger review, TECH_DEBT bucket criteria tied to QF/Bayaan dynamics, references to `qariah-main` / `DIVERGENCE_LEDGER.md` / `upstream-first-refactor-check`, R2 external-state-write semantics in Step 0.5.
+- Generic (consider porting to `~/.claude/skills/sprint-planning/` or the team's base kickoff skill if one exists): cold-start read pattern (CLAUDE.md + HANDOFF.md), TECH_DEBT bucket A/B/C framework itself, scope-verification gate, worktree-isolation pattern, the active-sprints-manifest + collision-detection framework (Step 0.5 + Step 5 manifest registration) — most projects with parallel work would benefit from this.
 
 If a change qualifies as generic, port the relevant section back to the base skill and leave a one-line "see also" pointer in the Qariah version. This keeps the fork-discipline principle (multi-tenant first) consistent across our own tooling, not just app code.
