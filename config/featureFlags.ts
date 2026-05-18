@@ -40,7 +40,15 @@ export const featureFlags = {
   coloredHighlights: false, // v2.x
 
   /** Per-verse text notes. Native QF resource fits when un-hidden. */
-  verseNotes: false, // v2.x
+  verseNotes: true, // v2 — Sprint 18 launch (local-only baseline; QF sync ships in Slice B)
+
+  /**
+   * Sprint 18 — Recent reading carousel (replaces the single CONTINUE READING
+   * hero with a horizontal rail of the last 5 stopping points). Falls back to
+   * the single-hero behavior when false. Pairs with upstream RFC-011
+   * (`branding.continueReadingHistorySize?: number`).
+   */
+  qariahRecentPagesCarousel: true, // v2 (degrades to single hero when false)
 
   // ───────── Permanently dropped ─────────
 

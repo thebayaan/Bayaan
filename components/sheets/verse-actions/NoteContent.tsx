@@ -1,5 +1,5 @@
 import React, {useState, useMemo, useCallback} from 'react';
-import {View, TextInput, Pressable, Text} from 'react-native';
+import {View, TextInput, Pressable, Switch, Text} from 'react-native';
 import {ScrollView} from 'react-native-actions-sheet';
 import {
   ScaledSheet,
@@ -12,6 +12,8 @@ import {Feather} from '@expo/vector-icons';
 import Color from 'color';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
+import {useAuth} from '@/services/auth/AuthContext';
+import {pushLocalNoteToQf} from '@/services/userState/notesSync';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
 
 interface NoteContentProps {
@@ -35,12 +37,18 @@ export const NoteContent: React.FC<NoteContentProps> = ({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const isRange = verseKeys && verseKeys.length > 1;
   const [noteText, setNoteText] = useState('');
+  const [publish, setPublish] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const {status: authStatus} = useAuth();
+  const signedIn = authStatus === 'authenticated';
 
   const handleSave = useCallback(async () => {
-    if (!noteText.trim()) return;
+    if (!noteText.trim() || saving) return;
+    setSaving(true);
 
     const allKeys = isRange ? verseKeys! : [verseKey];
-    await verseAnnotationService.addNote(
+    const localNote = await verseAnnotationService.addNote(
       verseKey,
       surahNumber,
       ayahNumber,
@@ -52,6 +60,19 @@ export const NoteContent: React.FC<NoteContentProps> = ({
     for (const vk of allKeys) {
       store.addNote(vk);
     }
+
+    // Fire-and-forget QF push (signed-in users only). The user's note is
+    // already saved locally — QF failures don't block the UI close. Errors
+    // are logged for triage but not surfaced to the user.
+    if (signedIn) {
+      try {
+        await pushLocalNoteToQf(localNote, {publish});
+      } catch (err) {
+        console.warn('[NoteContent] QF push failed', err);
+      }
+    }
+
+    setSaving(false);
     onDone();
   }, [
     verseKey,
@@ -62,9 +83,12 @@ export const NoteContent: React.FC<NoteContentProps> = ({
     noteText,
     onDone,
     rewayah,
+    signedIn,
+    publish,
+    saving,
   ]);
 
-  const canSave = noteText.trim().length > 0;
+  const canSave = noteText.trim().length > 0 && !saving;
 
   return (
     <ScrollView
@@ -92,6 +116,25 @@ export const NoteContent: React.FC<NoteContentProps> = ({
         autoFocus
       />
 
+      {signedIn ? (
+        <View style={styles.toggleRow}>
+          <View style={styles.toggleLabels}>
+            <Text style={styles.toggleTitle}>Publish to QuranReflect</Text>
+            <Text style={styles.toggleSubtitle}>
+              Visible on QF community surfaces under your name
+            </Text>
+          </View>
+          <Switch
+            value={publish}
+            onValueChange={setPublish}
+            trackColor={{
+              false: Color(theme.colors.text).alpha(0.15).toString(),
+              true: theme.colors.primary,
+            }}
+          />
+        </View>
+      ) : null}
+
       <Pressable
         style={({pressed}) => [
           styles.saveButton,
@@ -105,7 +148,13 @@ export const NoteContent: React.FC<NoteContentProps> = ({
           size={moderateScale(16)}
           color={theme.colors.text}
         />
-        <Text style={styles.saveButtonText}>Save Note</Text>
+        <Text style={styles.saveButtonText}>
+          {saving
+            ? 'Saving…'
+            : publish && signedIn
+              ? 'Publish reflection'
+              : 'Save Note'}
+        </Text>
       </Pressable>
     </ScrollView>
   );
@@ -131,7 +180,34 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(15),
       fontFamily: 'Manrope-Regular',
       color: theme.colors.text,
-      marginBottom: moderateScale(16),
+      marginBottom: moderateScale(12),
+    },
+    toggleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: moderateScale(12),
+      backgroundColor: Color(theme.colors.text).alpha(0.04).toString(),
+      borderRadius: moderateScale(12),
+      borderWidth: 1,
+      borderColor: Color(theme.colors.text).alpha(0.06).toString(),
+      paddingVertical: moderateScale(10),
+      paddingHorizontal: moderateScale(14),
+      marginBottom: moderateScale(14),
+    },
+    toggleLabels: {
+      flex: 1,
+    },
+    toggleTitle: {
+      fontSize: moderateScale(14),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.text,
+    },
+    toggleSubtitle: {
+      fontSize: moderateScale(11),
+      fontFamily: 'Manrope-Regular',
+      color: theme.colors.textSecondary,
+      marginTop: moderateScale(2),
     },
     saveButton: {
       flexDirection: 'row',

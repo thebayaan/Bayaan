@@ -92,6 +92,41 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-17 — Sprint 18 (Notes + reflections + recent-reading carousel) **CLOSED**. Single-session autonomous run. Detail in `planning/retro-sprint-18.md` + `planning/handoffs/handoff-sprint-18.md` + `planning/sprint-18-plan.md`. PR [#23](https://github.com/omar-zarka/qariah-v2/pull/23). RFC-011 [thebayaan/Bayaan#264](https://github.com/thebayaan/Bayaan/pull/264) opened upstream (`branding.continueReadingHistorySize?: number`).
+
+Headline: **13 stories across 3 slices (notes-local / recent-reading / notes-QF-sync) landed in one session.** Slice B was pulled in mid-sprint per user direction. Notes + reflections feature now end-to-end: long-press → write → save (local always; QF synced when signed in; published to QuranReflect when toggle on). Recent reading hero now a 5-card horizontal carousel behind `qariahRecentPagesCarousel` flag. First-sign-in pull of existing QF notes wired via `notesRestore.ts`.
+
+Sprint 18 deliverables:
+- **S18.A1** — `verseNotes: false → true` (Bayaan upstream had the entire path pre-wired).
+- **S18.A2-A3** — No-op (long-press wiring + VerseActionsSheet→NoteContent bridge already shipped upstream; flag flip unlocked it).
+- **S18.A4** — Notes shortcut icon in Mushaf-tab options bar.
+- **S18.D1** — `MushafSessionStore` widened to `RecentPage[]` FIFO (cap 5, dedupe-and-promote; legacy `lastReadPage: number` migrated transparently).
+- **S18.D2** — `RecentReadingCarousel` behind `qariahRecentPagesCarousel: true` flag; `ContinueReadingHero` delegates when flag on AND history non-empty.
+- **S18.D3** — RFC-011 doc-only PR upstream.
+- **S18.B1** — Add `note` + `post` bare OAuth scopes to `services/auth/config.ts`.
+- **S18.B2** — `VerseNote` schema gains `qfNoteId` + `qfPostId`; idempotent SQLite ALTER TABLE; new `patchNoteQfIds` + `getNoteByQfNoteId` on DB service.
+- **S18.B3** — New `services/userState/notes.ts` — SDK wrapper over `auth.v1.notes.*` + `quranReflect.v1.posts.remove`.
+- **S18.B4** — Publish toggle on both `NoteContent` (create flow) and `VerseNoteSheet` (edit flow); new `notesSync.ts` orchestrates local↔QF.
+- **S18.B5** — `notesRestore.ts` first-sign-in QF Notes pull wired into `UserStateContext` after Sprint-11 v1 favorites restore.
+
+**Boot-gate:** `tsc --noEmit` ✅ clean throughout. `expo export --platform ios` + `--platform android` ✅ clean (54 MB Hermes both). Branding-conformance pre-flight ✅ green (no new brand strings). Native sim launch + real-device QF prelive round-trip deferred to user-driven follow-up paired with S17.12 TestFlight cycle.
+
+**New standing rules (Sprint 18):**
+- **At sprint kickoff, grep the upstream codebase for the gated infrastructure of any flag you're about to flip — half the work may already be done.** S18.A2 + S18.A3 were planned as ~½ day each; both turned out to be no-ops because Bayaan upstream had already implemented the entire long-press → action-sheet → note flow gated behind the same flag. A 5-min grep at scoping would have caught it.
+- **The SDK's `quranReflect.v1.posts.*` is string-indexed.** HTTP `delete` maps to method name `remove` (via `HTTP_METHOD_TO_MUTATION_NAME`). Unpublish is `sdk.quranReflect.v1.posts.remove({path: {id: postId}})`.
+- **`OperationRequest.path` (not `pathParameters`) is the SDK's path-params key.** QF docs call them "path parameters" but the SDK shortens to `path`.
+- **MMKV singleton → array migration is transparent.** Detect legacy `number` key on first read, seed `[{page: legacy, openedAt: Date.now()}]`. No explicit migration step needed.
+- **When the previous sprint's branch is unmerged-but-stable, kick off the next sprint from that branch (not main).** S18 branched off `sprint-17-qariah-sdk-and-rfc-010` because Slice B's `notes.ts` depends on S17.2's SDK client. Branching off `qariah-main` would have meant designing against a deleted file.
+- **For local-DB ↔ external-service sync, separate the orchestration into its own file.** `notes.ts` (thin SDK wrapper) + `notesSync.ts` (orchestration) + `VerseAnnotationDatabaseService.ts` (local CRUD). Local-first vs server-first policy lives only in the orchestration file.
+
+**Deferred to Sprint 19:**
+- Real-device prelive round-trip for Slice B (paired with S17.12 TestFlight cycle).
+- App-side cleanup once RFC-011 merges (retire `qariahRecentPagesCarousel` flag; lift into `branding.continueReadingHistorySize`).
+- Tier 2 — grouped Osman ping on 9 OPEN Bayaan PRs (#244, #245, #251, #255, #260, #261, #262, #263, #264).
+- TECH_DEBT #53 (QF public OAuth client), #67 (SDK papercut upstream issue).
+
+---
+
 2026-05-17 — Sprint 17 (`@quranjs/api/public` SDK migration + s14r5 land + RFC-010 upstream + fork-hygiene sweep) **CLOSED** (autonomous close 2026-05-16; full close after user-test pass 2026-05-17). Single-session autonomous run with two parallel sub-agents in isolated sub-worktrees, followed by a foreground iOS-sim user-test session with omarzarka driving 12 additional polish commits (S17.13). Detail in `planning/retro-sprint-17.md` + `planning/handoffs/handoff-sprint-17.md` + `planning/sprint-17-plan.md`.
 
 Headline: **11 of 11 in-scope stories landed on `sprint-17-qariah-sdk-and-rfc-010` (14 commits, +2163 / −548 across 67 files). 5 TECH_DEBT rows closed (#43 SurahNameV4 race, #46 worktree bootstrap, #60 country silhouettes, #64 Elizaveta surah 114, #65 dead row flags). 1 new upstream RFC PR — [thebayaan/Bayaan#263](https://github.com/thebayaan/Bayaan/pull/263). 7th open Qariah-authored upstream PR (queue now: #245, #251, #255, #260, #261, #262, #263).**

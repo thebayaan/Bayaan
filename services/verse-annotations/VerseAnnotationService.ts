@@ -83,6 +83,12 @@ class VerseAnnotationService {
   deleteNoteById = verseAnnotationDatabaseService.deleteNoteById.bind(
     verseAnnotationDatabaseService,
   );
+  patchNoteQfIds = verseAnnotationDatabaseService.patchNoteQfIds.bind(
+    verseAnnotationDatabaseService,
+  );
+  getNoteByQfNoteId = verseAnnotationDatabaseService.getNoteByQfNoteId.bind(
+    verseAnnotationDatabaseService,
+  );
   getNotesCountForVerse =
     verseAnnotationDatabaseService.getNotesCountForVerse.bind(
       verseAnnotationDatabaseService,

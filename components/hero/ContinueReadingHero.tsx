@@ -4,8 +4,10 @@ import {moderateScale} from 'react-native-size-matters';
 import {useFocusEffect} from '@react-navigation/native';
 import {SURAHS, Surah} from '@/data/surahData';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
+import {isFeatureEnabled} from '@/config/featureFlags';
 import {HeroSection} from './HeroSection';
 import {SurahHeroSection} from './SurahsHero';
+import {RecentReadingCarousel} from './RecentReadingCarousel';
 
 function getSurahOfTheDay(): Surah {
   const today = new Date();
@@ -64,6 +66,17 @@ export function ContinueReadingHero({
     () => ({width: '100%', height: SECTION_HEIGHT}),
     [],
   );
+
+  // Sprint 18 — when the recent-pages carousel is on AND we actually have
+  // reading history, delegate to the multi-card layout. When history is
+  // empty the carousel would render nothing useful, so we fall through to
+  // the single-hero "Surah of the Day" branch below.
+  if (
+    isFeatureEnabled('qariahRecentPagesCarousel') &&
+    lastReadPage !== null
+  ) {
+    return <RecentReadingCarousel onSurahLongPress={onSurahLongPress} />;
+  }
 
   return (
     <HeroSection

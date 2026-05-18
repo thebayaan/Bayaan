@@ -31,6 +31,8 @@ interface NoteRow {
   created_at: number;
   updated_at: number;
   rewayah_id: string | null;
+  qf_note_id: string | null;
+  qf_post_id: string | null;
 }
 
 interface HighlightRow {
@@ -77,6 +79,8 @@ function mapNoteRow(row: NoteRow): VerseNote {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     rewayahId: parseRewayahId(row.rewayah_id),
+    qfNoteId: row.qf_note_id,
+    qfPostId: row.qf_post_id,
   };
 }
 
@@ -228,6 +232,22 @@ class VerseAnnotationDatabaseService {
       await this.db.execAsync(`ALTER TABLE notes ADD COLUMN verse_keys TEXT;`);
     } catch {
       // Column already exists
+    }
+
+    // Sprint 18 — add qf_note_id + qf_post_id columns for QF Notes sync
+    // (Slice B). Both are nullable. qf_note_id is set when the local row
+    // has been synced to QF; qf_post_id is set when the note has been
+    // published (via auth.v1.notes/{id}/publish → returns postId). Both
+    // idempotent on rerun — duplicate-column errors are swallowed.
+    for (const col of ['qf_note_id', 'qf_post_id']) {
+      try {
+        await this.db.execAsync(
+          `ALTER TABLE notes ADD COLUMN ${col} TEXT;`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        if (!msg.toLowerCase().includes('duplicate column')) throw err;
+      }
     }
 
     // Migration: add rewayah_id column to all three annotation tables.
@@ -385,11 +405,54 @@ class VerseAnnotationDatabaseService {
     );
   }
 
+  /**
+   * Sprint 18 — patch QF sync ids on a local note row. Used by
+   * `services/userState/notes.ts` to record server-side ids after a
+   * create/publish round-trip. Pass `undefined` to leave a field
+   * unchanged; pass `null` to explicitly clear it (e.g. after unpublish).
+   */
+  async patchNoteQfIds(
+    noteId: string,
+    ids: {qfNoteId?: string | null; qfPostId?: string | null},
+  ): Promise<void> {
+    const db = await this.ensureReady();
+    const sets: string[] = [];
+    const args: Array<string | null> = [];
+    if (Object.prototype.hasOwnProperty.call(ids, 'qfNoteId')) {
+      sets.push('qf_note_id = ?');
+      args.push(ids.qfNoteId ?? null);
+    }
+    if (Object.prototype.hasOwnProperty.call(ids, 'qfPostId')) {
+      sets.push('qf_post_id = ?');
+      args.push(ids.qfPostId ?? null);
+    }
+    if (sets.length === 0) return;
+    args.push(noteId);
+    await db.runAsync(
+      `UPDATE notes SET ${sets.join(', ')} WHERE id = ?`,
+      args,
+    );
+  }
+
   async getNoteById(noteId: string): Promise<VerseNote | null> {
     const db = await this.ensureReady();
     const row = (await db.getFirstAsync(`SELECT * FROM notes WHERE id = ?`, [
       noteId,
     ])) as NoteRow | null;
+    return row ? mapNoteRow(row) : null;
+  }
+
+  /**
+   * Sprint 18 — lookup by QF Notes API id. Used by the first-sign-in
+   * restore path (`services/userState/notesRestore.ts`) to dedupe QF
+   * notes against any local row that's already been synced.
+   */
+  async getNoteByQfNoteId(qfNoteId: string): Promise<VerseNote | null> {
+    const db = await this.ensureReady();
+    const row = (await db.getFirstAsync(
+      `SELECT * FROM notes WHERE qf_note_id = ?`,
+      [qfNoteId],
+    )) as NoteRow | null;
     return row ? mapNoteRow(row) : null;
   }
 

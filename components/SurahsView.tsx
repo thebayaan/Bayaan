@@ -1,6 +1,7 @@
 import React, {useMemo, useCallback} from 'react';
 import {View, Text, StyleSheet, Pressable, Platform} from 'react-native';
 import {FlashList, type ListRenderItemInfo} from '@shopify/flash-list';
+import {useRouter} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
 import {moderateScale} from 'react-native-size-matters';
 import {SurahCard} from './cards/SurahCard';
@@ -15,6 +16,7 @@ import {getJuzForSurah, getJuzName} from '@/data/juzData';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ContinueReadingHero} from '@/components/hero/ContinueReadingHero';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 interface SurahsViewProps {
   onSurahPress: (surah: Surah) => void;
@@ -47,6 +49,11 @@ export default function SurahsView({
   const {theme} = useTheme();
   const bottomInset = useBottomInset();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+
+  const handleOpenNotes = useCallback(() => {
+    router.push('/collection/notes');
+  }, [router]);
 
   // Persisted settings
   const viewMode = useSettings(state => state.browseViewMode);
@@ -247,13 +254,27 @@ export default function SurahsView({
             })}
           </View>
 
-          <Pressable style={styles.viewModeButton} onPress={toggleViewMode}>
-            <Feather
-              name={viewMode === 'card' ? 'list' : 'grid'}
-              size={moderateScale(16)}
-              color={theme.colors.text}
-            />
-          </Pressable>
+          <View style={styles.headerActions}>
+            {isFeatureEnabled('verseNotes') && (
+              <Pressable
+                style={styles.viewModeButton}
+                onPress={handleOpenNotes}
+                accessibilityLabel="Open Notes">
+                <Feather
+                  name="edit-3"
+                  size={moderateScale(16)}
+                  color={theme.colors.text}
+                />
+              </Pressable>
+            )}
+            <Pressable style={styles.viewModeButton} onPress={toggleViewMode}>
+              <Feather
+                name={viewMode === 'card' ? 'list' : 'grid'}
+                size={moderateScale(16)}
+                color={theme.colors.text}
+              />
+            </Pressable>
+          </View>
         </View>
       </View>
     ),
@@ -264,6 +285,7 @@ export default function SurahsView({
       theme.colors,
       changeSortOption,
       toggleViewMode,
+      handleOpenNotes,
     ],
   );
 
@@ -301,6 +323,11 @@ const styles = StyleSheet.create({
   },
   heroContainer: {
     marginBottom: 0,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: moderateScale(8),
   },
   optionsBar: {
     flexDirection: 'row',

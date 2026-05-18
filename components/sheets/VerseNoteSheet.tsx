@@ -1,5 +1,5 @@
 import React, {useState, useMemo, useCallback, useEffect} from 'react';
-import {View, Text, TextInput, Pressable} from 'react-native';
+import {View, Text, TextInput, Pressable, Switch} from 'react-native';
 import {
   ScaledSheet,
   moderateScale,
@@ -14,8 +14,15 @@ import ActionSheet, {
 } from 'react-native-actions-sheet';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
+import type {VerseNote} from '@/types/verse-annotations';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
+import {useAuth} from '@/services/auth/AuthContext';
+import {
+  pushLocalNoteToQf,
+  setNotePublishState,
+  syncDeleteToQf,
+} from '@/services/userState/notesSync';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
 
 export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
@@ -32,6 +39,12 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
 
   const [noteText, setNoteText] = useState('');
   const [isEditMode, setIsEditMode] = useState(false);
+  const [loadedNote, setLoadedNote] = useState<VerseNote | null>(null);
+  const [publish, setPublish] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const {status: authStatus} = useAuth();
+  const signedIn = authStatus === 'authenticated';
 
   // Compute range-aware reference text
   const verseRefText = useMemo(() => {
@@ -52,34 +65,77 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
     if (noteId) {
       verseAnnotationService.getNoteById(noteId).then(note => {
         if (note) {
+          setLoadedNote(note);
           setNoteText(note.content);
           setIsEditMode(true);
+          // Seed the publish toggle from the persisted state — a note
+          // with a qfPostId is currently a Reflection.
+          setPublish(!!note.qfPostId);
         }
       });
     }
   }, [verseKey, noteId]);
 
   const handleSave = useCallback(async () => {
-    if (!noteText.trim()) return;
+    if (!noteText.trim() || saving) return;
+    setSaving(true);
 
-    if (isEditMode && noteId) {
-      await verseAnnotationService.updateNote(noteId, noteText.trim());
-    } else {
-      const allKeys = isRange ? verseKeys : [verseKey];
-      await verseAnnotationService.addNote(
-        verseKey,
-        surahNumber,
-        ayahNumber,
-        noteText.trim(),
-        isRange ? verseKeys : undefined,
-        rewayah,
-      );
-      const store = useVerseAnnotationsStore.getState();
-      for (const vk of allKeys) {
-        store.addNote(vk);
+    try {
+      if (isEditMode && noteId) {
+        const trimmed = noteText.trim();
+        await verseAnnotationService.updateNote(noteId, trimmed);
+
+        // Sync the publish state if we have a synced QF note. If the note
+        // was never pushed to QF (signed-out user editing a local-only
+        // note), the toggle is hidden so we don't reach this branch.
+        if (signedIn && loadedNote?.qfNoteId) {
+          try {
+            // Push the body update too — the user may have edited it.
+            await setNotePublishState(
+              {...loadedNote, content: trimmed},
+              publish,
+            );
+          } catch (err) {
+            console.warn('[VerseNoteSheet] publish toggle failed', err);
+          }
+        } else if (signedIn && !loadedNote?.qfNoteId) {
+          // Note pre-dates QF sync; push it up on first edit.
+          try {
+            const refreshed = await verseAnnotationService.getNoteById(noteId);
+            if (refreshed) {
+              await pushLocalNoteToQf(refreshed, {publish});
+            }
+          } catch (err) {
+            console.warn('[VerseNoteSheet] late QF push failed', err);
+          }
+        }
+      } else {
+        const allKeys = isRange ? verseKeys : [verseKey];
+        const localNote = await verseAnnotationService.addNote(
+          verseKey,
+          surahNumber,
+          ayahNumber,
+          noteText.trim(),
+          isRange ? verseKeys : undefined,
+          rewayah,
+        );
+        const store = useVerseAnnotationsStore.getState();
+        for (const vk of allKeys) {
+          store.addNote(vk);
+        }
+
+        if (signedIn) {
+          try {
+            await pushLocalNoteToQf(localNote, {publish});
+          } catch (err) {
+            console.warn('[VerseNoteSheet] QF push failed', err);
+          }
+        }
       }
+    } finally {
+      setSaving(false);
+      SheetManager.hideAll();
     }
-    SheetManager.hideAll();
   }, [
     verseKey,
     verseKeys,
@@ -90,10 +146,18 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
     isEditMode,
     noteId,
     rewayah,
+    signedIn,
+    loadedNote,
+    publish,
+    saving,
   ]);
 
   const handleDelete = useCallback(async () => {
     if (!noteId) return;
+    // Best-effort QF delete first — local delete is authoritative either way.
+    if (loadedNote) {
+      await syncDeleteToQf(loadedNote);
+    }
     await verseAnnotationService.deleteNoteById(noteId);
     const remaining =
       await verseAnnotationService.getNotesCountForVerse(verseKey);
@@ -101,9 +165,9 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
       useVerseAnnotationsStore.getState().removeNote(verseKey);
     }
     SheetManager.hideAll();
-  }, [verseKey, noteId]);
+  }, [verseKey, noteId, loadedNote]);
 
-  const canSave = noteText.trim().length > 0;
+  const canSave = noteText.trim().length > 0 && !saving;
 
   return (
     <ActionSheet
@@ -140,6 +204,25 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
           autoFocus
         />
 
+        {signedIn ? (
+          <View style={styles.toggleRow}>
+            <View style={styles.toggleLabels}>
+              <Text style={styles.toggleTitle}>Publish to QuranReflect</Text>
+              <Text style={styles.toggleSubtitle}>
+                Visible on QF community surfaces under your name
+              </Text>
+            </View>
+            <Switch
+              value={publish}
+              onValueChange={setPublish}
+              trackColor={{
+                false: Color(theme.colors.text).alpha(0.15).toString(),
+                true: theme.colors.primary,
+              }}
+            />
+          </View>
+        ) : null}
+
         <Pressable
           style={[styles.saveButton, !canSave && styles.saveButtonDisabled]}
           onPress={handleSave}
@@ -154,7 +237,15 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
               styles.saveButtonText,
               !canSave && styles.saveButtonTextDisabled,
             ]}>
-            {isEditMode ? 'Update Note' : 'Save Note'}
+            {saving
+              ? 'Saving…'
+              : isEditMode
+                ? publish && signedIn
+                  ? 'Update + publish'
+                  : 'Update Note'
+                : publish && signedIn
+                  ? 'Publish reflection'
+                  : 'Save Note'}
           </Text>
         </Pressable>
 
@@ -204,6 +295,33 @@ const createStyles = (theme: Theme) =>
       borderRadius: moderateScale(12),
       padding: moderateScale(16),
       marginBottom: verticalScale(16),
+    },
+    toggleRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: moderateScale(12),
+      backgroundColor: Color(theme.colors.text).alpha(0.04).toString(),
+      borderRadius: moderateScale(12),
+      borderWidth: 1,
+      borderColor: Color(theme.colors.text).alpha(0.06).toString(),
+      paddingVertical: moderateScale(10),
+      paddingHorizontal: moderateScale(14),
+      marginBottom: verticalScale(14),
+    },
+    toggleLabels: {
+      flex: 1,
+    },
+    toggleTitle: {
+      fontSize: moderateScale(14),
+      fontFamily: theme.fonts.semiBold,
+      color: theme.colors.text,
+    },
+    toggleSubtitle: {
+      fontSize: moderateScale(11),
+      fontFamily: theme.fonts.regular,
+      color: theme.colors.textSecondary,
+      marginTop: moderateScale(2),
     },
     textInput: {
       backgroundColor: theme.colors.card,

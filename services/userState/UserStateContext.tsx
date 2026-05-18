@@ -42,6 +42,7 @@ import {getLatestReadingSession} from './readingSessions';
 // (TECH_DEBT #50) after the Sprint 11 R2 v1-restore path superseded it; no
 // out-of-tree callers surfaced over a sprint of observation.
 import {checkForV1Restore, type RestoreCandidate} from './v1Restore';
+import {restoreQfNotesOnce} from './notesRestore';
 import {V1RestoreModal} from '@/components/auth/V1RestoreModal';
 import * as Sentry from '@sentry/react-native';
 
@@ -138,6 +139,23 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
       // dead code post-Sprint-11 and added a round-trip on every auth event.
       // Sprint 11 — v1 restore check (idempotent; sets done-flag on terminal states).
       if (!cancelled) await runV1RestoreCheck();
+      // Sprint 18 — pull existing QF Notes into local SQLite on first
+      // sign-in. Idempotent (gated by sidecar AsyncStorage key).
+      if (!cancelled) {
+        try {
+          const result = await restoreQfNotesOnce();
+          if (__DEV__ && result.kind === 'restored') {
+            console.log(`[notesRestore] inserted ${result.count} notes`);
+          } else if (result.kind === 'error') {
+            Sentry.captureMessage(
+              `notesRestore error: ${result.detail}`,
+              {tags: {scope: 'notes-restore'}, level: 'warning'},
+            );
+          }
+        } catch (e) {
+          Sentry.captureException(e, {tags: {scope: 'notes-restore'}});
+        }
+      }
       if (!cancelled) scheduleSyncFlush('initial-auth-pull');
     })();
     return () => {

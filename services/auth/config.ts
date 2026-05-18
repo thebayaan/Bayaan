@@ -68,6 +68,15 @@ const DEFAULT_SCOPES = [
   'bookmark',
   'goal',
   'streak',
+  // Sprint 18 — local notes + QF Notes sync + publish-to-QuranReflect.
+  // Per S5.1 standing rule, request the bare parent scope (`note`), not
+  // dotted children. `note` grants read/create/update/delete/publish.
+  'note',
+  // Sprint 18 — required for the unpublish flow. Unpublishing a note is
+  // implemented as DELETE /v1/posts/{postId} on the quranReflect service
+  // (per the QF SDK operation catalog: `quranReflect.v1.posts.delete`).
+  // Bare parent scope is `post` for the same reason as above.
+  'post',
 ];
 
 export interface QfOAuthConfig {
