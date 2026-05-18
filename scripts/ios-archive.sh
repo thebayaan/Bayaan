@@ -167,6 +167,25 @@ if [ ! -f "$EXPORT_OPTIONS" ]; then
     exit 1
 fi
 
+# QF environment switching by variant. .env.local seeds the prelive client as
+# the default (so `npm run ios` and --beta archives talk to prelive); a
+# non-beta archive swaps in QF_PROD_* to talk to production. Metro reads
+# EXPO_PUBLIC_* at bundle time from this process's env, so exporting before
+# xcodebuild is enough — no .env.local rewrite needed.
+if [ "$BETA" != true ]; then
+    if [ -n "$QF_PROD_CLIENT_ID" ] && [ -n "$QF_PROD_SECRET" ]; then
+        export EXPO_PUBLIC_QF_ENV=production
+        export EXPO_PUBLIC_QF_CLIENT_ID="$QF_PROD_CLIENT_ID"
+        export EXPO_PUBLIC_QF_CLIENT_SECRET="$QF_PROD_SECRET"
+        echo -e "  QF env:    ${GREEN}production${NC} (client ${EXPO_PUBLIC_QF_CLIENT_ID})"
+    else
+        echo -e "${RED}❌ Prod archive requires QF_PROD_CLIENT_ID + QF_PROD_SECRET in .env.local.${NC}"
+        exit 1
+    fi
+else
+    echo -e "  QF env:    ${YELLOW}prelive${NC} (client ${EXPO_PUBLIC_QF_CLIENT_ID:-<unset>}) — testers' data lives in QF's staging instance, not production"
+fi
+
 # Sprint 7 (TECH_DEBT #25): assert version sync between app.config.ts source-of-
 # truth + iOS Info.plist + android/app/build.gradle BEFORE doing the
 # expensive archive. Sprint 7 paid the version-drift tax twice; this prevents
