@@ -14,6 +14,11 @@ import {usePlayerStore} from '@/services/player/store/playerStore';
 
 import {NowPlayingIndicator} from './NowPlayingIndicator';
 import {
+  formatAyahRange,
+  getSurahMetadataSync,
+} from '@/services/dataService';
+import {useReciterStore} from '@/store/reciterStore';
+import {
   useDownloadProgress,
   useIsDownloaded,
   useIsDownloadedWithRewayat,
@@ -156,6 +161,17 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
       [item, onOptionsPress, enableHaptics],
     );
 
+    const recitersInitialized = useReciterStore(s => s.isInitialized);
+    const ayahRangeLabel = React.useMemo(() => {
+      if (!reciterId || !recitersInitialized) return undefined;
+      const md = getSurahMetadataSync(reciterId, rewayatId, item.id);
+      return md ? formatAyahRange(md) : undefined;
+    }, [reciterId, rewayatId, item.id, recitersInitialized]);
+
+    const secondaryLabel = ayahRangeLabel
+      ? `${item.translated_name_english} · ${ayahRangeLabel}`
+      : item.translated_name_english;
+
     const revelationPlace = item.revelation_place.toLowerCase() as
       | 'makkah'
       | 'madinah';
@@ -223,7 +239,7 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
                 />
               ) : null}
               <Text style={styles.surahSecondaryInfo}>
-                {item.translated_name_english}
+                {secondaryLabel}
               </Text>
             </View>
             {rewayatName ? (

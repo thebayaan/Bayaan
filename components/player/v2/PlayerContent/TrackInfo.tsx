@@ -10,7 +10,12 @@ import {useTheme} from '@/hooks/useTheme';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useReciterNavigation} from '@/hooks/useReciterNavigation';
 import {ReciterImage} from '@/components/ReciterImage';
-import {getReciterById} from '@/services/dataService';
+import {
+  formatAyahRange,
+  getReciterById,
+  getSurahMetadataSync,
+} from '@/services/dataService';
+import {useReciterStore} from '@/store/reciterStore';
 import {Reciter, Rewayat} from '@/data/reciterData';
 import {useLoved} from '@/hooks/useLoved';
 import {HeartIcon, MicrophoneIcon} from '@/components/Icons';
@@ -90,6 +95,25 @@ export const TrackInfo = () => {
 
   const isLoved = currentTrack ? isTrackLoved(currentTrack) : false;
 
+  const recitersInitialized = useReciterStore(s => s.isInitialized);
+  const ayahRangeLabel = React.useMemo(() => {
+    if (!currentTrack?.reciterId || !currentTrack?.surahId) return undefined;
+    if (!recitersInitialized) return undefined;
+    const surahNum = parseInt(currentTrack.surahId, 10);
+    if (Number.isNaN(surahNum)) return undefined;
+    const md = getSurahMetadataSync(
+      currentTrack.reciterId,
+      currentTrack.rewayatId,
+      surahNum,
+    );
+    return md ? formatAyahRange(md) : undefined;
+  }, [
+    currentTrack?.reciterId,
+    currentTrack?.rewayatId,
+    currentTrack?.surahId,
+    recitersInitialized,
+  ]);
+
   return (
     <View style={styles.container}>
       <View style={styles.trackContainer}>
@@ -137,7 +161,16 @@ export const TrackInfo = () => {
                 ]}>
                 {`${getShortLabel(resolvedRewayah.id)}${
                   rewayat?.style ? ` • ${rewayat.style}` : ''
-                }`}
+                }${ayahRangeLabel ? ` • ${ayahRangeLabel}` : ''}`}
+              </Text>
+            )}
+            {!resolvedRewayah && ayahRangeLabel && (
+              <Text
+                style={[
+                  styles.rewayatText,
+                  {color: theme.colors.textSecondary},
+                ]}>
+                {ayahRangeLabel}
               </Text>
             )}
           </View>

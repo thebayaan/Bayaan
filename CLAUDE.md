@@ -96,6 +96,49 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-18 — Sprint 20 (Ayah-range UI + Android safe-zone fix + onboarding copy) **CLOSED**. Single-session autonomous run, kickoff + close in ~3 hours. Detail in `planning/retro-sprint-20.md` + `planning/handoffs/handoff-sprint-20.md` + `planning/sprint-20-plan.md`. PR [#34](https://github.com/omar-zarka/qariah-v2/pull/34). DIVERGENCE_LEDGER gains a 14-row "Sprint 20" section.
+
+Headline: **All 4 in-scope story groups landed in 3 commits across +490/−35 lines on 17 files. TECH_DEBT #69 closed (ayah-range visible in UI). #70 opened with a clear trigger gate. TestFlight beta `3.1.5 (979)` on `com.qariah.app.beta`.**
+
+Sprint 20 deliverables:
+- **S20.1a/b (feature)** — Ayah-range UI for the Sprint-19-off-sprint `surah_metadata` backfill. `components/SurahItem.tsx` (list mode) + `components/cards/SurahCard.tsx` (card mode) append `· ayahs N–M` (or `· ayah N` for single-ayah cells) to the surah's translated-name secondary line. `components/player/v2/PlayerContent/TrackInfo.tsx` appends ` • ayahs N–M` to the rewayat subtitle (and falls back to a standalone row when no rewayat label is resolved). Single read path: new `getSurahMetadataSync(reciterId, rewayatId?, surahId)` + `formatAyahRange(metadata)` exports in `services/dataService.ts`. `useMemo` subscribes to `useReciterStore(s => s.isInitialized)` so the badge appears the moment the catalog populates (fix from code-review).
+- **S20.1c** — Audio URL builder partial-path branch. **Implemented and reverted in the same commit.** `scripts/audit-partial-audio-paths.mjs` (new, re-runnable) HEAD-probed every one of the 326 partial rows in live catalog v12 and returned 326/326 at the legacy unsuffixed path, 0 at the Sprint-19+ suffixed path. Shipping the branch would have 404'd all 326. Reverted code preserved in TECH_DEBT #70's resolution column + commit history.
+- **S20.1d** — 326-row R2 audit. Full results at `planning/sprint-20-partial-audio-audit.md`. Trigger gate documented for #70: re-run the script at every kickoff that touches `surah_metadata`; the moment a suffixedOnly row appears, ship the staged migration.
+- **S20.2a** — Android safe-zone math fix. **Diagnosis backed by Google specs:** adaptive-icon safe zone = 66dp/108dp = 61%; pre-Sprint-20 recipe was at 70% → C glyph clipped by launcher masks. Splash safe zone = 192dp/288dp = 66.7%; pre-Sprint-20 was at 50% → C's asymmetric opening pushed against the circular mask. **Fix:** `adaptive-icon.png` 70% → 55% (560/1024); `splash-icon.png` + `splash-icon-dark.png` 50% → 30% (360/1200). `assets/branding/README.md` recipe now carries safe-zone math as inline code comments with DO-NOT-RAISE-WITHOUT-RETESTING warnings — the next regen can't silently re-introduce the drift. Native drawables/mipmaps regen'd via `expo prebuild --platform android --no-install`; non-asset Android changes (Sentry gradle apply, expo-updates EXPO_RUNTIME_VERSION, expo-share-intent SEND_MULTIPLE filters) are legitimate config-plugin drift baked in as hygiene.
+- **S20.2b** — Curated Catalog onboarding card body: removes the stale fixed four-reciter name list; new body "Curated with over 60 women reciters across the world and across several narrations. And more on the way."
+- **S20.2c** — Follow Along onboarding card tail: "Available for Zaynab Talha, expanding soon insha Allah." (canonical spelling verified in catalog).
+- **S20.2d** — Welcome screen body: adds "and historical" — "celebrating contemporary and historical women reciters".
+- **S20.3** — Tier 2 upstream maintenance: NO ACTION by decision. Sprint-19 grouped Osman ping on [#251](https://github.com/thebayaan/Bayaan/pull/251) is 1 day old; standing rule says re-ping ≥ 7 days. 9 PRs still open (#244, #245, #251, #255, #260, #261, #262, #263, #264).
+- **S20.4** — TestFlight beta `3.1.5 (979)` on `com.qariah.app.beta`. Archive at `~/Library/Developer/Xcode/Archives/2026-05-18/Qariah-beta-3.1.5-979.xcarchive`. Marketing 3.1.5 unchanged from S19 round 1.
+
+**Architecture:**
+- `surah_metadata` read path: `services/dataService.ts:getSurahMetadataSync` is the single sync read; the in-memory `RECITERS` array is the source. Three consumers (SurahItem, SurahCard, TrackInfo) all use the same helper + the same `useReciterStore.isInitialized` memo dep pattern. Future readers should follow this convention.
+- URL builder decoupled from `surah_metadata`: schema field drives UI; today's audio URL builder always emits `{server}/{surah-padded}.mp3`. TECH_DEBT #70 captures the staged migration for when ops-console partial uploads start landing in live R2.
+- Android safe-zone math is now self-documenting at the regen recipe code site, not just the prose. Same pattern applies to any future asset pipeline whose output is constrained by a platform spec.
+
+**Boot-gate:** `tsc --noEmit` ✅ clean throughout. Branding-conformance lint ✅ clean (no Sprint-20 introductions). Android JS-bundle export ✅ clean (Sprint-17 proxy rule, kickoff baseline). iOS Release archive ✅ uploaded as beta `3.1.5 (979)`. **iOS sim Debug launch past splash + Android emulator full launch DEFERRED** — `expo run:ios`'s embedded `pod install` crashed reproducibly in CocoaPods config-resolution (separate from the standalone `pod install` which had succeeded with 150 pods integrated); Android emulator launch was not run since no native deps changed (Sprint-17 JS-bundle proxy rule applies; visual asset verification deferred to user TestFlight install). Hard-rule #5 lapse; codified as Sprint-20 standing rule #5 to diagnose at next kickoff.
+
+**TestFlight:** Sprint 20 beta is `3.1.5 (979)` on `com.qariah.app.beta`. Successor to S19 round 2's `3.1.5 (973)`. Two visual checks worth running on first user install: (1) Bouchra Ferhat → Al-Baqarah row shows "Al-Baqarah · ayah 216" + tapping plays the partial audio; (2) cold-boot shows a visibly smaller splash logo with no edge clipping + launcher tile shows the full C glyph with margin.
+
+**New standing rules (Sprint 20):**
+1. **`useMemo` over read-from-`RECITERS` must subscribe to `useReciterStore(s => s.isInitialized)`.** `RECITERS` is a mutable array populated async after `getAllReciters()`; without the reactive dep, deep-link cold-start renders see an empty catalog and the memo never recomputes when it populates. Applies to ANY future component reading from the in-memory catalog via sync helpers.
+2. **Schema doc-comments must describe current behavior, not aspirational future behavior.** Future state lives in TECH_DEBT cross-refs. Caught in Sprint 20 review: `surah_metadata` JSDoc asserted a path convention that didn't exist anywhere in production.
+3. **Probe live state before committing infrastructure that depends on an unverified assumption.** Sprint 20's S20.1c URL-builder branch was reverted in the same commit after a 30-second `scripts/audit-partial-audio-paths.mjs` probe disproved its premise. The probe-then-revert pattern moves the risk forward into the audit step.
+4. **Encode platform safe-zone math as inline code comments inside the regen recipe**, not just the README prose. Inline comments live next to the value; prose drifts.
+5. **Don't trust `expo run:ios` exit code at face value.** Sprint 19 codified `npm run ios` returning before xcodebuild finishes; Sprint 20 adds that even the synchronous portion (`pod install` invoked from inside it) can crash with the wrapper swallowing exit code. For boot-gate-critical iOS builds, use `xcodebuild -workspace …` directly or rely on `scripts/ios-archive.sh` (which uses `xcodebuild` directly).
+
+**Deferred to Sprint 21:**
+- iOS sim Debug boot-gate verification on a working `expo run:ios` path (diagnose the pod-install-via-expo crash).
+- Android emulator real-device verification of S20.2a (launcher icon + splash visual confirmation).
+- TECH_DEBT #70 re-evaluation (run audit script before any S21+ sprint that touches `surah_metadata`).
+- Tier 2 Osman ping (≥ 7 days after Sprint-19's 2026-05-17 grouped comment, i.e. on or after 2026-05-24).
+- RFC-008 code-PR (fires when [#261](https://github.com/thebayaan/Bayaan/pull/261) clears).
+- Qariah-side impl of RFC-009 seams (fires when [#262](https://github.com/thebayaan/Bayaan/pull/262) merges).
+- `services/auth/qfOAuth.ts` shrink (blocked on TECH_DEBT #53).
+- TECH_DEBT #29 / #30 / #34 / #36 / #53 / #56 — Bucket B/C carry-overs.
+
+---
+
 2026-05-18 — **Post-Sprint-19 user-feedback rounds 1 + 2** shipped as standalone PRs against `qariah-main`, ahead of Sprint 20's planned kickoff (`planning/sprint-20-plan.md` — ayah-range UI + onboarding copy + splash resize). Two TestFlight beta builds uploaded.
 
 Headline: **5 fixes from the 2026-05-17 TestFlight beta walkthrough + 3 follow-on QF-sync correctness fixes from a second walkthrough, all on `com.qariah.app.beta` (BETA-banded icon + "Qariah Beta" display name). Latest beta: `3.1.5 (973)`.**

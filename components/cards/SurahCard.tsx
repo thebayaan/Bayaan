@@ -32,6 +32,11 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import {NowPlayingIndicator} from '@/components/NowPlayingIndicator';
 import {GradientText} from '@/components/GradientText';
 import {
+  formatAyahRange,
+  getSurahMetadataSync,
+} from '@/services/dataService';
+import {useReciterStore} from '@/store/reciterStore';
+import {
   useIsDownloaded,
   useIsDownloadedWithRewayat,
 } from '@/services/player/store/downloadSelectors';
@@ -164,6 +169,13 @@ export const SurahCard: React.FC<SurahCardProps> = ({
   // share the same visual vocabulary. Palette rotates deterministically
   // per surah id, so a card always shows the same colors.
   const meshPalette = React.useMemo(() => paletteForSurah(id), [id]);
+
+  const recitersInitialized = useReciterStore(s => s.isInitialized);
+  const ayahRangeLabel = React.useMemo(() => {
+    if (!reciterId || !recitersInitialized) return undefined;
+    const md = getSurahMetadataSync(reciterId, rewayatId, id);
+    return md ? formatAyahRange(md) : undefined;
+  }, [reciterId, rewayatId, id, recitersInitialized]);
   const styles = StyleSheet.create({
     container: {
       width: moderateScale(120),
@@ -357,7 +369,7 @@ export const SurahCard: React.FC<SurahCardProps> = ({
               style={styles.translatedName}
               numberOfLines={1}
               ellipsizeMode="tail">
-              {translatedName}
+              {ayahRangeLabel ? `${translatedName} · ${ayahRangeLabel}` : translatedName}
             </Text>
           </View>
         </View>

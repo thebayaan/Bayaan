@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Surah, SURAHS} from '../data/surahData';
-import {Reciter, Rewayat, RECITERS} from '../data/reciterData';
+import {Reciter, Rewayat, RECITERS, SurahMetadata} from '../data/reciterData';
 import {usePlayerStore} from './player/store/playerStore';
 import {useReciterStore} from '../store/reciterStore';
 import {useApiHealthStore} from '../store/apiHealthStore';
@@ -295,6 +295,25 @@ export async function getReciterById(id: string): Promise<Reciter | undefined> {
 }
 
 // Sync version reads from the in-memory RECITERS array (populated after first load)
+export function getSurahMetadataSync(
+  reciterId: string,
+  rewayatId: string | undefined,
+  surahId: number,
+): SurahMetadata | undefined {
+  const reciter = RECITERS.find(r => r.id === reciterId);
+  if (!reciter) return undefined;
+  const rewayat = rewayatId
+    ? reciter.rewayat.find(rw => rw.id === rewayatId)
+    : reciter.rewayat[0];
+  return rewayat?.surah_metadata?.find(sm => sm.surah === surahId);
+}
+
+export function formatAyahRange(metadata: SurahMetadata): string | undefined {
+  if (metadata.is_full || !metadata.range) return undefined;
+  const {from, to} = metadata.range;
+  return from === to ? `ayah ${from}` : `ayahs ${from}–${to}`;
+}
+
 export function getReciterByIdSync(id: string): Reciter | undefined {
   return RECITERS.find(reciter => reciter.id === id);
 }
@@ -423,6 +442,16 @@ export async function fetchAudioUrl(
   }
 
   const surahStr = surahId.toString().padStart(3, '0');
+
+  // NOTE: All 326 of today's partial recordings are stored at the unsuffixed
+  // path `{server}/{surah}.mp3` (legacy v1-migration convention — the v1 audio
+  // migration to R2 didn't preserve the range distinction in the key). The
+  // Sprint-19 ops console added a single-upload mode that *writes* partial
+  // uploads to the new suffixed path `{server}/{surah}-{from}-{to}.mp3`, but
+  // no production rows reference that path yet. When the first ops-console-
+  // uploaded partial lands in the live catalog, add an `audio_path?:
+  // 'suffixed'` flag on `SurahMetadata` and branch here on it — see
+  // TECH_DEBT #70 for the staged migration plan.
   return `${rewayat.server}/${surahStr}.mp3`;
 }
 

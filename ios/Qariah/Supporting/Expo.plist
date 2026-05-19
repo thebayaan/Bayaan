@@ -8,5 +8,7 @@
     <false/>
     <key>EXUpdatesLaunchWaitMs</key>
     <integer>0</integer>
+    <key>EXUpdatesRuntimeVersion</key>
+    <string>3.1.5</string>
   </dict>
 </plist>

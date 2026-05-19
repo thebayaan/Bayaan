@@ -33,16 +33,51 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-*(no currently-active sprints — Sprint 19 main is Closing pending PR #26 merge; off-sprint patch is Closed)*
+### Sprint 20 — Ayah-range UI + Android safe-zone fix + onboarding copy
+- **Status:** Closing — kicked off + closed 2026-05-18, single-session autonomous run. PR [#34](https://github.com/omar-zarka/qariah-v2/pull/34) awaits user merge.
+- **Branch:** `sprint-20-qariah-ayah-range-and-android-icons`
+- **Worktree:** `~/claude/qariah-v2-sprint-20/`
+- **Kickoff:** 2026-05-18
+- **Story IDs:** S20.1a–d, S20.2a–d, S20.3, S20.4
+- **File footprint:**
+  - `services/dataService.ts` (audio URL builder — partial-path fallback)
+  - `data/reciterData.ts` (read-only — schema shipped in S19 off-sprint)
+  - `components/reciter/*` (surah-list badge — exact file TBD on first read)
+  - Now-playing component subtitle (exact file TBD)
+  - `assets/branding/{adaptive-icon,splash-icon,splash-icon-dark}.png` (regen at corrected scales)
+  - `assets/branding/README.md` (recipe + safe-zone math comments)
+  - `android/app/src/main/res/{mipmap-*/ic_launcher*,drawable-*/splashscreen_logo.png}` (via `expo prebuild`)
+  - Onboarding card copy (3 strings — exact files TBD on first read)
+  - `assets/data/catalog.json` (S20.1d remediation if path-rewrite chosen)
+  - `services/dataService.ts` `DATA_VERSION` 8 → 9 (if catalog rewritten)
+  - `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`, `CLAUDE.md` "Last updated"
+- **External-state-write claims:**
+  - R2 catalog v12 → v13 (S20.1d remediation if catalog rewritten — write via `mutateCatalog` chokepoint or off-API one-shot bundle per Sprint-19 standing rule)
+  - TestFlight beta build (successor to `3.1.4 (975)` on `com.qariah.app.beta`)
+  - Bayaan PR [#251](https://github.com/thebayaan/Bayaan/pull/251) re-ping (no overlap — same target as S19's grouped ping)
+  - **Conditional:** Bayaan RFC-008 code-PR if [#261](https://github.com/thebayaan/Bayaan/pull/261) clears; Qariah-side RFC-009 if [#262](https://github.com/thebayaan/Bayaan/pull/262) merges
+- **Reserved counters:**
+  - TECH_DEBT row #69 (close — ayah-range UI)
+  - DIVERGENCE_LEDGER: new rows for partial-path URL builder, ayah-range badge, Android safe-zone scale, onboarding copy variants (count TBD at close)
+  - DATA_VERSION 8 → 9 (conditional on S20.1d outcome)
+- **TestFlight beta:** `3.1.5 (979)` on `com.qariah.app.beta` (Delivery UUID `ebff53bf-bdad-424b-b353-e0f620f37a51`)
+- **Collision check (hard-rule #14):** no Active sprints competing for R2 / TestFlight bundle / upstream PR queue. S19's R2 chain (v8 → v12) is settled; live R2 is at v12 (verified 2026-05-18 via `catalog-version.json`). Safe to proceed.
+- **Status update:** Closing — PR [#34](https://github.com/omar-zarka/qariah-v2/pull/34) awaits user merge.
 
 ---
 
 ## Closing
 
+*(none)*
+
+---
+
+## Closed (last 30 days)
+
 ### Sprint 19 — Browse-by V1 redesign + Bucket A tech-debt sweep
-- **Status:** Closing — PR [#26](https://github.com/omar-zarka/qariah-v2/pull/26) awaits user merge; off-sprint patch already landed on `qariah-main`.
+- **Status:** Closed 2026-05-18 — PR [#26](https://github.com/omar-zarka/qariah-v2/pull/26) merged.
 - **Branch:** `sprint-19-listen-tab-top-browse-by`
-- **Worktree:** `~/claude/qariah-v2-sprint-19/`
+- **Worktree:** `~/claude/qariah-v2-sprint-19/` (pruneable; user-managed)
 - **Kickoff:** 2026-05-17
 - **Story IDs:** S19.1–S19.6
 - **File footprint:**
@@ -65,10 +100,6 @@ Every active sprint declares the following at kickoff:
   - No new DIVERGENCE_LEDGER rows
   - DATA_VERSION 7 → 8
 - **TestFlight beta:** `3.1.4 (975)` on `com.qariah.app.beta` (Delivery UUID `062210bb-151a-4571-8885-2f2436ae9148`)
-
----
-
-## Closed (last 30 days)
 
 ### Sprint 19 — Off-sprint patch (v1 recitations is_full/range backfill + ops console UI + photo cache-bust)
 - **Status:** Closed 2026-05-18 — landed directly on `qariah-main` (no PR; off-sprint exception path).

@@ -29,7 +29,7 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     title: 'Welcome to Qariah',
     subtitle: 'Hear the Qurʾan in her voice',
     description:
-      'The first Qurʾan app celebrating contemporary women reciters — bringing voices long unheard to a global audience.',
+      'The first Qurʾan app celebrating contemporary and historical women reciters — bringing voices long unheard to a global audience.',
     minVersion: '2.0',
   },
   {
@@ -38,7 +38,7 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     gradientColors: ['#EC4899', '#BE185D'],
     title: 'A Curated Catalog',
     description:
-      'Launching with four reciters across multiple narrations: Zaynab Talha, Muna Abdifatar, Hajar Boussaq, and Safa Ghoulem. More on the way.',
+      'Curated with over 60 women reciters across the world and across several narrations. And more on the way.',
     minVersion: '2.0',
   },
   {
@@ -57,7 +57,7 @@ export const ONBOARDING_PAGES: OnboardingPage[] = [
     gradientColors: ['#8B5CF6', '#6D28D9'],
     title: 'Follow Along',
     description:
-      'Each ayah highlights in sync with the recitation so you never lose your place. Available for select reciters at launch, expanding soon.',
+      'Each ayah highlights in sync with the recitation so you never lose your place. Available for Zaynab Talha, expanding soon insha Allah.',
     minVersion: '2.0',
   },
   {

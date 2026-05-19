@@ -65,8 +65,15 @@ export interface Rewayat {
    * `range.from..range.to` (inclusive). Optional + only present for surahs
    * that have v1 data; absent entries default to `is_full: true` for
    * back-compat with pre-Sprint-19 catalog snapshots.
-   * Storage path follows: full → `{server}/{surah}.mp3`; partial →
-   * `{server}/{surah}-{from}-{to}.mp3`.
+   *
+   * Storage path today is `{server}/{surah-padded}.mp3` for BOTH full and
+   * partial recordings (legacy v1-migration convention — all 326 partial
+   * rows live at the unsuffixed path, verified by
+   * `scripts/audit-partial-audio-paths.mjs` 2026-05-18). A future
+   * `audio_path?: 'suffixed'` flag on `SurahMetadata` will distinguish
+   * recordings uploaded by the Sprint-19+ ops console at the suffixed
+   * path `{server}/{surah-padded}-{from}-{to}.mp3`. See TECH_DEBT #70 for
+   * the staged migration trigger.
    */
   surah_metadata?: SurahMetadata[];
 }
