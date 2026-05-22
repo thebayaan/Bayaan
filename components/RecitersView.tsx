@@ -72,7 +72,7 @@ import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
  */
 const DEFAULT_HOME_ROW_CONFIG: readonly HomeRow[] = [
   {id: 'continue-listening', enabled: true},
-  {id: 'rewayat', enabled: true}, // Qariah relabels as "Explore by Rewaya"
+  {id: 'rewayat', enabled: true}, // Qariah relabels as "Browse by Rewaya"
   {id: 'country', enabled: true},
   {id: 'translations', enabled: true},
   {id: 'honored', enabled: true},
@@ -747,12 +747,13 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
               />
             ) : null,
 
-          // Bayaan titles this row "Explore by Rewayah"; Qariah renamed to
-          // "Explore by Rewaya" (no trailing h) in Sprint 13 copy review.
+          // Bayaan titles this row "Explore by Rewayah"; Qariah uses
+          // "Browse by Rewaya" (no trailing h, "Browse" not "Explore" for
+          // header consistency with Country / Translation / Surahs).
           rewayat:
             rewayatTypes.length > 0 ? (
               <Section
-                title="Explore by Rewaya"
+                title="Browse by Rewaya"
                 data={rewayatTypes}
                 variant="rewayat"
                 onReciterPress={onReciterPress}

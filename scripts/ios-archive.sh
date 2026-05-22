@@ -186,20 +186,34 @@ else
     echo -e "  QF env:    ${YELLOW}prelive${NC} (client ${EXPO_PUBLIC_QF_CLIENT_ID:-<unset>}) — testers' data lives in QF's staging instance, not production"
 fi
 
-# Sprint 7 (TECH_DEBT #25): assert version sync between app.config.ts source-of-
-# truth + iOS Info.plist + android/app/build.gradle BEFORE doing the
-# expensive archive. Sprint 7 paid the version-drift tax twice; this prevents
-# it from recurring.
+# Sprint 7 (TECH_DEBT #25): assert version sync between app.config.ts
+# source-of-truth + iOS Info.plist + android/app/build.gradle BEFORE doing
+# the expensive archive. Sprint 7 paid the version-drift tax twice.
 #
-# Sprint 9 (TECH_DEBT #39): use --fix so the archive helper auto-patches the
-# working tree on drift instead of failing fast. Resolves the moving-target
-# failure pattern from S8.6 (commit-then-archive bumps the build count).
+# Sprint 9 (TECH_DEBT #39): a --fix path on verify-version-sync.js patches
+# the working tree on drift; resolves the moving-target failure pattern
+# from S8.6 (commit-then-archive bumps the build count).
+#
+# Sprint 21 absorbed upstream PR #251 review revisions: --fix is now
+# opt-in via VERIFY_FIX=1 (no silent native-file mutation on every run),
+# and --platform=ios scopes the check to iOS so Android-only build-number
+# drift doesn't block iOS archives (release cadences differ).
 # Standing rule still applies: archive BEFORE committing the resulting sync.
-echo -e "\n${YELLOW}🔍 Verifying version sync (auto-fix on drift)...${NC}"
-node "$(dirname "$0")/verify-version-sync.js" --fix || {
-    echo -e "${RED}❌ Version sync patch failed — manual fix needed (see output above).${NC}"
-    exit 1
-}
+if [ "${VERIFY_FIX:-}" = "1" ] || [ "${VERIFY_FIX:-}" = "true" ]; then
+    echo -e "\n${YELLOW}🔍 Verifying version sync (VERIFY_FIX=1 → auto-fix on drift)...${NC}"
+    node "$(dirname "$0")/verify-version-sync.js" --platform=ios --fix || {
+        echo -e "${RED}❌ Version sync patch failed — manual fix needed (see output above).${NC}"
+        exit 1
+    }
+else
+    echo -e "\n${YELLOW}🔍 Verifying version sync (check-only, iOS)...${NC}"
+    node "$(dirname "$0")/verify-version-sync.js" --platform=ios || {
+        echo -e "${RED}❌ Version drift detected. Review output above, then either:${NC}"
+        echo -e "${RED}   - re-run with VERIFY_FIX=1 ${0} to auto-patch and archive in one shot, OR${NC}"
+        echo -e "${RED}   - fix manually and re-run ${0}.${NC}"
+        exit 1
+    }
+fi
 
 # Sprint 14 (TECH_DEBT #28): if APPLE_TEAM_ID is set in env (sourced from
 # .env.local above), pass DEVELOPMENT_TEAM as an xcodebuild build setting so

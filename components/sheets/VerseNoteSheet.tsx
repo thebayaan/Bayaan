@@ -1,5 +1,5 @@
 import React, {useState, useMemo, useCallback, useEffect} from 'react';
-import {View, Text, TextInput, Pressable, Switch} from 'react-native';
+import {View, Text, TextInput, Pressable} from 'react-native';
 import {
   ScaledSheet,
   moderateScale,
@@ -81,42 +81,49 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
     if (!noteText.trim() || saving) return;
     setSaving(true);
 
+    // Sprint 21 round-5.4 — fire-and-forget QF round-trips so the sheet
+    // closes immediately. QF's publish + update endpoints can take
+    // 15-20 seconds; awaiting them froze the UI. The local SQLite
+    // writes are still awaited (they're synchronous-ish + needed for
+    // store hydration), only the QF network calls go to the background.
     try {
       if (isEditMode && noteId) {
         const trimmed = noteText.trim();
         await verseAnnotationService.updateNote(noteId, trimmed);
 
-        // Sync the publish state if we have a synced QF note. If the note
-        // was never pushed to QF (signed-out user editing a local-only
-        // note), the toggle is hidden so we don't reach this branch.
         if (signedIn && loadedNote?.qfNoteId) {
-          try {
-            // Push the body update to QF so the existing note (and its
-            // already-published reflection) reflects the edit instead of
-            // showing the original text. Previously this comment promised
-            // to push the body but the call was missing — only the
-            // publish toggle was synced — so edits showed stale content
-            // on QuranReflect (sprint-20 round-2 bug A).
-            if (loadedNote.content !== trimmed) {
-              await qfNotes.updateNote(loadedNote.qfNoteId, {body: trimmed});
+          (async () => {
+            try {
+              if (loadedNote.content !== trimmed) {
+                await qfNotes.updateNote(loadedNote.qfNoteId!, {body: trimmed});
+              }
+              await setNotePublishState(
+                {...loadedNote, content: trimmed},
+                publish,
+              );
+            } catch (err) {
+              if (__DEV__)
+                console.warn(
+                  '[VerseNoteSheet] QF body update or publish toggle failed',
+                  err,
+                );
             }
-            await setNotePublishState(
-              {...loadedNote, content: trimmed},
-              publish,
-            );
-          } catch (err) {
-            console.warn('[VerseNoteSheet] QF body update or publish toggle failed', err);
-          }
+          })();
         } else if (signedIn && !loadedNote?.qfNoteId) {
           // Note pre-dates QF sync; push it up on first edit.
-          try {
-            const refreshed = await verseAnnotationService.getNoteById(noteId);
-            if (refreshed) {
-              await pushLocalNoteToQf(refreshed, {publish});
+          (async () => {
+            try {
+              const refreshed = await verseAnnotationService.getNoteById(
+                noteId,
+              );
+              if (refreshed) {
+                await pushLocalNoteToQf(refreshed, {publish});
+              }
+            } catch (err) {
+              if (__DEV__)
+                console.warn('[VerseNoteSheet] late QF push failed', err);
             }
-          } catch (err) {
-            console.warn('[VerseNoteSheet] late QF push failed', err);
-          }
+          })();
         }
       } else {
         const allKeys = isRange ? verseKeys : [verseKey];
@@ -134,11 +141,10 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
         }
 
         if (signedIn) {
-          try {
-            await pushLocalNoteToQf(localNote, {publish});
-          } catch (err) {
-            console.warn('[VerseNoteSheet] QF push failed', err);
-          }
+          pushLocalNoteToQf(localNote, {publish}).catch(err => {
+            if (__DEV__)
+              console.warn('[VerseNoteSheet] QF push failed', err);
+          });
         }
       }
     } finally {
@@ -213,22 +219,21 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
           autoFocus
         />
 
-        {signedIn ? (
-          <View style={styles.toggleRow}>
-            <View style={styles.toggleLabels}>
-              <Text style={styles.toggleTitle}>Publish to QuranReflect</Text>
-              <Text style={styles.toggleSubtitle}>
-                Visible on QF community surfaces under your name
-              </Text>
-            </View>
-            <Switch
-              value={publish}
-              onValueChange={setPublish}
-              trackColor={{
-                false: Color(theme.colors.text).alpha(0.15).toString(),
-                true: theme.colors.primary,
-              }}
+        {/* Sprint 21 round-4 — toggle removed; the entry-point on the
+            long-press menu defines the type. For an existing
+            Reflection we still show a static hint so the user knows
+            the save will republish + update QuranReflect. */}
+        {publish && signedIn ? (
+          <View style={styles.publishHint}>
+            <Feather
+              name="users"
+              size={moderateScale(14)}
+              color={theme.colors.textSecondary}
             />
+            <Text style={styles.publishHintText}>
+              Publishing to QuranReflect — visible on QF community
+              surfaces under your name.
+            </Text>
           </View>
         ) : null}
 
@@ -237,7 +242,7 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
           onPress={handleSave}
           disabled={!canSave}>
           <Feather
-            name="save"
+            name={publish && signedIn ? 'users' : 'save'}
             size={moderateScale(18)}
             color={canSave ? theme.colors.text : theme.colors.textSecondary}
           />
@@ -250,10 +255,10 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
               ? 'Saving…'
               : isEditMode
                 ? publish && signedIn
-                  ? 'Update + publish'
+                  ? 'Update Reflection'
                   : 'Update Note'
                 : publish && signedIn
-                  ? 'Publish reflection'
+                  ? 'Publish Reflection'
                   : 'Save Note'}
           </Text>
         </Pressable>
@@ -305,11 +310,10 @@ const createStyles = (theme: Theme) =>
       padding: moderateScale(16),
       marginBottom: verticalScale(16),
     },
-    toggleRow: {
+    publishHint: {
       flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: moderateScale(12),
+      alignItems: 'flex-start',
+      gap: moderateScale(8),
       backgroundColor: Color(theme.colors.text).alpha(0.04).toString(),
       borderRadius: moderateScale(12),
       borderWidth: 1,
@@ -318,19 +322,12 @@ const createStyles = (theme: Theme) =>
       paddingHorizontal: moderateScale(14),
       marginBottom: verticalScale(14),
     },
-    toggleLabels: {
+    publishHintText: {
       flex: 1,
-    },
-    toggleTitle: {
-      fontSize: moderateScale(14),
-      fontFamily: theme.fonts.semiBold,
-      color: theme.colors.text,
-    },
-    toggleSubtitle: {
-      fontSize: moderateScale(11),
+      fontSize: moderateScale(12),
+      lineHeight: moderateScale(17),
       fontFamily: theme.fonts.regular,
       color: theme.colors.textSecondary,
-      marginTop: moderateScale(2),
     },
     textInput: {
       backgroundColor: theme.colors.card,

@@ -10,7 +10,7 @@ import {
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useRouter} from 'expo-router';
+import {useLocalSearchParams, useRouter} from 'expo-router';
 import {useFocusEffect} from '@react-navigation/native';
 import {moderateScale} from 'react-native-size-matters';
 import {Feather} from '@expo/vector-icons';
@@ -18,6 +18,7 @@ import {ListRenderItem} from 'react-native';
 import {getSurahById} from '@/services/dataService';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {syncDeleteToQf} from '@/services/userState/notesSync';
+import {syncQfPostsToLocal} from '@/services/userState/postsRestore';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {NoteItem} from '@/components/collection/NoteItem';
 import {CollectionStickyHeader} from '@/components/collection/CollectionStickyHeader';
@@ -38,12 +39,24 @@ const NotesScreen = () => {
   const insets = useSafeAreaInsets();
   const router = useRouter();
 
+  // Sprint 21 round-3 — `?type=personal` or `?type=reflection` partitions
+  // the list into the two collection surfaces (Personal Notes vs
+  // Reflections). Omitted/unrecognized → falls back to Personal so the
+  // screen never lands empty by default.
+  const params = useLocalSearchParams<{type?: string}>();
+  const viewMode: 'personal' | 'reflection' =
+    params.type === 'reflection' ? 'reflection' : 'personal';
+  const isReflectionView = viewMode === 'reflection';
+  const screenTitle = isReflectionView ? 'Reflections' : 'Personal Notes';
+  const noun = isReflectionView ? 'reflection' : 'note';
+  const nounPlural = isReflectionView ? 'reflections' : 'notes';
+
   const [notes, setNotes] = useState<NoteData[]>([]);
   const [loading, setLoading] = useState(true);
   const scrollY = useRef(new RNAnimated.Value(0)).current;
 
   useCollectionNativeHeader({
-    title: 'Notes',
+    title: screenTitle,
     scrollY,
     hasContent: notes.length > 0 && !loading,
   });
@@ -52,7 +65,10 @@ const NotesScreen = () => {
     try {
       setLoading(true);
       const allNotes = await verseAnnotationService.getAllNotes();
-      const enriched = allNotes.map(note => {
+      const filtered = allNotes.filter(n =>
+        isReflectionView ? !!n.qfPostId : !n.qfPostId,
+      );
+      const enriched = filtered.map(note => {
         const surah = getSurahById(note.surahNumber);
         return {
           note,
@@ -65,12 +81,39 @@ const NotesScreen = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isReflectionView]);
 
+  // Sprint 21 round-5.2 — when entering the Reflections view, kick off
+  // a fire-and-forget backfill from `quranReflect.v1.posts.myPosts` so
+  // the collection shows every reflection the user has ever published
+  // (including those from QuranReflect web or other QF-backed surfaces,
+  // not just locally-published ones). The backfill is idempotent —
+  // posts already linked by `qf_post_id` are no-ops, so safe to call
+  // on every focus. We re-run `loadNotes` after the sync resolves so
+  // any newly-inserted/patched rows appear without a manual refresh.
+  // Personal Notes view skips this — it doesn't read QR posts.
   useFocusEffect(
     useCallback(() => {
       loadNotes();
-    }, [loadNotes]),
+      if (!isReflectionView) return;
+      let cancelled = false;
+      syncQfPostsToLocal()
+        .then(result => {
+          if (cancelled) return;
+          if (
+            result.kind === 'ok' &&
+            (result.matched > 0 || result.created > 0)
+          ) {
+            loadNotes();
+          }
+        })
+        .catch(err => {
+          if (__DEV__) console.warn('[notes] posts backfill failed', err);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [loadNotes, isReflectionView]),
   );
 
   const handleDeleteNote = useCallback(async (note: VerseNote) => {
@@ -145,26 +188,36 @@ const NotesScreen = () => {
             <View
               style={[styles.heroIconInner, {backgroundColor: heroInnerBg}]}>
               <Feather
-                name="file-text"
+                name={isReflectionView ? 'users' : 'file-text'}
                 size={moderateScale(30)}
                 color={theme.colors.text}
               />
             </View>
           </View>
           <Text style={[styles.headerTitle, {color: theme.colors.text}]}>
-            Notes
+            {screenTitle}
           </Text>
           <Text
             style={[
               styles.headerSubtitle,
               {color: theme.colors.textSecondary},
             ]}>
-            {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+            {notes.length} {notes.length === 1 ? noun : nounPlural}
           </Text>
         </View>
       </View>
     );
-  }, [notes.length, insets.top, theme, heroOuterBg, heroInnerBg]);
+  }, [
+    notes.length,
+    insets.top,
+    theme,
+    heroOuterBg,
+    heroInnerBg,
+    isReflectionView,
+    screenTitle,
+    noun,
+    nounPlural,
+  ]);
 
   const renderItem: ListRenderItem<NoteData> = ({item}) => (
     <NoteItem
@@ -231,7 +284,7 @@ const NotesScreen = () => {
               />
             </Pressable>
             <Text style={[styles.emptyHeaderTitle, {color: theme.colors.text}]}>
-              Notes
+              {screenTitle}
             </Text>
             <View style={styles.emptyHeaderBack} />
           </View>
@@ -239,17 +292,19 @@ const NotesScreen = () => {
         <View style={styles.emptyContent}>
           <View style={styles.emptyIcon}>
             <Feather
-              name="file-text"
+              name={isReflectionView ? 'users' : 'file-text'}
               size={moderateScale(48)}
               color={theme.colors.textSecondary}
             />
           </View>
           <Text style={[styles.emptyTitle, {color: theme.colors.text}]}>
-            No notes yet
+            {isReflectionView ? 'No reflections yet' : 'No personal notes yet'}
           </Text>
           <Text
             style={[styles.emptySubtitle, {color: theme.colors.textSecondary}]}>
-            Add notes to verses to see them here
+            {isReflectionView
+              ? 'Publish reflections from a verse long-press to share them on QuranReflect.'
+              : 'Add personal notes to verses to see them here.'}
           </Text>
         </View>
       </View>
@@ -298,7 +353,9 @@ const NotesScreen = () => {
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
       />
-      {!USE_GLASS && <CollectionStickyHeader title="Notes" scrollY={scrollY} />}
+      {!USE_GLASS && (
+        <CollectionStickyHeader title={screenTitle} scrollY={scrollY} />
+      )}
     </View>
   );
 };

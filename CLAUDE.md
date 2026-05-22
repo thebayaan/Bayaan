@@ -96,6 +96,65 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-20 — Sprint 21 (TF-979 user-feedback round + community reflections + RFC + maintenance) **CLOSED + ROUND-3/4 SHIPPED**. Original close 2026-05-18 (single-session autonomous). Two foreground user-test rounds added 2026-05-20 (10 commits) → final TestFlight beta `3.1.5 (1016)` on `com.qariah.app.beta` (Delivery UUID `04858049-edbd-489a-8447-6b71b680178e`). Detail in `planning/retro-sprint-21.md` + `planning/handoffs/handoff-sprint-21.md` + `planning/sprint-21-plan.md`. PR pending.
+
+**Post-close rounds 3 + 4 (2026-05-20):**
+
+Round 3 — Personal Notes / Reflections split. The S21.U2 community-reflections sheet hit a 403 on Al-Baqarah:255 → root cause was QF Hydra silently dropping bare-parent `post` scope (need granular children) → after scope fix, surface returned 200 but body was empty: QF's `posts/by-verse/{verseKey}` endpoint is user-scoped at the resolver layer, no public community-by-verse endpoint in SDK. User chose the cleaner alternative — clean split between Personal Notes (private QF Notes) and Reflections (published QR posts). Same SQLite table, partitioned by `qfPostId` presence. Long-press menu split: "Add Personal Note" + "Publish Reflection" with mode-specific edit/remove. Collection home split into two tiles routing to `notes?type=personal|reflection`. `CommunityReflectionsSheet` + `ReflectionDetailSheet` (built mid-round-3) deleted.
+
+Round 4 — Mushaf-tab mesh-gradient treatment on Listen-tab surfaces + drift fix. `SurahGradientMesh` gains a new `paletteForKey(string)` helper (djb2 hash; same 6-palette set). Applied to `ListenTabTopGrid` (session-seeded), `RewayatCard` (per-tile keyed on displayName), `CountryCard` (per-tile keyed on ISO code). "Add Reflection" → "Publish Reflection"; orphan publish-toggle removed from personal-note path; static "Publishing to QuranReflect" hint row shown on reflection path. **Marketing-version drift fix:** `verify-version-sync.js` now treats `package.json` as a fourth in-scope file alongside Info.plist + build.gradle + generate-version.js (truth). The round-4 archive succeeded with correct `3.1.5 (1016)` in Info.plist (auto-patched by `VERIFY_FIX=1`), but the filename read `Qariah-beta-3.1.2-1016.xcarchive` because `ios-archive.sh` sources the filename from `package.json.version` which had drifted weeks ago. Patched + 6 new unit tests (27/27 green).
+
+**Distribution status:**
+- iOS beta — `3.1.5 (1016)` on `com.qariah.app.beta`. Uploaded 2026-05-20 (Delivery UUID `04858049-edbd-489a-8447-6b71b680178e`).
+- iOS prod (`com.qariah.app`) — unchanged from Sprint 19 user-feedback r2 (`3.1.5 (973)`). Promote when round-3/4 stabilizes.
+- Android APK (sideload) — `/tmp/qariah-3.1.5-976-s21.apk` (294 MB, signed).
+- Android AAB (Play Store) — `/tmp/qariah-3.1.5-976-s21.aab` (222 MB). Blocked on Play Console upload-key reset filed 2026-05-20. The original keystore lives on a device the user no longer has access to; user filed the reset via App signing → Request upload key reset → uploaded `~/.android/keystores/qariah-upload-cert.pem`. Google approval expected 24-48h. **TECH_DEBT #29 actively in-flight** (was: "external/blocked").
+
+**New standing rules (post-close rounds 3 + 4):**
+1. **QF parent OAuth scopes are silently dropped by Hydra.** Always request granular child scopes (`post.read` / `post.create` / `comment.like` / etc.) rather than bare parent (`post` / `comment`). Without children, requests get 403'd with no useful error message even when the access token returned successfully. Codified in `services/auth/config.ts`.
+2. **SDK auto-derived method names break on path-with-placeholder shapes.** `quranReflect.v1.posts.<methodName>` works for `/v1/posts` (segment-derived name) but fails for `/v1/posts/by-verse/{verseKey}` (placeholder-last shape keeps the controller-prefixed operationId). Use `quranReflect.v1.posts.raw.<operationId>(...)` to bypass the auto-derivation entirely.
+3. **External-state read endpoints can be user-scoped at the resolver layer.** QF's `posts/by-verse/{verseKey}` returns only the caller's own posts despite the URL carrying no user-id segment. For social-content surfaces, probe live before building UI.
+4. **Marketing-version drift loops through `package.json.version`.** `verify-version-sync.js` now treats `package.json` as a fourth in-scope file (anchored regex; preserves npm/yarn/pnpm-relevant formatting). Round 4 codified this; was the third drift class closed in the sprint cycle (PR #251 closed Info.plist + build.gradle, round-4 closes package.json).
+5. **Play Console upload key on `com.qariah.app` lives on the user's other device.** When the local-keystore SHA1 doesn't match Play Console's registered upload-key cert, use Google's "Request upload key reset" flow (App signing → Request upload key reset → upload `~/.android/keystores/qariah-upload-cert.pem`). 24-48h Google approval. Stays here as a discovery rule — the local keystore at `~/.android/keystores/qariah-upload-key.jks` (generated Sprint 7) is the new registered one once approval lands.
+
+---
+
+2026-05-19 — Sprint 21 (TF-979 user-feedback round + community reflections + RFC + maintenance) **ORIGINAL CLOSE**. Single-session autonomous run after user briefed scope and went to bed with "finish everything else, ask me at the end" instruction. Detail in `planning/retro-sprint-21.md` + `planning/handoffs/handoff-sprint-21.md` + `planning/sprint-21-plan.md`.
+
+Headline: **8 stories landed in 8 commits + 1 upstream merge cycle + 1 new upstream PR ([thebayaan/Bayaan#265](https://github.com/thebayaan/Bayaan/pull/265) RFC-012 doc-only). 4 TECH_DEBT rows closed (#39 / #47 / #48 via merging Qariah's own upstream PRs, #60 country silhouette gap-fill).**
+
+Sprint 21 deliverables:
+- **S21.5** — `git merge upstream/develop` absorbed three Qariah-authored PRs that merged 2026-05-18/19: [thebayaan/Bayaan#244](https://github.com/thebayaan/Bayaan/pull/244) (ReciterImage imageUrl prop), [#251](https://github.com/thebayaan/Bayaan/pull/251) (verify-version-sync with --fix + --platform=ios + VERIFY_FIX=1 opt-in pattern + unit tests), [#255](https://github.com/thebayaan/Bayaan/pull/255) (analytics reciter_name). Three conflicts hand-resolved (ReciterImage, verify-version-sync.js, ios-archive.sh); verify-version-sync.js + generate-version.js taken upstream wholesale, ios-archive.sh hand-merged keeping Qariah's QF-env / `--beta` / DEVELOPMENT_TEAM / Xcode-Archives-path additions on top of upstream's `VERIFY_FIX=1` opt-in pattern.
+- **S21.U4** — `components/RecitersView.tsx` row title "Explore by Rewaya" → "Browse by Rewaya". Listen-tab heading consistency.
+- **S21.U3** — country silhouette gap-fill. Two new shapes vendored from Wikipedia Commons (CC BY-SA 4.0): `assets/country-shapes/PS.ts` (Mandatory Palestine boundary per user editorial choice), `assets/country-shapes/XJ.ts` (synthetic 'XJ' code mapping East-Turkistan to the Xinjiang region of China per user choice). Every catalog country (27/27) now renders a silhouette. New TECH_DEBT #72 captures the follow-up to bbox-crop XJ (currently renders in upper-left of icon canvas because the SVG inherits the source's full China viewBox).
+- **S21.U1** — `BrowseReciters.tsx`: when `surahId` is set, render a flat list of (reciter × rewaya) recitations via `ReciterItem` with rewaya display label as secondary text. Each row is one tap-to-play with the explicit `rewayatId`. Closes the user-feedback complaint that tapping Surah Al-Baqarah from the Listen page dumped users into a reciter list they then had to drill into to find the surah again. Other entry points (Country / Rewaya / Translation) unchanged.
+- **S21.U5** — RFC-012 doc-only PR ([thebayaan/Bayaan#265](https://github.com/thebayaan/Bayaan/pull/265)). Proposes lifting filter composition into the Search tab so "Browse by X" tiles become preset deeplinks into a filter-visible Search screen, rather than hidden-filter dead-ends. Two shapes presented (declarative `branding.searchFilters` vs component-slot `branding.searchFiltersComponent`); choice pending maintainer feedback. Code-PR follows.
+- **S21.U2** — community reflections sheet. New `services/userState/communityReflections.ts` wraps `quranReflect.v1.posts.*` SDK operations (`getMyPostsByVerse`, `findOne`, `toggleLike`, `getComments`, `getAllComment` + `comments.create`, `comments.toggleLike`). New `components/sheets/CommunityReflectionsSheet.tsx` surfaces verse-scoped community reflections with optimistic like toggle + tap-to-open-in-QuranReflect deeplinks. Wired into `VerseActionsSheet` under the EXPLORE card. **v1 caveat:** the SDK operation `postsControllerGetMyPostsByVerse` has an ambiguous name (the path `/v1/posts/by-verse/{verseKey}` carries no user-scope segment but the operationId implies "my-posts"); runtime probe at next walkthrough confirms whether it returns caller-only or community data. If user-only, S22 pivots to filtering `posts.feed` by verse_key. **Comment composer UI is deferred to S22** (SDK plumbing in place).
+- **S21.6** — `expo run:ios` pod-install diagnosis. Sprint-20 deferred iOS sim Debug boot-gate because `expo run:ios`'s embedded `pod install` crashed. In S21 the same command ran clean — `pod install` completed (line 8 of output: "Installed CocoaPods"), build proceeded to compilation, exit 0. Non-reproducer. Sprint-20 standing rule #5 stays as a guard.
+
+**Architecture:**
+- `assets/country-shapes/` now contains 27 silhouettes (was 25). PS uses Wikipedia Commons Mandatory-Palestine SVG; XJ uses the highlighted-region paths from Wikipedia Commons China Xinjiang admin location map. Both CC BY-SA 4.0 (compatible with mapsicon's attribution license).
+- `BrowseReciters.tsx` now branches on `surahId`: grid of reciter cards when unset, flat list of recitation rows when set. Pattern aligns with the eventual RFC-012 result-row switching.
+- `services/userState/communityReflections.ts` is a thin SDK wrapper following the Sprint-18 `notes.ts` shape; uses Sprint-17's `withQfCall` 401-retry wrapper.
+
+**Boot-gate:** `tsc --noEmit` ✅ clean throughout (every commit verified). Branding-conformance lint ✅. `npm run ios` ✅ (S21.6 non-reproducer). `npm run android` + emulator install (captured at close). iOS Release archive + TestFlight beta (pending close).
+
+**New standing rules (Sprint 21):**
+1. **SDK operation IDs are not always API contracts.** When SDK type surface is `[x: string]: Promise<unknown>` (un-narrowed), the operation name can imply a scope ("My") that the actual URL path doesn't enforce. Test live before assuming endpoint scope.
+2. **Public-domain silhouettes for contested boundaries are editorial decisions.** Surface the choice; don't pick unilaterally.
+3. **Upstream-merge conflicts on Qariah-authored chore PRs are common after merge.** The merged-into-develop version is usually more refined than Qariah-main (which is on the pre-review commit). Default to taking upstream wholesale; hand-merge files where Qariah has stacked additional changes.
+
+**Deferred to Sprint 22:**
+- U2 runtime probe (community vs own posts) + scope pivot if needed
+- U2 comment composer UI (SDK plumbing ready)
+- TECH_DEBT #72 — XJ silhouette bbox-crop (cosmetic)
+- RFC-012 code-PR (fires when [#265](https://github.com/thebayaan/Bayaan/pull/265) shape A/B clears)
+- Tier 2 ping (re-ping threshold 2026-05-24)
+- RFC-008 code-PR, RFC-009 adoption (gated on upstream merges)
+- All Sprint-20 + earlier carryovers per `handoff-sprint-21.md`
+
+---
+
 2026-05-18 — Sprint 20 (Ayah-range UI + Android safe-zone fix + onboarding copy) **CLOSED**. Single-session autonomous run, kickoff + close in ~3 hours. Detail in `planning/retro-sprint-20.md` + `planning/handoffs/handoff-sprint-20.md` + `planning/sprint-20-plan.md`. PR [#34](https://github.com/omar-zarka/qariah-v2/pull/34). DIVERGENCE_LEDGER gains a 14-row "Sprint 20" section.
 
 Headline: **All 4 in-scope story groups landed in 3 commits across +490/−35 lines on 17 files. TECH_DEBT #69 closed (ayah-range visible in UI). #70 opened with a clear trigger gate. TestFlight beta `3.1.5 (979)` on `com.qariah.app.beta`.**

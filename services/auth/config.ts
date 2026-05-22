@@ -69,14 +69,60 @@ const DEFAULT_SCOPES = [
   'goal',
   'streak',
   // Sprint 18 — local notes + QF Notes sync + publish-to-QuranReflect.
-  // Per S5.1 standing rule, request the bare parent scope (`note`), not
-  // dotted children. `note` grants read/create/update/delete/publish.
-  'note',
-  // Sprint 18 — required for the unpublish flow. Unpublishing a note is
-  // implemented as DELETE /v1/posts/{postId} on the quranReflect service
-  // (per the QF SDK operation catalog: `quranReflect.v1.posts.delete`).
-  // Bare parent scope is `post` for the same reason as above.
-  'post',
+  // Sprint 21 round-5.3 — swap bare `note` parent for granular children.
+  // **Decisive evidence:** the round-5 instrumented build captured a
+  // `QF /notes failed: 403` from `POST /auth/v1/notes` at create-time
+  // (logcat 2026-05-21 02:59 against prelive, signed-in user). This is
+  // the same Hydra-silently-drops-parent-scope class that round-3 fixed
+  // for `post` and `comment`: requesting bare `note` results in a token
+  // with the `note` string present in `scope` claim but no actual
+  // resource grants, so every notes endpoint 403s. The Sprint 5 S5.1
+  // standing rule ("request bare parent, not dotted children") was
+  // wrong for THIS resource family — it stays correct for
+  // `preference` / `bookmark` / `reading_session` / `collection`,
+  // which DID reject children with invalid_scope at OAuth time
+  // (per the original S5.1 finding). The split is empirical, not
+  // documented: some resources approve parents, others approve only
+  // children, and Hydra silently drops anything not approved. So we
+  // have to test each resource and pin the granularity that works.
+  'note.read',
+  'note.create',
+  'note.update',
+  'note.delete',
+  // NB: no `note.publish` — publishing a note creates a QR Post, gated by
+  // `post.create` (which we already request above). QF doesn't expose
+  // a `note.publish` scope per the round-3 enumeration.
+  // Sprint 21 round-3 — Reflections (the user's published QuranReflect
+  // posts) need explicit child scopes. Hydra silently drops parent
+  // scopes a client isn't approved for, so requesting `post` alone
+  // returned a token without ANY post-related grants — calls to
+  // `/v1/posts/by-verse/{verseKey}` 403'd against prelive on 2026-05-20.
+  // Per https://api-docs.quran.foundation/docs/user_related_apis_versioned/scopes/
+  // the parent `post` scope reads as "Manage your QuranReflect posts" —
+  // i.e., the user's own posts only. There is NO QF-side scope or
+  // endpoint that grants read access to other users' posts via the SDK;
+  // confirmed via runtime curl probe + scopes-reference walkthrough.
+  // Children we use: read (load reflections on a verse + post detail),
+  // create (publish a new reflection), update (edit existing body),
+  // delete (unpublish), like (toggle like on own reflection), save
+  // (forward-compat for the "Save for later" feature on QR if surfaced).
+  'post.read',
+  'post.create',
+  'post.update',
+  'post.delete',
+  'post.like',
+  'post.save',
+  // Sprint 21 round-3 — comments on the user's own Reflections. We use
+  // these for the comment-thread display + composer surfaced from the
+  // reflection editor. Parent `comment` again is approval-gated; ship
+  // children. Per QF docs: comment.read = "Read QuranReflect posts'
+  // comments" (any user's, not just calling user's), comment.create =
+  // post a new comment, comment.like = like/unlike a comment. (No
+  // comment.update or comment.delete exposed — QR does not offer edit
+  // for comments.)
+  'comment.read',
+  'comment.create',
+  'comment.like',
 ];
 
 export interface QfOAuthConfig {

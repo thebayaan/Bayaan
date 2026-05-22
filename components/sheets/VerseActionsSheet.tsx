@@ -67,6 +67,7 @@ const transliterationData = require('@/data/transliteration.json');
 type ActiveScreen =
   | 'highlight'
   | 'note'
+  | 'reflection'
   | 'share'
   | 'similar'
   | 'phrases'
@@ -78,7 +79,8 @@ type ActiveScreen =
 
 const SCREEN_TITLES: Record<string, string> = {
   highlight: 'Highlight',
-  note: 'Add Note',
+  note: 'Add Personal Note',
+  reflection: 'Publish Reflection',
   share: 'Share',
   similar: 'Similar Verses',
   phrases: 'Shared Phrases',
@@ -212,6 +214,34 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   );
   const hasNote = useVerseAnnotationsStore(state => state.hasNote(verseKey));
 
+  // Sprint 21 round-3 split — distinguish Personal Notes (private) from
+  // Reflections (published to QuranReflect). The store's `hasNote(vk)` is
+  // type-agnostic; we partition by `qf_post_id` at sheet open via a
+  // one-shot async fetch. Refresh isn't wired to mid-sheet writes — the
+  // sheet dismisses on save and the next open re-fetches.
+  const [personalNoteId, setPersonalNoteId] = useState<string | null>(null);
+  const [reflectionNoteId, setReflectionNoteId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!verseKey || isRange) {
+      setPersonalNoteId(null);
+      setReflectionNoteId(null);
+      return;
+    }
+    let cancelled = false;
+    verseAnnotationService.getNotesForVerse(verseKey).then(list => {
+      if (cancelled) return;
+      const reflection = list.find(n => n.qfPostId) ?? null;
+      const personal = list.find(n => !n.qfPostId) ?? null;
+      setReflectionNoteId(reflection?.id ?? null);
+      setPersonalNoteId(personal?.id ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [verseKey, isRange]);
+  const hasPersonalNote = !!personalNoteId;
+  const hasReflection = !!reflectionNoteId;
+
   const handleToggleBookmark = useCallback(async () => {
     lightHaptics();
     const keys = isRange ? verseKeys : [verseKey];
@@ -258,28 +288,26 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     }
   }, [verseKey, verseKeys, isRange, isHighlighted, hideCurrentSheet]);
 
-  const handleNote = useCallback(async () => {
-    // Edit an existing note via the full VerseNoteSheet (supports the
-    // delete affordance + populated text input). Add a new note via the
-    // inline NoteContent panel, which is faster for the create case.
-    //
-    // Look the existing note up at click time (not via a pre-loaded
-    // useState/useEffect) so we never race the async fetch — without this
-    // guard, tapping "Edit Note" before the lookup resolved would fall
-    // through to the inline Add path and `NoteContent.handleSave` would
-    // call `addNote` + `pushLocalNoteToQf`, creating a SECOND local note
-    // and a SECOND QuranReflect post. See sprint-20 round-2 bug A.
+  /**
+   * Re-fetch existing notes inside the click handler (rather than relying
+   * on the useEffect-populated `personalNoteId` / `reflectionNoteId`
+   * state) so we never race the async fetch. Without this, tapping
+   * "Edit X" before the lookup resolved would fall through to the
+   * inline Add path and create a duplicate local row + duplicate QF
+   * post (see sprint-20 round-2 bug A).
+   */
+  const handlePersonalNote = useCallback(async () => {
     if (!isRange && verseKey) {
       const existing = await verseAnnotationService.getNotesForVerse(verseKey);
-      const noteIdToEdit = existing[0]?.id;
-      if (noteIdToEdit) {
+      const personal = existing.find(n => !n.qfPostId);
+      if (personal?.id) {
         await SheetManager.hide(props.sheetId);
         SheetManager.show('verse-note', {
           payload: {
             verseKey,
             surahNumber,
             ayahNumber,
-            noteId: noteIdToEdit,
+            noteId: personal.id,
             rewayah: resolvedRewayah,
           },
         });
@@ -297,20 +325,81 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     setActiveScreen,
   ]);
 
-  const handleRemoveNote = useCallback(async () => {
+  const handleReflection = useCallback(async () => {
+    if (!isRange && verseKey) {
+      const existing = await verseAnnotationService.getNotesForVerse(verseKey);
+      const reflection = existing.find(n => n.qfPostId);
+      if (reflection?.id) {
+        await SheetManager.hide(props.sheetId);
+        SheetManager.show('verse-note', {
+          payload: {
+            verseKey,
+            surahNumber,
+            ayahNumber,
+            noteId: reflection.id,
+            rewayah: resolvedRewayah,
+          },
+        });
+        return;
+      }
+    }
+    setActiveScreen('reflection');
+  }, [
+    isRange,
+    verseKey,
+    surahNumber,
+    ayahNumber,
+    resolvedRewayah,
+    props.sheetId,
+    setActiveScreen,
+  ]);
+
+  /**
+   * Remove only the Personal Note row for this verse, leaving any
+   * Reflection in place. Sync the QF delete first so a fresh-install
+   * restore doesn't pull the deleted note back (sprint-20 round-2 bug B).
+   */
+  const handleRemovePersonalNote = useCallback(async () => {
     if (!verseKey || isRange) return;
     lightHaptics();
     const store = useVerseAnnotationsStore.getState();
     const notes = await verseAnnotationService.getNotesForVerse(verseKey);
-    for (const n of notes) {
-      // Sync delete to QF first so a fresh-install restore doesn't pull
-      // back the deleted note. Without this the local delete + QF
-      // un-synced state means: delete A → add B → restore → BOTH A
-      // and B come back from QF (see sprint-20 round-2 bug B).
+    const personals = notes.filter(n => !n.qfPostId);
+    for (const n of personals) {
       await syncDeleteToQf(n);
       await verseAnnotationService.deleteNoteById(n.id);
     }
-    store.removeNote(verseKey);
+    // Only fire the verse-level `removeNote` if no Reflection row remains;
+    // otherwise the store's `hasNote(vk)` would lie and the verse-anchor
+    // pin / list visibility would flip off prematurely.
+    const remaining = notes.length - personals.length;
+    if (remaining === 0) {
+      store.removeNote(verseKey);
+    }
+    await SheetManager.hide(props.sheetId);
+  }, [verseKey, isRange, props.sheetId]);
+
+  /**
+   * Remove a Reflection (unpublish from QuranReflect + delete the local
+   * note row). Mirrors `handleRemovePersonalNote` but partitions on the
+   * `qf_post_id` side.
+   */
+  const handleRemoveReflection = useCallback(async () => {
+    if (!verseKey || isRange) return;
+    lightHaptics();
+    const store = useVerseAnnotationsStore.getState();
+    const notes = await verseAnnotationService.getNotesForVerse(verseKey);
+    const reflections = notes.filter(n => n.qfPostId);
+    for (const n of reflections) {
+      // syncDeleteToQf handles BOTH the QR post deletion AND the
+      // auth-service Note deletion in the right order.
+      await syncDeleteToQf(n);
+      await verseAnnotationService.deleteNoteById(n.id);
+    }
+    const remaining = notes.length - reflections.length;
+    if (remaining === 0) {
+      store.removeNote(verseKey);
+    }
     await SheetManager.hide(props.sheetId);
   }, [verseKey, isRange, props.sheetId]);
 
@@ -683,16 +772,19 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     onDone={handleDismiss}
                   />
                 )}
-                {isFeatureEnabled('verseNotes') && activeScreen === 'note' && (
-                  <NoteContent
-                    verseKey={verseKey}
-                    surahNumber={surahNumber}
-                    ayahNumber={ayahNumber}
-                    verseKeys={verseKeys}
-                    rewayah={resolvedRewayah}
-                    onDone={handleDismiss}
-                  />
-                )}
+                {isFeatureEnabled('verseNotes') &&
+                  (activeScreen === 'note' ||
+                    activeScreen === 'reflection') && (
+                    <NoteContent
+                      verseKey={verseKey}
+                      surahNumber={surahNumber}
+                      ayahNumber={ayahNumber}
+                      verseKeys={verseKeys}
+                      rewayah={resolvedRewayah}
+                      defaultPublish={activeScreen === 'reflection'}
+                      onDone={handleDismiss}
+                    />
+                  )}
                 {activeScreen === 'share' && (
                   <ShareContent
                     verseKey={verseKey}
@@ -804,6 +896,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   </Pressable>
                 </>
               )}
+              {/* Sprint 21 round-3 — Personal Notes (private, not synced
+                  to QuranReflect) and Reflections (published to QF /
+                  QuranReflect) are now two distinct entry points. Same
+                  underlying VerseNote row schema, partitioned by
+                  qf_post_id at click time. */}
               {isFeatureEnabled('verseNotes') && (
                 <>
                   <View style={styles.divider} />
@@ -812,16 +909,18 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       styles.option,
                       pressed && styles.optionPressed,
                     ]}
-                    onPress={handleNote}>
+                    onPress={handlePersonalNote}>
                     <PageQuillIcon
                       size={moderateScale(18)}
                       color={theme.colors.text}
                     />
                     <Text style={styles.optionText}>
-                      {hasNote && !isRange ? 'Edit Note' : 'Add Note'}
+                      {hasPersonalNote && !isRange
+                        ? 'Edit Personal Note'
+                        : 'Add Personal Note'}
                     </Text>
                   </Pressable>
-                  {hasNote && !isRange ? (
+                  {hasPersonalNote && !isRange ? (
                     <>
                       <View style={styles.divider} />
                       <Pressable
@@ -829,18 +928,62 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                           styles.option,
                           pressed && styles.optionPressed,
                         ]}
-                        onPress={handleRemoveNote}>
+                        onPress={handleRemovePersonalNote}>
                         <Feather
                           name="minus-circle"
                           size={moderateScale(18)}
                           color={theme.colors.text}
                         />
-                        <Text style={styles.optionText}>Remove Note</Text>
+                        <Text style={styles.optionText}>
+                          Remove Personal Note
+                        </Text>
                       </Pressable>
                     </>
                   ) : null}
                 </>
               )}
+              {/* Reflection entry — published to QuranReflect on save.
+                  Hidden for ranges (QR API takes a single verseKey). */}
+              {isFeatureEnabled('verseNotes') && !isRange ? (
+                <>
+                  <View style={styles.divider} />
+                  <Pressable
+                    style={({pressed}) => [
+                      styles.option,
+                      pressed && styles.optionPressed,
+                    ]}
+                    onPress={handleReflection}>
+                    <Feather
+                      name="users"
+                      size={moderateScale(18)}
+                      color={theme.colors.text}
+                    />
+                    <Text style={styles.optionText}>
+                      {hasReflection ? 'Edit Reflection' : 'Publish Reflection'}
+                    </Text>
+                  </Pressable>
+                  {hasReflection ? (
+                    <>
+                      <View style={styles.divider} />
+                      <Pressable
+                        style={({pressed}) => [
+                          styles.option,
+                          pressed && styles.optionPressed,
+                        ]}
+                        onPress={handleRemoveReflection}>
+                        <Feather
+                          name="minus-circle"
+                          size={moderateScale(18)}
+                          color={theme.colors.text}
+                        />
+                        <Text style={styles.optionText}>
+                          Remove Reflection
+                        </Text>
+                      </Pressable>
+                    </>
+                  ) : null}
+                </>
+              ) : null}
             </View>
 
             {/* EXPLORE */}

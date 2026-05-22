@@ -43,6 +43,7 @@ import {getLatestReadingSession} from './readingSessions';
 // out-of-tree callers surfaced over a sprint of observation.
 import {checkForV1Restore, type RestoreCandidate} from './v1Restore';
 import {restoreQfNotesOnce} from './notesRestore';
+import {syncQfPostsToLocal} from './postsRestore';
 import {V1RestoreModal} from '@/components/auth/V1RestoreModal';
 import * as Sentry from '@sentry/react-native';
 
@@ -154,6 +155,30 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
           }
         } catch (e) {
           Sentry.captureException(e, {tags: {scope: 'notes-restore'}});
+        }
+      }
+      // Sprint 21 round-5.2 — pull existing QR Posts (published
+      // reflections) into the local SQLite cache so the Reflections
+      // collection includes posts from QuranReflect web / other
+      // QF-backed surfaces, not just locally-published ones. The
+      // collection-screen `useFocusEffect` also re-runs this so the
+      // initial-auth sync timing doesn't matter for correctness; this
+      // call just gets the data in before the user navigates.
+      if (!cancelled) {
+        try {
+          const result = await syncQfPostsToLocal();
+          if (__DEV__ && result.kind === 'ok') {
+            console.log(
+              `[postsRestore] matched=${result.matched} created=${result.created} alreadyLinked=${result.alreadyLinked}`,
+            );
+          } else if (result.kind === 'error') {
+            Sentry.captureMessage(
+              `postsRestore error: ${result.detail}`,
+              {tags: {scope: 'posts-restore'}, level: 'warning'},
+            );
+          }
+        } catch (e) {
+          Sentry.captureException(e, {tags: {scope: 'posts-restore'}});
         }
       }
       if (!cancelled) scheduleSyncFlush('initial-auth-pull');

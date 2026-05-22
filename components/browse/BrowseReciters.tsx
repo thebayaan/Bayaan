@@ -20,6 +20,9 @@ import {SearchInput} from '@/components/SearchInput';
 import {RECITERS, Reciter, Rewayat} from '@/data/reciterData';
 import {Theme} from '@/utils/themeUtils';
 import BrowseGrid from './BrowseGrid';
+import {LegendList} from '@legendapp/list';
+import {ReciterItem} from '@/components/ReciterItem';
+import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
 import FilterModal, {FilterOptions} from './FilterModal';
 import {useFavoriteReciters} from '@/hooks/useFavoriteReciters';
 import {getFeaturedReciters} from '@/data/featuredReciters';
@@ -349,6 +352,55 @@ export default function BrowseReciters({
     advancedFilters,
   ]);
 
+  // Sprint 21 S21.U1 — when filtered to a specific surahId, expand each
+  // reciter into one row per rewaya that has this surah. Lets the user pick
+  // a recitation (reciter + narration) directly rather than tapping the
+  // reciter card and falling through to a default rewaya. Single-rewaya
+  // reciters still get one row each.
+  const recitationRows = useMemo(() => {
+    if (!surahId) return [];
+    type Row = {key: string; reciter: Reciter; rewaya: Rewayat};
+    const rows: Row[] = [];
+    for (const reciter of filteredReciters) {
+      for (const rewaya of reciter.rewayat) {
+        if (!rewaya.surah_list?.includes(surahId)) continue;
+        rows.push({
+          key: `${reciter.id}:${rewaya.id ?? rewaya.name ?? 'unnamed'}`,
+          reciter,
+          rewaya,
+        });
+      }
+    }
+    return rows;
+  }, [filteredReciters, surahId]);
+
+  const handleRecitationPress = useCallback(
+    async (reciter: Reciter, rewaya: Rewayat) => {
+      if (!surahId) return;
+      Keyboard.dismiss();
+      try {
+        const surah = await getSurahById(surahId);
+        if (!surah) return;
+        const rewayatId = rewaya.id ?? reciter.rewayat[0]?.id;
+        if (rewayatId) {
+          setReciterPreference(reciter.id, rewayatId);
+        }
+        const tracks = await createTracksForReciter(
+          reciter,
+          [surah],
+          rewayatId,
+        );
+        await updateQueue(tracks, 0);
+        await play();
+        await startNewChain(reciter, surah, 0, 0, rewayatId);
+        router.back();
+      } catch (error) {
+        console.error('Error playing recitation:', error);
+      }
+    },
+    [setReciterPreference, surahId, updateQueue, play, router, startNewChain],
+  );
+
   const handleFilterModalPress = () => {
     setIsFilterModalVisible(true);
   };
@@ -627,7 +679,9 @@ export default function BrowseReciters({
         {hasActiveFilters && (
           <View style={styles.activeFiltersContainer}>
             <Text style={styles.activeFiltersText}>
-              {filteredReciters.length} reciters found with current filters
+              {surahId
+                ? `${recitationRows.length} recitation${recitationRows.length === 1 ? '' : 's'} found with current filters`
+                : `${filteredReciters.length} reciters found with current filters`}
             </Text>
             <Pressable
               style={({pressed}) => [
@@ -645,14 +699,48 @@ export default function BrowseReciters({
 
         {/* Content */}
         <View style={styles.contentContainer}>
-          <BrowseGrid
-            reciters={filteredReciters}
-            onReciterPress={handleReciterPress}
-            theme={theme}
-            onScrollBeginDrag={() => Keyboard.dismiss()}
-            getRewayatIdForReciter={getRewayatIdForReciter}
-            bottomInset={bottomInset}
-          />
+          {surahId ? (
+            // Sprint 21 S21.U1 — Listen → Surah tile shows recitations
+            // (reciter + rewaya rows) instead of the grid of reciters; each
+            // row is one tap-to-play. Closes the user-feedback complaint
+            // that tapping a surah dumped users into a reciter list that
+            // they then had to drill into to find the surah again.
+            <LegendList
+              data={recitationRows}
+              keyExtractor={row => row.key}
+              estimatedItemSize={moderateScale(72)}
+              contentContainerStyle={{
+                paddingBottom: Math.max(
+                  moderateScale(80),
+                  bottomInset + moderateScale(16),
+                ),
+              }}
+              renderItem={({item}) => (
+                <ReciterItem
+                  item={item.reciter}
+                  onPress={() =>
+                    handleRecitationPress(item.reciter, item.rewaya)
+                  }
+                  secondaryText={
+                    item.rewaya.name
+                      ? getDisplayLabelFromName(item.rewaya.name) ??
+                        item.rewaya.name
+                      : undefined
+                  }
+                />
+              )}
+              onScrollBeginDrag={() => Keyboard.dismiss()}
+            />
+          ) : (
+            <BrowseGrid
+              reciters={filteredReciters}
+              onReciterPress={handleReciterPress}
+              theme={theme}
+              onScrollBeginDrag={() => Keyboard.dismiss()}
+              getRewayatIdForReciter={getRewayatIdForReciter}
+              bottomInset={bottomInset}
+            />
+          )}
         </View>
 
         {/* Filter Modal */}

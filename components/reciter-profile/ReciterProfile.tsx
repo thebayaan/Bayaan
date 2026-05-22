@@ -817,6 +817,27 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     [screenWidth, pagerOpacity, initialTabIndex, scrollX],
   );
 
+  // Sprint 21 round-5 (Android live-test bug #3) — when a reciter has
+  // exactly one tab (Qariah's userUploads=false + single-rewaya reciters
+  // like Abeer Alhomaidi → `tabs.length === 1`), the horizontal pager's
+  // contentWidth equals the viewport width exactly. Android's native
+  // ScrollView skips the `onContentSizeChange` callback for content
+  // that's both opacity:0 AND non-scrollable, so the dismissal in
+  // handlePagerContentSizeChange never fires and the skeleton overlay
+  // stays mounted forever. iOS's UIScrollView fires the callback
+  // regardless (which is why sim verification missed this; iOS-only
+  // boot-gate on Sprint 21 didn't surface it). Upstream Bayaan has
+  // userUploads=true so tabs.length >= 2 always and they don't hit
+  // this edge case. Fix: dismiss the gate synchronously on mount when
+  // there are 0 or 1 tabs — no pager content to lazy-render.
+  useEffect(() => {
+    if (tabs.length <= 1 && !pagerScrolledRef.current) {
+      pagerScrolledRef.current = true;
+      pagerOpacity.setValue(1);
+      setNeighborsReady(true);
+    }
+  }, [tabs.length, pagerOpacity]);
+
   // Sticky title bar opacity — fades in as the outer scroll collapses the header
   // With negative margin on header, the actual collapse point is reduced
   const collapsePoint = Math.max(1, collapsibleHeight - stickyPinOffset);

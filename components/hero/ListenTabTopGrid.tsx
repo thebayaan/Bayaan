@@ -48,6 +48,11 @@ import {createTracksForReciter} from '@/utils/track';
 import {getMultipleRandomTracks} from '@/utils/randomRecitation';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {Theme} from '@/utils/themeUtils';
+import {
+  SurahGradientMesh,
+  MESH_PALETTES,
+} from '@/components/hero/SurahGradientMesh';
+import {SESSION_SEED, pickHeroTheme} from '@/components/hero/heroThemes';
 
 const RECITERS_ACCENT = '#2f5059'; // Sage/Teal — Qariah brand
 const SURAHS_ACCENT = '#5645a1'; // lightColors.accent (purple)
@@ -115,6 +120,26 @@ export function ListenTabTopGrid() {
   const {startNewChain} = useRecentlyPlayedStore();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
+  // Sprint 21 round-4 — apply the Continue-Reading mesh treatment to
+  // the "Browse by" hero. Session-seeded so the palette cycles across
+  // app launches but stays stable for a single session (matches
+  // SurahsHero behavior).
+  const heroPalette = useMemo(
+    () => MESH_PALETTES[Math.abs(SESSION_SEED) % MESH_PALETTES.length],
+    [],
+  );
+
+  // Sprint 21 round-5.3 — match the Mushaf-tab Continue-Reading visual
+  // density. SurahsHero layers a SOLID colored base under the mesh
+  // (`baseBg = heroTheme.bg[0] | bgLight[0]`); without that, the mesh
+  // blobs are barely visible against the neutral `backgroundSecondary`
+  // card color. Round-4 shipped only the mesh; this round adds the
+  // colored underlay so both surfaces read with the same intensity.
+  const heroTheme = useMemo(() => pickHeroTheme(), []);
+  const baseBg = theme.isDarkMode
+    ? heroTheme.bg[0]
+    : heroTheme.bgLight[0];
+
   // Shuffle handler — inlines the same logic as
   // RandomRecitationHero.handleRandomPlay so upstream Bayaan's file stays
   // untouched. If Bayaan ever adopts a shared `useRandomRecitation` hook,
@@ -172,6 +197,16 @@ export function ListenTabTopGrid() {
 
   return (
     <View style={styles.card}>
+      {/* Sprint 21 round-5.3 — colored base layer under the mesh, matching
+          the Mushaf-tab Continue-Reading hero. Without this the mesh
+          radial-gradients sit on a neutral card and read too washed-out. */}
+      <View style={[StyleSheet.absoluteFill, {backgroundColor: baseBg}]} />
+      <SurahGradientMesh
+        palette={heroPalette}
+        isDark={theme.isDarkMode}
+        viewBoxWidth={400}
+        viewBoxHeight={180}
+      />
       <Text style={styles.eyebrow}>START LISTENING</Text>
       <Text style={styles.title}>Browse by</Text>
       <View style={styles.tiles}>
@@ -207,6 +242,8 @@ const createStyles = (theme: Theme) =>
       paddingBottom: moderateScale(14),
       backgroundColor: theme.colors.backgroundSecondary,
       borderRadius: moderateScale(22),
+      // Round-4 — clip the SurahGradientMesh to the rounded card.
+      overflow: 'hidden',
     },
     eyebrow: {
       fontFamily: theme.fonts.bold,

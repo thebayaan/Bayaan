@@ -8,6 +8,10 @@ import Color from 'color';
 import {Link} from 'expo-router';
 import {GlassView} from 'expo-glass-effect';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
+import {
+  SurahGradientMesh,
+  paletteForKey,
+} from '@/components/hero/SurahGradientMesh';
 
 interface RewayatCardProps {
   rewayat: RewayatInfo;
@@ -29,6 +33,14 @@ function RewayatCard({
     [theme, width, height],
   );
 
+  // Sprint 21 round-4 — per-tile mesh palette matching the Mushaf
+  // surah-tile treatment. Seed on the rewaya's display name so each
+  // rewaya gets a stable, distinct color across reloads.
+  const meshPalette = useMemo(
+    () => paletteForKey(rewayat.displayName),
+    [rewayat.displayName],
+  );
+
   const linkHref = {
     pathname: '/(tabs)/(a.home)/reciter/browse' as const,
     params: {
@@ -46,6 +58,12 @@ function RewayatCard({
 
   const content = (
     <View style={styles.content}>
+      <SurahGradientMesh
+        palette={meshPalette}
+        isDark={theme.isDarkMode}
+        viewBoxWidth={width}
+        viewBoxHeight={height}
+      />
       <Text style={styles.teacherLabel} numberOfLines={1}>
         {rewayat.teacher}
       </Text>

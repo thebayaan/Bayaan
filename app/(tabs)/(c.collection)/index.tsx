@@ -50,7 +50,8 @@ export default function CollectionScreen() {
   const {totalCount: uploadsTotalCount} = useUploadsStore();
 
   const [bookmarkCount, setBookmarkCount] = useState(0);
-  const [noteCount, setNoteCount] = useState(0);
+  const [personalNoteCount, setPersonalNoteCount] = useState(0);
+  const [reflectionCount, setReflectionCount] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
@@ -60,7 +61,20 @@ export default function CollectionScreen() {
         .catch(() => {});
       verseAnnotationService
         .getAllNotes()
-        .then(n => setNoteCount(n.length))
+        .then(n => {
+          // Sprint 21 round-3 — split count by Personal vs Reflection.
+          // Reflections are notes synced to QF with a published post id;
+          // everything else is a Personal Note (including signed-out
+          // local-only entries).
+          let reflections = 0;
+          let personals = 0;
+          for (const note of n) {
+            if (note.qfPostId) reflections += 1;
+            else personals += 1;
+          }
+          setPersonalNoteCount(personals);
+          setReflectionCount(reflections);
+        })
         .catch(() => {});
     }, []),
   );
@@ -121,17 +135,40 @@ export default function CollectionScreen() {
       emptyText: 'No bookmarks yet',
       route: '/collection/bookmarks',
     },
-    ...(isFeatureEnabled('verseNotes') ? [{
-      id: 'notes',
-      label: 'Notes',
-      icon: (
-        <Feather name="file-text" size={moderateScale(22)} color="#3B82F6" />
-      ),
-      color: '#3B82F6',
-      count: noteCount,
-      emptyText: 'No notes yet',
-      route: '/collection/notes',
-    }] : []),
+    ...(isFeatureEnabled('verseNotes')
+      ? [
+          {
+            id: 'personal-notes',
+            label: 'Personal Notes',
+            icon: (
+              <Feather
+                name="file-text"
+                size={moderateScale(22)}
+                color="#3B82F6"
+              />
+            ),
+            color: '#3B82F6',
+            count: personalNoteCount,
+            emptyText: 'No personal notes yet',
+            route: '/collection/notes?type=personal',
+          },
+          {
+            id: 'reflections',
+            label: 'Reflections',
+            icon: (
+              <Feather
+                name="users"
+                size={moderateScale(22)}
+                color="#5645a1"
+              />
+            ),
+            color: '#5645a1',
+            count: reflectionCount,
+            emptyText: 'No reflections yet',
+            route: '/collection/notes?type=reflection',
+          },
+        ]
+      : []),
     ...(isFeatureEnabled('userUploads') ? [{
       id: 'uploads',
       label: 'Uploads',

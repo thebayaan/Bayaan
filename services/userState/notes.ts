@@ -63,6 +63,31 @@ function unwrapList(res: unknown): QfNote[] {
   return [];
 }
 
+interface QfNoteSingleResponse {
+  note?: QfNote;
+  data?: QfNote;
+}
+
+// Sprint 21 round-5 — QF's single-object endpoints (`POST /notes`,
+// `PATCH /notes/:id`, `GET /notes/:id`) sometimes wrap the payload in
+// `{note: ...}` or `{data: ...}` depending on the API version. The bare
+// cast pattern from earlier sprints `return res as QfNote` was returning
+// `{note: {...}}` as if it were a flat QfNote, so callers reading
+// `qf.id` got `undefined` → downstream calls like `publishNote(qf.id)`
+// threw "Missing path parameter: noteId" → the catch swallowed the
+// throw → `patchNoteQfIds` never fired → local `qf_post_id` stayed
+// null → published reflections showed up in the Personal Notes
+// collection instead of Reflections. Defensive unwrap is now the
+// shared shape for every single-object endpoint.
+function unwrapNote(res: unknown): QfNote {
+  if (res && typeof res === 'object') {
+    const r = res as QfNoteSingleResponse;
+    if (r.note) return r.note;
+    if (r.data) return r.data;
+  }
+  return res as QfNote;
+}
+
 /** Build a single-ayah QF range string from a verse key (e.g. `"2:255" → "2:255-2:255"`). */
 export function verseKeyToRange(verseKey: string): string {
   return `${verseKey}-${verseKey}`;
@@ -94,7 +119,8 @@ export async function listNotesByVerseKey(verseKey: string): Promise<QfNote[]> {
 export async function getNote(noteId: string): Promise<QfNote | null> {
   return withQfCall(`/notes/${noteId}`, async () => {
     const res = await getQfSdk().auth.v1.notes.get(noteId);
-    return (res as QfNote) ?? null;
+    if (!res) return null;
+    return unwrapNote(res);
   });
 }
 
@@ -116,7 +142,7 @@ export async function createNote(input: {
         : {}),
       ...(input.source ? {source: input.source} : {}),
     });
-    return res as QfNote;
+    return unwrapNote(res);
   });
 }
 
@@ -126,7 +152,7 @@ export async function updateNote(
 ): Promise<QfNote> {
   return withQfCall(`/notes/${noteId}`, async () => {
     const res = await getQfSdk().auth.v1.notes.update(noteId, patch);
-    return res as QfNote;
+    return unwrapNote(res);
   });
 }
 
@@ -142,11 +168,23 @@ interface PublishNoteResponse {
   data?: {success?: boolean; postId?: string | number};
 }
 
-export async function publishNote(noteId: string): Promise<string> {
+export async function publishNote(
+  noteId: string,
+  noteBody: string,
+): Promise<string> {
   return withQfCall(`/notes/${noteId}/publish`, async () => {
-    const res = (await getQfSdk().auth.v1.notes.publish(
-      noteId,
-    )) as PublishNoteResponse;
+    // Sprint 21 round-5.3 — the publish action requires the note's body
+    // text in the request payload (the QR Post is built from this).
+    // Empirically determined via raw-fetch probe 2026-05-21 06:33: QF
+    // prelive returned 422 ValidationError with `"body" is required` when
+    // we sent `{anonymous: false}` only. Adding `body` resolves it.
+    // The body lives in the Note resource itself (which we just created
+    // 1 round-trip earlier), but QF requires it in the publish payload
+    // separately — likely because the publish action can override the
+    // Note body for the publicly-visible Post (edit-on-publish UX).
+    const res = (await getQfSdk().auth.v1.notes.publish(noteId, {
+      body: noteBody,
+    } as never)) as PublishNoteResponse;
     const postId = res?.postId ?? res?.data?.postId;
     if (postId === undefined || postId === null) {
       throw new Error(

@@ -143,7 +143,7 @@ const branding = {
   homeRowConfig: [
     // ----- Visible rows (Sprint 13 + 14 lineup) -----
     {id: 'continue-listening', enabled: true},
-    {id: 'rewayat', enabled: true}, // Qariah relabels as "Explore by Rewaya"
+    {id: 'rewayat', enabled: true}, // Qariah relabels as "Browse by Rewaya"
     {id: 'country', enabled: true},
     {id: 'translations', enabled: true}, // Sprint 15 (S15.5): flipped on — 3 translation reciters surface; auto-hides via empty-data guard if none exist
     {id: 'honored', enabled: true},

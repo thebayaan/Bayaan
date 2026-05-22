@@ -36,6 +36,32 @@ function buildRanges(note: Pick<VerseNote, 'verseKey' | 'verseKeys'>): string[] 
  * Errors from QF surface to the caller — the local note is already
  * created either way, so a failure here doesn't lose the user's content.
  */
+/**
+ * Sprint 21 round-5.4 — optimistic-publish placeholder.
+ *
+ * QF Hydra's `/auth/v1/notes/{id}/publish` endpoint takes ~15-20 seconds
+ * to return (measured on prelive 2026-05-21 — createNote ~0.5s,
+ * publishNote ~19s). Awaiting the full round-trip blocks the UI for
+ * the whole window and the app appears frozen.
+ *
+ * Solution: when the user requests publish, IMMEDIATELY write a
+ * `pending:<localId>` placeholder into `qf_post_id` so the
+ * Reflections-collection filter (`!!qfPostId`) treats the note as
+ * a Reflection from the moment of save. The sheet closes instantly.
+ * In the background we run createNote + publishNote, then patch the
+ * real `qfPostId` (or clear the placeholder on failure — note then
+ * falls back to Personal Notes).
+ *
+ * The placeholder uses a `pending:` prefix so any downstream code that
+ * uses qfPostId for QF API calls (e.g. `quranReflect.v1.posts.remove`
+ * on unpublish) can detect + short-circuit if the publish is still
+ * in-flight.
+ */
+const PENDING_PREFIX = 'pending:';
+export function isPendingPostId(qfPostId: string | null | undefined): boolean {
+  return typeof qfPostId === 'string' && qfPostId.startsWith(PENDING_PREFIX);
+}
+
 export async function pushLocalNoteToQf(
   localNote: VerseNote,
   opts: {publish: boolean},
@@ -45,14 +71,55 @@ export async function pushLocalNoteToQf(
     return {qfNoteId: null, qfPostId: null};
   }
 
-  const qf = await qfNotes.createNote({
-    body: localNote.content,
-    ranges: buildRanges(localNote),
-  });
+  // Optimistically write the pending placeholder BEFORE awaiting any
+  // QF call. The Reflections-collection filter picks this up instantly
+  // so the user sees their reflection in the right place even while
+  // the ~19s publishNote round-trip is still in flight.
+  if (opts.publish) {
+    try {
+      await verseAnnotationService.patchNoteQfIds(localNote.id, {
+        qfPostId: `${PENDING_PREFIX}${localNote.id}`,
+      });
+    } catch (e) {
+      if (__DEV__) console.warn('[notesSync] pending placeholder failed', e);
+    }
+  }
+
+  let qf;
+  try {
+    qf = await qfNotes.createNote({
+      body: localNote.content,
+      ranges: buildRanges(localNote),
+    });
+  } catch (e) {
+    // createNote failed — roll back the pending placeholder so the
+    // note returns to Personal Notes.
+    if (opts.publish) {
+      await verseAnnotationService
+        .patchNoteQfIds(localNote.id, {qfPostId: null})
+        .catch(() => {});
+    }
+    throw e;
+  }
 
   let qfPostId: string | null = null;
   if (opts.publish) {
-    qfPostId = await qfNotes.publishNote(qf.id);
+    try {
+      // Round-5.3 — publishNote requires the note body in its payload
+      // (QF prelive returns 422 "body is required" without it).
+      qfPostId = await qfNotes.publishNote(qf.id, localNote.content);
+    } catch (e) {
+      // Publish failed — clear the pending placeholder. The local QF
+      // Note still exists (we got qf.id), so persist qfNoteId at least
+      // so the next edit can sync without re-creating.
+      await verseAnnotationService
+        .patchNoteQfIds(localNote.id, {
+          qfNoteId: qf.id,
+          qfPostId: null,
+        })
+        .catch(() => {});
+      throw e;
+    }
   }
 
   await verseAnnotationService.patchNoteQfIds(localNote.id, {
@@ -87,7 +154,10 @@ export async function setNotePublishState(
       // Already published; no-op.
       return localNote.qfPostId;
     }
-    const postId = await qfNotes.publishNote(localNote.qfNoteId);
+    const postId = await qfNotes.publishNote(
+      localNote.qfNoteId,
+      localNote.content,
+    );
     await verseAnnotationService.patchNoteQfIds(localNote.id, {
       qfPostId: postId,
     });

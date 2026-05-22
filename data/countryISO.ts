@@ -43,6 +43,12 @@ const SLUG_TO_ISO: Record<string, string> = {
   tunisia: 'TN',
   'united-states-of-america': 'US',
   yemen: 'YE',
+  // Sprint 21 S21.U3 — synthetic 'XJ' code (NOT real ISO 3166-1; ISO has no
+  // assignment for East Turkistan / Xinjiang). Per-user editorial choice: use
+  // the Xinjiang region of China as the in-app silhouette. Lookup is local to
+  // this file + assets/country-shapes/index.ts; no other consumer should treat
+  // 'XJ' as an ISO code.
+  'east-turkistan': 'XJ',
 };
 
 /**

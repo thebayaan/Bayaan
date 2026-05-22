@@ -1,5 +1,5 @@
 import React, {useState, useMemo, useCallback} from 'react';
-import {View, TextInput, Pressable, Switch, Text} from 'react-native';
+import {View, TextInput, Pressable, Text} from 'react-native';
 import {ScrollView} from 'react-native-actions-sheet';
 import {
   ScaledSheet,
@@ -22,6 +22,15 @@ interface NoteContentProps {
   ayahNumber: number;
   verseKeys?: string[];
   rewayah?: import('@/store/mushafSettingsStore').RewayahId;
+  /**
+   * Initial value for the "Publish to QuranReflect" toggle. Sprint 21
+   * round-3 — the long-press menu surfaces two entry points (Add
+   * Personal Note vs Add Reflection); they share this component but
+   * differ on the toggle's default. The toggle remains user-changeable
+   * post-mount so an "Add Personal Note → publish anyway" path stays
+   * available.
+   */
+  defaultPublish?: boolean;
   onDone: () => void;
 }
 
@@ -31,13 +40,17 @@ export const NoteContent: React.FC<NoteContentProps> = ({
   ayahNumber,
   verseKeys,
   rewayah,
+  defaultPublish = false,
   onDone,
 }) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
   const isRange = verseKeys && verseKeys.length > 1;
   const [noteText, setNoteText] = useState('');
-  const [publish, setPublish] = useState(false);
+  // Sprint 21 round-4 — publish state is fixed for the lifetime of this
+  // editor instance. The long-press entry-point sets it via the
+  // `defaultPublish` prop and there's no in-editor toggle anymore.
+  const publish = defaultPublish;
   const [saving, setSaving] = useState(false);
 
   const {status: authStatus} = useAuth();
@@ -64,12 +77,15 @@ export const NoteContent: React.FC<NoteContentProps> = ({
     // Fire-and-forget QF push (signed-in users only). The user's note is
     // already saved locally — QF failures don't block the UI close. Errors
     // are logged for triage but not surfaced to the user.
+    // Sprint 21 round-5.4 — QF Hydra's publish endpoint takes ~15-20s
+    // to return. Don't block the sheet on the full round-trip; the
+    // pushLocalNoteToQf helper writes a `pending:` placeholder qfPostId
+    // synchronously so the Reflections collection updates immediately,
+    // then completes the real publish in the background.
     if (signedIn) {
-      try {
-        await pushLocalNoteToQf(localNote, {publish});
-      } catch (err) {
-        console.warn('[NoteContent] QF push failed', err);
-      }
+      pushLocalNoteToQf(localNote, {publish}).catch(err => {
+        if (__DEV__) console.warn('[NoteContent] QF push failed', err);
+      });
     }
 
     setSaving(false);
@@ -116,22 +132,21 @@ export const NoteContent: React.FC<NoteContentProps> = ({
         autoFocus
       />
 
-      {signedIn ? (
-        <View style={styles.toggleRow}>
-          <View style={styles.toggleLabels}>
-            <Text style={styles.toggleTitle}>Publish to QuranReflect</Text>
-            <Text style={styles.toggleSubtitle}>
-              Visible on QF community surfaces under your name
-            </Text>
-          </View>
-          <Switch
-            value={publish}
-            onValueChange={setPublish}
-            trackColor={{
-              false: Color(theme.colors.text).alpha(0.15).toString(),
-              true: theme.colors.primary,
-            }}
+      {/* Sprint 21 round-4 — drop the in-editor publish toggle. The
+          entry-point on the long-press menu (Personal Note vs Publish
+          Reflection) defines the type now. For the Reflection path keep
+          a static info row so the user knows the save will publish. */}
+      {publish && signedIn ? (
+        <View style={styles.publishHint}>
+          <Feather
+            name="users"
+            size={moderateScale(14)}
+            color={theme.colors.textSecondary}
           />
+          <Text style={styles.publishHintText}>
+            Publishing to QuranReflect — visible on QF community surfaces
+            under your name.
+          </Text>
         </View>
       ) : null}
 
@@ -144,7 +159,7 @@ export const NoteContent: React.FC<NoteContentProps> = ({
         onPress={handleSave}
         disabled={!canSave}>
         <Feather
-          name="save"
+          name={publish && signedIn ? 'users' : 'save'}
           size={moderateScale(16)}
           color={theme.colors.text}
         />
@@ -152,7 +167,7 @@ export const NoteContent: React.FC<NoteContentProps> = ({
           {saving
             ? 'Saving…'
             : publish && signedIn
-              ? 'Publish reflection'
+              ? 'Publish Reflection'
               : 'Save Note'}
         </Text>
       </Pressable>
@@ -182,11 +197,10 @@ const createStyles = (theme: Theme) =>
       color: theme.colors.text,
       marginBottom: moderateScale(12),
     },
-    toggleRow: {
+    publishHint: {
       flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: moderateScale(12),
+      alignItems: 'flex-start',
+      gap: moderateScale(8),
       backgroundColor: Color(theme.colors.text).alpha(0.04).toString(),
       borderRadius: moderateScale(12),
       borderWidth: 1,
@@ -195,19 +209,12 @@ const createStyles = (theme: Theme) =>
       paddingHorizontal: moderateScale(14),
       marginBottom: moderateScale(14),
     },
-    toggleLabels: {
+    publishHintText: {
       flex: 1,
-    },
-    toggleTitle: {
-      fontSize: moderateScale(14),
-      fontFamily: 'Manrope-SemiBold',
-      color: theme.colors.text,
-    },
-    toggleSubtitle: {
-      fontSize: moderateScale(11),
+      fontSize: moderateScale(12),
+      lineHeight: moderateScale(17),
       fontFamily: 'Manrope-Regular',
       color: theme.colors.textSecondary,
-      marginTop: moderateScale(2),
     },
     saveButton: {
       flexDirection: 'row',

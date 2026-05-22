@@ -9,6 +9,10 @@ import Color from 'color';
 import {Link} from 'expo-router';
 import {GlassView} from 'expo-glass-effect';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
+import {
+  SurahGradientMesh,
+  paletteForKey,
+} from '@/components/hero/SurahGradientMesh';
 
 interface CountryCardProps {
   country: CountryInfo;
@@ -47,14 +51,31 @@ function CountryCard({
   // with a stylized 2-letter ISO 3166 monogram badge.
   // Sprint 17 S17.9 — `CountryShape` upgrades the badge to a proper SVG
   // silhouette when one is bundled for the ISO code; the monogram is now
-  // the fallback (still used for codes without a shape asset, e.g.
-  // Palestine — omitted upstream by mapsicon — and East Turkistan, which
-  // has no ISO 3166-1 code).
+  // the fallback.
+  // Sprint 21 S21.U3 — closed the catalog-coverage gap: Palestine (PS,
+  // mandate-era boundary, sourced from Wikipedia Commons) and East
+  // Turkistan (synthetic 'XJ' code → Xinjiang region of China, also
+  // Wikipedia Commons) now render silhouettes. Every catalog country has
+  // a silhouette; the monogram-fallback path stays only for future
+  // catalog additions that haven't been mapped yet.
   const isoCode = getCountryISO(country.id);
   const fallbackText = isoCode ?? country.name.slice(0, 2).toUpperCase();
 
+  // Sprint 21 round-4 — per-tile mesh palette. Seed on ISO when present
+  // (stable across catalog regenerations) or the country slug as fallback.
+  const meshPalette = useMemo(
+    () => paletteForKey(isoCode ?? country.id),
+    [isoCode, country.id],
+  );
+
   const content = (
     <View style={styles.content}>
+      <SurahGradientMesh
+        palette={meshPalette}
+        isDark={theme.isDarkMode}
+        viewBoxWidth={width}
+        viewBoxHeight={height}
+      />
       <View style={styles.badge}>
         <CountryShape
           code={isoCode}
