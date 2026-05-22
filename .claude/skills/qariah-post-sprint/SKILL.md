@@ -1,6 +1,6 @@
 ---
 name: qariah-post-sprint
-description: Closes out a Qariah v2 sprint with fork-discipline. Cold-start safe — reads CLAUDE.md + HANDOFF.md first. Extends the standard post-sprint workflow with divergence-ledger maintenance, TECH_DEBT pruning, branding-conformance verification, carryover-handoff writeup, and a TestFlight beta publish. Use when the user says "close out the sprint", "wrap up the sprint", "post-sprint", "sprint is done", or "/qariah-post-sprint".
+description: Closes out a Qariah v2 sprint with fork-discipline. Cold-start safe — reads CLAUDE.md + HANDOFF.md first. Extends the standard post-sprint workflow with divergence-ledger maintenance, TECH_DEBT pruning, branding-conformance verification, carryover-handoff writeup, and a branch-driven beta publish to both TestFlight (iOS) and Google Play internal testing (Android). Use when the user says "close out the sprint", "wrap up the sprint", "post-sprint", "sprint is done", or "/qariah-post-sprint".
 ---
 
 # Qariah v2 Post-Sprint Workflow
@@ -105,39 +105,67 @@ Required sections:
 
 Then update `HANDOFF.md` to point at the new per-sprint file (one-line edit).
 
-## Step 14 — TestFlight beta publish
+## Step 14 — Beta publish: TestFlight (iOS) + Play internal testing (Android)
 
-Publish a Qariah **beta** build to TestFlight using the `--beta` flag, which archives under bundle id `com.qariah.app.beta` (and `com.qariah.app.beta.share-extension`) so testers can install side-by-side with the prod build.
+Both platform archive scripts pick their variant from the **current git branch** — sprint branch → beta, `qariah-main` → prod. The standard sprint-close cadence publishes a **beta on both platforms** from the sprint branch.
 
-Pre-checks:
-- Step 5 boot-gate (iOS + Android) is GREEN. **Do not proceed if iOS sim didn't launch past splash.**
-- `scripts/verify-version-sync.js` is clean (run `--fix` if not).
-- `xcodebuild -downloadPlatform iOS` has been run if Xcode was recently auto-updated (avoids "platform not installed" mid-archive — codified in Sprint 13 retro).
-- ~10 GB free disk for the archive + IPA + symbols.
-- **External-state HEAD-check (parallel-sprint coordination).** Read `planning/ACTIVE_SPRINTS.md`. If any other sprint is `Active` or `Closing` with overlapping external-state-write claims (TestFlight bundle variant, R2 catalog prefixes, ops-console operations, upstream PR targets):
+### iOS — `scripts/ios-archive.sh --upload`
+
+- On `qariah-main` → **prod** (bundle id `com.qariah.app`, QF production env). Ships to App Store reviewers + the prod TestFlight tester groups.
+- On any other branch / detached HEAD → **beta** (bundle id `com.qariah.app.beta`, QF prelive env). Ships side-by-side with the App Store production app via the beta tester group.
+- `--beta` / `--prod` override the auto-detection; `-y` skips the confirmation prompt (use sparingly).
+- **Auto-uploads** to TestFlight via `altool`.
+
+### Android — `scripts/android-archive.sh --bundle`
+
+- On `qariah-main` → **QF production** env. On any other branch → **QF prelive**.
+- applicationId is **always `com.qariah.app`** — there is no `.beta` bundle-id variant on Android. Google Play's **internal testing track** is the beta channel (same app listing, separate track), not a separate app.
+- `--prod` / `--prelive` override the auto-detection.
+- Produces a signed AAB at `android/app/build/outputs/bundle/release/app-release.aab` (signed with the upload keystore) plus the APK.
+- **Upload is currently manual** — no Play Developer API service account is provisioned yet. Upload `app-release.aab` by hand at Play Console → the Qariah app → Testing → Internal testing → Create new release. To automate later: provision a Google Play service-account JSON, add its path to `.env.local`, and wire a `fastlane supply` / Play Developer API step into the script (don't ship that code untested — probe with a real upload first, per Sprint 20 standing rule #3).
+
+### The cadence runs Step 14 in two moments
+
+1. **Before merging the sprint PR — beta on both platforms.** Sprint branch is checked out. `ios-archive.sh --upload` ships an iOS beta to TestFlight; `android-archive.sh --bundle` builds the AAB → upload to Play internal testing. The beta is what shakes out P0 issues the boot-gate + emulator pass missed.
+2. **Sometime after the sprint PR merges — prod publish.** When the previous sprint's beta has been tester-validated (typically the next sprint's close, timing at user discretion), checkout `qariah-main` and run both scripts again — `ios-archive.sh --upload` (prod TestFlight) and `android-archive.sh --bundle` (QF-prod AAB for the Play production track). The two builds usually share the same SHA (Qariah's 1-day sprint cadence means main HEAD = beta SHA at most promote moments); if main has advanced since the beta shipped, prod will include commits that did not go through a beta cycle — call that out before confirming.
+
+Pre-checks (apply to both beta and prod runs, both platforms):
+- Step 5 boot-gate (iOS + Android) is GREEN. **Do not proceed if iOS sim / Android emulator didn't launch past splash.**
+- `scripts/verify-version-sync.js` is clean (both scripts run `--fix` themselves; verify the working tree afterward).
+- **versionCode / build-number monotonicity.** TestFlight rejects an iOS build whose build number ≤ a prior upload for the same marketing version; Play rejects an Android AAB whose `versionCode` ≤ any prior upload. Both derive from `git rev-list --count HEAD`. After a squash-merge the count can drop — bump the marketing version (iOS) or confirm the Play versionCode is still above the last Play upload before uploading.
+- `xcodebuild -downloadPlatform iOS` has been run if Xcode was recently auto-updated (avoids "platform not installed" mid-archive — Sprint 13 retro).
+- ~10 GB free disk for the iOS archive + IPA + symbols.
+- `.env.local` exists with the credentials the chosen variant needs: `EXPO_PUBLIC_QF_*` for beta, `QF_PROD_CLIENT_ID` + `QF_PROD_SECRET` for prod (both scripts hard-fail on prod runs without them); `BAYAAN_UPLOAD_STORE_PASSWORD` / `_KEY_PASSWORD` for Android signing.
+- `ios/ExportOptions.plist` (prod) or `ios/ExportOptions.beta.plist` (beta) exists at repo root.
+- **External-state HEAD-check (parallel-sprint coordination).** Read `planning/ACTIVE_SPRINTS.md`. If any other sprint is `Active` or `Closing` with overlapping external-state-write claims (TestFlight / Play bundle variant, R2 catalog prefixes, ops-console operations, upstream PR targets):
   - Fetch + verify `qariah-main` HEAD matches the base this branch was cut from (or has only advanced with non-overlapping changes).
-  - If a parallel sprint pushed to the overlapping external state since this sprint branched, **abort and surface to the user.** R2/TestFlight writes are last-writer-wins; pushing now will clobber the parallel sprint's state. Recovery: rebase on the parallel sprint's HEAD, re-verify boot-gate, then retry.
+  - If a parallel sprint pushed to the overlapping external state since this sprint branched, **abort and surface to the user.** R2 / TestFlight / Play writes are last-writer-wins; pushing now will clobber the parallel sprint's state. Recovery: rebase on the parallel sprint's HEAD, re-verify boot-gate, then retry.
   - This rule exists because Sprint 19 main and the Sprint 19 off-sprint patch both pushed to the live R2 catalog within a ~30-min window, leaving R2 inconsistent until the next 3-way merge. Git was clean; R2 was not.
 
 Publish:
 
 ```bash
 cd ~/claude/qariah-v2
-./scripts/ios-archive.sh --beta --upload
+./scripts/ios-archive.sh --upload     # iOS → TestFlight (auto-upload)
+./scripts/android-archive.sh --bundle # Android → signed AAB; upload to Play internal testing manually
 ```
 
-This archives the beta-bundle variant + uploads to TestFlight via `altool`. **Do NOT run broad `pkill -f 'expo'` patterns while the upload is in flight** (CLAUDE.md hard-rule #12 — `altool` is a child of the expo process tree on some configurations and broad kills can silently abort the upload mid-`UPLOAD_COMPLETE`-wait).
+`ios-archive.sh` prints the resolved variant + bundle id + branch + reason, then prompts for confirmation before uploading. **Do NOT run broad `pkill -f 'expo'` patterns while the iOS upload is in flight** (CLAUDE.md hard-rule #12 — `altool` is a child of the expo process tree on some configurations and broad kills can silently abort the upload mid-`UPLOAD_COMPLETE`-wait).
 
-After upload, record in Step 13's handoff:
-- Build number (`git rev-list --count HEAD` at archive time)
-- Marketing version (from `app.config.ts`)
-- Delivery UUID (from altool output, format `XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX`)
-- Bundle id: `com.qariah.app.beta`
+After publishing, record in Step 13's handoff (per platform):
+- Build number / versionCode (`git rev-list --count HEAD` at archive time)
+- Marketing version (from the git tag via `generate-version.js`)
+- iOS: Delivery UUID (from altool output, format `XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX`) + bundle id (`com.qariah.app.beta` / `com.qariah.app`)
+- Android: AAB path + the Play track it was uploaded to (internal testing / production)
+- SHA archived from (for prod runs, note whether main HEAD matched the validated beta's SHA or advanced past it)
+
+`ios-archive.sh` writes `build/last-beta-build.json` or `build/last-prod-build.json` and appends to `build/testflight-uploads.ndjson` — audit trail (gitignored, lives in main repo's `build/`).
 
 **Skip this step if:**
 - The sprint was doc-only / RFC-only / ops-console only (no app-side changes).
-- Boot-gate failed (fix that first; TestFlight publish without boot-gate is banned).
-- The user has explicitly deferred TestFlight for this sprint (record the deferral in the handoff's TestFlight section).
+- Boot-gate failed (fix that first; a beta publish without boot-gate is banned).
+- The user has explicitly deferred the publish for this sprint (record the deferral in the handoff's publish section).
+- For the prod-from-main case: the previous sprint's beta hasn't soaked long enough OR has known issues that shouldn't graduate. Record the reason.
 
 If skipped, note in the handoff so the next sprint's kickoff knows whether to pick up the publish.
 

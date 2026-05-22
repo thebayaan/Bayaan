@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # iOS Archive and Upload Script
-# Usage: ./scripts/ios-archive.sh [--upload] [--beta]
+# Usage: ./scripts/ios-archive.sh [--upload] [--beta|--prod] [-y]
 #
 # Auto-detects the iOS workspace + scheme by scanning `ios/*.xcworkspace`,
 # rather than hardcoding the app name. Drop-in for forks that customize the
@@ -19,16 +19,40 @@
 #     Xcode Organizer GUI sees it immediately (TECH_DEBT #33).
 #   - asserts version sync (Info.plist + build.gradle vs app.config.ts) before
 #     archiving (TECH_DEBT #25).
+#   - records uploaded build metadata in `build/last-{beta,prod}-build.json`
+#     + appends to `build/testflight-uploads.ndjson` (audit trail).
 #
-# Beta variant (--beta): archives under bundle ID `com.qariah.app.beta` (and
-# `com.qariah.app.beta.share-extension` for the share target) so testers can
-# install the TestFlight build alongside the App Store production app. The
-# pbxproj is patched in-place before xcodebuild, then restored via a trap on
-# EXIT — the working tree is left clean regardless of success or failure.
-# See CONTRIBUTING-QARIAH.md → "Beta TestFlight build" for the one-time
-# App Store Connect + provisioning portal setup.
+# Branch-driven variant selection (added 2026-05-20):
+#   - On `qariah-main` (the protected production branch) → archives as PROD
+#     (bundle id `com.qariah.app`, QF prod env).
+#   - On any other branch / detached HEAD → archives as BETA (bundle id
+#     `com.qariah.app.beta`, QF prelive env). Testers can install side-by-
+#     side with the App Store production app.
+#   - `--beta` or `--prod` overrides the auto-detection explicitly.
+#   - `--upload` defaults to a confirmation prompt; pass `-y` to skip.
+#
+# Beta variant: pbxproj is patched in-place before xcodebuild (bundle ids,
+# app icon, display name), then restored via a trap on EXIT — the working
+# tree is left clean regardless of success or failure. See
+# CONTRIBUTING-QARIAH.md → "Beta TestFlight build" for the one-time App
+# Store Connect + provisioning portal setup.
 
 set -e
+# Make `set -e` honor pipeline failures. Without `pipefail`, a failing
+# `xcodebuild | xcpretty` exits 0 (because xcpretty exits 0) and `set -e`
+# would not catch the archive failure — the `[ ! -d "$ARCHIVE_PATH" ]`
+# guard below catches the missing artifact, but any other intermediate
+# pipeline failure would slip through silently. Codified after the
+# 2026-05-20 PR-#36 code review.
+set -o pipefail
+
+# Resolve absolute path to this script's directory at the top — both
+# the `node -p require('...')` calls below and the metadata-recording
+# block need a CWD-independent anchor. Using `dirname "$0"` or relying
+# on `git rev-parse --git-common-dir` returning a CWD-relative `.git`
+# both fail in non-standard invocations (e.g., called from a subdir
+# of the worktree, or via an absolute path from elsewhere).
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Force UTF-8 locale for CocoaPods. Ruby 3.3 + CocoaPods 1.16.x raise
 # Encoding::CompatibilityError when LANG isn't a UTF-8 locale. Mirrors
@@ -78,6 +102,8 @@ IPA_PATH="${EXPORT_PATH}/${APP_NAME}.ipa"
 # Parse arguments
 UPLOAD=false
 BETA=false
+PROD_OVERRIDE=false
+SKIP_CONFIRM=false
 for arg in "$@"; do
     case $arg in
         --upload)
@@ -88,8 +114,42 @@ for arg in "$@"; do
             BETA=true
             shift
             ;;
+        --prod)
+            PROD_OVERRIDE=true
+            shift
+            ;;
+        -y|--yes)
+            SKIP_CONFIRM=true
+            shift
+            ;;
     esac
 done
+
+if [ "$BETA" = true ] && [ "$PROD_OVERRIDE" = true ]; then
+    echo -e "${RED}❌ --beta and --prod are mutually exclusive.${NC}"
+    exit 1
+fi
+
+# Branch-driven variant selection (added 2026-05-20). The mental model:
+# qariah-main is the protected production branch — archiving from there
+# means we're shipping prod. Anywhere else (sprint branches, detached
+# HEAD, parallel worktrees) means beta. Explicit `--beta` / `--prod`
+# overrides this for unusual cases.
+CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+if [ "$BETA" = false ] && [ "$PROD_OVERRIDE" = false ]; then
+    if [ "$CURRENT_BRANCH" = "qariah-main" ]; then
+        # On qariah-main → prod.
+        VARIANT_REASON="auto-detect: on qariah-main → prod"
+    else
+        # Anywhere else → beta.
+        BETA=true
+        VARIANT_REASON="auto-detect: branch '$CURRENT_BRANCH' is not qariah-main → beta"
+    fi
+elif [ "$BETA" = true ]; then
+    VARIANT_REASON="explicit --beta override"
+else
+    VARIANT_REASON="explicit --prod override"
+fi
 
 # Beta-variant identity. Kept in lock-step with config/branding.js's
 # bundleId.ios value (com.qariah.app) — appending `.beta` to it.
@@ -121,15 +181,49 @@ echo -e "${YELLOW}🔧 iOS Archive Script${NC}"
 echo "========================"
 echo -e "  Workspace: ${GREEN}$WORKSPACE${NC}"
 echo -e "  Scheme:    ${GREEN}$SCHEME${NC}"
+echo -e "  Branch:    ${GREEN}$CURRENT_BRANCH${NC}"
 if [ "$BETA" = true ]; then
     EXPORT_OPTIONS="ios/ExportOptions.beta.plist"
     echo -e "  Variant:   ${YELLOW}BETA${NC} (bundle id: ${GREEN}$BETA_BUNDLE_ID${NC})"
+    echo -e "             ${YELLOW}$VARIANT_REASON${NC}"
+    echo -e "  Export:    ${GREEN}$EXPORT_OPTIONS${NC}"
+else
+    echo -e "  Variant:   ${RED}PROD${NC} (bundle id: ${GREEN}$PROD_BUNDLE_ID${NC})"
+    echo -e "             ${YELLOW}$VARIANT_REASON${NC}"
     echo -e "  Export:    ${GREEN}$EXPORT_OPTIONS${NC}"
 fi
 
-# Get version + build number from package.json + generate-version.js
-VERSION=$(node -p "require('./package.json').version")
-BUILD_NUMBER=$(node -e "const j=JSON.parse(require('child_process').execFileSync('node',['$(dirname "$0")/generate-version.js'],{encoding:'utf8'}).match(/\{[\s\S]*?\}/)[0]);process.stdout.write(j.buildNumber)")
+# Loud confirmation gate before any prod upload. Beta uploads still
+# confirm too, but the prod prompt is intentionally extra-noisy because
+# a stray --prod from a sprint branch (or a forgotten branch switch
+# before running) could ship untested code to App Store reviewers.
+if [ "$UPLOAD" = true ] && [ "$SKIP_CONFIRM" = false ]; then
+    if [ "$BETA" = true ]; then
+        echo
+        echo -e "${YELLOW}🚨 About to UPLOAD to TestFlight as BETA (${BETA_BUNDLE_ID}).${NC}"
+    else
+        echo
+        echo -e "${RED}🚨 About to UPLOAD to TestFlight as PROD (${PROD_BUNDLE_ID}).${NC}"
+        echo -e "${RED}   This ships to App Store reviewers + prod TestFlight tester groups.${NC}"
+        echo -e "${RED}   Confirm the beta has been validated by testers first.${NC}"
+    fi
+    printf "${YELLOW}Continue? [y/N] ${NC}"
+    read -r REPLY </dev/tty
+    case "$REPLY" in
+        y|Y|yes|YES) ;;
+        *) echo -e "${YELLOW}Aborted by user.${NC}"; exit 1 ;;
+    esac
+fi
+
+# Read version + build from generate-version.js — the same source of truth
+# verify-version-sync.js uses to patch Info.plist + build.gradle. Reading
+# from package.json instead drifts: generate-version.js prefers the latest
+# git tag (e.g. v3.1.5) which becomes the shipped CFBundleShortVersionString,
+# while package.json (e.g. 3.1.2) gets bumped lazily and lags. Caught when
+# a 2026-05-20 promote-script e2e shipped CFBundleShortVersionString=3.1.5
+# but recorded version=3.1.2 in build/last-{beta,prod}-build.json.
+VERSION=$(node -p "require('$SCRIPT_DIR/generate-version').semanticVersion")
+BUILD_NUMBER=$(node -p "require('$SCRIPT_DIR/generate-version').buildNumber")
 echo -e "  Version:   ${GREEN}$VERSION${NC}"
 echo -e "  Build:     ${GREEN}$BUILD_NUMBER${NC}"
 
@@ -367,6 +461,74 @@ if [ "$UPLOAD" = true ]; then
             --file "$IPA_PATH" \
             --apiKey "$APP_STORE_CONNECT_API_KEY_ID" \
             --apiIssuer "$APP_STORE_CONNECT_ISSUER_ID"
+
+        # Record upload metadata to the main repo's build/ dir (not the
+        # current worktree). Two files written: build/last-{beta,prod}-build.json
+        # (one-row snapshot of the most recent upload of each variant) and
+        # build/testflight-uploads.ndjson (append-only audit log). Both are
+        # gitignored — local audit trail, useful for "what's on TestFlight
+        # right now" and "which SHA did we ship as beta vs prod last."
+        # Resolve to absolute via SCRIPT_DIR (top of file) + git's
+        # --path-format=absolute, so CWD never enters the resolution. The
+        # earlier `dirname "$(git rev-parse --git-common-dir)"` form returned
+        # "." when run from the main repo, which silently wrote metadata to
+        # the wrong directory if CWD wasn't the repo root.
+        MAIN_REPO_ROOT="$(dirname "$(git -C "$SCRIPT_DIR" rev-parse --path-format=absolute --git-common-dir)")"
+        if [ -z "$MAIN_REPO_ROOT" ] || [ ! -d "$MAIN_REPO_ROOT" ]; then
+            echo -e "${YELLOW}⚠️  Could not resolve main repo root; skipping metadata write.${NC}"
+        else
+        REC_VARIANT="prod"
+        REC_BUNDLE_ID="$PROD_BUNDLE_ID"
+        REC_QF_ENV="${EXPO_PUBLIC_QF_ENV:-production}"
+        if [ "$BETA" = true ]; then
+            REC_VARIANT="beta"
+            REC_BUNDLE_ID="$BETA_BUNDLE_ID"
+            REC_QF_ENV="prelive"
+        fi
+        REC_SHA="$(git rev-parse HEAD)"
+        REC_SHORT_SHA="$(git rev-parse --short HEAD)"
+        REC_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+        REC_TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        REC_IPA_ABS="$(cd "$(dirname "$IPA_PATH")" && pwd)/$(basename "$IPA_PATH")"
+
+        REC_DIR="$MAIN_REPO_ROOT/build"
+        mkdir -p "$REC_DIR"
+        REC_VARIANT="$REC_VARIANT" \
+        REC_SHA="$REC_SHA" \
+        REC_SHORT_SHA="$REC_SHORT_SHA" \
+        REC_BRANCH="$REC_BRANCH" \
+        REC_VERSION="$VERSION" \
+        REC_BUILD="$BUILD_NUMBER" \
+        REC_BUNDLE_ID="$REC_BUNDLE_ID" \
+        REC_QF_ENV="$REC_QF_ENV" \
+        REC_ARCHIVE_PATH="$ARCHIVE_PATH" \
+        REC_IPA_ABS="$REC_IPA_ABS" \
+        REC_TIMESTAMP="$REC_TIMESTAMP" \
+        REC_DIR="$REC_DIR" \
+        node -e "$(cat <<'EOF'
+const fs = require('fs');
+const path = require('path');
+const meta = {
+  variant: process.env.REC_VARIANT,
+  sha: process.env.REC_SHA,
+  short_sha: process.env.REC_SHORT_SHA,
+  branch: process.env.REC_BRANCH,
+  version: process.env.REC_VERSION,
+  build: process.env.REC_BUILD,
+  bundle_id: process.env.REC_BUNDLE_ID,
+  qf_env: process.env.REC_QF_ENV,
+  archive_path: process.env.REC_ARCHIVE_PATH,
+  ipa_path: process.env.REC_IPA_ABS,
+  uploaded_at: process.env.REC_TIMESTAMP,
+};
+const dir = process.env.REC_DIR;
+const lastFile = path.join(dir, 'last-' + meta.variant + '-build.json');
+fs.writeFileSync(lastFile, JSON.stringify(meta, null, 2) + '\n');
+fs.appendFileSync(path.join(dir, 'testflight-uploads.ndjson'), JSON.stringify(meta) + '\n');
+console.log('  Recorded: ' + lastFile);
+EOF
+)"
+        fi  # MAIN_REPO_ROOT resolution guard
     else
         echo -e "${YELLOW}⚠️  APP_STORE_CONNECT_API_KEY_ID / _ISSUER_ID not set in env.${NC}"
         echo -e "${YELLOW}   Manual upload options:${NC}"
