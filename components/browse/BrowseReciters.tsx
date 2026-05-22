@@ -30,7 +30,12 @@ import {useRouter} from 'expo-router';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {createTracksForReciter} from '@/utils/track';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
-import {getSurahById} from '@/services/dataService';
+import {
+  getSurahById,
+  getSurahMetadataSync,
+  formatAyahRange,
+} from '@/services/dataService';
+import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {reciterImages} from '@/utils/reciterImages';
 import Header from '@/components/Header';
 import {useSettings} from '@/hooks/useSettings';
@@ -393,7 +398,27 @@ export default function BrowseReciters({
         await updateQueue(tracks, 0);
         await play();
         await startNewChain(reciter, surah, 0, 0, rewayatId);
-        router.back();
+
+        // Sprint 22 S22.2 — instead of bouncing back to Browse Surahs,
+        // open the Mushaf at the recitation's starting ayah: ayah 1 for a
+        // full recitation, the partial range's first ayah otherwise. Audio
+        // keeps playing via the mini-player; follow-along highlighting is
+        // not engaged for partials, but landing on the right ayah lets the
+        // user follow from there.
+        const meta = getSurahMetadataSync(reciter.id, rewayatId, surahId);
+        const startAyah =
+          meta && !meta.is_full && meta.range ? meta.range.from : 1;
+        const page = digitalKhattDataService.getPageForVerse(
+          `${surahId}:${startAyah}`,
+        );
+        router.push({
+          pathname: '/mushaf',
+          params: {
+            surah: String(surahId),
+            ayah: String(startAyah),
+            ...(page ? {page: String(page)} : {}),
+          },
+        });
       } catch (error) {
         console.error('Error playing recitation:', error);
       }
@@ -680,7 +705,9 @@ export default function BrowseReciters({
           <View style={styles.activeFiltersContainer}>
             <Text style={styles.activeFiltersText}>
               {surahId
-                ? `${recitationRows.length} recitation${recitationRows.length === 1 ? '' : 's'} found with current filters`
+                ? `${recitationRows.length} recitation${
+                    recitationRows.length === 1 ? '' : 's'
+                  } found with current filters`
                 : `${filteredReciters.length} reciters found with current filters`}
             </Text>
             <Pressable
@@ -715,20 +742,38 @@ export default function BrowseReciters({
                   bottomInset + moderateScale(16),
                 ),
               }}
-              renderItem={({item}) => (
-                <ReciterItem
-                  item={item.reciter}
-                  onPress={() =>
-                    handleRecitationPress(item.reciter, item.rewaya)
-                  }
-                  secondaryText={
+              renderItem={({item}) => {
+                const rewayaLabel = item.rewaya.name
+                  ? getDisplayLabelFromName(item.rewaya.name) ??
                     item.rewaya.name
-                      ? getDisplayLabelFromName(item.rewaya.name) ??
-                        item.rewaya.name
-                      : undefined
-                  }
-                />
-              )}
+                  : undefined;
+                // Sprint 22 S22.1 — append the ayah range for a partial
+                // recitation of this surah, same line after the rewaya
+                // label (e.g. "Warsh · ayahs 1–45"). Full recitations
+                // (or rows with no surah_metadata) show the label alone.
+                const meta = surahId
+                  ? getSurahMetadataSync(
+                      item.reciter.id,
+                      item.rewaya.id,
+                      surahId,
+                    )
+                  : undefined;
+                const rangeLabel = meta ? formatAyahRange(meta) : undefined;
+                const secondaryText = rangeLabel
+                  ? rewayaLabel
+                    ? `${rewayaLabel} · ${rangeLabel}`
+                    : rangeLabel
+                  : rewayaLabel;
+                return (
+                  <ReciterItem
+                    item={item.reciter}
+                    onPress={() =>
+                      handleRecitationPress(item.reciter, item.rewaya)
+                    }
+                    secondaryText={secondaryText}
+                  />
+                );
+              }}
               onScrollBeginDrag={() => Keyboard.dismiss()}
             />
           ) : (

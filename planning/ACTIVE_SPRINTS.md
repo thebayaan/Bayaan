@@ -39,8 +39,27 @@ Every active sprint declares the following at kickoff:
 
 ## Closing
 
+### Sprint 22 — Browse-by-Surah ayah-range + Mushaf navigation
+- **Status:** Closing — kicked off + closed 2026-05-22, single-session autonomous run. Both stories landed. PR [#37](https://github.com/omar-zarka/qariah-v2/pull/37) awaits user merge.
+- **Branch:** `sprint-22-qariah-ayah-range-and-mushaf-nav`
+- **Worktree:** `~/claude/qariah-v2-sprint-22/`
+- **Kickoff:** 2026-05-22
+- **Story IDs:** S22.1 (ayah-range row), S22.2 (Mushaf nav on recitation tap)
+- **File footprint:** `components/browse/BrowseReciters.tsx` (both stories) + governance docs.
+- **External-state-write claims:**
+  - iOS TestFlight beta — ✅ **shipped** `3.1.6 (982)` on `com.qariah.app.beta` (Delivery UUID `14425a39-d551-40df-be3b-a71bd8c84b19`). Marketing bumped 3.1.5 → 3.1.6 (`v3.1.6` tag) — squash-merge of Sprint 21 dropped `git rev-list --count` below the last beta `3.1.5 (1016)`.
+  - Android Play internal-testing AAB — built (`app-release.aab`, versionCode 977); upload blocked on the Play Console upload-key reset (TECH_DEBT #29), expected to clear 2026-05-23.
+  - No R2 catalog mutation. No upstream PR.
+- **Reserved counters:** no TECH_DEBT rows opened; DIVERGENCE_LEDGER evolves the S21.U1 row; no DATA_VERSION bump.
+- **Collision check (hard-rule #14):** no other Active/Closing sprints. Live R2 untouched. No collision.
+- **Result:** both stories landed in 1 feature commit. Boot-gate green both platforms; both stories verified on Android. See [`planning/retro-sprint-22.md`](./retro-sprint-22.md) + [`planning/handoffs/handoff-sprint-22.md`](./handoffs/handoff-sprint-22.md).
+
+---
+
+## Closed (last 30 days)
+
 ### Sprint 21 — User-feedback round (TF 979) + community notes + maintenance + composable-filter RFC
-- **Status:** Closing — autonomous run completed 2026-05-19 night; sprint PR pending open by morning. All 8 stories landed.
+- **Status:** Closed — merged via PR [#35](https://github.com/omar-zarka/qariah-v2/pull/35) on 2026-05-22. All 8 stories landed.
 - **Branch:** `sprint-21-qariah-userfb-and-community-notes`
 - **Worktree:** `~/claude/qariah-v2-sprint-21/`
 - **Kickoff:** 2026-05-19
@@ -66,10 +85,6 @@ Every active sprint declares the following at kickoff:
 - **TestFlight beta:** pending sprint-PR merge, then beta upload.
 - **Collision check (hard-rule #14):** no other Active sprints. Live R2 settled at v12 (no Sprint-21 catalog writes). TestFlight bundle slot free. Upstream PR queue: 1 NEW target opened (S21.U5 RFC = PR [thebayaan/Bayaan#265](https://github.com/thebayaan/Bayaan/pull/265)); 3 prior Qariah-authored PRs absorbed (#244 / #251 / #255). No collision.
 - **Result:** all 8 stories landed. 4 TECH_DEBT closed (#39 + #47 + #48 via upstream merges; #60 country silhouette gap-fill). 1 new TECH_DEBT (#72 XJ silhouette bbox-crop). See [`planning/retro-sprint-21.md`](./retro-sprint-21.md) + [`planning/handoffs/handoff-sprint-21.md`](./handoffs/handoff-sprint-21.md).
-
----
-
-## Closed (last 30 days)
 
 ### Sprint 20 — Ayah-range UI + Android safe-zone fix + onboarding copy
 - **Status:** Closed 2026-05-19 — PR [#34](https://github.com/omar-zarka/qariah-v2/pull/34) merged.

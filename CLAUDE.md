@@ -96,6 +96,25 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-22 — Sprint 22 (Browse-by-Surah ayah-range + Mushaf navigation) **CLOSED**. Single-session autonomous run, kickoff + close. Detail in `planning/retro-sprint-22.md` + `planning/handoffs/handoff-sprint-22.md` + `planning/sprint-22-plan.md`. PR [#37](https://github.com/omar-zarka/qariah-v2/pull/37).
+
+Headline: **Both in-scope stories landed in one feature commit (+63/−18 on `components/browse/BrowseReciters.tsx`). The surah-filtered recitation list now shows ayah ranges for partial recitations, and tapping a recitation opens the Mushaf at the recitation's start instead of bouncing to Browse Surahs.**
+
+Sprint 22 deliverables:
+- **S22.1** — ayah-range row. The `surahId`-branch recitation rows append `formatAyahRange()` to the rewaya label on the same line for partial recitations (`Warsh · ayahs 1–45`, `Warsh · ayah 216`); full recitations show the label alone. Fourth consumer of Sprint 20's `getSurahMetadataSync` + `formatAyahRange`.
+- **S22.2** — Mushaf nav. `handleRecitationPress` keeps `updateQueue`/`play`/`startNewChain` (audio continues in the mini-player) then `router.push('/mushaf', {surah, ayah, page})` to the recitation's start ayah (`range.from` for partials, `1` for full); page resolved via `digitalKhattDataService.getPageForVerse`. Replaces the old `router.back()` bounce.
+
+**Boot-gate:** `tsc --noEmit` ✅ · prettier ✅ · branding-conformance ✅. iOS sim (iPhone 17 Pro) ✅ launched past splash to the Listen tab. Android emulator (Pixel 7) ✅ launched past splash + **both stories verified end-to-end** — "Browse Reciters - Al-Baqarah" showed the ayah-range rows; tapping a partial opened the Mushaf at the page holding its start ayah with audio playing.
+
+**Publish:**
+- **iOS TestFlight beta** — ✅ shipped `3.1.6 (982)` on `com.qariah.app.beta`, 2026-05-22 (Delivery UUID `14425a39-d551-40df-be3b-a71bd8c84b19`). Marketing bumped 3.1.5 → 3.1.6 via a new `v3.1.6` tag — the Sprint-21 squash-merge dropped `git rev-list --count` below the last beta `3.1.5 (1016)`, so a `3.1.5` build would have been rejected. The `v3.1.6` tag is local-only on the sprint head pending PR #37 merge — re-create on the merge commit + push then.
+- **Android Play internal testing** — `android-archive.sh --bundle` built a signed AAB (versionCode 977); upload to `com.qariah.app` is blocked on the Play Console upload-key reset filed 2026-05-20 (TECH_DEBT #29), expected to clear 2026-05-23.
+
+**New standing rules (Sprint 22):**
+1. **Squash-merged sprints drop `git rev-list --count` hard.** A 49-commit sprint branch collapses to 1 commit on `qariah-main`. Any build number derived from the commit count (iOS build / Android versionCode) falls far below what was last shipped from the unmerged sprint *branch*. Always reconcile the post-merge count against the last shipped build number before the next publish; bump the marketing version if it dropped below.
+
+---
+
 2026-05-20 — Sprint 21 (TF-979 user-feedback round + community reflections + RFC + maintenance) **CLOSED + ROUND-3/4 SHIPPED**. Original close 2026-05-18 (single-session autonomous). Two foreground user-test rounds added 2026-05-20 (10 commits) → final TestFlight beta `3.1.5 (1016)` on `com.qariah.app.beta` (Delivery UUID `04858049-edbd-489a-8447-6b71b680178e`). Detail in `planning/retro-sprint-21.md` + `planning/handoffs/handoff-sprint-21.md` + `planning/sprint-21-plan.md`. PR pending.
 
 **Post-close rounds 3 + 4 (2026-05-20):**
