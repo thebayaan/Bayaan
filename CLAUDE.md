@@ -96,7 +96,37 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
-2026-05-22 — Sprint 23 (Upstream-RFC absorption + cold-start stabilization) **CLOSED**. Single-session autonomous run, kickoff + close. Detail in `planning/retro-sprint-23.md` + `planning/handoffs/handoff-sprint-23.md` + `planning/sprint-23-plan.md`. PR [#38](https://github.com/omar-zarka/qariah-v2/pull/38).
+2026-05-23 — **Post-Sprint-23 maintenance day** (not a sprint — bookkeeping between sprint cycles). No Qariah PR; one direct commit on `qariah-main` (`e76747b`). Detail below; next entry is Sprint 23's close.
+
+Headline work:
+- **iOS prod TestFlight publish** — `3.1.6 (982)` on `com.qariah.app` shipped via `./scripts/ios-archive.sh --upload` from `qariah-main` (Delivery UUID `90175f00-ca71-4305-96e7-bab1ca6a4619`). First Qariah prod-bundle TestFlight since `3.1.5 (973)` (Sprint 19 user-feedback round 2, 2026-05-18). Successor to the Greta-validated beta `3.1.6 (1036)`.
+- **Android prod AAB + APK built** — `qariah-main` HEAD `e76747b`, versionCode 983, QF prod env. Sizes 308 MB APK / 233 MB AAB. Locations: `android/app/build/outputs/{bundle,apk}/release/app-release.{aab,apk}`.
+- **Play Console upload-key reset CLEARED** (filed 2026-05-20; key-side acceptance confirmed by today's first upload attempt). TECH_DEBT #29 closed. The upload itself surfaced two unrelated content-side errors (AD_ID + Photo/Video declaration) and one warning (R8 mapping.txt absent):
+  - **AD_ID error** — Play Console declaration was set to "uses advertising ID" but the merged manifest doesn't declare `com.google.android.gms.permission.AD_ID`. **Fix is Play-side only:** flip declaration to "Does not use." Qariah doesn't use ad IDs (PostHog + Sentry don't require them, no node_module pulls it in).
+  - **Photo/Video declaration error** — `READ_MEDIA_IMAGES` + `READ_MEDIA_VIDEO` + `READ_MEDIA_VISUAL_USER_SELECTED` in the merged manifest triggered the Photo and Video Permissions Declaration requirement. Root cause: `expo-media-library` was registered as an Expo config plugin in `app.config.ts:196` + listed as a direct dep but **never imported** in source code (dead Bayaan inheritance). **Fixed in commit `e76747b`**: dropped plugin entry from `app.config.ts`, uninstalled package, stripped the 3 perms from `AndroidManifest.xml`. Kept `READ_MEDIA_AUDIO` + `RECORD_AUDIO` + audio share-intent filters (genuinely needed). New TECH_DEBT row #78 (resolved) + #82 (chore PR opportunity to upstream — Bayaan likely has same dead plugin).
+  - **R8 deobfuscation warning** — `enableMinifyInReleaseBuilds` unset → R8 not run → no `mapping.txt`. Warning only, not error. New TECH_DEBT row #80 deferring R8 enablement to its own QA-budgeted sprint (RN + JSI + Hermes + Reanimated + Skia all have a history of R8-keep-rules issues).
+- **7 Bayaan PR review-fix cycles** addressing Osman's substantive review feedback from 2026-05-23 (after Greta-verified beta shipped). All in parallel agents per hard-rule #10, each in its own git worktree under `~/claude/Bayaan-wt-*`:
+
+| PR | Title | New SHA | Substantive fix |
+|---|---|---|---|
+| [#267](https://github.com/thebayaan/Bayaan/pull/267) | RFC-009 translation+tafsir providers | `ac9c434` | HIGH `entry.text?.trim()` null guard (via narrowing-via-construction type), MEDIUM `direction` normalize in `fetchAvailableEditions`, MEDIUM optional `edition?` param to skip refetch. 3 OQs answered. |
+| [#268](https://github.com/thebayaan/Bayaan/pull/268) | RFC-012 v1 (has-photo chip) | `13f6b26` | MEDIUM a11y props (`togglebutton` role + state + label) on the new chip + pre-existing `dynamicFilterChips`, LOW useMemo deps + stray key + `'molim'` → `'moalim'`. 3 OQs answered. |
+| [#269](https://github.com/thebayaan/Bayaan/pull/269) | RFC-013 (initialPlayerVerseKey) | `221e104` | MEDIUM `viewOffset` via `onLayout`-measured header height — applied to all 3 `scrollToIndex` sites (RFC-013 mount + pre-existing active-ayah autoscroll + recenter button). RFC status `Draft` → `Accepted`. 2 OQs answered. |
+| [#270](https://github.com/thebayaan/Bayaan/pull/270) | brand-string sweep | `387adef` | Finished the sweep — Osman's 6 sites + 2 bonus catches from defensive re-grep (incl. `buildShareCardParagraphs.ts:333` Skia watermark — would've burned "Bayaan" into every shared mushaf-ayah image on a fork). New TECH_DEBT #79 for the 3 module-load-time const sites left for structural follow-up. |
+| [#273](https://github.com/thebayaan/Bayaan/pull/273) | mushaf fontMgr race | `a624739` | HIGH **three-layer invisible fallback architecture**: (1) parallel load, (2) **sequential retry on contention** (defuses the original SurahNameV4 root cause invisibly), (3) hook-level `useFonts` fallback only when (1)+(2) both exhaust. State machine + `finally` notify + `_initPromise` reset. MEDIUM `surahHeaderFonts` useMemo deps fixed. 2 OQs answered. |
+| [#274](https://github.com/thebayaan/Bayaan/pull/274) | BrowseGrid bottomInset | `af39375` | MEDIUM dropped `+16` buffer (idle ~15pt gap on modern iPhones gone), MEDIUM fixed sibling `CollectionGrid` with same pattern, NIT `scrollIndicatorInsets`, NIT tablet-capped `@/utils/scale`. New TECH_DEBT #81 captures the `keyboardShouldPersistTaps` dead-prop deferral. |
+| [#275](https://github.com/thebayaan/Bayaan/pull/275) | ListRenderItemInfo types | `68f4489` | MEDIUM deleted dead `renderHistoryItem` function. |
+- **Plus 1 NEW follow-up PR** — [thebayaan/Bayaan#277](https://github.com/thebayaan/Bayaan/pull/277) `chore: migrate remaining 14 fontMgr consumers to useMushafFontMgr hook (follow-up to #273)`. SHA `75ae463`, 13 components migrated (Osman's 12 + bonus `SimilarVersesContent.tsx`). Branched off `fix/mushaf-font-loading-race` so it stacks behind #273.
+
+**Open Qariah-authored PRs against `thebayaan/Bayaan`: 11** (the 7 review-updated + #277 follow-up + the still-unreviewed batch from the addendum: #271 / #272 / #276 are MERGED, so this counts #263 / #265 / #266 / #267 / #268 / #269 / #270 / #273 / #274 / #275 / #277).
+
+**New standing rules (2026-05-23 post-Sprint-23 maintenance):**
+9. **Audit Expo plugin list against source imports periodically.** Dead plugins (registered in `app.config.ts` but unused in source) auto-inject Android permissions into the merged manifest and can block Play Console uploads on permission-declaration requirements. Pre-flight check: `for plugin in $(grep -oE "'expo-[a-z-]+'" app.config.ts | tr -d "'"); do grep -rqE "from ['\"]$plugin" --include='*.ts' --include='*.tsx' . || echo "DEAD: $plugin"; done`. Mirror question for Bayaan upstream when a Qariah-side dead-plugin is removed (likely also dead there).
+10. **Play Console upload errors split between manifest-side and declaration-side.** Manifest-side fixes need a code change + AAB rebuild (Photo/Video Permissions Declaration, etc.). Declaration-side fixes are Play Console UI-only and live independently of the AAB (Advertising ID, Data Safety, etc.). Triage before reaching for a rebuild.
+
+---
+
+
 
 Headline: **All 9 in-scope stories landed — 4 Qariah commits (PR #38) absorbing 5 upstream RFC merges + fixing the cold-start `postsRestore` red toast + retiring the `qariahRecentPagesCarousel` flag + cropping the XJ silhouette — plus 5 upstream PRs (#263 updated, #265 fixed, #266 + #267 + #268 NEW code-PRs for RFC-008/009/012).**
 
