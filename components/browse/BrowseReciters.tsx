@@ -35,7 +35,7 @@ import {
   getSurahMetadataSync,
   formatAyahRange,
 } from '@/services/dataService';
-import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {expandPlayerSheet} from '@/services/player/sheetRef';
 import {reciterImages} from '@/utils/reciterImages';
 import Header from '@/components/Header';
 import {useSettings} from '@/hooks/useSettings';
@@ -399,31 +399,20 @@ export default function BrowseReciters({
         await play();
         await startNewChain(reciter, surah, 0, 0, rewayatId);
 
-        // Sprint 22 S22.2 — instead of bouncing back to Browse Surahs,
-        // open the Mushaf at the recitation's starting ayah: ayah 1 for a
-        // full recitation, the partial range's first ayah otherwise. Audio
-        // keeps playing via the mini-player; follow-along highlighting is
-        // not engaged for partials, but landing on the right ayah lets the
-        // user follow from there.
-        const meta = getSurahMetadataSync(reciter.id, rewayatId, surahId);
-        const startAyah =
-          meta && !meta.is_full && meta.range ? meta.range.from : 1;
-        const page = digitalKhattDataService.getPageForVerse(
-          `${surahId}:${startAyah}`,
-        );
-        router.push({
-          pathname: '/mushaf',
-          params: {
-            surah: String(surahId),
-            ayah: String(startAyah),
-            ...(page ? {page: String(page)} : {}),
-          },
-        });
+        // Sprint 22 S22.2 (revised) — expand the now-playing PlayerSheet
+        // (the ayah-list-style player surface the mini-player itself opens
+        // on tap). The original S22.2 routed to /mushaf, but the Listen
+        // surface's expected destination is the PlayerSheet, not the
+        // Mushaf-tab page renderer — those are two separate views with
+        // different player controls. The PlayerSheet's TrackInfo already
+        // shows the rewaya + ayah-range subtitle (Sprint 20 S20.1), so
+        // partial-recitation context is preserved.
+        expandPlayerSheet();
       } catch (error) {
         console.error('Error playing recitation:', error);
       }
     },
-    [setReciterPreference, surahId, updateQueue, play, router, startNewChain],
+    [setReciterPreference, surahId, updateQueue, play, startNewChain],
   );
 
   const handleFilterModalPress = () => {

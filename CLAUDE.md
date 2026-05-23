@@ -96,6 +96,73 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-22 — Sprint 23 (Upstream-RFC absorption + cold-start stabilization) **CLOSED**. Single-session autonomous run, kickoff + close. Detail in `planning/retro-sprint-23.md` + `planning/handoffs/handoff-sprint-23.md` + `planning/sprint-23-plan.md`. PR [#38](https://github.com/omar-zarka/qariah-v2/pull/38).
+
+Headline: **All 9 in-scope stories landed — 4 Qariah commits (PR #38) absorbing 5 upstream RFC merges + fixing the cold-start `postsRestore` red toast + retiring the `qariahRecentPagesCarousel` flag + cropping the XJ silhouette — plus 5 upstream PRs (#263 updated, #265 fixed, #266 + #267 + #268 NEW code-PRs for RFC-008/009/012).**
+
+Sprint 23 deliverables:
+- **S23.1** — `git merge upstream/develop` absorbed PRs #260 (`branding.homeRowConfig`), #245 (tsx-over-ts-node), #264/#262/#261 (RFC-011/009/008 docs). 8 conflicts hand-resolved. Caught a merge bug: `branding.js` had ended up with **two** `homeRowConfig` keys (Qariah's + an auto-appended Bayaan default) — JS last-key-wins would have silently replaced Qariah's Listen-tab row order. Also allowlisted `scripts/__tests__/` in branding-conformance — that CI gate had been **red on `qariah-main` since Sprint 21** (the upstream-absorbed `verify-version-sync.test.js` uses `ios/Bayaan/Info.plist` fixtures). Closed TECH_DEBT #40.
+- **S23.2** — fixed the `[postsRestore] sync-error` red LogBox toast firing on every iOS cold launch. `fetchAllMyPosts` → `quranReflect.v1.raw.postsControllerGetLoggedinUserPosts` (the auto-derived `posts.myPosts` shape threw "is not a function"); the `console.error` traces → `__DEV__`-gated logs. Verified live in the boot-gate — now a benign `WARN`.
+- **S23.3** — retired the `qariahRecentPagesCarousel` boolean flag → RFC-011 numeric `branding.continueReadingHistorySize` (5 = carousel, 1 = single hero), clamped [1,10]. New single-read helper `components/hero/continueReadingHistorySize.ts`; `MushafSessionStore` MAX_RECENT 5 → 10.
+- **S23.4** — cropped the XJ (Xinjiang) silhouette viewBox to the path data's true bbox via new `scripts/crop-xj-silhouette.ts` (`svg-path-bbox` devDep). Closed TECH_DEBT #72 — with a diagnosis correction (the source is a Xinjiang-framed map, not "full China"; the shape was only ~5% off-centre, now re-centred).
+- **S23.5–S23.9** — upstream: [#263](https://github.com/thebayaan/Bayaan/pull/263) (RFC-010) conflict resolved → mergeable; [#265](https://github.com/thebayaan/Bayaan/pull/265) (RFC-012 doc) two accuracy fixes; [#266](https://github.com/thebayaan/Bayaan/pull/266) NEW (RFC-008 `branding.listenTabTopComponent` code-PR); [#267](https://github.com/thebayaan/Bayaan/pull/267) NEW (RFC-009 `translationProvider`/`tafsirProvider` code-PR); [#268](https://github.com/thebayaan/Bayaan/pull/268) NEW (RFC-012 v1 — `branding.searchFilters` + `has-photo` chip end-to-end; re-scoped after the user pushed back on the initial deferral).
+
+**Boot-gate:** `tsc --noEmit` ✅ (Qariah + Bayaan) · branding-conformance ✅ (CI gate now un-blocked) · verify-version-sync 27/27 ✅. iOS sim (iPhone 17 Pro) ✅ launched past splash. Android emulator (Pixel 7) ✅ `MainActivity` resumed past splash.
+
+**Publish:**
+- **iOS TestFlight beta** — ✅ shipped `3.1.6 (1027)` on `com.qariah.app.beta`, 2026-05-22 (Delivery UUID `99ca8762-4b8d-40ea-a872-ed82a7f6f4ec`). Build 1027 > the last beta `982` — no marketing bump needed (the upstream merge raised the commit count). `v3.1.6` tag already on `qariah-main`.
+- **Android Play internal testing** — `android-archive.sh --bundle` built a signed AAB (versionCode 1027, QF prelive); upload to `com.qariah.app` still blocked on the Play Console upload-key reset (TECH_DEBT #29, expected 2026-05-23).
+
+**New standing rules (Sprint 23):**
+1. **Auto-merge can append a duplicate object key.** After a `git merge` that auto-merges a config object, grep the merged file for duplicate keys — JS keeps the last one silently.
+2. **`console.error` is a user-facing red LogBox toast in Debug.** Background/best-effort sync code must use `__DEV__`-gated `console.log`/`warn` + Sentry, never `console.error`, for non-fatal traces.
+3. **SDK auto-derived method names are unreliable for non-placeholder-last paths too** (extends Sprint 21 rule #2). Default to `quranReflect.v1.raw.<operationId>`.
+
+**Deferred to Sprint 24:** RFC-011 code-PR (upstream), absorb #263 / #266 / #267 / #268 when Osman merges them, RFC-012 v2 follow-ups (migrate `rewaya` + `has-surah` to be array-driven; add prerequisite-gated dimensions once Reciter fields land), S21.U2 comment-composer UI. See `planning/handoffs/handoff-sprint-23.md`.
+
+**Post-close addendum (2026-05-22 evening → 2026-05-23):**
+
+After original close, Greta surfaced a partial-ayah PlayerSheet seek bug during TestFlight walkthrough — Hajar Boussaq's Al-Baqarah Warsh (partial recitation, range 197-286) opened the ayah list at ayah 1 instead of 197. **Six follow-on commits** landed on the sprint-23 branch in response, plus a fresh-eyes architectural audit triggered **four parallel agent runs that opened 7 more upstream PRs.** Beta republished as `3.1.6 (1036)` from the addendum branch state.
+
+Addendum deliverables (Qariah-side, 6 commits on sprint-23 branch):
+- **S23.10 (partial-ayah seek fix)** — final working shape: `initialScrollIndex` prop (cold-mount) + 2-`requestAnimationFrame` deferred imperative scroll (subsequent surah changes). FlashList v2's `scrollToIndex` silently no-ops pre-measurement with no `onScrollToIndexFailed` callback — combine the two patterns or it fails. Wrapped `verses` in `useMemo` for stable ref (cleared 2 pre-existing `react-hooks/exhaustive-deps` warnings). **Greta verification ✅ confirmed on emulator 2026-05-23** against build 1036 — the 2-rAF defer was sufficient, no escalation needed.
+- **S23.11 (RNS iOS 26.5 patch)** — `patch-package` patch for `react-native-screens` 4.23.0 (RNS #3940 tab-bar crash on first sim render). Sim-only; Release archive unaffected.
+- **S23.12 (auth-trace toast cleanup)** — extended Sprint 23 standing rule #2 to the two missed `console.error` call-sites in `AuthContext` + sign-in toast path.
+- **S23.13 (S22.2 follow-up)** — surah-recitation tap was opening the Mushaf tab; corrected to open the PlayerSheet for partial recitations.
+
+Upstream addendum work — Osman PR queue resolution + RFC-013:
+- **[thebayaan/Bayaan#267](https://github.com/thebayaan/Bayaan/pull/267) (RFC-009)** rebased after #266 merged — cherry-picked feature commit `f8bc906` onto fresh `upstream/develop` to avoid replaying 65 absorbed-merge-bubble commits; resolved 4-field `branding.d.ts` conflict. Now MERGEABLE.
+- **[thebayaan/Bayaan#268](https://github.com/thebayaan/Bayaan/pull/268) (RFC-012 v1)** Prettier 3 indent fix — discovered hoisted parent-`node_modules` was masking Prettier 2 binary via `npx`; reproduced via direct `node node_modules/prettier/bin/prettier.cjs`. Awaits Osman re-review.
+- **[thebayaan/Bayaan#269](https://github.com/thebayaan/Bayaan/pull/269) (RFC-013, NEW)** — combined doc + code PR. `branding.initialPlayerVerseKey?: (track: Track) => string | undefined`. Once merged, Qariah's partial-ayah fix retires to a 5-line `branding.initialPlayerVerseKey` declaration.
+
+Fresh-eyes divergence audit + 4 parallel agents (7 new upstream PRs + 1 Qariah ledger correction):
+
+Audit deliberately framed to NOT read `DIVERGENCE_LEDGER.md` until Phase 3 to avoid anchoring on existing justifications. Surveyed 476 diverged files, deep-dived ~40 of the 146 bucket-E (architectural) files, formed independent verdicts, **then** cross-referenced against the ledger. Headline: most large divergences already covered by in-flight RFCs (007/008/010/011/012/013). Only finding worth acting on: **5 files contained hardcoded brand strings the conformance lint missed** (passed because they read "Qariah" not "Bayaan", but same merge-conflict footgun the lint exists to prevent).
+
+Top 5 actions spawned 4 parallel agents (per hard-rule #10, each in own git worktree):
+
+| Agent | Output |
+|---|---|
+| Brand-string sweep | [thebayaan/Bayaan#270](https://github.com/thebayaan/Bayaan/pull/270) (4 files, +9/−5) + [#271](https://github.com/thebayaan/Bayaan/pull/271) (`reviewUtils.ts` — used existing `branding.appSlug` so emitted AsyncStorage key is byte-identical, zero migration risk) |
+| RFC-012 Qariah adoption | Clean negative finding — RFC-012 merged doc-only as #265; v1 code-PR (our own #268) intentionally narrow. Qariah PR [#39](https://github.com/omar-zarka/qariah-v2/pull/39) updates ledger rows #414/#428/#429 with corrected trigger gates. |
+| `useMushafFontMgr` race upstream | [thebayaan/Bayaan#273](https://github.com/thebayaan/Bayaan/pull/273) — race confirmed upstream; 5 files +61/−45 |
+| Trivial cleanup bundle | [#272](https://github.com/thebayaan/Bayaan/pull/272) (SheetManager await race) + [#274](https://github.com/thebayaan/Bayaan/pull/274) (BrowseGrid bottomInset) + [#275](https://github.com/thebayaan/Bayaan/pull/275) (`ListRenderItemInfo` narrowing) + [#276](https://github.com/thebayaan/Bayaan/pull/276) (`paletteForKey` djb2 helper) |
+
+**Open Qariah-authored PRs against `thebayaan/Bayaan`: 10** (#267/#268/#269 + #270/#271/#272/#273/#274/#275/#276). Per Sprint 19 standing rule, no individual nudges — grouped queue visibility.
+
+**Distribution status (addendum):**
+- iOS beta — `3.1.6 (1036)` on `com.qariah.app.beta`, uploaded 2026-05-23 (Delivery UUID `ff09dc76-efeb-4b55-b1f0-dc2f7897aeae`, SHA `4aa0dc3`). **Greta-verified ✅ on emulator 2026-05-23.**
+- iOS prod (`com.qariah.app`) — unchanged from Sprint 19 user-feedback round 2 (`3.1.5 (973)`).
+- Android Play AAB — sprint-22 (977) + sprint-23 (1027) + sprint-23-addendum (TBD ~1036) all blocked on TECH_DEBT #29 Play upload-key reset (expected 2026-05-23). Upload the newest once unblocked.
+
+**New standing rules (Sprint 23 post-close addendum):**
+6. **FlashList v2's `scrollToIndex` silently no-ops pre-measurement.** No `onScrollToIndexFailed` callback (unlike FlatList). Combine `initialScrollIndex` (cold-mount) + 2-`requestAnimationFrame` deferred imperative scroll (subsequent data changes); wrap data props in `useMemo` for stable refs.
+7. **Prettier binary version can be masked by hoisted parent `node_modules`.** `npx prettier --version` may resolve to an older hoisted copy. For CI-reproducing format checks, invoke `node node_modules/prettier/bin/prettier.cjs` directly.
+8. **Divergence audits frame the first agent pass to NOT read the project's own ledger.** Independent verdicts catch Category-3 drift (e.g., the 5-file hardcoded-brand-string drift) that ledger-first reads anchor away from. Phase-3 cross-reference is cheap and turns a one-shot opinion into something triageable.
+9. **When rebasing a feature branch with absorbed merge-bubbles, cherry-pick the feature commit onto fresh upstream instead of `git rebase`.** Rebase tries to re-apply every commit in the merge bubbles (65 of them in PR #267's case). Cherry-pick gives you just the feature delta + a clean state.
+
+---
+
 2026-05-22 — Sprint 22 (Browse-by-Surah ayah-range + Mushaf navigation) **CLOSED**. Single-session autonomous run, kickoff + close. Detail in `planning/retro-sprint-22.md` + `planning/handoffs/handoff-sprint-22.md` + `planning/sprint-22-plan.md`. PR [#37](https://github.com/omar-zarka/qariah-v2/pull/37).
 
 Headline: **Both in-scope stories landed in one feature commit (+63/−18 on `components/browse/BrowseReciters.tsx`). The surah-filtered recitation list now shows ayah ranges for partial recitations, and tapping a recitation opens the Mushaf at the recitation's start instead of bouncing to Browse Surahs.**

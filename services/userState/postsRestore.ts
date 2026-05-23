@@ -3,8 +3,9 @@
  *
  * Companion to Sprint 18's `notesRestore.ts`. Where `notesRestore` pulls
  * the user's QF Notes (`auth.v1.notes`) into the local SQLite cache,
- * this file pulls the user's published QuranReflect Posts (`quranReflect.v1.posts.myPosts`)
- * and surfaces them in the Reflections collection.
+ * this file pulls the user's published QuranReflect Posts (via
+ * `quranReflect.v1.raw.postsControllerGetLoggedinUserPosts`) and
+ * surfaces them in the Reflections collection.
  *
  * **Why this exists:** the user's Reflections collection used to only
  * show notes published via Qariah (those with `qf_post_id` set locally
@@ -83,12 +84,17 @@ function readPages(res: unknown): number {
  * Operation: `postsControllerGetLoggedinUserPosts`
  * Path:      `/v1/posts/my-posts`
  *
- * SDK method name `myPosts` is auto-derived; if that ever breaks, fall
- * back to `sdk.quranReflect.v1.raw.postsControllerGetLoggedinUserPosts`.
+ * Sprint 23 (S23.2) — switched from the auto-derived `posts.myPosts(…)`
+ * shape to `quranReflect.v1.raw.postsControllerGetLoggedinUserPosts(…)`.
+ * The auto-derived name was a guess: `/v1/posts/my-posts` has a
+ * non-placeholder last segment, which the SDK's derivation pass does
+ * NOT reliably map to `myPosts` — when it doesn't, the call throws
+ * "is not a function" and the whole cold-start backfill errors out
+ * (the red LogBox toast observed in the Sprint 22 iOS boot-gate).
+ * Calling through `raw` keyed on the exact operationId is the robust
+ * pattern already used by `communityReflections.ts` — see its header.
  */
-export async function fetchAllMyPosts(
-  pageLimit = 50,
-): Promise<QrPost[]> {
+export async function fetchAllMyPosts(pageLimit = 50): Promise<QrPost[]> {
   const sdk = getQfSdk();
   const out: QrPost[] = [];
   let page = 1;
@@ -100,9 +106,9 @@ export async function fetchAllMyPosts(
     const res = await withQfCall(
       `/posts/my-posts?page=${page}&limit=${pageLimit}`,
       async () =>
-        sdk.quranReflect.v1.posts.myPosts({
+        sdk.quranReflect.v1.raw.postsControllerGetLoggedinUserPosts({
           query: {page, limit: pageLimit},
-        } as never),
+        }),
     );
     const batch = unwrapPostsList(res);
     out.push(...batch);
@@ -245,19 +251,28 @@ export async function syncQfPostsToLocal(): Promise<SyncOutcome> {
       }
     }
 
-    // Sprint 21 round-5.3.5 — visible trace via console.error so we can
-    // confirm the backfill is actually firing during user testing.
-    // (Hermes Release strips console.log/warn but retains console.error.)
-    console.error('[postsRestore] sync-complete', {
-      total: posts.length,
-      matched,
-      created,
-      alreadyLinked,
-    });
+    // Sprint 23 (S23.2) — was `console.error` (a Sprint-21 user-test
+    // trace). `console.error` triggers RN's red LogBox on every Debug
+    // cold launch — noise that masks real errors. This is a best-effort
+    // background backfill; its result goes to __DEV__ logs here and to
+    // Sentry via the caller (UserStateContext) for Release observability.
+    if (__DEV__) {
+      console.log('[postsRestore] sync-complete', {
+        total: posts.length,
+        matched,
+        created,
+        alreadyLinked,
+      });
+    }
     return {kind: 'ok', matched, created, alreadyLinked};
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    console.error('[postsRestore] sync-error', detail);
+    // Sprint 23 (S23.2) — downgraded from `console.error` so a failed
+    // backfill doesn't red-box the user on cold start. The caller
+    // Sentry-captures the {kind:'error'} return for Release tracking.
+    if (__DEV__) {
+      console.warn('[postsRestore] sync-error', detail);
+    }
     return {kind: 'error', detail};
   }
 }

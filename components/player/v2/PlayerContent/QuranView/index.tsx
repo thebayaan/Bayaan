@@ -32,6 +32,8 @@ import {
 } from '@/utils/enhancedVerseData';
 import {getTranslationName} from '@/utils/translationLookup';
 import {useCurrentTrackRewayah} from '@/hooks/useCurrentTrackRewayah';
+import {usePlayerStore} from '@/services/player/store/playerStore';
+import {getSurahMetadataSync} from '@/services/dataService';
 
 const surahData = require('@/data/surahData.json') as Surah[];
 
@@ -206,13 +208,64 @@ export const QuranView: React.FC<QuranViewProps> = ({
   // Direct lookup from module-scope pre-built arrays — zero computation per surah change
   const verses = enhancedVersesBySurah[currentSurah] ?? [];
 
-  // Reset scroll position when currentSurah changes
+  // Reciter + rewaya of the currently-playing track — used to look up the
+  // partial-recitation range (surah_metadata) so the initial scroll lands
+  // on the partial's start ayah instead of always ayah 1. Granular
+  // selectors avoid re-renders on every player tick.
+  const trackReciterId = usePlayerStore(
+    s => s.queue.tracks[s.queue.currentIndex]?.reciterId,
+  );
+  const trackRewayatId = usePlayerStore(
+    s => s.queue.tracks[s.queue.currentIndex]?.rewayatId,
+  );
+
+  // For partial recitations, the index of the range-start ayah in `verses`.
+  // -1 when the track is full-surah, the rewaya is unknown, or the verse
+  // isn't yet loaded. Drives both `initialScrollIndex` on FlashList (handles
+  // the cold-mount case natively during layout pass) and the deferred
+  // scrollToIndex in the surah-change effect below (handles in-app surah
+  // switches where the FlashList stays mounted across re-renders).
+  const partialStartIndex = useMemo(() => {
+    if (!trackReciterId) return -1;
+    const meta = getSurahMetadataSync(
+      trackReciterId,
+      trackRewayatId,
+      currentSurah,
+    );
+    if (!meta || meta.is_full || !meta.range) return -1;
+    const targetKey = `${currentSurah}:${meta.range.from}`;
+    return verses.findIndex(v => v.verse_key === targetKey);
+  }, [trackReciterId, trackRewayatId, currentSurah, verses]);
+
+  // Reset scroll position when currentSurah changes. For partial
+  // recitations, defer scrollToIndex two animation frames so FlashList has
+  // time to re-layout for the new `data` — calling scrollToIndex
+  // synchronously in the same render cycle as the data change resolves to a
+  // no-op on FlashList v2 (no `onScrollToIndexFailed` escape hatch like
+  // FlatList). For the first-ever mount, `initialScrollIndex` on FlashList
+  // (set below) handles it natively, so this effect's branch is mainly for
+  // subsequent in-app surah switches where the list stays mounted.
   useEffect(() => {
-    if (listRef.current) {
+    if (!listRef.current) return;
+    setIsLocked(true);
+    if (partialStartIndex >= 0) {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          try {
+            listRef.current?.scrollToIndex({
+              index: partialStartIndex,
+              animated: false,
+              viewPosition: 0.05,
+            });
+          } catch {
+            listRef.current?.scrollToOffset({offset: 0, animated: false});
+          }
+        });
+      });
+    } else {
       listRef.current.scrollToOffset({offset: 0, animated: false});
     }
-    setIsLocked(true);
-  }, [currentSurah, setIsLocked]);
+  }, [currentSurah, partialStartIndex, setIsLocked]);
 
   // Auto-scroll to active ayah (only when locked)
   useEffect(() => {
@@ -306,6 +359,9 @@ export const QuranView: React.FC<QuranViewProps> = ({
         renderItem={renderItem}
         extraData={`${showWBW}-${wbwShowTranslation}-${wbwShowTransliteration}-${showTajweed}-${arabicFontSize}-${arabicTextWeight}-${showTranslation}-${showTransliteration}-${showAllahNameHighlight}-${allahNameHighlightColor}`}
         keyExtractor={keyExtractor}
+        initialScrollIndex={
+          partialStartIndex >= 0 ? partialStartIndex : undefined
+        }
         ListHeaderComponent={
           <QuranListHeader
             surahNumber={currentSurah}

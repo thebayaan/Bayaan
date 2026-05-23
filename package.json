@@ -1,7 +1,7 @@
 {
   "name": "qariah",
   "main": "expo-router/entry",
-  "version": "3.1.5",
+  "version": "3.1.6",
   "license": "AGPL-3.0-or-later",
   "scripts": {
     "postinstall": "patch-package && node scripts/bootstrap-android-local-properties.js",
@@ -20,7 +20,7 @@
     "generate-icons": "node scripts/generate-icons.js",
     "fetch-reciters": "tsx scripts/fetchReciterData.ts",
     "verify-catalog-urls": "tsx scripts/verify-catalog-urls.ts",
-    "resize-splash-images": "tsx scripts/resize-splash-images.js",
+    "resize-splash-images": "node scripts/resize-splash-images.js",
     "prebuild": "LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 expo prebuild --clean",
     "version:patch": "node scripts/version-bump.js patch",
     "version:minor": "node scripts/version-bump.js minor",
@@ -169,7 +169,7 @@
     "react-test-renderer": "19.2.0",
     "satori": "^0.26.0",
     "sharp": "^0.33.5",
-    "ts-node": "10.9.2",
+    "svg-path-bbox": "^2.1.0",
     "tsx": "^4.19.2",
     "typescript": "~5.9.2"
   },

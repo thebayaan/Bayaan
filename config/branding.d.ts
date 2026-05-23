@@ -26,9 +26,13 @@ export interface BrandingCatalogConfig {
 /**
  * Identifier for a Listen-tab home row.
  *
- * Upstream PR [thebayaan/Bayaan#260](https://github.com/thebayaan/Bayaan/pull/260)
- * adds 12 base ids matching Bayaan's existing sections. Qariah extends with
- * 9 fork-only ids covering its curated catalog surfaces.
+ * Each id corresponds to a section rendered by `components/RecitersView.tsx`.
+ * Forks select which rows to show and in what order by listing ids in
+ * `Branding.homeRowConfig`. Unknown ids are ignored (forward-compat for forks
+ * that haven't been updated when a new row is added upstream).
+ *
+ * Qariah extends the upstream base set (12 ids, PR #260) with 8 fork-only ids
+ * covering its curated catalog surfaces.
  */
 export type HomeRowId =
   // Upstream base 12 (PR #260)
@@ -55,14 +59,14 @@ export type HomeRowId =
   | 'trending'
   | 'most-played';
 
-/** Per-row toggle for the Listen-tab home rows (matches upstream PR #260 shape). */
+/** Per-row toggle for the Listen-tab home rows. */
 export interface HomeRow {
   id: HomeRowId;
   /** Whether this row renders. Rows whose data is empty still self-hide. */
   enabled: boolean;
 }
 
-/** Upstream Branding interface (RFC-007). All forks must satisfy this shape. */
+/** App identity values that vary across forks. */
 export interface Branding {
   appName: string;
   appSlug: string;
@@ -75,10 +79,19 @@ export interface Branding {
   emailProductName: string;
   catalog: BrandingCatalogConfig;
   /**
-   * Order + visibility of Listen-tab home rows. Tracked upstream as PR #260.
-   * Forks declare their own array; order in the array == render order.
-   * Empty-data rows self-hide regardless of `enabled`. Unknown ids are
-   * silently skipped (forward-compat).
+   * Order + visibility of Listen-tab home rows.
+   *
+   * Optional — when undefined, RecitersView falls back to the built-in
+   * default order (preserving today's Bayaan behavior verbatim). Forks
+   * override by declaring their own array. Order in the array == render
+   * order. Empty-data rows self-hide regardless of `enabled`.
+   *
+   * @example
+   * homeRowConfig: [
+   *   { id: 'continue-listening', enabled: true },
+   *   { id: 'favorites', enabled: true },
+   *   { id: 'featured', enabled: true },
+   * ]
    */
   homeRowConfig?: HomeRow[];
 }
@@ -149,6 +162,18 @@ export interface QariahBranding extends Branding {
    * 'active'; triggers a catalog refetch when server > last-seen.
    */
   catalogVersionEndpoint?: string;
+
+  /**
+   * Sprint 23 RFC-011 (drafted upstream as a `Branding` field via
+   * doc-PR thebayaan/Bayaan#264; lives on QariahBranding while the
+   * upstream code-PR is in review). Maximum number of recent reading
+   * positions the Surahs-tab "Continue Reading" hero shows. `1` (or
+   * omitted) preserves Bayaan's single-card behavior; values > 1 render
+   * a horizontal carousel of the last N stopping points. Clamped to
+   * [1, 10] at read time. Lifts to upstream `Branding` once the
+   * RFC-011 code-PR merges, retiring this fork-only declaration.
+   */
+  continueReadingHistorySize?: number;
 
   auth: {
     readonly enabled: boolean;

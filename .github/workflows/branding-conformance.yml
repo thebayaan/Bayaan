@@ -24,11 +24,16 @@ jobs:
           # Allowed in:
           #   - branding config (canonical home)
           #   - allowlisted file paths (markdown docs, package metadata, i18n keys, etc.)
+          #   - test files under scripts/__tests__/ — Sprint 23 (S23.1):
+          #     verify-version-sync.test.js uses upstream-canonical fixture
+          #     paths (ios/Bayaan/Info.plist, BayaanTests/, …) because the
+          #     function under test discovers ios/*/Info.plist by upstream
+          #     naming; keeping the upstream fixtures keeps the test mergeable.
           #   - source-code COMMENT lines (// or /* … */ or *) — Sprint 6 (S6.2):
           #     comments referencing "Bayaan" as a code identifier (`BayaanError`,
           #     "upstream Bayaan convention", etc.) are legitimate; the comment
           #     filter prevents false positives that tripped Sprint 4 + 5.
-          ALLOWED='config/branding\.(ts|js|d\.ts)|DIVERGENCE_LEDGER\.md|TECH_DEBT\.md|planning/|docs/|README|CHANGELOG|LICENSE|CONTRIBUTING|CODE_OF_CONDUCT|GOVERNANCE|TRADEMARKS|THIRD_PARTY|SECURITY|package\.json|package-lock\.json|pnpm-lock\.yaml|\.github/PULL_REQUEST_TEMPLATE|\.github/ISSUE_TEMPLATE|\.github/workflows/branding-conformance\.yml|packages/bayaan-|data/availableTafaseer\.ts|data/reciterCollections\.ts|data/reciterData\.ts|data/changelog\.json|config/featureFlags\.ts|services/dataService\.ts|scripts/toggle-killswitch\.ts|scripts/generate-fallback-reciters\.ts|scripts/resize-splash-images\.js|scripts/generate-icons\.js|scripts/verify-catalog-urls\.ts|components/share/shareCardConstants\.ts|app/\(tabs\)/\(d\.settings\)/credits\.tsx'
+          ALLOWED='config/branding\.(ts|js|d\.ts)|DIVERGENCE_LEDGER\.md|TECH_DEBT\.md|planning/|docs/|README|CHANGELOG|LICENSE|CONTRIBUTING|CODE_OF_CONDUCT|GOVERNANCE|TRADEMARKS|THIRD_PARTY|SECURITY|package\.json|package-lock\.json|pnpm-lock\.yaml|\.github/PULL_REQUEST_TEMPLATE|\.github/ISSUE_TEMPLATE|\.github/workflows/branding-conformance\.yml|packages/bayaan-|data/availableTafaseer\.ts|data/reciterCollections\.ts|data/reciterData\.ts|data/changelog\.json|config/featureFlags\.ts|services/dataService\.ts|scripts/__tests__/|scripts/toggle-killswitch\.ts|scripts/generate-fallback-reciters\.ts|scripts/resize-splash-images\.js|scripts/generate-icons\.js|scripts/verify-catalog-urls\.ts|components/share/shareCardConstants\.ts|app/\(tabs\)/\(d\.settings\)/credits\.tsx'
 
           # Comment-line filter — drop lines whose first non-whitespace token is
           # //, /*, *, or */. Anchored on `path:line:` prefix from `grep -n`.

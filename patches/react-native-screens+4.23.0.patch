@@ -1,0 +1,83 @@
+diff --git a/node_modules/react-native-screens/ios/bottom-tabs/RNSTabBarAppearanceCoordinator.mm b/node_modules/react-native-screens/ios/bottom-tabs/RNSTabBarAppearanceCoordinator.mm
+index d550ce3..12b6e36 100644
+--- a/node_modules/react-native-screens/ios/bottom-tabs/RNSTabBarAppearanceCoordinator.mm
++++ b/node_modules/react-native-screens/ios/bottom-tabs/RNSTabBarAppearanceCoordinator.mm
+@@ -93,14 +93,27 @@
+ 
+     // Normal icon
+     if (screenView.iconImageSource != nil) {
++      // Qariah patch (RNS #3940 / iOS 26.5 Debug crash) — weak-capture self,
++      // screenView, and tabBarItem so the async image-load completion block
++      // doesn't keep strong refs that race with the screen view's tab-bar
++      // lifecycle on iOS 26. Strong-dance + nil-guard in the callback.
++      __weak RNSTabBarAppearanceCoordinator *weakSelf = self;
++      __weak RNSBottomTabsScreenComponentView *weakScreenView = screenView;
++      __weak UITabBarItem *weakTabBarItem = tabBarItem;
+       [RNSImageLoadingHelper loadImageFromSource:screenView.iconImageSource
+                                  withImageLoader:imageLoader
+                                       asTemplate:isTemplate
+                                  completionBlock:^(UIImage *image) {
+-                                   [self updateTabBarItem:tabBarItem
+-                                                withImage:image
+-                                               isSelected:NO
+-                                            forScreenView:screenView];
++                                   __strong RNSTabBarAppearanceCoordinator *strongSelf = weakSelf;
++                                   __strong RNSBottomTabsScreenComponentView *strongScreenView = weakScreenView;
++                                   __strong UITabBarItem *strongTabBarItem = weakTabBarItem;
++                                   if (strongSelf == nil || strongScreenView == nil || strongTabBarItem == nil) {
++                                     return;
++                                   }
++                                   [strongSelf updateTabBarItem:strongTabBarItem
++                                                      withImage:image
++                                                     isSelected:NO
++                                                  forScreenView:strongScreenView];
+                                  }];
+     } else {
+       tabBarItem.image = nil;
+@@ -108,14 +121,24 @@
+ 
+     // Selected icon
+     if (screenView.selectedIconImageSource != nil) {
++      // Qariah patch (RNS #3940 / iOS 26.5 Debug crash) — see Normal icon comment above.
++      __weak RNSTabBarAppearanceCoordinator *weakSelf = self;
++      __weak RNSBottomTabsScreenComponentView *weakScreenView = screenView;
++      __weak UITabBarItem *weakTabBarItem = tabBarItem;
+       [RNSImageLoadingHelper loadImageFromSource:screenView.selectedIconImageSource
+                                  withImageLoader:imageLoader
+                                       asTemplate:isTemplate
+                                  completionBlock:^(UIImage *image) {
+-                                   [self updateTabBarItem:tabBarItem
+-                                                withImage:image
+-                                               isSelected:YES
+-                                            forScreenView:screenView];
++                                   __strong RNSTabBarAppearanceCoordinator *strongSelf = weakSelf;
++                                   __strong RNSBottomTabsScreenComponentView *strongScreenView = weakScreenView;
++                                   __strong UITabBarItem *strongTabBarItem = weakTabBarItem;
++                                   if (strongSelf == nil || strongScreenView == nil || strongTabBarItem == nil) {
++                                     return;
++                                   }
++                                   [strongSelf updateTabBarItem:strongTabBarItem
++                                                      withImage:image
++                                                     isSelected:YES
++                                                  forScreenView:strongScreenView];
+                                  }];
+     } else {
+       tabBarItem.selectedImage = nil;
+@@ -141,7 +164,16 @@
+   // This code handles case where image passed by the user is not
+   // of appropriate size & needs to be readjusted. W/o additional
+   // layout here the icon would be displayed with original dimensions.
+-  UIViewController *parent = screenView.controller.parentViewController;
++  //
++  // Qariah patch (RNS #3940 / iOS 26.5 Debug crash) — capture controller
++  // to a strong local once so the Swift-bridged unowned load on
++  // parentViewController can't abort. Early-return if the controller has
++  // been deallocated since the image-load was dispatched.
++  RNSTabsScreenViewController *strongController = screenView.controller;
++  if (strongController == nil) {
++    return;
++  }
++  UIViewController *parent = strongController.parentViewController;
+   if ([parent isKindOfClass:[UITabBarController class]]) {
+     UITabBarController *tabBarVC = (UITabBarController *)parent;
+     [tabBarVC.tabBar setNeedsLayout];

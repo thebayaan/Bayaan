@@ -44,23 +44,24 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   }, []);
 
   const signIn = useCallback(async () => {
-    console.error('[auth-trace] signIn:start');
+    if (__DEV__) console.log('[auth-trace] signIn:start');
     setLastError(null);
     setStatus('loading');
     const result = await Auth.signIn();
-    console.error('[auth-trace] signIn:result', {
-      ok: result.ok,
-      cancelled: result.cancelled,
-      error: result.error,
-    });
+    if (__DEV__)
+      console.log('[auth-trace] signIn:result', {
+        ok: result.ok,
+        cancelled: result.cancelled,
+        error: result.error,
+      });
     if (result.ok) {
       setStatus('authenticated');
-      console.error('[auth-trace] signIn:status=authenticated');
+      if (__DEV__) console.log('[auth-trace] signIn:status=authenticated');
     } else {
       setStatus('unauthenticated');
       // Cancellation is not an error from the user's perspective.
       if (!result.cancelled && result.error) setLastError(result.error);
-      console.error('[auth-trace] signIn:status=unauthenticated');
+      if (__DEV__) console.log('[auth-trace] signIn:status=unauthenticated');
     }
   }, []);
 

@@ -38,6 +38,11 @@ function relativeTime(now: number, ts: number): string {
 
 interface RecentReadingCarouselProps {
   onSurahLongPress?: (surah: Surah) => void;
+  /**
+   * RFC-011 `branding.continueReadingHistorySize` — max number of recent
+   * stopping points to show. Already clamped to [1, 10] by the caller.
+   */
+  historySize: number;
 }
 
 interface DisplayEntry {
@@ -48,14 +53,16 @@ interface DisplayEntry {
 }
 
 /**
- * Horizontal carousel of the last 5 reading stopping points. Replaces
- * the single-hero `ContinueReadingHero` when `qariahRecentPagesCarousel`
- * is on. The leftmost card preserves the existing Continue-Reading hero
- * affordance (`SurahHeroSection` with `resumePage`); subsequent cards
- * are the same component with a recency label as title.
+ * Horizontal carousel of the last N reading stopping points (N =
+ * `branding.continueReadingHistorySize`, RFC-011). Replaces the
+ * single-hero `ContinueReadingHero` when that value is > 1. The leftmost
+ * card preserves the existing Continue-Reading hero affordance
+ * (`SurahHeroSection` with `resumePage`); subsequent cards are the same
+ * component with a recency label as title.
  */
 export function RecentReadingCarousel({
   onSurahLongPress,
+  historySize,
 }: RecentReadingCarouselProps) {
   const [recent, setRecent] = useState<RecentPage[]>(() =>
     mushafSessionStore.getRecentPages(),
@@ -71,6 +78,7 @@ export function RecentReadingCarousel({
     const seenSurahIds = new Set<number>();
     const deduped: DisplayEntry[] = [];
     for (const rp of recent) {
+      if (deduped.length >= historySize) break;
       const surah = getSurahForPage(rp.page);
       if (!surah || seenSurahIds.has(surah.id)) continue;
       seenSurahIds.add(surah.id);
@@ -86,7 +94,7 @@ export function RecentReadingCarousel({
       });
     }
     return deduped;
-  }, [recent]);
+  }, [recent, historySize]);
 
   const cardWidth = useMemo(() => {
     if (entries.length <= 1) {

@@ -39,8 +39,35 @@ Every active sprint declares the following at kickoff:
 
 ## Closing
 
+*(none)*
+
+---
+
+## Closed (last 30 days)
+
+### Sprint 23 — Upstream-RFC absorption + cold-start stabilization + post-close addendum
+- **Status:** Closed — merged via PR [#38](https://github.com/omar-zarka/qariah-v2/pull/38) on 2026-05-23 after Greta verification ✅ of the partial-ayah seek fix on emulator against beta `3.1.6 (1036)`. Original close 2026-05-22 (autonomous run); **post-close addendum 2026-05-22 evening → 2026-05-23** (Greta partial-ayah fix + fresh-eyes divergence audit + 4-agent batch).
+- **Branch:** `sprint-23-qariah-upstream-rfc-absorption`
+- **Worktree:** `~/claude/qariah-v2-sprint-23/`
+- **Kickoff:** 2026-05-22
+- **Story IDs:** S23.1 (upstream sync), S23.2 (postsRestore red-toast fix), S23.3 (RFC-011 flag retirement), S23.4 (TECH_DEBT #72 XJ silhouette), S23.5–S23.9 (upstream PRs #263/#265/#266/#267/#268), S23.10 (partial-ayah seek fix, addendum), S23.11 (RNS iOS 26.5 patch, addendum), S23.12 (auth-trace toast cleanup, addendum), S23.13 (S22.2 PlayerSheet routing fix, addendum)
+- **File footprint:** `config/featureFlags.ts`, `config/branding.{js,d.ts}`, `components/hero/*`, `services/userState/postsRestore.ts`, `assets/country-shapes/XJ.ts`, `.github/workflows/branding-conformance.yml`, plus addendum: `components/player/v2/PlayerContent/QuranView/index.tsx`, `patches/react-native-screens+4.23.0.patch`, `services/auth/AuthContext.tsx`, `services/auth/qfOAuth.ts`, `components/browse/BrowseReciters.tsx`, governance docs.
+- **External-state-write claims:**
+  - iOS TestFlight beta (original) — ✅ shipped `3.1.6 (1027)` on `com.qariah.app.beta`, 2026-05-22 (Delivery UUID `99ca8762-4b8d-40ea-a872-ed82a7f6f4ec`).
+  - **iOS TestFlight beta (addendum) — ✅ shipped `3.1.6 (1036)` on `com.qariah.app.beta`, 2026-05-23 (Delivery UUID `ff09dc76-efeb-4b55-b1f0-dc2f7897aeae`, SHA `4aa0dc3`).** Greta tests this build.
+  - Android Play internal-testing AAB — built `app-release.aab` (versionCode 1027); addendum bumps to ~1036. All Play uploads blocked on TECH_DEBT #29 Play Console upload-key reset (expected 2026-05-23). Upload newest once unblocked.
+  - Upstream PRs (original): #263 (RFC-010, updated → mergeable), #265 (RFC-012 doc, fixed), #266 (RFC-008 code, NEW), #267 (RFC-009 code, NEW), #268 (RFC-012 v1 code, NEW).
+  - **Upstream PRs (addendum): #269 (RFC-013, NEW), #270 (brand-string sweep, NEW), #271 (reviewUtils, NEW), #272 (CollectionOptionsSheet await race, NEW), #273 (useMushafFontMgr race, NEW), #274 (BrowseGrid bottomInset, NEW), #275 (ListRenderItemInfo narrowing, NEW), #276 (paletteForKey helper, NEW).** 8 net-new upstream PRs from the addendum. Open Qariah-authored PRs against `thebayaan/Bayaan`: **10** (the above plus the 3 from original close still open).
+  - Qariah PR #39 (RFC-012 ledger row correction from audit Agent #2 — clean negative finding).
+  - No R2 catalog mutation. No ops-console write.
+- **Reserved counters:** TECH_DEBT #40 + #72 closed (original); #73–#77 opened (addendum). DIVERGENCE_LEDGER "2026-05-22 — Sprint 23" section (8 rows) + "2026-05-23 — Sprint 23 post-close addendum" section (7 rows + post-merge cleanup queue). No DATA_VERSION bump.
+- **Collision check (hard-rule #14):** no other Active/Closing sprints. Live R2 untouched. TestFlight beta slot — Sprint 23 owned both the original (1027) and addendum (1036) uploads consecutively, no collision. Upstream PR queue — 7 new PRs landed against `thebayaan/Bayaan` from 4 parallel agents, each in its own git worktree per hard-rule #10 (no two agents touched the same Bayaan file).
+- **Result:** all 9 original stories + 4 addendum stories landed. Original close boot-gate green; addendum boot-gate: `tsc --noEmit` ✅, branding-conformance ✅, iOS Release archive ✅ (build 1036 uploaded). **Greta sim verification of S23.10 partial-ayah fix ✅ confirmed on emulator 2026-05-23** against beta `3.1.6 (1036)`. See [`planning/retro-sprint-23.md`](./retro-sprint-23.md) + [`planning/handoffs/handoff-sprint-23.md`](./handoffs/handoff-sprint-23.md) for both original + addendum sections.
+
+---
+
 ### Sprint 22 — Browse-by-Surah ayah-range + Mushaf navigation
-- **Status:** Closing — kicked off + closed 2026-05-22, single-session autonomous run. Both stories landed. PR [#37](https://github.com/omar-zarka/qariah-v2/pull/37) awaits user merge.
+- **Status:** Closed — merged via PR [#37](https://github.com/omar-zarka/qariah-v2/pull/37) on 2026-05-22 (squash-merge `8a06191`). `v3.1.6` tag re-created on the merge commit + pushed. Worktree removed at Sprint 23 kickoff.
 - **Branch:** `sprint-22-qariah-ayah-range-and-mushaf-nav`
 - **Worktree:** `~/claude/qariah-v2-sprint-22/`
 - **Kickoff:** 2026-05-22
@@ -55,8 +82,6 @@ Every active sprint declares the following at kickoff:
 - **Result:** both stories landed in 1 feature commit. Boot-gate green both platforms; both stories verified on Android. See [`planning/retro-sprint-22.md`](./retro-sprint-22.md) + [`planning/handoffs/handoff-sprint-22.md`](./handoffs/handoff-sprint-22.md).
 
 ---
-
-## Closed (last 30 days)
 
 ### Sprint 21 — User-feedback round (TF 979) + community notes + maintenance + composable-filter RFC
 - **Status:** Closed — merged via PR [#35](https://github.com/omar-zarka/qariah-v2/pull/35) on 2026-05-22. All 8 stories landed.

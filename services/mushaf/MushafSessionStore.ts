@@ -4,7 +4,11 @@ const mmkv = createMMKV({id: 'mushaf-session'});
 
 const RECENT_KEY = 'lastReadPages';
 const LEGACY_KEY = 'lastReadPage';
-const MAX_RECENT = 5;
+// Sprint 23 (S23.3) — bumped 5 → 10 to match RFC-011's MAX_HISTORY_SIZE.
+// The Continue-Reading carousel caps *display* to
+// `branding.continueReadingHistorySize`; the store keeps enough history
+// to satisfy any value in the RFC-011 [1, 10] range.
+const MAX_RECENT = 10;
 
 export type RecentPage = {
   page: number;

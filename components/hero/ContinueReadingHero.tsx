@@ -4,7 +4,7 @@ import {moderateScale} from 'react-native-size-matters';
 import {useFocusEffect} from '@react-navigation/native';
 import {SURAHS, Surah} from '@/data/surahData';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
-import {isFeatureEnabled} from '@/config/featureFlags';
+import {resolveContinueReadingHistorySize} from './continueReadingHistorySize';
 import {HeroSection} from './HeroSection';
 import {SurahHeroSection} from './SurahsHero';
 import {RecentReadingCarousel} from './RecentReadingCarousel';
@@ -67,15 +67,19 @@ export function ContinueReadingHero({
     [],
   );
 
-  // Sprint 18 — when the recent-pages carousel is on AND we actually have
-  // reading history, delegate to the multi-card layout. When history is
-  // empty the carousel would render nothing useful, so we fall through to
-  // the single-hero "Surah of the Day" branch below.
-  if (
-    isFeatureEnabled('qariahRecentPagesCarousel') &&
-    lastReadPage !== null
-  ) {
-    return <RecentReadingCarousel onSurahLongPress={onSurahLongPress} />;
+  // Sprint 23 (S23.3) RFC-011 — when `branding.continueReadingHistorySize`
+  // is > 1 AND we actually have reading history, delegate to the multi-
+  // card carousel. When history is empty the carousel would render
+  // nothing useful, so we fall through to the single-hero "Surah of the
+  // Day" branch below. (Was the `qariahRecentPagesCarousel` boolean flag.)
+  const historySize = resolveContinueReadingHistorySize();
+  if (historySize > 1 && lastReadPage !== null) {
+    return (
+      <RecentReadingCarousel
+        onSurahLongPress={onSurahLongPress}
+        historySize={historySize}
+      />
+    );
   }
 
   return (

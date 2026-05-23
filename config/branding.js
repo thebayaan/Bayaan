@@ -58,7 +58,8 @@ const branding = {
   // Mobile clients poll on cold-start + foreground and trigger a refetch
   // when server-version > last-seen-version. Versioned `url` (when present)
   // is CDN-cacheable forever — preferred over the live mutable `liveUrl`.
-  catalogVersionEndpoint: 'https://new.qariah-storage.xyz/catalog/catalog-version.json',
+  catalogVersionEndpoint:
+    'https://new.qariah-storage.xyz/catalog/catalog-version.json',
 
   // ───────── Qariah extension fields ─────────
 
@@ -126,6 +127,15 @@ const branding = {
     /** Top reciters by `playback_started` count over a rolling window. */
     topRecitersUrl: 'https://new.qariah-storage.xyz/stats/top-reciters.json',
   },
+
+  /**
+   * Sprint 23 (S23.3) RFC-011 — Continue-Reading hero history size.
+   * Replaces the Sprint-18 `qariahRecentPagesCarousel` boolean flag with
+   * the RFC-011 numeric config (doc-PR thebayaan/Bayaan#264). `5` renders
+   * a horizontal carousel of the last 5 stopping points; `1` would
+   * restore Bayaan's single-card hero. Clamped to [1, 10] at read time.
+   */
+  continueReadingHistorySize: 5,
 
   /**
    * Listen-tab home-row order + visibility (XF-NNN RFC, upstream PR #260).

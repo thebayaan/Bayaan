@@ -42,13 +42,10 @@ export const featureFlags = {
   /** Per-verse text notes. Native QF resource fits when un-hidden. */
   verseNotes: true, // v2 — Sprint 18 launch (local-only baseline; QF sync ships in Slice B)
 
-  /**
-   * Sprint 18 — Recent reading carousel (replaces the single CONTINUE READING
-   * hero with a horizontal rail of the last 5 stopping points). Falls back to
-   * the single-hero behavior when false. Pairs with upstream RFC-011
-   * (`branding.continueReadingHistorySize?: number`).
-   */
-  qariahRecentPagesCarousel: true, // v2 (degrades to single hero when false)
+  // Sprint 23 (S23.3) — `qariahRecentPagesCarousel` removed. The
+  // Recent-Reading carousel is now driven by the RFC-011 numeric config
+  // `branding.continueReadingHistorySize` (5 = carousel, 1 = single hero)
+  // instead of a boolean flag. See config/branding.{js,d.ts}.
 
   // ───────── Permanently dropped ─────────
 
@@ -162,7 +159,6 @@ export const featureFlags = {
    * drop frames on low-end devices.
    */
   qariahReciterFaceCollage: true, // v2 (fallback to colored tiles when false)
-
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

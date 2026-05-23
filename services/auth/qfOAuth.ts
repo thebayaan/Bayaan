@@ -155,18 +155,20 @@ export async function signIn(): Promise<SignInResult> {
     const nonce = generateRandomHex();
     const url = buildAuthorizeUrl(config, challenge, state, nonce);
 
-    console.error('[auth-trace] openAuthSessionAsync:enter', {
-      redirectUri: config.redirectUri,
-      authUrl: url.slice(0, 200),
-    });
+    if (__DEV__)
+      console.log('[auth-trace] openAuthSessionAsync:enter', {
+        redirectUri: config.redirectUri,
+        authUrl: url.slice(0, 200),
+      });
     const result = await WebBrowser.openAuthSessionAsync(url, config.redirectUri, {
       // Ephemeral session = no Safari/Chrome shared cookies; cleaner for OAuth.
       preferEphemeralSession: true,
     });
-    console.error('[auth-trace] openAuthSessionAsync:result', {
-      type: result.type,
-      url: 'url' in result ? result.url?.slice(0, 200) : undefined,
-    });
+    if (__DEV__)
+      console.log('[auth-trace] openAuthSessionAsync:result', {
+        type: result.type,
+        url: 'url' in result ? result.url?.slice(0, 200) : undefined,
+      });
 
     if (result.type === 'cancel' || result.type === 'dismiss') {
       return {ok: false, cancelled: true};
@@ -189,20 +191,21 @@ export async function signIn(): Promise<SignInResult> {
       return {ok: false, error: 'No code in callback'};
     }
 
-    console.error('[auth-trace] exchangeCodeForTokens:enter');
+    if (__DEV__) console.log('[auth-trace] exchangeCodeForTokens:enter');
     const tokens = await exchangeCodeForTokens(config, code, verifier);
-    console.error('[auth-trace] exchangeCodeForTokens:result', {
-      hasAccess: !!tokens.access_token,
-      hasRefresh: !!tokens.refresh_token,
-      expiresIn: tokens.expires_in,
-      scope: tokens.scope,
-    });
+    if (__DEV__)
+      console.log('[auth-trace] exchangeCodeForTokens:result', {
+        hasAccess: !!tokens.access_token,
+        hasRefresh: !!tokens.refresh_token,
+        expiresIn: tokens.expires_in,
+        scope: tokens.scope,
+      });
     await saveTokens(tokensFromResponse(tokens));
-    console.error('[auth-trace] saveTokens:done');
+    if (__DEV__) console.log('[auth-trace] saveTokens:done');
     return {ok: true};
   } catch (e) {
     const msg = e instanceof Error ? e.message : 'Unknown error';
-    console.error('[auth-trace] signIn:catch', msg);
+    if (__DEV__) console.warn('[auth-trace] signIn:catch', msg);
     return {ok: false, error: msg};
   }
 }
@@ -218,17 +221,19 @@ export async function signOut(): Promise<void> {
 export async function getValidAccessToken(): Promise<string | null> {
   const tokens = await loadTokens();
   if (!tokens) {
-    console.error('[auth-trace] getValidAccessToken:no-tokens');
+    if (__DEV__) console.log('[auth-trace] getValidAccessToken:no-tokens');
     return null;
   }
   if (Date.now() < tokens.expiresAt) return tokens.accessToken;
-  console.error('[auth-trace] getValidAccessToken:expired', {
-    expiresAt: tokens.expiresAt,
-    now: Date.now(),
-    hasRefresh: !!tokens.refreshToken,
-  });
+  if (__DEV__)
+    console.log('[auth-trace] getValidAccessToken:expired', {
+      expiresAt: tokens.expiresAt,
+      now: Date.now(),
+      hasRefresh: !!tokens.refreshToken,
+    });
   if (!tokens.refreshToken) {
-    console.error('[auth-trace] getValidAccessToken:clearTokens:no-refresh');
+    if (__DEV__)
+      console.warn('[auth-trace] getValidAccessToken:clearTokens:no-refresh');
     await clearTokens();
     return null;
   }
@@ -259,10 +264,11 @@ export async function refreshAccessToken(refreshToken: string): Promise<AuthToke
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      console.error('[auth-trace] refreshAccessToken:non-ok-clearing', {
-        status: res.status,
-        body: body.slice(0, 200),
-      });
+      if (__DEV__)
+        console.warn('[auth-trace] refreshAccessToken:non-ok-clearing', {
+          status: res.status,
+          body: body.slice(0, 200),
+        });
       // Refresh failed (probably expired/revoked) — wipe and force re-login.
       await clearTokens();
       return null;
