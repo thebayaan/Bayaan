@@ -1,5 +1,11 @@
 import React, {useCallback, useRef, useEffect, useState, useMemo} from 'react';
-import {View, StyleSheet, Pressable, useWindowDimensions} from 'react-native';
+import {
+  View,
+  StyleSheet,
+  Pressable,
+  useWindowDimensions,
+  type LayoutChangeEvent,
+} from 'react-native';
 import {moderateScale, verticalScale} from '@/utils/scale';
 import {useResponsive} from '@/hooks/useResponsive';
 import {Ionicons} from '@expo/vector-icons';
@@ -15,7 +21,6 @@ import {
   type FlashListRef,
   type ListRenderItemInfo,
 } from '@shopify/flash-list';
-import {useBottomSheetScrollableCreator} from '@gorhom/bottom-sheet';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import type {MushafArabicTextWeight} from '@/store/mushafSettingsStore';
@@ -33,6 +38,7 @@ import {
 import {getTranslationName} from '@/utils/translationLookup';
 import {useCurrentTrackRewayah} from '@/hooks/useCurrentTrackRewayah';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {useReciterStore} from '@/store/reciterStore';
 import {getSurahMetadataSync} from '@/services/dataService';
 
 const surahData = require('@/data/surahData.json') as Surah[];
@@ -130,7 +136,13 @@ export const QuranView: React.FC<QuranViewProps> = ({
     maxReadingColumn,
   );
   const listRef = useRef<FlashListRef<EnhancedVerse>>(null);
-  const renderScrollComponent = useBottomSheetScrollableCreator();
+  // Note: not wiring `useBottomSheetScrollableCreator()` here. The gorhom
+  // wrapper intercepts imperative `scrollToIndex` calls when the sheet
+  // state machine hasn't transitioned to EXTENDED/FILL_PARENT, which on
+  // iOS Release causes partial-recitation seeks to silently no-op (track
+  // lands at ayah 1 instead of the partial range start). The sheet is
+  // already dismissable via the (x) button in the player header, so the
+  // pan-down-to-close gesture is not required.
   const trackRewayah = useCurrentTrackRewayah();
   const surah = surahData.find(s => s.id === currentSurah);
 
@@ -169,6 +181,22 @@ export const QuranView: React.FC<QuranViewProps> = ({
 
   // Counter to force re-render when enhanced verses are rebuilt (async)
   const [, setRebuildCounter] = useState(0);
+
+  // Measured ListHeaderComponent height (SurahDivider + BasmalaHeader). Used
+  // as a negative `viewOffset` on every scrollToIndex so the target verse
+  // lands fully below the header rather than partially behind it. FlashList
+  // v2's `initialScrollIndex` + `scrollToIndex` compute their target offset
+  // from item layouts only; without this compensation, the 5%/30%
+  // viewPositions land inside the header band. Header height varies (Skia
+  // font metrics + responsive width) so onLayout is preferred over a
+  // constant. Stored in a ref so a measurement change doesn't itself
+  // re-trigger the surah-change effect — the ref is read at scroll time.
+  // Initial 0 → first paint may briefly under-shoot; the 2-rAF deferred
+  // scrollToIndex below corrects it once onLayout has run.
+  const headerHeightRef = useRef(0);
+  const handleHeaderLayout = useCallback((e: LayoutChangeEvent) => {
+    headerHeightRef.current = e.nativeEvent.layout.height;
+  }, []);
 
   // DK Skia rendering: derive font family and fontMgr from mushafRenderer
   const isDK =
@@ -219,6 +247,16 @@ export const QuranView: React.FC<QuranViewProps> = ({
     s => s.queue.tracks[s.queue.currentIndex]?.rewayatId,
   );
 
+  // Subscribe to catalog initialization so the partialStartIndex memo
+  // recomputes once `RECITERS` populates. Without this, deep-link or
+  // fast-tap cold-starts that mount QuranView before the R2 catalog has
+  // loaded see `getSurahMetadataSync` return null → memo returns -1 →
+  // partial seek never fires for the rest of the session. Codifies the
+  // Sprint 20 standing rule. In Debug, Metro startup hides this race; in
+  // Release the app boots fast enough for users to tap Continue Listening
+  // before the catalog has hit the in-memory store.
+  const reciterStoreInitialized = useReciterStore(s => s.isInitialized);
+
   // For partial recitations, the index of the range-start ayah in `verses`.
   // -1 when the track is full-surah, the rewaya is unknown, or the verse
   // isn't yet loaded. Drives both `initialScrollIndex` on FlashList (handles
@@ -235,31 +273,32 @@ export const QuranView: React.FC<QuranViewProps> = ({
     if (!meta || meta.is_full || !meta.range) return -1;
     const targetKey = `${currentSurah}:${meta.range.from}`;
     return verses.findIndex(v => v.verse_key === targetKey);
-  }, [trackReciterId, trackRewayatId, currentSurah, verses]);
+  }, [
+    trackReciterId,
+    trackRewayatId,
+    currentSurah,
+    verses,
+    reciterStoreInitialized,
+  ]);
 
-  // Reset scroll position when currentSurah changes. For partial
-  // recitations, defer scrollToIndex two animation frames so FlashList has
-  // time to re-layout for the new `data` — calling scrollToIndex
-  // synchronously in the same render cycle as the data change resolves to a
-  // no-op on FlashList v2 (no `onScrollToIndexFailed` escape hatch like
-  // FlatList). For the first-ever mount, `initialScrollIndex` on FlashList
-  // (set below) handles it natively, so this effect's branch is mainly for
-  // subsequent in-app surah switches where the list stays mounted.
+  // Reset scroll position when currentSurah changes. For partial recitations,
+  // defer scrollToIndex two animation frames so FlashList has time to
+  // re-layout for the new `data`. `initialScrollIndex` (set below) handles
+  // the cold-mount case natively; this effect handles in-app surah switches
+  // where the FlashList stays mounted across re-renders.
   useEffect(() => {
     if (!listRef.current) return;
     setIsLocked(true);
     if (partialStartIndex >= 0) {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          try {
-            listRef.current?.scrollToIndex({
-              index: partialStartIndex,
-              animated: false,
-              viewPosition: 0.05,
-            });
-          } catch {
-            listRef.current?.scrollToOffset({offset: 0, animated: false});
-          }
+          if (!listRef.current) return;
+          listRef.current.scrollToIndex({
+            index: partialStartIndex,
+            animated: false,
+            viewPosition: 0.05,
+            viewOffset: -headerHeightRef.current,
+          });
         });
       });
     } else {
@@ -275,7 +314,12 @@ export const QuranView: React.FC<QuranViewProps> = ({
     if (index === -1) return;
 
     try {
-      listRef.current.scrollToIndex({index, animated: true, viewPosition: 0.3});
+      listRef.current.scrollToIndex({
+        index,
+        animated: true,
+        viewPosition: 0.3,
+        viewOffset: -headerHeightRef.current,
+      });
     } catch {
       // Index may be out of range during recycling — ignore
     }
@@ -354,6 +398,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
     <View style={styles.container}>
       <FlashList
         ref={listRef}
+        key={currentSurah}
         style={{width: contentWidth, height: '100%'}}
         data={verses}
         renderItem={renderItem}
@@ -363,26 +408,27 @@ export const QuranView: React.FC<QuranViewProps> = ({
           partialStartIndex >= 0 ? partialStartIndex : undefined
         }
         ListHeaderComponent={
-          <QuranListHeader
-            surahNumber={currentSurah}
-            showBismillah={!!surah?.bismillah_pre}
-            width={contentWidth}
-            textColor={readingColors.textSecondary}
-            nameColor={readingColors.text}
-            showTajweed={showTajweed}
-            fontMgr={fontMgr}
-            dkFontFamily={dkFontFamily}
-            indexedTajweedData={indexedTajweedData}
-            arabicTextWeight={arabicTextWeight}
-            showAllahNameHighlight={showAllahNameHighlight}
-            allahNameHighlightColor={allahNameHighlightColor}
-          />
+          <View onLayout={handleHeaderLayout}>
+            <QuranListHeader
+              surahNumber={currentSurah}
+              showBismillah={!!surah?.bismillah_pre}
+              width={contentWidth}
+              textColor={readingColors.textSecondary}
+              nameColor={readingColors.text}
+              showTajweed={showTajweed}
+              fontMgr={fontMgr}
+              dkFontFamily={dkFontFamily}
+              indexedTajweedData={indexedTajweedData}
+              arabicTextWeight={arabicTextWeight}
+              showAllahNameHighlight={showAllahNameHighlight}
+              allahNameHighlightColor={allahNameHighlightColor}
+            />
+          </View>
         }
         contentContainerStyle={{
           paddingTop: effectivePaddingTop,
           paddingBottom: effectivePaddingBottom,
         }}
-        renderScrollComponent={renderScrollComponent}
         showsVerticalScrollIndicator={false}
         bounces={true}
         overScrollMode="never"
@@ -406,6 +452,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
                 index,
                 animated: true,
                 viewPosition: 0.3,
+                viewOffset: -headerHeightRef.current,
               });
             }
           }}>
