@@ -228,4 +228,31 @@ const branding = {
   },
 };
 
+/**
+ * Sprint 25 (S25.2) RFC-008 — Listen-tab top region slot.
+ * Replaces the Sprint-19 `qariahListenTabTopGrid` feature flag (now
+ * retired) with the upstream `branding.listenTabTopComponent` seam
+ * (upstream PR thebayaan/Bayaan#266). RecitersView.tsx consumes the
+ * component as `<ListenTabTopComponent />` when defined, else falls
+ * back to upstream's `RecitersHero`.
+ *
+ * Installed via `Object.defineProperty` getter so the `require()` only
+ * fires on field access at runtime, NOT at `app.config.ts` config-time
+ * load. ListenTabTopGrid transitively imports React-Native modules that
+ * crash Expo CLI if evaluated at Node config-time. Same lazy-deferral
+ * pattern as `initialPlayerVerseKey` above, expressed as a getter
+ * because the upstream consumer reads the field as a value (not a
+ * factory function) per RFC-008's `ComponentType<...>` typing.
+ * `app.config.ts` never accesses this field; the getter never fires
+ * during Expo CLI evaluation.
+ */
+Object.defineProperty(branding, 'listenTabTopComponent', {
+  enumerable: true,
+  configurable: true,
+  get() {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+    return require('../components/hero/ListenTabTopGrid').ListenTabTopGrid;
+  },
+});
+
 module.exports = branding;

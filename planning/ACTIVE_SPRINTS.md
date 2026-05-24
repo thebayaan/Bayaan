@@ -45,6 +45,36 @@ Every active sprint declares the following at kickoff:
 
 ## Closed (last 30 days)
 
+### Sprint 25 — Upstream maintenance + carryover cleanup
+- **Status:** Closed 2026-05-24 — autonomous same-day kickoff + close; PR [omar-zarka/qariah-v2#41](https://github.com/omar-zarka/qariah-v2/pull/41) open against `qariah-main`.
+- **Branch:** `sprint-25-qariah-upstream-chores-and-cleanup`
+- **Worktree:** `~/claude/qariah-v2-sprint-25/`
+- **Kickoff:** 2026-05-24
+- **Story IDs:** S25.1 (RFC-014 doc PR), S25.2 (`qariahListenTabTopGrid` → `branding.listenTabTopComponent`), S25.3 (verify-version-sync ShareExtension widen), S25.4 (Bayaan RecentReciterCard short-track chore), S25.5 (expo/expo POST_NOTIFICATIONS for background-playback chore), S25.6 (Bayaan expo-media-library dead-plugin cleanup chore), S25.7 (Bayaan top-level const-array → `getX()` refactor chore), S25.8 conditional TF beta + AAB only if S25.2 lands non-trivial app code.
+- **File footprint (claimed at kickoff):**
+  - `config/branding.{js,d.ts}` (S25.2 add `listenTabTopComponent` lazy require)
+  - `config/featureFlags.ts` (S25.2 delete `qariahListenTabTopGrid` flag)
+  - `components/RecitersView.tsx` (S25.2 remove flag-gated branch; consume seam at upstream slot)
+  - `scripts/verify-version-sync.js` + `ios/ShareExtension/Info.plist` (S25.3 widen + auto-patch)
+  - `planning/rfc-014-player-scroll-strategy-seam.md` (S25.1 source for upstream PR — already exists)
+  - Governance: `planning/sprint-25-plan.md`, `planning/handoffs/handoff-sprint-25.md`, `planning/retro-sprint-25.md`, `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`, `CLAUDE.md`, `HANDOFF.md`, `planning/ACTIVE_SPRINTS.md`.
+  - Bayaan tree: `docs/rfcs/014-*.md` (S25.1), `components/cards/RecentReciterCard.tsx` (S25.4), `scripts/verify-version-sync.js` + `ios/ShareExtension/Info.plist` (S25.3 mirror), `app.config.ts` + `package.json` + `AndroidManifest.xml` (S25.6), `data/onboardingPages.ts` + `data/systemPlaylists.ts` + `app/(tabs)/(d.settings)/credits.tsx` (S25.7).
+  - expo/expo tree: `packages/expo-audio/plugin/src/withAudio.ts` (S25.5).
+- **External-state-write claims:**
+  - **No R2 catalog mutation. No ops-console write.**
+  - **iOS TestFlight beta — ✅ shipped.** `3.1.6 (989)` on `com.qariah.app.beta` (Delivery UUID `7b171383-5b00-47ea-9ab9-4e3429a30607`, archive `Qariah-beta-3.1.6-989.xcarchive`). Build number bumped 988 → 989 after the close-out governance commit `835297e` advanced `git rev-list --count HEAD`; archive ran post-commit.
+  - **Android AAB — ✅ built locally.** versionCode 988 at `/tmp/qariah-3.1.6-988-s25.aab` (222 MB) + sideload APK `/tmp/qariah-3.1.6-988-s25.apk` (294 MB). Built before the close-out commit so stays at 988; iOS 989 vs Android 988 is a 1-commit drift, expected. Play upload pending user.
+  - Android Play prod track: prod AAB `3.1.6 (986)` from 2026-05-24 prod cut is in user's hands for upload; this sprint's 988 is a sprint-branch beta build.
+  - **Upstream PR queue (5 NEW + 2 merged):** S25.1 [#279](https://github.com/thebayaan/Bayaan/pull/279), S25.3 mirror [#280](https://github.com/thebayaan/Bayaan/pull/280), S25.4 [#281](https://github.com/thebayaan/Bayaan/pull/281), S25.6 [#282](https://github.com/thebayaan/Bayaan/pull/282), S25.7 [#283](https://github.com/thebayaan/Bayaan/pull/283). S25.5 (expo/expo POST_NOTIFICATIONS) deferred — see retro + TECH_DEBT #83. Pre-sprint #275 + #277 merged by Osman 2026-05-24.
+- **Reserved counters (consumed):**
+  - TECH_DEBT: #79 REPORTED (#283), #82 REPORTED (#282), #83 OPEN (S25.5 deferred), #84 REPORTED (#281), #85 RESOLVED (S25.3) + REPORTED upstream (#280), #86 REPORTED (#279). #87 NEW opened (credits.tsx JSX literals follow-up).
+  - DIVERGENCE_LEDGER: 4 rows added under "2026-05-24 — Sprint 25" section.
+  - DATA_VERSION: no bump. Marketing version stays at 3.1.6.
+- **Collision check (hard-rule #14):** zero other Active/Closing sprints. Live R2 untouched. TF + Play slots uncontested. Upstream PRs from this sprint touch different files than the 2 pre-sprint in-flight (#275, #277 — now merged). No collision.
+- **Result:** 7 of 8 in-scope stories landed (1 deferred with explicit reasoning). Boot-gate: tsc + branding-conformance + iOS Release archive + Android signed AAB ✅. Sprint 24's full upstream-chore carryover queue cleared. RFC-014 doc-only PR + 2 Qariah-side hot-file divergences retired or resolved.
+
+---
+
 ### Sprint 24 — Android backgrounding audio (FB-1) + upstream cleanup + Play unblock
 - **Status:** Closed 2026-05-24 — autonomous overnight close; PR open against `qariah-main`.
 - **Branch:** `sprint-24-qariah-android-bg-audio-and-upstream-cleanup`

@@ -25,7 +25,8 @@ import {PlaylistCard} from '@/components/cards/PlaylistCard';
 import {UserPlaylist} from '@/services/playlist/PlaylistService';
 import {Theme} from '@/utils/themeUtils';
 import {RecitersHero} from '@/components/hero/RecitersHero';
-import {ListenTabTopGrid} from '@/components/hero/ListenTabTopGrid';
+// Sprint 25 (S25.2) — ListenTabTopGrid is now consumed via
+// `branding.listenTabTopComponent` (RFC-008 seam); no direct import needed.
 import {
   getTajweedReciters,
   getMemorizationReciters,
@@ -704,6 +705,11 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     return result;
   }, [mainSuperCategories]);
 
+  // RFC-008 — Listen-tab top-region slot. Forks may replace the default
+  // `RecitersHero` via `branding.listenTabTopComponent`; capitalised here
+  // so it can be used as a JSX element. `undefined` keeps the default hero.
+  const ListenTabTopComponent = branding.listenTabTopComponent;
+
   return (
     <ScrollView
       style={styles.container}
@@ -715,14 +721,14 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       contentInsetAdjustmentBehavior={USE_GLASS ? 'automatic' : 'never'}
       showsVerticalScrollIndicator={false}
       removeClippedSubviews={true}>
-      {/* Sprint 19 — `ListenTabTopGrid` replaces the upstream
-       * `RecitersHero` (BrowseAllHero stacked over RandomRecitationHero)
-       * with a single "Browse by" card hosting 3 equal-width tiles
-       * (Reciters / Surahs / Shuffle). Flag-gated so flipping
-       * `qariahListenTabTopGrid: false` restores the upstream layout. */}
-      {isFeatureEnabled('qariahListenTabTopGrid') ? (
+      {/* RFC-008 — Listen-tab top region. Default is the unified
+       * `RecitersHero`; forks may substitute their own via
+       * `branding.listenTabTopComponent`. Qariah ships
+       * `ListenTabTopGrid` here. Sprint 25 (S25.2) retired the
+       * Sprint-19 `qariahListenTabTopGrid` flag in favor of this seam. */}
+      {ListenTabTopComponent ? (
         <View style={{marginBottom: moderateScale(16)}}>
-          <ListenTabTopGrid />
+          <ListenTabTopComponent />
         </View>
       ) : (
         <RecitersHero />

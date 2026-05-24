@@ -113,14 +113,11 @@ export const featureFlags = {
 
   // ───────── Sprint 13 — Listen tab redesign (Qariah-only) ─────────
 
-  /**
-   * Sprint 14 — Listen-tab top region: 3-tile grid (Reciters + Surahs
-   * stacked left, tall Shuffle right). Replaces the Sprint 13 stacked
-   * BrowseAllHero + RandomRecitationHero layout. Setting this `false`
-   * falls back to the upstream `RecitersHero` (BrowseAllHero stacked
-   * over RandomRecitationHero).
-   */
-  qariahListenTabTopGrid: true, // v2
+  // Sprint 25 (S25.2) — `qariahListenTabTopGrid` retired. The Listen-tab
+  // top region is now driven by `branding.listenTabTopComponent` (RFC-008
+  // seam from upstream PR thebayaan/Bayaan#266). RecitersView.tsx consumes
+  // the component slot; rollback by setting branding's getter to return
+  // `undefined`.
 
   /**
    * Home-row: "Honored Reciters". Curated collection of reciters in

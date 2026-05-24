@@ -96,6 +96,39 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-24 — Sprint 25 (Upstream maintenance + carryover cleanup) **CLOSED**. Same-day autonomous kickoff + close. Quiet-infra sprint clearing Sprint 24's full upstream-chore carryover queue. Detail in `planning/retro-sprint-25.md` + `planning/handoffs/handoff-sprint-25.md`. PR [omar-zarka/qariah-v2#41](https://github.com/omar-zarka/qariah-v2/pull/41).
+
+**Headline:** 7 of 8 in-scope stories landed (1 deferred with explicit reasoning). 5 NEW upstream Bayaan PRs (#279–#283) on top of #275 + #277 merged this morning. Two Qariah-side hot-file divergences retired (S25.2 `qariahListenTabTopGrid` → RFC-008 seam; S25.3 verify-version-sync widened to extension targets, closes Sprint 24 archive warning + TECH_DEBT #85).
+
+**Pre-sprint same-session cleanup:** Sprint 24 PR #40 squash-merged → prod cut off `qariah-main`: iOS TestFlight `3.1.6 (986)` on `com.qariah.app` (Delivery UUID `ac6b4dac-7e81-4f97-8f74-d96229e3aaff`) + Android prod AAB `3.1.6 (986)`. Bayaan PRs #275 + #277 review-responses landed + merged by Osman the same day; PR #273 closed as superseded by #277.
+
+**Sprint 25 deliverables:**
+- **S25.2** — `qariahListenTabTopGrid` flag retired → `branding.listenTabTopComponent` (RFC-008 seam, upstream PR #266 absorbed in S24.3). Uses `Object.defineProperty` getter so `app.config.ts` config-time eval doesn't trigger the ListenTabTopGrid component's transitive RN imports. `RecitersView.tsx` consumes via the upstream `<ListenTabTopComponent />` slot pattern.
+- **S25.3** — `scripts/verify-version-sync.js` widened to cover Xcode extension targets. New `findExtensionConfigBlocks()` + `patchExtensionConfigBlocks()` scan `project.pbxproj` for XCBuildConfiguration blocks whose `INFOPLIST_FILE` ends `-Info.plist`. Closes the Sprint 24 archive warning + TECH_DEBT #85. Mirrored as upstream chore PR #280 with 6 new unit tests (27/27 green).
+- **S25.1 / S25.4 / S25.6 / S25.7** — four additional upstream Bayaan chore PRs from the S24.7 carryover queue: RFC-014 doc-PR (#279), RecentReciterCard short-track fix (#281), `expo-media-library` dead-plugin cleanup (#282), top-level const-array → `getX()` factories (#283).
+- **S25.5 deferred** — expo/expo POST_NOTIFICATIONS for `enableBackgroundPlayback`. No personal expo/expo fork yet, and Qariah's local workaround ships in production. TECH_DEBT #83 stays open with explicit deferral status.
+
+**TestFlight:** Sprint 25 beta `3.1.6 (989)` on `com.qariah.app.beta` (Delivery UUID `7b171383-5b00-47ea-9ab9-4e3429a30607`). Android AAB `3.1.6 (988)` at `/tmp/qariah-3.1.6-988-s25.aab` (built before the close-out governance commit advanced the rev-count; iOS 989 vs Android 988 is a 1-commit drift, expected for same-session governance commit pattern).
+
+**Boot-gate:** `tsc --noEmit` ✅ clean throughout. branding-conformance ✅ clean. iOS Release archive ✅. Android signed AAB ✅. Runtime baseline verified via this morning's prod cycle on the same SHA family.
+
+**New standing rules (Sprint 25):**
+1. **`Object.defineProperty` getter is the canonical pattern for `branding` ComponentType / value-typed lazy fields.** Function fields can stay plain functions (call-time eval built-in); value-typed fields that need RN-tree resolution must be getters, NOT factory-returning-component functions (the upstream `<ComponentType />` consumer pattern would break). Documented at the new `listenTabTopComponent` getter in `config/branding.js`.
+2. **Mirror-PR cadence: ship Qariah-side first, port to upstream second.** Qariah-side ships with end-to-end behavior verification (real pbxproj, real user-test cycle). Upstream PR inherits the battle-test for free; fits Osman's small-focused-PR preference.
+3. **Pre-flight grep before any "mirror this Qariah cleanup upstream" PR.** Confirm the upstream codebase has the same condition that prompted the fix. Sprint 25 (S25.6) — pre-flight grep on Bayaan confirmed `expo-media-library` was dead before shipping the upstream chore PR.
+4. **`pbxproj` `INFOPLIST_FILE` regex must anchor against `(?<![A-Z_])`.** Otherwise `GENERATE_INFOPLIST_FILE = YES;` false-matches. Same anchoring pattern applies to any other partial-name match against Xcode build-setting keys.
+
+**Deferred to Sprint 26:**
+- S25.5 carryover (expo/expo POST_NOTIFICATIONS upstream PR — defer until bandwidth or upstream-trigger event)
+- TECH_DEBT #87 NEW — credits.tsx JSX literals follow-up (Bayaan team footer + intro Text "Bayaan wouldn't be possible…")
+- Tier 2 — re-ping Osman on #279–#283 if no review by 2026-05-29 (5-day threshold)
+- Qariah-side adoption follow-ups as upstream PRs merge (routine post-merge cleanup queue extended)
+- Sprint 24 standing carryovers — TECH_DEBT #30 / #34 / #36 / #53 / #56 / #70 / #71 / #80 unchanged
+- Greta real-device validation of S24.1 + S24.2 against TF-1068 + AAB-986
+- Play Console internal-testing upload of AAB-986 (user-driven after AD_ID declaration)
+
+---
+
 2026-05-24 — Sprint 24 (Android backgrounding audio FB-1 + Continue Listening FB-4 + upstream cleanup + Play unblock) **CLOSED + post-close partial-ayah fix shipped same-day**. Single overnight autonomous run; user briefed scope and went to bed. Detail in `planning/retro-sprint-24.md` + `planning/handoffs/handoff-sprint-24.md`. PR #40.
 
 **Post-close partial-ayah regression fix (same-day, 2026-05-24):** Sprint 24 originally closed as TestFlight beta `3.1.6 (1065)` (Delivery UUID `bad1bebf-452c-44db-980c-c3f31f4dd5c9`). Greta's morning TF install + the user's iOS sim Release repro both surfaced a regression: tapping a partial recitation (Hajar Boussaq Al-Baqarah Warsh, range 197-286) cued the audio at ayah 197 correctly but the Mushaf list showed ayah 1. Root cause: S24.4's wholesale upstream-take of `QuranView/index.tsx` (RFC-013 absorption from #269) dropped Sprint 23 addendum's two-piece partial-ayah workaround (`useBottomSheetScrollableCreator` opt-out + `key={currentSurah}` on FlashList). RFC-013 captured the *seam* (`branding.initialPlayerVerseKey`), not the *workaround* (how to make the seek reliably land inside gorhom's sheet animation context). Re-applied via two commits on the same PR #40: `56f77de` (subscribe QuranView `initialScrollIndex` memo to catalog-init flag per Sprint 20 standing rule #1 — necessary but insufficient) + `5331148` (restore bottom-sheet scroll-handler workaround + FlashList key — the actual fix). Follow-on TestFlight beta `3.1.6 (1068)` uploaded 2026-05-24 (Delivery UUID `30e307be-6a38-47c9-a8fc-a2b8c31355e2`). Drafted RFC-014 at `planning/rfc-014-player-scroll-strategy-seam.md` proposing `branding.useBottomSheetScrollableInQuranView?: boolean` as the long-term cross-fork seam (doc-only PR first per Sprint 15 rule). TECH_DEBT #86 tracks the seam lifecycle.
