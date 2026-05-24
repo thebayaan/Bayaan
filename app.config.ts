@@ -250,6 +250,8 @@ const config: ExpoConfig = {
     './withAndroidSigning.js',
     './withLargeHeap.js',
     './withIOSTeam.js',
+    './withRemoveAdIdPermission.js',
+    './withAndroidNotificationPermission.js',
   ],
 };
 

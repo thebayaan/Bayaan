@@ -164,6 +164,8 @@ const branding = {
     {id: 'trending', enabled: true}, // auto-hides on empty R2 JSON
     // ----- Flag-hidden rows (preserved per fork-discipline rule #2) -----
     {id: 'most-played', enabled: false}, // Sprint 13 hid (was Sprint 8 default-on)
+    // Bayaan defaults — explicitly hidden by Qariah curation
+
     {id: 'new-to-quran', enabled: false},
     {id: 'featured', enabled: false},
     {id: 'adhkar', enabled: false}, // Qariah doesn't ship adhkar at launch
@@ -174,6 +176,38 @@ const branding = {
     {id: 'follow-along', enabled: false},
     {id: 'collection', enabled: false},
   ],
+
+  /**
+   * RFC-013 — anchor the PlayerSheet ayah list on the start of a partial
+   * recitation's ayah range, when one exists. Called on cold-mount and on
+   * every currentSurah change thereafter. Returns `"surah:ayah"` (e.g.
+   * `"2:197"`) or `undefined` to keep the default scroll-to-top behavior.
+   *
+   * The lazy `require` keeps `app.config.ts`'s config-time `require` of
+   * this file from pulling in React-Native modules — `services/dataService`
+   * transitively imports RN code which would crash at Expo CLI eval time.
+   * Runtime callers (`QuranView`) hit the field after the bundler has
+   * loaded the full RN module graph, so the require resolves cleanly.
+   *
+   * Replaces the inline `getSurahMetadataSync` branch Qariah carried in
+   * `components/player/v2/PlayerContent/QuranView/index.tsx` from Sprint 23
+   * post-close addendum until upstream merged RFC-013 (#269) on 2026-05-23.
+   */
+  initialPlayerVerseKey: track => {
+    if (!track?.surahId || !track.reciterId) return undefined;
+    const surahNum = parseInt(track.surahId, 10);
+    if (Number.isNaN(surahNum)) return undefined;
+    // Lazy require — only evaluated at runtime, never by app.config.ts.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+    const {getSurahMetadataSync} = require('../services/dataService');
+    const meta = getSurahMetadataSync(
+      track.reciterId,
+      track.rewayatId,
+      surahNum,
+    );
+    if (!meta || meta.is_full || !meta.range) return undefined;
+    return `${track.surahId}:${meta.range.from}`;
+  },
 
   auth: {
     enabled: true,

@@ -67,20 +67,24 @@ import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
 
 /**
  * Fallback row order used when `branding.homeRowConfig` is undefined.
- * Mirrors the Sprint 13 + 14 product call. Branding always sets the
- * field; this default exists for type-safety + future-fork safety.
+ * Matches the historical hardcoded Bayaan order so behavior is unchanged
+ * for any branding that omits the field. Forks declare their own array
+ * in `config/branding.js` to reorder, hide, or omit rows entirely.
+ * Qariah's curated order lives in `config/branding.js` → `homeRowConfig`.
  */
 const DEFAULT_HOME_ROW_CONFIG: readonly HomeRow[] = [
   {id: 'continue-listening', enabled: true},
-  {id: 'rewayat', enabled: true}, // Qariah relabels as "Browse by Rewaya"
-  {id: 'country', enabled: true},
-  {id: 'translations', enabled: true},
-  {id: 'honored', enabled: true},
-  {id: 'paradise', enabled: true},
-  {id: 'newly-added', enabled: true},
-  {id: 'full-recording', enabled: true},
+  {id: 'new-to-quran', enabled: true},
   {id: 'favorites', enabled: true},
-  {id: 'trending', enabled: true},
+  {id: 'featured', enabled: true},
+  {id: 'adhkar', enabled: true},
+  {id: 'follow-along', enabled: true},
+  {id: 'playlists', enabled: true},
+  {id: 'exclusives', enabled: true},
+  {id: 'tajweed', enabled: true},
+  {id: 'memorization', enabled: true},
+  {id: 'rewayat', enabled: true},
+  {id: 'collection', enabled: true},
 ];
 
 interface RecitersViewProps {

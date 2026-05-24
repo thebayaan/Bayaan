@@ -3,12 +3,24 @@
   <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+  <!-- Sprint 24 S24.1 — Android 13+ (API 33+) requires runtime POST_NOTIFICATIONS
+       grant for the media-player notification posted by the AudioControlsService
+       foreground service. Without it, Samsung/OnePlus/Xiaomi OEMs treat the
+       service as effectively background within seconds of the app going to the
+       home screen → kill it → audio stops. Symptom: user taps home, returns to
+       app, mini-player shows play (not pause); foreground service is gone.
+       expo-audio's plugin only adds this perm when enableBackgroundRecording=true;
+       it should also add it for enableBackgroundPlayback=true. Goodwill upstream
+       PR candidate (TECH_DEBT row tracked in Sprint 24). FB-1. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" tools:replace="android:maxSdkVersion"/>
   <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>
   <uses-permission android:name="android.permission.RECORD_AUDIO"/>
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
   <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" tools:replace="android:maxSdkVersion"/>
+  <!-- Qariah does not use the Android Advertising ID (no ads, no ad attribution SDKs). A transitive dep (likely Play Services) auto-merges this perm; we strip it so the Play Console tracker scan matches our "No, does not use AD_ID" declaration. Also enforced by ./withRemoveAdIdPermission.js so prebuild preserves this. See Sprint 24 S24.0 + TECH_DEBT #29. -->
+  <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove"/>
   <queries>
     <intent>
       <action android:name="android.intent.action.VIEW"/>

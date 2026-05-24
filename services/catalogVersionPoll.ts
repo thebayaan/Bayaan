@@ -1,16 +1,16 @@
-// Sprint 17 (S17.6) — App-side half of RFC-010 (was RFC-009 pre-2026-05-16;
-// renumbered when upstream RFC-009 was taken by translation/tafsir provider
-// seams in Bayaan PR #262). See planning/rfc-010-catalog-version-endpoint.md.
+// RFC-010 — app-side catalog version polling.
 //
-// Reads `branding.catalogVersionEndpoint` (currently typed on QariahBranding;
-// moves to upstream Branding once RFC-010 merges). When set, polls on
-// cold-start and AppState 'active' (debounced), and triggers a catalog
-// refetch when the published version exceeds the last-seen version we
-// persisted to AsyncStorage.
+// Reads `branding.catalogVersionEndpoint`. When set, polls on cold-start
+// and AppState 'active' (debounced), and triggers a catalog refetch when
+// the published version exceeds the AsyncStorage-tracked last-seen
+// version.
 //
 // Fail-open: any poll failure (offline, 5xx, parse error, AbortError) is
-// swallowed. The bundled catalog always wins on cold-start; the poll only
-// upgrades, never downgrades.
+// swallowed. The bundled (or last-cached) catalog always wins on
+// cold-start; the poll only upgrades.
+//
+// Undefined endpoint → no-op. Bayaan ships undefined; forks set it when
+// they have a runtime catalog publisher.
 
 import {AppState, type AppStateStatus} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -19,16 +19,10 @@ import branding from '../config/branding';
 type CatalogVersion = {
   version: number;
   updated_at?: string;
-  actor_email?: string;
-  /**
-   * Versioned, immutable catalog URL (e.g. .../catalog/history/v8.json).
-   * Prefer this over the live mutable catalog URL — it's CDN-cacheable
-   * forever AND propagation is instant because the URL changes per version.
-   */
   url?: string;
 };
 
-const LAST_SEEN_KEY = 'qariah:lastSeenCatalogVersion';
+const LAST_SEEN_KEY = 'bayaan:lastSeenCatalogVersion';
 const POLL_TIMEOUT_MS = 1500;
 const FOREGROUND_DEBOUNCE_MS = 5 * 60 * 1000;
 
@@ -41,8 +35,7 @@ export type RefetchCatalog = (
 ) => Promise<void> | void;
 
 export function initCatalogVersionPolling(refetch: RefetchCatalog): void {
-  const endpoint = (branding as {catalogVersionEndpoint?: string})
-    .catalogVersionEndpoint;
+  const endpoint = branding.catalogVersionEndpoint;
   if (!endpoint) return;
 
   void pollOnce(endpoint, refetch);
@@ -75,7 +68,10 @@ async function pollOnce(
   const ctrl = new AbortController();
   const timeout = setTimeout(() => ctrl.abort(), POLL_TIMEOUT_MS);
   try {
-    const res = await fetch(endpoint, {cache: 'no-store', signal: ctrl.signal});
+    const res = await fetch(endpoint, {
+      cache: 'no-store',
+      signal: ctrl.signal,
+    });
     if (!res.ok) return;
     const body = (await res.json()) as Partial<CatalogVersion>;
     if (typeof body.version !== 'number') return;

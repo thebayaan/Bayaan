@@ -14,8 +14,6 @@ import {
   ViewToken,
   Pressable,
   StyleSheet,
-  type ListRenderItemInfo,
-  type SectionListData,
 } from 'react-native';
 import {
   useLocalSearchParams,
@@ -40,6 +38,7 @@ import {useAdhkarPlayAllStore} from '@/store/adhkarPlayAllStore';
 import {useHeaderHeight} from '@react-navigation/elements';
 import {adhkarShareUrl, shareUrl} from '@/utils/shareUtils';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import branding from '@/config/branding';
 
 interface DhikrItem {
   dhikr: Dhikr;
@@ -174,7 +173,7 @@ const SuperCategoryListScreen: React.FC = () => {
   const handleShare = useCallback(() => {
     if (!superId) return;
     const url = adhkarShareUrl(superId);
-    shareUrl(url, `Check out ${displayTitle} on Qariah`);
+    shareUrl(url, `Check out ${displayTitle} on ${branding.appName}`);
   }, [superId, displayTitle]);
 
   // Play All handler
@@ -313,7 +312,7 @@ const SuperCategoryListScreen: React.FC = () => {
   ]);
 
   const renderItem = useCallback(
-    ({item}: ListRenderItemInfo<DhikrItem>) => (
+    ({item}: {item: DhikrItem}) => (
       <Link
         href={{
           pathname: '/(tabs)/(a.home)/adhkar/[superId]/[dhikrId]',
@@ -340,13 +339,9 @@ const SuperCategoryListScreen: React.FC = () => {
     [superId, superCategory?.title],
   );
 
-  const renderSectionHeader = useCallback(
-    // eslint-disable-next-line react/no-unused-prop-types -- SectionList renderSectionHeader receives `{section}`; rule mis-flags inline destructure as PropTypes
-    ({section}: {section: SectionListData<DhikrItem, Section>}) => {
-      return <CategorySectionHeader title={section.shortTitle} />;
-    },
-    [],
-  );
+  const renderSectionHeader = useCallback(({section}: {section: Section}) => {
+    return <CategorySectionHeader title={section.shortTitle} />;
+  }, []);
 
   // Track current visible section for the subtitle
   const onViewableItemsChanged = useCallback(

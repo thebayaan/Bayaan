@@ -13,7 +13,6 @@ import {
   Dimensions,
   ViewToken,
   Pressable,
-  type ListRenderItemInfo,
 } from 'react-native';
 import {useLocalSearchParams, useRouter, useNavigation} from 'expo-router';
 import {Feather} from '@expo/vector-icons';
@@ -31,6 +30,7 @@ import {useAdhkarAudioStore} from '@/store/adhkarAudioStore';
 import {useAdhkarPlayAllStore} from '@/store/adhkarPlayAllStore';
 import {useHeaderHeight} from '@react-navigation/elements';
 import {dhikrShareUrl, shareUrl} from '@/utils/shareUtils';
+import branding from '@/config/branding';
 
 const {width: SCREEN_WIDTH} = Dimensions.get('window');
 
@@ -187,7 +187,7 @@ const DhikrReaderScreen: React.FC = () => {
   const handleShareDhikr = useCallback(() => {
     if (!superId || !currentDhikr) return;
     const url = dhikrShareUrl(superId, currentDhikr.id);
-    shareUrl(url, `Check out this dhikr on Qariah`);
+    shareUrl(url, `Check out this dhikr on ${branding.appName}`);
   }, [superId, currentDhikr]);
 
   // Set native header with title + position subtitle
@@ -283,7 +283,7 @@ const DhikrReaderScreen: React.FC = () => {
   );
 
   const renderItem = useCallback(
-    ({item}: ListRenderItemInfo<Dhikr>) => {
+    ({item}: {item: Dhikr}) => {
       return (
         <DhikrPage
           dhikr={item}

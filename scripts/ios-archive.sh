@@ -280,18 +280,15 @@ else
     echo -e "  QF env:    ${YELLOW}prelive${NC} (client ${EXPO_PUBLIC_QF_CLIENT_ID:-<unset>}) — testers' data lives in QF's staging instance, not production"
 fi
 
-# Sprint 7 (TECH_DEBT #25): assert version sync between app.config.ts
-# source-of-truth + iOS Info.plist + android/app/build.gradle BEFORE doing
-# the expensive archive. Sprint 7 paid the version-drift tax twice.
+# Pre-flight: assert version sync between app.config.ts source-of-truth +
+# iOS Info.plist + android/app/build.gradle BEFORE the expensive archive.
+# Sprint 7 paid this tax twice (TECH_DEBT #25); Sprint 9 added a --fix path
+# (TECH_DEBT #39) that patches the working tree on drift.
 #
-# Sprint 9 (TECH_DEBT #39): a --fix path on verify-version-sync.js patches
-# the working tree on drift; resolves the moving-target failure pattern
-# from S8.6 (commit-then-archive bumps the build count).
-#
-# Sprint 21 absorbed upstream PR #251 review revisions: --fix is now
-# opt-in via VERIFY_FIX=1 (no silent native-file mutation on every run),
-# and --platform=ios scopes the check to iOS so Android-only build-number
-# drift doesn't block iOS archives (release cadences differ).
+# Sprint 21 absorbed upstream PR #251 review revisions: --fix is now opt-in
+# via VERIFY_FIX=1 (no silent native-file mutation on every run), and
+# --platform=ios scopes the check to iOS so Android-only build-number drift
+# doesn't block iOS archives (release cadences differ).
 # Standing rule still applies: archive BEFORE committing the resulting sync.
 if [ "${VERIFY_FIX:-}" = "1" ] || [ "${VERIFY_FIX:-}" = "true" ]; then
     echo -e "\n${YELLOW}🔍 Verifying version sync (VERIFY_FIX=1 → auto-fix on drift)...${NC}"

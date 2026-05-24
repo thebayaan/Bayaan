@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
+import {moderateScale as moderateScaleCapped} from '@/utils/scale';
 import {LegendList, type LegendListRenderItemProps} from '@legendapp/list';
 import {Reciter} from '@/data/reciterData';
 import {Theme} from '@/utils/themeUtils';
@@ -17,7 +18,13 @@ interface BrowseGridProps {
   theme: Theme;
   onScrollBeginDrag?: () => void;
   getRewayatIdForReciter?: (reciter: Reciter) => string | undefined;
-  // @ai B1: allow callers to pass mini-player-aware bottom inset
+  // Optional bottom inset to clear the floating mini-player + tab bar.
+  // Callers compute via `useBottomInset` so the last grid row stays
+  // tappable when the mini-player is visible. Defaults to 0 for callers
+  // that don't need it; the original `moderateScale(80)` floor still
+  // applies when the inset is small or unset.
+  // @ai B1: Qariah originally added this prop in Sprint 12; upstream's
+  // narration is more thorough.
   bottomInset?: number;
 }
 
@@ -28,8 +35,11 @@ function createStyles(_theme: Theme, bottomInset = 0) {
     },
     gridContainer: {
       paddingHorizontal: moderateScale(10),
-      // @ai B1: use dynamic bottom inset when provided, else fall back to fixed
-      paddingBottom: Math.max(moderateScale(80), bottomInset + moderateScale(16)),
+      // @ai B1: dynamic mini-player-aware bottom inset. Floor at
+      // moderateScale(80) to preserve original behavior when inset is
+      // 0/unset. Sprint 23 upstream PR #274 absorbed the moderateScaleCapped
+      // import; keep it consistent with upstream's other paddingBottoms.
+      paddingBottom: Math.max(moderateScaleCapped(80), bottomInset),
       paddingTop: moderateScale(8),
     },
     row: {
@@ -79,7 +89,10 @@ const BrowseGrid = React.memo(
       return createItemRows(reciters, numColumns);
     }, [reciters, numColumns]);
 
-    const styles = useMemo(() => createStyles(theme, bottomInset), [theme, bottomInset]);
+    const styles = useMemo(
+      () => createStyles(theme, bottomInset),
+      [theme, bottomInset],
+    );
 
     // Calculate item dimensions
     const itemDimensions = useMemo(() => {
@@ -154,6 +167,7 @@ const BrowseGrid = React.memo(
           renderItem={renderRow}
           keyExtractor={keyExtractor}
           contentContainerStyle={styles.gridContainer}
+          scrollIndicatorInsets={{bottom: bottomInset}}
           estimatedItemSize={itemDimensions.height}
           recycleItems
           drawDistance={2000}

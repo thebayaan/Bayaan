@@ -111,20 +111,41 @@ export const RecentReciterCard = ({
   ]);
 
   // Calculate time remaining
+  //
+  // Sprint 24 (FB-4) — fix the user-reported "▶ 0m" badge that appears
+  // after playing a short surah like Al-Fatihah (~50s) for 15s. Two
+  // overlapping causes:
+  //   1. When `effectiveDuration` is 0 (duration hasn't loaded yet, or
+  //      we're paused on a track with no `duration` field), the old code
+  //      returned `'0m'` — visually identical to "track ended" but
+  //      actually means "unknown". Now returns the em-dash so the user
+  //      knows it's a "not yet" state.
+  //   2. For short tracks (<60s remaining), `Math.round(remainingSeconds
+  //      / 60)` rounds to 0 → "0m" instead of "20s". Now shows seconds
+  //      for remaining < 60s. Bayaan upstream likely has the same bug;
+  //      candidate for an upstream chore PR (TECH_DEBT row TBD).
   const timeRemaining = useMemo(() => {
     const effectiveDuration =
       isCurrentlyPlaying && storeDuration > 0 ? storeDuration : duration;
-    let remainingSeconds = effectiveDuration;
 
-    if (effectiveDuration > 0) {
-      if (isCurrentlyPlaying && storePosition >= 0) {
-        remainingSeconds = effectiveDuration - storePosition;
-      } else {
-        remainingSeconds = effectiveDuration * (1 - progress);
-      }
+    // Duration unknown → render an em-dash placeholder rather than '0m'
+    // which the user reads as "track ended" (see FB-4 in feedback/).
+    if (effectiveDuration <= 0) return '—';
+
+    let remainingSeconds = effectiveDuration;
+    if (isCurrentlyPlaying && storePosition >= 0) {
+      remainingSeconds = effectiveDuration - storePosition;
+    } else {
+      remainingSeconds = effectiveDuration * (1 - progress);
     }
 
-    if (remainingSeconds <= 0) return '0m';
+    if (remainingSeconds <= 0) return '0s';
+
+    // Under a minute → show seconds so short surahs (Al-Fatihah / An-Nas
+    // / Al-Falaq / Al-Ikhlas) don't all collapse to "0m" near the end.
+    if (remainingSeconds < 60) {
+      return `${Math.max(1, Math.ceil(remainingSeconds))}s`;
+    }
 
     const totalMinutes = Math.round(remainingSeconds / 60);
     if (totalMinutes >= 60) {

@@ -45,6 +45,33 @@ Every active sprint declares the following at kickoff:
 
 ## Closed (last 30 days)
 
+### Sprint 24 — Android backgrounding audio (FB-1) + upstream cleanup + Play unblock
+- **Status:** Closed 2026-05-24 — autonomous overnight close; PR open against `qariah-main`.
+- **Branch:** `sprint-24-qariah-android-bg-audio-and-upstream-cleanup`
+- **Worktree:** `~/claude/qariah-v2-sprint-24/`
+- **Kickoff:** 2026-05-23
+- **Story IDs:** S24.0 (AD_ID hardening), S24.1 (FB-1 Android bg audio — POST_NOTIFICATIONS), S24.2 (FB-4 Continue Listening 0m → 20s / em-dash), S24.3 (upstream/develop merge — #266/#267/#268/#269/#270/#271/#272/#274/#276), S24.4 (RFC-013 retire to branding.initialPlayerVerseKey, TECH_DEBT #77 closed), S24.5 (delete dead SENTRY_IGNORED_ERROR_SUBSTRINGS, TECH_DEBT #74 closed), S24.6 (TestFlight beta + AAB), S24.7 stretch deferred to Sprint 25.
+- **File footprint:**
+  - `android/app/src/main/AndroidManifest.xml`, `withRemoveAdIdPermission.js`, `withAndroidNotificationPermission.js`, `app.config.ts`
+  - `services/audio/ExpoAudioProvider.tsx`
+  - `components/cards/RecentReciterCard.tsx`
+  - 28 file-level merge conflicts hand-resolved across `components/`, `app/`, `config/`, `scripts/`
+  - `components/player/v2/PlayerContent/QuranView/index.tsx` reverted to upstream verbatim
+  - `config/branding.js` (added `initialPlayerVerseKey`, removed duplicate `homeRowConfig` key from auto-merge)
+  - `app/_layout.tsx` (Sentry stopgap removed)
+  - Governance: `planning/sprint-24-plan.md`, `planning/handoffs/handoff-sprint-24.md`, `planning/retro-sprint-24.md`, `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`, `CLAUDE.md`, `HANDOFF.md`, `planning/ACTIVE_SPRINTS.md`
+- **External-state-write claims:**
+  - **iOS TestFlight beta — ✅ shipped.** `3.1.6 (1065)` on `com.qariah.app.beta`, uploaded 2026-05-24T12:08:58Z (Delivery UUID `bad1bebf-452c-44db-980c-c3f31f4dd5c9`, SHA `5aea8cb`). **+follow-on TF `3.1.6 (1068)` on 2026-05-24 for partial-ayah regression fix (commits `56f77de` + `5331148` on the same PR #40).** S24.4's wholesale upstream-take of QuranView (RFC-013) dropped Sprint 23's two-piece scroll-handler workaround; re-applied. RFC-014 drafted (`planning/rfc-014-player-scroll-strategy-seam.md`). TECH_DEBT #86 tracks the seam lifecycle.
+  - **Android AAB — built locally, Play upload pending user.** `/tmp/qariah-3.1.6-1065-s24.aab` (223 MB) + sideload APK `/tmp/qariah-3.1.6-1065-s24.apk` (294 MB). versionCode 1065. AAB contains POST_NOTIFICATIONS + lacks AD_ID per pre-flight `strings` check. Requires user to click "No, does not use AD_ID" in Play Console first.
+  - **No R2 catalog mutation. No ops-console write.**
+  - No new upstream Bayaan PRs (S24.7 stretch deferred).
+- **Reserved counters:**
+  - DIVERGENCE_LEDGER: new "2026-05-24 — Sprint 24" section (8 rows).
+  - TECH_DEBT: #29 + #74 + #77 closed; #83 (expo POST_NOTIFICATIONS upstream chore PR) + #84 (RecentReciterCard upstream chore PR) + #85 (Share Extension version-sync widening) opened.
+  - DATA_VERSION: no bump.
+- **Collision check (hard-rule #14):** no other Active/Closing sprints; live R2 settled at v12; TestFlight slot uncontested. No collision.
+- **Result:** all 7 in-scope stories landed. Boot-gate: tsc + branding-conformance + iOS Release archive + Android signed AAB ✅; real-device launch deferred to Greta's morning TF check against `3.1.6 (1065)`.
+
 ### Sprint 23 — Upstream-RFC absorption + cold-start stabilization + post-close addendum
 - **Status:** Closed — merged via PR [#38](https://github.com/omar-zarka/qariah-v2/pull/38) on 2026-05-23 after Greta verification ✅ of the partial-ayah seek fix on emulator against beta `3.1.6 (1036)`. Original close 2026-05-22 (autonomous run); **post-close addendum 2026-05-22 evening → 2026-05-23** (Greta partial-ayah fix + fresh-eyes divergence audit + 4-agent batch).
 - **Branch:** `sprint-23-qariah-upstream-rfc-absorption`

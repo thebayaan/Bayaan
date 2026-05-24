@@ -64,9 +64,9 @@ import {useNavigation} from 'expo-router';
 import {useHeaderHeight} from '@react-navigation/elements';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {reciterShareUrl, shareUrl} from '@/utils/shareUtils';
+import branding from '@/config/branding';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
-import {isFeatureEnabled} from '@/config/featureFlags';
 
 interface ReciterProfileProps {
   id: string;
@@ -291,7 +291,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                   const slug = reciter?.slug ?? currentReciterId;
                   shareUrl(
                     reciterShareUrl(slug),
-                    `Listen to ${reciter?.name ?? 'this reciter'} on Qariah`,
+                    `Listen to ${reciter?.name ?? 'this reciter'} on ${branding.appName}`,
                   );
                 }}
                 hitSlop={8}>
@@ -692,7 +692,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   // The pager uses opacity-gated reveal to scroll to index 1 before showing.
   const tabs = useMemo(() => {
     const result: Array<{id: string; label: string}> = [];
-    if (isFeatureEnabled('userUploads')) result.push({id: 'uploads', label: 'My Uploads'});
+    result.push({id: 'uploads', label: 'My Uploads'});
     if (reciter?.rewayat) {
       reciter.rewayat.forEach(r => {
         const style =
@@ -816,27 +816,6 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     },
     [screenWidth, pagerOpacity, initialTabIndex, scrollX],
   );
-
-  // Sprint 21 round-5 (Android live-test bug #3) — when a reciter has
-  // exactly one tab (Qariah's userUploads=false + single-rewaya reciters
-  // like Abeer Alhomaidi → `tabs.length === 1`), the horizontal pager's
-  // contentWidth equals the viewport width exactly. Android's native
-  // ScrollView skips the `onContentSizeChange` callback for content
-  // that's both opacity:0 AND non-scrollable, so the dismissal in
-  // handlePagerContentSizeChange never fires and the skeleton overlay
-  // stays mounted forever. iOS's UIScrollView fires the callback
-  // regardless (which is why sim verification missed this; iOS-only
-  // boot-gate on Sprint 21 didn't surface it). Upstream Bayaan has
-  // userUploads=true so tabs.length >= 2 always and they don't hit
-  // this edge case. Fix: dismiss the gate synchronously on mount when
-  // there are 0 or 1 tabs — no pager content to lazy-render.
-  useEffect(() => {
-    if (tabs.length <= 1 && !pagerScrolledRef.current) {
-      pagerScrolledRef.current = true;
-      pagerOpacity.setValue(1);
-      setNeighborsReady(true);
-    }
-  }, [tabs.length, pagerOpacity]);
 
   // Sticky title bar opacity — fades in as the outer scroll collapses the header
   // With negative margin on header, the actual collapse point is reduced
@@ -1184,7 +1163,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                 const slug = reciter?.slug ?? currentReciterId;
                 shareUrl(
                   reciterShareUrl(slug),
-                  `Listen to ${reciter?.name ?? 'this reciter'} on Qariah`,
+                  `Listen to ${reciter?.name ?? 'this reciter'} on ${branding.appName}`,
                 );
               }}
             />

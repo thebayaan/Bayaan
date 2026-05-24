@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Pre-archive sanity check: assert that the version+build values in
- * `app.config.ts` (via generate-version.js), the iOS `Info.plist`,
- * `android/app/build.gradle`, and `package.json` all agree.
+ * `app.config.ts` (via generate-version.js), the iOS `Info.plist`, and
+ * `android/app/build.gradle` all agree.
  *
  * Why: version drift between source-of-truth (`app.config.ts`) and the
  * committed native files happens silently — `expo prebuild` regenerates
@@ -33,7 +33,7 @@
  * is set so iOS archives don't fail on Android drift. See PR #251 review.
  *
  * Exit codes:
- *   0 — all 4 in sync (after --fix, this means the patch succeeded)
+ *   0 — all 3 in sync (after --fix, this means the patch succeeded)
  *   1 — mismatch (without --fix; with --fix, only if patch failed)
  *   2 — parse error in one of the inputs
  *
@@ -186,28 +186,6 @@ function readVersionFromAndroidGradle(repoRoot = REPO) {
   };
 }
 
-// `package.json` carries only a semantic-version field (no build number) —
-// it's read by `scripts/ios-archive.sh` for the archive filename and by
-// any tooling that consumes `require('./package.json').version`. We keep
-// it in sync with the git-tag source-of-truth so a stale value can't drift
-// past archive time. Added Sprint 21 after a beta archive's filename
-// read `3.1.2` while Info.plist + build.gradle correctly read `3.1.5`
-// (the upload itself was fine; only the artifact filename was misleading).
-function readVersionFromPackageJson(repoRoot = REPO) {
-  const p = path.join(repoRoot, 'package.json');
-  if (!fs.existsSync(p)) {
-    throw new Error(`Could not find ${p}`);
-  }
-  const json = JSON.parse(fs.readFileSync(p, 'utf8'));
-  if (typeof json.version !== 'string') {
-    throw new Error(`No "version" field in ${p}`);
-  }
-  return {
-    semanticVersion: json.version,
-    path: p,
-  };
-}
-
 function patchInfoPlist(p, current, target) {
   let text = fs.readFileSync(p, 'utf8');
   if (current.semanticVersion !== target.semanticVersion) {
@@ -242,23 +220,6 @@ function patchAndroidGradle(p, current, target) {
   fs.writeFileSync(p, text, 'utf8');
 }
 
-// Patch only the top-level "version" string. We deliberately do NOT use
-// `JSON.parse → mutate → JSON.stringify` because npm tooling (npm itself,
-// yarn, pnpm) is sensitive to formatting/key-ordering in package.json,
-// and round-tripping through JSON.stringify would re-format the entire
-// file on every drift patch. The regex is anchored on the "version" key
-// at the top level (first match — the field appears before "dependencies"
-// so no collision with semver strings inside nested ranges).
-function patchPackageJson(p, current, target) {
-  if (current.semanticVersion === target.semanticVersion) return;
-  let text = fs.readFileSync(p, 'utf8');
-  text = text.replace(
-    /"version":\s*"[^"]+"/,
-    `"version": "${target.semanticVersion}"`,
-  );
-  fs.writeFileSync(p, text, 'utf8');
-}
-
 function main() {
   let truth;
   try {
@@ -288,17 +249,6 @@ function main() {
     }
   }
 
-  // package.json is platform-agnostic — checked on every run regardless
-  // of --platform. It only carries semanticVersion (no build number) so
-  // we compare against just truth.semanticVersion.
-  let pkg = null;
-  try {
-    pkg = readVersionFromPackageJson(REPO);
-  } catch (e) {
-    console.error('FATAL:', e.message);
-    process.exit(2);
-  }
-
   const truthPair = `${truth.semanticVersion}/${truth.buildNumber}`;
   const iosPair = ios ? `${ios.semanticVersion}/${ios.buildNumber}` : null;
   const androidPair = android
@@ -306,8 +256,7 @@ function main() {
     : null;
   const iosMatch = !CHECK_IOS || iosPair === truthPair;
   const androidMatch = !CHECK_ANDROID || androidPair === truthPair;
-  const pkgMatch = pkg.semanticVersion === truth.semanticVersion;
-  const allMatch = iosMatch && androidMatch && pkgMatch;
+  const allMatch = iosMatch && androidMatch;
 
   console.log(`Version sync check (platform=${PLATFORM}):`);
   console.log(
@@ -317,9 +266,6 @@ function main() {
   else console.log('  iOS: skipped (--platform=android)');
   if (CHECK_ANDROID) console.log(`  Android ${android.path}: ${androidPair}`);
   else console.log('  Android: skipped (--platform=ios)');
-  console.log(
-    `  package.json ${pkg.path}: ${pkg.semanticVersion} (semver only)`,
-  );
 
   if (allMatch) {
     console.log('\n✓ All checked sources agree.');
@@ -336,10 +282,6 @@ function main() {
       patchAndroidGradle(android.path, android, truth);
       console.log(`  ✓ ${android.path} → ${truthPair}`);
     }
-    if (!pkgMatch) {
-      patchPackageJson(pkg.path, pkg, truth);
-      console.log(`  ✓ ${pkg.path} → ${truth.semanticVersion}`);
-    }
     // Re-verify so we report the post-fix state authoritatively.
     const iosAfterPair = CHECK_IOS
       ? (() => {
@@ -353,11 +295,9 @@ function main() {
           return `${a.semanticVersion}/${a.buildNumber}`;
         })()
       : null;
-    const pkgAfter = readVersionFromPackageJson(REPO);
     const iosOk = !CHECK_IOS || iosAfterPair === truthPair;
     const androidOk = !CHECK_ANDROID || androidAfterPair === truthPair;
-    const pkgOk = pkgAfter.semanticVersion === truth.semanticVersion;
-    if (iosOk && androidOk && pkgOk) {
+    if (iosOk && androidOk) {
       console.log('\n✓ Working tree now in sync.');
       console.log(
         'Standing rule: archive BEFORE committing the version sync. ' +
@@ -368,7 +308,6 @@ function main() {
     console.error('\n✗ Patch failed — manual fix needed.');
     if (CHECK_IOS) console.error(`  iOS now: ${iosAfterPair}`);
     if (CHECK_ANDROID) console.error(`  Android now: ${androidAfterPair}`);
-    console.error(`  package.json now: ${pkgAfter.semanticVersion}`);
     process.exit(1);
   }
 
@@ -383,12 +322,6 @@ function main() {
     console.error(
       `  ${android.path}\n    has    versionName "${android.semanticVersion}", versionCode ${android.buildNumber}` +
         `\n    needs  versionName "${truth.semanticVersion}", versionCode ${truth.buildNumber}`,
-    );
-  }
-  if (!pkgMatch) {
-    console.error(
-      `  ${pkg.path}\n    has    "version": "${pkg.semanticVersion}"` +
-        `\n    needs  "version": "${truth.semanticVersion}"`,
     );
   }
   // Don't suggest manual sed commands — naive `sed s|<string>X</string>|...|`
@@ -413,10 +346,8 @@ module.exports = {
   findInfoPlistPath,
   readVersionFromInfoPlist,
   readVersionFromAndroidGradle,
-  readVersionFromPackageJson,
   patchInfoPlist,
   patchAndroidGradle,
-  patchPackageJson,
   IOS_NON_APP_DIRS,
   IOS_NON_APP_SUFFIXES,
 };

@@ -16,11 +16,16 @@ import {Surah} from '@/types/quran';
 import {VerseItem} from './VerseItem';
 import BasmalaHeader from './BasmalaHeader';
 import SurahDivider, {computeDividerTotalHeight} from './SurahDivider';
-import {
-  FlashList,
-  type FlashListRef,
-  type ListRenderItemInfo,
-} from '@shopify/flash-list';
+import {FlashList, type FlashListRef} from '@shopify/flash-list';
+// Intentionally NOT importing `useBottomSheetScrollableCreator` here.
+// Qariah-specific: the gorhom wrapper intercepts imperative `scrollToIndex`
+// calls while the sheet state machine is in transition (i.e. anything other
+// than EXTENDED/FILL_PARENT), which on iOS Release causes our 2-rAF deferred
+// partial-recitation seek to silently no-op — track plays from range start
+// but the list lands at ayah 1. Bayaan upstream doesn't ship partial
+// recitations so they never see this. The sheet stays dismissable via the
+// (x) button in the player header. See Sprint 23 fix `6f64a6f` + Sprint 24
+// regression-on-regression diagnosis (DIVERGENCE_LEDGER + retro).
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import type {MushafArabicTextWeight} from '@/store/mushafSettingsStore';
@@ -39,7 +44,7 @@ import {getTranslationName} from '@/utils/translationLookup';
 import {useCurrentTrackRewayah} from '@/hooks/useCurrentTrackRewayah';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useReciterStore} from '@/store/reciterStore';
-import {getSurahMetadataSync} from '@/services/dataService';
+import branding from '@/config/branding';
 
 const surahData = require('@/data/surahData.json') as Surah[];
 
@@ -136,13 +141,6 @@ export const QuranView: React.FC<QuranViewProps> = ({
     maxReadingColumn,
   );
   const listRef = useRef<FlashListRef<EnhancedVerse>>(null);
-  // Note: not wiring `useBottomSheetScrollableCreator()` here. The gorhom
-  // wrapper intercepts imperative `scrollToIndex` calls when the sheet
-  // state machine hasn't transitioned to EXTENDED/FILL_PARENT, which on
-  // iOS Release causes partial-recitation seeks to silently no-op (track
-  // lands at ayah 1 instead of the partial range start). The sheet is
-  // already dismissable via the (x) button in the player header, so the
-  // pan-down-to-close gesture is not required.
   const trackRewayah = useCurrentTrackRewayah();
   const surah = surahData.find(s => s.id === currentSurah);
 
@@ -183,16 +181,16 @@ export const QuranView: React.FC<QuranViewProps> = ({
   const [, setRebuildCounter] = useState(0);
 
   // Measured ListHeaderComponent height (SurahDivider + BasmalaHeader). Used
-  // as a negative `viewOffset` on every scrollToIndex so the target verse
-  // lands fully below the header rather than partially behind it. FlashList
-  // v2's `initialScrollIndex` + `scrollToIndex` compute their target offset
-  // from item layouts only; without this compensation, the 5%/30%
-  // viewPositions land inside the header band. Header height varies (Skia
-  // font metrics + responsive width) so onLayout is preferred over a
-  // constant. Stored in a ref so a measurement change doesn't itself
-  // re-trigger the surah-change effect — the ref is read at scroll time.
-  // Initial 0 → first paint may briefly under-shoot; the 2-rAF deferred
-  // scrollToIndex below corrects it once onLayout has run.
+  // as a negative `viewOffset` on imperative scrollToIndex calls so the
+  // target verse lands fully below the header rather than partially behind
+  // it. FlashList v2's `initialScrollIndex` + `scrollToIndex` compute their
+  // target offset from item layouts only; without this compensation, the
+  // 5% viewPosition lands inside the header band. Stored in a ref so a
+  // measurement change doesn't itself trigger re-render of the surah-change
+  // effect — the ref is read at scroll time, by which point onLayout has
+  // run. Initialized to 0 (no compensation) → first paint may briefly
+  // under-shoot; the 2-rAF deferred scrollToIndex below corrects it once
+  // the header has measured.
   const headerHeightRef = useRef(0);
   const handleHeaderLayout = useCallback((e: LayoutChangeEvent) => {
     headerHeightRef.current = e.nativeEvent.layout.height;
@@ -233,78 +231,88 @@ export const QuranView: React.FC<QuranViewProps> = ({
     });
   }, [selectedTranslationId]);
 
-  // Direct lookup from module-scope pre-built arrays — zero computation per surah change
-  const verses = enhancedVersesBySurah[currentSurah] ?? [];
-
-  // Reciter + rewaya of the currently-playing track — used to look up the
-  // partial-recitation range (surah_metadata) so the initial scroll lands
-  // on the partial's start ayah instead of always ayah 1. Granular
-  // selectors avoid re-renders on every player tick.
-  const trackReciterId = usePlayerStore(
-    s => s.queue.tracks[s.queue.currentIndex]?.reciterId,
-  );
-  const trackRewayatId = usePlayerStore(
-    s => s.queue.tracks[s.queue.currentIndex]?.rewayatId,
+  // Direct lookup from module-scope pre-built arrays — zero computation per surah change.
+  // useMemo gives a stable reference so dep arrays of hooks reading `verses` don't
+  // change on every render (was a pre-existing react-hooks/exhaustive-deps warning).
+  const verses = useMemo(
+    () => enhancedVersesBySurah[currentSurah] ?? [],
+    [currentSurah],
   );
 
-  // Subscribe to catalog initialization so the partialStartIndex memo
-  // recomputes once `RECITERS` populates. Without this, deep-link or
-  // fast-tap cold-starts that mount QuranView before the R2 catalog has
-  // loaded see `getSurahMetadataSync` return null → memo returns -1 →
-  // partial seek never fires for the rest of the session. Codifies the
-  // Sprint 20 standing rule. In Debug, Metro startup hides this race; in
-  // Release the app boots fast enough for users to tap Continue Listening
-  // before the catalog has hit the in-memory store.
-  const reciterStoreInitialized = useReciterStore(s => s.isInitialized);
+  // RFC-013 — fork-supplied initial anchor. Granular selectors so QuranView
+  // doesn't re-render on every player tick. The hook is consulted on
+  // currentSurah change; `undefined` (no hook OR hook returns undefined OR
+  // returned verse_key not found in `verses`) keeps today's
+  // scroll-to-top-of-surah behavior.
+  const currentTrack = usePlayerStore(
+    s => s.queue.tracks[s.queue.currentIndex],
+  );
+  // Subscribe to catalog-init flag — `branding.initialPlayerVerseKey` reaches
+  // through a lazy `require('services/dataService')` into the module-scope
+  // `RECITERS` array, which is populated asynchronously by `getAllReciters()`
+  // on app start. React can't see that dependency, so without an explicit
+  // subscription the memo caches `undefined` on cold-start (RECITERS empty →
+  // metadata lookup fails) and never re-fires when the catalog later
+  // populates. Sprint 20 standing rule #1 codified this for any RECITERS
+  // reader; the upstream RFC-013 QuranView take dropped the subscription
+  // because upstream Bayaan doesn't load its catalog asynchronously.
+  const isCatalogInitialized = useReciterStore(s => s.isInitialized);
+  const initialScrollIndex = useMemo(() => {
+    if (!currentTrack || !branding.initialPlayerVerseKey) return undefined;
+    if (!isCatalogInitialized) return undefined;
+    const verseKey = branding.initialPlayerVerseKey(currentTrack);
+    if (!verseKey) return undefined;
+    const idx = verses.findIndex(v => v.verse_key === verseKey);
+    return idx >= 0 ? idx : undefined;
+  }, [currentTrack, verses, isCatalogInitialized]);
 
-  // For partial recitations, the index of the range-start ayah in `verses`.
-  // -1 when the track is full-surah, the rewaya is unknown, or the verse
-  // isn't yet loaded. Drives both `initialScrollIndex` on FlashList (handles
-  // the cold-mount case natively during layout pass) and the deferred
-  // scrollToIndex in the surah-change effect below (handles in-app surah
-  // switches where the FlashList stays mounted across re-renders).
-  const partialStartIndex = useMemo(() => {
-    if (!trackReciterId) return -1;
-    const meta = getSurahMetadataSync(
-      trackReciterId,
-      trackRewayatId,
-      currentSurah,
-    );
-    if (!meta || meta.is_full || !meta.range) return -1;
-    const targetKey = `${currentSurah}:${meta.range.from}`;
-    return verses.findIndex(v => v.verse_key === targetKey);
-  }, [
-    trackReciterId,
-    trackRewayatId,
-    currentSurah,
-    verses,
-    reciterStoreInitialized,
-  ]);
-
-  // Reset scroll position when currentSurah changes. For partial recitations,
-  // defer scrollToIndex two animation frames so FlashList has time to
-  // re-layout for the new `data`. `initialScrollIndex` (set below) handles
-  // the cold-mount case natively; this effect handles in-app surah switches
-  // where the FlashList stays mounted across re-renders.
+  // Reset scroll position when currentSurah changes. When the fork's
+  // `initialPlayerVerseKey` resolves to an index, defer scrollToIndex two
+  // animation frames so FlashList has time to re-layout for the new `data`
+  // — calling scrollToIndex synchronously in the same render cycle as the
+  // data change silently no-ops on FlashList v2 (no
+  // `onScrollToIndexFailed` escape hatch like FlatList). For the first
+  // mount, `initialScrollIndex` on FlashList handles it natively, so this
+  // effect's branch is mainly for subsequent in-app surah switches where
+  // the list stays mounted.
+  //
+  // `viewOffset: -headerHeight` compensates for ListHeaderComponent
+  // (SurahDivider + BasmalaHeader). Without this, FlashList v2 computes
+  // the target scroll offset from item layouts only and the verse lands
+  // partially behind the header. `viewPosition: 0.05` then places the
+  // verse 5% down from the post-header viewport top.
+  //
+  // Multi-surah double-fire note: in single-surah Bayaan tracks, a track
+  // change always changes currentSurah, so this effect fires exactly once.
+  // If multi-surah tracks ship later (e.g. Juz-spanning recitations), the
+  // dep array can fire twice — once from `currentSurah` advancing within
+  // the same track, once from `initialScrollIndex` resolving on a later
+  // render. Future implementer adding multi-surah support should add a
+  // ref-based guard like `if (lastFiredForSurahRef.current === currentSurah
+  // && lastFiredForIndexRef.current === initialScrollIndex) return;`
+  // before the imperative scroll. Out of scope for RFC-013 v1.
   useEffect(() => {
     if (!listRef.current) return;
     setIsLocked(true);
-    if (partialStartIndex >= 0) {
+    if (initialScrollIndex !== undefined) {
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          if (!listRef.current) return;
-          listRef.current.scrollToIndex({
-            index: partialStartIndex,
-            animated: false,
-            viewPosition: 0.05,
-            viewOffset: -headerHeightRef.current,
-          });
+          try {
+            listRef.current?.scrollToIndex({
+              index: initialScrollIndex,
+              animated: false,
+              viewPosition: 0.05,
+              viewOffset: -headerHeightRef.current,
+            });
+          } catch {
+            listRef.current?.scrollToOffset({offset: 0, animated: false});
+          }
         });
       });
     } else {
       listRef.current.scrollToOffset({offset: 0, animated: false});
     }
-  }, [currentSurah, partialStartIndex, setIsLocked]);
+  }, [currentSurah, initialScrollIndex, setIsLocked]);
 
   // Auto-scroll to active ayah (only when locked)
   useEffect(() => {
@@ -327,7 +335,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
 
   // Render verse items — annotations handled inside VerseItem via per-key selectors
   const renderItem = useCallback(
-    ({item}: ListRenderItemInfo<EnhancedVerse>) => (
+    ({item}: {item: EnhancedVerse}) => (
       <VerseItem
         verse={item}
         onVersePress={onVersePress}
@@ -404,9 +412,7 @@ export const QuranView: React.FC<QuranViewProps> = ({
         renderItem={renderItem}
         extraData={`${showWBW}-${wbwShowTranslation}-${wbwShowTransliteration}-${showTajweed}-${arabicFontSize}-${arabicTextWeight}-${showTranslation}-${showTransliteration}-${showAllahNameHighlight}-${allahNameHighlightColor}`}
         keyExtractor={keyExtractor}
-        initialScrollIndex={
-          partialStartIndex >= 0 ? partialStartIndex : undefined
-        }
+        initialScrollIndex={initialScrollIndex}
         ListHeaderComponent={
           <View onLayout={handleHeaderLayout}>
             <QuranListHeader

@@ -31,10 +31,12 @@ export function paletteForSurah(surahId: number): MeshPalette {
 }
 
 /**
- * Pick a deterministic palette for any string key (Sprint 21 round-4).
- * Used by Browse-by-Rewaya tiles (keyed on the rewaya's display name)
- * and Browse-by-Country tiles (keyed on the ISO country code) so each
- * tile reads with a distinct color the way surah tiles already do.
+ * Deterministic palette for any string key.
+ *
+ * Pairs with `paletteForSurah` for callers keying on something other
+ * than a surah id — e.g. a rewaya display name, an ISO country code, or
+ * a reciter slug — so each tile reads with a distinct color the way
+ * surah tiles already do.
  *
  * djb2 hash — cheap, well-distributed for short ASCII keys.
  */

@@ -77,39 +77,20 @@ SystemUI.setBackgroundColorAsync(
 
 const analyticsEnabled = process.env.EXPO_PUBLIC_ANALYTICS_ENABLED !== 'false';
 
-// Known-noisy errors to drop before they reach Sentry. Each entry is matched
-// against `event.exception.values[*].value` (and the top-level `event.message`)
-// as a substring. Keep this list TINY — every entry is a future blind spot if
-// the underlying issue mutates. Add a comment explaining what triggers it and
-// what would resolve the suppression.
-//
-// Sprint 17 (S17.11 / TECH_DEBT #43): the "Couldn't create typeface for
-// SurahNameV4" entry has been removed. The underlying race — multiple
-// <SurahDivider> mounts firing concurrent useFonts() fallbacks during
-// mushafPreloadService initialization — was eliminated by replacing the
-// useFonts fallback with a useSyncExternalStore subscription to the
-// preloaded fontMgr. The list is empty for now; the structure stays
-// in place for future, narrowly-scoped noise.
-const SENTRY_IGNORED_ERROR_SUBSTRINGS: readonly string[] = [];
-
+// Sprint 24 (TECH_DEBT #74) — the `SENTRY_IGNORED_ERROR_SUBSTRINGS` empty-
+// array machinery was removed. It was the Sprint-8 stopgap for the
+// SurahNameV4 typeface-load race in <SurahDivider>; the real fix shipped
+// Sprint 17 (S17.11) — `useMushafFontMgr` replaces the dual-path useFonts
+// fallback with a `useSyncExternalStore` subscription against the preloaded
+// fontMgr. The empty filter list + iteration was Bayaan-distinct dead code
+// that misled readers into thinking some Sentry noise was still being
+// filtered. If future narrowly-scoped noise needs suppressing, add a
+// `beforeSend` filter at that point with a comment naming the noise source.
 if (analyticsEnabled) {
   Sentry.init({
     dsn: process.env.EXPO_PUBLIC_SENTRY_DSN ?? '',
     tracesSampleRate: 0.2,
     enableAutoSessionTracking: true,
-    beforeSend(event) {
-      if (SENTRY_IGNORED_ERROR_SUBSTRINGS.length === 0) return event;
-      const haystacks: string[] = [];
-      if (event.message) haystacks.push(event.message);
-      const values = event.exception?.values ?? [];
-      for (const v of values) {
-        if (v?.value) haystacks.push(v.value);
-      }
-      for (const needle of SENTRY_IGNORED_ERROR_SUBSTRINGS) {
-        if (haystacks.some(h => h.includes(needle))) return null;
-      }
-      return event;
-    },
   });
 }
 

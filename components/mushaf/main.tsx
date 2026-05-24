@@ -9,9 +9,6 @@ import {
   ViewToken,
   StatusBar,
   BackHandler,
-  Modal,
-  TextInput,
-  KeyboardAvoidingView,
   Platform,
   useWindowDimensions,
   type LayoutChangeEvent,
@@ -28,6 +25,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {useReadingThemeColors} from '@/hooks/useReadingThemeColors';
 import {Ionicons, Feather} from '@expo/vector-icons';
 import {mushafShareUrl, shareUrl} from '@/utils/shareUtils';
+import branding from '@/config/branding';
 import {SheetManager} from 'react-native-actions-sheet';
 import {GlassView} from 'expo-glass-effect';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
@@ -135,7 +133,6 @@ const DKPageView: React.FC<{
   isBookLayout: boolean;
   metrics: MushafLayoutMetrics;
   onTap?: () => void;
-  onPageLabelPress?: () => void;
 }> = ({
   pageNumber,
   textColor,
@@ -149,7 +146,6 @@ const DKPageView: React.FC<{
   isBookLayout,
   metrics,
   onTap,
-  onPageLabelPress,
 }) => {
   const [pageReady, setPageReady] = useState(false);
   const insets = useSafeAreaInsets();
@@ -223,18 +219,18 @@ const DKPageView: React.FC<{
                     borderBottomRightRadius: EDGE_BORDER_RADIUS,
                   }
                 : isRightPage
-                ? {
-                    left: 0,
-                    right: EDGE_HORIZONTAL_INSET,
-                    borderTopRightRadius: EDGE_BORDER_RADIUS,
-                    borderBottomRightRadius: EDGE_BORDER_RADIUS,
-                  }
-                : {
-                    left: EDGE_HORIZONTAL_INSET,
-                    right: 0,
-                    borderTopLeftRadius: EDGE_BORDER_RADIUS,
-                    borderBottomLeftRadius: EDGE_BORDER_RADIUS,
-                  },
+                  ? {
+                      left: 0,
+                      right: EDGE_HORIZONTAL_INSET,
+                      borderTopRightRadius: EDGE_BORDER_RADIUS,
+                      borderBottomRightRadius: EDGE_BORDER_RADIUS,
+                    }
+                  : {
+                      left: EDGE_HORIZONTAL_INSET,
+                      right: 0,
+                      borderTopLeftRadius: EDGE_BORDER_RADIUS,
+                      borderBottomLeftRadius: EDGE_BORDER_RADIUS,
+                    },
             ]}
           />
         </>
@@ -300,30 +296,20 @@ const DKPageView: React.FC<{
         numberOfLines={1}>
         {juzLabel}
       </Text>
-      {/* Page number — bottom center; tap to open jump-to-page modal @ai */}
-      <Pressable
-        onPress={onPageLabelPress}
-        hitSlop={12}
-        style={{
-          position: 'absolute',
-          bottom: pageNumberBottom,
-          left: 0,
-          right: 0,
-          alignItems: 'center',
-        }}
-        accessibilityRole="button"
-        accessibilityLabel={`Page ${pageLabel}, tap to jump to a page`}>
-        <Text
-          style={[
-            styles.pageLabel,
-            {
-              color: labelColor,
-              position: 'relative',
-            },
-          ]}>
-          {pageLabel}
-        </Text>
-      </Pressable>
+      {/* Page number — bottom center */}
+      <Text
+        style={[
+          styles.pageLabel,
+          {
+            color: labelColor,
+            bottom: pageNumberBottom,
+            left: 0,
+            right: 0,
+            textAlign: 'center',
+          },
+        ]}>
+        {pageLabel}
+      </Text>
     </View>
   );
 };
@@ -350,7 +336,6 @@ const DKSpreadView: React.FC<{
   isBookLayout: boolean;
   metrics: MushafLayoutMetrics;
   onTap?: () => void;
-  onPageLabelPress?: () => void;
 }> = ({
   pageNumber,
   leftPageNumber,
@@ -363,7 +348,6 @@ const DKSpreadView: React.FC<{
   isBookLayout,
   metrics,
   onTap,
-  onPageLabelPress,
 }) => {
   const spreadBg = isBookLayout ? edgeBg : cardColor;
 
@@ -392,7 +376,6 @@ const DKSpreadView: React.FC<{
           isBookLayout={isBookLayout}
           metrics={metrics}
           onTap={onTap}
-          onPageLabelPress={onPageLabelPress}
         />
       </ScrollView>
     );
@@ -417,7 +400,6 @@ const DKSpreadView: React.FC<{
         isBookLayout={isBookLayout}
         metrics={metrics}
         onTap={onTap}
-        onPageLabelPress={onPageLabelPress}
       />
     );
   }
@@ -450,7 +432,6 @@ const DKSpreadView: React.FC<{
           isBookLayout={isBookLayout}
           metrics={metrics}
           onTap={onTap}
-          onPageLabelPress={onPageLabelPress}
         />
         <View style={{width: metrics.facingGap, height: '100%'}} />
         <DKPageView
@@ -466,7 +447,6 @@ const DKSpreadView: React.FC<{
           isBookLayout={isBookLayout}
           metrics={metrics}
           onTap={onTap}
-          onPageLabelPress={onPageLabelPress}
         />
       </View>
     );
@@ -494,7 +474,6 @@ const DKSpreadView: React.FC<{
         isBookLayout={isBookLayout}
         metrics={metrics}
         onTap={onTap}
-        onPageLabelPress={onPageLabelPress}
       />
     </View>
   );
@@ -516,9 +495,6 @@ export default function MushafViewer({
   const [isImmersive, setIsImmersive] = useState(false);
   const [isSearchMode, setIsSearchModeRaw] = useState(false);
   const [autoFocusSearch, setAutoFocusSearch] = useState(false);
-  // Jump-to-page modal state @ai
-  const [jumpModalVisible, setJumpModalVisible] = useState(false);
-  const [jumpInput, setJumpInput] = useState('');
   const setIsSearchMode = useCallback(
     (value: boolean | ((prev: boolean) => boolean), autoFocus?: boolean) => {
       const next = typeof value === 'function' ? value(isSearchMode) : value;
@@ -712,7 +688,10 @@ export default function MushafViewer({
 
   const handleSharePage = useCallback(() => {
     const url = mushafShareUrl(currentPage, isDarkMode ? 'dark' : 'light');
-    shareUrl(url, `Check out page ${currentPage} of the Quran on Qariah`);
+    shareUrl(
+      url,
+      `Check out page ${currentPage} of the Quran on ${branding.appName}`,
+    );
   }, [currentPage, isDarkMode]);
 
   // iOS 26: configure Stack navigator header based on current mode
@@ -999,22 +978,6 @@ export default function MushafViewer({
     [],
   );
 
-  // @ai: open jump modal pre-filled with current page number
-  const openJumpModal = useCallback(() => {
-    setJumpInput(String(currentPage));
-    setJumpModalVisible(true);
-  }, [currentPage]);
-
-  // @ai: validate input, clamp to [1, 604], navigate, then dismiss
-  const commitJump = useCallback(() => {
-    const parsed = parseInt(jumpInput, 10);
-    if (!isNaN(parsed)) {
-      const target = Math.max(1, Math.min(TOTAL_PAGES, parsed));
-      navigateToPage(target);
-    }
-    setJumpModalVisible(false);
-  }, [jumpInput, navigateToPage]);
-
   // Vertical mode callbacks — update the same state as horizontal FlatList
   const handleContinuousPageChange = useCallback(
     (page: number) => {
@@ -1108,7 +1071,6 @@ export default function MushafViewer({
               isBookLayout={isBookLayout}
               metrics={metrics}
               onTap={toggleImmersive}
-              onPageLabelPress={openJumpModal}
             />
           )}
           keyExtractor={item => `spread-${item.right}`}
@@ -1151,7 +1113,6 @@ export default function MushafViewer({
                   bgColor={edgeBg}
                   isBookLayout={isBookLayout}
                   onTap={toggleImmersive}
-                  onPageLabelPress={openJumpModal}
                 />
               );
             }
@@ -1167,7 +1128,6 @@ export default function MushafViewer({
                 isBookLayout={isBookLayout}
                 metrics={metrics}
                 onTap={toggleImmersive}
-                onPageLabelPress={openJumpModal}
               />
             );
           }}
@@ -1325,53 +1285,6 @@ export default function MushafViewer({
           autoFocusSearch={autoFocusSearch}
         />
       )}
-
-      {/* ================================================================ */}
-      {/* Jump-to-page modal @ai                                            */}
-      {/* ================================================================ */}
-      <Modal
-        visible={jumpModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setJumpModalVisible(false)}>
-        {/* Backdrop — dismiss on tap */}
-        <Pressable
-          style={styles.jumpBackdrop}
-          onPress={() => setJumpModalVisible(false)}
-          accessibilityRole="button"
-          accessibilityLabel="Dismiss">
-          {/* Card — stop propagation so tapping inside doesn't close */}
-          <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-            <Pressable style={styles.jumpCard} onPress={() => {}}>
-              <Text style={styles.jumpTitle}>Go to page</Text>
-              <TextInput
-                style={styles.jumpInput}
-                value={jumpInput}
-                onChangeText={setJumpInput}
-                keyboardType="number-pad"
-                maxLength={3}
-                selectTextOnFocus
-                autoFocus
-                onSubmitEditing={commitJump}
-                returnKeyType="go"
-                accessibilityLabel="Page number"
-              />
-              <Text style={styles.jumpHint}>1 – {TOTAL_PAGES}</Text>
-              <View style={styles.jumpButtons}>
-                <Pressable
-                  style={styles.jumpCancelBtn}
-                  onPress={() => setJumpModalVisible(false)}>
-                  <Text style={styles.jumpCancelText}>Cancel</Text>
-                </Pressable>
-                <Pressable style={styles.jumpGoBtn} onPress={commitJump}>
-                  <Text style={styles.jumpGoText}>Go</Text>
-                </Pressable>
-              </View>
-            </Pressable>
-          </KeyboardAvoidingView>
-        </Pressable>
-      </Modal>
     </View>
   );
 }
@@ -1444,76 +1357,5 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     zIndex: 10,
-  },
-
-  // Jump-to-page modal @ai
-  jumpBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  jumpCard: {
-    width: 260,
-    backgroundColor: '#1c1c1e',
-    borderRadius: 16,
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 20,
-    alignItems: 'center',
-  },
-  jumpTitle: {
-    fontSize: 17,
-    fontFamily: 'Manrope-SemiBold',
-    color: '#ffffff',
-    marginBottom: 16,
-  },
-  jumpInput: {
-    width: '100%',
-    height: 48,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 10,
-    textAlign: 'center',
-    fontSize: 28,
-    fontFamily: 'Manrope-Regular',
-    color: '#ffffff',
-    marginBottom: 6,
-  },
-  jumpHint: {
-    fontSize: 12,
-    fontFamily: 'Manrope-Regular',
-    color: 'rgba(255,255,255,0.4)',
-    marginBottom: 20,
-  },
-  jumpButtons: {
-    flexDirection: 'row',
-    gap: 12,
-    width: '100%',
-  },
-  jumpCancelBtn: {
-    flex: 1,
-    height: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 10,
-  },
-  jumpCancelText: {
-    fontSize: 15,
-    fontFamily: 'Manrope-Regular',
-    color: 'rgba(255,255,255,0.7)',
-  },
-  jumpGoBtn: {
-    flex: 1,
-    height: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#4a7c6f',
-    borderRadius: 10,
-  },
-  jumpGoText: {
-    fontSize: 15,
-    fontFamily: 'Manrope-SemiBold',
-    color: '#ffffff',
   },
 });

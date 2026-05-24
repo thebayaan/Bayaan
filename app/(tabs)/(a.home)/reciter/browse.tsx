@@ -18,6 +18,7 @@ export default function BrowseScreen() {
     countryName,
     translation,
     translationName,
+    hasPhoto,
   } = useLocalSearchParams<{
     surahId: string;
     teacher: string;
@@ -27,6 +28,9 @@ export default function BrowseScreen() {
     countryName: string;
     translation: string;
     translationName: string;
+    // RFC-012 — composable Search-tab filter chips. Tiles on the Home
+    // tab can deeplink here with chips pre-applied (e.g. `?hasPhoto=1`).
+    hasPhoto: string;
   }>();
 
   const handleBack = () => {
@@ -61,6 +65,7 @@ export default function BrowseScreen() {
       initialStudent={student}
       country={country}
       translation={translation}
+      initialHasPhoto={hasPhoto === '1' || hasPhoto === 'true'}
     />
   );
 }

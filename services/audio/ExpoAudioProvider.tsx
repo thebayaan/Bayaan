@@ -129,6 +129,40 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
         // Start lock screen sync after player is connected
         await lockScreenService.startSync();
 
+        // Sprint 24 S24.1 (FB-1) — request POST_NOTIFICATIONS on Android
+        // 13+ so the expo-audio AudioControlsService can post its media
+        // notification, which is required to keep the foreground service
+        // alive when the app is backgrounded on aggressive OEMs (Samsung
+        // One UI 6.1, OnePlus, Xiaomi). Without the permission Samsung
+        // kills the service within seconds of home-button and audio
+        // stops. expo-notifications is already a project dep; dynamic
+        // import keeps initial-bundle weight off iOS where this is a
+        // no-op. Fire-and-forget — the audio path doesn't depend on
+        // the result, and the OS prompt is one-shot per install.
+        if (Platform.OS === 'android') {
+          import('expo-notifications')
+            .then(Notifications =>
+              Notifications.getPermissionsAsync().then(({status}) => {
+                if (status === 'granted') return;
+                return Notifications.requestPermissionsAsync({
+                  android: {
+                    allowAlert: true,
+                    allowBadge: false,
+                    allowSound: false,
+                  },
+                });
+              }),
+            )
+            .catch(err => {
+              if (__DEV__) {
+                console.log(
+                  '[ExpoAudioProvider] POST_NOTIFICATIONS request failed (non-fatal):',
+                  err,
+                );
+              }
+            });
+        }
+
         if (__DEV__)
           console.log('[ExpoAudioProvider] Player connected to service');
       } catch (error) {

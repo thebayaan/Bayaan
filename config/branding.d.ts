@@ -1,17 +1,20 @@
 /**
  * Qariah v2 — Branding type declarations.
  *
- * Extends upstream's `Branding` interface (RFC-007, merge ebf37ea) with
- * Qariah-specific fields. Upstream's flat shape (appName, appSlug, urlScheme,
- * bundleId, supportUrl, termsUrl, privacyUrl, shareBaseUrl, emailProductName,
- * catalog) is preserved verbatim so PR #237's call-site changes drop in cleanly
- * once merged. Everything else (urls.home, urls.github, theme, assets,
- * analytics, auth, shareWatermark, storageKeyPrefix, associatedDomain) is a
- * Qariah-only extension.
+ * Extends upstream's `Branding` interface (RFC-007 onward) with Qariah-specific
+ * fields. Upstream's shape is preserved verbatim so call-site changes drop in
+ * cleanly on weekly sync. Everything else (urls.home, urls.github, theme,
+ * assets, analytics, auth, shareWatermark, storageKeyPrefix, associatedDomain)
+ * is a Qariah-only extension.
  *
  * Values live in `branding.js` (CJS, runtime-loadable from app.config.ts).
  * This file gives TypeScript callers literal-narrow types.
  */
+
+import type {ComponentType} from 'react';
+import type {Track} from '@/types/audio';
+import type {TranslationProvider} from '@/types/TranslationProvider';
+import type {TafsirProvider} from '@/types/TafsirProvider';
 
 /** Catalog source config (upstream RFC-007 shape, with Qariah `liveUrl` extension). */
 export interface BrandingCatalogConfig {
@@ -66,6 +69,36 @@ export interface HomeRow {
   enabled: boolean;
 }
 
+/**
+ * Props passed to a fork's `listenTabTopComponent` (RFC-008).
+ *
+ * Reserved for future extension — the slot starts with no required props
+ * so forks can ship a plain `() => JSX.Element`. Any future additions
+ * (theming context, navigation hooks, …) must default to optional so
+ * existing implementations keep compiling.
+ */
+export interface ListenTabTopComponentProps {}
+
+/**
+ * RFC-012 — identifier for a Search/Browse-tab filter dimension.
+ *
+ * Each id is a predicate the `BrowseReciters` filter pipeline can apply
+ * to the reciter list. Forks declare an array in `branding.searchFilters`
+ * to opt in to the user-editable chip framework; when undefined, the
+ * Search tab keeps today's bespoke chip set (teacher/student) unchanged.
+ *
+ * v1 ships the exists-today subset only — every dimension here resolves
+ * against fields that already exist on `Reciter` / `Reciter.rewayat[]`.
+ * Future dimensions (`country`, `translation`) require the corresponding
+ * fields to be added to the `Reciter` type and populated from the
+ * catalog first; they're not part of this PR.
+ */
+export type SearchFilterDimension =
+  | 'rewaya' // Reciter.rewayat[].name — teacher/student (already bespoke; here for future migration)
+  | 'has-surah' // surah picker → Reciter.rewayat[].surah_list includes (already bespoke; here for future migration)
+  | 'has-photo' // Reciter.image_url present
+  | 'recitation-style'; // Reciter.rewayat[].style — canonical slugs 'murattal'|'mojawwad'|'moalim' per data/rewayat-slugs.json (already bespoke; here for future migration)
+
 /** App identity values that vary across forks. */
 export interface Branding {
   appName: string;
@@ -94,6 +127,99 @@ export interface Branding {
    * ]
    */
   homeRowConfig?: HomeRow[];
+  /**
+   * RFC-010 — optional URL the app polls on cold-start (and on
+   * `AppState 'active'`, debounced) to discover catalog updates. The
+   * response is expected to be JSON of shape:
+   *
+   *   { version: number, updated_at?: string, url?: string }
+   *
+   * If `version` exceeds the locally-tracked last-seen version, the app
+   * refetches the catalog. When `url` is present, it points at an
+   * immutable per-version snapshot — preferred over the live catalog URL
+   * because the URL itself is the CDN cache key.
+   *
+   * Undefined (default) → no polling. Bayaan ships undefined; forks with
+   * dynamic catalog operations (e.g. Qariah's ops console) set it.
+   *
+   * Fail-open: any poll failure is swallowed. The bundled catalog is
+   * always the source of truth on cold-start.
+   */
+  catalogVersionEndpoint?: string;
+  /**
+   * RFC-008 — optional component that replaces the Listen-tab top
+   * region (the default `RecitersHero`). Forks return a React
+   * component; `undefined` keeps Bayaan's `RecitersHero` verbatim.
+   *
+   * The component renders directly inside the Listen-tab ScrollView at
+   * the top, above the rows controlled by `homeRowConfig`. It receives
+   * no required props today; `ListenTabTopComponentProps` is a slot for
+   * future extension.
+   */
+  listenTabTopComponent?: ComponentType<ListenTabTopComponentProps>;
+  /**
+   * RFC-012 — composable Search-tab filter dimensions. When set, the
+   * Search tab renders a user-editable chip per id; tiles on the Home
+   * tab can deeplink in with chips pre-applied via the matching URL
+   * params on the `reciter/browse` route. RFC-012 chips render AFTER
+   * Bayaan's existing bespoke chips (teacher/student) — trailing
+   * position is intentional so users of a forked build see the
+   * familiar chips first and the fork's additions after.
+   *
+   * Tri-state semantics:
+   *   - `undefined` (default) — "not migrated"; Search tab keeps
+   *     today's bespoke chip set unchanged. Bayaan ships this.
+   *   - `[]` — "explicitly disable all RFC-012 chips". Observably the
+   *     same as `undefined` today, but the intent is distinct for
+   *     future v2 migration when bespoke chips themselves move under
+   *     this seam.
+   *   - non-empty array — opt in to the listed dimensions.
+   *
+   * v1 ships exists-today dimensions only — see `SearchFilterDimension`.
+   *
+   * @example
+   * searchFilters: ['rewaya', 'has-surah', 'has-photo']
+   */
+  searchFilters?: SearchFilterDimension[];
+  /**
+   * RFC-013 — optional hook returning the verse_key (e.g. `"2:197"`) the
+   * PlayerSheet ayah list (`QuranView`) should anchor on for the
+   * currently-playing track. Called on cold-mount and on every
+   * currentSurah change thereafter. Returning `undefined` (the default)
+   * keeps the current scroll-to-top-of-surah behavior verbatim.
+   *
+   * Used by forks that ship range-restricted recitations (audio tracks
+   * covering only a subset of a surah). The hook returns the start of
+   * that subset; QuranView handles the rest (initial-scroll position +
+   * deferred imperative scroll on subsequent surah changes).
+   *
+   * If the returned verse_key isn't found in the current surah's verses,
+   * QuranView silently falls back to scrolling to the top.
+   *
+   * @example
+   * // Fork with catalog metadata describing partial recitations:
+   * initialPlayerVerseKey: (track) => {
+   *   if (!track.surahId || !track.reciterId) return undefined;
+   *   const surahNum = parseInt(track.surahId, 10);
+   *   if (Number.isNaN(surahNum)) return undefined;
+   *   const meta = getSurahMetadata(track.reciterId, track.rewayatId, surahNum);
+   *   if (!meta || meta.is_full || !meta.range) return undefined;
+   *   return `${track.surahId}:${meta.range.from}`;
+   * }
+   */
+  initialPlayerVerseKey?: (track: Track) => string | undefined;
+  /**
+   * RFC-009 — optional translation source for Settings → Translations.
+   * `undefined` keeps Bayaan's default (the alQuran.cloud-backed
+   * `alQuranCloudTranslationProvider`).
+   */
+  translationProvider?: TranslationProvider;
+  /**
+   * RFC-009 — optional tafsir source for Settings → Tafsir. `undefined`
+   * keeps Bayaan's default (the api.quran.com-backed
+   * `quranComTafsirProvider`).
+   */
+  tafsirProvider?: TafsirProvider;
 }
 
 /** Qariah-specific extensions on top of upstream's Branding interface. */

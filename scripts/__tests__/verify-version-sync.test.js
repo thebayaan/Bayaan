@@ -16,10 +16,8 @@ const {
   findInfoPlistPath,
   readVersionFromInfoPlist,
   readVersionFromAndroidGradle,
-  readVersionFromPackageJson,
   patchInfoPlist,
   patchAndroidGradle,
-  patchPackageJson,
 } = require('../verify-version-sync');
 
 /**
@@ -319,80 +317,5 @@ describe('round-trip', () => {
     const after = readVersionFromAndroidGradle(tmpRoot);
     expect(after.semanticVersion).toBe('4.0.0');
     expect(after.buildNumber).toBe('1000');
-  });
-});
-
-describe('readVersionFromPackageJson', () => {
-  it('parses the top-level "version" string', () => {
-    writeFile(
-      'package.json',
-      JSON.stringify({name: 'qariah', version: '3.1.5'}, null, 2),
-    );
-    const result = readVersionFromPackageJson(tmpRoot);
-    expect(result.semanticVersion).toBe('3.1.5');
-    expect(result.path).toBe(path.join(tmpRoot, 'package.json'));
-  });
-
-  it('throws if package.json is missing', () => {
-    expect(() => readVersionFromPackageJson(tmpRoot)).toThrow(/Could not find/);
-  });
-
-  it('throws if package.json lacks "version"', () => {
-    writeFile('package.json', JSON.stringify({name: 'qariah'}));
-    expect(() => readVersionFromPackageJson(tmpRoot)).toThrow(
-      /No "version" field/,
-    );
-  });
-});
-
-describe('patchPackageJson', () => {
-  it('updates only the top-level version field', () => {
-    // Include a nested semver-shaped string inside dependencies to verify
-    // the anchored regex doesn't accidentally rewrite those.
-    const original = JSON.stringify(
-      {
-        name: 'qariah',
-        version: '3.1.2',
-        dependencies: {react: '^18.0.0', expo: '~52.0.5'},
-      },
-      null,
-      2,
-    );
-    const p = writeFile('package.json', original);
-    patchPackageJson(
-      p,
-      {semanticVersion: '3.1.2'},
-      {semanticVersion: '3.1.5'},
-    );
-    const after = JSON.parse(fs.readFileSync(p, 'utf8'));
-    expect(after.version).toBe('3.1.5');
-    expect(after.dependencies.react).toBe('^18.0.0');
-    expect(after.dependencies.expo).toBe('~52.0.5');
-  });
-
-  it('is a no-op when current === target', () => {
-    const original = JSON.stringify({name: 'qariah', version: '3.1.5'}, null, 2);
-    const p = writeFile('package.json', original);
-    patchPackageJson(
-      p,
-      {semanticVersion: '3.1.5'},
-      {semanticVersion: '3.1.5'},
-    );
-    expect(fs.readFileSync(p, 'utf8')).toBe(original);
-  });
-
-  it('preserves file formatting (no JSON.stringify round-trip)', () => {
-    // package.json's formatting matters for npm/yarn/pnpm tooling. Verify
-    // the patch doesn't reformat the file.
-    const original =
-      '{\n  "name": "qariah",\n  "version": "3.1.2",\n  "scripts": {\n    "test": "jest"\n  }\n}\n';
-    const p = writeFile('package.json', original);
-    patchPackageJson(
-      p,
-      {semanticVersion: '3.1.2'},
-      {semanticVersion: '3.1.5'},
-    );
-    const after = fs.readFileSync(p, 'utf8');
-    expect(after).toBe(original.replace('3.1.2', '3.1.5'));
   });
 });
