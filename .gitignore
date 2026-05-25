@@ -183,3 +183,8 @@ ExportOptions.beta.plist
 **/sentry.properties
 .env.r2
 .env.r2-worker
+
+# Ephemeral user-test artifacts (audio/video/photos/transcripts).
+# Keep the folder via feedback/.gitkeep; contents stay local.
+feedback/*
+!feedback/.gitkeep
