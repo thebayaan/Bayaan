@@ -301,6 +301,32 @@ export interface QariahBranding extends Branding {
    */
   continueReadingHistorySize?: number;
 
+  /**
+   * Sprint 26 RFC-015 — base URL for ayah-timestamp JSONs served from
+   * Qariah's R2 bucket. Lives on QariahBranding while the upstream
+   * combined doc+code PR is in review; lifts to upstream `Branding`
+   * once merged. Field absent from Bayaan's `branding.js` → consumer
+   * applies `?? 'https://cdn.thebayaan.com/timestamps'` (PR #278's
+   * hardcoded default). No trailing slash; consumer composes
+   * `${timestampCdnBase}/${rewayatId}/${paddedSurah}.json`.
+   */
+  timestampCdnBase?: string;
+
+  /**
+   * Sprint 26 RFC-014 — strategy for the player Mushaf scroll-handler.
+   * Lives on QariahBranding while the upstream code-PR
+   * (thebayaan/Bayaan#285, doc thebayaan/Bayaan#279) is in review. Once
+   * upstream lifts the field onto `Branding`, this fork-only declaration
+   * retires. `'native'` (Qariah's value) skips the gorhom bottom-sheet
+   * scrollable wrapper so imperative scrollToIndex calls (RFC-013's
+   * partial-recitation anchor in particular) reach the native scroll
+   * node immediately regardless of the player sheet's animation state.
+   * `'gorhom'` (Bayaan default; field absent in branding.js → consumer
+   * applies `?? 'gorhom'`) keeps the wrapper and the swipe-down-to-
+   * dismiss gesture. See docs/rfcs/014 in upstream.
+   */
+  playerMushafScrollBehavior?: 'gorhom' | 'native';
+
   auth: {
     readonly enabled: boolean;
     readonly provider: 'qf';

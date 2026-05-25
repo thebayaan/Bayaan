@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import {moderateScale as moderateScaleCapped} from '@/utils/scale';
-import {LegendList, type LegendListRenderItemProps} from '@legendapp/list';
+import {LegendList} from '@legendapp/list';
 import {Reciter} from '@/data/reciterData';
 import {Theme} from '@/utils/themeUtils';
 import {BrowseReciterCard} from './BrowseReciterCard';
@@ -16,6 +16,7 @@ interface BrowseGridProps {
   reciters: Reciter[];
   onReciterPress: (reciter: Reciter) => void;
   theme: Theme;
+  keyboardShouldPersistTaps?: 'always' | 'handled' | 'never';
   onScrollBeginDrag?: () => void;
   getRewayatIdForReciter?: (reciter: Reciter) => string | undefined;
   // Optional bottom inset to clear the floating mini-player + tab bar.
@@ -23,8 +24,6 @@ interface BrowseGridProps {
   // tappable when the mini-player is visible. Defaults to 0 for callers
   // that don't need it; the original `moderateScale(80)` floor still
   // applies when the inset is small or unset.
-  // @ai B1: Qariah originally added this prop in Sprint 12; upstream's
-  // narration is more thorough.
   bottomInset?: number;
 }
 
@@ -35,10 +34,6 @@ function createStyles(_theme: Theme, bottomInset = 0) {
     },
     gridContainer: {
       paddingHorizontal: moderateScale(10),
-      // @ai B1: dynamic mini-player-aware bottom inset. Floor at
-      // moderateScale(80) to preserve original behavior when inset is
-      // 0/unset. Sprint 23 upstream PR #274 absorbed the moderateScaleCapped
-      // import; keep it consistent with upstream's other paddingBottoms.
       paddingBottom: Math.max(moderateScaleCapped(80), bottomInset),
       paddingTop: moderateScale(8),
     },
@@ -110,7 +105,7 @@ const BrowseGrid = React.memo(
 
     // Render a row of items
     const renderRow = useCallback(
-      ({item}: LegendListRenderItemProps<Reciter[]>) => (
+      ({item}: {item: Reciter[]}) => (
         <View style={styles.row}>
           {item.map(reciter => (
             <BrowseReciterCard

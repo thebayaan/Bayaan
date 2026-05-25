@@ -1,0 +1,158 @@
+name: Promote beta → prod (after 7-day soak)
+
+on:
+  # Every 2 days at noon UTC. The cron checks build/release-soak.json; if
+  # 7 days have elapsed since `promotedAt`, it advances both platforms
+  # from staged rollout to fully released.
+  schedule:
+    - cron: "0 12 */2 * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Force-run even if the 7-day soak hasn't elapsed"
+        required: false
+        default: "false"
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: Promote staged release to public
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write  # may push the cleared soak-state file back
+    steps:
+      - name: Checkout qariah-main
+        uses: actions/checkout@v4
+        with:
+          ref: qariah-main
+          fetch-depth: 0
+
+      - name: Read release-soak.json + decide
+        id: decide
+        run: |
+          set -euo pipefail
+          STATE="build/release-soak.json"
+          if [ ! -f "$STATE" ]; then
+            echo "No $STATE — nothing to promote."
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          PHASE=$(node -e "console.log(JSON.parse(require('fs').readFileSync('$STATE','utf8')).phase||'')")
+          PROMOTED_AT=$(node -e "console.log(JSON.parse(require('fs').readFileSync('$STATE','utf8')).promotedAt||'')")
+          if [ "$PHASE" != "promoted" ]; then
+            echo "Phase = '$PHASE' (not 'promoted') — skipping."
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$PROMOTED_AT" ]; then
+            echo "No promotedAt timestamp — skipping (state file looks malformed)."
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          NOW=$(date -u +%s)
+          PROMOTED_EPOCH=$(date -u -d "$PROMOTED_AT" +%s 2>/dev/null || echo 0)
+          ELAPSED=$(( NOW - PROMOTED_EPOCH ))
+          SEVEN_DAYS=$(( 7 * 24 * 3600 ))
+          FORCE="${{ github.event.inputs.force }}"
+          if [ "$ELAPSED" -ge "$SEVEN_DAYS" ] || [ "$FORCE" = "true" ]; then
+            echo "Elapsed=${ELAPSED}s (>=${SEVEN_DAYS}s) or force=true — promoting."
+            echo "promote=true" >> "$GITHUB_OUTPUT"
+          else
+            REMAIN=$(( SEVEN_DAYS - ELAPSED ))
+            echo "Soak window not yet over (${REMAIN}s remaining) — skipping."
+            echo "promote=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Promote Android (Play production track → completed)
+        if: steps.decide.outputs.promote == 'true'
+        env:
+          GOOGLE_PLAY_SA_JSON_B64: ${{ secrets.GOOGLE_PLAY_SA_JSON_B64 }}
+          PACKAGE_NAME: com.qariah.app
+        run: |
+          set -euo pipefail
+          if [ -z "${GOOGLE_PLAY_SA_JSON_B64:-}" ]; then
+            echo "::warning::GOOGLE_PLAY_SA_JSON_B64 secret not set — skipping Android promote."
+            exit 0
+          fi
+          SA_JSON=$(mktemp)
+          echo "$GOOGLE_PLAY_SA_JSON_B64" | base64 -d > "$SA_JSON"
+
+          CLIENT_EMAIL=$(jq -r '.client_email' "$SA_JSON")
+          PRIVATE_KEY=$(jq -r '.private_key' "$SA_JSON")
+          NOW_TS=$(date +%s)
+          EXP_TS=$(( NOW_TS + 3600 ))
+          JWT_HEADER=$(printf '{"alg":"RS256","typ":"JWT"}' | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+          JWT_PAYLOAD=$(printf '{"iss":"%s","scope":"https://www.googleapis.com/auth/androidpublisher","aud":"https://oauth2.googleapis.com/token","exp":%d,"iat":%d}' "$CLIENT_EMAIL" "$EXP_TS" "$NOW_TS" | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+          PEM_TMP=$(mktemp)
+          printf '%s' "$PRIVATE_KEY" > "$PEM_TMP"
+          JWT_SIG=$(printf '%s.%s' "$JWT_HEADER" "$JWT_PAYLOAD" | openssl dgst -sha256 -sign "$PEM_TMP" | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+          JWT="${JWT_HEADER}.${JWT_PAYLOAD}.${JWT_SIG}"
+          rm -f "$PEM_TMP" "$SA_JSON"
+          ACCESS_TOKEN=$(curl -sS -X POST https://oauth2.googleapis.com/token \
+            -d "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer" \
+            --data-urlencode "assertion=${JWT}" | jq -r '.access_token')
+
+          API="https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE_NAME}"
+          EDIT_ID=$(curl -sS -X POST "${API}/edits" \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" -H "Content-Length: 0" | jq -r '.id')
+          # Read current prod track release, then PUT it back with userFraction
+          # removed + status = completed (full rollout).
+          TRACK_JSON=$(curl -sS "${API}/edits/${EDIT_ID}/tracks/production" \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}")
+          PROMOTED=$(echo "$TRACK_JSON" | jq '{track:"production", releases:[(.releases[] | {name,versionCodes,status:"completed"} | del(.userFraction))]}')
+          curl -sS -X PUT "${API}/edits/${EDIT_ID}/tracks/production" \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+            -H "Content-Type: application/json" \
+            --data "$PROMOTED"
+          curl -sS -X POST "${API}/edits/${EDIT_ID}:commit" \
+            -H "Authorization: Bearer ${ACCESS_TOKEN}" -H "Content-Length: 0" >/dev/null
+          echo "✓ Android prod track promoted to completed (full rollout)."
+
+      - name: Promote iOS (manual hint — App Store submission for review)
+        if: steps.decide.outputs.promote == 'true'
+        run: |
+          # iOS doesn't have a clean CLI for "promote staged rollout → public"
+          # equivalent to Play's track API. The TestFlight beta → App Store
+          # promotion happens via App Store Connect's "Submit for Review"
+          # flow, which the App Store Connect API supports but requires the
+          # app's submission metadata be pre-populated.
+          #
+          # For now, emit a metadata blob the operator can hand to App Store
+          # Connect; full automation lives behind TECH_DEBT.
+          echo "::notice::iOS auto-promote not implemented. Manual step:"
+          echo "  1. App Store Connect → My Apps → Qariah → iOS App → +Version"
+          echo "  2. Select the soaked build from build/release-soak.json (sha + build #)."
+          echo "  3. Fill release notes from the Sprint retro."
+          echo "  4. Submit for Review."
+          cat build/release-soak.json || true
+
+      - name: Mark release as released + clear state
+        if: steps.decide.outputs.promote == 'true'
+        run: |
+          set -euo pipefail
+          # Append a record then clear the soak state so the next cycle can begin.
+          if [ -f build/release-soak.json ]; then
+            mkdir -p build/release-history
+            DATE=$(date -u +%Y%m%dT%H%M%SZ)
+            cp build/release-soak.json "build/release-history/release-${DATE}.json"
+            rm -f build/release-soak.json
+          fi
+
+      - name: Commit cleared state
+        if: steps.decide.outputs.promote == 'true'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add build/release-soak.json build/release-history/ || true
+          if git diff --staged --quiet; then
+            echo "No state changes to commit."
+            exit 0
+          fi
+          git commit -m "chore(release): mark soak cycle released + archive state
+
+Co-Authored-By: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>"
+          git push origin qariah-main

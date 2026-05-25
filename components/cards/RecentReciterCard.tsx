@@ -112,24 +112,23 @@ export const RecentReciterCard = ({
 
   // Calculate time remaining
   //
-  // Sprint 24 (FB-4) — fix the user-reported "▶ 0m" badge that appears
-  // after playing a short surah like Al-Fatihah (~50s) for 15s. Two
-  // overlapping causes:
-  //   1. When `effectiveDuration` is 0 (duration hasn't loaded yet, or
-  //      we're paused on a track with no `duration` field), the old code
-  //      returned `'0m'` — visually identical to "track ended" but
-  //      actually means "unknown". Now returns the em-dash so the user
-  //      knows it's a "not yet" state.
-  //   2. For short tracks (<60s remaining), `Math.round(remainingSeconds
-  //      / 60)` rounds to 0 → "0m" instead of "20s". Now shows seconds
-  //      for remaining < 60s. Bayaan upstream likely has the same bug;
-  //      candidate for an upstream chore PR (TECH_DEBT row TBD).
+  // Two display states the old code conflated as `'0m'`:
+  //   1. **Duration unknown** — `effectiveDuration` is 0 because the
+  //      track's duration hasn't been measured yet, or we're paused on
+  //      a track with no `duration` field. The old `'0m'` reads as
+  //      "track ended" to the user. Now returns an em-dash so the user
+  //      knows the time is genuinely unknown rather than zero.
+  //   2. **Short tracks** — for any remaining duration under 60s,
+  //      `Math.round(remainingSeconds / 60)` rounds to 0 → `'0m'`. Most
+  //      visible on short surahs like Al-Fatihah (~50s total): every
+  //      state past mid-track collapses to "0m". Now shows seconds for
+  //      remaining < 60s, e.g. "20s".
   const timeRemaining = useMemo(() => {
     const effectiveDuration =
       isCurrentlyPlaying && storeDuration > 0 ? storeDuration : duration;
 
-    // Duration unknown → render an em-dash placeholder rather than '0m'
-    // which the user reads as "track ended" (see FB-4 in feedback/).
+    // Duration unknown → em-dash placeholder rather than '0m'
+    // which the user reads as "track ended".
     if (effectiveDuration <= 0) return '—';
 
     let remainingSeconds = effectiveDuration;

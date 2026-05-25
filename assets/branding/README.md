@@ -54,7 +54,21 @@ the PNG variants themselves. Keep them in sync when iterating:
 
 ## Regenerating
 
-If `_source/qariah-logo-short.png` changes, regenerate the 8 variants with:
+**Sprint 27 master shape (2026-05-25):** the master at
+`_source/qariah-logo-short.png` is a 1024² PNG with the sage `#a4bba9`
+background BAKED IN (not transparent). This fixed the "closed-circle"
+visual ambiguity — when the interior sage circle was a separate region
+inside a transparent canvas, the post-composite icon had three same-color
+regions (interior sage + gap sage + AppIcon-bg sage) and the eye read
+the Q ring as closed. With sage baked into the master, the gap flows
+continuously into the interior and the Q reads as an open letter.
+
+Earlier transparent-bg master is archived at
+`_source/qariah-logo-short-transparent.png` for reference / rollback.
+
+If `_source/qariah-logo-short.png` changes, regenerate the 8 variants
+with this recipe (note the new preprocessing step that extracts a
+Q-on-transparent intermediate for the variants that need transparency):
 
 ```bash
 SRC=assets/branding/_source/qariah-logo-short.png
@@ -62,52 +76,79 @@ OUT=assets/branding
 TMP=/tmp/qariah-icon-build
 mkdir -p "$TMP"
 
-# Intermediates: inverted logo + Q-only silhouette
-magick "$SRC" -fuzz 18% \
-  -fill '#ff00ff' -opaque '#2f5059' \
-  -fill '#2f5059' -opaque '#a4bba9' \
-  -fill '#a4bba9' -opaque '#ff00ff' \
-  "$TMP/logo-inverted.png"
+# PREPROCESS — strip the sage from the master to get Q+book on transparent.
+# Needed for iOS tinted, splash, notification, Android adaptive — all of
+# which expect a Q-only silhouette on transparent so the runtime composites
+# them onto a backing color (system tint, splash bg, launcher adaptive bg).
+magick "$SRC" -fuzz 8% -transparent '#a4bba9' "$TMP/q-on-transparent.png"
 
-magick "$SRC" -fuzz 18% -transparent '#a4bba9' \
-  -channel RGB -evaluate set 100% +channel \
-  "$TMP/q-with-mushaf-white.png"
+# Inverted (sage Q + interior on transparent) — for dark + splash-dark variants
+magick "$TMP/q-on-transparent.png" -fill '#a4bba9' -opaque '#2f5059' "$TMP/logo-inverted.png"
 
-# 1+2. iOS legacy + light: logo on Sage
-magick "$SRC" -resize 560x560 -background '#a4bba9' -gravity center -extent 1024x1024 -alpha off "$OUT/icon.png"
+# White silhouette — for notification icon (Android strips color to alpha)
+magick "$TMP/q-on-transparent.png" -channel RGB -evaluate set 100% +channel "$TMP/q-with-mushaf-white.png"
+
+# 1+2 — iOS legacy + light: master is already sage-on-1024, just resize
+magick "$SRC" -resize 1024x1024 -alpha off "$OUT/icon.png"
 cp "$OUT/icon.png" "$OUT/ios-light.png"
 
-# 3. iOS dark: inverted logo on Teal
+# 3 — iOS dark: inverted (sage Q) on Teal
 magick "$TMP/logo-inverted.png" -resize 560x560 -background '#2f5059' -gravity center -extent 1024x1024 -alpha off "$OUT/ios-dark.png"
 
-# 4. iOS tinted: white silhouette
-magick "$SRC" -resize 560x560 -background transparent -gravity center -extent 1024x1024 \
+# 4 — iOS tinted: white silhouette on transparent (system applies user tint)
+magick "$TMP/q-on-transparent.png" -resize 560x560 -background transparent -gravity center -extent 1024x1024 \
   -channel RGB -evaluate set 100% +channel "$OUT/ios-tinted.png"
 
-# 5. Android adaptive: 55% scale, transparent
-# Android adaptive-icon foreground safe zone = 66dp / 108dp = 61% (Google spec — anything
-# outside the inner 66dp circle gets clipped by tighter launcher masks like Samsung's
-# squircle). Logo at 55% (560/1024) sits comfortably inside the safe zone. DO NOT raise
-# past 60% without testing against Samsung-style tight masks — the C glyph's right edge
-# was clipped at 70% (the pre-Sprint-20 value) on every launcher mask we tested.
-magick "$SRC" -resize 560x560 -background transparent -gravity center -extent 1024x1024 "$OUT/adaptive-icon.png"
+# 5 — Android adaptive foreground: 55% scale (Google safe-zone math below)
+# Android adaptive-icon foreground safe zone = 66dp / 108dp = 61% (Google spec —
+# anything outside the inner 66dp circle gets clipped by tighter launcher masks
+# like Samsung's squircle). Logo at 55% (560/1024) sits comfortably inside the
+# safe zone. DO NOT raise past 60% without testing against Samsung-style tight
+# masks — the C glyph's right edge was clipped at 70% (the pre-Sprint-20 value)
+# on every launcher mask we tested.
+magick "$TMP/q-on-transparent.png" -resize 560x560 -background transparent -gravity center -extent 1024x1024 "$OUT/adaptive-icon.png"
 
-# 6+7. Splash light/dark: 30% scale, transparent
-# Android 12+ SplashScreen API draws `windowSplashScreenAnimatedIcon` inside a 192dp
-# viewport inside a 288dp drawable canvas = 66.7% safe zone. At 50% (the pre-Sprint-20
-# value) the C glyph's asymmetric opening pushed against the circular mask edge and
-# clipped on the right. At 30% (360/1200) the logo presents quietly (matching Bayaan's
-# splash visual weight) with comfortable margin. DO NOT raise without testing the
+# 6+7 — Splash light/dark: 30% scale, transparent (app bg fills the rest)
+# Android 12+ SplashScreen API draws `windowSplashScreenAnimatedIcon` inside a
+# 192dp viewport inside a 288dp drawable canvas = 66.7% safe zone. At 50% (the
+# pre-Sprint-20 value) the C glyph's asymmetric opening pushed against the
+# circular mask edge and clipped on the right. At 30% (360/1200) the logo
+# presents quietly with comfortable margin. DO NOT raise without testing the
 # Android 12+ circular mask in a fresh emulator boot.
-magick "$SRC" -resize 360x360 -background transparent -gravity center -extent 1200x1200 "$OUT/splash-icon.png"
+magick "$TMP/q-on-transparent.png" -resize 360x360 -background transparent -gravity center -extent 1200x1200 "$OUT/splash-icon.png"
 magick "$TMP/logo-inverted.png" -resize 360x360 -background transparent -gravity center -extent 1200x1200 "$OUT/splash-icon-dark.png"
 
-# 8. Android notification: Q outline + mushaf, white-on-transparent
+# 8 — Android notification: white Q+book on transparent
 magick "$TMP/q-with-mushaf-white.png" -resize 870x870 -background transparent -gravity center -extent 1024x1024 "$OUT/notification_icon.png"
 ```
 
-The recipe is also baked into the rollout PR's commit message for archaeology.
+After regen, also propagate to native asset catalogs:
+
+```bash
+# iOS AppIcon (3 variants)
+cp $OUT/ios-light.png  ios/Qariah/Images.xcassets/AppIcon.appiconset/App-Icon-1024x1024@1x.png
+cp $OUT/ios-dark.png   ios/Qariah/Images.xcassets/AppIcon.appiconset/App-Icon-dark-1024x1024@1x.png
+cp $OUT/ios-tinted.png ios/Qariah/Images.xcassets/AppIcon.appiconset/App-Icon-tinted-1024x1024@1x.png
+
+# iOS splash imageset (3 sizes light + 3 sizes dark)
+for size in 500 1000 1500; do
+  suffix=""; [ "$size" = "1000" ] && suffix="@2x"; [ "$size" = "1500" ] && suffix="@3x"
+  magick $OUT/splash-icon.png      -resize ${size}x${size} ios/Qariah/Images.xcassets/SplashScreenLogo.imageset/image${suffix}.png
+  magick $OUT/splash-icon-dark.png -resize ${size}x${size} ios/Qariah/Images.xcassets/SplashScreenLogo.imageset/dark_image${suffix}.png
+done
+
+# Android mipmaps (5 densities × 3 variants) + notification (5 densities)
+for density in mdpi:48:108:24 hdpi:72:162:36 xhdpi:96:216:48 xxhdpi:144:324:72 xxxhdpi:192:432:96; do
+  IFS=: read d legacy fg notif <<<"$density"
+  magick $OUT/icon.png          -resize ${legacy}x${legacy} android/app/src/main/res/mipmap-$d/ic_launcher.webp
+  cp android/app/src/main/res/mipmap-$d/ic_launcher.webp android/app/src/main/res/mipmap-$d/ic_launcher_round.webp
+  magick $OUT/adaptive-icon.png -resize ${fg}x${fg}         android/app/src/main/res/mipmap-$d/ic_launcher_foreground.webp
+  magick $OUT/notification_icon.png -resize ${notif}x${notif} android/app/src/main/res/drawable-$d/notification_icon.png
+done
+```
 
 Splash screen background colors are configured in `config/branding.js`
 (`assets.splash.backgroundColor` / `backgroundColorDark`), not in the PNGs
 themselves.
+
+The recipe is also baked into the rollout PR's commit message for archaeology.

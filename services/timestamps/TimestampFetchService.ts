@@ -1,159 +1,99 @@
+import branding from '@/config/branding';
 import {RECITERS, type Rewayat} from '@/data/reciterData';
 import {timestampDatabaseService} from './TimestampDatabaseService';
-import {
-  getBundledTimings,
-  hasBundledTimings,
-} from '@/assets/data/timings';
-import type {
-  AyahTimestamp,
-  Mp3QuranAyahTiming,
-  QdcAudioFileResponse,
-  TimestampSource,
-} from '@/types/timestamps';
+import {getBundledTimings, hasBundledTimings} from '@/assets/data/timings';
+import type {AyahTimestamp} from '@/types/timestamps';
 
-const MP3QURAN_BASE = 'https://mp3quran.net/api/v3/ayat_timing';
-const QDC_BASE = 'https://api.qurancdn.com/api/qdc/audio/reciters';
+// RFC-015 — fork-supplied timestamp CDN base. Absent → upstream Bayaan
+// default (PR #278's hardcoded production CDN). Qariah sets its own R2
+// mirror base in config/branding.js. No trailing slash; we compose
+// `${R2_BASE}/${rewayatId}/${paddedSurah}.json` below.
+const R2_BASE =
+  branding.timestampCdnBase ?? 'https://cdn.thebayaan.com/timestamps';
 
 class TimestampFetchService {
   /**
-   * Get the timestamp source info for a rewayat.
-   * Returns null if the rewayat has no timestamp mapping.
+   * Returns true if a rewayat has any timestamp coverage from EITHER
+   * R2 (`has_timestamps` flag set by the upstream mirror script) OR
+   * bundled `'local'` timings (`assets/data/timings/index.ts` —
+   * Sprint 8 S8.6, Qariah's pre-Bayaan-PR-#278 divergence).
+   *
+   * The local source was dropped by Sprint 26 S26.0's wholesale absorption
+   * of upstream PR #278; restored here to keep TECH_DEBT #36 RESOLVED for
+   * Zaynab Talha (and any other bundled-timing reciter we add later).
    */
-  getSourceForRewayat(rewayatId: string): {
-    source: TimestampSource;
-    apiId: number;
-  } | null {
-    const rewayat = this.findRewayat(rewayatId);
-    if (!rewayat) return null;
-
-    if (rewayat.mp3quran_read_id) {
-      return {source: 'mp3quran', apiId: rewayat.mp3quran_read_id};
-    }
-    if (rewayat.qdc_reciter_id) {
-      return {source: 'qdc', apiId: rewayat.qdc_reciter_id};
-    }
-    // Sprint 8 — `'local'` source: timing data shipped in the app bundle
-    // for reciters that aren't in MP3Quran/QDC. apiId is unused for local
-    // (the rewayatId is the lookup key). See assets/data/timings/index.ts.
-    if (hasBundledTimings(rewayatId)) {
-      return {source: 'local', apiId: 0};
-    }
-    return null;
+  hasSource(rewayatId: string): boolean {
+    if (hasBundledTimings(rewayatId)) return true;
+    const rw = this.findRewayat(rewayatId);
+    return Boolean(rw?.has_timestamps);
   }
 
   /**
-   * Fetch timestamps for a surah from the appropriate API.
-   * Returns normalized AyahTimestamp[] or null if fetch fails.
+   * Returns true if either bundled timings cover this surah, or R2 has
+   * coverage. Bundled check wins (zero-network, instant).
    */
+  hasSurah(rewayatId: string, surahNumber: number): boolean {
+    const bundled = getBundledTimings(rewayatId, surahNumber);
+    if (bundled && bundled.length > 0) return true;
+
+    const rw = this.findRewayat(rewayatId);
+    if (!rw?.has_timestamps) return false;
+    if (!rw.timestamps_surah_list || rw.timestamps_surah_list.length === 0) {
+      return true;
+    }
+    return rw.timestamps_surah_list.includes(surahNumber);
+  }
+
   async fetchAndCache(
     rewayatId: string,
     surahNumber: number,
   ): Promise<AyahTimestamp[] | null> {
-    const sourceInfo = this.getSourceForRewayat(rewayatId);
-    if (!sourceInfo) return null;
-
-    try {
-      let timestamps: AyahTimestamp[];
-
-      if (sourceInfo.source === 'mp3quran') {
-        timestamps = await this.fetchFromMp3Quran(
-          sourceInfo.apiId,
-          surahNumber,
-        );
-      } else if (sourceInfo.source === 'qdc') {
-        timestamps = await this.fetchFromQdc(sourceInfo.apiId, surahNumber);
-      } else {
-        // 'local' — pull from bundled JSON. No HTTP roundtrip.
-        timestamps = getBundledTimings(rewayatId, surahNumber) ?? [];
-      }
-
-      if (timestamps.length === 0) return null;
-
-      // Write to SQLite cache
+    // Prefer bundled `'local'` timings (Sprint 8 source — Qariah-only).
+    // Pre-Sprint-26 contract: when local data exists, use it directly +
+    // write into the SQLite cache as source `'local'` so subsequent
+    // reads short-circuit at TimestampService's SQLite step. No network.
+    const bundled = getBundledTimings(rewayatId, surahNumber);
+    if (bundled && bundled.length > 0) {
       await timestampDatabaseService.writeTimestamps(
         rewayatId,
         surahNumber,
-        timestamps,
-        sourceInfo.source,
+        bundled,
+        'local',
+      );
+      return bundled;
+    }
+
+    if (!this.hasSurah(rewayatId, surahNumber)) return null;
+
+    const padded = String(surahNumber).padStart(3, '0');
+    const url = `${R2_BASE}/${rewayatId}/${padded}.json`;
+
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        console.warn(
+          `[TimestampFetch] R2 ${res.status} for ${rewayatId} surah ${surahNumber}`,
+        );
+        return null;
+      }
+      const data = (await res.json()) as AyahTimestamp[];
+      if (!Array.isArray(data) || data.length === 0) return null;
+
+      await timestampDatabaseService.writeTimestamps(
+        rewayatId,
+        surahNumber,
+        data,
+        'r2',
       );
 
-      return timestamps;
+      return data;
     } catch (error) {
       console.warn(
-        `[TimestampFetch] Failed to fetch timestamps for ${rewayatId} surah ${surahNumber}:`,
+        `[TimestampFetch] Failed to fetch ${rewayatId} surah ${surahNumber}:`,
         error,
       );
       return null;
     }
-  }
-
-  /**
-   * Fetch from MP3Quran API and normalize to AyahTimestamp[].
-   * API: GET /api/v3/ayat_timing?surah={N}&read={readId}
-   * Returns a bare array with times in milliseconds.
-   */
-  private async fetchFromMp3Quran(
-    readId: number,
-    surahNumber: number,
-  ): Promise<AyahTimestamp[]> {
-    const url = `${MP3QURAN_BASE}?surah=${surahNumber}&read=${readId}`;
-    const response = await fetch(url);
-
-    if (!response.ok) {
-      throw new Error(`MP3Quran API error: ${response.status}`);
-    }
-
-    const data: Mp3QuranAyahTiming[] = await response.json();
-
-    if (!Array.isArray(data) || data.length === 0) {
-      return [];
-    }
-
-    return data.map(t => ({
-      surahNumber,
-      ayahNumber: t.ayah,
-      timestampFrom: t.start_time,
-      timestampTo: t.end_time,
-      durationMs: t.end_time - t.start_time,
-    }));
-  }
-
-  /**
-   * Fetch from QDC API and normalize to AyahTimestamp[].
-   * API: GET /api/qdc/audio/reciters/{id}/audio_files?chapter={N}&segments=true
-   * Returns times already in milliseconds.
-   */
-  private async fetchFromQdc(
-    reciterId: number,
-    surahNumber: number,
-  ): Promise<AyahTimestamp[]> {
-    const url = `${QDC_BASE}/${reciterId}/audio_files?chapter=${surahNumber}&segments=true`;
-    const response = await fetch(url);
-
-    if (!response.ok) {
-      throw new Error(`QDC API error: ${response.status}`);
-    }
-
-    const data: QdcAudioFileResponse = await response.json();
-
-    if (
-      !data.audio_files ||
-      data.audio_files.length === 0 ||
-      !data.audio_files[0].verse_timings
-    ) {
-      return [];
-    }
-
-    return data.audio_files[0].verse_timings.map(t => {
-      const ayahNumber = parseInt(t.verse_key.split(':')[1], 10);
-      return {
-        surahNumber,
-        ayahNumber,
-        timestampFrom: t.timestamp_from,
-        timestampTo: t.timestamp_to,
-        durationMs: t.timestamp_to - t.timestamp_from,
-      };
-    });
   }
 
   private findRewayat(rewayatId: string): Rewayat | undefined {

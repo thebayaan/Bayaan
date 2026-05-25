@@ -42,6 +42,7 @@ import {createSharedStyles} from './styles';
 import {useSettings} from '@/hooks/useSettings';
 import {Feather} from '@expo/vector-icons';
 import {HeartIcon} from '@/components/Icons';
+import {isFeatureEnabled} from '@/config/featureFlags';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -239,16 +240,17 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     new RNAnimated.Value(
       initialReciter
         ? (() => {
-            // "My Uploads" is at index 0; rewayat start at index 1.
-            // Find the index of the initial rewayat to set the correct scroll position.
-            if (!initialRewayatId) return screenWidth;
+            // When userUploads is enabled, "My Uploads" occupies index 0
+            // and rewayat start at index 1; when disabled, rewayat start
+            // at index 0 (no leading-tab offset).
+            const offset = isFeatureEnabled('userUploads') ? 1 : 0;
+            if (!initialRewayatId) return offset * screenWidth;
             const rewayatIndex = initialReciter.rewayat.findIndex(
               r => r.id === initialRewayatId,
             );
-            // +1 because "My Uploads" occupies index 0
             return rewayatIndex >= 0
-              ? (rewayatIndex + 1) * screenWidth
-              : screenWidth;
+              ? (rewayatIndex + offset) * screenWidth
+              : offset * screenWidth;
           })()
         : 0,
     ),
@@ -688,11 +690,21 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   );
   const hasUploads = reciterUploads.length > 0;
 
-  // Build tabs array: "My Uploads" first (leftmost), then rewayat tabs.
-  // The pager uses opacity-gated reveal to scroll to index 1 before showing.
+  // Qariah doesn't ship the user-uploads feature today; the "My Uploads"
+  // tab is hidden behind `featureFlags.userUploads`. Sprint 26 S26.0's
+  // wholesale absorption of upstream Bayaan dropped this gate (the tab
+  // was rendering unconditionally for every reciter despite the flag
+  // being false). Restored 2026-05-25 — see TECH_DEBT row tracking the
+  // S26.0 divergence-loss pattern.
+  const uploadsTabEnabled = isFeatureEnabled('userUploads');
+
+  // Build tabs array: when `userUploads` is enabled, "My Uploads" is at
+  // index 0 and rewayat start at index 1; otherwise rewayat start at 0.
   const tabs = useMemo(() => {
     const result: Array<{id: string; label: string}> = [];
-    result.push({id: 'uploads', label: 'My Uploads'});
+    if (uploadsTabEnabled) {
+      result.push({id: 'uploads', label: 'My Uploads'});
+    }
     if (reciter?.rewayat) {
       reciter.rewayat.forEach(r => {
         const style =
@@ -704,7 +716,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
       });
     }
     return result;
-  }, [reciter?.rewayat]);
+  }, [reciter?.rewayat, uploadsTabEnabled]);
 
   const handleTabChange = useCallback(
     (tabId: string) => {
@@ -787,13 +799,14 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   );
 
   // Opacity-gated reveal: scroll pager to initial rewayat tab before showing.
-  // Defaults to index 1 (first rewayat, skipping "My Uploads" at index 0),
-  // but honours initialRewayatId when navigating from a rewayah-specific context.
+  // When userUploads is enabled, first rewayat is at index 1 (uploads at 0);
+  // when disabled, first rewayat is at index 0.
   const initialTabIndex = useMemo(() => {
-    if (!initialRewayatId) return 1;
+    const firstRewayatIndex = uploadsTabEnabled ? 1 : 0;
+    if (!initialRewayatId) return firstRewayatIndex;
     const idx = tabs.findIndex(t => t.id === initialRewayatId);
-    return idx >= 0 ? idx : 1;
-  }, [initialRewayatId, tabs]);
+    return idx >= 0 ? idx : firstRewayatIndex;
+  }, [initialRewayatId, tabs, uploadsTabEnabled]);
 
   const handlePagerContentSizeChange = useCallback(
     (contentWidth: number) => {

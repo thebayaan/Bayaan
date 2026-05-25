@@ -2,7 +2,6 @@ import {create} from 'zustand';
 import type {AyahTimestamp, AyahTrackingState} from '@/types/timestamps';
 import {timestampService} from '@/services/timestamps/TimestampService';
 import {RECITERS} from '@/data/reciterData';
-import {hasBundledTimings} from '@/assets/data/timings';
 
 interface TimestampState {
   currentAyah: AyahTrackingState | null;
@@ -74,13 +73,7 @@ export const useTimestampStore = create<TimestampState>()((set, get) => ({
 
     for (const reciter of RECITERS) {
       for (const rewayat of reciter.rewayat) {
-        if (
-          rewayat.mp3quran_read_id ||
-          rewayat.qdc_reciter_id ||
-          // Sprint 8 — bundled `'local'` source (see assets/data/timings/).
-          // Mirrors the precedence in TimestampFetchService.getSourceForRewayat.
-          hasBundledTimings(rewayat.id)
-        ) {
+        if (rewayat.has_timestamps) {
           rewayatIds.add(rewayat.id);
           reciterIds.add(reciter.id);
         }

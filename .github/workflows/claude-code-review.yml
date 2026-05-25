@@ -38,7 +38,66 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
           plugins: 'code-review@claude-code-plugins'
-          prompt: '/code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }}'
+          # Sprint 26 CI-5: in addition to the standard /code-review check,
+          # the reviewer runs two fork-discipline checks (divergence ledger
+          # + Bayaan mirror-PR helper). Both surface as PR comments.
+          prompt: |
+            Run /code-review:code-review ${{ github.repository }}/pull/${{ github.event.pull_request.number }}.
+
+            After the standard review, perform these two additional checks
+            specific to the Qariah v2 fork-and-rebrand discipline:
+
+            ## Check 1: Divergence-ledger row
+
+            If this PR creates or modifies files in any of:
+              - `config/branding/` (or `config/branding.{ts,js,d.ts}`)
+              - `config/featureFlags.ts`
+              - `services/auth/`
+              - `services/userState/`
+              - `data/`
+              - any other path that historically diverges from Bayaan
+                upstream (consult `DIVERGENCE_LEDGER.md` — read it from
+                the PR's HEAD — for the canonical list of divergent
+                file paths)
+
+            …then check whether the PR also updates `DIVERGENCE_LEDGER.md`
+            with a corresponding row in the appropriate sprint section.
+
+            If a divergence-creating file change is NOT accompanied by a
+            ledger update, comment on the PR with:
+              - The specific file(s) that triggered the check
+              - The ledger row format expected, copied from the schema at
+                the top of `DIVERGENCE_LEDGER.md`
+              - A recommendation that the contributor either add a row in
+                the same PR or open a follow-up
+
+            Do not fail the review — just surface the recommendation.
+
+            ## Check 2: Mirror-PR helper for Bayaan upstream
+
+            For each file the PR touches, check whether the same file
+            exists in upstream Bayaan (`thebayaan/Bayaan` on the
+            `develop` branch). If yes AND the PR's change to that file is
+            generic (does NOT reference Qariah-specific concepts like
+            `qariah` / `qf` / `branding.appName` / `com.qariah.app` /
+            QF OAuth scopes), comment with:
+              - The file path(s) that look mirrorable
+              - A draft Bayaan PR title in the form
+                `<type>(<scope>): <one-line summary>` matching upstream's
+                conventional commit style
+              - A suggested upstream branch name like
+                `chore/<short-slug>` or `fix/<short-slug>`
+              - A one-line rationale ("Sprint 21 + Sprint 25 retros
+                established the ship-Qariah-first / port-to-upstream-
+                second cadence — this PR is a candidate.")
+
+            Skip this check entirely for PRs touching only fork-only
+            files (paths under `config/branding/`, `services/auth/`,
+            `services/userState/`, `data/reciter*.ts`, etc.). The goal
+            is to flag the generic-looking changes that could have
+            landed upstream first.
+
+            Do not fail the review — just surface the candidates.
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
 

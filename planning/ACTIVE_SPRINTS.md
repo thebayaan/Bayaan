@@ -45,6 +45,14 @@ Every active sprint declares the following at kickoff:
 
 ## Closed (last 30 days)
 
+### Sprint 26 — Upstream absorption (timestamps R2 mirror) + CI/CD hardening + RFC adoption
+- **Status:** Closed 2026-05-24 — same-day autonomous kickoff + close; PR pending against `qariah-main`.
+- **Branch:** `sprint-26-qariah-upstream-absorption`
+- **Worktree:** `~/claude/qariah-v2-sprint-26/`
+- **Kickoff:** 2026-05-24
+- **Story IDs:** S26.0 (upstream absorption), S26.2 (TECH_DEBT cleanup), S26.5 (boot-gate), S26.6 (TF beta + AAB); CI-1..5 (branch protection, fastlane supply, release cadence, cron audit, claude-review enhancements); S26.RFC14 + S26.RFC15 (Qariah-side adoption + Bayaan upstream PRs #285 + #286); S26.Audio (5-option analysis planning doc); S26.7 dual-emulator screenshots; mid-sprint Listen-tab rearrangement + "Full Quran" label + dark-logo fix per user direction.
+- **TestFlight beta:** iOS `3.1.6 (1106)` on `com.qariah.app.beta`, Delivery UUID `6a04487c-130d-4b11-9302-fa36cf33d8cb`. Android AAB `3.1.6 (1106)` built at `/tmp/qariah-3.1.6-1106-s26.aab` (Play upload deferred to user).
+
 ### Sprint 25 — Upstream maintenance + carryover cleanup
 - **Status:** Closed 2026-05-24 — autonomous same-day kickoff + close; PR [omar-zarka/qariah-v2#41](https://github.com/omar-zarka/qariah-v2/pull/41) open against `qariah-main`.
 - **Branch:** `sprint-25-qariah-upstream-chores-and-cleanup`

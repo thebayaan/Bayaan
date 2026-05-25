@@ -17,20 +17,13 @@ import {VerseItem} from './VerseItem';
 import BasmalaHeader from './BasmalaHeader';
 import SurahDivider, {computeDividerTotalHeight} from './SurahDivider';
 import {FlashList, type FlashListRef} from '@shopify/flash-list';
-// Intentionally NOT importing `useBottomSheetScrollableCreator` here.
-// Qariah-specific: the gorhom wrapper intercepts imperative `scrollToIndex`
-// calls while the sheet state machine is in transition (i.e. anything other
-// than EXTENDED/FILL_PARENT), which on iOS Release causes our 2-rAF deferred
-// partial-recitation seek to silently no-op — track plays from range start
-// but the list lands at ayah 1. Bayaan upstream doesn't ship partial
-// recitations so they never see this. The sheet stays dismissable via the
-// (x) button in the player header. See Sprint 23 fix `6f64a6f` + Sprint 24
-// regression-on-regression diagnosis (DIVERGENCE_LEDGER + retro).
+import {useBottomSheetScrollableCreator} from '@gorhom/bottom-sheet';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import type {MushafArabicTextWeight} from '@/store/mushafSettingsStore';
 import {useTajweedStore} from '@/store/tajweedStore';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
+import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import type {SkTypefaceFontProvider} from '@shopify/react-native-skia';
 import type {IndexedTajweedData} from '@/utils/tajweedLoader';
@@ -141,6 +134,24 @@ export const QuranView: React.FC<QuranViewProps> = ({
     maxReadingColumn,
   );
   const listRef = useRef<FlashListRef<EnhancedVerse>>(null);
+  // RFC-014 — fork-supplied scroll-handler strategy. Qariah sets
+  // `'native'` in config/branding.js because Sprint 23 surfaced the
+  // gorhom interception bug: imperative `scrollToIndex` calls issued
+  // before the player sheet's open animation has settled into
+  // EXTENDED/FILL_PARENT are silently dropped by the gorhom wrapper.
+  // For Qariah's partial-ayah recitations (RFC-013's anchor mechanism
+  // issues a 2-rAF deferred scrollToIndex on every track start), this
+  // caused the list to land at ayah 1 while audio played from the
+  // partial-range start — see Sprint 24 regression-on-regression retro.
+  // The hook is called unconditionally (rules-of-hooks); the factory is
+  // discarded when behavior is 'native'. Sheet stays dismissable via the
+  // (×) button in the player header. Pattern lifts to upstream Branding
+  // once thebayaan/Bayaan#285 merges (the inline declaration on
+  // QariahBranding retires at that point).
+  const scrollBehavior = branding.playerMushafScrollBehavior ?? 'gorhom';
+  const gorhomScrollComponent = useBottomSheetScrollableCreator();
+  const renderScrollComponent =
+    scrollBehavior === 'gorhom' ? gorhomScrollComponent : undefined;
   const trackRewayah = useCurrentTrackRewayah();
   const surah = surahData.find(s => s.id === currentSurah);
 
@@ -209,7 +220,8 @@ export const QuranView: React.FC<QuranViewProps> = ({
       : mushafRenderer === 'dk_v1'
         ? 'DigitalKhattV1'
         : 'DigitalKhattV2';
-  const fontMgr = isDK ? mushafPreloadService.fontMgr : null;
+  const subscribedFontMgr = useMushafFontMgr();
+  const fontMgr = isDK ? subscribedFontMgr : null;
 
   // Tajweed data for DK Skia rendering (verse-level indexed)
   const indexedTajweedData = useTajweedStore(s => s.indexedTajweedData);
@@ -406,6 +418,13 @@ export const QuranView: React.FC<QuranViewProps> = ({
     <View style={styles.container}>
       <FlashList
         ref={listRef}
+        // `key={currentSurah}` remains a Qariah-only divergence from
+        // upstream. It's a companion fix from the Sprint 23 work that
+        // prevents stale-list scroll races when surahs switch rapidly
+        // (FlashList recycles items and an in-flight scrollToIndex can
+        // target a recycled index). Orthogonal to the gorhom interception
+        // race that RFC-014 fixes; lives on as a tiny diff until a
+        // separate RFC absorbs it (TECH_DEBT candidate).
         key={currentSurah}
         style={{width: contentWidth, height: '100%'}}
         data={verses}
@@ -435,6 +454,12 @@ export const QuranView: React.FC<QuranViewProps> = ({
           paddingTop: effectivePaddingTop,
           paddingBottom: effectivePaddingBottom,
         }}
+        // RFC-014: conditional spread — when scrollBehavior === 'native'
+        // (Qariah's value), renderScrollComponent is omitted entirely so
+        // FlashList renders with its default ScrollView wrapper. When
+        // 'gorhom' (Bayaan default; absent from Qariah's branding.js
+        // today), the prop is passed through unchanged.
+        {...(renderScrollComponent ? {renderScrollComponent} : {})}
         showsVerticalScrollIndicator={false}
         bounces={true}
         overScrollMode="never"

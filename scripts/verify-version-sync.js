@@ -177,12 +177,13 @@ function readVersionFromInfoPlist(repoRoot = REPO) {
 //
 // Apple's processor warns at submission time when an embedded
 // extension's CFBundleVersion drifts from the parent app's
-// (`CFBundleVersion of an app extension ('757') must match that of its
-// containing parent app ('1065')`). The warning isn't a hard rejection
+// (`CFBundleVersion of an app extension ('N') must match that of its
+// containing parent app ('M')`). The warning isn't a hard rejection
 // but it pollutes the upload log and the extension's TestFlight build
 // metadata stays stale. PR #251 introduced this verifier for the main
-// app's Info.plist + Android gradle; Sprint 25 (S25.3) widens it to
-// include extension targets.
+// app's Info.plist + Android gradle; this widens it to cover Xcode
+// extension targets (Share Extension, Action Extension, Notification
+// Service, Widget, etc.).
 //
 // Auto-discovery: scan `project.pbxproj` for `XCBuildConfiguration`
 // blocks whose `INFOPLIST_FILE` points at a file ending `-Info.plist`
@@ -213,7 +214,8 @@ function findExtensionConfigBlocks(repoRoot = REPO) {
   let m;
   while ((m = blockRe.exec(text)) !== null) {
     const block = m[0];
-    const infoPlistMatch = /(?<![A-Z_])INFOPLIST_FILE\s+=\s+"?([^";]+)"?\s*;/.exec(block);
+    const infoPlistMatch =
+      /(?<![A-Z_])INFOPLIST_FILE\s+=\s+"?([^";]+)"?\s*;/.exec(block);
     if (!infoPlistMatch) continue;
     const infoPlistRelPath = infoPlistMatch[1];
     // Extension target plists in Xcode are named `<TargetName>-Info.plist`
@@ -328,10 +330,9 @@ function main() {
   if (CHECK_IOS) {
     try {
       ios = readVersionFromInfoPlist(REPO);
-      // Sprint 25 (S25.3) — auto-discover Xcode extension targets and
-      // include each in the check. Empty list (no extensions) is fine —
-      // means the project ships only the main app and the SE/widget
-      // check is a no-op.
+      // Auto-discover Xcode extension targets and include each in the
+      // check. Empty list (no extensions) is fine — means the project
+      // ships only the main app and the SE/widget check is a no-op.
       iosExtensions = findExtensionConfigBlocks(REPO);
     } catch (e) {
       console.error('FATAL:', e.message);

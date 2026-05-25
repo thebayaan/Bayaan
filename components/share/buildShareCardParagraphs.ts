@@ -39,13 +39,13 @@ import {
 } from '@/services/mushaf/DigitalKhattDataService';
 import {getRewayahShortLabel} from '@/utils/rewayahLabels';
 import type {RewayahId} from '@/store/mushafSettingsStore';
+import branding from '@/config/branding';
 
 interface QuranEntry {
   verse_key: string;
   text: string;
 }
 const quranRaw = require('@/data/quran.json') as Record<string, QuranEntry>;
-import branding from '@/config/branding';
 const textByKey: Record<string, string> = {};
 for (const key of Object.keys(quranRaw)) {
   const entry = quranRaw[key];
@@ -315,7 +315,7 @@ export function buildShareCardParagraphs(
     rewayahLabelHeight = rewayahLabelParagraph.getHeight();
   }
 
-  // Watermark: logo + share watermark text (left-aligned, manually centered in canvas)
+  // Watermark: logo + "made with {appName}" (left-aligned, manually centered in canvas)
   let watermarkParagraph: SkParagraph | null = null;
   let watermarkHeight = 0;
   let watermarkTextWidth = 0;
@@ -331,7 +331,7 @@ export function buildShareCardParagraphs(
       fontFamilies: ['ManropeSemiBold'],
       fontSize: watermarkFontSize,
     });
-    wmBuilder.addText(branding.shareWatermark);
+    wmBuilder.addText(`made with ${branding.appName}`);
     wmBuilder.pop();
     watermarkParagraph = wmBuilder.build();
     watermarkParagraph.layout(contentWidth);

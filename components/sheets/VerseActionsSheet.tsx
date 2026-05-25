@@ -9,7 +9,9 @@ import {
   Platform,
   LayoutAnimation,
   UIManager,
+  Alert,
 } from 'react-native';
+import {useAuth} from '@/services/auth/AuthContext';
 import {ScaledSheet, moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
@@ -242,6 +244,16 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const hasPersonalNote = !!personalNoteId;
   const hasReflection = !!reflectionNoteId;
 
+  const {status: authStatus} = useAuth();
+  const signedIn = authStatus === 'authenticated';
+  // `authStatus` can be `'loading'` during cold-start token refresh; only
+  // treat the explicit `'unauthenticated'` state as the trigger for the
+  // sign-in Alert. A `'loading'` tap is a no-op so the user doesn't get a
+  // false "please sign in" prompt while their token is still being
+  // restored from SecureStore. Caught in the Sprint 26 PR #42 code review
+  // (post-close, replacing the GHA claude-review check that couldn't run).
+  const authUnsettled = authStatus === 'loading';
+
   const handleToggleBookmark = useCallback(async () => {
     lightHaptics();
     const keys = isRange ? verseKeys : [verseKey];
@@ -326,6 +338,32 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   ]);
 
   const handleReflection = useCallback(async () => {
+    // Reflections publish to QuranReflect under the signed-in user's name —
+    // require a Quran Foundation sign-in before opening the editor. Without
+    // this gate, signed-out users land in the editor and silently degrade
+    // to a personal-note save (the publish path is `if (signedIn)`-gated in
+    // NoteContent), creating a "I thought I published" surprise. Surfaced
+    // by the user during Sprint 26 sim smoke (2026-05-25).
+    if (authUnsettled) {
+      // Auth still loading — don't fire the sign-in Alert; user likely IS
+      // signed in and the token is still being restored. Bail silently.
+      return;
+    }
+    if (!signedIn) {
+      await SheetManager.hide(props.sheetId);
+      Alert.alert(
+        'Sign in to publish',
+        'Reflections publish to the QuranReflect community under your name. Sign in with your Quran Foundation account to continue, or save a personal note instead (no sign-in needed).',
+        [
+          {text: 'Cancel', style: 'cancel'},
+          {
+            text: 'Sign in',
+            onPress: () => router.push('/(d.settings)/sign-in'),
+          },
+        ],
+      );
+      return;
+    }
     if (!isRange && verseKey) {
       const existing = await verseAnnotationService.getNotesForVerse(verseKey);
       const reflection = existing.find(n => n.qfPostId);
@@ -345,6 +383,8 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     }
     setActiveScreen('reflection');
   }, [
+    authUnsettled,
+    signedIn,
     isRange,
     verseKey,
     surahNumber,

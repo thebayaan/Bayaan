@@ -74,8 +74,8 @@ const SurahDivider: React.FC<SurahDividerProps> = ({
   nameColor,
   variant = 'withIcon',
 }) => {
-  // S17.11 (TECH_DEBT #43): subscribe to the preloaded fontMgr instead of
-  // running a parallel `useFonts` call that races at first-mount.
+  // Subscribe to the preloaded fontMgr instead of running a parallel
+  // `useFonts` call that races at first-mount.
   const nameFontMgr = useMushafFontMgr();
 
   const scaledDividerFont = getOrBuildDividerFont(width);

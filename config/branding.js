@@ -151,21 +151,23 @@ const branding = {
    * Favorites → Trending), with hidden rows appended at the end.
    */
   homeRowConfig: [
-    // ----- Visible rows (Sprint 13 + 14 lineup) -----
-    {id: 'continue-listening', enabled: true},
-    {id: 'rewayat', enabled: true}, // Qariah relabels as "Browse by Rewaya"
-    {id: 'country', enabled: true},
-    {id: 'translations', enabled: true}, // Sprint 15 (S15.5): flipped on — 3 translation reciters surface; auto-hides via empty-data guard if none exist
+    // ----- Visible rows (Sprint 26 lineup, per user direction 2026-05-24) -----
+    // Trimmed to 7 discovery-focused rows. Order is the visual order on the
+    // Listen tab; auto-hide-on-empty still applies (e.g. trending hides until
+    // the R2 JSON is populated).
+    {id: 'rewayat', enabled: true}, // Section title "Browse by Rewaya"
+    {id: 'country', enabled: true}, // Section title "Browse by Country"
+    {id: 'full-recording', enabled: true}, // Section title "Full Quran" (Sprint 26 rename from "Full Recording")
+    {id: 'trending', enabled: true}, // auto-hides on empty R2 JSON
+    {id: 'newly-added', enabled: true},
     {id: 'honored', enabled: true},
     {id: 'paradise', enabled: true},
-    {id: 'newly-added', enabled: true},
-    {id: 'full-recording', enabled: true},
-    {id: 'favorites', enabled: true},
-    {id: 'trending', enabled: true}, // auto-hides on empty R2 JSON
-    // ----- Flag-hidden rows (preserved per fork-discipline rule #2) -----
+    // ----- Sprint 26 — hidden per user direction (user-state + translations) -----
+    {id: 'continue-listening', enabled: false}, // user-state hero hidden; resume via player UI
+    {id: 'translations', enabled: false}, // Sprint 15 visible; Sprint 26 hidden — discovery-focus
+    {id: 'favorites', enabled: false}, // user-state row hidden
+    // ----- Flag-hidden Bayaan defaults (preserved per fork-discipline rule #2) -----
     {id: 'most-played', enabled: false}, // Sprint 13 hid (was Sprint 8 default-on)
-    // Bayaan defaults — explicitly hidden by Qariah curation
-
     {id: 'new-to-quran', enabled: false},
     {id: 'featured', enabled: false},
     {id: 'adhkar', enabled: false}, // Qariah doesn't ship adhkar at launch
@@ -176,6 +178,34 @@ const branding = {
     {id: 'follow-along', enabled: false},
     {id: 'collection', enabled: false},
   ],
+
+  /**
+   * RFC-015 — base URL for ayah-timestamp JSONs. Points at Qariah's own
+   * R2 bucket (`new.qariah-storage.xyz/timestamps/...`) so when Qariah
+   * starts mirroring timestamps for non-Zaynab reciters (TECH_DEBT #36
+   * trigger), the fetch path resolves against the right CDN. Field
+   * absent from Bayaan's branding.js → consumer applies the
+   * `cdn.thebayaan.com/timestamps` fallback. See upstream RFC-015
+   * (thebayaan/Bayaan combined doc+code PR) and TECH_DEBT #88 (closed
+   * by this adoption).
+   */
+  timestampCdnBase: 'https://new.qariah-storage.xyz/timestamps',
+
+  /**
+   * RFC-014 — opt out of the gorhom bottom-sheet scrollable wrapper on the
+   * player's Mushaf FlashList. Qariah's catalog includes partial-ayah
+   * recitations (e.g. Bouchra Ferhat's Al-Baqarah 79–86); RFC-013's
+   * `initialPlayerVerseKey` mechanism issues a 2-rAF deferred
+   * `scrollToIndex` to anchor those tracks. The gorhom wrapper intercepts
+   * imperative scrolls while the sheet animation is in transition (any
+   * state other than EXTENDED/FILL_PARENT), which on iOS Release builds
+   * silently no-ops our anchor call → track plays from ayah 79 but list
+   * lands at ayah 1. Switching to 'native' bypasses the wrapper; the
+   * sheet stays dismissable via the (×) button in the player header.
+   * See Sprint 23 fix + Sprint 24 regression diagnosis (retro) and
+   * upstream RFC-014 (thebayaan/Bayaan#279 doc / #285 code).
+   */
+  playerMushafScrollBehavior: 'native',
 
   /**
    * RFC-013 — anchor the PlayerSheet ayah list on the start of a partial
@@ -226,6 +256,14 @@ const branding = {
       'comment.read',
     ],
   },
+  // NOTE: A second `homeRowConfig` literal previously sat here (Bayaan's
+  // hardcoded 12-row default, carried in from an upstream merge). JavaScript
+  // object-literal duplicate-key semantics meant THIS later block silently
+  // shadowed Qariah's curated array above — RecitersView.tsx then rendered
+  // Bayaan's order with "Exclusives" visible, even though the source code at
+  // line ~153 declared a 7-row Qariah lineup. Removed 2026-05-25. If a future
+  // upstream sync re-introduces this block, delete it again and keep only the
+  // single Qariah `homeRowConfig` near the top of this file.
 };
 
 /**

@@ -67,6 +67,7 @@ BUNDLE=false
 CLEAN=false
 PROD_OVERRIDE=false
 PRELIVE_OVERRIDE=false
+UPLOAD_TRACK=""
 for arg in "$@"; do
     case $arg in
         --bundle)
@@ -81,13 +82,29 @@ for arg in "$@"; do
         --prelive)
             PRELIVE_OVERRIDE=true
             ;;
+        --upload=*)
+            # Auto-invoke scripts/android-upload-play.sh after a successful
+            # build. Implies --bundle (Play Console only accepts AABs).
+            UPLOAD_TRACK="${arg#*=}"
+            BUNDLE=true
+            ;;
         *)
             echo -e "${RED}❌ Unknown argument: $arg${NC}"
-            echo "Usage: ./scripts/android-archive.sh [--bundle] [--clean] [--prod|--prelive]"
+            echo "Usage: ./scripts/android-archive.sh [--bundle] [--clean] [--prod|--prelive] [--upload=<internal|beta|production>]"
             exit 1
             ;;
     esac
 done
+
+if [ -n "$UPLOAD_TRACK" ]; then
+    case "$UPLOAD_TRACK" in
+        internal|alpha|beta|production) ;;
+        *)
+            echo -e "${RED}❌ --upload track must be one of: internal | alpha | beta | production (got: $UPLOAD_TRACK)${NC}"
+            exit 1
+            ;;
+    esac
+fi
 
 if [ "$PROD_OVERRIDE" = true ] && [ "$PRELIVE_OVERRIDE" = true ]; then
     echo -e "${RED}❌ --prod and --prelive are mutually exclusive.${NC}"
@@ -245,8 +262,16 @@ if [ "$BUNDLE" = true ]; then
     echo -e "${GREEN}✅ Signed AAB: $AAB_PATH${NC}"
 fi
 
-echo -e "\n${GREEN}🎉 Done!${NC}"
+echo -e "\n${GREEN}🎉 Build done!${NC}"
 echo -e "  APK: $APK_PATH"
 if [ "$BUNDLE" = true ]; then
     echo -e "  AAB: $AAB_PATH"
+fi
+
+# Auto-upload to Play Console if --upload=<track> was passed. Mirrors
+# scripts/ios-archive.sh's --upload pattern; delegated to a dedicated
+# script so the upload logic is testable + reusable in cron contexts.
+if [ -n "$UPLOAD_TRACK" ]; then
+    echo -e "\n${YELLOW}🚀 Auto-uploading to Play Console (track: $UPLOAD_TRACK)…${NC}"
+    "$SCRIPT_DIR/android-upload-play.sh" --track="$UPLOAD_TRACK" "$AAB_PATH"
 fi

@@ -1,0 +1,10 @@
+# Qariah v2 — Code owners
+#
+# Every file in this repo is owned by @omar-zarka. Branch protection on
+# `qariah-main` requires CODEOWNERS review on every PR; this single rule
+# routes that review to omar-zarka without needing per-path entries.
+#
+# See `.github/workflows/` for the required-status-checks gate that
+# pairs with this file.
+
+* @omar-zarka

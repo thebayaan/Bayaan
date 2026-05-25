@@ -96,6 +96,61 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-25 — **Sprint 26 post-close amendment.** Duplicate-key regression caught during screenshot validation: `config/branding.js` had two `homeRowConfig` keys in the same object literal (line 153 Qariah's curated 7-row lineup added in close-out commit `db12de0`; line 264 Bayaan's hardcoded 12-row default carried in from an earlier upstream merge). JS object-literal duplicate-key semantics — the later block wins — silently shadowed Qariah's array at runtime. All three Sprint 26 shipped artifacts (iOS TestFlight `3.1.6 (1106)` UUID `6a04487c-130d-4b11-9302-fa36cf33d8cb`, Android AAB `3.1.6 (1106)` at `/tmp/qariah-3.1.6-1106-s26.aab`, APK `3.1.6 (1106)`) carry the bug and are KNOWN-STALE. Fix: commit `46cc59c` removed the duplicate + added a tombstone comment. Pushed to PR #42. Re-verified on emulator install: 7-row lineup now renders correctly (Browse by Rewaya → Country → Full Quran → Trending This Week → Newly Added → Honored → Paradise).
+
+Two new TECH_DEBT rows opened: **#91** (add `'no-dupe-keys': 'error'` to ESLint — trivial Sprint 27 fix; eligible upstream chore PR for Bayaan), **#92** (`qariah-post-sprint` skill Step 14 needs an explicit post-close-commit boot-gate sub-step that compares archive SHA against `git rev-parse HEAD` and an install + render verification for sprints that touch row config / layout / labels).
+
+Three new standing rules (Sprint 26 #6/#7/#8 — see `planning/retro-sprint-26.md`):
+6. Object-literal duplicate keys are silent in JS and the lint rule that catches them was never enabled.
+7. Boot-gate verification must run AFTER the close-out commit, not just before — the close-out commit `db12de0` touched UI surface that nothing verified.
+8. Install + render on emulator is the only true boot-gate for UI-touching sprints; static analysis (`tsc --noEmit`, branding-conformance lint, bundle string-grep) all passed because both arrays existed in source AND in the Hermes string table.
+
+Re-publish posture: next TestFlight + AAB held until logo source fix lands so both fixes bundle into one clean publish at `3.1.6 (1108+)`. Logo source PNG at `assets/branding/_source/qariah-logo-short.png` pending designer/user update; instructions given in chat (Photopea browser editor recommended).
+
+Osman maintenance: PR #285 (RFC-014) merged earlier; agent addressed all Osman feedback on PR #286 (RFC-015) — commit `d229b87` on `feat/branding-timestamp-cdn-base` adds trailing-slash guard + per-element shape validation + cached_surahs.source legacy enum tombstone doc + replies to all 3 open questions. Re-requested review.
+
+---
+
+
+
+2026-05-24 — Sprint 26 (Upstream absorption — timestamps R2 mirror + CI/CD hardening + RFC-014/-015 adoption + Listen-tab rearrangement) **CLOSED**. Same-day autonomous kickoff + close. Scoped as a 4-story quiet-infra absorption sprint at kickoff; expanded mid-flight on user direction to a 14-story bundle. Detail in `planning/retro-sprint-26.md` + `planning/handoffs/handoff-sprint-26.md`.
+
+**Headline:** Absorbed Bayaan PR #278 (timestamps R2 mirror, +1154/-1551) + 5 others. Shipped 2 new Bayaan upstream PRs (RFC-014 code [#285](https://github.com/thebayaan/Bayaan/pull/285) supersending #279 after Osman approved with substantive shape feedback; RFC-015 combined doc+code [#286](https://github.com/thebayaan/Bayaan/pull/286)). Both RFCs adopted Qariah-side, retiring two existing hot-file divergences to config-only deltas. CI/CD hardening: branch protection config (gated on Pro upgrade), `scripts/android-upload-play.sh` (Google Play Developer API), `scripts/release-cadence.sh` (7-step flow) + `promote-beta-to-prod.yml` cron, weekly upstream-sync cron health audit (NEVER FIRED — recovery plan documented), enhanced `claude-code-review.yml` with DIVERGENCE/mirror-PR checks. Mid-sprint user adds: Listen-tab rearrangement (11 rows → 7 discovery-focused), "Full Recording" → "Full Quran" label, dark-logo fix copied in (TECH_DEBT #71 PARTIAL RESOLVED).
+
+**Sprint 26 deliverables:**
+- **S26.0 — Upstream absorption.** `git merge upstream/develop` absorbed PRs #278 (timestamps R2 mirror), #280/#281/#282/#283 (our S25 mirror PRs merged with Osman revisions), #284 (chore pbxproj sync). 26 conflict files; 13 taken upstream-wholesale, 10 hand-merged preserving Qariah divergences. `TimestampFetchService.ts` taken wholesale — `'r2'` branch dormant for Qariah (no reciter has `has_timestamps: true`); only Zaynab's `'local'` source resolves. Allowlist row added with TECH_DEBT #88 cross-reference (retired by S26.RFC15 adoption).
+- **S26.2 — TECH_DEBT cleanup.** #82 RESOLVED retroactively (PR #282 merged); #87 PARTIAL (getCredits factory landed via #283; JSX literals still owed); #88/#89/#90 NEW (#88 retired by RFC-15 adoption; #89 orphan `branding.shareWatermark`; #90 pre-existing `scripts/generate-icons.js` ios/Bayaan path bug).
+- **S26.RFC14** — Qariah-side adoption of `branding.playerMushafScrollBehavior: 'native'` (rename + 4-call-site coverage + `__DEV__` warning per Osman's review of #279); retires Sprint 23/24 QuranView inline divergence to a config-only delta. Bayaan upstream code-PR #285 supersedes doc-only #279.
+- **S26.RFC15** — Qariah-side adoption of `branding.timestampCdnBase: 'https://new.qariah-storage.xyz/timestamps'`. Closes TECH_DEBT #88; future Qariah timestamp R2 mirror will work out-of-the-box. Bayaan upstream combined doc+code PR #286.
+- **S26.CI bundle (5 deliverables):** CI-1 CODEOWNERS shipped, branch protection script ready (gated on GitHub Pro upgrade — `gh api` returns 403 on free private repo); CI-2 `scripts/android-upload-play.sh` (pure bash Google Play Developer API uploader, internal/beta/prod tracks); CI-3 `scripts/release-cadence.sh` 7-step state machine (boot-gate → beta → soak → prod-public-beta → 7-day timer → promote-to-prod) + `promote-beta-to-prod.yml` cron every 2 days; CI-4 weekly upstream-sync cron audit — **NEVER FIRED** at `docs/operations/weekly-upstream-sync-status.md` with 3 fix options; CI-5 `claude-code-review.yml` extended with DIVERGENCE + mirror-PR checks.
+- **S26.Audio (planning doc)** — 5-option analysis of audio stream protection alternatives at `planning/qariah-audio-stream-protection-options.md`. Supersedes Sprint 4-era QF-OAuth-gated approach (defeats anonymous browse + listen). Recommendation: Option 3 (Worker proxy + signed URLs without auth) + Option 4 (app-bundle secret) combined as Phase-1 bundle when a trigger fires.
+- **Mid-sprint Listen-tab rearrangement + label rename + dark-logo fix.** Per user direction at 2026-05-24 ~20:50: `branding.homeRowConfig` trimmed from 11 visible rows to 7 (Rewaya / Country / Full Quran / Trending / Newly Added / Honored / Paradise); hides continue-listening + translations + favorites. "Full Recording" → "Full Quran" in RecitersView. User-edited `assets/branding/ios-dark.png` + `ios-dark-beta.png` copied in (light/tinted variants still owe a fix — TECH_DEBT #71 PARTIAL).
+
+**TestFlight:** Sprint 26 beta `3.1.6 (1106)` on `com.qariah.app.beta` (Delivery UUID `6a04487c-130d-4b11-9302-fa36cf33d8cb`). Android AAB `3.1.6 (1106)` at `/tmp/qariah-3.1.6-1106-s26.aab` (Play upload deferred to user). Build numbers aligned — both 1106. Recovered second-try after first attempt hit ENOSPC (disk-full) mid-Sentry-symbol-upload; recovered by purging DerivedData (10 GB) + restoring pbxproj from EXIT-trap-leftover beta state.
+
+**Boot-gate:** `tsc --noEmit` ✅ clean throughout. branding-conformance ✅ clean (TimestampFetchService.ts allowlisted with rationale; retires when Bayaan PR #286 merges). iOS sim launch ✅ (iPhone 17 Pro Max + Debug Qariah running PID 17395 + Metro served bundle hot-reload to confirm row rearrangement live). Android emulator launch ✅ (`qariah_pixel_7` + APK 1106 installed + MainActivity top-resumed).
+
+**New standing rules (Sprint 26):**
+1. **`gh api` branch-protection endpoints require GitHub Pro on private repos.** Free-tier private repos return 403 on `PUT /repos/{owner}/{repo}/branches/{branch}/protection`. Either upgrade to Pro (~$4/mo) or flip the repo to public.
+2. **Bayaan PR turnaround on well-structured RFCs can be <10h.** RFC-014 (#279 doc-only) shipped 22:14Z → Osman approved with substantive feedback 23:54Z → revised code-PR #285 shipped same evening. The Sprint 15 standing rule (unusual structural patterns get doc-only first) keeps paying off.
+3. **Sub-agent worktree dispatch for parallel non-overlapping work scales cleanly.** Sprint 26 dispatched two sub-agents in separately rebased worktrees (`sprint-26-ci-isolated` + `sprint-26-rfc-isolated`). Both completed independently in ~15min; cherry-picked back cleanly with zero conflict. Hard-rule #10 satisfied.
+4. **Mid-sprint scope expansion is fine when user is foreground-steering.** Sprint 26 expanded from 4 stories at kickoff to 14 mid-flight. Kickoff scope is a hypothesis; product judgment overrides.
+5. **iOS archive ENOSPC mid-Sentry-symbol-upload is a recoverable class.** Symptom: xcodebuild stuck at 0% CPU, child sentry-cli CPU drops to 0 after partial upload. Recovery: kill xcodebuild, purge `~/Library/Developer/Xcode/DerivedData/Qariah-*` (~10 GB), check pbxproj state (EXIT trap likely didn't fire — may be left in beta-patched state requiring `git checkout`), re-run with `VERIFY_FIX=1` to repatch version sync.
+6. **Document trigger gates for deferred work.** Audio stream protection has 3 explicit Phase-1 triggers documented (bandwidth alarm, reciter ask, competitor surfaces). When triggered, decision-making time is zero.
+
+**Deferred to Sprint 27:**
+- **Logo regen** — light/tinted variants still owe a fix; pending designer source-PNG update OR in-place edits matching dark fix.
+- **Weekly upstream-sync cron repair** — audit confirmed NEVER fired. Recommend GH Action path from `docs/operations/weekly-upstream-sync-status.md`.
+- **Branch protection rollout** — user upgrades GitHub Pro OR flips repo public, then `bash scripts/configure-branch-protection.sh`.
+- **Play service-account JSON provisioning** — user-action (GCP); enables `scripts/android-upload-play.sh` automation + `promote-beta-to-prod.yml` cron Android step.
+- **Phase 1 audio stream proxy** — fires when a trigger from `planning/qariah-audio-stream-protection-options.md` lands.
+- **TECH_DEBT carryovers** — #30 (screenshots — may close via S26.7), #34, #36, #53, #56, #70, #71 PARTIAL, #80, #87 follow-on (credits.tsx JSX literals upstream chore PR), #89 orphan `branding.shareWatermark`, #90 generate-icons.js path bug.
+- **RFC-014 + RFC-015 absorption** post-Osman-merge — when #285 + #286 merge, retire local fallback strings + ledger row updates.
+- **Greta real-device validation** of S24.1 + S24.2 against TF-989 + AAB-988 on Samsung A55 — pending external (user-driven).
+- All Sprint 25 standing carryovers.
+
+---
+
 2026-05-24 — Sprint 25 (Upstream maintenance + carryover cleanup) **CLOSED**. Same-day autonomous kickoff + close. Quiet-infra sprint clearing Sprint 24's full upstream-chore carryover queue. Detail in `planning/retro-sprint-25.md` + `planning/handoffs/handoff-sprint-25.md`. PR [omar-zarka/qariah-v2#41](https://github.com/omar-zarka/qariah-v2/pull/41).
 
 **Headline:** 7 of 8 in-scope stories landed (1 deferred with explicit reasoning). 5 NEW upstream Bayaan PRs (#279–#283) on top of #275 + #277 merged this morning. Two Qariah-side hot-file divergences retired (S25.2 `qariahListenTabTopGrid` → RFC-008 seam; S25.3 verify-version-sync widened to extension targets, closes Sprint 24 archive warning + TECH_DEBT #85).

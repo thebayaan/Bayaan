@@ -598,13 +598,22 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       isFeatureEnabled('qariahNewlyAddedRow') ? getNewlyAddedReciters(30) : [],
     [],
   );
-  const fullRecordingReciters = useMemo(
-    () =>
-      isFeatureEnabled('qariahFullRecordingRow')
-        ? seededShuffle(getFullRecordingReciters(), sessionSeed + 12)
-        : [],
-    [sessionSeed],
-  );
+  const fullRecordingReciters = useMemo(() => {
+    if (!isFeatureEnabled('qariahFullRecordingRow')) return [];
+    // Sprint 26 user-feedback — Translation reciters (e.g. Maryam from
+    // Elgo Academy, Spanish) satisfy the 114-surah `getFullRecordingReciters`
+    // filter because their translation tracks span the whole Quran. Anchor
+    // them to the END of the row so the Arabic recitations always lead;
+    // shuffle only within each group so the Arabic carousel still rotates
+    // per session.
+    const all = getFullRecordingReciters();
+    const arabic = all.filter(r => !r.translation);
+    const translations = all.filter(r => !!r.translation);
+    return [
+      ...seededShuffle(arabic, sessionSeed + 12),
+      ...seededShuffle(translations, sessionSeed + 13),
+    ];
+  }, [sessionSeed]);
 
   // Sprint 14 — Sprint-13's `exploreSurahs` row is removed; the Surahs
   // tile in `ListenTabTopGrid` (Sprint 19 V1) is its replacement entry
@@ -832,7 +841,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           'full-recording':
             fullRecordingReciters.length > 0 ? (
               <Section
-                title="Full Recording"
+                title="Full Quran"
                 data={fullRecordingReciters}
                 variant="default"
                 onReciterPress={onReciterPress}
