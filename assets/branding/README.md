@@ -88,8 +88,14 @@ magick "$TMP/q-on-transparent.png" -fill '#a4bba9' -opaque '#2f5059' "$TMP/logo-
 # White silhouette — for notification icon (Android strips color to alpha)
 magick "$TMP/q-on-transparent.png" -channel RGB -evaluate set 100% +channel "$TMP/q-with-mushaf-white.png"
 
-# 1+2 — iOS legacy + light: master is already sage-on-1024, just resize
-magick "$SRC" -resize 1024x1024 -alpha off "$OUT/icon.png"
+# 1+2 — iOS legacy + light: extract Q-on-transparent, scale to 60% of the
+# canvas, composite back onto sage. DON'T just resize the master directly —
+# the user-supplied sage-baked master draws the Q at ~85% of its canvas,
+# which makes the AppIcon Q crowd the icon edges (vs the breathing-room
+# proportions of pre-2026-05-25 builds). 615/1024 ≈ 60% scale restores the
+# pre-refresh visual proportions. Build 988 was the first to ship the
+# crowded-Q version; build 989+ uses this recipe.
+magick "$TMP/q-on-transparent.png" -resize 615x615 -background '#a4bba9' -gravity center -extent 1024x1024 -alpha off "$OUT/icon.png"
 cp "$OUT/icon.png" "$OUT/ios-light.png"
 
 # 3 — iOS dark: inverted (sage Q) on Teal
