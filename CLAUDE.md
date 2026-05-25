@@ -111,7 +111,31 @@ Osman maintenance: PR #285 (RFC-014) merged earlier; agent addressed all Osman f
 
 ---
 
+2026-05-25 — **Sprint 26 PR #42 SQUASH-MERGED + iOS PROD TestFlight published.** PR [omar-zarka/qariah-v2#42](https://github.com/omar-zarka/qariah-v2/pull/42) landed at `cf958b1` on `qariah-main` via `gh pr merge --admin` (GitHub Actions checks couldn't run due to org-level Actions billing block — code-review stand-in via `feature-dev:code-reviewer` agent caught 1 MED finding addressed in `6655d0d` before merge). Bundles 127 commits including 6 post-close additions on top of the original Sprint 26 close:
 
+| Commit | Fix |
+|---|---|
+| `46cc59c` | `config/branding.js` — removed duplicate `homeRowConfig` key (Bayaan default was shadowing Qariah's curated 7-row lineup at runtime; static analysis missed it because both arrays serialized identically into the Hermes string table) |
+| `93821ea` | `services/timestamps/TimestampFetchService.ts` — restored `'local'` source check that S26.0 wholesale absorption of PR #278 silently dropped; Zaynab Talha bundled-timings divergence preserved |
+| `d219992` | `ReciterProfile.tsx` gates "My Uploads" tab on `isFeatureEnabled('userUploads')`; `VerseActionsSheet.handleReflection` requires sign-in (Alert + route to `/(d.settings)/sign-in`) |
+| `bfc2a18` | Logo refresh — user-supplied sage-baked master at `_source/qariah-logo-short.png` replaces transparent-bg master; eliminates "closed-circle" visual artifact; 41 files regen'd including 8 derived branding PNGs, iOS AppIcon, iOS SplashScreenLogo, Android mipmaps, notification drawables |
+| `32e3955` | `RecitersView.tsx` "Full Quran" row — splits Arabic vs translation reciters via `!!r.translation`, shuffles each group independently with `sessionSeed+12`/`+13`, concatenates Arabic-first. Translation reciters (e.g. Maryam from Elgo Academy Spanish) anchor row tail |
+| `6655d0d` | `VerseActionsSheet` — don't fire sign-in Alert when `authStatus === 'loading'`; bail silently to avoid false-positive prompt during cold-start token refresh |
+
+**Prod publish (off qariah-main HEAD `cf958b1`):**
+- **iOS TestFlight prod** — `3.1.6 (988)` on `com.qariah.app` (QF prod env), via `./scripts/ios-archive.sh --upload -y` with `VERIFY_FIX=1`. Delivery UUID `75956abc-2b3a-4f89-9fc1-526879d915db`. Target external group: **Public Link** (user assigns in App Store Connect post-processing). Supersedes prior prod `3.1.5 (973)` from Sprint 21 round-2.
+- **Android prod AAB** — `3.1.6 (988)` at `/tmp/qariah-3.1.6-988-prod.aab` (222 MB) + APK at `/tmp/qariah-3.1.6-988-prod.apk` (294 MB). **Play Open testing upload BLOCKED** on Google Cloud org policy `iam.disableServiceAccountKeyCreation` preventing service-account JSON download — three workaround paths (Option A: no-org project; Option B: org admin disables policy; Option C: manual Play Console UI upload) documented to user. Once SA JSON lives at `~/.android/play-service-account.json` with `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` set in `.env.local`, fire `./scripts/android-upload-play.sh --track=beta /tmp/qariah-3.1.6-988-prod.aab`.
+
+**Screenshots compressed** (`assets/screenshots/{ios,android}/`): 13 iOS + 13 Android PNGs via pngquant `--quality=80-95` + oxipng `-o 4`. iOS 13 MB → 2.9 MB (78%), Android 7.9 MB → 1.9 MB (76%). Native sizes preserved — iOS 1320×2868 (iPhone 17 Pro Max, App Store 6.9" canonical), Android 1080×2400. Ready for App Store Connect + Play Console upload.
+
+**Operational learnings (codify as standing rules):**
+1. **GitHub Actions org-level billing blocks fail ALL checks identically.** The "FAILURE" conclusion is misleading — the runner never started. When `gh run view` shows "The job was not started because recent account payments have failed", treat as a billing infrastructure issue, not a code failure. Local equivalence: `feature-dev:code-reviewer` agent + manual branding-conformance grep + `npx tsc --noEmit`.
+2. **Don't run iOS xcodebuild + Android gradle `:app:packageRelease` concurrently on this machine.** Two parallel native builds OOM'd the Gradle daemon. Sequential is the safe pattern — even with `--clean`, iOS-then-Android works fine.
+3. **`./scripts/android-archive.sh --clean` triggers a React Native codegen catch-22.** The `externalNativeBuildCleanDebug` task depends on codegen artifacts in `node_modules/@react-native-async-storage/async-storage/android/build/generated/source/codegen/jni/` which the clean itself just deleted. Drop `--clean` unless explicitly needed; if needed, follow with `npx expo prebuild --platform android` to regen codegen before retry.
+4. **`scripts/ios-archive.sh` aborts fast on version drift.** When iOS Info.plist + pbxproj show a build number that doesn't match `git rev-list --count HEAD`, the script bails with a `❌ Version drift detected` error before any xcodebuild work. Recovery: `VERIFY_FIX=1 ./scripts/ios-archive.sh --upload -y` auto-patches in place + archives in one shot.
+5. **Google Cloud's `iam.disableServiceAccountKeyCreation` is enforced at the org level.** A new SA in an org-attached project can't download its JSON key. Three workarounds: (a) create the SA in a project under "No organization" (works for personal Gmail accounts that didn't explicitly create an org), (b) `roles/orgpolicy.policyAdmin` user disables the constraint, (c) skip the API and upload manually each time. Codified in TECH_DEBT #94.
+
+---
 
 2026-05-24 — Sprint 26 (Upstream absorption — timestamps R2 mirror + CI/CD hardening + RFC-014/-015 adoption + Listen-tab rearrangement) **CLOSED**. Same-day autonomous kickoff + close. Scoped as a 4-story quiet-infra absorption sprint at kickoff; expanded mid-flight on user direction to a 14-story bundle. Detail in `planning/retro-sprint-26.md` + `planning/handoffs/handoff-sprint-26.md`.
 

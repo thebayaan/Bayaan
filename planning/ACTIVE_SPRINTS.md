@@ -46,12 +46,14 @@ Every active sprint declares the following at kickoff:
 ## Closed (last 30 days)
 
 ### Sprint 26 — Upstream absorption (timestamps R2 mirror) + CI/CD hardening + RFC adoption
-- **Status:** Closed 2026-05-24 — same-day autonomous kickoff + close; PR pending against `qariah-main`.
-- **Branch:** `sprint-26-qariah-upstream-absorption`
+- **Status:** Closed 2026-05-25 — PR [omar-zarka/qariah-v2#42](https://github.com/omar-zarka/qariah-v2/pull/42) squash-merged at `cf958b1`.
+- **Branch:** `sprint-26-qariah-upstream-absorption` (merged + deleted upstream)
 - **Worktree:** `~/claude/qariah-v2-sprint-26/`
 - **Kickoff:** 2026-05-24
-- **Story IDs:** S26.0 (upstream absorption), S26.2 (TECH_DEBT cleanup), S26.5 (boot-gate), S26.6 (TF beta + AAB); CI-1..5 (branch protection, fastlane supply, release cadence, cron audit, claude-review enhancements); S26.RFC14 + S26.RFC15 (Qariah-side adoption + Bayaan upstream PRs #285 + #286); S26.Audio (5-option analysis planning doc); S26.7 dual-emulator screenshots; mid-sprint Listen-tab rearrangement + "Full Quran" label + dark-logo fix per user direction.
-- **TestFlight beta:** iOS `3.1.6 (1106)` on `com.qariah.app.beta`, Delivery UUID `6a04487c-130d-4b11-9302-fa36cf33d8cb`. Android AAB `3.1.6 (1106)` built at `/tmp/qariah-3.1.6-1106-s26.aab` (Play upload deferred to user).
+- **Story IDs:** S26.0 (upstream absorption), S26.2 (TECH_DEBT cleanup), S26.5 (boot-gate), S26.6 (TF beta + AAB); CI-1..5 (branch protection, fastlane supply, release cadence, cron audit, claude-review enhancements); S26.RFC14 + S26.RFC15 (Qariah-side adoption + Bayaan upstream PRs #285 + #286); S26.Audio (5-option analysis planning doc); S26.7 dual-emulator screenshots; mid-sprint Listen-tab rearrangement + "Full Quran" label + dark-logo fix per user direction. Post-close adds: `46cc59c` homeRowConfig duplicate-key fix, `93821ea` bundled-timings restoration, `d219992` My Uploads gate + Publish Reflection auth gate, `bfc2a18` logo refresh from sage-baked master, `32e3955` Full Quran translation-reciter row sort, `6655d0d` auth-loading guard.
+- **TestFlight beta:** iOS `3.1.6 (1106)` (KNOWN-STALE — superseded by `1108` and `1113`).
+- **TestFlight prod (2026-05-25, post-PR-#42-merge):** iOS `3.1.6 (988)` on `com.qariah.app` (QF prod env), Delivery UUID `75956abc-2b3a-4f89-9fc1-526879d915db`. Target group: External Testing → Public Link (manual route in App Store Connect post-upload).
+- **Android prod AAB (2026-05-25):** `3.1.6 (988)` at `/tmp/qariah-3.1.6-988-prod.aab` (222 MB). Sideload APK at `/tmp/qariah-3.1.6-988-prod.apk` (294 MB). Target track: Play Open testing. Upload via `./scripts/android-upload-play.sh --track=beta /tmp/qariah-3.1.6-988-prod.aab` once Play Console SA JSON is provisioned (org policy `iam.disableServiceAccountKeyCreation` workaround — see TECH_DEBT row).
 
 ### Sprint 25 — Upstream maintenance + carryover cleanup
 - **Status:** Closed 2026-05-24 — autonomous same-day kickoff + close; PR [omar-zarka/qariah-v2#41](https://github.com/omar-zarka/qariah-v2/pull/41) open against `qariah-main`.
