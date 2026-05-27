@@ -133,7 +133,7 @@ The catalog-ownership shift (api-v3 regen → manual) is the deeper change. It m
                          │
             ┌──────────────────────────────────────────┐
             │  Cloudflare Access (Google SSO)          │
-            │  Policy: ops-team@qariah.app             │
+            │  Policy: *@qariah.org                    │
             └────────────▲─────────────────────────────┘
                          │
             ┌──────────────────────────────────────────┐
@@ -184,19 +184,19 @@ The catalog-ownership shift (api-v3 regen → manual) is the deeper change. It m
 {
   "version": 7,
   "updated_at": "2026-05-15T18:32:11Z",
-  "actor_email": "ops@qariah.app"
+  "actor_email": "ops@qariah.org"
 }
 ```
 
 `audit-log.ndjson` (append-only, one line per write):
 
 ```json
-{"ts":"2026-05-15T18:32:11Z","actor":"ops@qariah.app","action":"reciter.update","target":"maryam-amir","fields":["bio_en","country"],"version_before":6,"version_after":7}
+{"ts":"2026-05-15T18:32:11Z","actor":"ops@qariah.org","action":"reciter.update","target":"maryam-amir","fields":["bio_en","country"],"version_before":6,"version_after":7}
 ```
 
 ### Auth & authorization
 
-- **Cloudflare Access** sits in front of both `/` and `/api/*`. Google SSO; allowlist via Access policy on `@qariah.app` email domain (or named list).
+- **Cloudflare Access** sits in front of both `/` and `/api/*`. Google SSO; allowlist via Access policy on `@qariah.org` email domain (the org's people-domain; `qariah.app` is the product bundle ID, not used for human identities). Add explicit emails as a second Include rule for outside collaborators.
 - Functions read `Cf-Access-Authenticated-User-Email` header (signed JWT, set by Access edge). No app-level auth code, no tokens to manage.
 - Authorization is binary in v1: any authenticated user can do anything. Add role gating in v2 if needed.
 
