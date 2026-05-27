@@ -292,10 +292,22 @@ export default function SettingsScreen() {
         router.push('/(d.settings)/whats-new');
         break;
       case 'support':
-        await Linking.openURL(branding.supportUrl);
+        // Prefer mailto: → opens user's mail app pre-addressed to
+        // branding.supportEmail. Falls back to supportUrl if Linking
+        // can't handle mailto: (rare; happens on devices without any
+        // mail app configured, e.g. fresh-install simulators).
+        {
+          const mailto = `mailto:${branding.supportEmail}?subject=${encodeURIComponent(`${branding.appName} support`)}`;
+          const canOpenMail = await Linking.canOpenURL(mailto);
+          await Linking.openURL(canOpenMail ? mailto : branding.supportUrl);
+        }
         break;
       case 'featureRequest':
-        await Linking.openURL(branding.supportUrl);
+        {
+          const mailto = `mailto:${branding.supportEmail}?subject=${encodeURIComponent(`${branding.appName} feature request`)}`;
+          const canOpenMail = await Linking.canOpenURL(mailto);
+          await Linking.openURL(canOpenMail ? mailto : branding.supportUrl);
+        }
         break;
       case 'terms':
         await Linking.openURL(branding.termsUrl);

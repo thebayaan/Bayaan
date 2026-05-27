@@ -232,6 +232,12 @@ export interface QariahBranding extends Branding {
   /** Universal-link host. Set when DNS + apple-app-site-association are wired. */
   associatedDomain: string | undefined;
 
+  /**
+   * User-facing support contact email. Settings → Support / Feature
+   * Request fire `mailto:<supportEmail>` intents pointed here.
+   */
+  supportEmail: string;
+
   /** Extra URLs beyond upstream's flat support/terms/privacy/share fields. */
   urls: {
     readonly home: string;

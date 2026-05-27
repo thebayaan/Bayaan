@@ -73,7 +73,7 @@ We don't show ads. We don't sell data. We don't ask you to sign in. The only net
 
 CONTACT
 
-Questions, feedback, or a recording you'd like us to consider? Email support@qariah.app.
+Questions, feedback, or a recording you'd like us to consider? Email info@qariah.org.
 
 Qariah is a sister project of Bayaan (an open-source Qur'an app for male reciters) and inherits the same audio engine and design discipline.
 ```
@@ -89,9 +89,10 @@ quran,qur'an,recitation,women,female,reciter,qariah,islam,muslim,arabic,riwayah,
 
 | Field | Value |
 |---|---|
-| Marketing URL | https://qariah.app |
-| Support URL | https://qariah.app/support |
-| Privacy Policy URL | https://qariah.app/privacy |
+| Marketing URL | https://qariah.org |
+| Support URL | https://qariah.org/support |
+| Privacy Policy URL | https://qariah.org/privacy |
+| Support contact email (Play Console "Store settings" only — Apple has no public email field; users see Support URL) | info@qariah.org |
 
 ## What's New (release notes; max 4000 chars)
 
@@ -138,9 +139,10 @@ None for v2.0. Qariah ships free, ad-free, no IAP.
 
 ## Pre-flight before submission
 
-- [ ] Privacy Policy live at https://qariah.app/privacy
-- [ ] Support page live at https://qariah.app/support
-- [ ] Marketing site has at minimum a landing page at https://qariah.app
+- [ ] Privacy Policy live at https://qariah.org/privacy
+- [ ] Support page live at https://qariah.org/support
+- [ ] Marketing site has at minimum a landing page at https://qariah.org
+- [ ] Play Console → Store settings → Email field set to `info@qariah.org` (Google exposes this publicly on the listing; Apple does not have an equivalent)
 - [ ] Production QF credentials acquired (S5.4) — listing references real prod auth, not prelive
 - [ ] App icon polished + matches the icon embedded in the build
 - [ ] At least 2 screenshots per required device size, in the relevant Apple "device frame" if Apple still allows it

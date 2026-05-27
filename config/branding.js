@@ -33,10 +33,17 @@ const branding = {
     ios: 'com.qariah.app',
     android: 'com.qariah.app',
   },
-  supportUrl: 'https://qariah.app/support',
-  termsUrl: 'https://qariah.app/terms',
-  privacyUrl: 'https://qariah.app/privacy',
-  shareBaseUrl: 'https://app.qariah.app',
+  supportUrl: 'https://qariah.org/support',
+  termsUrl: 'https://qariah.org/terms',
+  privacyUrl: 'https://qariah.org/privacy',
+  // NOTE: shareBaseUrl is the universal-link host for share-card deep links.
+  // Switched 2026-05-27 along with the rest of the URL surface qariah.app → qariah.org.
+  // Universal-link config (apple-app-site-association + Android assetlinks.json)
+  // must be served from this host for deep links in newly-shared cards to
+  // route back into the app. Until that's wired up, the link still opens in
+  // a browser as a graceful fallback. The bundle ID (com.qariah.app) is
+  // unchanged — that's product infra, separate from the people-domain.
+  shareBaseUrl: 'https://app.qariah.org',
   emailProductName: 'Qariah',
   catalog: {
     // RFC-007 fields:
@@ -66,9 +73,18 @@ const branding = {
   /** Universal-link host. Set when DNS + apple-app-site-association are wired up. */
   associatedDomain: undefined,
 
+  /**
+   * User-facing support contact email. Used by Settings → Support /
+   * Feature Request menu items to fire a `mailto:` intent (opens the
+   * user's default mail app pre-addressed). Preferred over opening
+   * supportUrl in a browser because most users have a mail app and
+   * fewer have an account on the support website.
+   */
+  supportEmail: 'info@qariah.org',
+
   /** Extra URLs beyond upstream's flat support/terms/privacy/share fields. */
   urls: {
-    home: 'https://qariah.app',
+    home: 'https://qariah.org',
     github: 'https://github.com/Qariah',
   },
 
