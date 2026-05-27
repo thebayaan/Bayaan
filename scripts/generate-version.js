@@ -60,11 +60,57 @@ function getSemanticVersion() {
 }
 
 /**
- * Get build number from total commit count
- * This ensures build numbers always increase
+ * Floor offset added to every auto-derived build number so that both iOS
+ * and Android can publish from `git rev-list --count HEAD` without
+ * platform-specific overrides.
+ *
+ * Why this exists: Google Play tracks `versionCode` strictly-increasing
+ * **globally per package name**, regardless of `versionName`. iOS App
+ * Store Connect tracks `CFBundleVersion` per `(bundle_id,
+ * marketing_version)` pair — so iOS resets per marketing-version bump,
+ * Android does not. Whenever the Android floor (highest versionCode
+ * ever uploaded to Play for `com.qariah.app`) exceeds the current
+ * `git rev-list --count HEAD`, fresh archives would be rejected by
+ * Play with "version code N has already been used" or "must be higher
+ * than M". The historical fix was to pass `BUILD_NUMBER=<floor+1>` on
+ * the Android archive, which silently desynchronized iOS and Android
+ * build numbers (Sprint 26 left Android at 1115, iOS at 1106; Sprint
+ * 27 republish put iOS at 995, Android at 1116 — 121-unit gap).
+ *
+ * This offset folds the floor back into the auto-derive so both
+ * platforms get the same build number from `git rev-list --count +
+ * VERSION_CODE_OFFSET`. The number is monotonically increasing, lands
+ * above Play's floor, and the simple "never override" rule from
+ * `docs/operations/version-numbering.md` works on both platforms.
+ *
+ * How to bump this constant:
+ * - Only bump it when a one-off Android upload moves the Play floor
+ *   above the current auto-derived number again (rare — should not
+ *   happen now that the offset is in place).
+ * - New value = (highest Play versionCode ever uploaded) - (current
+ *   `git rev-list --count HEAD`) + 1.
+ * - Record the bump in `planning/ACTIVE_SPRINTS.md` so the lineage
+ *   stays auditable.
+ *
+ * 2026-05-27 — set to 120 after Sprint 27 republish. At that time
+ * `git rev-list --count HEAD` = 997, Play floor on `com.qariah.app`
+ * = 1116 (Sprint 26's manual leapfrog beta upload). 997 + 120 = 1117,
+ * one above the floor. iOS beta most recently shipped as
+ * `3.1.7 (995)` on `com.qariah.app.beta`; the next iOS beta build at
+ * 1117 satisfies the (com.qariah.app.beta, 3.1.7) monotonic constraint
+ * because 1117 > 995.
+ */
+const VERSION_CODE_OFFSET = 120;
+
+/**
+ * Get build number from total commit count + VERSION_CODE_OFFSET.
+ * This ensures build numbers always increase AND always stay above
+ * Google Play's global per-package floor (see VERSION_CODE_OFFSET).
  */
 function getBuildNumber() {
-  // Override from env var if provided (useful for CI/CD)
+  // Override from env var if provided (useful for CI/CD or one-off
+  // recovery — applies as-is without the offset, on the assumption
+  // that callers know the floor when overriding).
   if (process.env.BUILD_NUMBER) {
     return process.env.BUILD_NUMBER;
   }
@@ -74,7 +120,8 @@ function getBuildNumber() {
 
   // Ensure it's a positive integer
   const count = parseInt(commitCount, 10);
-  return isNaN(count) || count <= 0 ? '1' : String(count);
+  const safeCount = isNaN(count) || count <= 0 ? 1 : count;
+  return String(safeCount + VERSION_CODE_OFFSET);
 }
 
 /**
