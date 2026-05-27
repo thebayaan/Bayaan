@@ -36,14 +36,17 @@ const branding = {
   supportUrl: 'https://qariah.org/support',
   termsUrl: 'https://qariah.org/terms',
   privacyUrl: 'https://qariah.org/privacy',
-  // NOTE: shareBaseUrl is the universal-link host for share-card deep links.
-  // Switched 2026-05-27 along with the rest of the URL surface qariah.app → qariah.org.
-  // Universal-link config (apple-app-site-association + Android assetlinks.json)
-  // must be served from this host for deep links in newly-shared cards to
-  // route back into the app. Until that's wired up, the link still opens in
-  // a browser as a graceful fallback. The bundle ID (com.qariah.app) is
-  // unchanged — that's product infra, separate from the people-domain.
-  shareBaseUrl: 'https://app.qariah.org',
+  // NOTE: shareBaseUrl is intentionally still on qariah.app while the rest of
+  // the URL surface moved to qariah.org (2026-05-27). It's the universal-link
+  // host for share-card deep links, which only resolves cleanly back into the
+  // app when the corresponding apple-app-site-association +
+  // Android assetlinks.json are served from this host. Flipping the host
+  // without serving those first would break deep-linking on every newly-
+  // shared card (graceful browser fallback, but still a regression for
+  // shared-card UX). Migration to app.qariah.org is tracked as TECH_DEBT
+  // entry — see TECH_DEBT.md "shareBaseUrl host migration qariah.app →
+  // qariah.org".
+  shareBaseUrl: 'https://app.qariah.app',
   emailProductName: 'Qariah',
   catalog: {
     // RFC-007 fields:
