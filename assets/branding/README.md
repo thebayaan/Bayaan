@@ -38,6 +38,8 @@ the PNG variants themselves. Keep them in sync when iterating:
 |---|---|---|
 | Qariah Teal | `#2f5059` | Q ring + book + tab on the logo; iOS dark icon bg; splash dark bg |
 | Qariah Sage | `#a4bba9` | Inner circle on the logo; iOS light icon bg; splash light bg; Android adaptive bg |
+| Beta Orange | `#c97a3b` | `ios-*-beta.png` BETA band — internal TestFlight variant |
+| Public-Beta Purple | `#5645a1` | `ios-*-public-beta.png` PUBLIC BETA band — external TestFlight Public Link variant (Sprint 27, 2026-05-28) |
 
 ## Files
 
@@ -51,6 +53,8 @@ the PNG variants themselves. Keep them in sync when iterating:
 | `notification_icon.png` | Android notification icon | **Q outline + mushaf** silhouette — Android strips color to alpha-only, so we drop the sage interior (becomes transparent) and convert the dark-teal Q ring, tab, and mushaf to white. The mushaf detail survives at status-bar scale; it grounds the icon as Qariah's even when monochrome. White-on-transparent. |
 | `splash-icon.png` | Splash logo (light mode) | Logo on transparent, scaled to **30% of canvas** (360/1200), centered. Sits on Sage `backgroundColor`. Sized down from 50% in Sprint 20 to fit Android 12+ `windowSplashScreenAnimatedIcon`'s 66.7% viewport with comfortable margin for the C glyph's asymmetric opening — see safe-zone math below. |
 | `splash-icon-dark.png` | Splash logo (dark mode) | Inverted-color logo on transparent, scaled to **30% of canvas** (360/1200), centered. Sits on Teal `backgroundColorDark`. |
+| `ios-{light,dark,tinted}-beta.png` | iOS internal-beta TestFlight icon | Same base as the matching non-beta variant + an **orange `#c97a3b` band** at the bottom 194px tall (y=830→1024), white bold "BETA" centered. Tinted variant uses solid gray band (system tint can't reach the band). Sprint 20. |
+| `ios-{light,dark,tinted}-public-beta.png` | iOS public-beta TestFlight Public Link icon | Same base as the matching non-beta variant + a **purple `#5645a1` band** at the bottom 194px tall (y=830→1024), white bold "PUBLIC BETA" centered. Tinted variant uses solid gray band. Sprint 27, 2026-05-28. |
 
 ## Regenerating
 
@@ -126,7 +130,44 @@ magick "$TMP/logo-inverted.png" -resize 360x360 -background transparent -gravity
 
 # 8 — Android notification: white Q+book on transparent
 magick "$TMP/q-with-mushaf-white.png" -resize 870x870 -background transparent -gravity center -extent 1024x1024 "$OUT/notification_icon.png"
+
+# 9+10+11 — iOS BETA-banded variants (internal TestFlight).
+#   Band rect: y=830→1024 (194px = ~19% of 1024). Sample colors taken from
+#   the existing files in Sprint 27 (#c97a3b orange, white text, ~100pt Arial-Bold).
+for v in light dark; do
+  magick "$OUT/ios-${v}.png" \
+    -fill '#c97a3b' -draw "rectangle 0,830 1024,1024" \
+    -fill white -font Arial-Bold -pointsize 128 \
+    -gravity south -annotate +0+45 "BETA" \
+    "$OUT/ios-${v}-beta.png"
+done
+# Tinted: solid gray band (system tint can't reach the band region).
+magick "$OUT/ios-tinted.png" \
+  -fill 'gray50' -draw "rectangle 0,830 1024,1024" \
+  -fill white -font Arial-Bold -pointsize 128 \
+  -gravity south -annotate +0+45 "BETA" \
+  "$OUT/ios-tinted-beta.png"
+
+# 12+13+14 — iOS PUBLIC-BETA-banded variants (external TestFlight Public Link).
+#   Same geometry as BETA, purple #5645a1 band, smaller 100pt text to fit "PUBLIC BETA".
+for v in light dark; do
+  magick "$OUT/ios-${v}.png" \
+    -fill '#5645a1' -draw "rectangle 0,830 1024,1024" \
+    -fill white -font Arial-Bold -pointsize 100 \
+    -gravity south -annotate +0+45 "PUBLIC BETA" \
+    "$OUT/ios-${v}-public-beta.png"
+done
+magick "$OUT/ios-tinted.png" \
+  -fill 'gray50' -draw "rectangle 0,830 1024,1024" \
+  -fill white -font Arial-Bold -pointsize 100 \
+  -gravity south -annotate +0+45 "PUBLIC BETA" \
+  "$OUT/ios-tinted-public-beta.png"
 ```
+
+The BETA + PUBLIC BETA variants are swapped into the AppIcon at archive
+time by `scripts/ios-archive.sh --beta` / `--public-beta`, with EXIT-trap
+restore to the prod icon. No need to commit them to the native asset
+catalog — the archive script handles that.
 
 After regen, also propagate to native asset catalogs:
 

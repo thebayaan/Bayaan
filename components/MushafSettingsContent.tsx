@@ -563,6 +563,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
   const {
     showTranslation,
     showTransliteration,
+    showCommunityReflections,
     showTajweed,
     arabicFontSize,
     translationFontSize,
@@ -572,6 +573,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     allahNameHighlightColor,
     toggleTranslation,
     toggleTransliteration,
+    toggleCommunityReflections,
     toggleTajweed,
     setArabicFontSize,
     setTranslationFontSize,
@@ -1015,6 +1017,32 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
               </>
             )}
           </View>
+
+          {/* Sprint 27 (S27.2) — Inline Community Reflections toggle.
+            * Gated on `branding.communityReflectionsProvider` so Bayaan
+            * upstream (no QuranReflect integration) doesn't see a dead
+            * control. The toggle stays visible when the user is signed
+            * out; `<AyahCommunityReflections />` renders a sign-in CTA
+            * card under the verse instead of reflections in that case
+            * (Sprint 27 plan). */}
+          {branding.communityReflectionsProvider && (
+            <View style={styles.card}>
+              <View style={styles.optionRow}>
+                <Text style={styles.optionLabel}>Community Reflections</Text>
+                <Switch
+                  trackColor={trackColor}
+                  thumbColor="#FFFFFF"
+                  ios_backgroundColor={trackColor.false}
+                  onValueChange={toggleCommunityReflections}
+                  value={showCommunityReflections}
+                  style={styles.switchStyle}
+                />
+              </View>
+              <Text style={styles.helperText}>
+                Show reflections from QuranReflect under each verse.
+              </Text>
+            </View>
+          )}
         </>
       )}
 

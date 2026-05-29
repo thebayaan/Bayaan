@@ -33,7 +33,54 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-*(none)*
+### Sprint 27 — Inline community reflections on Mushaf (Feature 1 only)
+- **Status:** Active
+- **Branch:** `sprint-27-qariah-community-reflections-inline`
+- **Worktree:** `~/claude/qariah-v2-sprint-27/`
+- **Kickoff:** 2026-05-26
+- **Story IDs:** S27.1 (`branding.communityReflectionsProvider` seam), S27.2 (mushaf settings toggle), S27.3 (`listCommunityReflectionsByAyah` service), S27.4 (`<AyahCommunityReflections />` subcomponent), S27.5 (VerseItem wiring), S27.6 (boot-gate + E2E)
+- **File footprint (claimed at kickoff):**
+  - `config/branding.{js,d.ts}` (S27.1 add `communityReflectionsProvider` field)
+  - `store/mushafSettingsStore.ts` (S27.2 add `showCommunityReflections` flag + setter)
+  - `components/MushafSettingsContent.tsx` (S27.2 add toggle Switch row)
+  - `services/userState/communityReflections.ts` (S27.3 add `listCommunityReflectionsByAyah` + `AyahReflection` interface; update doc header)
+  - `components/mushaf/AyahCommunityReflections.tsx` (S27.4 NEW subcomponent)
+  - `components/player/v2/PlayerContent/QuranView/VerseItem.tsx` (S27.5 mount subcomponent under Arabic line)
+  - Governance: `planning/sprint-27-plan.md`, `planning/handoffs/handoff-sprint-27.md`, `planning/retro-sprint-27.md`, `DIVERGENCE_LEDGER.md`, `CLAUDE.md`, `HANDOFF.md`, `planning/ACTIVE_SPRINTS.md`.
+- **External-state-write claims:**
+  - **No R2 catalog mutation. No ops-console write.**
+  - **No upstream PR this sprint** (RFC for `branding.communityReflectionsProvider` deferred to Sprint 28 after Qariah-side E2E validation, RFC-015 pattern).
+  - ~~**No TestFlight upload until E2E validated.**~~ **Superseded 2026-05-27:** user requested a beta to drive E2E walkthrough manually on TestFlight (alternative to autonomous E2E gate, which would have needed the token-injection harness from Sprint 27 retro standing rule #4).
+- **Reserved counters:**
+  - DIVERGENCE_LEDGER: 2 new rows under "2026-05-26 — Sprint 27" section (branding seam + service function).
+  - TECH_DEBT: no new rows planned. (User explicitly directed: do NOT log Features 2/3 deferral, Skia/QCF gap, or bottom-sheet detail view.)
+  - DATA_VERSION: no bump.
+- **Collision check (hard-rule #14):** zero other Active/Closing sprints. Live R2 settled at v12. TestFlight slot uncontested (no upload planned anyway). Upstream PR queue: only PR #291 (RFC-017) open from this side — doc-only, no file overlap. PR #43 (today's Sentry fixes on `qariah/sentry-postsrestore-422`) zero file overlap with S27. No collision.
+- **TestFlight beta (2026-05-27 republish from sprint-27 branch, post-`qariah-main` merge):**
+  - **iOS** `3.1.7 (1245)` on `com.qariah.app.beta`, Delivery UUID `d3e11bab-d80b-4e0e-b887-09d2b8093ec3`, archive `Qariah-beta-3.1.7-1245.xcarchive`. Auto-derived via VERSION_CODE_OFFSET (count 1125 + offset 120 = 1245). Above prior beta on same train (995) ✅.
+  - **Android** `3.1.7 (1245)` on Play `beta` track, Edit ID `17230385174672392353`, AAB at `/tmp/qariah-3.1.7-1245-beta-s27.aab`. Same auto-derive — first Android beta where iOS and Android build numbers naturally match (VERSION_CODE_OFFSET pattern proven end-to-end). Above prior Play floor (1116) ✅.
+  - Sprint-27 branch merged `origin/qariah-main` (commit `fceace8`) to absorb VERSION_CODE_OFFSET + URL switch before archive. Default `showCommunityReflections: true` (commit `35583a4`) so testers see reflections without manually toggling.
+  - **KNOWN-STALE:** 1245 carries the user-OAuth feed path → silently 403'd at `/quran-reflect/v1/posts/feed`, no reflections rendered. Diagnosed live on Pixel via QF prelive sign-in; fix landed in commit `560f844` (cc-token feed reads). Superseded by `(1248)` below.
+- **TestFlight beta (2026-05-28 republish — top-only + default-off + cc-token fix):**
+  - **iOS** `3.1.7 (1248)` on `com.qariah.app.beta`, Delivery UUID `8ccc128b-4e47-4e2e-b551-6b42a6a2c764`, archive `Qariah-beta-3.1.7-1248.xcarchive`. Auto-derived (count 1128 + offset 120 = 1248). Above prior beta `1245` ✅.
+  - **Android** `3.1.7 (1248)` on Play `beta` track (edit committed, release live), AAB at `/tmp/qariah-3.1.7-1248-s27.aab` (222 MB), sideload APK at `/tmp/qariah-3.1.7-1248-s27.apk` (294 MB). Same auto-derive — matches iOS exactly. Above prior Play floor (1245) ✅.
+  - **Three fixes bundled** (commits `560f844`, `0817143`):
+    1. `560f844` — Switched `/quran-reflect/v1/posts/feed` reads from user-OAuth to `client_credentials` token (QF enforces a server-side rule that `post.read` only authorizes the call when the bearer came from `client_credentials`, not from `authorization_code`). New helper `services/auth/qfClientCredentials.ts`. Dropped sign-in gate on read (anonymous browsing now works); sign-in remains required for publish/like/comment.
+    2. `0817143` — Render only the single top popular verified reflection inline per ayah; when count > 1, append "View N more on QuranReflect" link that openURL's `https://quranreflect.com/?reference={c}:{v}`. Older cut rendered a wall of cards on hot ayat (9 on An-Nisa:6 in live testing).
+    3. `0817143` — Flip `showCommunityReflections` default from `true` → `false`. Mirrors translation/transliteration default-off pattern. Persisted-store users with the key already set keep their last choice.
+  - **Verified live on Pixel** before upload: An-Nisa:6 rendered ONE altadabbur card + "View 9 more on QuranReflect" link; tap opened Chrome to quranreflect.com with `?reference=4:6` query param.
+  - **New TECH_DEBT #99** (originally #97; renumbered after qariah-main's `62977e0` claimed #97 for the ops-console direct-upload constraint)**:** QR's client-side hydration doesn't auto-apply the `?reference=` filter at page load — user lands on QR home feed with a prefilled search bar instead of the verse-filtered view. User accepted "openURL is fine for now" 2026-05-28 as v1 surface; row tracks follow-up (ask QR to fix, or build in-app detail view).
+  - **Pending E2E manual walkthrough by user:** install both betas → enable Community Reflections toggle in Mushaf Settings (default off — explicit opt-in) → navigate to a hot ayah (An-Nisa:4-10) → confirm ONE card + "View N more" → tap link → opens QR. If pass: PR + merge + prod cut.
+- **TestFlight beta (2026-05-29 republish — Public-Beta icon variant + Community Reflections action-sheet popup + download-in-progress guard):**
+  - **iOS internal beta** `3.1.7 (1250)` on `com.qariah.app.beta`, Delivery UUID `36139116-1e7e-47f6-8717-d364a289c91b`. Auto-derived (count 1130 + offset 120 = 1250). Above prior beta `1248` ✅.
+  - **iOS public-beta** `3.1.7 (1250)` on `com.qariah.app` (PROD bundle id), Delivery UUID `161c7c26-1eed-4115-9c24-daf95abcd7a8`, archive `Qariah-public-beta-3.1.7-1250.xcarchive`. NEW variant: keeps prod bundle id so it goes through the existing Public Link group, but visually differentiates via purple `#5645a1` "PUBLIC BETA" banded icon (light/dark/tinted) + "Qariah PB" display name. Solves the user-reported "testers can't tell internal-beta from public-beta apart" pain. QF env: prelive (same as internal beta).
+  - **Android** `3.1.7 (1250)` on Play `beta` track (Edit ID `04176416824880220206`, release live), AAB at `/tmp/qariah-3.1.7-1250-s27.aab` (222 MB), sideload APK at `/tmp/qariah-3.1.7-1250-s27.apk` (294 MB). Same auto-derive — matches iOS exactly.
+  - **Three features bundled** (commit `7dde1fd`):
+    1. **Public-Beta icon variant (iOS)** — `scripts/ios-archive.sh` gains `--public-beta` flag (mutex with `--beta` and `--prod-override`). When set, swaps `AppIcon` to purple-banded variant + patches `CFBundleDisplayName` → "Qariah PB", keeps prod bundle id (`com.qariah.app`), uses prelive QF env. Three new icon PNGs at `assets/branding/ios-{light,dark,tinted}-public-beta.png` generated via ImageMagick recipe documented in `assets/branding/README.md` (steps 9-14). EXIT-trap restores prod identity after archive.
+    2. **Community Reflections action-sheet popup** — Long-press an ayah in Mushaf → action sheet → new "Community Reflections" row in EXPLORE group (between Theme and WBW), gated on `branding.communityReflectionsProvider && !isRange`. Opens fullscreen popup `CommunityReflectionsContent.tsx` mirroring the Translation/Tafseer pattern: verse badge + Arabic preview (SkiaVersePreview) + section label "N REFLECTIONS" + scrollable list of reflection cards (author + verified check + body + likes/comments) + footer "View all on QuranReflect" link. Same provider seam as the inline list; no new external call shape.
+    3. **Single-concurrent-download guard** — `components/screens/TranslationsContent.tsx` `handleDownload` + `handleDownloadTafseer` now check both `downloadingId` and `tafseerDownloadingId`; if either is set, Alert "Download in progress. Please wait until the current download completes before starting another." Prevents the simultaneous-download race users hit when impatiently tapping multiple rows. Will be mirrored as upstream PR to Bayaan.
+  - **APK distribution path:** user can share `/tmp/qariah-3.1.7-1250-s27.apk` directly with testers; sideload via `adb install` or via Android's "unknown sources" install flow.
+  - **Pending E2E walkthrough:** install all three (internal beta `com.qariah.app.beta` + public beta `com.qariah.app` PB icon + Android `com.qariah.app` Play beta) → verify Public-Beta icon distinguishable on home screen → long-press ayah → Community Reflections row visible → tap opens fullscreen popup → verify list + tap-to-open-QR + footer link → Settings → Translations & Tafseer → try simultaneous download → verify guard Alert. If pass: PR + merge + prod cut.
 
 ---
 

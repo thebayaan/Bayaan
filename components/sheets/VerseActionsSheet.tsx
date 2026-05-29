@@ -59,6 +59,8 @@ import {SimilarVersesContent} from './verse-actions/SimilarVersesContent';
 import {TranslationContent} from './verse-actions/TranslationContent';
 import {TafseerContent} from './verse-actions/TafseerContent';
 import {ThemeContent} from './verse-actions/ThemeContent';
+import {CommunityReflectionsContent} from './verse-actions/CommunityReflectionsContent';
+import branding from '@/config/branding';
 import {WBWContent} from './verse-actions/WBWContent';
 import {isFeatureEnabled} from '@/config/featureFlags';
 
@@ -76,6 +78,7 @@ type ActiveScreen =
   | 'translation'
   | 'tafseer'
   | 'theme'
+  | 'community-reflections'
   | 'wbw'
   | null;
 
@@ -89,6 +92,7 @@ const SCREEN_TITLES: Record<string, string> = {
   translation: 'Translation',
   tafseer: 'Tafseer',
   theme: 'Theme',
+  'community-reflections': 'Community Reflections',
   wbw: 'Word by Word',
 };
 
@@ -474,6 +478,10 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     setActiveScreen('theme');
   }, []);
 
+  const handleCommunityReflections = useCallback(() => {
+    setActiveScreen('community-reflections');
+  }, []);
+
   const handleWBW = useCallback(() => {
     setActiveScreen('wbw');
   }, []);
@@ -705,6 +713,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     activeScreen === 'translation' ||
     activeScreen === 'tafseer' ||
     activeScreen === 'theme' ||
+    activeScreen === 'community-reflections' ||
     activeScreen === 'wbw';
 
   return (
@@ -790,6 +799,14 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   <ThemeContent
                     surahNumber={surahNumber}
                     ayahNumber={ayahNumber}
+                    onBack={handleBack}
+                  />
+                )}
+                {activeScreen === 'community-reflections' && (
+                  <CommunityReflectionsContent
+                    surahNumber={surahNumber}
+                    ayahNumber={ayahNumber}
+                    rewayah={resolvedRewayah}
                     onBack={handleBack}
                   />
                 )}
@@ -1072,6 +1089,24 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       color={theme.colors.text}
                     />
                     <Text style={styles.optionText}>Theme</Text>
+                  </Pressable>
+                </>
+              ) : null}
+              {branding.communityReflectionsProvider && !isRange ? (
+                <>
+                  <View style={styles.divider} />
+                  <Pressable
+                    style={({pressed}) => [
+                      styles.option,
+                      pressed && styles.optionPressed,
+                    ]}
+                    onPress={handleCommunityReflections}>
+                    <Feather
+                      name="users"
+                      size={moderateScale(18)}
+                      color={theme.colors.text}
+                    />
+                    <Text style={styles.optionText}>Community Reflections</Text>
                   </Pressable>
                 </>
               ) : null}

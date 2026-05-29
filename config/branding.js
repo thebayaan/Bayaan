@@ -258,6 +258,29 @@ const branding = {
     return `${track.surahId}:${meta.range.from}`;
   },
 
+  /**
+   * Sprint 27 (S27.1) — Mushaf-tab inline "Community Reflections" fetcher.
+   *
+   * Lazy `require` keeps `app.config.ts`'s config-time `require` of this
+   * file from pulling in `services/userState/communityReflections`'s SDK
+   * dependency chain (which transitively imports RN-only modules and
+   * would crash Expo CLI at Node config-time). Pattern matches
+   * `initialPlayerVerseKey` above and `listenTabTopComponent` below
+   * (Sprint 24 standing rule #2). Runtime callers
+   * (`<AyahCommunityReflections />`) hit the field after the bundler
+   * has loaded the full RN module graph, so the require resolves cleanly.
+   *
+   * See `services/userState/communityReflections.ts` for the bracket-array
+   * filter shape the underlying call uses.
+   */
+  communityReflectionsProvider: (chapterId, verseNumber, locale) => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+    const {
+      listCommunityReflectionsByAyah,
+    } = require('../services/userState/communityReflections');
+    return listCommunityReflectionsByAyah(chapterId, verseNumber, locale);
+  },
+
   auth: {
     enabled: true,
     provider: 'qf',
@@ -280,9 +303,10 @@ const branding = {
   // object-literal duplicate-key semantics meant THIS later block silently
   // shadowed Qariah's curated array above — RecitersView.tsx then rendered
   // Bayaan's order with "Exclusives" visible, even though the source code at
-  // line ~153 declared a 7-row Qariah lineup. Removed 2026-05-25. If a future
-  // upstream sync re-introduces this block, delete it again and keep only the
-  // single Qariah `homeRowConfig` near the top of this file.
+  // line ~153 declared a 7-row Qariah lineup. Removed 2026-05-25, re-removed
+  // 2026-05-26 after upstream/develop merge. If a future upstream sync
+  // re-introduces this block, delete it again and keep only the single
+  // Qariah `homeRowConfig` near the top of this file.
 };
 
 /**

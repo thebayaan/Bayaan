@@ -714,9 +714,288 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     return result;
   }, [mainSuperCategories]);
 
+  /**
+   * Pre-built JSX for each home row. Each value is `null` when the row's
+   * data is empty (rows self-hide regardless of `enabled`). The render
+   * order is determined by `branding.homeRowConfig` below, not by the
+   * order of entries here.
+   *
+   * Pre-building (rather than factory functions) avoids
+   * `react/no-unstable-nested-components`; runtime cost is identical to
+   * inline conditional rendering (each branch's null-return is what
+   * Bayaan already did with `{cond && <Section …/>}`).
+   *
+   * Sprint 15 — Row order + visibility driven entirely by
+   * `branding.homeRowConfig` (XF-NNN RFC, upstream PR #260). Each row's
+   * data-empty check stays inline; `enabled: false` rows are registered
+   * but skipped at the `.filter()` step below. The legacy `qariah*Row`
+   * flag-gates were superseded by `enabled` and removed from this file
+   * (the flags themselves stay in featureFlags.ts as deprecation
+   * telegraphs for one sprint).
+   */
+  const rowNodes: Record<HomeRowId, React.ReactNode> = {
+    'continue-listening':
+      validRecentTracks.length > 0 ? (
+        <Section
+          title="Continue Listening"
+          data={validRecentTracks}
+          variant="recent"
+          onReciterPress={onReciterPress}
+          onClear={handleClearRecentTracks}
+          theme={theme}
+        />
+      ) : null,
+
+    'new-to-quran':
+      showNewToQuran && beginnerFriendlyReciters.length > 0 ? (
+        <Section
+          title="New to Quran? Start Here"
+          data={beginnerFriendlyReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    favorites:
+      favoriteRecitersSection.length > 0 ? (
+        <Section
+          title="Your Favorites"
+          data={favoriteRecitersSection}
+          variant="circular"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    featured:
+      featuredReciters.length > 0 ? (
+        <Section
+          title="Featured Reciters"
+          data={featuredReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    adhkar:
+      isFeatureEnabled('adhkar') &&
+      adhkarLoaded &&
+      adhkarCategories.length > 0 ? (
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, {color: theme.colors.text}]}>
+              Adhkar
+            </Text>
+            <Pressable
+              onPress={() => router.push('/(tabs)/(a.home)/adhkar')}
+              hitSlop={8}>
+              <Text
+                style={[
+                  styles.seeMoreButton,
+                  {
+                    color: Color(theme.colors.textSecondary)
+                      .alpha(0.5)
+                      .toString(),
+                  },
+                ]}>
+                See More
+              </Text>
+            </Pressable>
+          </View>
+          <FlatList
+            data={adhkarCategories}
+            renderItem={renderAdhkarItem}
+            keyExtractor={adhkarKeyExtractor}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.sectionContent}
+          />
+        </View>
+      ) : null,
+
+    'follow-along':
+      followAlongReciters.length > 0 ? (
+        <Section
+          title="Follow Along"
+          data={followAlongReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    playlists:
+      playlists.length > 0 ? (
+        <Section
+          title="Your Playlists"
+          data={seededShuffle(playlists, sessionSeed + 8).slice(0, 10)}
+          variant="playlist"
+          onReciterPress={onReciterPress}
+          onPlaylistPress={handlePlaylistPress}
+          theme={theme}
+        />
+      ) : null,
+
+    exclusives:
+      bayaanOriginalsReciters.length > 0 ? (
+        <Section
+          title="Exclusives"
+          data={bayaanOriginalsReciters}
+          variant="featured"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    tajweed:
+      tajweedReciters.length > 0 ? (
+        <Section
+          title="Best for Tajweed"
+          data={tajweedReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    memorization:
+      memorizationReciters.length > 0 ? (
+        <Section
+          title="Best for Memorization"
+          data={memorizationReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    // Bayaan titles this row "Explore by Rewayah"; Qariah uses
+    // "Browse by Rewaya" (no trailing h, "Browse" not "Explore" for
+    // header consistency with Country / Translation / Surahs).
+    rewayat:
+      rewayatTypes.length > 0 ? (
+        <Section
+          title="Browse by Rewaya"
+          data={rewayatTypes}
+          variant="rewayat"
+          onReciterPress={onReciterPress}
+          onRewayatPress={handleRewayatPress}
+          theme={theme}
+        />
+      ) : null,
+
+    collection:
+      collectionReciters.length > 0 ? (
+        <Section
+          title="From your Collection"
+          data={collectionReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    // ───── Qariah extensions (additive HomeRowIds) ─────
+    country:
+      countries.length > 0 ? (
+        <Section
+          title="Browse by Country"
+          data={countries}
+          variant="country"
+          onReciterPress={onReciterPress}
+          onCountryPress={handleCountryPress}
+          theme={theme}
+        />
+      ) : null,
+
+    translations:
+      translations.length > 0 ? (
+        <Section
+          title="Browse by Translation"
+          data={translations}
+          variant="translation"
+          onReciterPress={onReciterPress}
+          onTranslationPress={handleTranslationPress}
+          theme={theme}
+        />
+      ) : null,
+
+    honored:
+      honoredReciters.length > 0 ? (
+        <Section
+          title="Honored Reciters"
+          data={honoredReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    paradise:
+      paradiseReciters.length > 0 ? (
+        <Section
+          title="Paradise Reciters"
+          data={paradiseReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    'newly-added':
+      newlyAddedReciters.length > 0 ? (
+        <Section
+          title="Newly Added"
+          data={newlyAddedReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    'full-recording':
+      fullRecordingReciters.length > 0 ? (
+        <Section
+          title="Full Quran"
+          data={fullRecordingReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    trending:
+      trendingReciters.length > 0 ? (
+        <Section
+          title="Trending This Week"
+          data={trendingReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+
+    'most-played':
+      mostPlayedReciters.length > 0 ? (
+        <Section
+          title="Most Played by You"
+          data={mostPlayedReciters}
+          variant="default"
+          onReciterPress={onReciterPress}
+          theme={theme}
+        />
+      ) : null,
+  };
+
+  const homeRowConfig = branding.homeRowConfig ?? DEFAULT_HOME_ROW_CONFIG;
+
   // RFC-008 — Listen-tab top-region slot. Forks may replace the default
   // `RecitersHero` via `branding.listenTabTopComponent`; capitalised here
-  // so it can be used as a JSX element. `undefined` keeps the default hero.
+  // so it can be used as a JSX element. Qariah ships `ListenTabTopGrid`
+  // here. Sprint 25 (S25.2) retired the Sprint-19 `qariahListenTabTopGrid`
+  // flag in favor of this seam. `undefined` keeps Bayaan's hero.
   const ListenTabTopComponent = branding.listenTabTopComponent;
 
   return (
@@ -732,9 +1011,9 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       removeClippedSubviews={true}>
       {/* RFC-008 — Listen-tab top region. Default is the unified
        * `RecitersHero`; forks may substitute their own via
-       * `branding.listenTabTopComponent`. Qariah ships
-       * `ListenTabTopGrid` here. Sprint 25 (S25.2) retired the
-       * Sprint-19 `qariahListenTabTopGrid` flag in favor of this seam. */}
+       * `branding.listenTabTopComponent`. Qariah wraps in a marginBottom
+       * View so the curated grid sits with consistent vertical rhythm
+       * above the first row. */}
       {ListenTabTopComponent ? (
         <View style={{marginBottom: moderateScale(16)}}>
           <ListenTabTopComponent />
@@ -743,282 +1022,13 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         <RecitersHero />
       )}
 
-      {/*
-       * Sprint 15 — Row order + visibility now driven entirely by
-       * `branding.homeRowConfig` (XF-NNN RFC, upstream PR #260). Each
-       * row's data-empty check stays inline; `enabled: false` rows are
-       * registered but skipped at the .filter() step below. The legacy
-       * `qariah*Row` flag-gates were superseded by `enabled` and removed
-       * from this file (the flags themselves stay in featureFlags.ts as
-       * deprecation telegraphs for one sprint).
-       */}
-      {(() => {
-        const rowNodes: Record<HomeRowId, React.ReactNode> = {
-          'continue-listening':
-            validRecentTracks.length > 0 ? (
-              <Section
-                title="Continue Listening"
-                data={validRecentTracks}
-                variant="recent"
-                onReciterPress={onReciterPress}
-                onClear={handleClearRecentTracks}
-                theme={theme}
-              />
-            ) : null,
-
-          // Bayaan titles this row "Explore by Rewayah"; Qariah uses
-          // "Browse by Rewaya" (no trailing h, "Browse" not "Explore" for
-          // header consistency with Country / Translation / Surahs).
-          rewayat:
-            rewayatTypes.length > 0 ? (
-              <Section
-                title="Browse by Rewaya"
-                data={rewayatTypes}
-                variant="rewayat"
-                onReciterPress={onReciterPress}
-                onRewayatPress={handleRewayatPress}
-                theme={theme}
-              />
-            ) : null,
-
-          country:
-            countries.length > 0 ? (
-              <Section
-                title="Browse by Country"
-                data={countries}
-                variant="country"
-                onReciterPress={onReciterPress}
-                onCountryPress={handleCountryPress}
-                theme={theme}
-              />
-            ) : null,
-
-          translations:
-            translations.length > 0 ? (
-              <Section
-                title="Browse by Translation"
-                data={translations}
-                variant="translation"
-                onReciterPress={onReciterPress}
-                onTranslationPress={handleTranslationPress}
-                theme={theme}
-              />
-            ) : null,
-
-          honored:
-            honoredReciters.length > 0 ? (
-              <Section
-                title="Honored Reciters"
-                data={honoredReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          paradise:
-            paradiseReciters.length > 0 ? (
-              <Section
-                title="Paradise Reciters"
-                data={paradiseReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          'newly-added':
-            newlyAddedReciters.length > 0 ? (
-              <Section
-                title="Newly Added"
-                data={newlyAddedReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          'full-recording':
-            fullRecordingReciters.length > 0 ? (
-              <Section
-                title="Full Quran"
-                data={fullRecordingReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          favorites:
-            favoriteRecitersSection.length > 0 ? (
-              <Section
-                title="Your Favorites"
-                data={favoriteRecitersSection}
-                variant="circular"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          trending:
-            trendingReciters.length > 0 ? (
-              <Section
-                title="Trending This Week"
-                data={trendingReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          'most-played':
-            mostPlayedReciters.length > 0 ? (
-              <Section
-                title="Most Played by You"
-                data={mostPlayedReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          'new-to-quran':
-            showNewToQuran && beginnerFriendlyReciters.length > 0 ? (
-              <Section
-                title="New to Quran? Start Here"
-                data={beginnerFriendlyReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          featured:
-            featuredReciters.length > 0 ? (
-              <Section
-                title="Featured Reciters"
-                data={featuredReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          adhkar:
-            isFeatureEnabled('adhkar') &&
-            adhkarLoaded &&
-            adhkarCategories.length > 0 ? (
-              <View style={styles.section}>
-                <View style={styles.sectionHeader}>
-                  <Text
-                    style={[styles.sectionTitle, {color: theme.colors.text}]}>
-                    Adhkar
-                  </Text>
-                  <Pressable
-                    onPress={() => router.push('/(tabs)/(a.home)/adhkar')}
-                    hitSlop={8}>
-                    <Text
-                      style={[
-                        styles.seeMoreButton,
-                        {
-                          color: Color(theme.colors.textSecondary)
-                            .alpha(0.5)
-                            .toString(),
-                        },
-                      ]}>
-                      See More
-                    </Text>
-                  </Pressable>
-                </View>
-                <FlatList
-                  data={adhkarCategories}
-                  renderItem={renderAdhkarItem}
-                  keyExtractor={adhkarKeyExtractor}
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.sectionContent}
-                />
-              </View>
-            ) : null,
-
-          playlists:
-            playlists.length > 0 ? (
-              <Section
-                title="Your Playlists"
-                data={seededShuffle(playlists, sessionSeed + 8).slice(0, 10)}
-                variant="playlist"
-                onReciterPress={onReciterPress}
-                onPlaylistPress={handlePlaylistPress}
-                theme={theme}
-              />
-            ) : null,
-
-          exclusives:
-            bayaanOriginalsReciters.length > 0 ? (
-              <Section
-                title="Exclusives"
-                data={bayaanOriginalsReciters}
-                variant="featured"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          tajweed:
-            tajweedReciters.length > 0 ? (
-              <Section
-                title="Best for Tajweed"
-                data={tajweedReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          memorization:
-            memorizationReciters.length > 0 ? (
-              <Section
-                title="Best for Memorization"
-                data={memorizationReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          'follow-along':
-            followAlongReciters.length > 0 ? (
-              <Section
-                title="Follow Along"
-                data={followAlongReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-
-          collection:
-            collectionReciters.length > 0 ? (
-              <Section
-                title="From your Collection"
-                data={collectionReciters}
-                variant="default"
-                onReciterPress={onReciterPress}
-                theme={theme}
-              />
-            ) : null,
-        };
-
-        const homeRowConfig = branding.homeRowConfig ?? DEFAULT_HOME_ROW_CONFIG;
-
-        return homeRowConfig
-          .filter(row => row.enabled)
-          .map(row => (
-            <React.Fragment key={row.id}>
-              {rowNodes[row.id] ?? null}
-            </React.Fragment>
-          ));
-      })()}
+      {homeRowConfig
+        .filter(row => row.enabled)
+        .map(row => (
+          <React.Fragment key={row.id}>
+            {rowNodes[row.id] ?? null}
+          </React.Fragment>
+        ))}
     </ScrollView>
   );
 }

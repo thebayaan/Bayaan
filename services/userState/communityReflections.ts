@@ -1,17 +1,18 @@
 /**
- * QuranReflect — community reflections + comments + like wrapper (Sprint 21 S21.U2).
+ * QuranReflect — community reflections + comments + like wrapper.
  *
  * Sits alongside `services/userState/notes.ts` (Sprint 18 / Slice B).
  * Notes.ts surfaces the user's OWN annotations (private QF Notes that
  * optionally publish to a QF Post). This file surfaces COMMUNITY
- * reflections — posts authored by other QF users — so the long-press
- * sheet on a verse can show both "your note" and "what the community
- * is reflecting on this verse."
+ * reflections — posts authored by other QF users — so the Mushaf-tab
+ * "Community Reflections" toggle (Sprint 27 S27.4) can render them
+ * inline under each ayah.
  *
  * SDK-backed (`@quranjs/api/public`). Endpoints (quranReflect service —
  * NOT auth):
- *   GET  /v1/posts/by-verse/{verseKey}        — posts on a verse (auth-user)
  *   GET  /v1/posts/feed                       — paginated community feed
+ *                                                (bracket-array filter)
+ *   GET  /v1/posts/by-verse/{verseKey}        — posts on a verse (auth-user; broken — see history)
  *   GET  /v1/posts/{id}                       — single post
  *   GET  /v1/posts/{id}/liked                 — has the current user liked?
  *   POST /v1/posts/{id}/toggle-like           — like/unlike toggle
@@ -19,37 +20,45 @@
  *   GET  /v1/posts/{id}/all-comments          — all comments (one shot)
  *   POST /v1/comments                         — create comment
  *   POST /v1/comments/{id}/toggle-like        — like a comment
- *   GET  /v1/comments/{id}/replies            — replies on a comment
  *
- * `getMyPostsByVerse` is the operation ID for `/v1/posts/by-verse/{verseKey}`.
+ * **History — the by-verse hunt (Sprint 21 r3 → Sprint 27):**
  *
- * **Runtime probe (Sprint 21 close, 2026-05-20):** the endpoint is fully
- * user-scoped — client_credentials tokens with `scope=post` return 401
- * Unauthorized on both prelive and production. The companion `/posts/feed`
- * endpoint accepts client_credentials and returns global community posts,
- * but ignores every verse-filter query param attempted (verse_key,
- * verseKey, chapter+verse, chapter_id+verse_number, chapter_id+from+to,
- * filter[verse_key]) — all returned the unfiltered global `total`. So:
+ * Sprint 21 round 3 spent ~3 hours probing every verse-filter shape we
+ * could think of (`verse_key`, `verseKey`, `chapter+verse`,
+ * `chapter_id+verse_number`, `chapter_id+from+to`, `filter[verse_key]`)
+ * against `/v1/posts/feed`. All returned the unfiltered global `total`.
+ * We pivoted to `/v1/posts/by-verse/{verseKey}` only to discover it
+ * 401s on client_credentials tokens, and even with user auth returns
+ * caller-only posts (resolver-layer scoping). The sheet was retired.
  *
- *   - With user auth → `posts.getMyPostsByVerse({path: {verseKey}})` works
- *     (server enforces visibility; whether it returns user-only or
- *     community-when-authed is determined by QF and was not separately
- *     re-probed with a user token).
- *   - Without user auth → no public per-verse endpoint exists in the SDK.
- *     Fetching community-wide posts requires user sign-in; the sheet
- *     gracefully degrades to a "sign in to view" CTA in that path.
+ * Sprint 27: the Flutter production app at
+ * `~/claude/Qariah-mobile-app-production/lib/utils/endpoints.dart:260`
+ * has been shipping the bracket-array filter syntax for months:
  *
- * If a future probe shows `by-verse` returns user-only data even when
- * authed, the fallback is to fetch `posts.feed` paginated and filter
- * client-side by `references[].chapterId/from/to` — but that's expensive
- * (feed has 27,963 posts globally as of 2026-05-20).
+ *   filter[references][0][chapterId]=4
+ *   filter[references][0][from]=10
+ *   filter[references][0][to]=10
+ *   filter[postTypeIds]=1
+ *   filter[verifiedOnly]=true
+ *   tab=popular
+ *   languages=en
+ *   page=1
  *
- * Every call requires the user to be signed in to QF. Callers should gate
- * UI on `useUserState().isAuthenticated` and surface a sign-in CTA
- * otherwise.
+ * Live-probed 2026-05-26: returned 200 OK + real reflection for
+ * An-Nisa 4:10 against prelive. The bracket-array shape was the only
+ * unprobed shape from S21 r3. `listCommunityReflectionsByAyah` below
+ * uses it; `listPostsByVerse` (the broken `by-verse` wrapper) is left
+ * in place but unused.
+ *
+ * Sign-in is required. Callers should gate UI on
+ * `useUserState().isAuthenticated` and surface a sign-in CTA otherwise.
+ * Today's QF policy: `/posts/feed` requires user auth (`auth: "user"`
+ * in the SDK definition).
  */
 
 import {getQfSdk} from '@/services/auth/sdkClient';
+import {getQfApiBase, getQfOAuthConfig} from '@/services/auth/config';
+import {getQfClientCredentialsToken} from '@/services/auth/qfClientCredentials';
 import {withQfCall} from './qfErrors';
 
 export interface QfReflectionAuthor {
@@ -260,4 +269,174 @@ export function authorLabel(post: QfReflectionPost | QfComment): string {
   const u = post.user ?? post.author;
   if (!u) return 'Anonymous';
   return u.displayName ?? u.name ?? u.username ?? 'Anonymous';
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Sprint 27 — inline community reflections (per-ayah)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Shape returned to inline-reflection consumers (Mushaf-tab card per ayah).
+ *
+ * Distinct from `QfReflectionPost` (the raw SDK payload, kept permissive
+ * with many optional fields for the legacy sheet) — this one is narrower
+ * and pre-normalized so the `<AyahCommunityReflections />` subcomponent
+ * doesn't need to defend against shape variance at render time.
+ */
+export interface AyahReflectionAuthor {
+  id: number | string;
+  name?: string;
+  username?: string;
+  avatarUrl?: string | null;
+  verified?: boolean;
+}
+
+export interface AyahReflection {
+  id: number | string;
+  body: string;
+  author: AyahReflectionAuthor;
+  likesCount: number;
+  commentsCount: number;
+  isLiked: boolean;
+  publishedAt: string;
+  estimatedReadingTime?: number;
+  languageId?: number;
+  languageName?: string;
+}
+
+/**
+ * Subset of the QF feed-entry shape we actually consume.
+ *
+ * `quranReflect.v1.raw.postsControllerFeed(...)` types the response as
+ * `Promise<unknown>` (the auto-derived SDK methods don't narrow), so we
+ * shape-check at the unwrap boundary. Fields beyond this are ignored.
+ */
+interface QfFeedEntry {
+  id?: number | string;
+  body?: string;
+  user?: {
+    id?: number | string;
+    name?: string;
+    username?: string;
+    avatarUrl?: string | null;
+    verified?: boolean;
+  };
+  author?: {
+    id?: number | string;
+    name?: string;
+    username?: string;
+    avatarUrl?: string | null;
+    verified?: boolean;
+  };
+  likesCount?: number;
+  commentsCount?: number;
+  liked?: boolean;
+  isLiked?: boolean;
+  publishedAt?: string;
+  createdAt?: string;
+  estimatedReadingTime?: number;
+  languageId?: number;
+  languageName?: string;
+}
+
+function normalizeFeedEntry(entry: QfFeedEntry): AyahReflection | null {
+  if (!entry || typeof entry.id === 'undefined' || !entry.body) return null;
+  const u = entry.user ?? entry.author ?? {};
+  return {
+    id: entry.id,
+    body: entry.body,
+    author: {
+      id: u.id ?? 0,
+      name: u.name,
+      username: u.username,
+      avatarUrl: u.avatarUrl ?? null,
+      verified: Boolean(u.verified),
+    },
+    likesCount: typeof entry.likesCount === 'number' ? entry.likesCount : 0,
+    commentsCount:
+      typeof entry.commentsCount === 'number' ? entry.commentsCount : 0,
+    isLiked: Boolean(entry.isLiked ?? entry.liked),
+    publishedAt: entry.publishedAt ?? entry.createdAt ?? '',
+    estimatedReadingTime: entry.estimatedReadingTime,
+    languageId: entry.languageId,
+    languageName: entry.languageName,
+  };
+}
+
+/**
+ * List verified community reflections for a single ayah.
+ *
+ * Filter shape mirrors the Flutter production app
+ * (`endpoints.dart:_ayahStudyFeed`). Bracket-array syntax on
+ * `filter[references][0][...]` is the contract QF actually honors — see
+ * the file-header "by-verse hunt" history.
+ *
+ * Returns up to one page (QF default ~20) of `tab=popular` posts. Pagination
+ * is not exposed today; the Sprint-27 card design renders a compact list
+ * inline under the ayah, so "popular first page" is the right default.
+ *
+ * Filter rationale:
+ *   - `postTypeIds=1` — reflections, not lessons/articles.
+ *   - `verifiedOnly=true` — curation gate. Drops unverified user posts so
+ *     the inline surface stays safe to display next to the ayah without
+ *     a moderation layer Qariah doesn't yet have.
+ *   - `tab=popular` — likes-ordered. Avoids the noisier `recent` tab.
+ *   - `languages=${locale},en` — caller-locale-first then English fallback.
+ *
+ * **Auth strategy — client_credentials, not user-OAuth.**
+ * QF enforces a server-side rule that `/quran-reflect/v1/posts/feed`
+ * only authorizes the `post.read` scope when the bearer token was issued
+ * via `client_credentials` — not when the same scope is present on a
+ * user-OAuth (`authorization_code`) token. Sprint 27's first cut routed
+ * through the SDK (`postsControllerFeed`, typed `auth: "user"`) and
+ * shipped 403s in production (TestFlight 3.1.7 (1245), 2026-05-27). This
+ * function bypasses the SDK and issues a raw `fetch` with a cc token
+ * minted by `services/auth/qfClientCredentials.ts`. The SDK can't help
+ * here because its operation descriptor for `postsControllerFeed` is
+ * hardcoded to user auth.
+ *
+ * Side effect: the call works for signed-in AND signed-out users, which
+ * matches Flutter prod's design (its `ayahReflectionsFeedPublic` variant
+ * uses the same anonymous-read shape). Write actions (publish, like,
+ * comment) still need user-OAuth and go through their own paths.
+ */
+export async function listCommunityReflectionsByAyah(
+  chapterId: number,
+  verseNumber: number,
+  locale?: string,
+): Promise<AyahReflection[]> {
+  const languages = locale && locale !== 'en' ? `${locale},en` : 'en';
+  const cfg = getQfOAuthConfig();
+  const ccToken = await getQfClientCredentialsToken();
+  const params = new URLSearchParams();
+  params.set('filter[references][0][chapterId]', String(chapterId));
+  params.set('filter[references][0][from]', String(verseNumber));
+  params.set('filter[references][0][to]', String(verseNumber));
+  params.set('filter[postTypeIds]', '1');
+  params.set('filter[verifiedOnly]', 'true');
+  params.set('tab', 'popular');
+  params.set('languages', languages);
+  params.set('page', '1');
+  const url = `${getQfApiBase()}/quran-reflect/v1/posts/feed?${params.toString()}`;
+  const res = await fetch(url, {
+    headers: {
+      'x-client-id': cfg.clientId,
+      'x-auth-token': ccToken,
+      Accept: 'application/json',
+    },
+  });
+  if (!res.ok) {
+    const bodyText = await res.text().catch(() => '');
+    throw new Error(
+      `QF /quran-reflect/v1/posts/feed?ref=${chapterId}:${verseNumber} failed: ${res.status} ${bodyText.slice(0, 200)}`,
+    );
+  }
+  const json = (await res.json()) as unknown;
+  const raw = unwrapList<QfFeedEntry>(json);
+  const out: AyahReflection[] = [];
+  for (const entry of raw) {
+    const norm = normalizeFeedEntry(entry);
+    if (norm) out.push(norm);
+  }
+  return out;
 }

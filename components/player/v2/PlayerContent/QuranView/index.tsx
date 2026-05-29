@@ -41,6 +41,24 @@ import branding from '@/config/branding';
 
 const surahData = require('@/data/surahData.json') as Surah[];
 
+// RFC-014 — module-scope one-shot dev warning for forks that opt into the
+// 'native' scroll behavior. Surfaces the "must provide an alternative
+// dismiss affordance" responsibility at dev time (no type-level
+// enforcement). Stripped from Release by the __DEV__ dead-code path at
+// the call site.
+let __warnedPlayerScrollBehaviorNative = false;
+function warnOncePlayerScrollBehaviorNative() {
+  if (__warnedPlayerScrollBehaviorNative) return;
+  __warnedPlayerScrollBehaviorNative = true;
+  console.warn(
+    "[branding.playerMushafScrollBehavior] === 'native': the player " +
+      "sheet's swipe-down-to-dismiss gesture is disabled at the Mushaf " +
+      'list level. Ensure an alternative dismiss affordance (e.g. an ' +
+      'explicit close button) is present in the player header. See ' +
+      'docs/rfcs/014-player-scroll-strategy-seam.md.',
+  );
+}
+
 // Module-scope header — stable component identity prevents FlashList unmount/remount
 interface QuranListHeaderProps {
   surahNumber: number;
@@ -134,24 +152,26 @@ export const QuranView: React.FC<QuranViewProps> = ({
     maxReadingColumn,
   );
   const listRef = useRef<FlashListRef<EnhancedVerse>>(null);
-  // RFC-014 — fork-supplied scroll-handler strategy. Qariah sets
-  // `'native'` in config/branding.js because Sprint 23 surfaced the
-  // gorhom interception bug: imperative `scrollToIndex` calls issued
-  // before the player sheet's open animation has settled into
-  // EXTENDED/FILL_PARENT are silently dropped by the gorhom wrapper.
-  // For Qariah's partial-ayah recitations (RFC-013's anchor mechanism
-  // issues a 2-rAF deferred scrollToIndex on every track start), this
-  // caused the list to land at ayah 1 while audio played from the
-  // partial-range start — see Sprint 24 regression-on-regression retro.
-  // The hook is called unconditionally (rules-of-hooks); the factory is
-  // discarded when behavior is 'native'. Sheet stays dismissable via the
-  // (×) button in the player header. Pattern lifts to upstream Branding
-  // once thebayaan/Bayaan#285 merges (the inline declaration on
-  // QariahBranding retires at that point).
+  // RFC-014 — fork-supplied scroll-handler strategy. `'gorhom'` (default)
+  // wires the bottom-sheet scrollable so the player sheet inherits the
+  // FlashList scroll gesture as its swipe-down-to-dismiss. Qariah sets
+  // `'native'` in config/branding.js because Sprint 23 surfaced the gorhom
+  // interception bug: imperative `scrollToIndex` calls issued before the
+  // player sheet's open animation has settled into EXTENDED/FILL_PARENT
+  // are silently dropped by the gorhom wrapper. For Qariah's partial-ayah
+  // recitations (RFC-013's anchor mechanism issues a 2-rAF deferred
+  // scrollToIndex on every track start), this caused the list to land at
+  // ayah 1 while audio played from the partial-range start. The hook is
+  // called unconditionally (rules-of-hooks); the factory is discarded
+  // when behavior is 'native'. Sheet stays dismissable via the (×) button
+  // in the player header. See docs/rfcs/014-player-scroll-strategy-seam.md.
   const scrollBehavior = branding.playerMushafScrollBehavior ?? 'gorhom';
   const gorhomScrollComponent = useBottomSheetScrollableCreator();
   const renderScrollComponent =
     scrollBehavior === 'gorhom' ? gorhomScrollComponent : undefined;
+  if (__DEV__ && scrollBehavior === 'native') {
+    warnOncePlayerScrollBehaviorNative();
+  }
   const trackRewayah = useCurrentTrackRewayah();
   const surah = surahData.find(s => s.id === currentSurah);
 

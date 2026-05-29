@@ -42,7 +42,7 @@ export interface SystemPlaylist {
 export function getSystemPlaylists(): SystemPlaylist[] {
   return [
     // ========== LEFT COLUMN ==========
-  
+
     // Time-based: Morning Reflections
     {
       id: 'morning-reflections',
@@ -63,7 +63,7 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       column: 'left',
       order: 1,
     },
-  
+
     // Duration: Quick Listen
     {
       id: 'quick-listen',
@@ -84,12 +84,13 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       column: 'left',
       order: 2,
     },
-  
+
     // Purpose: Heart Softeners
     {
       id: 'heart-softeners',
       title: 'Heart Softeners',
-      description: 'Emotional and touching recitations that deeply move the soul',
+      description:
+        'Emotional and touching recitations that deeply move the soul',
       backgroundColor: '#EC4899', // Pink
       type: 'surah-only',
       items: [
@@ -104,7 +105,7 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       column: 'left',
       order: 3,
     },
-  
+
     // Educational: Stories of the Prophets
     {
       id: 'stories-prophets',
@@ -135,7 +136,7 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       column: 'left',
       order: 4,
     },
-  
+
     // Special: Protection & Healing
     {
       id: 'protection-healing',
@@ -154,7 +155,7 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       column: 'left',
       order: 5,
     },
-  
+
     // Trending: Most Loved
     {
       id: 'most-loved',
@@ -173,9 +174,9 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       column: 'left',
       order: 6,
     },
-  
+
     // ========== RIGHT COLUMN ==========
-  
+
     // Time-based: Evening Serenity
     {
       id: 'evening-serenity',
@@ -194,7 +195,7 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       column: 'right',
       order: 1,
     },
-  
+
     // Time-based: Friday Essentials
     {
       id: 'friday-essentials',
@@ -212,7 +213,7 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       column: 'right',
       order: 2,
     },
-  
+
     // Purpose: Focus & Study
     {
       id: 'focus-study',
@@ -230,7 +231,7 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       column: 'right',
       order: 3,
     },
-  
+
     // Special: Juz Amma
     {
       id: 'juz-amma',
@@ -282,12 +283,13 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       column: 'right',
       order: 4,
     },
-  
+
     // Special: Memorization Station
     {
       id: 'memorization-station',
       title: 'Memorization Station',
-      description: 'Short surahs perfect for those beginning their memorization',
+      description:
+        'Short surahs perfect for those beginning their memorization',
       backgroundColor: '#7C3AED', // Violet
       type: 'surah-only',
       items: [
@@ -305,7 +307,7 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       column: 'right',
       order: 5,
     },
-  
+
     // Trending: Qariah Essentials
     {
       id: 'bayaan-essentials',

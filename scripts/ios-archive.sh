@@ -1,7 +1,18 @@
 #!/bin/bash
 
 # iOS Archive and Upload Script
-# Usage: ./scripts/ios-archive.sh [--upload] [--beta|--prod] [-y]
+# Usage: ./scripts/ios-archive.sh [--upload] [--beta|--prod|--public-beta] [-y]
+#
+# Variants:
+#   --beta         Internal beta: bundle id .beta suffix, BETA-banded icon,
+#                  "Qariah Beta" display name, prelive QF env.
+#   --public-beta  Public beta: PROD bundle id (so TestFlight Public Link
+#                  serves it as prod), PUBLIC-BETA-banded icon (Qariah accent
+#                  purple), "Qariah PB" display name, PRELIVE QF env.
+#                  Lets external testers visually distinguish their app from
+#                  the App Store prod build without forcing a separate bundle.
+#   --prod         Prod release: bundle id stays prod, clean icon, "Qariah"
+#                  display name, prod QF env.
 #
 # Auto-detects the iOS workspace + scheme by scanning `ios/*.xcworkspace`,
 # rather than hardcoding the app name. Drop-in for forks that customize the
@@ -19,8 +30,8 @@
 #     Xcode Organizer GUI sees it immediately (TECH_DEBT #33).
 #   - asserts version sync (Info.plist + build.gradle vs app.config.ts) before
 #     archiving (TECH_DEBT #25).
-#   - records uploaded build metadata in `build/last-{beta,prod}-build.json`
-#     + appends to `build/testflight-uploads.ndjson` (audit trail).
+#   - records uploaded build metadata in `build/last-{beta,public-beta,prod}-
+#     build.json` + appends to `build/testflight-uploads.ndjson` (audit trail).
 #
 # Branch-driven variant selection (added 2026-05-20):
 #   - On `qariah-main` (the protected production branch) → archives as PROD
@@ -28,14 +39,18 @@
 #   - On any other branch / detached HEAD → archives as BETA (bundle id
 #     `com.qariah.app.beta`, QF prelive env). Testers can install side-by-
 #     side with the App Store production app.
-#   - `--beta` or `--prod` overrides the auto-detection explicitly.
+#   - `--beta`, `--public-beta`, or `--prod` overrides auto-detection.
+#   - `--public-beta` (added 2026-05-28): same PROD bundle id as a prod
+#     archive (so TestFlight Public Link serves it) but PUBLIC-BETA-banded
+#     icon + "Qariah PB" display name + QF prelive env. Lets external
+#     public-beta testers see at a glance they're not on the App Store prod.
 #   - `--upload` defaults to a confirmation prompt; pass `-y` to skip.
 #
-# Beta variant: pbxproj is patched in-place before xcodebuild (bundle ids,
-# app icon, display name), then restored via a trap on EXIT — the working
-# tree is left clean regardless of success or failure. See
-# CONTRIBUTING-QARIAH.md → "Beta TestFlight build" for the one-time App
-# Store Connect + provisioning portal setup.
+# Beta variants: pbxproj is patched in-place before xcodebuild (bundle ids,
+# app icon, display name — bundle id only for --beta), then restored via a
+# trap on EXIT — the working tree is left clean regardless of success or
+# failure. See CONTRIBUTING-QARIAH.md → "Beta TestFlight build" for the
+# one-time App Store Connect + provisioning portal setup.
 
 set -e
 # Make `set -e` honor pipeline failures. Without `pipefail`, a failing
@@ -102,6 +117,7 @@ IPA_PATH="${EXPORT_PATH}/${APP_NAME}.ipa"
 # Parse arguments
 UPLOAD=false
 BETA=false
+PUBLIC_BETA=false
 PROD_OVERRIDE=false
 SKIP_CONFIRM=false
 for arg in "$@"; do
@@ -112,6 +128,10 @@ for arg in "$@"; do
             ;;
         --beta)
             BETA=true
+            shift
+            ;;
+        --public-beta)
+            PUBLIC_BETA=true
             shift
             ;;
         --prod)
@@ -125,8 +145,13 @@ for arg in "$@"; do
     esac
 done
 
-if [ "$BETA" = true ] && [ "$PROD_OVERRIDE" = true ]; then
-    echo -e "${RED}❌ --beta and --prod are mutually exclusive.${NC}"
+# Mutual-exclusion: any two of {--beta, --public-beta, --prod} → error.
+mutex_count=0
+[ "$BETA" = true ] && mutex_count=$((mutex_count + 1))
+[ "$PUBLIC_BETA" = true ] && mutex_count=$((mutex_count + 1))
+[ "$PROD_OVERRIDE" = true ] && mutex_count=$((mutex_count + 1))
+if [ "$mutex_count" -gt 1 ]; then
+    echo -e "${RED}❌ --beta, --public-beta, and --prod are mutually exclusive.${NC}"
     exit 1
 fi
 
@@ -136,7 +161,7 @@ fi
 # HEAD, parallel worktrees) means beta. Explicit `--beta` / `--prod`
 # overrides this for unusual cases.
 CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
-if [ "$BETA" = false ] && [ "$PROD_OVERRIDE" = false ]; then
+if [ "$BETA" = false ] && [ "$PUBLIC_BETA" = false ] && [ "$PROD_OVERRIDE" = false ]; then
     if [ "$CURRENT_BRANCH" = "qariah-main" ]; then
         # On qariah-main → prod.
         VARIANT_REASON="auto-detect: on qariah-main → prod"
@@ -147,6 +172,8 @@ if [ "$BETA" = false ] && [ "$PROD_OVERRIDE" = false ]; then
     fi
 elif [ "$BETA" = true ]; then
     VARIANT_REASON="explicit --beta override"
+elif [ "$PUBLIC_BETA" = true ]; then
+    VARIANT_REASON="explicit --public-beta override"
 else
     VARIANT_REASON="explicit --prod override"
 fi
@@ -162,6 +189,8 @@ PBXPROJ="ios/Qariah.xcodeproj/project.pbxproj"
 VARIANT_SUFFIX=""
 if [ "$BETA" = true ]; then
     VARIANT_SUFFIX="beta-"
+elif [ "$PUBLIC_BETA" = true ]; then
+    VARIANT_SUFFIX="public-beta-"
 fi
 
 # Sprint 7 post-close (TECH_DEBT #32): source `.env.local` so we can pass
@@ -187,6 +216,13 @@ if [ "$BETA" = true ]; then
     echo -e "  Variant:   ${YELLOW}BETA${NC} (bundle id: ${GREEN}$BETA_BUNDLE_ID${NC})"
     echo -e "             ${YELLOW}$VARIANT_REASON${NC}"
     echo -e "  Export:    ${GREEN}$EXPORT_OPTIONS${NC}"
+elif [ "$PUBLIC_BETA" = true ]; then
+    # Public-beta uses the PROD bundle id and PROD ExportOptions because
+    # TestFlight Public Link serves off the prod app record. Only the
+    # icon + display name differentiate from real prod.
+    echo -e "  Variant:   ${YELLOW}PUBLIC BETA${NC} (bundle id: ${GREEN}$PROD_BUNDLE_ID${NC} — visual differentiation via icon + display name)"
+    echo -e "             ${YELLOW}$VARIANT_REASON${NC}"
+    echo -e "  Export:    ${GREEN}$EXPORT_OPTIONS${NC}"
 else
     echo -e "  Variant:   ${RED}PROD${NC} (bundle id: ${GREEN}$PROD_BUNDLE_ID${NC})"
     echo -e "             ${YELLOW}$VARIANT_REASON${NC}"
@@ -201,6 +237,11 @@ if [ "$UPLOAD" = true ] && [ "$SKIP_CONFIRM" = false ]; then
     if [ "$BETA" = true ]; then
         echo
         echo -e "${YELLOW}🚨 About to UPLOAD to TestFlight as BETA (${BETA_BUNDLE_ID}).${NC}"
+    elif [ "$PUBLIC_BETA" = true ]; then
+        echo
+        echo -e "${YELLOW}🚨 About to UPLOAD to TestFlight as PUBLIC BETA (${PROD_BUNDLE_ID}).${NC}"
+        echo -e "${YELLOW}   This ships to the prod App Store Connect record — assign to the${NC}"
+        echo -e "${YELLOW}   Public Link external group post-processing.${NC}"
     else
         echo
         echo -e "${RED}🚨 About to UPLOAD to TestFlight as PROD (${PROD_BUNDLE_ID}).${NC}"
@@ -266,30 +307,29 @@ fi
 # non-beta archive swaps in QF_PROD_* to talk to production. Metro reads
 # EXPO_PUBLIC_* at bundle time from this process's env, so exporting before
 # xcodebuild is enough — no .env.local rewrite needed.
-if [ "$BETA" != true ]; then
-    if [ -n "$QF_PROD_CLIENT_ID" ] && [ -n "$QF_PROD_SECRET" ]; then
-        export EXPO_PUBLIC_QF_ENV=production
-        export EXPO_PUBLIC_QF_CLIENT_ID="$QF_PROD_CLIENT_ID"
-        export EXPO_PUBLIC_QF_CLIENT_SECRET="$QF_PROD_SECRET"
-        echo -e "  QF env:    ${GREEN}production${NC} (client ${EXPO_PUBLIC_QF_CLIENT_ID})"
-    else
-        echo -e "${RED}❌ Prod archive requires QF_PROD_CLIENT_ID + QF_PROD_SECRET in .env.local.${NC}"
-        exit 1
-    fi
-else
+if [ "$BETA" = true ] || [ "$PUBLIC_BETA" = true ]; then
+    # Both internal beta and public beta point at QF prelive — testers'
+    # data lives in QF's staging instance, never touches prod accounts.
     echo -e "  QF env:    ${YELLOW}prelive${NC} (client ${EXPO_PUBLIC_QF_CLIENT_ID:-<unset>}) — testers' data lives in QF's staging instance, not production"
+elif [ -n "$QF_PROD_CLIENT_ID" ] && [ -n "$QF_PROD_SECRET" ]; then
+    export EXPO_PUBLIC_QF_ENV=production
+    export EXPO_PUBLIC_QF_CLIENT_ID="$QF_PROD_CLIENT_ID"
+    export EXPO_PUBLIC_QF_CLIENT_SECRET="$QF_PROD_SECRET"
+    echo -e "  QF env:    ${GREEN}production${NC} (client ${EXPO_PUBLIC_QF_CLIENT_ID})"
+else
+    echo -e "${RED}❌ Prod archive requires QF_PROD_CLIENT_ID + QF_PROD_SECRET in .env.local.${NC}"
+    exit 1
 fi
 
 # Pre-flight: assert version sync between app.config.ts source-of-truth +
 # iOS Info.plist + android/app/build.gradle BEFORE the expensive archive.
 # Sprint 7 paid this tax twice (TECH_DEBT #25); Sprint 9 added a --fix path
-# (TECH_DEBT #39) that patches the working tree on drift.
-#
-# Sprint 21 absorbed upstream PR #251 review revisions: --fix is now opt-in
-# via VERIFY_FIX=1 (no silent native-file mutation on every run), and
-# --platform=ios scopes the check to iOS so Android-only build-number drift
-# doesn't block iOS archives (release cadences differ).
-# Standing rule still applies: archive BEFORE committing the resulting sync.
+# (TECH_DEBT #39) that patches the working tree on drift. Sprint 21 absorbed
+# upstream PR #251 review revisions: --fix is now opt-in via VERIFY_FIX=1
+# (no silent native-file mutation on every run), and --platform=ios scopes
+# the check to iOS so Android-only build-number drift doesn't block iOS
+# archives (release cadences differ). Standing rule still applies: archive
+# BEFORE committing the resulting sync.
 if [ "${VERIFY_FIX:-}" = "1" ] || [ "${VERIFY_FIX:-}" = "true" ]; then
     echo -e "\n${YELLOW}🔍 Verifying version sync (VERIFY_FIX=1 → auto-fix on drift)...${NC}"
     node "$(dirname "$0")/verify-version-sync.js" --platform=ios --fix || {
@@ -319,28 +359,33 @@ if [ -n "$APPLE_TEAM_ID" ]; then
     echo -e "${YELLOW}🔑 Forcing DEVELOPMENT_TEAM=$APPLE_TEAM_ID for archive + export${NC}"
 fi
 
-# Beta-variant: patch pbxproj to swap bundle IDs (app + share extension)
-# before archive, with a trap to restore on exit. Working tree stays clean
-# regardless of build outcome. The actual identity-switching live point;
-# xcodebuild reads pbxproj-baked PRODUCT_BUNDLE_IDENTIFIER per target, and
-# workspace-level build-setting overrides apply to all targets uniformly
-# (which would collapse share-extension's ID into the parent's). In-place
-# patch + restore is the only clean way to handle the two-target swap.
-if [ "$BETA" = true ]; then
+# Variant patching: --beta swaps bundle id + icon + display name; --public-beta
+# keeps the PROD bundle id (so TestFlight Public Link serves it as prod) but
+# swaps icon + display name so external testers can see at a glance that
+# they're on a beta build, not the App Store prod build. Both restore-on-exit.
+# The actual identity-switching live point; xcodebuild reads pbxproj-baked
+# PRODUCT_BUNDLE_IDENTIFIER per target, and workspace-level build-setting
+# overrides apply to all targets uniformly (which would collapse share-
+# extension's ID into the parent's). In-place patch + restore is the only
+# clean way to handle the two-target swap.
+if [ "$BETA" = true ] || [ "$PUBLIC_BETA" = true ]; then
     if [ ! -f "$PBXPROJ" ]; then
-        echo -e "${RED}❌ $PBXPROJ not found; cannot apply beta patch.${NC}"
+        echo -e "${RED}❌ $PBXPROJ not found; cannot apply variant patch.${NC}"
         exit 1
     fi
-    if ! grep -q "PRODUCT_BUNDLE_IDENTIFIER = $PROD_BUNDLE_ID;" "$PBXPROJ"; then
-        echo -e "${RED}❌ pbxproj does not contain expected '$PROD_BUNDLE_ID' bundle id; aborting beta patch.${NC}"
-        echo -e "${RED}   If you renamed the prod bundle id, update PROD_BUNDLE_ID at the top of this script.${NC}"
-        exit 1
+    # Choose icon variant + display name based on flag.
+    if [ "$BETA" = true ]; then
+        ICON_VARIANT_SUFFIX="beta"
+        DISPLAY_NAME="Qariah Beta"
+    else
+        ICON_VARIANT_SUFFIX="public-beta"
+        DISPLAY_NAME="Qariah PB"
     fi
-    # Sprint 20: visually distinguish the beta variant so testers can tell
-    # the two side-by-side apps apart on the home screen.
-    #   1. pbxproj bundle IDs (app + share extension)
-    #   2. App icon (light/dark/tinted) → beta-banded variants
-    #   3. CFBundleDisplayName → "Qariah Beta"
+    # Sprint 20: visually distinguish beta variants so testers can tell
+    # them apart from prod on the home screen.
+    #   1. pbxproj bundle IDs (app + share extension)   — BETA only
+    #   2. App icon (light/dark/tinted) → variant-banded — both
+    #   3. CFBundleDisplayName → "Qariah Beta"/"Qariah PB" — both
     ICON_DIR="ios/Qariah/Images.xcassets/AppIcon.appiconset"
     INFO_PLIST="ios/Qariah/Info.plist"
     ICON_LIGHT="$ICON_DIR/App-Icon-1024x1024@1x.png"
@@ -365,20 +410,27 @@ if [ "$BETA" = true ]; then
         echo -e '${YELLOW}🔁 Restored prod identity (pbxproj + Info.plist + icons).${NC}'
     " EXIT
 
-    sed -i.tmp \
-        -e "s|PRODUCT_BUNDLE_IDENTIFIER = ${PROD_BUNDLE_ID};|PRODUCT_BUNDLE_IDENTIFIER = ${BETA_BUNDLE_ID};|g" \
-        -e "s|PRODUCT_BUNDLE_IDENTIFIER = \"${PROD_SHARE_BUNDLE_ID}\";|PRODUCT_BUNDLE_IDENTIFIER = \"${BETA_SHARE_BUNDLE_ID}\";|g" \
-        "$PBXPROJ"
-    rm -f "$PBXPROJ.tmp"
-    echo -e "${YELLOW}🧬 Patched $PBXPROJ:${NC} ${PROD_BUNDLE_ID} → ${BETA_BUNDLE_ID} (+ share extension)"
+    if [ "$BETA" = true ]; then
+        if ! grep -q "PRODUCT_BUNDLE_IDENTIFIER = $PROD_BUNDLE_ID;" "$PBXPROJ"; then
+            echo -e "${RED}❌ pbxproj does not contain expected '$PROD_BUNDLE_ID' bundle id; aborting beta patch.${NC}"
+            echo -e "${RED}   If you renamed the prod bundle id, update PROD_BUNDLE_ID at the top of this script.${NC}"
+            exit 1
+        fi
+        sed -i.tmp \
+            -e "s|PRODUCT_BUNDLE_IDENTIFIER = ${PROD_BUNDLE_ID};|PRODUCT_BUNDLE_IDENTIFIER = ${BETA_BUNDLE_ID};|g" \
+            -e "s|PRODUCT_BUNDLE_IDENTIFIER = \"${PROD_SHARE_BUNDLE_ID}\";|PRODUCT_BUNDLE_IDENTIFIER = \"${BETA_SHARE_BUNDLE_ID}\";|g" \
+            "$PBXPROJ"
+        rm -f "$PBXPROJ.tmp"
+        echo -e "${YELLOW}🧬 Patched $PBXPROJ:${NC} ${PROD_BUNDLE_ID} → ${BETA_BUNDLE_ID} (+ share extension)"
+    fi
 
-    cp assets/branding/ios-light-beta.png "$ICON_LIGHT"
-    cp assets/branding/ios-dark-beta.png "$ICON_DARK"
-    cp assets/branding/ios-tinted-beta.png "$ICON_TINTED"
-    echo -e "${YELLOW}🎨 Swapped AppIcon to beta-banded variant${NC}"
+    cp "assets/branding/ios-light-${ICON_VARIANT_SUFFIX}.png" "$ICON_LIGHT"
+    cp "assets/branding/ios-dark-${ICON_VARIANT_SUFFIX}.png" "$ICON_DARK"
+    cp "assets/branding/ios-tinted-${ICON_VARIANT_SUFFIX}.png" "$ICON_TINTED"
+    echo -e "${YELLOW}🎨 Swapped AppIcon to ${ICON_VARIANT_SUFFIX}-banded variant${NC}"
 
-    /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName Qariah Beta' "$INFO_PLIST"
-    echo -e "${YELLOW}🏷️  Patched CFBundleDisplayName -> Qariah Beta${NC}"
+    /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName ${DISPLAY_NAME}" "$INFO_PLIST"
+    echo -e "${YELLOW}🏷️  Patched CFBundleDisplayName -> ${DISPLAY_NAME}${NC}"
 fi
 
 # Clean build folder (export IPA only — archive lives in Xcode-standard location)
@@ -480,6 +532,10 @@ if [ "$UPLOAD" = true ]; then
         if [ "$BETA" = true ]; then
             REC_VARIANT="beta"
             REC_BUNDLE_ID="$BETA_BUNDLE_ID"
+            REC_QF_ENV="prelive"
+        elif [ "$PUBLIC_BETA" = true ]; then
+            REC_VARIANT="public-beta"
+            REC_BUNDLE_ID="$PROD_BUNDLE_ID"
             REC_QF_ENV="prelive"
         fi
         REC_SHA="$(git rev-parse HEAD)"

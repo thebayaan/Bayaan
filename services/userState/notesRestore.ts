@@ -29,10 +29,71 @@ export const NOTES_RESTORED_AT_KEY = '@qariah:notesRestoredAt';
 
 export type NotesRestoreResult =
   | {kind: 'restored'; count: number}
-  | {kind: 'already-done'}
+  | {kind: 'already-done'; count: number | null}
   | {kind: 'no-auth'}
   | {kind: 'empty'}
   | {kind: 'error'; detail: string};
+
+/**
+ * Sprint 27 close (2026-05-29) — flag value shape upgraded from a bare
+ * `String(Date.now())` to `JSON.stringify({at, count})` so the V1 restore
+ * modal's success toast can include the personal-notes count alongside the
+ * reciter / recitation / surah counts.
+ *
+ * Backwards compat: a bare numeric timestamp string from a pre-upgrade
+ * install still parses as already-done with `count = null` (no count info
+ * available — those users already saw the silent restore on first sign-in,
+ * so the toast wouldn't be shown again anyway).
+ */
+function readFlag(raw: string | null): {at: number; count: number | null} | null {
+  if (!raw) return null;
+  if (/^\d+$/.test(raw)) {
+    // Legacy shape — bare timestamp.
+    return {at: Number(raw), count: null};
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object') {
+      const at = typeof parsed.at === 'number' ? parsed.at : Date.now();
+      const count = typeof parsed.count === 'number' ? parsed.count : null;
+      return {at, count};
+    }
+  } catch {
+    // Corrupt JSON — treat as legacy missing-count.
+  }
+  return {at: Date.now(), count: null};
+}
+
+function writeFlag(count: number): Promise<void> {
+  return AsyncStorage.setItem(
+    NOTES_RESTORED_AT_KEY,
+    JSON.stringify({at: Date.now(), count}),
+  ).catch(() => {});
+}
+
+/**
+ * Returns the count of notes ingested by the most recent successful
+ * `restoreQfNotesOnce` run (0 if the restore completed with no notes).
+ * Returns `null` if the flag is missing OR was written by a pre-upgrade
+ * build that didn't persist the count.
+ */
+export async function getLastNotesRestoreCount(): Promise<number | null> {
+  const raw = await AsyncStorage.getItem(NOTES_RESTORED_AT_KEY).catch(() => null);
+  const parsed = readFlag(raw);
+  return parsed ? parsed.count : null;
+}
+
+/**
+ * Sprint 27 close — module-local singleton promise. Multiple concurrent
+ * callers of `restoreQfNotesOnce()` (e.g. UserStateContext's auto-run
+ * + V1RestoreModal's user-tap path) all await the same in-flight promise
+ * instead of racing the flag-check + flag-set. Without this the modal's
+ * call could land between the context's flag-check and flag-set,
+ * resulting in either a duplicate REST round-trip OR the modal seeing
+ * `already-done` with no count yet (the flag isn't written until the
+ * round-trip completes).
+ */
+let inFlightRestore: Promise<NotesRestoreResult> | null = null;
 
 /**
  * Parse a QF range string (e.g. `"2:255-2:257"`) into ordered verse keys.
@@ -104,44 +165,51 @@ async function ingestOne(qf: QfNote): Promise<'inserted' | 'skipped'> {
 /**
  * Idempotent first-sign-in restore. Safe to call after every auth
  * transition into 'authenticated' — the flag short-circuits subsequent
- * runs.
+ * runs. Concurrent callers share a single in-flight promise (see
+ * `inFlightRestore`).
  */
 export async function restoreQfNotesOnce(): Promise<NotesRestoreResult> {
-  if (!(await Auth.isSignedIn())) {
-    return {kind: 'no-auth'};
-  }
-
-  const done = await AsyncStorage.getItem(NOTES_RESTORED_AT_KEY);
-  if (done) return {kind: 'already-done'};
-
-  try {
-    const list = await qfNotes.listNotes();
-    if (list.length === 0) {
-      await AsyncStorage.setItem(
-        NOTES_RESTORED_AT_KEY,
-        String(Date.now()),
-      );
-      return {kind: 'empty'};
+  if (inFlightRestore) return inFlightRestore;
+  inFlightRestore = (async () => {
+    if (!(await Auth.isSignedIn())) {
+      return {kind: 'no-auth'} as const;
     }
 
-    let inserted = 0;
-    for (const qf of list) {
-      try {
-        const outcome = await ingestOne(qf);
-        if (outcome === 'inserted') inserted += 1;
-      } catch (err) {
-        // Continue on per-note error — don't let one bad row block restore.
-        if (__DEV__) {
-          console.warn('[notesRestore] ingest failed for note', qf.id, err);
+    const doneRaw = await AsyncStorage.getItem(NOTES_RESTORED_AT_KEY);
+    const done = readFlag(doneRaw);
+    if (done) return {kind: 'already-done', count: done.count} as const;
+
+    try {
+      const list = await qfNotes.listNotes();
+      if (list.length === 0) {
+        await writeFlag(0);
+        return {kind: 'empty'} as const;
+      }
+
+      let inserted = 0;
+      for (const qf of list) {
+        try {
+          const outcome = await ingestOne(qf);
+          if (outcome === 'inserted') inserted += 1;
+        } catch (err) {
+          // Continue on per-note error — don't let one bad row block restore.
+          if (__DEV__) {
+            console.warn('[notesRestore] ingest failed for note', qf.id, err);
+          }
         }
       }
-    }
 
-    await AsyncStorage.setItem(NOTES_RESTORED_AT_KEY, String(Date.now()));
-    return {kind: 'restored', count: inserted};
-  } catch (err) {
-    const detail = err instanceof Error ? err.message : String(err);
-    return {kind: 'error', detail};
+      await writeFlag(inserted);
+      return {kind: 'restored', count: inserted} as const;
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      return {kind: 'error', detail} as const;
+    }
+  })();
+  try {
+    return await inFlightRestore;
+  } finally {
+    inFlightRestore = null;
   }
 }
 

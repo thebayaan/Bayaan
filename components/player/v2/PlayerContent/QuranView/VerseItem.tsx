@@ -24,6 +24,7 @@ import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
 import SkiaVerseText from './SkiaVerseText';
 import {WBWVerseView} from './WBWVerseView';
+import {AyahCommunityReflections} from '@/components/mushaf/AyahCommunityReflections';
 import {
   isBundledTranslation,
   getBundledFootnotes,
@@ -507,6 +508,27 @@ export const VerseItem = memo<VerseItemProps>(
             )}
           </View>
         )}
+
+        {/* Sprint 27 (S27.5) — Inline community reflections under the
+            translation/transliteration/Arabic block. The subcomponent
+            self-gates on the Mushaf settings toggle + auth state, so
+            mounting here unconditionally is cheap when the feature is
+            off (it returns null). chapter:verse parsed from the
+            verseKey ("2:255" → 2, 255) since VerseItem props don't
+            carry them separately. */}
+        {(() => {
+          const [chStr, vnStr] = verseKey.split(':');
+          const ch = parseInt(chStr, 10);
+          const vn = parseInt(vnStr, 10);
+          if (Number.isNaN(ch) || Number.isNaN(vn)) return null;
+          return (
+            <AyahCommunityReflections
+              chapterId={ch}
+              verseNumber={vn}
+              verseKey={verseKey}
+            />
+          );
+        })()}
 
         {/* Footnote Display */}
         {activeFootnote && (

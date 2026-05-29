@@ -195,6 +195,19 @@ export default function TranslationsContent() {
   const handleDownload = useCallback(
     async (editionId: string) => {
       lightHaptics();
+      // Single-concurrent-download guard. Both stores expose a `downloadingId`
+      // that is non-null while a fetch is in flight; if EITHER is busy, refuse
+      // to start a second download. Without this guard, RN's async download
+      // task scheduler happily runs them in parallel — which on slow networks
+      // amounts to a self-DOS where neither finishes in a reasonable window
+      // and the per-row progress indicators interleave confusingly.
+      if (downloadingId || tafseerDownloadingId) {
+        Alert.alert(
+          'Download in progress',
+          'Please wait until the current download completes before starting another.',
+        );
+        return;
+      }
       try {
         await downloadTranslation(editionId);
       } catch {
@@ -204,7 +217,7 @@ export default function TranslationsContent() {
         );
       }
     },
-    [downloadTranslation],
+    [downloadTranslation, downloadingId, tafseerDownloadingId],
   );
 
   const handleDelete = useCallback(
@@ -242,6 +255,14 @@ export default function TranslationsContent() {
   const handleDownloadTafseer = useCallback(
     async (editionId: string) => {
       lightHaptics();
+      // Single-concurrent-download guard (see handleDownload above).
+      if (downloadingId || tafseerDownloadingId) {
+        Alert.alert(
+          'Download in progress',
+          'Please wait until the current download completes before starting another.',
+        );
+        return;
+      }
       try {
         await downloadTafseer(editionId);
       } catch {
@@ -251,7 +272,7 @@ export default function TranslationsContent() {
         );
       }
     },
-    [downloadTafseer],
+    [downloadTafseer, downloadingId, tafseerDownloadingId],
   );
 
   const handleDeleteTafseer = useCallback(

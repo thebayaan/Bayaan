@@ -27,6 +27,7 @@ import BottomSheetModal from '@/components/BottomSheetModal';
 import {useTheme} from '@/hooks/useTheme';
 import {showToast} from '@/utils/toastUtils';
 import {mergeV1IntoLocalStores, skipV1Restore, type RestoreCandidate} from '@/services/userState/v1Restore';
+import {restoreQfNotesOnce, getLastNotesRestoreCount} from '@/services/userState/notesRestore';
 import * as Sentry from '@sentry/react-native';
 
 interface V1RestoreModalProps {
@@ -44,11 +45,46 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
     setMerging(true);
     try {
       const result = await mergeV1IntoLocalStores(candidate.state);
+      // Sprint 27 close (2026-05-29) — also pull QF Notes count for the
+      // toast. `restoreQfNotesOnce` is idempotent + singleton-promised, so
+      // calling it here is safe even though UserStateContext also fires it
+      // in parallel after the auth transition. Whichever caller lands first
+      // does the work + writes the count to the flag; the other awaits
+      // the same promise OR reads the cached count.
+      let notesCount: number | null = null;
+      try {
+        const notesResult = await restoreQfNotesOnce();
+        if (notesResult.kind === 'restored') {
+          notesCount = notesResult.count;
+        } else if (notesResult.kind === 'already-done') {
+          notesCount = notesResult.count; // may be null (pre-upgrade install)
+        } else if (notesResult.kind === 'empty') {
+          notesCount = 0;
+        }
+        // For 'error' / 'no-auth' kinds: leave null → notes line omitted
+        // from the toast (the merge itself still succeeded).
+        if (notesCount === null) {
+          notesCount = await getLastNotesRestoreCount();
+        }
+      } catch {
+        // Defensive — never let the notes branch break the favorites toast.
+      }
       const restored = result.recitersAdded + result.recitationsAdded + result.surahsAdded;
-      if (restored > 0) {
+      const restoredAnyNotes = notesCount !== null && notesCount > 0;
+      if (restored > 0 || restoredAnyNotes) {
+        const parts = [
+          `${result.recitersAdded} reciter${result.recitersAdded === 1 ? '' : 's'}`,
+          `${result.recitationsAdded} recitation${result.recitationsAdded === 1 ? '' : 's'}`,
+          `${result.surahsAdded} surah${result.surahsAdded === 1 ? '' : 's'}`,
+        ];
+        if (restoredAnyNotes) {
+          parts.push(
+            `${notesCount} personal note${notesCount === 1 ? '' : 's'}`,
+          );
+        }
         showToast(
-          'Favorites restored',
-          `${result.recitersAdded} reciter${result.recitersAdded === 1 ? '' : 's'}, ${result.recitationsAdded} recitation${result.recitationsAdded === 1 ? '' : 's'}, ${result.surahsAdded} surah${result.surahsAdded === 1 ? '' : 's'}`,
+          restored > 0 ? 'Favorites restored' : 'Personal notes restored',
+          parts.join(', '),
           'done',
         );
       } else {

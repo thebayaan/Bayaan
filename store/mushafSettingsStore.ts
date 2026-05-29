@@ -49,6 +49,17 @@ interface MushafSettingsState {
   // Display settings
   showTranslation: boolean;
   showTransliteration: boolean;
+  /**
+   * Sprint 27 — Qariah-only inline "Community Reflections" toggle.
+   * When on, the Mushaf-tab list-view renders the single top popular
+   * verified QuranReflect reflection under each ayah, plus a "View N more"
+   * link to the QR verse page when more exist. Hidden under the
+   * Translation / Transliteration toggles in the Mushaf settings sheet.
+   * Default OFF — mirrors translation/transliteration default-off pattern
+   * so the Mushaf stays minimal out of the box. No sign-in needed (reads
+   * use a client_credentials token).
+   */
+  showCommunityReflections: boolean;
   showTajweed: boolean;
   showThemes: boolean;
 
@@ -98,6 +109,7 @@ interface MushafSettingsState {
   // Actions
   toggleTranslation: () => void;
   toggleTransliteration: () => void;
+  toggleCommunityReflections: () => void;
   toggleTajweed: () => void;
   toggleThemes: () => void;
   toggleWBW: () => void;
@@ -131,6 +143,13 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       // Default values
       showTranslation: true,
       showTransliteration: false,
+      // Sprint 27 — default OFF (2026-05-28). Mirrors the
+      // translation/transliteration default-off pattern so the Mushaf
+      // stays minimal out of the box; testers explicitly opt in via
+      // settings (where it's grouped with the other display toggles).
+      // Persisted-store users with the key already set keep their last
+      // choice (zustand-persist merge).
+      showCommunityReflections: false,
       showTajweed: false,
       showThemes: false,
       showWBW: false,
@@ -160,6 +179,10 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
         set(state => ({showTranslation: !state.showTranslation})),
       toggleTransliteration: () =>
         set(state => ({showTransliteration: !state.showTransliteration})),
+      toggleCommunityReflections: () =>
+        set(state => ({
+          showCommunityReflections: !state.showCommunityReflections,
+        })),
       toggleTajweed: () =>
         set(state =>
           state.mushafRenderer === 'qcf_v2'

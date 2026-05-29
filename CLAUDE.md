@@ -96,6 +96,54 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-05-29 — **Sprint 27 (inline community reflections — Mushaf list view + popup + Public-Beta icon variant + DL guard) CLOSING.** Sprint branch `sprint-27-qariah-community-reflections-inline` ready for PR; merge gated on user E2E walkthrough of the 1250 betas. Detail in `planning/retro-sprint-27.md` + `planning/handoffs/handoff-sprint-27.md` + `planning/sprint-27-plan.md`. ACTIVE_SPRINTS.md row stays Closing until PR merges.
+
+**Headline:** First Qariah-only feature seam shipped end-to-end (`branding.communityReflectionsProvider`). Community reflections render inline in Mushaf list view AND open as a fullscreen popup from the long-press action sheet. Public-Beta icon variant solves the home-screen disambiguation pain users hit installing both internal beta + public beta side-by-side. Single-concurrent-download guard prevents the impatient-double-tap race in Translations & Tafseer. Three betas live on `3.1.7 (1250)` (iOS internal `com.qariah.app.beta`, iOS public-beta `com.qariah.app` PB-icon, Android Play beta `com.qariah.app`).
+
+**Sprint 27 deliverables (committed):**
+- **S27.0** — `git merge upstream/develop` absorbed 119 commits as baseline.
+- **S27.1** — `config/branding.{js,d.ts}` — `communityReflectionsProvider?: (s, a, lang?) => Promise<AyahReflection[]>` seam. Nullable: Bayaan leaves unset → entire feature is silently off. Qariah wires to `listCommunityReflectionsByAyah` (QF prelive/prod via cc-token).
+- **S27.2** — `store/mushafSettingsStore.ts` `showCommunityReflections` + setter; `components/MushafSettingsContent.tsx` toggle row gated on the seam. Default `false` (post-close 1248 flip — matches translation/transliteration UX pattern).
+- **S27.3** — `services/userState/communityReflections.ts` extended with `listCommunityReflectionsByAyah(s, a, language?)` + `AyahReflection` interface. Server-side filter via `quranReflect.v1.posts.feed` bracket-array syntax `filter[references][0][chapterId]`. Popular-sorted, verified-only, top-3-per-ayah, language-filtered.
+- **S27.4** — `components/mushaf/AyahCommunityReflections.tsx` NEW inline subcomponent. Renders ONE top reflection card under the Arabic line (refined from initial 3-card render to single-card + "View N more" link after An-Nisa:6 walkthrough showed 9 cards = wall-of-text). Tap card → opens QR post URL; "View N more" → `https://quranreflect.com/?reference={c}:{v}`.
+- **S27.5** — `components/player/v2/PlayerContent/QuranView/VerseItem.tsx` mounts `<AyahCommunityReflections />` under Arabic line gated on `branding.communityReflectionsProvider && showCommunityReflections`.
+- **Post-close 1248 fixes** (commits `560f844`, `0817143`):
+  - `services/auth/qfClientCredentials.ts` NEW — switched feed reads from user-OAuth to client_credentials token because QF enforces server-side that `post.read` only authorizes when bearer is `client_credentials`-issued (NOT `authorization_code`-issued). Dropped sign-in gate on reads → anonymous browsing works.
+  - Flip default `showCommunityReflections: true → false`.
+  - Render only top reflection + "View N more on QuranReflect" link.
+- **Post-close 1250 features** (commit `7dde1fd`):
+  - `scripts/ios-archive.sh` `--public-beta` flag (mutex with `--beta`/`--prod-override`). Keeps prod bundle id `com.qariah.app` (so Public Link group works) but swaps `AppIcon` to purple-banded variant + patches `CFBundleDisplayName` → "Qariah PB". EXIT-trap restores prod identity.
+  - 3 NEW icon PNGs at `assets/branding/ios-{light,dark,tinted}-public-beta.png` (purple `#5645a1` band; tinted variant uses gray50 — system tint can't reach the band). Recipe + color table in `assets/branding/README.md`.
+  - `components/sheets/verse-actions/CommunityReflectionsContent.tsx` NEW popup screen (~350 LOC) mirroring TafseerContent shell: verse badge + `SkiaVersePreview` + section label "N REFLECTIONS" + scrollable card list + footer "View all on QuranReflect" link. Same `branding.communityReflectionsProvider` seam.
+  - `components/sheets/VerseActionsSheet.tsx` — adds `'community-reflections'` ActiveScreen + EXPLORE-card row (between Theme and WBW) gated on `branding.communityReflectionsProvider && !isRange`.
+  - `components/screens/TranslationsContent.tsx` — `handleDownload` + `handleDownloadTafseer` Alert "Download in progress…" when `downloadingId || tafseerDownloadingId` set. **Mirroring as upstream chore PR to Bayaan** (same bug there).
+
+**TestFlight train (3.1.7):**
+| Build | UUID / Edit ID | Channel | Notes |
+|---|---|---|---|
+| `1245` | iOS `d3e11bab-…` / Play `17230385174672392353` | beta | Initial sprint cut; KNOWN-STALE (user-OAuth feed 403'd) |
+| `1248` | iOS `8ccc128b-…` / Play (committed) | beta | cc-token + top-only + default-off fix |
+| `1250` (internal) | iOS `36139116-1e7e-47f6-8717-d364a289c91b` | beta (`com.qariah.app.beta`) | Public-Beta icon + popup + DL guard |
+| `1250` (public-beta) | iOS `161c7c26-1eed-4115-9c24-daf95abcd7a8` | TestFlight Public Link (`com.qariah.app` + PB icon + "Qariah PB" name) | Visually distinct from prod on home screen |
+| `1250` (Android) | Play Edit `04176416824880220206` | Play beta track (`com.qariah.app`) | AAB at `/tmp/qariah-3.1.7-1250-s27.aab`; sideload APK at `/tmp/qariah-3.1.7-1250-s27.apk` |
+
+**Boot-gate:** `tsc --noEmit` ✅ clean throughout. Branding-conformance ✅ GREEN (CI logic locally verified). iOS sim + Android emulator launch verified during 1248 cycle; 1250 archives both completed without errors. **Live user E2E walkthrough of 1250 is the merge gate** — not yet complete.
+
+**New standing rules (Sprint 27):**
+1. **QF parent OAuth scopes are silently dropped by Hydra** (extension of Sprint 21 round-3 rule #1) — and extends further: **scope-source enforcement.** Even with the correct granular scope on the token, QF rejects a `post.read` request if the bearer was issued via `authorization_code` (user OAuth) instead of `client_credentials`. Content-feed reads need a cc-token; user-scoped writes (publish/like/comment) need a user OAuth token. The same scope on two different bearer types ≠ equal authorization. Codified in `services/auth/qfClientCredentials.ts`.
+2. **Render top-N + "View more" beats unbounded inline lists for community content.** Wall-of-text fatigue is a v1 UX killer. Inline = ONE top + link; popup/dedicated screen = full list. Apply to any user-generated-content surface where the per-item count is unbounded.
+3. **Public-Beta tester confusion needs visual differentiation at the home-screen level, not just inside the app.** Same prod bundle id (so Public Link group works) + different icon + different `CFBundleDisplayName`. The `--public-beta` archive flag is the clean separation; ad-hoc `--beta` overrides drift over time.
+4. **AskUserQuestion is the right tool for visually-judgmental choices** (icon design, color, menu position). Avoids the "I assumed X, then re-did when you saw Y" loop that wastes a round of archive + sim install.
+
+**Deferred to Sprint 28:**
+- Open the `branding.communityReflectionsProvider` RFC upstream (Bayaan PR; doc-only first per Sprint 15 rule given the seam is novel).
+- TECH_DEBT #99 — QR `?reference=` filter doesn't auto-apply at hydration (asks QR to fix, or build in-app detail view). _Was #97 on sprint-27 branch; renumbered to #99 after qariah-main's `62977e0` introduced an independent #97 for the ops-console direct-upload constraint._
+- Tier 2 upstream maintenance — re-ping Osman on PR queue if no review by Sprint 28 close.
+- TECH_DEBT carryovers from Sprint 26 close: #91 (`no-dupe-keys` ESLint — trivial), #92 (post-sprint skill Step 14 enhancement), #71 (light/tinted logo variant fix), #94 (Play SA JSON workaround once user picks one).
+- Standing carryovers — TECH_DEBT #30, #34, #36, #53, #56, #70, #80, #87 (credits.tsx JSX literals upstream chore), #89 (`branding.shareWatermark` orphan), #90 (`generate-icons.js` path bug).
+
+---
+
 2026-05-25 — **Sprint 26 post-close amendment.** Duplicate-key regression caught during screenshot validation: `config/branding.js` had two `homeRowConfig` keys in the same object literal (line 153 Qariah's curated 7-row lineup added in close-out commit `db12de0`; line 264 Bayaan's hardcoded 12-row default carried in from an earlier upstream merge). JS object-literal duplicate-key semantics — the later block wins — silently shadowed Qariah's array at runtime. All three Sprint 26 shipped artifacts (iOS TestFlight `3.1.6 (1106)` UUID `6a04487c-130d-4b11-9302-fa36cf33d8cb`, Android AAB `3.1.6 (1106)` at `/tmp/qariah-3.1.6-1106-s26.aab`, APK `3.1.6 (1106)`) carry the bug and are KNOWN-STALE. Fix: commit `46cc59c` removed the duplicate + added a tombstone comment. Pushed to PR #42. Re-verified on emulator install: 7-row lineup now renders correctly (Browse by Rewaya → Country → Full Quran → Trending This Week → Newly Added → Honored → Paradise).
 
 Two new TECH_DEBT rows opened: **#91** (add `'no-dupe-keys': 'error'` to ESLint — trivial Sprint 27 fix; eligible upstream chore PR for Bayaan), **#92** (`qariah-post-sprint` skill Step 14 needs an explicit post-close-commit boot-gate sub-step that compares archive SHA against `git rev-parse HEAD` and an install + render verification for sprints that touch row config / layout / labels).

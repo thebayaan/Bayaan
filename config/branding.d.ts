@@ -15,6 +15,7 @@ import type {ComponentType} from 'react';
 import type {Track} from '@/types/audio';
 import type {TranslationProvider} from '@/types/TranslationProvider';
 import type {TafsirProvider} from '@/types/TafsirProvider';
+import type {AyahReflection} from '@/services/userState/communityReflections';
 
 /** Catalog source config (upstream RFC-007 shape, with Qariah `liveUrl` extension). */
 export interface BrandingCatalogConfig {
@@ -220,6 +221,41 @@ export interface Branding {
    * `quranComTafsirProvider`).
    */
   tafsirProvider?: TafsirProvider;
+  /**
+   * RFC-014 — strategy for wiring the player Mushaf FlashList's scroll
+   * handling.
+   *
+   * `'gorhom'` — `useBottomSheetScrollableCreator()` is called and its
+   *   result is passed as `renderScrollComponent` on FlashList. The
+   *   swipe-down-to-dismiss gesture on the player sheet is active.
+   *   Imperative `scrollToIndex` / `scrollToOffset` calls issued before
+   *   the sheet's animation has settled into EXTENDED/FILL_PARENT are
+   *   intercepted by the gorhom wrapper and silently no-op.
+   *
+   * `'native'` — gorhom wrapper skipped; imperative scroll calls reach
+   *   the native scroll node immediately, regardless of the sheet's
+   *   animation state. The sheet's swipe-down-to-dismiss gesture stops
+   *   working at the Mushaf list level — forks opting in must provide
+   *   an alternative dismiss affordance (e.g. an explicit close button
+   *   in the player header). A `__DEV__`-only warning fires once per
+   *   JS context to surface this responsibility.
+   *
+   * Field absent from `config/branding.js` → consumer applies
+   * `?? 'gorhom'` at the call site, byte-equivalent to today's behavior.
+   *
+   * See docs/rfcs/014-player-scroll-strategy-seam.md.
+   */
+  playerMushafScrollBehavior?: 'gorhom' | 'native';
+  /**
+   * RFC-015 — base URL for ayah-timestamp JSONs served from a fork's
+   * R2 bucket (or any CDN with the same `{base}/{rewayatId}/{NNN}.json`
+   * layout `TimestampFetchService` constructs). Field absent → consumer
+   * applies `?? 'https://cdn.thebayaan.com/timestamps'`. No trailing
+   * slash; consumer composes `${timestampCdnBase}/${rewayatId}/${paddedSurah}.json`.
+   *
+   * See docs/rfcs/015-timestamp-cdn-seam.md.
+   */
+  timestampCdnBase?: string;
 }
 
 /** Qariah-specific extensions on top of upstream's Branding interface. */
@@ -307,31 +343,39 @@ export interface QariahBranding extends Branding {
    */
   continueReadingHistorySize?: number;
 
-  /**
-   * Sprint 26 RFC-015 — base URL for ayah-timestamp JSONs served from
-   * Qariah's R2 bucket. Lives on QariahBranding while the upstream
-   * combined doc+code PR is in review; lifts to upstream `Branding`
-   * once merged. Field absent from Bayaan's `branding.js` → consumer
-   * applies `?? 'https://cdn.thebayaan.com/timestamps'` (PR #278's
-   * hardcoded default). No trailing slash; consumer composes
-   * `${timestampCdnBase}/${rewayatId}/${paddedSurah}.json`.
-   */
-  timestampCdnBase?: string;
+  // RFC-014 (playerMushafScrollBehavior) + RFC-015 (timestampCdnBase) lifted
+  // to upstream `Branding` via PRs #285 / #286 (absorbed Sprint 27). Both
+  // declarations retired here; values still set in `branding.js`.
 
   /**
-   * Sprint 26 RFC-014 — strategy for the player Mushaf scroll-handler.
-   * Lives on QariahBranding while the upstream code-PR
-   * (thebayaan/Bayaan#285, doc thebayaan/Bayaan#279) is in review. Once
-   * upstream lifts the field onto `Branding`, this fork-only declaration
-   * retires. `'native'` (Qariah's value) skips the gorhom bottom-sheet
-   * scrollable wrapper so imperative scrollToIndex calls (RFC-013's
-   * partial-recitation anchor in particular) reach the native scroll
-   * node immediately regardless of the player sheet's animation state.
-   * `'gorhom'` (Bayaan default; field absent in branding.js → consumer
-   * applies `?? 'gorhom'`) keeps the wrapper and the swipe-down-to-
-   * dismiss gesture. See docs/rfcs/014 in upstream.
+   * Sprint 27 — fork-supplied community-reflections fetcher used by the
+   * Mushaf-tab inline "Community Reflections" toggle
+   * (`store/mushafSettingsStore.showCommunityReflections`). Called per
+   * verse render when the toggle is on AND the user is authenticated;
+   * `undefined` keeps the toggle off entirely (Bayaan upstream has no
+   * community surface to plug in here).
+   *
+   * Resolves to an array (possibly empty) of verified, popular reflections
+   * for the given (chapterId, verseNumber). Caller is responsible for
+   * caching — the seam expects to be called freely. Throws/rejects on
+   * network or scope errors; the consuming subcomponent renders an
+   * empty/error state silently.
+   *
+   * `locale` should match the user's translation preference (`en`, `ar`,
+   * `id`, …) — the impl combines `${locale},en` to surface English
+   * fallbacks when the local-language pool is sparse. `undefined` defaults
+   * to `'en'`.
+   *
+   * Lives on `QariahBranding` (not base `Branding`) because Bayaan has no
+   * QF/QuranReflect integration today. If/when Bayaan opts in, this lifts
+   * to upstream as an RFC the same way RFC-009 lifted translation/tafsir
+   * providers.
    */
-  playerMushafScrollBehavior?: 'gorhom' | 'native';
+  communityReflectionsProvider?: (
+    chapterId: number,
+    verseNumber: number,
+    locale?: string,
+  ) => Promise<AyahReflection[]>;
 
   auth: {
     readonly enabled: boolean;
