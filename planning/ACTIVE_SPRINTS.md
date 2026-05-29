@@ -33,9 +33,21 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-### Sprint 27 — Inline community reflections on Mushaf (Feature 1 only)
-- **Status:** Active
-- **Branch:** `sprint-27-qariah-community-reflections-inline`
+*(none)*
+
+---
+
+## Closing
+
+*(none)*
+
+---
+
+## Closed (last 30 days)
+
+### Sprint 27 — Inline community reflections on Mushaf + popup + Public-Beta icon + DL guard
+- **Status:** Closed 2026-05-29 — PR [omar-zarka/qariah-v2#45](https://github.com/omar-zarka/qariah-v2/pull/45) squash-merged at `b143041`.
+- **Branch:** `sprint-27-qariah-community-reflections-inline` (merged + scheduled for deletion at close-out commit)
 - **Worktree:** `~/claude/qariah-v2-sprint-27/`
 - **Kickoff:** 2026-05-26
 - **Story IDs:** S27.1 (`branding.communityReflectionsProvider` seam), S27.2 (mushaf settings toggle), S27.3 (`listCommunityReflectionsByAyah` service), S27.4 (`<AyahCommunityReflections />` subcomponent), S27.5 (VerseItem wiring), S27.6 (boot-gate + E2E)
@@ -80,17 +92,16 @@ Every active sprint declares the following at kickoff:
     2. **Community Reflections action-sheet popup** — Long-press an ayah in Mushaf → action sheet → new "Community Reflections" row in EXPLORE group (between Theme and WBW), gated on `branding.communityReflectionsProvider && !isRange`. Opens fullscreen popup `CommunityReflectionsContent.tsx` mirroring the Translation/Tafseer pattern: verse badge + Arabic preview (SkiaVersePreview) + section label "N REFLECTIONS" + scrollable list of reflection cards (author + verified check + body + likes/comments) + footer "View all on QuranReflect" link. Same provider seam as the inline list; no new external call shape.
     3. **Single-concurrent-download guard** — `components/screens/TranslationsContent.tsx` `handleDownload` + `handleDownloadTafseer` now check both `downloadingId` and `tafseerDownloadingId`; if either is set, Alert "Download in progress. Please wait until the current download completes before starting another." Prevents the simultaneous-download race users hit when impatiently tapping multiple rows. Will be mirrored as upstream PR to Bayaan.
   - **APK distribution path:** user can share `/tmp/qariah-3.1.7-1250-s27.apk` directly with testers; sideload via `adb install` or via Android's "unknown sources" install flow.
-  - **Pending E2E walkthrough:** install all three (internal beta `com.qariah.app.beta` + public beta `com.qariah.app` PB icon + Android `com.qariah.app` Play beta) → verify Public-Beta icon distinguishable on home screen → long-press ayah → Community Reflections row visible → tap opens fullscreen popup → verify list + tap-to-open-QR + footer link → Settings → Translations & Tafseer → try simultaneous download → verify guard Alert. If pass: PR + merge + prod cut.
-
----
-
-## Closing
-
-*(none)*
-
----
-
-## Closed (last 30 days)
+- **Late fix (commit `ed22fb2`):** `V1RestoreModal` success toast now includes the personal-notes count when QF Notes are restored (was silent). `notesRestore.ts` persists `{at, count}` in the flag (was bare timestamp), exposes `getLastNotesRestoreCount()` helper, gains an in-flight singleton promise so the modal + UserStateContext callers don't race. Pure UX correctness — toast text only.
+- **Prod publish (2026-05-29, off `qariah-main` HEAD `b143041` post-PR-#45 squash-merge, marketing-version bumped 3.1.7 → 3.1.8 because both betas already shipped at 1250 and the prod build number `1121` would have been rejected by both stores against the same marketing version):**
+  - **iOS TestFlight prod** — `3.1.8 (1121)` on `com.qariah.app` (QF prod env), Delivery UUID `46499fe7-839e-4c7e-92ec-580c122c5019`, archive `Qariah-3.1.8-1121.xcarchive`. Target group: Public Link (user assigns in App Store Connect post-processing). Supersedes prior prod `3.1.6 (988)`. New marketing version v3.1.8 tag pushed to `b143041`.
+  - **Android Play prod** — `3.1.8 (1251)` on Play `production` track (Edit ID `01348203433576419432`, release live), AAB at `/tmp/qariah-3.1.8-1251-prod.aab` (210 MB), sideload APK at `/tmp/qariah-3.1.8-1251-prod.apk` (250 MB). `BUILD_NUMBER=1251` override per TECH_DEBT #96 (Android beta + prod share `com.qariah.app` package → versionCode 1250 floor from sprint-27 beta uploads → need `>1250`). Supersedes prior prod `3.1.6 (988)`.
+- **Sprint 27 close (2026-05-29) — bundled into prod, no follow-up beta cycle:**
+  - 3 features shipped: community reflections (inline + popup) + Public-Beta icon + DL guard
+  - 1 late fix shipped: notes-count in V1 restore toast
+  - 1 upstream Bayaan PR opened: [thebayaan/Bayaan#292](https://github.com/thebayaan/Bayaan/pull/292) (single-concurrent-download guard mirror)
+  - DIVERGENCE_LEDGER + CLAUDE.md + retro/handoff + TECH_DEBT all updated this session
+  - Branch `sprint-27-qariah-community-reflections-inline` + worktree `~/claude/qariah-v2-sprint-27/` scheduled for deletion at this close-out commit
 
 ### Sprint 26 — Upstream absorption (timestamps R2 mirror) + CI/CD hardening + RFC adoption
 - **Status:** Closed 2026-05-25 — PR [omar-zarka/qariah-v2#42](https://github.com/omar-zarka/qariah-v2/pull/42) squash-merged at `cf958b1`.
