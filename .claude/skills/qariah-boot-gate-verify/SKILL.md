@@ -1,0 +1,158 @@
+---
+name: qariah-boot-gate-verify
+description: Verifies Qariah v2 launches past splash on iOS sim AND Android emulator. The single source of truth for hard-rule #5 (boot-gate verification, both platforms, no exceptions). Use whenever you would otherwise inline "run `npm run ios` + `npm run android` and check it launches" — including from qariah-sprint-kickoff Step 7, qariah-post-sprint Step 5, after a close-out commit that touches UI surface, and before any TestFlight / Play upload. Returns explicit per-platform pass/fail with evidence; never silently skip a platform.
+---
+
+# Qariah v2 Boot-Gate Verification
+
+Single source of truth for the "did it actually launch past splash?" check. Called by both `qariah-sprint-kickoff` and `qariah-post-sprint`, and standalone whenever you need an unambiguous pass/fail before doing something downstream.
+
+**Hard-rule #5 (CLAUDE.md) is the operative rule:** typecheck-passing is not enough. A sprint, a publish, or a close-out commit is not done until both `npm run ios` and `npm run android` build and launch past splash. The phrases "deferred to next-build window," "real-device verification pending," and "matches Sprint N pattern" are BANNED as substitutes for running it. Sprints 12, 13, 14 each invoked one of those phrases and each one was the bug, not the precedent.
+
+---
+
+## Inputs
+
+Confirm before starting:
+
+- **Branch** — name + `git rev-parse HEAD` SHA. The boot-gate result is for that exact tree state.
+- **Variant** — `debug` (default) or `release`. Debug uses Metro; Release uses the embedded bundle.
+- **Platforms** — `both` (default) / `ios` / `android`. Per hard-rule #5, only `both` is acceptable for a sprint close or pre-publish; the single-platform modes exist only for explicit recovery cycles (e.g., re-verifying iOS after a sim re-pair) and must be paired with a follow-up `both` run before the gate is considered passed.
+
+If the caller asks for `ios` only or `android` only without a stated recovery reason, push back before running.
+
+---
+
+## Pre-flight checks
+
+Skip steps that don't apply, but explicitly note each skip with one-line reason.
+
+### Common
+
+1. **Branch is clean or known-dirty.** `git status --short` — surface any modified files. Boot-gate is for the tree under HEAD; uncommitted changes are intentional only if the caller declared them.
+2. **JS bundle dependencies installed.** `node_modules/.package-lock.json` exists and matches `package.json` mtime. If not, `npm install`.
+3. **Metro is running** (Debug only). `lsof -i :8081 | head -2` shows a `node` process. If not, `npx expo start --dev-client` in a separate process. Don't share Metro with the main interactive session if Metro will block the bash slot.
+
+### iOS
+
+4. **Xcode platform support is current** (hard-rule + Sprint 13 retro). If Xcode was auto-updated since the last successful archive on this machine, run `xcodebuild -downloadPlatform iOS` (not `-downloadAllPlatforms` — watchOS/tvOS are wasted bytes). Heuristic: `ls -t ~/Library/Developer/CoreSimulator/Profiles/Runtimes/*.simruntime | head -1` mtime newer than the last successful boot-gate run.
+5. **DerivedData is fresh** (hard-rule #13). After a Xcode major-version bump: `rm -rf ~/Library/Developer/Xcode/DerivedData/Qariah-*`. Symptom of skew: Debug sim crashes with `swift_abortRetainUnowned` in `RNSTabBarAppearanceCoordinator`. Release/TestFlight unaffected.
+6. **CocoaPods sandbox in sync.** Run from `ios/`: `LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 pod install`. Skip only if `Podfile.lock` mtime > all `Pods/Pods.xcodeproj/*` mtimes.
+
+### Android
+
+7. **Java 21 is active.** `java -version 2>&1 | head -1` shows `21.x` (NOT 25; see CLAUDE.md inherited Android build notes). `npm run android` already bakes `JAVA_HOME=java21` per Sprint 13's fix, so this is a fallback check for `gradlew` invoked directly.
+8. **Emulator is running OR will be started.** `adb devices` shows at least one `emulator-*` line in `device` state. If not, list the user's AVDs (`emulator -list-avds`) and pick `qariah_pixel_7` if present, else surface and ask.
+9. **`adb reverse` will be set after install** (hard-rule #11). Note this; the sub-step inside the run section actually does it. Without `adb reverse tcp:8081 tcp:8081`, the emulator hits Expo CLI's host LAN IP it can't reach, falls back to stale cached bundle, and the app appears to install but renders the old build. Pure-evil failure mode: `pm dump` shows the new `versionName` while the app's Settings → About reads the old version.
+
+---
+
+## Run procedure
+
+### iOS
+
+1. **Boot a sim if none is booted.** `xcrun simctl list devices booted` — if empty, `xcrun simctl boot "iPhone 17 Pro"` (default sim; substitute if the user specified another).
+2. **Build + install + launch.** `npm run ios` is the default path; for explicit-variant cases use `xcodebuild` directly with `-configuration Debug` or `Release`.
+   - Note: `npm run ios` exits before xcodebuild finishes (Sprint 19 standing rule). Do NOT treat the shell exit as build-complete. Watch `ps aux | grep xcodebuild` or poll `xcrun simctl get_app_container booted com.qariah.app` until it returns the installed-app path or errors. Background the build with a watcher PID.
+3. **Verify "launched past splash."** Confirm BOTH:
+   - `xcrun simctl get_app_container booted com.qariah.app` returns the app container path (install succeeded).
+   - Screenshot via `xcrun simctl io booted screenshot /tmp/qariah-bootgate-ios.png` shows content beyond the splash logo. Inspect the image — splash is centered logo on background; "past splash" is the Listen tab / sign-in / onboarding card / actual content.
+4. **Tail the system log for the last 30 seconds.** `xcrun simctl spawn booted log show --last 30s --predicate 'subsystem == "com.qariah.app"'` (or `com.qariah.app.beta` for variants). No `Crashed:` or `swift_abortRetainUnowned` lines.
+
+### Android
+
+1. **Boot the AVD if not running.** `emulator -avd qariah_pixel_7 -no-snapshot-load &` (background, ~30s to ready). Poll `adb shell getprop sys.boot_completed` until `1`.
+2. **Build + install + launch.** `npm run android` — bakes Java 21 + handles the Metro reverse-tunnel setup. Same exit-before-finish caveat as iOS; watch `ps aux | grep gradle`.
+3. **`adb reverse tcp:8081 tcp:8081`** after install (hard-rule #11). Without this, the Debug launch resolves to a stale bundle and your "past splash" check passes on the wrong build.
+4. **Launch the app explicitly** if `npm run android` didn't auto-open it:
+   - Dev client URL: `am start -a android.intent.action.VIEW -d 'exp+qariah://expo-development-client/?url=http%3A%2F%2Flocalhost%3A8081'`
+   - Release/installed app: `monkey -p com.qariah.app -c android.intent.category.LAUNCHER 1`
+5. **Verify "launched past splash."** Confirm BOTH:
+   - `adb shell dumpsys activity activities | grep -i topResumedActivity` shows `com.qariah.app/.MainActivity` (or the variant) — NOT the splash activity, NOT the system launcher.
+   - Screenshot via `adb exec-out screencap -p > /tmp/qariah-bootgate-android.png` shows content beyond splash.
+6. **Tail logcat for the last 30 seconds.** `adb logcat -d -t 30 *:E | head -50`. No `FATAL EXCEPTION` or `AndroidRuntime` crash lines.
+
+---
+
+## Pass / Fail criteria
+
+Return a structured result. Either platform passes ONLY if all of:
+- Build succeeded (xcodebuild exit 0 / gradle BUILD SUCCESSFUL).
+- App is installed (`get_app_container` resolves / `pm list packages` shows the package).
+- App is foreground (`get_app_container` returns container / `topResumedActivity` is the MainActivity).
+- Screenshot shows content past splash (visual inspection, not automated).
+- Last 30s of logs contain no crash markers.
+
+Per hard-rule #5, the overall gate result is `PASS` ONLY if `ios.PASS && android.PASS`. There is no "partial pass." Surface the per-platform result regardless — both halves are useful diagnostic — but the gate decision is the conjunction.
+
+---
+
+## Failure handling
+
+Boot-gate failures are NOT auto-recoverable. They are real signal — either a regression in the tree under HEAD, an environmental issue that needs a human fix, or a build pipeline problem that retry-with-backoff won't solve. Stop the calling workflow.
+
+When reporting the failure, include:
+- Which platform failed (or both).
+- Which check failed (build / install / foreground / screenshot / logs).
+- Last 50 lines of the relevant log (`xcodebuild.log` / gradle output / logcat / sim log).
+- Any pre-flight check that was skipped with its reason — the issue may be the skip.
+- A plausible-cause shortlist drawn from the recurring failure patterns below.
+
+### Recurring iOS failure patterns (from prior sprint retros)
+
+- `swift_abortRetainUnowned` in `RNSTabBarAppearanceCoordinator` → DerivedData skew (hard-rule #13). Purge `~/Library/Developer/Xcode/DerivedData/Qariah-*` and retry.
+- `iOS 26.5 platform not installed` → run `xcodebuild -downloadPlatform iOS` (Sprint 13 retro).
+- `Sandbox: bash deny file-read-data` mid-build → CocoaPods sync drift. `pod deintegrate && pod install`.
+- `npm run ios` returns exit 0 but no app appears → the wrapper exited before xcodebuild finished (Sprint 19 standing rule). Watch `ps aux | grep xcodebuild` instead.
+- App launches then crashes silently → check Sentry breadcrumbs first; the failure may be runtime, not native.
+
+### Recurring Android failure patterns
+
+- App installs (`pm dump` shows correct `versionName`) but Settings → About reads stale version → missing `adb reverse tcp:8081 tcp:8081` (hard-rule #11). Run it, re-launch.
+- Gradle `BUILD SUCCESSFUL in <20s` followed by nothing on the emulator → incremental build returned cached APK; force-stop + reinstall: `adb shell am force-stop com.qariah.app && adb install -r android/app/build/outputs/apk/release/app-release.apk`.
+- `Java HOME` mismatch (Java 25 picked up instead of 21) → re-export `JAVA_HOME=$(/usr/libexec/java_home -v 21)` and retry. Don't trust `gradlew` to pick the right toolchain on its own.
+- Emulator hung at "Android" boot logo → `adb emu kill && emulator -avd <avd> -no-snapshot-load -wipe-data`. Last-resort because `-wipe-data` clears app state.
+
+---
+
+## Output shape (when invoked by a parent skill)
+
+Return this structure (Markdown or JSON, depending on caller):
+
+```
+Boot-gate result for <branch> @ <short SHA>
+  Variant: <debug | release>
+  iOS:     PASS | FAIL — <one-line reason>
+           Screenshot: /tmp/qariah-bootgate-ios.png
+           Build log:  <path or "n/a">
+  Android: PASS | FAIL — <one-line reason>
+           Screenshot: /tmp/qariah-bootgate-android.png
+           Build log:  <path or "n/a">
+  Overall: PASS | FAIL  (PASS iff both halves PASS)
+
+  Skipped pre-flight checks:
+    - <check name>: <reason>
+
+  Recurring patterns matched (if any):
+    - <pattern name>: <suggested fix>
+```
+
+When invoked directly by a user (not from another skill), produce the same structure in chat and stop there — the user decides what to do with a failure.
+
+---
+
+## When NOT to use this skill
+
+- After a pure docs / planning / prose-only commit that doesn't change the JS bundle, native config, or assets. Boot-gate is signal-free in that case. Document the skip with the commit SHA.
+- During an active beta upload (altool / Play upload in flight) — don't kick off a Debug sim launch that competes for resources mid-upload. Sprint 26 rule #2 forbids concurrent iOS xcodebuild + Android gradle anyway; this rule extends it.
+- For a hotfix where the user has explicitly accepted the risk in writing (record the acceptance in the handoff). Even then, prefer running it.
+
+---
+
+## Reciprocal expectations
+
+Callers (kickoff Step 7, post-sprint Step 5, close-out commit verification, pre-publish gate):
+- MUST invoke this skill rather than inlining their own boot-gate procedure.
+- MUST treat the `Overall: FAIL` result as a stop condition, not a warning.
+- MUST record the `Overall: PASS` evidence in their handoff / retro / ACTIVE_SPRINTS row, including the SHA and screenshot paths.
+- MAY pass a `variant: release` for archive-time gates and a `variant: debug` for in-development gates; the skill handles both shapes identically except for the build command.

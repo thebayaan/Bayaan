@@ -32,7 +32,7 @@ Inherited from `~/.claude/skills/post-sprint/SKILL.md`:
 2. Cross-PR architectural sweep (optional).
 3. Implement review fixes.
 4. Mark sprint COMPLETE.
-5. **Boot-gate verification** (iOS + Android both build and launch past splash — **non-negotiable** per CLAUDE.md hard-rule #5; "deferred to next-build window" is banned).
+5. **Boot-gate verification** — invoke `qariah-boot-gate-verify` (the single source of truth for hard-rule #5). Pass `variant: debug` for the in-development check; pass `variant: release` again before publish. Do NOT inline your own boot-gate procedure here. An `Overall: FAIL` from the sub-skill is a stop condition — fix the failure before any subsequent step.
 6. Device acceptance-criteria verification.
 7. Retrospective at `planning/retro-sprint-{N}.md`.
 8. Update CLAUDE.md (latest-sprint summary, new standing rules).
@@ -130,7 +130,7 @@ Both platform archive scripts pick their variant from the **current git branch**
 2. **Sometime after the sprint PR merges — prod publish.** When the previous sprint's beta has been tester-validated (typically the next sprint's close, timing at user discretion), checkout `qariah-main` and run both scripts again — `ios-archive.sh --upload` (prod TestFlight) and `android-archive.sh --bundle` (QF-prod AAB for the Play production track). The two builds usually share the same SHA (Qariah's 1-day sprint cadence means main HEAD = beta SHA at most promote moments); if main has advanced since the beta shipped, prod will include commits that did not go through a beta cycle — call that out before confirming.
 
 Pre-checks (apply to both beta and prod runs, both platforms):
-- Step 5 boot-gate (iOS + Android) is GREEN. **Do not proceed if iOS sim / Android emulator didn't launch past splash.**
+- Step 5 boot-gate (iOS + Android) is GREEN — confirm by re-invoking `qariah-boot-gate-verify` with `variant: release` against the publish-target SHA. **Do not proceed if `Overall: FAIL`.**
 - `scripts/verify-version-sync.js` is clean (both scripts run `--fix` themselves; verify the working tree afterward).
 - **versionCode / build-number monotonicity.** TestFlight rejects an iOS build whose build number ≤ a prior upload for the same marketing version; Play rejects an Android AAB whose `versionCode` ≤ any prior upload. Both derive from `git rev-list --count HEAD`. After a squash-merge the count can drop — bump the marketing version (iOS) or confirm the Play versionCode is still above the last Play upload before uploading.
 - `xcodebuild -downloadPlatform iOS` has been run if Xcode was recently auto-updated (avoids "platform not installed" mid-archive — Sprint 13 retro).

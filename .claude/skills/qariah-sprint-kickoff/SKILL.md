@@ -142,14 +142,11 @@ Commit this entry on the new sprint branch as the first commit, so subsequent ki
 
 ## Step 6 — Verify the worktree builds
 
-Before writing any code:
+Before writing any code, invoke `qariah-boot-gate-verify` against the new worktree branch (`variant: debug`, `platforms: both`). The sub-skill encodes every pre-flight check (DerivedData purge after Xcode update, `adb reverse`, pod-install drift detection, etc.) and returns a structured pass/fail.
 
-```bash
-npm run ios     # build verify (let Metro start, app launches past splash, then stop)
-npm run android # build verify (same — Android boot-gate is NOT optional per CLAUDE.md hard-rule #5)
-```
+If `Overall: FAIL`, surface to the user immediately. Sprint scope can't proceed if the baseline is red — fix the inherited-Bayaan-side issue first, or escalate.
 
-If either build is broken on the inherited Bayaan source, surface to the user immediately. Sprint scope can't proceed if the baseline is red.
+Do NOT inline `npm run ios` / `npm run android` here. The single-source-of-truth invariant is what makes hard-rule #5 enforceable across sprints (Sprints 12/13/14 each skipped boot-gate by inlining a custom shortened procedure; the sub-skill exists so future kickoffs can't repeat that).
 
 ## Step 7 — Update memory
 
