@@ -26,6 +26,7 @@ import {usePlayCountStore} from '@/store/playCountStore';
 import {useLovedStore} from '@/services/player/store/lovedStore';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
+import {isFeatureEnabled} from '@/config/featureFlags';
 import * as Font from 'expo-font';
 
 interface ServiceInitializer {
@@ -250,18 +251,27 @@ appInitializer.registerService({
 });
 
 /**
- * Adhkar Service (Priority 4)
- * Initializes the Adhkar database and seeds data (depends on Database)
- * Non-critical - app can function without adhkar
+ * Adhkar Service (Priority 4) — gated on `isFeatureEnabled('adhkar')`.
+ * Qariah ships with `adhkar: false` (config/featureFlags.ts — no women-audio
+ * canon at launch) and the surface is fully gated in the UI (no nav entry;
+ * RecitersView's section is `isFeatureEnabled('adhkar') && …`). Seeding the
+ * Adhkar DB here ran unconditionally on every cold start for a feature nobody
+ * can reach; the "Adhkar Store Data" step below (loadCategories) was the single
+ * slowest non-critical service (~2.5s on a Pixel 3). Skipping registration when
+ * the flag is off removes that cold-start cost with zero trade-off; both
+ * services re-register automatically when the flag flips on (v2.x).
+ * (Cold-start investigation: planning/perf-investigation-pixel3-2026-05-31.md.)
  */
-appInitializer.registerService({
-  name: 'Adhkar Service',
-  priority: 4,
-  critical: false,
-  initialize: async () => {
-    await adhkarService.initialize();
-  },
-});
+if (isFeatureEnabled('adhkar')) {
+  appInitializer.registerService({
+    name: 'Adhkar Service',
+    priority: 4,
+    critical: false,
+    initialize: async () => {
+      await adhkarService.initialize();
+    },
+  });
+}
 
 /**
  * Mushaf Preload (Priority 5)
@@ -280,18 +290,20 @@ appInitializer.registerService({
 });
 
 /**
- * Adhkar Store Data (Priority 6)
- * Loads adhkar categories from database into Zustand store
- * Non-critical - can be loaded later if fails
+ * Adhkar Store Data (Priority 6) — gated on `isFeatureEnabled('adhkar')`.
+ * See the Adhkar Service block above. Loads adhkar categories into the store;
+ * skipped entirely while `adhkar: false`.
  */
-appInitializer.registerService({
-  name: 'Adhkar Store Data',
-  priority: 6,
-  critical: false,
-  initialize: async () => {
-    await useAdhkarStore.getState().loadCategories();
-  },
-});
+if (isFeatureEnabled('adhkar')) {
+  appInitializer.registerService({
+    name: 'Adhkar Store Data',
+    priority: 6,
+    critical: false,
+    initialize: async () => {
+      await useAdhkarStore.getState().loadCategories();
+    },
+  });
+}
 
 /**
  * Uploads Service (Priority 7)
