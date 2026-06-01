@@ -11,7 +11,7 @@
  * termsUrl, privacyUrl, shareBaseUrl, emailProductName, catalog) are present
  * verbatim so PR #237's call-site changes drop in cleanly once merged. Qariah
  * extension fields (urls.home, urls.github, theme, assets, analytics, auth,
- * shareWatermark, storageKeyPrefix, associatedDomain) live alongside.
+ * storageKeyPrefix, associatedDomain) live alongside.
  *
  * **Why CommonJS, not TypeScript?** This file is loaded directly by Expo CLI
  * (`@expo/config` → `@expo/require-utils`) when evaluating `app.config.ts`.
@@ -106,9 +106,6 @@ const branding = {
     home: 'https://qariah.org',
     github: 'https://github.com/Qariah',
   },
-
-  /** Text shown on share-card watermarks ("made with <watermark>"). */
-  shareWatermark: 'made with Qariah',
 
   /** AsyncStorage key prefix for user-data keys. */
   storageKeyPrefix: '@qariah',

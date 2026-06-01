@@ -4,7 +4,7 @@
  * Extends upstream's `Branding` interface (RFC-007 onward) with Qariah-specific
  * fields. Upstream's shape is preserved verbatim so call-site changes drop in
  * cleanly on weekly sync. Everything else (urls.home, urls.github, theme,
- * assets, analytics, auth, shareWatermark, storageKeyPrefix, associatedDomain)
+ * assets, analytics, auth, storageKeyPrefix, associatedDomain)
  * is a Qariah-only extension.
  *
  * Values live in `branding.js` (CJS, runtime-loadable from app.config.ts).
@@ -301,9 +301,6 @@ export interface QariahBranding extends Branding {
     readonly home: string;
     readonly github: string;
   };
-
-  /** Watermark text shown on share cards ("made with <watermark>"). */
-  shareWatermark: string;
 
   /** AsyncStorage key prefix for user-data keys. */
   storageKeyPrefix: string;

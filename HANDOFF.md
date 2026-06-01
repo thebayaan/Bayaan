@@ -8,9 +8,10 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 ## Latest handoff
 
-**Sprint 28 close (2026-05-31):** [`planning/handoffs/handoff-sprint-28.md`](./planning/handoffs/handoff-sprint-28.md) — Asset access gating Tier 1 (media-proxy Worker deployed + `branding.audioStreamProxy` seam, default-off). **Next sprint should likely be the overdue upstream absorption: 119 commits / 61 conflict files.**
+**Sprint 29 close (2026-06-01):** [`planning/handoffs/handoff-sprint-29.md`](./planning/handoffs/handoff-sprint-29.md) — Upstream maintenance: absorbed the overdue ≈119-commit `upstream/develop` sync (17 conflicts, far fewer than the feared 61 — mostly squash-artifact) + Bucket-A sweep (#89/#90/#91) + 4 upstream PRs (#296–#299). Boot-gate PASS both platforms.
 
 Previous handoffs (per-sprint archive):
+- [Sprint 28 close (2026-05-31)](./planning/handoffs/handoff-sprint-28.md) — Asset access gating Tier 1 (media-proxy Worker + `branding.audioStreamProxy` seam, default-off).
 - [Sprint 27 close (2026-05-29)](./planning/handoffs/handoff-sprint-27.md)
 - [Sprint 26 close (2026-05-24)](./planning/handoffs/handoff-sprint-26.md)
 - [Sprint 25 close (2026-05-24)](./planning/handoffs/handoff-sprint-25.md)

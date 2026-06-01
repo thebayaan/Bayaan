@@ -97,6 +97,27 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-06-01 — **Sprint 29 (Upstream maintenance + divergence retirement + Bucket-A sweep) CLOSED.** Same-day kickoff + close. Absorbed the overdue ≈119-commit `upstream/develop` sync (17 conflict files — far fewer than the feared 61, mostly squash-merge artifact from S27.0) + swept 3 orphaned tech-debt rows + opened 4 upstream PRs. Boot-gate PASS both platforms on the post-merge tree. Detail in `planning/retro-sprint-29.md` + `planning/handoffs/handoff-sprint-29.md` + `planning/sprint-29-plan.md`.
+
+**Pre-kickoff:** merged PRs #43 (Sentry QARIAHV2-7/-5 fixes; `withQfCall` TECH_DEBT row renumbered to #112 on conflict) + #44 (version-numbering docs) to `qariah-main`.
+
+**Sprint 29 deliverables:**
+- **S29.0** — `git merge upstream/develop` (`3c49f1d`). Genuinely-new content absorbed: #284 (pbxproj marketing-version sync), #285 (RFC-014 `playerMushafScrollBehavior` code), #286 (RFC-015 `timestampCdnBase` code), #288 (Expo SDK 56 roadmap doc), #290 (PR-287 follow-ups), rewayat-db hotfix. 17 conflicts: mostly "take ours" (Qariah content-curated / hot files); `app.config.js` kept-deleted (Qariah uses `.ts`); `docs/rfcs/015` kept ours (OSS-clean placeholder — leak guard caught the `--theirs` re-introduction). Retired TECH_DEBT #84; confirmed RFC-014/015 + S25-mirror rows; preserved #93 `'local'` timestamps (Sprint-24 rule #4).
+- **S29.1** — Bucket-A sweep (`d57e67c`): #91 explicit `no-dupe-keys` (verified firing on `branding.js`), #89 removed orphaned `branding.shareWatermark`, #90 fixed `generate-icons.js` `ios/Bayaan`→`ios/Qariah`.
+- **S29.2** — upstream chore PRs [thebayaan/Bayaan#296](https://github.com/thebayaan/Bayaan/pull/296) (no-dupe-keys), [#297](https://github.com/thebayaan/Bayaan/pull/297) (credits brand strings), [#298](https://github.com/thebayaan/Bayaan/pull/298) (keyboardShouldPersistTaps wire-through).
+- **S29.3** — doc-only RFC [thebayaan/Bayaan#299](https://github.com/thebayaan/Bayaan/pull/299) (RFC-018 `communityReflectionsProvider` + render-slot seams). #93 timestampLocalProvider + #105 audioStreamProxy RFCs DEFERRED to Sprint 30 (queue pacing + #105 seam not prod-soaked).
+
+**Boot-gate:** `tsc --noEmit` ✅ · branding-conformance ✅ (exact CI filter run locally) · URL-leak guard ✅ · iOS sim (Listen tab past splash) ✅ · Android Pixel 3 (onboarding past splash, MainActivity resumed) ✅. Re-verified on the **post-merge** tree. No DATA_VERSION bump.
+
+**New standing rules (Sprint 29):**
+1. **Resolve "which-side-has-what" conflicts via `git show <ref>:<file>` on BOTH sides**, not by inferring a two-arg `git diff A:f B:f` +/− polarity. A misread sent the wrong `docs/rfcs/015` into the tree; only the URL-leak guard caught it.
+2. **`check-url-leaks.sh` is a mandatory post-merge close-out gate** (not just OSS-publish prep). Upstream RFC docs legitimately carry forks' real URLs as examples; a wholesale `--theirs` on a `docs/` file can pull a storage-origin token into the OSS-bound tree.
+3. **Pace upstream RFC PRs against the open queue.** Doc-only RFCs are the sanctioned "communicate-first" mechanism, but >~6 open PRs from one fork strains review budget — bundle/defer RFCs when the queue is deep; one-line chores are fine to open freely.
+
+**Deferred to Sprint 30:** #93 + #105 RFCs; absorb #296–#299 on merge; Tier-2 re-ping (≥7d); Sprint-28 asset-gating PROD go-live (#107/#108/#109, user-gated); standing carryovers (#71, #80, #94, #95, #97, #99, #104, #106, #112).
+
+---
+
 2026-06-01 — **Sprint 28 MERGED to `qariah-main` + PUBLIC BETA shipped both platforms; Android cold-start Adhkar-skip landed; Mushaf opt + splash-logo deferred to Sprint 29.** Main HEAD `0d9bc2d`.
 
 **What landed today:**

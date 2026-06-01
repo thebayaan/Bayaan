@@ -22,6 +22,15 @@ module.exports = {
       },
     ],
     'react/prop-types': 'off',
+    // Sprint 29 (TECH_DEBT #91): explicit guard against duplicate object-literal
+    // keys. `eslint:recommended` already enables this, but declaring it here
+    // makes the intent visible + survives any future `extends` reordering. The
+    // Sprint 26 regression — two `homeRowConfig` keys in `config/branding.js`,
+    // JS last-key-wins silently shadowing Qariah's curated 7-row lineup with
+    // Bayaan's 12-row default — shipped because CI never ran the lint (org
+    // Actions billing block), not because the rule was absent. Keeping it loud.
+    // Eligible upstream chore PR for Bayaan's own `config/branding.js`.
+    'no-dupe-keys': 'error',
     // Sprint 8 (TECH_DEBT #31, #35): catch the silent-bug class where a
     // component declares a prop in its TS interface but never destructures
     // / uses it, so callers pass values that get silently dropped. Found
