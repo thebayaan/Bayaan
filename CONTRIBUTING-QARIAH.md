@@ -62,6 +62,8 @@ cp ../qariah-v2/.env.local .      # if a parent worktree has current secrets
 
 Run through these whenever a release goes to TestFlight or out the door, in addition to the boot-gate above:
 
+> **First, read [`docs/operations/version-numbering.md`](docs/operations/version-numbering.md).** One marketing version per sprint, build number auto-derived, never override. The items below assume you've already followed that rule.
+
 1. **Version sync.** `node scripts/verify-version-sync.js` returns clean (it auto-runs as the first step of `scripts/ios-archive.sh`).
 2. **Branding-conformance CI** is green on the release commit.
 3. **Auth scope-widening guard (TECH_DEBT #5).** If this release widens any QF OAuth scope, adds a new SecureStore key, or changes the token shape: bump the `qariah.auth.v2.*` SecureStore key prefix to `qariah.auth.v3.*` (and increment per-release thereafter). iOS Keychain entries persist across app uninstall — if you don't bump the prefix, returning users from prior installs will read stale tokens with the old scope set and silently fail auth checks. Bumping the prefix forces a re-auth, which is the safe behavior.
