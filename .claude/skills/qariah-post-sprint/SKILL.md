@@ -33,7 +33,7 @@ Inherited from `~/.claude/skills/post-sprint/SKILL.md`:
 3. Implement review fixes.
 4. Mark sprint COMPLETE.
 5. **Boot-gate verification** — invoke `qariah-boot-gate-verify` (the single source of truth for hard-rule #5). Pass `variant: debug` for the in-development check; pass `variant: release` again before publish. Do NOT inline your own boot-gate procedure here. An `Overall: FAIL` from the sub-skill is a stop condition — fix the failure before any subsequent step.
-6. Device acceptance-criteria verification.
+6. Device acceptance-criteria verification. **Use a RELEASE build for any responsiveness / UX / "does this feel good" check on a physical device (hard-rule #15)** — a debug-over-Metro build runs 5–10× slower + thrashes memory and reads as "unusable" on older low-RAM devices even when the code is fine, so it is only a valid signal for *functional* acceptance (the thing works), never for performance. If you leave a build on a real device for the user to try, leave a release build (standalone, no Metro) unless they're actively iterating on uncommitted JS.
 7. Retrospective at `planning/retro-sprint-{N}.md`.
 8. Update CLAUDE.md (latest-sprint summary, new standing rules).
 9. Update memory + compact session.

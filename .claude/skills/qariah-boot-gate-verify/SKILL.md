@@ -17,6 +17,7 @@ Confirm before starting:
 
 - **Branch** — name + `git rev-parse HEAD` SHA. The boot-gate result is for that exact tree state.
 - **Variant** — `debug` (default) or `release`. Debug uses Metro; Release uses the embedded bundle.
+  - **Scope caveat (hard-rule #15):** this skill verifies the app *launches past splash, renders, and functions* — it does NOT validate responsiveness. A debug build is a valid signal for launch/render/function only. It runs the dev JS bundle 5–10× slower than release, with dev-mode overhead + ballooned memory, so it reads as janky/"unusable" on older low-RAM devices even when the code is fine (confirmed on a Pixel 3, 4 GB: skipped frames + GC thrash + high input latency, all build-variant artifacts). Never judge scroll smoothness / jank / "is it fast enough" from a `debug` run, and never hand a user a debug build on a physical device for a UX impression — use `variant: release` (and a release APK / `--configuration Release`).
 - **Platforms** — `both` (default) / `ios` / `android`. Per hard-rule #5, only `both` is acceptable for a sprint close or pre-publish; the single-platform modes exist only for explicit recovery cycles (e.g., re-verifying iOS after a sim re-pair) and must be paired with a follow-up `both` run before the gate is considered passed.
 
 If the caller asks for `ios` only or `android` only without a stated recovery reason, push back before running.
