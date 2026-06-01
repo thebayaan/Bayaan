@@ -90,6 +90,26 @@ If matches appear:
 
 CI catches this on the PR but running it locally avoids a retry.
 
+### Step 12b — Storage-origin URL-leak check
+
+The public mirror (`Qariah/mobile-app`) must ship **zero** real storage-origin URLs — runtime catalog/CDN/migration URLs come from `EXPO_PUBLIC_*` env vars (`.env.local` real, `.env.example` placeholder), never source. `scripts/publish-to-public.sh` enforces this, but its final redaction pass is a **silent safety net**: a hardcoded R2 URL that crept into app source during the sprint gets quietly rewritten to `cdn.example.com` at publish, **not flagged**. That hides the mistake instead of fixing it — the next sprint inherits a source file that disagrees with the env-var contract.
+
+Run the dedicated guard to surface any such leak at close-out, while it's still a one-line fix:
+
+```bash
+cd ~/claude/qariah-v2
+./scripts/check-url-leaks.sh
+```
+
+It scans exactly the files that **survive** `publish-to-public.sh` (all tracked + untracked source minus `planning/` + `.claude/` + workspace `.md` + the real catalog/fallback/timestamp data + any `scripts/` file that touches a storage/infra token) for the storage-origin tokens (`qariah-storage`, `qariah-audio`, `*.r2.dev`, the CF account-id + public-bucket fragments). Exit 0 = clean; exit 1 = leak, with the offending lines printed.
+
+If it flags a line:
+- **App/runtime source** (`config/`, `services/`, `components/`, `app/`, `hooks/`, `store/`, `utils/`, etc.): move the URL to an `EXPO_PUBLIC_*` env var — add the real value to `.env.local` and a `cdn.example.com` / `your-*-bucket` placeholder to `.env.example`, then read `process.env.EXPO_PUBLIC_*` at the call site.
+- **Doc/example text** (`docs/`, RFCs, READMEs that survive publish): replace the real host with a `cdn.example.com` / `your-*-bucket` placeholder in place.
+- **Genuinely-internal tooling that should never ship**: if it's an ops script, make sure it actually carries a `SCRIPT_OPS_TOKENS` marker so `publish-to-public.sh` strips it (and `check-url-leaks.sh` excludes it) — otherwise move it under `planning/` or `scripts/oss-placeholders/`.
+
+`check-url-leaks.sh` is fast and local-only (no clone/push). The **authoritative all-history gate** is still `scripts/publish-to-public.sh --dry-run`, which clones the pushed `qariah-main`, strips + redacts, and aborts if any token survives across the entire rewritten history. Run the dry-run after this sprint's commits are pushed (and always before an actual publish) — `check-url-leaks.sh` is the cheap pre-flight that keeps the dry-run from being the first place you learn about a leak. The token sets + strip lists in the two scripts are intentionally mirrored; if you change one, change the other.
+
 ## Step 13 — Carryover handoff writeup
 
 Write the per-sprint handoff at `~/claude/qariah-v2/planning/handoffs/handoff-sprint-{N}.md`. This is what the next sprint's kickoff Step 0 reads first — it must be self-sufficient for a cold-start session.
@@ -195,7 +215,7 @@ Commit the manifest update as part of the close-out PR or as a follow-on commit 
 
 When editing this skill, ask: **is this change Qariah-specific, or is it generic sprint hygiene?**
 
-- Qariah-specific (keep here): divergence-ledger step, branding-conformance grep, TestFlight `--beta` flag specifics, R2 external-state HEAD-check, `ACTIVE_SPRINTS.md` references, references to `qariah-main` / Bayaan / QF.
+- Qariah-specific (keep here): divergence-ledger step, branding-conformance grep, the Step 12b URL-leak check (OSS-mirror publish discipline — couples to `publish-to-public.sh` + the `EXPO_PUBLIC_*` storage-URL contract), TestFlight `--beta` flag specifics, R2 external-state HEAD-check, `ACTIVE_SPRINTS.md` references, references to `qariah-main` / Bayaan / QF.
 - Generic (consider porting to `~/.claude/skills/post-sprint/`): cold-start read pattern (Step 0), TECH_DEBT pruning framework (Step 11), carryover-handoff structure (Step 13), the boot-gate-non-negotiable framing, the active-sprints-manifest pattern itself (Step 15) — most projects with parallel work would benefit from this.
 
 If a change qualifies as generic, port the relevant section back to `~/.claude/skills/post-sprint/SKILL.md` and leave a one-line "see base skill" pointer in the Qariah version. This keeps the fork-discipline principle (multi-tenant first) consistent across tooling, not just app code.
