@@ -97,6 +97,23 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-06-01 — **Sprint 28 MERGED to `qariah-main` + PUBLIC BETA shipped both platforms; Android cold-start Adhkar-skip landed; Mushaf opt + splash-logo deferred to Sprint 29.** Main HEAD `0d9bc2d`.
+
+**What landed today:**
+- **Sprint 28 merged** — PR #46 squash-merged (`d6b5de7`). The asset-gating program (media-proxy Worker + `branding.audioStreamProxy` seam + media-native `catalog/media/*` mirror + Wasabi→R2 photo migration, catalog v13 / `DATA_VERSION` 9) is now on main.
+- **PUBLIC BETA published** (both prelive QF env + media-native catalog — representative-for-cutover infra): **iOS `3.1.8 (1135)`** on `com.qariah.app` (PB icon, "Qariah PB"), TestFlight Public Link, Delivery UUID `db537ca4-1182-4e3c-ad66-c2aee65fdb54`. **Android `3.1.8 (1252)`** on `com.qariah.app`, Play **beta** track, Edit `07446940320373959138` (`BUILD_NUMBER=1252` override — Play floor 1251 per TECH_DEBT #96). Automated Play upload now works (SA JSON provisioned at `~/.android/play-service-account.json`; TECH_DEBT #94 effectively unblocked).
+- **Android cold-start optimization — Adhkar-skip LANDED** (`0d9bc2d`). The two `AppInitializer` Adhkar steps (DB seed + the ~2.5s `loadCategories`, the slowest non-critical service) are gated on `isFeatureEnabled('adhkar')`; Qariah ships `adhkar:false` so they no longer run — zero trade-off. **Validated on Pixel 3 (release, AOT): Listen renders, Adhkar absent, no crash. Cold start ~5.83s → ~3.0s with both opts in the proxy-OFF env.** Ships with the next beta (boot-gate at S29 kickoff).
+- **Mushaf-preload-defer PROTOTYPED then PULLED BACK to Sprint 29** (user call — "too complicated to ship blind"). Start-immediately-non-blocking in `_layout.tsx prepare()` was built + run, but the only on-device run used the media-native env whose network catalog fetch confounds the cold-start number, so it couldn't be cleanly proven not to regress the splash. Mushaf stays exactly as upstream (blocking preload). Full instructions + prototyped code preserved in `planning/perf-investigation-pixel3-2026-05-31.md`. **TECH_DEBT #110 → PARTIAL; #111 NEW** (Android native splash renders no centered logo — investigate S29, likely pre-existing native splash-asset config).
+- **Cleanup:** branch `perf/android-runtime-investigation` discarded; both `~/claude/qariah-v2-{perf,sprint-28}` worktrees removed; `qariah-main` clean for Sprint 29.
+
+**New standing rules (2026-06-01):**
+1. **`generate-version.js` build number = `git rev-list --count HEAD` + `VERSION_CODE_OFFSET` (120), NOT the raw commit count.** Don't reason about TestFlight/Play monotonicity from the raw count — run `node scripts/generate-version.js` to get the real number.
+2. **Hold the env constant when A/B-ing cold-start on device.** A perf change measured under the media-native env (network catalog fetch) vs a baseline under the proxy-OFF env (bundled/cached catalog) is not a valid comparison — the network fetch dwarfs the change. The Mushaf-immediate result was thrown out for exactly this confound. Same env, both arms.
+3. **`console.log` is stripped in Qariah release builds** (only RN-native `Running "main"` survives in logcat). Can't read `[AppInitializer]` timing from a release build — use a debug build for init logs, or screenshot-timing for release time-to-interactive. Screenshot-polling DURING a cold start perturbs it (GPU contention); use a bracket of separate launches with one screenshot each at a fixed delay.
+4. **Land safe subsets, defer the risky half.** When a two-part optimization has one zero-trade-off half (Adhkar-skip) and one UX-trade-off half (Mushaf-defer), ship the safe half and document the rest with the prototyped code — don't block the win on the contentious part.
+
+---
+
 2026-05-31 — **Sprint 28 (Asset access gating, Tier 1) CLOSED.** Boot-gate PASS both platforms @ `85a83d5` (iOS sim + physical Android device `8BNX1CU9Z`). Detail in `planning/retro-sprint-28.md` + `planning/handoffs/handoff-sprint-28.md` + `planning/sprint-28-plan.md`. PR pending. No beta publish (default-off change — deferred to go-live).
 
 **Headline:** First half of the asset-gating program. A Cloudflare Worker (`qariah-media-proxy`) fronting the **private** R2 `qariah-audio` bucket is **deployed + verified live** at `qariah-media-proxy.qariahapp.workers.dev` (R2-binding stream, `Range`→206, prefix allowlist, content-length). The app-side `branding.audioStreamProxy` seam (env-driven `EXPO_PUBLIC_ASSET_PROXY_*`, **default-off**) rewrites audio + photo hosts at the `populateReciters` load chokepoint + audio URL builder. The destructive cutover (catalog rewrite + bucket-private flip) is a **user-gated go-live**, NOT done this sprint.
