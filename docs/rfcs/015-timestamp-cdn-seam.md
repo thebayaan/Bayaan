@@ -191,7 +191,7 @@ Qariah's adoption ships in the same sprint as this RFC, against the same
 shape:
 
 - `config/branding.js` declares
-  `timestampCdnBase: 'https://new.qariah-storage.xyz/timestamps'`.
+  `timestampCdnBase: 'https://cdn.example.com/timestamps'`.
 - `services/timestamps/TimestampFetchService.ts` consumes the seam with the
   `?? upstream URL` fallback (this PR's exact change).
 - Qariah's branding-conformance lint allowlist keeps the file allowlisted —

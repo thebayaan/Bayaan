@@ -34,7 +34,7 @@ import {RECITERS, type Reciter, type Rewayat} from '@/data/reciterData';
 
 export const V1_RESTORE_FLAG_KEY = '@qariah:v1RestoreDone';
 export const V1_FAVORITE_SURAHS_KEY = '@qariah:v1FavoriteSurahs';
-const R2_PUBLIC_HOST_FALLBACK = 'pub-df67a0b98f1544aa8e8ba5530478dbd4.r2.dev';
+const R2_PUBLIC_HOST_FALLBACK = '';
 
 /** sha256(normalize(email)) — normalize = trim + lowercase. */
 export async function emailHashKey(email: string): Promise<string> {

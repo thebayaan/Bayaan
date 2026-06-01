@@ -53,13 +53,13 @@ const branding = {
     source: 'remote',
     fallbackPath: './assets/data/catalog.json',
     // Qariah extension: live-update URL when source = 'remote'.
-    // Uploaded by scripts/upload-catalog.mjs to R2 bucket `qariah-audio` at
+    // Uploaded by scripts/upload-catalog.mjs to R2 bucket the configured audio bucket at
     // `catalog/catalog-v1.json`. Sprint 5 S5.2 swap from the original
     // `qariahaudio.s3.wasabisys.com` Wasabi-hosted JSON (Wasabi access removed
     // during Sprint 2 R2 migration → 403 since). App falls back to
     // `fallbackPath` on any non-200; bundled is the source of truth for
     // shipped builds.
-    liveUrl: 'https://new.qariah-storage.xyz/catalog/catalog-v1.json',
+    liveUrl: process.env.EXPO_PUBLIC_CATALOG_URL || undefined,
   },
 
   // Sprint 17 (S17.6) — RFC-010 catalog-version polling endpoint.
@@ -69,7 +69,7 @@ const branding = {
   // when server-version > last-seen-version. Versioned `url` (when present)
   // is CDN-cacheable forever — preferred over the live mutable `liveUrl`.
   catalogVersionEndpoint:
-    'https://new.qariah-storage.xyz/catalog/catalog-version.json',
+    process.env.EXPO_PUBLIC_CATALOG_VERSION_URL || undefined,
 
   // ───────── Qariah extension fields ─────────
 
@@ -144,7 +144,7 @@ const branding = {
    */
   stats: {
     /** Top reciters by `playback_started` count over a rolling window. */
-    topRecitersUrl: 'https://new.qariah-storage.xyz/stats/top-reciters.json',
+    topRecitersUrl: process.env.EXPO_PUBLIC_TOP_RECITERS_URL || undefined,
   },
 
   /**
@@ -200,7 +200,7 @@ const branding = {
 
   /**
    * RFC-015 — base URL for ayah-timestamp JSONs. Points at Qariah's own
-   * R2 bucket (`new.qariah-storage.xyz/timestamps/...`) so when Qariah
+   * R2 bucket (`cdn.example.com/timestamps/...`) so when Qariah
    * starts mirroring timestamps for non-Zaynab reciters (TECH_DEBT #36
    * trigger), the fetch path resolves against the right CDN. Field
    * absent from Bayaan's branding.js → consumer applies the
@@ -208,7 +208,7 @@ const branding = {
    * (thebayaan/Bayaan combined doc+code PR) and TECH_DEBT #88 (closed
    * by this adoption).
    */
-  timestampCdnBase: 'https://new.qariah-storage.xyz/timestamps',
+  timestampCdnBase: process.env.EXPO_PUBLIC_TIMESTAMP_CDN_BASE || undefined,
 
   /**
    * RFC-014 — opt out of the gorhom bottom-sheet scrollable wrapper on the

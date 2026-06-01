@@ -1,0 +1,257 @@
+#!/usr/bin/env bash
+# publish-to-public.sh — build the AGPL-clean OSS tree at Qariah/mobile-app.
+#
+# `omar-zarka/qariah-v2` is the active workspace (private, full strategy docs + real
+# catalog/CDN config). `Qariah/mobile-app` is the public-bound OSS tree.
+#
+# This script clones the workspace, then for the OSS tree:
+#   1. STRIPS workspace-only paths (strategy docs, IDE config).
+#   2. STRIPS the real catalog/fallback/timestamp data files (they carry storage-origin URLs).
+#   3. STRIPS the R2/storage ops scripts (migrate-*, upload-*, setup-r2, verify-*).
+#   4. REDACTS any surviving storage-origin strings across ALL history (safety net).
+#   5. INJECTS placeholder catalog/fallback/timestamp data so the tree still builds + runs.
+#   6. HARD-GATES: aborts if ANY storage-origin token survives anywhere in history.
+#
+# Runtime catalog/CDN URLs are NOT in source at all — they live in EXPO_PUBLIC_* env vars
+# (see .env.example). So there is nothing to redact in config/branding.js; this script's
+# data/script handling is what keeps the published tree origin-free.
+#
+# Publishes qariah-main -> main, plus tags. (Single primary branch; sprint branches are
+# workspace-only WIP and intentionally not mirrored.)
+#
+# Requires: git-filter-repo (brew install git-filter-repo), gh CLI, jq.
+
+set -euo pipefail
+
+SRC_REPO="${SRC_REPO:-omar-zarka/qariah-v2}"
+DST_REPO="${DST_REPO:-Qariah/mobile-app}"
+SRC_BRANCH="${SRC_BRANCH:-qariah-main}"
+DST_BRANCH="${DST_BRANCH:-main}"
+SRC_URL="git@github.com:${SRC_REPO}.git"
+DST_URL="git@github.com:${DST_REPO}.git"
+WORK_DIR="${WORK_DIR:-/tmp/qariah-mobile-app-oss}"
+# Resolve placeholder dir from THIS script's location (workspace copy), since the cloned
+# tree's copy may be mid-rewrite.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLACEHOLDER_DIR="${SCRIPT_DIR}/oss-placeholders"
+
+cyan()  { printf "\033[36m%s\033[0m\n" "$*"; }
+green() { printf "\033[32m%s\033[0m\n" "$*"; }
+red()   { printf "\033[31m%s\033[0m\n" "$*" >&2; }
+warn()  { printf "\033[33m%s\033[0m\n" "$*"; }
+
+usage() {
+  cat <<EOF
+Usage:
+  $0                Publish: clone, strip, redact, inject placeholders, gate, push.
+  $0 --dry-run      Do everything EXCEPT the final push. Leaves the built tree at
+                    ${WORK_DIR} and prints the clean-gate result.
+
+To flip Qariah/mobile-app public: GitHub UI -> Settings -> Change visibility.
+EOF
+}
+
+DRY=0
+for arg in "$@"; do
+  case "${arg}" in
+    --dry-run) DRY=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) red "Unknown arg: ${arg}"; usage; exit 1 ;;
+  esac
+done
+
+# ── Path lists ────────────────────────────────────────────────────────────────
+
+# Workspace-only (strategy / IDE / personal):
+STRIP_WORKSPACE=(
+  "planning/" ".claude/" ".planning/"
+  "CLAUDE.md" "HANDOFF.md" "DIVERGENCE_LEDGER.md" "TECH_DEBT.md"
+  "CONTRIBUTING-REPLIT.md" "COLLABORATORS.md"
+  ".env.local.pre-promote.bak" ".cursorignore" ".vscode/"
+)
+
+# Real catalog / data (carry storage-origin URLs; replaced by placeholders):
+STRIP_DATA=(
+  "assets/data/catalog.json"
+  "data/reciters-fallback.json"
+  "assets/data/timestampManifest.json"
+  "data/timestampManifest.json"
+)
+
+# Ops scripts are stripped DYNAMICALLY (computed from the cloned tree at run time, in
+# step 2) — every scripts/ file that references a storage/infra token is removed, so the
+# list never drifts as new ops scripts land. Only the always-strip extras are static:
+STRIP_SCRIPTS_STATIC=(
+  "scripts/oss-placeholders/"   # implementation detail; not needed in OSS tree
+  # Ops scripts with NO storage token (so dynamic discovery skips them) but which are
+  # still internal tooling — listed explicitly so the OSS tree doesn't ship them orphaned
+  # from their stripped siblings:
+  "scripts/v1-recitations-backfill-apply.mjs"  # audit+bundle siblings are token-flagged
+)
+
+# Tokens that mark a scripts/ file as "ops/infra" (→ strip it). Broader than GATE_TOKENS
+# because a script can reveal infra via creds/SDK/DB handles without a literal CDN URL.
+SCRIPT_OPS_TOKENS='qariah-storage|qariah-audio|r2\.dev|b862a6da5618|pub-df67a0b98f|CF_ACCESS|CF_SECRET|aws4fetch|S3Client|PutObjectCommand|MONGO_URL|mongodb'
+
+# Tokens that must NOT survive anywhere in the published history (the hard gate):
+GATE_TOKENS='qariah-storage|qariah-audio|r2\.dev|b862a6da5618|pub-df67a0b98f'
+
+# ── Pre-flight ────────────────────────────────────────────────────────────────
+command -v git-filter-repo >/dev/null 2>&1 || { red "Install git-filter-repo: brew install git-filter-repo"; exit 1; }
+command -v jq >/dev/null 2>&1 || { red "jq required."; exit 1; }
+if [[ ${DRY} -eq 0 ]]; then
+  gh auth status >/dev/null 2>&1 || { red "gh not authenticated."; exit 1; }
+  gh repo view "${DST_REPO}" >/dev/null 2>&1 || { red "Destination ${DST_REPO} missing. Create: gh repo create ${DST_REPO} --private"; exit 1; }
+fi
+for f in catalog.json reciters-fallback.json timestampManifest.json; do
+  [[ -f "${PLACEHOLDER_DIR}/${f}" ]] || { red "Missing placeholder: ${PLACEHOLDER_DIR}/${f}"; exit 1; }
+done
+
+cyan "==> publish-to-public.sh"
+cyan "    src: ${SRC_REPO}@${SRC_BRANCH}  ->  dst: ${DST_REPO}@${DST_BRANCH}"
+[[ ${DRY} -eq 1 ]] && cyan "    mode: --dry-run (no push)"
+echo
+
+# Snapshot placeholders before we touch the work dir (work dir gets wiped).
+TMP_PH="$(mktemp -d)"
+cp "${PLACEHOLDER_DIR}/catalog.json" "${PLACEHOLDER_DIR}/reciters-fallback.json" "${PLACEHOLDER_DIR}/timestampManifest.json" "${TMP_PH}/"
+
+# ── 1. Clone (single primary branch + tags) ───────────────────────────────────
+cyan "==> Cloning ${SRC_URL} (${SRC_BRANCH})"
+rm -rf "${WORK_DIR}"
+git clone --single-branch --branch "${SRC_BRANCH}" "${SRC_URL}" "${WORK_DIR}"
+cd "${WORK_DIR}"
+
+# ── 2. Redaction rules (safety net) ───────────────────────────────────────────
+REPLACE_FILE="$(mktemp)"
+# Order matters: longest/most-specific first, then the bare-token catch-alls so no
+# residual `r2.dev` / `qariah-audio` survives in older history comments. Every literal
+# in GATE_TOKENS must be reachable by a rule here.
+cat > "${REPLACE_FILE}" <<'RULES'
+new.qariah-storage.xyz==>cdn.example.com
+qariah-storage.xyz==>example.com
+qariah-audio==>your-audio-bucket
+pub-df67a0b98f1544aa8e8ba5530478dbd4.r2.dev==>your-bucket.r2.example
+b862a6da5618daa318a0f624ee3b606c==>YOUR_CF_ACCOUNT_ID
+pub-df67a0b98f1544aa8e8ba5530478dbd4==>your-public-bucket
+pub-xxx.r2.dev==>your-bucket.example
+.r2.dev==>.r2.example
+r2.dev==>r2.example
+RULES
+
+# ── 3. filter-repo: strip paths + redact strings across ALL history ───────────
+# Dynamically discover ops scripts (any tracked scripts/ file matching an infra token)
+# so the strip list never drifts as new scripts land.
+cyan "==> Discovering ops scripts to strip"
+# Use `git grep -l` (single invocation over the pathspec) rather than a per-file grep
+# loop: a per-file `grep` returns exit 1 on the first non-matching file, which under
+# `set -e` aborts the loop and silently yields 0 matches. `|| true` absorbs git grep's
+# exit-1-on-no-match. The `if` guard (not `&&`) keeps the read loop set-e-safe.
+STRIP_SCRIPTS_DYNAMIC=()
+while IFS= read -r f; do
+  if [[ -n "${f}" ]]; then STRIP_SCRIPTS_DYNAMIC+=("${f}"); fi
+done < <(git grep -lIE "${SCRIPT_OPS_TOKENS}" -- 'scripts/*' 2>/dev/null || true)
+green "    ${#STRIP_SCRIPTS_DYNAMIC[@]} ops scripts flagged for removal"
+if [[ "${#STRIP_SCRIPTS_DYNAMIC[@]}" -lt 5 ]]; then
+  red "❌ Ops-script discovery found only ${#STRIP_SCRIPTS_DYNAMIC[@]} (expected ~20+). Discovery is broken — aborting rather than risk leaking ops tooling."
+  exit 1
+fi
+
+cyan "==> Stripping workspace docs, real data, ops scripts; redacting strings"
+PATH_ARGS=()
+for p in "${STRIP_WORKSPACE[@]}" "${STRIP_DATA[@]}" "${STRIP_SCRIPTS_STATIC[@]}" "${STRIP_SCRIPTS_DYNAMIC[@]}"; do
+  PATH_ARGS+=(--path "${p}")
+done
+git filter-repo --force --invert-paths "${PATH_ARGS[@]}" --replace-text "${REPLACE_FILE}"
+
+# ── 4. Inject placeholder data at tip ─────────────────────────────────────────
+cyan "==> Injecting placeholder catalog/fallback/timestamp data"
+mkdir -p assets/data data
+cp "${TMP_PH}/catalog.json"           assets/data/catalog.json
+cp "${TMP_PH}/reciters-fallback.json" data/reciters-fallback.json
+cp "${TMP_PH}/timestampManifest.json" data/timestampManifest.json
+cp "${TMP_PH}/timestampManifest.json" assets/data/timestampManifest.json
+git add assets/data/catalog.json data/reciters-fallback.json data/timestampManifest.json assets/data/timestampManifest.json
+git commit -m "chore(oss): ship placeholder catalog for public mirror
+
+Real catalog/fallback/timestamp data + storage-origin config live only in the
+private workspace. The OSS tree ships placeholders; set EXPO_PUBLIC_CATALOG_URL
+(see .env.example) or replace these files to point at your own catalog." >/dev/null
+green "    placeholders committed"
+
+# ── 5. HARD GATES ─────────────────────────────────────────────────────────────
+# A broken/empty filter-repo result would make a naive token scan pass VACUOUSLY
+# (nothing to scan = "clean"). So gate order is: assert tree is real → assert required
+# files present → assert strip-listed paths gone → THEN scan for tokens.
+
+# 5a. Non-emptiness.
+TRACKED_COUNT="$(git ls-files | wc -l | tr -d ' ')"
+cyan "==> Gate 1/4: tree non-empty (${TRACKED_COUNT} tracked files)"
+if [[ "${TRACKED_COUNT}" -lt 800 ]]; then
+  red "❌ Built tree has only ${TRACKED_COUNT} tracked files — filter-repo produced a broken result. Aborting."
+  exit 1
+fi
+
+# 5b. Required files present + catalog is the placeholder.
+cyan "==> Gate 2/4: required files present"
+REQUIRED=(package.json app.config.ts config/branding.js assets/data/catalog.json data/reciters-fallback.json LICENSE)
+for f in "${REQUIRED[@]}"; do
+  if ! git ls-files --error-unmatch "${f}" >/dev/null 2>&1; then
+    red "❌ Required file missing from built tree: ${f}. Aborting."; exit 1
+  fi
+done
+if ! grep -q "Example Reciter" assets/data/catalog.json; then
+  red "❌ assets/data/catalog.json is not the placeholder. Aborting."; exit 1
+fi
+green "    ✓ required files present; catalog is placeholder"
+
+# 5c. Strip-listed paths gone (spot-check).
+cyan "==> Gate 3/4: strip-listed paths removed"
+STRIP_PROBE=(CLAUDE.md DIVERGENCE_LEDGER.md planning .claude COLLABORATORS.md \
+             scripts/migrate-v3-to-r2.ts scripts/upload-catalog.mjs \
+             scripts/extract-v1-migration.ts scripts/r2-binding-test.mjs)
+for f in "${STRIP_PROBE[@]}"; do
+  if git ls-files --error-unmatch "${f}" >/dev/null 2>&1; then
+    red "❌ Strip-listed path SURVIVED in built tree: ${f}. Aborting."; exit 1
+  fi
+done
+green "    ✓ workspace docs + ops scripts stripped"
+
+# 5d. No storage-origin token anywhere in history (authoritative leak check).
+# Capture to a variable — do NOT pipe `git grep` into `head` inside the `if`: with
+# `pipefail`, grep getting SIGPIPE from an early-closing head makes the pipeline report
+# non-zero and the `if` wrongly take the clean branch, masking a real leak.
+cyan "==> Gate 4/4: no storage-origin tokens in ANY commit"
+LEAKS="$(git grep -nIE "${GATE_TOKENS}" $(git rev-list --all) -- 2>/dev/null || true)"
+if [[ -n "${LEAKS}" ]]; then
+  LEAK_LINES="$(printf '%s\n' "${LEAKS}" | wc -l | tr -d ' ')"
+  red "❌ LEAK: storage-origin token survived in history (${LEAK_LINES} lines, first 30 shown). Aborting — nothing pushed."
+  printf '%s\n' "${LEAKS}" | head -30
+  red "   Inspect the build at ${WORK_DIR}; fix strip/redact lists; re-run."
+  exit 1
+fi
+green "    ✓ no storage-origin tokens in any commit"
+
+if [[ ${DRY} -eq 1 ]]; then
+  green "==> Dry-run complete. Built clean tree at ${WORK_DIR}"
+  green "    Inspect: cd ${WORK_DIR} && git log --oneline | head"
+  rm -f "${REPLACE_FILE}"; rm -rf "${TMP_PH}"
+  exit 0
+fi
+
+# ── 6. Push ───────────────────────────────────────────────────────────────────
+cyan "==> Pushing ${SRC_BRANCH} -> ${DST_REPO}@${DST_BRANCH} (force) + tags"
+git remote add dst "${DST_URL}"
+git push --force dst "HEAD:${DST_BRANCH}"
+git push --force --tags dst
+
+green "==> Publish complete: https://github.com/${DST_REPO}"
+echo
+cyan "Next:"
+cat <<EOF
+  1. Verify in browser: https://github.com/${DST_REPO}
+  2. Re-run after each release (hook into qariah-post-sprint close-out).
+  3. To make public: GitHub UI -> Settings -> Change visibility.
+EOF
+
+rm -f "${REPLACE_FILE}"; rm -rf "${TMP_PH}"; rm -rf "${WORK_DIR}"
