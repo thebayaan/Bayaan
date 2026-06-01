@@ -45,6 +45,16 @@ Every active sprint declares the following at kickoff:
 
 ## Closed (last 30 days)
 
+### Sprint 28 — Asset access gating (Tier 1: media-proxy Worker + audioStreamProxy seam)
+- **Status:** Closed 2026-05-31. Boot-gate PASS both platforms @ `85a83d5`. **+ Post-close addendum (overnight 2026-05-31): media-proxy go-live BETA validation** — branch pushed, NOT merged to main (user instruction).
+- **Branch:** `sprint-28-qariah-asset-access-gating`. **Worktree:** `~/claude/qariah-v2-sprint-28/` (kept intact for the soak + media-native iOS/public-beta follow-ups). **Kickoff:** 2026-05-31.
+- **Landed:** S28.1 (`qariah-media-proxy` Worker — deployed + verified at `qariah-media-proxy.qariahapp.workers.dev`), S28.2 (`branding.audioStreamProxy` seam, env-driven, default-off), S28.5 (runbook). Rebased onto `qariah-main` `a4dfea7` URL env-move (S28.2 reconciled to env vars; leak guard ✓).
+- **Addendum landed:** `media.qariah-storage.xyz` custom domain + rate-limit (200/10s); default-on media-beta config (`planning/beta-media-config.md`); 4 Wasabi→R2 photo migration (`scripts/migrate-wasabi-photos-to-r2.mjs`); media-native catalog mirror `catalog/media/*` (`scripts/publish-media-catalog.mjs` + refresh + cron-installer); iOS internal beta 1133 + Android media-native validated on Pixel 3.
+- **Deferred to go-live (TECH_DEBT #107):** S28.3 (ops-console writer), S28.4 (`scripts/rewrite-catalog-to-proxy.mjs` shared-catalog rewrite — still NOT written; distinct from the beta mirror), move legacy host → Worker, bucket-private. **Public beta HELD** pending user confirmation. **iOS media-native rebuild** owed (one-line flip). **NOT bundled:** upstream absorption (119 commits / 61 conflict files → next dedicated sprint).
+- **External-state writes (addendum):** Worker deployed to CF (`b862a6da` account) + custom domain attached. **R2 catalog mutated → v13** (Wasabi→R2 photo migration, 4-key chokepoint + audit) + additive `catalog/media/*` mirror seeded. iOS **TestFlight beta** published. Hard-rule #14 cleared (only active sprint; live state read v13; namespaced mirror write). **No prod / Play publish.**
+- **Counters used:** DIVERGENCE_LEDGER "2026-05-31 — Sprint 28" + post-close addendum rows; TECH_DEBT #104–#107 + **#108–#109** new; **DATA_VERSION 8→9** (photo migration); catalog v12→v13.
+- **TestFlight beta:** iOS `3.1.8 (1133)` on `com.qariah.app.beta`, Delivery UUID `0bb6f477-f089-4a79-87c7-6fdb3d2bbe13`. Android: media-native release validated on Pixel 3 (`8BNX1CU9Z`); no Play upload.
+
 ### Sprint 27 — Inline community reflections on Mushaf + popup + Public-Beta icon + DL guard
 - **Status:** Closed 2026-05-29 — PR [omar-zarka/qariah-v2#45](https://github.com/omar-zarka/qariah-v2/pull/45) squash-merged at `b143041`.
 - **Branch:** `sprint-27-qariah-community-reflections-inline` (merged + scheduled for deletion at close-out commit)

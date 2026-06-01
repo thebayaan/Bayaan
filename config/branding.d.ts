@@ -148,6 +148,28 @@ export interface Branding {
    */
   catalogVersionEndpoint?: string;
   /**
+   * Sprint 28 — asset access gating. When `enabled`, audio + reciter-photo
+   * URLs whose host is `legacyHost` are rewritten to `host` (a media-proxy
+   * Worker fronting the private asset bucket) at catalog load time + on the
+   * audio URL builder.
+   *
+   * Env-driven (no storage origins in source): real values in `.env.local`,
+   * placeholders in `.env.example`. Undefined / `enabled: false` / missing
+   * `host`/`legacyHost` (default) → URLs pass through unchanged (byte-identical
+   * to pre-Sprint-28 behavior). Bayaan ships undefined.
+   *
+   * The live catalog's `server`/`image_url` fields are the primary migration
+   * lever for already-installed builds; this seam covers new builds without a
+   * catalog write and is the Tier-2 HMAC injection point.
+   */
+  audioStreamProxy?: {
+    enabled: boolean;
+    /** Proxy Worker host, e.g. `media.cdn.example.com`. Undefined → rewrite is a no-op. */
+    host?: string;
+    /** Legacy public storage host to rewrite from, e.g. `cdn.example.com`. Undefined → no-op. */
+    legacyHost?: string;
+  };
+  /**
    * RFC-008 — optional component that replaces the Listen-tab top
    * region (the default `RecitersHero`). Forks return a React
    * component; `undefined` keeps Bayaan's `RecitersHero` verbatim.

@@ -71,6 +71,22 @@ const branding = {
   catalogVersionEndpoint:
     process.env.EXPO_PUBLIC_CATALOG_VERSION_URL || undefined,
 
+  // Sprint 28 (S28.2) — asset access gating. When `enabled`, audio + reciter-
+  // photo URLs on `legacyHost` are rewritten to `host` (the media-proxy Worker
+  // fronting the private asset bucket). Default-off → URLs pass through
+  // unchanged. Env-driven (no storage origins in source — see
+  // scripts/check-url-leaks.sh): real values in gitignored .env.local,
+  // placeholders in .env.example. Flip on only AFTER the Worker is live at
+  // `host` (runbook: planning/asset-gating-cloudflare-runbook.md). The
+  // live-catalog rewrite (scripts/rewrite-catalog-to-proxy.mjs) covers
+  // already-installed builds; this client-side seam covers new builds + is the
+  // rollback lever.
+  audioStreamProxy: {
+    enabled: process.env.EXPO_PUBLIC_ASSET_PROXY_ENABLED === 'true',
+    host: process.env.EXPO_PUBLIC_ASSET_PROXY_HOST || undefined,
+    legacyHost: process.env.EXPO_PUBLIC_ASSET_LEGACY_HOST || undefined,
+  },
+
   // ───────── Qariah extension fields ─────────
 
   /** Universal-link host. Set when DNS + apple-app-site-association are wired up. */

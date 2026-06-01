@@ -40,7 +40,7 @@ async function isBackendEnabled(): Promise<boolean> {
 
 const RECITERS_KEY = 'bayaan_reciters';
 const RECITER_SERVERS_KEY = 'bayaan_reciter_servers';
-const DATA_VERSION = '8'; // Sprint 19: bust cache for (a) catalog slug backfill on 63/67 rows (S19.5a, TECH_DEBT #68) and (b) v1 recitations is_full/range backfill + photo image_url cache-bust (off-sprint patch 2026-05-18)
+const DATA_VERSION = '9'; // Sprint 28: bust cache for the Wasabi→R2 photo migration (4 reciters' image_url repointed off their old Wasabi origin onto the R2 asset host at reciters/{slug}/photo.jpg; catalog v12→v13)
 
 // ── Storage helpers ───────────────────────────────────────────────────────────
 
@@ -71,8 +71,38 @@ async function setStoredData<T>(key: string, data: T): Promise<void> {
 // We mutate it in-place so every importer automatically sees the data
 // without needing import changes anywhere.
 
+// ── Asset access gating (Sprint 28 S28.2) ─────────────────────────────────────
+// When branding.audioStreamProxy.enabled, rewrite the legacy public storage
+// host → the qariah-media-proxy Worker host on audio + photo URLs. Applied to
+// the in-memory RECITERS view at populate time (AsyncStorage keeps the canonical
+// legacy-host catalog, so the flag is a clean toggle) and idempotently on the
+// audio URL builder. Default-off → no-op. See config/branding.js +
+// docs/operations/asset-gating-cloudflare-runbook.md.
+function rewriteAssetHost(url: string): string {
+  const proxy = branding.audioStreamProxy;
+  if (!proxy?.enabled || !proxy.host || !proxy.legacyHost) return url;
+  const prefix = `https://${proxy.legacyHost}/`;
+  return url.startsWith(prefix)
+    ? `https://${proxy.host}/${url.slice(prefix.length)}`
+    : url;
+}
+
+function applyAssetProxy(data: Reciter[]): Reciter[] {
+  if (!branding.audioStreamProxy?.enabled) return data;
+  return data.map(reciter => ({
+    ...reciter,
+    image_url: reciter.image_url
+      ? rewriteAssetHost(reciter.image_url)
+      : reciter.image_url,
+    rewayat: reciter.rewayat.map(rw => ({
+      ...rw,
+      server: rewriteAssetHost(rw.server),
+    })),
+  }));
+}
+
 function populateReciters(data: Reciter[]): void {
-  RECITERS.splice(0, RECITERS.length, ...data);
+  RECITERS.splice(0, RECITERS.length, ...applyAssetProxy(data));
   // Refresh the store's default reciter now that RECITERS is populated
   useReciterStore.getState().refreshDefaultReciter();
   useReciterStore.setState({isInitialized: true});
@@ -452,7 +482,7 @@ export async function fetchAudioUrl(
   // uploaded partial lands in the live catalog, add an `audio_path?:
   // 'suffixed'` flag on `SurahMetadata` and branch here on it — see
   // TECH_DEBT #70 for the staged migration plan.
-  return `${rewayat.server}/${surahStr}.mp3`;
+  return rewriteAssetHost(`${rewayat.server}/${surahStr}.mp3`);
 }
 
 // ── Search ────────────────────────────────────────────────────────────────────

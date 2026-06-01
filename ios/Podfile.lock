@@ -3191,7 +3191,7 @@ SPEC CHECKSUMS:
   EXUpdates: 5f8438c9e3b68201409689e327fb3a3bf499b21d
   EXUpdatesInterface: 26412751a0f7a7130614655929e316f684552aab
   FBLazyVector: 32e9ed0301d0fcbc1b2b341dd7fcbf291f51eb83
-  hermes-engine: e66e1b38445bd16da7585b6c128808d78ff3278f
+  hermes-engine: 4fa895cd06f4660f211f8fd2682262c462f27e90
   libavif: 5f8e715bea24debec477006f21ef9e95432e254d
   libdav1d: 23581a4d8ec811ff171ed5e2e05cd27bad64c39f
   libwebp: 02b23773aedb6ff1fd38cec7a77b81414c6842a8
@@ -3207,7 +3207,7 @@ SPEC CHECKSUMS:
   React: f4edc7518ccb0b54a6f580d89dd91471844b4990
   React-callinvoker: 79ef4e3f1c021571f6d2dafbe45ca432b2f3a146
   React-Core: 469995a2b6ef0ffff38ed123ccd202287703939e
-  React-Core-prebuilt: 56ad349a347eb9237c63d456ce8b62451748ccf2
+  React-Core-prebuilt: 8bd3223a714ac79332f6a3361b792533311b4b53
   React-CoreModules: db3b65cb984dfc7e0b00db517712cff8d938fc3f
   React-cxxreact: 8551bebcc6bc624ce774dccae20c383844aa9d06
   React-debug: 4f6739c820d7da9c20f48caa985573b6a847e5f5
@@ -3275,7 +3275,7 @@ SPEC CHECKSUMS:
   ReactAppDependencyProvider: 1976cdf5076a7e34718a56ead2f2069c7f54ebe9
   ReactCodegen: e5e6ebc8966842803ecf340c2a69bb5568c28168
   ReactCommon: 696163beb1630cf1f7590dbc8bfc542e40bdbe76
-  ReactNativeDependencies: 298394675b39361037fbf6cc825aa9d7ac2ffbcc
+  ReactNativeDependencies: a4a43e794ad06089887d8d283835f665c529bbfd
   RNCAsyncStorage: e85a99325df9eb0191a6ee2b2a842644c7eb29f4
   RNCMaskedView: 3c9d7586e2b9bbab573591dcb823918bc4668005
   RNDeviceInfo: 8b6fa8379062949dd79a009cf3d6b02a9c03ca59
