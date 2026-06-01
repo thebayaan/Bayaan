@@ -29,7 +29,10 @@
  * calls only handle posts that became visible since the last sync.
  *
  * Pagination: QF returns `{total, currentPage, limit, pages, data: Post[]}`.
- * We paginate at `limit=50` until `currentPage >= pages` or empty batch.
+ * We paginate at `limit=20` until `currentPage >= pages` or empty batch.
+ * The QF backend's `postsController.getLoggedinUserPosts` has a `@Max(25)`
+ * decorator on the `limit` DTO field; anything over 25 returns 422
+ * `UnprocessableEntityException` (QARIAHV2-7). Defaults to 20 for headroom.
  */
 
 import {getQfSdk} from '@/services/auth/sdkClient';
@@ -94,14 +97,14 @@ function readPages(res: unknown): number {
  * Calling through `raw` keyed on the exact operationId is the robust
  * pattern already used by `communityReflections.ts` — see its header.
  */
-export async function fetchAllMyPosts(pageLimit = 50): Promise<QrPost[]> {
+export async function fetchAllMyPosts(pageLimit = 20): Promise<QrPost[]> {
   const sdk = getQfSdk();
   const out: QrPost[] = [];
   let page = 1;
   // Hard cap on iterations — defends against a broken `pages` value
-  // looping forever. At limit=50 this caps at 5000 posts; if a user
+  // looping forever. At limit=20 this caps at 5000 posts; if a user
   // has more than that, they need a server-side cursor anyway.
-  const MAX_PAGES = 100;
+  const MAX_PAGES = 250;
   while (page <= MAX_PAGES) {
     const res = await withQfCall(
       `/posts/my-posts?page=${page}&limit=${pageLimit}`,

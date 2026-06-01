@@ -91,6 +91,19 @@ if (analyticsEnabled) {
     dsn: process.env.EXPO_PUBLIC_SENTRY_DSN ?? '',
     tracesSampleRate: 0.2,
     enableAutoSessionTracking: true,
+    environment: __DEV__ ? 'development' : 'production',
+    // QARIAHV2-5 — sim/Debug builds report SIGABRT from RNS's
+    // RNSTabBarAppearanceCoordinator unowned-ref (hard-rule #13 in CLAUDE.md).
+    // Existing patches/react-native-screens+4.23.0.patch covers the known sites;
+    // the optimizer elides this path in Release. Sim device IDs count as
+    // distinct "users" in Sentry — 3 sim instances over 8 days for QARIAHV2-5
+    // were dev environments, not prod users. Drop dev-build events entirely;
+    // local logs already cover the dev loop and Sentry signal-to-noise on
+    // dev/sim crashes is near zero.
+    beforeSend(event) {
+      if (event.environment === 'development') return null;
+      return event;
+    },
   });
 }
 
