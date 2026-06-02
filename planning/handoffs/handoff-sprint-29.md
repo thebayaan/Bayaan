@@ -28,7 +28,10 @@ Overdue 119-commit upstream sync absorbed (17 conflicts hand-resolved) + 3 orpha
 
 ## TestFlight / Play beta
 
-See the publish section in CLAUDE.md / ACTIVE_SPRINTS Sprint 29 row for the build numbers + Delivery UUID (filled at Step 14).
+**Verification beta published both platforms** (the 119-commit / 17-conflict absorption warrants real-device shake-out the boot-gate can't give — internal channels, NOT public/prod):
+- **iOS** `3.1.8 (1257)` on `com.qariah.app.beta` (internal beta, QF prelive, beta-banded icon + "Qariah Beta"), Delivery UUID `0c6be394-6476-4001-b357-3b60369c50f8`.
+- **Android** `3.1.8 (1257)` on Play **beta** track (QF prelive), Edit `14688289644152702092` (live). AAB `/tmp/qariah-3.1.8-1257-s29.aab` + APK `/tmp/qariah-3.1.8-1257-s29.apk`.
+- Build 1257 cleared both floors (iOS .beta last 1250; Play floor 1252). Archived from the sprint branch (app code == merged `qariah-main`; close-out + post-merge corrections were docs-only).
 
 ## Deferred to Sprint 30 (the pickup list)
 
