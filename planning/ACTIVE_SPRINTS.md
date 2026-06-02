@@ -46,7 +46,7 @@ Every active sprint declares the following at kickoff:
 ## Closed (last 30 days)
 
 ### Sprint 29 — Upstream maintenance + divergence retirement + Bucket-A sweep
-- **Status:** Closed 2026-06-01 — same-day kickoff + close; PR [omar-zarka/qariah-v2#TBD] (filled at merge). Boot-gate PASS both platforms on the post-merge tree.
+- **Status:** Closed 2026-06-01 — same-day kickoff + close; PR [omar-zarka/qariah-v2#47](https://github.com/omar-zarka/qariah-v2/pull/47) squash-merged at `614f371`. Boot-gate PASS both platforms on the post-merge tree.
 - **Branch:** `sprint-29-qariah-upstream-maintenance`. **Worktree:** `~/claude/qariah-v2-sprint-29`. **Kickoff:** 2026-06-01 off `qariah-main @ 1377db7`.
 - **Landed:** S29.0 (`git merge upstream/develop` ≈119, merge `3c49f1d`, 17 conflicts; absorbs #284/#285/#286/#288/#290 + rewayat-db hotfix; retires TECH_DEBT #84 + confirms RFC-014/015 + S25-mirror rows; preserves #93 local timestamps), S29.1 (`d57e67c` Bucket-A sweep — #91 no-dupe-keys + #89 shareWatermark removed + #90 generate-icons path), S29.2 (upstream chore PRs #296/#297/#298), S29.3 (doc-only RFC-018 #299).
 - **External-state writes:** No R2 catalog mutation. No DATA_VERSION bump (stays 9). Upstream Bayaan PRs opened: #296, #297, #298, #299 (queue now 6 with #291/#292). **Beta publish DEFERRED** — upstream-maintenance sprint with no user-facing runtime delta (code is runtime-equivalent to the already-shipped prod `3.1.8` + public beta `3.1.8 (1135)`); the absorption's new content is infra/docs/already-adopted seams. Boot-gate confirmed both platforms launch. One-command pickup (`scripts/ios-archive.sh --upload` + `scripts/android-archive.sh --bundle` from the sprint branch) if a beta is wanted.
