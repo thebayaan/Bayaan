@@ -274,15 +274,28 @@ echo -e "${GREEN}✓ Track assigned${NC}"
 # ── Step 5: Commit edit ──────────────────────────────────────────────────────
 
 echo -e "\n${YELLOW}✅ Committing edit…${NC}"
-# changesNotSentForReview=true is required by the Play API for tracks whose
-# changes can't be auto-sent for review (Google tightened this 2026-06; the
-# Sprint 29 internal beta committed without it, this public beta could not).
-# The edit commits as a draft; the release is then submitted from the Play
-# Console UI ("Send N changes for review") or auto-submits per the app's
-# managed-publishing setting.
-COMMIT_RESPONSE=$(curl -sS -X POST "${API_BASE}/edits/${EDIT_ID}:commit?changesNotSentForReview=true" \
-    -H "Authorization: Bearer ${ACCESS_TOKEN}" \
-    -H "Content-Length: 0")
+# The `changesNotSentForReview` query param is app/track-state dependent and
+# Google has flipped its requirement twice:
+#   - 2026-06 (Sprint 29 internal beta): the param had to be set to `true`,
+#     otherwise the commit was rejected ("must be set"); the release then
+#     needed a manual "Send for review" in the Console.
+#   - 2026-06-04 (this public beta on com.qariah.app/beta): the param must
+#     NOT be set — "Changes are sent for review automatically. The query
+#     parameter changesNotSentForReview must not be set."
+# So we commit ADAPTIVELY: try without the param first (the common
+# auto-send-for-review case); if Play complains about the param either way,
+# retry with it set. Whichever path commits, the release lands on the track.
+commit_edit() {
+    curl -sS -X POST "$1" \
+        -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+        -H "Content-Length: 0"
+}
+COMMIT_RESPONSE=$(commit_edit "${API_BASE}/edits/${EDIT_ID}:commit")
+if ! echo "$COMMIT_RESPONSE" | jq -e '.id' >/dev/null 2>&1 \
+   && echo "$COMMIT_RESPONSE" | grep -qi 'changesNotSentForReview'; then
+    echo -e "${YELLOW}↻ Retrying commit with changesNotSentForReview=true…${NC}"
+    COMMIT_RESPONSE=$(commit_edit "${API_BASE}/edits/${EDIT_ID}:commit?changesNotSentForReview=true")
+fi
 
 if ! echo "$COMMIT_RESPONSE" | jq -e '.id' >/dev/null 2>&1; then
     echo -e "${RED}❌ Commit failed. Response:${NC}"

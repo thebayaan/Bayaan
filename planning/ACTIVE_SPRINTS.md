@@ -45,6 +45,14 @@ Every active sprint declares the following at kickoff:
 
 ## Closed (last 30 days)
 
+### Hotfix 2026-06-04 — Android reciter-profile single-tab skeleton hang
+- **Status:** Closed 2026-06-04 — bug-fix session (not a numbered sprint). PR [omar-zarka/qariah-v2#48](https://github.com/omar-zarka/qariah-v2/pull/48) squash-merged at `cae7bb0`. No worktree (worked on the origin checkout + a short-lived `fix/…` branch).
+- **Fix:** restored the `tabs.length <= 1` skeleton-gate `useEffect` in `components/reciter-profile/ReciterProfile.tsx`, silently dropped in Sprint 24's wholesale upstream-take (Sprint 24 rule #4 recurrence). Android-only; iOS unaffected. Found via user report on a Pixel 3; release-build repro proved it a real shipping bug (not debug slowness).
+- **External-state writes:** No R2 catalog mutation. No DATA_VERSION bump (stays 9). No upstream PR (Qariah-only divergence, structurally `userUploads:false`-specific).
+- **PUBLIC BETA published both platforms (off `qariah-main @ cae7bb0`, auto-derived build 1261 > prior public-beta 1259):** **iOS `3.1.8 (1261)`** on `com.qariah.app` (PB icon, "Qariah PB", QF prelive), TestFlight, Delivery UUID `2e5032e4-b78b-477d-8b35-20a54645575e`, archive `Qariah-public-beta-3.1.8-1261.xcarchive`. **Android `3.1.8 (1261)`** on Play **beta** track (QF prelive), Edit id `13342056276169551260` (committed + **auto-sent for review** — no manual Console step this time, opposite of S29), AAB+APK `/tmp/qariah-3.1.8-1261-pubbeta.{aab,apk}`. Sideload APK delivered to user for testers. **Boot-gate: reciter profile re-verified on the 1261 release APK on Pixel 3** (`8BNX1CU9Z`) — Bara'a Mahfouz + A'tii Qah Suhaimi surah lists render.
+- **Counters consumed:** TECH_DEBT #114 (Android boot-gate must open a reciter profile) + #115 (ReciterProfile.tsx S24-rule-#4 recurrence-site watch) added. DIVERGENCE_LEDGER "2026-06-04 — Hotfix" section. `scripts/android-upload-play.sh` made adaptive on `changesNotSentForReview` (Google flipped the requirement again).
+- **Collision check (hard-rule #14):** zero other Active/Closing sprints. No collision.
+
 ### Sprint 29 — Upstream maintenance + divergence retirement + Bucket-A sweep
 - **Status:** Closed 2026-06-01 — same-day kickoff + close; PR [omar-zarka/qariah-v2#47](https://github.com/omar-zarka/qariah-v2/pull/47) squash-merged at `614f371`. Boot-gate PASS both platforms on the post-merge tree.
 - **Branch:** `sprint-29-qariah-upstream-maintenance`. **Worktree:** `~/claude/qariah-v2-sprint-29`. **Kickoff:** 2026-06-01 off `qariah-main @ 1377db7`.

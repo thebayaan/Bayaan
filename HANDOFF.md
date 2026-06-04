@@ -8,6 +8,8 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 ## Latest handoff
 
+**Hotfix 2026-06-04:** [`planning/handoffs/handoff-hotfix-2026-06-04-reciter-profile.md`](./planning/handoffs/handoff-hotfix-2026-06-04-reciter-profile.md) — Android reciter-profile single-tab skeleton hang (whole-catalog bug from Sprint 24's dropped `useEffect`, S24-rule-#4 recurrence). Fixed (PR #48, `cae7bb0`), public beta `3.1.8 (1261)` both platforms. New TECH_DEBT #114 (Android boot-gate must open a reciter profile) + #115.
+
 **Sprint 29 close (2026-06-01):** [`planning/handoffs/handoff-sprint-29.md`](./planning/handoffs/handoff-sprint-29.md) — Upstream maintenance: absorbed the overdue ≈119-commit `upstream/develop` sync (17 conflicts, far fewer than the feared 61 — mostly squash-artifact) + Bucket-A sweep (#89/#90/#91) + 4 upstream PRs (#296–#299). Boot-gate PASS both platforms.
 
 Previous handoffs (per-sprint archive):
