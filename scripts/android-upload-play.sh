@@ -274,7 +274,13 @@ echo -e "${GREEN}✓ Track assigned${NC}"
 # ── Step 5: Commit edit ──────────────────────────────────────────────────────
 
 echo -e "\n${YELLOW}✅ Committing edit…${NC}"
-COMMIT_RESPONSE=$(curl -sS -X POST "${API_BASE}/edits/${EDIT_ID}:commit" \
+# changesNotSentForReview=true is required by the Play API for tracks whose
+# changes can't be auto-sent for review (Google tightened this 2026-06; the
+# Sprint 29 internal beta committed without it, this public beta could not).
+# The edit commits as a draft; the release is then submitted from the Play
+# Console UI ("Send N changes for review") or auto-submits per the app's
+# managed-publishing setting.
+COMMIT_RESPONSE=$(curl -sS -X POST "${API_BASE}/edits/${EDIT_ID}:commit?changesNotSentForReview=true" \
     -H "Authorization: Bearer ${ACCESS_TOKEN}" \
     -H "Content-Length: 0")
 

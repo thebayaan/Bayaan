@@ -33,6 +33,16 @@ Overdue 119-commit upstream sync absorbed (17 conflicts hand-resolved) + 3 orpha
 - **Android** `3.1.8 (1257)` on Play **beta** track (QF prelive), Edit `14688289644152702092` (live). AAB `/tmp/qariah-3.1.8-1257-s29.aab` + APK `/tmp/qariah-3.1.8-1257-s29.apk`.
 - Build 1257 cleared both floors (iOS .beta last 1250; Play floor 1252). Archived from the sprint branch (app code == merged `qariah-main`; close-out + post-merge corrections were docs-only).
 
+### PUBLIC BETA (2026-06-04, off `qariah-main @ 609ad3b`, marketing stays 3.1.8)
+
+The verification beta passed; cut the public beta to the wider testing audience. Marketing version stays **3.1.8** (Sprint 29's established line — honoring "one marketing version per sprint"; not split to 3.1.9 since the internal beta already shipped 3.1.8).
+
+- **iOS `3.1.8 (1259)`** on `com.qariah.app` (PB icon, "Qariah PB", QF prelive) — TestFlight Public Link. Delivery UUID `3b3e1855-8c7e-4ec1-9084-f8281cdbb72d`. Archive `Qariah-public-beta-3.1.8-1259.xcarchive`. EXIT trap restored prod identity.
+- **Android `3.1.8 (1259)`** on Play **beta** track (QF prelive). Edit `09514154855935520143`. AAB `/tmp/qariah-3.1.8-1259-pubbeta.aab` (222 MB) + APK `/tmp/qariah-3.1.8-1259-pubbeta.apk` (294 MB).
+- **VERSION_CODE_OFFSET 120 → 242** (commit `609ad3b`). The internal beta's 1257 Play upload moved the `com.qariah.app` global floor to 1257; post-squash `qariah-main` count was 1016 → auto-derive 1136 would be Play-rejected. Per `docs/operations/version-numbering.md`, bumped the offset (the sanctioned mechanism, not a `BUILD_NUMBER` override): 1257 − 1016 + 1 = 242 → both platforms auto-derive 1259, clearing Play's 1257 floor + iOS `(com.qariah.app, 3.1.8)` floor 1135. iOS/Android symmetric.
+- **Boot-gate (release, real artifact + real device):** the public-beta **release APK** installed + launched on Pixel 3 (`8BNX1CU9Z`) → Listen tab rendered past splash (Browse-by / Rewaya / Country / Full Quran + tab bar), versionCode 1259, no FATAL in logcat. `/tmp/s29-pubbeta-android-bootgate.png`. iOS release-build validity proven by the archive+export+altool-upload success; runtime is byte-identical to the 1257 internal beta already boot-gated on the iOS sim + Pixel 3 post-merge.
+- **⚠️ Play-side action required:** Google tightened the Play API (2026-06) to require `changesNotSentForReview=true` on commit — the internal beta (1257) committed without it 2 days earlier, this one could not. `scripts/android-upload-play.sh` patched to pass the flag. **Consequence:** the beta release is committed to the track but **not yet sent for Google review** → go to Play Console → app → Testing → Closed testing (beta) → **"Send N changes for review"** so testers receive 1259. (iOS has no equivalent gate — TestFlight processes automatically.)
+
 ## Deferred to Sprint 30 (the pickup list)
 
 1. **#93 timestampLocalProvider** doc-only RFC upstream.
