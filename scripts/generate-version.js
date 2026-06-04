@@ -99,8 +99,19 @@ function getSemanticVersion() {
  * `3.1.7 (995)` on `com.qariah.app.beta`; the next iOS beta build at
  * 1117 satisfies the (com.qariah.app.beta, 3.1.7) monotonic constraint
  * because 1117 > 995.
+ *
+ * 2026-06-04 — bumped 120 → 242 for the Sprint 29 public-beta cut. The
+ * Sprint 29 internal verification beta uploaded `3.1.8 (1257)` to the
+ * Play beta track (a one-off that moved the `com.qariah.app` global
+ * floor to 1257), while the post-squash-merge `qariah-main` count had
+ * fallen to 1016 → auto-derive 1136 < 1257 would be rejected by Play.
+ * New value = 1257 (highest Play versionCode) − 1016 (count) + 1 = 242.
+ * 1016 + 242 = 1258 (floor+1); after the offset-bump commit, count 1017
+ * + 242 = 1259, clearing Play's 1257 floor and the iOS
+ * (com.qariah.app, 3.1.8) floor of 1135 (Sprint 28 public beta), both
+ * platforms symmetric. See planning/ACTIVE_SPRINTS.md.
  */
-const VERSION_CODE_OFFSET = 120;
+const VERSION_CODE_OFFSET = 242;
 
 /**
  * Get build number from total commit count + VERSION_CODE_OFFSET.
