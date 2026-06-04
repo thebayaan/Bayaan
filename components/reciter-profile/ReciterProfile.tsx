@@ -830,6 +830,28 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     [screenWidth, pagerOpacity, initialTabIndex, scrollX],
   );
 
+  // Android single-tab skeleton-gate fallback (Qariah divergence — DO NOT DROP
+  // on upstream-absorption of this file; see Sprint 24 standing rule #4).
+  // When there's only one tab (or none), the horizontal pager's content width
+  // equals the viewport width exactly. Android's native ScrollView skips the
+  // `onContentSizeChange` callback for content that's both opacity:0 AND
+  // non-scrollable, so the dismissal in handlePagerContentSizeChange never
+  // fires and the skeleton overlay stays mounted forever. iOS's UIScrollView
+  // fires the callback regardless (which is why iOS-only sim verification has
+  // repeatedly missed this). Upstream Bayaan ships userUploads=true so
+  // tabs.length >= 2 always and never hits this edge case; Qariah ships
+  // userUploads=false and most reciters have a single rewayah. Fix: dismiss
+  // the gate synchronously when there are 0 or 1 tabs — no pager content to
+  // lazy-render. (Originally added Sprint 21; silently lost in Sprint 24's
+  // wholesale upstream-take of ReciterProfile.tsx; restored 2026-06-04.)
+  useEffect(() => {
+    if (tabs.length <= 1 && !pagerScrolledRef.current) {
+      pagerScrolledRef.current = true;
+      pagerOpacity.setValue(1);
+      setNeighborsReady(true);
+    }
+  }, [tabs.length, pagerOpacity]);
+
   // Sticky title bar opacity — fades in as the outer scroll collapses the header
   // With negative margin on header, the actual collapse point is reduced
   const collapsePoint = Math.max(1, collapsibleHeight - stickyPinOffset);
