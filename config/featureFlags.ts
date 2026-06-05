@@ -156,6 +156,39 @@ export const featureFlags = {
    * drop frames on low-end devices.
    */
   qariahReciterFaceCollage: true, // v2 (fallback to colored tiles when false)
+
+  // ───────── Sprint 30 — cold-start performance (Qariah-only) ─────────
+
+  /**
+   * Defer the Mushaf preload (DigitalKhatt SQLite + Skia typefaces + the RN-side
+   * DigitalKhatt OTFs) OFF the splash-blocking init set. When true, the preload
+   * is fired non-awaited early in `app/_layout.tsx` `prepare()` so the Listen
+   * landing tab (which never touches the Mushaf font stack) is interactive
+   * ~0.6s sooner on low-RAM devices (measured Pixel 3 A/B, flag on vs off; the
+   * ceiling is set by the next-slowest non-critical init service, not Mushaf
+   * alone — the DB-import services are the remaining cold-start lever). Mushaf
+   * render surfaces subscribe via
+   * `useMushafFontMgr` (Sprint 17 S17.11) and re-render when ready; the only
+   * trade-off is a brief fallback-glyph flash if the Mushaf tab is opened within
+   * ~2s of cold launch (no crash — `SkiaPage`/`ContinuousMushafView` guard a null
+   * fontMgr; `mushafPreloadService.initialize()` is idempotent via `_initPromise`).
+   * Flip to false to restore the legacy splash-blocking behavior (instant rollback).
+   * Advances TECH_DEBT #110. See planning/perf-audit-2026-06-04.md (B1/B7).
+   */
+  deferMushafPreload: true, // v2 — Sprint 30 cold-start opt; false = legacy blocking preload
+
+  /**
+   * Bundle-first catalog on first launch. When true, `getAllReciters()` populates
+   * from the bundled `assets/data/catalog.json` immediately on a cold cache and
+   * upgrades to the live catalog in the background — instead of blocking the
+   * splash on the live fetch (up to a 10s ceiling on a slow first launch). The
+   * RFC-010 version poll + the background refresh converge to live data within a
+   * moment; the bundled catalog is regenerated each build so it is current as of
+   * the release. Warm launches are unaffected (already cache-first). Flip to
+   * false to restore the blocking first-launch fetch. TECH_DEBT #116.
+   * See planning/perf-audit-2026-06-04.md (B2).
+   */
+  bundleFirstCatalog: true, // v2 — Sprint 30 first-launch cold-start opt
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

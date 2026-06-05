@@ -479,7 +479,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   const bottomInset = useBottomInset();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const {recentTracks} = useRecentlyPlayedStore();
+  const recentTracks = useRecentlyPlayedStore(s => s.recentTracks);
   const {favoriteReciters} = useFavoriteReciters();
   const {lovedTracks} = useLoved();
   const downloads = useDownloadStore(state => state.downloads);

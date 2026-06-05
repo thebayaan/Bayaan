@@ -117,7 +117,7 @@ function Tile({iconName, iconColor, label, onPress, href}: TileProps) {
 export function ListenTabTopGrid() {
   const {theme} = useTheme();
   const {updateQueue, play} = usePlayerActions();
-  const {startNewChain} = useRecentlyPlayedStore();
+  const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   // Sprint 21 round-4 — apply the Continue-Reading mesh treatment to

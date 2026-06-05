@@ -279,15 +279,25 @@ if (isFeatureEnabled('adhkar')) {
  * Eliminates loading screens in the Mushaf tab by having everything ready
  * before the user navigates there.
  * Non-critical - Mushaf tab will render empty frames until ready (rare race).
+ *
+ * Sprint 30 (B1) — gated on `!isFeatureEnabled('deferMushafPreload')`. When the
+ * defer flag is on (Qariah default), this registration is SKIPPED so the ~2s
+ * preload no longer blocks the splash; instead `app/_layout.tsx` `prepare()`
+ * fires `mushafPreloadService.initialize()` non-awaited. The landing Listen tab
+ * never touches the Mushaf font stack, so this is off its critical path. Flip
+ * the flag off to restore the legacy splash-blocking behavior here.
+ * (Cold-start: planning/perf-audit-2026-06-04.md; advances TECH_DEBT #110.)
  */
-appInitializer.registerService({
-  name: 'Mushaf Preload',
-  priority: 5,
-  critical: false,
-  initialize: async () => {
-    await mushafPreloadService.initialize();
-  },
-});
+if (!isFeatureEnabled('deferMushafPreload')) {
+  appInitializer.registerService({
+    name: 'Mushaf Preload',
+    priority: 5,
+    critical: false,
+    initialize: async () => {
+      await mushafPreloadService.initialize();
+    },
+  });
+}
 
 /**
  * Adhkar Store Data (Priority 6) — gated on `isFeatureEnabled('adhkar')`.
@@ -378,14 +388,25 @@ appInitializer.registerService({
   critical: false,
   initialize: async () => {
     await Font.loadAsync({
+      // Used on landing surfaces (RewayatCard renders the rewaya name in
+      // ScheherazadeNew-Bold on the Listen tab) — always load blocking.
       'ScheherazadeNew-Regular': require('@/assets/fonts/ScheherazadeNew-Regular.ttf'),
       'ScheherazadeNew-Medium': require('@/assets/fonts/ScheherazadeNew-Medium.ttf'),
       'ScheherazadeNew-Bold': require('@/assets/fonts/ScheherazadeNew-Bold.ttf'),
       'ScheherazadeNew-SemiBold': require('@/assets/fonts/ScheherazadeNew-SemiBold.ttf'),
       Uthmani: require('@/assets/fonts/Uthmani.otf'),
       QPC: require('@/assets/fonts/UthmanicHafs1Ver18.ttf'),
-      DigitalKhattV1: require('@/data/mushaf/legacy/DigitalKhattQuranicV1.otf'),
-      DigitalKhattV2: require('@/data/mushaf/digitalkhatt/DigitalKhattFont.otf'),
+      // Sprint 30 (B7) — the DigitalKhatt OTFs (2.5 MB each) are used by the RN
+      // `DigitalKhattV1`/`V2` font family ONLY on Mushaf-tab surfaces (reading
+      // views + mushaf sheets). When `deferMushafPreload` is on they ride with
+      // the deferred preload in `_layout.tsx` `prepare()` instead of blocking
+      // the splash; when off they load here (legacy behavior).
+      ...(isFeatureEnabled('deferMushafPreload')
+        ? {}
+        : {
+            DigitalKhattV1: require('@/data/mushaf/legacy/DigitalKhattQuranicV1.otf'),
+            DigitalKhattV2: require('@/data/mushaf/digitalkhatt/DigitalKhattFont.otf'),
+          }),
     });
   },
 });

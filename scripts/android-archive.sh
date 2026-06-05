@@ -241,8 +241,14 @@ echo -e "\n${YELLOW}♻️  Forcing JS bundle rebuild (QF env is not a Gradle in
 rm -rf app/build/generated/assets/react/release
 rm -rf app/build/generated/sourcemaps/react/release
 
-echo -e "\n${YELLOW}📦 Building Release APK (assembleRelease)...${NC}"
-./gradlew assembleRelease
+# Sprint 30 (B4) — trim the sideload APK to phone-only ABIs. The universal
+# APK shipped all 4 ABIs (~128 MB of native libs); x86/x86_64 are emulator-only
+# (~72 MB of pure dead weight on a sideload artifact). Real devices are
+# arm64-v8a / armeabi-v7a. The Play AAB (bundleRelease below) is left untouched
+# so Google still splits per-ABI for the store. Override with SIDELOAD_ARCHS.
+SIDELOAD_ARCHS="${SIDELOAD_ARCHS:-armeabi-v7a,arm64-v8a}"
+echo -e "\n${YELLOW}📦 Building Release APK (assembleRelease, ABIs=${SIDELOAD_ARCHS})...${NC}"
+./gradlew assembleRelease -PreactNativeArchitectures="${SIDELOAD_ARCHS}"
 
 APK_PATH="$REPO_ROOT/android/app/build/outputs/apk/release/app-release.apk"
 if [ ! -f "$APK_PATH" ]; then

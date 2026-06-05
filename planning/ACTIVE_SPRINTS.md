@@ -33,7 +33,26 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-*(none)*
+### Sprint 30 — Cold-start + binary-size + Mushaf-memory performance (Track B)
+- **Status:** Closing — kickoff + close 2026-06-04 off `qariah-main @ cae7bb0`; PR open. (Moves to Closed on merge; beta numbers + Delivery UUID filled at Step 14.) Landed B1/B7/B2/B3/B4 + #292 download-guard fix; F3/B5 deferred (user). Boot-gate: Android release-validated on Pixel 3; iOS sim at close-out.
+- **Branch:** `sprint-30-qariah-perf-cold-start-and-memory`. **Worktree:** `~/claude/qariah-v2-sprint-30`.
+- **Story IDs:** B1 (defer Mushaf preload, flagged), B7 (defer RN DK OTF load), B2 (bundle-first catalog, flagged), B3 (narrow recentlyPlayedStore subscriptions), B4 (sideload ABI trim), B5 (branded splash logo, #111), F3 (gate 54 MB adhkar/ambient audio). Track A upstream Bayaan PRs queued separately.
+- **File footprint (claimed):**
+  - `app/_layout.tsx`, `services/AppInitializer.ts` (B1/B7 boot sequence)
+  - `config/featureFlags.ts` (new `deferMushafPreload`, `bundleFirstCatalog` flags)
+  - `services/dataService.ts` (B2 bundle-first ordering)
+  - `components/RecitersView.tsx`, `components/hero/ListenTabTopGrid.tsx` (B3 selectors)
+  - `scripts/android-archive.sh` (B4 sideload ABI override)
+  - `utils/adhkarAudio.ts` + a flag-gated loader (F3)
+  - Android splash asset/config + `assets/branding/*` (B5)
+  - Governance: `planning/sprint-30-plan.md`, `planning/perf-audit-2026-06-04.md`, `planning/handoffs/handoff-sprint-30.md`, `planning/retro-sprint-30.md`, `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`, `CLAUDE.md`, `HANDOFF.md`, `planning/ACTIVE_SPRINTS.md`.
+- **External-state-write claims:**
+  - **No R2 catalog mutation. No DATA_VERSION bump** (B6 reciter-thumbnails deferred — it would mutate the catalog).
+  - **Internal verification beta** at close: iOS `com.qariah.app.beta` + Play `beta` track (NOT public/prod — boot/Mushaf/audio surface needs real-device shake-out, S29 rule #5).
+  - **Upstream Bayaan PRs (Track A):** A1/A2/A3/A5/A6/A7 (mechanical) + A8/A9/A10 (doc-first) — opened as the queue drains (S29 rule #3).
+- **Reserved counters:** TECH_DEBT **#110 advance** + **#111 re-open** + NEW **#116** (bundle-first catalog) / **#117** (store subs) / **#118** (adhkar-audio bundling) / **#119** (sideload ABI) / **#120** (Track-A upstream umbrella). #80 (R8) stays deferred to its own QA sprint. DIVERGENCE_LEDGER "2026-06-04 — Sprint 30" section. DATA_VERSION unchanged (9).
+- **Collision check (hard-rule #14):** zero other Active/Closing sprints at kickoff. No R2 write planned. TestFlight/Play beta slots uncontested. No collision.
+- **TestFlight beta:** **iOS `3.1.8 (1270)`** on `com.qariah.app.beta` (Delivery UUID `75a1f1d6-8de6-4c20-8c0c-c7e5aaa6cf04`) + **Android `3.1.8 (1270)`** Play beta track (Edit `16624371730568873511`, auto-sent for review). Both internal verification betas, build 1270 (cleared iOS 1257 / Play 1261 floors).
 
 ---
 

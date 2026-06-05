@@ -7,6 +7,7 @@ import {useApiHealthStore} from '../store/apiHealthStore';
 // @ai bundled fallback is now Qariah's catalog; path driven by branding.catalog.fallbackPath
 import catalogFallback from '../assets/data/catalog.json';
 import branding from '@/config/branding';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 const BAYAAN_API_URL = process.env.EXPO_PUBLIC_BAYAAN_API_URL;
 const BAYAAN_API_KEY = process.env.EXPO_PUBLIC_BAYAAN_API_KEY;
@@ -238,6 +239,23 @@ export async function getAllReciters(): Promise<Reciter[]> {
       refreshRecitersInBackground().catch(() => {});
     }
     return cached.data;
+  }
+
+  // Sprint 30 (B2) — bundle-first on first launch. Instead of blocking the
+  // splash on the live catalog fetch (up to a 10s ceiling on a cold cache),
+  // populate from the bundled catalog immediately and upgrade live in the
+  // background. The RFC-010 version poll + this background refresh converge to
+  // the live catalog within a moment; the bundled catalog is regenerated each
+  // build so it is current as of the release. Flip `bundleFirstCatalog` off to
+  // restore the blocking first-launch fetch below.
+  if (canFetch && isFeatureEnabled('bundleFirstCatalog')) {
+    const seed = catalogFallback as Reciter[];
+    if (seed.length > 0) {
+      populateReciters(seed);
+      // refreshRecitersInBackground swallows its own errors (internal try/catch).
+      void refreshRecitersInBackground();
+      return seed;
+    }
   }
 
   // First launch — fetch live data (blocking)

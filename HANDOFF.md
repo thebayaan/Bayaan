@@ -8,11 +8,12 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 ## Latest handoff
 
+**Sprint 30 close (2026-06-04):** [`planning/handoffs/handoff-sprint-30.md`](./planning/handoffs/handoff-sprint-30.md) — Performance: cold-start (B1/B7 defer Mushaf preload — measured ~0.6s, flag-guarded), first-launch (B2 bundle-first catalog), re-renders (B3 store selectors), binary size (B4 ABI trim → 221.7 MB) + Osman's #292 download-guard review addressed both sides. F3 (54 MB audio → upstream A8) + B5 (splash #111) deferred. **Next cold-start lever = defer the DB-import services.**
+
 **Hotfix 2026-06-04:** [`planning/handoffs/handoff-hotfix-2026-06-04-reciter-profile.md`](./planning/handoffs/handoff-hotfix-2026-06-04-reciter-profile.md) — Android reciter-profile single-tab skeleton hang (whole-catalog bug from Sprint 24's dropped `useEffect`, S24-rule-#4 recurrence). Fixed (PR #48, `cae7bb0`), public beta `3.1.8 (1261)` both platforms. New TECH_DEBT #114 (Android boot-gate must open a reciter profile) + #115.
 
-**Sprint 29 close (2026-06-01):** [`planning/handoffs/handoff-sprint-29.md`](./planning/handoffs/handoff-sprint-29.md) — Upstream maintenance: absorbed the overdue ≈119-commit `upstream/develop` sync (17 conflicts, far fewer than the feared 61 — mostly squash-artifact) + Bucket-A sweep (#89/#90/#91) + 4 upstream PRs (#296–#299). Boot-gate PASS both platforms.
-
 Previous handoffs (per-sprint archive):
+- [Sprint 29 close (2026-06-01)](./planning/handoffs/handoff-sprint-29.md) — Upstream maintenance: absorbed the overdue ≈119-commit sync + Bucket-A sweep (#89/#90/#91) + 4 upstream PRs (#296–#299).
 - [Sprint 28 close (2026-05-31)](./planning/handoffs/handoff-sprint-28.md) — Asset access gating Tier 1 (media-proxy Worker + `branding.audioStreamProxy` seam, default-off).
 - [Sprint 27 close (2026-05-29)](./planning/handoffs/handoff-sprint-27.md)
 - [Sprint 26 close (2026-05-24)](./planning/handoffs/handoff-sprint-26.md)

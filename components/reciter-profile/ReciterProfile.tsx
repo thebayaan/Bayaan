@@ -342,7 +342,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   const stickyPinOffset = isGlass ? headerHeight : stickyTitleHeight;
   const {isLovedWithRewayat} = useLoved();
   const {isDownloaded} = useDownloadQueries();
-  const {startNewChain} = useRecentlyPlayedStore();
+  const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const {reciterPreferences, setReciterPreference} = useSettings();
 
   // Retrieve persisted reciter profile settings

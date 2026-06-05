@@ -48,7 +48,7 @@ export function RandomRecitationHero({
 }: RandomRecitationHeroProps) {
   const {theme} = useTheme();
   const {updateQueue, play} = usePlayerActions();
-  const {startNewChain} = useRecentlyPlayedStore();
+  const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
 
   // Animation
   const scale = useSharedValue(1);

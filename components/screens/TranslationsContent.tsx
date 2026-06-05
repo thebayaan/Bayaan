@@ -195,13 +195,12 @@ export default function TranslationsContent() {
   const handleDownload = useCallback(
     async (editionId: string) => {
       lightHaptics();
-      // Single-concurrent-download guard. Both stores expose a `downloadingId`
-      // that is non-null while a fetch is in flight; if EITHER is busy, refuse
-      // to start a second download. Without this guard, RN's async download
-      // task scheduler happily runs them in parallel — which on slow networks
-      // amounts to a self-DOS where neither finishes in a reasonable window
-      // and the per-row progress indicators interleave confusingly.
-      if (downloadingId || tafseerDownloadingId) {
+      // Single-concurrent guard for THIS download type. translationStore
+      // already silently no-ops a second tap while a fetch is in flight; this
+      // adds the user-facing Alert so the tap isn't ignored without feedback.
+      // Guard on downloadingId only — tafseer writes a separate DB (tafaseer.db)
+      // with no shared write path, so the two can safely run concurrently.
+      if (downloadingId) {
         Alert.alert(
           'Download in progress',
           'Please wait until the current download completes before starting another.',
@@ -217,7 +216,7 @@ export default function TranslationsContent() {
         );
       }
     },
-    [downloadTranslation, downloadingId, tafseerDownloadingId],
+    [downloadTranslation, downloadingId],
   );
 
   const handleDelete = useCallback(
@@ -255,8 +254,9 @@ export default function TranslationsContent() {
   const handleDownloadTafseer = useCallback(
     async (editionId: string) => {
       lightHaptics();
-      // Single-concurrent-download guard (see handleDownload above).
-      if (downloadingId || tafseerDownloadingId) {
+      // Single-concurrent guard for tafseer (see handleDownload above). Guard
+      // on tafseerDownloadingId only — translations write a separate DB.
+      if (tafseerDownloadingId) {
         Alert.alert(
           'Download in progress',
           'Please wait until the current download completes before starting another.',
@@ -272,7 +272,7 @@ export default function TranslationsContent() {
         );
       }
     },
-    [downloadTafseer, downloadingId, tafseerDownloadingId],
+    [downloadTafseer, tafseerDownloadingId],
   );
 
   const handleDeleteTafseer = useCallback(

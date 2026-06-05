@@ -33,7 +33,7 @@ const ReciterBrowse = ({surahId, initialView = 'all'}: ReciterBrowseProps) => {
   const insets = useSafeAreaInsets();
   const [_surahName, setSurahName] = useState<string>('');
   const {updateQueue, play} = usePlayerActions();
-  const {startNewChain} = useRecentlyPlayedStore();
+  const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
 
   const filteredReciters = useMemo(() => {
     let filtered = RECITERS;

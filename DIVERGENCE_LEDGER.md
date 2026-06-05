@@ -562,6 +562,21 @@ Standing rules added (carried into Sprint 12+) — see retro for details:
 
 **Retirements confirmed by S29.0 absorption** (existing rows whose upstream PRs are now merged + absorbed): RFC-014 `playerMushafScrollBehavior` (#285) + RFC-015 `timestampCdnBase` (#286) — already "Resolved" since S26; absorption finalizes. Sprint-25 mirror chore PRs #280/#281/#282/#283 — merged upstream, now absorbed; corresponding TECH_DEBT #84/#85 rows confirmed Resolved. Qariah's `'local'` timestamp-source divergence (#93, commit `93821ea`) re-verified intact after the wholesale-take of `TimestampFetchService.ts` (Sprint-24 rule #4).
 
+### 2026-06-04 — Sprint 30 (Cold-start + binary-size + Mushaf-memory performance)
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `config/featureFlags.ts` — new `deferMushafPreload` flag (default true) | Sprint 30 (B1, TECH_DEBT #110). Fires the Mushaf preload (Skia/SQLite) + RN DK OTFs non-awaited in `_layout.tsx prepare()` instead of as a blocking `AppInitializer` step; the Listen landing tab never touches the Mushaf font stack. Measured ~0.6s cold-start on Pixel 3 (flag-A/B). | Qariah perf override layer. | ⚠️ Partial — the boot-order *principle* (start preload non-blocking) is upstreamable (Track A A10); the flag itself is Qariah's override. | Active (flag-guarded; off = legacy) | 30 |
+| `services/AppInitializer.ts` — Mushaf-Preload registration + DK-OTF load gated on `!deferMushafPreload` | Sprint 30 (B1/B7). The `'Mushaf Preload'` service is only registered (blocking) when the flag is off; the DK OTFs are excluded from the blocking `'Arabic Fonts'` service when deferring (Scheherazade stays blocking — used by RewayatCard on the Listen tab). | Qariah cold-start. | ⚠️ Partial — mirror the boot-order change upstream (A10). | Active | 30 |
+| `app/_layout.tsx` — `prepare()` fires the deferred Mushaf font stack; `useFonts` → `Font.useFonts` import | Sprint 30 (B1/B7). Minimal diff (+32/−2; deliberately avoided a prettier-3.8.1 reformat-the-world on this hot, already-diverged file — Sprint 23 rule #7). | Qariah cold-start. | ⚠️ Partial (A10). | Active | 30 |
+| `services/dataService.ts` — `getAllReciters` bundle-first branch on first launch (`bundleFirstCatalog`, default true) | Sprint 30 (B2, TECH_DEBT #116). On a cold cache, seed from the bundled catalog + background-upgrade instead of blocking the splash on the live fetch. | Qariah catalog impl. | ⚠️ Partial — fetch-vs-bundle ordering is Qariah's; the CatalogProvider seam (RFC-007) is already upstream. | Active (flag-guarded) | 30 |
+| 11 components — `recentlyPlayedStore` whole-store → selector subscriptions | Sprint 30 (B3, TECH_DEBT #117). `s => s.startNewChain` / `s => s.recentTracks`. Stops the playback-tick re-render of the Listen tab + heroes. | Re-render hygiene. | ✅ Yes — but the store + most consumers are inherited; the diverged files (RecitersView, ListenTabTopGrid) take it Qariah-side, the rest are Track A. | Active | 30 |
+| `scripts/android-archive.sh` — sideload APK ABIs `armeabi-v7a,arm64-v8a` (drop x86) | Sprint 30 (B4, TECH_DEBT #119). Phone-only sideload artifact (−72 MB); AAB untouched. | Distribution choice. | ❌ No — Qariah sideload-distribution decision. | Active | 30 |
+| `components/screens/TranslationsContent.tsx` — download guard checks own state only | Sprint 30 (`b588da6`). Addresses Osman's review on the upstream mirror [thebayaan/Bayaan#292](https://github.com/thebayaan/Bayaan/pull/292) (separate DBs → no cross-block). | Bug fix mirrored both sides. | ✅ Yes — upstream PR #292 fixed in lockstep (`a8c1b4c`). | Active (converges on #292 merge) | 30 |
+| `planning/ACTIVE_SPRINTS.md` — Sprint 30 Active → Closed at close | Sprint 30 kickoff + close. Hard-rule #14: zero other Active/Closing sprints; no R2 write; no DATA_VERSION bump; beta slot uncontested. | Manifest hygiene. | ❌ No — governance. | Local-only | 30 |
+
+**Deferred (no divergence added this sprint):** F3 (54 MB adhkar audio — TECH_DEBT #118, upstream A8 seam) + B5 (splash #111 re-opened) both deferred by user decision. No upstream RFCs opened (queue pacing). Track A goodwill PRs (#120) queued.
+
 ### 2026-06-04 — Hotfix (reciter-profile single-tab skeleton-gate)
 
 | Area | Divergence | Reason | Upstream-able? | Status | Sprint |

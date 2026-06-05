@@ -144,7 +144,7 @@ export default function BrowseReciters({
 }: BrowseRecitersProps) {
   const router = useRouter();
   const {updateQueue, play} = usePlayerActions();
-  const {startNewChain} = useRecentlyPlayedStore();
+  const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const {setReciterPreference} = useSettings();
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset(); // @ai B1: clears mini-player when playing

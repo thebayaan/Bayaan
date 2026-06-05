@@ -1,7 +1,7 @@
 import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
 import {Stack, useRouter} from 'expo-router';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
-import {useFonts} from 'expo-font';
+import * as Font from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
 import * as SystemUI from 'expo-system-ui';
 import {usePlayerStore} from '@/services/player/store/playerStore';
@@ -34,6 +34,8 @@ import {
 } from 'react-native-reanimated';
 import {preloadTajweedData} from '@/utils/tajweedLoader';
 import {appInitializer} from '@/services/AppInitializer';
+import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
+import {isFeatureEnabled} from '@/config/featureFlags';
 import {NetworkStatusMonitor} from '@/components/NetworkStatusMonitor';
 import {useNetworkMonitor} from '@/hooks/useNetworkMonitor';
 import {PostHogProvider, usePostHog} from 'posthog-react-native';
@@ -172,7 +174,7 @@ function RootLayout() {
   );
 
   // Critical fonts — block splash screen on these only
-  const [fontsLoaded, fontError] = useFonts({
+  const [fontsLoaded, fontError] = Font.useFonts({
     'Manrope-Regular': require('@/assets/fonts/Manrope-Regular.ttf'),
     'Manrope-Bold': require('@/assets/fonts/Manrope-Bold.ttf'),
     'Manrope-Medium': require('@/assets/fonts/Manrope-Medium.ttf'),
@@ -239,6 +241,34 @@ function RootLayout() {
         // Initialize expo-audio service
         await expoAudioService.initialize();
         if (__DEV__) console.log('[App] expo-audio service initialized');
+
+        // Sprint 30 (B1/B7) — defer the Mushaf font stack OFF the splash-blocking
+        // path. Fire the Skia/SQLite preload AND the RN-side DigitalKhatt OTFs
+        // non-awaited so the Listen landing tab (which never touches the Mushaf
+        // font stack) is interactive ~2s sooner. Mushaf surfaces subscribe via
+        // useMushafFontMgr and re-render when ready; worst case is a brief
+        // fallback-glyph flash if the Mushaf tab is opened within ~2s of cold
+        // launch (no crash — null fontMgr is guarded; initialize() is idempotent).
+        // When the flag is off, the preload stays a blocking AppInitializer step
+        // and the OTFs load in its 'Arabic Fonts' service (legacy behavior).
+        if (isFeatureEnabled('deferMushafPreload')) {
+          void (async () => {
+            try {
+              await Promise.all([
+                mushafPreloadService.initialize(),
+                Font.loadAsync({
+                  DigitalKhattV1: require('@/data/mushaf/legacy/DigitalKhattQuranicV1.otf'),
+                  DigitalKhattV2: require('@/data/mushaf/digitalkhatt/DigitalKhattFont.otf'),
+                }),
+              ]);
+              if (__DEV__)
+                console.log('[App] Deferred Mushaf preload complete');
+            } catch (err) {
+              if (__DEV__)
+                console.warn('[App] Deferred Mushaf preload failed:', err);
+            }
+          })();
+        }
 
         // Fetch reciter data from backend API (or fallback if killswitch active)
         await getAllReciters();
