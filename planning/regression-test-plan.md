@@ -219,6 +219,26 @@ Not yet captured; each is a known blind spot:
 
 ---
 
+## Teardown — after every run (leave the device idle)
+
+Both suites leave the device **playing audio with the screen on**: the functional pass starts playback in A4 (Shuffle / tap-to-play), and the perf pass cold-launches repeatedly. On the shared Pixel 3 this loops recitation indefinitely and drains the battery between sessions (observed 2026-06-05 — audio was still playing well after the run had finished). Always close a run with:
+
+```bash
+PKG=com.qariah.app   # or com.qariah.app.beta when testing the internal beta
+adb -s 8BNX1CU9Z shell input keyevent KEYCODE_MEDIA_PAUSE   # graceful pause
+adb -s 8BNX1CU9Z shell am force-stop "$PKG"                 # kills the foreground AUDIO service (a bare pause leaves it alive)
+adb -s 8BNX1CU9Z shell input keyevent KEYCODE_SLEEP         # screen off
+# verify:
+adb -s 8BNX1CU9Z shell pidof "$PKG"                         # → empty (process gone = audio stopped)
+adb -s 8BNX1CU9Z shell dumpsys power | grep mWakefulness    # → Dozing / Asleep (screen off)
+```
+
+- **`am force-stop` is the load-bearing step.** `KEYCODE_MEDIA_PAUSE` alone pauses the track but leaves the foreground media service + notification alive, so audio can resume on the next media-key / Bluetooth / headset event. Force-stop tears the service down for good.
+- **Ignore the stale `media_session` dump.** After force-stop, `dumpsys media_session` still prints the last `PlaybackState` (frozen — identical `updated=` timestamp) because the owning process is dead; that is **not** live playback. Trust `pidof` (empty) instead.
+- Use `KEYCODE_SLEEP` (223), **not** `KEYCODE_POWER` (26) — power *toggles* the display and can wake an already-off screen back on.
+
+---
+
 ## Appendix — per-release record template
 
 Copy this into the sprint handoff / retro for each run:
@@ -247,5 +267,6 @@ PART B — Performance (diff baseline vs this build)
   Crashes/ANR/OOM: ____
 
 Gates: tsc __ eslint __ prettier __ branding __ url-leak __ boot-gate(iOS/Android) __
+Teardown: audio stopped (force-stop) __  screen off __
 Verdict: SHIP / HOLD  —  reason:
 ```
