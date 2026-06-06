@@ -110,8 +110,18 @@ function getSemanticVersion() {
  * + 242 = 1259, clearing Play's 1257 floor and the iOS
  * (com.qariah.app, 3.1.8) floor of 1135 (Sprint 28 public beta), both
  * platforms symmetric. See planning/ACTIVE_SPRINTS.md.
+ *
+ * 2026-06-06 — bumped 242 → 246 for the off-sprint Ambient-overlay-off
+ * beta (PR #51). Sprint 30 shipped `3.1.8 (1270)` to BOTH beta tracks
+ * (iOS `com.qariah.app.beta` + Play beta), setting the floor at 1270.
+ * The squash-merge of PR #50 (CI fix) + #51 (ambient) collapsed the
+ * Sprint-30 branch commits → post-merge `qariah-main` count fell to 1024
+ * → auto-derive 1266 < 1270 would be rejected by both Play and TestFlight.
+ * New value = 1270 (highest shipped versionCode) − 1025 (count after this
+ * offset-bump commit) + 1 = 246. 1025 + 246 = 1271, clearing the 1270
+ * floor on both platforms, symmetric.
  */
-const VERSION_CODE_OFFSET = 242;
+const VERSION_CODE_OFFSET = 246;
 
 /**
  * Get build number from total commit count + VERSION_CODE_OFFSET.
