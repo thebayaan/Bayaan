@@ -24,8 +24,8 @@ export const featureFlags = {
   /** Adhkar / Tasbeeh module — no women-audio canon at launch. */
   adhkar: false, // v2.x
 
-  /** Ambient audio overlay during reading sessions. Bayaan-specific UX polish. */
-  ambientAudioOverlay: true, // v2
+  /** Ambient audio overlay during reading sessions. Bayaan-specific UX polish — Qariah ships it OFF. */
+  ambientAudioOverlay: false, // v2 — hidden (Qariah divergence)
 
   /** User uploads / custom MP3 imports. DRM ambiguity, malware risk. */
   userUploads: false, // v2.x
