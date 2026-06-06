@@ -71,7 +71,12 @@ Skip steps that don't apply, but explicitly note each skip with one-line reason.
 5. **Verify "launched past splash."** Confirm BOTH:
    - `adb shell dumpsys activity activities | grep -i topResumedActivity` shows `com.qariah.app/.MainActivity` (or the variant) — NOT the splash activity, NOT the system launcher.
    - Screenshot via `adb exec-out screencap -p > /tmp/qariah-bootgate-android.png` shows content beyond splash.
-6. **Tail logcat for the last 30 seconds.** `adb logcat -d -t 30 *:E | head -50`. No `FATAL EXCEPTION` or `AndroidRuntime` crash lines.
+6. **Reciter-profile render check (TECH_DEBT #114 — Android-only).** The 2026-06-04 whole-catalog hotfix shipped a single-tab reciter-profile **skeleton hang** that the splash/Listen-tab gate was blind to — and iOS structurally cannot catch it (Android's `ScrollView` skips `onContentSizeChange` for a non-scrollable single-tab pager, so the `neighborsReady` gate never lifts; UIScrollView always fires the callback). So this step is **mandatory and Android-specific.**
+   - From the Listen tab, tap a reciter card: `adb shell input tap <x> <y>` on a visible card (use the device-coordinate caveat — Sprint 15: read coords from the screencap header, not the on-screen viewer). Prefer a **single-rewayah** reciter — most of the Qariah catalog is `userUploads:false` single-rewayah, which is exactly the class that hung. Bara'a Mahfouz / A'tii Qah Suhaimi were the verification reciters on build 1261.
+   - Wait ~3s, then `adb exec-out screencap -p > /tmp/qariah-bootgate-android-reciter.png`.
+   - Confirm the screenshot shows **actual surah rows** (numbered surah names — Al-Fatihah, Al-Baqarah, …), NOT the shimmer/skeleton placeholder. If it's still skeleton after ~5s → that's the #114 regression → **FAIL**.
+   - Most meaningful on a **release** build (the hang reproduced identically on release `3.1.8 (1261)`; debug-build slowness is a separate non-signal per hard-rule #15).
+7. **Tail logcat for the last 30 seconds.** `adb logcat -d -t 30 *:E | head -50`. No `FATAL EXCEPTION` or `AndroidRuntime` crash lines.
 
 ---
 
@@ -82,6 +87,7 @@ Return a structured result. Either platform passes ONLY if all of:
 - App is installed (`get_app_container` resolves / `pm list packages` shows the package).
 - App is foreground (`get_app_container` returns container / `topResumedActivity` is the MainActivity).
 - Screenshot shows content past splash (visual inspection, not automated).
+- **(Android) a reciter profile's surah list renders actual rows, not the skeleton** (TECH_DEBT #114 — Android-only; skip on iOS, which can't exhibit the bug).
 - Last 30s of logs contain no crash markers.
 
 Per hard-rule #5, the overall gate result is `PASS` ONLY if `ios.PASS && android.PASS`. There is no "partial pass." Surface the per-platform result regardless — both halves are useful diagnostic — but the gate decision is the conjunction.
@@ -113,6 +119,7 @@ When reporting the failure, include:
 - Gradle `BUILD SUCCESSFUL in <20s` followed by nothing on the emulator → incremental build returned cached APK; force-stop + reinstall: `adb shell am force-stop com.qariah.app && adb install -r android/app/build/outputs/apk/release/app-release.apk`.
 - `Java HOME` mismatch (Java 25 picked up instead of 21) → re-export `JAVA_HOME=$(/usr/libexec/java_home -v 21)` and retry. Don't trust `gradlew` to pick the right toolchain on its own.
 - Emulator hung at "Android" boot logo → `adb emu kill && emulator -avd <avd> -no-snapshot-load -wipe-data`. Last-resort because `-wipe-data` clears app state.
+- Reciter profile stuck on the skeleton forever (header renders, surah list never does) → the single-tab `neighborsReady` gate (TECH_DEBT #114). Confirm the `tabs.length <= 1` gate-dismiss `useEffect` still exists in `components/reciter-profile/ReciterProfile.tsx` — it's a confirmed Sprint-24-rule-#4 recurrence site (TECH_DEBT #115; carries a "DO NOT DROP" comment). Any wholesale upstream-take of that file can silently drop it.
 
 ---
 
@@ -127,8 +134,9 @@ Boot-gate result for <branch> @ <short SHA>
            Screenshot: /tmp/qariah-bootgate-ios.png
            Build log:  <path or "n/a">
   Android: PASS | FAIL — <one-line reason>
-           Screenshot: /tmp/qariah-bootgate-android.png
-           Build log:  <path or "n/a">
+           Screenshot:       /tmp/qariah-bootgate-android.png
+           Reciter (#114):   /tmp/qariah-bootgate-android-reciter.png  (surah rows render, not skeleton)
+           Build log:        <path or "n/a">
   Overall: PASS | FAIL  (PASS iff both halves PASS)
 
   Skipped pre-flight checks:

@@ -1,0 +1,142 @@
+name: Weekly upstream sync
+
+# Surfaces the weekly upstream/develop delta so it doesn't pile up between sprints.
+#   clean merge  → opens a PR into qariah-main (NEVER auto-merges — human-in-loop)
+#   conflicts    → opens a tracking issue listing the conflict files
+#   nothing new  → no-op (the qariah-main..upstream/develop COUNT is cosmetic under
+#                  squash-merge — judge by the actual merge delta; S29 rule #4)
+# A dedup guard skips the run if a prior sync PR/issue is still open.
+# Replaces the dead declarative .claude/scheduled-tasks/qariah-upstream-sync/SKILL.md
+# (it never had a runtime — docs/operations/weekly-upstream-sync-status.md).
+#
+# Optional: set repo secret UPSTREAM_SYNC_PAT (a fine-grained PAT with contents +
+# pull-requests write) so the opened PR triggers the normal CI checks. Without it,
+# the default GITHUB_TOKEN opens the PR but bot-authored events don't trigger
+# downstream workflows — run the gates at the next /qariah-sprint-kickoff.
+
+on:
+  schedule:
+    - cron: "0 16 * * 1" # Mondays ~16:00 UTC (~8–9am PT). Actions cron is UTC.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_PAT || secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout qariah-main
+        uses: actions/checkout@v4
+        with:
+          ref: qariah-main
+          fetch-depth: 0
+          token: ${{ secrets.UPSTREAM_SYNC_PAT || secrets.GITHUB_TOKEN }}
+
+      - name: Dedup guard — skip if a sync PR/issue is already open
+        id: guard
+        run: |
+          OPEN_PR=$(gh pr list --state open --search "chore: upstream-sync in:title" --json number --jq 'length')
+          OPEN_ISSUE=$(gh issue list --state open --search "upstream-sync needed in:title" --json number --jq 'length')
+          if [ "${OPEN_PR:-0}" != "0" ] || [ "${OPEN_ISSUE:-0}" != "0" ]; then
+            echo "A prior upstream-sync PR/issue is still open — skipping this run."
+            echo "proceed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "proceed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure git + fetch upstream
+        if: steps.guard.outputs.proceed == 'true'
+        run: |
+          git config user.name  "qariah-upstream-sync[bot]"
+          git config user.email "qariah-upstream-sync@users.noreply.github.com"
+          git remote add upstream https://github.com/thebayaan/Bayaan.git
+          git fetch upstream develop --no-tags
+
+      - name: Attempt merge on a dated sync branch
+        if: steps.guard.outputs.proceed == 'true'
+        id: merge
+        run: |
+          DATE=$(date +%Y-%m-%d)
+          UP_HEAD=$(git rev-parse --short upstream/develop)
+          BRANCH="chore/upstream-sync-$DATE-$UP_HEAD"
+          echo "date=$DATE"     >> "$GITHUB_OUTPUT"
+          echo "up_head=$UP_HEAD" >> "$GITHUB_OUTPUT"
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          git checkout -b "$BRANCH"
+          set +e
+          git merge --no-edit upstream/develop
+          CODE=$?
+          set -e
+          if [ $CODE -ne 0 ]; then
+            CONFLICTS=$(git diff --name-only --diff-filter=U | tr '\n' ' ')
+            git merge --abort || true
+            echo "result=conflict" >> "$GITHUB_OUTPUT"
+            echo "conflicts=$CONFLICTS" >> "$GITHUB_OUTPUT"
+          elif git diff --quiet origin/qariah-main; then
+            echo "result=noop" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=clean" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Branding-conformance quick grep (clean case — no deps)
+        if: steps.merge.outputs.result == 'clean'
+        id: brand
+        run: |
+          HITS=$(grep -rInE 'Bayaan|thebayaan\.com' \
+            --include='*.ts' --include='*.tsx' --include='*.js' \
+            app components services store 2>/dev/null \
+            | grep -vE ':[0-9]+:[[:space:]]*(//|\*|/\*)' \
+            | grep -vi 'branding' || true)
+          if [ -n "$HITS" ]; then
+            echo "status=⚠️ possible hardcoded brand strings — review before merge" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=✅ no hardcoded brand strings in app/components/services/store" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Push branch + open PR (clean merge)
+        if: steps.merge.outputs.result == 'clean'
+        run: |
+          git push -u origin "${{ steps.merge.outputs.branch }}"
+          printf '%s\n' \
+            "Automated weekly upstream sync — absorbs \`upstream/develop\` @ \`${{ steps.merge.outputs.up_head }}\` into \`qariah-main\`." \
+            "" \
+            "- **Files changed:** see the diff tab." \
+            "- **Branding-conformance (quick grep):** ${{ steps.brand.outputs.status }}" \
+            "" \
+            "> ⚠️ If this PR was opened by the default \`GITHUB_TOKEN\`, the normal CI checks did **not** auto-run (bot-authored events don't trigger workflows). Push any commit to the branch to trigger them, or set the \`UPSTREAM_SYNC_PAT\` secret." \
+            "" \
+            "> **Do not merge without** a both-platform boot-gate + an internal verification beta — upstream absorption is exactly where silent regressions hide (S29 rule #5). Human-in-loop merge per \`docs/operations/automation-inventory.md\`. Run \`scripts/check-url-leaks.sh --dry-run\` post-merge (S29 rule #2)." \
+            > /tmp/pr-body.md
+          gh pr create --base qariah-main --head "${{ steps.merge.outputs.branch }}" \
+            --title "chore: upstream-sync ${{ steps.merge.outputs.date }}" \
+            --body-file /tmp/pr-body.md
+
+      - name: File a tracking issue (conflicts)
+        if: steps.merge.outputs.result == 'conflict'
+        run: |
+          printf '%s\n' \
+            "\`upstream/develop\` @ \`${{ steps.merge.outputs.up_head }}\` does **not** merge cleanly into \`qariah-main\`." \
+            "" \
+            "**Conflicting files:** ${{ steps.merge.outputs.conflicts }}" \
+            "" \
+            "Resolve at the next sprint kickoff (\`/qariah-sprint-kickoff\` runs the upstream-sync step). Take Qariah's content-curated/hot files \"ours\", absorb genuinely-new upstream content, verify by content spot-check not the cosmetic ahead-count (S29 rule #4), and run \`scripts/check-url-leaks.sh --dry-run\` post-merge (S29 rule #2)." \
+            > /tmp/issue-body.md
+          gh issue create \
+            --title "upstream-sync needed: conflicts (${{ steps.merge.outputs.date }})" \
+            --body-file /tmp/issue-body.md
+
+      - name: Summary
+        if: always()
+        run: |
+          echo "guard.proceed = ${{ steps.guard.outputs.proceed }}"
+          echo "upstream HEAD = ${{ steps.merge.outputs.up_head }}"
+          echo "result        = ${{ steps.merge.outputs.result }}"

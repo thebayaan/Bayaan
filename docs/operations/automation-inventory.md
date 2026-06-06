@@ -1,0 +1,93 @@
+# Automation inventory — Qariah v2
+
+Single source of truth for every scheduled job / GitHub Action / Claude
+scheduled-task in the Qariah toolchain, with its trigger, required secrets,
+current status, and disposition (**keep / fix / monitor / close**). Audited
+Sprint 31 (S31.C2, 2026-06-05). Update this when an automation is added,
+retired, or changes status — it exists so automation status is never ambiguous
+(the dead `qariah-upstream-sync` "cron" went unnoticed for months otherwise).
+
+---
+
+## GitHub Actions (`.github/workflows/`)
+
+**Billing/firing state (2026-06-05):** healthy — runs are executing and billing
+is NOT blocked. (Sprint 25 saw an org-level Actions billing block that failed
+all checks identically; that has since cleared. If you see a uniform
+"FAILURE / The job was not started because recent account payments have failed",
+it's billing infra, not code — CLAUDE.md Sprint 26 learning #1.)
+
+| Workflow | Trigger | Does | Secrets | Status | Disposition |
+|---|---|---|---|---|---|
+| `branding-conformance.yml` | push + PR | lints for hardcoded `Bayaan` / `thebayaan.com` outside `config/branding.*` | none | ✅ green | **keep** (hard CI gate) |
+| `lint.yml` | push + PR | ESLint (`no-dupe-keys: error` since S29) | none | ✅ green | **keep** |
+| `test.yml` | push + PR | unit tests (`verify-version-sync` etc.) | none | ✅ green | **keep** |
+| `claude-code-review.yml` | pull_request | runs `/code-review` on the PR | `CLAUDE_CODE_OAUTH_TOKEN` | ✅ green (2–12 min) | **keep** — this is our PR-review automation |
+| `claude.yml` | `@claude` mention on PR comment / review | on-demand Claude assist | `CLAUDE_CODE_OAUTH_TOKEN` | ✅ (on-demand) | **keep** |
+| `eas-update-preview.yml` | push (non-main) + `pull_request_target` (author-gated) + dispatch | EAS OTA preview build | `EXPO_TOKEN` | ✅ on push; **skipped** on fork PRs (author allowlist — security model in file header) | **keep** — note the author gate is intentional |
+| `publish-trending.yml` | cron `0 0,12 * * *` (twice daily) + dispatch | regenerates `top-reciters.json` in R2 from PostHog | `POSTHOG_PERSONAL_API_TOKEN`, `POSTHOG_PROJECT_ID`, `POSTHOG_HOST`, `CF_ACCT_ID`, `CF_ACCESS_ID`, `CF_SECRET_KEY`, `CF_BUCKET` | ✅ green — **fired successfully 2026-06-06 03:52** (TECH_DEBT #40 secrets confirmed set) | **keep** |
+| `promote-beta-to-prod.yml` | cron `0 12 */2 * *` (every 2 days) + dispatch (`force`) | promotes a soaked beta → prod after a 7-day timer | `GOOGLE_PLAY_SA_JSON_B64` (+ ASC API key) | ⚠️ recently **fixed in #50** (was failing fast); not yet observed green on its cron | **monitor** — confirm the next 2-day cron fire is green; if not, dispatch manually to debug |
+| `upstream-sync.yml` | cron `0 16 * * 1` (Mondays) + dispatch | merges `upstream/develop` on a dated branch → clean opens a PR into `qariah-main`, conflicts open a tracking issue; dedup-guarded; **never auto-merges** | `GITHUB_TOKEN` (optional `UPSTREAM_SYNC_PAT` so the PR triggers CI) | 🆕 **added Sprint 31 (S31.C1)** | **keep** — replaces the dead declarative cron below |
+
+## Claude scheduled-tasks (the `scheduled-tasks` MCP runtime — what actually fires)
+
+Registered tasks live under `~/.claude/scheduled-tasks/<id>/SKILL.md` and are
+driven by the real runtime (verify with `list_scheduled_tasks`). This is
+distinct from declarative `.claude/scheduled-tasks/*` files committed in the
+repo, which have **no runtime** (see the dead-cron note below).
+
+| Task id | Schedule | Does | Status | Disposition |
+|---|---|---|---|---|
+| `bi-weekly-claude-self-improvement` | Wed (`0 23 * * 3`) | reflective self-improvement pass | ✅ enabled, fired 2026-06-04 | **keep** |
+| `bayaan-extraction-poll` | (disabled) | legacy audio/mushaf extraction poll | ⏸ permanently disabled 2026-05-10 | **keep disabled** (audio/mushaf extraction is paused — `bayaan-platform/archive`) |
+
+> Upstream-sync is NOT a scheduled-task — it's the `upstream-sync.yml` GitHub
+> Action (above). The scheduled-task option was considered + declined in favor of
+> the reliable server-side cron.
+
+## Dead automation — retired
+
+- **`.claude/scheduled-tasks/qariah-upstream-sync/SKILL.md`** — a *declarative
+  intent* file (`schedule: 0 18 * * 1`, `enabled: true`) with **no runtime that
+  ever read it**. Audited as NEVER-FIRED in `docs/operations/weekly-upstream-sync-status.md`
+  (Sprint 26). **Retired Sprint 31 (S31.C1)** — replaced by the
+  `.github/workflows/upstream-sync.yml` GitHub Action above. The repo file is
+  removed so it stops implying a cron exists.
+
+---
+
+## Why upstream-sync runs as a GitHub Action, not a Claude scheduled-task
+
+(Decision, Sprint 31.) A Claude scheduled-task was considered first (a full
+agent can do a *smarter* merge + conflict summary), but the `scheduled-tasks`
+runtime only fires **while the desktop app is open** — too flaky for a weekly
+cron. The GitHub Action fires reliably server-side (Actions billing is healthy
+again), lives in-repo + visible to collaborators, and integrates with branch
+protection. The trade-off — it can only *open* a PR/issue, not resolve conflicts
+— is fine: conflict resolution is human at the next sprint kickoff anyway, and
+the absorption gets a both-platform boot-gate + verification beta before any
+merge (S29 rule #5).
+
+## `UPSTREAM_SYNC_PAT` — optional, makes the weekly sync PR run CI (TECH_DEBT #121)
+
+`upstream-sync.yml` opens its PR with `${{ secrets.UPSTREAM_SYNC_PAT || secrets.GITHUB_TOKEN }}`.
+With only the default `GITHUB_TOKEN`, the bot-authored *PR-opened* event does **not**
+trigger the `pull_request` workflows (branding-conformance / lint / test /
+claude-code-review) — GitHub suppresses workflow-triggering-workflow loops. The PR
+still opens fine; the gates just have to be run at the next sprint kickoff or kicked
+by pushing any commit to the sync branch.
+
+To make the opened PR run CI automatically, set a **fine-grained PAT** scoped to
+`omar-zarka/qariah-v2` with **Contents: Read/Write** + **Pull requests: Read/Write**,
+then add it as repo secret `UPSTREAM_SYNC_PAT` (GitHub → Settings → Secrets and
+variables → Actions, or `gh secret set UPSTREAM_SYNC_PAT`). Set the value via the UI /
+`gh` — never paste the token into a chat or commit it. Deferred by the user 2026-06-06.
+
+## PR review / merge policy
+
+- **Review:** `claude-code-review.yml` runs `/code-review` on every PR
+  (human-in-loop). Keep.
+- **Merge:** **human-in-loop by default.** Even a fully-green, zero-conflict
+  weekly upstream-sync PR awaits a human merge — the upstream-absorption surface
+  is exactly where silent regressions hide (S29 rule #5: an upstream sync always
+  gets a verification beta before public/prod). No auto-merge.

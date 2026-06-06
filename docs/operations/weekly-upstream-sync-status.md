@@ -1,7 +1,9 @@
 # Weekly upstream-sync cron — health status
 
 **Audit date:** 2026-05-24 (Sprint 26 CI-4)
-**Status:** BROKEN — cron has never fired.
+**Status:** ✅ RESOLVED 2026-06-06 (Sprint 31, S31.C1) — **Option 1 implemented.**
+The dead declarative skill is removed; a real GitHub Action now runs the weekly
+sync. See the resolution at the bottom of this file.
 
 ## What was checked
 
@@ -68,3 +70,27 @@ Three viable paths, listed in order of operator-effort:
 
 The user will pick a path separately; this audit is read-only per the
 CI-4 spec.
+
+---
+
+## Resolution — 2026-06-06 (Sprint 31, S31.C1): Option 1 (GitHub Action)
+
+The user chose the GitHub Action path (reliable server-side cron; GH Actions
+billing is healthy again as of Sprint 31's audit). Implemented:
+
+- **NEW** `.github/workflows/upstream-sync.yml` — cron `0 16 * * 1` (Mondays
+  ~16:00 UTC) + `workflow_dispatch`. On each run: dedup-guard (skip if a prior
+  sync PR/issue is open) → `git merge upstream/develop` on a dated branch →
+  **clean** opens a PR into `qariah-main` (never auto-merges — human-in-loop),
+  **conflicts** open a tracking issue with the conflict file list, **nothing
+  new** is a no-op (judged by the real merge delta, not the cosmetic ahead-count).
+- **REMOVED** `.claude/scheduled-tasks/qariah-upstream-sync/SKILL.md` — the
+  declarative-only file that never had a runtime.
+- Conflict resolution stays human (the Action only opens the PR/issue), and the
+  upstream absorption still gets a both-platform boot-gate + verification beta at
+  the next sprint kickoff before any merge (S29 rule #5).
+
+**Optional follow-up (user):** set repo secret `UPSTREAM_SYNC_PAT` (fine-grained
+PAT, contents + pull-requests write) so the opened PR triggers the normal CI
+checks. Without it the PR opens fine but bot-authored events don't trigger the
+`pull_request` workflows — run the gates at kickoff or push a commit to the branch.
