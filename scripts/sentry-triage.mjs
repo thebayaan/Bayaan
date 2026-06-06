@@ -435,7 +435,9 @@ async function main() {
   if (process.env.GITHUB_OUTPUT) {
     writeFileSync(
       process.env.GITHUB_OUTPUT,
-      `filed=${filed}\nnew=${fresh.length}\ndeferred=${overflow}\n`,
+      // In --dry-run nothing was actually filed, so report 0 (keeps the
+      // optional claude-enrich job from triggering on a side-effect-free run).
+      `filed=${DRY_RUN ? 0 : filed}\nnew=${fresh.length}\ndeferred=${overflow}\n`,
       { flag: 'a' },
     );
   }

@@ -97,7 +97,7 @@ jobs:
   claude-enrich:
     name: Claude root-cause comments (optional)
     needs: triage
-    if: ${{ vars.SENTRY_TRIAGE_CLAUDE == 'true' && needs.triage.outputs.filed != '0' && needs.triage.outputs.filed != '' }}
+    if: ${{ vars.SENTRY_TRIAGE_CLAUDE == 'true' && needs.triage.outputs.filed != '0' && needs.triage.outputs.filed != '' && github.event.inputs.dry_run != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
