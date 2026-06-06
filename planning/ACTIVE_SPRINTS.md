@@ -39,25 +39,20 @@ Every active sprint declares the following at kickoff:
 
 ## Closing
 
-### Sprint 31 — DevOps: disaster-recovery backup + collaborator onboarding + routine-work automation
-- **Status:** Closing 2026-06-06 — all 6 story groups (A–F) landed; sprint PR into `qariah-main` pending merge. (Moves to Closed + records PR # at merge.)
-- **Branch:** `sprint-31-qariah-devops`. **Worktree:** `~/claude/qariah-v2-sprint-31`. **Base:** `qariah-main @ a4799a3`. Kickoff 2026-06-05 (autonomous, user-redirected from a perf-Phase-2 default to a DevOps thrust).
-- **Story IDs / outcome:** S31.A (media-proxy → **private** GitHub `omar-zarka/qariah-media-proxy`; `scripts/backup-secrets.sh` run, 6 secrets → 1Password by user; `DISASTER_RECOVERY.md`), S31.B (`.env.example` reframe + `ONBOARDING.md` shared-vs-owner-only split), S31.C (weekly upstream-sync **GitHub Action** `.github/workflows/upstream-sync.yml` + retired dead declarative cron + `automation-inventory.md`; **pivoted scheduled-task → GH Action** — user denied the scheduled-task), S31.D (boot-gate reciter-profile step, #114 RESOLVED), S31.E (RFC-019 doc-only #302, #93 REPORTED), S31.F (A1 #300 + A2 #301 device-tested, #120 PARTIAL).
-- **External-state-write claims (settled):**
-  - **No R2 catalog mutation. No ops-console write. No `DATA_VERSION` bump. No TestFlight/Play upload** (binary unchanged — still `3.1.8 (1271)`).
-  - **New external state created:** private GitHub repo `omar-zarka/qariah-media-proxy` (pushed); secrets uploaded to user's 1Password vault (user-performed); no Claude scheduled-task (pivoted to the in-repo GH Action).
-  - **Upstream Bayaan PRs:** [#300](https://github.com/thebayaan/Bayaan/pull/300) (A1), [#301](https://github.com/thebayaan/Bayaan/pull/301) (A2), [#302](https://github.com/thebayaan/Bayaan/pull/302) (RFC-019). Open Qariah-authored queue now **7** (#291/#292/#298/#299 + these 3).
-- **Reserved counters (consumed):**
-  - TECH_DEBT: #114 RESOLVED; #93 REPORTED (#302); #120 PARTIAL (A1/A2 #300/#301; A3/A5/A6/A7 open); #105 re-deferred to S32; **#121** (UPSTREAM_SYNC_PAT) + **#122** (promote-beta-to-prod monitor) NEW/OPEN.
-  - DIVERGENCE_LEDGER: "2026-06-06 — Sprint 31 (DevOps)" section (no app-runtime divergences; 6 ops/docs/skill rows).
-  - DATA_VERSION: no bump.
-- **Boot-gate:** no app-runtime code changed → no both-platform launch or publish owed. Static gates at close: `tsc` ✅ (exit 0), branding-conformance ✅ (no scanned source touched), URL-leak guard ✅ (2 caught bucket-name leaks placeholdered).
-- **TestFlight beta:** n/a (no binary change).
-- **Collision check (hard-rule #14):** zero other Active/Closing sprints; no contested external surface. No collision.
+*(none)*
 
 ---
 
 ## Closed (last 30 days)
+
+### Sprint 31 — DevOps: disaster-recovery backup + collaborator onboarding + routine-work automation
+- **Status:** Closed 2026-06-06 — same-day-ish kickoff (2026-06-05) + close; PR [omar-zarka/qariah-v2#52](https://github.com/omar-zarka/qariah-v2/pull/52) squash-merged at `69b93a2`. Branch `sprint-31-qariah-devops` (deleted on merge), base `qariah-main @ a4799a3`. Worktree `~/claude/qariah-v2-sprint-31` (prune at next kickoff). Autonomous kickoff, user-redirected from a perf-Phase-2 default to a DevOps thrust.
+- **Landed (all 6 story groups; no app-runtime code → binary = shipped `3.1.8 (1271)`):** S31.A media-proxy → **private** GitHub `omar-zarka/qariah-media-proxy` + `scripts/backup-secrets.sh` (run → 6 secrets → user uploaded to 1Password) + `DISASTER_RECOVERY.md`; S31.B `.env.example` reframe + `ONBOARDING.md` shared-vs-owner-only split; S31.C weekly upstream-sync **GitHub Action** (`.github/workflows/upstream-sync.yml`, never auto-merges) + retired dead declarative cron + `automation-inventory.md` (**pivoted scheduled-task → GH Action**, user denied the scheduled-task); S31.D boot-gate reciter-profile step (#114 RESOLVED); S31.E RFC-019 doc-only #302 (#93 REPORTED); S31.F A1 #300 + A2 #301 device-tested on Pixel 3 release build (#120 PARTIAL).
+- **External-state writes:** No R2 catalog mutation. No `DATA_VERSION` bump (stays 9). No TestFlight/Play upload (binary unchanged). New external state: private repo `omar-zarka/qariah-media-proxy` (pushed); secrets → user's 1Password (user action); **no Claude scheduled-task** (GH Action instead). Upstream Bayaan PRs: [#300](https://github.com/thebayaan/Bayaan/pull/300)/[#301](https://github.com/thebayaan/Bayaan/pull/301)/[#302](https://github.com/thebayaan/Bayaan/pull/302) → open Qariah queue **7**.
+- **Counters consumed:** TECH_DEBT #114 RESOLVED, #93 REPORTED, #120 PARTIAL (A3/A5/A6/A7 open), #105 re-deferred → S32, **#121** (UPSTREAM_SYNC_PAT, owner-deferred) + **#122** (promote-beta-to-prod monitor) new/open. DIVERGENCE_LEDGER "2026-06-06 — Sprint 31" section (no app-runtime divergences). DATA_VERSION unchanged (9).
+- **Boot-gate:** no app-runtime code changed → no both-platform launch or publish owed. Static gates: `tsc` ✅ (exit 0), branding-conformance ✅, URL-leak guard ✅ (2 caught bucket-name leaks placeholdered at close).
+- **TestFlight beta:** n/a (no binary change).
+- **Collision check (hard-rule #14):** zero other Active/Closing sprints; no contested external surface. No collision.
 
 ### Sprint 30 — Cold-start + binary-size + Mushaf-memory performance (Track B)
 - **Status:** Closed 2026-06-04 — same-day kickoff + close; PR [omar-zarka/qariah-v2#49](https://github.com/omar-zarka/qariah-v2/pull/49) squash-merged at `9dc108a`. Branch `sprint-30-qariah-perf-cold-start-and-memory` (deleted on merge), base `qariah-main @ cae7bb0` (merged `fdc18b8` hotfix at close — 4-file governance conflict resolved).
