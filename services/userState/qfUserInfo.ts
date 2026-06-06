@@ -13,6 +13,8 @@
  * Sprint 11 (S11.3).
  */
 
+import * as Sentry from '@sentry/react-native';
+
 import {getQfOAuthConfig, getValidAccessToken} from '@/services/auth';
 
 export interface QfUserInfo {
@@ -47,6 +49,9 @@ let _cache: {token: string; info: QfUserInfo} | null = null;
  */
 export function clearQfUserInfoCache(): void {
   _cache = null;
+  // Detach the Sentry user on sign-out so later events aren't mis-attributed
+  // to the previous account.
+  Sentry.setUser(null);
 }
 
 /**
@@ -65,6 +70,7 @@ export async function fetchQfUserInfo(): Promise<QfUserInfo | null> {
   if (!token) {
     // Not signed in — make sure we don't keep a stale cached value.
     if (_cache) _cache = null;
+    Sentry.setUser(null);
     return null;
   }
   if (_cache && _cache.token === token) {
@@ -113,5 +119,9 @@ export async function fetchQfUserInfo(): Promise<QfUserInfo | null> {
   // Sprint 13 (TECH_DEBT #51) — cache the success path. Failures + null
   // (signed-out) paths bypass the cache so transient errors don't get stuck.
   _cache = {token, info};
+  // Tag Sentry events with the pseudonymous, stable Hydra subject id so a
+  // named tester's report can be pivoted to their crashes and distinct-user
+  // counts reflect real people. Email/PII is deliberately NOT attached.
+  if (info.sub) Sentry.setUser({id: info.sub});
   return info;
 }

@@ -51,6 +51,7 @@ import {SheetManager} from 'react-native-actions-sheet';
 import {showToast} from '@/utils/toastUtils';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
 import {USE_GLASS} from '@/hooks/useGlassProps';
+import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {AuthProvider} from '@/services/auth';
@@ -89,11 +90,37 @@ const analyticsEnabled = process.env.EXPO_PUBLIC_ANALYTICS_ENABLED !== 'false';
 // filtered. If future narrowly-scoped noise needs suppressing, add a
 // `beforeSend` filter at that point with a comment naming the noise source.
 if (analyticsEnabled) {
+  // Explicit release + dist tagging. Android events were landing with no
+  // release (the QARIAHV2-F ANR showed `release: None`), so crashes couldn't
+  // be tied to a build. Derive both from the build-time version injected into
+  // expoConfig.extra.version by scripts/generate-version.js (the number
+  // scripts/verify-version-sync.js enforces across native files) — reliable on
+  // both platforms, unlike Sentry's native auto-detection. `undefined` is a
+  // safe no-op (Sentry falls back to auto-detect), so a missing manifest can't
+  // regress the current behavior.
+  const versionInfo = Constants.expoConfig?.extra?.version as
+    | {semanticVersion?: string; buildNumber?: string | number}
+    | undefined;
+  const appId =
+    Constants.expoConfig?.ios?.bundleIdentifier ??
+    Constants.expoConfig?.android?.package ??
+    'com.qariah.app';
+  const sentryRelease =
+    versionInfo?.semanticVersion != null && versionInfo?.buildNumber != null
+      ? `${appId}@${versionInfo.semanticVersion}+${versionInfo.buildNumber}`
+      : undefined;
+  const sentryDist =
+    versionInfo?.buildNumber != null
+      ? String(versionInfo.buildNumber)
+      : undefined;
+
   Sentry.init({
     dsn: process.env.EXPO_PUBLIC_SENTRY_DSN ?? '',
     tracesSampleRate: 0.2,
     enableAutoSessionTracking: true,
     environment: __DEV__ ? 'development' : 'production',
+    release: sentryRelease,
+    dist: sentryDist,
     // QARIAHV2-5 — sim/Debug builds report SIGABRT from RNS's
     // RNSTabBarAppearanceCoordinator unowned-ref (hard-rule #13 in CLAUDE.md).
     // Existing patches/react-native-screens+4.23.0.patch covers the known sites;
@@ -104,6 +131,25 @@ if (analyticsEnabled) {
     // dev/sim crashes is near zero.
     beforeSend(event) {
       if (event.environment === 'development') return null;
+      // Best-effort QF user-state sync (posts/notes restore) is local-first
+      // and non-fatal — it was the loudest issue in the project (QARIAHV2-7,
+      // 100+ events, mostly transient "Network request failed"). Drop the
+      // transient variants and collapse the rest under one fingerprint so they
+      // can't bury real signal. Capture sites tag these scope:'posts-restore'
+      // / 'notes-restore' (services/userState/UserStateContext.tsx).
+      const scope =
+        typeof event.tags?.scope === 'string' ? event.tags.scope : undefined;
+      if (scope === 'posts-restore' || scope === 'notes-restore') {
+        const msg = event.message ?? event.exception?.values?.[0]?.value ?? '';
+        if (
+          /network request failed|failed to fetch|timed out|timeout|abort|50[234]\b/i.test(
+            msg,
+          )
+        ) {
+          return null;
+        }
+        event.fingerprint = ['qf-best-effort-sync'];
+      }
       return event;
     },
   });
@@ -234,12 +280,30 @@ function RootLayout() {
     }
 
     async function prepare() {
+      // Cold-start observability. Breadcrumb each boot phase so any later
+      // crash/ANR carries the boot trail (e.g. the QARIAHV2-F "stuck on logo"
+      // ANR), and fire a one-shot 'slow-cold-start' Sentry message if we blow
+      // past the budget — turning the otherwise-invisible boot hang into a
+      // queryable signal that names the phase it stalled in.
+      let lastBootStep = 'start';
+      const markBoot = (step: string): void => {
+        lastBootStep = step;
+        Sentry.addBreadcrumb({category: 'boot', message: step, level: 'info'});
+      };
+      const slowBootWatchdog = setTimeout(() => {
+        Sentry.captureMessage('slow-cold-start', {
+          level: 'warning',
+          tags: {scope: 'cold-start', boot_step: lastBootStep},
+        });
+      }, 8000);
       try {
+        markBoot('start');
         if (__DEV__)
           console.log('[App] Starting initialization with expo-audio...');
 
         // Initialize expo-audio service
         await expoAudioService.initialize();
+        markBoot('expo-audio-ready');
         if (__DEV__) console.log('[App] expo-audio service initialized');
 
         // Sprint 30 (B1/B7) — defer the Mushaf font stack OFF the splash-blocking
@@ -271,7 +335,9 @@ function RootLayout() {
         }
 
         // Fetch reciter data from backend API (or fallback if killswitch active)
+        markBoot('catalog-fetch-start');
         await getAllReciters();
+        markBoot('catalog-ready');
         if (__DEV__) console.log('[App] Reciter data loaded');
 
         // Sprint 17 (S17.6) — RFC-010 catalog-version polling. No-ops when
@@ -281,6 +347,7 @@ function RootLayout() {
         // Initialize all SQLite services, adhkar, playlists, mushaf, fonts, stores, etc.
         // This blocks splash screen so everything is ready when the user sees the app
         await appInitializer.initialize();
+        markBoot('app-initializer-ready');
         if (__DEV__) console.log('[App] AppInitializer complete');
 
         // PRE-WARM: Initialize stores BEFORE first play to prevent cold start lag
@@ -297,6 +364,7 @@ function RootLayout() {
         // Restore last session so floating player + lock screen show last track
         try {
           await restoreSession();
+          markBoot('session-restored');
           if (__DEV__) console.log('[App] Session restored');
         } catch (error) {
           console.debug('[App] Failed to restore session:', error);
@@ -306,6 +374,7 @@ function RootLayout() {
         setIsPlayerReady(true);
         setAppIsReady(true);
         initializationRef.current = true;
+        markBoot('ready');
         if (__DEV__) console.log('[App] Initialization complete');
       } catch (error) {
         console.error('[App] Preparation error:', error);
@@ -323,6 +392,8 @@ function RootLayout() {
         setIsPlayerReady(false);
         setAppIsReady(false);
         initializationRef.current = false;
+      } finally {
+        clearTimeout(slowBootWatchdog);
       }
     }
 

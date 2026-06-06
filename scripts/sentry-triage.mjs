@@ -1,0 +1,447 @@
+#!/usr/bin/env node
+// @ai
+//
+// scripts/sentry-triage.mjs
+// -------------------------
+// Daily Sentry → GitHub issue triage bot for Qariah v2.
+//
+// Monitors the Sentry project for NEW, REAL, production crash-class issues,
+// triages them (category + severity + device/OS/release breakdown + a
+// correlation note seeded from CLAUDE.md / TECH_DEBT / the user-feedback
+// findings), and files a deduplicated GitHub issue for each.
+//
+// The risky parts — filtering noise, deduping against already-filed issues,
+// and capping volume so a first run can't flood the tracker — are
+// DETERMINISTIC on purpose. Triage prose comes from a built-in knowledge
+// map; an optional Claude-enrichment step (see .github/workflows/
+// sentry-triage.yml) can add deeper root-cause analysis on top.
+//
+// Runs both in CI (see the workflow) and locally:
+//   set -a && source .env.local && set +a   # provides SENTRY_READ_TOKEN
+//   node scripts/sentry-triage.mjs --dry-run        # preview, files nothing
+//   node scripts/sentry-triage.mjs                  # file issues
+//
+// Required env:
+//   SENTRY_READ_TOKEN   Sentry auth token with org:read + project:read + event:read
+// Optional env (sensible defaults for this repo):
+//   SENTRY_ORG          default "qariah"
+//   SENTRY_PROJECT      default "qariahv2"
+//   SENTRY_REGION_HOST  default "https://de.sentry.io"  (EU region)
+//   GH_REPO             default "omar-zarka/qariah-v2"
+//   GH_TOKEN            GitHub token for `gh` (CI: secrets.GITHUB_TOKEN)
+//
+// Flags:
+//   --dry-run             query + triage + print, but DO NOT create issues
+//   --window=24h          Sentry stats window (free plan allows "", 24h, 14d)
+//   --max=10              max issues to file in one run (rest are reported, not dropped silently)
+//   --include-warnings    also consider level=warning (default: error+fatal only)
+//   --emit-candidates=F   also write the triaged candidate set to file F (JSON)
+//   --help
+
+import { execFileSync } from 'node:child_process';
+import { writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// ---------------------------------------------------------------------------
+// Config
+// ---------------------------------------------------------------------------
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(`--${name}`);
+const opt = (name, def) => {
+  const hit = argv.find((a) => a.startsWith(`--${name}=`));
+  return hit ? hit.slice(name.length + 3) : def;
+};
+
+if (flag('help')) {
+  console.log(
+    [
+      'Usage: node scripts/sentry-triage.mjs [--dry-run] [--window=24h] [--max=10]',
+      '                                      [--include-warnings] [--emit-candidates=FILE]',
+      '',
+      'Env: SENTRY_READ_TOKEN (required), SENTRY_ORG, SENTRY_PROJECT,',
+      '     SENTRY_REGION_HOST, GH_REPO, GH_TOKEN',
+    ].join('\n'),
+  );
+  process.exit(0);
+}
+
+const TOKEN = process.env.SENTRY_READ_TOKEN;
+const ORG = process.env.SENTRY_ORG || 'qariah';
+const PROJECT = process.env.SENTRY_PROJECT || 'qariahv2';
+const HOST = (process.env.SENTRY_REGION_HOST || 'https://de.sentry.io').replace(/\/$/, '');
+const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
+
+const DRY_RUN = flag('dry-run');
+const WINDOW = opt('window', '24h'); // "", "24h", "14d" on the free plan
+const MAX = parseInt(opt('max', '10'), 10);
+const INCLUDE_WARNINGS = flag('include-warnings');
+const EMIT = opt('emit-candidates', '');
+
+if (!TOKEN) {
+  console.error('❌ SENTRY_READ_TOKEN is not set. Source .env.local or set the secret.');
+  process.exit(2);
+}
+
+const LEVELS = INCLUDE_WARNINGS ? ['fatal', 'error', 'warning'] : ['fatal', 'error'];
+
+// Substrings that mark an issue as known noise (best-effort sync, dev-only,
+// synthetic). Matched case-insensitively against title + culprit + value +
+// type. Keep this list curated; everything here is excluded from filing.
+const IGNORE_PATTERNS = [
+  'postsRestore', // QF notes/reflections best-effort restore — non-fatal
+  '/posts/feed', // community reflections feed (QfApiError 403/502 noise)
+  '/posts/my-posts',
+  'quran-reflect/v1/posts',
+  'QfApiError', // QF user-state API errors are best-effort, non-blocking
+  'Unable to download asset', // Metro dev-server asset fetch (local dev)
+  'TEST - Sentry Client Crash', // synthetic crash test
+  'synthetic crash', // synthetic crash test (Sprint 8)
+  "CommunityReflectionsSheet doesn't exist", // resolved dev-only path
+];
+
+// Triage knowledge map — seeded from CLAUDE.md, TECH_DEBT, and the
+// 2026-06 user-feedback triage. First matching entry wins.
+const KNOWLEDGE = [
+  {
+    // ExpoKeepAwake.deactivate / ExpoSystemUI.setBackgroundColorAsync / etc.
+    // all surface as "current activity is no longer available" when the OS
+    // destroys the Android Activity out from under a native module call.
+    re: /ExpoKeepAwake|keep-?awake|current activity (is )?no longer available|Expo[A-Za-z]+\.[A-Za-z]+' has been rejected/i,
+    category: 'android activity lifecycle (often background playback)',
+    note:
+      'Android Activity destroyed out from under a native module call ("current activity is no longer ' +
+      'available") — typically the OS killing the app, most impactful during background audio. Correlates ' +
+      'with **Sprint-24 FB-1** (Samsung One UI / OnePlus / Xiaomi aggressively kill the audio foreground ' +
+      'service) and the tester "recitation stops mid-ayah" reports. Check the POST_NOTIFICATIONS runtime ' +
+      'grant + the `withAndroidNotificationPermission` plugin shipped to the affected build, and the ' +
+      "device's battery-optimization setting for the app.",
+  },
+  {
+    re: /\bANR\b|ApplicationNotResponding/i,
+    category: 'boot / main-thread hang',
+    note:
+      'Main-thread hang (App Not Responding). Correlates with the **"stuck on logo / won\'t open"** tester ' +
+      'cluster (Android #4/#5/#8/#9). Prime suspect is heavy cold-start: catalog network fetch (10s timeout) + ' +
+      'Mushaf Skia/SQLite preload + bundled Tafseer/translation DB imports — the exact Sprint 30/31 perf targets. ' +
+      'Verify `bundleFirstCatalog` (offline first-launch) is in the build. NOTE: Android `release` tagging may be ' +
+      'missing — if so the dist/release is `None` and this can\'t be tied to a build until that is fixed.',
+  },
+  {
+    re: /DigitalKhatt|typeface|fontMgr|font.?manager/i,
+    category: 'mushaf / font load',
+    note:
+      'Mushaf font-load race (the `useMushafFontMgr` class; see TECH_DEBT). Was loud May 9–11. Watch for ' +
+      'recurrence on real devices; the three-layer invisible-fallback architecture (upstream PR #273) should ' +
+      'mask it — a spike here means the fallback is not engaging.',
+  },
+  {
+    re: /swift_abortRetainUnowned|RNSTabBar|swift_unknownObjectUnownedLoadStrong/i,
+    category: 'iOS native (likely env artifact)',
+    note:
+      'Known **iOS simulator-only** DerivedData/ABI skew artifact (CLAUDE.md hard-rule #13). If the environment ' +
+      'is `development` / device is a simulator, this is NOT a real production bug — purge DerivedData + ' +
+      '`pod install`. Only treat as real if it appears on a physical device in production.',
+  },
+  {
+    re: /EXC_BAD_ACCESS|SIGSEGV|SIGABRT|EXC_BREAKPOINT/i,
+    category: 'native crash',
+    note:
+      'Native crash. Capture the device / OS / release breakdown above and read the Sentry stack for the ' +
+      'first app/RN/Skia/Reanimated frame. Cross-check `environment` — drop if `development`-only.',
+  },
+  {
+    re: /Network request failed|Bad gateway|50[0-9]\b/i,
+    category: 'network / transient',
+    note:
+      'Network or upstream (5xx) failure. Often transient. Only actionable if it is concentrated on one ' +
+      'endpoint, one release, or a sudden spike. Otherwise consider ignoring/fingerprinting as noise.',
+  },
+];
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+async function sentry(path) {
+  const url = `${HOST}/api/0${path}`;
+  const res = await fetch(url, { headers: { Authorization: `Bearer ${TOKEN}` } });
+  if (!res.ok) {
+    const body = await res.text();
+    throw new Error(`Sentry ${res.status} on ${path}: ${body.slice(0, 300)}`);
+  }
+  return res.json();
+}
+
+function gh(args, { input } = {}) {
+  try {
+    return execFileSync('gh', args, {
+      encoding: 'utf8',
+      input,
+      env: process.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    }).trim();
+  } catch (e) {
+    const msg = (e.stderr || e.stdout || e.message || '').toString();
+    throw new Error(`gh ${args.join(' ')} failed: ${msg.slice(0, 400)}`);
+  }
+}
+
+const haystack = (i) =>
+  [i.title, i.culprit, i?.metadata?.value, i?.metadata?.type].filter(Boolean).join(' ').toLowerCase();
+
+function isIgnored(i) {
+  const h = haystack(i);
+  return IGNORE_PATTERNS.find((p) => h.includes(p.toLowerCase())) || null;
+}
+
+function classify(i, tags) {
+  const h = `${i.title} ${i.culprit} ${i?.metadata?.value} ${i?.metadata?.type}`;
+  const known = KNOWLEDGE.find((k) => k.re.test(h));
+  // Severity from level + user reach.
+  const users = i.userCount || 0;
+  let sev;
+  if (i.level === 'fatal') sev = 'critical';
+  else if (users >= 5) sev = 'high';
+  else if (users >= 2) sev = 'medium';
+  else sev = 'low';
+  // Platform from device.family / os tags.
+  const platTags = `${tags['device.family'] || ''} ${tags['os'] || ''}`.toLowerCase();
+  const platforms = [];
+  if (/ios|iphone|ipad/.test(platTags)) platforms.push('ios');
+  if (/android|pixel|sm-|redmi|moto|samsung/.test(platTags)) platforms.push('android');
+  return {
+    category: known?.category || 'uncategorized — needs manual triage',
+    note: known?.note || 'No known correlation. Review the stack + device/release breakdown above.',
+    severity: sev,
+    platforms,
+  };
+}
+
+function topTagLine(tags, key) {
+  const v = tags[key];
+  return v && v.length ? v.map((t) => `${t.value} (${t.count})`).join(', ') : '—';
+}
+
+function fmtIssueBody(i, tags, triage) {
+  const permalink = i.permalink || `https://${ORG}.sentry.io/issues/${i.id}/`;
+  return `> Filed automatically by \`scripts/sentry-triage.mjs\` (see \`.github/workflows/sentry-triage.yml\`).
+
+## Sentry: [${i.shortId}](${permalink})
+
+**${i.metadata?.type ? i.metadata.type + ': ' : ''}${i.metadata?.value || i.title}**
+
+| | |
+|---|---|
+| **Level** | \`${i.level}\` |
+| **Events / Users** | ${i.count} / ${i.userCount} |
+| **First seen** | ${i.firstSeen} |
+| **Last seen** | ${i.lastSeen} |
+| **Culprit** | \`${i.culprit || '—'}\` |
+
+### Affected (last ${WINDOW})
+- **Environment:** ${topTagLine(tags, 'environment')}
+- **Release:** ${topTagLine(tags, 'release')}
+- **OS:** ${topTagLine(tags, 'os')}
+- **Device:** ${topTagLine(tags, 'device')}
+
+### Triage
+- **Category:** ${triage.category}
+- **Severity:** ${triage.severity}
+- **Platform:** ${triage.platforms.join(' + ') || 'unknown'}
+- **Correlation:** ${triage.note}
+
+### Checklist
+- [ ] Confirm this is a real production bug (not dev/simulator noise)
+- [ ] Reproduce or identify the affected build/device
+- [ ] Link any matching tester feedback (\`planning/user-feedback-triage-2026-06.md\`)
+- [ ] Fix, then mark the Sentry issue **Resolved in <build>**
+
+<!-- ${MARKER_PREFIX}${i.shortId} -->`;
+}
+
+const MARKER_PREFIX = 'sentry-triage-id:';
+const LABEL = 'sentry';
+
+function ensureLabels(labels) {
+  if (DRY_RUN) return;
+  const palette = {
+    sentry: '5319e7',
+    'severity:critical': 'b60205',
+    'severity:high': 'd93f0b',
+    'severity:medium': 'fbca04',
+    'severity:low': 'c2e0c6',
+    android: '3ddc84',
+    ios: 'a2d2ff',
+  };
+  for (const l of labels) {
+    try {
+      gh(['label', 'create', l, '--repo', GH_REPO, '--color', palette[l] || 'ededed', '--force']);
+    } catch {
+      /* label exists / race — fine */
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+async function main() {
+  console.log(
+    `▶ sentry-triage  org=${ORG} project=${PROJECT} window=${WINDOW} ` +
+      `levels=[${LEVELS.join(',')}] max=${MAX}${DRY_RUN ? '  (DRY RUN)' : ''}`,
+  );
+
+  // 1. Pull unresolved, production issues in the window.
+  const q = encodeURIComponent('is:unresolved');
+  const issues = await sentry(
+    `/projects/${ORG}/${PROJECT}/issues/?statsPeriod=${WINDOW}&query=${q}&environment=production&sort=freq&limit=100`,
+  );
+  console.log(`  scanned: ${issues.length} unresolved production issue(s)`);
+
+  // 2. Deterministic filter: level + ignore-list.
+  const filtered = [];
+  for (const i of issues) {
+    if (!LEVELS.includes(i.level)) continue;
+    const ig = isIgnored(i);
+    if (ig) {
+      console.log(`  · skip ${i.shortId} (noise: "${ig}")`);
+      continue;
+    }
+    filtered.push(i);
+  }
+  console.log(`  after level+noise filter: ${filtered.length}`);
+
+  // 3. Dedup against already-filed GitHub issues (by embedded marker / shortId).
+  // Ensure the `sentry` label exists first, so the `--label` filter below
+  // works on the very first run (when no issue has created it yet).
+  if (!DRY_RUN) ensureLabels([LABEL]);
+  let alreadyFiled = new Set();
+  try {
+    const existing = JSON.parse(
+      gh([
+        'issue', 'list', '--repo', GH_REPO, '--label', LABEL, '--state', 'all',
+        '--limit', '500', '--json', 'title,body',
+      ]),
+    );
+    for (const e of existing) {
+      const blob = `${e.title}\n${e.body || ''}`;
+      const m = blob.match(/QARIAHV2-[A-Z0-9]+/g);
+      if (m) m.forEach((id) => alreadyFiled.add(id));
+    }
+  } catch (e) {
+    console.warn(`  ⚠ could not list existing GitHub issues for dedup: ${e.message}`);
+    if (!DRY_RUN) {
+      console.error('  refusing to file without a working dedup check.');
+      process.exit(1);
+    }
+  }
+  const fresh = filtered.filter((i) => !alreadyFiled.has(i.shortId));
+  console.log(`  new (not already filed): ${fresh.length}  [${alreadyFiled.size} known]`);
+
+  // 4. Cap — sort by severity-ish (fatal first, then user reach), file top N.
+  const rank = (i) => (i.level === 'fatal' ? 1e9 : 0) + (i.userCount || 0) * 1000 + (i.count || 0);
+  fresh.sort((a, b) => rank(b) - rank(a));
+  const toFile = fresh.slice(0, MAX);
+  const overflow = fresh.length - toFile.length;
+  if (overflow > 0) {
+    console.log(`  ⚠ capping at --max=${MAX}; ${overflow} more new issue(s) will be filed on the next run:`);
+    fresh.slice(MAX).forEach((i) => console.log(`      ${i.shortId} ${i.title}`));
+  }
+
+  // 5. Enrich survivors with tag breakdowns + triage, then file.
+  const TAG_KEYS = ['environment', 'release', 'os', 'device', 'device.family'];
+  const candidates = [];
+  for (const i of toFile) {
+    const tags = {};
+    for (const key of TAG_KEYS) {
+      try {
+        const t = await sentry(
+          `/organizations/${ORG}/issues/${i.id}/tags/${encodeURIComponent(key)}/?statsPeriod=${WINDOW}`,
+        );
+        tags[key] = (t.topValues || []).slice(0, 5).map((v) => ({ value: v.value, count: v.count }));
+      } catch {
+        tags[key] = [];
+      }
+    }
+    const triage = classify(i, {
+      'device.family': tags['device.family']?.map((t) => t.value).join(' '),
+      os: tags['os']?.map((t) => t.value).join(' '),
+    });
+    candidates.push({ issue: i, tags, triage });
+  }
+
+  if (EMIT) {
+    writeFileSync(
+      EMIT,
+      JSON.stringify(
+        candidates.map((c) => ({
+          shortId: c.issue.shortId,
+          title: c.issue.title,
+          level: c.issue.level,
+          users: c.issue.userCount,
+          permalink: c.issue.permalink,
+          triage: c.triage,
+          tags: c.tags,
+        })),
+        null,
+        2,
+      ),
+    );
+    console.log(`  wrote candidates → ${EMIT}`);
+  }
+
+  // 6. File.
+  let filed = 0;
+  const tmp = mkdtempSync(join(tmpdir(), 'sentry-triage-'));
+  for (const { issue: i, tags, triage } of candidates) {
+    const labels = [
+      LABEL,
+      'bug',
+      `severity:${triage.severity}`,
+      ...triage.platforms,
+    ];
+    const titleText = `${i.metadata?.type ? i.metadata.type + ': ' : ''}${i.metadata?.value || i.title}`
+      .replace(/\s+/g, ' ') // GitHub titles can't contain newlines
+      .trim()
+      .slice(0, 140);
+    const title = `[Sentry ${i.shortId}] ${titleText}`;
+    const body = fmtIssueBody(i, tags, triage);
+
+    if (DRY_RUN) {
+      console.log('\n' + '─'.repeat(72));
+      console.log(`WOULD FILE: ${title}`);
+      console.log(`  labels: ${labels.join(', ')}`);
+      console.log(body.split('\n').map((l) => '  ' + l).join('\n'));
+      filed++;
+      continue;
+    }
+
+    ensureLabels(labels);
+    const bodyFile = join(tmp, `${i.shortId}.md`);
+    writeFileSync(bodyFile, body);
+    const url = gh([
+      'issue', 'create', '--repo', GH_REPO, '--title', title, '--body-file', bodyFile,
+      ...labels.flatMap((l) => ['--label', l]),
+    ]);
+    console.log(`  ✅ filed ${i.shortId} → ${url}`);
+    filed++;
+  }
+
+  // 7. Summary + CI output.
+  console.log(
+    `\n▶ done — scanned ${issues.length}, ${fresh.length} new, ` +
+      `${DRY_RUN ? 'would file' : 'filed'} ${filed}${overflow > 0 ? ` (+${overflow} deferred)` : ''}.`,
+  );
+  if (process.env.GITHUB_OUTPUT) {
+    writeFileSync(
+      process.env.GITHUB_OUTPUT,
+      `filed=${filed}\nnew=${fresh.length}\ndeferred=${overflow}\n`,
+      { flag: 'a' },
+    );
+  }
+}
+
+main().catch((e) => {
+  console.error(`❌ ${e.message}`);
+  process.exit(1);
+});
