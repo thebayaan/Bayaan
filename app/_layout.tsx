@@ -53,6 +53,10 @@ import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
+import {
+  installDiagnostics,
+  DIAGNOSTIC_MODE,
+} from '@/services/diagnostics/diagnostics';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {AuthProvider} from '@/services/auth';
 import {UserStateProvider} from '@/services/userState';
@@ -153,6 +157,11 @@ if (analyticsEnabled) {
       return event;
     },
   });
+
+  // Catch-all freeze/hang instrumentation. No-op unless this is a diagnostic
+  // build (EXPO_PUBLIC_DIAGNOSTIC_MODE=true); installs a JS-thread stall
+  // heartbeat + device-tier context + background flush. Must run after init.
+  installDiagnostics();
 }
 
 /** Connects PostHog SDK to our analytics service and tracks app lifecycle. */
@@ -290,12 +299,18 @@ function RootLayout() {
         lastBootStep = step;
         Sentry.addBreadcrumb({category: 'boot', message: step, level: 'info'});
       };
-      const slowBootWatchdog = setTimeout(() => {
-        Sentry.captureMessage('slow-cold-start', {
-          level: 'warning',
-          tags: {scope: 'cold-start', boot_step: lastBootStep},
-        });
-      }, 8000);
+      const slowBootWatchdog = setTimeout(
+        () => {
+          Sentry.captureMessage('slow-cold-start', {
+            level: 'warning',
+            tags: {scope: 'cold-start', boot_step: lastBootStep},
+          });
+          // Diagnostic build: a stuck-on-logo hang may have the OS kill us
+          // before the next natural flush, so push the event out immediately.
+          if (DIAGNOSTIC_MODE) void Sentry.flush();
+        },
+        DIAGNOSTIC_MODE ? 5000 : 8000,
+      );
       try {
         markBoot('start');
         if (__DEV__)
@@ -599,63 +614,63 @@ function RootLayout() {
         }}>
         <AnalyticsConnector />
         <AuthProvider>
-        <ThemeProvider value={navigationTheme}>
-          <SafeAreaProvider>
-            <ExpoAudioProvider>
-              <GestureHandlerRootView
-                style={{flex: 1, backgroundColor: theme.colors.background}}
-                // @ts-ignore - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
-                overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
-                onLayout={onLayoutRootView}>
-                {/* UserStateProvider must live inside GestureHandlerRootView */}
-                {/* because the V1RestoreModal it renders post-sign-in uses */}
-                {/* gorhom BottomSheet's GestureDetector internally. Pre-S17 */}
-                {/* this provider was a sibling of GHR; the bug only surfaced */}
-                {/* when a fresh QF sign-in produced a v1 candidate match.    */}
-                <UserStateProvider>
-                <NetworkStatusMonitor />
-                <SheetProvider>
-                  <Stack
-                    screenOptions={{
-                      headerShown: false,
-                      contentStyle: {
-                        paddingTop: 0,
-                        backgroundColor: theme.colors.background,
-                      },
-                      animation: 'fade',
-                    }}>
-                    <Stack.Screen
-                      name="(tabs)"
-                      options={{headerShown: false}}
-                    />
-                    <Stack.Screen
-                      name="onboarding"
-                      options={{headerShown: false, animation: 'fade'}}
-                    />
-                    <Stack.Screen
-                      name="mushaf"
-                      options={{
-                        headerShown: USE_GLASS,
-                        headerTransparent: true,
-                        headerStyle: {backgroundColor: 'transparent'},
-                        headerShadowVisible: false,
-                        headerTitle: '',
-                        headerTitleAlign: 'center',
-                        headerBackButtonDisplayMode: 'minimal',
-                        animation: 'slide_from_right',
-                        fullScreenGestureEnabled: false,
-                      }}
-                    />
-                  </Stack>
-                  <PlayerSheet />
-                  <WhatsNewModal ref={whatsNewModalRef} />
-                  <DevMenu whatsNewModalRef={whatsNewModalRef} />
-                </SheetProvider>
-                </UserStateProvider>
-              </GestureHandlerRootView>
-            </ExpoAudioProvider>
-          </SafeAreaProvider>
-        </ThemeProvider>
+          <ThemeProvider value={navigationTheme}>
+            <SafeAreaProvider>
+              <ExpoAudioProvider>
+                <GestureHandlerRootView
+                  style={{flex: 1, backgroundColor: theme.colors.background}}
+                  // @ts-ignore - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
+                  overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
+                  onLayout={onLayoutRootView}>
+                  {/* UserStateProvider must live inside GestureHandlerRootView */}
+                  {/* because the V1RestoreModal it renders post-sign-in uses */}
+                  {/* gorhom BottomSheet's GestureDetector internally. Pre-S17 */}
+                  {/* this provider was a sibling of GHR; the bug only surfaced */}
+                  {/* when a fresh QF sign-in produced a v1 candidate match.    */}
+                  <UserStateProvider>
+                    <NetworkStatusMonitor />
+                    <SheetProvider>
+                      <Stack
+                        screenOptions={{
+                          headerShown: false,
+                          contentStyle: {
+                            paddingTop: 0,
+                            backgroundColor: theme.colors.background,
+                          },
+                          animation: 'fade',
+                        }}>
+                        <Stack.Screen
+                          name="(tabs)"
+                          options={{headerShown: false}}
+                        />
+                        <Stack.Screen
+                          name="onboarding"
+                          options={{headerShown: false, animation: 'fade'}}
+                        />
+                        <Stack.Screen
+                          name="mushaf"
+                          options={{
+                            headerShown: USE_GLASS,
+                            headerTransparent: true,
+                            headerStyle: {backgroundColor: 'transparent'},
+                            headerShadowVisible: false,
+                            headerTitle: '',
+                            headerTitleAlign: 'center',
+                            headerBackButtonDisplayMode: 'minimal',
+                            animation: 'slide_from_right',
+                            fullScreenGestureEnabled: false,
+                          }}
+                        />
+                      </Stack>
+                      <PlayerSheet />
+                      <WhatsNewModal ref={whatsNewModalRef} />
+                      <DevMenu whatsNewModalRef={whatsNewModalRef} />
+                    </SheetProvider>
+                  </UserStateProvider>
+                </GestureHandlerRootView>
+              </ExpoAudioProvider>
+            </SafeAreaProvider>
+          </ThemeProvider>
         </AuthProvider>
       </PostHogProvider>
     </ErrorBoundary>
