@@ -104,3 +104,69 @@ A cliff between two steps on a specific device tier / OS version is a "stuck" UX
 3. Turn the flag on for a small % → soak a day → read the dashboards.
 4. Dial `sampleRate` / rollout up if signal is clean and quota is healthy; down if noisy.
 5. Gate full launch on the Release-Health numbers in §3.
+
+---
+
+## 7. Automated triage pipeline (detection → draft-PR remediation)
+
+Two decoupled layers turn the boards above into action without a human polling
+them. **Detection is cloud + durable; remediation is local + device-gated.**
+
+### Layer 1 — Detection (GitHub Action, twice daily)
+
+`.github/workflows/diagnostics-watch.yml` runs **08:13 + 20:13 UTC**, two jobs:
+
+| Job | Script | What it files |
+|---|---|---|
+| `sentry` | `scripts/sentry-triage.mjs` | NEW production crash-class issues (error/fatal), deduped, capped, with device/OS/release breakdown + correlation note. Labels: `sentry` `bug` `severity:*`. |
+| `posthog` | `scripts/posthog-triage.mjs` | PRODUCT-HEALTH regressions that never crash. Labels: `posthog` `investigate`/`regression` `severity:*`. |
+| `claude-enrich` | (optional) | Root-cause comment per fresh issue. Gated on `vars.DIAGNOSTICS_TRIAGE_CLAUDE` (or legacy `SENTRY_TRIAGE_CLAUDE`) `== "true"`. |
+
+Both dedup by an embedded marker, so re-runs never double-file. Run either
+locally with `--dry-run` (source `.env.local` first), or from the Actions tab.
+
+**What PostHog looks for (and why it's conservative).** PostHog here holds the
+product analytics from `services/analytics/` — the diagnostic *perf* signals
+(heartbeat overruns, hung requests) go to **Sentry**, not PostHog (§5). A
+2026-06-07 live audit found per-build event volume too low for naive ratio
+regression (ratios swing widely from small samples). So the signals are, in
+order of robustness:
+
+1. **Flag sanity** — `diagnostics_mode` disabled or at 0% rollout ⇒ telemetry
+   isn't collecting. Volume-independent; always checked.
+2. **Zero/near-zero tripwire** — a key event (`playback_started`,
+   `mushaf_page_opened`, …) craters on a version that *does* have meaningful
+   `app_opened`, vs a baseline that had it. This is the #53 (boot hang →
+   `app_opened` drops) and #54 (audio stop → `playback_*` drops) shape.
+3. **Health-ratio drop** — only behind a `--min-opens` floor on both the
+   candidate and baseline version; below the floor it reports "watching,
+   insufficient volume" and files nothing.
+
+PostHog issues are **investigations** (no stack trace) — labelled `investigate`,
+and the remediation routine deliberately does NOT auto-fix them.
+
+### Layer 2 — Remediation (local, draft-PR only)
+
+Skill `qariah-triage-remediate` (`/qariah-triage-remediate`) works the
+`sentry`/`bug` queue: picks the highest-severity actionable issue, drafts a
+minimal fix on `qariah/fix-*`, runs the static gates **plus a Pixel-3 release
+smoke**, and opens a **DRAFT PR** with an explicit "device verification still
+needed" checklist. `claude-code-review.yml` auto-reviews. **A human merges** —
+the routine never merges, never force-pushes, never writes external state, and
+never code-fixes a PostHog `investigate` issue.
+
+The device gate is `scripts/android-device-smoke.sh` — installs a **release**
+APK on the connected device, cold-launches, and fails on a fresh native abort /
+FATAL / the bug's Sentry signature (debug builds are not a valid signal —
+hard-rule #15; one device proves one device — Samsung/iOS-specific bugs still
+need their own check).
+
+### Label map
+
+| Label | Meaning |
+|---|---|
+| `sentry` | filed from a Sentry crash |
+| `posthog` | filed from a PostHog product-health signal |
+| `investigate` | correlational; needs a human (no stack trace) — not auto-fixable |
+| `regression` | a health ratio moved past threshold |
+| `remediation-drafted` | a draft fix PR exists; awaiting human review + device check |

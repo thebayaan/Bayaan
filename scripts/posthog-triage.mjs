@@ -1,0 +1,486 @@
+#!/usr/bin/env node
+// @ai
+//
+// scripts/posthog-triage.mjs
+// --------------------------
+// Twice-daily PostHog -> GitHub issue triage bot for Qariah v2.
+//
+// The companion to scripts/sentry-triage.mjs. Sentry catches CRASHES; this
+// catches PRODUCT-HEALTH REGRESSIONS that never throw -- a feature that
+// silently stops working on a new build (audio init dies, boot hangs so
+// app_opened craters, a funnel collapses). PostHog here holds the product
+// analytics emitted by services/analytics/AnalyticsService.ts; the diagnostic
+// PERF signals (heartbeat overruns, network hangs) go to SENTRY, not here.
+//
+// HONEST SCOPE NOTE (grounded in a 2026-06-07 live data audit):
+// at current beta DAU the per-build event volume is too low for reliable
+// build-over-build RATIO regression detection -- ratios swing widely from
+// small samples alone. So the signals here are deliberately conservative:
+//
+//   1. FLAG SANITY   -- diagnostics_mode disabled / rolled to 0% => telemetry
+//                       is not collecting. Volume-independent. Always checked.
+//   2. ZERO-TRIPWIRE -- a key downstream event craters to ~0 on a version that
+//                       DOES have meaningful app_opened. Robust even at low
+//                       volume; this is the #53 (boot hang -> app_opened drops)
+//                       and #54 (audio stop -> playback_* drops) shape.
+//   3. RATIO-DROP    -- a health ratio drops past --drop vs the baseline
+//                       version, gated behind --min-opens so it only fires once
+//                       a version has enough sample. Below the gate => "watching,
+//                       insufficient volume" (reported, never filed).
+//
+// PostHog issues are INVESTIGATIONS, not auto-fixable bugs (no stack trace).
+// They are labelled `posthog` + `investigate` so the remediation routine treats
+// them as human/device investigations, not draft-a-code-fix candidates.
+//
+// Runs in CI (see .github/workflows/diagnostics-watch.yml) and locally:
+//   set -a && source .env.local && set +a   # POSTHOG_PERSONAL_API_TOKEN + _PROJECT_ID
+//   node scripts/posthog-triage.mjs --dry-run     # preview, files nothing
+//   node scripts/posthog-triage.mjs               # file issues
+//
+// Required env:
+//   POSTHOG_PERSONAL_API_TOKEN   personal API token (read scope) for the query API
+//   POSTHOG_PROJECT_ID           numeric project id
+// Optional env (sensible defaults for this repo):
+//   POSTHOG_HOST                 default "https://us.posthog.com"
+//   DIAGNOSTICS_FLAG_KEY         default "diagnostics_mode"
+//   DIAGNOSTICS_FLAG_ID          default "706025"
+//   GH_REPO                      default "omar-zarka/qariah-v2"
+//   GH_TOKEN                     GitHub token for `gh` (CI: secrets.GITHUB_TOKEN)
+//
+// Flags:
+//   --dry-run             query + analyse + print, but DO NOT create issues
+//   --window=7d           HogQL lookback (e.g. 3d, 7d, 14d)
+//   --min-opens=40        min app_opened on a version before RATIO checks run
+//   --tripwire-opens=25   min app_opened on a version before the ZERO tripwire runs
+//   --drop=0.4            relative ratio drop that counts as a regression (0.4 = 40%)
+//   --max=8               max issues to file in one run
+//   --emit-candidates=F   also write the analysed signal set to file F (JSON)
+//   --help
+
+import { execFileSync } from 'node:child_process';
+import { writeFileSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+// ---------------------------------------------------------------------------
+// Config
+// ---------------------------------------------------------------------------
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(`--${name}`);
+const opt = (name, def) => {
+  const hit = argv.find((a) => a.startsWith(`--${name}=`));
+  return hit ? hit.slice(name.length + 3) : def;
+};
+
+if (flag('help')) {
+  console.log(
+    [
+      'Usage: node scripts/posthog-triage.mjs [--dry-run] [--window=7d] [--min-opens=40]',
+      '                                       [--tripwire-opens=25] [--drop=0.4] [--max=8]',
+      '                                       [--emit-candidates=FILE]',
+      '',
+      'Env: POSTHOG_PERSONAL_API_TOKEN (required), POSTHOG_PROJECT_ID (required),',
+      '     POSTHOG_HOST, DIAGNOSTICS_FLAG_KEY, DIAGNOSTICS_FLAG_ID, GH_REPO, GH_TOKEN',
+    ].join('\n'),
+  );
+  process.exit(0);
+}
+
+const TOKEN = process.env.POSTHOG_PERSONAL_API_TOKEN;
+const PROJECT = process.env.POSTHOG_PROJECT_ID;
+const HOST = (process.env.POSTHOG_HOST || 'https://us.posthog.com').replace(/\/$/, '');
+const FLAG_KEY = process.env.DIAGNOSTICS_FLAG_KEY || 'diagnostics_mode';
+const FLAG_ID = process.env.DIAGNOSTICS_FLAG_ID || '706025';
+const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
+
+const DRY_RUN = flag('dry-run');
+const WINDOW = opt('window', '7d');
+const MIN_OPENS = parseInt(opt('min-opens', '40'), 10);
+const TRIPWIRE_OPENS = parseInt(opt('tripwire-opens', '25'), 10);
+const DROP = parseFloat(opt('drop', '0.4'));
+const MAX = parseInt(opt('max', '8'), 10);
+const EMIT = opt('emit-candidates', '');
+
+// Window may be "7d" / "24h" / "2w". Parse the unit EXPLICITLY — a bare
+// parseInt('24h') strips the suffix and yields 24, which would silently become
+// "INTERVAL 24 DAY" (24 days, not 24 hours) in the HogQL below.
+const WINDOW_PARSED = (() => {
+  const m = String(WINDOW).match(/^(\d+)\s*([dhw]?)$/i);
+  if (!m) {
+    console.warn(`  ⚠ unparseable --window="${WINDOW}", defaulting to 7 DAY`);
+    return { n: 7, unit: 'DAY' };
+  }
+  const unit = { d: 'DAY', h: 'HOUR', w: 'WEEK', '': 'DAY' }[m[2].toLowerCase()];
+  return { n: parseInt(m[1], 10) || 7, unit };
+})();
+
+if (!TOKEN || !PROJECT) {
+  console.error('❌ POSTHOG_PERSONAL_API_TOKEN and POSTHOG_PROJECT_ID must be set. Source .env.local or set the secrets.');
+  process.exit(2);
+}
+
+// The events we track for health. app_opened is the denominator/anchor; the
+// rest are downstream features whose disappearance means something broke.
+const ANCHOR = 'app_opened';
+const KEY_EVENTS = [
+  'app_opened',
+  'playback_started',
+  'playback_completed',
+  'playback_skipped',
+  'meaningful_listen',
+  'mushaf_page_opened',
+];
+
+// Health ratios: name -> { num, den, dir }. dir='down' means a DROP is bad
+// (the feature is being used less); dir='up' means a RISE is bad.
+const RATIOS = [
+  { key: 'listen_start_rate', label: 'playback_started / app_opened', num: 'playback_started', den: 'app_opened', dir: 'down',
+    hint: 'Fewer sessions reach playback. Audio init, catalog load, or the Listen tab may be failing on this build.' },
+  { key: 'listen_complete_rate', label: 'playback_completed / playback_started', num: 'playback_completed', den: 'playback_started', dir: 'down',
+    hint: 'Sessions start but do not complete. Correlates with the #54 "recitation stops mid-ayah" class (Android foreground-service kill / audio drop).' },
+  { key: 'meaningful_listen_rate', label: 'meaningful_listen / app_opened', num: 'meaningful_listen', den: 'app_opened', dir: 'down',
+    hint: 'Core engagement (a real listen) dropped. Broad regression signal.' },
+  { key: 'mushaf_open_rate', label: 'mushaf_page_opened / app_opened', num: 'mushaf_page_opened', den: 'app_opened', dir: 'down',
+    hint: 'Mushaf usage dropped. Skia/SQLite preload or navigation into the Mushaf tab may be failing.' },
+  { key: 'skip_rate', label: 'playback_skipped / playback_started', num: 'playback_skipped', den: 'playback_started', dir: 'up',
+    hint: 'Listeners skip far more than baseline. Often the audio-quality / wrong-track / partial-recitation regression class.' },
+];
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+async function ph(path, { method = 'GET', body } = {}) {
+  const url = `${HOST}/api/projects/${PROJECT}${path}`;
+  const res = await fetch(url, {
+    method,
+    headers: {
+      Authorization: `Bearer ${TOKEN}`,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(`PostHog ${res.status} on ${path}: ${txt.slice(0, 300)}`);
+  }
+  return res.json();
+}
+
+async function hogql(query) {
+  const out = await ph('/query/', { method: 'POST', body: { query: { kind: 'HogQLQuery', query } } });
+  return out.results || [];
+}
+
+function gh(args, { input } = {}) {
+  try {
+    return execFileSync('gh', args, {
+      encoding: 'utf8',
+      input,
+      env: process.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+    }).trim();
+  } catch (e) {
+    const msg = (e.stderr || e.stdout || e.message || '').toString();
+    throw new Error(`gh ${args.join(' ')} failed: ${msg.slice(0, 400)}`);
+  }
+}
+
+// "3.1.8" > "3.1.6". Returns >0 if a>b, <0 if a<b, 0 if equal/unparseable.
+function semverCmp(a, b) {
+  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] || 0) - (pb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+const pct = (x) => (x == null ? '—' : `${(x * 100).toFixed(1)}%`);
+const ratio = (counts, num, den) => {
+  const d = counts[den] || 0;
+  if (!d) return null;
+  return (counts[num] || 0) / d;
+};
+
+const MARKER_PREFIX = 'posthog-triage-id:';
+const LABEL = 'posthog';
+
+function ensureLabels(labels) {
+  if (DRY_RUN) return;
+  const palette = {
+    posthog: '1d4aff',
+    investigate: '0e8a16',
+    regression: 'b60205',
+    'severity:critical': 'b60205',
+    'severity:high': 'd93f0b',
+    'severity:medium': 'fbca04',
+    'severity:low': 'c2e0c6',
+  };
+  for (const l of labels) {
+    try {
+      gh(['label', 'create', l, '--repo', GH_REPO, '--color', palette[l] || 'ededed', '--force']);
+    } catch {
+      /* exists / race — fine */
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Main
+// ---------------------------------------------------------------------------
+async function main() {
+  console.log(
+    `▶ posthog-triage  project=${PROJECT} window=${WINDOW} ` +
+      `min-opens=${MIN_OPENS} tripwire-opens=${TRIPWIRE_OPENS} drop=${DROP}${DRY_RUN ? '  (DRY RUN)' : ''}`,
+  );
+
+  const signals = []; // {key, severity, kind, title, body}
+
+  // -------------------------------------------------------------------------
+  // SIGNAL 1 — flag sanity. Volume-independent: if telemetry is off, nothing
+  // else here means anything.
+  // -------------------------------------------------------------------------
+  let flagState = null;
+  try {
+    flagState = await ph(`/feature_flags/${FLAG_ID}/`);
+  } catch {
+    try {
+      const list = await ph(`/feature_flags/?search=${encodeURIComponent(FLAG_KEY)}`);
+      flagState = (list.results || []).find((f) => f.key === FLAG_KEY) || null;
+    } catch (e) {
+      console.warn(`  ⚠ could not read feature flag: ${e.message}`);
+    }
+  }
+  if (flagState) {
+    const rollout = flagState?.filters?.groups?.[0]?.rollout_percentage;
+    const active = !!flagState.active;
+    console.log(`  flag ${FLAG_KEY}: active=${active} rollout=${rollout ?? '—'}%`);
+    if (!active || rollout === 0) {
+      signals.push({
+        key: `flag-off:${FLAG_KEY}`,
+        severity: 'medium',
+        kind: 'investigate',
+        title: `[PostHog] diagnostics telemetry flag "${FLAG_KEY}" is ${active ? 'at 0% rollout' : 'disabled'}`,
+        body:
+          `> Filed automatically by \`scripts/posthog-triage.mjs\`.\n\n` +
+          `## Diagnostics flag is not collecting\n\n` +
+          `The \`${FLAG_KEY}\` feature flag is **${active ? 'active but rolled out to 0%' : 'disabled'}**. ` +
+          `While it stays this way, the on-error replay + heartbeat/network/nav diagnostics do not run, so ` +
+          `the boot-hang (#53) and audio-stop (#54) telemetry has no coverage.\n\n` +
+          `- **active:** \`${active}\`\n- **rollout:** \`${rollout ?? '—'}%\`\n\n` +
+          `### Checklist\n` +
+          `- [ ] Confirm this was intentional (e.g. you dialled it down)\n` +
+          `- [ ] If not, re-enable / restore the ~20% rollout in the PostHog dashboard\n` +
+          `- [ ] See \`docs/operations/diagnostics-and-release-health.md\`\n`,
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Pull per-version event counts in one HogQL query.
+  // -------------------------------------------------------------------------
+  const evList = KEY_EVENTS.map((e) => `'${e}'`).join(',');
+  const rows = await hogql(
+    `SELECT properties.$app_version AS ver, event, count() AS n, count(DISTINCT person_id) AS users
+     FROM events
+     WHERE timestamp > now() - INTERVAL ${WINDOW_PARSED.n} ${WINDOW_PARSED.unit}
+       AND event IN (${evList})
+       AND properties.$app_version IS NOT NULL
+     GROUP BY ver, event`,
+  );
+
+  // Fold into { version -> { event -> {n, users} } }.
+  const byVer = {};
+  for (const [ver, event, n, users] of rows) {
+    if (!ver) continue;
+    (byVer[ver] ||= {})[event] = { n: Number(n) || 0, users: Number(users) || 0 };
+  }
+  const counts = (v) => Object.fromEntries(Object.entries(byVer[v] || {}).map(([e, o]) => [e, o.n]));
+  const opensOf = (v) => byVer[v]?.[ANCHOR]?.n || 0;
+
+  const versions = Object.keys(byVer).sort(semverCmp); // ascending
+  if (versions.length === 0) {
+    console.log('  no versioned events in window — nothing to analyse.');
+  } else {
+    // CANDIDATE = the newest version by semver (the rollout we care about).
+    const candidate = versions[versions.length - 1];
+    // BASELINE = the version (other than candidate) with the most app_opened —
+    // the established, well-sampled stable build to compare against.
+    const baseline = versions
+      .filter((v) => v !== candidate)
+      .sort((a, b) => opensOf(b) - opensOf(a))[0];
+
+    const cOpens = opensOf(candidate);
+    const cCounts = counts(candidate);
+    console.log(`  candidate=${candidate} (app_opened=${cOpens})  baseline=${baseline || '—'} (app_opened=${baseline ? opensOf(baseline) : 0})`);
+
+    if (cOpens < TRIPWIRE_OPENS) {
+      console.log(`  ⏳ candidate ${candidate} has ${cOpens} < ${TRIPWIRE_OPENS} app_opened — insufficient volume; watching, filing nothing.`);
+    } else {
+      // SIGNAL 2 — zero tripwire. A downstream key event craters on a version
+      // that has real traffic. Compare its rate vs baseline's rate (if known).
+      const bCounts = baseline ? counts(baseline) : {};
+      for (const ev of KEY_EVENTS) {
+        if (ev === ANCHOR) continue;
+        const cRate = ratio(cCounts, ev, ANCHOR);
+        const bRate = baseline ? ratio(bCounts, ev, ANCHOR) : null;
+        const cN = cCounts[ev] || 0;
+        // Tripwire: candidate rate is ~0 (<= 5% of baseline rate, or absolute 0)
+        // AND baseline actually had this event (so "0" is a regression, not a
+        // never-existed event).
+        const baselineHadIt = bRate != null && bRate > 0.05;
+        const crateredVsBaseline = baselineHadIt && (cRate == null || cRate <= bRate * 0.1);
+        const crateredAbsolute = cN === 0 && cOpens >= TRIPWIRE_OPENS && baselineHadIt;
+        if (crateredVsBaseline || crateredAbsolute) {
+          signals.push({
+            key: `event-zero:${ev}:${candidate}`,
+            severity: 'high',
+            kind: 'investigate',
+            title: `[PostHog] "${ev}" collapsed on ${candidate} (${pct(cRate)} vs ${pct(bRate)} baseline)`,
+            body: regressionBody({
+              kind: 'Zero/near-zero tripwire',
+              candidate, baseline, cOpens, bOpens: baseline ? opensOf(baseline) : 0,
+              metric: `${ev} / ${ANCHOR}`, cRate, bRate,
+              hint:
+                `\`${ev}\` is essentially absent on ${candidate} despite ${cOpens} app_opened, while the baseline ` +
+                `had it at ${pct(bRate)}. A downstream feature appears **broken on launch** for this build — the ` +
+                (ev.startsWith('playback') ? '#54 audio-init / catalog class' :
+                  ev === 'mushaf_page_opened' ? 'Mushaf preload / navigation class' : 'engagement-collapse class') +
+                `. Cross-check Sentry for crashes on build/version ${candidate}.`,
+            }),
+          });
+        }
+      }
+
+      // SIGNAL 3 — ratio regression, gated behind --min-opens on BOTH sides.
+      if (baseline && cOpens >= MIN_OPENS && opensOf(baseline) >= MIN_OPENS) {
+        for (const r of RATIOS) {
+          const cR = ratio(cCounts, r.num, r.den);
+          const bR = ratio(bCounts, r.num, r.den);
+          if (cR == null || bR == null || bR === 0) continue;
+          const rel = (cR - bR) / bR; // negative = drop
+          const bad = r.dir === 'down' ? rel <= -DROP : rel >= DROP;
+          if (bad) {
+            signals.push({
+              key: `ratio:${r.key}:${candidate}`,
+              severity: 'medium',
+              kind: 'regression',
+              title: `[PostHog] ${r.label} ${r.dir === 'down' ? 'dropped' : 'rose'} ${Math.abs(rel * 100).toFixed(0)}% on ${candidate}`,
+              body: regressionBody({
+                kind: 'Health-ratio regression',
+                candidate, baseline, cOpens, bOpens: opensOf(baseline),
+                metric: r.label, cRate: cR, bRate: bR, hint: r.hint,
+              }),
+            });
+          }
+        }
+      } else if (baseline) {
+        console.log(`  · ratio checks skipped — need >= ${MIN_OPENS} app_opened on both candidate (${cOpens}) and baseline (${opensOf(baseline)}).`);
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Dedup against already-filed GitHub issues (by embedded marker key).
+  // -------------------------------------------------------------------------
+  if (!DRY_RUN) ensureLabels([LABEL]);
+  let filedKeys = new Set();
+  try {
+    const existing = JSON.parse(
+      gh(['issue', 'list', '--repo', GH_REPO, '--label', LABEL, '--state', 'all', '--limit', '500', '--json', 'body']),
+    );
+    for (const e of existing) {
+      const m = (e.body || '').match(new RegExp(`${MARKER_PREFIX}([^\\s>]+)`, 'g'));
+      if (m) m.forEach((s) => filedKeys.add(s.slice(MARKER_PREFIX.length)));
+    }
+  } catch (e) {
+    console.warn(`  ⚠ could not list existing issues for dedup: ${e.message}`);
+    if (!DRY_RUN) {
+      console.error('  refusing to file without a working dedup check.');
+      process.exit(1);
+    }
+  }
+  const fresh = signals.filter((s) => !filedKeys.has(s.key));
+  console.log(`  signals: ${signals.length} total, ${fresh.length} new  [${filedKeys.size} already filed]`);
+
+  // Cap.
+  const sevRank = { critical: 4, high: 3, medium: 2, low: 1 };
+  fresh.sort((a, b) => (sevRank[b.severity] || 0) - (sevRank[a.severity] || 0));
+  const toFile = fresh.slice(0, MAX);
+  const overflow = fresh.length - toFile.length;
+
+  if (EMIT) {
+    writeFileSync(EMIT, JSON.stringify(signals, null, 2));
+    console.log(`  wrote signals → ${EMIT}`);
+  }
+
+  // File.
+  let filed = 0;
+  const tmp = mkdtempSync(join(tmpdir(), 'posthog-triage-'));
+  for (const s of toFile) {
+    const labels = [LABEL, s.kind, `severity:${s.severity}`];
+    const body = `${s.body}\n\n<!-- ${MARKER_PREFIX}${s.key} -->`;
+    if (DRY_RUN) {
+      console.log('\n' + '─'.repeat(72));
+      console.log(`WOULD FILE: ${s.title}`);
+      console.log(`  labels: ${labels.join(', ')}`);
+      console.log(body.split('\n').map((l) => '  ' + l).join('\n'));
+      filed++;
+      continue;
+    }
+    ensureLabels(labels);
+    const bodyFile = join(tmp, `${s.key.replace(/[^a-z0-9]+/gi, '_')}.md`);
+    writeFileSync(bodyFile, body);
+    const url = gh([
+      'issue', 'create', '--repo', GH_REPO, '--title', s.title.slice(0, 140), '--body-file', bodyFile,
+      ...labels.flatMap((l) => ['--label', l]),
+    ]);
+    console.log(`  ✅ filed ${s.key} → ${url}`);
+    filed++;
+  }
+
+  console.log(
+    `\n▶ done — ${signals.length} signal(s), ${fresh.length} new, ` +
+      `${DRY_RUN ? 'would file' : 'filed'} ${filed}${overflow > 0 ? ` (+${overflow} deferred)` : ''}.`,
+  );
+  if (process.env.GITHUB_OUTPUT) {
+    writeFileSync(
+      process.env.GITHUB_OUTPUT,
+      `filed=${DRY_RUN ? 0 : filed}\nnew=${fresh.length}\ndeferred=${overflow}\n`,
+      { flag: 'a' },
+    );
+  }
+}
+
+function regressionBody({ kind, candidate, baseline, cOpens, bOpens, metric, cRate, bRate, hint }) {
+  return `> Filed automatically by \`scripts/posthog-triage.mjs\` (see \`.github/workflows/diagnostics-watch.yml\`).
+
+## PostHog: ${kind}
+
+**${metric}** regressed on \`${candidate}\`.
+
+| | Candidate \`${candidate}\` | Baseline \`${baseline || '—'}\` |
+|---|---|---|
+| **app_opened** | ${cOpens} | ${bOpens} |
+| **${metric}** | ${pct(cRate)} | ${pct(bRate)} |
+
+### What this means
+${hint}
+
+> ⚠️ This is an **investigation**, not a crash with a stack trace. PostHog tells
+> you *that* something changed, not *why*. Confirm volume is sufficient, then
+> reproduce on a device and cross-reference Sentry for crashes on the same build.
+
+### Checklist
+- [ ] Confirm the candidate sample is large enough to trust (low DAU = noisy ratios)
+- [ ] Cross-check Sentry issues filed for version \`${candidate}\`
+- [ ] Reproduce on a device on build \`${candidate}\`
+- [ ] If a real regression, open a fix PR; otherwise close with a note
+`;
+}
+
+main().catch((e) => {
+  console.error(`❌ ${e.message}`);
+  process.exit(1);
+});

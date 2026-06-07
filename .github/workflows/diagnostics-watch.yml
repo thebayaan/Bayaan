@@ -1,0 +1,165 @@
+# Diagnostics Watch — Sentry + PostHog → GitHub issue triage
+#
+# Runs TWICE a day. Two independent detectors, one workflow (one place to
+# maintain, one schedule):
+#
+#   1. sentry  — scripts/sentry-triage.mjs: NEW production crash-class issues
+#                (level error/fatal), deduped, capped, filed as triaged issues
+#                with a device/OS/release breakdown + correlation note.
+#   2. posthog — scripts/posthog-triage.mjs: PRODUCT-HEALTH regressions that
+#                never crash — a key event cratering on a new build, a health
+#                ratio dropping, or the diagnostics flag falling to 0%. Filed as
+#                `posthog` + `investigate`/`regression` issues. Conservative by
+#                design (low beta DAU = noisy ratios; see the script header).
+#
+# Both dedup against already-filed issues by an embedded marker, so re-runs are
+# idempotent and never double-file.
+#
+# This file SUPERSEDES the former `sentry-triage.yml` (same Sentry script, now
+# twice-daily and joined by the PostHog detector).
+#
+# REQUIRED REPOSITORY SECRETS (Settings → Secrets and variables → Actions)
+# ----------------------------------------------------------------------
+#   SENTRY_READ_TOKEN            Sentry token: org:read + project:read + event:read
+#   POSTHOG_PERSONAL_API_TOKEN   PostHog personal API token (read) for the query API
+#   POSTHOG_PROJECT_ID           numeric PostHog project id  (already a repo secret)
+#
+# OPTIONAL REPOSITORY VARIABLES
+#   vars.SENTRY_ORG              default "qariah"
+#   vars.SENTRY_PROJECT          default "qariahv2"
+#   vars.SENTRY_REGION_HOST      default "https://de.sentry.io"
+#   vars.DIAGNOSTICS_TRIAGE_CLAUDE = "true"  enable the optional root-cause enrich job
+#       (the legacy var SENTRY_TRIAGE_CLAUDE is also honoured for back-compat)
+#
+# The PostHog query API host defaults to https://us.posthog.com inside the
+# script — do NOT wire the POSTHOG_HOST secret (that is the ingestion host).
+#
+# Schedule is UTC. `13 8,20 * * *` ≈ 08:13 + 20:13 UTC (off-peak minute on
+# purpose). Manual runs (with an optional dry-run) via the Actions tab.
+
+name: Diagnostics Watch
+
+on:
+  schedule:
+    - cron: '13 8,20 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Preview only — query + triage but file no issues'
+        type: boolean
+        default: false
+      window:
+        description: 'Stats window (Sentry: "", 24h, 14d · PostHog: 3d/7d/14d)'
+        type: string
+        default: '24h'
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  sentry:
+    name: Sentry → issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      filed: ${{ steps.run.outputs.filed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Triage Sentry issues
+        id: run
+        env:
+          SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_REGION_HOST: ${{ vars.SENTRY_REGION_HOST }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/sentry-triage.mjs \
+            --window="${{ inputs.window || '24h' }}" \
+            --max=10 \
+            ${{ (inputs.dry_run && '--dry-run') || '' }}
+
+  posthog:
+    name: PostHog → issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      filed: ${{ steps.run.outputs.filed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Triage PostHog product-health regressions
+        id: run
+        env:
+          POSTHOG_PERSONAL_API_TOKEN: ${{ secrets.POSTHOG_PERSONAL_API_TOKEN }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          # POSTHOG_HOST intentionally unset — the query API lives on the app
+          # host (us.posthog.com, the script default), NOT the ingestion host
+          # the EXPO_PUBLIC build uses. Don't wire the POSTHOG_HOST secret here.
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/posthog-triage.mjs \
+            --window="7d" \
+            --max=8 \
+            ${{ (inputs.dry_run && '--dry-run') || '' }}
+
+  # ---------------------------------------------------------------------------
+  # OPTIONAL: deeper root-cause analysis on each freshly-filed issue (sentry OR
+  # posthog), using the same Claude Code action the PR reviewer uses. Off unless
+  # vars.DIAGNOSTICS_TRIAGE_CLAUDE == "true". The deterministic triage above
+  # stands on its own; this only adds a root-cause comment. It never creates,
+  # edits, labels, or closes an issue.
+  # ---------------------------------------------------------------------------
+  claude-enrich:
+    name: Claude root-cause comments (optional)
+    needs: [sentry, posthog]
+    if: ${{ (vars.DIAGNOSTICS_TRIAGE_CLAUDE == 'true' || vars.SENTRY_TRIAGE_CLAUDE == 'true') && (needs.sentry.outputs.filed != '0' && needs.sentry.outputs.filed != '' || needs.posthog.outputs.filed != '0' && needs.posthog.outputs.filed != '') && github.event.inputs.dry_run != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - name: Claude — root-cause comment per fresh diagnostics issue
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: '--allowed-tools "Bash(gh issue list:*),Bash(gh issue view:*),Bash(gh issue comment:*),Read,Grep,Glob"'
+          prompt: |
+            You are triaging diagnostics signals for the Qariah v2 React Native app.
+
+            1. List open GitHub issues in ${{ github.repository }} labelled `sentry`
+               OR `posthog` created in the last 2 hours
+               (`gh issue list --repo ${{ github.repository }} --search "created:>$(date -u -d '2 hours ago' +%Y-%m-%dT%H:%M:%SZ)" --state open --json number,title,body,labels`,
+               then keep only those whose labels include `sentry` or `posthog`).
+            2. For EACH such issue that does NOT already contain a comment starting
+               with "## Root-cause analysis", read its body, then read the repo's
+               `CLAUDE.md`, `TECH_DEBT.md`, and
+               `docs/operations/diagnostics-and-release-health.md` for context.
+            3. Post exactly ONE comment per issue, starting with the header
+               "## Root-cause analysis", containing: a concrete hypothesis, the
+               most likely file(s)/code area, 2–3 specific next debugging steps,
+               and whether it matches a known TECH_DEBT row or tester report. For
+               `posthog` issues, remember these are correlational (no stack trace)
+               — note what would confirm or refute a real regression vs noise.
+            4. Do NOT create, edit, label, or close any issue. Comment only.

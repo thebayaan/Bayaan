@@ -14,7 +14,7 @@
 // and capping volume so a first run can't flood the tracker — are
 // DETERMINISTIC on purpose. Triage prose comes from a built-in knowledge
 // map; an optional Claude-enrichment step (see .github/workflows/
-// sentry-triage.yml) can add deeper root-cause analysis on top.
+// diagnostics-watch.yml) can add deeper root-cause analysis on top.
 //
 // Runs both in CI (see the workflow) and locally:
 //   set -a && source .env.local && set +a   # provides SENTRY_READ_TOKEN
@@ -224,7 +224,7 @@ function topTagLine(tags, key) {
 
 function fmtIssueBody(i, tags, triage) {
   const permalink = i.permalink || `https://${ORG}.sentry.io/issues/${i.id}/`;
-  return `> Filed automatically by \`scripts/sentry-triage.mjs\` (see \`.github/workflows/sentry-triage.yml\`).
+  return `> Filed automatically by \`scripts/sentry-triage.mjs\` (see \`.github/workflows/diagnostics-watch.yml\`).
 
 ## Sentry: [${i.shortId}](${permalink})
 
