@@ -48,7 +48,7 @@ on:
         type: boolean
         default: false
       window:
-        description: 'Stats window (Sentry: "", 24h, 14d · PostHog: 3d/7d/14d)'
+        description: 'Sentry stats window — 24h or 14d only (PostHog ignores this; it always uses 7d)'
         type: string
         default: '24h'
 

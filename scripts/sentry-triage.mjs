@@ -73,7 +73,15 @@ const HOST = (process.env.SENTRY_REGION_HOST || 'https://de.sentry.io').replace(
 const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 
 const DRY_RUN = flag('dry-run');
-const WINDOW = opt('window', '24h'); // "", "24h", "14d" on the free plan
+// Sentry's free plan only accepts these stats periods. Clamp anything else
+// (e.g. a PostHog-style "7d" fat-fingered into the shared workflow input) to
+// 24h with a warning, rather than hard-failing with a 400 mid-run.
+const SENTRY_WINDOWS = ['', '24h', '14d'];
+const WINDOW_RAW = opt('window', '24h');
+const WINDOW = SENTRY_WINDOWS.includes(WINDOW_RAW) ? WINDOW_RAW : '24h';
+if (WINDOW !== WINDOW_RAW) {
+  console.warn(`  ⚠ invalid --window="${WINDOW_RAW}" for Sentry (allowed: '', 24h, 14d); using 24h`);
+}
 const MAX = parseInt(opt('max', '10'), 10);
 const INCLUDE_WARNINGS = flag('include-warnings');
 const EMIT = opt('emit-candidates', '');
