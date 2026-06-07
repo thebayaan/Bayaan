@@ -29,7 +29,6 @@
 #   vars.SENTRY_PROJECT          default "qariahv2"
 #   vars.SENTRY_REGION_HOST      default "https://de.sentry.io"
 #   vars.DIAGNOSTICS_TRIAGE_CLAUDE = "true"  enable the optional root-cause enrich job
-#       (the legacy var SENTRY_TRIAGE_CLAUDE is also honoured for back-compat)
 #
 # The PostHog query API host defaults to https://us.posthog.com inside the
 # script — do NOT wire the POSTHOG_HOST secret (that is the ingestion host).
@@ -129,7 +128,7 @@ jobs:
   claude-enrich:
     name: Claude root-cause comments (optional)
     needs: [sentry, posthog]
-    if: ${{ (vars.DIAGNOSTICS_TRIAGE_CLAUDE == 'true' || vars.SENTRY_TRIAGE_CLAUDE == 'true') && (needs.sentry.outputs.filed != '0' && needs.sentry.outputs.filed != '' || needs.posthog.outputs.filed != '0' && needs.posthog.outputs.filed != '') && github.event.inputs.dry_run != 'true' }}
+    if: ${{ vars.DIAGNOSTICS_TRIAGE_CLAUDE == 'true' && (needs.sentry.outputs.filed != '0' && needs.sentry.outputs.filed != '' || needs.posthog.outputs.filed != '0' && needs.posthog.outputs.filed != '') && github.event.inputs.dry_run != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
