@@ -1,60 +1,95 @@
 // @ai
-// Diagnostic instrumentation for the "app freezes / stuck on logo" reports.
+// Diagnostic instrumentation for the "app freezes / stuck on logo" class and
+// broader pre-launch issue detection.
 //
-// ENTIRELY gated behind EXPO_PUBLIC_DIAGNOSTIC_MODE === 'true'. A normal build
-// (flag unset) imports this module but every entry point early-returns, so the
-// shipping app is byte-for-behavior identical. Only a purpose-built diagnostic
-// release APK (built with EXPO_PUBLIC_DIAGNOSTIC_MODE=true) turns it on.
+// TWO activation paths:
+//   1. Build flag — EXPO_PUBLIC_DIAGNOSTIC_MODE=true bakes diagnostics ON for a
+//      one-off diagnostic APK (available at Sentry.init time, before remote
+//      flags load). The escape hatch that doesn't need a network round-trip.
+//   2. Remote flag — a PostHog `diagnostics_mode` boolean (read in
+//      AnalyticsConnector once flags load) calls enableDiagnostics(payload).
+//      The payload is the live, no-rebuild control surface:
+//        { "sampleRate": 0.2, "heartbeatOverrunMs": 3000,
+//          "heartbeat": true, "network": true, "nav": true }
+//      Toggle the flag / edit the payload / change its rollout % from the
+//      PostHog dashboard to dial diagnostics across the beta population.
 //
-// Coverage — the three freeze classes, each caught globally without touching
-// screen/nav code:
-//   1. Stuck-on-logo / cold-start hang  -> the boot watchdog in app/_layout.tsx
-//      (fires 'slow-cold-start' tagged with the phase it stalled in; in
-//      diagnostic mode the threshold drops to 5s and the event is flushed).
-//   2. JS-thread stall (sync work / loop / blocking bridge call) -> the
-//      heartbeat below: a timer that measures the gap between its own ticks; a
-//      large overrun means the JS thread was blocked, so we capture+flush
-//      'diagnostic-js-stall'.
-//   3. Native main-thread freeze -> Sentry's Android ANR watchdog (already on;
-//      the QARIAHV2-F ANR proves it works). The breadcrumbs + device context
-//      set here ride along on whatever event it produces.
+// Coverage, all global (no screen/nav call sites touched beyond one root hook):
+//   - stuck-on-logo / cold-start hang -> boot watchdog in app/_layout.tsx
+//   - JS-thread stall -> heartbeat -> `diagnostic-js-stall`
+//   - native main-thread freeze -> Sentry Android ANR (already on)
+//   - "responsive but spinning forever" (hung request) -> network breadcrumbs
+//     (a `net:start` with no `net:end` names the stuck request)
+//   - what-led-here -> nav breadcrumbs + (when EXPO_PUBLIC_SENTRY_REPLAY) a
+//     masked Sentry session replay attached to the error.
 //
-// Cost discipline (matches the build rationale given to the user): tracesSample
-// stays untouched; flush() is scoped to actual diagnostic events + background
-// only, never a hot path; breadcrumbs are in-memory ring-buffer pushes. So the
-// build is not perceptibly slower than the normal release.
+// Cost discipline: the heavy probes (heartbeat, network wrap) run only for a
+// per-session SAMPLE (sampleRate, remote-tunable); device context + tags are
+// cheap and run for every enabled session; flush() is confined to diagnostic
+// events + background. tracesSampleRate is untouched.
 
 import * as Sentry from '@sentry/react-native';
-import {AppState, type AppStateStatus} from 'react-native';
+import {AppState} from 'react-native';
 
-export const DIAGNOSTIC_MODE =
+/** Build-time flag — available at Sentry.init, forces diagnostics on for a
+ *  one-off diagnostic APK regardless of the remote flag. */
+export const DIAGNOSTIC_BUILD_FLAG =
   process.env.EXPO_PUBLIC_DIAGNOSTIC_MODE === 'true';
 
+/** Sentry session replay is a Sentry.init-time setting (can't wait for PostHog
+ *  flags), so it's gated at PUBLISH time via env, or on in any diagnostic
+ *  build. Sample rates are env-driven (see app/_layout.tsx). */
+export const SENTRY_REPLAY_ENABLED =
+  DIAGNOSTIC_BUILD_FLAG || process.env.EXPO_PUBLIC_SENTRY_REPLAY === 'true';
+
+export interface DiagnosticsConfig {
+  heartbeat: boolean;
+  heartbeatOverrunMs: number;
+  network: boolean;
+  nav: boolean;
+  /** Per-session gate [0..1] for the heavy probes (heartbeat + network). */
+  sampleRate: number;
+}
+
+const DEFAULT_CONFIG: DiagnosticsConfig = {
+  heartbeat: true,
+  heartbeatOverrunMs: 3000,
+  network: true,
+  nav: true,
+  sampleRate: 1,
+};
+
 const HEARTBEAT_INTERVAL_MS = 2000;
-// Gap BEYOND the interval that counts as a stall (so a tick that arrives >5s
-// late on a 2s cadence is a >3s freeze). 3s is comfortably past legitimate
-// slow-but-not-frozen work (a heavy Skia render / SQLite import) so we don't
-// flood Sentry with false positives.
-const STALL_OVERRUN_THRESHOLD_MS = 3000;
 const STALL_REPORT_DEBOUNCE_MS = 10000;
 
-let installed = false;
+let enabled = false;
+let sessionSampled = false;
+let cfg: DiagnosticsConfig = DEFAULT_CONFIG;
 let lastTick = 0;
 let lastStallReportAt = 0;
+let fetchWrapped = false;
 
-/** In-memory breadcrumb. No-op unless this is a diagnostic build. */
+export function areDiagnosticsEnabled(): boolean {
+  return enabled;
+}
+
+/** In-memory breadcrumb. No-op until diagnostics are enabled. */
 export function diagBreadcrumb(
   message: string,
   data?: Record<string, unknown>,
 ): void {
-  if (!DIAGNOSTIC_MODE) return;
+  if (!enabled) return;
   Sentry.addBreadcrumb({category: 'diag', message, level: 'info', data});
 }
 
-/**
- * Capture a diagnostic event and eagerly flush it so it survives the OS killing
- * a hung app a moment later. Flush is deliberately confined to this path.
- */
+/** Navigation breadcrumb — fed by a root hook (useDiagnosticsNav). */
+export function diagNav(path: string): void {
+  if (!enabled || !cfg.nav) return;
+  Sentry.addBreadcrumb({category: 'diag.nav', message: path, level: 'info'});
+}
+
+/** Capture a diagnostic event and eagerly flush so it survives an OS kill of a
+ *  hung app. Flush is deliberately confined to this path. */
 async function captureAndFlush(
   message: string,
   tags: Record<string, string>,
@@ -85,9 +120,7 @@ function startHeartbeat(): void {
     const now = Date.now();
     const overrun = now - lastTick - HEARTBEAT_INTERVAL_MS;
     lastTick = now;
-    if (overrun < STALL_OVERRUN_THRESHOLD_MS) return;
-    // Debounce: one report per freeze, not one per missed tick when the thread
-    // resumes after a long block.
+    if (overrun < cfg.heartbeatOverrunMs) return;
     if (now - lastStallReportAt < STALL_REPORT_DEBOUNCE_MS) return;
     lastStallReportAt = now;
     void captureAndFlush(
@@ -101,11 +134,58 @@ function startHeartbeat(): void {
   }, HEARTBEAT_INTERVAL_MS);
 }
 
-/**
- * Attach device-tier context — the dominant "stuck on logo" hypothesis is a
- * low-RAM device + heavy build, so total RAM is the single most useful field.
- * All best-effort; expo-device / expo-file-system never block boot.
- */
+/** Strip the query string (tokens/PII) from a fetch target. */
+function sanitizeUrl(input: Parameters<typeof fetch>[0]): string {
+  try {
+    const raw =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : (input as Request).url;
+    const q = raw.indexOf('?');
+    return q >= 0 ? raw.slice(0, q) : raw;
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** Breadcrumb every request's lifecycle. A `net:start` with no matching
+ *  `net:end` in a captured event names the request the app hung on. */
+function installFetchBreadcrumbs(): void {
+  if (fetchWrapped || typeof globalThis.fetch !== 'function') return;
+  fetchWrapped = true;
+  const orig = globalThis.fetch.bind(globalThis);
+  globalThis.fetch = function diagFetch(
+    input: Parameters<typeof fetch>[0],
+    init?: Parameters<typeof fetch>[1],
+  ): ReturnType<typeof fetch> {
+    const url = sanitizeUrl(input);
+    const start = Date.now();
+    diagBreadcrumb('net:start', {url});
+    return orig(input, init).then(
+      res => {
+        diagBreadcrumb('net:end', {
+          url,
+          status: res.status,
+          ms: Date.now() - start,
+        });
+        return res;
+      },
+      (err: unknown) => {
+        diagBreadcrumb('net:error', {
+          url,
+          ms: Date.now() - start,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        throw err;
+      },
+    );
+  } as typeof fetch;
+}
+
+/** Device-tier context — the dominant "stuck on logo" hypothesis is a low-RAM
+ *  device + heavy build, so total RAM is the single most useful field. */
 async function setDeviceContext(): Promise<void> {
   try {
     const Device = await import('expo-device');
@@ -142,26 +222,59 @@ async function setDeviceContext(): Promise<void> {
       Sentry.setTag('ram_tier', isLowRam ? 'low' : 'normal');
     }
   } catch {
-    // expo-device optional; never block boot on context-gathering
+    // expo-device optional; never block on context-gathering
   }
 }
 
+/** Coerce a PostHog flag payload (untrusted JSON) into a partial config. */
+function coerceConfig(raw: unknown): Partial<DiagnosticsConfig> {
+  if (typeof raw !== 'object' || raw === null) return {};
+  const r = raw as Record<string, unknown>;
+  const out: Partial<DiagnosticsConfig> = {};
+  if (typeof r.heartbeat === 'boolean') out.heartbeat = r.heartbeat;
+  if (typeof r.network === 'boolean') out.network = r.network;
+  if (typeof r.nav === 'boolean') out.nav = r.nav;
+  if (typeof r.heartbeatOverrunMs === 'number' && r.heartbeatOverrunMs >= 500) {
+    out.heartbeatOverrunMs = r.heartbeatOverrunMs;
+  }
+  if (
+    typeof r.sampleRate === 'number' &&
+    r.sampleRate >= 0 &&
+    r.sampleRate <= 1
+  ) {
+    out.sampleRate = r.sampleRate;
+  }
+  return out;
+}
+
 /**
- * Install all diagnostic probes. Call once, right after Sentry.init. No-op on a
- * normal (non-diagnostic) build and idempotent.
+ * Enable diagnostics. Idempotent. Called either at init (build flag) or once
+ * the PostHog `diagnostics_mode` flag resolves (with its payload as `rawConfig`).
+ * The heavy probes run only if this session falls inside `sampleRate`.
  */
-export function installDiagnostics(): void {
-  if (!DIAGNOSTIC_MODE || installed) return;
-  installed = true;
+export function enableDiagnostics(rawConfig?: unknown): void {
+  if (enabled) return;
+  enabled = true;
+  cfg = {...DEFAULT_CONFIG, ...coerceConfig(rawConfig)};
+  sessionSampled = Math.random() < cfg.sampleRate;
 
-  Sentry.setTag('diagnostic_build', 'true');
+  Sentry.setTag('diagnostic_build', String(DIAGNOSTIC_BUILD_FLAG));
+  Sentry.setTag('diagnostics_enabled', 'true');
+  Sentry.setTag('diagnostics_sampled', String(sessionSampled));
   void setDeviceContext();
-  startHeartbeat();
-  diagBreadcrumb('diagnostics-installed');
 
-  // Flush queued events when the app goes to the background — if the user
-  // force-quits a hung app right after, the trail still makes it out.
-  AppState.addEventListener('change', (state: AppStateStatus) => {
+  if (sessionSampled) {
+    if (cfg.heartbeat) startHeartbeat();
+    if (cfg.network) installFetchBreadcrumbs();
+  }
+  diagBreadcrumb('diagnostics-enabled', {
+    sampled: sessionSampled,
+    sample_rate: cfg.sampleRate,
+  });
+
+  // Flush queued events when the app backgrounds — if the user force-quits a
+  // hung app right after, the trail still makes it out.
+  AppState.addEventListener('change', state => {
     diagBreadcrumb('app-state', {state});
     if (state === 'background' || state === 'inactive') {
       void Sentry.flush();

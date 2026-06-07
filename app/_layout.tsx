@@ -1,5 +1,5 @@
 import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
-import {Stack, useRouter} from 'expo-router';
+import {Stack, useRouter, usePathname} from 'expo-router';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import * as Font from 'expo-font';
 import * as SplashScreen from 'expo-splash-screen';
@@ -38,7 +38,11 @@ import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import {NetworkStatusMonitor} from '@/components/NetworkStatusMonitor';
 import {useNetworkMonitor} from '@/hooks/useNetworkMonitor';
-import {PostHogProvider, usePostHog} from 'posthog-react-native';
+import {
+  PostHogProvider,
+  usePostHog,
+  useFeatureFlagWithPayload,
+} from 'posthog-react-native';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {ExpoAudioProvider} from '@/services/audio';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
@@ -54,8 +58,10 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
 import {
-  installDiagnostics,
-  DIAGNOSTIC_MODE,
+  enableDiagnostics,
+  DIAGNOSTIC_BUILD_FLAG,
+  SENTRY_REPLAY_ENABLED,
+  diagNav,
 } from '@/services/diagnostics/diagnostics';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {AuthProvider} from '@/services/auth';
@@ -125,6 +131,25 @@ if (analyticsEnabled) {
     environment: __DEV__ ? 'development' : 'production',
     release: sentryRelease,
     dist: sentryDist,
+    // Session Replay (masked) — a Sentry.init-time setting, so it's gated at
+    // PUBLISH time via EXPO_PUBLIC_SENTRY_REPLAY (or any diagnostic build), not
+    // the live PostHog flag. `onError` records a buffer and persists it only
+    // when an error/crash fires (cheap when nothing's wrong, high value when it
+    // is). Session sampling is opt-in via EXPO_PUBLIC_SENTRY_REPLAY_SESSION_RATE
+    // (default 0 → on-error only). All text/images/vectors masked for privacy.
+    integrations: SENTRY_REPLAY_ENABLED
+      ? [
+          Sentry.mobileReplayIntegration({
+            maskAllText: true,
+            maskAllImages: true,
+            maskAllVectors: true,
+          }),
+        ]
+      : [],
+    replaysOnErrorSampleRate: SENTRY_REPLAY_ENABLED ? 1.0 : 0,
+    replaysSessionSampleRate: SENTRY_REPLAY_ENABLED
+      ? Number(process.env.EXPO_PUBLIC_SENTRY_REPLAY_SESSION_RATE) || 0
+      : 0,
     // QARIAHV2-5 — sim/Debug builds report SIGABRT from RNS's
     // RNSTabBarAppearanceCoordinator unowned-ref (hard-rule #13 in CLAUDE.md).
     // Existing patches/react-native-screens+4.23.0.patch covers the known sites;
@@ -158,15 +183,31 @@ if (analyticsEnabled) {
     },
   });
 
-  // Catch-all freeze/hang instrumentation. No-op unless this is a diagnostic
-  // build (EXPO_PUBLIC_DIAGNOSTIC_MODE=true); installs a JS-thread stall
-  // heartbeat + device-tier context + background flush. Must run after init.
-  installDiagnostics();
+  // Build-flag activation path (one-off diagnostic APK). The remote-flag path
+  // (PostHog `diagnostics_mode`) is wired in AnalyticsConnector once flags load.
+  if (DIAGNOSTIC_BUILD_FLAG) enableDiagnostics();
 }
 
 /** Connects PostHog SDK to our analytics service and tracks app lifecycle. */
 function AnalyticsConnector(): null {
   const posthog = usePostHog();
+
+  // Remote-flag activation. Once PostHog flags resolve, a truthy
+  // `diagnostics_mode` enables diagnostics with the flag's JSON payload as the
+  // live config (sampleRate / thresholds). enableDiagnostics is idempotent, so
+  // a re-render or a flag refresh is harmless. The build flag (one-off APK) has
+  // already enabled it at init; this is the no-rebuild population control.
+  const [diagFlag, diagPayload] = useFeatureFlagWithPayload('diagnostics_mode');
+  useEffect(() => {
+    if (diagFlag) enableDiagnostics(diagPayload);
+  }, [diagFlag, diagPayload]);
+
+  // Navigation breadcrumbs — any captured freeze/crash event then shows the
+  // exact screen path that led there. No-op until diagnostics are enabled.
+  const pathname = usePathname();
+  useEffect(() => {
+    diagNav(pathname);
+  }, [pathname]);
 
   // Connect PostHog instance to analytics service
   useEffect(() => {
@@ -307,9 +348,9 @@ function RootLayout() {
           });
           // Diagnostic build: a stuck-on-logo hang may have the OS kill us
           // before the next natural flush, so push the event out immediately.
-          if (DIAGNOSTIC_MODE) void Sentry.flush();
+          if (DIAGNOSTIC_BUILD_FLAG) void Sentry.flush();
         },
-        DIAGNOSTIC_MODE ? 5000 : 8000,
+        DIAGNOSTIC_BUILD_FLAG ? 5000 : 8000,
       );
       try {
         markBoot('start');
@@ -413,7 +454,6 @@ function RootLayout() {
     }
 
     prepare();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Set native root view background + configure Android navigation bar to match theme
