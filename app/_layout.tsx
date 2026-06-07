@@ -83,10 +83,15 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 });
 
 // Set native root view background immediately (before any component renders)
-// This prevents the white flash between splash screen and first frame
-SystemUI.setBackgroundColorAsync(
+// This prevents the white flash between splash screen and first frame.
+// QARIAHV2-C — guard the rejection: on OEM-killed Activities (Samsung/OnePlus/
+// Xiaomi) ExpoSystemUI.setBackgroundColorAsync rejects with "current activity
+// is no longer available"; it's benign cosmetic cleanup, not a real failure.
+void SystemUI.setBackgroundColorAsync(
   Appearance.getColorScheme() === 'dark' ? '#07121a' : '#f4f3ec',
-);
+).catch(() => {
+  /* Activity may be gone (OEM-killed); benign cleanup, swallow it. */
+});
 
 const analyticsEnabled = process.env.EXPO_PUBLIC_ANALYTICS_ENABLED !== 'false';
 
@@ -128,6 +133,13 @@ if (analyticsEnabled) {
     dsn: process.env.EXPO_PUBLIC_SENTRY_DSN ?? '',
     tracesSampleRate: 0.2,
     enableAutoSessionTracking: true,
+    // QARIAHV2-9 — fatal EXC_BAD_ACCESS inside RNSentry's `fetchNativeFrames`
+    // (KERN_INVALID_ADDRESS) on a finished transaction: the native frames
+    // holder is read after the iOS span is deallocated (a known race in the
+    // RN SDK's slow/frozen-frames instrumentation). We only run a 0.2 perf
+    // sample and don't consume native-frame metrics, so disabling the tracker
+    // removes the crash surface at no observability cost. iPhone18,2 / iOS 26.5.
+    enableNativeFramesTracking: false,
     environment: __DEV__ ? 'development' : 'production',
     release: sentryRelease,
     dist: sentryDist,
@@ -458,7 +470,11 @@ function RootLayout() {
 
   // Set native root view background + configure Android navigation bar to match theme
   useEffect(() => {
-    SystemUI.setBackgroundColorAsync(theme.colors.background);
+    // QARIAHV2-C — guard against the "current activity is no longer available"
+    // rejection when the OS has killed the Activity (see module-scope call above).
+    void SystemUI.setBackgroundColorAsync(theme.colors.background).catch(() => {
+      /* Activity may be gone (OEM-killed); benign cleanup, swallow it. */
+    });
 
     async function setupNavigationBar() {
       if (Platform.OS === 'android') {

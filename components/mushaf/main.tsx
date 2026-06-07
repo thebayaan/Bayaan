@@ -490,7 +490,13 @@ interface MushafViewerProps {
 export default function MushafViewer({
   pageNumber: initialPage,
 }: MushafViewerProps) {
-  useKeepAwake();
+  // QARIAHV2-C — Samsung/OnePlus/Xiaomi OEM battery managers kill the audio
+  // foreground service + destroy the Activity while backgrounded, so the
+  // unmount-time `deactivateKeepAwake` rejects with "current activity is no
+  // longer available" and surfaces as a Sentry error. `suppressDeactivateWarnings`
+  // is expo-keep-awake's sanctioned guard (wraps the deactivate in `.catch`),
+  // turning the benign cleanup-on-a-dead-Activity rejection into a no-op.
+  useKeepAwake(undefined, {suppressDeactivateWarnings: true});
   const [currentPage, setCurrentPage] = useState(initialPage);
   const [isImmersive, setIsImmersive] = useState(false);
   const [isSearchMode, setIsSearchModeRaw] = useState(false);

@@ -2,6 +2,7 @@ import React, {
   useMemo,
   useCallback,
   useRef,
+  useEffect,
   useImperativeHandle,
   forwardRef,
 } from 'react';
@@ -272,6 +273,40 @@ const ContinuousListView = forwardRef<
       if (verseKey) return getVerseIndex(verseKey);
       return 0;
     }, [initialPage]);
+
+    // Issue #55 — on the translations/reading list, opening a surah lands PAST
+    // ayah 1 (user must scroll up to reach the beginning). Root cause is the
+    // documented FlashList v2 class (Sprint 23 rule #6): `initialScrollIndex`
+    // mis-lands before item measurement — variable-height translation rows are
+    // taller than FlashList's size estimate, so the cold-mount offset overshoots
+    // the target. Re-issue the scroll once after layout via a 2-rAF defer (the
+    // same correction QuranView uses for its partial-ayah seek). Fires only on
+    // cold mount; explicit navigation goes through the imperative handlers above.
+    const didInitialScrollRef = useRef(false);
+    useEffect(() => {
+      if (didInitialScrollRef.current) return;
+      if (initialScrollIndex == null || initialScrollIndex <= 0) return;
+      didInitialScrollRef.current = true;
+      let inner = 0;
+      const outer = requestAnimationFrame(() => {
+        inner = requestAnimationFrame(() => {
+          try {
+            flashListRef.current?.scrollToIndex({
+              index: initialScrollIndex,
+              animated: false,
+            });
+          } catch {
+            // FlashList v2 silently no-ops a pre-measurement scrollToIndex (no
+            // onScrollToIndexFailed); the initialScrollIndex prop already set the
+            // approximate cold position, so a miss here is non-fatal.
+          }
+        });
+      });
+      return () => {
+        cancelAnimationFrame(outer);
+        if (inner) cancelAnimationFrame(inner);
+      };
+    }, [initialScrollIndex]);
 
     // Track viewable items for surah/page updates
     const onViewableItemsChanged = useCallback(
