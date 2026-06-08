@@ -28,6 +28,11 @@ import {
   SearchPerformedProps,
   TranslationViewedProps,
   AppBackgroundedProps,
+  ReciterProfileSurahsStalledProps,
+  ReciterProfileSurahsRenderedProps,
+  BootNotCompletedProps,
+  SplashHiddenProps,
+  SplashStalledProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
@@ -232,6 +237,37 @@ class AnalyticsServiceImpl {
       total_listen_ms: this.sessionListenMs,
     };
     this.capture(ANALYTICS_EVENTS.APP_BACKGROUNDED, {...props});
+  }
+
+  // --- Silent-hang detection (REPORT-ONLY observability) ---
+  // @ai planning/observability-gap-samsung-hang-2026-06-08.md. Discrete fault +
+  // companion success signals for the Samsung "can't use the app" hang classes
+  // that never throw and never crash (so Sentry is blind) and produce no
+  // downstream event (so ratio detectors are blind). These give them a queryable,
+  // auto-filing signal. Pure telemetry — no behavioral side effects.
+
+  trackReciterProfileSurahsStalled(
+    props: ReciterProfileSurahsStalledProps,
+  ): void {
+    this.capture(ANALYTICS_EVENTS.RECITER_PROFILE_SURAHS_STALLED, {...props});
+  }
+
+  trackReciterProfileSurahsRendered(
+    props: ReciterProfileSurahsRenderedProps,
+  ): void {
+    this.capture(ANALYTICS_EVENTS.RECITER_PROFILE_SURAHS_RENDERED, {...props});
+  }
+
+  trackBootNotCompleted(props: BootNotCompletedProps): void {
+    this.capture(ANALYTICS_EVENTS.BOOT_NOT_COMPLETED, {...props});
+  }
+
+  trackSplashHidden(props: SplashHiddenProps): void {
+    this.capture(ANALYTICS_EVENTS.SPLASH_HIDDEN, {...props});
+  }
+
+  trackSplashStalled(props: SplashStalledProps): void {
+    this.capture(ANALYTICS_EVENTS.SPLASH_STALLED, {...props});
   }
 
   // --- Identity ---

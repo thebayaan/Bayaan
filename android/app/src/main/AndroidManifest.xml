@@ -37,6 +37,14 @@
     <meta-data android:name="expo.modules.updates.EXPO_RUNTIME_VERSION" android:value="@string/expo_runtime_version"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_CHECK_ON_LAUNCH" android:value="ALWAYS"/>
     <meta-data android:name="expo.modules.updates.EXPO_UPDATES_LAUNCH_WAIT_MS" android:value="0"/>
+    <!-- REPORT-ONLY Sentry native release/dist fallback. Tags native-layer events
+         (captured before JS Sentry.init runs — the earliest boot frames where the
+         worst hangs live) so they tie to a build instead of `release: None`. The
+         JS-side Sentry.init value wins once JS runs. Placeholders are populated by
+         the `manifestPlaceholders` block in android/app/build.gradle; mirror any
+         change there. See planning/observability-gap-samsung-hang-2026-06-08.md §0. -->
+    <meta-data android:name="io.sentry.release" android:value="${sentryRelease}"/>
+    <meta-data android:name="io.sentry.dist" android:value="${sentryDist}"/>
     <service android:name="expo.modules.audio.service.AudioControlsService" android:exported="false" android:foregroundServiceType="mediaPlayback">
       <intent-filter>
         <action android:name="androidx.media3.session.MediaSessionService"/>

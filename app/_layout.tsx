@@ -63,6 +63,11 @@ import {
   SENTRY_REPLAY_ENABLED,
   diagNav,
 } from '@/services/diagnostics/diagnostics';
+import {
+  markBootStarted,
+  markBootCompleted,
+  consumePreviousIncompleteBoot,
+} from '@/services/diagnostics/bootSentinel';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {AuthProvider} from '@/services/auth';
 import {UserStateProvider} from '@/services/userState';
@@ -140,6 +145,17 @@ if (analyticsEnabled) {
     // sample and don't consume native-frame metrics, so disabling the tracker
     // removes the crash surface at no observability cost. iPhone18,2 / iOS 26.5.
     enableNativeFramesTracking: false,
+    // @ai REPORT-ONLY ANR / app-hang capture
+    // (planning/observability-gap-samsung-hang-2026-06-08.md §4). The splash-hang
+    // and Samsung activity-kill classes can manifest as a native main-thread
+    // freeze the JS watchdogs can't see (JS is blocked). On iOS this surfaces a
+    // stuck UI as an "App Hanging" event; 3s (default 2) trims false positives on
+    // a slow cold start. Android ANR detection is on by default in
+    // @sentry/react-native's native layer — it just needs the release/dist
+    // tagging below to be tie-able to a build (sentry-triage already has the ANR
+    // rule). These ride the existing beforeSend (drops environment==='development')
+    // so sim noise stays out. Telemetry only — no app behavior change.
+    appHangTimeoutInterval: 3,
     environment: __DEV__ ? 'development' : 'production',
     release: sentryRelease,
     dist: sentryDist,
@@ -229,6 +245,27 @@ function AnalyticsConnector(): null {
     }
   }, [posthog]);
 
+  // @ai REPORT-ONLY boot-not-completed sentinel report
+  // (planning/observability-gap-samsung-hang-2026-06-08.md §2). If a PREVIOUS
+  // launch wrote the boot sentinel and never cleared it (a hard cold-start hang
+  // — the only class that survives a fully-wedged launch), report it once now
+  // that PostHog is connected. Observe + report only; no boot-flow change.
+  useEffect(() => {
+    if (!posthog) return;
+    const prev = consumePreviousIncompleteBoot();
+    if (!prev) return;
+    Sentry.captureMessage('boot-not-completed', {
+      level: 'warning',
+      tags: {scope: 'cold-start', incomplete_build: prev.build},
+      extra: {...prev, detected_at_ms: Date.now()},
+    });
+    analyticsService.trackBootNotCompleted({
+      failed_version: prev.version,
+      failed_build: prev.build,
+      detected_at_ms: Date.now(),
+    });
+  }, [posthog]);
+
   // Track app foreground/background transitions
   useEffect(() => {
     function handleAppStateChange(nextState: AppStateStatus): void {
@@ -258,6 +295,27 @@ function RootLayout() {
   const whatsNewModalRef = useRef<WhatsNewModalRef>(null);
   const {theme, isDarkMode} = useTheme();
   useNetworkMonitor();
+
+  // @ai REPORT-ONLY TTI / splash-hide watchdog
+  // (planning/observability-gap-samsung-hang-2026-06-08.md §3). The existing
+  // `slow-cold-start` watchdog only measures prepare()'s duration; the splash is
+  // hidden in a SEPARATE gate (onLayoutRootView, which also requires fontsLoaded
+  // / isPlayerReady / !hasShareIntent / mushafRestoreHandled). If prepare()
+  // FINISHES but one of those other flags never flips, the user is stuck on the
+  // splash and the existing watchdog has already cleared in its finally{} — that
+  // hang is invisible today. This watchdog is anchored to "JS start -> splash
+  // actually hidden", independent of prepare(). It OBSERVES and REPORTS ONLY: it
+  // does NOT force the splash to hide or flip any boot flag (hard constraint).
+  const jsStartRef = useRef(Date.now());
+  const splashHiddenRef = useRef(false);
+  const recordSplashHidden = useCallback(() => {
+    if (splashHiddenRef.current) return;
+    splashHiddenRef.current = true;
+    analyticsService.trackSplashHidden({
+      tti_ms: Date.now() - jsStartRef.current,
+      platform: Platform.OS,
+    });
+  }, []);
 
   // Build React Navigation theme so card/background colors match during transitions
   const navigationTheme = useMemo(
@@ -313,6 +371,64 @@ function RootLayout() {
     });
   }, []);
 
+  // @ai REPORT-ONLY — mirror the splash-hide gate booleans into refs so the
+  // watchdog timer closure (armed once, below) can read their LIVE values
+  // without re-arming. Telemetry plumbing only; these refs are not read by any
+  // boot decision.
+  const appIsReadyRef = useRef(appIsReady);
+  const fontsLoadedRef = useRef(fontsLoaded);
+  const isPlayerReadyRef = useRef(isPlayerReady);
+  const mushafRestoreHandledRef = useRef(mushafRestoreHandled);
+  const hasShareIntentRef = useRef(hasShareIntent);
+  useEffect(() => {
+    appIsReadyRef.current = appIsReady;
+    fontsLoadedRef.current = fontsLoaded;
+    isPlayerReadyRef.current = isPlayerReady;
+    mushafRestoreHandledRef.current = mushafRestoreHandled;
+    hasShareIntentRef.current = hasShareIntent;
+  }, [
+    appIsReady,
+    fontsLoaded,
+    isPlayerReady,
+    mushafRestoreHandled,
+    hasShareIntent,
+  ]);
+
+  // @ai REPORT-ONLY TTI watchdog timer (§3). Arm once on mount. If the splash
+  // hasn't actually hidden within the 12s budget, fire ONE Sentry warning
+  // (`splash-hide-timeout`) + PostHog `splash_stalled` naming which gate flag was
+  // still false — then flush (a hang may get the app OS-killed). 12s is past the
+  // worst measured Pixel-3 release cold start (~4.2-5.8s, Sprint 30) with
+  // headroom, and looser than the inner prepare() 8s watchdog so the two don't
+  // double-fire on the same slow-but-fine boot. CRITICAL: this does NOT
+  // force-reveal the app or flip any flag — it only observes and reports.
+  const SPLASH_TTI_BUDGET_MS = 12000;
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (splashHiddenRef.current) return; // splash hid in time — no-op
+      const elapsed = Date.now() - jsStartRef.current;
+      Sentry.captureMessage('splash-hide-timeout', {
+        level: 'warning',
+        tags: {scope: 'cold-start', boot_step: 'splash-gate'},
+        extra: {
+          elapsed_ms: elapsed,
+          app_is_ready: appIsReadyRef.current,
+          fonts_loaded: fontsLoadedRef.current,
+          player_ready: isPlayerReadyRef.current,
+          mushaf_restore_handled: mushafRestoreHandledRef.current,
+          has_share_intent: hasShareIntentRef.current,
+          platform: Platform.OS,
+        },
+      });
+      void Sentry.flush();
+      analyticsService.trackSplashStalled({
+        elapsed_ms: elapsed,
+        platform: Platform.OS,
+      });
+    }, SPLASH_TTI_BUDGET_MS);
+    return () => clearTimeout(t);
+  }, []);
+
   const onLayoutRootView = useCallback(async () => {
     try {
       if (
@@ -323,6 +439,8 @@ function RootLayout() {
         mushafRestoreHandled
       ) {
         await SplashScreen.hideAsync();
+        // @ai REPORT-ONLY — splash actually hidden; record TTI success (§3).
+        recordSplashHidden();
       }
     } catch (e) {
       if (__DEV__) console.warn('Error hiding splash screen:', e);
@@ -333,6 +451,7 @@ function RootLayout() {
     isPlayerReady,
     hasShareIntent,
     mushafRestoreHandled,
+    recordSplashHidden,
   ]);
 
   // Initialize app with expo-audio
@@ -342,6 +461,23 @@ function RootLayout() {
     }
 
     async function prepare() {
+      // @ai REPORT-ONLY boot-not-completed sentinel (§2). Write the sentinel as
+      // the FIRST thing, before any await — a synchronous MMKV write that
+      // survives even a hard native freeze of everything after it. Cleared once
+      // boot reaches 'ready' (markBootCompleted, below). On the NEXT launch, an
+      // uncleared sentinel means THIS launch hung. Observe only — no boot change.
+      const bootVer = (
+        Constants.expoConfig?.extra?.version as
+          | {semanticVersion?: string; buildNumber?: string | number}
+          | undefined
+      )?.semanticVersion;
+      const bootBuild = (
+        Constants.expoConfig?.extra?.version as
+          | {semanticVersion?: string; buildNumber?: string | number}
+          | undefined
+      )?.buildNumber;
+      markBootStarted(bootVer ?? 'unknown', String(bootBuild ?? 'unknown'));
+
       // Cold-start observability. Breadcrumb each boot phase so any later
       // crash/ANR carries the boot trail (e.g. the QARIAHV2-F "stuck on logo"
       // ANR), and fire a one-shot 'slow-cold-start' Sentry message if we blow
@@ -443,6 +579,9 @@ function RootLayout() {
         setAppIsReady(true);
         initializationRef.current = true;
         markBoot('ready');
+        // @ai REPORT-ONLY — boot reached interactive-ready; clear the sentinel so
+        // it isn't reported as incomplete on the next launch (§2).
+        markBootCompleted();
         if (__DEV__) console.log('[App] Initialization complete');
       } catch (error) {
         console.error('[App] Preparation error:', error);
@@ -622,6 +761,10 @@ function RootLayout() {
       mushafRestoreHandled
     ) {
       SplashScreen.hideAsync().catch(() => {});
+      // @ai REPORT-ONLY — splash hidden via the late-settle path; record TTI
+      // success once (guarded by splashHiddenRef) so the watchdog's denominator
+      // is correct regardless of which gate completed last (§3).
+      recordSplashHidden();
     }
   }, [
     appIsReady,
@@ -629,6 +772,7 @@ function RootLayout() {
     isPlayerReady,
     hasShareIntent,
     mushafRestoreHandled,
+    recordSplashHidden,
   ]);
 
   if (fontError) {

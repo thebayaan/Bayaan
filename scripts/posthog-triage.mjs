@@ -382,6 +382,101 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
+  // SIGNAL 4 — DISCRETE FAULT EVENTS. The silent-hang detectors
+  // (planning/observability-gap-samsung-hang-2026-06-08.md) emit dedicated fault
+  // events that produce NO downstream event (so ratios can't see them) and NO
+  // exception (so Sentry can't see them). They are discrete fault signals, not
+  // ratios — a single occurrence on the latest build is a real, reproduced hang.
+  // So they get a ZERO-FLOOR, any-occurrence tripwire: no --min-opens /
+  // --tripwire-opens gate, no baseline, no ratio. The mere existence of one of
+  // these on the newest build is the alarm.
+  // -------------------------------------------------------------------------
+  const FAULT_EVENTS = [
+    {
+      event: 'reciter_profile_surahs_stalled',
+      sev: 'high',
+      label: 'reciter-profile surah list stuck on skeleton',
+      hint:
+        'The `neighborsReady` gate never lifted (the 2026-06-04 single-tab class, ' +
+        'TECH_DEBT #114/#115, or a new Samsung ScrollView quirk). Cross-check ' +
+        'Sentry `reciter-profile-surahs-stalled` for the device/rewaya/tabs_count ' +
+        'breakdown — tabs_count<=1 on Android => the single-tab useEffect fallback ' +
+        'regressed again.',
+    },
+    {
+      event: 'boot_not_completed',
+      sev: 'critical',
+      label: 'a previous launch never completed boot',
+      hint:
+        'The boot sentinel found an uncleared `boot:incomplete` flag from a prior ' +
+        'launch — a hard splash/cold-start hang (the #1 tester theme, "stuck on ' +
+        'the green logo"). This is the only signal that survives a hard hang. ' +
+        'Pivot on failed_build; cross-check Sentry `boot-not-completed`.',
+    },
+    {
+      event: 'splash_stalled',
+      sev: 'critical',
+      label: 'splash never hidden within 12s',
+      hint:
+        'prepare() may have finished but a gate (fonts/player/mushaf) never ' +
+        'flipped, OR a true hang. Cross-check Sentry `splash-hide-timeout` extra ' +
+        'for which gate flag (app_is_ready / fonts_loaded / player_ready / ' +
+        'mushaf_restore_handled) was still false.',
+    },
+  ];
+
+  // Latest build by semver among versions that have ANY fault event in the
+  // window. Each fault event is queried independently of app_opened volume.
+  for (const f of FAULT_EVENTS) {
+    let rows;
+    try {
+      rows = await hogql(
+        `SELECT properties.$app_version AS ver, properties.$app_build AS build,
+                count() AS n, count(DISTINCT person_id) AS users
+           FROM events
+          WHERE timestamp > now() - INTERVAL ${WINDOW_PARSED.n} ${WINDOW_PARSED.unit}
+            AND event = '${f.event}'
+            AND properties.$app_version IS NOT NULL
+          GROUP BY ver, build
+          ORDER BY ver DESC`,
+      );
+    } catch (e) {
+      console.warn(`  ⚠ fault query for "${f.event}" failed: ${e.message}`);
+      continue;
+    }
+    if (!rows.length) continue;
+    // Newest version (by semver) that has this fault in the window.
+    const latest = rows
+      .map((r) => String(r[0]))
+      .filter(Boolean)
+      .sort(semverCmp)
+      .pop();
+    if (!latest) continue;
+    // Only fire for the newest build(s) so an already-fixed-and-shipped fault on
+    // an older build isn't re-litigated.
+    const onLatest = rows.filter(([ver]) => semverCmp(ver, latest) >= 0);
+    const total = onLatest.reduce((a, [, , n]) => a + Number(n), 0);
+    const users = onLatest.reduce((a, [, , , u]) => a + Number(u), 0);
+    if (total > 0) {
+      signals.push({
+        key: `fault:${f.event}:${latest}`,
+        severity: f.sev,
+        kind: 'investigate',
+        title: `[PostHog] ${f.label} — ${total} event(s)/${users} user(s) on ${latest}`,
+        body: faultBody({
+          event: f.event,
+          label: f.label,
+          hint: f.hint,
+          version: latest,
+          total,
+          users,
+          rows: onLatest,
+        }),
+      });
+    }
+  }
+
+  // -------------------------------------------------------------------------
   // Dedup against already-filed GitHub issues (by embedded marker key).
   // -------------------------------------------------------------------------
   if (!DRY_RUN) ensureLabels([LABEL]);
@@ -476,6 +571,40 @@ ${hint}
 - [ ] Confirm the candidate sample is large enough to trust (low DAU = noisy ratios)
 - [ ] Cross-check Sentry issues filed for version \`${candidate}\`
 - [ ] Reproduce on a device on build \`${candidate}\`
+- [ ] If a real regression, open a fix PR; otherwise close with a note
+`;
+}
+
+// Discrete-fault issue body — a silent-hang fault detector fired (no ratio, no
+// baseline; the event's mere existence on the latest build is the signal).
+function faultBody({ event, label, hint, version, total, users, rows }) {
+  const table = rows
+    .map(([ver, build, n, u]) => `| \`${ver}\` | \`${build ?? '—'}\` | ${n} | ${u} |`)
+    .join('\n');
+  return `> Filed automatically by \`scripts/posthog-triage.mjs\` (see \`.github/workflows/diagnostics-watch.yml\`).
+
+## PostHog: discrete fault — ${label}
+
+The silent-hang detector emitted \`${event}\` on \`${version}\`. This is a
+**discrete fault event**, not a ratio — it produces no downstream event (so
+ratio detectors are blind) and no exception (so Sentry is blind on the app
+itself). The mere existence of **${total} occurrence(s) across ${users} user(s)**
+on the latest build is the alarm; there is no volume floor.
+
+| version | build | events | users |
+|---|---|---|---|
+${table}
+
+### What this means
+${hint}
+
+> ⚠️ This is an **investigation** of a silent hang reproduced in the field, not a
+> crash with a stack trace. See \`planning/observability-gap-samsung-hang-2026-06-08.md\`.
+
+### Checklist
+- [ ] Cross-check the matching Sentry warning (\`${event.replace(/_/g, '-')}\` or the §6 allow-list culprit) for device / OS / which-gate-was-false detail
+- [ ] Confirm \`release\`/\`dist\` are populated (non-\`None\`) on the affected Android build
+- [ ] Reproduce on a device on build \`${version}\` (prefer a Samsung / single-tab reciter for the reciter-profile fault)
 - [ ] If a real regression, open a fix PR; otherwise close with a note
 `;
 }

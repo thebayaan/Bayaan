@@ -31,6 +31,16 @@ export const ANALYTICS_EVENTS = {
   // Lifecycle
   APP_OPENED: 'app_opened',
   APP_BACKGROUNDED: 'app_backgrounded',
+  // @ai Silent-hang detection (REPORT-ONLY observability — Samsung "can't use the
+  // app" classes, planning/observability-gap-samsung-hang-2026-06-08.md). These
+  // are discrete fault/success signals, NOT ratios; the posthog-triage discrete-
+  // fault tripwire files on ANY occurrence of the *_STALLED / *_NOT_COMPLETED /
+  // SPLASH_STALLED events on the latest build (zero volume floor).
+  RECITER_PROFILE_SURAHS_STALLED: 'reciter_profile_surahs_stalled',
+  RECITER_PROFILE_SURAHS_RENDERED: 'reciter_profile_surahs_rendered',
+  BOOT_NOT_COMPLETED: 'boot_not_completed',
+  SPLASH_HIDDEN: 'splash_hidden',
+  SPLASH_STALLED: 'splash_stalled',
 } as const;
 
 export interface PlaybackStartedProps {
@@ -187,4 +197,50 @@ export interface TranslationViewedProps {
 export interface AppBackgroundedProps {
   session_duration_ms: number;
   total_listen_ms: number;
+}
+
+// @ai REPORT-ONLY silent-hang detection props.
+
+/** Reciter-profile surah list still in the skeleton state after the watchdog
+ *  budget — the `neighborsReady` gate never lifted (2026-06-04 single-tab class,
+ *  TECH_DEBT #114/#115, or a Samsung ScrollView quirk). Fired once per mount. */
+export interface ReciterProfileSurahsStalledProps {
+  reciter_id: string;
+  reciter_name: string | null;
+  rewaya_id: string | null;
+  tabs_count: number;
+  neighbors_ready: boolean;
+  pager_scrolled: boolean;
+  platform: string;
+}
+
+/** Companion success event — the surah list first rendered (gate lifted). Gives
+ *  PostHog a denominator so a stall RATE is computable per build. */
+export interface ReciterProfileSurahsRenderedProps {
+  reciter_id: string;
+  rewaya_id: string | null;
+  tabs_count: number;
+  platform: string;
+}
+
+/** A *previous* launch wrote the boot sentinel and never cleared it — the only
+ *  signal that survives a hard cold-start hang. Reported on the NEXT launch. */
+export interface BootNotCompletedProps {
+  failed_version: string;
+  failed_build: string;
+  detected_at_ms: number;
+}
+
+/** Splash actually hidden — success, carries time-to-interactive for charting a
+ *  real TTI distribution per build / device tier. */
+export interface SplashHiddenProps {
+  tti_ms: number;
+  platform: string;
+}
+
+/** Splash never hidden / app not interactive within the TTI budget. REPORT-ONLY:
+ *  the watchdog does NOT force-reveal the app — it only fires this fault. */
+export interface SplashStalledProps {
+  elapsed_ms: number;
+  platform: string;
 }

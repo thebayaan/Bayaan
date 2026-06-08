@@ -93,6 +93,15 @@ if (!TOKEN) {
 
 const LEVELS = INCLUDE_WARNINGS ? ['fatal', 'error', 'warning'] : ['fatal', 'error'];
 
+// Narrow allow-list for purpose-built REPORT-ONLY silent-hang signals
+// (planning/observability-gap-samsung-hang-2026-06-08.md). These app-emitted
+// messages are level=`warning` (nothing threw), so the default fatal/error level
+// gate would drop them. Let THESE SPECIFIC culprits through regardless of
+// --include-warnings, WITHOUT broadening the global warning filter (the firehose
+// of generic warnings stays out). Matched against title/culprit/value/type.
+const MESSAGE_ALLOWLIST =
+  /reciter-profile-surahs-stalled|splash-hide-timeout|boot-not-completed/i;
+
 // Substrings that mark an issue as known noise (best-effort sync, dev-only,
 // synthetic). Matched case-insensitively against title + culprit + value +
 // type. Keep this list curated; everything here is excluded from filing.
@@ -111,6 +120,41 @@ const IGNORE_PATTERNS = [
 // Triage knowledge map — seeded from CLAUDE.md, TECH_DEBT, and the
 // 2026-06 user-feedback triage. First matching entry wins.
 const KNOWLEDGE = [
+  {
+    // REPORT-ONLY silent-hang detector — reciter-profile skeleton watchdog (§1 of
+    // planning/observability-gap-samsung-hang-2026-06-08.md). This is a purpose-
+    // built warning message, not an exception (nothing threw). Must rank ABOVE
+    // the generic ANR/native rules so it gets its specific correlation note.
+    re: /reciter-profile-surahs-stalled/i,
+    category: 'reciter-profile render hang (skeleton gate)',
+    note:
+      'The `neighborsReady` gate in components/reciter-profile/ReciterProfile.tsx never ' +
+      'lifted — surah list stuck on the skeleton forever (a silent hang: no throw, no ' +
+      'crash). This is the **2026-06-04 single-tab class** (TECH_DEBT #114 boot-gate, ' +
+      '#115 recurrence site; see the 2026-06-08 Samsung cold-start hang plan). Read the ' +
+      'event `extra` for tabs_count / rewaya_id / platform: **tabs_count<=1 on Android => ' +
+      'the single-tab useEffect fallback regressed again**. iOS can NOT reproduce this ' +
+      '(UIScrollView always fires onContentSizeChange). Cross-check the PostHog ' +
+      '`reciter_profile_surahs_stalled` fault issue for the per-build event/user count.',
+  },
+  {
+    // REPORT-ONLY silent-hang detector — boot sentinel (§2) + splash-hide watchdog
+    // (§3). Both are warning messages by design. Rank above the generic ANR rule.
+    re: /boot-not-completed|splash-hide-timeout/i,
+    category: 'cold-start / splash hang',
+    note:
+      'A launch did not reach interactive (the #1 tester theme — **stuck on the green ' +
+      'logo**, Android #4/#5/#8/#9; see the 2026-06-08 Samsung cold-start hang plan). ' +
+      '`boot-not-completed` = the boot sentinel caught a PRIOR wedged launch that never ' +
+      'cleared its `boot:incomplete` flag (the only signal that survives a hard hang). ' +
+      '`splash-hide-timeout` = prepare() finished but a splash-hide gate ' +
+      '(fonts/player/mushaf) never flipped — check the `extra` for which flag was still ' +
+      'false. Prime cold-start suspects: catalog network fetch + Mushaf Skia/SQLite ' +
+      'preload + bundled DB imports (TECH_DEBT #126/#127 perf levers); verify ' +
+      '`bundleFirstCatalog` + `deferMushafPreload` are in the affected build, and the ' +
+      'device_tier context (is_low_ram). NOTE: if Android `release`/`dist` shows `None`, ' +
+      'the build can\'t be pinned until the native manifest tagging lands (TECH_DEBT #53).',
+  },
   {
     // ExpoKeepAwake.deactivate / ExpoSystemUI.setBackgroundColorAsync / etc.
     // all surface as "current activity is no longer available" when the OS
@@ -309,7 +353,10 @@ async function main() {
   // 2. Deterministic filter: level + ignore-list.
   const filtered = [];
   for (const i of issues) {
-    if (!LEVELS.includes(i.level)) continue;
+    // Keep the default fatal/error gate, but never drop the purpose-built
+    // silent-hang warning signals (MESSAGE_ALLOWLIST) — they are level=warning
+    // by design (nothing threw).
+    if (!LEVELS.includes(i.level) && !MESSAGE_ALLOWLIST.test(haystack(i))) continue;
     const ig = isIgnored(i);
     if (ig) {
       console.log(`  · skip ${i.shortId} (noise: "${ig}")`);
