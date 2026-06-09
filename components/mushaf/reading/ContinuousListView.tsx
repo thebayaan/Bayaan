@@ -285,7 +285,11 @@ const ContinuousListView = forwardRef<
     const didInitialScrollRef = useRef(false);
     useEffect(() => {
       if (didInitialScrollRef.current) return;
-      if (initialScrollIndex == null || initialScrollIndex <= 0) return;
+      // Include index 0 (surah opening at ayah 1): FlashList v2 still mis-lands
+      // it before measurement, so it needs the same 2-rAF correction as any
+      // other index. Excluding `<= 0` left translation/list view stuck below
+      // ayah 1 on cold open (#55); the player path (QuranView) lets 0 through.
+      if (initialScrollIndex == null) return;
       didInitialScrollRef.current = true;
       let inner = 0;
       const outer = requestAnimationFrame(() => {

@@ -20,7 +20,7 @@ signing keys and production credentials.
 | Media proxy (`qariah-media-proxy`) | `git@github.com:omar-zarka/qariah-media-proxy` (push it — S31.A1) | GitHub | **HIGH if not pushed** (was local-only) |
 | `.env.local` (37 secrets) | the Mac | 1Password vault | re-issue every credential |
 | Android upload keystore `.jks` + `.pem` | the Mac | 1Password vault | 🔴 Play upload-key reset (TECH_DEBT #29) |
-| Android keystore passwords (`BAYAAN_UPLOAD_*`) | `.env.local` | 1Password (text fields) | can't unlock the keystore |
+| Android keystore passwords (`QARIAH_UPLOAD_*`) | `.env.local` | 1Password (text fields) | can't unlock the keystore |
 | Google Play SA JSON | the Mac | 1Password vault | re-issue (blocked by GCP org policy #94) |
 | App Store Connect API key `.p8` | the Mac (download-once) | 1Password vault | re-issue from ASC |
 | iOS Apple Distribution cert + **private key** | macOS login Keychain | 1Password vault **as `.p12`** | 🔴 not re-downloadable → revoke + reissue + regen profiles |
@@ -95,7 +95,7 @@ npm run android   # boots the emulator past splash (Java 21 auto-pinned)
 
 If `ios-archive.sh` errors with "No signing certificate found" → the `.p12`
 re-import (3.5) didn't take. If `android-archive.sh` errors at `storePassword` →
-`.env.local` `BAYAAN_UPLOAD_*` values are wrong/missing.
+`.env.local` `QARIAH_UPLOAD_*` values are wrong/missing.
 
 ## 5. Ops-console / media-proxy — secrets NOT in a local file
 

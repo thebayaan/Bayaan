@@ -155,7 +155,7 @@ Pre-checks (apply to both beta and prod runs, both platforms):
 - **versionCode / build-number monotonicity.** TestFlight rejects an iOS build whose build number ≤ a prior upload for the same marketing version; Play rejects an Android AAB whose `versionCode` ≤ any prior upload. Both derive from `git rev-list --count HEAD`. After a squash-merge the count can drop — bump the marketing version (iOS) or confirm the Play versionCode is still above the last Play upload before uploading.
 - `xcodebuild -downloadPlatform iOS` has been run if Xcode was recently auto-updated (avoids "platform not installed" mid-archive — Sprint 13 retro).
 - ~10 GB free disk for the iOS archive + IPA + symbols.
-- `.env.local` exists with the credentials the chosen variant needs: `EXPO_PUBLIC_QF_*` for beta, `QF_PROD_CLIENT_ID` + `QF_PROD_SECRET` for prod (both scripts hard-fail on prod runs without them); `BAYAAN_UPLOAD_STORE_PASSWORD` / `_KEY_PASSWORD` for Android signing.
+- `.env.local` exists with the credentials the chosen variant needs: `EXPO_PUBLIC_QF_*` for beta, `QF_PROD_CLIENT_ID` + `QF_PROD_SECRET` for prod (both scripts hard-fail on prod runs without them); `QARIAH_UPLOAD_STORE_PASSWORD` / `_KEY_PASSWORD` for Android signing.
 - `ios/ExportOptions.plist` (prod) or `ios/ExportOptions.beta.plist` (beta) exists at repo root.
 - **External-state HEAD-check (parallel-sprint coordination).** Read `planning/ACTIVE_SPRINTS.md`. If any other sprint is `Active` or `Closing` with overlapping external-state-write claims (TestFlight / Play bundle variant, R2 catalog prefixes, ops-console operations, upstream PR targets):
   - Fetch + verify `qariah-main` HEAD matches the base this branch was cut from (or has only advanced with non-overlapping changes).

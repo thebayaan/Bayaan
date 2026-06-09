@@ -94,7 +94,7 @@ android {
         applicationId 'com.qariah.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1133
+        versionCode 1293
         versionName "3.1.8"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
@@ -125,13 +125,13 @@ android {
             keyPassword 'android'
         }
         release {
-            if (project.hasProperty('BAYAAN_UPLOAD_STORE_FILE')) {
-                storeFile file(project.properties['BAYAAN_UPLOAD_STORE_FILE'])
-                storePassword System.getenv('BAYAAN_UPLOAD_STORE_PASSWORD') ?: project.properties['BAYAAN_UPLOAD_STORE_PASSWORD']
-                keyAlias System.getenv('BAYAAN_UPLOAD_KEY_ALIAS') ?: project.properties['BAYAAN_UPLOAD_KEY_ALIAS'] ?: 'upload'
-                keyPassword System.getenv('BAYAAN_UPLOAD_KEY_PASSWORD') ?: project.properties['BAYAAN_UPLOAD_KEY_PASSWORD']
+            if (project.hasProperty('QARIAH_UPLOAD_STORE_FILE')) {
+                storeFile file(project.properties['QARIAH_UPLOAD_STORE_FILE'])
+                storePassword System.getenv('QARIAH_UPLOAD_STORE_PASSWORD') ?: project.properties['QARIAH_UPLOAD_STORE_PASSWORD']
+                keyAlias System.getenv('QARIAH_UPLOAD_KEY_ALIAS') ?: project.properties['QARIAH_UPLOAD_KEY_ALIAS'] ?: 'upload'
+                keyPassword System.getenv('QARIAH_UPLOAD_KEY_PASSWORD') ?: project.properties['QARIAH_UPLOAD_KEY_PASSWORD']
             } else {
-                println "WARNING: Release signing config 'BAYAAN_UPLOAD_STORE_FILE' not found in gradle.properties or environment variables. App will not be signed for release using custom keystore."
+                println "WARNING: Release signing config 'QARIAH_UPLOAD_STORE_FILE' not found in gradle.properties or environment variables. App will not be signed for release using custom keystore."
                 // Fall back to debug signing
                 storeFile file('debug.keystore')
                 storePassword 'android'
@@ -144,7 +144,7 @@ android {
         debug {
             // Qariah: use the embedded debug.keystore for dev builds. Original
             // template pointed at signingConfigs.release, which only works
-            // when BAYAAN_UPLOAD_STORE_FILE is set — fine for CI release builds,
+            // when QARIAH_UPLOAD_STORE_FILE is set — fine for CI release builds,
             // breaks local emu/sim boot-gate on a clean checkout.
             signingConfig signingConfigs.debug
         }

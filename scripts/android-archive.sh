@@ -15,10 +15,10 @@
 #      SENTRY_ALLOW_FAILURE=true is exported.
 #   2. :app:packageRelease aborts with "SigningConfig 'release' is missing
 #      required property 'storePassword'" — the keystore passwords
-#      (BAYAAN_UPLOAD_STORE_PASSWORD / _KEY_PASSWORD / _KEY_ALIAS) live in
+#      (QARIAH_UPLOAD_STORE_PASSWORD / _KEY_PASSWORD / _KEY_ALIAS) live in
 #      .env.local (gitignored) and android/app/build.gradle's
 #      signingConfigs.release reads them via System.getenv(...).
-#      BAYAAN_UPLOAD_STORE_FILE itself is a project property in
+#      QARIAH_UPLOAD_STORE_FILE itself is a project property in
 #      ~/.gradle/gradle.properties.
 #
 # Branch-driven QF environment (mirrors scripts/ios-archive.sh):
@@ -160,14 +160,14 @@ else
     exit 1
 fi
 
-# Pre-flight: the release keystore must be reachable. BAYAAN_UPLOAD_STORE_FILE
+# Pre-flight: the release keystore must be reachable. QARIAH_UPLOAD_STORE_FILE
 # is a project property in ~/.gradle/gradle.properties; if it's unset or the
 # file is missing, build.gradle silently falls back to debug signing — which
 # produces an APK that can't be uploaded to the Play Store. Fail loud instead.
 GRADLE_PROPS="$HOME/.gradle/gradle.properties"
-STORE_FILE="$(grep -E '^BAYAAN_UPLOAD_STORE_FILE=' "$GRADLE_PROPS" 2>/dev/null | head -1 | cut -d= -f2-)"
+STORE_FILE="$(grep -E '^QARIAH_UPLOAD_STORE_FILE=' "$GRADLE_PROPS" 2>/dev/null | head -1 | cut -d= -f2-)"
 if [ -z "$STORE_FILE" ]; then
-    echo -e "${RED}❌ BAYAAN_UPLOAD_STORE_FILE not set in $GRADLE_PROPS.${NC}"
+    echo -e "${RED}❌ QARIAH_UPLOAD_STORE_FILE not set in $GRADLE_PROPS.${NC}"
     echo -e "${RED}   Release build would fall back to debug signing.${NC}"
     exit 1
 fi
@@ -177,8 +177,8 @@ if [ ! -f "$STORE_FILE" ]; then
 fi
 echo -e "  Keystore:  ${GREEN}$STORE_FILE${NC}"
 
-if [ -z "$BAYAAN_UPLOAD_STORE_PASSWORD" ] || [ -z "$BAYAAN_UPLOAD_KEY_PASSWORD" ]; then
-    echo -e "${RED}❌ BAYAAN_UPLOAD_STORE_PASSWORD / _KEY_PASSWORD not found in .env.local.${NC}"
+if [ -z "$QARIAH_UPLOAD_STORE_PASSWORD" ] || [ -z "$QARIAH_UPLOAD_KEY_PASSWORD" ]; then
+    echo -e "${RED}❌ QARIAH_UPLOAD_STORE_PASSWORD / _KEY_PASSWORD not found in .env.local.${NC}"
     exit 1
 fi
 

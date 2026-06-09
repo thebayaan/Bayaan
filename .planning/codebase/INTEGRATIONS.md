@@ -113,10 +113,10 @@
 - `POSTMARK_FROM_EMAIL` - Sender email address (optional)
 
 **Build-time vars (gradle.properties for Android):**
-- `BAYAAN_UPLOAD_KEYSTORE_PATH` - Path to Android signing keystore
-- `BAYAAN_UPLOAD_KEYSTORE_PASSWORD` - Keystore password
-- `BAYAAN_UPLOAD_KEY_ALIAS` - Key alias
-- `BAYAAN_UPLOAD_KEY_PASSWORD` - Key password
+- `QARIAH_UPLOAD_KEYSTORE_PATH` - Path to Android signing keystore
+- `QARIAH_UPLOAD_KEYSTORE_PASSWORD` - Keystore password
+- `QARIAH_UPLOAD_KEY_ALIAS` - Key alias
+- `QARIAH_UPLOAD_KEY_PASSWORD` - Key password
 
 **Secrets location:**
 - `.env` file at project root (not committed, must be created locally)

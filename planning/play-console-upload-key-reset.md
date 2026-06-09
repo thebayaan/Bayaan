@@ -12,9 +12,9 @@
 |---|---|---|
 | New upload keystore | `~/.android/keystores/qariah-upload-key.jks` | RSA 2048, alias `upload`, SHA-1 `52:13:B5:AD:89:C8:55:CA:82:3D:20:86:0A:83:96:12:C7:86:C5:1A`, valid 25 years |
 | Public cert (PEM) | `~/.android/keystores/qariah-upload-cert.pem` | What you upload to Google in the reset request |
-| Keystore passphrase | `.env.local` (`BAYAAN_UPLOAD_STORE_PASSWORD`) | Same passphrase used for keystore + key entry |
-| `gradle.properties` | `~/.gradle/gradle.properties` (machine-local) | `BAYAAN_UPLOAD_STORE_FILE=/Users/omarzarka/.android/keystores/qariah-upload-key.jks` |
-| Gradle signing config | `android/app/build.gradle:101-122` | Inherited from upstream Bayaan; reads BAYAAN_UPLOAD_* env + properties |
+| Keystore passphrase | `.env.local` (`QARIAH_UPLOAD_STORE_PASSWORD`) | Same passphrase used for keystore + key entry |
+| `gradle.properties` | `~/.gradle/gradle.properties` (machine-local) | `QARIAH_UPLOAD_STORE_FILE=/Users/omarzarka/.android/keystores/qariah-upload-key.jks` |
+| Gradle signing config | `android/app/build.gradle:101-122` | Inherited from upstream Bayaan; reads QARIAH_UPLOAD_* env + properties |
 | Signed AAB | `android/app/build/outputs/bundle/release/app-release.aab` | After `./gradlew bundleRelease` succeeds |
 
 ---
