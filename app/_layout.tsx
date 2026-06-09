@@ -188,6 +188,13 @@ if (analyticsEnabled) {
     // dev/sim crashes is near zero.
     beforeSend(event) {
       if (event.environment === 'development') return null;
+      // Drop ALL simulator/emulator events. A RELEASE build on the iOS Simulator
+      // reports environment='production' (it's a Release config), so the dev-drop
+      // above misses it — and such events polluted prod Sentry with sim-only
+      // crashes that don't occur on real hardware (e.g. a boot-sentinel MMKV
+      // app-group throw on the iOS Simulator that filed false FATALs on a build
+      // that launches fine on real devices). Sentry sets contexts.device.simulator.
+      if (event.contexts?.device?.simulator === true) return null;
       // Best-effort QF user-state sync (posts/notes restore) is local-first
       // and non-fatal — it was the loudest issue in the project (QARIAHV2-7,
       // 100+ events, mostly transient "Network request failed"). Drop the

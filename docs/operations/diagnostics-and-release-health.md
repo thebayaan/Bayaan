@@ -114,13 +114,30 @@ them. **Detection is cloud + durable; remediation is local + device-gated.**
 
 ### Layer 1 — Detection (GitHub Action, twice daily)
 
-`.github/workflows/diagnostics-watch.yml` runs **08:13 + 20:13 UTC**, two jobs:
+`.github/workflows/diagnostics-watch.yml` runs **08:13 + 20:13 UTC**, three detector jobs (+ an optional enrich):
 
 | Job | Script | What it files |
 |---|---|---|
 | `sentry` | `scripts/sentry-triage.mjs` | NEW production crash-class issues (error/fatal), deduped, capped, with device/OS/release breakdown + correlation note. Labels: `sentry` `bug` `severity:*`. |
 | `posthog` | `scripts/posthog-triage.mjs` | PRODUCT-HEALTH regressions that never crash. Labels: `posthog` `investigate`/`regression` `severity:*`. |
+| `playstore` | `scripts/play-vitals-triage.mjs` | Android **ANR + native CRASH** issues pulled from the **Google Play Developer Reporting API** — the kernel-level / pre-JS-bridge / OEM-killed hangs Sentry can't see. Each issue carries the distinct-user count, the device/OEM + API-level spread, and the main-thread head of a sample thread dump. Labels: `play-store` `anr`/`crash` `investigate` `severity:*`. |
 | `claude-enrich` | (optional) | Root-cause comment per fresh issue. Gated on `vars.DIAGNOSTICS_TRIAGE_CLAUDE` (or legacy `SENTRY_TRIAGE_CLAUDE`) `== "true"`. |
+
+**What the Play-vitals lane sees (and why it's the third detector).** Sentry only
+catches what the in-app crash reporter can capture; an ANR where the OS kills the
+app before the JS bridge is up — or a kernel/native abort — never reaches it. The
+Play Developer Reporting API aggregates those from the OS side. The dominant shape
+in the current data is an ANR with the main thread idle in
+`MessageQueue.nativePollOnce` / "No focused window" — a **JS-thread cold-start /
+splash hang (Bug B)**, multi-OEM. The native dump can't name the JS culprit (Play's
+own "Main thread idle" insight flags it as non-actionable from the stack), so the
+detector's correlation note points the reader at the **boot sentinel** +
+**splash-hide watchdog** telemetry instead (cross-refs
+`planning/observability-gap-samsung-hang-2026-06-08.md`, TECH_DEBT #53, and issue
+#67). Auth is a Google **service-account JSON** (repo secret `GOOGLE_PLAY_SA_JSON`)
+with Play Developer Reporting read access; the script mints a short-lived OAuth
+token locally and never logs the key or token. Dry-run locally with:
+`GOOGLE_PLAY_SA_JSON=$(cat ~/.android/play-service-account.json) node scripts/play-vitals-triage.mjs --dry-run`.
 
 Both dedup by an embedded marker, so re-runs never double-file. Run either
 locally with `--dry-run` (source `.env.local` first), or from the Actions tab.
@@ -167,6 +184,9 @@ need their own check).
 |---|---|
 | `sentry` | filed from a Sentry crash |
 | `posthog` | filed from a PostHog product-health signal |
+| `play-store` | filed from a Google Play vitals ANR/crash (OS-side, not the in-app reporter) |
+| `anr` | a Play-vitals App-Not-Responding (main-thread hang) |
+| `crash` | a Play-vitals native crash |
 | `investigate` | correlational; needs a human (no stack trace) — not auto-fixable |
 | `regression` | a health ratio moved past threshold |
 | `remediation-drafted` | a draft fix PR exists; awaiting human review + device check |
