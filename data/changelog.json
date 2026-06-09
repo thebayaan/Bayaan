@@ -35,11 +35,6 @@
         "icon": "book-outline"
       },
       {
-        "title": "Adhkar (Hisnul Muslim)",
-        "description": "The complete Hisnul Muslim collection with audio playback, Play All, and saved favorites.",
-        "icon": "flower-outline"
-      },
-      {
         "title": "Sign in to restore your favorites",
         "description": "Sign in with your Quran Foundation account to automatically restore your favorite reciters and surahs from the original Qariah app. Or export and import your data from Settings › Your Data.",
         "icon": "cloud-download-outline"
@@ -68,11 +63,10 @@
         "Eight rewayat — Hafs, Warsh, Qalun, Al-Bazzi, Qunbul, Shu'bah, Al-Duri (Abu Amr), Al-Susi — with per-letter and whole-word diff highlighting; calligraphy glyphs (ScheherazadeNew) on every rewayah card",
         "Rewayah-aware player: verse text renders in the currently-playing rewayah; bookmarks remember their rewayah; a toast tells you when it switches",
         "Custom playlists with reorder + delete, plus curated playlists: Surahs of the Prophets (expanded), Stories from the Quran, and more",
-        "Complete Hisnul Muslim adhkar collection with audio, Play All, and saved favorites",
         "Sign in with your Quran Foundation account to restore favorite reciters and surahs from the original Qariah app",
         "Export and Import your data as JSON from Settings › Your Data — round-trippable backups, no account required",
         "Offline downloads for individual surahs and entire playlists, with progress tracking and storage management",
-        "Deep-linkable share buttons on verses, surahs, mushaf pages, reciters, recitations, adhkar, and dhikr"
+        "Deep-linkable share buttons on verses, surahs, mushaf pages, reciters, and recitations"
       ],
       "improvements": [
         "Settings › Default Reciter now lists all reciters with the complete Quran without requiring a search query",

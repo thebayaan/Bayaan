@@ -101,6 +101,17 @@ const branding = {
    */
   supportEmail: 'info@qariah.org',
 
+  /**
+   * Apple App Store numeric ID for Qariah's listing (the `id######` segment
+   * of the App Store URL). Drives the "Write a Review" deep link in
+   * utils/reviewUtils.ts. Verified 2026-06-07 via iTunes lookup:
+   * id 1594917787 → "Qariah" / com.qariah.app / Maryam Amirebrahimi.
+   * (Replaces the inherited Bayaan id 6648769980 → "Bayaan" / com.bayaan.app.)
+   * Android uses bundleId.android directly. Qariah-only for now; multi-tenant
+   * XF candidate (companion to Bayaan #271 which lifted PLAY_STORE_ID).
+   */
+  appStoreId: '1594917787',
+
   /** Extra URLs beyond upstream's flat support/terms/privacy/share fields. */
   urls: {
     home: 'https://qariah.org',

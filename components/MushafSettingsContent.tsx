@@ -1,5 +1,13 @@
 import React, {useMemo, useCallback, useState} from 'react';
-import {Alert, View, Text, StyleSheet, Switch, Pressable} from 'react-native';
+import {
+  Alert,
+  View,
+  Text,
+  StyleSheet,
+  Switch,
+  Pressable,
+  Linking,
+} from 'react-native';
 import {moderateScale, verticalScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
@@ -1041,6 +1049,17 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
               <Text style={styles.helperText}>
                 Show reflections from QuranReflect under each verse.
               </Text>
+              <Pressable
+                onPress={() =>
+                  Linking.openURL('https://quranreflect.com').catch(() => {})
+                }
+                hitSlop={8}
+                accessibilityRole="link"
+                accessibilityLabel="Learn more about QuranReflect">
+                <Text style={styles.learnMoreLink}>
+                  Learn more about QuranReflect ↗
+                </Text>
+              </Pressable>
             </View>
           )}
         </>
@@ -1691,6 +1710,13 @@ const createStyles = (theme: Theme) =>
       color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
       marginTop: verticalScale(4),
       marginBottom: verticalScale(8),
+      paddingHorizontal: moderateScale(16),
+    },
+    learnMoreLink: {
+      fontSize: moderateScale(11.5),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.primary,
+      marginBottom: verticalScale(10),
       paddingHorizontal: moderateScale(16),
     },
     colorPickerRow: {

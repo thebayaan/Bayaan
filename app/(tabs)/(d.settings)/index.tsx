@@ -1,5 +1,5 @@
 import React, {useMemo, useState, useEffect} from 'react';
-import {Text, Pressable, ScrollView, View, Linking, Switch} from 'react-native';
+import {Text, Pressable, ScrollView, View, Linking, Switch, Alert} from 'react-native';
 import {useRouter} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
 import {ScaledSheet, moderateScale} from 'react-native-size-matters';
@@ -31,8 +31,27 @@ import {
   ShieldLockIcon,
 } from '@/components/Icons';
 import {useDevSettingsStore} from '@/store/devSettingsStore';
+import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
+import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {ThemePicker} from '@/components/settings/ThemePicker';
 import branding from '@/config/branding';
+
+// Opens the user's mail composer pre-addressed to branding.supportEmail.
+// Calls Linking.openURL('mailto:…') directly instead of gating on
+// Linking.canOpenURL: on iOS canOpenURL('mailto:') returns false unless the
+// scheme is whitelisted in LSApplicationQueriesSchemes, which made the old
+// code fall back to branding.supportUrl (the marketing homepage) and read as
+// a dead link. If no mail handler exists, surface the address in an Alert so
+// the user can still reach us — never bounce to a web page.
+const openSupportEmail = async (subjectSuffix: string): Promise<void> => {
+  const subject = encodeURIComponent(`${branding.appName} ${subjectSuffix}`);
+  const mailto = `mailto:${branding.supportEmail}?subject=${subject}`;
+  try {
+    await Linking.openURL(mailto);
+  } catch {
+    Alert.alert('Email us', `Please reach us at ${branding.supportEmail}`);
+  }
+};
 
 const isExternalLink = (type: string): boolean => {
   return [
@@ -223,6 +242,7 @@ export default function SettingsScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const glassColorScheme = useGlassColorScheme();
   const {showFloatingDevMenu, toggleFloatingDevMenu} = useDevSettingsStore();
+  const {analyticsEnabled, setAnalyticsEnabled} = useAnalyticsConsentStore();
   const {status, signOut} = useAuth();
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [signOutModalOpen, setSignOutModalOpen] = useState(false);
@@ -247,6 +267,11 @@ export default function SettingsScreen() {
       cancelled = true;
     };
   }, [status]);
+
+  const handleAnalyticsToggle = (value: boolean) => {
+    setAnalyticsEnabled(value);
+    analyticsService.applyConsent(value);
+  };
 
   const handleSignOutConfirm = async () => {
     setSignOutModalOpen(false);
@@ -292,22 +317,10 @@ export default function SettingsScreen() {
         router.push('/(d.settings)/whats-new');
         break;
       case 'support':
-        // Prefer mailto: → opens user's mail app pre-addressed to
-        // branding.supportEmail. Falls back to supportUrl if Linking
-        // can't handle mailto: (rare; happens on devices without any
-        // mail app configured, e.g. fresh-install simulators).
-        {
-          const mailto = `mailto:${branding.supportEmail}?subject=${encodeURIComponent(`${branding.appName} support`)}`;
-          const canOpenMail = await Linking.canOpenURL(mailto);
-          await Linking.openURL(canOpenMail ? mailto : branding.supportUrl);
-        }
+        await openSupportEmail('support');
         break;
       case 'featureRequest':
-        {
-          const mailto = `mailto:${branding.supportEmail}?subject=${encodeURIComponent(`${branding.appName} feature request`)}`;
-          const canOpenMail = await Linking.canOpenURL(mailto);
-          await Linking.openURL(canOpenMail ? mailto : branding.supportUrl);
-        }
+        await openSupportEmail('feature request');
         break;
       case 'terms':
         await Linking.openURL(branding.termsUrl);
@@ -508,6 +521,39 @@ export default function SettingsScreen() {
             )}
           </View>
         ))}
+
+        {/* Privacy Section */}
+        <View style={styles.section}>
+          <Text style={styles.sectionHeader}>PRIVACY</Text>
+          {renderCard(
+            <View style={styles.settingsRow}>
+              <View style={styles.settingsItemIcon}>
+                <Feather
+                  name="bar-chart-2"
+                  size={moderateScale(20)}
+                  color={iconColor}
+                />
+              </View>
+              <View style={styles.settingsTextContainer}>
+                <Text style={styles.settingsTitle}>
+                  Share anonymous usage data
+                </Text>
+                <Text style={styles.settingsDescription}>
+                  Help improve {branding.appName} with anonymous, non-personal
+                  analytics. Your name and account are never shared.
+                </Text>
+              </View>
+              <Switch
+                value={analyticsEnabled}
+                onValueChange={handleAnalyticsToggle}
+                trackColor={trackColor}
+                thumbColor="#FFFFFF"
+                ios_backgroundColor={trackColor.false}
+                style={styles.switchStyle}
+              />
+            </View>,
+          )}
+        </View>
 
         {/* Developer Section */}
         {__DEV__ && (

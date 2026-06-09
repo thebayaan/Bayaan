@@ -88,20 +88,23 @@ export default function AboutScreen() {
           <View style={styles.section}>
             <Text style={styles.contentHeading}>Alhamdulillah</Text>
             <Text style={styles.bodyText}>
-              All praise is due to Allah for blessing us with the opportunity to
-              serve His Book and the Ummah. We are deeply grateful for being
-              chosen to develop this platform that connects people with the
-              beautiful recitation of the Holy Quran.
+              All praise belongs to Allah, who revealed His Book and made it easy
+              to remember. Qariah was built out of love for the Qur&apos;an and
+              for the women whose voices carry it. We ask Allah to accept this
+              small effort and make it a source of good for our daughters and for
+              the whole Ummah.
             </Text>
           </View>
 
           <View style={styles.section}>
             <Text style={styles.contentHeading}>Our Mission</Text>
             <Text style={styles.bodyText}>
-              Qariah is dedicated to making the beautiful recitation of the Holy
-              Quran accessible to everyone. We strive to provide a serene and
-              intuitive experience for listening to the Quran, featuring the
-              world&apos;s most renowned women reciters.
+              Qariah celebrates the recitation of the Holy Qur&apos;an by women —
+              contemporary and historical, gathered from across the world and
+              across many narrations. We&apos;ve brought over 60 reciters into one
+              calm, beautiful space, so that every listener — and especially the
+              next generation of girls — can hear the Qur&apos;an in a voice that
+              feels like their own.
             </Text>
           </View>
 
@@ -138,11 +141,6 @@ export default function AboutScreen() {
                 description="Thoughtfully organized surahs for different occasions and themes"
                 styles={styles}
               />
-              <Feature
-                title="Personalization"
-                description="Customize themes, accent colors, and audio settings to your liking"
-                styles={styles}
-              />
             </View>
           </View>
 
@@ -159,18 +157,8 @@ export default function AboutScreen() {
                 styles={styles}
               />
               <Feature
-                title="Word-by-Word Follow Along"
-                description="Real-time word highlighting synchronized with recitations to help you follow and learn"
-                styles={styles}
-              />
-              <Feature
                 title="Smart Bookmarking"
                 description="Save your favorite verses and track your progress across surahs"
-                styles={styles}
-              />
-              <Feature
-                title="Learning Tools"
-                description="Interactive features to help you memorize and understand the Quran better"
                 styles={styles}
               />
               <Feature
@@ -184,13 +172,11 @@ export default function AboutScreen() {
           <View style={styles.section}>
             <Text style={styles.contentHeading}>Our Commitment</Text>
             <Text style={styles.bodyText}>
-              We are committed to continuous improvement and maintaining the
-              highest standards of quality. Our team works diligently to ensure
-              that Qariah remains a reliable and respectful platform for Quranic
-              recitation. InshaAllah, with the help of Allah, we will continue
-              to develop and enhance these features to better serve the Ummah.
-              We are grateful for your support and feedback as we continue this
-              blessed journey together.
+              We&apos;re committed to honoring these reciters, and the Book they
+              recite, with the care it deserves. Qariah will stay a respectful,
+              thoughtfully curated home for the Qur&apos;an, and we&apos;ll keep
+              adding reciters and refining the experience, insha&apos;Allah. Thank
+              you for being part of this journey. May Allah accept it from us all.
             </Text>
           </View>
         </View>

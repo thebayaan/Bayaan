@@ -56,8 +56,6 @@ const config: ExpoConfig = {
       ? {associatedDomains: [`applinks:${ASSOCIATED_DOMAIN}`]}
       : {}),
     infoPlist: {
-      NSMicrophoneUsageDescription:
-        'This app uses the microphone to play audio.',
       NSAppleMusicUsageDescription:
         'This app uses Apple Music to play audio.',
       UILaunchStoryboardName: 'SplashScreen',
@@ -65,6 +63,12 @@ const config: ExpoConfig = {
       UIRequiresFullScreen: true,
       ITSAppUsesNonExemptEncryption: false,
       NSCameraUsageDescription: 'This app does not use the camera.',
+      // So Linking.canOpenURL('mailto:') returns true on iOS 9+ (schemes must
+      // be whitelisted here or canOpenURL always returns false). Settings →
+      // Help & Support / Feature Requests open mailto: to branding.supportEmail.
+      // Mirrored into the committed ios/*/Info.plist so it ships without a
+      // re-prebuild (keep both in sync — Sprint 32).
+      LSApplicationQueriesSchemes: ['mailto'],
       BGTaskSchedulerPermittedIdentifiers: [`${branding.bundleId.ios}.audio`],
       UIBackgroundModes: ['audio', 'remote-notification'],
       // CFBundleURLTypes intentionally omitted: Expo auto-generates URL
@@ -191,7 +195,10 @@ const config: ExpoConfig = {
   runtimeVersion: versionInfo.semanticVersion,
   plugins: [
     'expo-router',
-    ['expo-audio', {enableBackgroundPlayback: true}],
+    // microphonePermission:false — Qariah is playback-only; this stops expo-audio
+    // from injecting NSMicrophoneUsageDescription (iOS) + RECORD_AUDIO (Android),
+    // which the app never uses. (Sprint 32 — privacy hygiene.)
+    ['expo-audio', {enableBackgroundPlayback: true, microphonePermission: false}],
     'expo-sqlite',
     [
       'expo-splash-screen',

@@ -296,6 +296,14 @@ export interface QariahBranding extends Branding {
    */
   supportEmail: string;
 
+  /**
+   * Apple App Store numeric ID for this app's listing (the `id######`
+   * segment of the App Store URL). Drives the "Write a Review" deep link.
+   * Qariah-only for now; multi-tenant XF candidate (companion to Bayaan
+   * #271 which lifted PLAY_STORE_ID / RATED_KEY to branding.appSlug).
+   */
+  appStoreId: string;
+
   /** Extra URLs beyond upstream's flat support/terms/privacy/share fields. */
   urls: {
     readonly home: string;
