@@ -1,7 +1,8 @@
-# Diagnostics Watch — Sentry + PostHog + Play vitals → GitHub issue triage
+# Diagnostics Watch — Sentry + PostHog + Play/App-Store telemetry → GitHub issues
 #
-# Runs TWICE a day. Three independent detectors, one workflow (one place to
-# maintain, one schedule):
+# Runs TWICE a day. Six independent detectors, one workflow (one place to
+# maintain, one schedule). Three are crash/health TELEMETRY; three are USER
+# VOICE (reviews + tester feedback — where users tell us, in words, what broke):
 #
 #   1. sentry    — scripts/sentry-triage.mjs: NEW production crash-class issues
 #                  (level error/fatal), deduped, capped, filed as triaged issues
@@ -16,20 +17,36 @@
 #                  the kernel-level / pre-JS-bridge / OEM-killed hangs Sentry
 #                  can't see. Filed as `play-store` + `anr`/`crash` issues with
 #                  the device/OEM spread + the main-thread head of a sample dump.
+#   4. play-reviews       — scripts/play-reviews-triage.mjs: Google Play user
+#                  reviews (Android Publisher reviews.list). Low-star-with-text +
+#                  feature asks → `play-store` + `user-review` issues.
+#   5. appstore-reviews   — scripts/appstore-reviews-triage.mjs: App Store
+#                  customer reviews (ASC API). Same rule → `app-store` +
+#                  `user-review` issues.
+#   6. testflight-feedback — scripts/testflight-feedback-triage.mjs: TestFlight
+#                  tester screenshot + crash submissions (ASC API) across the prod
+#                  and internal-beta app records → `testflight` issues (all filed;
+#                  a tester opted in, so it is all signal).
 #
-# All three dedup against already-filed issues by an embedded marker, so re-runs
-# are idempotent and never double-file.
+# All six dedup against already-filed issues by an embedded marker, so re-runs
+# are idempotent and never double-file. EVERY lane is FILE-ONLY — root-causing is
+# the local `/loop`'s job, not this workflow's.
 #
 # This file SUPERSEDES the former `sentry-triage.yml` (same Sentry script, now
-# twice-daily and joined by the PostHog + Play-vitals detectors).
+# twice-daily and joined by the PostHog + Play-vitals + user-voice detectors).
 #
 # REQUIRED REPOSITORY SECRETS (Settings → Secrets and variables → Actions)
 # ----------------------------------------------------------------------
 #   SENTRY_READ_TOKEN            Sentry token: org:read + project:read + event:read
 #   POSTHOG_PERSONAL_API_TOKEN   PostHog personal API token (read) for the query API
 #   POSTHOG_PROJECT_ID           numeric PostHog project id  (already a repo secret)
-#   GOOGLE_PLAY_SA_JSON          Google service-account JSON (FULL string) with Play
-#                                Developer Reporting read access (for the Play vitals lane)
+#   GOOGLE_PLAY_SA_JSON          Google service-account JSON (FULL string). Reused by
+#                                BOTH Play lanes — vitals (playdeveloperreporting scope)
+#                                and reviews (androidpublisher scope). Same SA, two scopes.
+#   APP_STORE_CONNECT_API_KEY_ID       ASC API key id (the release-pipeline key; App Manager)
+#   APP_STORE_CONNECT_ISSUER_ID        ASC issuer id
+#   APP_STORE_CONNECT_API_KEY_P8_B64   base64 of the ASC .p8 private key
+#                                (the same key reads customerReviews + betaFeedback)
 #
 # OPTIONAL REPOSITORY VARIABLES
 #   vars.SENTRY_ORG              default "qariah"
@@ -149,5 +166,83 @@ jobs:
         run: |
           node scripts/play-vitals-triage.mjs \
             --max=10 \
+            ${{ (inputs.dry_run && '--dry-run') || '' }}
+
+  play-reviews:
+    name: Play reviews → issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      filed: ${{ steps.run.outputs.filed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Triage Google Play user reviews
+        id: run
+        env:
+          # Same SA as the Play-vitals lane; the script requests the
+          # androidpublisher scope (reviews) instead of playdeveloperreporting.
+          GOOGLE_PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SA_JSON }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/play-reviews-triage.mjs \
+            --max=15 \
+            ${{ (inputs.dry_run && '--dry-run') || '' }}
+
+  appstore-reviews:
+    name: App Store reviews → issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      filed: ${{ steps.run.outputs.filed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Triage App Store customer reviews
+        id: run
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_B64 }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/appstore-reviews-triage.mjs \
+            --max=15 \
+            ${{ (inputs.dry_run && '--dry-run') || '' }}
+
+  testflight-feedback:
+    name: TestFlight feedback → issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      filed: ${{ steps.run.outputs.filed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Triage TestFlight tester feedback
+        id: run
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          APP_STORE_CONNECT_API_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_B64 }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/testflight-feedback-triage.mjs \
+            --max=20 \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 

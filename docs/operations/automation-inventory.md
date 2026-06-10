@@ -3,7 +3,8 @@
 Single source of truth for every scheduled job / GitHub Action / Claude
 scheduled-task in the Qariah toolchain, with its trigger, required secrets,
 current status, and disposition (**keep / fix / monitor / close**). Audited
-Sprint 31 (S31.C2, 2026-06-05). Update this when an automation is added,
+Sprint 31 (S31.C2, 2026-06-05); user-voice lanes (Play/App-Store reviews +
+TestFlight feedback) added to `diagnostics-watch.yml` 2026-06-10. Update this when an automation is added,
 retired, or changes status — it exists so automation status is never ambiguous
 (the dead `qariah-upstream-sync` "cron" went unnoticed for months otherwise).
 
@@ -19,6 +20,7 @@ it's billing infra, not code — CLAUDE.md Sprint 26 learning #1.)
 
 | Workflow | Trigger | Does | Secrets | Status | Disposition |
 |---|---|---|---|---|---|
+| `diagnostics-watch.yml` | cron `13 8,20 * * *` (twice daily) + dispatch | **6 FILE-ONLY lanes → GitHub issues**, deduped + capped: `sentry` · `posthog` · `play-vitals` (ANR/crash) · `play-reviews` · `appstore-reviews` · `testflight-feedback`. Root-causing is the local `/loop`, not CI. Play-vitals filters legacy-v1 (Flutter, versionCode < 500) noise. | `SENTRY_READ_TOKEN`, `POSTHOG_PERSONAL_API_TOKEN`, `POSTHOG_PROJECT_ID`, `GOOGLE_PLAY_SA_JSON` (vitals + reviews), `APP_STORE_CONNECT_API_KEY_ID` / `_ISSUER_ID` / `_API_KEY_P8_B64` (reviews + TestFlight) | ✅ green | **keep** — primary user-issue intake |
 | `branding-conformance.yml` | push + PR | lints for hardcoded `Bayaan` / `thebayaan.com` outside `config/branding.*` | none | ✅ green | **keep** (hard CI gate) |
 | `lint.yml` | push + PR | ESLint (`no-dupe-keys: error` since S29) | none | ✅ green | **keep** |
 | `test.yml` | push + PR | unit tests (`verify-version-sync` etc.) | none | ✅ green | **keep** |

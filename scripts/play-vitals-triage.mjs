@@ -131,7 +131,21 @@ function loadServiceAccount() {
 const IGNORE_PATTERNS = [
   'TEST - Sentry Client Crash', // synthetic crash test
   'synthetic crash', // synthetic crash test (Sprint 8)
+  // Legacy Qariah **v1** (Flutter) crashes. v1 shipped on the SAME package id
+  // (com.qariah.app, versionCode ~35) and users who never updated still run it,
+  // so its io.flutter / libflutter.so ANRs+crashes leak into v2's Play vitals.
+  // The v2 RN codebase can't action them. The MIN_VERSION_CODE floor below is the
+  // primary filter (catches ALL v1 noise by build); these strings are a backstop
+  // for any v1 report whose versionCode metadata is missing. (#85/#96/#97.)
+  'libflutter.so',
+  'io.flutter',
 ];
+
+// Legacy-v1 cutoff. Qariah v1 (Flutter) is versionCode ≤ ~100; v2 (RN) is ≥ ~800
+// (it has never shipped below 812). Any issue whose newest affected build is
+// below this floor is legacy v1, not the current codebase — skip it. Issues with
+// NO versionCode metadata are kept (don't silently drop real v2 issues).
+const MIN_VERSION_CODE = Number(opt('min-version-code', '500')) || 500;
 
 // ---------------------------------------------------------------------------
 // Triage knowledge map — seeded from CLAUDE.md, TECH_DEBT, the 2026-06-08
@@ -485,6 +499,16 @@ async function main() {
   const enriched = [];
   for (const issue of issues) {
     const id = issueId(issue);
+    // Skip legacy Qariah v1 (Flutter) issues by build floor — BEFORE the costly
+    // per-issue sample-report fetch. Gate on the NEWEST affected build: if even
+    // the latest build still seeing this issue is below the v2 floor, it's v1-only
+    // noise. Issues with no versionCode metadata are kept (never silently drop a
+    // real v2 issue).
+    const newestVC = Number(issue.lastAppVersion?.versionCode ?? issue.firstAppVersion?.versionCode);
+    if (Number.isFinite(newestVC) && newestVC < MIN_VERSION_CODE) {
+      console.log(`  · skip ${id} (legacy v1 build ${newestVC} < ${MIN_VERSION_CODE})`);
+      continue;
+    }
     let sample = { head: '', devices: [] };
     try {
       const repFilt = encodeURIComponent(`errorIssueId = ${id}`);
