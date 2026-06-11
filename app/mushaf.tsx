@@ -51,12 +51,20 @@ export default function MushafScreen() {
   }, [surah, ayah]);
 
   // Allow landscape while the mushaf screen is open; re-lock portrait on exit.
+  // QARIAHV2-C (#54) — both calls guarded: the unmount-time re-lock especially
+  // races OEM Activity teardown (Samsung kills the Activity during playback →
+  // cleanup runs → ExpoScreenOrientation rejects with "current activity is no
+  // longer available"). Benign — there is nothing to orient anymore.
   useEffect(() => {
-    ScreenOrientation.unlockAsync();
+    ScreenOrientation.unlockAsync().catch(() => {
+      /* Activity may be gone (OEM-killed); benign, swallow it. */
+    });
     return () => {
       ScreenOrientation.lockAsync(
         ScreenOrientation.OrientationLock.PORTRAIT_UP,
-      );
+      ).catch(() => {
+        /* Activity may be gone (OEM-killed); benign, swallow it. */
+      });
     };
   }, []);
 

@@ -366,8 +366,17 @@ function RootLayout() {
   });
 
   // Lock to portrait by default; mushaf.tsx unlocks when that screen is active.
+  // QARIAHV2-C (#54) — guard the rejection: when the OEM kills the Activity
+  // (Samsung/OnePlus/Xiaomi during playback), in-flight ExpoScreenOrientation
+  // calls reject with "current activity is no longer available". Same benign
+  // class as the existing SystemUI/KeepAwake guards; orientation is
+  // meaningless on a dead Activity.
   useEffect(() => {
-    ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+    ScreenOrientation.lockAsync(
+      ScreenOrientation.OrientationLock.PORTRAIT_UP,
+    ).catch(() => {
+      /* Activity may be gone (OEM-killed); benign, swallow it. */
+    });
   }, []);
 
   // Tajweed data — defer until after first frame + interactions complete
