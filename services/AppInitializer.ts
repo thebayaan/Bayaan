@@ -28,6 +28,15 @@ import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStor
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import * as Font from 'expo-font';
+import * as Sentry from '@sentry/react-native';
+import {raceInitTimeout, INIT_TIMED_OUT} from '@/services/initTimeout';
+
+// Qariah (#53): splash-blocking init budgets. Generous vs the measured healthy
+// path (the slowest service, the bundled Tafseer/translation DB import, runs
+// ~1.4s on a Pixel 3 release build — Sprint 30) but finite, so a wedged SQLite
+// open / IO stall degrades the boot instead of holding the splash forever.
+const CRITICAL_SERVICE_TIMEOUT_MS = 10000;
+const NON_CRITICAL_BATCH_TIMEOUT_MS = 10000;
 
 interface ServiceInitializer {
   name: string;
@@ -107,42 +116,91 @@ class AppInitializer {
         const critical = this.services.filter(s => s.critical);
         const nonCritical = this.services.filter(s => !s.critical);
 
-        // Run critical services sequentially (order matters)
+        // Run critical services sequentially (order matters).
+        // Qariah (#53): each await is BOUNDED. Every captured field boot-hang
+        // (Sentry QARIAHV2-G/-N, OnePlus 8 Pro + Xiaomi, builds 1277-1293)
+        // wedged inside this method while the splash was held — an unbounded
+        // critical init must never be able to hold the splash forever. On
+        // timeout we log + breadcrumb and CONTINUE degraded; the service's
+        // promise is not cancelled, so if it settles late its work still
+        // lands. The per-service breadcrumb means the next field stall names
+        // the exact service instead of the whole method.
         for (const service of critical) {
           const serviceStartTime = Date.now();
           console.log(`[AppInitializer] Initializing ${service.name}...`);
-          await service.initialize();
+          Sentry.addBreadcrumb({
+            category: 'boot',
+            message: `init:${service.name}`,
+            level: 'info',
+          });
+          const result = await raceInitTimeout(
+            service.initialize(),
+            CRITICAL_SERVICE_TIMEOUT_MS,
+          );
           const serviceTime = Date.now() - serviceStartTime;
+          if (result === INIT_TIMED_OUT) {
+            console.warn(
+              `[AppInitializer] ⏱ ${service.name} exceeded ${CRITICAL_SERVICE_TIMEOUT_MS}ms — continuing boot degraded (#53)`,
+            );
+            Sentry.captureMessage('app-init-service-timeout', {
+              level: 'warning',
+              tags: {scope: 'cold-start', init_service: service.name},
+              extra: {timeout_ms: CRITICAL_SERVICE_TIMEOUT_MS},
+            });
+            continue;
+          }
           console.log(
             `[AppInitializer] ✓ ${service.name} initialized (${serviceTime}ms)`,
           );
         }
 
-        // Run non-critical services in parallel
+        // Run non-critical services in parallel.
+        // Qariah (#53): bounded as a batch. `Promise.allSettled` absorbs
+        // rejections but NOT hangs — one never-settling non-critical service
+        // used to hold the splash forever, which contradicts "non-critical".
         if (nonCritical.length > 0) {
           console.log(
             `[AppInitializer] Running ${nonCritical.length} non-critical services in parallel...`,
           );
-          const results = await Promise.allSettled(
-            nonCritical.map(async service => {
-              const serviceStartTime = Date.now();
-              console.log(`[AppInitializer] Initializing ${service.name}...`);
-              await service.initialize();
-              const serviceTime = Date.now() - serviceStartTime;
-              console.log(
-                `[AppInitializer] ✓ ${service.name} initialized (${serviceTime}ms)`,
-              );
-            }),
+          Sentry.addBreadcrumb({
+            category: 'boot',
+            message: 'init:non-critical-batch',
+            level: 'info',
+          });
+          const settled = await raceInitTimeout(
+            Promise.allSettled(
+              nonCritical.map(async service => {
+                const serviceStartTime = Date.now();
+                console.log(`[AppInitializer] Initializing ${service.name}...`);
+                await service.initialize();
+                const serviceTime = Date.now() - serviceStartTime;
+                console.log(
+                  `[AppInitializer] ✓ ${service.name} initialized (${serviceTime}ms)`,
+                );
+              }),
+            ),
+            NON_CRITICAL_BATCH_TIMEOUT_MS,
           );
 
-          results.forEach((result, index) => {
-            if (result.status === 'rejected') {
-              console.warn(
-                `[AppInitializer] Non-critical service ${nonCritical[index].name} failed, continuing...`,
-                result.reason,
-              );
-            }
-          });
+          if (settled === INIT_TIMED_OUT) {
+            console.warn(
+              `[AppInitializer] ⏱ non-critical batch exceeded ${NON_CRITICAL_BATCH_TIMEOUT_MS}ms — continuing boot degraded (#53)`,
+            );
+            Sentry.captureMessage('app-init-service-timeout', {
+              level: 'warning',
+              tags: {scope: 'cold-start', init_service: 'non-critical-batch'},
+              extra: {timeout_ms: NON_CRITICAL_BATCH_TIMEOUT_MS},
+            });
+          } else {
+            settled.forEach((result, index) => {
+              if (result.status === 'rejected') {
+                console.warn(
+                  `[AppInitializer] Non-critical service ${nonCritical[index].name} failed, continuing...`,
+                  result.reason,
+                );
+              }
+            });
+          }
         }
 
         this.initialized = true;

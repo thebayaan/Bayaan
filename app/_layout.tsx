@@ -296,6 +296,12 @@ function RootLayout() {
   const [appIsReady, setAppIsReady] = useState(false);
   const [isPlayerReady, setIsPlayerReady] = useState(false);
   const [mushafRestoreHandled, setMushafRestoreHandled] = useState(false);
+  // Qariah (#53): set by the splash watchdog when the gate flags haven't all
+  // flipped within budget — bypasses EVERY splash gate (including fontsLoaded,
+  // which can't be flipped from here) so a stalled boot reveals a degraded
+  // app instead of an infinite splash. Field data: real-user boots wedged at
+  // 12s+ with app_is_ready/player_ready false (OnePlus 8 Pro ×3, build 1293).
+  const [forceReveal, setForceReveal] = useState(false);
   const [setupError, setSetupError] = useState<Error | null>(null);
   const router = useRouter();
   const initializationRef = useRef(false);
@@ -441,6 +447,11 @@ function RootLayout() {
         elapsed_ms: elapsed,
         platform: Platform.OS,
       });
+      // Qariah (#53): after reporting, force-reveal. A degraded-but-usable
+      // app beats an infinite splash — services that finish late still hydrate
+      // their stores, and a wedged one costs its feature, not the whole app.
+      // The event above still fires first, so observability is preserved.
+      setForceReveal(true);
     }, SPLASH_TTI_BUDGET_MS);
     return () => clearTimeout(t);
   }, []);
@@ -448,11 +459,12 @@ function RootLayout() {
   const onLayoutRootView = useCallback(async () => {
     try {
       if (
-        appIsReady &&
-        fontsLoaded &&
-        isPlayerReady &&
-        !hasShareIntent &&
-        mushafRestoreHandled
+        (appIsReady &&
+          fontsLoaded &&
+          isPlayerReady &&
+          !hasShareIntent &&
+          mushafRestoreHandled) ||
+        forceReveal
       ) {
         await SplashScreen.hideAsync();
         // @ai REPORT-ONLY — splash actually hidden; record TTI success (§3).
@@ -467,6 +479,7 @@ function RootLayout() {
     isPlayerReady,
     hasShareIntent,
     mushafRestoreHandled,
+    forceReveal,
     recordSplashHidden,
   ]);
 
@@ -733,6 +746,19 @@ function RootLayout() {
     if (!appIsReady || !isPlayerReady || hasShareIntent) return;
 
     let cancelled = false;
+    // Qariah (#53/#71): this flag gates the splash, so flipping it must NEVER
+    // depend solely on unbounded steps. Two such steps live in this effect:
+    // the AsyncStorage `isOnboarded()` read, and the
+    // `InteractionManager.runAfterInteractions` defer — the latter is starved
+    // for as long as any interaction handle is held (nav transitions,
+    // JS-driven animations), which a Sentry `splash-hide-timeout` event from a
+    // Samsung A35 caught doing exactly that (gate still false at 17s with
+    // every other gate true). The deadline bounds the WHOLE effect: the
+    // redirect logic still completes whenever its async steps land, but the
+    // splash gate flips by the deadline no matter what.
+    const gateDeadline = setTimeout(() => {
+      if (!cancelled) setMushafRestoreHandled(true);
+    }, 4000);
     (async () => {
       const onboarded = await isOnboarded();
       if (cancelled) return;
@@ -762,6 +788,7 @@ function RootLayout() {
 
     return () => {
       cancelled = true;
+      clearTimeout(gateDeadline);
     };
   }, [appIsReady, isPlayerReady, hasShareIntent]);
 
@@ -770,11 +797,12 @@ function RootLayout() {
   // mushafRestoreHandled flips after the initial layout.
   useEffect(() => {
     if (
-      appIsReady &&
-      fontsLoaded &&
-      isPlayerReady &&
-      !hasShareIntent &&
-      mushafRestoreHandled
+      (appIsReady &&
+        fontsLoaded &&
+        isPlayerReady &&
+        !hasShareIntent &&
+        mushafRestoreHandled) ||
+      forceReveal
     ) {
       SplashScreen.hideAsync().catch(() => {});
       // @ai REPORT-ONLY — splash hidden via the late-settle path; record TTI
@@ -788,6 +816,7 @@ function RootLayout() {
     isPlayerReady,
     hasShareIntent,
     mushafRestoreHandled,
+    forceReveal,
     recordSplashHidden,
   ]);
 
@@ -809,7 +838,14 @@ function RootLayout() {
     );
   }
 
-  if (!fontsLoaded || !isPlayerReady || !appIsReady) {
+  // Qariah (#53): forceReveal must bypass this guard too — hiding the splash
+  // while still returning null would swap an infinite splash for an infinite
+  // blank window (caught in PR review). Revealing with these flags false is
+  // the intended degraded state: system fonts fall back, screens render empty
+  // states, and services that finish late still hydrate their stores (SQLite
+  // calls against an uninitialized service throw catchable JS errors, not
+  // native crashes — the accepted #53 tradeoff).
+  if (!forceReveal && (!fontsLoaded || !isPlayerReady || !appIsReady)) {
     return null;
   }
 
