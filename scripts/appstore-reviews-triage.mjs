@@ -46,6 +46,21 @@ const MARKER = 'appstore-review-id:';
 const LABEL = 'app-store';
 const REVIEWS_URL = `https://appstoreconnect.apple.com/apps/${APP_ID}/distribution/reviews`;
 
+// Legacy-v1 guard. The public App Store build of com.qariah.app is still
+// Qariah v1 (Flutter); v2 (the codebase in THIS repo) has only ever shipped to
+// TestFlight, with 4.0.0 pending public release. So every App Store *review*
+// today is a review of v1 — filing them as v2 issues manufactures phantom bugs
+// (#118/#121/#124/#126/#127 were all 2025-era v1 reviews mis-filed against v2).
+// Skip anything created before v2's public App Store launch. The customerReviews
+// API carries no app-version field, so a createdDate cutoff is the only lever.
+// Mirrors the Play-vitals lane's versionCode<500 legacy filter.
+//
+// Default sentinel ('2099-01-01') PAUSES the lane until v2 is public — set
+// V2_APPSTORE_LAUNCH_DATE (ISO date) to 4.0.0's App Store release date to
+// resume. Reviews before that date stay v1-attributed forever.
+const V2_APPSTORE_LAUNCH_DATE =
+  process.env.V2_APPSTORE_LAUNCH_DATE || '2099-01-01';
+
 function classify(rating, title, body) {
   const text = `${title || ''} ${body || ''}`.trim();
   const hasText = text.length > 0;
@@ -110,12 +125,35 @@ async function main() {
   const reviews = resp.data || [];
   console.log(`  fetched: ${reviews.length} recent review(s)`);
 
+  const cutoff = Date.parse(V2_APPSTORE_LAUNCH_DATE);
+  if (V2_APPSTORE_LAUNCH_DATE === '2099-01-01') {
+    console.log(
+      '  ⚠ lane PAUSED — v2 is not yet public on the App Store, so every App Store review is legacy v1.\n' +
+        '    Set V2_APPSTORE_LAUNCH_DATE to 4.0.0’s release date to resume filing.',
+    );
+  } else {
+    console.log(
+      `  v1/v2 cutoff: skipping reviews before ${V2_APPSTORE_LAUNCH_DATE}`,
+    );
+  }
+
   const already = existingMarkers(LABEL, MARKER, {dryRun: args.dryRun});
   console.log(`  already filed: ${already.size}`);
 
   const candidates = [];
+  let skippedV1 = 0;
   for (const r of reviews) {
     const a = r.attributes || {};
+    // Legacy-v1 date guard — drop reviews of the pre-v2 public App Store app.
+    const created = Date.parse(a.createdDate || '');
+    if (
+      Number.isFinite(cutoff) &&
+      Number.isFinite(created) &&
+      created < cutoff
+    ) {
+      skippedV1++;
+      continue;
+    }
     const rating = Number(a.rating) || 0;
     const c = classify(rating, a.title, a.body);
     if (!c.file) continue;
@@ -139,7 +177,7 @@ async function main() {
   console.log(
     `  new user-issue reviews: ${fresh}${
       deferred > 0 ? ` (capping at ${args.max}, +${deferred} next run)` : ''
-    }`,
+    }${skippedV1 > 0 ? `  ·  skipped ${skippedV1} legacy-v1 review(s)` : ''}`,
   );
 
   const items = toFile.map(c => ({
