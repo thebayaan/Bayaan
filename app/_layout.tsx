@@ -68,6 +68,8 @@ import {
   markBootCompleted,
   consumePreviousIncompleteBoot,
 } from '@/services/diagnostics/bootSentinel';
+import {consumeKilledPlayback} from '@/services/diagnostics/playbackSentinel';
+import {useDeepLinkWatchdog} from '@/services/diagnostics/deepLinkWatchdog';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {AuthProvider} from '@/services/auth';
 import {UserStateProvider} from '@/services/userState';
@@ -244,6 +246,11 @@ function AnalyticsConnector(): null {
     diagNav(pathname);
   }, [pathname]);
 
+  // @ai REPORT-ONLY deep-link receipt/completion watchdog (#105) — records
+  // every navigational link and fires `deeplink-dropped` if the router never
+  // reaches the target. Never navigates or retries.
+  useDeepLinkWatchdog(pathname);
+
   // Connect PostHog instance to analytics service
   useEffect(() => {
     if (posthog) {
@@ -269,6 +276,31 @@ function AnalyticsConnector(): null {
     analyticsService.trackBootNotCompleted({
       failed_version: prev.version,
       failed_build: prev.build,
+      detected_at_ms: Date.now(),
+    });
+  }, [posthog]);
+
+  // @ai REPORT-ONLY playback-kill sentinel report (#54's user symptom / #104).
+  // If a PREVIOUS process died while audio was playing (the sentinel in
+  // ExpoAudioProvider was never cleared — OEM task killer, swipe-away, or
+  // crash mid-playback), report it once now that PostHog is connected. The
+  // death itself emits nothing, so this next-launch report is the only signal.
+  // Observe + report only; no playback or boot-flow change.
+  useEffect(() => {
+    if (!posthog) return;
+    const killed = consumeKilledPlayback();
+    if (!killed) return;
+    Sentry.captureMessage('playback-killed-in-background', {
+      level: 'warning',
+      tags: {scope: 'audio'},
+      extra: {...killed, detected_at_ms: Date.now()},
+    });
+    analyticsService.trackPlaybackKilledInBackground({
+      surah_id: killed.surahId,
+      reciter_id: killed.reciterId,
+      reciter_name: killed.reciterName,
+      position_sec: killed.positionSec,
+      started_at_ms: killed.startedAt,
       detected_at_ms: Date.now(),
     });
   }, [posthog]);

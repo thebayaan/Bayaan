@@ -24,6 +24,11 @@ import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStor
 import {useAmbientStore} from '@/store/ambientStore';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {mushafAudioService} from './MushafAudioService';
+import {
+  markPlaybackActive,
+  updatePlaybackPosition,
+  clearPlaybackActive,
+} from '@/services/diagnostics/playbackSentinel';
 
 // Throttle interval for progress updates — wider on Android to reduce re-renders
 const PROGRESS_UPDATE_INTERVAL = Platform.OS === 'android' ? 2000 : 1000;
@@ -51,6 +56,13 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
   });
   const isHandlingTrackEnd = useRef(false);
   const wasPlaying = useRef(false);
+  // @ai REPORT-ONLY playback-kill sentinel arm-state (#54/#104). Tracked
+  // separately from `wasPlaying` because `wasPlaying` flips to false on a
+  // mid-play BUFFERING tick — so a user pause that lands after a rebuffer
+  // would otherwise leave the sentinel armed and false-report a kill. This
+  // ref arms once on entering playing and disarms on the first
+  // non-playing/non-buffering state, regardless of buffering churn.
+  const playbackSentinelArmed = useRef(false);
 
   // Analytics refs
   const playbackStartTimeRef = useRef(0);
@@ -203,6 +215,12 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
         analyticsService.updatePlaybackProgress(
           Math.round(status.currentTime * 1000),
         );
+
+        // @ai REPORT-ONLY playback-kill sentinel (#54/#104): refresh where the
+        // audio currently is, so a process death reports the position it died
+        // at. Already inside the throttled progress path — one tiny sync MMKV
+        // write per tick.
+        updatePlaybackPosition(status.currentTime);
       }
     }
 
@@ -319,6 +337,29 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
       if (state === 'paused' && wasPlaying.current && status.duration > 0) {
         persistCurrentProgress(status.currentTime, status.duration, true);
       }
+    }
+
+    // @ai REPORT-ONLY playback-kill sentinel (#54's user symptom / #104):
+    // keep a synchronous MMKV record while audio is audibly playing; clear it
+    // when JS observes the stop. If the process dies with the record still set
+    // (OEM task killer, swipe-away from recents, crash mid-playback), the NEXT
+    // launch reports `playback-killed-in-background` — today that death is a
+    // silent absence of events. Buffering does NOT disarm (a mid-buffer kill is
+    // still a mid-playback kill); the first non-playing/non-buffering state
+    // does. Does not alter playback.
+    if (status.playing) {
+      if (!playbackSentinelArmed.current) {
+        playbackSentinelArmed.current = true;
+        markPlaybackActive({
+          surahId: currentTrack?.surahId ?? null,
+          reciterId: currentTrack?.reciterId ?? null,
+          reciterName: currentTrack?.reciterName ?? null,
+          positionSec: status.currentTime,
+        });
+      }
+    } else if (!status.isBuffering && playbackSentinelArmed.current) {
+      playbackSentinelArmed.current = false;
+      clearPlaybackActive();
     }
 
     wasPlaying.current = status.playing;

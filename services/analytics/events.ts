@@ -41,6 +41,8 @@ export const ANALYTICS_EVENTS = {
   BOOT_NOT_COMPLETED: 'boot_not_completed',
   SPLASH_HIDDEN: 'splash_hidden',
   SPLASH_STALLED: 'splash_stalled',
+  PLAYBACK_KILLED_IN_BACKGROUND: 'playback_killed_in_background',
+  DEEPLINK_DROPPED: 'deeplink_dropped',
 } as const;
 
 export interface PlaybackStartedProps {
@@ -243,4 +245,26 @@ export interface SplashHiddenProps {
 export interface SplashStalledProps {
   elapsed_ms: number;
   platform: string;
+}
+
+/** A *previous* process died while audio was playing (playback sentinel never
+ *  cleared — OEM task-killer kill, user swipe-away, or crash mid-playback).
+ *  Reported on the NEXT launch; the only signal that survives the death. */
+export interface PlaybackKilledInBackgroundProps {
+  surah_id: string | null;
+  reciter_id: string | null;
+  reciter_name: string | null;
+  position_sec: number;
+  started_at_ms: number;
+  detected_at_ms: number;
+}
+
+/** A navigational deep link was received but the router never reached its
+ *  target within the budget (#105 — link silently dropped on slow cold start).
+ *  REPORT-ONLY: the watchdog never retries or navigates. */
+export interface DeepLinkDroppedProps {
+  target_path: string;
+  pathname_at_check: string;
+  cold: boolean;
+  elapsed_ms: number;
 }

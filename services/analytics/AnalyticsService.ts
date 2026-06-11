@@ -33,6 +33,8 @@ import {
   BootNotCompletedProps,
   SplashHiddenProps,
   SplashStalledProps,
+  PlaybackKilledInBackgroundProps,
+  DeepLinkDroppedProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
@@ -284,6 +286,16 @@ class AnalyticsServiceImpl {
 
   trackSplashStalled(props: SplashStalledProps): void {
     this.capture(ANALYTICS_EVENTS.SPLASH_STALLED, {...props});
+  }
+
+  trackPlaybackKilledInBackground(
+    props: PlaybackKilledInBackgroundProps,
+  ): void {
+    this.capture(ANALYTICS_EVENTS.PLAYBACK_KILLED_IN_BACKGROUND, {...props});
+  }
+
+  trackDeepLinkDropped(props: DeepLinkDroppedProps): void {
+    this.capture(ANALYTICS_EVENTS.DEEPLINK_DROPPED, {...props});
   }
 
   // --- Identity ---
