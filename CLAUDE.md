@@ -97,6 +97,27 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-06-11 — **Sprint 33 (Stability landing + background-audio kill fix + RFC responses + triage) CLOSED.** PR [#155](https://github.com/omar-zarka/qariah-v2/pull/155) → `qariah-main` `aec8b02`. Detail in `planning/handoffs/handoff-sprint-33.md` + `planning/sprint-33-plan.md` + `planning/background-audio-kill-diagnosis-2026-06-10.md`.
+
+**Headline:** The **OEM background-audio kill** (the tester's symptom, root-caused 2026-06-10) is fixed + **device-verified on the A35**. Plus 5 stability PRs landed, baseline + comparison public betas shipped to soak-compare, all three Osman RFC reviews answered, the open user-bug/crash queue triaged.
+
+**Sprint 33 deliverables:**
+- **S33.1** — merged #102 (boot-splash gates) / #103 (reciter skeleton) / #106 (orientation guards) / #107 (playback+deeplink telemetry) / #136 (App Store v1-review triage guard). **Baseline public beta `3.1.8 (1300)`** both platforms.
+- **S33.2 (background-audio kill fix, DEVICE-VERIFIED)** — the `playback-killed-in-background` sentinel (process-death variant) now also trips a one-time, dismissible **battery-unrestrict Alert** (`Linking.openSettings`, reactive `store/backgroundPlaybackStore.ts` → no nag/race); new `playback-stopped-in-background` telemetry for the silent player-death variant; new `hooks/useBackgroundPlaybackPrompt.ts`. **Verified on A35** (release 1303): restricted-bucket process kill → 2 Sentry `playback-killed` events → prompt displayed.
+- **S33.3** — Osman RFC reviews addressed: Bayaan [#291](https://github.com/thebayaan/Bayaan/pull/291) (RFC-017), [#299](https://github.com/thebayaan/Bayaan/pull/299) (RFC-018), [#302](https://github.com/thebayaan/Bayaan/pull/302) (RFC-019); [#292](https://github.com/thebayaan/Bayaan/pull/292) re-review.
+- **S33.4** — #138 closed (mailto rows + adhkar gating already fixed on baseline; report was build 992).
+- **S33.5/6** — #143/#125/#150–#154 `monitoring` (diffuse low-RAM OOM on vc1255); **#149 closed as a measurement artifact** (per-page-turn ratio + 40% fresh-install wave distort `X/app_opened`; `deferMushafPreload` exonerated); #120 deferred; #119/#123 flagged for visual review.
+
+**Comparison betas (soak):** baseline `3.1.8 (1300)` off `f52f66c` (iOS UUID `fc50833b-2c5f-4713-9bb5-2058610fcb3f`; Play beta Edit `04012956557826872128`) vs **comparison `3.1.8 (1301)` off `aec8b02`** (iOS UUID `fd763897-13e7-4dd5-8c8c-840b39b02a00`; Android Play beta vc1301). Soak a few days; compare `playback-killed`/`playback-stopped` rates + prompt impact; promote 1301 → prod if it holds.
+
+**New standing rules (Sprint 33):**
+1. **Device-verify background-audio detection before shipping.** The A35 verify caught that the foreground-only `playback-stopped` detector never fired (this OEM's restriction-stop is a JS-observed pause that disarms the sentinel). Anchor the user-facing prompt to the *reliably-caught* process-death signal; treat the survive-variant detector as best-effort telemetry.
+2. **The OEM background-kill outcome is non-deterministic** (process-death vs service-stop-survives vs audio-survives-despite-the-log) even on one device across runs — cover both process-death (reliable) and silent player-death (best-effort).
+3. **"playing→false while backgrounded" is NOT specific to battery-restriction** — it also fires on calls / audio-focus loss / notification pause. Detect the OEM kill via the *silent* signature (sentinel still armed on foreground / process death), never the disarm moment.
+4. **PostHog raw event-count ratios mislead at beta scale** (#149): per-page-turn events + fresh-install waves distort `X/app_opened` — use per-user funnels with a cohort-maturity window.
+
+---
+
 2026-06-07 — **Sprint 32 (Settings-page fixes + privacy hardening) CLOSED — boot-gate PASS + BETA published both platforms `3.1.8 (1292)`.** User-directed single-session sprint. Detail in `planning/retro-sprint-32.md` + `planning/handoffs/handoff-sprint-32.md` + `planning/sprint-32-plan.md`. Branch `sprint-32-qariah-settings-fixes` (worktree `.claude/worktrees/strange-jennings-f87983`), base `qariah-main @ c70f043`.
 
 **Headline:** 7 user-reported Settings defects fixed + a privacy-accuracy pass the Settings work surfaced. Two "looks-correct-but-broken" catches during ramp-up: Help & Support / Feature Requests weren't missing mailto — they fell through a `canOpenURL('mailto')` guard to a dead `supportUrl` (qariah.org is an SPA serving the homepage for every path); and "Write a Review" deep-linked to **Bayaan's** App Store listing (`6648769980` = "Bayaan"/com.bayaan.app — a pre-fork 2025 commit).

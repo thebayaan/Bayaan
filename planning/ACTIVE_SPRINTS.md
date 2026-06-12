@@ -33,16 +33,7 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-### Sprint 33 — Stability landing + background-audio fix + RFC responses + bug triage
-- **Status:** Active — kicked off 2026-06-11.
-- **Branch:** `sprint-33-qariah-stability-and-bg-audio`. **Worktree:** `~/claude/qariah-v2-sprint-33`. **Base:** `qariah-main @ f52f66c` (after S33.1 merged #102/#103/#106/#107/#136).
-- **Story IDs:** S33.1 (land 5 PRs — DONE + baseline public beta), S33.2 (background-audio kill fix: battery-opt exemption prompt + `playback-stopped-in-background` telemetry, TECH_DEBT task #9), S33.3 (RFC responses #291/#299/#302 + #292 re-review), S33.4 (fix #138 Settings 404 + adhkar route leak), S33.5 (crash triage #143/#125), S33.6 (feedback triage #119/#123; defer+doc #120 Spanish), S33.7 (boot-gate + comparison beta).
-- **File footprint:** `services/audio/ExpoAudioProvider.tsx`, `services/diagnostics/playbackSentinel.ts`, `android/app/src/main/AndroidManifest.xml` + a new battery-exemption config plugin / prompt component, `app/(tabs)/(d.settings)/*` (#138 links), `services/analytics/*` (new event). Governance docs.
-- **External-state-write claims:** TestFlight + Play **beta** uploads (S33.1 baseline + S33.7 comparison, `com.qariah.app` public-beta / Play beta track). **No R2 catalog mutation. No DATA_VERSION bump.** Upstream: revisions to existing Bayaan #291/#299/#302/#292 (no new file overlap); possible new battery-exemption RFC.
-- **Reserved counters:** DIVERGENCE_LEDGER new "2026-06-11 — Sprint 33" section (battery-exemption + playback-stopped telemetry); TECH_DEBT task #9 → resolved; new rows from #138/#143/#125 triage. DATA_VERSION unchanged (9).
-- **Collision check (hard-rule #14):** zero other Active/Closing sprints. No collision.
-- **Progress (2026-06-11):** S33.1 ✅ 5 PRs merged to `qariah-main` (`f52f66c`) + **baseline public beta `3.1.8 (1300)` both platforms** (iOS TestFlight Public Link UUID `fc50833b-2c5f-4713-9bb5-2058610fcb3f`; Android Play beta Edit `04012956557826872128`, versionCode 1300). S33.2 ✅ implemented + committed (`59974ae`, tsc+prettier clean) — device-verify owed. S33.3 ✅ all 3 RFC reviews addressed (Bayaan #291 `46a1454` / #299 `653785d` / #302 `3c50492`) + #292 re-review nudge. S33.4 ✅ #138 closed fixed-in-baseline. S33.5/6 ✅ #143/#125 classified (monitoring), #120 deferred+doc; #119/#123 flagged for visual review.
-- **TestFlight beta:** S33.1 baseline ✅ `3.1.8 (1300)`. S33.7 comparison (with S33.2) pending — after baseline soak.
+*(none)*
 
 ---
 
@@ -53,6 +44,15 @@ Every active sprint declares the following at kickoff:
 ---
 
 ## Closed (last 30 days)
+
+### Sprint 33 — Stability landing + background-audio kill fix + RFC responses + triage
+- **Status:** Closed 2026-06-11 — PR [omar-zarka/qariah-v2#155](https://github.com/omar-zarka/qariah-v2/pull/155) squash-merged to `qariah-main` `aec8b02`. Branch `sprint-33-qariah-stability-and-bg-audio` (deleted on merge). Worktree `~/claude/qariah-v2-sprint-33` (prune at next kickoff). Base `qariah-main @ f52f66c`.
+- **Landed:** S33.1 (5 PRs #102/#103/#106/#107/#136 → main; baseline public beta `3.1.8 (1300)`); **S33.2 background-audio kill fix — DEVICE-VERIFIED on A35** (playback-killed → battery-unrestrict prompt + `playback-stopped-in-background` telemetry; new `store/backgroundPlaybackStore.ts` + `hooks/useBackgroundPlaybackPrompt.ts`); S33.3 (Bayaan RFC reviews #291/#299/#302 addressed + #292 re-review); S33.4 (#138 closed — fixed-in-baseline); S33.5/6 (#143/#125/#150–#154 `monitoring`; #149 closed-as-artifact; #120 deferred). Detail in `planning/handoffs/handoff-sprint-33.md` + `planning/sprint-33-plan.md`.
+- **External-state writes:** TestFlight + Play **beta** uploads only (baseline 1300 + comparison 1301). **No R2 catalog mutation. No DATA_VERSION bump (stays 9).** Upstream: revised existing Bayaan #291/#299/#302; #292 nudge.
+- **Betas (soak — compare 1300 baseline vs 1301 fix):** baseline `3.1.8 (1300)` (iOS UUID `fc50833b-2c5f-4713-9bb5-2058610fcb3f`; Play beta Edit `04012956557826872128`); **comparison `3.1.8 (1301)` off `aec8b02`** (iOS UUID `fd763897-13e7-4dd5-8c8c-840b39b02a00`; Android Play beta versionCode 1301).
+- **Boot-gate:** tsc ✅ · prettier ✅ · branding-conformance ✅ (comment-only Bayaan refs) · URL-leak ✅ · **Android device-verified on A35** (SM-A356U1, release 1303). iOS = baseline 1300 + comparison 1301 archives clean.
+- **Collision check (hard-rule #14):** zero other Active/Closing sprints. No collision.
+- **Owner owed:** soak 1300 vs 1301 a few days → promote 1301 → prod if the fix holds. #149 dashboard metric redefinition. #119/#123 visual-review pass. Play beta may need "Send for review".
 
 ### Sprint 32 — Settings-page fixes + privacy hardening
 - **Status:** Closed 2026-06-07 — PR [omar-zarka/qariah-v2#64](https://github.com/omar-zarka/qariah-v2/pull/64) **squash-merged to `qariah-main` `a42abec`** (2026-06-11, as part of the Sprint-33 kickoff PR-landing). Branch `sprint-32-qariah-settings-fixes` (worktree pruned at S33 kickoff), base `qariah-main @ c70f043`. User-directed scope.
