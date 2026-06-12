@@ -45,6 +45,13 @@ Every active sprint declares the following at kickoff:
 
 ## Closed (last 30 days)
 
+### Sprint 34 — Old-device & Android-version compatibility + upstream absorption
+- **Status:** Closed 2026-06-12. Branch `sprint-34-qariah-old-device-compat`, worktree `~/claude/qariah-v2-sprint-34` (prune at next kickoff). Base `qariah-main @ c267b18`. **8 commits** (`6d6a7ea` kickoff → `847b346` S34.6). Merge to `qariah-main`: see close-out PR.
+- **Outcome:** data-first compat sprint. **S34.0** absorbed `upstream/develop` (net-new = rewayat-db hotfix #295). **S34.1** report-only cold-start init-timing probe (`slow_init_service` Sentry tag) — replaced the killed defer-DB-imports lever. **S34.2 low-RAM DEFERRED** (no ≤2 GB cohort). **S34.3** 16 KB readiness PASS (32/32 libs). **S34.4** durable APK archive (#141 RESOLVED). **S34.5** Bayaan PR re-check — nothing owed. **S34.6** #140 no-repro on A35-One-UI-7 → S-class-specific (RTL).
+- **External-state writes:** none (no R2 mutation, no DATA_VERSION bump, **no beta published** — owner chose "merge now, ride the 1301→prod promote"). New: `~/qariah-releases/` durable APK archive (S34.4).
+- **Counters used:** DIVERGENCE_LEDGER "2026-06-12 — Sprint 34" section; TECH_DEBT **#144 + #145** added, **#141 resolved**, #140/#142 reframed; DATA_VERSION unchanged (9).
+- **Boot-gate:** tsc + leak-guard + branding clean; Android A35 (One UI 7 / A15) release healthy + regression clean; iOS JS-parity (report-only JS + data). **TestFlight/Play beta: not published** (ride-the-promote).
+
 ### Sprint 33 — Stability landing + background-audio kill fix + RFC responses + triage
 - **Status:** Closed 2026-06-11 — PR [omar-zarka/qariah-v2#155](https://github.com/omar-zarka/qariah-v2/pull/155) squash-merged to `qariah-main` `aec8b02`. Branch `sprint-33-qariah-stability-and-bg-audio` (deleted on merge). Worktree `~/claude/qariah-v2-sprint-33` (prune at next kickoff). Base `qariah-main @ f52f66c`.
 - **Landed:** S33.1 (5 PRs #102/#103/#106/#107/#136 → main; baseline public beta `3.1.8 (1300)`); **S33.2 background-audio kill fix — DEVICE-VERIFIED on A35** (playback-killed → battery-unrestrict prompt + `playback-stopped-in-background` telemetry; new `store/backgroundPlaybackStore.ts` + `hooks/useBackgroundPlaybackPrompt.ts`); S33.3 (Bayaan RFC reviews #291/#299/#302 addressed + #292 re-review); S33.4 (#138 closed — fixed-in-baseline); S33.5/6 (#143/#125/#150–#154 `monitoring`; #149 closed-as-artifact; #120 deferred). Detail in `planning/handoffs/handoff-sprint-33.md` + `planning/sprint-33-plan.md`.

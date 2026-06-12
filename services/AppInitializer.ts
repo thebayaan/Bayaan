@@ -76,6 +76,17 @@ class AppInitializer {
   private initPromise: Promise<void> | null = null;
   private initialized = false;
   private services: ServiceInitializer[] = [];
+  // Sprint 34 (S34.1) — REPORT-ONLY cold-start init timing. Records each
+  // service's completion ms + the set still in-flight, so the slow-cold-start
+  // watchdog (app/_layout.tsx) and the batch-timeout capture can name the slow
+  // service(s) in the field instead of an opaque `non-critical-batch`. Field
+  // evidence (Sentry boot_step=catalog-ready 95%) localized the cold-start
+  // hangs to this method but couldn't decompose the parallel batch; this probe
+  // closes that gap so a future sprint builds the right lever (likely lazy-open
+  // the off-Listen-path feature DBs) with data. NO behavior change.
+  // See planning/v1-v2-fleet-compatibility-analysis-2026-06-12.md.
+  private completedTimings: Array<{name: string; ms: number}> = [];
+  private inFlight = new Set<string>();
 
   /**
    * Register a service to be initialized
@@ -133,11 +144,14 @@ class AppInitializer {
             message: `init:${service.name}`,
             level: 'info',
           });
+          this.inFlight.add(service.name);
           const result = await raceInitTimeout(
             service.initialize(),
             CRITICAL_SERVICE_TIMEOUT_MS,
           );
           const serviceTime = Date.now() - serviceStartTime;
+          this.inFlight.delete(service.name);
+          this.completedTimings.push({name: service.name, ms: serviceTime});
           if (result === INIT_TIMED_OUT) {
             console.warn(
               `[AppInitializer] ⏱ ${service.name} exceeded ${CRITICAL_SERVICE_TIMEOUT_MS}ms — continuing boot degraded (#53)`,
@@ -171,12 +185,25 @@ class AppInitializer {
             Promise.allSettled(
               nonCritical.map(async service => {
                 const serviceStartTime = Date.now();
+                this.inFlight.add(service.name);
                 console.log(`[AppInitializer] Initializing ${service.name}...`);
-                await service.initialize();
-                const serviceTime = Date.now() - serviceStartTime;
-                console.log(
-                  `[AppInitializer] ✓ ${service.name} initialized (${serviceTime}ms)`,
-                );
+                try {
+                  await service.initialize();
+                  const serviceTime = Date.now() - serviceStartTime;
+                  console.log(
+                    `[AppInitializer] ✓ ${service.name} initialized (${serviceTime}ms)`,
+                  );
+                } finally {
+                  // S34.1 — record completion ms (success OR throw) + clear
+                  // in-flight, so a watchdog firing mid-batch names the slow
+                  // service via what's still in-flight. allSettled still sees
+                  // the rejection (re-thrown after finally) — behavior intact.
+                  this.inFlight.delete(service.name);
+                  this.completedTimings.push({
+                    name: service.name,
+                    ms: Date.now() - serviceStartTime,
+                  });
+                }
               }),
             ),
             NON_CRITICAL_BATCH_TIMEOUT_MS,
@@ -186,10 +213,21 @@ class AppInitializer {
             console.warn(
               `[AppInitializer] ⏱ non-critical batch exceeded ${NON_CRITICAL_BATCH_TIMEOUT_MS}ms — continuing boot degraded (#53)`,
             );
+            // S34.1 — decompose the opaque `non-critical-batch` timeout: the
+            // still-in-flight services at the 10s mark are the culprits.
+            const snap = this.getInitSnapshot();
             Sentry.captureMessage('app-init-service-timeout', {
               level: 'warning',
-              tags: {scope: 'cold-start', init_service: 'non-critical-batch'},
-              extra: {timeout_ms: NON_CRITICAL_BATCH_TIMEOUT_MS},
+              tags: {
+                scope: 'cold-start',
+                init_service: 'non-critical-batch',
+                slow_init_service: snap.inFlight[0] ?? 'none',
+              },
+              extra: {
+                timeout_ms: NON_CRITICAL_BATCH_TIMEOUT_MS,
+                init_in_flight: snap.inFlight,
+                init_completed: snap.completed,
+              },
             });
           } else {
             settled.forEach((result, index) => {
@@ -240,6 +278,23 @@ class AppInitializer {
    */
   getServices(): ReadonlyArray<Readonly<ServiceInitializer>> {
     return this.services;
+  }
+
+  /**
+   * Sprint 34 (S34.1) — REPORT-ONLY snapshot of cold-start init progress, read
+   * by the slow-cold-start watchdog (app/_layout.tsx) when it fires so the
+   * field event names the slow service(s). `completed` = finished services +
+   * their ms (slowest-first); `inFlight` = started-but-not-done at read time
+   * (the likely culprits when the watchdog trips mid-batch). No behavior change.
+   */
+  getInitSnapshot(): {
+    completed: Array<{name: string; ms: number}>;
+    inFlight: string[];
+  } {
+    return {
+      completed: [...this.completedTimings].sort((a, b) => b.ms - a.ms),
+      inFlight: [...this.inFlight],
+    };
   }
 }
 

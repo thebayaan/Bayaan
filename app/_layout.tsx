@@ -564,9 +564,26 @@ function RootLayout() {
       };
       const slowBootWatchdog = setTimeout(
         () => {
+          // Sprint 34 (S34.1) — REPORT-ONLY. 95% of field slow-cold-start
+          // events stall at boot_step='catalog-ready' = inside
+          // appInitializer.initialize(), but the 10s batch timeout only ever
+          // named 'non-critical-batch'. Read the per-service snapshot here so
+          // the event names the slow service: `slow_init_service` (a queryable
+          // tag) = the first still-in-flight service at the 8s mark; the full
+          // completed/in-flight lists ride in extra. Lets a future sprint build
+          // the right cold-start lever with data instead of guessing.
+          const initSnap = appInitializer.getInitSnapshot();
           Sentry.captureMessage('slow-cold-start', {
             level: 'warning',
-            tags: {scope: 'cold-start', boot_step: lastBootStep},
+            tags: {
+              scope: 'cold-start',
+              boot_step: lastBootStep,
+              slow_init_service: initSnap.inFlight[0] ?? 'none',
+            },
+            extra: {
+              init_in_flight: initSnap.inFlight,
+              init_completed: initSnap.completed,
+            },
           });
           // Diagnostic build: a stuck-on-logo hang may have the OS kill us
           // before the next natural flush, so push the event out immediately.

@@ -666,3 +666,15 @@ Sprint 33's S33.2 divergences were not ledgered at close (gap caught at the foll
 | `services/analytics/events.ts` + `services/analytics/AnalyticsService.ts` | `playback_killed_in_background` + `playback_stopped_in_background` events + tracker methods. | Soak measurement (1300 vs 1301). | ⚠️ Partial — event names port; PostHog wiring is Qariah's analytics stack. | Local-only | 33 |
 
 **Ops tooling (not an app divergence):** `scripts/play-vitals.mjs` (follow-on) — read-only Play Developer Reporting API client (`rates` / `issues` subcommands) using the publishing service account; origin: the 2026-06-11 v1-vs-v2 crash-rate attribution.
+
+### 2026-06-12 — Sprint 34 (old-device compat investigation + upstream absorption)
+
+Scope refined by data ([planning/v1-v2-fleet-compatibility-analysis-2026-06-12.md](planning/v1-v2-fleet-compatibility-analysis-2026-06-12.md)): low-RAM adaptive mode + the defer-DB-imports cold-start lever were both **dropped before building** (no ≤2 GB cohort; the defer is a no-op on the slow-booting cohort), so neither produced a divergence. The one runtime divergence is the report-only timing probe that replaced them.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/AppInitializer.ts` + `app/_layout.tsx` (S34.1) | REPORT-ONLY per-service cold-start init timing: `AppInitializer` records each service's completion ms + the in-flight set; the 8 s `slow-cold-start` watchdog + the batch-timeout capture emit a queryable `slow_init_service` tag + completed/in-flight lists in `extra`. No boot-behavior change. | The 10 s batch timeout only named `non-critical-batch`; field hangs (boot_step=catalog-ready, 95%) couldn't be decomposed. Decompose in the field so a future sprint (#144) builds the right cold-start lever with data. | ✅ Yes — generic observability; candidate XF-NNN RFC, Qariah-side first + soak (queue at 9 — not opened this sprint, S29 rule #3). | Local-only; upstream deferred | 34 |
+
+**Ops tooling (not an app divergence):** `scripts/android-archive.sh` (S34.4) — copies each release APK to `~/qariah-releases/qariah-{vn}-{vc}-{sha}.apk` (durable archive, TECH_DEBT #141). `/tmp/qariah-fleet-probe.mjs` + `/tmp/qariah-posthog-os.mjs` + `/tmp/qariah-sentry-coldstart.mjs` — read-only fleet/field probes (Play Reporting + PostHog HogQL + Sentry) used for the compat analysis.
+
+**Absorbed from upstream (not a divergence):** the rewayat-db data-integrity hotfix (#295 — `dk_words_*.db` + `build_sibling_rewayah.py`) landed clean via the S34.0 merge. `TimestampFetchService` RFC-015 CDN refinements (`2d06159`) intentionally NOT absorbed (dormant R2 path; TECH_DEBT #145).

@@ -97,6 +97,33 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-06-12 — **Sprint 34 (old-device & Android-version compatibility + upstream absorption) CLOSED.** Branch `sprint-34-qariah-old-device-compat` (worktree `~/claude/qariah-v2-sprint-34`), base `qariah-main @ c267b18`. Detail in `planning/handoffs/handoff-sprint-34.md` + `planning/retro-sprint-34.md` + `planning/sprint-34-plan.md` + `planning/sprint-34-test-plan.md` + **`planning/v1-v2-fleet-compatibility-analysis-2026-06-12.md`** (the investigation that reframed the whole sprint).
+
+**Headline:** A **data-first** sprint — a fleet/field investigation run *before* building (owner directive: "clear exit criteria, not throwaway work") killed two planned levers up front and reframed the third. The most valuable output is what we *didn't* build. **No beta published — S34 rides the 1301→prod promote** (owner: "merge now, ride the promote"; its rewayat fix + report-only probe land in prod when 1301 promotes).
+
+**The investigation (v1+v2 share the Play package `com.qariah.app` → split telemetry by versionCode; PostHog gave the un-suppressed OS split):**
+- Fleet = **Android 11 (40%) + 14 (33%), 3 GB+ RAM, OnePlus/Samsung/Xiaomi ≈ 87%, nobody below Android 10.**
+- **minSdk 24** (Expo 55 default) excludes **zero** live users + isn't lowerable on Expo 55 → backward-compat is a **non-issue**.
+
+**Sprint 34 deliverables (8 commits; HEAD pre-merge — see handoff for SHAs):**
+- **S34.0** — merged `upstream/develop` (129 ahead = cosmetic squash artifact, S29 rule #4); **net-new = the rewayat-db data-integrity hotfix #295** (`dk_words_*.db` + `build_sibling_rewayah.py` — Mushaf correctness). 13 conflicts take-ours per S26/S29; preserved `'local'` in TimestampFetchService; discarded the re-added Bayaan `homeRowConfig` (S26 duplicate-key guard).
+- **S34.1** — REPORT-ONLY per-service cold-start init-timing probe (`AppInitializer` + the 8s `slow-cold-start` watchdog now emit a queryable `slow_init_service` tag). **Replaces the killed defer-DB-imports lever** (field-evidence: `importBundledIbnKathir` is first-install-only → a no-op on the *update* users who actually slow-boot; 95% of `slow-cold-start` events stall at `boot_step=catalog-ready` = inside appInitializer).
+- **S34.2 low-RAM mode — DEFERRED** (no measurable ≤2 GB cohort).
+- **S34.3** — 16 KB readiness audit: **32/32 arm64 libs aligned (PASS)**, field-corroborated (active Android 15/16 v2 users). Ruled OUT as a #140 cause.
+- **S34.4** — durable release-APK archive in `android-archive.sh` → `~/qariah-releases/qariah-{vn}-{vc}-{sha}.apk` (**TECH_DEBT #141 RESOLVED**).
+- **S34.5** — Bayaan PR re-check: nothing owed (queue at 9, in Osman's court; no nudge, no new PRs — S29 rule #3).
+- **S34.6** — **#140 does NOT repro on the A35 (auto-updated to One UI 7 / Android 15):** 9 cold starts online+offline all healthy 2.7–3.7s; A15 regression clean. With S34.3, **rules out an OS-level cause** → #140 is S-class-Samsung-specific → owner-owed Samsung RTL.
+
+**Deferred to Sprint 35:** **#144 (NEW)** the *measured* cold-start lever — lazy-open the off-Listen-path feature DBs (Tafseer/Translation/WBW/QUL), **gated on the S34.1 probe naming the slow service** (don't build blind); #140 RTL (owner); #145 (NEW) re-absorb TimestampFetchService RFC-015 refinements if R2 timestamps activate; #143 player-sheet visual pass; #80 R8; drain the upstream queue before new RFCs. **Owner-owed: promote 1301→prod** (now includes S34) once the soak holds.
+
+**New standing rules (Sprint 34):**
+1. **Size a perf/compat lever against the un-suppressed population before building it.** Play vitals' per-slice privacy floor (~50/day) hides the exact old/low-RAM tail at a ~200-DAU scale (it surfaced only Android 14/15/16; PostHog showed Android 11 is the *largest* cohort at 40%). Cross-check Play vitals (RAM buckets) against PostHog HogQL (OS/manufacturer, un-suppressed). Probes: `/tmp/qariah-fleet-probe.mjs` (Play Reporting), `/tmp/qariah-posthog-os.mjs` (HogQL), `/tmp/qariah-sentry-coldstart.mjs` (Sentry boot_step/init_service).
+2. **A cold-start "defer X" lever is worthless if X is a first-install-only cost.** Deferring a no-op (e.g. `importBundledIbnKathir`, guarded by `isDownloaded`) saves 0 ms for the returning-user cohort that slow-boots. Check whether the deferred work *recurs* on the launches the field hangs come from (read the issue's version spread — many builds = updates, not fresh installs) before committing.
+3. **When batch-timeout telemetry is opaque, ship a report-only decomposition probe before the fix** (the #53/#107 observability-first pattern) — don't build the lazy-init blind.
+4. **A fork release build is a valid 16 KB-alignment proxy when no native deps changed** — audit the shipped APK's `.so` directly (`llvm-readelf -l`, min LOAD p_align ≥ 0x4000); field-corroborate via active Android 15/16 users (they couldn't launch if libs were misaligned).
+
+---
+
 2026-06-11 — **Sprint 33 (Stability landing + background-audio kill fix + RFC responses + triage) CLOSED.** PR [#155](https://github.com/omar-zarka/qariah-v2/pull/155) → `qariah-main` `aec8b02`. Detail in `planning/handoffs/handoff-sprint-33.md` + `planning/sprint-33-plan.md` + `planning/background-audio-kill-diagnosis-2026-06-10.md`.
 
 **Headline:** The **OEM background-audio kill** (the tester's symptom, root-caused 2026-06-10) is fixed + **device-verified on the A35**. Plus 5 stability PRs landed, baseline + comparison public betas shipped to soak-compare, all three Osman RFC reviews answered, the open user-bug/crash queue triaged.

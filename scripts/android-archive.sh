@@ -268,6 +268,31 @@ if [ "$BUNDLE" = true ]; then
     echo -e "${GREEN}✅ Signed AAB: $AAB_PATH${NC}"
 fi
 
+# Sprint 34 (S34.4, TECH_DEBT #141) — durable archive of every release APK.
+# The 2026-06-11 pre-B3 A/B was only possible because old APKs happened to
+# survive in volatile /private/tmp; the 1305 diagnostic APK did NOT (it was
+# purged), blocking the #139 tester repro. Copy each release APK to a stable,
+# versioned location so a build is always recoverable for later A/B / tester /
+# diagnostic use. Named versionName-versionCode-sha (from build.gradle = what
+# gradle actually baked) so a rebuild of the same commit overwrites rather than
+# accumulates, and distinct commits at the same versionCode stay separable.
+# Non-fatal: a failed copy must never fail the build. Override dir with
+# QARIAH_RELEASES_DIR.
+RELEASES_DIR="${QARIAH_RELEASES_DIR:-$HOME/qariah-releases}"
+ARCHIVE_VN=$(grep -E '^[[:space:]]*versionName ' "$REPO_ROOT/android/app/build.gradle" | head -1 | sed -E 's/.*versionName "([^"]+)".*/\1/')
+ARCHIVE_VC=$(grep -E '^[[:space:]]*versionCode ' "$REPO_ROOT/android/app/build.gradle" | head -1 | sed -E 's/.*versionCode ([0-9]+).*/\1/')
+ARCHIVE_SHA=$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo nogit)
+if mkdir -p "$RELEASES_DIR" 2>/dev/null; then
+    ARCHIVED_APK="$RELEASES_DIR/qariah-${ARCHIVE_VN:-unknown}-${ARCHIVE_VC:-0}-${ARCHIVE_SHA}.apk"
+    if cp "$APK_PATH" "$ARCHIVED_APK" 2>/dev/null; then
+        echo -e "${GREEN}🗄  Durable archive: $ARCHIVED_APK${NC}"
+    else
+        echo -e "${YELLOW}⚠ Could not archive APK to $RELEASES_DIR (non-fatal).${NC}"
+    fi
+else
+    echo -e "${YELLOW}⚠ Could not create $RELEASES_DIR (non-fatal).${NC}"
+fi
+
 echo -e "\n${GREEN}🎉 Build done!${NC}"
 echo -e "  APK: $APK_PATH"
 if [ "$BUNDLE" = true ]; then
