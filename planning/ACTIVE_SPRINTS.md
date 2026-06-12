@@ -33,7 +33,16 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-*(none)*
+### Sprint 33 — Stability landing + background-audio fix + RFC responses + bug triage
+- **Status:** Active — kicked off 2026-06-11.
+- **Branch:** `sprint-33-qariah-stability-and-bg-audio`. **Worktree:** `~/claude/qariah-v2-sprint-33`. **Base:** `qariah-main @ f52f66c` (after S33.1 merged #102/#103/#106/#107/#136).
+- **Story IDs:** S33.1 (land 5 PRs — DONE + baseline public beta), S33.2 (background-audio kill fix: battery-opt exemption prompt + `playback-stopped-in-background` telemetry, TECH_DEBT task #9), S33.3 (RFC responses #291/#299/#302 + #292 re-review), S33.4 (fix #138 Settings 404 + adhkar route leak), S33.5 (crash triage #143/#125), S33.6 (feedback triage #119/#123; defer+doc #120 Spanish), S33.7 (boot-gate + comparison beta).
+- **File footprint:** `services/audio/ExpoAudioProvider.tsx`, `services/diagnostics/playbackSentinel.ts`, `android/app/src/main/AndroidManifest.xml` + a new battery-exemption config plugin / prompt component, `app/(tabs)/(d.settings)/*` (#138 links), `services/analytics/*` (new event). Governance docs.
+- **External-state-write claims:** TestFlight + Play **beta** uploads (S33.1 baseline + S33.7 comparison, `com.qariah.app` public-beta / Play beta track). **No R2 catalog mutation. No DATA_VERSION bump.** Upstream: revisions to existing Bayaan #291/#299/#302/#292 (no new file overlap); possible new battery-exemption RFC.
+- **Reserved counters:** DIVERGENCE_LEDGER new "2026-06-11 — Sprint 33" section (battery-exemption + playback-stopped telemetry); TECH_DEBT task #9 → resolved; new rows from #138/#143/#125 triage. DATA_VERSION unchanged (9).
+- **Collision check (hard-rule #14):** zero other Active/Closing sprints. No collision.
+- **Progress (2026-06-11):** S33.1 ✅ 5 PRs merged to `qariah-main` (`f52f66c`) + **baseline public beta `3.1.8 (1300)` both platforms** (iOS TestFlight Public Link UUID `fc50833b-2c5f-4713-9bb5-2058610fcb3f`; Android Play beta Edit `04012956557826872128`, versionCode 1300). S33.2 ✅ implemented + committed (`59974ae`, tsc+prettier clean) — device-verify owed. S33.3 ✅ all 3 RFC reviews addressed (Bayaan #291 `46a1454` / #299 `653785d` / #302 `3c50492`) + #292 re-review nudge. S33.4 ✅ #138 closed fixed-in-baseline. S33.5/6 ✅ #143/#125 classified (monitoring), #120 deferred+doc; #119/#123 flagged for visual review.
+- **TestFlight beta:** S33.1 baseline ✅ `3.1.8 (1300)`. S33.7 comparison (with S33.2) pending — after baseline soak.
 
 ---
 
@@ -46,7 +55,7 @@ Every active sprint declares the following at kickoff:
 ## Closed (last 30 days)
 
 ### Sprint 32 — Settings-page fixes + privacy hardening
-- **Status:** Closed 2026-06-07 — PR [omar-zarka/qariah-v2#64](https://github.com/omar-zarka/qariah-v2/pull/64) open against `qariah-main` (**not yet merged** — prod merge/publish deferred until the beta soaks). Branch `sprint-32-qariah-settings-fixes`, base `qariah-main @ c70f043`. Worktree `.claude/worktrees/strange-jennings-f87983`. User-directed scope.
+- **Status:** Closed 2026-06-07 — PR [omar-zarka/qariah-v2#64](https://github.com/omar-zarka/qariah-v2/pull/64) **squash-merged to `qariah-main` `a42abec`** (2026-06-11, as part of the Sprint-33 kickoff PR-landing). Branch `sprint-32-qariah-settings-fixes` (worktree pruned at S33 kickoff), base `qariah-main @ c70f043`. User-directed scope.
 - **Landed:** 7 Settings fixes (About copy/feature-trim · de-Adhkar What's New · Help/Feature-Request mailto-robustness · Write-a-Review `branding.appStoreId` · QuranReflect learn-more · ToS doc) + privacy hardening (analytics opt-out **upstreamed → Bayaan [#304](https://github.com/thebayaan/Bayaan/pull/304)** CI-green · removed unused mic/`RECORD_AUDIO`/photo perms · fixed stale `Info.plist NSPrivacyPolicyURL` qariah.app→qariah.org · privacy-policy rewrite + publish-ready copy). Verified: tsc ✅ · Jest 122 ✅ · branding ✅ · URL-leak ✅.
 - **Boot-gate (release):** **Android device-verified PASS on Pixel 3** (`8BNX1CU9Z`) — fresh-install → onboarding → onboarded cold-start; #114 reciter-profile surah rows render; Settings new-About-copy + Feedback rows + Terms/Privacy rows + new Privacy analytics toggle (flips); logcat clean. (Initial `install -r` spinner-hang = stale local state, cleared by clean reinstall — standing rule #1.) iOS = Release archive+upload clean + Android-parity (JS+plist-only delta); no separate sim launch.
 - **TestFlight beta:** iOS `3.1.8 (1292)` `com.qariah.app.beta`, Delivery UUID `04d9e16d-2859-4563-89fd-27176981689c`. **Android beta:** `3.1.8 (1292)` Play **beta** track, Edit `04596761556303799447`, versionCode 1292 (>1282 floor). **Play may need manual "Send for review".**

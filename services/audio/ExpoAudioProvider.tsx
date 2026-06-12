@@ -13,6 +13,7 @@
 
 import React, {useEffect, useRef, useCallback} from 'react';
 import {AppState, Platform} from 'react-native';
+import * as Sentry from '@sentry/react-native';
 import {useAudioPlayer, useAudioPlayerStatus} from 'expo-audio';
 import {expoAudioService} from './ExpoAudioService';
 import {lockScreenService} from './LockScreenService';
@@ -28,7 +29,10 @@ import {
   markPlaybackActive,
   updatePlaybackPosition,
   clearPlaybackActive,
+  peekActivePlayback,
+  type ActivePlayback,
 } from '@/services/diagnostics/playbackSentinel';
+import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
 
 // Throttle interval for progress updates — wider on Android to reduce re-renders
 const PROGRESS_UPDATE_INTERVAL = Platform.OS === 'android' ? 2000 : 1000;
@@ -63,6 +67,50 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
   // ref arms once on entering playing and disarms on the first
   // non-playing/non-buffering state, regardless of buffering churn.
   const playbackSentinelArmed = useRef(false);
+
+  // @ai S33.2 — emit the involuntary-background-stop signal. Called from BOTH
+  // detection paths: (1) the DISARM moment, when JS observes playback stop while
+  // the app is backgrounded (the JS-OBSERVED variant — battery-restricted OEMs
+  // pause/stop the media service; proven on the A35 device-verify, where the
+  // stop surfaced as a clean pause and disarmed the sentinel); and (2) the next
+  // FOREGROUND, when the sentinel is still armed but the player is no longer
+  // playing (the SILENT variant — player destroyed with no JS event). REPORT-ONLY
+  // + trips the one-time battery-unrestrict prompt. Foreground user button-pauses
+  // are excluded by the AppState check at the call site; a backgrounded
+  // media-notification pause is a known minor false-positive.
+  const reportStoppedInBackground = useCallback(
+    (rec: ActivePlayback | null, via: 'disarm' | 'foreground'): void => {
+      const detectedAt = Date.now();
+      try {
+        Sentry.captureMessage('playback-stopped-in-background', {
+          level: 'warning',
+          tags: {scope: 'audio', detect_via: via},
+          extra: {
+            surah_id: rec?.surahId ?? null,
+            reciter_id: rec?.reciterId ?? null,
+            position_sec: rec?.positionSec ?? 0,
+            started_at_ms: rec?.startedAt ?? 0,
+            detected_at_ms: detectedAt,
+          },
+        });
+      } catch {
+        // best-effort; telemetry must never throw into the audio path
+      }
+      analyticsService.trackPlaybackStoppedInBackground({
+        surah_id: rec?.surahId ?? null,
+        reciter_id: rec?.reciterId ?? null,
+        reciter_name: rec?.reciterName ?? null,
+        position_sec: rec?.positionSec ?? 0,
+        started_at_ms: rec?.startedAt ?? 0,
+        detected_at_ms: detectedAt,
+      });
+      // Trip the one-time prompt (Android only — the OEM background-stop path).
+      if (Platform.OS === 'android') {
+        useBackgroundPlaybackStore.getState().markStopDetected();
+      }
+    },
+    [],
+  );
 
   // Analytics refs
   const playbackStartTimeRef = useRef(0);
@@ -358,6 +406,11 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
         });
       }
     } else if (!status.isBuffering && playbackSentinelArmed.current) {
+      // A JS-observed stop (user pause, notification, call/audio-focus loss, or
+      // a recoverable service pause) — disarm. This is deliberately NOT reported
+      // as an involuntary background stop: those interruptions are frequent and
+      // legitimate. Only a SILENT player death (sentinel still armed on the next
+      // foreground) is the OEM-kill signal — see the foreground detector below.
       playbackSentinelArmed.current = false;
       clearPlaybackActive();
     }
@@ -395,6 +448,34 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
       subscription.remove();
     };
   }, [persistCurrentProgress]);
+
+  // @ai S33.2 — involuntary background-stop detector, SILENT variant. The disarm
+  // branch above catches the JS-observed stop (player paused while backgrounded).
+  // This catches the case where the player is destroyed with NO JS event at all
+  // (whole media service torn down): the sentinel stays armed, and on the next
+  // return to foreground the player is no longer playing. REPORT-ONLY. A user
+  // pause (in-app or notification) is JS-observed → disarms above → not seen here.
+  // See planning/background-audio-kill-diagnosis-2026-06-10.md.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', nextState => {
+      if (nextState !== 'active') return;
+      if (!playbackSentinelArmed.current) return; // we did not think audio was playing
+      let stillPlaying = false;
+      try {
+        stillPlaying = player.playing;
+      } catch {
+        stillPlaying = false; // player object gone → it was stopped
+      }
+      if (stillPlaying) return; // audio survived — nothing to report
+
+      // Armed but not playing on return → silent involuntary background stop.
+      const rec = peekActivePlayback();
+      playbackSentinelArmed.current = false;
+      clearPlaybackActive();
+      reportStoppedInBackground(rec, 'foreground');
+    });
+    return () => sub.remove();
+  }, [player, reportStoppedInBackground]);
 
   // Handle track end (didJustFinish)
   const handleTrackEnd = useCallback(async () => {

@@ -34,6 +34,7 @@ import {
   SplashHiddenProps,
   SplashStalledProps,
   PlaybackKilledInBackgroundProps,
+  PlaybackStoppedInBackgroundProps,
   DeepLinkDroppedProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
@@ -296,6 +297,12 @@ class AnalyticsServiceImpl {
 
   trackDeepLinkDropped(props: DeepLinkDroppedProps): void {
     this.capture(ANALYTICS_EVENTS.DEEPLINK_DROPPED, {...props});
+  }
+
+  trackPlaybackStoppedInBackground(
+    props: PlaybackStoppedInBackgroundProps,
+  ): void {
+    this.capture(ANALYTICS_EVENTS.PLAYBACK_STOPPED_IN_BACKGROUND, {...props});
   }
 
   // --- Identity ---

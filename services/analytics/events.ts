@@ -42,6 +42,7 @@ export const ANALYTICS_EVENTS = {
   SPLASH_HIDDEN: 'splash_hidden',
   SPLASH_STALLED: 'splash_stalled',
   PLAYBACK_KILLED_IN_BACKGROUND: 'playback_killed_in_background',
+  PLAYBACK_STOPPED_IN_BACKGROUND: 'playback_stopped_in_background',
   DEEPLINK_DROPPED: 'deeplink_dropped',
 } as const;
 
@@ -267,4 +268,18 @@ export interface DeepLinkDroppedProps {
   pathname_at_check: string;
   cold: boolean;
   elapsed_ms: number;
+}
+
+/** Audio was playing, the app was backgrounded, and on return the player was no
+ *  longer playing despite no user pause/stop — the OEM stopped the media
+ *  foreground service ("app idle" / battery restriction). Distinct from a
+ *  whole-process kill (PLAYBACK_KILLED_IN_BACKGROUND): here the PROCESS
+ *  survived, so the sentinel never reported it. REPORT-ONLY (S33.2). */
+export interface PlaybackStoppedInBackgroundProps {
+  surah_id: string | null;
+  reciter_id: string | null;
+  reciter_name: string | null;
+  position_sec: number;
+  started_at_ms: number;
+  detected_at_ms: number;
 }

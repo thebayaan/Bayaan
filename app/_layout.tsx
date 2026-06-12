@@ -69,7 +69,9 @@ import {
   consumePreviousIncompleteBoot,
 } from '@/services/diagnostics/bootSentinel';
 import {consumeKilledPlayback} from '@/services/diagnostics/playbackSentinel';
+import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
 import {useDeepLinkWatchdog} from '@/services/diagnostics/deepLinkWatchdog';
+import {useBackgroundPlaybackPrompt} from '@/hooks/useBackgroundPlaybackPrompt';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {AuthProvider} from '@/services/auth';
 import {UserStateProvider} from '@/services/userState';
@@ -251,6 +253,10 @@ function AnalyticsConnector(): null {
   // reaches the target. Never navigates or retries.
   useDeepLinkWatchdog(pathname);
 
+  // @ai S33.2 — one-time "set Battery to Unrestricted" prompt, shown only after
+  // the audio provider observes an involuntary OEM background-stop. Android-only.
+  useBackgroundPlaybackPrompt();
+
   // Connect PostHog instance to analytics service
   useEffect(() => {
     if (posthog) {
@@ -303,6 +309,12 @@ function AnalyticsConnector(): null {
       started_at_ms: killed.startedAt,
       detected_at_ms: Date.now(),
     });
+    // @ai S33.2 — a prior-launch mid-playback PROCESS death (the reliably-caught
+    // OEM-kill variant, device-verified on the A35) is strong evidence the device
+    // is killing background audio. Trip the one-time battery-unrestrict prompt.
+    if (Platform.OS === 'android') {
+      useBackgroundPlaybackStore.getState().markStopDetected();
+    }
   }, [posthog]);
 
   // Track app foreground/background transitions

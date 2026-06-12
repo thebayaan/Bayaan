@@ -134,6 +134,13 @@ export function clearPlaybackActive(): void {
   }
 }
 
+/** Read THIS launch's in-memory active record WITHOUT clearing it. Used by the
+ *  involuntary-background-stop detector (S33.2) to attach surah/reciter/position
+ *  context to its report before it clears the sentinel. */
+export function peekActivePlayback(): ActivePlayback | null {
+  return current;
+}
+
 /**
  * Read + clear the previous launch's mid-playback death record (returns it at
  * most once). Reported by AnalyticsConnector once PostHog is connected.
