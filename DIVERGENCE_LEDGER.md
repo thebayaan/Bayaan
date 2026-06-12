@@ -650,3 +650,19 @@ Standing rules added (carried into Sprint 12+) — see retro for details:
 | `planning/legal/{terms-of-service,privacy-policy,privacy-policy-PUBLISH}.md` (NEW) | Drafted ToS (user published a derivative at qariah.org/terms) + a privacy-policy rewrite matching v2's real data practices + a clean publish-ready copy. | The live qariah.org legal pages were a stale 2022 generator template inaccurate for v2. | ❌ No — Qariah legal content. | Doc deliverable; publish owed (TECH_DEBT #136) | 32 |
 
 **Upstream PR opened this sprint (Qariah-authored):** analytics opt-out toggle → [thebayaan/Bayaan#304](https://github.com/thebayaan/Bayaan/pull/304) (CI green). Open Qariah-authored upstream queue now **8** (#291/#292/#298/#299/#300/#301/#302/#304).
+
+### 2026-06-11 — Sprint 33 (background-audio kill fix) + same-day post-close follow-on (PR #156)
+
+Sprint 33's S33.2 divergences were not ledgered at close (gap caught at the follow-on close-out); this section covers both the sprint and the #156 fast-follow.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/diagnostics/playbackSentinel.ts` (NEW, PR #107) | MMKV-backed playback sentinel: arms while audio plays, disarms on graceful stop; consumed at next launch to detect a mid-playback PROCESS death (`playback-killed-in-background`). S33.2 added `peekActivePlayback()` (read-without-clear). | The OEM background-kill (Samsung restricted bucket → service/process kill) was invisible — no telemetry survived the death. | ✅ Yes — core of the planned one-PR Bayaan port (post-soak, post-queue-drain; Bayaan has MMKV/Sentry/AnalyticsService but no sentinel). | Local-only; port planned | 33 |
+| `app/_layout.tsx` — killed-playback consumer | On launch, `consumeKilledPlayback()` → Sentry `playback-killed-in-background` + PostHog event + (Android) `recordKill()` tripping the battery prompt. | Device-verified prompt trigger (the reliably-caught kill variant). | ✅ Yes — same port. | Local-only; port planned | 33 |
+| `services/audio/ExpoAudioProvider.tsx` (+~75 lines vs upstream) | Sentinel arm/disarm wiring + `reportStoppedInBackground()` — best-effort silent player-death detector on foreground (Sentry `playback-stopped-in-background` + PostHog + `recordKill()`). | Telemetry gap: the service-idle stop (process survives) read as a graceful stop. | ✅ Yes — same port. | Local-only; port planned | 33 |
+| `store/backgroundPlaybackStore.ts` (NEW) | Persisted `{lastKillAt, lastPromptAt, promptCount}` (v2 shape, persist `version:1` migrate from the 1301 booleans). | State for the bounded battery-unrestrict prompt. | ✅ Yes — same port. | Local-only; port planned | 33 + #156 |
+| `hooks/useBackgroundPlaybackPrompt.ts` (NEW) | Bounded battery-unrestrict prompt (first kill immediate; re-prompt only on a NEW kill ≥7d after the last prompt; cap 3 ever) + shared `showBackgroundPlaybackGuide()`. Copy reads `branding.appName`. | The OEM kill's only durable user-side cure is the Unrestricted battery setting; no Android API exposes the restriction state. | ✅ Yes — same port. | Local-only; port planned | 33 + #156 |
+| `app/(tabs)/(d.settings)/index.tsx` — Background Playback row | Android-only Settings → Audio & Playback row opening the guidance Alert (file already diverged in S32). | Discoverability beyond the bounded prompt. | ✅ Yes — same port. | Local-only; port planned | #156 |
+| `services/analytics/events.ts` + `services/analytics/AnalyticsService.ts` | `playback_killed_in_background` + `playback_stopped_in_background` events + tracker methods. | Soak measurement (1300 vs 1301). | ⚠️ Partial — event names port; PostHog wiring is Qariah's analytics stack. | Local-only | 33 |
+
+**Ops tooling (not an app divergence):** `scripts/play-vitals.mjs` (follow-on) — read-only Play Developer Reporting API client (`rates` / `issues` subcommands) using the publishing service account; origin: the 2026-06-11 v1-vs-v2 crash-rate attribution.
