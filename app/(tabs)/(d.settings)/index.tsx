@@ -1,5 +1,14 @@
 import React, {useMemo, useState, useEffect} from 'react';
-import {Text, Pressable, ScrollView, View, Linking, Switch, Alert} from 'react-native';
+import {
+  Text,
+  Pressable,
+  ScrollView,
+  View,
+  Linking,
+  Switch,
+  Alert,
+  Platform,
+} from 'react-native';
 import {useRouter} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
 import {ScaledSheet, moderateScale} from 'react-native-size-matters';
@@ -34,6 +43,7 @@ import {useDevSettingsStore} from '@/store/devSettingsStore';
 import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {ThemePicker} from '@/components/settings/ThemePicker';
+import {showBackgroundPlaybackGuide} from '@/hooks/useBackgroundPlaybackPrompt';
 import branding from '@/config/branding';
 
 // Opens the user's mail composer pre-addressed to branding.supportEmail.
@@ -101,6 +111,20 @@ const settingsItems = [
         icon: 'selectionList',
         iconType: 'custom',
       },
+      // Android-only: OEM battery restriction (Samsung "Sleeping apps" etc.)
+      // can stop background audio. This row keeps the fix discoverable beyond
+      // the bounded kill-triggered prompt (hooks/useBackgroundPlaybackPrompt).
+      ...(Platform.OS === 'android'
+        ? [
+            {
+              title: 'Background Playback',
+              type: 'backgroundPlayback',
+              description: 'Keep audio playing when the screen is off',
+              icon: 'battery-charging',
+              iconType: 'feather',
+            },
+          ]
+        : []),
     ],
   },
   {
@@ -305,6 +329,9 @@ export default function SettingsScreen() {
         break;
       case 'storage':
         router.push('/(d.settings)/storage');
+        break;
+      case 'backgroundPlayback':
+        showBackgroundPlaybackGuide();
         break;
       case 'clearCache':
         await clearPlayerCache();

@@ -104,9 +104,10 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
         started_at_ms: rec?.startedAt ?? 0,
         detected_at_ms: detectedAt,
       });
-      // Trip the one-time prompt (Android only — the OEM background-stop path).
+      // Record the kill for the bounded battery-unrestrict prompt (Android
+      // only — the OEM background-stop path).
       if (Platform.OS === 'android') {
-        useBackgroundPlaybackStore.getState().markStopDetected();
+        useBackgroundPlaybackStore.getState().recordKill();
       }
     },
     [],

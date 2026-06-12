@@ -311,9 +311,10 @@ function AnalyticsConnector(): null {
     });
     // @ai S33.2 — a prior-launch mid-playback PROCESS death (the reliably-caught
     // OEM-kill variant, device-verified on the A35) is strong evidence the device
-    // is killing background audio. Trip the one-time battery-unrestrict prompt.
+    // is killing background audio. Record it for the bounded battery-unrestrict
+    // prompt.
     if (Platform.OS === 'android') {
-      useBackgroundPlaybackStore.getState().markStopDetected();
+      useBackgroundPlaybackStore.getState().recordKill();
     }
   }, [posthog]);
 
