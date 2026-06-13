@@ -303,21 +303,25 @@ if [ ! -f "$EXPORT_OPTIONS" ]; then
 fi
 
 # QF environment switching by variant. .env.local seeds the prelive client as
-# the default (so `npm run ios` and --beta archives talk to prelive); a
-# non-beta archive swaps in QF_PROD_* to talk to production. Metro reads
+# the default (so `npm run ios` and --beta INTERNAL archives talk to prelive);
+# --public-beta and prod archives swap in QF_PROD_* to talk to production.
+# Public beta ships to REAL users on the prod bundle id (com.qariah.app), so it
+# must authenticate against prod QF — real accounts + v1-restore data — NOT the
+# staging instance. Only the internal .beta variant stays on prelive. Metro reads
 # EXPO_PUBLIC_* at bundle time from this process's env, so exporting before
 # xcodebuild is enough — no .env.local rewrite needed.
-if [ "$BETA" = true ] || [ "$PUBLIC_BETA" = true ]; then
-    # Both internal beta and public beta point at QF prelive — testers'
-    # data lives in QF's staging instance, never touches prod accounts.
-    echo -e "  QF env:    ${YELLOW}prelive${NC} (client ${EXPO_PUBLIC_QF_CLIENT_ID:-<unset>}) — testers' data lives in QF's staging instance, not production"
+if [ "$BETA" = true ]; then
+    # Internal beta ONLY → QF prelive. Internal-tester data lives in QF's
+    # staging instance, never touches prod accounts. (Public beta = prod, below.)
+    echo -e "  QF env:    ${YELLOW}prelive${NC} (client ${EXPO_PUBLIC_QF_CLIENT_ID:-<unset>}) — internal-tester data lives in QF's staging instance, not production"
 elif [ -n "$QF_PROD_CLIENT_ID" ] && [ -n "$QF_PROD_SECRET" ]; then
+    # Public beta AND prod → QF production (real accounts + v1 restore).
     export EXPO_PUBLIC_QF_ENV=production
     export EXPO_PUBLIC_QF_CLIENT_ID="$QF_PROD_CLIENT_ID"
     export EXPO_PUBLIC_QF_CLIENT_SECRET="$QF_PROD_SECRET"
     echo -e "  QF env:    ${GREEN}production${NC} (client ${EXPO_PUBLIC_QF_CLIENT_ID})"
 else
-    echo -e "${RED}❌ Prod archive requires QF_PROD_CLIENT_ID + QF_PROD_SECRET in .env.local.${NC}"
+    echo -e "${RED}❌ Prod / public-beta archive requires QF_PROD_CLIENT_ID + QF_PROD_SECRET in .env.local.${NC}"
     exit 1
 fi
 
@@ -536,7 +540,7 @@ if [ "$UPLOAD" = true ]; then
         elif [ "$PUBLIC_BETA" = true ]; then
             REC_VARIANT="public-beta"
             REC_BUNDLE_ID="$PROD_BUNDLE_ID"
-            REC_QF_ENV="prelive"
+            REC_QF_ENV="production"  # public beta authenticates against prod QF (real users)
         fi
         REC_SHA="$(git rev-parse HEAD)"
         REC_SHORT_SHA="$(git rev-parse --short HEAD)"
