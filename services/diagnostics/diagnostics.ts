@@ -68,6 +68,14 @@ let cfg: DiagnosticsConfig = DEFAULT_CONFIG;
 let lastTick = 0;
 let lastStallReportAt = 0;
 let fetchWrapped = false;
+// Foreground guard for the heartbeat. The OS suspends JS timers almost
+// immediately on background, so a tick that fires after a background excursion
+// would report the whole suspension gap as a "JS stall" (false positive — it
+// dominated the data, incl. multi-minute "overruns" on idle/pocketed phones).
+// Set on every background/inactive transition, checked + cleared each tick: any
+// background excursion during an interval disqualifies that interval, leaving
+// only genuine foreground JS-thread blocks.
+let backgroundedSinceTick = false;
 
 export function areDiagnosticsEnabled(): boolean {
   return enabled;
@@ -120,13 +128,25 @@ function startHeartbeat(): void {
     const now = Date.now();
     const overrun = now - lastTick - HEARTBEAT_INTERVAL_MS;
     lastTick = now;
+    // Consume the background flag for THIS interval (the AppState listener sets
+    // it; resuming also resets lastTick, so this is belt-and-suspenders).
+    const backgrounded = backgroundedSinceTick;
+    backgroundedSinceTick = false;
     if (overrun < cfg.heartbeatOverrunMs) return;
     if (now - lastStallReportAt < STALL_REPORT_DEBOUNCE_MS) return;
+    // Foreground guard: an interval that straddled a background excursion is an
+    // OS-suspension gap, not a JS-thread block — drop it. Only report a stall
+    // whose entire interval was foreground.
+    if (backgrounded || AppState.currentState !== 'active') return;
     lastStallReportAt = now;
     void captureAndFlush(
       'diagnostic-js-stall',
       {
-        app_state: AppState.currentState ?? 'unknown',
+        app_state: 'active',
+        // Marks events from the foreground-guarded detector so a real
+        // foreground freeze is filterable (`fg_guarded:true`) vs the old
+        // background-suspension false positives.
+        fg_guarded: 'true',
         stall_bucket: bucketMs(overrun),
       },
       {overrun_ms: overrun},
@@ -276,7 +296,15 @@ export function enableDiagnostics(rawConfig?: unknown): void {
   // hung app right after, the trail still makes it out.
   AppState.addEventListener('change', state => {
     diagBreadcrumb('app-state', {state});
+    if (state === 'active') {
+      // Reset the heartbeat baseline on resume so the first post-resume tick
+      // measures from now, not across the OS-suspended background window.
+      lastTick = Date.now();
+    }
     if (state === 'background' || state === 'inactive') {
+      // Disqualify the in-progress heartbeat interval — JS timers are about to
+      // be suspended; whatever gap the next tick sees is suspension, not a stall.
+      backgroundedSinceTick = true;
       void Sentry.flush();
     }
   });
