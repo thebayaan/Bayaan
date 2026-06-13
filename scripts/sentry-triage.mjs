@@ -5,10 +5,13 @@
 // -------------------------
 // Daily Sentry → GitHub issue triage bot for Qariah v2.
 //
-// Monitors the Sentry project for NEW, REAL, production crash-class issues,
+// Monitors the Sentry project for NEW, REAL, production crash-class issues AND
+// purpose-built *user-impacting* non-crash signals (silent cold-start hangs,
+// OEM-killed background audio, dropped deep links — see MESSAGE_ALLOWLIST),
 // triages them (category + severity + device/OS/release breakdown + a
 // correlation note seeded from CLAUDE.md / TECH_DEBT / the user-feedback
-// findings), and files a deduplicated GitHub issue for each.
+// findings), and files a deduplicated GitHub issue for each (non-crash signals
+// also get a `user-impacting` label).
 //
 // The risky parts — filtering noise, deduping against already-filed issues,
 // and capping volume so a first run can't flood the tracker — are
@@ -93,14 +96,21 @@ if (!TOKEN) {
 
 const LEVELS = INCLUDE_WARNINGS ? ['fatal', 'error', 'warning'] : ['fatal', 'error'];
 
-// Narrow allow-list for purpose-built REPORT-ONLY silent-hang signals
-// (planning/observability-gap-samsung-hang-2026-06-08.md). These app-emitted
-// messages are level=`warning` (nothing threw), so the default fatal/error level
-// gate would drop them. Let THESE SPECIFIC culprits through regardless of
-// --include-warnings, WITHOUT broadening the global warning filter (the firehose
-// of generic warnings stays out). Matched against title/culprit/value/type.
+// Narrow allow-list for purpose-built REPORT-ONLY *user-impacting* signals the
+// app emits as level=`warning`/`info` — nothing threw, but the user still hit a
+// failure: a silent cold-start hang, OEM-killed background audio, a dropped deep
+// link. The default fatal/error gate would drop them, so let THESE SPECIFIC
+// culprits through regardless of --include-warnings, WITHOUT broadening the
+// global warning filter (the firehose of generic warnings stays out). Every entry
+// here is a known user-facing failure we WANT filed (and gets a `user-impacting`
+// label at file time). Matched against title/culprit/value/type.
+//   cold-start hang  : slow-cold-start, boot-not-completed, splash-hide-timeout,
+//                      app-init-service-timeout, reciter-profile-surahs-stalled
+//   background audio : playback-killed-in-background, playback-stopped-in-background
+//   navigation       : deeplink-dropped
+//   diagnostics      : diagnostic-js-stall (JS-thread freeze, diagnostic builds only)
 const MESSAGE_ALLOWLIST =
-  /reciter-profile-surahs-stalled|splash-hide-timeout|boot-not-completed/i;
+  /reciter-profile-surahs-stalled|splash-hide-timeout|boot-not-completed|slow-cold-start|app-init-service-timeout|playback-(killed|stopped)-in-background|deeplink-dropped|diagnostic-js-stall/i;
 
 // Substrings that mark an issue as known noise (best-effort sync, dev-only,
 // synthetic). Matched case-insensitively against title + culprit + value +
@@ -140,20 +150,24 @@ const KNOWLEDGE = [
   {
     // REPORT-ONLY silent-hang detector — boot sentinel (§2) + splash-hide watchdog
     // (§3). Both are warning messages by design. Rank above the generic ANR rule.
-    re: /boot-not-completed|splash-hide-timeout/i,
+    re: /boot-not-completed|splash-hide-timeout|slow-cold-start|app-init-service-timeout/i,
     category: 'cold-start / splash hang',
     note:
-      'A launch did not reach interactive (the #1 tester theme — **stuck on the green ' +
-      'logo**, Android #4/#5/#8/#9; see the 2026-06-08 Samsung cold-start hang plan). ' +
-      '`boot-not-completed` = the boot sentinel caught a PRIOR wedged launch that never ' +
-      'cleared its `boot:incomplete` flag (the only signal that survives a hard hang). ' +
-      '`splash-hide-timeout` = prepare() finished but a splash-hide gate ' +
+      'A launch did not reach interactive in time (the #1 tester theme — **stuck on the ' +
+      'green logo**, Android #4/#5/#8/#9; Sentry QARIAHV2-G is the live cluster). ' +
+      '`slow-cold-start` = the 8s boot watchdog fired; on build **1309+** read the ' +
+      '**`slow_init_service`** tag + `init_in_flight`/`init_completed` extras (S34.1 probe) — ' +
+      'they name the exact init service still running when it tripped, which decomposes this ' +
+      'cluster for the first time. `app-init-service-timeout` = the non-critical init batch ' +
+      'overran (same `slow_init_service` extra). `boot-not-completed` = the boot sentinel ' +
+      'caught a PRIOR wedged launch that never cleared `boot:incomplete` (survives a hard ' +
+      'hang). `splash-hide-timeout` = prepare() finished but a splash-hide gate ' +
       '(fonts/player/mushaf) never flipped — check the `extra` for which flag was still ' +
-      'false. Prime cold-start suspects: catalog network fetch + Mushaf Skia/SQLite ' +
-      'preload + bundled DB imports (TECH_DEBT #126/#127 perf levers); verify ' +
-      '`bundleFirstCatalog` + `deferMushafPreload` are in the affected build, and the ' +
-      'device_tier context (is_low_ram). NOTE: if Android `release`/`dist` shows `None`, ' +
-      'the build can\'t be pinned until the native manifest tagging lands (TECH_DEBT #53).',
+      'false. Prime suspects: catalog network fetch + bundled Tafseer/translation DB imports ' +
+      '(the #144 lazy-open lever) + Mushaf Skia/SQLite preload; verify `bundleFirstCatalog` + ' +
+      '`deferMushafPreload` are in the build, and the device_tier context (is_low_ram). ' +
+      'Field truth: ~95% stall at `boot_step=catalog-ready`. NOTE: if Android `release`/`dist` ' +
+      'shows `None`, the build can\'t be pinned until native manifest tagging lands.',
   },
   {
     // ExpoKeepAwake.deactivate / ExpoSystemUI.setBackgroundColorAsync / etc.
@@ -168,6 +182,51 @@ const KNOWLEDGE = [
       'service) and the tester "recitation stops mid-ayah" reports. Check the POST_NOTIFICATIONS runtime ' +
       'grant + the `withAndroidNotificationPermission` plugin shipped to the affected build, and the ' +
       "device's battery-optimization setting for the app.",
+  },
+  {
+    // S33.2 background-audio kill telemetry (report-only). OEM battery restriction
+    // stops the audio foreground service while backgrounded — the tester "recitation
+    // stops mid-ayah" report, device-verified on the A35. Rank above the generic
+    // ANR/native rules so it gets its specific correlation note.
+    re: /playback-(killed|stopped)-in-background/i,
+    category: 'background audio killed (OEM battery restriction)',
+    note:
+      'Audio stopped while the app was backgrounded (**S33.2**, the tester "recitation stops" ' +
+      'report). `playback-killed-in-background` = the reliably-caught process-death variant (the ' +
+      'sentinel survives to the next foreground); it trips the one-time battery-unrestrict prompt ' +
+      '(`store/backgroundPlaybackStore.ts`). `playback-stopped-in-background` = the silent ' +
+      'player-death variant (best-effort — this OEM\'s restriction-stop disarms the foreground ' +
+      'detector, so it fires rarely). Read the `extra` for standby-bucket / battery-optimization ' +
+      'state + `device.model`. The kill is **non-deterministic per run** even on one device ' +
+      '(process-death vs service-stop-survives vs audio-survives). Compare the per-build rate ' +
+      'before/after the battery prompt shipped (build **1301+**); "playing→false while backgrounded" ' +
+      'is NOT specific to battery restriction (also calls / audio-focus loss).',
+  },
+  {
+    // Diagnostic-build-only heartbeat: the JS thread stalled past the overrun
+    // threshold during a session (EXPO_PUBLIC_DIAGNOSTIC_MODE builds + the
+    // PostHog `diagnostics_mode` cohort). High-value while a diagnostic build is
+    // out with testers — it pinpoints a JS-thread freeze the user felt as a hang.
+    re: /diagnostic-js-stall/i,
+    category: 'JS-thread stall (diagnostic build)',
+    note:
+      'The diagnostics heartbeat detected the JS thread frozen past the overrun threshold — a ' +
+      'freeze the user experiences as an unresponsive/janky app or a hang. Only emitted by ' +
+      'diagnostic builds (`EXPO_PUBLIC_DIAGNOSTIC_MODE`) or the `diagnostics_mode` PostHog cohort, ' +
+      'so volume is low by design but every event is a real felt-stall. Read the breadcrumbs + ' +
+      'session replay around the timestamp for what ran on the JS thread; cross-check the ' +
+      'cold-start cluster (it often co-occurs with `slow-cold-start`).',
+  },
+  {
+    // #107 dropped-deep-link watchdog (report-only).
+    re: /deeplink-dropped/i,
+    category: 'dropped deep link (navigation)',
+    note:
+      'A deep link (share-intent / OAuth callback / notification tap) was received but did not ' +
+      'navigate — the user landed nowhere or on the wrong screen (instrumented in #107). Read the ' +
+      '`extra` for the link shape + the drop reason (router not ready / unmatched route / consumed ' +
+      'twice). Correlate with the share-intent + OAuth-callback link shapes; a spike concentrated ' +
+      'on one shape or one build is the actionable signal.',
   },
   {
     re: /\bANR\b|ApplicationNotResponding/i,
@@ -318,12 +377,14 @@ function ensureLabels(labels) {
   if (DRY_RUN) return;
   const palette = {
     sentry: '5319e7',
+    bug: 'd73a4a',
     'severity:critical': 'b60205',
     'severity:high': 'd93f0b',
     'severity:medium': 'fbca04',
     'severity:low': 'c2e0c6',
     android: '3ddc84',
     ios: 'a2d2ff',
+    'user-impacting': 'e11d21',
   };
   for (const l of labels) {
     try {
@@ -369,7 +430,11 @@ async function main() {
   // 3. Dedup against already-filed GitHub issues (by embedded marker / shortId).
   // Ensure the `sentry` label exists first, so the `--label` filter below
   // works on the very first run (when no issue has created it yet).
-  if (!DRY_RUN) ensureLabels([LABEL]);
+  if (!DRY_RUN)
+    ensureLabels([
+      LABEL, 'bug', 'severity:critical', 'severity:high', 'severity:medium',
+      'severity:low', 'android', 'ios', 'user-impacting',
+    ]);
   let alreadyFiled = new Set();
   try {
     const existing = JSON.parse(
@@ -454,6 +519,9 @@ async function main() {
       'bug',
       `severity:${triage.severity}`,
       ...triage.platforms,
+      // Purpose-built non-crash signals (silent hang / OEM-killed audio / dropped
+      // deep link) get a `user-impacting` label so they're filterable apart from crashes.
+      ...(MESSAGE_ALLOWLIST.test(haystack(i)) ? ['user-impacting'] : []),
     ];
     const titleText = `${i.metadata?.type ? i.metadata.type + ': ' : ''}${i.metadata?.value || i.title}`
       .replace(/\s+/g, ' ') // GitHub titles can't contain newlines

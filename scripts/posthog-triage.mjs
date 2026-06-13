@@ -142,8 +142,17 @@ const RATIOS = [
     hint: 'Core engagement (a real listen) dropped. Broad regression signal.' },
   { key: 'mushaf_open_rate', label: 'mushaf_page_opened / app_opened', num: 'mushaf_page_opened', den: 'app_opened', dir: 'down',
     hint: 'Mushaf usage dropped. Skia/SQLite preload or navigation into the Mushaf tab may be failing.' },
-  { key: 'skip_rate', label: 'playback_skipped / playback_started', num: 'playback_skipped', den: 'playback_started', dir: 'up',
-    hint: 'Listeners skip far more than baseline. Often the audio-quality / wrong-track / partial-recitation regression class.' },
+  // RETIRED 2026-06-13 (issue #163): skip_rate = playback_skipped / playback_started
+  // was structurally misleading. `playback_skipped` is ALSO emitted by auto-advance
+  // (skipToNext is called from handleTrackEnd on didJustFinish — services/player/store/
+  // playerStore.ts:225 ← ExpoAudioProvider.tsx:536), so every naturally-completed track
+  // in a queue fires playback_skipped(direction='next'). The ratio therefore tracks
+  // LISTENING VOLUME, not skip behavior, and false-alarms on every volume swing (#163:
+  // 17.6%→39.6% was a cohort/volume artifact — per-user median skip/start = 0 in both
+  // builds; same class as the #149 mushaf_open_rate artifact). This bot counts by event
+  // NAME only and can't filter `direction`, so a meaningful "user-initiated skip rate"
+  // (direction='prev', or next-skips with low listened_ms) needs property-level counting
+  // — add that as a HogQL ratio if the signal is wanted, don't restore the raw ratio.
 ];
 
 // ---------------------------------------------------------------------------
