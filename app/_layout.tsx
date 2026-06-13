@@ -63,6 +63,7 @@ import {
   SENTRY_REPLAY_ENABLED,
   diagNav,
 } from '@/services/diagnostics/diagnostics';
+import {startMemoryWatch} from '@/services/diagnostics/memoryWatch';
 import {
   markBootStarted,
   markBootCompleted,
@@ -225,6 +226,12 @@ if (analyticsEnabled) {
   // Build-flag activation path (one-off diagnostic APK). The remote-flag path
   // (PostHog `diagnostics_mode`) is wired in AnalyticsConnector once flags load.
   if (DIAGNOSTIC_BUILD_FLAG) enableDiagnostics();
+
+  // REPORT-ONLY app-memory tracking (all builds): attaches the app's used memory
+  // to Sentry as a refreshed `app_memory` context + breadcrumb trail, so a native
+  // SIGABRT (GH #143) or the OOM cluster carries the memory state right before the
+  // crash — classifying it OOM-adjacent vs a logic abort. Telemetry only.
+  startMemoryWatch();
 }
 
 /** Connects PostHog SDK to our analytics service and tracks app lifecycle. */
