@@ -78,7 +78,11 @@ export default function AboutScreen() {
             onPress={handleVersionTap}
             hitSlop={12}
             accessibilityLabel="App version (tap 5 times for diagnostics)">
-            <VersionDisplay style={styles.version} />
+            {/* showBuildNumber → "Version 3.1.8 (1315)"; the (NNNN) is the
+                versionCode/build number users need when reporting issues.
+                NOT showBuildType — getBuildTypeLabel() tags every prod build
+                "Preview (qariah-main)" since our branch isn't literally main. */}
+            <VersionDisplay showBuildNumber style={styles.version} />
           </Pressable>
 
           <Text style={styles.tagline}>
