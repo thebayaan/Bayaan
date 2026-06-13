@@ -12,6 +12,7 @@ import {
   UIState,
 } from '../types/state';
 import {createDefaultUnifiedPlayerState} from './validation';
+import {diagBreadcrumb} from '@/services/diagnostics/diagnostics';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {audioCoordinator} from '@/services/audio/AudioCoordinator';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
@@ -162,6 +163,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
       // Playback Actions
       play: async () => {
+        diagBreadcrumb('playback', {action: 'play'});
         try {
           set(state => ({
             loading: {...state.loading, trackLoading: true},
@@ -189,6 +191,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       pause: async () => {
+        diagBreadcrumb('playback', {action: 'pause'});
         try {
           set(state => ({
             loading: {...state.loading, trackLoading: true},
@@ -215,6 +218,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       skipToNext: async () => {
+        diagBreadcrumb('playback', {action: 'skipToNext'});
         const state = get();
         const {tracks, currentIndex} = state.queue;
         const {repeatMode} = state.settings;
@@ -287,6 +291,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       skipToPrevious: async () => {
+        diagBreadcrumb('playback', {action: 'skipToPrevious'});
         const state = get();
         const {tracks, currentIndex} = state.queue;
         const {repeatMode} = state.settings;
@@ -374,6 +379,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       seekTo: async (position: number) => {
+        diagBreadcrumb('playback', {action: 'seek', position: Math.round(position)});
         try {
           const currentTrack = get().queue.tracks[get().queue.currentIndex];
           if (currentTrack?.surahId && !currentTrack.isUserUpload) {

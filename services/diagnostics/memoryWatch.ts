@@ -46,15 +46,20 @@ export async function captureMemorySnapshot(reason: string): Promise<void> {
       reason,
     };
     // Context = last-known snapshot; it rides along on the next crash/event.
+    // Always refreshed (cheap, no breadcrumb spam).
     Sentry.setContext('app_memory', data);
-    // Breadcrumb = the trail of values leading up to a crash.
-    Sentry.addBreadcrumb({
-      category: 'memory',
-      type: 'info',
-      level: pctOfDevice !== null && pctOfDevice >= 85 ? 'warning' : 'info',
-      message: `app_memory ${usedMB}MB${totalMB ? ` / ${totalMB}MB device` : ''} (${reason})`,
-      data,
-    });
+    // Breadcrumb ONLY on memory pressure (>=85%). Routine snapshots were
+    // flooding the breadcrumb buffer and burying the freeze lead-in; the context
+    // above already carries the latest value onto any captured event.
+    if (pctOfDevice !== null && pctOfDevice >= 85) {
+      Sentry.addBreadcrumb({
+        category: 'memory',
+        type: 'info',
+        level: 'warning',
+        message: `app_memory ${usedMB}MB${totalMB ? ` / ${totalMB}MB device` : ''} (${reason})`,
+        data,
+      });
+    }
     lastUsedMB = usedMB;
   } catch {
     // report-only — never let memory probing throw into the boot path

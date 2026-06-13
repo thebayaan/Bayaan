@@ -182,14 +182,17 @@ function installFetchBreadcrumbs(): void {
   ): ReturnType<typeof fetch> {
     const url = sanitizeUrl(input);
     const start = Date.now();
-    diagBreadcrumb('net:start', {url});
     return orig(input, init).then(
       res => {
-        diagBreadcrumb('net:end', {
-          url,
-          status: res.status,
-          ms: Date.now() - start,
-        });
+        // Only breadcrumb SLOW or FAILED requests. A `net:start`/`net:end` pair
+        // per request flooded the buffer and buried the lead-in (the reason the
+        // freeze's preceding screen/tap was invisible). Fast successful requests
+        // add no breadcrumb; a slow/erroring one — the diagnostically useful
+        // case — still does.
+        const ms = Date.now() - start;
+        if (ms > 1500 || res.status >= 400) {
+          diagBreadcrumb('net:slow', {url, status: res.status, ms});
+        }
         return res;
       },
       (err: unknown) => {

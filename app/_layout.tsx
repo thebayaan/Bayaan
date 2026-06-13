@@ -141,7 +141,19 @@ if (analyticsEnabled) {
 
   Sentry.init({
     dsn: process.env.EXPO_PUBLIC_SENTRY_DSN ?? '',
-    tracesSampleRate: 0.2,
+    // Diagnostic/replay builds trace every session (1.0) so the Hermes profiler
+    // below covers the whole session incl. the play→freeze window; prod stays 0.2.
+    tracesSampleRate: SENTRY_REPLAY_ENABLED ? 1.0 : 0.2,
+    // @ai diagnostic-only Hermes JS profiling. Samples the JS stack *during*
+    // execution, so a real foreground freeze names the blocked function — the
+    // heartbeat can't (it runs after the thread unblocks). Transaction-based:
+    // profiles each sampled trace; with tracesSampleRate 1.0 (above) on
+    // diagnostic builds every nav/interaction transaction — incl. the tap→play
+    // window where the freeze starts — is profiled. Gated; 0 (off) in prod.
+    profilesSampleRate: SENTRY_REPLAY_ENABLED ? 1.0 : 0,
+    // Wider breadcrumb buffer so the high-value lead-in (nav + taps + playback
+    // actions) survives the lower-frequency network/memory crumbs.
+    maxBreadcrumbs: 150,
     enableAutoSessionTracking: true,
     // QARIAHV2-9 — fatal EXC_BAD_ACCESS inside RNSentry's `fetchNativeFrames`
     // (KERN_INVALID_ADDRESS) on a finished transaction: the native frames
@@ -177,6 +189,8 @@ if (analyticsEnabled) {
             maskAllImages: true,
             maskAllVectors: true,
           }),
+          // Hermes JS profiler — pairs with profileSessionSampleRate above.
+          Sentry.hermesProfilingIntegration(),
         ]
       : [],
     replaysOnErrorSampleRate: SENTRY_REPLAY_ENABLED ? 1.0 : 0,
