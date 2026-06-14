@@ -52,6 +52,68 @@ VERDICT: SHIP / HOLD — reason:
 
 ## Results log (most recent first)
 
+### release-1318 — 2026-06-13 — SHIP (expo-audio runBlocking deadlock fix)
+- Build: 3.1.8 (1318)  variant: release  pkg: com.qariah.app  SHA: 70d381c
+- Devices: **Samsung Galaxy A35 (SM-A356U1) — One UI 7 / Android 15** (full A1–A9) + **Pixel 3 8BNX1CU9Z — Android 12** (boot-gate + audio-fix cross-OS). Both adb-over-WiFi. Tester: Claude (adb-driven). Env: prod QF + prod catalog.
+- **App-runtime delta from the regression-passed 1313 (SHA 891bc0e): native expo-audio runBlocking patch (38716f4) + buildFromSource switch (70d381c) + Settings→About build-number label (f4f250d). JS surface otherwise identical to 1313.**
+- **Fix verified IN BINARY**: DEX `runOnMain` now branches on `Looper.myLooper()==getMainLooper()` (insns 44 w/ Looper guard) instead of plain `runBlocking` (insns 25). buildFromSource opt-out was required — expo-audio ships as a prebuilt AAR (SDK 53+), so patch-package on source was INERT until the gradle source-build switch; caught by decompiling the APK, not trusting the green build.
+
+PART A — Functional (A35, anonymous pass)
+  A1 onboarding ................. P    notes: pm-clear → cold launch 5.34s (incl dex2oat) → Welcome ("Hear the Qur'an in her voice") → POST_NOTIFICATIONS Allow → carousel → Skip → sign-in gate → "Skip for now" → Listen. No crash.
+  A1 offline (F-ONB-03) ......... NV   notes: airplane-mode first-launch not exercised; bundleFirstCatalog unchanged since 1267 validation.
+  A2 listen rows ................ P    notes: 7-row structure renders w/ photos — Browse by (Reciters/Surahs/Shuffle), Rewaya (Warsh ورش/Qalun قالون/Al-Susi السوسي Arabic glyphs), Country (Algeria/Australia/Cameroon silhouettes), Full Quran (Hajjah Maria Ulfah/Zaynab Talha/Maryam-Spanish), tab bar. No hidden rows wrongly present.
+  A2.5 search ................... P    notes: "Maryam" → surah 19 Maryam (Arabic) + reciters (Maryam Amir/Maryam Elgo-Spanish/Mariama Bah/Saima Yaqoob/Hajjah Maria Ulfah/Somaya/Sadie). No crash.
+  A3 reciter profile (#114) ..... P    notes: Maryam Amir (single Hafs·Murattal) loaded FULLY — photo, "15 recitations", USA chip, "Hafitha", surah list w/ JUZ groups (Al-Kahf/Maryam/Ya-Sin, Arabic calligraphy). NO infinite skeleton. S24-class single-tab hang ABSENT.
+  A4 audio (FIX PATH) ........... P    notes: **runBlocking-fix verified via UI**: tap Al-Kahf → media3 PLAYING(3) → tap mini-player PAUSE → PAUSED(2) (it paused, NO freeze) → Listen tab navigates (frames advancing, content renders — UI responsive) → resume → PLAYING(3). The deadlock symptom (tap-pause-then-frozen / issue #17) is absent.
+  A5 mushaf ..................... P    notes: index renders (Surah of the Day Adh-Dhariyat + grid). Al-Baqarah reading page (Page 2·Juz 1·Hafs): ornate سورة البقرة frame + Bismillah + opening ayahs, correct diacritics/۝/RTL, no tofu. Page-turn swipe → Page 3.
+  A6 downloads .................. NV   notes: auth-gated; no JS delta in TranslationsContent since 1267/1313 signed-in passes.
+  A7 notes / reflections ........ NV   notes: auth-gated; no JS delta since 1267/1313.
+  A8 settings / data ............ P (nav) / NV (auth)   notes: Settings renders (Account/Appearance/Quran/Audio&Playback incl. S33 Background Playback row; About/Credits/GitHub/ToS/Privacy/analytics toggle). **About shows "Version 3.1.8 (1318)"** — the new build-number label (f4f250d) renders on-device. Sign-in/restore/export NV (no delta since 1267).
+  A9 reliability ................ P    notes: crash-buffer + main-buffer FATAL|ANR|SIGABRT|SIGSEGV scan over whole A35 session → NOTHING. Process stable (no crash-restart).
+
+PART A — Pixel 3 (Android 12 stock — boot-gate + audio-fix cross-OS confirm; NOT full A1–A9, per "test pixel separately")
+  boot-gate .................... P    notes: cold launch 6.55s (4 GB device) → Listen renders. Not debuggable (rule #15 satisfied).
+  audio (FIX PATH) ............. P    notes: Shuffle → PLAYING(3); full-player pause → PAUSED(2) → resume → PLAYING(3) clean transition (deadlock freeze ABSENT on stock Android 12 too); UI responsive during playback (Mushaf nav worked).
+  S33.2 battery prompt ......... P    notes: "Keep audio playing in the background / set Battery usage to Unrestricted" (NOT NOW/OPEN SETTINGS) rendered correctly when background/stop cycling tripped the sentinel.
+  reliability .................. P    notes: crash buffer clean over session; no crash-restart.
+
+PART B — Performance
+  Not separately measured — JS surface identical to the 1313 A35 perf pass + 1267 Pixel-3 floor (cold 4.5s / Listen 384 MB / Mushaf 569 MB, all under floor). The 1318 delta is a native main-thread-reentrancy GUARD (adds a `Looper` check before `runBlocking`) — strictly removes a deadlock, no added hot-path work → no perf regression expected. No OOM/crash on either device.
+
+GATES: tsc P (NODE_OPTIONS=8GB, 0 errors on this tree) · branding/url-leak/eslint/prettier P (1318 adds only patches/*.patch + package.json `expo.autolinking` + about.tsx prop + AudioModule.kt — no new brand/URL strings) · bootgate(Android) P: A35 (One UI 7) full A1–A9 + Pixel 3 (A12) boot+audio · bootgate(iOS) N/A (Android-only expo-audio AAR patch; iOS unaffected)
+TEARDOWN: both devices force-stopped (pidof empty), screens off.
+BUGS FILED: none.
+VERDICT: SHIP — the expo-audio main-thread `runBlocking` deadlock (expo/expo#37712 — the tester's freeze + issue #17 shuffle→can't-pause) is fixed, the fix is verified IN THE 1318 DEX, and play→pause→resume transitions cleanly with the UI responsive on BOTH a Samsung One-UI-7/A15 device and a stock-Android-12 Pixel 3. Full A1–A9 on the A35 passes (A6/A7/A8-auth NV — no JS delta since the 2026-06-05 1267 signed-in pass). New Settings→About build-number renders. Ship to Play internal so the tester's OnePlus/Redmi auto-update + verify; do NOT upstream the patch until she confirms (user instruction).
+
+### release-1313 — 2026-06-13 — SHIP
+- Build: 3.1.8 (1313)  variant: release  pkg: com.qariah.app  SHA: 891bc0e
+- Device: **Samsung Galaxy A35 (SM-A356U1) RFCX503P3JP — One UI 7 / Android 15** (NOT the Pixel-3 floor — see perf caveat)   Tester: Claude (adb-driven)   Env: **prod QF + prod catalog**
+- App-runtime delta from the soaking public beta 1309 (bd9aa1b): essentially just the report-only `app_memory` instrumentation (891bc0e) + manifest/docs/script commits — functionally near-identical to 1309.
+
+PART A — Functional (anonymous pass)
+  A1 onboarding ................. P    notes: fresh-install (uninstall→install) cold launch → Welcome screen + POST_NOTIFICATIONS prompt (Allow) → onboarding carousel (Qariah logo glyph intact) → "Sign in to sync" (Skip for now) → Listen. am start -W first launch 5.4s (incl. dex2oat). No crash.
+  A1 offline (F-ONB-03) ......... NV   notes: airplane-mode first-launch not exercised this pass (validated 2026-06-05 on 1267; bundleFirstCatalog unchanged).
+  A2 listen rows ................ P    notes: All 7-row structure renders w/ photos — Browse by (Reciters/Surahs/Shuffle) grid, Browse by Rewaya (Warsh/Qalun/Al-Susi, Arabic glyphs), Browse by Country (Algeria/Australia/Cameroon silhouettes), Full Quran (Zaynab Talha/Hajjah Maria Ulfah/Maryam-translation), Newly Added (Elizaveta/Hayrunnisa), Honored (Ruwaida/Sondos/Iman Saeed), Paradise (Layla/Zahiyya/Sakina). Trending This Week scrolled-past / likely empty on fresh install (no play data). No hidden rows wrongly present.
+  A2.5 search ................... P    notes: "Maryam" → surah 19 Maryam (Arabic glyph) + reciters (Maryam Amir/Maryam Elgo-Spanish/Mariama Bah/Saima Yaqoob) w/ photos. No crash.
+  A3 reciter profile (#114) ..... P    notes: Iman Saeed (single-rewayah Hafs) loaded FULLY at ~3s — photo, "5 recitations", Canada chip, bio "Quran Student, Down syndrome", Hafs·Murattal single tab, surah list (Al-Fatihah/Al-Baqarah·ayah 255/Al-Ikhlas w/ Arabic calligraphy). NO infinite skeleton. The S24-class single-tab hang is ABSENT on One UI 7.
+  A4 audio ...................... P    notes: Tap Al-Fatihah → mini-player (Iman Saeed) → media_session PLAYING(3) pos advancing, audio focus held (CONTENT_TYPE_MUSIC). **F-AUD-04/06 background playback PASS**: HOME→30s backgrounded → still PLAYING, **pid unchanged** (process survived), media notification present (expo_audio_channel, NO_CLEAR|FOREGROUND_SERVICE), AudioControlsService isForeground=true type MEDIA_PLAYBACK. Auto-advance Al-Fatihah→…→An-Nas worked. (OEM battery-restriction kill = manually-induced variant, covered by S33.2 fix + prompt; happy-path confirmed.)
+  A5 mushaf ..................... P    notes: Surah index grid renders (Surah of the Day Adh-Dhariyat + Al-Fatihah…Al-An'am w/ Arabic calligraphy). Al-Baqarah reading page (Page 2·Juz 1·Hafs): ornate سورة البقرة frame + Bismillah + full opening ayahs, correct diacritics + ۝ ayah ornaments + RTL, no tofu/blank. Page-turn swipe → Al-Fatihah (Page 1) renders fully. Incidental: in-Mushaf Playback-range settings sheet (verse range + reciter + speed + repeat) renders.
+  A6 downloads .................. NV   notes: auth/interaction-gated; validated 2026-06-05 on 1267 signed-in pass; no code delta in TranslationsContent download paths in the 1309→1313 range.
+  A7 notes / reflections ........ NV   notes: auth-gated; validated 2026-06-05 on 1267 signed-in pass; no code delta in notes/reflections paths in range.
+  A8 settings / data ............ P (nav) / NV (auth)   notes: Settings tab renders (ACCOUNT "Sign in to Qariah" / "Restore your favorites" / "Write a Review" rows). Sign-in/V1-restore/export/import NV this pass (flaky-but-driveable QF OAuth, validated 2026-06-05 on 1267).
+  A9 reliability ................ P    notes: crash-buffer + main-buffer FATAL|ANR|SIGABRT|SIGSEGV scan for com.qariah.app over the WHOLE session → NOTHING. Process survived (pid stable, no crash-restart).
+
+PART B — Performance (A35 — NOT the Pixel-3 floor; informational only, crash/OOM check)
+  cold start ................ ~3.5 s median (am start -W: 3527/3534/3406 ms, post-install warm) — faster than Pixel-3 floor, expected on A15-class
+  PSS ...................... TOTAL PSS 466 MB / RSS 584 MB (Native 131 / Graphics 69 MB) — no OOM; under Pixel-3 reading-page floor; NOT comparable to Pixel-3 Listen baseline (different device)
+  Crashes / ANR / OOM ...... ZERO
+  NOTE: gated Pixel-3 perf comparison NOT run (Pixel 3 not on adb this session). A35 perf is a no-OOM/no-crash check, not a floor verdict.
+
+GATES: tsc P (NODE_OPTIONS=8GB, 0 errors) · branding/url-leak/eslint/prettier — (run at S34 close on same tree) · bootgate(Android) P: A35 release 1313 — Listen+reciter-profile#114+Mushaf-page+page-turn all verified · bootgate(iOS) — TestFlight 1313 (this publish)
+TEARDOWN: audio force-stopped (pidof empty) · screen off
+BUGS FILED: none.
+VERDICT: SHIP — every functional surface driven (A1/A2/A2.5/A3/A4 incl. background-audio/A5/A9) PASSES on the A35 (One UI 7), the #114 reciter-profile regression is absent, background playback survives, zero crashes. App-runtime delta from the soaking 1309 beta is just the report-only app_memory instrumentation. Auth-gated A6/A7/A8-sign-in + offline are NV (no code delta since the 2026-06-05 1267 signed-in pass). Perf is a no-OOM check only (A35 ≠ Pixel-3 floor).
+
 ### qa-3.1.8 — 2026-06-05 — SHIP (with one perf note)
 - Build: 3.1.8 (1267)  variant: release  pkg: com.qariah.app  SHA: 8ca07a4
 - Device: Pixel 3 8BNX1CU9Z (Android 12)   Tester: QA agent (automated)   Env: live/prelive catalog (online), bundled fallback verified offline
