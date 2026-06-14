@@ -97,6 +97,29 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 
 ## Last updated
 
+2026-06-14 — **Observability triage-bot overhaul + 5-expert signals review (non-sprint).** All on `qariah-main` (`6941b11`→`c94e1bd1`); **no app-runtime code changed** (binary identical to the shipped build → no boot-gate/publish owed). Detail in `planning/observability-triage-expert-review-2026-06-14.md`.
+
+**Headline:** Five independent experts (Reliability / Growth / Android / iOS / Observability) reviewed the live Sentry/PostHog/Play/ASC signals + the 7 triage scripts + the 56-issue backlog (two-phase: blind analysis, then reconciled vs known issues). Verdict: *six well-built collectors with no shared brain* — 35/56 open issues were really ~5 root causes; nothing correlated, nothing auto-closed, unstable upstream IDs re-filed fixed crashes.
+
+**Triage-bot upgrade — PR [#182](https://github.com/omar-zarka/qariah-v2/pull/182) (squash `228c75f`):** 3 new cross-source passes wired into `diagnostics-watch.yml` (now 9 jobs) — `incident-correlate` (issues → `incident:<key>` umbrellas), `triage-lifecycle` (resolve-on-quiet / close-on-fix / reopen-on-recurrence), `release-health` (crash-free sessions/users → promote gate) — plus stable-signature dedup, Play-vitals **rate-awareness** (surfaces vc1255 = 7.07% crash, ~6.5× Google's bar — previously invisible), PostHog **per-user funnels** (kills the #149/#163/#174 measurement-artifact false-alarm class), Sentry signal-collapse + tag-surfacing, App-Store v1/v2 attribution, TestFlight categorization. The documented-but-never-wired `claude-enrich` job was removed.
+
+**Backlog cleanup (live):** 44 `incident:` labels + 7 umbrellas (#183–189) + **11 closes** (v1 App Store phantoms #99/#111/#114 + duplicate js-stall/OOM/cold-start/ANR fragments) — all `NOT_PLANNED` + reopenable. 56 → 52.
+
+**State ledger (`c94e1bd1`):** `triage-lifecycle` now reads **`docs/operations/triage-state.md`** first (Pinned-open / Fixed-in / Resolved-do-not-reopen) so its LIVE close/reopen passes never undo deliberate decisions. Dry-run-verified (4 pinned / 0 fixed-in / 12 do-not-reopen → close 0, reopen 0). Runs live + state-aware on the twice-daily cron.
+
+**App-hygiene split → PR [#190](https://github.com/omar-zarka/qariah-v2/pull/190):** the 2 app-runtime changes (PostHog dev/sim ingestion guard + `search_performed` debounce) were lifted out of #182 (reverted there → #182 is tooling-only, no boot-gate dependency) into their own PR for **Sprint 35 to absorb + boot-gate**.
+
+**Issue actions:** #59 (`fetchNativeFrames`, fixed via #62) → closed; #69 (QARIAHV2-P MMKV App-Group iOS fatal) + #71 (`splash-hide-timeout`) → reopened (both recurred). Session also pruned 22 merged/stale branches + 2 done worktrees + the orphaned 1443 APK.
+
+**New standing rules (2026-06-14):**
+1. **A "close #NN" / "fixes #NN" phrase anywhere in a PR body auto-closes that issue on merge** — keep dry-run/recommendation text describing what a script *would* close OUT of PR bodies (or escape the keyword). #59 was auto-closed this way by #182's body, attributed to the merger.
+2. **`triage-lifecycle` reads `docs/operations/triage-state.md`** — maintain it by hand: move an issue from *Pinned open* → *Fixed in build* (`#NNN — fixed-in:<vc>`) when its fix verifies, and it auto-closes on quiet / auto-reopens on recurrence. `NOT_PLANNED`-closed issues + `incident:` umbrellas are skipped without a ledger entry.
+3. **Squash-merge commit messages can carry stale PR-title text** — #182's squash subject still read "+2 analytics-hygiene fixes" that were reverted out; verify the *net diff*, not the message.
+
+**Open threads:** #36 (1318 tester-verify → promote); #190 → Sprint 35 absorb + boot-gate.
+
+---
+
 2026-06-12 — **Sprint 34 (old-device & Android-version compatibility + upstream absorption) CLOSED.** Branch `sprint-34-qariah-old-device-compat` (worktree `~/claude/qariah-v2-sprint-34`), base `qariah-main @ c267b18`. Detail in `planning/handoffs/handoff-sprint-34.md` + `planning/retro-sprint-34.md` + `planning/sprint-34-plan.md` + `planning/sprint-34-test-plan.md` + **`planning/v1-v2-fleet-compatibility-analysis-2026-06-12.md`** (the investigation that reframed the whole sprint).
 
 **Headline:** A **data-first** sprint — a fleet/field investigation run *before* building (owner directive: "clear exit criteria, not throwaway work") killed two planned levers up front and reframed the third. The most valuable output is what we *didn't* build. **No beta published — S34 rides the 1301→prod promote** (owner: "merge now, ride the promote"; its rewayat fix + report-only probe land in prod when 1301 promotes).
