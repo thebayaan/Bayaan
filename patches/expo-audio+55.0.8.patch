@@ -1,0 +1,30 @@
+diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
+index 72a6e9e..fc9479d 100644
+--- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
++++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
+@@ -9,6 +9,7 @@ import android.media.AudioFocusRequest
+ import android.media.AudioManager
+ import android.net.Uri
+ import android.os.Build
++import android.os.Looper
+ import android.util.Log
+ import androidx.core.content.ContextCompat
+ import androidx.core.net.toUri
+@@ -857,7 +858,16 @@ class AudioModule : Module() {
+   }
+ 
+   private fun <T> runOnMain(block: () -> T): T =
+-    runBlocking(appContext.mainQueue.coroutineContext) { block() }
++    // Qariah patch (expo/expo#37712): `runBlocking` onto the main queue from a
++    // context ALREADY on the main thread is a self-deadlock — the thread blocks
++    // waiting for work it can only run on that same, now-blocked, thread. This
++    // wedges playback/audio-focus paths (UI freezes; media3 audio keeps playing
++    // on its own thread). When already on the main thread, run inline instead.
++    if (Looper.myLooper() == Looper.getMainLooper()) {
++      block()
++    } else {
++      runBlocking(appContext.mainQueue.coroutineContext) { block() }
++    }
+ 
+   private fun checkRecordingPermission() {
+     val permission = ContextCompat.checkSelfPermission(appContext.throwingActivity.applicationContext, Manifest.permission.RECORD_AUDIO)
