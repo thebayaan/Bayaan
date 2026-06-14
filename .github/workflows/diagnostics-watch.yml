@@ -315,8 +315,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # PINNED to --dry-run: this brand-new close/reopen pass only PREVIEWS its
+          # actions in the run logs until a human validates them. Two reasons to keep
+          # it dry until then: (1) reopen-on-recurrence would otherwise reopen the
+          # duplicate fragments the 2026-06-14 cleanup just closed (their signatures
+          # are still live), and (2) resolve-on-quiet would close already-fixed signals
+          # we want to keep visible. Remove --dry-run (or gate it on a repo var) to go live.
           node scripts/triage-lifecycle.mjs \
-            ${{ (inputs.dry_run && '--dry-run') || '' }}
+            --dry-run
 
   release-health:
     name: Release health → issue + promote gate
