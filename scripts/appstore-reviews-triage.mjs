@@ -31,12 +31,25 @@ import {
   firstWords,
   looksLikeFeatureRequest,
   severityForRating,
+  gh,
+  GH_REPO,
 } from './lib/triage-common.mjs';
 
 const args = parseArgs(process.argv);
+// One-shot maintenance flag (not part of the normal collector run): close the
+// known v1-phantom issues with a v1-attribution comment. Phase-5 cleanup runs
+// this; the daily workflow never does.
+const CLOSE_V1_PHANTOMS = process.argv.includes('--close-v1-phantoms');
 if (args.help) {
   console.log(
-    'Usage: node scripts/appstore-reviews-triage.mjs [--dry-run] [--max=15]',
+    [
+      'Usage: node scripts/appstore-reviews-triage.mjs [--dry-run] [--max=15]',
+      '       node scripts/appstore-reviews-triage.mjs --close-v1-phantoms [--dry-run]',
+      '',
+      'The lane is PAUSED until v2 is public on the App Store (every current App',
+      'Store review is of the v1 Flutter build). --close-v1-phantoms closes the',
+      'known v1-phantom issues (#99/#111/#114) as v1, not v2, bugs.',
+    ].join('\n'),
   );
   process.exit(0);
 }
@@ -46,20 +59,36 @@ const MARKER = 'appstore-review-id:';
 const LABEL = 'app-store';
 const REVIEWS_URL = `https://appstoreconnect.apple.com/apps/${APP_ID}/distribution/reviews`;
 
+// The known v1-phantom issues — App Store reviews of the v1 Flutter build that
+// the lane filed as v2 bugs before the pause sentinel was added. Confirmed v1
+// by their review dates (2025-03 / 2026-02 / 2026-03, all pre-v2-public) and
+// content (e.g. #114 "Zaynab Talha surah removed" is a 2025-03-03 v1 review).
+// Closed by --close-v1-phantoms.
+const V1_PHANTOM_ISSUES = [
+  {n: 99, why: 'a 2026-03 review of the v1 (Flutter) App Store build ("Couldn’t get it to work")'},
+  {n: 111, why: 'a 2026-02 review of the v1 (Flutter) App Store build ("Blank app")'},
+  {n: 114, why: 'a 2025-03-03 review of the v1 (Flutter) App Store build ("Zaynab Talha surah removed")'},
+];
+
 // Legacy-v1 guard. The public App Store build of com.qariah.app is still
 // Qariah v1 (Flutter); v2 (the codebase in THIS repo) has only ever shipped to
 // TestFlight, with 4.0.0 pending public release. So every App Store *review*
 // today is a review of v1 — filing them as v2 issues manufactures phantom bugs
-// (#118/#121/#124/#126/#127 were all 2025-era v1 reviews mis-filed against v2).
-// Skip anything created before v2's public App Store launch. The customerReviews
-// API carries no app-version field, so a createdDate cutoff is the only lever.
-// Mirrors the Play-vitals lane's versionCode<500 legacy filter.
+// (#99/#111/#114 + #118/#121/#124/#126/#127 were all v1-era reviews mis-filed
+// against v2). The customerReviews API carries NO app-version field (verified:
+// only rating/title/body/nickname/createdDate/territory), so a createdDate
+// cutoff is the only attribution lever available — there is no per-review build
+// to gate on. Mirrors the Play-vitals lane's versionCode<500 legacy filter.
 //
-// Default sentinel ('2099-01-01') PAUSES the lane until v2 is public — set
+// The default FAR-FUTURE sentinel PAUSES the lane until v2 is public — set
 // V2_APPSTORE_LAUNCH_DATE (ISO date) to 4.0.0's App Store release date to
-// resume. Reviews before that date stay v1-attributed forever.
+// resume. Reviews before that date stay v1-attributed forever. A robust
+// far-future check (year >= 2099) treats any sentinel-ish value as "paused".
 const V2_APPSTORE_LAUNCH_DATE =
   process.env.V2_APPSTORE_LAUNCH_DATE || '2099-01-01';
+const LANE_PAUSED =
+  !Number.isFinite(Date.parse(V2_APPSTORE_LAUNCH_DATE)) ||
+  new Date(V2_APPSTORE_LAUNCH_DATE).getUTCFullYear() >= 2099;
 
 function classify(rating, title, body) {
   const text = `${title || ''} ${body || ''}`.trim();
@@ -108,12 +137,70 @@ function fmtBody({
 <!-- ${MARKER}${id} -->`;
 }
 
+// One-shot: close the known v1-phantom issues with a v1-attribution comment.
+// Only touches issues that are currently OPEN (idempotent on re-run).
+function closeV1Phantoms() {
+  console.log(
+    `▶ appstore-reviews --close-v1-phantoms${args.dryRun ? '  (DRY RUN)' : ''}`,
+  );
+  let openNums = new Set();
+  try {
+    const open = JSON.parse(
+      gh([
+        'issue', 'list', '--repo', GH_REPO, '--label', LABEL, '--state', 'open',
+        '--limit', '200', '--json', 'number',
+      ]),
+    );
+    openNums = new Set(open.map(o => o.number));
+  } catch (e) {
+    console.warn(`  ⚠ could not list open app-store issues: ${e.message}`);
+  }
+  let closed = 0;
+  for (const {n, why} of V1_PHANTOM_ISSUES) {
+    if (!openNums.has(n)) {
+      console.log(`  · #${n} not open (already closed / not found) — skip`);
+      continue;
+    }
+    const reason =
+      `Closing as a **v1 phantom**: this issue was auto-filed from ${why}. The ` +
+      `public App Store build of \`com.qariah.app\` is still Qariah **v1 (Flutter)**; ` +
+      `v2 (this repo) is TestFlight-only, so this review is NOT a v2 bug. The ` +
+      `App Store reviews lane is now paused until v2 is public. Reopen only if the ` +
+      `same complaint surfaces against a v2 build (TestFlight feedback / a v2 App Store review).`;
+    console.log(`  ${args.dryRun ? 'WOULD close' : 'close'} #${n} — v1 phantom`);
+    if (!args.dryRun) {
+      gh(['issue', 'comment', String(n), '--repo', GH_REPO, '--body', reason]);
+      gh(['issue', 'close', String(n), '--repo', GH_REPO, '--reason', 'not planned']);
+    }
+    closed++;
+  }
+  console.log(`\n▶ done — ${args.dryRun ? 'would close' : 'closed'} ${closed} v1-phantom issue(s).`);
+}
+
 async function main() {
+  if (CLOSE_V1_PHANTOMS) {
+    closeV1Phantoms();
+    return;
+  }
   console.log(
     `▶ appstore-reviews  app=${APP_ID} max=${args.max}${
       args.dryRun ? '  (DRY RUN)' : ''
     }`,
   );
+
+  // Hard pause while v2 is not public — every App Store review is v1. Don't even
+  // hit the ASC API (saves a call + makes the pause unmistakable).
+  if (LANE_PAUSED) {
+    console.log(
+      '  ⚠ lane PAUSED — v2 is not yet public on the App Store, so every App Store review is\n' +
+        '    legacy v1 (the customerReviews API exposes no per-review app-version to gate on).\n' +
+        '    Set V2_APPSTORE_LAUNCH_DATE to 4.0.0’s release date to resume filing.\n' +
+        '    To close the known v1 phantoms (#99/#111/#114): --close-v1-phantoms',
+    );
+    emitOutput({filed: 0, fresh: 0, deferred: 0, dryRun: args.dryRun});
+    return;
+  }
+
   const jwt = ascJwt();
 
   // Most-recent reviews (one page of 100 is ample for a twice-daily cadence).
@@ -125,17 +212,10 @@ async function main() {
   const reviews = resp.data || [];
   console.log(`  fetched: ${reviews.length} recent review(s)`);
 
+  // Lane is active (v2 is public). Still skip any review created before the
+  // launch date — those are v1, the only attribution lever this API gives us.
   const cutoff = Date.parse(V2_APPSTORE_LAUNCH_DATE);
-  if (V2_APPSTORE_LAUNCH_DATE === '2099-01-01') {
-    console.log(
-      '  ⚠ lane PAUSED — v2 is not yet public on the App Store, so every App Store review is legacy v1.\n' +
-        '    Set V2_APPSTORE_LAUNCH_DATE to 4.0.0’s release date to resume filing.',
-    );
-  } else {
-    console.log(
-      `  v1/v2 cutoff: skipping reviews before ${V2_APPSTORE_LAUNCH_DATE}`,
-    );
-  }
+  console.log(`  v1/v2 cutoff: skipping reviews before ${V2_APPSTORE_LAUNCH_DATE}`);
 
   const already = existingMarkers(LABEL, MARKER, {dryRun: args.dryRun});
   console.log(`  already filed: ${already.size}`);

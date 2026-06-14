@@ -1,39 +1,58 @@
 # Diagnostics Watch — Sentry + PostHog + Play/App-Store telemetry → GitHub issues
 #
-# Runs TWICE a day. Six independent detectors, one workflow (one place to
-# maintain, one schedule). Three are crash/health TELEMETRY; three are USER
-# VOICE (reviews + tester feedback — where users tell us, in words, what broke):
+# Runs TWICE a day. SIX collector detectors + THREE cross-source post-passes, one
+# workflow (one place to maintain, one schedule).
+#
+# COLLECTORS (file per-lane issues; three are crash/health TELEMETRY, three are
+# USER VOICE):
 #
 #   1. sentry    — scripts/sentry-triage.mjs: NEW production crash-class issues
-#                  (level error/fatal), deduped, capped, filed as triaged issues
-#                  with a device/OS/release breakdown + correlation note.
+#                  (error/fatal), deduped + signal-collapsed (one logical signal
+#                  per N split shortIds), with device/OS/release + init/OOM tags.
 #   2. posthog   — scripts/posthog-triage.mjs: PRODUCT-HEALTH regressions that
-#                  never crash — a key event cratering on a new build, a health
-#                  ratio dropping, or the diagnostics flag falling to 0%. Filed
-#                  as `posthog` + `investigate`/`regression` issues. Conservative
-#                  by design (low beta DAU = noisy ratios; see the script header).
-#   3. playstore — scripts/play-vitals-triage.mjs: Android ANR + native CRASH
-#                  issues pulled from the Google Play Developer Reporting API —
-#                  the kernel-level / pre-JS-bridge / OEM-killed hangs Sentry
-#                  can't see. Filed as `play-store` + `anr`/`crash` issues with
-#                  the device/OEM spread + the main-thread head of a sample dump.
-#   4. play-reviews       — scripts/play-reviews-triage.mjs: Google Play user
-#                  reviews (Android Publisher reviews.list). Low-star-with-text +
-#                  feature asks → `play-store` + `user-review` issues.
-#   5. appstore-reviews   — scripts/appstore-reviews-triage.mjs: App Store
-#                  customer reviews (ASC API). Same rule → `app-store` +
-#                  `user-review` issues.
+#                  never crash, on PER-USER funnels (distinct persons, not raw
+#                  event counts) with a --min-baseline-users floor + the zero-floor
+#                  discrete-fault tripwire. Filed `posthog` + `investigate`/`regression`.
+#   3. playstore — scripts/play-vitals-triage.mjs: Android ANR + native CRASH from
+#                  the Google Play Developer Reporting API — the kernel/pre-JS-bridge
+#                  hangs Sentry can't see. Stable-signature deduped, OOM-family
+#                  grouped, and STAMPED with the build's user-perceived crash/ANR
+#                  rate vs Google's bar (auto-escalates over-bar v2 builds).
+#   4. play-reviews       — scripts/play-reviews-triage.mjs: Google Play user reviews.
+#   5. appstore-reviews   — scripts/appstore-reviews-triage.mjs: App Store reviews.
+#                  PAUSED until v2 is public (every current review is the v1 Flutter
+#                  build); the lane early-returns without an API call.
 #   6. testflight-feedback — scripts/testflight-feedback-triage.mjs: TestFlight
-#                  tester screenshot + crash submissions (ASC API) across the prod
-#                  and internal-beta app records → `testflight` issues (all filed;
-#                  a tester opted in, so it is all signal).
+#                  tester feedback, keyword-categorized (audio/download/loading/
+#                  content/ux-regression) + near-dup-collapsed across testers.
 #
-# All six dedup against already-filed issues by an embedded marker, so re-runs
-# are idempotent and never double-file. EVERY lane is FILE-ONLY — root-causing is
-# the local `/loop`'s job, not this workflow's.
+# CROSS-SOURCE POST-PASSES (run AFTER the six collectors, in the same concurrency
+# group; these are the shared brain the lanes lack):
 #
-# This file SUPERSEDES the former `sentry-triage.yml` (same Sentry script, now
-# twice-daily and joined by the PostHog + Play-vitals + user-voice detectors).
+#   7. incident-correlate  — scripts/incident-correlate.mjs: maps every auto-filed
+#                  issue to a canonical `incident:<key>` and files/updates ONE
+#                  umbrella per multi-signal incident. Collapses ~53 issues → ~7
+#                  threads. Idempotent.
+#   8. triage-lifecycle    — scripts/triage-lifecycle.mjs: resolve-on-quiet +
+#                  close-on-fix + reopen-on-recurrence. Closes a signal that has
+#                  gone quiet, and reopens a COMPLETED-closed issue whose signature
+#                  recurs on a newer build.
+#   9. release-health      — scripts/release-health.mjs: Sentry crash-free
+#                  sessions/users per release; files a `release-health` issue below
+#                  the §3 gates and emits health_ok for the promote gate.
+#
+# All collectors dedup against already-filed issues by an embedded marker, so
+# re-runs are idempotent and never double-file. The collectors are FILE-ONLY;
+# incident-correlate + triage-lifecycle additionally LABEL / CLOSE / REOPEN
+# (idempotently). Root-causing a fix is still the local `/loop`'s job.
+#
+# NOTE: there is no `claude-enrich` job. An earlier doc/header referenced an
+# optional Claude root-cause-comment step that was never present in this workflow
+# (it lived in the retired `sentry-triage.yml`); the references have been removed
+# rather than left dangling. If a Claude enrichment layer is wanted later, add it
+# as a dedicated job gated on a repo var + an ANTHROPIC_API_KEY secret.
+#
+# This file SUPERSEDES the former `sentry-triage.yml`.
 #
 # REQUIRED REPOSITORY SECRETS (Settings → Secrets and variables → Actions)
 # ----------------------------------------------------------------------
@@ -52,7 +71,6 @@
 #   vars.SENTRY_ORG              default "qariah"
 #   vars.SENTRY_PROJECT          default "qariahv2"
 #   vars.SENTRY_REGION_HOST      default "https://de.sentry.io"
-#   vars.DIAGNOSTICS_TRIAGE_CLAUDE = "true"  enable the optional root-cause enrich job
 #
 # The PostHog query API host defaults to https://us.posthog.com inside the
 # script — do NOT wire the POSTHOG_HOST secret (that is the ingestion host).
@@ -244,5 +262,88 @@ jobs:
         run: |
           node scripts/testflight-feedback-triage.mjs \
             --max=20 \
+            ${{ (inputs.dry_run && '--dry-run') || '' }}
+
+  # --- Cross-source post-passes (run AFTER the six collectors) ----------------
+  # These read the issues the collectors just filed, so they must wait on all
+  # six. They LABEL / CREATE-umbrella / CLOSE / REOPEN idempotently; --dry-run
+  # makes them plan-only.
+
+  incident-correlate:
+    name: Correlate → incident umbrellas
+    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Map filed issues to incident:<key> + file umbrellas
+        id: run
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/incident-correlate.mjs \
+            ${{ (inputs.dry_run && '--dry-run') || '' }}
+
+  triage-lifecycle:
+    name: Lifecycle (resolve-on-quiet / reopen-on-recurrence)
+    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Resolve quiet signals + reopen recurrences
+        id: run
+        env:
+          SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_REGION_HOST: ${{ vars.SENTRY_REGION_HOST }}
+          # Same SA as the Play lanes; lifecycle re-queries Play vitals recency
+          # (lastErrorReportTime + lastAppVersion.versionCode) for resolve/reopen.
+          GOOGLE_PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SA_JSON }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/triage-lifecycle.mjs \
+            ${{ (inputs.dry_run && '--dry-run') || '' }}
+
+  release-health:
+    name: Release health → issue + promote gate
+    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      health_ok: ${{ steps.run.outputs.health_ok }}
+      filed: ${{ steps.run.outputs.filed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Evaluate Sentry crash-free sessions/users per release
+        id: run
+        env:
+          SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_REGION_HOST: ${{ vars.SENTRY_REGION_HOST }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/release-health.mjs \
+            --window="${{ inputs.window || '14d' }}" \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 

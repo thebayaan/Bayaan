@@ -50,12 +50,27 @@
 // Flags:
 //   --dry-run             query + analyse + print, but DO NOT create issues
 //   --window=7d           HogQL lookback (e.g. 3d, 7d, 14d)
-//   --min-opens=40        min app_opened on a version before RATIO checks run
-//   --tripwire-opens=25   min app_opened on a version before the ZERO tripwire runs
-//   --drop=0.4            relative ratio drop that counts as a regression (0.4 = 40%)
+//   --min-opens=40        min app_opened USERS on a version before RATIO checks run
+//   --min-baseline-users=30  min distinct app_opened users on the BASELINE before
+//                            a comparison is trusted (skips the 11-user-baseline trap)
+//   --tripwire-opens=25   min app_opened users on a version before the ZERO tripwire runs
+//   --cohort-maturity-days=0  only count users first-seen on the build >= N days ago
+//   --drop=0.4            relative per-user-conversion drop that counts as a regression
 //   --max=8               max issues to file in one run
 //   --emit-candidates=F   also write the analysed signal set to file F (JSON)
 //   --help
+//
+// PER-USER FUNNELS (the 2026-06-14 expert review's #5 / Growth rec). The ratio
+// engine was structurally miscalibrated: count(event)/count(app_opened) treats
+// `app_opened` as a session-RESUME counter (it fires on every AppState 'active'),
+// so a fresh-install wave deflates the ratio mechanically — three "measurement
+// artifact" false alarms in a row (#149 / #163 / #174). This run replaces the
+// count-ratios with PER-USER conversion: count(DISTINCT person WHERE event) /
+// count(DISTINCT person WHERE app_opened). Per-user, 3.1.8 vs 3.1.6 activation
+// is flat at ~41% (the #174 −41% drop would NOT fire). Plus a
+// --min-baseline-users floor (kills the 11-user-baseline trap) and an optional
+// cohort-maturity window. The zero-floor discrete-fault tripwire (splash_stalled
+// / boot_not_completed) is KEPT intact — it is correct and denominator-immune.
 
 import { execFileSync } from 'node:child_process';
 import { writeFileSync, mkdtempSync } from 'node:fs';
@@ -96,7 +111,9 @@ const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 const DRY_RUN = flag('dry-run');
 const WINDOW = opt('window', '7d');
 const MIN_OPENS = parseInt(opt('min-opens', '40'), 10);
+const MIN_BASELINE_USERS = parseInt(opt('min-baseline-users', '30'), 10);
 const TRIPWIRE_OPENS = parseInt(opt('tripwire-opens', '25'), 10);
+const COHORT_MATURITY_DAYS = parseInt(opt('cohort-maturity-days', '0'), 10) || 0;
 const DROP = parseFloat(opt('drop', '0.4'));
 const MAX = parseInt(opt('max', '8'), 10);
 const EMIT = opt('emit-candidates', '');
@@ -154,6 +171,16 @@ const RATIOS = [
   // (direction='prev', or next-skips with low listened_ms) needs property-level counting
   // — add that as a HogQL ratio if the signal is wanted, don't restore the raw ratio.
 ];
+
+// ARTIFACT-CLASS SUPPRESSION SET. These ratio shapes have been confirmed
+// measurement artifacts MULTIPLE times (#149 mushaf_open_rate, #174
+// meaningful_listen_rate — both flat per-user once the denominator was fixed),
+// so even with the per-user funnel rewrite they stay OFF the ratio-regression
+// path to prevent the recurring false-alarm class. A genuine COLLAPSE of either
+// feature is still caught by the zero/near-zero per-user tripwire (Signal 2),
+// which only fires when the event reaches ~0 users — not on a noisy swing.
+// Remove a key here only after a deliberate per-user re-validation.
+const SUPPRESSED_RATIOS = new Set(['meaningful_listen_rate', 'mushaf_open_rate']);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -287,26 +314,42 @@ async function main() {
   }
 
   // -------------------------------------------------------------------------
-  // Pull per-version event counts in one HogQL query.
+  // Pull PER-USER (distinct person) per-version event reach in one HogQL query.
+  // We analyse on `users` (distinct persons), NOT raw event `n` — that is the
+  // whole point: app_opened fires on every AppState 'active' resume, so raw
+  // counts mechanically deflate a fresh-install wave. Cohort-maturity (optional)
+  // restricts to persons whose FIRST-EVER event is >= N days old, so a build's
+  // brand-new installers (who haven't had time to convert) don't drag the rate.
   // -------------------------------------------------------------------------
   const evList = KEY_EVENTS.map((e) => `'${e}'`).join(',');
+  const maturityClause =
+    COHORT_MATURITY_DAYS > 0
+      ? `AND person_id IN (
+           SELECT person_id FROM events
+           GROUP BY person_id
+           HAVING min(timestamp) < now() - INTERVAL ${COHORT_MATURITY_DAYS} DAY
+         )`
+      : '';
   const rows = await hogql(
-    `SELECT properties.$app_version AS ver, event, count() AS n, count(DISTINCT person_id) AS users
+    `SELECT properties.$app_version AS ver, event, count(DISTINCT person_id) AS users
      FROM events
      WHERE timestamp > now() - INTERVAL ${WINDOW_PARSED.n} ${WINDOW_PARSED.unit}
        AND event IN (${evList})
        AND properties.$app_version IS NOT NULL
+       ${maturityClause}
      GROUP BY ver, event`,
   );
 
-  // Fold into { version -> { event -> {n, users} } }.
+  // Fold into { version -> { event -> users } } — per-user reach.
   const byVer = {};
-  for (const [ver, event, n, users] of rows) {
+  for (const [ver, event, users] of rows) {
     if (!ver) continue;
-    (byVer[ver] ||= {})[event] = { n: Number(n) || 0, users: Number(users) || 0 };
+    (byVer[ver] ||= {})[event] = Number(users) || 0;
   }
-  const counts = (v) => Object.fromEntries(Object.entries(byVer[v] || {}).map(([e, o]) => [e, o.n]));
-  const opensOf = (v) => byVer[v]?.[ANCHOR]?.n || 0;
+  // `counts(v)` now returns the per-USER reach per event; `opensOf` = distinct
+  // app_opened USERS (the per-user funnel denominator).
+  const counts = (v) => ({ ...(byVer[v] || {}) });
+  const opensOf = (v) => byVer[v]?.[ANCHOR] || 0;
 
   const versions = Object.keys(byVer).sort(semverCmp); // ascending
   if (versions.length === 0) {
@@ -314,31 +357,35 @@ async function main() {
   } else {
     // CANDIDATE = the newest version by semver (the rollout we care about).
     const candidate = versions[versions.length - 1];
-    // BASELINE = the version (other than candidate) with the most app_opened —
-    // the established, well-sampled stable build to compare against.
+    // BASELINE = the version (other than candidate) with the most app_opened
+    // USERS — the established, well-sampled stable build to compare against.
     const baseline = versions
       .filter((v) => v !== candidate)
       .sort((a, b) => opensOf(b) - opensOf(a))[0];
 
-    const cOpens = opensOf(candidate);
+    const cOpens = opensOf(candidate); // distinct users
     const cCounts = counts(candidate);
-    console.log(`  candidate=${candidate} (app_opened=${cOpens})  baseline=${baseline || '—'} (app_opened=${baseline ? opensOf(baseline) : 0})`);
+    const bOpens = baseline ? opensOf(baseline) : 0;
+    console.log(
+      `  candidate=${candidate} (app_opened users=${cOpens})  baseline=${baseline || '—'} (users=${bOpens})` +
+        (COHORT_MATURITY_DAYS ? `  [cohort-maturity ${COHORT_MATURITY_DAYS}d]` : ''),
+    );
 
     if (cOpens < TRIPWIRE_OPENS) {
-      console.log(`  ⏳ candidate ${candidate} has ${cOpens} < ${TRIPWIRE_OPENS} app_opened — insufficient volume; watching, filing nothing.`);
+      console.log(`  ⏳ candidate ${candidate} has ${cOpens} < ${TRIPWIRE_OPENS} app_opened users — insufficient volume; watching, filing nothing.`);
     } else {
-      // SIGNAL 2 — zero tripwire. A downstream key event craters on a version
-      // that has real traffic. Compare its rate vs baseline's rate (if known).
+      // SIGNAL 2 — zero tripwire (PER-USER). A downstream key event reaches ~0%
+      // of users on a build with real traffic, vs a baseline where it did.
       const bCounts = baseline ? counts(baseline) : {};
+      const baselineTrusted = baseline && bOpens >= MIN_BASELINE_USERS;
       for (const ev of KEY_EVENTS) {
         if (ev === ANCHOR) continue;
-        const cRate = ratio(cCounts, ev, ANCHOR);
+        const cRate = ratio(cCounts, ev, ANCHOR); // per-user conversion
         const bRate = baseline ? ratio(bCounts, ev, ANCHOR) : null;
         const cN = cCounts[ev] || 0;
-        // Tripwire: candidate rate is ~0 (<= 5% of baseline rate, or absolute 0)
-        // AND baseline actually had this event (so "0" is a regression, not a
-        // never-existed event).
-        const baselineHadIt = bRate != null && bRate > 0.05;
+        // Only trip vs-baseline when the baseline is trusted (>= min users);
+        // the absolute-zero arm needs no baseline trust (it's denominator-free).
+        const baselineHadIt = baselineTrusted && bRate != null && bRate > 0.05;
         const crateredVsBaseline = baselineHadIt && (cRate == null || cRate <= bRate * 0.1);
         const crateredAbsolute = cN === 0 && cOpens >= TRIPWIRE_OPENS && baselineHadIt;
         if (crateredVsBaseline || crateredAbsolute) {
@@ -346,14 +393,14 @@ async function main() {
             key: `event-zero:${ev}:${candidate}`,
             severity: 'high',
             kind: 'investigate',
-            title: `[PostHog] "${ev}" collapsed on ${candidate} (${pct(cRate)} vs ${pct(bRate)} baseline)`,
+            title: `[PostHog] "${ev}" reaches ~0 users on ${candidate} (${pct(cRate)} vs ${pct(bRate)} baseline, per-user)`,
             body: regressionBody({
-              kind: 'Zero/near-zero tripwire',
-              candidate, baseline, cOpens, bOpens: baseline ? opensOf(baseline) : 0,
-              metric: `${ev} / ${ANCHOR}`, cRate, bRate,
+              kind: 'Zero/near-zero per-user tripwire',
+              candidate, baseline, cOpens, bOpens,
+              metric: `distinct users with ${ev} / distinct users with ${ANCHOR}`, cRate, bRate,
               hint:
-                `\`${ev}\` is essentially absent on ${candidate} despite ${cOpens} app_opened, while the baseline ` +
-                `had it at ${pct(bRate)}. A downstream feature appears **broken on launch** for this build — the ` +
+                `\`${ev}\` reached essentially NO users on ${candidate} (${cOpens} app_opened users), while the baseline ` +
+                `had it at ${pct(bRate)} per-user. A downstream feature appears **broken on launch** for this build — the ` +
                 (ev.startsWith('playback') ? '#54 audio-init / catalog class' :
                   ev === 'mushaf_page_opened' ? 'Mushaf preload / navigation class' : 'engagement-collapse class') +
                 `. Cross-check Sentry for crashes on build/version ${candidate}.`,
@@ -362,10 +409,16 @@ async function main() {
         }
       }
 
-      // SIGNAL 3 — ratio regression, gated behind --min-opens on BOTH sides.
-      if (baseline && cOpens >= MIN_OPENS && opensOf(baseline) >= MIN_OPENS) {
+      // SIGNAL 3 — per-user conversion regression, gated behind BOTH
+      // --min-opens (candidate) AND --min-baseline-users (baseline). The
+      // baseline-users floor is the fix for the 11-user-baseline trap (#174).
+      if (baseline && cOpens >= MIN_OPENS && baselineTrusted) {
         for (const r of RATIOS) {
-          const cR = ratio(cCounts, r.num, r.den);
+          if (SUPPRESSED_RATIOS.has(r.key)) {
+            console.log(`  · ratio ${r.key} suppressed (debunked measurement-artifact class — see RATIOS).`);
+            continue;
+          }
+          const cR = ratio(cCounts, r.num, r.den); // per-user
           const bR = ratio(bCounts, r.num, r.den);
           if (cR == null || bR == null || bR === 0) continue;
           const rel = (cR - bR) / bR; // negative = drop
@@ -375,17 +428,19 @@ async function main() {
               key: `ratio:${r.key}:${candidate}`,
               severity: 'medium',
               kind: 'regression',
-              title: `[PostHog] ${r.label} ${r.dir === 'down' ? 'dropped' : 'rose'} ${Math.abs(rel * 100).toFixed(0)}% on ${candidate}`,
+              title: `[PostHog] ${r.label} (per-user) ${r.dir === 'down' ? 'dropped' : 'rose'} ${Math.abs(rel * 100).toFixed(0)}% on ${candidate}`,
               body: regressionBody({
-                kind: 'Health-ratio regression',
-                candidate, baseline, cOpens, bOpens: opensOf(baseline),
-                metric: r.label, cRate: cR, bRate: bR, hint: r.hint,
+                kind: 'Per-user conversion regression',
+                candidate, baseline, cOpens, bOpens,
+                metric: `${r.label} (per distinct user)`, cRate: cR, bRate: bR, hint: r.hint,
               }),
             });
           }
         }
+      } else if (baseline && !baselineTrusted) {
+        console.log(`  · ratio checks skipped — baseline ${baseline} has ${bOpens} < ${MIN_BASELINE_USERS} users (the 11-user-baseline trap guard).`);
       } else if (baseline) {
-        console.log(`  · ratio checks skipped — need >= ${MIN_OPENS} app_opened on both candidate (${cOpens}) and baseline (${opensOf(baseline)}).`);
+        console.log(`  · ratio checks skipped — candidate ${candidate} has ${cOpens} < ${MIN_OPENS} app_opened users.`);
       }
     }
   }

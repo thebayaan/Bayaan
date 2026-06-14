@@ -49,6 +49,86 @@ const APP_IDS = (process.env.ASC_TF_APP_IDS || '1594917787,6770301971')
 const MARKER = 'testflight-feedback-id:';
 const LABEL = 'testflight';
 
+// Free-text categorizer (the 2026-06-14 expert review's #10 rec). Ordered =
+// priority; the first match wins. A category becomes a label and can bump
+// severity. CONTENT defects (the #115+#110 first-ayah/Bismillah pair) and
+// explicit UX REGRESSIONS ("it used to…", #123) deserve higher signal than a
+// flat-severity transcription.
+const CATEGORIES = [
+  {
+    key: 'ux-regression',
+    label: 'ux-regression',
+    // "used to / no longer / since the update / stopped doing X" — an explicit
+    // behavioral regression. High value: something that worked, broke.
+    re: /\bused to\b|no longer|since (the )?(last )?update|stopped (auto|pulling|working|showing)|doesn'?t .* anymore|used to (auto|pull|show|work)/i,
+    severityFloor: 'high',
+  },
+  {
+    key: 'content',
+    label: 'content-defect',
+    // first ayah / Bismillah / vowels / wrong reciter / missing verse — a
+    // catalog/data-rendering correctness defect (public-launch ★1 risk).
+    re: /first ayah|first verse|bismillah|missing (vowel|verse|ayah)|wrong (reciter|surah|name)|vowels?\b|tashkeel|harakat|supposed to be/i,
+    severityFloor: 'high',
+  },
+  {
+    key: 'loading',
+    label: 'loading',
+    re: /not loading|won'?t load|stuck on|loading forever|spinner|won'?t open|not opening|frozen|hang|black screen|blank/i,
+    severityFloor: 'high',
+  },
+  {
+    key: 'audio',
+    label: 'audio',
+    re: /audio|sound|playback|recitation|play(s|ed|ing)? |volume|stops? (mid|playing)|cuts? out|no sound/i,
+  },
+  {
+    key: 'download',
+    label: 'download',
+    re: /download|tafsir|tafseer|translation .*(download|install)|offline/i,
+  },
+];
+function categorize(comment) {
+  const text = String(comment || '');
+  for (const c of CATEGORIES) if (c.re.test(text)) return c;
+  return {key: 'other', label: 'feedback', re: null};
+}
+
+// Near-duplicate key for cross-tester dedup — normalize the comment to a small
+// token (lowercase, strip punctuation/numbers/time, first ~8 words). Two
+// submissions that normalize to the same key are the same report from different
+// testers; we file the first and note the others.
+function nearDupKey(comment) {
+  return String(comment || '')
+    .toLowerCase()
+    .replace(/\d{1,2}:\d{2}\s*(am|pm)?/gi, '') // times like "11:01am"
+    .replace(/[^a-z\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 8)
+    .join(' ');
+}
+
+const SEV_RANK = {critical: 4, high: 3, medium: 2, low: 1};
+function maxSeverity(a, b) {
+  return (SEV_RANK[a] || 0) >= (SEV_RANK[b] || 0) ? a : b;
+}
+
+// Render the collapsed near-duplicate submissions (same complaint, other testers).
+function dupBlock(dupes) {
+  if (!dupes || !dupes.length) return '';
+  const rows = dupes
+    .map(
+      d =>
+        `- ${d.tester || 'anonymous'} on ${d.device || 'device'} ${d.os || ''} (${d.created || '—'}): ` +
+        `“${firstWords(d.comment, 14)}”`,
+    )
+    .join('\n');
+  return `\n\n### Also reported by ${dupes.length} other tester(s)\n${rows}\n`;
+}
+
 // Resolve a related build version / tester name from the JSON:API `included` set.
 function relName(included, rel) {
   const ref = rel?.data;
@@ -180,13 +260,36 @@ async function main() {
   console.log(`  already filed: ${already.size}`);
 
   // crash submissions first (higher severity), then newest.
-  const fresh = all
+  const freshAll = all
     .filter(r => !already.has(r.id))
     .sort(
       (a, b) =>
         (b.kind === 'crash') - (a.kind === 'crash') ||
         String(b.created).localeCompare(String(a.created)),
     );
+
+  // NEAR-DUPLICATE COLLAPSE — the same complaint from different testers (e.g.
+  // the #115+#110 first-ayah pair) collapses to ONE issue listing the other
+  // submissions. Crashes are never collapsed (each crash dump is distinct).
+  const seenDup = new Map();
+  const fresh = [];
+  for (const r of freshAll) {
+    if (r.kind === 'crash' || !r.comment) {
+      fresh.push(r);
+      continue;
+    }
+    const key = nearDupKey(r.comment);
+    if (key && seenDup.has(key)) {
+      seenDup.get(key).dupes.push(r);
+      continue;
+    }
+    const rep = {...r, dupes: []};
+    if (key) seenDup.set(key, rep);
+    fresh.push(rep);
+  }
+  const collapsed = freshAll.length - fresh.length;
+  if (collapsed > 0) console.log(`  collapsed ${collapsed} near-duplicate submission(s) across testers`);
+
   const toFile = fresh.slice(0, args.max);
   const deferred = fresh.length - toFile.length;
   console.log(
@@ -195,26 +298,34 @@ async function main() {
     }`,
   );
 
-  const items = toFile.map(r => ({
-    id: r.id,
-    title: ghTitle(
-      `[TestFlight ${r.kind}] ${
-        r.comment
-          ? firstWords(r.comment)
-          : r.kind === 'crash'
-          ? 'Crash submission'
-          : 'Screenshot feedback'
-      } — ${r.device || 'device'} ${r.os || ''}`,
-    ),
-    labels: [
-      'testflight',
-      r.kind === 'crash' ? 'crash' : 'feedback',
-      r.kind === 'crash' ? 'bug' : 'feedback',
-      r.kind === 'crash' ? 'severity:high' : 'severity:medium',
-      'ios',
-    ].filter((v, i, a2) => a2.indexOf(v) === i),
-    body: fmtBody(r),
-  }));
+  const items = toFile.map(r => {
+    const cat = categorize(r.comment);
+    // Base severity: crash=high, else medium. Floor up to the category's floor.
+    let severity = r.kind === 'crash' ? 'high' : 'medium';
+    if (cat.severityFloor) severity = maxSeverity(severity, cat.severityFloor);
+    const dupCount = (r.dupes || []).length;
+    return {
+      id: r.id,
+      title: ghTitle(
+        `[TestFlight ${cat.key !== 'other' ? cat.key : r.kind}] ${
+          r.comment
+            ? firstWords(r.comment)
+            : r.kind === 'crash'
+            ? 'Crash submission'
+            : 'Screenshot feedback'
+        }${dupCount ? ` (×${dupCount + 1} testers)` : ''} — ${r.device || 'device'} ${r.os || ''}`,
+      ),
+      labels: [
+        'testflight',
+        r.kind === 'crash' ? 'crash' : 'feedback',
+        r.kind === 'crash' ? 'bug' : cat.key === 'other' ? 'feedback' : 'bug',
+        `severity:${severity}`,
+        cat.label,
+        'ios',
+      ].filter((v, i, a2) => a2.indexOf(v) === i),
+      body: fmtBody(r) + dupBlock(r.dupes),
+    };
+  });
 
   const filed = fileIssues(items, {dryRun: args.dryRun});
   console.log(

@@ -40,8 +40,26 @@
 //   --include-warnings    also consider level=warning (default: error+fatal only)
 //   --emit-candidates=F   also write the triaged candidate set to file F (JSON)
 //   --help
+//
+// SIGNAL-LEVEL COLLAPSE (the 2026-06-14 expert review's #9 + #1-SRE). Sentry
+// splits ONE logical message into N shortIds (QARIAHV2-G/N/11 = three
+// "slow-cold-start"; J/V/T/14 = four "diagnostic-js-stall"), and the bot filed
+// each at a different severity for the SAME hang. This run now collapses fresh
+// issues by a normalized SIGNAL TOKEN, files ONE issue per token (the
+// highest-reach representative listing the member shortIds), and computes
+// severity on the COLLAPSED reach (summed users) so fragmented clusters aren't
+// under-rated. A stable signature hash (sha1 of normalized title+culprit+type)
+// is embedded as a second dedup marker so a re-split of the same signal under a
+// new shortId folds instead of re-filing. `fatal` is floored at `high`.
+//
+// SURFACED TAGS. The app already collects rich init/OOM context
+// (`slow_init_service`, `boot_step`, `device_tier`, `is_low_ram`, `app_memory`
+// PSS) but the bot never showed it. These now render in the issue body for the
+// cold-start / init / OOM categories, so the cold-start answer (Tafseer DB) and
+// the OOM memory state aren't buried.
 
 import { execFileSync } from 'node:child_process';
+import crypto from 'node:crypto';
 import { writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -305,16 +323,23 @@ function isIgnored(i) {
   return IGNORE_PATTERNS.find((p) => h.includes(p.toLowerCase())) || null;
 }
 
-function classify(i, tags) {
+// `collapsedUsers` (optional) is the SUMMED reach across all shortIds that share
+// this signal token — so a fragmented cluster (G+N+11 = one slow-cold-start) is
+// rated on its true reach, not the largest single fragment.
+function classify(i, tags, collapsedUsers) {
   const h = `${i.title} ${i.culprit} ${i?.metadata?.value} ${i?.metadata?.type}`;
   const known = KNOWLEDGE.find((k) => k.re.test(h));
-  // Severity from level + user reach.
-  const users = i.userCount || 0;
+  // Severity from level + user reach (collapsed when provided).
+  const users = collapsedUsers != null ? collapsedUsers : i.userCount || 0;
   let sev;
-  if (i.level === 'fatal') sev = 'critical';
+  if (users >= 20) sev = 'critical';
   else if (users >= 5) sev = 'high';
   else if (users >= 2) sev = 'medium';
   else sev = 'low';
+  // FATAL FLOOR — a fatal is at LEAST high regardless of (small) user count: a
+  // single-user fatal on new hardware is still a fatal. A high-reach fatal goes
+  // critical via the reach rule above.
+  if (i.level === 'fatal' && sev !== 'critical') sev = 'high';
   // Platform from device.family / os tags.
   const platTags = `${tags['device.family'] || ''} ${tags['os'] || ''}`.toLowerCase();
   const platforms = [];
@@ -333,10 +358,43 @@ function topTagLine(tags, key) {
   return v && v.length ? v.map((t) => `${t.value} (${t.count})`).join(', ') : '—';
 }
 
-function fmtIssueBody(i, tags, triage) {
-  const permalink = i.permalink || `https://${ORG}.sentry.io/issues/${i.id}/`;
-  return `> Filed automatically by \`scripts/sentry-triage.mjs\` (see \`.github/workflows/diagnostics-watch.yml\`).
+// Categories whose init/OOM context tags are worth surfacing.
+const SHOW_INIT_TAGS = /cold-start|splash|init|hang|oom|memory|native crash/i;
 
+function fmtIssueBody(i, tags, triage, group) {
+  const permalink = i.permalink || `https://${ORG}.sentry.io/issues/${i.id}/`;
+  const sig = signature(i);
+
+  // Collapsed-signal summary (when >1 shortId shares this signal).
+  const members = group?.members || [i];
+  const collapsedBlock =
+    members.length > 1
+      ? `\n> **Collapsed signal** — Sentry split this one logical signal across ${members.length} issues; ` +
+        `filed once here. Summed reach: **${group.users} users / ${group.count} events**.\n> Members: ` +
+        members.map((m) => `\`${m.shortId}\``).join(', ') +
+        '\n'
+      : '';
+
+  // Surface the init/OOM context tags for the relevant categories.
+  const initTags =
+    SHOW_INIT_TAGS.test(triage.category)
+      ? [
+          ['Stalled init service', 'slow_init_service'],
+          ['Boot step', 'boot_step'],
+          ['Device tier', 'device_tier'],
+          ['Low RAM', 'is_low_ram'],
+          ['App memory (PSS)', 'app_memory'],
+        ]
+          .map(([label, key]) => {
+            const line = topTagLine(tags, key);
+            return line === '—' ? null : `- **${label}:** ${line}`;
+          })
+          .filter(Boolean)
+          .join('\n')
+      : '';
+
+  return `> Filed automatically by \`scripts/sentry-triage.mjs\` (see \`.github/workflows/diagnostics-watch.yml\`).
+${collapsedBlock}
 ## Sentry: [${i.shortId}](${permalink})
 
 **${i.metadata?.type ? i.metadata.type + ': ' : ''}${i.metadata?.value || i.title}**
@@ -344,7 +402,7 @@ function fmtIssueBody(i, tags, triage) {
 | | |
 |---|---|
 | **Level** | \`${i.level}\` |
-| **Events / Users** | ${i.count} / ${i.userCount} |
+| **Events / Users (this issue)** | ${i.count} / ${i.userCount} |${members.length > 1 ? `\n| **Events / Users (signal)** | ${group.count} / ${group.users} |` : ''}
 | **First seen** | ${i.firstSeen} |
 | **Last seen** | ${i.lastSeen} |
 | **Culprit** | \`${i.culprit || '—'}\` |
@@ -354,7 +412,7 @@ function fmtIssueBody(i, tags, triage) {
 - **Release:** ${topTagLine(tags, 'release')}
 - **OS:** ${topTagLine(tags, 'os')}
 - **Device:** ${topTagLine(tags, 'device')}
-
+${initTags ? `\n### Init / memory context (app probe)\n${initTags}\n` : ''}
 ### Triage
 - **Category:** ${triage.category}
 - **Severity:** ${triage.severity}
@@ -367,11 +425,55 @@ function fmtIssueBody(i, tags, triage) {
 - [ ] Link any matching tester feedback (\`planning/user-feedback-triage-2026-06.md\`)
 - [ ] Fix, then mark the Sentry issue **Resolved in <build>**
 
-<!-- ${MARKER_PREFIX}${i.shortId} -->`;
+<!-- ${MARKER_PREFIX}${i.shortId} -->
+<!-- ${SIG_PREFIX}${sig} -->`;
 }
 
 const MARKER_PREFIX = 'sentry-triage-id:';
+const SIG_PREFIX = 'sentry-triage-sig:'; // stable signal signature (2nd dedup layer)
 const LABEL = 'sentry';
+
+// Canonical SIGNAL TOKEN for collapsing the N-shortIds-for-one-message split.
+// The purpose-built warning signals (MESSAGE_ALLOWLIST) and a handful of crash
+// families have a stable name we can group on; otherwise fall back to a
+// normalized message head. Two issues with the same token are ONE logical
+// signal — file once, list the members.
+const SIGNAL_TOKENS = [
+  'reciter-profile-surahs-stalled',
+  'splash-hide-timeout',
+  'boot-not-completed',
+  'slow-cold-start',
+  'app-init-service-timeout',
+  'playback-killed-in-background',
+  'playback-stopped-in-background',
+  'deeplink-dropped',
+  'diagnostic-js-stall',
+];
+function signalToken(i) {
+  const h = haystack(i);
+  for (const t of SIGNAL_TOKENS) if (h.includes(t)) return t;
+  // Crash families: collapse by the exception type if present, else a
+  // normalized message head (strip addresses/numbers so split shortIds for the
+  // same crash share a token).
+  if (i.metadata?.type) return `type:${i.metadata.type}`;
+  const head = `${i.metadata?.value || i.title || ''}`
+    .replace(/0x[0-9a-f]+/gi, '0x_')
+    .replace(/\b\d{4,}\b/g, '_')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+    .slice(0, 80);
+  return `msg:${head}`;
+}
+// Stable signature hash (second dedup marker) — survives a Sentry re-split that
+// assigns a new shortId to the same logical signal.
+function signature(i) {
+  return crypto
+    .createHash('sha1')
+    .update(signalToken(i))
+    .digest('hex')
+    .slice(0, 16);
+}
 
 function ensureLabels(labels) {
   if (DRY_RUN) return;
@@ -435,7 +537,9 @@ async function main() {
       LABEL, 'bug', 'severity:critical', 'severity:high', 'severity:medium',
       'severity:low', 'android', 'ios', 'user-impacting',
     ]);
-  let alreadyFiled = new Set();
+  let alreadyFiled = new Set(); // shortIds
+  let alreadyFiledSigs = new Set(); // signal signatures
+  let alreadyFiledTokens = new Set(); // signal tokens (from filed-issue bodies)
   try {
     const existing = JSON.parse(
       gh([
@@ -447,6 +551,8 @@ async function main() {
       const blob = `${e.title}\n${e.body || ''}`;
       const m = blob.match(/QARIAHV2-[A-Z0-9]+/g);
       if (m) m.forEach((id) => alreadyFiled.add(id));
+      const ms = blob.match(new RegExp(`${SIG_PREFIX}([^\\s>]+)`, 'g'));
+      if (ms) ms.forEach((s) => alreadyFiledSigs.add(s.slice(SIG_PREFIX.length)));
     }
   } catch (e) {
     console.warn(`  ⚠ could not list existing GitHub issues for dedup: ${e.message}`);
@@ -455,21 +561,60 @@ async function main() {
       process.exit(1);
     }
   }
-  const fresh = filtered.filter((i) => !alreadyFiled.has(i.shortId));
-  console.log(`  new (not already filed): ${fresh.length}  [${alreadyFiled.size} known]`);
+  // A filed issue's signature covers any not-yet-seen shortId of the same signal.
+  for (const sig of alreadyFiledSigs) alreadyFiledTokens.add(sig);
 
-  // 4. Cap — sort by severity-ish (fatal first, then user reach), file top N.
-  const rank = (i) => (i.level === 'fatal' ? 1e9 : 0) + (i.userCount || 0) * 1000 + (i.count || 0);
-  fresh.sort((a, b) => rank(b) - rank(a));
-  const toFile = fresh.slice(0, MAX);
-  const overflow = fresh.length - toFile.length;
-  if (overflow > 0) {
-    console.log(`  ⚠ capping at --max=${MAX}; ${overflow} more new issue(s) will be filed on the next run:`);
-    fresh.slice(MAX).forEach((i) => console.log(`      ${i.shortId} ${i.title}`));
+  // 3b. SIGNAL-TOKEN COLLAPSE — fold the N-shortIds-for-one-message split into
+  //     ONE logical signal. Group fresh issues by signalToken, keep the
+  //     highest-reach representative, sum the reach, and remember the members.
+  const freshRaw = filtered.filter(
+    (i) => !alreadyFiled.has(i.shortId) && !alreadyFiledSigs.has(signature(i)),
+  );
+  const byToken = new Map();
+  for (const i of freshRaw) {
+    const tok = signalToken(i);
+    const g = byToken.get(tok);
+    if (!g) byToken.set(tok, { rep: i, members: [i], users: i.userCount || 0, count: i.count || 0 });
+    else {
+      g.members.push(i);
+      g.users += i.userCount || 0;
+      g.count += i.count || 0;
+      if ((i.userCount || 0) > (g.rep.userCount || 0)) g.rep = i;
+    }
   }
+  // Drop any group whose signature is already filed (a re-split of a known signal).
+  const groups = [...byToken.values()].filter((g) => !alreadyFiledSigs.has(signature(g.rep)));
+  const collapsedCount = freshRaw.length - groups.length;
+  if (collapsedCount > 0)
+    console.log(`  collapsed ${collapsedCount} split shortId(s) into their signal representative`);
+  console.log(
+    `  new logical signal(s): ${groups.length}  ` +
+      `[${alreadyFiled.size} shortIds / ${alreadyFiledSigs.size} signatures known]`,
+  );
+
+  // 4. Cap — sort by collapsed severity-ish (fatal first, then summed reach).
+  const rank = (g) => (g.rep.level === 'fatal' ? 1e9 : 0) + g.users * 1000 + g.count;
+  groups.sort((a, b) => rank(b) - rank(a));
+  const toFileGroups = groups.slice(0, MAX);
+  const overflow = groups.length - toFileGroups.length;
+  if (overflow > 0) {
+    console.log(`  ⚠ capping at --max=${MAX}; ${overflow} more new signal(s) will be filed on the next run:`);
+    groups.slice(MAX).forEach((g) => console.log(`      ${g.rep.shortId} ${g.rep.title} (×${g.members.length})`));
+  }
+  // The per-issue pipeline below operates on the representative, carrying the
+  // collapsed reach + member list.
+  const toFile = toFileGroups.map((g) => g.rep);
+  const groupByRep = new Map(toFileGroups.map((g) => [g.rep.shortId, g]));
 
   // 5. Enrich survivors with tag breakdowns + triage, then file.
-  const TAG_KEYS = ['environment', 'release', 'os', 'device', 'device.family'];
+  //    The init/OOM context the app already collects (slow_init_service =
+  //    WHICH service stalled cold-start [Tafseer DB per the S34.1 probe];
+  //    boot_step, device_tier, is_low_ram, app_memory PSS) is now pulled and
+  //    surfaced for the cold-start / init / OOM categories.
+  const TAG_KEYS = [
+    'environment', 'release', 'os', 'device', 'device.family',
+    'slow_init_service', 'boot_step', 'device_tier', 'is_low_ram', 'app_memory',
+  ];
   const candidates = [];
   for (const i of toFile) {
     const tags = {};
@@ -483,11 +628,16 @@ async function main() {
         tags[key] = [];
       }
     }
-    const triage = classify(i, {
-      'device.family': tags['device.family']?.map((t) => t.value).join(' '),
-      os: tags['os']?.map((t) => t.value).join(' '),
-    });
-    candidates.push({ issue: i, tags, triage });
+    const group = groupByRep.get(i.shortId);
+    const triage = classify(
+      i,
+      {
+        'device.family': tags['device.family']?.map((t) => t.value).join(' '),
+        os: tags['os']?.map((t) => t.value).join(' '),
+      },
+      group?.users,
+    );
+    candidates.push({ issue: i, tags, triage, group });
   }
 
   if (EMIT) {
@@ -513,12 +663,19 @@ async function main() {
   // 6. File.
   let filed = 0;
   const tmp = mkdtempSync(join(tmpdir(), 'sentry-triage-'));
-  for (const { issue: i, tags, triage } of candidates) {
+  for (const { issue: i, tags, triage, group } of candidates) {
+    // A collapsed signal can span platforms — union them across members.
+    const memberPlat = new Set(triage.platforms);
+    for (const m of group?.members || []) {
+      const h = haystack(m);
+      if (/ios|iphone|ipad/.test(h)) memberPlat.add('ios');
+      if (/android|pixel|sm-|redmi|moto|samsung/.test(h)) memberPlat.add('android');
+    }
     const labels = [
       LABEL,
       'bug',
       `severity:${triage.severity}`,
-      ...triage.platforms,
+      ...memberPlat,
       // Purpose-built non-crash signals (silent hang / OEM-killed audio / dropped
       // deep link) get a `user-impacting` label so they're filterable apart from crashes.
       ...(MESSAGE_ALLOWLIST.test(haystack(i)) ? ['user-impacting'] : []),
@@ -528,7 +685,7 @@ async function main() {
       .trim()
       .slice(0, 140);
     const title = `[Sentry ${i.shortId}] ${titleText}`;
-    const body = fmtIssueBody(i, tags, triage);
+    const body = fmtIssueBody(i, tags, triage, group);
 
     if (DRY_RUN) {
       console.log('\n' + '─'.repeat(72));
@@ -552,7 +709,7 @@ async function main() {
 
   // 7. Summary + CI output.
   console.log(
-    `\n▶ done — scanned ${issues.length}, ${fresh.length} new, ` +
+    `\n▶ done — scanned ${issues.length}, ${groups.length} new signal(s), ` +
       `${DRY_RUN ? 'would file' : 'filed'} ${filed}${overflow > 0 ? ` (+${overflow} deferred)` : ''}.`,
   );
   if (process.env.GITHUB_OUTPUT) {
@@ -560,7 +717,7 @@ async function main() {
       process.env.GITHUB_OUTPUT,
       // In --dry-run nothing was actually filed, so report 0 (keeps the
       // optional claude-enrich job from triggering on a side-effect-free run).
-      `filed=${DRY_RUN ? 0 : filed}\nnew=${fresh.length}\ndeferred=${overflow}\n`,
+      `filed=${DRY_RUN ? 0 : filed}\nnew=${groups.length}\ndeferred=${overflow}\n`,
       { flag: 'a' },
     );
   }

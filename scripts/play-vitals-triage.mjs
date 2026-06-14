@@ -44,8 +44,25 @@
 //   --version-codes=A,B   restrict to these versionCode(s) (default: all recent)
 //   --page-size=40        max error issues to pull from the API
 //   --max=10              max issues to file in one run (rest reported, not dropped silently)
+//   --no-rates            skip the crash/ANR rate-metric-set query (offline / quota)
 //   --emit-candidates=F   also write the triaged candidate set to file F (JSON)
 //   --help
+//
+// RATE-AWARENESS (the 2026-06-14 expert review's #4 Android rec). Each run also
+// pulls the per-versionCode userPerceivedCrashRate + userPerceivedAnrRate from
+// the Play `crashRateMetricSet` / `anrRateMetricSet` (modeled on play-vitals.mjs)
+// and stamps every filed/updated issue with the affected build's actual rate +
+// "Xx Google's bar". A v2 build (versionCode >= MIN_VERSION_CODE) over a bar
+// auto-escalates the issue to severity:critical — this surfaces the otherwise-
+// invisible prod-crash-rate fact (vc1255 ran ~7% user-perceived crash, ~6.5x
+// the 1.09% bad-behavior bar, seen by no tool before).
+//
+// STABLE-SIGNATURE DEDUP. The Play `errorIssueId` is UNSTABLE across windows —
+// one OOM class carried 3 different ids across closed/open issues, which is the
+// mechanical cause of the re-file flood. So we ALSO dedup on a stable signature
+// hash = sha1(normalize(cause)+'|'+normalize(location)+'|'+type), embedded as a
+// second marker, checked across --state all. A new errorIssueId for a signature
+// we've already filed is folded, not re-filed.
 
 import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
@@ -90,12 +107,54 @@ const VERSION_CODES = opt('version-codes', '')
   .filter(Boolean);
 const MAX = parseInt(opt('max', '10'), 10);
 const EMIT = opt('emit-candidates', '');
+const NO_RATES = flag('no-rates');
 
 // Number of report-text head lines to embed (the readable main-thread head).
 const REPORT_HEAD_LINES = 30;
 
-const MARKER_PREFIX = 'play-vitals-id:';
+const MARKER_PREFIX = 'play-vitals-id:'; // unstable upstream errorIssueId (legacy)
+const SIG_PREFIX = 'play-vitals-sig:'; // stable signature hash (preferred dedup)
 const LABEL = 'play-store';
+
+// Google's "bad behavior" thresholds (Play Console core-vitals bars). A v2 build
+// over either bar is a release-quality alarm — auto-escalate to critical.
+const CRASH_RATE_BAR = 0.0109; // 1.09% user-perceived crash rate
+const ANR_RATE_BAR = 0.0047; // 0.47% user-perceived ANR rate
+
+// Stable crash signature — normalize the cause+location+type so the SAME logical
+// crash hashes identically even when Play rotates the errorIssueId or tweaks the
+// leaf frame. Strips hex addresses, line/column numbers, build-variant prefixes,
+// and the @<n>@<n> dynamite version noise, then sha1s.
+function normalizeSig(s) {
+  return String(s || '')
+    .replace(/0x[0-9a-f]+/gi, '0x_')
+    .replace(/@\d+@\d+/g, '@_@_') // gms dynamite @251962060@25.19.62
+    .replace(/\b\d{4,}\b/g, '_') // long numbers (versions, offsets)
+    .replace(/split_config\.[a-z0-9_]+\.apk!/gi, '') // ABI-split prefix
+    .replace(/:\d+:\d+/g, '') // :line:col
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+function signature(issue) {
+  const raw = `${normalizeSig(issue.cause)}|${normalizeSig(issue.location)}|${issue.type || ''}`;
+  return crypto.createHash('sha1').update(raw).digest('hex').slice(0, 16);
+}
+
+// Coarse exception-class family for grouping native crashes (the OOM media3
+// cluster is ONE root cause across many leaf frames). Drives the family note +
+// (when --group-family) a single rollup.
+function exceptionFamily(issue) {
+  const h = `${issue.cause || ''} ${issue.location || ''}`;
+  if (/OutOfMemoryError/i.test(h)) return 'java.lang.OutOfMemoryError';
+  if (issue.type === 'APPLICATION_NOT_RESPONDING') {
+    if (/nativePollOnce|No focused window|Input dispatching timed out/i.test(h)) return 'ANR:idle-main-thread';
+    return 'ANR:blocked-main-thread';
+  }
+  const sig = (issue.location || issue.cause || '').match(/SIG[A-Z]+/);
+  if (sig) return `signal:${sig[0]}`;
+  return 'other';
+}
 
 // ---------------------------------------------------------------------------
 // Service-account credentials — load WITHOUT logging any secret material.
@@ -137,9 +196,19 @@ const IGNORE_PATTERNS = [
   // The v2 RN codebase can't action them. The MIN_VERSION_CODE floor below is the
   // primary filter (catches ALL v1 noise by build); these strings are a backstop
   // for any v1 report whose versionCode metadata is missing. (#85/#96/#97.)
+  // libflutter.so / io.flutter are RN-IMPOSSIBLE frames (only Flutter produces
+  // them) → unconditional drop.
   'libflutter.so',
   'io.flutter',
 ];
+
+// Legacy frame packages that are *probably* v1 but NOT impossible on v2 — the
+// just_audio_background foreground service `com.ryanheise.audioservice` appears
+// in v1 ANR component names AND has leaked into some v2 versionCode metadata,
+// so it is only treated as noise when the build is legacy (below the floor) or
+// has NO usable versionCode. Never drops a confirmed v2-build report (that is
+// the known expo-audio deadlock prize on vc1251/1255). See the main loop.
+const LEGACY_FRAME_PACKAGES = ['com.ryanheise', 'flutter'];
 
 // Legacy-v1 cutoff. Qariah v1 (Flutter) is versionCode ≤ ~100; v2 (RN) is ≥ ~800
 // (it has never shipped below 812). Any issue whose newest affected build is
@@ -153,6 +222,26 @@ const MIN_VERSION_CODE = Number(opt('min-version-code', '500')) || 500;
 // matching entry wins. Matched against cause + location + reportText head.
 // ---------------------------------------------------------------------------
 const KNOWLEDGE = [
+  {
+    // media3/ExoPlayer OOM family — the LARGEST v2 crash class and the dominant
+    // driver of vc1255's ~7% user-perceived crash. EVERY java.lang.OutOfMemoryError
+    // is ONE root cause regardless of the leaf frame (shouldContinueLoading /
+    // MediaCodec.getBuffer / Pair.create / CircularIntArray / HashMap$Values /
+    // MiuiStub are just where the last allocation happened to fail). Must rank
+    // FIRST so a media3 OOM never falls through to the generic native-crash rule.
+    re: /OutOfMemoryError/i,
+    category: 'memory / OutOfMemory (media3 ExoPlayer)',
+    note:
+      'OutOfMemory in the **media3/ExoPlayer allocator family** — all ' +
+      '`java.lang.OutOfMemoryError` reports here are ONE root cause (the leaf frame just names ' +
+      'where the last allocation failed). The largest v2 crash family and the dominant driver of ' +
+      'the current prod build\'s ~7% user-perceived crash. **NOT a low-RAM story** — it inversely ' +
+      'correlates with RAM (worst on 6-8 GB Samsung / Android 16; 3-4 GB devices crash far less). ' +
+      '`largeHeap` is already enabled and does not help. Root-cause the media3 `LoadControl` / ' +
+      'allocator buffer caps + image/Skia bitmap retention, NOT the device tier. Off the JS bridge ' +
+      'so **Sentry never sees this** — Play vitals is the only source. Read the `app_memory` PSS ' +
+      'context the `memoryWatch` instrumentation attaches to any companion Sentry SIGABRT.',
+  },
   {
     // The dominant shape we already diagnosed: an ANR whose main thread is idle
     // in MessageQueue.nativePollOnce with an "Input dispatching timed out / No
@@ -294,6 +383,89 @@ async function playGet(token, path) {
   return json;
 }
 
+async function playPost(token, path, body) {
+  const res = await fetch(API_BASE + path, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) {
+    const msg = json?.error?.message || `HTTP ${res.status}`;
+    throw new Error(`Play Reporting ${res.status} on ${path.split('?')[0]}: ${String(msg).slice(0, 300)}`);
+  }
+  return json;
+}
+
+// Pull per-versionCode userPerceivedCrashRate + userPerceivedAnrRate over the
+// window (modeled on scripts/play-vitals.mjs). Returns { [versionCode]:
+// { crashRate, anrRate, crashUsers, anrUsers } } using the MOST RECENT non-null
+// daily value per build (Play suppresses small cohorts; an absent row means
+// "too small to report", not zero). Best-effort: a query failure returns {}.
+//
+// The metric sets lag — DAILY data is fresh only through ~yesterday, and the API
+// 400s if endTime > the metric set's freshness. So we read each metric set's
+// `freshnessInfo` and CLAMP the window end to its DAILY `latestEndTime`.
+async function fetchRates(token) {
+  const out = {};
+  const pull = async (metricSet, rateMetric) => {
+    // 1. Get freshness so we never request past the available end date.
+    let endYmd;
+    try {
+      const desc = await playGet(token, `/${metricSet}`);
+      const daily = (desc.freshnessInfo?.freshnesses || []).find((f) => f.aggregationPeriod === 'DAILY');
+      const e = daily?.latestEndTime;
+      if (e?.year) endYmd = { year: e.year, month: e.month, day: e.day };
+    } catch {
+      /* fall through to a conservative default */
+    }
+    if (!endYmd) {
+      // Conservative default: two days ago (covers the typical lag).
+      const d = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+      endYmd = { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+    }
+    const endDate = new Date(Date.UTC(endYmd.year, endYmd.month - 1, endYmd.day));
+    const startDate = new Date(endDate.getTime() - DAYS * 24 * 60 * 60 * 1000);
+    const startYmd = { year: startDate.getUTCFullYear(), month: startDate.getUTCMonth() + 1, day: startDate.getUTCDate() };
+    let data;
+    try {
+      data = await playPost(token, `/${metricSet}:query`, {
+        timelineSpec: { aggregationPeriod: 'DAILY', startTime: startYmd, endTime: endYmd },
+        dimensions: ['versionCode'],
+        metrics: [rateMetric, 'distinctUsers'],
+        pageSize: 1000,
+      });
+    } catch (e) {
+      console.warn(`  ⚠ ${metricSet} unavailable (${e.message.slice(0, 90)}) — rate context skipped for this metric.`);
+      return;
+    }
+    // Rows arrive per (versionCode × day); keep the value from the LATEST day per
+    // build (track the row's startTime to pick the most recent non-null).
+    const latestDayFor = {};
+    for (const row of data.rows || []) {
+      const vcDim = (row.dimensions || []).find((d) => d.dimension === 'versionCode');
+      const vc = vcDim ? String(vcDim.int64Value ?? vcDim.stringValue) : null;
+      if (!vc) continue;
+      const mets = Object.fromEntries(
+        (row.metrics || []).map((m) => [m.metric, Number(m.decimalValue?.value ?? m.decimalValue ?? NaN)]),
+      );
+      const rate = mets[rateMetric];
+      if (!Number.isFinite(rate)) continue;
+      const st = row.startTime || {};
+      const dayKey = (st.year || 0) * 10000 + (st.month || 0) * 100 + (st.day || 0);
+      if (latestDayFor[vc] != null && dayKey < latestDayFor[vc]) continue;
+      latestDayFor[vc] = dayKey;
+      (out[vc] ||= {});
+      const isCrash = rateMetric === 'userPerceivedCrashRate';
+      out[vc][isCrash ? 'crashRate' : 'anrRate'] = rate;
+      out[vc][isCrash ? 'crashUsers' : 'anrUsers'] = mets.distinctUsers || 0;
+    }
+  };
+  await pull('crashRateMetricSet', 'userPerceivedCrashRate');
+  await pull('anrRateMetricSet', 'userPerceivedAnrRate');
+  return out;
+}
+
 // Build the issues:search filter. Filterable dimensions: versionCode,
 // errorIssueType (ANR|CRASH), deviceModel, apiLevel. We always pull both ANR +
 // CRASH; optionally restrict to specific versionCode(s).
@@ -355,7 +527,7 @@ function deviceLabel(dm) {
   return mkt || brand || dm.deviceId?.buildDevice || '?';
 }
 
-function classify(issue, reportHead) {
+function classify(issue, reportHead, rateInfo) {
   const h = `${issue.cause || ''} ${issue.location || ''} ${issue.type || ''} ${reportHead || ''}`;
   const known = KNOWLEDGE.find((k) => k.re.test(h));
   const users = num(issue.distinctUsers);
@@ -373,6 +545,20 @@ function classify(issue, reportHead) {
     else if (users >= 5) sev = 'medium';
     else sev = 'low';
   }
+  // RATE ESCALATION — if the affected build is a v2 build (versionCode >= floor)
+  // and its user-perceived rate for THIS error type is over Google's bar, the
+  // build is in release-quality alarm territory; floor severity at critical
+  // regardless of this single issue's user count. (One build, many small
+  // tickets, but the BUILD is the problem.)
+  let rateEscalated = false;
+  if (rateInfo && rateInfo.versionCode >= MIN_VERSION_CODE) {
+    const r = isCrash ? rateInfo.crashRate : rateInfo.anrRate;
+    const bar = isCrash ? CRASH_RATE_BAR : ANR_RATE_BAR;
+    if (Number.isFinite(r) && r > bar) {
+      sev = 'critical';
+      rateEscalated = true;
+    }
+  }
   return {
     category: known?.category || 'uncategorized — needs manual triage',
     note:
@@ -381,10 +567,25 @@ function classify(issue, reportHead) {
         'check the Sentry + PostHog signals for the same versionCode.',
     severity: sev,
     kind: isCrash ? 'crash' : 'anr',
+    rateEscalated,
   };
 }
 
-function fmtIssueBody(issue, triage, sample) {
+// Render the build's user-perceived rate vs Google's bar, for the body stamp.
+function rateLine(isCrash, rateInfo) {
+  if (!rateInfo) return '';
+  const r = isCrash ? rateInfo.crashRate : rateInfo.anrRate;
+  const bar = isCrash ? CRASH_RATE_BAR : ANR_RATE_BAR;
+  const label = isCrash ? 'user-perceived crash rate' : 'user-perceived ANR rate';
+  if (!Number.isFinite(r)) {
+    return `_${label} for vc${rateInfo.versionCode}: not reported (cohort below Play's privacy threshold)._`;
+  }
+  const x = (r / bar).toFixed(1);
+  const over = r > bar ? ` — **${x}× Google's ${(bar * 100).toFixed(2)}% bar** ⚠️` : ` (${x}× the ${(bar * 100).toFixed(2)}% bar)`;
+  return `**${label} (vc${rateInfo.versionCode}, last ${DAYS}d): ${(r * 100).toFixed(2)}%**${over}`;
+}
+
+function fmtIssueBody(issue, triage, sample, rateInfo, family, sig, familyFrames) {
   const id = issueId(issue);
   const type = issue.type === 'CRASH' ? 'Crash' : 'ANR';
   const reports = num(issue.errorReportCount);
@@ -415,13 +616,27 @@ function fmtIssueBody(issue, triage, sample) {
     ? '```\n' + sample.head + '\n```'
     : '_(no sample report text available)_';
 
+  const rateStamp = rateLine(issue.type === 'CRASH', rateInfo);
+  const familyLine =
+    family && family !== 'other'
+      ? `\n> **Exception family:** \`${family}\` — group with every other issue sharing this family (one root cause, many leaf frames).`
+      : '';
+  const framesBlock =
+    familyFrames && familyFrames.length > 1
+      ? `\n### Leaf frames in this family (${familyFrames.length})\nAll ONE root cause — the leaf frame just names where the last allocation/abort happened:\n${familyFrames
+          .map((f) => `- ${f}`)
+          .join('\n')}\n`
+      : '';
+
   return `> Filed automatically by \`scripts/play-vitals-triage.mjs\` (see \`.github/workflows/diagnostics-watch.yml\`).
+${familyLine}
 
 ## Play vitals: ${type} — ${consoleLink}
 
 **${issue.cause || '(no cause)'}**
 @ \`${issue.location || '?'}\`
 
+${rateStamp ? `${rateStamp}\n` : ''}
 | | |
 |---|---|
 | **Type** | \`${issue.type}\` |
@@ -430,10 +645,11 @@ function fmtIssueBody(issue, triage, sample) {
 | **Last seen** | ${issue.lastErrorReportTime || '—'} |
 | **versionCode** | ${verRange} |
 | **OS** | ${apiRange} |
-
+| **Signature** | \`${sig}\` |
+${triage.rateEscalated ? "\n> ⚠️ **Severity auto-escalated to `critical`** — the affected v2 build is over Google's user-perceived rate bar.\n" : ''}
 ### Device / OEM spread (sample report)
 ${devices}
-
+${framesBlock}
 ### Main-thread head (sample report)
 ${head}
 ${insight ? `\n### Play insight\n${insight}\n` : ''}
@@ -449,7 +665,8 @@ ${insight ? `\n### Play insight\n${insight}\n` : ''}
 - [ ] Cross-check the Sentry + PostHog signals for the same versionCode (boot sentinel / splash watchdog for an idle-main-thread ANR)
 - [ ] Reproduce on a device (prefer the OEM(s) above), then mark resolved in \`<build>\`
 
-<!-- ${MARKER_PREFIX}${id} -->`;
+<!-- ${MARKER_PREFIX}${id} -->
+<!-- ${SIG_PREFIX}${sig} -->`;
 }
 
 function ensureLabels(labels) {
@@ -486,6 +703,32 @@ async function main() {
   const token = await mintToken(sa);
   console.log('  ✓ token acquired (scope=playdeveloperreporting)');
 
+  // 0. Per-versionCode crash/ANR RATES (best-effort; skipped with --no-rates).
+  //    These are the build-quality alarm that surfaces the invisible prod crash
+  //    rate and drive the rate-escalation in classify().
+  const rates = NO_RATES ? {} : await fetchRates(token);
+  if (!NO_RATES) {
+    const overBar = Object.entries(rates).filter(
+      ([vc, r]) =>
+        Number(vc) >= MIN_VERSION_CODE &&
+        ((Number.isFinite(r.crashRate) && r.crashRate > CRASH_RATE_BAR) ||
+          (Number.isFinite(r.anrRate) && r.anrRate > ANR_RATE_BAR)),
+    );
+    console.log(
+      `  ✓ rates for ${Object.keys(rates).length} build(s)` +
+        (overBar.length
+          ? ` — ⚠ OVER BAR: ${overBar
+              .map(([vc, r]) => `vc${vc}(${[Number.isFinite(r.crashRate) ? `crash ${(r.crashRate * 100).toFixed(2)}%` : null, Number.isFinite(r.anrRate) ? `anr ${(r.anrRate * 100).toFixed(2)}%` : null].filter(Boolean).join('/')})`)
+              .join(', ')}`
+          : ''),
+    );
+  }
+  const rateFor = (issue) => {
+    const vc = Number(issue.lastAppVersion?.versionCode ?? issue.firstAppVersion?.versionCode);
+    if (!Number.isFinite(vc)) return null;
+    return { versionCode: vc, ...(rates[String(vc)] || {}) };
+  };
+
   // 1. Pull aggregated ANR + CRASH error issues. The API returns both types by
   //    default; we only optionally restrict the versionCode(s).
   const filt = issuesFilter();
@@ -507,6 +750,16 @@ async function main() {
     const newestVC = Number(issue.lastAppVersion?.versionCode ?? issue.firstAppVersion?.versionCode);
     if (Number.isFinite(newestVC) && newestVC < MIN_VERSION_CODE) {
       console.log(`  · skip ${id} (legacy v1 build ${newestVC} < ${MIN_VERSION_CODE})`);
+      continue;
+    }
+    // Legacy frame-package backstop — drop a v1-only frame package (Flutter
+    // audio-service / engine) ONLY when the build is legacy or has no usable
+    // versionCode. A confirmed v2-build report with this frame is kept (it is
+    // the known expo-audio deadlock prize), so this never over-filters.
+    const sigHay = `${issue.cause || ''} ${issue.location || ''}`.toLowerCase();
+    const legacyPkg = LEGACY_FRAME_PACKAGES.find((p) => sigHay.includes(p));
+    if (legacyPkg && !Number.isFinite(newestVC)) {
+      console.log(`  · skip ${id} (legacy frame pkg "${legacyPkg}", no versionCode metadata)`);
       continue;
     }
     let sample = { head: '', devices: [] };
@@ -534,16 +787,22 @@ async function main() {
       console.log(`  · skip ${id} (noise: "${ig}")`);
       continue;
     }
-    const triage = classify(issue, sample.head);
-    enriched.push({ issue, id, sample, triage });
+    const rateInfo = rateFor(issue);
+    const triage = classify(issue, sample.head, rateInfo);
+    const sig = signature(issue);
+    const family = exceptionFamily(issue);
+    enriched.push({ issue, id, sample, triage, rateInfo, sig, family });
   }
   console.log(`  after noise filter: ${enriched.length}`);
 
-  // 3. Dedup against already-filed GitHub issues (by embedded marker / id).
-  //    Ensure the `play-store` label exists first so the `--label` filter works
-  //    on the very first run.
+  // 3. Dedup against already-filed GitHub issues — BY BOTH the (legacy) unstable
+  //    errorIssueId marker AND the STABLE signature hash. The Play errorIssueId
+  //    rotates across windows (one OOM class carried 3 ids → the re-file flood),
+  //    so the signature is the durable key: if a signature we've filed before
+  //    shows up under a new id, fold it instead of re-filing.
   if (!DRY_RUN) ensureLabels([LABEL]);
-  let alreadyFiled = new Set();
+  let alreadyFiledIds = new Set();
+  let alreadyFiledSigs = new Set();
   try {
     const existing = JSON.parse(
       gh([
@@ -552,8 +811,10 @@ async function main() {
       ]),
     );
     for (const e of existing) {
-      const m = (e.body || '').match(new RegExp(`${MARKER_PREFIX}([^\\s>]+)`, 'g'));
-      if (m) m.forEach((s) => alreadyFiled.add(s.slice(MARKER_PREFIX.length)));
+      const mi = (e.body || '').match(new RegExp(`${MARKER_PREFIX}([^\\s>]+)`, 'g'));
+      if (mi) mi.forEach((s) => alreadyFiledIds.add(s.slice(MARKER_PREFIX.length)));
+      const ms = (e.body || '').match(new RegExp(`${SIG_PREFIX}([^\\s>]+)`, 'g'));
+      if (ms) ms.forEach((s) => alreadyFiledSigs.add(s.slice(SIG_PREFIX.length)));
     }
   } catch (e) {
     console.warn(`  ⚠ could not list existing GitHub issues for dedup: ${e.message}`);
@@ -562,8 +823,71 @@ async function main() {
       process.exit(1);
     }
   }
-  const fresh = enriched.filter((c) => !alreadyFiled.has(c.id));
-  console.log(`  new (not already filed): ${fresh.length}  [${alreadyFiled.size} known]`);
+  // Collapse WITHIN this run, two levels:
+  //   (1) identical signature → keep the highest-reach member (Play sometimes
+  //       lists the same crash twice across windows with different ids).
+  //   (2) GROUPED FAMILIES (OOM, signal aborts) → all members are ONE root cause
+  //       across many leaf frames, so file ONE family issue with a frame list +
+  //       summed reach, keyed by a stable family signature, instead of N tickets.
+  //       ANR families are NOT collapsed (each blocking frame may be a different
+  //       bug; the idle-ANR family is already one KNOWLEDGE note).
+  const GROUPED_FAMILIES = new Set(['java.lang.OutOfMemoryError']);
+  // 1. signature collapse
+  const bySigInRun = new Map();
+  for (const c of enriched) {
+    const prev = bySigInRun.get(c.sig);
+    if (!prev || num(c.issue.distinctUsers) > num(prev.issue.distinctUsers)) bySigInRun.set(c.sig, c);
+  }
+  let level1 = [...bySigInRun.values()];
+  // 2. family collapse for the grouped families
+  const familyGroups = new Map();
+  const passthrough = [];
+  for (const c of level1) {
+    if (GROUPED_FAMILIES.has(c.family)) {
+      if (!familyGroups.has(c.family)) familyGroups.set(c.family, []);
+      familyGroups.get(c.family).push(c);
+    } else {
+      passthrough.push(c);
+    }
+  }
+  const collapsed = [...passthrough];
+  for (const [family, members] of familyGroups) {
+    if (members.length === 1) {
+      collapsed.push(members[0]);
+      continue;
+    }
+    // Build a synthetic family representative: highest-reach member as the base,
+    // summed users/reports, a frame list, and a STABLE family signature.
+    members.sort((a, b) => num(b.issue.distinctUsers) - num(a.issue.distinctUsers));
+    const rep = members[0];
+    const totalUsers = members.reduce((a, m) => a + num(m.issue.distinctUsers), 0);
+    const totalReports = members.reduce((a, m) => a + num(m.issue.errorReportCount), 0);
+    const frames = members.map((m) => `\`${m.issue.cause || '?'}\` @ \`${m.issue.location || '?'}\` — ${num(m.issue.distinctUsers)}u`);
+    const familySig = crypto.createHash('sha1').update(`family:${family}`).digest('hex').slice(0, 16);
+    // Re-classify the family rep with the SUMMED reach so severity reflects the
+    // whole cluster, not just the largest leaf.
+    const famIssue = { ...rep.issue, distinctUsers: totalUsers, errorReportCount: totalReports };
+    const famTriage = classify(famIssue, rep.sample.head, rep.rateInfo);
+    collapsed.push({
+      ...rep,
+      issue: famIssue,
+      sig: familySig,
+      triage: famTriage,
+      familyFrames: frames,
+      familyMemberCount: members.length,
+    });
+    console.log(`  grouped ${members.length} '${family}' leaf-frame issue(s) into ONE family issue (${totalUsers} users total)`);
+  }
+  const collapsedCount = enriched.length - collapsed.length;
+  if (collapsedCount > 0) console.log(`  collapsed ${collapsedCount} issue(s) total via signature + family grouping`);
+
+  const fresh = collapsed.filter(
+    (c) => !alreadyFiledIds.has(c.id) && !alreadyFiledSigs.has(c.sig),
+  );
+  console.log(
+    `  new (not already filed by id or signature): ${fresh.length}  ` +
+      `[${alreadyFiledIds.size} id / ${alreadyFiledSigs.size} sig known]`,
+  );
 
   // 4. Cap — sort by severity then user reach, file top N.
   const sevRank = { critical: 4, high: 3, medium: 2, low: 1 };
@@ -583,11 +907,16 @@ async function main() {
       JSON.stringify(
         toFile.map((c) => ({
           id: c.id,
+          signature: c.sig,
+          family: c.family,
           type: c.issue.type,
           cause: c.issue.cause,
           location: c.issue.location,
           distinctUsers: num(c.issue.distinctUsers),
           reports: num(c.issue.errorReportCount),
+          versionCode: c.rateInfo?.versionCode,
+          crashRate: c.rateInfo?.crashRate,
+          anrRate: c.rateInfo?.anrRate,
           triage: c.triage,
           devices: c.sample.devices,
         })),
@@ -601,15 +930,14 @@ async function main() {
   // 5. File.
   let filed = 0;
   const tmp = mkdtempSync(join(tmpdir(), 'play-vitals-triage-'));
-  for (const { issue, id, sample, triage } of toFile) {
+  for (const { issue, id, sample, triage, rateInfo, sig, family, familyFrames, familyMemberCount } of toFile) {
     const labels = [LABEL, triage.kind, `severity:${triage.severity}`, 'investigate'];
     const typeWord = issue.type === 'CRASH' ? 'Crash' : 'ANR';
-    const titleText = `${issue.cause || '(no cause)'} @ ${issue.location || '?'}`
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 110);
-    const title = `[Play ${typeWord}] ${titleText}`;
-    const body = fmtIssueBody(issue, triage, sample);
+    // A family rollup gets a family title; a single issue keeps its cause@location.
+    const title = familyMemberCount > 1
+      ? `[Play ${typeWord}] ${family} family — ${familyMemberCount} leaf frames`.slice(0, 130)
+      : `[Play ${typeWord}] ${`${issue.cause || '(no cause)'} @ ${issue.location || '?'}`.replace(/\s+/g, ' ').trim().slice(0, 110)}`;
+    const body = fmtIssueBody(issue, triage, sample, rateInfo, family, sig, familyFrames);
 
     if (DRY_RUN) {
       console.log('\n' + '─'.repeat(72));
