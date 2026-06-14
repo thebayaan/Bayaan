@@ -283,6 +283,68 @@ function fixedInVersion(issue) {
 const fmtDate = ms =>
   ms ? new Date(ms).toISOString().slice(0, 10) : 'unknown';
 
+// ---------------------------------------------------------------------------
+// Triage state ledger (docs/operations/triage-state.md) — the human-edited
+// record of deliberate decisions the auto-passes must respect so they never
+// undo intentional work. Section titles are matched by substring (punctuation-
+// tolerant); a missing file degrades to empty state (prior behaviour).
+//   • Pinned open  → resolve-on-quiet never closes these
+//   • Fixed in build → close-on-fix gets the versionCode even without a label
+//   • Do not reopen → reopen-on-recurrence never reopens these
+// ---------------------------------------------------------------------------
+function loadTriageState() {
+  const PINNED_OPEN = new Set();
+  const NO_REOPEN = new Set();
+  const FIXED_IN = new Map();
+  let text;
+  try {
+    text = readFileSync(
+      new URL('../docs/operations/triage-state.md', import.meta.url),
+      'utf8',
+    );
+  } catch {
+    console.warn(
+      '  ⚠ triage-state.md not found — running without the state ledger.',
+    );
+    return {PINNED_OPEN, NO_REOPEN, FIXED_IN};
+  }
+  const sections = [];
+  let cur = null;
+  for (const line of text.split('\n')) {
+    const h = line.match(/^##\s+(.+?)\s*$/);
+    if (h) {
+      cur = {title: h[1].toLowerCase(), lines: []};
+      sections.push(cur);
+    } else if (cur) {
+      cur.lines.push(line);
+    }
+  }
+  const bodyOf = sub => {
+    const s = sections.find(x => x.title.includes(sub));
+    return s ? s.lines : [];
+  };
+  // The "subject" of a ledger bullet is the leading `#NNN`(, #NNN)* BEFORE the
+  // first em-dash; refs after the dash are explanatory prose (e.g. "duplicate of
+  // #165", "(#36)") and must NOT be swept in. Italic/parenthetical placeholder
+  // bullets (e.g. "- _(none yet ...)_") yield nothing.
+  const subjectRefs = line => {
+    const m = line.match(/^\s*-\s+(.*)$/);
+    if (!m || /^[_(*]/.test(m[1])) return [];
+    const head = m[1].split('—')[0];
+    return [...head.matchAll(/#(\d+)/g)].map(x => Number(x[1]));
+  };
+  for (const line of bodyOf('pinned open'))
+    for (const n of subjectRefs(line)) PINNED_OPEN.add(n);
+  for (const line of bodyOf('do not reopen'))
+    for (const n of subjectRefs(line)) NO_REOPEN.add(n);
+  for (const line of bodyOf('fixed in build')) {
+    const subj = subjectRefs(line)[0];
+    const vc = line.match(/fixed-in:(\d+)/);
+    if (subj && vc) FIXED_IN.set(subj, Number(vc[1]));
+  }
+  return {PINNED_OPEN, NO_REOPEN, FIXED_IN};
+}
+
 async function main() {
   console.log(
     `▶ triage-lifecycle  repo=${GH_REPO} passes=[${PASSES.length ? PASSES.join(',') : 'all'}] ` +
@@ -299,6 +361,11 @@ async function main() {
     `  corpus: ${open.length} open + ${closed.length} closed auto-filed issue(s)`,
   );
 
+  const {PINNED_OPEN, NO_REOPEN, FIXED_IN} = loadTriageState();
+  console.log(
+    `  ledger: ${PINNED_OPEN.size} pinned-open, ${FIXED_IN.size} fixed-in, ${NO_REOPEN.size} do-not-reopen`,
+  );
+
   let closes = 0;
   let reopens = 0;
 
@@ -310,6 +377,12 @@ async function main() {
     for (const issue of open) {
       if (closes >= MAX_CLOSE) break;
       if (!QUIET_ELIGIBLE.has(issue.marker.source)) continue;
+      if (PINNED_OPEN.has(issue.number)) {
+        console.log(
+          `   · #${issue.number} pinned-open in the ledger — skipping resolve-on-quiet`,
+        );
+        continue;
+      }
       const rec = await recencyFor(issue.marker);
       // Conservatism: if we can't find the signal in the source at all, it may
       // be a stale/aged-out id (Play ids churn across windows). Treat
@@ -356,7 +429,7 @@ async function main() {
     let considered = 0;
     for (const issue of open) {
       if (closes >= MAX_CLOSE) break;
-      const fixVc = fixedInVersion(issue);
+      const fixVc = fixedInVersion(issue) || FIXED_IN.get(issue.number);
       if (!fixVc) continue;
       considered++;
       const rec = await recencyFor(issue.marker);
@@ -409,6 +482,7 @@ async function main() {
     );
     for (const issue of closed) {
       if (reopens >= MAX_REOPEN) break;
+      if (NO_REOPEN.has(issue.number)) continue;
       if (!QUIET_ELIGIBLE.has(issue.marker.source)) continue;
       // ONLY reopen issues closed as COMPLETED (a fix was claimed). An issue
       // closed NOT_PLANNED was DELIBERATELY dropped (e.g. legacy-v1 noise, a
