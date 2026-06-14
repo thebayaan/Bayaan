@@ -64,7 +64,7 @@ PART A — Functional (A35, anonymous pass)
   A2 listen rows ................ P    notes: 7-row structure renders w/ photos — Browse by (Reciters/Surahs/Shuffle), Rewaya (Warsh ورش/Qalun قالون/Al-Susi السوسي Arabic glyphs), Country (Algeria/Australia/Cameroon silhouettes), Full Quran (Hajjah Maria Ulfah/Zaynab Talha/Maryam-Spanish), tab bar. No hidden rows wrongly present.
   A2.5 search ................... P    notes: "Maryam" → surah 19 Maryam (Arabic) + reciters (Maryam Amir/Maryam Elgo-Spanish/Mariama Bah/Saima Yaqoob/Hajjah Maria Ulfah/Somaya/Sadie). No crash.
   A3 reciter profile (#114) ..... P    notes: Maryam Amir (single Hafs·Murattal) loaded FULLY — photo, "15 recitations", USA chip, "Hafitha", surah list w/ JUZ groups (Al-Kahf/Maryam/Ya-Sin, Arabic calligraphy). NO infinite skeleton. S24-class single-tab hang ABSENT.
-  A4 audio (FIX PATH) ........... P    notes: **runBlocking-fix verified via UI**: tap Al-Kahf → media3 PLAYING(3) → tap mini-player PAUSE → PAUSED(2) (it paused, NO freeze) → Listen tab navigates (frames advancing, content renders — UI responsive) → resume → PLAYING(3). The deadlock symptom (tap-pause-then-frozen / issue #17) is absent.
+  A4 audio (FIX PATH) ........... P    notes: tap Al-Kahf → media3 PLAYING(3) → tap mini-player PAUSE → PAUSED(2) (it paused) → Listen tab navigates (frames advancing, content renders — UI responsive) → resume → PLAYING(3). **HAPPY PATH ONLY** — no freeze observed across the cycles run, which proves the fix didn't BREAK normal playback; it does NOT prove the intermittent freeze (issue #17) is gone (no deterministic repro existed — see EVIDENCE NOTE).
   A5 mushaf ..................... P    notes: index renders (Surah of the Day Adh-Dhariyat + grid). Al-Baqarah reading page (Page 2·Juz 1·Hafs): ornate سورة البقرة frame + Bismillah + opening ayahs, correct diacritics/۝/RTL, no tofu. Page-turn swipe → Page 3.
   A6 downloads .................. NV   notes: auth-gated; no JS delta in TranslationsContent since 1267/1313 signed-in passes.
   A7 notes / reflections ........ NV   notes: auth-gated; no JS delta since 1267/1313.
@@ -73,7 +73,7 @@ PART A — Functional (A35, anonymous pass)
 
 PART A — Pixel 3 (Android 12 stock — boot-gate + audio-fix cross-OS confirm; NOT full A1–A9, per "test pixel separately")
   boot-gate .................... P    notes: cold launch 6.55s (4 GB device) → Listen renders. Not debuggable (rule #15 satisfied).
-  audio (FIX PATH) ............. P    notes: Shuffle → PLAYING(3); full-player pause → PAUSED(2) → resume → PLAYING(3) clean transition (deadlock freeze ABSENT on stock Android 12 too); UI responsive during playback (Mushaf nav worked).
+  audio (FIX PATH) ............. P    notes: Shuffle → PLAYING(3); full-player pause → PAUSED(2) → resume → PLAYING(3) clean transition; UI responsive during playback (Mushaf nav worked). HAPPY PATH ONLY — no freeze observed, but not a before/after repro (see EVIDENCE NOTE).
   S33.2 battery prompt ......... P    notes: "Keep audio playing in the background / set Battery usage to Unrestricted" (NOT NOW/OPEN SETTINGS) rendered correctly when background/stop cycling tripped the sentinel.
   reliability .................. P    notes: crash buffer clean over session; no crash-restart.
 
@@ -83,7 +83,13 @@ PART B — Performance
 GATES: tsc P (NODE_OPTIONS=8GB, 0 errors on this tree) · branding/url-leak/eslint/prettier P (1318 adds only patches/*.patch + package.json `expo.autolinking` + about.tsx prop + AudioModule.kt — no new brand/URL strings) · bootgate(Android) P: A35 (One UI 7) full A1–A9 + Pixel 3 (A12) boot+audio · bootgate(iOS) N/A (Android-only expo-audio AAR patch; iOS unaffected)
 TEARDOWN: both devices force-stopped (pidof empty), screens off.
 BUGS FILED: none.
-VERDICT: SHIP — the expo-audio main-thread `runBlocking` deadlock (expo/expo#37712 — the tester's freeze + issue #17 shuffle→can't-pause) is fixed, the fix is verified IN THE 1318 DEX, and play→pause→resume transitions cleanly with the UI responsive on BOTH a Samsung One-UI-7/A15 device and a stock-Android-12 Pixel 3. Full A1–A9 on the A35 passes (A6/A7/A8-auth NV — no JS delta since the 2026-06-05 1267 signed-in pass). New Settings→About build-number renders. Ship to Play internal so the tester's OnePlus/Redmi auto-update + verify; do NOT upstream the patch until she confirms (user instruction).
+
+EVIDENCE NOTE (honesty — what's proven vs not):
+- PROVEN: (1) the runBlocking-from-main deadlock path (expo/expo#37712) is structurally removed — all 30+ `runOnMain` sites now guard on `Looper.myLooper()==getMainLooper()`, verified present in the 1318 DEX (insns 44 w/ Looper branch); (2) normal play/pause/resume still works on both devices (fix did not regress the happy path); (3) the bug it removes was real + present in our prior shipped builds.
+- NOT PROVEN: that the tester's freeze is gone. We had NO deterministic repro — her freeze was intermittent and never reproduced in-house. A handful of happy-path play/pause cycles cannot demonstrate the absence of an intermittent race. Also unconfirmed that the runBlocking deadlock is *definitively* her freeze (strong symptom match, but field ANRs were on other OEMs and the field signature — main idle / no ANR — doesn't cleanly match a main-thread block). This is fix-by-root-cause-analysis, not fix-confirmed-by-before/after-repro.
+- REAL CONFIRMATION GATE: the tester verifying on her own device (task #36). A forced before/after repro (audio-focus churn on 1313 vs 1318) is the only in-house way to upgrade the evidence — and may not fire (it's a race).
+
+VERDICT: SHIP TO INTERNAL (not a clean bill on the freeze) — the known deadlock is structurally removed + binary-verified, the full A1–A9 happy path passes on the A35 (A6/A7/A8-auth NV — no JS delta since the 2026-06-05 1267 pass), Pixel-3 boot+playback pass, and the new Settings→About build-number renders. Shipping to Play internal lets the tester's OnePlus/Redmi auto-update and provide the actual confirmation. Do NOT upstream or promote-to-prod until she confirms (user instruction).
 
 ### release-1313 — 2026-06-13 — SHIP
 - Build: 3.1.8 (1313)  variant: release  pkg: com.qariah.app  SHA: 891bc0e
