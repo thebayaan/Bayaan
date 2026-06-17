@@ -51,3 +51,4 @@ and as a guard if any were ever re-closed `COMPLETED`.)
 - #157 — duplicate of #160 (one media3 `OutOfMemoryError` family).
 - #169, #175 — duplicate of #164 (one `slow-cold-start` signal).
 - #91, #75 — duplicate of #74 (one Play ANR `nativePollOnce` signal).
+- #205 — QARIAHV2-19 `AppExitInfo` ANR, 1 event/1 user, Xiaomi 220733SI ~1.92 GB / Android 12, build **1293** (Sprint-32-era, predates the 1300-series). Main-thread stack is idle in the looper (`nativePollOnce`), no app code — low-fidelity OS-kill-as-ANR noise, fixed-forward by 1318. Reopen only if the signature recurs across multiple users on **1345+**.
