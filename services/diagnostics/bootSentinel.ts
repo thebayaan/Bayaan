@@ -40,12 +40,21 @@ function store(): MMKV | null {
 
 const PENDING_KEY = 'boot:incomplete'; // JSON {startedAt, version, build}
 const LAST_OK_KEY = 'boot:last_completed'; // timestamp string
+const FURTHEST_KEY = 'boot:furthest'; // furthest milestone string of the live boot
 
 interface PendingBoot {
   startedAt: number;
   version: string;
   build: string;
+  /** Furthest boot milestone the (previous, incomplete) launch reached before it
+   *  died — read from FURTHEST_KEY at the next markBootStarted. Names exactly
+   *  where a hard wedge stopped. */
+  furthestStep?: string;
 }
+
+// Process-once guard for the first-content-ready milestone (set by the
+// useContentReadyWatchdog hook when the cold-start destination screen renders).
+let firstContentMarked = false;
 
 // Captured synchronously inside markBootStarted (which runs on the first line of
 // prepare()). consumePreviousIncompleteBoot() reads + clears it once, after
@@ -65,7 +74,10 @@ export function markBootStarted(version: string, build: string): void {
     const prev = mmkv.getString(PENDING_KEY);
     if (prev) {
       try {
-        pendingFromLastLaunch = JSON.parse(prev) as PendingBoot;
+        const parsed = JSON.parse(prev) as PendingBoot;
+        // Attach the furthest milestone the wedged launch reached (best-effort).
+        parsed.furthestStep = mmkv.getString(FURTHEST_KEY) ?? undefined;
+        pendingFromLastLaunch = parsed;
       } catch {
         // Corrupt record — ignore; never block boot on the sentinel.
       }
@@ -74,10 +86,42 @@ export function markBootStarted(version: string, build: string): void {
       PENDING_KEY,
       JSON.stringify({startedAt: Date.now(), version, build}),
     );
+    mmkv.set(FURTHEST_KEY, 'start'); // reset the furthest tracker for this launch
   } catch {
     // MMKV must never throw into the boot path. Losing the sentinel just means
     // one missed signal, never a worse boot.
   }
+}
+
+/**
+ * Record the furthest boot milestone reached. Called from markBoot() on each
+ * step (start → expo-audio-ready → catalog-ready → … → ready) so that if THIS
+ * launch wedges, the NEXT launch's boot-not-completed report names exactly where
+ * it died. One cheap synchronous MMKV write per step; never throws into boot.
+ */
+export function markBootStep(step: string): void {
+  const mmkv = store();
+  if (!mmkv) return;
+  try {
+    mmkv.set(FURTHEST_KEY, step);
+  } catch {
+    // best-effort; a missed step just yields a coarser furthest_step next launch
+  }
+}
+
+/**
+ * Mark that the cold-start DESTINATION screen actually rendered its content (not
+ * just that prepare() finished + the splash hid). Process-once. Advances the
+ * furthest milestone past 'ready' so a wedge that dies on the restored screen's
+ * spinner (the "won't open / spinner forever" class) is distinguishable from a
+ * pre-'ready' wedge in the next-launch report. Does NOT clear the sentinel
+ * (markBootCompleted at 'ready' still does that — keeping it false-positive-free
+ * for landing paths that have no content watchdog).
+ */
+export function markFirstContentReady(): void {
+  if (firstContentMarked) return;
+  firstContentMarked = true;
+  markBootStep('first-content-ready');
 }
 
 /** Read + clear the stashed previous-launch sentinel (returns it at most once). */

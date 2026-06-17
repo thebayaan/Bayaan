@@ -66,6 +66,7 @@ import {
 import {startMemoryWatch} from '@/services/diagnostics/memoryWatch';
 import {
   markBootStarted,
+  markBootStep,
   markBootCompleted,
   consumePreviousIncompleteBoot,
 } from '@/services/diagnostics/bootSentinel';
@@ -251,6 +252,8 @@ if (analyticsEnabled) {
 /** Connects PostHog SDK to our analytics service and tracks app lifecycle. */
 function AnalyticsConnector(): null {
   const posthog = usePostHog();
+  // Once-per-process guard for the cold_start_began funnel marker.
+  const coldStartBeganRef = useRef(false);
 
   // Remote-flag activation. Once PostHog flags resolve, a truthy
   // `diagnostics_mode` enables diagnostics with the flag's JSON payload as the
@@ -293,17 +296,33 @@ function AnalyticsConnector(): null {
   // that PostHog is connected. Observe + report only; no boot-flow change.
   useEffect(() => {
     if (!posthog) return;
+    // Once-per-process cold-start marker — the correct boot-funnel denominator
+    // (app_opened also fires on warm resume, inflating any hang ratio ~20x).
+    if (!coldStartBeganRef.current) {
+      coldStartBeganRef.current = true;
+      analyticsService.trackColdStartBegan({platform: Platform.OS});
+    }
     const prev = consumePreviousIncompleteBoot();
     if (!prev) return;
     Sentry.captureMessage('boot-not-completed', {
       level: 'warning',
-      tags: {scope: 'cold-start', incomplete_build: prev.build},
+      tags: {
+        scope: 'cold-start',
+        incomplete_build: prev.build,
+        // alias the PostHog prop name so the same query works in both tools
+        // (the prior sweep found `failed_build` returned empty in Sentry).
+        failed_build: prev.build,
+        // names exactly where the wedge died (catalog-ready / session-restored /
+        // 'ready' = booted-but-first-screen-content never rendered).
+        furthest_step: prev.furthestStep ?? 'unknown',
+      },
       extra: {...prev, detected_at_ms: Date.now()},
     });
     analyticsService.trackBootNotCompleted({
       failed_version: prev.version,
       failed_build: prev.build,
       detected_at_ms: Date.now(),
+      furthest_step: prev.furthestStep,
     });
   }, [posthog]);
 
@@ -581,6 +600,9 @@ function RootLayout() {
       let lastBootStep = 'start';
       const markBoot = (step: string): void => {
         lastBootStep = step;
+        // Persist the furthest milestone synchronously so a hard wedge HERE is
+        // named in the NEXT launch's boot-not-completed report (cheap MMKV set).
+        markBootStep(step);
         Sentry.addBreadcrumb({category: 'boot', message: step, level: 'info'});
       };
       const slowBootWatchdog = setTimeout(
@@ -859,7 +881,11 @@ function RootLayout() {
       if (lastScreenWasMushaf) {
         router.push({
           pathname: '/mushaf',
-          params: lastReadPage ? {page: String(lastReadPage)} : undefined,
+          // restored:'1' marks this as the cold-start restore destination so the
+          // content-stall watchdog tags a hang here as the "won't open" variant.
+          params: lastReadPage
+            ? {page: String(lastReadPage), restored: '1'}
+            : {restored: '1'},
         });
         InteractionManager.runAfterInteractions(() => {
           if (!cancelled) setMushafRestoreHandled(true);

@@ -36,6 +36,9 @@ import {
   PlaybackKilledInBackgroundProps,
   PlaybackStoppedInBackgroundProps,
   DeepLinkDroppedProps,
+  ColdStartBeganProps,
+  ScreenContentStalledProps,
+  ScreenContentRenderedProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
@@ -297,6 +300,20 @@ class AnalyticsServiceImpl {
 
   trackDeepLinkDropped(props: DeepLinkDroppedProps): void {
     this.capture(ANALYTICS_EVENTS.DEEPLINK_DROPPED, {...props});
+  }
+
+  // @ai Boot/first-screen content-readiness (the post-boot "spinner forever"
+  // class). Same discrete fault + companion success shape as the *_STALLED pair.
+  trackColdStartBegan(props: ColdStartBeganProps): void {
+    this.capture(ANALYTICS_EVENTS.COLD_START_BEGAN, {...props});
+  }
+
+  trackScreenContentStalled(props: ScreenContentStalledProps): void {
+    this.capture(ANALYTICS_EVENTS.SCREEN_CONTENT_STALLED, {...props});
+  }
+
+  trackScreenContentRendered(props: ScreenContentRenderedProps): void {
+    this.capture(ANALYTICS_EVENTS.SCREEN_CONTENT_RENDERED, {...props});
   }
 
   trackPlaybackStoppedInBackground(

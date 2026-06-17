@@ -44,6 +44,14 @@ export const ANALYTICS_EVENTS = {
   PLAYBACK_KILLED_IN_BACKGROUND: 'playback_killed_in_background',
   PLAYBACK_STOPPED_IN_BACKGROUND: 'playback_stopped_in_background',
   DEEPLINK_DROPPED: 'deeplink_dropped',
+  // @ai Boot/first-screen content-readiness observability (the post-boot hang
+  // class — a screen mounts but its content spinner never resolves, e.g. the
+  // restored Mushaf screen stuck on the DigitalKhatt-init spinner. Boot succeeds
+  // + splash hides, so every boot-level instrument reports success and is blind).
+  // Same discrete fault + companion success shape as the *_STALLED pair above.
+  COLD_START_BEGAN: 'cold_start_began',
+  SCREEN_CONTENT_STALLED: 'screen_content_stalled',
+  SCREEN_CONTENT_RENDERED: 'screen_content_rendered',
 } as const;
 
 export interface PlaybackStartedProps {
@@ -232,6 +240,47 @@ export interface BootNotCompletedProps {
   failed_version: string;
   failed_build: string;
   detected_at_ms: number;
+  /** Furthest boot milestone the wedged launch reached before it died — names
+   *  exactly where the hard hang was (e.g. 'catalog-ready', 'session-restored',
+   *  or 'ready' = booted-but-first-screen-content never rendered). */
+  furthest_step?: string;
+}
+
+/** Once-per-process cold-start marker. The correct denominator for the boot
+ *  funnel: `app_opened` ALSO fires on every warm `AppState→active` resume (it can
+ *  fire 20x/session), so a `splash_hidden / app_opened` ratio massively
+ *  over-reports hangs. `cold_start_began` fires exactly once per process at the
+ *  first interactive render, so `splash_hidden | screen_content_rendered` over
+ *  `cold_start_began` is the true cold-start completion rate. */
+export interface ColdStartBeganProps {
+  platform: string;
+}
+
+/** A screen mounted but its content never became ready within the budget — the
+ *  post-boot "spinner forever" class (e.g. the restored Mushaf screen stuck on
+ *  the DigitalKhatt-init spinner). REPORT-ONLY: fired LIVE once per mount; does
+ *  NOT touch the screen's loading logic or force any state. Generic across
+ *  screens (the reciter-profile surah list has its own bespoke pair). */
+export interface ScreenContentStalledProps {
+  screen: string;
+  /** What the screen was waiting on when it stalled (e.g. 'digital-khatt-init',
+   *  'catalog', 'reciter-fetch') — names the dependency, for triage. */
+  awaiting: string;
+  elapsed_ms: number;
+  /** True when this stall happened on the cold-start restore destination (the
+   *  most user-visible "won't open" variant) vs a later in-session navigation. */
+  cold: boolean;
+  platform: string;
+}
+
+/** Companion success — the watched screen's content rendered. Gives the stall a
+ *  RATE denominator (stalled / (stalled + rendered)) per build/screen. */
+export interface ScreenContentRenderedProps {
+  screen: string;
+  awaiting: string;
+  elapsed_ms: number;
+  cold: boolean;
+  platform: string;
 }
 
 /** Splash actually hidden — success, carries time-to-interactive for charting a

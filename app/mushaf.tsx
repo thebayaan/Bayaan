@@ -12,15 +12,19 @@ import {SheetManager} from 'react-native-actions-sheet';
 import {SURAHS} from '@/data/surahData';
 import MushafViewer from '@/components/mushaf/main';
 import {USE_GLASS} from '@/hooks/useGlassProps';
+import {useContentReadyWatchdog} from '@/hooks/useContentReadyWatchdog';
 
 export type MushafScreenParams = {
   surah?: string;
   page?: string;
   ayah?: string;
+  /** '1' when this mount is the cold-start session-restore push (app/_layout
+   *  prepare()). Marks the content-stall as the cold-start "won't open" variant. */
+  restored?: string;
 };
 
 export default function MushafScreen() {
-  const {surah, page, ayah} = useLocalSearchParams<MushafScreenParams>();
+  const {surah, page, ayah, restored} = useLocalSearchParams<MushafScreenParams>();
   const {theme} = useTheme();
 
   // Safety net — DK data is initialized at AppInitializer priority 4-5,
@@ -99,6 +103,19 @@ export default function MushafScreen() {
       useMushafVerseSelectionStore.getState().clearSelection();
     };
   }, [initialVerseKey, pageNumber]);
+
+  // @ai REPORT-ONLY content-stall watchdog (the post-boot "spinner forever"
+  // class). The `!dkReady` spinner below is exactly what an iOS tester saw stuck
+  // for ~7 min on a cold-start restore — DigitalKhatt init never resolved, yet
+  // boot + splash had already reported success so nothing else was blind to it.
+  // Fires `screen-content-stalled` after the budget if dkReady never flips, and
+  // a companion success when it does. Telemetry only; does not touch the gate.
+  useContentReadyWatchdog({
+    screen: 'mushaf',
+    ready: dkReady,
+    awaiting: 'digital-khatt-init',
+    cold: restored === '1',
+  });
 
   if (!dkReady) {
     return (
