@@ -41,6 +41,20 @@ class TafseerDbService {
         await this.createTables();
         this.ready = true;
         console.log('[TafseerDbService] Initialized');
+        // Sprint 35 (S35.1) — fold the bundled Ibn Kathir import into init so
+        // lazy-open (`lazyOpenFeatureDbs`) keeps the default `selectedTafseerId`
+        // ('169') readable on first access without a boot registration.
+        // First-install-only (guarded by isDownloaded) + non-fatal: a bad
+        // bundle must not break DB reads. ready is already true, so the import's
+        // internal ensureReady() calls return immediately (no re-entrancy).
+        try {
+          await this.importBundledIbnKathir();
+        } catch (importErr) {
+          console.warn(
+            '[TafseerDbService] Bundled Ibn Kathir import failed (non-fatal):',
+            importErr,
+          );
+        }
       } catch (error) {
         console.error('[TafseerDbService] Init failed:', error);
         this.initPromise = null;
@@ -125,7 +139,11 @@ class TafseerDbService {
   }
 
   private async ensureReady(): Promise<SQLite.SQLiteDatabase> {
-    if (!this.ready && this.initPromise) await this.initPromise;
+    // Sprint 35 (S35.1) — lazy-open: self-initialize on first access instead of
+    // throwing. Safe no-op when already booted (this.ready true → initialize()
+    // returns immediately), so it's correct whether or not AppInitializer
+    // registered this service at boot (`lazyOpenFeatureDbs`).
+    if (!this.ready) await this.initialize();
     if (!this.db || !this.ready) {
       throw new Error('TafseerDbService not initialized');
     }

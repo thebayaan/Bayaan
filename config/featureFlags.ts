@@ -190,6 +190,32 @@ export const featureFlags = {
    */
   bundleFirstCatalog: true, // v2 — Sprint 30 first-launch cold-start opt
 
+  // ───────── Sprint 35 — cold-start performance (Qariah-only) ─────────
+
+  /**
+   * Lazy-OPEN the off-Listen-path feature DBs instead of opening them in the
+   * splash-blocking `AppInitializer` non-critical batch. When true (Qariah
+   * default), the Tafseer / Translation / QUL / WBW / Uploads services are NOT
+   * registered at boot; each opens its SQLite connection on first access to its
+   * (off-Listen) surface via an idempotent lazy guard. The Listen landing tab
+   * never touches any of them, so this removes their opens from the cold-start
+   * critical path.
+   *
+   * Field-evidence-led (TECH_DEBT #144): the S34.1 `slow_init_service` Sentry
+   * tag named **Tafseer DB** as the dominant stalling init service (67% of named,
+   * `boot_step=catalog-ready`, recurring through builds 1313–1316). This is
+   * DISTINCT from the Sprint-34-killed "defer the bundled IMPORT" lever — the
+   * recurring cost is the SQLite `.open()` (`initialize()`), which runs on every
+   * cold start, not the first-install-only `importBundledIbnKathir`.
+   *
+   * Safety: the per-service lazy guard (`ensureReady()` self-init / read-method
+   * `await initialize()`) is unconditional and a no-op when the service is
+   * already booted, so flipping this flag OFF restores the exact legacy
+   * boot-time behavior (instant rollback). Verse Annotations stays boot-registered
+   * (bookmark-cache warm). See planning/sprint-35-plan.md (S35.1).
+   */
+  lazyOpenFeatureDbs: true, // v2 — Sprint 35 cold-start opt; false = legacy boot-time open
+
   // ───────── Native main-thread freeze watchdog (Qariah-only, report-only) ─────────
 
   /**

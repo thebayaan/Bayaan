@@ -33,7 +33,9 @@ class WBWDataService {
       const tableCheck = await db
         .getFirstAsync<{
           name: string;
-        }>("SELECT name FROM sqlite_master WHERE type='table' AND name='words';")
+        }>(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='words';",
+        )
         .catch(() => null);
 
       if (!tableCheck) {
@@ -65,6 +67,7 @@ class WBWDataService {
     const cached = this.cache.get(verseKey);
     if (cached) return cached;
 
+    await this.initialize(); // S35.1 lazy-open (idempotent; no-op once booted)
     if (!this.db) return [];
 
     const rows = await this.db.getAllAsync<{

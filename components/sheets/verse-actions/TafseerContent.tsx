@@ -79,6 +79,7 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
   const downloadedMeta = useTafseerStore(s => s.downloadedMeta);
   const selectedTafseerId = useTafseerStore(s => s.selectedTafseerId);
   const setSelectedTafseerId = useTafseerStore(s => s.setSelectedTafseerId);
+  const loadDownloadedMeta = useTafseerStore(s => s.loadDownloadedMeta);
 
   const initialVerseKey = `${surahNumber}:${ayahNumber}`;
   const initialIndex = verseKeyToIndex[initialVerseKey] ?? 0;
@@ -95,6 +96,13 @@ export const TafseerContent: React.FC<TafseerContentProps> = ({
     () => downloadedMeta.find(m => m.identifier === selectedTafseerId),
     [downloadedMeta, selectedTafseerId],
   );
+
+  // Sprint 35 (S35.1) — with lazyOpenFeatureDbs the Tafseer DB isn't opened at
+  // boot, so load downloaded meta on mount (the read effect below lazy-opens the
+  // DB itself; this just populates the picker with bundled + downloaded tafaseer).
+  useEffect(() => {
+    loadDownloadedMeta();
+  }, [loadDownloadedMeta]);
 
   // Load tafseer text when verse or tafseer changes
   useEffect(() => {

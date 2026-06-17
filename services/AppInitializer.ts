@@ -530,58 +530,75 @@ appInitializer.registerService({
  * Used for verse themes, similar ayahs, and shared phrases in mushaf sheets.
  * Non-critical - similar verses features degrade gracefully without it.
  */
-appInitializer.registerService({
-  name: 'QUL Data',
-  priority: 10,
-  critical: false,
-  initialize: async () => {
-    await qulDataService.initialize();
-  },
-});
+// Sprint 35 (S35.1) — off-Listen feature DBs (QUL / Translation / Tafseer / WBW)
+// skip boot registration when `lazyOpenFeatureDbs` is on; each opens its SQLite
+// connection on first access to its (off-Listen) surface via an idempotent lazy
+// guard. Field-evidence: Tafseer DB is the dominant `slow_init_service` straggler
+// (TECH_DEBT #144). Flip the flag off to restore legacy boot-time opens.
+if (!isFeatureEnabled('lazyOpenFeatureDbs')) {
+  appInitializer.registerService({
+    name: 'QUL Data',
+    priority: 10,
+    critical: false,
+    initialize: async () => {
+      await qulDataService.initialize();
+    },
+  });
+}
 
 /**
  * Translation DB Service (Priority 10)
  * Opens translations.db for downloaded remote translations.
  * Non-critical — bundled translations work without it.
  */
-appInitializer.registerService({
-  name: 'Translation DB',
-  priority: 10,
-  critical: false,
-  initialize: async () => {
-    await translationDbService.initialize();
-  },
-});
+if (!isFeatureEnabled('lazyOpenFeatureDbs')) {
+  appInitializer.registerService({
+    name: 'Translation DB',
+    priority: 10,
+    critical: false,
+    initialize: async () => {
+      await translationDbService.initialize();
+    },
+  });
+}
 
 /**
  * Tafseer DB Service (Priority 10)
  * Opens tafaseer.db for downloaded tafaseer.
  * Non-critical — tafseer features degrade gracefully without it.
  */
-appInitializer.registerService({
-  name: 'Tafseer DB',
-  priority: 10,
-  critical: false,
-  initialize: async () => {
-    await tafseerDbService.initialize();
-    await tafseerDbService.importBundledIbnKathir();
-    await useTafseerStore.getState().loadDownloadedMeta();
-  },
-});
+// Tafseer DB: when lazy (flag on) the bundled Ibn Kathir import is folded into
+// `tafseerDbService.initialize()` (S35.1) so the default '169' tafseer is readable
+// on first off-Listen access; `loadDownloadedMeta` then runs on the tafseer
+// surface mount (TafseerContent) instead of at boot.
+if (!isFeatureEnabled('lazyOpenFeatureDbs')) {
+  appInitializer.registerService({
+    name: 'Tafseer DB',
+    priority: 10,
+    critical: false,
+    initialize: async () => {
+      await tafseerDbService.initialize();
+      await tafseerDbService.importBundledIbnKathir();
+      await useTafseerStore.getState().loadDownloadedMeta();
+    },
+  });
+}
 
 /**
  * WBW Data Service (Priority 10)
  * Opens wbw-en.db for word-by-word translations.
  * Non-critical — WBW features degrade gracefully without it.
  */
-appInitializer.registerService({
-  name: 'WBW Data',
-  priority: 10,
-  critical: false,
-  initialize: async () => {
-    await wbwDataService.initialize();
-  },
-});
+if (!isFeatureEnabled('lazyOpenFeatureDbs')) {
+  appInitializer.registerService({
+    name: 'WBW Data',
+    priority: 10,
+    critical: false,
+    initialize: async () => {
+      await wbwDataService.initialize();
+    },
+  });
+}
 
 /**
  * Store Hydration (Priority 3)

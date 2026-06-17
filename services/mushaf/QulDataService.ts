@@ -60,7 +60,9 @@ class QulDataService {
     const check = await db
       .getFirstAsync<{
         name: string;
-      }>("SELECT name FROM sqlite_master WHERE type='table' AND name='similar_ayahs';")
+      }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='similar_ayahs';",
+      )
       .catch(() => null);
     if (!check) {
       await db.closeAsync();
@@ -79,7 +81,9 @@ class QulDataService {
     const check = await db
       .getFirstAsync<{
         name: string;
-      }>("SELECT name FROM sqlite_master WHERE type='table' AND name='phrases';")
+      }>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='phrases';",
+      )
       .catch(() => null);
     if (!check) {
       await db.closeAsync();
@@ -96,6 +100,7 @@ class QulDataService {
     surahNumber: number,
     ayahNumber: number,
   ): Promise<Theme[]> {
+    await this.initialize(); // S35.1 lazy-open (idempotent; no-op once booted)
     if (!this.themesDb) return [];
     const rows = await this.themesDb.getAllAsync<{
       theme: string;
@@ -120,6 +125,7 @@ class QulDataService {
     verseKey: string,
     minScore = 0,
   ): Promise<SimilarAyah[]> {
+    await this.initialize(); // S35.1 lazy-open (idempotent; no-op once booted)
     if (!this.similarDb) return [];
     const rows = await this.similarDb.getAllAsync<{
       matched_ayah_key: string;
@@ -143,6 +149,7 @@ class QulDataService {
   async getMutashabihatForVerse(
     verseKey: string,
   ): Promise<MutashabihatPhrase[]> {
+    await this.initialize(); // S35.1 lazy-open (idempotent; no-op once booted)
     if (!this.mutashabihatDb) return [];
 
     // Get phrase IDs for this verse
@@ -203,6 +210,7 @@ class QulDataService {
   }
 
   async hasSimilarVerses(verseKey: string): Promise<boolean> {
+    await this.initialize(); // S35.1 lazy-open (idempotent; no-op once booted)
     if (!this.similarDb) return false;
     const r = await this.similarDb.getFirstAsync<{c: number}>(
       'SELECT COUNT(*) as c FROM similar_ayahs WHERE verse_key = ?',
@@ -212,6 +220,7 @@ class QulDataService {
   }
 
   async hasSharedPhrases(verseKey: string): Promise<boolean> {
+    await this.initialize(); // S35.1 lazy-open (idempotent; no-op once booted)
     if (!this.mutashabihatDb) return false;
     const r = await this.mutashabihatDb.getFirstAsync<{c: number}>(
       'SELECT COUNT(*) as c FROM phrase_verses WHERE verse_key = ?',
