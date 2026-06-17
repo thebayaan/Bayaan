@@ -190,6 +190,29 @@ export const featureFlags = {
    */
   bundleFirstCatalog: true, // v2 — Sprint 30 first-launch cold-start opt
 
+  // ───────── Sprint 35 — memory-pressure field probe (S35.2, REPORT-ONLY) ─────────
+
+  /**
+   * Report-only memory-pressure field probe (S35.2 — the media3/Glide OOM, vc1255
+   * 7.07%, which we can't reproduce on hand hardware). When true (Qariah default),
+   * the app samples the Java-heap ceiling + `Debug.getMemoryInfo()` composition
+   * split (via the `qariah-memory` native module) and fires a `memory-pressure`
+   * Sentry event on `onTrimMemory(CRITICAL)` — capturing what's filling the heap on
+   * the affected devices *before* they OOM. Pure telemetry; no behavioral change.
+   *
+   * Three gating tiers (defence-in-depth, per the "server-side controllable in case
+   * it misbehaves" requirement):
+   *   1. This build flag — the hard local on/off. Off → the probe never activates;
+   *      the native module stays inert (it does nothing until JS calls setEnabled).
+   *   2. Remote kill-switch — the PostHog `diagnostics_mode` payload's `memoryProbe`
+   *      field: `false` force-disables it live (no rebuild); `true` force-enables;
+   *      absent → this build flag decides. See `services/diagnostics/diagnostics.ts`.
+   *   3. Native inert-until-enabled — `qariah-memory` only reads stats / emits the
+   *      trim event after JS (gated by 1+2) calls `setEnabled(true)`.
+   * See planning/s35.2-memory-probe-test-plan.md.
+   */
+  memoryPressureProbe: true, // v2 — S35.2 report-only field probe; remote-killable
+
   // ───────── Sprint 35 — cold-start performance (Qariah-only) ─────────
 
   /**

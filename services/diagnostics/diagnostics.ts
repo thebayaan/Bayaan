@@ -56,6 +56,11 @@ export interface DiagnosticsConfig {
   nav: boolean;
   /** Per-session gate [0..1] for the heavy probes (heartbeat + network). */
   sampleRate: number;
+  /** S35.2 memory-pressure field probe (the media3/Glide OOM). When diagnostics
+   *  are enabled, the probe also runs unless this is set false — the live remote
+   *  kill-switch (payload `memoryProbe:false`) for "in case it misbehaves". The
+   *  build flag `memoryPressureProbe` is the hard local off; see isMemoryProbeEnabled. */
+  memoryProbe: boolean;
   /** Native main-thread (UI-thread) freeze watchdog. Runs for the WHOLE enabled
    *  (diagnostics-cohort) session, NOT the heavy-probe sample — the freeze it
    *  catches is rare, so we want full-cohort coverage; its cost is one trivial
@@ -70,6 +75,7 @@ const DEFAULT_CONFIG: DiagnosticsConfig = {
   network: true,
   nav: true,
   sampleRate: 1,
+  memoryProbe: true,
   mainThreadWatchdog: true,
 };
 
@@ -98,6 +104,24 @@ let backgroundedSinceTick = false;
 
 export function areDiagnosticsEnabled(): boolean {
   return enabled;
+}
+
+// S35.2 — memory-pressure probe gating. The probe rides the diagnostics framework
+// (reuses the same remote-control surface), so it runs for sessions where
+// diagnostics are enabled AND the build flag is on AND the remote payload hasn't
+// killed it (`memoryProbe:false`). Three tiers: build flag (hard local off) →
+// remote payload (live kill-switch) → native inert-until-enabled (in memoryWatch).
+let configListener: (() => void) | null = null;
+
+/** memoryWatch registers a sync fn here; called whenever the diagnostics config
+ *  is (re)applied so the probe activates the moment the remote flag resolves. */
+export function setDiagnosticsConfigListener(fn: (() => void) | null): void {
+  configListener = fn;
+}
+
+/** Single source of truth for whether the S35.2 memory probe should run. */
+export function isMemoryProbeEnabled(): boolean {
+  return enabled && cfg.memoryProbe && isFeatureEnabled('memoryPressureProbe');
 }
 
 /** In-memory breadcrumb. No-op until diagnostics are enabled. */
@@ -186,8 +210,8 @@ function sanitizeUrl(input: Parameters<typeof fetch>[0]): string {
       typeof input === 'string'
         ? input
         : input instanceof URL
-          ? input.toString()
-          : (input as Request).url;
+        ? input.toString()
+        : (input as Request).url;
     const q = raw.indexOf('?');
     return q >= 0 ? raw.slice(0, q) : raw;
   } catch {
@@ -296,6 +320,9 @@ function coerceConfig(raw: unknown): Partial<DiagnosticsConfig> {
   ) {
     out.sampleRate = r.sampleRate;
   }
+  // S35.2 remote kill-switch: `{"memoryProbe": false}` disables the memory probe
+  // live (no rebuild) for every session running diagnostics.
+  if (typeof r.memoryProbe === 'boolean') out.memoryProbe = r.memoryProbe;
   return out;
 }
 
@@ -361,6 +388,13 @@ export function enableDiagnostics(rawConfig?: unknown): void {
     sampled: sessionSampled,
     sample_rate: cfg.sampleRate,
   });
+
+  // S35.2 — let memoryWatch (re)evaluate the probe now the remote config is live.
+  try {
+    configListener?.();
+  } catch {
+    // report-only — the memory probe must never throw into diagnostics enable
+  }
 
   // Flush queued events when the app backgrounds — if the user force-quits a
   // hung app right after, the trail still makes it out.
