@@ -30,6 +30,13 @@
 
 import * as Sentry from '@sentry/react-native';
 import {AppState} from 'react-native';
+import {isFeatureEnabled} from '@/config/featureFlags';
+// S-PR2 — native main-thread (UI-thread) freeze watchdog (Android-only; iOS/web
+// no-op). Catches the native main-thread block class the JS heartbeat is blind to.
+import {
+  setMainThreadWatchdogEnabled,
+  addMainThreadStallListener,
+} from '../../modules/qariah-anr-watchdog';
 
 /** Build-time flag — available at Sentry.init, forces diagnostics on for a
  *  one-off diagnostic APK regardless of the remote flag. */
@@ -49,6 +56,12 @@ export interface DiagnosticsConfig {
   nav: boolean;
   /** Per-session gate [0..1] for the heavy probes (heartbeat + network). */
   sampleRate: number;
+  /** Native main-thread (UI-thread) freeze watchdog. Runs for the WHOLE enabled
+   *  (diagnostics-cohort) session, NOT the heavy-probe sample — the freeze it
+   *  catches is rare, so we want full-cohort coverage; its cost is one trivial
+   *  main-Handler post + a daemon-thread sleep per interval. Remote kill-switch:
+   *  `{"mainThreadWatchdog": false}` in the diagnostics_mode payload. */
+  mainThreadWatchdog: boolean;
 }
 
 const DEFAULT_CONFIG: DiagnosticsConfig = {
@@ -57,7 +70,13 @@ const DEFAULT_CONFIG: DiagnosticsConfig = {
   network: true,
   nav: true,
   sampleRate: 1,
+  mainThreadWatchdog: true,
 };
+
+// ms — how often the watchdog pings the main thread, and how long the main
+// thread must be unresponsive before it's reported as a freeze.
+const MAIN_THREAD_PING_MS = 1000;
+const MAIN_THREAD_STALL_MS = 4000;
 
 const HEARTBEAT_INTERVAL_MS = 2000;
 const STALL_REPORT_DEBOUNCE_MS = 10000;
@@ -107,6 +126,12 @@ async function captureAndFlush(
     level: 'warning',
     tags: {scope: 'diagnostic', ...tags},
     extra,
+    // Group by the message so distinct signals are distinct Sentry issues.
+    // Without this, every captureAndFlush message (diagnostic-js-stall AND the
+    // new main-thread-stall) collapses into one issue by call-site, burying the
+    // native-freeze signal inside the js-stall bucket — they must be separately
+    // triageable / auto-fileable.
+    fingerprint: [message],
   });
   try {
     await Sentry.flush();
@@ -257,6 +282,10 @@ function coerceConfig(raw: unknown): Partial<DiagnosticsConfig> {
   if (typeof r.heartbeat === 'boolean') out.heartbeat = r.heartbeat;
   if (typeof r.network === 'boolean') out.network = r.network;
   if (typeof r.nav === 'boolean') out.nav = r.nav;
+  // Remote kill-switch for the native main-thread watchdog.
+  if (typeof r.mainThreadWatchdog === 'boolean') {
+    out.mainThreadWatchdog = r.mainThreadWatchdog;
+  }
   if (typeof r.heartbeatOverrunMs === 'number' && r.heartbeatOverrunMs >= 500) {
     out.heartbeatOverrunMs = r.heartbeatOverrunMs;
   }
@@ -268,6 +297,39 @@ function coerceConfig(raw: unknown): Partial<DiagnosticsConfig> {
     out.sampleRate = r.sampleRate;
   }
   return out;
+}
+
+// --- Native main-thread freeze watchdog (Android-only) ------------------------
+let watchdogStarted = false;
+let watchdogSub: {remove(): void} | null = null;
+
+/** Single source of truth for whether the native main-thread watchdog runs:
+ *  diagnostics enabled (cohort/build) AND the remote kill-switch is on AND the
+ *  local build flag is on. */
+export function isMainThreadWatchdogEnabled(): boolean {
+  return (
+    enabled && cfg.mainThreadWatchdog && isFeatureEnabled('mainThreadWatchdog')
+  );
+}
+
+/** Start the native watchdog and route its stall event to a flushed Sentry
+ *  report (the JS thread is alive during a pure UI-thread block, so this gets
+ *  out). Idempotent. Report-only — no behavioral effect. */
+function startMainThreadWatchdog(): void {
+  if (watchdogStarted) return;
+  watchdogStarted = true;
+  setMainThreadWatchdogEnabled(true, MAIN_THREAD_PING_MS, MAIN_THREAD_STALL_MS);
+  watchdogSub = addMainThreadStallListener(e => {
+    void captureAndFlush(
+      'main-thread-stall',
+      {scope: 'anr', stall_bucket: bucketMs(e.blockedMs)},
+      {
+        blocked_ms: e.blockedMs,
+        threshold_ms: e.thresholdMs,
+        main_stack: e.mainStack,
+      },
+    );
+  });
 }
 
 /**
@@ -290,6 +352,11 @@ export function enableDiagnostics(rawConfig?: unknown): void {
     if (cfg.heartbeat) startHeartbeat();
     if (cfg.network) installFetchBreadcrumbs();
   }
+  // The native main-thread watchdog runs for the WHOLE enabled cohort (not just
+  // the heavy-probe sample) — the native freeze it catches is rare, so we want
+  // full-cohort coverage. Cheap + remote-kill-switchable + Android-only.
+  if (isMainThreadWatchdogEnabled()) startMainThreadWatchdog();
+  void watchdogSub; // retained for the lifetime of the process (report-only)
   diagBreadcrumb('diagnostics-enabled', {
     sampled: sessionSampled,
     sample_rate: cfg.sampleRate,

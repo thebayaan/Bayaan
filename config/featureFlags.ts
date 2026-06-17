@@ -189,6 +189,19 @@ export const featureFlags = {
    * See planning/perf-audit-2026-06-04.md (B2).
    */
   bundleFirstCatalog: true, // v2 — Sprint 30 first-launch cold-start opt
+
+  // ───────── Native main-thread freeze watchdog (Qariah-only, report-only) ─────────
+
+  /**
+   * REPORT-ONLY native main-thread (UI-thread) freeze watchdog (Android-only;
+   * iOS no-op). Local hard-off for the `qariah-anr-watchdog` probe — the actual
+   * runtime activation is ALSO gated by the diagnostics cohort (`diagnostics_mode`
+   * remote flag) + a remote kill-switch (`{"mainThreadWatchdog": false}` in the
+   * diagnostics payload). Catches the native main-thread block class (e.g. an
+   * expo-audio runBlocking deadlock during playback) that the JS-thread heartbeat
+   * is structurally blind to. Flip to false to hard-disable in the next build.
+   */
+  mainThreadWatchdog: true, // v2 — report-only; gated further by the diagnostics cohort
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;
