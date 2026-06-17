@@ -173,6 +173,7 @@ AGENTS.md
 .claude/*
 !.claude/skills/
 !.claude/scheduled-tasks/
+!.claude/hooks/
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
 .claude/worktrees/

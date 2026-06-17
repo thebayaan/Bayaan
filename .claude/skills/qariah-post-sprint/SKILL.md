@@ -7,7 +7,7 @@ description: Closes out a Qariah v2 sprint with fork-discipline. Cold-start safe
 
 Run these steps **in order** to close out a sprint cleanly before the next kickoff. This skill is **cold-start safe**: invoking `/qariah-post-sprint` in a fresh session is sufficient — Step 0 bootstraps context.
 
-The standard 9 steps are inherited from `~/.claude/skills/post-sprint/SKILL.md`. Six Qariah additions (Step 0 + Steps 10–14 + Step 15) layer fork-discipline + release publishing + parallel-sprint coordination on top.
+The nine core steps (Steps 1–9) are defined **in full below** — a base post-sprint skill was once referenced at `~/.claude/skills/post-sprint/SKILL.md`, but that file is not present in this environment, so nothing is inherited from elsewhere; do not look for an external base file. Six Qariah additions (Step 0 + Steps 10–14 + Step 15) layer fork-discipline + release publishing + parallel-sprint coordination on top.
 
 ---
 
@@ -24,19 +24,20 @@ Also surface: `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/MEMOR
 
 After this step, state in one sentence: which sprint is being closed, what landed vs. what didn't, any known blockers, and whether any other sprints are still in flight (those drive the external-state HEAD-check).
 
-## Steps 1–9 — Standard post-sprint workflow
+## Steps 1–9 — Core post-sprint workflow
 
-Inherited from `~/.claude/skills/post-sprint/SKILL.md`:
+These nine steps are the spine of every close-out, defined in full here (no external base skill is inherited — see the note above):
 
-1. Land remaining sprint work via PR.
-2. Cross-PR architectural sweep (optional).
-3. Implement review fixes.
-4. Mark sprint COMPLETE.
-5. **Boot-gate verification** — invoke `qariah-boot-gate-verify` (the single source of truth for hard-rule #5). Pass `variant: debug` for the in-development check; pass `variant: release` again before publish. Do NOT inline your own boot-gate procedure here. An `Overall: FAIL` from the sub-skill is a stop condition — fix the failure before any subsequent step.
-6. Device acceptance-criteria verification. **Use a RELEASE build for any responsiveness / UX / "does this feel good" check on a physical device (hard-rule #15)** — a debug-over-Metro build runs 5–10× slower + thrashes memory and reads as "unusable" on older low-RAM devices even when the code is fine, so it is only a valid signal for *functional* acceptance (the thing works), never for performance. If you leave a build on a real device for the user to try, leave a release build (standalone, no Metro) unless they're actively iterating on uncommitted JS.
-7. Retrospective at `planning/retro-sprint-{N}.md`.
-8. Update CLAUDE.md (latest-sprint summary, new standing rules).
-9. Update memory + compact session.
+1. **Land remaining sprint work.** Confirm every task in `planning/sprint-{N}-tasks.md` is checked and committed (if the sprint ran through `qariah-sprint-execute`). Open the sprint PR (sprint branch → `qariah-main`) if not already open. Run **Tier 1 verification** (`docs/operations/verification-tiers.md`) before requesting review: full `npx tsc --noEmit`, `npm run test:ci`, `npm run lint`, the Step 12 branding grep, and `./scripts/check-url-leaks.sh` (Step 12b).
+2. **Whole-branch code review.** Run **`/code-review`** on the branch diff. Use the **`ultra`** cloud variant for a large or risky sprint — an upstream absorption, a native-dep change, or anything touching auth / payments / external state (R2 / TestFlight / Play / QF). For a small focused sprint, `/code-review` at default effort (or a `feature-dev:code-reviewer` agent over the diff) is enough. This is the whole-branch sweep; per-task review already happened inside `qariah-sprint-execute` Step 3.
+   - **Security pass (conditional).** If the branch touches `services/auth/`, secrets/tokens, signing/keystore config, external-state writes (R2 / TestFlight / Play / QF), the `qariah-media-proxy` Worker, or anything that lands in the public OSS mirror, ALSO run **`/security-review`** on the pending changes and treat its High findings as merge-blockers. Qariah handles QF OAuth (Hydra), R2 credentials, and signing keys with no other security gate — this conditional step *is* that gate.
+3. **Implement review fixes.** Address every High/Medium finding from Step 2 (or justify a deliberate skip in the retro). Re-run the relevant Tier-0/Tier-1 checks after fixing. **Do not merge with an unaddressed High finding.**
+4. **Mark sprint COMPLETE.** Tick the acceptance criteria in `planning/sprint-{N}-plan.md`; move this sprint's row to `Closing` in `planning/ACTIVE_SPRINTS.md`.
+5. **Boot-gate verification — invoke `qariah-boot-gate-verify`** (the single source of truth for hard-rule #5). Pass `variant: debug` for the in-development check; pass **`variant: release, platforms: both`** again before publish — that release/both-platform run is the **Tier 2** gate in `docs/operations/verification-tiers.md`. Do NOT inline your own boot-gate procedure here. An `Overall: FAIL` from the sub-skill is a stop condition — fix the failure before any subsequent step.
+6. **Device acceptance-criteria verification.** **Use a RELEASE build for any responsiveness / UX / "does this feel good" check on a physical device (hard-rule #15)** — a debug-over-Metro build runs 5–10× slower + thrashes memory and reads as "unusable" on older low-RAM devices even when the code is fine, so it is only a valid signal for *functional* acceptance (the thing works), never for performance. If you leave a build on a real device for the user to try, leave a release build (standalone, no Metro) unless they're actively iterating on uncommitted JS.
+7. **Retrospective** at `planning/retro-sprint-{N}.md`. **Record which verification tier ran** (and the skip rationale if Tier 2 was skipped) per `docs/operations/verification-tiers.md`.
+8. **Update CLAUDE.md** — latest-sprint summary + any new standing rules.
+9. **Update memory + compact session.**
 
 ---
 
@@ -216,6 +217,6 @@ Commit the manifest update as part of the close-out PR or as a follow-on commit 
 When editing this skill, ask: **is this change Qariah-specific, or is it generic sprint hygiene?**
 
 - Qariah-specific (keep here): divergence-ledger step, branding-conformance grep, the Step 12b URL-leak check (OSS-mirror publish discipline — couples to `publish-to-public.sh` + the `EXPO_PUBLIC_*` storage-URL contract), TestFlight `--beta` flag specifics, R2 external-state HEAD-check, `ACTIVE_SPRINTS.md` references, references to `qariah-main` / Bayaan / QF.
-- Generic (consider porting to `~/.claude/skills/post-sprint/`): cold-start read pattern (Step 0), TECH_DEBT pruning framework (Step 11), carryover-handoff structure (Step 13), the boot-gate-non-negotiable framing, the active-sprints-manifest pattern itself (Step 15) — most projects with parallel work would benefit from this.
+- Generic (no shared base skill is present to hold these today — the once-referenced `~/.claude/skills/post-sprint/` does not exist in this environment; extract a shared base or contribute upstream if you want them reused elsewhere): cold-start read pattern (Step 0), TECH_DEBT pruning framework (Step 11), carryover-handoff structure (Step 13), the boot-gate-non-negotiable framing, the active-sprints-manifest pattern itself (Step 15) — most projects with parallel work would benefit from this.
 
-If a change qualifies as generic, port the relevant section back to `~/.claude/skills/post-sprint/SKILL.md` and leave a one-line "see base skill" pointer in the Qariah version. This keeps the fork-discipline principle (multi-tenant first) consistent across tooling, not just app code.
+If a change qualifies as generic AND a shared base skill exists (none does today — which is exactly why Steps 1–9 are self-contained above rather than pointers to an external file), port the relevant section there and leave a one-line "see base skill" pointer in the Qariah version. Until such a base exists, keep generic hygiene inline here rather than referencing a phantom file. This keeps the fork-discipline principle (multi-tenant first) consistent across tooling, not just app code.

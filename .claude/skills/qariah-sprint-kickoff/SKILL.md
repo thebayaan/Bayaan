@@ -158,6 +158,10 @@ Add or update the sprint-state entry in `~/.claude/projects/-Users-omarzarka-cla
 
 This makes the sprint resumable across Claude Code sessions.
 
+## Step 8 — Hand off to the execution loop
+
+Kickoff ends here: the worktree exists, the plan is staged, the baseline boot-gate is green, the sprint is registered `Active`. **Do not start building in this skill.** Invoke **`qariah-sprint-execute`** — it decomposes `planning/sprint-{N}-plan.md` into a task plan and works it task-by-task with isolated subagents, two-stage review, and per-task (Tier-0) verification (`docs/operations/verification-tiers.md`), then hands off to `qariah-post-sprint` to close. Keeping the build phase in its own skill is what stops verification from being end-loaded to close-out.
+
 ---
 
 ## When to use this skill

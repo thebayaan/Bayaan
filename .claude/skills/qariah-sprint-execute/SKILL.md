@@ -1,0 +1,143 @@
+---
+name: qariah-sprint-execute
+description: The managed work-phase loop for a Qariah v2 sprint — runs BETWEEN qariah-sprint-kickoff and qariah-post-sprint. Turns the sprint plan into a task-by-task checkbox plan, then executes each task with a fresh isolated subagent, a two-stage code review, and per-task (Tier-0) verification — so a sprint runs autonomously without end-loading quality to close-out. Adapted from the superpowers writing-plans + subagent-driven-development + verification-before-completion patterns, with TDD-first dogma replaced by Qariah's tsc / Jest / boot-gate gates. Use after kickoff completes, when the user says "work the sprint", "execute the plan", "build the sprint", "run the sprint tasks", or "/qariah-sprint-execute".
+---
+
+# Qariah v2 Sprint Execution Loop
+
+The managed middle of a sprint. `qariah-sprint-kickoff` sets up context + worktree + scope; `qariah-post-sprint` closes + publishes. **This skill owns everything in between** — the part that was previously unmanaged main-agent improvisation, where autonomy and quality leaked (verification got deferred to close-out instead of running per task).
+
+It adapts three superpowers skills to Qariah's reality:
+- **writing-plans** → Step 1 (decompose the sprint plan into a checkbox task plan).
+- **subagent-driven-development** → Step 3 (a fresh isolated subagent per task + two-stage review).
+- **verification-before-completion** → Step 4, but mapped to Qariah's real gates (`tsc` / Jest / boot-gate-lite, per `docs/operations/verification-tiers.md`), **NOT** TDD-first RED-GREEN — the load-bearing gate here is the device boot-gate, not unit tests.
+
+It is **cold-start safe only as a continuation**: it assumes `qariah-sprint-kickoff` already ran (worktree exists, `planning/sprint-{N}-plan.md` is written, baseline boot-gate is green, the sprint row is `Active` in `ACTIVE_SPRINTS.md`). If those aren't true, run kickoff first.
+
+---
+
+## Step 1 — Decompose the sprint plan into a task plan (writing-plans, adapted)
+
+Read `planning/sprint-{N}-plan.md` (the scoped stories + acceptance criteria from kickoff). Decompose each story into **bite-size tasks**, and write them to **`planning/sprint-{N}-tasks.md`** (co-located with the plan/retro/handoff; format derives from superpowers `writing-plans`, so it stays legible to upstream Bayaan, who author plans the same way).
+
+Task sizing for this codebase: a task is **one coherent change that is verifiable on its own** — typically 1–3 files. RN/Expo tasks run larger than superpowers' "2–5 minute" web-task default; don't shard a single component edit into artificial micro-steps, but do split a story that spans unrelated subsystems (e.g. a `services/` change + a `components/` change + a catalog rewrite) into separate tasks.
+
+Each task gets a checkbox and this shape — **no placeholders, no "TBD", no "add validation"; name the exact files and the exact acceptance**:
+
+```markdown
+### Task N: <imperative title>
+
+**Story:** S{N}.{x}  ·  **Files:** create/modify `path/...`
+**Change:** <what to do, concretely — enough that a fresh subagent with no session history can execute it>
+**Acceptance (Tier 0):** <the per-task check — e.g. `tsc` clean + `npx jest components/__tests__/Foo.test.tsx` green + (if it touches render) debug launch still reaches Listen>
+**Functional acceptance:** <HOW the behavior is proven — name the method, never assume it from a green boot-gate. `jest` / data-contract (Bucket A: logic, data, config) · `RNTL` component test · `adb-device-step` (Bucket B: render, native, device behavior — the boot-gate's tap/screencap/logcat mechanism) · `boot-gate`. See Step 4.>
+**Fork-discipline flags:** <none | divergence → run upstream-first-refactor-check first | new file under services|config|assets → owes a DIVERGENCE_LEDGER row at close | branding string → must read from config/branding | external-state write → check ACTIVE_SPRINTS HEAD per hard-rule #14>
+
+- [ ] Task N
+```
+
+**Before writing a task that requires diverging from upstream Bayaan, run the `upstream-first-refactor-check` skill** and record the verdict in the task's fork-discipline flags. Default to upstreaming (operating principle #1).
+
+Create a TodoWrite tracker mirroring the task list so progress is visible in-session. Then **present the task plan to the user in one short summary and proceed unless they object in the same turn** (soft gate — same posture as kickoff Step 4).
+
+## Step 2 — Pick the right tool per task
+
+Before dispatching each task, choose the executor deliberately. This is where autonomy and token efficiency are won.
+
+**Implementation agent** (`Agent` tool, fresh per task — see Step 3):
+- `subagent_type: general-purpose` (or `claude`) for normal implementation.
+- `subagent_type: Explore` when the task is read-only recon (trace a call path before changing it) — returns the conclusion, not file dumps.
+- `subagent_type: feature-dev:code-architect` when a task needs a design blueprint before code (rare inside a scoped sprint; usually kickoff already did this).
+
+**Model override** (`model:` on the Agent call) — pick the least powerful model that fits, to save tokens:
+- Mechanical (1–2 files, clear spec, mirror an existing pattern): `sonnet` or `haiku`.
+- Integration (multi-file, pattern-matching, touches a hot file): `sonnet` (default — omit to inherit).
+- Architecture / tricky concurrency / the two-stage review: `opus`.
+
+### When to reach for `frontend-design` (the Anthropic frontend skill)
+
+`frontend-design` produces distinctive, production-grade **web** frontend code. Qariah's app is React Native. So scope it tightly:
+
+- ✅ **Use it for WEB surfaces and design mocks:**
+  - **HTML/CSS design mocks** for the mock-first visual-feature approval gate (Sprint 19 standing rule #1 — build an HTML mock matching the brand tokens and lock V1/V2/V3 with the user *before* writing any RN code). This is its strongest fit.
+  - **`qariah-ops-console`** — the real web app (Vite + React) in the sibling repo.
+  - Any **marketing / landing / legal page** (qariah.org-adjacent).
+- ❌ **Do NOT use it for the React Native app surface** (`app/`, `components/`, `hooks/`, `store/`, RN screens). Those follow Bayaan's inherited idioms + branding-conformance + `upstream-first-refactor-check`. A web-design skill emits non-idiomatic RN (web CSS, wrong primitives) and fights branding/divergence discipline. Build RN screens from the existing `components/` patterns instead.
+- For a *quick* throwaway inline mockup (not production code), the `visualize` `show_widget` tool is lighter than `frontend-design`; reach for `frontend-design` when you want polished, real, shippable web code.
+
+## Step 3 — Execute task-by-task (subagent-driven-development, adapted)
+
+Work the task list **in order, one task at a time**. Per task:
+
+1. **Dispatch a fresh implementation subagent** with the **complete task text** from `sprint-{N}-tasks.md` plus the context it needs and *cannot* infer from a cold start — because it inherits **no session history** (that isolation is the whole point: bounded context per task = better focus + lower token growth). Inject:
+   - The worktree absolute path + branch (it must work in the sprint worktree, never the main checkout — hard-rule #10).
+   - The relevant CLAUDE.md hard-rules for this task (e.g. branding conformance, "feature flags not deletions", lazy-`require()` in `config/branding.js`, no `--no-verify`, no amend).
+   - The exact Tier-0 acceptance the task must pass before it reports DONE.
+2. **Answer clarifying questions** fully before it proceeds. If it can't proceed without a product/design decision, that's a `BLOCKED` → escalate to the user (Step 5).
+3. The subagent **implements, runs its Tier-0 checks, commits** (one focused commit, real message, `Co-Authored-By` trailer), and **self-reviews against the task spec**. It reports one of four statuses:
+   - **DONE** → proceed to review (4).
+   - **DONE_WITH_CONCERNS** → read the concerns; fix any correctness issue before review, note the rest.
+   - **NEEDS_CONTEXT** → supply what's missing, re-dispatch same task.
+   - **BLOCKED** → diagnose (context gap / under-reasoned / task oversized / plan flaw / genuine product decision). Adjust the plan or escalate; don't paper over it.
+4. **Two-stage review — in this order, never skip either, never start stage 2 before stage 1 passes:**
+   - **Stage 1 — Spec compliance:** does the change do *exactly* what the task said — nothing missing, nothing extra? **Plus Qariah fork-discipline:** no hardcoded `Bayaan`/brand strings outside `config/branding.*`; no deletion of upstream code (flag-hide instead); any new `services/`|`config/`|`assets/`|`auth/` file is noted for a DIVERGENCE_LEDGER row; any external-state write respected hard-rule #14. A quick controller-level check or a cheap subagent is fine here.
+   - **Stage 2 — Code quality:** dispatch `subagent_type: feature-dev:code-reviewer` over the task diff for bugs / logic errors / convention drift / perf. (Reserve the heavier `/code-review` for the whole-branch sweep in `qariah-post-sprint` Step 2 — per-task uses the agent.)
+5. **Fix loops:** if either stage flags an issue, the **same implementer** fixes and the reviewer re-checks. Do not advance with an unresolved High/Medium finding.
+6. **Mark the checkbox** in `sprint-{N}-tasks.md` + TodoWrite **only after both review stages pass**, then **continue to the next task without a human check-in** (the autonomy property — keep going unless `BLOCKED` or a scope change surfaces).
+
+**One implementer at a time.** Parallel implementers are allowed **only** when tasks are genuinely independent AND each gets its own `git worktree` (hard-rule #10 + the `Agent` `isolation: "worktree"` option). Agents racing in one tree stash-juggle each other's edits — confirmed dead-locked in Sprint 10. When in doubt, serial.
+
+## Step 4 — Per-task verification is Tier 0
+
+The "done" bar for a task is **Tier 0** in `docs/operations/verification-tiers.md`: `npx tsc --noEmit` over the changed scope + **`eslint --fix` on the changed files** + targeted Jest + boot-gate-lite (a single debug launch on the booted platform) **only if the task touched the boot/render/native path**. (The `eslint --fix` step was added after the Sprint-trial dogfood found prettier errors surfacing only at the Tier-1 close — catch formatting per task, not at merge.)
+
+- Add or extend a Jest suite when the task adds/changes pure logic that has a natural test (a util, a store reducer, a parser). This is *not* TDD-first — write the test with or after the code, whatever's faster; the test is the regression guard, not a ceremony.
+- **boot-gate-lite is not the boot gate.** It catches "I obviously broke launch" early. The real hard-rule-#5 gate (`qariah-boot-gate-verify` release/both) runs at close in `qariah-post-sprint` — a green Tier-0 never substitutes for it.
+- Escalate any check that touches native deps / config plugins / `Podfile` / gradle: note in the task that **Tier 2 is now owed at close** (native changes are invisible to `tsc`/Jest).
+
+### Functional verification is bug-class-routed (boot-gate proves launch, not behavior)
+
+The boot-gate proves the app launches + renders; it does **not** prove behavior. Route each task to the verification that catches *its* bug class, and record it in the task's **Functional acceptance** line:
+
+- **Bucket A — logic / data-contract / config** (parsers, resolvers, mergers, reducers, catalog schema, branding constants): a **Jest assertion** is the bar — write it with or after the code (not test-first). The standing `data/__tests__/catalog-contract.test.ts` + `config/__tests__/branding-invariants.test.ts` guard the silent data/config-corruption class (empty slugs, wasabi audio URLs, wrong App-Store id, shadowed row config — all real shipped bugs). **Extend them when a task adds a new invariant.**
+- **Bucket B — RN render / native / device behavior** (scroll position, background audio, foreground-service kill, cold-start race): an **ADB-driven device check** is the bar — the same mechanism `qariah-boot-gate-verify` already uses (`adb shell input tap`, `adb exec-out screencap`, assert the rendered state, `adb logcat`), scripted for the behavior the change touches (e.g. tap a partial recitation → screencap → assert the Mushaf opened at the right ayah). Add an **RNTL** component test where the behavior is assertable off-device (e.g. "partial track → the verse list's `initialScrollIndex` is N" — assert the prop even when you can't assert the native scroll). *(Maestro E2E is the future maturation once these device scripts get repetitive — not needed yet.)*
+
+A task is not DONE until its Functional-acceptance method actually ran — or, for a device-only behavior that can't run per-task, until it's queued as a **named ADB device step for the Tier-2 gate** at close. Never leave functionality merely assumed because the boot-gate was green.
+
+## Step 5 — When to stop the loop and surface to the user
+
+Keep running autonomously, but **stop and ask** when:
+- A task is `BLOCKED` on a genuine product/design/UX decision (don't guess at visual or product judgment — use `AskUserQuestion`; this is exactly the Sprint 27 lesson).
+- A task reveals the sprint scope was wrong (a story is bigger/smaller than planned, or collides with another active sprint's external-state claim — re-check `ACTIVE_SPRINTS.md`).
+- A divergence the kickoff didn't anticipate is required (run `upstream-first-refactor-check`, then surface).
+- Boot-gate-lite fails and the cause isn't an obvious self-inflicted regression you can fix in the same task.
+
+Otherwise, do not pause for check-ins — finishing the task list is the goal.
+
+## Step 6 — Hand off to close-out
+
+When every task in `sprint-{N}-tasks.md` is checked and committed:
+- State a one-line summary (tasks done, commits, any deferred/descoped items + why).
+- **Invoke `qariah-post-sprint`.** That skill runs Tier-1 (pre-merge) then Tier-2 (pre-publish) verification, the divergence-ledger + TECH_DEBT passes, the handoff, and the beta publish. Do not inline any of that here.
+
+---
+
+## When to use this skill
+
+- After `qariah-sprint-kickoff` has set up the worktree + plan and you're starting the actual build.
+- User says "work the sprint", "execute the plan", "build the sprint", "run the tasks", or types `/qariah-sprint-execute`.
+
+## When NOT to use this skill
+
+- Before kickoff has run (no worktree / no `sprint-{N}-plan.md`). Run kickoff first.
+- A one-off fix or hotfix outside a sprint — use `qariah-triage-remediate` or just do the change with Tier-appropriate verification.
+- Doc-only / RFC-only / ops-console-only work that has no app tasks (there's nothing to drive task-by-task; go straight to the relevant edits + Tier 1).
+
+---
+
+## Maintenance note — skill upstreaming check
+
+When editing this skill, ask: **is this change Qariah-specific, or is it generic agentic-execution hygiene?**
+
+- Qariah-specific (keep here): the fork-discipline review checks (branding/divergence/external-state), the `upstream-first-refactor-check` gate, the `frontend-design` RN-vs-web scoping, the `planning/sprint-{N}-tasks.md` location, the boot-gate-lite mapping.
+- Generic (this is largely vendored from superpowers): the writing-plans format, the fresh-subagent-per-task dispatch, the two-stage review, the four implementer statuses, the model-allocation strategy. If you improve the generic mechanics, consider contributing back to the superpowers skills rather than only forking them here — same multi-tenant-first principle we apply to app code.

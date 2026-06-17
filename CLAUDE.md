@@ -94,6 +94,8 @@ Osman (@OKKHALIL3, GitHub) is the Bayaan maintainer. He is aligned on Qariah bei
 - Tech debt register: `TECH_DEBT.md` (governance — companion to `DIVERGENCE_LEDGER.md`)
 - Working memory: `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/`
 - Skills: `.claude/skills/` (project-aware) + `~/.claude/skills/` (cross-project)
+- **Sprint lifecycle (run in order):** `qariah-sprint-run` = autonomous wrapper, two human gates only (approve scope, review outcome) + auto-publishes **internal/beta only** → it chains `qariah-sprint-kickoff` (context + scope) → `qariah-sprint-execute` (per-task isolated-subagent loop + two-stage review + bug-class-routed verification) → `qariah-post-sprint` (close + `/code-review` + `/security-review` when warranted + Tier-2 boot-gate + beta publish). Verification tiers / "full regression: when & when-not": `docs/operations/verification-tiers.md`. Standing functional tests: `data/__tests__/catalog-contract.test.ts` + `config/__tests__/branding-invariants.test.ts`; device-behavior checks = ADB-driven (reuse `qariah-boot-gate-verify`'s tap/screencap/logcat; Maestro E2E is a future maturation). Publish-guardrail hook: `.claude/hooks/qariah-publish-guard.sh` (always blocks force-push/`--no-verify`/amend; blocks public-beta/prod during an autonomous run via the `.claude/.autonomous-run` marker; wired through the gitignored `.claude/settings.json`).
+- **Other ops skills:** `qariah-incident` (active prod fire — wraps `engineering:incident-response` + the attribution checks) · `qariah-hygiene-sweep` (bi-weekly proposal-only docs/state audit — built, not yet scheduled) · `qariah-triage-remediate` (work the filed-issue backlog) · `qariah-boot-gate-verify` (hard-rule #5) · `divergence-audit` (quarterly).
 
 ## Last updated
 
