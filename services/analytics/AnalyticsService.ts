@@ -28,6 +28,10 @@ import {
   SearchPerformedProps,
   TranslationViewedProps,
   AppBackgroundedProps,
+  OnboardingStartedProps,
+  OnboardingStepViewedProps,
+  OnboardingCompletedProps,
+  OnboardingSkippedProps,
   ReciterProfileSurahsStalledProps,
   ReciterProfileSurahsRenderedProps,
   BootNotCompletedProps,
@@ -259,6 +263,24 @@ class AnalyticsServiceImpl {
       total_listen_ms: this.sessionListenMs,
     };
     this.capture(ANALYTICS_EVENTS.APP_BACKGROUNDED, {...props});
+  }
+
+  // --- Onboarding funnel (S35.3) ---
+
+  trackOnboardingStarted(props: OnboardingStartedProps): void {
+    this.capture(ANALYTICS_EVENTS.ONBOARDING_STARTED, {...props});
+  }
+
+  trackOnboardingStepViewed(props: OnboardingStepViewedProps): void {
+    this.capture(ANALYTICS_EVENTS.ONBOARDING_STEP_VIEWED, {...props});
+  }
+
+  trackOnboardingCompleted(props: OnboardingCompletedProps): void {
+    this.capture(ANALYTICS_EVENTS.ONBOARDING_COMPLETED, {...props});
+  }
+
+  trackOnboardingSkipped(props: OnboardingSkippedProps): void {
+    this.capture(ANALYTICS_EVENTS.ONBOARDING_SKIPPED, {...props});
   }
 
   // --- Silent-hang detection (REPORT-ONLY observability) ---

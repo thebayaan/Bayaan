@@ -11,18 +11,33 @@
  */
 
 import React from 'react';
-import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRouter} from 'expo-router';
 import {moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
 import {useAuth} from '@/services/auth';
+import {analyticsService} from '@/services/analytics/AnalyticsService';
 
 export default function OnboardingSignIn() {
   const {theme} = useTheme();
   const router = useRouter();
   const {status, lastError, signIn} = useAuth();
   const isWorking = status === 'loading';
+
+  // S35.3 — onboarding funnel: sign-in step viewed.
+  React.useEffect(() => {
+    analyticsService.trackOnboardingStepViewed({
+      step: 'sign_in',
+      step_index: 1,
+    });
+  }, []);
 
   // If sign-in succeeded (status flipped), advance.
   React.useEffect(() => {
@@ -41,14 +56,17 @@ export default function OnboardingSignIn() {
         </Text>
         <Text style={[styles.body, {color: theme.colors.textSecondary}]}>
           Sign in with your Quran Foundation account to keep your favorites,
-          last-played, and bookmarks across devices. You can skip this for now
-          — you can always sign in later from Settings.
+          last-played, and bookmarks across devices. You can skip this for now —
+          you can always sign in later from Settings.
         </Text>
         {lastError ? (
           <View
             style={[
               styles.errorBox,
-              {backgroundColor: 'rgba(220, 38, 38, 0.10)', borderColor: 'rgba(220, 38, 38, 0.30)'},
+              {
+                backgroundColor: 'rgba(220, 38, 38, 0.10)',
+                borderColor: 'rgba(220, 38, 38, 0.30)',
+              },
             ]}>
             <Text style={[styles.errorText, {color: theme.colors.error}]}>
               {lastError}
@@ -76,7 +94,10 @@ export default function OnboardingSignIn() {
           )}
         </Pressable>
         <Pressable
-          onPress={() => router.replace('/onboarding/done')}
+          onPress={() => {
+            analyticsService.trackOnboardingSkipped({step: 'sign_in'});
+            router.replace('/onboarding/done');
+          }}
           style={styles.skipButton}
           hitSlop={12}
           accessibilityRole="button"

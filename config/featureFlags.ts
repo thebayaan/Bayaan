@@ -190,6 +190,19 @@ export const featureFlags = {
    */
   bundleFirstCatalog: true, // v2 — Sprint 30 first-launch cold-start opt
 
+  // ───────── Sprint 35 — onboarding activation (Qariah-only) ─────────
+
+  /**
+   * First-run discovery nudge (Sprint 35 S35.3). When true (Qariah default), the
+   * onboarding `done` step lands first-run users on the reciter browse grid
+   * (`/(tabs)/(a.home)/browse-all`) instead of the bare Listen home — directly
+   * addressing the Growth finding that **49% of installers never tap a reciter**
+   * (post-reciter activation is healthy ~41%). Reversible: flip to false to
+   * restore the legacy land-on-Listen behavior. The onboarding funnel events
+   * (S35.3) measure its effect. See planning/sprint-35-plan.md.
+   */
+  onboardingReciterNudge: true, // v2 — Sprint 35 first-run discovery; false = land on Listen
+
   // ───────── Sprint 35 — memory-pressure field probe (S35.2, REPORT-ONLY) ─────────
 
   /**

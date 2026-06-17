@@ -28,6 +28,14 @@ export const ANALYTICS_EVENTS = {
   SHARE_CREATED: 'share_created',
   SEARCH_PERFORMED: 'search_performed',
   TRANSLATION_VIEWED: 'translation_viewed',
+  // Onboarding funnel (Sprint 35 S35.3 — Growth: D7=5%, 49% never tap a reciter,
+  // and onboarding was entirely uninstrumented). First-run flow index→sign-in→done.
+  // Activation is the existing MEANINGFUL_LISTEN event (the Growth-chosen marker);
+  // these add the top-of-funnel discovery view the funnel was missing.
+  ONBOARDING_STARTED: 'onboarding_started',
+  ONBOARDING_STEP_VIEWED: 'onboarding_step_viewed',
+  ONBOARDING_COMPLETED: 'onboarding_completed',
+  ONBOARDING_SKIPPED: 'onboarding_skipped',
   // Lifecycle
   APP_OPENED: 'app_opened',
   APP_BACKGROUNDED: 'app_backgrounded',
@@ -208,6 +216,32 @@ export interface TranslationViewedProps {
 export interface AppBackgroundedProps {
   session_duration_ms: number;
   total_listen_ms: number;
+}
+
+// --- Onboarding funnel (S35.3) ---
+
+/** First-run onboarding flow entered (the welcome screen mounted). Fired once. */
+export interface OnboardingStartedProps {
+  platform: string;
+}
+
+/** A single onboarding step was viewed — top-of-funnel drop-off per step. */
+export interface OnboardingStepViewedProps {
+  step: 'welcome' | 'sign_in';
+  step_index: number;
+}
+
+/** Onboarding finished (reached `done`) — the user is now in the app. */
+export interface OnboardingCompletedProps {
+  signed_in: boolean;
+  /** Whether the first-run reciter-discovery nudge fired (onboardingReciterNudge). */
+  reciter_nudge: boolean;
+}
+
+/** The user skipped the sign-in step (chose "Skip for now" rather than signing
+ *  in). Onboarding still COMPLETES; this measures the sign-in-skip rate. */
+export interface OnboardingSkippedProps {
+  step: 'sign_in';
 }
 
 // @ai REPORT-ONLY silent-hang detection props.
