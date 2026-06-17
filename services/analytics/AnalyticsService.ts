@@ -1,4 +1,5 @@
 import {PostHog} from 'posthog-react-native';
+import * as Device from 'expo-device';
 import {getOrCreateDeviceId} from './deviceId';
 import {
   ANALYTICS_EVENTS,
@@ -52,6 +53,18 @@ function isAnalyticsEnabled(): boolean {
   return process.env.EXPO_PUBLIC_ANALYTICS_ENABLED !== 'false';
 }
 
+/**
+ * Drop ingestion from dev builds and from simulators/emulators — the PostHog
+ * mirror of Sentry's `beforeSend` dev/sim drop (app/_layout.tsx). Dev/sim
+ * traffic (Metro dev loop, internal-dev emulator runs, DerivedData rebuilds)
+ * is not prod-user behavior; it inflates every per-user funnel and was a
+ * documented source of measurement-artifact false alarms in the triage bot.
+ * `Device.isDevice` is `false` on the iOS Simulator / Android emulator and
+ * stays correct even for a RELEASE build on a simulator (where `__DEV__` is
+ * false), so the two checks together cover both classes. Static per process.
+ */
+const DROP_NON_PROD_INGESTION = __DEV__ || !Device.isDevice;
+
 class AnalyticsServiceImpl {
   private posthog: PostHog | null = null;
   private deviceId: string = '';
@@ -98,6 +111,10 @@ class AnalyticsServiceImpl {
     event: string,
     properties: Record<string, string | number | boolean | null>,
   ): void {
+    // Drop dev-build + simulator/emulator events at the single ingestion
+    // chokepoint (mirrors Sentry's beforeSend dev/sim drop). Keeps the
+    // PostHog funnels free of non-prod-user traffic.
+    if (DROP_NON_PROD_INGESTION) return;
     // Respect the user's runtime opt-out (Settings → Privacy) in addition to
     // PostHog's own opt-out state — belt-and-suspenders.
     if (!useAnalyticsConsentStore.getState().analyticsEnabled) return;

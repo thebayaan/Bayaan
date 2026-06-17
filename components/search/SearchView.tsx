@@ -35,6 +35,13 @@ import {analyticsService} from '@/services/analytics/AnalyticsService';
 const RECENT_SEARCHES_KEY = 'recentSearches';
 const MAX_RECENT_SEARCHES = 10;
 const SEARCH_DEBOUNCE_MS = 300;
+// Analytics fires on the FINAL settled query, not on every intermediate
+// keystroke. Live results still update at SEARCH_DEBOUNCE_MS; the
+// search_performed EVENT waits a longer idle window so typing "omar" emits one
+// event (the final value), not four ("o","om","oma","omar"). One tester typing
+// an email produced ~1,900 search_performed events under the old per-debounce
+// firing — this protects any future search funnel + general data hygiene.
+const SEARCH_ANALYTICS_DEBOUNCE_MS = 1200;
 
 interface RecentSearchItem {
   type: 'surah' | 'reciter';
@@ -69,6 +76,9 @@ export function SearchView({
   const bottomInset = useBottomInset();
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  // Last query we already reported to analytics — dedupes the final-query event
+  // so re-settling on an unchanged value never re-fires.
+  const lastReportedQueryRef = useRef('');
   const [, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
   const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>([]);
@@ -256,14 +266,9 @@ export function SearchView({
       );
 
       setSearchResults(combinedResults);
-
-      // Fire analytics after search completes (already debounced via debouncedQuery)
-      if (debouncedQuery.trim().length > 0) {
-        analyticsService.trackSearchPerformed({
-          query: debouncedQuery.trim(),
-          results_count: combinedResults.length,
-        });
-      }
+      // NOTE: search_performed is NOT fired here — firing per debounced query
+      // emits an event for every intermediate keystroke. The dedicated
+      // long-idle effect below fires it once on the final settled query.
     } catch (error) {
       console.error('Search error:', error);
       setSearchResults([]);
@@ -275,6 +280,30 @@ export function SearchView({
   useEffect(() => {
     performSearch();
   }, [performSearch]);
+
+  // Fire search_performed once on the FINAL settled query (submit / long-idle),
+  // not per keystroke. Resets on every `query` change, so only the value the
+  // user lands on after they stop typing is reported — and only when the live
+  // results already correspond to it (debouncedQuery === final query). Deduped
+  // against the last reported value.
+  useEffect(() => {
+    const finalQuery = query.trim();
+    if (finalQuery.length === 0) {
+      // Empty box: reset the dedupe baseline so the next search reports fresh.
+      lastReportedQueryRef.current = '';
+      return;
+    }
+    const handler = setTimeout(() => {
+      if (finalQuery === lastReportedQueryRef.current) return;
+      if (debouncedQuery.trim() !== finalQuery) return; // results not yet for this query
+      lastReportedQueryRef.current = finalQuery;
+      analyticsService.trackSearchPerformed({
+        query: finalQuery,
+        results_count: searchResults.length,
+      });
+    }, SEARCH_ANALYTICS_DEBOUNCE_MS);
+    return () => clearTimeout(handler);
+  }, [query, debouncedQuery, searchResults]);
 
   const addToRecentSearches = useCallback(
     async (result: SearchResult) => {
