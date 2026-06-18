@@ -24,9 +24,17 @@ const ASSOCIATED_DOMAIN =
 const PRIVACY_POLICY_URL =
   process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? branding.privacyUrl;
 
-// Secondary URL scheme used as the OAuth callback host. The QF dev OAuth
-// client registered the redirect URI `com.qariah.app:/quranoauth2redirect`,
-// so the app must answer to that scheme as well as the primary `qariah://`.
+// Secondary URL scheme used as the OAuth callback host. The QF OAuth client
+// registered the redirect URI `com.qariah.app:/quranoauth2redirect`.
+//
+// This scheme is needed on ANDROID (its Chrome-Custom-Tabs OAuth flow returns
+// the redirect to the app via the `com.qariah.app` intent-filter) but is
+// HARMFUL on iOS: ASWebAuthenticationSession captures the callback scheme at
+// the session level without it being registered, and registering it as an app
+// URL scheme makes iOS deliver the redirect via openURL — foregrounding the
+// app and cancelling the auth session, so sign-in silently fails to persist
+// (the 2026-06 public-beta breakage). It stays in `scheme` for Android; the
+// `withIosRemoveOAuthCallbackScheme.js` plugin strips it from iOS at prebuild.
 // See services/auth/config.ts and planning/adr-qariah-0002-auth-and-user-state.md.
 const OAUTH_CALLBACK_SCHEME = 'com.qariah.app';
 
@@ -259,6 +267,7 @@ const config: ExpoConfig = {
     './withIOSTeam.js',
     './withRemoveAdIdPermission.js',
     './withAndroidNotificationPermission.js',
+    './withIosRemoveOAuthCallbackScheme.js',
   ],
 };
 

@@ -59,7 +59,8 @@ export function SignOutConfirmModal({
             hitSlop={12}
             accessibilityRole="button"
             accessibilityLabel="Cancel sign-out">
-            <Text style={[styles.cancelText, {color: theme.colors.textSecondary}]}>
+            <Text
+              style={[styles.cancelText, {color: theme.colors.textSecondary}]}>
               Cancel
             </Text>
           </Pressable>
@@ -83,6 +84,13 @@ const styles = StyleSheet.create({
     fontSize: moderateScale(14),
     fontFamily: 'Manrope-Regular',
     lineHeight: moderateScale(20),
+    // Guaranteed minimum gap before the destructive action. The `actions`
+    // block uses `marginTop: 'auto'` to pin itself above the bottom inset;
+    // when a track is playing the inset is large and at the 55% snap point
+    // that auto-margin collapses to ~0, leaving the body nearly touching the
+    // red Sign-out button. This floor keeps comfortable breathing room
+    // regardless of how much free space the auto-margin has to work with.
+    marginBottom: moderateScale(28),
   },
   actions: {
     marginTop: 'auto',

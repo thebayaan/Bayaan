@@ -34,8 +34,6 @@
         <key>CFBundleURLSchemes</key>
         <array>
           <string>qariah</string>
-          <string>com.qariah.app</string>
-          <string>com.qariah.app</string>
         </array>
       </dict>
       <dict>
