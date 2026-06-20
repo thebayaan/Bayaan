@@ -201,7 +201,7 @@ export const featureFlags = {
    * restore the legacy land-on-Listen behavior. The onboarding funnel events
    * (S35.3) measure its effect. See planning/sprint-35-plan.md.
    */
-  onboardingReciterNudge: true, // v2 — Sprint 35 first-run discovery; false = land on Listen
+  onboardingReciterNudge: false, // v2 — DISABLED 2026-06-20 (owner): first-run pushing Browse All on top of Listen read as a bug (lands on a back-navigable screen); land on the Listen home instead (it already has Browse-by-Reciter/Surah/Shuffle tiles). Flip true to restore the S35.3 discovery nudge.
 
   // ───────── Sprint 35 — memory-pressure field probe (S35.2, REPORT-ONLY) ─────────
 
