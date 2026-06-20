@@ -94,6 +94,11 @@ async function loadTrackAtIndex(
     return;
   }
 
+  // @ai diag — Redmi play-time JS-thread freeze: bracket the play-path phases so a
+  // diagnostic build's breadcrumb timestamps name the blocking step (expo-audio
+  // load vs the post-play re-render/PlayerContent mount). No-op unless diagnostics on.
+  diagBreadcrumb('play:load-enter', {index, autoPlay});
+
   if (__DEV__)
     console.log('[PlayerStore] Loading track:', {
       index,
@@ -104,6 +109,7 @@ async function loadTrackAtIndex(
     });
 
   await expoAudioService.loadTrack(track.url);
+  diagBreadcrumb('play:load-loadTrack-done', {index});
 
   if (startPosition > 0) {
     if (__DEV__)
@@ -122,6 +128,7 @@ async function loadTrackAtIndex(
 
   if (autoPlay) {
     await expoAudioService.play();
+    diagBreadcrumb('play:load-play-done', {index});
     if (__DEV__ && startPosition > 0)
       console.log('[PlayerStore] POST-PLAY state:', {
         currentTime: expoAudioService.getCurrentTime(),
@@ -431,6 +438,10 @@ export const usePlayerStore = create<PlayerStoreState>()(
         startPosition = 0,
       ) => {
         try {
+          diagBreadcrumb('play:updateQueue-enter', {
+            n: tracks.length,
+            currentIndex,
+          });
           if (__DEV__)
             console.log('[PlayerStore] Updating queue:', {
               tracksCount: tracks.length,
@@ -462,6 +473,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
               position: startPosition,
             },
           }));
+          diagBreadcrumb('play:optimistic-set-done', {currentIndex});
 
           // Load the track at the specified index and auto-play
           if (
@@ -470,7 +482,9 @@ export const usePlayerStore = create<PlayerStoreState>()(
             currentIndex < tracks.length
           ) {
             audioCoordinator.mainWillPlay();
+            diagBreadcrumb('play:loadTrack-call', {currentIndex});
             await loadTrackAtIndex(tracks, currentIndex, startPosition, true);
+            diagBreadcrumb('play:loadTrack-returned', {currentIndex});
           }
 
           set(state => ({

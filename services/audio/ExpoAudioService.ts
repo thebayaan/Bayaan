@@ -6,7 +6,12 @@
  * Queue management is handled by playerStore.
  */
 
-import {setAudioModeAsync, AudioPlayer, AudioSource} from 'expo-audio';
+import {
+  setAudioModeAsync,
+  AudioPlayer,
+  AudioSource,
+  type AudioStatus,
+} from 'expo-audio';
 
 type PlaybackState =
   | 'idle'
@@ -128,11 +133,20 @@ class ExpoAudioService {
       // Create the audio source
       const source: AudioSource = {uri: url};
 
+      // Arm the event-driven readiness wait BEFORE replace() so the
+      // load->ready transition can't be missed. CRITICAL: never poll
+      // this.player.isLoaded — that synchronous getter round-trips through
+      // expo-audio's runOnMain -> runBlocking(mainQueue) on the JS thread, and
+      // on a slow device with a busy main thread the old poll loop (~110 reads)
+      // turned into a multi-second JS-thread hard-lock at play, while audio kept
+      // playing on its own native thread (Redmi Note 9 freeze, 2026-06-19).
+      const ready = this.waitForLoaded(5000);
+
       // Replace current audio with new source
       await this.player.replace(source);
 
-      // Wait for the player to be fully loaded (with timeout)
-      await this.waitForLoaded(5000);
+      // Wait for the player to report the new source is loaded (event-driven)
+      await ready;
 
       this.currentUrl = url;
       this.playbackState = 'ready';
@@ -155,39 +169,68 @@ class ExpoAudioService {
   }
 
   /**
-   * Wait for the player to be loaded with a timeout.
-   * Two-phase approach: first wait for isLoaded to become false
-   * (indicating replace() has started processing the new source),
-   * then wait for it to become true (new source fully loaded).
-   * This prevents a race where isLoaded is still true from the
-   * previous track and we return before the new track is ready.
+   * Resolve once the player reports the new source is loaded, driven by the
+   * native-pushed `playbackStatusUpdate` event. Falls back to a timeout so a
+   * failed/slow load can't hang the caller.
+   *
+   * MUST be called BEFORE `replace()` so the load->ready transition isn't
+   * missed. Deliberately does NOT read `this.player.isLoaded`: that synchronous
+   * getter round-trips through expo-audio's `runOnMain` -> `runBlocking(
+   * mainQueue)` on the JS thread, so the previous busy-poll implementation
+   * blocked the JS thread ~110 times against a saturated main thread on slow
+   * devices and hard-locked the UI at play (Redmi Note 9, root-caused
+   * 2026-06-19). The event is delivered native->JS and never blocks.
    */
-  private async waitForLoaded(timeoutMs = 5000): Promise<void> {
-    const startTime = Date.now();
-    const pollInterval = 50;
+  private waitForLoaded(timeoutMs = 5000): Promise<void> {
+    const player = this.player;
+    if (!player) return Promise.resolve();
 
-    // Phase 1: Wait for player to begin loading the new source
-    // (isLoaded becomes false when replace() starts processing).
-    // Cap at 500ms — if isLoaded never becomes false (e.g. instant load
-    // or first-ever load where isLoaded starts false), fall through.
-    const resetDeadline = startTime + 500;
-    while (Date.now() < resetDeadline) {
-      if (!this.player?.isLoaded) {
-        break;
-      }
-      await new Promise(resolve => setTimeout(resolve, pollInterval));
-    }
+    return new Promise<void>(resolve => {
+      let settled = false;
+      let seenUnloaded = false;
+      let sub: {remove: () => void} | undefined;
+      const armedAt = Date.now();
+      // Prefer to observe an isLoaded:false (the new source has begun loading)
+      // before accepting isLoaded:true — otherwise a stale periodic status
+      // update carrying the PREVIOUS track's isLoaded:true (expo-audio's ~500ms
+      // timer) could resolve us before replace() takes effect, and play() would
+      // run on a half-swapped source. This is the old Phase-1 "wait for false
+      // first" intent, now event-driven. If no false arrives within the grace
+      // window (fast/cached/same-source load that skips BUFFERING), accept the
+      // next true anyway rather than stalling until the timeout.
+      const acceptStaleAfterMs = 500;
 
-    // Phase 2: Wait for the new track to finish loading
-    while (Date.now() - startTime < timeoutMs) {
-      if (this.player?.isLoaded) {
-        return;
-      }
-      await new Promise(resolve => setTimeout(resolve, pollInterval));
-    }
+      const finish = (): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try {
+          sub?.remove();
+        } catch {
+          // listener already gone; ignore
+        }
+        resolve();
+      };
 
-    if (__DEV__)
-      console.warn('[ExpoAudioService] Timeout waiting for track to load');
+      const timer = setTimeout(() => {
+        if (__DEV__) {
+          console.warn('[ExpoAudioService] Timeout waiting for track to load');
+        }
+        finish();
+      }, timeoutMs);
+
+      sub = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {
+        if (!status?.isLoaded) {
+          seenUnloaded = true;
+          return;
+        }
+        // isLoaded === true: accept once the new source has confirmed loading
+        // (seenUnloaded), or once the stale-status grace window has elapsed.
+        if (seenUnloaded || Date.now() - armedAt >= acceptStaleAfterMs) {
+          finish();
+        }
+      });
+    });
   }
 
   /**

@@ -347,6 +347,15 @@ function startMainThreadWatchdog(): void {
   watchdogStarted = true;
   setMainThreadWatchdogEnabled(true, MAIN_THREAD_PING_MS, MAIN_THREAD_STALL_MS);
   watchdogSub = addMainThreadStallListener(e => {
+    // Foreground gate (mirrors the heartbeat guard). While the app is
+    // backgrounded/dozing the OS throttles the main Looper, so the native
+    // watchdog's ping isn't serviced for many seconds and it reports a "stall"
+    // even though the main thread is simply parked in nativePollOnce. Every
+    // QARIAHV2-1C event was exactly this: in_foreground:false + an idle
+    // Looper.loop→nativePollOnce stack, on idle high-end devices. Drop those —
+    // a backgrounded firing is never the real freeze (a true foreground UI/JS
+    // lock can't even dispatch this JS listener until it releases).
+    if (AppState.currentState !== 'active') return;
     void captureAndFlush(
       'main-thread-stall',
       {scope: 'anr', stall_bucket: bucketMs(e.blockedMs)},

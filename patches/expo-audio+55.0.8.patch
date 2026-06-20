@@ -1,5 +1,5 @@
 diff --git a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
-index 72a6e9e..fc9479d 100644
+index 72a6e9e..c10accb 100644
 --- a/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
 +++ b/node_modules/expo-audio/android/src/main/java/expo/modules/audio/AudioModule.kt
 @@ -9,6 +9,7 @@ import android.media.AudioFocusRequest
@@ -10,7 +10,32 @@ index 72a6e9e..fc9479d 100644
  import android.util.Log
  import androidx.core.content.ContextCompat
  import androidx.core.net.toUri
-@@ -857,7 +858,16 @@ class AudioModule : Module() {
+@@ -425,7 +426,7 @@ class AudioModule : Module() {
+           Log.e(TAG, "Audio has been disabled. Re-enable to start playing")
+           return@Function
+         }
+-        runOnMain {
++        launchOnMain {
+           if (!focusAcquired) {
+             requestAudioFocus()
+           }
+@@ -434,13 +435,13 @@ class AudioModule : Module() {
+       }
+ 
+       Function("pause") { player: AudioPlayer ->
+-        runOnMain {
++        launchOnMain {
+           player.ref.pause()
+         }
+       }
+ 
+       Function("replace") { player: AudioPlayer, source: AudioSource ->
+-        runOnMain {
++        launchOnMain {
+           if (player.ref.availableCommands.contains(Player.COMMAND_CHANGE_MEDIA_ITEMS)) {
+             val mediaSource = createMediaItem(source)
+             val wasPlaying = player.ref.isPlaying
+@@ -857,7 +858,37 @@ class AudioModule : Module() {
    }
  
    private fun <T> runOnMain(block: () -> T): T =
@@ -25,6 +50,27 @@ index 72a6e9e..fc9479d 100644
 +    } else {
 +      runBlocking(appContext.mainQueue.coroutineContext) { block() }
 +    }
++
++  // Qariah patch (Redmi Note 9 play-time JS-thread freeze, 2026-06-19): fire-and-
++  // forget variant for VOID player controls (play/pause/replace). These are
++  // synchronous JSI `Function`s, so they execute ON THE JS THREAD; the blocking
++  // `runOnMain` above parks the JS thread in `runBlocking(Dispatchers.Main)` until
++  // the main thread drains the block. On a slow MTK device (Helio G85) the main
++  // thread is saturated at play (codec init + MediaSession IPC + Fabric commit),
++  // the JS and main threads mutually starve, and the UI freezes permanently while
++  // ExoPlayer keeps decoding on its own thread. Posting to the single-threaded
++  // main coroutine scope (FIFO order preserved; lifecycle-cancelled on context
++  // destroy — same idiom expo uses for `setPlaybackRate`) returns to JS instantly
++  // and keeps it free to service input + status events. Readiness is signalled by
++  // the `playbackStatusUpdate` event (ExpoAudioService.waitForLoaded), not by
++  // these calls returning, so making them async is safe.
++  private fun launchOnMain(block: () -> Unit) {
++    if (Looper.myLooper() == Looper.getMainLooper()) {
++      block()
++    } else {
++      appContext.mainQueue.launch { block() }
++    }
++  }
  
    private fun checkRecordingPermission() {
      val permission = ContextCompat.checkSelfPermission(appContext.throwingActivity.applicationContext, Manifest.permission.RECORD_AUDIO)
