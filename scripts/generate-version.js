@@ -120,8 +120,14 @@ function getSemanticVersion() {
  * New value = 1270 (highest shipped versionCode) − 1025 (count after this
  * offset-bump commit) + 1 = 246. 1025 + 246 = 1271, clearing the 1270
  * floor on both platforms, symmetric.
+ *
+ * 2026-06-20 (Redmi play-freeze hotfix): the squash-merge of PR #214 dropped
+ * `qariah-main` count to 1094 → auto-derive 1340, below Play's floor of 1348
+ * (Sprint-36 internal beta vc1348). Bumped 246 → 255 so the count after the
+ * offset-bump commit (1095) derives 1350, clearing 1348 on both platforms,
+ * symmetric. Recorded in planning/ACTIVE_SPRINTS.md.
  */
-const VERSION_CODE_OFFSET = 246;
+const VERSION_CODE_OFFSET = 255;
 
 /**
  * Get build number from total commit count + VERSION_CODE_OFFSET.
