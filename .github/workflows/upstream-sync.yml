@@ -122,6 +122,13 @@ jobs:
 
       - name: File a tracking issue (conflicts)
         if: steps.merge.outputs.result == 'conflict'
+        # Force GITHUB_TOKEN here (it carries issues:write via the permissions block).
+        # The job-level UPSTREAM_SYNC_PAT's recommended scope is contents + pull-requests
+        # only (see header), which omits issues:write — so `gh issue create` under the PAT
+        # fails "Resource not accessible by integration (createIssue)". The PAT still drives
+        # checkout + the clean-merge PR-open, where its scopes fit.
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s\n' \
             "\`upstream/develop\` @ \`${{ steps.merge.outputs.up_head }}\` does **not** merge cleanly into \`qariah-main\`." \
