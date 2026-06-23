@@ -19,8 +19,8 @@ Tester-confirmed on the real Redmi (build 1365). Pixel-3 full regression PASS on
 ## Deferred / owner-owed (pickup list)
 1. **Promote to prod** once the betas soak (carries freeze + nav fix). 1352 (Android) is the candidate.
 2. **iOS public-beta / next iOS cut** must include the nav fix (`d3b66155`) — iOS internal is still 1351 without it.
-3. **expo-audio `launchOnMain` → expo/expo** — ready but NOT filed (third-party public repo; needs owner OK). TECH_DEBT #156.
-4. **No-H1 A/B test** (in flight 2026-06-22): a `launchOnMain`-reverted APK is being built for the Redmi tester (BrowserStack) to directly confirm H1 is load-bearing. If it freezes → H1 confirmed (keep patch + clean A/B for the expo PR). If responsive → H1 redundant (drop the patch). Until this resolves, the patch stays (proven to prevent a real JS-thread lock by the build-1359 heartbeat A/B).
+3. **expo-audio `launchOnMain` → expo/expo** — ❌ **NO LONGER OWED.** The A/B (item 4) proved H1 isn't load-bearing → patch reverted, nothing to upstream. TECH_DEBT #156(a) RESOLVED-MOOT.
+4. **No-H1 A/B test** — ✅ **RESOLVED 2026-06-22.** Tester confirmed the `launchOnMain`-reverted APK (shipped fix minus only H1; H3 + forceDark + event-driven `waitForLoaded` retained) **stays responsive** on the real Redmi → H1 redundant, **H3 is the load-bearing fix**. Patch dropped on `qariah-main` (PR [#227](https://github.com/omar-zarka/qariah-v2/pull/227), `577c11f1`). Kept the event-driven `waitForLoaded` (strictly safer than the old busy-poll). Shipped in **beta `3.1.8 (1356)`** (iOS `com.qariah.app.beta` Delivery UUID `bece63df-4417-4cf2-bda9-9ca8c5a91380`; Android Play **internal** vc1356) alongside fix PRs [#224](https://github.com/omar-zarka/qariah-v2/pull/224) (RNS iOS-26) + [#225](https://github.com/omar-zarka/qariah-v2/pull/225) (deep-link cold-boot).
 5. **TECH_DEBT #157** — no low-end device in the regression matrix (both bugs were slow-CPU races invisible on Pixel 3 / A35; BrowserStack masks the *touch* class).
 6. **Play "Send for review"** on the internal/beta track (the upload API commits but may not auto-roll).
 
