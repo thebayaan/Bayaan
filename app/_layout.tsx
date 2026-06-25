@@ -119,6 +119,20 @@ const analyticsEnabled = process.env.EXPO_PUBLIC_ANALYTICS_ENABLED !== 'false';
 // that misled readers into thinking some Sentry noise was still being
 // filtered. If future narrowly-scoped noise needs suppressing, add a
 // `beforeSend` filter at that point with a comment naming the noise source.
+
+// Narrows the `any`-typed expoConfig.extra.version without an `as` cast — mirrors
+// the upstream Bayaan #303 type guard so the two trees stay merge-aligned.
+function isVersionInfo(
+  value: unknown,
+): value is {semanticVersion: string; buildNumber: string | number} {
+  if (value == null || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.semanticVersion === 'string' &&
+    (typeof v.buildNumber === 'string' || typeof v.buildNumber === 'number')
+  );
+}
+
 if (analyticsEnabled) {
   // Explicit release + dist tagging. Android events were landing with no
   // release (the QARIAHV2-F ANR showed `release: None`), so crashes couldn't
@@ -128,21 +142,21 @@ if (analyticsEnabled) {
   // both platforms, unlike Sentry's native auto-detection. `undefined` is a
   // safe no-op (Sentry falls back to auto-detect), so a missing manifest can't
   // regress the current behavior.
-  const versionInfo = Constants.expoConfig?.extra?.version as
-    | {semanticVersion?: string; buildNumber?: string | number}
-    | undefined;
+  const rawVersion: unknown = Constants.expoConfig?.extra?.version;
+  const versionInfo = isVersionInfo(rawVersion) ? rawVersion : undefined;
+  // appId keeps its hardcoded fallback, so (unlike upstream Bayaan #303) the
+  // release name can never stringify `undefined` here — the type guard above is
+  // the code-quality half of the back-port, not a bug fix.
   const appId =
     Constants.expoConfig?.ios?.bundleIdentifier ??
     Constants.expoConfig?.android?.package ??
     'com.qariah.app';
   const sentryRelease =
-    versionInfo?.semanticVersion != null && versionInfo?.buildNumber != null
+    versionInfo != null
       ? `${appId}@${versionInfo.semanticVersion}+${versionInfo.buildNumber}`
       : undefined;
   const sentryDist =
-    versionInfo?.buildNumber != null
-      ? String(versionInfo.buildNumber)
-      : undefined;
+    versionInfo != null ? String(versionInfo.buildNumber) : undefined;
 
   Sentry.init({
     dsn: process.env.EXPO_PUBLIC_SENTRY_DSN ?? '',
@@ -590,16 +604,12 @@ function RootLayout() {
       // survives even a hard native freeze of everything after it. Cleared once
       // boot reaches 'ready' (markBootCompleted, below). On the NEXT launch, an
       // uncleared sentinel means THIS launch hung. Observe only — no boot change.
-      const bootVer = (
-        Constants.expoConfig?.extra?.version as
-          | {semanticVersion?: string; buildNumber?: string | number}
-          | undefined
-      )?.semanticVersion;
-      const bootBuild = (
-        Constants.expoConfig?.extra?.version as
-          | {semanticVersion?: string; buildNumber?: string | number}
-          | undefined
-      )?.buildNumber;
+      const rawBootVersion: unknown = Constants.expoConfig?.extra?.version;
+      const bootVersion = isVersionInfo(rawBootVersion)
+        ? rawBootVersion
+        : undefined;
+      const bootVer = bootVersion?.semanticVersion;
+      const bootBuild = bootVersion?.buildNumber;
       markBootStarted(bootVer ?? 'unknown', String(bootBuild ?? 'unknown'));
 
       // Cold-start observability. Breadcrumb each boot phase so any later

@@ -39,7 +39,15 @@ Every active sprint declares the following at kickoff:
 
 ## Closing
 
-*(none)*
+### Sprint 36 — Upstream Bayaan PR review-drain + approved-RFC code
+- **Status:** Closing 2026-06-18→19 (autonomous via `qariah-sprint-run`). Qariah PR [#210](https://github.com/omar-zarka/qariah-v2/pull/210) OPEN (owner merge); **boot-gate PASS both platforms (2026-06-19) + internal beta `3.1.8 (1348)` shipped both platforms.** (Boot-gate was briefly mis-deferred on a wrong "no adb device" read — corrected; the Pixel 3 was attached, adb just wasn't on PATH.) Upstream half DONE: all 9 Bayaan PRs fixed+replied + 2 new RFC code PRs ([#305](https://github.com/thebayaan/Bayaan/pull/305) RFC-019, [#306](https://github.com/thebayaan/Bayaan/pull/306) RFC-018); queue 9 → 11. Branch `sprint-36-qariah-upstream-pr-drain`, worktree `.claude/worktrees/goofy-robinson-3cfe0a`, base `qariah-main @ 3f258c02`.
+- **Trigger:** Osman (`osmansaeday`) review-swept all 9 open Qariah-authored Bayaan PRs on 2026-06-18 ~20:50Z.
+- **Story IDs:** U1–U6 (review-fix code PRs #292/#298/#300/#301/#303/#304), U7–U9 (RFC doc tightenings #291/#299/#302), U10–U11 (RFC-018 + RFC-019 code PRs), Q1–Q2 (Qariah back-ports: #304 privacy real-bug + #303 `as`-cast code-quality; the #303 `undefined@…` bug does NOT manifest in Qariah — appId has a `?? 'com.qariah.app'` fallback).
+- **File footprint (Qariah side):** `app/_layout.tsx` (Q2), `store/analyticsConsentStore.ts` + `services/analytics/AnalyticsService.ts` + Settings privacy screen (Q1), `planning/*`, `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`. (Bayaan side: PR worktrees under `~/claude/bayaan-pr-wt/` + `~/claude/Bayaan-wt-dl-guard`, sharing `~/claude/Bayaan/.git`.)
+- **External-state-write claims:** Bayaan fork pushes to existing PR branches + 2 new branches on `omar-zarka/Bayaan`; 2 new upstream PRs on `thebayaan/Bayaan`. Qariah: **internal TestFlight + Play internal track ONLY** (autonomous ceiling). **No R2 mutation. No DATA_VERSION bump (stays 9).**
+- **Reserved counters:** DIVERGENCE_LEDGER "2026-06-18 — Sprint 36" section; TECH_DEBT #156+ if needed. DATA_VERSION unchanged (9).
+- **Collision check (hard-rule #14):** zero other Active/Closing sprints at kickoff. No contested external surface. No collision.
+- **Internal beta `3.1.8 (1348)` shipped both platforms (2026-06-19):** iOS `com.qariah.app.beta` Delivery UUID `a3691343-2c1f-41aa-8d95-77c4de0f0389` (prelive QF); Android Play **internal** track Edit `00495892620464101232`, versionCode 1348 (BUILD_NUMBER override to clear the 1347 public-beta floor). **Boot-gate RELEASE PASS both:** Android device-verified on the Pixel 3 (8BNX1CU9Z) — past splash → Listen/Browse-All catalog renders → A'tii Qah Suhaimi (#114) surah rows render → MainActivity resumed, 0 crashes (1343, then 1348 re-verified on-device); iOS release archive 1348 compiled+signed+uploaded clean. **No R2 mutation, no DATA_VERSION bump (9).** Owner-owed: merge PR #210; Play may need a manual "Send for review". Counters: TECH_DEBT #156 (now: only merge owed) + #157 (absorb RFC-018/019 on upstream merge); DIVERGENCE_LEDGER "2026-06-18 — Sprint 36" section.
 
 ---
 

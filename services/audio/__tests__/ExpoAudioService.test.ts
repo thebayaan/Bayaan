@@ -28,6 +28,15 @@ import type {ExpoAudioServiceState} from '../ExpoAudioService';
  * volume, muted, currentTime, duration, playing, isLoaded, isBuffering,
  * playbackRate). Adds `simulate*` drivers for deterministic state changes.
  */
+// Minimal subset of expo-audio's playbackStatusUpdate payload that
+// waitForLoaded() reads (it only keys on `isLoaded`).
+type FakeStatus = {
+  isLoaded: boolean;
+  duration: number;
+  currentTime: number;
+  playing: boolean;
+};
+
 class FakeAudioPlayer {
   // expo-audio AudioPlayer surface (only what ExpoAudioService consumes)
   isLoaded = false;
@@ -65,11 +74,40 @@ class FakeAudioPlayer {
     },
   );
 
-  // Test driver: mark the player as loaded with a duration. Mirrors
-  // expo-audio firing `playbackStatusUpdate { isLoaded: true }`.
+  // --- event surface: expo-audio AudioPlayer.addListener ------------------
+  // The event-driven waitForLoaded() (Redmi play-freeze fix, kept after the
+  // H1 revert in #227) subscribes to 'playbackStatusUpdate' instead of
+  // busy-polling isLoaded; the fake mirrors that contract.
+  private statusListeners = new Set<(status: FakeStatus) => void>();
+
+  addListener(
+    event: string,
+    cb: (status: FakeStatus) => void,
+  ): {remove: () => void} {
+    if (event === 'playbackStatusUpdate') {
+      this.statusListeners.add(cb);
+    }
+    return {remove: () => void this.statusListeners.delete(cb)};
+  }
+
+  private emitStatus(isLoaded: boolean) {
+    const status: FakeStatus = {
+      isLoaded,
+      duration: this.duration,
+      currentTime: this.currentTime,
+      playing: this.playing,
+    };
+    for (const cb of [...this.statusListeners]) cb(status);
+  }
+
+  // Test driver: mark the player as loaded with a duration. Mirrors expo-audio
+  // emitting the new source's false→true `playbackStatusUpdate` edge, which is
+  // what waitForLoaded()'s seenUnloaded gate keys on.
   simulateLoaded(durationSec: number) {
     this.isLoaded = true;
     this.duration = durationSec;
+    this.emitStatus(false);
+    this.emitStatus(true);
   }
 }
 
