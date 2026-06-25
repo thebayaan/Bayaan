@@ -73,6 +73,10 @@ import {
 import {consumeKilledPlayback} from '@/services/diagnostics/playbackSentinel';
 import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
 import {useDeepLinkWatchdog} from '@/services/diagnostics/deepLinkWatchdog';
+import {
+  useDeepLinkColdStartReplay,
+  hasColdStartDeepLink,
+} from '@/services/diagnostics/deepLinkColdStartReplay';
 import {useBackgroundPlaybackPrompt} from '@/hooks/useBackgroundPlaybackPrompt';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {AuthProvider} from '@/services/auth';
@@ -276,6 +280,12 @@ function AnalyticsConnector(): null {
   // every navigational link and fires `deeplink-dropped` if the router never
   // reaches the target. Never navigates or retries.
   useDeepLinkWatchdog(pathname);
+
+  // @ai THE FIX for #105 — replays the cold-start initial URL via
+  // router.replace once the root navigator is ready, IFF the slow-boot race
+  // dropped it (i.e. expo-router didn't already land on the target). Cold-start
+  // only, single replay; the warm `url` path is untouched.
+  useDeepLinkColdStartReplay(pathname);
 
   // @ai S33.2 — one-time "set Battery to Unrestricted" prompt, shown only after
   // the audio provider observes an involuntary OEM background-stop. Android-only.
@@ -878,7 +888,12 @@ function RootLayout() {
       const lastScreenWasMushaf = mushafSessionStore.getLastScreenWasMushaf();
       const lastReadPage = mushafSessionStore.getLastReadPage();
 
-      if (lastScreenWasMushaf) {
+      // #105: a cold-start deep link wins over last-session mushaf restore. If
+      // the app was launched from a share link, the user wants the link target,
+      // not their previous mushaf page — pushing /mushaf here would land on top
+      // of the replayed route and eject them from it. Skip the restore push and
+      // let the deep-link replay own navigation; still settle the splash gate.
+      if (lastScreenWasMushaf && !hasColdStartDeepLink()) {
         router.push({
           pathname: '/mushaf',
           // restored:'1' marks this as the cold-start restore destination so the
