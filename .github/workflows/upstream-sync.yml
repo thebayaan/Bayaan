@@ -102,23 +102,46 @@ jobs:
             echo "status=✅ no hardcoded brand strings in app/components/services/store" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Push branch + open PR (clean merge)
+      - name: Push branch (clean merge)
         if: steps.merge.outputs.result == 'clean'
-        run: |
-          git push -u origin "${{ steps.merge.outputs.branch }}"
-          printf '%s\n' \
-            "Automated weekly upstream sync — absorbs \`upstream/develop\` @ \`${{ steps.merge.outputs.up_head }}\` into \`qariah-main\`." \
-            "" \
-            "- **Files changed:** see the diff tab." \
-            "- **Branding-conformance (quick grep):** ${{ steps.brand.outputs.status }}" \
-            "" \
-            "> ⚠️ If this PR was opened by the default \`GITHUB_TOKEN\`, the normal CI checks did **not** auto-run (bot-authored events don't trigger workflows). Push any commit to the branch to trigger them, or set the \`UPSTREAM_SYNC_PAT\` secret." \
-            "" \
-            "> **Do not merge without** a both-platform boot-gate + an internal verification beta — upstream absorption is exactly where silent regressions hide (S29 rule #5). Human-in-loop merge per \`docs/operations/automation-inventory.md\`. Run \`scripts/check-url-leaks.sh --dry-run\` post-merge (S29 rule #2)." \
-            > /tmp/pr-body.md
-          gh pr create --base qariah-main --head "${{ steps.merge.outputs.branch }}" \
-            --title "chore: upstream-sync ${{ steps.merge.outputs.date }}" \
-            --body-file /tmp/pr-body.md
+        run: git push -u origin "${{ steps.merge.outputs.branch }}"
+
+      - name: Open PR (clean merge)
+        if: steps.merge.outputs.result == 'clean'
+        # Open the PR via github-script for the SAME reason the conflict path files its
+        # issue this way (see the step below): `gh pr create` authenticates through the
+        # actions/checkout-persisted git credential, which is unreliable here — it failed
+        # "Resource not accessible by integration" on the conflict path's createIssue. Using
+        # github.rest.pulls.create with the job's github.token (granted pull-requests: write
+        # above) bypasses gh + the persisted credential, so the clean path can't hit the same
+        # auth failure regardless of whether UPSTREAM_SYNC_PAT is set or what scopes it has.
+        # Body fields go through env to avoid script injection.
+        uses: actions/github-script@v7
+        env:
+          UP_HEAD: ${{ steps.merge.outputs.up_head }}
+          SYNC_DATE: ${{ steps.merge.outputs.date }}
+          SYNC_BRANCH: ${{ steps.merge.outputs.branch }}
+          BRAND_STATUS: ${{ steps.brand.outputs.status }}
+        with:
+          script: |
+            const body = [
+              'Automated weekly upstream sync — absorbs `upstream/develop` @ `' + process.env.UP_HEAD + '` into `qariah-main`.',
+              '',
+              '- **Files changed:** see the diff tab.',
+              '- **Branding-conformance (quick grep):** ' + process.env.BRAND_STATUS,
+              '',
+              '> ⚠️ If this PR was opened by the default `GITHUB_TOKEN`, the normal CI checks did **not** auto-run (bot-authored events don\'t trigger workflows). Push any commit to the branch to trigger them, or set the `UPSTREAM_SYNC_PAT` secret.',
+              '',
+              '> **Do not merge without** a both-platform boot-gate + an internal verification beta — upstream absorption is exactly where silent regressions hide (S29 rule #5). Human-in-loop merge per `docs/operations/automation-inventory.md`. Run `scripts/check-url-leaks.sh --dry-run` post-merge (S29 rule #2).',
+            ].join('\n');
+            await github.rest.pulls.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              base: 'qariah-main',
+              head: process.env.SYNC_BRANCH,
+              title: `chore: upstream-sync ${process.env.SYNC_DATE}`,
+              body,
+            });
 
       - name: File a tracking issue (conflicts)
         if: steps.merge.outputs.result == 'conflict'

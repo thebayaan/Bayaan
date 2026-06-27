@@ -1,7 +1,9 @@
 # Diagnostics Watch — Sentry + PostHog + Play/App-Store telemetry → GitHub issues
 #
-# Runs TWICE a day. SIX collector detectors + THREE cross-source post-passes, one
-# workflow (one place to maintain, one schedule).
+# Runs ONCE a day (08:13 UTC ~ early AM PT). SIX collector detectors + THREE
+# cross-source post-passes, one workflow (one place to maintain, one schedule).
+# The local daily issue-fix loop (qariah-triage-loop, registered as a scheduled
+# task) is sequenced to run LATER the same day so it works the issues this filed.
 #
 # COLLECTORS (file per-lane issues; three are crash/health TELEMETRY, three are
 # USER VOICE):
@@ -82,7 +84,7 @@ name: Diagnostics Watch
 
 on:
   schedule:
-    - cron: '13 8,20 * * *'
+    - cron: '13 8 * * *' # once daily ~08:13 UTC (early AM PT); local fix-loop runs later same day
   workflow_dispatch:
     inputs:
       dry_run:

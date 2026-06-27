@@ -20,7 +20,7 @@ it's billing infra, not code — CLAUDE.md Sprint 26 learning #1.)
 
 | Workflow | Trigger | Does | Secrets | Status | Disposition |
 |---|---|---|---|---|---|
-| `diagnostics-watch.yml` | cron `13 8,20 * * *` (twice daily) + dispatch | **6 FILE-ONLY lanes → GitHub issues**, deduped + capped: `sentry` · `posthog` · `play-vitals` (ANR/crash) · `play-reviews` · `appstore-reviews` · `testflight-feedback`. Root-causing is the local `/loop`, not CI. Play-vitals filters legacy-v1 (Flutter, versionCode < 500) noise. | `SENTRY_READ_TOKEN`, `POSTHOG_PERSONAL_API_TOKEN`, `POSTHOG_PROJECT_ID`, `GOOGLE_PLAY_SA_JSON` (vitals + reviews), `APP_STORE_CONNECT_API_KEY_ID` / `_ISSUER_ID` / `_API_KEY_P8_B64` (reviews + TestFlight) | ✅ green | **keep** — primary user-issue intake |
+| `diagnostics-watch.yml` | cron `13 8 * * *` (**once daily** ~08:13 UTC; was twice-daily, changed S37.2) + dispatch | **6 FILE-ONLY lanes → GitHub issues**, deduped + capped: `sentry` · `posthog` · `play-vitals` (ANR/crash) · `play-reviews` · `appstore-reviews` · `testflight-feedback`. Root-causing is the local daily fix-loop (`qariah-daily-triage-fix-loop` task → `qariah-triage-loop` skill), sequenced LATER the same day. Play-vitals filters legacy-v1 (Flutter, versionCode < 500) noise. | `SENTRY_READ_TOKEN`, `POSTHOG_PERSONAL_API_TOKEN`, `POSTHOG_PROJECT_ID`, `GOOGLE_PLAY_SA_JSON` (vitals + reviews), `APP_STORE_CONNECT_API_KEY_ID` / `_ISSUER_ID` / `_API_KEY_P8_B64` (reviews + TestFlight) | ✅ green | **keep** — primary user-issue intake |
 | `branding-conformance.yml` | push + PR | lints for hardcoded `Bayaan` / `thebayaan.com` outside `config/branding.*` | none | ✅ green | **keep** (hard CI gate) |
 | `lint.yml` | push + PR | ESLint (`no-dupe-keys: error` since S29) | none | ✅ green | **keep** |
 | `test.yml` | push + PR | unit tests (`verify-version-sync` etc.) | none | ✅ green | **keep** |
@@ -29,7 +29,7 @@ it's billing infra, not code — CLAUDE.md Sprint 26 learning #1.)
 | `eas-update-preview.yml` | push (non-main) + `pull_request_target` (author-gated) + dispatch | EAS OTA preview build | `EXPO_TOKEN` | ✅ on push; **skipped** on fork PRs (author allowlist — security model in file header) | **keep** — note the author gate is intentional |
 | `publish-trending.yml` | cron `0 0,12 * * *` (twice daily) + dispatch | regenerates `top-reciters.json` in R2 from PostHog | `POSTHOG_PERSONAL_API_TOKEN`, `POSTHOG_PROJECT_ID`, `POSTHOG_HOST`, `CF_ACCT_ID`, `CF_ACCESS_ID`, `CF_SECRET_KEY`, `CF_BUCKET` | ✅ green — **fired successfully 2026-06-06 03:52** (TECH_DEBT #40 secrets confirmed set) | **keep** |
 | `promote-beta-to-prod.yml` | cron `0 12 */2 * *` (every 2 days) + dispatch (`force`) | promotes a soaked beta → prod after a 7-day timer | `GOOGLE_PLAY_SA_JSON_B64` (+ ASC API key) | ⚠️ recently **fixed in #50** (was failing fast); not yet observed green on its cron | **monitor** — confirm the next 2-day cron fire is green; if not, dispatch manually to debug |
-| `upstream-sync.yml` | cron `0 16 * * 1` (Mondays) + dispatch | merges `upstream/develop` on a dated branch → clean opens a PR into `qariah-main`, conflicts open a tracking issue; dedup-guarded; **never auto-merges** | `GITHUB_TOKEN` (optional `UPSTREAM_SYNC_PAT` so the PR triggers CI) | 🆕 **added Sprint 31 (S31.C1)** | **keep** — replaces the dead declarative cron below |
+| `upstream-sync.yml` | cron `0 16 * * 1` (Mondays) + dispatch | merges `upstream/develop` on a dated branch → clean opens a PR into `qariah-main`, conflicts open a tracking issue; dedup-guarded; **never auto-merges** | `GITHUB_TOKEN` (optional `UPSTREAM_SYNC_PAT` so the PR triggers CI) | ✅ **conflict path verified green** (filed issue #229, 2026-06-23 via `actions/github-script`). **S37.1: clean-path `gh pr create` also migrated to `github.rest.pulls.create`** — both write paths now use `github.token` directly, immune to the checkout-persisted-credential failure. Scheduled "19:27" runs are just GitHub delaying the 16:00 cron. | **keep** — replaces the dead declarative cron below |
 
 ## Claude scheduled-tasks (the `scheduled-tasks` MCP runtime — what actually fires)
 
@@ -40,6 +40,8 @@ repo, which have **no runtime** (see the dead-cron note below).
 
 | Task id | Schedule | Does | Status | Disposition |
 |---|---|---|---|---|
+| `qariah-daily-triage-fix-loop` | daily `0 13 * * *` (1pm PT — local; **after** the 08:13 UTC diagnostics-watch run) | invokes the `qariah-triage-loop` skill: connectivity-guard → all actionable filed issues → per-issue isolated fix + two-stage review + Pixel-3 release smoke → **DRAFT PR each**; never merges, skips offline, skips `posthog`+`investigate`, never writes external state. The remediation half of the pipeline. | 🆕 **added Sprint 37 (S37.3).** Effective once `qariah-triage-loop` is on `qariah-main` (the task no-ops with a clean note until S37 merges). | **keep** — owner disables via `list_scheduled_tasks` if undesired |
+| `daily-claude-backup` | daily | `~/.claude` memory/config backup (disaster recovery) | ✅ enabled | **keep** |
 | `bi-weekly-claude-self-improvement` | Wed (`0 23 * * 3`) | reflective self-improvement pass | ✅ enabled, fired 2026-06-04 | **keep** |
 | `bayaan-extraction-poll` | (disabled) | legacy audio/mushaf extraction poll | ⏸ permanently disabled 2026-05-10 | **keep disabled** (audio/mushaf extraction is paused — `bayaan-platform/archive`) |
 

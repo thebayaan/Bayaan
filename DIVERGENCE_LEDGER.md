@@ -12,6 +12,8 @@ Updated in every post-sprint retro and during every weekly upstream-sync PR revi
 
 ## Ledger
 
+> **2026-06-27 — Sprint 37 (DevOps/QA/cleanup):** no new app-runtime divergences. All S37 work is Qariah-only infra/tooling that does not track against Bayaan source — `.github/workflows/{upstream-sync,diagnostics-watch}.yml` edits, the new `qariah-triage-loop` skill + `qariah-daily-triage-fix-loop` scheduled task, and the new `scripts/publish-reviewer-build.sh` + `REVIEWERS.md` (OSS reviewer-mirror tooling, sibling to `publish-to-public.sh`). TECH_DEBT #122 RESOLVED. DATA_VERSION unchanged (9).
+
 | Area | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
 | `.gitignore` | Un-ignore `.claude/skills/` and `.claude/scheduled-tasks/`; keep machine-local `.claude/settings.local.json`, `scheduled_tasks.lock`, `worktrees/` ignored | Qariah ships project-versioned Claude Code skills + scheduled tasks (sprint-kickoff, post-sprint, upstream-sync, etc.) so they survive across machines and collaborators. Bayaan's blanket `.claude/` ignore was right for them but blocks our use case. | ✅ Yes — multi-tenant `.gitignore` template that distinguishes machine-local Claude state from project-versioned tooling | **Resolved Sprint 9 (S9.1 upstream sync):** [thebayaan/Bayaan#246](https://github.com/thebayaan/Bayaan/pull/246) MERGED upstream. Bayaan now documents the un-ignore convention; Qariah's `.gitignore` retains the actual `!.claude/skills/` + `!.claude/scheduled-tasks/` negations as the intended downstream usage. | 0 → Resolved 9 |
