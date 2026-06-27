@@ -92,17 +92,23 @@ STRIP_SCRIPTS_STATIC=(
 SCRIPT_OPS_TOKENS='qariah-storage|qariah-audio|r2\.dev|b862a6da5618|pub-df67a0b98f|CF_ACCESS|CF_SECRET|aws4fetch|S3Client|PutObjectCommand|MONGO_URL|mongodb'
 
 # ── The credential hard-gate ──────────────────────────────────────────────────
-# Reviewer mode ALLOWS the public CDN host (qariah-storage.xyz / qariah-audio / r2.dev) —
-# those are public read-only endpoints any installed app exposes, and the catalog needs
-# them to play audio. It HARD-GATES only on ACTUAL secret VALUES + infra fingerprints —
-# high-signal patterns that don't false-positive on legitimate source:
+# Reviewer mode ALLOWS public read-only endpoints any installed app already exposes:
+#   - the audio/catalog CDN (qariah-storage.xyz / qariah-audio / r2.dev) — needed to play audio;
+#   - the v1-restore PUBLIC bucket (pub-df67a0b98f…r2.dev) — hardcoded in app source
+#     (services/userState/v1Restore.ts) + needed for v1 favorites-restore; it is an
+#     intentionally-public, email-hash-keyed bucket (TECH_DEBT #137), not a secret, and it
+#     ships in every installed binary already. Stripping it would break a real app feature
+#     ("nearly zero changes" → ship the real source).
+# It HARD-GATES only on ACTUAL secret VALUES + non-public infra fingerprints — high-signal
+# patterns that don't false-positive on legitimate source:
+#   - the CF ACCOUNT id (b862a6da…) — only ever in ops scripts (stripped); a hit in app
+#     source would be a real leak.
 #   - We deliberately do NOT match `KEY=value` env-assignment shapes. Build tooling that
 #     SHIPS (e.g. ios-archive.sh: `export EXPO_PUBLIC_QF_CLIENT_SECRET="$QF_PROD_SECRET"`)
-#     references secret env vars BY NAME with no value in source — that is correct, secure
-#     practice, not a leak. Likewise `.env.example` ships empty placeholders. The real
-#     secret VALUES live only in gitignored `.env.local` (never cloned) and in the ops
-#     scripts that the SCRIPT_OPS_TOKENS strip already removes across all history.
-CRED_GATE_TOKENS='b862a6da5618daa318a0f624ee3b606c|pub-df67a0b98f1544aa8e8ba5530478dbd4|-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|mongodb(\+srv)?://[^ "'"'"']*:[^ "'"'"']*@'
+#     references secret env vars BY NAME with no value in source — correct, secure practice,
+#     not a leak. Likewise `.env.example` ships empty placeholders. The real secret VALUES
+#     live only in gitignored `.env.local` (never cloned) + the stripped ops scripts.
+CRED_GATE_TOKENS='b862a6da5618daa318a0f624ee3b606c|-----BEGIN [A-Z ]*PRIVATE KEY-----|AKIA[0-9A-Z]{16}|mongodb(\+srv)?://[^ "'"'"']*:[^ "'"'"']*@'
 
 # ── Pre-flight ────────────────────────────────────────────────────────────────
 command -v git-filter-repo >/dev/null 2>&1 || { red "Install git-filter-repo: brew install git-filter-repo"; exit 1; }
