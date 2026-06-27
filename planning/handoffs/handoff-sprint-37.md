@@ -2,6 +2,15 @@
 
 **Sprint:** pre-public-launch DevOps / E2E-workflow / QA / cleanup. Autonomous via `qariah-sprint-run` (GATE-1 "owner-actions-first"). Branch `sprint-37-qariah-devops-launch-prep`, worktree `.claude/worktrees/stoic-lamport-9359e5`, PR [#236](https://github.com/omar-zarka/qariah-v2/pull/236). Detail: `planning/retro-sprint-37.md` + `planning/sprint-37-plan.md`.
 
+## Close-out completion (2026-06-27, owner-greenlit at GATE 2)
+
+PR #236 **MERGED** (`6cc7c838`). The owner approved the two GATE-2 follow-ons ("reviewer build — go", "upstream sync — go"); both are now **DONE**:
+
+1. **Reviewer build PUBLISHED** → private **`Qariah/mobile-app-review@main`** (https://github.com/Qariah/mobile-app-review/tree/main). `scripts/publish-reviewer-build.sh` re-confirmed the repo is PRIVATE, kept the real 67-reciter catalog, stripped 32 ops scripts + strategy docs, passed all 4 gates (incl. credential gate), and pushed tags v3.1.1–v3.1.8. The credential gate was first widened on `qariah-main` (`ab3b45dd`) to allow the **public** v1-restore bucket `pub-df67a0b98f…` (it's app source in `services/userState/v1Restore.ts` — a public read-only endpoint, TECH_DEBT #137 — not a secret). **Owner action remaining: invite reviewers (keep the repo PRIVATE).** Reviewer onboarding: `REVIEWERS.md` (anonymous use needs no QF account; sign-in is optional and needs the reviewer's own QF OAuth client).
+2. **Upstream 2026-06-27 sync ABSORBED** into `qariah-main` (`46ddb231`). The verified take-ours resolution merged forward; **net file delta zero** (every genuinely-new `upstream/develop` line was already in Qariah's supersets — the cosmetic-count situation, S29 rule #4). `qariah-main..upstream/develop` dropped **129 → 0**; the weekly upstream-sync job will report up-to-date next run. **Issue #229 CLOSED.** Worktree (`qariah-v2-upstream-sync`) + branch `chore/upstream-sync-2026-06-27` (local + remote) cleaned up. Byte-identical binary → no boot-gate/beta owed.
+
+**Owner-owed remaining:** invite reviewers to `Qariah/mobile-app-review` · `UPSTREAM_SYNC_PAT` (#121) · keep/disable the `qariah-daily-triage-fix-loop` task · launch blockers #155/#160.
+
 ## State at close
 
 - **PR #236 OPEN** (5 stories; no app-runtime code → no app binary → no device boot-gate / beta owed). Auto `/code-review` runs on the PR. Human merge.

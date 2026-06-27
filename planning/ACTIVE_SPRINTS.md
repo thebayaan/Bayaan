@@ -39,17 +39,20 @@ Every active sprint declares the following at kickoff:
 
 ## Closing
 
-### Sprint 37 — Pre-public-launch DevOps / E2E-workflow / QA / cleanup
-- **Status:** Closing 2026-06-27 — PR [#236](https://github.com/omar-zarka/qariah-v2/pull/236) OPEN (owner merge + auto `/code-review`). **No app-runtime code → no app binary → no device boot-gate / no beta publish owed (Sprint 31 precedent).** Branch `sprint-37-qariah-devops-launch-prep`, worktree `.claude/worktrees/stoic-lamport-9359e5`, base `qariah-main @ f3f7d573` (merged forward to `d4aa4f7f`).
-- **Landed:** S37.1 upstream-sync clean-path `gh pr create`→`github.rest.pulls.create` (the failing scheduled runs fixed; conflict path already fixed PR #228/#229). S37.2 `diagnostics-watch` cadence twice-daily→daily. S37.3 NEW `qariah-triage-loop` skill + `qariah-daily-triage-fix-loop` scheduled task (draft-PR-only, never merges, skips offline, no-op until merged). S37.4 pruned 2 worktrees + 13 branches, committed 3 stray planning docs to `qariah-main` (`d4aa4f7f`), TECH_DEBT #122 RESOLVED. S37.5 NEW `publish-reviewer-build.sh` + `REVIEWERS.md`, `--dry-run` validated (real 67-reciter catalog kept, ops/creds stripped, credential gate clean).
-- **External-state writes:** pushed 3 docs to `qariah-main`. **OSS reviewer push SURFACED for owner (not pushed).** No R2 mutation, no DATA_VERSION bump (9).
-- **Counters used:** TECH_DEBT #122 RESOLVED; DIVERGENCE_LEDGER "2026-06-27 — Sprint 37" section. DATA_VERSION unchanged (9).
-- **Collision check (hard-rule #14):** zero other Active/Closing sprints. No contested external surface.
-- **Owner-owed:** OSS push target + reviewer invites · `UPSTREAM_SYNC_PAT` (#121) · keep/disable the fix-loop task · launch blockers #155/#160 · dedicated upstream-absorption sprint (~20 conflict files, issue #229).
+*(none)*
 
 ---
 
 ## Closed (last 30 days)
+
+### Sprint 37 — Pre-public-launch DevOps / E2E-workflow / QA / cleanup
+- **Status:** Closed 2026-06-27 — PR [#236](https://github.com/omar-zarka/qariah-v2/pull/236) MERGED to `qariah-main` (`6cc7c838`). **No app-runtime code → no app binary → no device boot-gate / no beta publish owed (Sprint 31 precedent).** Branch `sprint-37-qariah-devops-launch-prep` (merged), base `qariah-main @ f3f7d573`.
+- **Landed:** S37.1 upstream-sync clean-path `gh pr create`→`github.rest.pulls.create` (the failing scheduled runs fixed; conflict path already fixed PR #228/#229). S37.2 `diagnostics-watch` cadence twice-daily→daily. S37.3 NEW `qariah-triage-loop` skill + `qariah-daily-triage-fix-loop` scheduled task (draft-PR-only, never merges, skips offline, no-op until merged). S37.4 pruned 2 worktrees + 13 branches, committed 3 stray planning docs to `qariah-main` (`d4aa4f7f`), TECH_DEBT #122 RESOLVED. S37.5 NEW `publish-reviewer-build.sh` + `REVIEWERS.md`, `--dry-run` validated (real 67-reciter catalog kept, ops/creds stripped, credential gate clean).
+- **Close-out follow-ons (owner-greenlit 2026-06-27):** (1) **reviewer build PUBLISHED** → private `Qariah/mobile-app-review@main` (real 67-reciter catalog, 32 ops scripts + strategy docs stripped, 4 gates green, tags v3.1.1–v3.1.8); credential gate first widened on `qariah-main` `ab3b45dd` to allow the **public** v1-restore bucket `pub-df67a0b98f…` (app source, not a secret — #137). (2) **upstream 2026-06-27 sync ABSORBED** into `qariah-main` (`46ddb231`): take-ours resolution, **net file delta zero** (S29 rule #4), `..upstream/develop` **129→0**, **issue #229 CLOSED**; worktree + `chore/upstream-sync-2026-06-27` branch cleaned up.
+- **External-state writes:** pushed Sprint-37 docs + the two follow-ons to `qariah-main`; reviewer build force-pushed to private `Qariah/mobile-app-review`. No R2 mutation, no DATA_VERSION bump (9).
+- **Counters used:** TECH_DEBT #122 RESOLVED; DIVERGENCE_LEDGER "2026-06-27 — Sprint 37" section. DATA_VERSION unchanged (9).
+- **Collision check (hard-rule #14):** zero other Active/Closing sprints. No contested external surface.
+- **Owner-owed (remaining):** invite reviewers to private `Qariah/mobile-app-review` (keep PRIVATE) · `UPSTREAM_SYNC_PAT` (#121) · keep/disable the `qariah-daily-triage-fix-loop` task · launch blockers #155/#160.
 
 ### Sprint 36 — Upstream Bayaan PR review-drain + approved-RFC code
 - **Status:** Closed 2026-06-25 — Qariah PR [#210](https://github.com/omar-zarka/qariah-v2/pull/210) MERGED to `qariah-main` (`81b5945`). **Boot-gate PASS both platforms (2026-06-19) + internal beta `3.1.8 (1348)` shipped both platforms.** (Boot-gate was briefly mis-deferred on a wrong "no adb device" read — corrected; the Pixel 3 was attached, adb just wasn't on PATH.) Upstream half DONE: all 9 Bayaan PRs fixed+replied + 2 new RFC code PRs ([#305](https://github.com/thebayaan/Bayaan/pull/305) RFC-019, [#306](https://github.com/thebayaan/Bayaan/pull/306) RFC-018); queue 9 → 11. Branch `sprint-36-qariah-upstream-pr-drain`, worktree `.claude/worktrees/goofy-robinson-3cfe0a`, base `qariah-main @ 3f258c02`.

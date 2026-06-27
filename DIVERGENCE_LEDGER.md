@@ -13,6 +13,8 @@ Updated in every post-sprint retro and during every weekly upstream-sync PR revi
 ## Ledger
 
 > **2026-06-27 — Sprint 37 (DevOps/QA/cleanup):** no new app-runtime divergences. All S37 work is Qariah-only infra/tooling that does not track against Bayaan source — `.github/workflows/{upstream-sync,diagnostics-watch}.yml` edits, the new `qariah-triage-loop` skill + `qariah-daily-triage-fix-loop` scheduled task, and the new `scripts/publish-reviewer-build.sh` + `REVIEWERS.md` (OSS reviewer-mirror tooling, sibling to `publish-to-public.sh`). TECH_DEBT #122 RESOLVED. DATA_VERSION unchanged (9).
+>
+> **2026-06-27 — Sprint 37 close-out follow-ons (no divergence change):** (1) Reviewer build PUBLISHED to private `Qariah/mobile-app-review@main` (real bundled catalog retained; ops/strategy/credentials stripped) — a publish artifact, not a source divergence. (2) **Upstream `upstream/develop` 2026-06-27 sync absorbed** into `qariah-main` (`46ddb231`) take-ours with **zero net file delta** (cosmetic-count situation, S29 rule #4) → no take-ours divergences changed; `qariah-main..upstream/develop` now 0. Issue #229 closed.
 
 | Area | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
