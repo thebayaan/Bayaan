@@ -194,10 +194,15 @@ const branding = {
    * Favorites → Trending), with hidden rows appended at the end.
    */
   homeRowConfig: [
-    // ----- Visible rows (Sprint 26 lineup, per user direction 2026-05-24) -----
-    // Trimmed to 7 discovery-focused rows. Order is the visual order on the
-    // Listen tab; auto-hide-on-empty still applies (e.g. trending hides until
-    // the R2 JSON is populated).
+    // ----- Visible rows -----
+    // Sprint 26 trimmed to 7 discovery-focused rows (per user direction
+    // 2026-05-24). 2026-06-28: restored the "Continue Listening" resume row at
+    // the TOP (matches Bayaan's canonical order + standard resume UX). Order is
+    // the visual order on the Listen tab; auto-hide-on-empty applies —
+    // continue-listening stays hidden until the user has play history, so a
+    // brand-new user still lands on the discovery rows; trending hides until
+    // its R2 JSON is populated.
+    {id: 'continue-listening', enabled: true}, // resume row — auto-hides until the first recitation plays
     {id: 'rewayat', enabled: true}, // Section title "Browse by Rewaya"
     {id: 'country', enabled: true}, // Section title "Browse by Country"
     {id: 'full-recording', enabled: true}, // Section title "Full Quran" (Sprint 26 rename from "Full Recording")
@@ -205,8 +210,7 @@ const branding = {
     {id: 'newly-added', enabled: true},
     {id: 'honored', enabled: true},
     {id: 'paradise', enabled: true},
-    // ----- Sprint 26 — hidden per user direction (user-state + translations) -----
-    {id: 'continue-listening', enabled: false}, // user-state hero hidden; resume via player UI
+    // ----- Hidden per user direction (Sprint 26 — translations + favorites) -----
     {id: 'translations', enabled: false}, // Sprint 15 visible; Sprint 26 hidden — discovery-focus
     {id: 'favorites', enabled: false}, // user-state row hidden
     // ----- Flag-hidden Bayaan defaults (preserved per fork-discipline rule #2) -----
