@@ -79,11 +79,11 @@ STRIP_WORKSPACE=(
   # features, deployment, contributing, development, testing, rfcs — are KEPT):
   "docs/operations/" "docs/plans/" "docs/research/" "docs/superpowers/"
   "docs/android-perf/" "docs/android-performance-audit.md" "docs/download-systems-analysis.md"
-  # Internal ops automation (dev CI — branding-conformance, lint, test — is KEPT):
-  ".github/workflows/claude-code-review.yml" ".github/workflows/claude.yml"
-  ".github/workflows/diagnostics-watch.yml" ".github/workflows/eas-update-preview.yml"
-  ".github/workflows/promote-beta-to-prod.yml" ".github/workflows/publish-trending.yml"
-  ".github/workflows/upstream-sync.yml"
+  # ALL GitHub Actions workflows — a force-pushed, read-only mirror has nothing to CI:
+  # the source is already validated in qariah-v2 before merge, the placeholder catalog
+  # makes the catalog-contract jest test fail, and the mirror carries no secrets → every
+  # run goes red. (Actions is also disabled in the Qariah/mobile-app repo settings.)
+  ".github/workflows/"
   ".env.local.pre-promote.bak" ".cursorignore" ".vscode/"
 )
 
