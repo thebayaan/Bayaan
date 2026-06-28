@@ -44,7 +44,6 @@ STATIC_EXCLUDES=(
   'assets/data/timestampManifest.json' 'data/timestampManifest.json'
   'scripts/oss-placeholders/'
   'scripts/publish-to-public.sh' 'scripts/check-url-leaks.sh'
-  'scripts/publish-reviewer-build.sh'  # sibling OSS tooling — carries the same tokens as strip/gate rules
 )
 
 # Dynamically discover ops scripts (any scripts/ file touching a storage/infra token) so the
