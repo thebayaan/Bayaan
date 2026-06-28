@@ -105,6 +105,10 @@ STRIP_SCRIPTS_STATIC=(
   # still internal tooling — listed explicitly so the OSS tree doesn't ship them orphaned
   # from their stripped siblings:
   "scripts/v1-recitations-backfill-apply.mjs"  # audit+bundle siblings are token-flagged
+  # Retired from the tip (so the tip-based dynamic ops-script discovery can no longer see it),
+  # but it carries storage tokens in HISTORY (its own gate-token definitions) — strip statically
+  # so filter-repo removes it from ALL commits, not just the tip. (Gate 4 caught this otherwise.)
+  "scripts/publish-reviewer-build.sh"
 )
 
 # Tokens that mark a scripts/ file as "ops/infra" (→ strip it). Broader than GATE_TOKENS
