@@ -10,6 +10,8 @@
 #   3. STRIPS the R2/storage ops scripts (migrate-*, upload-*, setup-r2, verify-*).
 #   4. REDACTS any surviving storage-origin strings across ALL history (safety net).
 #   5. INJECTS placeholder catalog/fallback/timestamp data so the tree still builds + runs.
+#   5b. OVERLAYS the Qariah public doc set (README + SECURITY from scripts/oss-docs/) over the
+#       Bayaan-inherited versions; strips the dropped/internal community + ops docs + workflows.
 #   6. HARD-GATES: aborts if ANY storage-origin token survives anywhere in history.
 #
 # Runtime catalog/CDN URLs are NOT in source at all — they live in EXPO_PUBLIC_* env vars
@@ -34,6 +36,7 @@ WORK_DIR="${WORK_DIR:-/tmp/qariah-mobile-app-oss}"
 # tree's copy may be mid-rewrite.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLACEHOLDER_DIR="${SCRIPT_DIR}/oss-placeholders"
+OSS_DOCS_DIR="${SCRIPT_DIR}/oss-docs"
 
 cyan()  { printf "\033[36m%s\033[0m\n" "$*"; }
 green() { printf "\033[32m%s\033[0m\n" "$*"; }
@@ -67,6 +70,20 @@ STRIP_WORKSPACE=(
   "planning/" ".claude/" ".planning/"
   "CLAUDE.md" "HANDOFF.md" "DIVERGENCE_LEDGER.md" "TECH_DEBT.md"
   "CONTRIBUTING-REPLIT.md" "COLLABORATORS.md"
+  # Bayaan-inherited community docs: README + SECURITY are REPLACED by the OSS doc set
+  # (step 4b); CONTRIBUTING / CODE_OF_CONDUCT / GOVERNANCE are DROPPED (the README folds in
+  # a short "Contributing & feedback" section). Plus Qariah-internal docs:
+  "CONTRIBUTING.md" "CODE_OF_CONDUCT.md" "GOVERNANCE.md"
+  "CONTRIBUTING-QARIAH.md" "ONBOARDING.md" "DISASTER_RECOVERY.md" "REVIEWERS.md"
+  # Internal process / audit / research docs (engineering docs under docs/ — architecture,
+  # features, deployment, contributing, development, testing, rfcs — are KEPT):
+  "docs/operations/" "docs/plans/" "docs/research/" "docs/superpowers/"
+  "docs/android-perf/" "docs/android-performance-audit.md" "docs/download-systems-analysis.md"
+  # Internal ops automation (dev CI — branding-conformance, lint, test — is KEPT):
+  ".github/workflows/claude-code-review.yml" ".github/workflows/claude.yml"
+  ".github/workflows/diagnostics-watch.yml" ".github/workflows/eas-update-preview.yml"
+  ".github/workflows/promote-beta-to-prod.yml" ".github/workflows/publish-trending.yml"
+  ".github/workflows/upstream-sync.yml"
   ".env.local.pre-promote.bak" ".cursorignore" ".vscode/"
 )
 
@@ -83,6 +100,7 @@ STRIP_DATA=(
 # list never drifts as new ops scripts land. Only the always-strip extras are static:
 STRIP_SCRIPTS_STATIC=(
   "scripts/oss-placeholders/"   # implementation detail; not needed in OSS tree
+  "scripts/oss-docs/"           # OSS doc overrides; injected at publish (step 4b) then stripped
   # Ops scripts with NO storage token (so dynamic discovery skips them) but which are
   # still internal tooling — listed explicitly so the OSS tree doesn't ship them orphaned
   # from their stripped siblings:
@@ -106,6 +124,9 @@ fi
 for f in catalog.json reciters-fallback.json timestampManifest.json; do
   [[ -f "${PLACEHOLDER_DIR}/${f}" ]] || { red "Missing placeholder: ${PLACEHOLDER_DIR}/${f}"; exit 1; }
 done
+for f in README.md SECURITY.md; do
+  [[ -f "${OSS_DOCS_DIR}/${f}" ]] || { red "Missing OSS doc override: ${OSS_DOCS_DIR}/${f}"; exit 1; }
+done
 
 cyan "==> publish-to-public.sh"
 cyan "    src: ${SRC_REPO}@${SRC_BRANCH}  ->  dst: ${DST_REPO}@${DST_BRANCH}"
@@ -115,6 +136,9 @@ echo
 # Snapshot placeholders before we touch the work dir (work dir gets wiped).
 TMP_PH="$(mktemp -d)"
 cp "${PLACEHOLDER_DIR}/catalog.json" "${PLACEHOLDER_DIR}/reciters-fallback.json" "${PLACEHOLDER_DIR}/timestampManifest.json" "${TMP_PH}/"
+# Snapshot the OSS doc overrides too (resolved from the workspace copy, like placeholders).
+TMP_DOCS="$(mktemp -d)"
+cp "${OSS_DOCS_DIR}/README.md" "${OSS_DOCS_DIR}/SECURITY.md" "${TMP_DOCS}/"
 
 # ── 1. Clone (single primary branch + tags) ───────────────────────────────────
 cyan "==> Cloning ${SRC_URL} (${SRC_BRANCH})"
@@ -179,6 +203,21 @@ private workspace. The OSS tree ships placeholders; set EXPO_PUBLIC_CATALOG_URL
 (see .env.example) or replace these files to point at your own catalog." >/dev/null
 green "    placeholders committed"
 
+# ── 4b. Overlay the Qariah public doc set ─────────────────────────────────────
+# README + SECURITY replace the Bayaan-inherited versions. (LICENSE, DATA-LICENSE.md,
+# TRADEMARKS.md, TRADEMARKS-QARIAH.md, THIRD_PARTY_LICENSES.md are already Qariah-correct
+# and ship as-is; CONTRIBUTING / CODE_OF_CONDUCT / GOVERNANCE are stripped, folded into README.)
+cyan "==> Overlaying Qariah public docs (README, SECURITY)"
+cp "${TMP_DOCS}/README.md"   README.md
+cp "${TMP_DOCS}/SECURITY.md" SECURITY.md
+git add README.md SECURITY.md
+git commit -m "chore(oss): apply Qariah public docs (README, SECURITY)
+
+The public mirror ships Qariah-branded README + SECURITY (scripts/oss-docs/) in place of
+the Bayaan-inherited versions. CONTRIBUTING / CODE_OF_CONDUCT / GOVERNANCE and the internal
+ops docs, audits, and workflows are stripped before publish." >/dev/null
+green "    Qariah docs applied"
+
 # ── 5. HARD GATES ─────────────────────────────────────────────────────────────
 # A broken/empty filter-repo result would make a naive token scan pass VACUOUSLY
 # (nothing to scan = "clean"). So gate order is: assert tree is real → assert required
@@ -203,11 +242,18 @@ done
 if ! grep -q "Example Reciter" assets/data/catalog.json; then
   red "❌ assets/data/catalog.json is not the placeholder. Aborting."; exit 1
 fi
-green "    ✓ required files present; catalog is placeholder"
+# README must be the Qariah OSS override, never the inherited Bayaan one.
+if head -1 README.md | grep -q "^# Bayaan"; then
+  red "❌ README.md is still the Bayaan-inherited version — OSS doc overlay didn't apply. Aborting."; exit 1
+fi
+grep -q "Qariah" README.md || { red "❌ README.md does not mention Qariah. Aborting."; exit 1; }
+green "    ✓ required files present; catalog is placeholder; README is the Qariah OSS doc"
 
 # 5c. Strip-listed paths gone (spot-check).
 cyan "==> Gate 3/4: strip-listed paths removed"
 STRIP_PROBE=(CLAUDE.md DIVERGENCE_LEDGER.md planning .claude COLLABORATORS.md \
+             REVIEWERS.md CONTRIBUTING-QARIAH.md GOVERNANCE.md ONBOARDING.md \
+             scripts/oss-docs docs/operations \
              scripts/migrate-v3-to-r2.ts scripts/upload-catalog.mjs \
              scripts/extract-v1-migration.ts scripts/r2-binding-test.mjs)
 for f in "${STRIP_PROBE[@]}"; do
@@ -235,7 +281,7 @@ green "    ✓ no storage-origin tokens in any commit"
 if [[ ${DRY} -eq 1 ]]; then
   green "==> Dry-run complete. Built clean tree at ${WORK_DIR}"
   green "    Inspect: cd ${WORK_DIR} && git log --oneline | head"
-  rm -f "${REPLACE_FILE}"; rm -rf "${TMP_PH}"
+  rm -f "${REPLACE_FILE}"; rm -rf "${TMP_PH}" "${TMP_DOCS}"
   exit 0
 fi
 
@@ -254,4 +300,4 @@ cat <<EOF
   3. To make public: GitHub UI -> Settings -> Change visibility.
 EOF
 
-rm -f "${REPLACE_FILE}"; rm -rf "${TMP_PH}"; rm -rf "${WORK_DIR}"
+rm -f "${REPLACE_FILE}"; rm -rf "${TMP_PH}" "${TMP_DOCS}"; rm -rf "${WORK_DIR}"
