@@ -227,6 +227,34 @@ the Bayaan-inherited versions. CONTRIBUTING / CODE_OF_CONDUCT / GOVERNANCE and t
 ops docs, audits, and workflows are stripped before publish." >/dev/null
 green "    Qariah docs applied"
 
+# ── 4c. Collapse to a single snapshot commit ─────────────────────────────────
+# The mirror is a published SNAPSHOT of corresponding source (AGPL), NOT a development
+# history — the full per-commit history lives in the private workspace (omar-zarka/qariah-v2).
+# Flatten to ONE orphan commit and drop every other ref/tag so: (a) no internal commit
+# messages / sprint + PR metadata ship; (b) the gates below (esp. Gate 4's all-history scan)
+# validate exactly the one published tree — instant + authoritative; (c) the "a token leaked
+# in an OLD commit" class cannot exist (no old commits — it bit us once with the reviewer script).
+cyan "==> Collapsing to a single snapshot commit"
+git checkout --orphan _oss_snapshot >/dev/null 2>&1
+git add -A
+git commit -q -m "Qariah — public AGPL source mirror
+
+Flattened snapshot of the Qariah mobile-app source (AGPL-3.0-or-later), published as the
+corresponding source for the distributed app. This is a published snapshot, not a
+development history. The placeholder catalog stands in for the real data (see
+DATA-LICENSE.md). Built on Bayaan (https://github.com/thebayaan/Bayaan)."
+# Drop every other ref (the filter-repo branch + all tags) so the orphan commit is the ONLY
+# reachable history; then gc the now-unreachable objects.
+OTHER_REFS="$(git for-each-ref --format='%(refname)' refs/heads refs/tags | grep -vx 'refs/heads/_oss_snapshot' || true)"
+if [[ -n "${OTHER_REFS}" ]]; then
+  printf '%s\n' "${OTHER_REFS}" | while read -r ref; do
+    [[ -n "${ref}" ]] && git update-ref -d "${ref}" 2>/dev/null || true
+  done
+fi
+git reflog expire --expire=now --all >/dev/null 2>&1 || true
+git gc --prune=now --quiet >/dev/null 2>&1 || true
+green "    collapsed to 1 commit; prior refs/tags dropped"
+
 # ── 5. HARD GATES ─────────────────────────────────────────────────────────────
 # A broken/empty filter-repo result would make a naive token scan pass VACUOUSLY
 # (nothing to scan = "clean"). So gate order is: assert tree is real → assert required
@@ -294,11 +322,19 @@ if [[ ${DRY} -eq 1 ]]; then
   exit 0
 fi
 
-# ── 6. Push ───────────────────────────────────────────────────────────────────
-cyan "==> Pushing ${SRC_BRANCH} -> ${DST_REPO}@${DST_BRANCH} (force) + tags"
+# ── 6. Push (single snapshot commit; no tags) ─────────────────────────────────
+cyan "==> Pushing single snapshot -> ${DST_REPO}@${DST_BRANCH} (force)"
 git remote add dst "${DST_URL}"
 git push --force dst "HEAD:${DST_BRANCH}"
-git push --force --tags dst
+# The snapshot carries no tags. Prune any tags an earlier full-history publish left on the
+# mirror (they point at commits that no longer exist there).
+REMOTE_TAGS="$(git ls-remote --tags dst 2>/dev/null | awk '{print $2}' | grep -v '\^{}' || true)"
+if [[ -n "${REMOTE_TAGS}" ]]; then
+  cyan "==> Pruning $(printf '%s\n' "${REMOTE_TAGS}" | wc -l | tr -d ' ') stale tag(s) from the mirror"
+  printf '%s\n' "${REMOTE_TAGS}" | while read -r ref; do
+    [[ -n "${ref}" ]] && git push dst ":${ref}" >/dev/null 2>&1 || true
+  done
+fi
 
 green "==> Publish complete: https://github.com/${DST_REPO}"
 echo
