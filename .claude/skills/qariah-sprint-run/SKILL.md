@@ -10,7 +10,8 @@ A thin wrapper that drives the three sprint skills as one pipeline so you interv
 ```
   ⛔ GATE 1 (you approve scope)
    │  qariah-sprint-kickoff Steps 0–4  — context load · parallel-sprint collision detect ·
-   │                                     upstream review · divergence ledger · TECH_DEBT bucket · SCOPE
+   │                                     upstream review · divergence ledger · TECH_DEBT bucket ·
+   │                                     filed-issue backlog (triage digest) · SCOPE
    │  → present scope (AskUserQuestion) → you approve or adjust
    ▼  ════════════ autonomous from here ════════════
    ├─ arm marker  .claude/.autonomous-run   (turns on the publish-guard hook ceiling)
@@ -31,7 +32,7 @@ A thin wrapper that drives the three sprint skills as one pipeline so you interv
 
 ## The two gates — the only PLANNED stops
 
-1. **GATE 1 — scope approval (hard stop).** Run kickoff Steps 0–4, then present the scope with **`AskUserQuestion`** (goal, story list, divergences, upstream-PR targets, TECH_DEBT rows, branching strategy). **Wait for the user.** This is the one gate the user must answer before the pipeline proceeds. If they adjust scope, re-present.
+1. **GATE 1 — scope approval (hard stop).** Run kickoff Steps 0–4, then present the scope with **`AskUserQuestion`** (goal, story list, divergences, upstream-PR targets, TECH_DEBT rows, **filed-issue pickups (feature requests / incident root-causes — with `#ref`s)**, branching strategy). **Wait for the user.** This is the one gate the user must answer before the pipeline proceeds. If they adjust scope, re-present.
 2. **GATE 2 — outcome review (stop + report).** After the beta publish + manifest close, stop and report: PR link, what landed vs deferred, both build numbers + iOS delivery UUID + Play track, boot-gate + Tier-2 evidence, and any "Send for review" action the user still owes in Play Console. Do **not** promote to public-beta or prod — that's the user's separate decision.
 
 ## Autonomous-mode marker + the publish ceiling (hard-enforced)

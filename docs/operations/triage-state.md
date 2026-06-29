@@ -37,7 +37,8 @@ delete it) once its fix lands + verifies.
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
-- _(none yet — e.g. after 1318 verifies: `#165 — fixed-in:1318 — expo-audio runBlocking main-thread guard`)_
+- #217 — fixed-in:1361 — RNS iOS-26 accessory-helper KVO teardown (`NSRangeException` removing the `center` observer); fix `#224` / `f3f7d573` merged to `qariah-main`, ships in beta 1361. Pending prod-promote; mark Sentry `QARIAHV2-1G` Resolved on that promote, then close.
+- _(template — after 1318 verifies: `#165 — fixed-in:1318 — expo-audio runBlocking main-thread guard`)_
 
 ## Resolved / duplicate — do not reopen
 

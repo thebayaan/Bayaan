@@ -32,6 +32,7 @@ import {
   parseArgs,
   ghTitle,
   firstWords,
+  looksLikeFeatureRequest,
 } from './lib/triage-common.mjs';
 
 const args = parseArgs(process.argv);
@@ -91,6 +92,11 @@ const CATEGORIES = [
 function categorize(comment) {
   const text = String(comment || '');
   for (const c of CATEGORIES) if (c.re.test(text)) return c;
+  // A tester asking for something ("please add X", multilingual) is a feature
+  // request, not a bug — tag it so the digest's "🌟 Feature requests" section
+  // surfaces it (and the fix-loop's taxonomy routes it out of `bug`).
+  if (looksLikeFeatureRequest(text))
+    return {key: 'feature-request', label: 'feature-request', re: null};
   return {key: 'other', label: 'feedback', re: null};
 }
 
@@ -122,8 +128,9 @@ function dupBlock(dupes) {
   const rows = dupes
     .map(
       d =>
-        `- ${d.tester || 'anonymous'} on ${d.device || 'device'} ${d.os || ''} (${d.created || '—'}): ` +
-        `“${firstWords(d.comment, 14)}”`,
+        `- ${d.tester || 'anonymous'} on ${d.device || 'device'} ${
+          d.os || ''
+        } (${d.created || '—'}): ` + `“${firstWords(d.comment, 14)}”`,
     )
     .join('\n');
   return `\n\n### Also reported by ${dupes.length} other tester(s)\n${rows}\n`;
@@ -288,7 +295,10 @@ async function main() {
     fresh.push(rep);
   }
   const collapsed = freshAll.length - fresh.length;
-  if (collapsed > 0) console.log(`  collapsed ${collapsed} near-duplicate submission(s) across testers`);
+  if (collapsed > 0)
+    console.log(
+      `  collapsed ${collapsed} near-duplicate submission(s) across testers`,
+    );
 
   const toFile = fresh.slice(0, args.max);
   const deferred = fresh.length - toFile.length;
@@ -301,8 +311,11 @@ async function main() {
   const items = toFile.map(r => {
     const cat = categorize(r.comment);
     // Base severity: crash=high, else medium. Floor up to the category's floor.
+    // A feature request is not a defect → severity:low.
     let severity = r.kind === 'crash' ? 'high' : 'medium';
-    if (cat.severityFloor) severity = maxSeverity(severity, cat.severityFloor);
+    if (cat.key === 'feature-request') severity = 'low';
+    else if (cat.severityFloor)
+      severity = maxSeverity(severity, cat.severityFloor);
     const dupCount = (r.dupes || []).length;
     return {
       id: r.id,
@@ -313,12 +326,22 @@ async function main() {
             : r.kind === 'crash'
             ? 'Crash submission'
             : 'Screenshot feedback'
-        }${dupCount ? ` (×${dupCount + 1} testers)` : ''} — ${r.device || 'device'} ${r.os || ''}`,
+        }${dupCount ? ` (×${dupCount + 1} testers)` : ''} — ${
+          r.device || 'device'
+        } ${r.os || ''}`,
       ),
       labels: [
         'testflight',
         r.kind === 'crash' ? 'crash' : 'feedback',
-        r.kind === 'crash' ? 'bug' : cat.key === 'other' ? 'feedback' : 'bug',
+        // crash → bug; a tester feature-ask → enhancement (NOT bug); a categorized
+        // defect → bug; uncategorized note → feedback.
+        r.kind === 'crash'
+          ? 'bug'
+          : cat.key === 'feature-request'
+          ? 'enhancement'
+          : cat.key === 'other'
+          ? 'feedback'
+          : 'bug',
         `severity:${severity}`,
         cat.label,
         'ios',

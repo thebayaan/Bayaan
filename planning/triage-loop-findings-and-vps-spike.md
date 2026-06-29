@@ -6,6 +6,25 @@
 model, plus recommendations for a **separate spike** evaluating moving the loop to a VPS.
 This doc is the hand-off for that spike — it should be readable cold.
 
+> ## ✅ STATUS UPDATE — 2026-06-29 (skill cleanup landed)
+> The taxonomy/categorization/digest work below (§3, §4, §5.A) is **IMPLEMENTED** — but via
+> a cleaner shape than the inline "ready-to-apply diffs" sketched here. **Do not re-apply the
+> snippets below; they are superseded.** What actually shipped:
+> - **`scripts/lib/triage-taxonomy.mjs`** — ONE canonical `classify()` so the loop and the
+>   digest can't drift. It fixes ALL of §5.A by classifying on title-prefix + labels, so **no
+>   one-time relabel of #110/#115 or the native crashes is needed** — the labels are read
+>   as-is and bucketed correctly.
+> - **`scripts/triage-digest.mjs`** — the §4 digest: upserts one pinned "📊 Daily Triage
+>   Digest", prints `HEADLINE:`, emits `--json` (the loop consumes `.loopQueue`), and POSTs
+>   to `DIGEST_WEBHOOK_URL` (delivery-agnostic, §4 caveat handled). Added as a `digest` job in
+>   `diagnostics-watch.yml` so it runs **server-side daily even when the laptop is off**.
+> - **`scripts/testflight-feedback-triage.mjs`** — the §3 feature-request categorizer fix.
+> - **`qariah-triage-loop` + `qariah-triage-remediate` skills** — rewritten to consume the
+>   taxonomy (no hand-categorization), de-dup by incident, and close provable non-issues.
+> - **VPS plan** (the §6 spike) is now written up as `planning/vps-triage-loop-migration-plan.md`.
+> The §2 permission-model finding is unchanged and still applies. Read on for the original
+> investigation context.
+
 ---
 
 ## 0. TL;DR

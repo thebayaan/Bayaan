@@ -1,6 +1,6 @@
 ---
 name: qariah-sprint-kickoff
-description: Kicks off a Qariah v2 sprint with fork-discipline pre-checks. Use this skill when the user says "start sprint N", "begin sprint", "kickoff sprint", "/qariah-sprint-kickoff", or similar. Cold-start safe — reads CLAUDE.md + HANDOFF.md first so a fresh session has full context. Reviews divergence ledger + TECH_DEBT, scopes the sprint, presents scope back to user, sets up the worktree, and verifies builds.
+description: Kicks off a Qariah v2 sprint with fork-discipline pre-checks. Use this skill when the user says "start sprint N", "begin sprint", "kickoff sprint", "/qariah-sprint-kickoff", or similar. Cold-start safe — reads CLAUDE.md + HANDOFF.md first so a fresh session has full context. Reviews divergence ledger + TECH_DEBT + the filed-issue backlog (GitHub issues via the triage digest), scopes the sprint, presents scope back to user, sets up the worktree, and verifies builds.
 ---
 
 # Qariah v2 Sprint Kickoff
@@ -96,6 +96,45 @@ Output of this step is a draft list:
 - Bucket A: rows numbered + one-line fix description each (will become explicit stories in the sprint plan).
 - Bucket B: rows numbered + one-line lifecycle rationale (the user will accept/reject in step 4).
 
+## Step 3.5 — Review the filed-issue backlog (GitHub issues)
+
+`TECH_DEBT.md` (Step 3) is internal debt. It does **not** include the user-facing backlog
+in the GitHub issue tracker — the auto-filed diagnostics issues (Sentry/Play/PostHog
+crashes), user-voice issues (store reviews, TestFlight feedback), **feature requests**, and
+incident umbrellas. The daily triage **fix-loop** drains the small, stack-traced, single-PR
+bugs (the "loop queue") into draft PRs on its own — but it **deliberately never touches**
+feature requests, incident root-causes, or cross-cutting work. **Those fall through the
+crack unless a sprint picks them up.** This step is where kickoff sees them.
+
+Pull the bucketed partition from the canonical digest (read-only; writes nothing):
+
+```bash
+cd ~/claude/qariah-v2
+node scripts/triage-digest.mjs --json --dry-run 2>/dev/null > /tmp/kickoff-issue-backlog.json
+```
+
+- **Offline / `gh` unauthenticated** (`gh api user` fails) → note "filed-issue backlog not
+  consulted (offline)" and skip the step; do not error.
+- **Script missing** (older checkout before the digest landed) → fall back to
+  `gh issue list -R omar-zarka/qariah-v2 --state open --label enhancement --label feature-request`
+  and `--label incident`, or just read the pinned **📊 Daily Triage Digest** issue by hand.
+
+Triage the buckets for **sprint** relevance (the inverse of the loop's remit — pull in what
+the loop won't or can't finish; never re-scope what it already drafted):
+
+| Bucket (from `.buckets` / `.loopQueue`) | Sprint action |
+|---|---|
+| 🌟 **feature-request** | **Strong candidate.** The loop never fixes these — a sprint is the *only* path to ship them. Surface each (#ref) as a product-story candidate for Step 4. |
+| 🚨 **incident** (umbrellas, esp. high member-count) | **Strong candidate** for a root-cause story. The loop drafts at most one symptom-level fix per incident and skips pinned ones; a deep fix (e.g. `cold-start-hang`, `memory-oom`) is sprint-sized. |
+| 🐛 **actionable** that is **pinned-open** or too big for one loop PR | Candidate. Pinned = under active work that a sprint may be the right home to finish; cross-cutting bugs exceed the loop's one-PR remit. |
+| 💥 **native-crash** at `critical`, recurring | Candidate for a hardening/investigation story (device/OEM work the loop can't do from a stack alone). |
+| 📝 feedback · ⭐ reviews · 📉 release-health | **Not stories** — signals. Fold into *prioritization rationale* (e.g. a ★1 "won't open" cluster argues for prioritizing the cold-start incident), and flag release-health/owner-action items to the user. |
+| 📋 **awaiting-merge** (`remediation-drafted`) | **Do NOT scope.** The loop already opened a draft PR — re-scoping double-works it. Mention it's in flight, nothing more. |
+
+Output of this step: a draft list of **issue-derived candidate stories** (each with its
+`#ref`), plus a one-line "the loop is already handling N bugs (draft PRs)" note so Step 4
+doesn't double-schedule the loop's work.
+
 ## Step 4 — Scope the sprint + verify scope with user
 
 Use the rebuild plan (`~/claude/qariah-v2/planning/qariah-v2-rebuild-plan.md`) as the source of truth for sprint sequence (Sprint 0–5). For sprints beyond 5 (v2.x backlog), reference the deferred-features register and the last handoff's "Deferred to Sprint N+1" section.
@@ -105,9 +144,9 @@ For each candidate sprint story, ask:
 - Can the story be implemented as a multi-tenant refactor PR'd upstream first, then a Qariah config change? Default to yes.
 - Are there any blocking divergences in the ledger that need to land first?
 
-Combine the carryover stories (from handoff) + Bucket A picks (from step 3) + selected Bucket B picks into a sprint plan. Write it to `~/claude/qariah-v2/planning/sprint-{N}-plan.md`. **The plan file lives inside the sprint worktree once created (hard-rule from Sprint 17 retro), so create it after step 5 if cleaner — but stage the contents now.** Include:
+Combine the carryover stories (from handoff) + Bucket A picks (from step 3) + selected Bucket B picks + selected **filed-issue stories (from step 3.5 — feature requests / incident root-causes / cross-cutting bugs)** into a sprint plan. Write it to `~/claude/qariah-v2/planning/sprint-{N}-plan.md`. **The plan file lives inside the sprint worktree once created (hard-rule from Sprint 17 retro), so create it after step 5 if cleaner — but stage the contents now.** Include:
 - Goal (one sentence)
-- Stories (with acceptance criteria) — clearly mark TECH_DEBT pickups with their row numbers
+- Stories (with acceptance criteria) — clearly mark TECH_DEBT pickups with their row numbers and filed-issue pickups with their GitHub `#ref`s
 - Divergences planned (cross-ref ledger)
 - Upstream PRs planned (with target PR titles)
 - Boot-gate verification plan (iOS + Android, both)
@@ -182,7 +221,7 @@ Kickoff ends here: the worktree exists, the plan is staged, the baseline boot-ga
 
 When editing this skill, ask: **is this change Qariah-specific, or is it generic sprint hygiene?**
 
-- Qariah-specific (keep here): divergence-ledger review, TECH_DEBT bucket criteria tied to QF/Bayaan dynamics, references to `qariah-main` / `DIVERGENCE_LEDGER.md` / `upstream-first-refactor-check`, R2 external-state-write semantics in Step 0.5.
-- Generic (consider porting to `~/.claude/skills/sprint-planning/` or the team's base kickoff skill if one exists): cold-start read pattern (CLAUDE.md + HANDOFF.md), TECH_DEBT bucket A/B/C framework itself, scope-verification gate, worktree-isolation pattern, the active-sprints-manifest + collision-detection framework (Step 0.5 + Step 5 manifest registration) — most projects with parallel work would benefit from this.
+- Qariah-specific (keep here): divergence-ledger review, TECH_DEBT bucket criteria tied to QF/Bayaan dynamics, references to `qariah-main` / `DIVERGENCE_LEDGER.md` / `upstream-first-refactor-check`, R2 external-state-write semantics in Step 0.5, the Step 3.5 filed-issue-backlog review (it consumes Qariah's `scripts/triage-digest.mjs` + taxonomy + the triage-loop division of labour).
+- Generic (consider porting to `~/.claude/skills/sprint-planning/` or the team's base kickoff skill if one exists): cold-start read pattern (CLAUDE.md + HANDOFF.md), TECH_DEBT bucket A/B/C framework itself, scope-verification gate, worktree-isolation pattern, the active-sprints-manifest + collision-detection framework (Step 0.5 + Step 5 manifest registration), and the *pattern* behind Step 3.5 (consult the issue tracker — not just internal debt — for scope, and don't re-scope what an automated fix-loop already drafted) — most projects with parallel work would benefit from these.
 
 If a change qualifies as generic, port the relevant section back to the base skill and leave a one-line "see also" pointer in the Qariah version. This keeps the fork-discipline principle (multi-tenant first) consistent across our own tooling, not just app code.

@@ -33,28 +33,40 @@ Read `CLAUDE.md` (hard rules + current state), `TECH_DEBT.md`, and
 `docs/operations/diagnostics-and-release-health.md`. Confirm the working repo is
 `~/claude/qariah-v2` and `git status` is clean on `qariah-main`.
 
-## Step 1 — Select ONE actionable issue
+## Step 1 — Select ONE actionable issue (the canonical taxonomy decides)
+
+The "is this a fix target?" decision lives in **`scripts/lib/triage-taxonomy.mjs`**
+(`classify()`), surfaced by the digest. Use it instead of eyeballing labels — the naive
+"`bug` or `sentry`" filter both over-reaches (it would draft a 1-star store review or a
+release-health promote gate — no stack, wasted PR) and under-reaches (native Play crashes
+carry `crash`/`anr` but not `bug`).
 
 ```bash
-gh issue list -R omar-zarka/qariah-v2 --state open \
-  --json number,title,labels,createdAt \
-  --jq 'sort_by(.createdAt)'
+# The digest's loopQueue IS the loop-actionable set (de-duped, correctly filtered):
+node scripts/triage-digest.mjs --json --dry-run 2>/dev/null \
+  | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{for(const i of JSON.parse(s).loopQueue) console.log(`#${i.number} [${i.severity}] ${i.title}`)})'
 ```
 
-Pick the **single highest-severity actionable** issue:
+Pick the **single highest-severity** entry from `loopQueue`. If you must classify by hand,
+**actionable** = `bucket === 'actionable'` and not pinned/already-fixed, i.e.:
 
-- **Actionable** = labelled `sentry` or `bug`, has a crash signature / stack /
-  reproducible shape, and is **not** already labelled `remediation-drafted`,
-  `investigating`, `blocked`, or `wontfix`.
-- **NOT actionable here — skip and leave for a human:**
-  - `posthog` + `investigate` (no stack trace; correlational — needs a person to
-    confirm it's a real regression vs low-volume noise). Add a brief comment
-    noting it was reviewed and why it's a human investigation, then move on.
-  - Anything whose Sentry breakdown shows `environment: development` / device is
-    a `simulator` (hard-rule #13 corollary — sim DerivedData/ABI skew is not a
-    prod bug). Comment + skip.
-- Severity order: `severity:critical` → `high` → `medium`. One issue per run —
-  small, reviewable PRs beat a batch.
+- labelled `sentry` or `bug` with a real crash signature / stack / reproducible shape, AND
+- **NOT** any of: `user-review` (a star review), `release-health` (a promote gate),
+  `investigate`/`posthog` (no stack — human call), a `play-store`+`crash`/`anr` native crash
+  (no JS stack), a `testflight`/`app-store` tester submission (content/UX judgment), an
+  `incident` umbrella parent, or already `remediation-drafted`/`investigating`/`blocked`/`wontfix`.
+- **NOT** pinned-open or fixed-in-build per `docs/operations/triage-state.md` (under active
+  work / already merged — re-fixing it wastes a PR).
+
+For the buckets you skip, do the right surface action and move on:
+- `posthog`/`investigate` / native crash → a brief comment that it was reviewed + why it's a
+  human/device call (no stack). Don't code-fix.
+- Sentry breakdown showing `environment: development` / device is a `simulator`
+  (hard-rule #13 corollary) → **close as not-planned** with a one-line reason and add it to
+  `triage-state.md` "Resolved / duplicate — do not reopen". This is a provable non-issue.
+
+Severity order: `severity:critical` → `high` → `medium`. One issue per run — small,
+reviewable PRs beat a batch.
 
 ## Step 2 — Pre-flight (cheap rejections before any code)
 

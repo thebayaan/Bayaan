@@ -43,6 +43,12 @@
 #                  sessions/users per release; files a `release-health` issue below
 #                  the §3 gates and emits health_ok for the promote gate.
 #
+# FINAL: digest — scripts/triage-digest.mjs upserts ONE pinned "📊 Daily Triage
+#   Digest" issue (loop queue / native crashes / reviews / release-health / feature
+#   requests), classified by the canonical scripts/lib/triage-taxonomy.mjs. Runs
+#   server-side so the summary is current even on days the local fix-loop never
+#   fires; optional DIGEST_WEBHOOK_URL push makes delivery desktop-independent.
+#
 # All collectors dedup against already-filed issues by an embedded marker, so
 # re-runs are idempotent and never double-file. The collectors are FILE-ONLY;
 # incident-correlate + triage-lifecycle additionally LABEL / CLOSE / REOPEN
@@ -73,6 +79,12 @@
 #   vars.SENTRY_ORG              default "qariah"
 #   vars.SENTRY_PROJECT          default "qariahv2"
 #   vars.SENTRY_REGION_HOST      default "https://de.sentry.io"
+#
+# OPTIONAL REPOSITORY SECRETS
+#   DIGEST_WEBHOOK_URL           if set, the digest job POSTs {text,headline,url} to
+#                                it (Slack incoming-webhook / Telegram-relay / email-
+#                                relay) — desktop-independent delivery. Unset = the
+#                                pinned digest issue is the only delivery (still fine).
 #
 # The PostHog query API host defaults to https://us.posthog.com inside the
 # script — do NOT wire the POSTHOG_HOST secret (that is the ingestion host).
@@ -351,5 +363,33 @@ jobs:
         run: |
           node scripts/release-health.mjs \
             --window="${{ inputs.window || '14d' }}" \
+            ${{ (inputs.dry_run && '--dry-run') || '' }}
+
+  # --- Digest (runs LAST, after correlate/lifecycle so it reads the settled set) -
+  # Upserts ONE pinned "📊 Daily Triage Digest" issue with the bucketed summary
+  # (loop queue / native crashes / reviews / release-health / feature requests),
+  # using the canonical scripts/lib/triage-taxonomy.mjs. Generated SERVER-SIDE so
+  # the summary stays current even on days the laptop fix-loop never runs — this is
+  # the laptop-independent, VPS-ready delivery path. Optional webhook via the
+  # DIGEST_WEBHOOK_URL secret (Slack incoming-webhook / Telegram-relay / email-relay).
+  digest:
+    name: Digest → pinned summary issue
+    needs: [incident-correlate, triage-lifecycle, release-health]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Upsert the daily triage digest
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DIGEST_WEBHOOK_URL: ${{ secrets.DIGEST_WEBHOOK_URL }}
+        run: |
+          node scripts/triage-digest.mjs \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
