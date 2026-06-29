@@ -84,6 +84,11 @@ STRIP_WORKSPACE=(
   # makes the catalog-contract jest test fail, and the mirror carries no secrets → every
   # run goes red. (Actions is also disabled in the Qariah/mobile-app repo settings.)
   ".github/workflows/"
+  # CODEOWNERS would auto-request reviews from internal handles, and a PR template is
+  # misleading on a read-only mirror (README points contributors to upstream Bayaan, not
+  # to open PRs here). ISSUE_TEMPLATE is kept — the mirror does take bug reports.
+  ".github/CODEOWNERS"
+  ".github/PULL_REQUEST_TEMPLATE.md"
   ".env.local.pre-promote.bak" ".cursorignore" ".vscode/"
 )
 
