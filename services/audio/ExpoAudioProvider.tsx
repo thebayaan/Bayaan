@@ -202,18 +202,35 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
         // the result, and the OS prompt is one-shot per install.
         if (Platform.OS === 'android') {
           import('expo-notifications')
-            .then(Notifications =>
-              Notifications.getPermissionsAsync().then(({status}) => {
-                if (status === 'granted') return;
-                return Notifications.requestPermissionsAsync({
-                  android: {
-                    allowAlert: true,
-                    allowBadge: false,
-                    allowSound: false,
-                  },
+            .then(async Notifications => {
+              const current = await Notifications.getPermissionsAsync();
+              const status =
+                current.status === 'granted'
+                  ? current
+                  : await Notifications.requestPermissionsAsync({
+                      android: {
+                        allowAlert: true,
+                        allowBadge: false,
+                        allowSound: false,
+                      },
+                    });
+              // S39.2 (#104) — when the user blocks POST_NOTIFICATIONS the
+              // media foreground-service notification can't post, so OEMs kill
+              // background playback. Record the denial so the bounded
+              // notifications-blocked prompt (useNotificationsDeniedPrompt) can
+              // explain it + deep-link to Settings. Clear it if granted, so a
+              // later grant retires the prompt.
+              if (status.status === 'denied') {
+                useBackgroundPlaybackStore.getState().recordNotificationsDenied();
+              } else if (
+                status.status === 'granted' &&
+                useBackgroundPlaybackStore.getState().notificationsDenied
+              ) {
+                useBackgroundPlaybackStore.setState({
+                  notificationsDenied: false,
                 });
-              }),
-            )
+              }
+            })
             .catch(err => {
               if (__DEV__) {
                 console.log(

@@ -77,7 +77,10 @@ import {
   useDeepLinkColdStartReplay,
   hasColdStartDeepLink,
 } from '@/services/diagnostics/deepLinkColdStartReplay';
-import {useBackgroundPlaybackPrompt} from '@/hooks/useBackgroundPlaybackPrompt';
+import {
+  useBackgroundPlaybackPrompt,
+  useNotificationsDeniedPrompt,
+} from '@/hooks/useBackgroundPlaybackPrompt';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {AuthProvider} from '@/services/auth';
 import {UserStateProvider} from '@/services/userState';
@@ -304,6 +307,10 @@ function AnalyticsConnector(): null {
   // @ai S33.2 — one-time "set Battery to Unrestricted" prompt, shown only after
   // the audio provider observes an involuntary OEM background-stop. Android-only.
   useBackgroundPlaybackPrompt();
+
+  // @ai S39.2 (#104) — one-time "allow notifications" prompt, shown only when
+  // the audio provider observes that POST_NOTIFICATIONS is denied. Android-only.
+  useNotificationsDeniedPrompt();
 
   // Connect PostHog instance to analytics service
   useEffect(() => {

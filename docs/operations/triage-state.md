@@ -27,17 +27,15 @@ Issues to keep open even if their signal goes quiet — they're under active
 investigation or pending verification. Move an entry to **Fixed in build** (or just
 delete it) once its fix lands + verifies.
 
-- #165 — `diagnostic-js-stall` (the expo-audio `runBlocking` freeze). Keep open until build **1318** is tester-verified (#36); then record `fixed-in:1318`.
-- #164 — `slow-cold-start` (Tafseer DB init). Sprint 35 #144 (lazy-open) + Sprint 38 `deferNonCriticalBootServices` (Uploads + Verse-Annotations) in progress.
-- #187 — v2 cold-start-hang umbrella. The genuine v2 signal is the Sentry boot-watchdog lane (#164/#71/#221/#122/#218/#223 + PostHog #109/#112, builds 1345/1353, OnePlus 8 Pro/Android 11). v1 ANR lane split out (Sprint 38).
-- #71 — QARIAHV2-S `splash-hide-timeout` (boot_step: splash-gate, lastSeen 2026-06-29). Active v2 cold-start signal.
-- #221 — QARIAHV2-1M `app-init-service-timeout` (build 1345). Active v2 cold-start signal.
-- #122 — QARIAHV2-W `boot-not-completed` (builds 1295/1324/1353). Active v2 cold-start signal.
-- #218 — v2 cold-start signal (build 1345). Active.
-- #223 — v2 cold-start signal (build 1345). Active.
-- #109 — PostHog "never completed boot" on 3.1.8. Active v2 cold-start signal.
-- #112 — PostHog "splash never hidden within 12s" on 3.1.8. Active v2 cold-start signal.
-- #184 — js-thread-freeze umbrella. S38.1 (Settings touch-eater fix) shipped; QARIAHV2-1C main-thread-stall is a watchdog doze-artifact concentrated on build 1345 (ages out); >30s defense-in-depth added (commit 7fe637a4).
+- #187 — v2 cold-start-hang umbrella. Genuine v2 signal = the Sentry boot-watchdog lane (#71/#221/#122/#218/#223 + PostHog #109/#112). **Sprint 39:** #250 merged — `deferNonCriticalBootServices` defers Uploads + Verse-Annotations off the boot batch and the >30s doze-drop kills the false-stall class. Members #71/#109/#112/#218/#221 (boot-batch stragglers) move to **Fixed-in:`<S39-beta>`** at close (the build carrying #250's defer). #223 is a separate residual (see below — NOT fixed by #250). Keep umbrella open until members close on the S39 beta + #223 is repro'd.
+- #71 — QARIAHV2-S `splash-hide-timeout`. Active until the S39 beta (#250 defer) is quiet; then Fixed-in:`<S39-beta>`.
+- #221 — QARIAHV2-1M `app-init-service-timeout` (build 1345). Active until the S39 beta (#250 defer) is quiet.
+- #122 — QARIAHV2-W `boot-not-completed` (recurred 2026-06-27, builds 1295/1324/1353). Active — verify on the S39 beta (#250 defer + doze-drop).
+- #218 — `splash-hide-timeout` (build 1345). Active until the S39 beta (#250 defer) is quiet.
+- #223 — v2 cold-start `catalog-fetch-start` stall on slow/low-RAM devices (build 1345). **S39.1 investigation: NOT a blocking-fetch bug.** With `bundleFirstCatalog:true` + `EXPO_PUBLIC_KILLSWITCH_URL` unset, `getAllReciters()` (`services/dataService.ts:200-298`) has no awaited network fetch on any branch (cache-hit / bundled-seed both return immediately + fire-and-forget refresh). `catalog-fetch-start` is just where the JS pointer sat during a slow-CPU JS-thread-starvation freeze (the Redmi/slow-SoC class), not a blocking op — so #250's defer does NOT resolve it. Needs a **device repro** to localize. Stays active/pinned. Fix-when-repro'd: hard-timeout wrapper resolving `getAllReciters()` from the bundled/cached catalog if init hasn't returned within ~Ns (decouples splash-hide from any catalog work) — NOT the `allowStale` change. (TECH_DEBT row added.)
+- #109 — PostHog "never completed boot" on 3.1.8. Active until the S39 beta is quiet.
+- #112 — PostHog "splash never hidden within 12s" on 3.1.8. Active until the S39 beta is quiet.
+- #184 — js-thread-freeze umbrella. S38.1 (Settings touch-eater fix) shipped; QARIAHV2-1C main-thread-stall is a watchdog doze-artifact concentrated on build 1345 (ages out); >30s defense-in-depth added (commit 7fe637a4). Member #165 fixed-in:1361 (below) — close umbrella when #165 closes.
 
 ## Fixed in build
 
@@ -46,7 +44,10 @@ these once the signal is quiet on builds ≥ that versionCode (and reopens on a 
 
 - #217 — fixed-in:1361 — RNS iOS-26 accessory-helper KVO teardown (`NSRangeException` removing the `center` observer); fix `f3f7d573` (PR #235) merged to `qariah-main`, ships in beta 1361. Zero Sentry recurrence since fix; mark `QARIAHV2-1G` Resolved on prod promote.
 - #222 — fixed-in:1318 — vc1251 expo-audio runBlocking deadlock (v2 accidental-publish ANR); patched by Sprint 33 `launchOnMain`.
-- _(template — after 1318 verifies: `#165 — fixed-in:1318 — expo-audio runBlocking main-thread guard`)_
+- #164 — fixed-in:1345 — `slow-cold-start` (Tafseer DB init); resolved by S35.1 `lazyOpenFeatureDbs` (DBs lazy-open on first access). Last Sentry event 2026-06-13 (pre-1345); quiet on ≥1345. (Sprint 39.)
+- #165 — fixed-in:1361 — `diagnostic-js-stall` Redmi play-time UI freeze; load-bearing fix = gorhom `BottomSheetBackdrop` gated on logical `sheetMode` + `forceDarkAllowed=false` (PR #214/#227), tester-confirmed on the real Redmi. (Sprint 39 — supersedes the stale 1318 pin.)
+- #186 — fixed-in:1361 — `deeplink-dropped` cold-start replay; fixed by PR #225. Close umbrella when members quiet on ≥1361. (Sprint 39.)
+- #213 — fixed-in:1361 — `playback-killed-in-background` (single event, SM-N975W); S33.2 battery-unrestrict prompt + #156 bounded re-prompt ship in 1361. Reopen only on a multi-user ≥1361 recurrence. (Sprint 39.)
 
 ## Resolved / duplicate — do not reopen
 
