@@ -51,6 +51,14 @@ const PACKAGE = process.env.ANDROID_PACKAGE || 'com.qariah.app';
 const MARKER = 'play-review-id:';
 const LABEL = 'play-store';
 
+// Legacy-v1 cutoff. v1 and v2 ship on the SAME Play package (com.qariah.app), so
+// reviews.list returns reviews from BOTH apps. Qariah v1 (Flutter) is versionCode
+// ≤ ~100; v2 (RN) is ≥ ~800 (never below 812). A review whose appVersionCode is
+// below this floor is a v1 review the v2 codebase can't action — skip it. Reviews
+// with NO version metadata are kept (don't silently drop real v2 reviews).
+// Mirrors the Play-vitals lane's MIN_VERSION_CODE floor (TECH_DEBT v1-attribution).
+const MIN_VERSION_CODE = Number(process.env.MIN_VERSION_CODE) || 500;
+
 function loadServiceAccount() {
   const raw = process.env.GOOGLE_PLAY_SA_JSON;
   if (raw) {
@@ -185,9 +193,18 @@ async function main() {
   console.log(`  already filed: ${already.size}`);
 
   const candidates = [];
+  let skippedV1 = 0;
   for (const r of reviews) {
     const uc = r.comments?.[0]?.userComment;
     if (!uc) continue;
+    // Legacy-v1 guard: drop reviews left on the v1 (Flutter) build that shares
+    // this package. Reviews with no/zero appVersionCode are kept (don't drop a
+    // real v2 review just because the API omitted the version).
+    const vc = Number(uc.appVersionCode) || 0;
+    if (vc && vc < MIN_VERSION_CODE) {
+      skippedV1++;
+      continue;
+    }
     const rating = Number(uc.starRating) || 0;
     const text = (uc.text || '').trim();
     const feature = looksLikeFeatureRequest(text);
@@ -220,7 +237,7 @@ async function main() {
   console.log(
     `  new user-issue reviews: ${fresh}${
       deferred > 0 ? ` (capping at ${args.max}, +${deferred} next run)` : ''
-    }`,
+    }${skippedV1 > 0 ? `  ·  skipped ${skippedV1} legacy-v1 review(s)` : ''}`,
   );
 
   const items = toFile.map(c => ({
