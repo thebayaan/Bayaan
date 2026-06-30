@@ -210,8 +210,8 @@ function sanitizeUrl(input: Parameters<typeof fetch>[0]): string {
       typeof input === 'string'
         ? input
         : input instanceof URL
-        ? input.toString()
-        : (input as Request).url;
+          ? input.toString()
+          : (input as Request).url;
     const q = raw.indexOf('?');
     return q >= 0 ? raw.slice(0, q) : raw;
   } catch {
@@ -356,6 +356,12 @@ function startMainThreadWatchdog(): void {
     // a backgrounded firing is never the real freeze (a true foreground UI/JS
     // lock can't even dispatch this JS listener until it releases).
     if (AppState.currentState !== 'active') return;
+    // A true foreground UI/JS lock is OS-ANR-killed at ~5s, so any stall over
+    // 30s that still reached this listener is definitionally a doze / Looper-
+    // suspend artifact snapshotted at resume — the `in_foreground` tag is stale
+    // at flush time, so the AppState gate above can miss these. Drop them: these
+    // multi-minute "stalls" were the bulk of the QARIAHV2-1C noise (S38.6).
+    if (e.blockedMs > 30_000) return;
     void captureAndFlush(
       'main-thread-stall',
       {scope: 'anr', stall_bucket: bucketMs(e.blockedMs)},

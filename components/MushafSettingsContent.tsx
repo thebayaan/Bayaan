@@ -944,126 +944,134 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
         </>
       )}
 
-      {/* Translation/Transliteration Section (shown in player context OR list view mode) */}
-      {(context !== 'mushaf' || viewMode === 'list') && (
-        <>
-          <View style={styles.card}>
-            <FontSizeControl
-              label="Arabic Font Size"
-              currentActualSize={arabicFontSize}
-              onChange={setArabicFontSize}
-              theme={theme}
-              styles={styles}
-              processedSampleSegments={flatVerseSegments}
-              sampleFontFamily={'Uthmani'}
-              showTajweed={showTajweed}
-              skiaFontMgr={fontMgr}
-              skiaFontFamily={dkFontFamily}
-              skiaVerseKey={verseKey}
-              skiaIndexedTajweedData={indexedTajweedData}
-              skiaArabicTextWeight={arabicTextWeight}
-              showAllahNameHighlight={showAllahNameHighlight}
-              allahNameHighlightColor={allahNameHighlightHex}
+      {/* Arabic Font Size + Translation / Transliteration toggles.
+          Always rendered — previously gated on
+          `context !== 'mushaf' || viewMode === 'list'`, which hid this
+          entire section when the settings sheet was opened from the Mushaf
+          tab in page-view mode. Users could not find the Translation or
+          Transliteration toggles from that entry point (#234). The controls
+          are still only *effective* in list-view, but they need to be
+          discoverable here so users can configure them and then switch view.
+          The standalone Settings → Mushaf Settings screen (no context prop)
+          has never had this restriction. */}
+      <>
+        <View style={styles.card}>
+          <FontSizeControl
+            label="Arabic Font Size"
+            currentActualSize={arabicFontSize}
+            onChange={setArabicFontSize}
+            theme={theme}
+            styles={styles}
+            processedSampleSegments={flatVerseSegments}
+            sampleFontFamily={'Uthmani'}
+            showTajweed={showTajweed}
+            skiaFontMgr={fontMgr}
+            skiaFontFamily={dkFontFamily}
+            skiaVerseKey={verseKey}
+            skiaIndexedTajweedData={indexedTajweedData}
+            skiaArabicTextWeight={arabicTextWeight}
+            showAllahNameHighlight={showAllahNameHighlight}
+            allahNameHighlightColor={allahNameHighlightHex}
+          />
+        </View>
+
+        <View style={styles.card}>
+          <View style={styles.optionRow}>
+            <Text style={styles.optionLabel}>Transliteration</Text>
+            <Switch
+              trackColor={trackColor}
+              thumbColor="#FFFFFF"
+              ios_backgroundColor={trackColor.false}
+              onValueChange={toggleTransliteration}
+              value={showTransliteration}
+              style={styles.switchStyle}
             />
           </View>
-
-          <View style={styles.card}>
-            <View style={styles.optionRow}>
-              <Text style={styles.optionLabel}>Transliteration</Text>
-              <Switch
-                trackColor={trackColor}
-                thumbColor="#FFFFFF"
-                ios_backgroundColor={trackColor.false}
-                onValueChange={toggleTransliteration}
-                value={showTransliteration}
-                style={styles.switchStyle}
+          {showTransliteration && (
+            <>
+              <View style={styles.divider} />
+              <FontSizeControl
+                label="Font Size"
+                currentActualSize={transliterationFontSize}
+                onChange={setTransliterationFontSize}
+                theme={theme}
+                styles={styles}
+                sampleText={actualTransliterationText}
+                sampleFontFamily="Manrope-Regular"
               />
-            </View>
-            {showTransliteration && (
-              <>
-                <View style={styles.divider} />
-                <FontSizeControl
-                  label="Font Size"
-                  currentActualSize={transliterationFontSize}
-                  onChange={setTransliterationFontSize}
-                  theme={theme}
-                  styles={styles}
-                  sampleText={actualTransliterationText}
-                  sampleFontFamily="Manrope-Regular"
-                />
-              </>
-            )}
-          </View>
+            </>
+          )}
+        </View>
 
+        <View style={styles.card}>
+          <View style={styles.optionRow}>
+            <Text style={styles.optionLabel}>Translation</Text>
+            <Switch
+              trackColor={trackColor}
+              thumbColor="#FFFFFF"
+              ios_backgroundColor={trackColor.false}
+              onValueChange={toggleTranslation}
+              value={showTranslation}
+              style={styles.switchStyle}
+            />
+          </View>
+          <Text style={styles.helperText}>
+            Using: Saheeh International Translation with footnotes
+          </Text>
+          {showTranslation && (
+            <>
+              <View style={styles.divider} />
+              <FontSizeControl
+                label="Font Size"
+                currentActualSize={translationFontSize}
+                onChange={setTranslationFontSize}
+                theme={theme}
+                styles={styles}
+                sampleText={actualTranslationText}
+                sampleFontFamily="Manrope-Regular"
+              />
+            </>
+          )}
+        </View>
+
+        {/* Sprint 27 (S27.2) — Inline Community Reflections toggle.
+         * Gated on `branding.communityReflectionsProvider` so Bayaan
+         * upstream (no QuranReflect integration) doesn't see a dead
+         * control. The toggle stays visible when the user is signed
+         * out; `<AyahCommunityReflections />` renders a sign-in CTA
+         * card under the verse instead of reflections in that case
+         * (Sprint 27 plan). */}
+        {branding.communityReflectionsProvider && (
           <View style={styles.card}>
             <View style={styles.optionRow}>
-              <Text style={styles.optionLabel}>Translation</Text>
+              <Text style={styles.optionLabel}>Community Reflections</Text>
               <Switch
                 trackColor={trackColor}
                 thumbColor="#FFFFFF"
                 ios_backgroundColor={trackColor.false}
-                onValueChange={toggleTranslation}
-                value={showTranslation}
+                onValueChange={toggleCommunityReflections}
+                value={showCommunityReflections}
                 style={styles.switchStyle}
               />
             </View>
             <Text style={styles.helperText}>
-              Using: Saheeh International Translation with footnotes
+              Show reflections from QuranReflect under each verse.
             </Text>
-            {showTranslation && (
-              <>
-                <View style={styles.divider} />
-                <FontSizeControl
-                  label="Font Size"
-                  currentActualSize={translationFontSize}
-                  onChange={setTranslationFontSize}
-                  theme={theme}
-                  styles={styles}
-                  sampleText={actualTranslationText}
-                  sampleFontFamily="Manrope-Regular"
-                />
-              </>
-            )}
-          </View>
-
-          {/* Sprint 27 (S27.2) — Inline Community Reflections toggle.
-            * Gated on `branding.communityReflectionsProvider` so Bayaan
-            * upstream (no QuranReflect integration) doesn't see a dead
-            * control. The toggle stays visible when the user is signed
-            * out; `<AyahCommunityReflections />` renders a sign-in CTA
-            * card under the verse instead of reflections in that case
-            * (Sprint 27 plan). */}
-          {branding.communityReflectionsProvider && (
-            <View style={styles.card}>
-              <View style={styles.optionRow}>
-                <Text style={styles.optionLabel}>Community Reflections</Text>
-                <Switch
-                  trackColor={trackColor}
-                  thumbColor="#FFFFFF"
-                  ios_backgroundColor={trackColor.false}
-                  onValueChange={toggleCommunityReflections}
-                  value={showCommunityReflections}
-                  style={styles.switchStyle}
-                />
-              </View>
-              <Text style={styles.helperText}>
-                Show reflections from QuranReflect under each verse.
+            <Pressable
+              onPress={() =>
+                // eslint-disable-next-line @typescript-eslint/no-empty-function
+                Linking.openURL('https://quranreflect.com').catch(() => {})
+              }
+              hitSlop={8}
+              accessibilityRole="link"
+              accessibilityLabel="Learn more about QuranReflect">
+              <Text style={styles.learnMoreLink}>
+                Learn more about QuranReflect ↗
               </Text>
-              <Pressable
-                onPress={() =>
-                  Linking.openURL('https://quranreflect.com').catch(() => {})
-                }
-                hitSlop={8}
-                accessibilityRole="link"
-                accessibilityLabel="Learn more about QuranReflect">
-                <Text style={styles.learnMoreLink}>
-                  Learn more about QuranReflect ↗
-                </Text>
-              </Pressable>
-            </View>
-          )}
-        </>
-      )}
+            </Pressable>
+          </View>
+        )}
+      </>
 
       {/* TEXT THICKNESS Section */}
       <Text style={styles.sectionHeader}>TEXT THICKNESS</Text>

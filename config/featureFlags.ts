@@ -231,8 +231,8 @@ export const featureFlags = {
   /**
    * Lazy-OPEN the off-Listen-path feature DBs instead of opening them in the
    * splash-blocking `AppInitializer` non-critical batch. When true (Qariah
-   * default), the Tafseer / Translation / QUL / WBW / Uploads services are NOT
-   * registered at boot; each opens its SQLite connection on first access to its
+   * default), the Tafseer / Translation / QUL / WBW services are NOT registered
+   * at boot; each opens its SQLite connection on first access to its
    * (off-Listen) surface via an idempotent lazy guard. The Listen landing tab
    * never touches any of them, so this removes their opens from the cold-start
    * critical path.
@@ -247,10 +247,46 @@ export const featureFlags = {
    * Safety: the per-service lazy guard (`ensureReady()` self-init / read-method
    * `await initialize()`) is unconditional and a no-op when the service is
    * already booted, so flipping this flag OFF restores the exact legacy
-   * boot-time behavior (instant rollback). Verse Annotations stays boot-registered
-   * (bookmark-cache warm). See planning/sprint-35-plan.md (S35.1).
+   * boot-time behavior (instant rollback). See planning/sprint-35-plan.md (S35.1).
    */
   lazyOpenFeatureDbs: true, // v2 — Sprint 35 cold-start opt; false = legacy boot-time open
+
+  // ───────── Sprint 38 — cold-start performance (Qariah-only) ─────────
+
+  /**
+   * Defer the Uploads Service + Verse Annotations Service boot init to lazy-open
+   * on first access, instead of running them in the splash-blocking
+   * `AppInitializer` non-critical batch. When true (Qariah default), neither
+   * service is registered at boot; each opens its SQLite connection idempotently
+   * on first use (UploadsService already calls `await this.initialize()` at the
+   * top of every public method; VerseAnnotationDatabaseService.ensureReady() now
+   * self-initializes instead of throwing when the DB hasn't been opened yet).
+   *
+   * Field-evidence-led (S38.2): Sentry QARIAHV2-G `slow-cold-start` (48 events /
+   * 44 users) + QARIAHV2-S `splash-hide-timeout` (27 events / 17 users) on
+   * builds 1345/1353, concentrated on OnePlus 8 Pro / Android 11. The S34.1
+   * `slow_init_service` tag named **Uploads Service** and **Verse Annotations**
+   * as the services still in-flight when the non-critical batch timed out at
+   * `boot_step: catalog-ready`. Removing them from the boot batch eliminates
+   * their SQLite `.open()` cost from the cold-start critical path entirely.
+   *
+   * Safety notes:
+   * - `userUploads: false` in Qariah v2 — the Uploads surface is fully hidden;
+   *   no user path can trigger an upload read before the lazy-open lands.
+   * - `warmBookmarkCache()` is removed from the boot path; BookmarkChips drives
+   *   its own state from `verseAnnotationService.getAllBookmarks()` in a mount
+   *   `useEffect` (BookmarkChips.tsx:30), which lazy-opens the DB. TRADEOFF: on
+   *   the FIRST Mushaf-with-bookmarks render of a session the chips populate one
+   *   paint late (post-effect) rather than pre-warmed — accepted because bookmarks
+   *   are off the cold-start critical path (the app lands on Listen) and the chips
+   *   self-correct within a frame.
+   * - `verseAnnotationService` callers (sheets, hooks, collection screens) are
+   *   all user-triggered and await the service's async methods, so the lazy-open
+   *   is transparent.
+   * Flip to false to restore the legacy boot-time open (instant rollback).
+   * See planning/sprint-38-plan.md (S38.2).
+   */
+  deferNonCriticalBootServices: true, // v2 — Sprint 38 cold-start opt; false = legacy boot-time open
 
   // ───────── Native main-thread freeze watchdog (Qariah-only, report-only) ─────────
 

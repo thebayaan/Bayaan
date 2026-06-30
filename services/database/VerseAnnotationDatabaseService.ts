@@ -127,11 +127,14 @@ class VerseAnnotationDatabaseService {
   }
 
   private async ensureReady(): Promise<SQLite.SQLiteDatabase> {
-    if (!this.ready && this.initPromise) {
-      await this.initPromise;
-    }
+    // Sprint 38 (S38.2) — lazy-open: self-initialize on first access instead of
+    // throwing. Safe no-op when already booted (this.ready true → initialize()
+    // returns immediately). Mirrors the TafseerDbService pattern (Sprint 35 S35.1)
+    // so VerseAnnotationService can be deferred out of AppInitializer's
+    // non-critical boot batch and still work correctly on first user interaction.
+    if (!this.ready) await this.initialize();
     if (!this.db || !this.ready) {
-      throw new Error('Database not initialized');
+      throw new Error('VerseAnnotationDatabaseService not initialized');
     }
     return this.db;
   }
@@ -241,9 +244,7 @@ class VerseAnnotationDatabaseService {
     // idempotent on rerun — duplicate-column errors are swallowed.
     for (const col of ['qf_note_id', 'qf_post_id']) {
       try {
-        await this.db.execAsync(
-          `ALTER TABLE notes ADD COLUMN ${col} TEXT;`,
-        );
+        await this.db.execAsync(`ALTER TABLE notes ADD COLUMN ${col} TEXT;`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         if (!msg.toLowerCase().includes('duplicate column')) throw err;
@@ -428,10 +429,7 @@ class VerseAnnotationDatabaseService {
     }
     if (sets.length === 0) return;
     args.push(noteId);
-    await db.runAsync(
-      `UPDATE notes SET ${sets.join(', ')} WHERE id = ?`,
-      args,
-    );
+    await db.runAsync(`UPDATE notes SET ${sets.join(', ')} WHERE id = ?`, args);
   }
 
   async getNoteById(noteId: string): Promise<VerseNote | null> {

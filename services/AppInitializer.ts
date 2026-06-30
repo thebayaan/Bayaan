@@ -429,36 +429,62 @@ if (isFeatureEnabled('adhkar')) {
 }
 
 /**
- * Uploads Service (Priority 7)
- * Initializes the uploads database and loads recitations into store
- * Non-critical - app can function without uploads
+ * Uploads Service (Priority 6) — gated on `!isFeatureEnabled('deferNonCriticalBootServices')`.
+ *
+ * Sprint 38 (S38.2) — when the defer flag is on (Qariah default), this
+ * registration is SKIPPED so the SQLite open + recitation load no longer runs
+ * in the non-critical batch. UploadsService.initialize() is called lazily at
+ * the top of every public method (already the case), so the DB opens on first
+ * user-triggered access instead. userUploads is false in Qariah v2 so the
+ * surface is fully hidden; no boot-path caller reads from the uploads store.
+ * Flip the flag off to restore the legacy boot-time open (instant rollback).
+ *
+ * Field evidence: Sentry QARIAHV2-G / QARIAHV2-S named 'Uploads Service' as
+ * a `slow_init_service` straggler on OnePlus 8 Pro / Android 11 (builds
+ * 1345/1353). See planning/sprint-38-plan.md (S38.2).
  */
-appInitializer.registerService({
-  name: 'Uploads Service',
-  priority: 6,
-  critical: false,
-  initialize: async () => {
-    await uploadsService.initialize();
-    await useUploadsStore.getState().loadRecitations();
-    await useUploadsStore.getState().loadCustomReciters();
-    await uploadsService.maybeRunOrphanCleanup();
-  },
-});
+if (!isFeatureEnabled('deferNonCriticalBootServices')) {
+  appInitializer.registerService({
+    name: 'Uploads Service',
+    priority: 6,
+    critical: false,
+    initialize: async () => {
+      await uploadsService.initialize();
+      await useUploadsStore.getState().loadRecitations();
+      await useUploadsStore.getState().loadCustomReciters();
+      await uploadsService.maybeRunOrphanCleanup();
+    },
+  });
+}
 
 /**
- * Verse Annotations Service (Priority 7)
- * Initializes the verse annotations database for bookmarks, notes, highlights
- * Non-critical - app can function without verse annotations
+ * Verse Annotations Service (Priority 7) — gated on `!isFeatureEnabled('deferNonCriticalBootServices')`.
+ *
+ * Sprint 38 (S38.2) — when the defer flag is on (Qariah default), this
+ * registration is SKIPPED so the SQLite open + bookmark-cache warm no longer
+ * runs in the non-critical batch. VerseAnnotationDatabaseService.ensureReady()
+ * now self-initializes on first access (lazy-open, mirrors TafseerDbService
+ * pattern from Sprint 35 S35.1). BookmarkChips.tsx already re-fetches all
+ * bookmarks in a `useEffect` on mount, so the warm cache at boot was redundant
+ * for that surface; other callers (sheets, hooks, collection screens) are
+ * user-triggered and await the service's async methods, so they lazy-open
+ * transparently. Flip the flag off to restore legacy boot-time behavior.
+ *
+ * Field evidence: Sentry QARIAHV2-G / QARIAHV2-S named 'Verse Annotations' as
+ * a `slow_init_service` straggler on OnePlus 8 Pro / Android 11 (builds
+ * 1345/1353). See planning/sprint-38-plan.md (S38.2).
  */
-appInitializer.registerService({
-  name: 'Verse Annotations',
-  priority: 7,
-  critical: false,
-  initialize: async () => {
-    await verseAnnotationService.initialize();
-    await warmBookmarkCache();
-  },
-});
+if (!isFeatureEnabled('deferNonCriticalBootServices')) {
+  appInitializer.registerService({
+    name: 'Verse Annotations',
+    priority: 7,
+    critical: false,
+    initialize: async () => {
+      await verseAnnotationService.initialize();
+      await warmBookmarkCache();
+    },
+  });
+}
 
 /**
  * Timestamp Service (Priority 9)

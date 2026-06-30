@@ -28,16 +28,24 @@ investigation or pending verification. Move an entry to **Fixed in build** (or j
 delete it) once its fix lands + verifies.
 
 - #165 — `diagnostic-js-stall` (the expo-audio `runBlocking` freeze). Keep open until build **1318** is tester-verified (#36); then record `fixed-in:1318`.
-- #74 — Play ANR `nativePollOnce` (same `runBlocking` root cause as #165). Keep open until 1318 verifies.
-- #160 — media3 `OutOfMemoryError` (vc1255 ~7% crash). Active root-cause in Sprint 35.
-- #164 — `slow-cold-start` (Tafseer DB init). Sprint 35 #144 (lazy-open) in progress.
+- #164 — `slow-cold-start` (Tafseer DB init). Sprint 35 #144 (lazy-open) + Sprint 38 `deferNonCriticalBootServices` (Uploads + Verse-Annotations) in progress.
+- #187 — v2 cold-start-hang umbrella. The genuine v2 signal is the Sentry boot-watchdog lane (#164/#71/#221/#122/#218/#223 + PostHog #109/#112, builds 1345/1353, OnePlus 8 Pro/Android 11). v1 ANR lane split out (Sprint 38).
+- #71 — QARIAHV2-S `splash-hide-timeout` (boot_step: splash-gate, lastSeen 2026-06-29). Active v2 cold-start signal.
+- #221 — QARIAHV2-1M `app-init-service-timeout` (build 1345). Active v2 cold-start signal.
+- #122 — QARIAHV2-W `boot-not-completed` (builds 1295/1324/1353). Active v2 cold-start signal.
+- #218 — v2 cold-start signal (build 1345). Active.
+- #223 — v2 cold-start signal (build 1345). Active.
+- #109 — PostHog "never completed boot" on 3.1.8. Active v2 cold-start signal.
+- #112 — PostHog "splash never hidden within 12s" on 3.1.8. Active v2 cold-start signal.
+- #184 — js-thread-freeze umbrella. S38.1 (Settings touch-eater fix) shipped; QARIAHV2-1C main-thread-stall is a watchdog doze-artifact concentrated on build 1345 (ages out); >30s defense-in-depth added (commit 7fe637a4).
 
 ## Fixed in build
 
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
-- #217 — fixed-in:1361 — RNS iOS-26 accessory-helper KVO teardown (`NSRangeException` removing the `center` observer); fix `#224` / `f3f7d573` merged to `qariah-main`, ships in beta 1361. Pending prod-promote; mark Sentry `QARIAHV2-1G` Resolved on that promote, then close.
+- #217 — fixed-in:1361 — RNS iOS-26 accessory-helper KVO teardown (`NSRangeException` removing the `center` observer); fix `f3f7d573` (PR #235) merged to `qariah-main`, ships in beta 1361. Zero Sentry recurrence since fix; mark `QARIAHV2-1G` Resolved on prod promote.
+- #222 — fixed-in:1318 — vc1251 expo-audio runBlocking deadlock (v2 accidental-publish ANR); patched by Sprint 33 `launchOnMain`.
 - _(template — after 1318 verifies: `#165 — fixed-in:1318 — expo-audio runBlocking main-thread guard`)_
 
 ## Resolved / duplicate — do not reopen
@@ -53,3 +61,9 @@ and as a guard if any were ever re-closed `COMPLETED`.)
 - #169, #175 — duplicate of #164 (one `slow-cold-start` signal).
 - #91, #75 — duplicate of #74 (one Play ANR `nativePollOnce` signal).
 - #205 — QARIAHV2-19 `AppExitInfo` ANR, 1 event/1 user, Xiaomi 220733SI ~1.92 GB / Android 12, build **1293** (Sprint-32-era, predates the 1300-series). Main-thread stack is idle in the looper (`nativePollOnce`), no app code — low-fidelity OS-kill-as-ANR noise, fixed-forward by 1318. Reopen only if the signature recurs across multiple users on **1345+**.
+- #200 — TestFlight screenshot artifact, NOT_A_BUG (prior comment). v1 vc1255 — not v2 RN code.
+- #119 — TestFlight screenshot artifact, NOT_A_BUG (prior comment). v1 vc1255 — not v2 RN code.
+- **Sprint 38 — v1-noise cluster (vc1255/vc35 = v1 Flutter; libflutter.so/ryanheise frames; not v2 RN code). Reopen only if a real v2 versionCode ≥1257 surfaces these crash families.**
+  - #183 (memory-oom umbrella) + members: #95, #125, #150, #151, #152, #153, #160, #212, #215, #216, #233, #242
+  - #189 (native-sigabrt umbrella) + members: #94, #143, #177, #178, #230
+  - v1 cold-start ANR lane: #74, #98, #154, #161, #179, #180, #181, #209, #220
