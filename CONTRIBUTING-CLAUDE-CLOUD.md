@@ -23,6 +23,37 @@ simulator.
 
 ---
 
+## Start here: run `/qariah-contribute`
+
+Don't freehand the workflow — **invoke the `/qariah-contribute` skill.** It walks
+your change through the whole loop with the project's best practices baked in:
+understand the area → implement (one fresh isolated subagent per task + a
+two-stage code review) → verify (the cloud profile: `tsc`/Jest/lint, then an EAS
+preview on the BetterBrowser Android device) → open a PR to `qariah-main`. It
+reads **your** idea/bug — it does **not** pull scope from the maintainer's sprint
+plans, `TECH_DEBT`, or issue backlog. The numbered sections below are the
+reference detail the skill relies on.
+
+> **Loading the skill — nothing to install.** `/qariah-contribute` (and the other
+> `qariah-*` skills) are **project skills** committed to `.claude/skills/` in this
+> repo. Your Claude Cloud session picks them up **automatically** whenever the repo
+> is your working directory and the skill is present on your checked-out branch.
+> So before you start: be at the **repo root** on an up-to-date `qariah-main`
+> (`git checkout qariah-main && git pull`), then branch. If it's not offered,
+> you're likely on a branch predating the skill — pull `qariah-main`. If the
+> environment prompts you to trust/enable the project's `.claude` skills on first
+> open, approve it. There is no marketplace, install, or per-user step.
+
+> **How this stays in sync with the maintainer's workflow** (you don't maintain
+> it — just don't fight it): `/qariah-contribute` and the maintainer's
+> `/qariah-sprint-run` are two thin front-ends over **one** engine
+> (`qariah-sprint-execute`) and **one** verification doc
+> (`docs/operations/verification-tiers.md`). If you ever edit the skill, change a
+> shared rule in that canonical source — **not** in the skill body. The
+> `qariah-hygiene-sweep` audit flags any skill that grows its own duplicate copy.
+
+---
+
 ## 1. The system you operate within
 
 - You work on a **feature branch directly in `omar-zarka/qariah-v2`** (private) —
@@ -107,7 +138,7 @@ This covers the large majority of Qariah work.
 scripts/eas-cloud.sh update \
   --branch "$(git branch --show-current)" \
   --message "wip: <what changed>" \
-  --platform all
+  --platform android
 ```
 
 Then on the BetterBrowser **development dev-client** (a standing build the owner
@@ -199,7 +230,7 @@ rebuilds it (~20 min) and re-parks it on the BetterBrowser device.
 
 ```bash
 # fast loop (JS change):
-scripts/eas-cloud.sh update --branch "$(git branch --show-current)" --message "wip" --platform all
+scripts/eas-cloud.sh update --branch "$(git branch --show-current)" --message "wip" --platform android
 #   → BetterBrowser dev client → pick branch → test
 
 # your own release-class Android build:

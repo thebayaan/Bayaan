@@ -18,7 +18,7 @@ CLAUDE.md is large and append-only; `memory/`, `TECH_DEBT.md`, `DIVERGENCE_LEDGE
 5. **DIVERGENCE_LEDGER drift** — divergences Bayaan has since upstreamed (→ Resolved); rows for files that no longer diverge. (The deep pass is the quarterly `divergence-audit` skill; this is the light check.)
 6. **ACTIVE_SPRINTS prune** — Closed rows older than 30 days; rows whose worktree no longer exists (`git worktree list`).
 7. **Branch / worktree cleanup proposal** — list merged or stale branches + done worktrees. Propose, don't delete.
-8. **Skills cross-reference integrity** — broken `qariah-*` references between skills; a skill citing a doc/path that moved (this re-architecture added several cross-refs worth keeping honest).
+8. **Skills cross-reference integrity** — broken `qariah-*` references between skills; a skill citing a doc/path that moved (this re-architecture added several cross-refs worth keeping honest). **Shared-core drift:** `qariah-contribute` and `qariah-sprint-run` are two thin front-ends over one engine (`qariah-sprint-execute`) + `docs/operations/verification-tiers.md`. Flag if either skill has grown a *duplicated copy* of a shared rule (fork discipline, the subagent + two-stage-review loop, verification tiers) instead of referencing the canonical source — or if either dropped its `SHARED CORE` header / dual-use note.
 9. **Upstream PR queue** — current open Qariah-authored Bayaan PR count + any merged/closed since the last sweep (informs the Tier-2 re-ping cadence).
 
 ## How it reports — NEVER auto-commit to `qariah-main`

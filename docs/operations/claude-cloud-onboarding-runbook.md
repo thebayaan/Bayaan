@@ -78,6 +78,17 @@ authenticated for the teammate's GitHub account. The teammate works on **feature
 branches directly in `omar-zarka/qariah-v2`** (collaborator Write access —
 Step 4); `origin` is the repo itself.
 
+> **Project skills load automatically — nothing to install.** The `qariah-*`
+> skills (including `qariah-contribute`, the teammate's entry point) live in
+> `.claude/skills/` in the repo, so any Claude Code / Claude Cloud session rooted
+> at the repo checkout picks them up with **no install step**. Two prerequisites:
+> (1) the Claude Cloud environment's working directory **is** the repo (it is —
+> Step 2 clones it); (2) the `qariah-contribute` skill must be **merged to
+> `qariah-main`** (PR #253) and the teammate must branch off an up-to-date
+> `qariah-main`, or it won't be in their checkout. If the environment asks the
+> teammate to trust/enable the project's `.claude` skills on first open, that's
+> expected — approve it.
+
 ---
 
 ## Step 3 — Build + park a development dev-client on a BetterBrowser device
@@ -122,7 +133,7 @@ off the trunk:
   **directly** to the repo, their branch pushes auto-publish previews via the
   workflow's `push` path — **no `TRUSTED_FORK_CONTRIBUTORS` entry is needed**
   (keep that variable only for any future *fork* contributors). The workflow now
-  publishes `--platform all`, so Android bundles publish for the BetterBrowser device.
+  publishes `--platform android`, so Android bundles publish for the BetterBrowser device.
 
 > **Trust trade-off — direct access is broader than a fork.** A repo collaborator
 > with Write + Actions can, in principle, alter a workflow to read repo secrets
@@ -161,7 +172,7 @@ One operational unknown to nail down with BetterBrowser:
 ## Recap — the teammate's loop, end to end
 
 1. Claude Cloud edits a `feat/…` branch in the repo.
-2. `scripts/eas-cloud.sh update … --platform all` → OTA to their branch.
+2. `scripts/eas-cloud.sh update … --platform android` → OTA to their branch.
 3. BetterBrowser Android dev client → pick branch → run the test plan.
 4. (For perf) `scripts/eas-cloud.sh build --profile preview --platform android`
    → install the release-class APK on BetterBrowser → validate.

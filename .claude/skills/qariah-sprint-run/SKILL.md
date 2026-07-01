@@ -92,3 +92,5 @@ For a hands-off overnight run, the user can approve scope now and have the auton
 ## Maintenance note
 
 This wrapper is intentionally thin — all real work lives in the three sub-skills + `qariah-boot-gate-verify` + `docs/operations/verification-tiers.md` + the publish-guard hook. If you find yourself adding sprint logic here, it probably belongs in one of those instead. Keep this file about **orchestration + gates + guardrails** only.
+
+**Sibling skill:** `qariah-contribute` is the contributor-facing counterpart — same engine (`qariah-sprint-execute`) + same `docs/operations/verification-tiers.md`, but its own scope-intake (a contributor's idea, not our sprint sources) and no publish/close. Keep shared rules in the canonical sources so the two can't drift; `qariah-hygiene-sweep` checks for duplication.

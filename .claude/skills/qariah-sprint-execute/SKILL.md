@@ -7,6 +7,8 @@ description: The managed work-phase loop for a Qariah v2 sprint — runs BETWEEN
 
 The managed middle of a sprint. `qariah-sprint-kickoff` sets up context + worktree + scope; `qariah-post-sprint` closes + publishes. **This skill owns everything in between** — the part that was previously unmanaged main-agent improvisation, where autonomy and quality leaked (verification got deferred to close-out instead of running per task).
 
+> **Dual-use engine.** Steps 2–3 (a fresh isolated subagent per task + the two-stage review) are the shared work engine **also** reused by `qariah-contribute` (the contributor-facing skill). Keep them generic — the scope-intake (Step 1, reads the sprint plan) and the verification surface (Step 4, local device) are the parts that legitimately differ per caller; don't bake sprint-only assumptions into the middle.
+
 It adapts three superpowers skills to Qariah's reality:
 - **writing-plans** → Step 1 (decompose the sprint plan into a checkbox task plan).
 - **subagent-driven-development** → Step 3 (a fresh isolated subagent per task + two-stage review).

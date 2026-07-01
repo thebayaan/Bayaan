@@ -10,7 +10,7 @@
 #
 # USAGE:
 #   # JS-only change → publish an OTA bundle to your branch (instant, no native build):
-#   scripts/eas-cloud.sh update --branch "$(git branch --show-current)" --message "wip" --platform all
+#   scripts/eas-cloud.sh update --branch "$(git branch --show-current)" --message "wip" --platform android
 #
 #   # Generate your own installable Android build (release-class = preview; dev-client = development):
 #   scripts/eas-cloud.sh build --profile preview     --platform android
@@ -20,14 +20,15 @@
 #   EXPO_TOKEN                  scoped robot token (build + update on this project)
 #   EXPO_PUBLIC_EAS_PROJECT_ID  9da1070a-0852-40df-ac56-6f97a1dce359  (also gates OTA on in app.config.ts)
 #
-# DO NOT use this to run: `submit`, `--profile production`, or `--platform ios`.
-# Those are owner-only (store credentials + Apple signing). See CONTRIBUTING-CLAUDE-CLOUD.md.
+# DO NOT use this to run: `submit`, `--profile production`, `--platform ios`, or
+# `--platform all` (owner-only, or Web-broken). Android is the contributor target;
+# the guards below block all four. See CONTRIBUTING-CLAUDE-CLOUD.md.
 
 set -euo pipefail
 
 if [ "$#" -eq 0 ]; then
   echo "usage: scripts/eas-cloud.sh <eas-subcommand> [args...]" >&2
-  echo "  e.g. scripts/eas-cloud.sh update --branch \"\$(git branch --show-current)\" --message wip --platform all" >&2
+  echo "  e.g. scripts/eas-cloud.sh update --branch \"\$(git branch --show-current)\" --message wip --platform android" >&2
   exit 2
 fi
 
@@ -42,6 +43,10 @@ for arg in "$@"; do
   case "$arg" in
     production|--profile=production)
       echo "eas-cloud: the 'production' profile is owner-only. Use --profile preview or development." >&2
+      exit 3
+      ;;
+    all|--platform=all)
+      echo "eas-cloud: use --platform android, not 'all' — 'all' also bundles Web, which this app can't export (expo-sqlite has no web worker)." >&2
       exit 3
       ;;
   esac

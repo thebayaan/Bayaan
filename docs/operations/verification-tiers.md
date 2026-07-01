@@ -47,6 +47,20 @@ Write it into the sprint handoff / retro the same way boot-gate evidence is reco
 
 ---
 
+## Contributor (cloud) profile — no Mac, no local device
+
+A **Claude Cloud contributor** (`CONTRIBUTING-CLAUDE-CLOUD.md`) runs the same tiers with one difference: no macOS + no local device, so the **device gate is EAS + BetterBrowser**, not local `qariah-boot-gate-verify` + `adb`. The `qariah-contribute` skill cites this profile.
+
+| Tier | Owner (local) | Contributor (cloud) — same intent, different surface |
+|---|---|---|
+| **0** per-task | `tsc` · `eslint` · targeted Jest · debug boot-gate-lite | **identical** — `tsc` · `eslint` · targeted Jest in the cloud env (no device step; there's no local emulator) |
+| **1** pre-PR | full `tsc` · Jest · lint · branding · url-leak · `/code-review` | **identical** — all cloud-runnable |
+| **2** device / functional | `qariah-boot-gate-verify` `release, both` + ADB tap-through | **EAS preview → install on the BetterBrowser Android device → functional tap-through** for the area touched. JS-only: `eas update` onto the parked dev client (function only); responsiveness/jank needs a `preview` release build (hard-rule #15). |
+
+**The boundary that stays owner-only:** the contributor's BetterBrowser pass is the **functional proof for the PR**, not the ship gate. The authoritative Tier-2 **release, both-platforms** boot-gate still runs — the **maintainer** runs it at publish (the contributor never publishes). iOS is the maintainer's via TestFlight; the contributor validates Android.
+
+---
+
 ## Functional verification (bug-class routing)
 
 The tiers above answer *which checks run when*. This answers *what kind of check catches what* — because compile + boot ≠ behavior, and the boot-gate is a smoke test, not a behavioral one. `qariah-sprint-execute` routes every task by bug class:
