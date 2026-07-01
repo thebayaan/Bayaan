@@ -134,7 +134,7 @@ CLAUDE.md                       # operational doc + standing rules
 HANDOFF.md                      # current sprint handoff
 DIVERGENCE_LEDGER.md            # fork debt ledger
 TECH_DEBT.md                    # tech debt register
-CONTRIBUTING-REPLIT.md          # Replit-specific contribution notes
+CONTRIBUTING-CLAUDE-CLOUD.md    # Claude Cloud contributor operating manual
 COLLABORATORS.md                # this file
 .env.local.pre-promote.bak      # accidental tracking guard
 .cursorignore                   # personal IDE config

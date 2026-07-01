@@ -26,7 +26,7 @@ name: EAS Update Preview
 #        pipeline relies on package postinstall hooks (expo-modules-
 #        autolinking, etc.). The defense here is that any package.json or
 #        package-lock.json change requires owner pre-approval per the
-#        contributor agent contract in CONTRIBUTING-REPLIT.md — the PR
+#        contributor agent contract in CONTRIBUTING-CLAUDE-CLOUD.md — the PR
 #        review surface catches dep tampering before merge.
 #     4. EXPO_TOKEN should be scoped to a robot account with update:publish
 #        permission only. Blast radius of compromise is "publish a bad
@@ -134,8 +134,12 @@ jobs:
         run: |
           SUBJECT="$(printf '%s' "${MESSAGE_SOURCE}" | head -n1)"
           echo "Publishing to EAS branch: ${EAS_BRANCH}"
+          # --platform all publishes BOTH iOS + Android bundles for the branch.
+          # Android is the primary cloud-contributor validation target (sideload
+          # onto a device cloud is friction-free); iOS preview stays available
+          # for the owner's registered devices. See CONTRIBUTING-CLAUDE-CLOUD.md.
           eas update \
             --branch "${EAS_BRANCH}" \
             --message "${GITHUB_SHA::7} — ${SUBJECT}" \
-            --platform ios \
+            --platform all \
             --non-interactive
