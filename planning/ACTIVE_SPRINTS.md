@@ -39,19 +39,19 @@ Every active sprint declares the following at kickoff:
 
 ## Closing
 
-### Sprint 39 — Backlog burndown (issue-closure + cold-start hardening)
-- **Status:** Closing — PR [#251](https://github.com/omar-zarka/qariah-v2/pull/251) (owner-merge-gated) — closed 2026-06-30 (same-day kickoff + close, autonomous via `qariah-sprint-run`). Branch `sprint-39-qariah-backlog-burndown`, worktree `~/claude/qariah-v2-sprint-39`, base `qariah-main @ 49d4c6bd` (post-#250). Detail: `planning/retro-sprint-39.md` + `planning/handoffs/handoff-sprint-39.md`.
-- **Landed:** PR #250 (Sprint 38) merged first as the GATE-1 unblock (`49d4c6bd`). **14 GitHub issues closed** with evidence (41 → 27). **S39.2 #104** (`349a2ff6`+`79bd6410`) notification-permission-denied background-playback guidance. **S39.3 #234 DROPPED** (owner GATE-2; reverted `bdfdaf1a`) → root = Mushaf↔Listen consistency, now an upstream FR (`fr-mushaf-listen-consistency.md`, TECH_DEBT #166); GH #234 closed. **S39.5** (`7296462f`) triage-ledger Fixed-in entries (#164/#165/#186/#213 auto-close; #71/#109/#112/#218/#221 on the S39 beta). **Deferred:** #223 (cold-start — not a blocking-fetch bug, needs device repro, TECH_DEBT #165) + #247 (upstream sync — 31-conflict merge, needs a real-device verification beta; aborted + commented).
-- **External-state writes:** 14 GitHub issue closes + `triage-state.md` ledger updates + a comment on #247. **Merged PR #250 to `qariah-main`** (authorized GATE-1 step). **Internal beta `3.1.8 (1521)` published both platforms** at the owner GATE-2 follow-up (iOS `com.qariah.app.beta` + Play **internal** track — internal channels only, never public-beta/prod). **No R2 mutation. No DATA_VERSION bump (9).**
-- **Counters used:** DIVERGENCE_LEDGER "2026-06-30 — Sprint 39" section (now 1 row, #234 reverted); TECH_DEBT **#165** (#223 device-repro) + **#166** (Mushaf↔Listen FR) added. DATA_VERSION unchanged (9).
-- **Collision check (hard-rule #14):** zero other Active/Closing sprints. No contested external surface.
-- **Boot-gate:** `tsc` ×2 + full Jest + branding + URL-leak + two-stage `/code-review` (2 MEDIUM fixed). **Physical-device RELEASE boot-gate DONE** (Pixel 3 `8BNX1CU9Z`, APK `qariah-3.1.8-1521`): regression PASS (splash→onboarding→Listen+catalog→#114 single-rewaya surah list→audio `state=3`→media notification) + **#104 all 4 behaviors** (negative/positive Alert/OPEN-SETTINGS/once-only).
-- **Internal beta `3.1.8 (1521)`:** iOS `com.qariah.app.beta` TestFlight UUID `fb9c35e6-0945-4135-acb2-cf22ac6f3782`; Android Play **internal** Edit `13893017272101006820` (versionCode 1521, clears the S38 1519/1518 floors). Carries #104 + #250's cold-start defer → cold-start members auto-close on quiet.
-- **Owner-owed:** merge PR #251; **promote a healthy v2 → prod** (master lever — closes Play "won't open" + voids release-health + clears #155/#160; deferred "until enough feedback" — 1521 beta gathers it); paste the #120 Play reply (SA lacks reply perm); **#247 upstream-sync → next sprint** (owner-deferred); Samsung repro via the 1521 internal+open beta in the field (no device on hand).
+*(none)*
 
 ---
 
 ## Closed (last 30 days)
+
+### Sprint 39 — Backlog burndown (issue-closure + cold-start hardening)
+- **Status:** Closed 2026-06-30 — PR [#251](https://github.com/omar-zarka/qariah-v2/pull/251) **MERGED** (`10506c3e`, squash). Autonomous via `qariah-sprint-run` (GATE-1 approved) + an owner GATE-2 follow-up. Branch `sprint-39-qariah-backlog-burndown` (worktree removed at close), base `qariah-main @ 49d4c6bd` (post-#250). Detail: `planning/retro-sprint-39.md` + `planning/handoffs/handoff-sprint-39.md`.
+- **Outcome:** drove the **41 open GitHub issues → 25**. Merged PR #250 first (GATE-1 unblock); closed 14 with evidence + #234 (dropped → FR) + #104 (device-verified); reopened #164 (unintended PR-body-keyword auto-close). **S39.2 #104** notification-permission-denied background-playback guidance. **S39.3 #234 DROPPED** (owner GATE-2; reverted `bdfdaf1a`) → upstream Mushaf↔Listen consistency FR (`fr-mushaf-listen-consistency.md`, TECH_DEBT #166, folds in #56). **Deferred:** #223 (cold-start device-repro, #165), #247 (upstream sync → next sprint).
+- **External-state writes:** merged PR #250 + #251 to `qariah-main`; **internal beta `3.1.8 (1521)` both platforms** (iOS `com.qariah.app.beta` UUID `fb9c35e6-0945-4135-acb2-cf22ac6f3782` + Play **internal** Edit `13893017272101006820` — internal channels only, never public-beta/prod). 15 GitHub issue closes + `triage-state.md` updates + comments on #120/#247. **No R2 mutation. DATA_VERSION unchanged (9).**
+- **Counters used:** DIVERGENCE_LEDGER "2026-06-30 — Sprint 39" (1 row, #104); TECH_DEBT **#165** (#223 device-repro) + **#166** (Mushaf↔Listen FR).
+- **Boot-gate:** `tsc` ×2 + full Jest + branding + URL-leak + two-stage `/code-review` (2 MEDIUM fixed) + **Pixel-3 RELEASE device boot-gate** (regression PASS + #104 all 4 behaviors: negative/positive Alert/OPEN-SETTINGS/once-only).
+- **Owner-owed:** **promote v2 → prod** once 1521 soaks (master lever — Play "won't open" #100/#108/#113/#116/#211 + release-health + #155/#160); paste the #120 Play reply (upload SA lacks "Reply to reviews"); Samsung field signal via the beta; **#247 upstream-sync → next sprint**.
 
 ### Sprint 38 — Launch-readiness reliability
 - **Status:** Closed 2026-06-29 — PR [#250](https://github.com/omar-zarka/qariah-v2/pull/250) **OPEN (owner-merge pending)**. Autonomous via `/qariah-sprint-run` (GATE-1 approved). Branch `sprint-38-qariah-reliability`, worktree `.claude/worktrees/determined-chandrasekhar-2d8a40`, base `qariah-main @ d2c7cb4f`.
