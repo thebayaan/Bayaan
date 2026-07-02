@@ -37,7 +37,11 @@ This loop **drafts and verifies; a human merges.** Restating the load-bearing ra
 
 - **DRAFT PRs only.** Never `gh pr merge`, never mark ready-to-merge. `claude-code-review.yml`
   auto-reviews each draft; a human merges after the device/OEM check one Pixel 3 can't give
-  (hard-rule #5 / #15 — a green tsc + one-device smoke is necessary, not sufficient).
+  (hard-rule #5 / #15 — a green tsc + one-device smoke is necessary, not sufficient). **The
+  sanctioned merge path is a sprint's `qariah-post-sprint` Step 0.6 adoption** — kickoff Step 3.5
+  surfaces these `remediation-drafted` drafts, and post-sprint merges the sound ones into the
+  sprint branch so the sprint's Tier-2 both-platform boot-gate *is* that device/OEM check. The
+  loop only drafts; a sprint lands.
 - **Never** force-push, `--no-verify`, `git commit --amend`, or any external-state write
   (R2 / TestFlight / Play). Hard rules #6–#8, #12, #14. Remediation is source-only.
 - **Only the loop queue is fixed.** The taxonomy (below) decides what is loop-actionable;
@@ -149,7 +153,10 @@ separate branches; isolated worktrees prevent the stash-juggling deadlock):
 
 Run issues concurrently only with isolated worktrees; a sensible concurrency is 2–4 to bound
 local build contention (release APK builds are heavy — don't run many `android-archive.sh` at
-once; serialize the device smoke, there is one Pixel 3).
+once). **The device smoke self-serializes:** `android-device-smoke.sh` re-execs under
+`scripts/with-device-lock.sh`, so concurrent per-issue smokes queue on the single Pixel instead
+of colliding (which otherwise wedges the Maestro instrumentation — `.maestro/README.md` gotcha
+#7). Concurrency thus only needs to bound CPU (the APK builds), not the device.
 
 ## Step 4 — Refresh the digest. Report. Never merge.
 

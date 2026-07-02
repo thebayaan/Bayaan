@@ -24,6 +24,32 @@ Also surface: `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/MEMOR
 
 After this step, state in one sentence: which sprint is being closed, what landed vs. what didn't, any known blockers, and whether any other sprints are still in flight (those drive the external-state HEAD-check).
 
+## Step 0.6 — Adopt the daily loop's drafted fixes
+
+The daily triage fix-loop (`qariah-triage-loop`) opens **DRAFT PRs** for small stack-traced bugs — each already twice-reviewed (implementer + adversarial reviewer) and gate-passed (`tsc` · eslint · branding · URL-leak · one Pixel-3 release smoke), but **never merged by design**: they wait on the device/OEM verification a single loop run can't give (hard-rule #5 / #15). **A sprint's Tier-2 boot-gate IS that verification** — so a sprint is the natural place these land. This is the **only sanctioned path to merge the loop's work**; the loop never merges itself.
+
+Convention to find them (all off `qariah-main`): label `remediation-drafted`, branch `qariah/fix-<slug>`, title `fix: … (refs #N)`.
+
+```bash
+gh pr list -R omar-zarka/qariah-v2 --state open --draft --label remediation-drafted \
+  --json number,title,headRefName,url
+```
+
+- **Offline / none open / `gh` unauthenticated** → note "no loop-drafted PRs to adopt" and skip.
+- **Kicked off via `/qariah-sprint-run`** → GATE 1 already surfaced these (kickoff Step 3.5) and the user approved which to adopt; adopt that set. Run standalone → default to adopting every draft that passes the confirm-review below, surfacing any judgment call.
+
+For **each** open draft PR, a fast **confirm-and-adopt** pass (NOT a re-review from scratch — the loop already did root-cause + adversarial review):
+- Does the fix still apply to current `qariah-main`, and is it **not superseded** by this sprint's own changes? (A sprint that touched the same file may have already fixed or conflicted with it.)
+- Does the diff still look like a minimal, correct root-cause fix on a fresh read? Any hard-rule / divergence-drop concern the loop missed?
+
+Then split:
+- **Sound** → **merge its `qariah/fix-<slug>` branch into the sprint branch** (`git merge origin/qariah/fix-<slug>` — clean, both branched off `qariah-main`). It now rides the sprint's Tier-1 (Step 1), `/code-review` (Step 2), **Tier-2 release boot-gate (Step 5)**, and beta (Step 14). Note the adoption in the sprint plan + retro (`adopted #N via loop draft PR`).
+- **Stale / superseded / wrong-on-closer-look** → do **not** merge. Comment on the draft PR why, and either leave it for a later sprint or close it as `not planned` if provably moot (mirror the loop's non-issue path + a `docs/operations/triage-state.md` ledger line). Never silently drop.
+
+**Close-out (defer the mechanics to Steps 13–15):** the adopted commits land on `qariah-main` when the sprint PR merges. Add `Closes #N` for each adopted issue to the **sprint PR body** so the issues auto-close on merge, then close the now-redundant draft PRs referencing the sprint PR. If two adopted fixes or a fix + a sprint story overlap, resolve at merge like any conflict.
+
+**Skip adoption entirely for a doc-only / RFC-only / ops-only sprint** — those owe no Tier-2 boot-gate, so they can't give the draft PRs the device verification that is the whole point. Leave the drafts for a sprint that runs the gate.
+
 ## Steps 1–9 — Core post-sprint workflow
 
 These nine steps are the spine of every close-out, defined in full here (no external base skill is inherited — see the note above):
@@ -33,9 +59,20 @@ These nine steps are the spine of every close-out, defined in full here (no exte
    - **Security pass (conditional).** If the branch touches `services/auth/`, secrets/tokens, signing/keystore config, external-state writes (R2 / TestFlight / Play / QF), the `qariah-media-proxy` Worker, or anything that lands in the public OSS mirror, ALSO run **`/security-review`** on the pending changes and treat its High findings as merge-blockers. Qariah handles QF OAuth (Hydra), R2 credentials, and signing keys with no other security gate — this conditional step *is* that gate.
 3. **Implement review fixes.** Address every High/Medium finding from Step 2 (or justify a deliberate skip in the retro). Re-run the relevant Tier-0/Tier-1 checks after fixing. **Do not merge with an unaddressed High finding.**
 4. **Mark sprint COMPLETE.** Tick the acceptance criteria in `planning/sprint-{N}-plan.md`; move this sprint's row to `Closing` in `planning/ACTIVE_SPRINTS.md`.
-5. **Boot-gate verification — invoke `qariah-boot-gate-verify`** (the single source of truth for hard-rule #5). Pass `variant: debug` for the in-development check; pass **`variant: release, platforms: both`** again before publish — that release/both-platform run is the **Tier 2** gate in `docs/operations/verification-tiers.md`. Do NOT inline your own boot-gate procedure here. An `Overall: FAIL` from the sub-skill is a stop condition — fix the failure before any subsequent step.
+5. **Boot-gate verification — invoke `qariah-boot-gate-verify`** (the single source of truth for hard-rule #5). Pass `variant: debug` for the in-development check; pass **`variant: release, platforms: both`** again before publish — that release/both-platform run is the **Tier 2** gate in `docs/operations/verification-tiers.md`. The skill runs the `.maestro/flows/smoke/` suite (= regression-plan **Stage 1**) as its codified pass. For a **large / risky / RC** sprint (a native-dep change, an upstream-absorption merge, or a broad user-facing feature surface), **also run the Stage-2 `flows/regression/*` suite** — locally or across the BrowserStack fleet — per `docs/operations/regression-test-plan.md`. Do NOT inline your own boot-gate procedure here. An `Overall: FAIL` from the sub-skill is a stop condition — fix the failure before any subsequent step.
 6. **Device acceptance-criteria verification.** **Use a RELEASE build for any responsiveness / UX / "does this feel good" check on a physical device (hard-rule #15)** — a debug-over-Metro build runs 5–10× slower + thrashes memory and reads as "unusable" on older low-RAM devices even when the code is fine, so it is only a valid signal for *functional* acceptance (the thing works), never for performance. If you leave a build on a real device for the user to try, leave a release build (standalone, no Metro) unless they're actively iterating on uncommitted JS.
-7. **Retrospective** at `planning/retro-sprint-{N}.md`. **Record which verification tier ran** (and the skip rationale if Tier 2 was skipped) per `docs/operations/verification-tiers.md`.
+7. **Retrospective** at `planning/retro-sprint-{N}.md`. **Record which verification tier ran** (and the skip rationale if Tier 2 was skipped) per `docs/operations/verification-tiers.md`. **Also record whether the regression suite was extended** (Step 6.5) — which flows/matrix rows/probes were added or updated, or an explicit "no regression-suite change owed."
+
+### Step 6.5 — Regression-suite maintenance (keep the harness in step with the app)
+
+The regression harness (`.maestro/flows/` + the `docs/operations/regression-test-plan.md` coverage matrix) only stays a real safety net if it grows with the app. **After each sprint, ask: did this sprint add, change, or remove a user-facing feature / screen / flow, or flip a feature-flag that exposes a surface?**
+
+- **Added / changed a surface** → add or update the matching Maestro flow. A **core happy-path** (launch/tab/browse/play/mushaf class) belongs in `flows/smoke/` (it runs every build in Stage 1); a **deeper or feature-specific** path belongs in a `flows/regression/*` suite (Stage 2). Add the corresponding **row to the coverage matrix** (section A–N, with its `Stage` + `How` = M/✋/📈), and — if the feature warrants field observability — a **telemetry probe** row (the instrument-don't-gate posture: a watchdog/analytics event over a brittle gate). **Verify the new/updated flow green** as part of the Step 5 boot-gate run on the local device.
+- **Removed / disabled a feature** → prune or move its flow + matrix row to the "out of scope (disabled flags)" section, so a red flow for a gone feature never blocks a build.
+- **testID debt** → if a new flow had to fall back to point-taps / text selectors (see `.maestro/README.md`), file/append the `testID` follow-up so the flow can be made deterministic.
+- **No user-facing surface changed** (infra / upstream-absorption / doc / ops-only sprint) → state "no regression-suite change owed" in the retro. Don't invent flows for a binary-identical tree.
+
+This is what makes the suite cover "all features over time" without anyone re-auditing the whole app each sprint — coverage accretes one sprint at a time at the moment the feature ships.
 8. **Update CLAUDE.md** — latest-sprint summary + any new standing rules.
 9. **Update memory + compact session.**
 

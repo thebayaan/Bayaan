@@ -11,16 +11,18 @@ A thin wrapper that drives the three sprint skills as one pipeline so you interv
   ⛔ GATE 1 (you approve scope)
    │  qariah-sprint-kickoff Steps 0–4  — context load · parallel-sprint collision detect ·
    │                                     upstream review · divergence ledger · TECH_DEBT bucket ·
-   │                                     filed-issue backlog (triage digest) · SCOPE
+   │                                     filed-issue backlog + loop-drafted-PR adoption (triage digest) · SCOPE
    │  → present scope (AskUserQuestion) → you approve or adjust
    ▼  ════════════ autonomous from here ════════════
    ├─ arm marker  .claude/.autonomous-run   (turns on the publish-guard hook ceiling)
    ├─ qariah-sprint-kickoff Steps 5–8       — worktree · ACTIVE_SPRINTS register · baseline boot-gate · memory
    ├─ qariah-sprint-execute                 — task plan → per-task isolated subagent + two-stage review +
    │                                           Tier-0 + functional-acceptance, looped to completion
-   ├─ qariah-post-sprint Steps 1–13         — land PR · /code-review (+ /security-review if flagged) · fixes ·
-   │                                           Tier-2 release boot-gate BOTH platforms · retro · CLAUDE.md ·
-   │                                           memory · divergence ledger · TECH_DEBT · branding · URL-leak · handoff
+   ├─ qariah-post-sprint Steps 0.6–13       — adopt loop-drafted fixes (0.6) · land PR · /code-review
+   │                                           (+ /security-review if flagged) · fixes · Tier-2 release boot-gate
+   │                                           BOTH platforms (Maestro smoke = Stage 1) · regression-suite update (6.5) ·
+   │                                           retro · CLAUDE.md · memory · divergence ledger · TECH_DEBT · branding ·
+   │                                           URL-leak · handoff
    ├─ qariah-post-sprint Step 14 PUBLISH    — ⚠️ INTERNAL/BETA ONLY (sprint branch → TestFlight beta;
    │                                           Play internal track). Never --public-beta, never prod.
    ├─ qariah-post-sprint Step 15            — close the ACTIVE_SPRINTS row
@@ -32,7 +34,7 @@ A thin wrapper that drives the three sprint skills as one pipeline so you interv
 
 ## The two gates — the only PLANNED stops
 
-1. **GATE 1 — scope approval (hard stop).** Run kickoff Steps 0–4, then present the scope with **`AskUserQuestion`** (goal, story list, divergences, upstream-PR targets, TECH_DEBT rows, **filed-issue pickups (feature requests / incident root-causes — with `#ref`s)**, branching strategy). **Wait for the user.** This is the one gate the user must answer before the pipeline proceeds. If they adjust scope, re-present.
+1. **GATE 1 — scope approval (hard stop).** Run kickoff Steps 0–4, then present the scope with **`AskUserQuestion`** (goal, story list, divergences, upstream-PR targets, TECH_DEBT rows, **filed-issue pickups (feature requests / incident root-causes — with `#ref`s)**, **loop-drafted PR adoptions (the daily fix-loop's draft PRs — `#ref`s + PR links — to land at close)**, branching strategy). **Wait for the user.** This is the one gate the user must answer before the pipeline proceeds. If they adjust scope, re-present.
 2. **GATE 2 — outcome review (stop + report).** After the beta publish + manifest close, stop and report: PR link, what landed vs deferred, both build numbers + iOS delivery UUID + Play track, boot-gate + Tier-2 evidence, and any "Send for review" action the user still owes in Play Console. Do **not** promote to public-beta or prod — that's the user's separate decision.
 
 ## Autonomous-mode marker + the publish ceiling (hard-enforced)
@@ -91,6 +93,6 @@ For a hands-off overnight run, the user can approve scope now and have the auton
 
 ## Maintenance note
 
-This wrapper is intentionally thin — all real work lives in the three sub-skills + `qariah-boot-gate-verify` + `docs/operations/verification-tiers.md` + the publish-guard hook. If you find yourself adding sprint logic here, it probably belongs in one of those instead. Keep this file about **orchestration + gates + guardrails** only.
+This wrapper is intentionally thin — all real work lives in the three sub-skills + `qariah-boot-gate-verify` + `docs/operations/verification-tiers.md` + `docs/operations/regression-test-plan.md` (the 3-stage device-validation plan the boot-gate + Tier-2 run) + the publish-guard hook. If you find yourself adding sprint logic here, it probably belongs in one of those instead. Keep this file about **orchestration + gates + guardrails** only.
 
 **Sibling skill:** `qariah-contribute` is the contributor-facing counterpart — same engine (`qariah-sprint-execute`) + same `docs/operations/verification-tiers.md`, but its own scope-intake (a contributor's idea, not our sprint sources) and no publish/close. Keep shared rules in the canonical sources so the two can't drift; `qariah-hygiene-sweep` checks for duplication.

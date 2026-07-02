@@ -1,0 +1,15 @@
+{
+  "_comment": "BrowserStack App Automate device sets for the 3-stage regression plan. Device strings are '<Device Name>-<OS version>' per BrowserStack's Maestro API. Reconcile names/versions against https://www.browserstack.com/list-of-browsers-and-platforms/app_automate before first use. Grounded in the live fleet (CLAUDE.md S34): Android 11/14 majority, Samsung/Xiaomi/OnePlus ~87%.",
+  "smoke": {
+    "android": ["Google Pixel 8-14.0", "Samsung Galaxy S23-13.0", "Xiaomi Redmi Note 12 Pro-12.0"],
+    "ios": ["iPhone 15 Pro-17", "iPhone SE 2022-16"]
+  },
+  "regression": {
+    "android": ["Google Pixel 8-14.0", "Samsung Galaxy S23-13.0", "Xiaomi Redmi Note 12 Pro-12.0", "Samsung Galaxy A55-14.0", "OnePlus 11R-13.0", "Google Pixel 6-12.0", "Samsung Galaxy Tab S9-13.0"],
+    "ios": ["iPhone 15 Pro-17", "iPhone SE 2022-16", "iPhone 13-16", "iPad 9th-15"]
+  },
+  "full": {
+    "android": ["Google Pixel 8-14.0", "Samsung Galaxy S25 Ultra-15.0", "Samsung Galaxy S23-13.0", "Samsung Galaxy A55-14.0", "Xiaomi Redmi Note 12 Pro-12.0", "OnePlus 11R-13.0", "Google Pixel 6-12.0", "Google Pixel 4-11.0", "Samsung Galaxy Tab S9-13.0"],
+    "ios": ["iPhone 16 Pro-18", "iPhone 15 Pro-17", "iPhone 13-16", "iPhone SE 2022-16", "iPad Pro 12.9 2022-16"]
+  }
+}

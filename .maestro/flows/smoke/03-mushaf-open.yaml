@@ -1,0 +1,13 @@
+# Stage-1: Mushaf opens and renders past the DigitalKhatt spinner.
+# NOTE: Mushaf page content is Skia-rendered (canvas, no a11y text nodes), so we
+# assert the RN chrome that frames a loaded page rather than the ayah text itself.
+appId: com.qariah.app
+tags:
+  - smoke
+---
+- launchApp
+- runFlow: ../../subflows/skip-onboarding.yaml
+- tapOn: "Mushaf"
+- extendedWaitUntil:
+    visible: "Al-Fatihah"
+    timeout: 8000

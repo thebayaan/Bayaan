@@ -45,15 +45,28 @@ Skip steps that don't apply, but explicitly note each skip with one-line reason.
 7. **Java 21 is active.** `java -version 2>&1 | head -1` shows `21.x` (NOT 25; see CLAUDE.md inherited Android build notes). `npm run android` already bakes `JAVA_HOME=java21` per Sprint 13's fix, so this is a fallback check for `gradlew` invoked directly.
 8. **Emulator is running OR will be started.** `adb devices` shows at least one `emulator-*` line in `device` state. If not, list the user's AVDs (`emulator -list-avds`) and pick `qariah_pixel_7` if present, else surface and ask.
 9. **`adb reverse` will be set after install** (hard-rule #11). Note this; the sub-step inside the run section actually does it. Without `adb reverse tcp:8081 tcp:8081`, the emulator hits Expo CLI's host LAN IP it can't reach, falls back to stale cached bundle, and the app appears to install but renders the old build. Pure-evil failure mode: `pm dump` shows the new `versionName` while the app's Settings → About reads the old version.
-10. **Cold-pressure mode is armed** (RELEASE build only; required for step 8 below). A WARM emulator is exactly the condition where the reciter-profile single-tab skeleton-hang race is WON — the `neighborsReady` gate's one-shot, no-timeout `useEffect` fires cleanly on a hot tree, so the bug NEVER reproduces in a warm gate. This is the process gap that let the Samsung cold-start hang ship twice. Before the cold-launch step, put the device under load so the cold-render race can actually surface — at minimum one of:
-   - Developer Options → **"Don't keep activities" ON**: `adb shell settings put global always_finish_activities 1` (revert with `0` after).
-   - Developer Options → **"Background process limit" → low** (e.g. "No background processes"): `adb shell settings put global background_process_limit 1` (revert with `-1`/device-default after).
-   - **Throttle CPU/network** (emulator only): launch the AVD with `-cpu-delay` / a slow netspeed (`emulator -avd <avd> -netspeed gsm`), or on a physical device throttle WiFi to ~64 kbps. Background a catalog upgrade by clearing app data first so first-launch runs `bundleFirstCatalog` background-upgrade while the profile opens.
-   Record which knob(s) you set so step 8 + the teardown can revert them. Skip ONLY with an explicit stated reason — a warm-only run does NOT satisfy this gate for a UI/reciter-profile-touching sprint.
+10. **Reciter-profile render is verified as a plain warm assertion — no cold-pressure setup.** The #114 single-tab skeleton hang is checked by a straight "do the surah rows render?" assertion in the run steps below. The earlier "arm cold-pressure (`always_finish_activities` / `background_process_limit` / CPU throttle) to force the race ×5" technique was **dropped — the pressure theory never panned out.** The real freeze cause was an invisible UI layer (the gorhom `BottomSheetBackdrop` eating touches; the Redmi-freeze H3 fix, PR #214/#227), and the cold-pressure repro was probabilistic and chasing the wrong variable. A real-world reciter-profile hang is now caught **in the field** by the reciter-profile surah-list watchdog (`reciter-profile-surahs-stalled`), not by a brittle local repro. See `docs/operations/regression-test-plan.md` §Instrumentation.
 
 ---
 
 ## Run procedure
+
+### Automated flows (Maestro) — the codified Stage-1 pass
+
+The `.maestro/flows/smoke/` suite encodes exactly the assertions below (launch past splash · all 5 tabs render · browse → single-rewaya reciter → **surah rows render, not skeleton (#114)** · Mushaf opens past the DigitalKhatt spinner) as portable YAML that runs **identically on a local attached device and on BrowserStack** — this is Stage 1 of `docs/operations/regression-test-plan.md`. Prefer it as the mechanical pass:
+
+```bash
+export JAVA_HOME=$(/usr/libexec/java_home -v 21)
+export PATH="$HOME/.maestro/bin:$HOME/Library/Android/sdk/platform-tools:$PATH"
+# There is ONE Pixel. Acquire the device lock so a parallel run (the daily
+# triage-loop smoke, another sprint's boot-gate) can't collide — see gotcha #7
+# / .maestro/README.md "Device contention". Hold it for the WHOLE device session:
+scripts/with-device-lock.sh --label="boot-gate smoke" -- \
+  maestro test .maestro/flows/smoke/        # local attached device (preferred)
+# no local device attached → scripts/browserstack/run-maestro.sh --set=smoke (needs BROWSERSTACK_* creds)
+```
+
+The raw-`adb` platform steps below share that one device too. If a parallel device workflow may be running, run the whole session inside a held lock (`scripts/with-device-lock.sh --label="boot-gate" -- bash` then work in that subshell) rather than per-command — the lock is re-entrant, so nested `scripts/*` device calls (e.g. `android-device-smoke.sh`, which self-locks) won't deadlock. Run the smoke suite against the build under test, then use the platform steps below for the pieces the flows don't yet assert on their own — the release-build variant, the **audio-onset** advisory, the raw **logcat / sim-log** crash-marker tail, and screenshot evidence. Maestro text selectors are **full-match regex** and the S33 background-playback prompt can steal launch focus — the flows already handle both (see `.maestro/README.md`); if you hand-write a new assertion, wildcard it (`.*JUZ.*`) and dismiss the prompt first. A red Maestro flow is a boot-gate FAIL exactly like a failed manual step. When the sprint added/changed a user-facing feature, its flow should have been added/updated at close (`qariah-post-sprint` Step 6.5) — a stale suite that no longer covers a shipped feature is itself a gap to flag.
 
 ### iOS
 
@@ -76,18 +89,16 @@ Skip steps that don't apply, but explicitly note each skip with one-line reason.
 5. **Verify "launched past splash."** Confirm BOTH:
    - `adb shell dumpsys activity activities | grep -i topResumedActivity` shows `com.qariah.app/.MainActivity` (or the variant) — NOT the splash activity, NOT the system launcher.
    - Screenshot via `adb exec-out screencap -p > /tmp/qariah-bootgate-android.png` shows content beyond splash.
-6. **Cold-launch-under-pressure reciter-profile render check (TECH_DEBT #114 — RELEASE build, Android-only).** The 2026-06-04 whole-catalog hotfix shipped a single-tab reciter-profile **skeleton hang** that the splash/Listen-tab gate was blind to — and iOS structurally cannot catch it (Android's `ScrollView` skips `onContentSizeChange` for a non-scrollable single-tab pager, so the `neighborsReady` gate never lifts; UIScrollView always fires the callback). The same class shipped a SECOND time (the 2026-06 Samsung hangs) because the warm-emulator gate WINS the very race it's meant to catch — see `planning/samsung-hang-hypotheses-2026-06-08.md`. So this step is **mandatory, Android-specific, RELEASE-only, and must run on a true COLD launch under load** (pre-flight step 10).
-   - **Arm cold-pressure** per pre-flight step 10 if not already (e.g. `adb shell settings put global always_finish_activities 1`; optionally `background_process_limit 1`; throttle CPU/network). For the most faithful repro, `adb shell pm clear com.qariah.app` first so the next launch runs `bundleFirstCatalog` background-upgrade concurrently with the profile open (the real cold-reinstall shape).
-   - **Force a true cold start:** `adb shell am force-stop com.qariah.app` and clear it from recents (`adb shell input keyevent KEYCODE_APP_SWITCH` then swipe away, or `adb shell am kill com.qariah.app`), THEN relaunch: `monkey -p com.qariah.app -c android.intent.category.LAUNCHER 1`. Do not reuse a warm process.
-   - Once past splash, from the Listen tab tap a reciter card: `adb shell input tap <x> <y>` on a visible card (device-coordinate caveat — Sprint 15: read coords from the screencap header, not the on-screen viewer). Open a **SINGLE-REWAYA** reciter — exactly one rewaya tab (e.g. a Hafs · Murattal reciter such as **Zaynab Talha** or **Hajjah Maria Ulfah**; Chaymae Belhadri / Bara'a Mahfouz / A'tii Qah Suhaimi also work). Most of the Qariah catalog is `userUploads:false` single-rewayah — exactly the class that hung. Open it **immediately after splash** while the catalog background-upgrade is still in flight; that's the race window.
-   - Poll a screencap up to ~6s: `adb exec-out screencap -p > /tmp/qariah-bootgate-android-reciter.png`.
-   - **Assert the surah rows RENDER within ~6s** — numbered surah names (Al-Fatihah, Al-Baqarah, …). If the list is **still skeleton/shimmer placeholders after ~6s → FAIL** (the #114 / 2026-06-04 class, recurring probabilistically under cold-slow render). Repeat the cold-launch + open-single-rewaya loop ~5× with a force-stop between each, since the race is probabilistic — a single warm pass is not sufficient evidence.
-   - RELEASE only: the hang reproduced identically on release `3.1.8 (1261)`, and debug-build slowness is a separate non-signal (hard-rule #15). A debug pass here is meaningless for this gate.
+6. **Reciter-profile render check (TECH_DEBT #114 — Android-only).** The 2026-06-04 whole-catalog hotfix shipped a single-tab reciter-profile **skeleton hang** that the splash/Listen-tab gate was blind to — and iOS structurally cannot catch it (Android's `ScrollView` skips `onContentSizeChange` for a non-scrollable single-tab pager, so the `neighborsReady` gate never lifts; UIScrollView always fires the callback). Verify the surah list renders:
+   - From the Listen tab, tap a reciter card: `adb shell input tap <x> <y>` (device-coordinate caveat — Sprint 15: read coords from the screencap header, not the on-screen viewer). Open a **SINGLE-REWAYA** reciter — exactly one rewaya tab (e.g. a Hafs · Murattal reciter such as **Zaynab Talha** or **Hajjah Maria Ulfah**; Chaymae Belhadri / Bara'a Mahfouz / A'tii Qah Suhaimi also work). Most of the Qariah catalog is `userUploads:false` single-rewayah — exactly the class that hung.
+   - Screencap: `adb exec-out screencap -p > /tmp/qariah-bootgate-android-reciter.png`.
+   - **Assert the surah rows RENDER within ~6s** — numbered surah names (Al-Fatihah, Al-Baqarah, …), not skeleton/shimmer placeholders.
+   - **No cold-pressure setup, no ×5 loop.** The "force a cold launch under load to win the race" technique was dropped — the pressure theory didn't pan out (real cause: the gorhom-backdrop invisible-UI-layer, Redmi H3 fix, PR #214/#227). A skeleton hang here is a **dropped fix to find in the diff** (see Failure handling), and real-world recurrence is caught in the field by the reciter-profile surah-list watchdog (`reciter-profile-surahs-stalled`). RELEASE is still preferred — debug slowness is a separate non-signal (hard-rule #15).
 7. **Audio-onset stutter check (RELEASE, advisory — note in report, NOT a hard gate yet).** On the same single-rewaya reciter, start playback (tap a surah row) and capture audio-buffer logs for ~10s starting at playback onset:
    `adb logcat -v time | grep -iE 'AudioTrack|underrun|AudioFlinger.*underrun|buffer.*(under|empty)'` (run for ~10s, then Ctrl-C, or `timeout 10 adb logcat -v time | grep -iE ...`).
    A **cluster of underrun lines at playback start** indicates the start-of-playback stutter class — cold-start CPU/IO contention starving the audio buffer as the surah list + audio init compete for the main thread. Note the count + whether it clusters at onset in the report. Advisory only for now: record it, don't fail the gate on it.
 8. **Tail logcat for the last 30 seconds.** `adb logcat -d -t 30 *:E | head -50`. No `FATAL EXCEPTION` or `AndroidRuntime` crash lines.
-9. **Revert cold-pressure knobs** (teardown): undo whatever step 6 armed — `adb shell settings put global always_finish_activities 0`, `adb shell settings put global background_process_limit -1`, restore netspeed/CPU. Leaving "Don't keep activities" on silently degrades every later run.
+9. **Teardown:** none required — this gate no longer modifies any device settings (cold-pressure knobs were removed).
 
 ---
 
@@ -98,7 +109,7 @@ Return a structured result. Either platform passes ONLY if all of:
 - App is installed (`get_app_container` resolves / `pm list packages` shows the package).
 - App is foreground (`get_app_container` returns container / `topResumedActivity` is the MainActivity).
 - Screenshot shows content past splash (visual inspection, not automated).
-- **(Android, RELEASE) a SINGLE-REWAYA reciter profile's surah list renders actual rows within ~6s on a COLD launch under load, not the skeleton** (TECH_DEBT #114 — Android-only; skip on iOS, which can't exhibit the bug). A warm-emulator pass does NOT satisfy this — the warm gate wins the race the bug needs to lose. Run the cold-launch loop ~5×.
+- **(Android) a SINGLE-REWAYA reciter profile's surah list renders actual rows within ~6s, not the skeleton** (TECH_DEBT #114 — Android-only; skip on iOS, which can't exhibit the bug).
 - Last 30s of logs contain no crash markers.
 
 The **audio-onset stutter check** (Android run step 7) is **advisory** — note its result in the report but it does not flip the gate to FAIL.
@@ -132,7 +143,7 @@ When reporting the failure, include:
 - Gradle `BUILD SUCCESSFUL in <20s` followed by nothing on the emulator → incremental build returned cached APK; force-stop + reinstall: `adb shell am force-stop com.qariah.app && adb install -r android/app/build/outputs/apk/release/app-release.apk`.
 - `Java HOME` mismatch (Java 25 picked up instead of 21) → re-export `JAVA_HOME=$(/usr/libexec/java_home -v 21)` and retry. Don't trust `gradlew` to pick the right toolchain on its own.
 - Emulator hung at "Android" boot logo → `adb emu kill && emulator -avd <avd> -no-snapshot-load -wipe-data`. Last-resort because `-wipe-data` clears app state.
-- Reciter profile stuck on the skeleton forever (header renders, surah list never does) → the single-tab `neighborsReady` gate (TECH_DEBT #114). First confirm the `tabs.length <= 1` gate-dismiss `useEffect` still exists in `components/reciter-profile/ReciterProfile.tsx` — it's a confirmed Sprint-24-rule-#4 recurrence site (TECH_DEBT #115; carries a "DO NOT DROP" comment); any wholesale upstream-take of that file can silently drop it. BUT note: the 2026-06 Samsung recurrence had the `useEffect` **present** and still hung — it's a one-shot, no-timeout, after-commit gate that loses its race under cold-slow render (`planning/samsung-hang-hypotheses-2026-06-08.md` A1/A3). If the fix is present and it still hangs on a cold-pressure run, that's the probabilistic class, not a dropped fix — the durable cure is to make single-tab dismissal render-derived (not effect-derived) with a timeout backstop. A warm gate will NOT reproduce either form; only the cold-under-pressure step 6 does.
+- Reciter profile stuck on the skeleton forever (header renders, surah list never does) → the single-tab `neighborsReady` gate (TECH_DEBT #114). Confirm the `tabs.length <= 1` gate-dismiss `useEffect` still exists in `components/reciter-profile/ReciterProfile.tsx` — it's a confirmed Sprint-24-rule-#4 recurrence site (TECH_DEBT #115; carries a "DO NOT DROP" comment); any wholesale upstream-take of that file can silently drop it. (The earlier "the Samsung recurrence is a cold-pressure race the warm gate can't reproduce" theory **did not pan out** — the real freeze cause was an invisible UI layer, the gorhom backdrop / Redmi H3 fix, PR #214/#227. So a skeleton hang here is a **dropped fix to find in the diff**, not a pressure race to reproduce.) The durable cure is render-derived single-tab dismissal with a timeout backstop; the field detector for any real-world recurrence is the reciter-profile surah-list watchdog (`reciter-profile-surahs-stalled`).
 
 ---
 
@@ -148,7 +159,7 @@ Boot-gate result for <branch> @ <short SHA>
            Build log:  <path or "n/a">
   Android: PASS | FAIL — <one-line reason>
            Screenshot:       /tmp/qariah-bootgate-android.png
-           Reciter (#114):   /tmp/qariah-bootgate-android-reciter.png  (RELEASE, cold-under-pressure, single-rewaya: surah rows render <6s, not skeleton; N/5 cold-launch passes)
+           Reciter (#114):   /tmp/qariah-bootgate-android-reciter.png  (single-rewaya: surah rows render <6s, not skeleton)
            Audio onset:      advisory — <no underrun cluster | N underrun lines at playback start>
            Build log:        <path or "n/a">
   Overall: PASS | FAIL  (PASS iff both halves PASS; audio-onset is advisory, never flips this)

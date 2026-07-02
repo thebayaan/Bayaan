@@ -124,6 +124,13 @@ ORG_GRADLE_PROJECT_reactNativeArchitectures=arm64-v8a \
   [--launch-url='<deeplink that exercises the fixed surface>']
 ```
 
+`android-device-smoke.sh` **self-serializes on the single device** — it re-execs
+under `scripts/with-device-lock.sh` (label `android-device-smoke`), so a concurrent
+boot-gate / triage-loop smoke / Maestro run blocks instead of colliding (the worst
+collision is the Maestro instrumentation wedge — `.maestro/README.md` gotcha #7). No
+extra ceremony needed here; if you run the `android-archive.sh` build under contention
+too, that's CPU-only (no device) and doesn't need the lock.
+
 A PASS means: process survived, no fresh native abort / FATAL, and the bug's
 signature did **not** reappear. A FAIL blocks the PR — keep iterating, do not
 open a PR on a failing smoke.

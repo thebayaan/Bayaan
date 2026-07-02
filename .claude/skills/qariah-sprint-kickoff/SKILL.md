@@ -104,7 +104,10 @@ crashes), user-voice issues (store reviews, TestFlight feedback), **feature requ
 incident umbrellas. The daily triage **fix-loop** drains the small, stack-traced, single-PR
 bugs (the "loop queue") into draft PRs on its own — but it **deliberately never touches**
 feature requests, incident root-causes, or cross-cutting work. **Those fall through the
-crack unless a sprint picks them up.** This step is where kickoff sees them.
+crack unless a sprint picks them up.** And separately: the draft PRs the loop *does* open it
+**never merges** (they await the Tier-2 device/OEM gate a sprint provides). So a sprint does
+two things with the loop's output — it **picks up** what the loop won't touch, and it
+**adopts + lands** what the loop already drafted. This step is where kickoff sees both.
 
 Pull the bucketed partition from the canonical digest (read-only; writes nothing):
 
@@ -129,11 +132,13 @@ the loop won't or can't finish; never re-scope what it already drafted):
 | 🐛 **actionable** that is **pinned-open** or too big for one loop PR | Candidate. Pinned = under active work that a sprint may be the right home to finish; cross-cutting bugs exceed the loop's one-PR remit. |
 | 💥 **native-crash** at `critical`, recurring | Candidate for a hardening/investigation story (device/OEM work the loop can't do from a stack alone). |
 | 📝 feedback · ⭐ reviews · 📉 release-health | **Not stories** — signals. Fold into *prioritization rationale* (e.g. a ★1 "won't open" cluster argues for prioritizing the cold-start incident), and flag release-health/owner-action items to the user. |
-| 📋 **awaiting-merge** (`remediation-drafted`) | **Do NOT scope.** The loop already opened a draft PR — re-scoping double-works it. Mention it's in flight, nothing more. |
+| 📋 **awaiting-merge** (`remediation-drafted`) | **Adopt — do NOT re-implement.** The loop already opened a twice-reviewed, gate-passed draft PR; re-scoping it as a story double-works it. Instead surface each (**#ref + PR link**) as an **adoption candidate** — `post-sprint` Step 0.6 merges the sound ones into the sprint branch so they ride the sprint's Tier-2 boot-gate (the device gate they're waiting on) + beta. List them so GATE 1 can confirm which to adopt. |
 
-Output of this step: a draft list of **issue-derived candidate stories** (each with its
-`#ref`), plus a one-line "the loop is already handling N bugs (draft PRs)" note so Step 4
-doesn't double-schedule the loop's work.
+Output of this step: (1) a draft list of **issue-derived candidate stories** (each with its
+`#ref`) for Step 4, and (2) a list of **loop-drafted PRs to adopt** — each with its `#ref` +
+PR link — which are *landed at close* (`post-sprint` Step 0.6), not re-implemented as stories.
+Both go into the GATE 1 scope presentation so the user approves the story set AND which draft
+PRs to adopt in one pass.
 
 ## Step 4 — Scope the sprint + verify scope with user
 
@@ -149,9 +154,10 @@ Combine the carryover stories (from handoff) + Bucket A picks (from step 3) + se
 - Stories (with acceptance criteria) — clearly mark TECH_DEBT pickups with their row numbers and filed-issue pickups with their GitHub `#ref`s
 - Divergences planned (cross-ref ledger)
 - Upstream PRs planned (with target PR titles)
+- **Loop-drafted PRs to adopt at close** (from Step 3.5) — each `#ref` + PR link. These are *landed* via `post-sprint` Step 0.6, not re-implemented as stories; list them separately so they're not confused with new build work.
 - Boot-gate verification plan (iOS + Android, both)
 
-**Verify scope back to the user.** Present the scope as a short summary — goal, story list (max 1-line each), divergences, upstream-PR targets, TECH_DEBT rows being bundled. **Proceed unless the user objects in the same turn.** This is a soft gate, not a hard one — for a cold-start `/qariah-sprint-kickoff` the goal is to move into worktree setup without a second prompt unless the user pushes back.
+**Verify scope back to the user.** Present the scope as a short summary — goal, story list (max 1-line each), divergences, upstream-PR targets, TECH_DEBT rows being bundled, **and the loop-drafted PRs to adopt (with #refs)**. **Proceed unless the user objects in the same turn.** This is a soft gate, not a hard one — for a cold-start `/qariah-sprint-kickoff` the goal is to move into worktree setup without a second prompt unless the user pushes back.
 
 ## Step 5 — Set up the sprint worktree + register in manifest
 

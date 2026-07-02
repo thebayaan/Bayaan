@@ -15,6 +15,7 @@ import {CircularReciterCard} from './cards/CircularReciterCard';
 import {useFavoriteReciters} from '@/hooks/useFavoriteReciters';
 import {RecentReciterCard} from '@/components/cards/RecentReciterCard';
 import {useLoved} from '@/hooks/useLoved';
+import {useContentReadyWatchdog} from '@/hooks/useContentReadyWatchdog';
 import {
   useRecentlyPlayedStore,
   RecentlyPlayedTrack,
@@ -42,6 +43,7 @@ import {
 // Sprint 14 — SURAHS / SurahCard / GRADIENT_COLORS imports dropped along with
 // the Sprint-13 standalone "Explore by Surah" row.
 import {useTimestampStore} from '@/store/timestampStore';
+import {useReciterStore} from '@/store/reciterStore';
 import {getAllRewayatTypes, RewayatInfo} from '@/data/rewayatCollections';
 import RewayatCard from '@/components/cards/RewayatCard';
 import {getAllCountries, CountryInfo} from '@/data/countryCollections';
@@ -485,6 +487,18 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   const downloads = useDownloadStore(state => state.downloads);
   const {playlists} = usePlaylists();
   const {incrementRecitersViewOpenCount, shouldShowNewToQuran} = useSettings();
+
+  // TECH_DEBT #154 — content-ready watchdog for the Listen tab. The catalog
+  // gates every catalog-dependent row; if `isInitialized` never flips, this
+  // self-reports `screen-content-stalled` (field-only, full-fleet). Mirrors the
+  // Mushaf wiring (app/mushaf.tsx). Report-only — no behaviour change. This is
+  // the instrument-don't-cold-pressure-gate posture (regression-test-plan.md).
+  const catalogReady = useReciterStore(s => s.isInitialized);
+  useContentReadyWatchdog({
+    screen: 'listen',
+    ready: catalogReady,
+    awaiting: 'catalog',
+  });
 
   // Generate a session seed once when the component first mounts
   // This persists across re-renders but changes on app restart

@@ -34,6 +34,15 @@
 
 set -uo pipefail
 
+# Serialize the single shared device (scripts/with-device-lock.sh). Re-exec under the
+# lock unless a parent already holds it (QARIAH_DEVICE_LOCK_HELD set) — so a parallel
+# boot-gate / triage-loop smoke / Maestro run can't collide on the one Pixel. Degrades
+# to running unlocked if the lock helper is somehow absent, and skips locking for --help.
+case " $* " in *" -h "*|*" --help "*) _SKIP_LOCK=1 ;; *) _SKIP_LOCK="" ;; esac
+if [ -z "${QARIAH_DEVICE_LOCK_HELD:-}" ] && [ -z "$_SKIP_LOCK" ] && [ -x "$(dirname "$0")/with-device-lock.sh" ]; then
+  exec "$(dirname "$0")/with-device-lock.sh" --label="android-device-smoke" -- "$0" "$@"
+fi
+
 PKG="com.qariah.app"
 APK=""
 SERIAL="${ANDROID_SERIAL:-}"

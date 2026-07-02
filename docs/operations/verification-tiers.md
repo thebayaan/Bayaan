@@ -2,6 +2,8 @@
 
 Single source of truth for **which checks run when**. Cited by `qariah-sprint-execute` (Tier 0, per task), `qariah-post-sprint` (Tier 1 pre-merge, Tier 2 pre-publish), and any ad-hoc change outside a sprint.
 
+This is the *automated-gate* axis. Its device-validation companion is [`regression-test-plan.md`](./regression-test-plan.md) — the 3-stage pipeline (Stage 1 boot gate → Stage 2 full regression → Stage 3 internal beta) that runs **per build / per publish**. The two map cleanly: Tier 2's boot-gate **is** Stage 1 (the `.maestro/flows/smoke/` suite); the Stage-2 `flows/regression/*` suite is the heavier "full regression" you run on a risky/RC build; Stage 3 is the post-sprint beta + soak. Keep them consistent — a check added to one belongs in the other's mapping.
+
 The goal is two-sided: **cheap feedback often, the full regression only at the gates where it actually buys safety.**
 - Never end-load every check to close-out — that is the recurring "caught at close-out / post-close / in the beta" failure class the CLAUDE.md is full of.
 - Never run the heavy both-platform release gate on a doc-only change — a binary-identical tree owes no boot-gate.
@@ -12,7 +14,7 @@ Three tiers. Each is a superset of the one above on the dimensions they share.
 |---|---|---|---|---|
 | **0** | Per-task smoke (lite) | `npx tsc --noEmit` over the changed scope · `eslint --fix` on the changed files · targeted Jest (`npx jest <suites touching changed files>`) · **boot-gate-lite** *only if* the task touched the boot / render / native path (one debug launch on the already-running platform — see note) | seconds–~1 min | every task in `qariah-sprint-execute`; any mid-sprint iteration |
 | **1** | Pre-merge | full `npx tsc --noEmit` · full Jest (`npm run test:ci`) · `npm run lint` · branding-conformance grep (post-sprint Step 12) · `./scripts/check-url-leaks.sh` · `/code-review` of the branch diff | ~few min | before opening / merging the sprint PR to `qariah-main` |
-| **2** | **Full regression (pre-publish)** | everything in Tier 1 **+ `qariah-boot-gate-verify` `variant: release, platforms: both`** (the hard-rule #5 gate, incl. the Android cold-pressure reciter-profile render check) · **ADB-driven device-behavior checks on the release build** (the boot-gate's reciter→surah→play tap-through: `adb shell input tap` + `screencap` asserts + `logcat` — Bucket B) · `node scripts/verify-version-sync.js` · versionCode / build-number monotonicity check | 20–40+ min | before ANY beta or prod publish; after a native-dep change; after an upstream-absorption merge; merging app-runtime changes to `qariah-main` |
+| **2** | **Full regression (pre-publish)** | everything in Tier 1 **+ `qariah-boot-gate-verify` `variant: release, platforms: both`** (the hard-rule #5 gate = regression-plan **Stage 1**; runs the `.maestro/flows/smoke/` suite + the Android reciter-profile render check) · **ADB-driven device-behavior checks on the release build** (the boot-gate's reciter→surah→play tap-through: `adb shell input tap` + `screencap` asserts + `logcat` — Bucket B) · **for a risky/RC build, the regression-plan Stage-2 `flows/regression/*` suite** (local device or the BrowserStack fleet matrix) · `node scripts/verify-version-sync.js` · versionCode / build-number monotonicity check | 20–40+ min | before ANY beta or prod publish; after a native-dep change; after an upstream-absorption merge; merging app-runtime changes to `qariah-main` |
 
 ## boot-gate-lite (Tier 0) is NOT the boot gate
 
@@ -66,7 +68,7 @@ A **Claude Cloud contributor** (`CONTRIBUTING-CLAUDE-CLOUD.md`) runs the same ti
 The tiers above answer *which checks run when*. This answers *what kind of check catches what* — because compile + boot ≠ behavior, and the boot-gate is a smoke test, not a behavioral one. `qariah-sprint-execute` routes every task by bug class:
 
 - **Bucket A — logic / data-contract / config.** Jest assertions. Two standing suites run inside every full-Jest pass (Tier 1+): **`data/__tests__/catalog-contract.test.ts`** (non-empty + unique slugs, https audio origins, valid partial ayah ranges) and **`config/__tests__/branding-invariants.test.ts`** (appName, App-Store id, no shadowed `homeRowConfig`). Each assertion maps to a real shipped bug; extend them when a task adds an invariant.
-- **Bucket B — RN render / native / device behavior.** An **ADB-driven device check** — the same mechanism `qariah-boot-gate-verify` already uses (`adb shell input tap`, `adb exec-out screencap`, assert the rendered state, `adb logcat`), scripted for the behavior the change touches; plus an RNTL component test where the behavior is assertable off-device. Runs in Tier 2. *(Future maturation: formalize the repeated device scripts into Maestro E2E flows once they're worth it — not needed yet.)*
+- **Bucket B — RN render / native / device behavior.** Two layers: (1) the **`.maestro/flows/` suites** — portable YAML that runs the launch / tab / browse→render / Mushaf assertions identically on a local device and on BrowserStack (`flows/smoke/` = Stage 1, `flows/regression/*` = Stage 2); (2) **ad-hoc ADB device checks** for behavior a flow doesn't cover yet — the same mechanism `qariah-boot-gate-verify` uses (`adb shell input tap`, `adb exec-out screencap`, assert rendered state, `adb logcat`) — plus an RNTL component test where the behavior is assertable off-device. Runs in Tier 2. **When a sprint adds/changes a user-facing feature, add or update its Maestro flow at close** (`qariah-post-sprint` Step 6.5 + the `regression-test-plan.md` coverage matrix) so the suite keeps pace with the app — a flow the change makes stale is a regression-coverage gap, not a passing suite.
 
 The rule: a change's functionality is proven by the layer that catches its bug class — never assumed because the boot-gate was green.
 
@@ -85,3 +87,5 @@ The rule: a change's functionality is proven by the layer that catches its bug c
 | Version sync | `node scripts/verify-version-sync.js` |
 | Boot-gate (lite, per-task) | one debug launch on the booted platform — NOT the skill |
 | Boot-gate (full) | invoke `qariah-boot-gate-verify` `variant: release, platforms: both` |
+| Maestro smoke (Stage 1) | `maestro test .maestro/flows/smoke/` (local) · `scripts/browserstack/run-maestro.sh --set=smoke` (BS fallback) |
+| Maestro regression (Stage 2) | `maestro test .maestro/flows/regression/` (local) · `scripts/browserstack/run-maestro.sh --set=regression` (BS matrix) |

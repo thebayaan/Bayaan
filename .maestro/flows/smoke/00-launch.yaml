@@ -1,0 +1,18 @@
+# Stage-1 boot gate: app launches past splash and a primary surface renders.
+# Runs identically on the Pixel 3 (local) and every BrowserStack device.
+appId: com.qariah.app
+tags:
+  - smoke
+  - boot
+---
+- launchApp
+# Dismiss the background-playback prompt if it appears on launch (S33 battery prompt;
+# a native dialog steals the a11y focus, hiding the tab bar from the query).
+- runFlow:
+    when:
+      visible: "NOT NOW"
+    commands:
+      - tapOn: "NOT NOW"
+# Past splash ⇒ the bottom tab bar is present (persists on every tab + Mushaf).
+- assertVisible:
+    text: "Listen"

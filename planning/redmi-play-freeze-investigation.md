@@ -1,5 +1,7 @@
 # Redmi Note 9 play-path UI freeze — investigation log
 
+> **⚠️ POST-SCRIPT (2026-06-30):** the **H1 `launchOnMain`** fix was later **A/B-proven redundant and REVERTED (PR #227)** — **H3 (the gorhom backdrop gate) is the sole load-bearing fix.** The "Both stacked bugs fixed: H1 + H3" framing in the status block below predates that revert. The event-driven `waitForLoaded` was kept as a strictly-safer pattern, not as the freeze fix. The "pressure/race" theory for the reciter-skeleton (#114) class also did not pan out — see `samsung-hang-hypotheses-2026-06-08.md`'s superseded banner.
+
 **Living document.** Captures every hypothesis tried, what ruled it in/out, the
 findings, the fixes, the validation chronology, and the open questions.
 Updated 2026-06-19. **STATUS: ✅ RESOLVED — tester CONFIRMED build 1365 cleared the freeze on the real

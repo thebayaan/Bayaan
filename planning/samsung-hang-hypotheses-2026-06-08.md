@@ -1,5 +1,7 @@
 # Samsung "unable to use the app" — ranked root-cause hypotheses (2026-06-08)
 
+> **⚠️ SUPERSEDED (2026-06-30).** The pressure / cold-render-race diagnosis in this doc **did not pan out.** The real freeze cause was an invisible UI layer — the gorhom `BottomSheetBackdrop` eating touches on a slow CPU (the Redmi-freeze **H3** fix, PR #214/#227). **Do NOT act on the "add cold-pressure to the boot-gate" recommendation below** — it was removed from `qariah-boot-gate-verify` for exactly this reason. F-A (reciter skeleton) is the #114 `neighborsReady` *dropped-fix* class (find it in the diff), now monitored in the field via `useContentReadyWatchdog` → `screen-content-stalled`. Kept as the investigation record only.
+
 **Two distinct failures on one Samsung (One UI, Android 14/15-era), both reproducing across reinstalls:**
 
 - **F-A: Reciter-profile surah list stuck on grey skeleton forever.** Header renders (photo, name, "N recitations", country, single rewaya tab e.g. "Hafs · Murattal"); audio can be playing; the surah list below never resolves.

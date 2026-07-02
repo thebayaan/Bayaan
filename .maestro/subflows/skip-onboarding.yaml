@@ -1,0 +1,28 @@
+# Reusable: get to the main app surface from any cold-start landing.
+# Handles the full 3-step onboarding (shown after `clearState`) AND is a no-op when already
+# onboarded (restoreSession may land on any tab/Mushaf — the whole sequence is guarded on "Skip").
+# Onboarding exit order: intro carousel "Skip" → final "Get started" → sign-in "Skip for now".
+# Casing is exact (Maestro text = full-match regex): "Get started" / "Skip for now".
+# The steps are nested under the "Skip" guard with waits so each screen transition settles.
+appId: com.qariah.app
+---
+- runFlow:
+    when:
+      visible: "Skip"
+    commands:
+      - tapOn: "Skip"
+      - extendedWaitUntil:
+          visible: "Get started"
+          timeout: 6000
+      - tapOn: "Get started"
+      - extendedWaitUntil:
+          visible: "Skip for now"
+          timeout: 6000
+      - tapOn: "Skip for now"
+# S33 background-playback prompt — a native dialog that can appear on launch in either mode
+# (onboarded or fresh); dismiss it independently of the onboarding guard above.
+- runFlow:
+    when:
+      visible: "NOT NOW"
+    commands:
+      - tapOn: "NOT NOW"
