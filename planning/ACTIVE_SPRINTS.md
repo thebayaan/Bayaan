@@ -33,7 +33,15 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-*(none)*
+### Sprint 40 — Upstream absorption: Expo SDK 55 → 56 + upstream delta (#247)
+- **Status:** Active — kicked off 2026-07-01 (autonomous via `qariah-sprint-run`, GATE-1 "SDK 56 absorption (full run)"). Branch `sprint-40-qariah-sdk56-upstream-absorption`, worktree `.claude/worktrees/infallible-swartz-4b33a3`, base `qariah-main @ 0fa69f0e`. Plan: `planning/sprint-40-plan.md`.
+- **Goal:** Absorb `upstream/develop` (Expo SDK 55→56 + feature/chore delta) onto `qariah-main`, preserving Qariah divergences, verified on the Pixel 3 + an internal beta. Resolves the deferred #247.
+- **Story IDs:** S40.0 (merge + resolve 32 conflicts), S40.1 (re-verify mmkv/screens patches vs SDK 56), S40.2 (npm install + tsc + Jest + branding + URL-leak), S40.3 (both-platform RELEASE boot-gate + internal beta).
+- **File footprint (from the sizing merge — 32 conflicts):** `package.json`/`package-lock.json`; `android/app/build.gradle`+`AndroidManifest.xml`+`res/values/styles.xml`+11× `splashscreen_logo.png`; `ios/{Podfile.lock, Qariah.xcodeproj/project.pbxproj, Qariah/Supporting/Expo.plist, Bayaan/Info.plist, ExportOptions.example.plist, ShareExtension/ShareViewController.swift}`; `android/app/src/main/play/*`; `app.config.js` (kept-deleted); `app/(tabs)/(c.collection)/collection/notes.tsx`; `components/reciter-profile/ReciterProfile.tsx`; `patches/*`; broad app-wide react-navigation→expo-router re-export sweep.
+- **External-state-write claims:** internal TestFlight (`com.qariah.app.beta`) + Play **internal** track ONLY (autonomous ceiling). **No R2 mutation. No DATA_VERSION bump (stays 9).** No upstream Bayaan PR pushes.
+- **Reserved counters:** DIVERGENCE_LEDGER "2026-07-01 — Sprint 40" section; TECH_DEBT **#167+**; DATA_VERSION unchanged (9).
+- **Collision check (hard-rule #14):** zero other Active/Closing sprints at kickoff → branch off `qariah-main`. Worktree drift noted (`intelligent-meitner-7e04e3` 16 unmerged app commits; `compassionate-wozniak-64cfa8` stale) — not registered sprints, not external-state, git-recoverable.
+- **TestFlight beta:** pending.
 
 ---
 
