@@ -1,6 +1,6 @@
 ---
 name: qariah-contribute
-description: Guided contributor development loop for Qariah v2 — for a Claude Cloud collaborator (no Mac) who has their OWN idea, feature, or bug to work on, NOT scope drawn from the maintainer's sprint plans / TECH_DEBT / issue backlog. Mirrors qariah-sprint-run's shape (understand → implement with a fresh isolated subagent + two-stage review per task → verify → open a PR to qariah-main) minus the owner-only scoping, publishing, and close-out. Reuses the qariah-sprint-execute engine + docs/operations/verification-tiers.md so it can't drift from how the maintainer works. Use when a contributor says "I want to build/fix X", "start a change", "work on this feature/bug", or runs /qariah-contribute. NOT for the maintainer running a sprint (that's qariah-sprint-run), and never for anything that publishes.
+description: Guided contributor development loop for Qariah v2 — for a Claude Cloud collaborator (no Mac) who has their OWN idea, feature, or bug to work on, NOT scope drawn from the maintainer's sprint plans / TECH_DEBT / issue backlog. Mirrors qariah-sprint-run's shape (understand → implement with a fresh isolated subagent + two-stage review per task → verify → open a PR to qariah-main) minus the owner-only scoping, publishing, and close-out. Reuses the qariah-sprint-execute engine + docs/operations/verification-tiers.md + the .maestro regression suites so it can't drift from how the maintainer works. Use when a contributor says "I want to build/fix X", "start a change", "work on this feature/bug", or runs /qariah-contribute. NOT for the maintainer running a sprint (that's qariah-sprint-run), and never for anything that publishes.
 ---
 
 # Qariah v2 Contributor Dev Loop
@@ -11,7 +11,7 @@ understanding → implementation → validation → a PR to `qariah-main`, with 
 project's best practices baked in. The maintainer reviews, merges, and publishes.
 
 Read [`CONTRIBUTING-CLAUDE-CLOUD.md`](../../../CONTRIBUTING-CLAUDE-CLOUD.md)
-first if you haven't — it's the environment + EAS + BetterBrowser contract this
+first if you haven't — it's the environment + EAS + BrowserStack contract this
 skill assumes.
 
 > ## ⛓ SHARED CORE — keep in sync (do not restate)
@@ -22,6 +22,9 @@ skill assumes.
 >   task + a two-stage code review. (You reuse its Steps 2–3; don't reimplement.)
 > - **`docs/operations/verification-tiers.md`** — what checks run when (incl. the
 >   *Contributor (cloud) profile*).
+> - **`docs/operations/regression-test-plan.md`** — the device-validation axis: the
+>   3-stage plan + the `.maestro/flows/` suites. The contributor owns **Stage 1**
+>   (smoke on BrowserStack); the owner owns Stage 2 (full fleet) + Stage 3 (beta).
 > - **CLAUDE.md hard-rules + `CONTRIBUTING-QARIAH.md`** — fork discipline.
 > - **`upstream-first-refactor-check`** — the "should this be upstreamed?" gate.
 >
@@ -40,8 +43,10 @@ skill defines:
    backlog for scope. (That's the maintainer's surface; a contributor brings their
    own work.)
 2. **Verification surface** — no Mac / no local device → the *Contributor (cloud)
-   profile* in `verification-tiers.md`: cloud-run `tsc`/Jest/lint, then an EAS
-   preview validated on the **BetterBrowser Android** device.
+   profile* in `verification-tiers.md`: cloud-run `tsc`/Jest/lint, then the
+   **Stage-1 `.maestro/flows/smoke/` suite** (`regression-test-plan.md`) run on an
+   EAS `preview` build via **BrowserStack** (`scripts/browserstack/run-maestro.sh`)
+   — the same flows the owner runs on a local device.
 3. **Terminal action** — open a PR to `qariah-main` and **stop.** No publish, no
    post-sprint close, no merge.
 
@@ -91,25 +96,38 @@ Per `docs/operations/verification-tiers.md` → **Contributor (cloud) profile:**
   files · targeted Jest. (Runs in the cloud env; no device step.)
 - **Tier 1, before the PR** — full `tsc` · full Jest (`npm run test:ci`) · `npm
   run lint` · branding-conformance grep · `./scripts/check-url-leaks.sh`.
-- **Device / functional** — publish an EAS preview with `scripts/eas-cloud.sh`
-  (`update --platform android` for a JS change → the parked BetterBrowser dev client;
-  `build --profile preview --platform android` for release-class) and **validate
-  the behavior on the BetterBrowser Android device** — the Bucket-B tap-through
-  for the area you touched (the equivalent of the boot-gate's reciter→surah→play).
-  A debug dev-client proves *function only*; responsiveness/jank needs a release
-  (`preview`) build (hard-rule #15).
+- **Device / functional (regression-plan Stage 1 on BrowserStack)** — build a
+  release-class Android APK and run the smoke suite on the BrowserStack fleet:
+  ```bash
+  scripts/eas-cloud.sh build --profile preview --platform android   # release-class APK
+  scripts/browserstack/run-maestro.sh --set=smoke                   # = Stage 1, .maestro/flows/smoke/
+  ```
+  Green = your PR's **functional proof**. These are the **same** `.maestro`
+  flows the owner runs locally (`regression-test-plan.md`), so a BrowserStack pass
+  is a faithful stand-in for the local boot-gate. For a JS-only quick iteration,
+  `scripts/eas-cloud.sh update --branch "$(git branch --show-current)" --platform
+  android` and eyeball it in **BrowserStack App Live** — but the smoke suite on a
+  `preview` build is the gate (a debug dev-client proves function only;
+  responsiveness/jank needs the release build — hard-rule #15).
+- **Feature area you touched** — run the relevant `flows/regression/*` flow if one
+  exists. **If your change adds or changes a user-facing feature, add or update its
+  Maestro flow** (`.maestro/README.md` for the selector gotchas; the
+  `regression-test-plan.md` coverage matrix for where it belongs) — a flow your
+  change makes stale is a coverage gap, not a green suite. That's the contributor
+  analog of the owner's `qariah-post-sprint` Step 6.5.
 
-**Boundary:** your BetterBrowser pass is the **functional proof for the PR**, not
-the ship gate. The authoritative release both-platforms boot-gate + iOS are the
-**maintainer's** at publish — you validate Android functionally, they own the
+**Boundary:** your BrowserStack Stage-1 pass is the **functional proof for the
+PR**, not the ship gate. The authoritative Tier-2 release both-platforms boot-gate
++ the Stage-2 full-fleet regression + the Stage-3 internal beta + iOS are the
+**maintainer's** at publish — you validate Android on BrowserStack, they own the
 ship decision.
 
 ## Step 4 — Open the PR to `qariah-main` and STOP
 
 - `gh pr create --base qariah-main --head "$(git branch --show-current)"`.
 - Fill **Summary** (what + why) and **Test plan** (what you verified + the EAS
-  branch / build URL + the BetterBrowser result). Flag any owner-gated escalation
-  from Step 2.
+  build URL + the BrowserStack smoke-run result/link + any flow you added). Flag
+  any owner-gated escalation from Step 2.
 - **Then stop.** Do not publish, do not merge, do not close a sprint. The
   maintainer reviews (CI + Claude Code Review) and merges + publishes.
 

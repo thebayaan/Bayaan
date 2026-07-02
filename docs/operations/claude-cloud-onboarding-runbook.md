@@ -2,7 +2,7 @@
 
 One-time setup so a teammate can develop Qariah v2 **exclusively from Claude
 Cloud** (no Mac): make changes → build/publish their own previews via EAS →
-validate on a real Android device in **BetterBrowser** → PR to you. You keep all
+validate on a real Android device in **BrowserStack** → PR to you. You keep all
 production publishing.
 
 The teammate's side of the contract lives in
@@ -69,9 +69,20 @@ EXPO_PUBLIC_QF_CLIENT_SECRET=<shared prelive secret>
 EXPO_PUBLIC_CATALOG_URL=<live Qariah CDN, or omit for bundled fallback>
 EXPO_PUBLIC_CATALOG_VERSION_URL=<…>
 # analytics keys optional; leave blank for a dev build
+BROWSERSTACK_USERNAME=<scoped BrowserStack user>
+BROWSERSTACK_ACCESS_KEY=<scoped BrowserStack key>
 ```
 
 Do **not** set section **[4]** (keystore, ASC, Play SA, R2, Mongo, QF prod).
+
+> **BrowserStack creds** are the teammate's **device gate** — they run the
+> `.maestro/flows/smoke/` suite on the BrowserStack fleet via
+> `scripts/browserstack/run-maestro.sh` (regression-plan Stage 1). Like the EAS
+> robot token, they're **scoped + revocable** and their worst-case leak is burned
+> BrowserStack minutes — no signing/store reach. If you'd rather keep BrowserStack
+> owner/CI-only, omit these and the teammate relies on the OTA + App Live manual
+> loop; but self-serve smoke is the point of "test their own builds," so provision
+> them.
 
 The environment also needs Node ≥ 20, `eas-cli` (`npm i -g eas-cli`), and `gh`
 authenticated for the teammate's GitHub account. The teammate works on **feature
@@ -83,18 +94,21 @@ Step 4); `origin` is the repo itself.
 > `.claude/skills/` in the repo, so any Claude Code / Claude Cloud session rooted
 > at the repo checkout picks them up with **no install step**. Two prerequisites:
 > (1) the Claude Cloud environment's working directory **is** the repo (it is —
-> Step 2 clones it); (2) the `qariah-contribute` skill must be **merged to
-> `qariah-main`** (PR #253) and the teammate must branch off an up-to-date
-> `qariah-main`, or it won't be in their checkout. If the environment asks the
-> teammate to trust/enable the project's `.claude` skills on first open, that's
-> expected — approve it.
+> Step 2 clones it); (2) `qariah-contribute` is **already on `qariah-main`**
+> (landed via #255) — the teammate just branches off an up-to-date `qariah-main`,
+> so it's in their checkout. If the environment asks the teammate to trust/enable
+> the project's `.claude` skills on first open, that's expected — approve it.
 
 ---
 
-## Step 3 — Build + park a development dev-client on a BetterBrowser device
+## Step 3 — Build + park a development dev-client on a BrowserStack device
 
-This standing build is what makes the **instant OTA loop** work — it has the
-branch picker that loads any `eas update` branch.
+This standing build powers the **instant OTA quick-loop** (App Live: pick a branch
+in the dev launcher, eyeball it). It is **not** the gate — the teammate's device
+gate is the **Maestro smoke suite on BrowserStack App Automate**, which installs
+their `preview` APK fresh per run (`scripts/browserstack/run-maestro.sh`), so it
+needs no parked build. Park the dev-client anyway for the fast manual loop; it has
+the branch picker that loads any `eas update` branch.
 
 ```bash
 # from your Mac (or any authed env):
@@ -103,7 +117,7 @@ EXPO_PUBLIC_EAS_PROJECT_ID=9da1070a-0852-40df-ac56-6f97a1dce359 \
 ```
 
 - Take the resulting APK (internal-distribution install URL) and install it on a
-  real Android device in **BetterBrowser**.
+  real Android device in **BrowserStack**.
 - Open it once to confirm it boots past splash and the dev launcher lists EAS
   Update branches.
 - **`runtimeVersion` = the app's semantic version.** This dev client only
@@ -133,7 +147,7 @@ off the trunk:
   **directly** to the repo, their branch pushes auto-publish previews via the
   workflow's `push` path — **no `TRUSTED_FORK_CONTRIBUTORS` entry is needed**
   (keep that variable only for any future *fork* contributors). The workflow now
-  publishes `--platform android`, so Android bundles publish for the BetterBrowser device.
+  publishes `--platform android`, so Android bundles publish for the BrowserStack device.
 
 > **Trust trade-off — direct access is broader than a fork.** A repo collaborator
 > with Write + Actions can, in principle, alter a workflow to read repo secrets
@@ -145,18 +159,20 @@ off the trunk:
 
 ---
 
-## Step 5 — Confirm BetterBrowser device persistence
+## Step 5 — BrowserStack surfaces (and why persistence barely matters now)
 
-One operational unknown to nail down with BetterBrowser:
+BrowserStack gives you two surfaces; the teammate uses both:
 
-- **Does a session persist the installed dev client + app state, or reset each
-  session?**
-  - Persistent → install the dev client once (Step 3); the teammate just picks
-    their branch each time.
-  - Ephemeral → the dev client (or a fresh `preview` APK) must be (re)installed
-    at the start of each validation session. Check whether BetterBrowser exposes
-    an API to push an APK + deep-link to an EAS Update branch — that makes it
-    hands-off for the agent.
+- **App Automate (the gate):** `run-maestro.sh` uploads the `preview` APK and runs
+  the Maestro smoke suite on a **fresh** device per run. Ephemeral-by-design is
+  exactly what you want here — it's scriptable, hands-off, and needs no parked
+  build. Nothing to confirm; this is the primary path.
+- **App Live (the manual OTA peek):** here the parked **development dev-client**
+  (Step 3) + its branch picker matter. One unknown to nail down: **does an App Live
+  session persist the installed dev client, or reset each session?** Persistent →
+  park it once (Step 3). Ephemeral → the teammate re-installs the dev-client APK at
+  the start of a manual session (or just leans on App Automate + CI and skips the
+  manual loop). Either way the gate (App Automate) is unaffected.
 
 ---
 
@@ -166,14 +182,15 @@ One operational unknown to nail down with BetterBrowser:
   Play, R2 — per the existing owner-only split.
 - Merging every PR (no auto-merge; social contract).
 - Native dev-client rebuilds when a teammate change needs new native code, and
-  re-parking it on the BetterBrowser device.
+  re-parking it on the BrowserStack device.
 - Marketing-version bumps (which reset the OTA `runtimeVersion`).
 
 ## Recap — the teammate's loop, end to end
 
 1. Claude Cloud edits a `feat/…` branch in the repo.
-2. `scripts/eas-cloud.sh update … --platform android` → OTA to their branch.
-3. BetterBrowser Android dev client → pick branch → run the test plan.
-4. (For perf) `scripts/eas-cloud.sh build --profile preview --platform android`
-   → install the release-class APK on BetterBrowser → validate.
-5. PR → you review (CI + Claude Code Review) → you merge → you publish.
+2. Quick loop: `scripts/eas-cloud.sh update … --platform android` → App Live peek
+   on the parked dev client.
+3. Gate: `scripts/eas-cloud.sh build --profile preview --platform android` →
+   `scripts/browserstack/run-maestro.sh --set=smoke` (Maestro Stage-1 smoke on the
+   BrowserStack fleet) → green = functional proof.
+4. PR → you review (CI + Claude Code Review) → you merge → you publish.
