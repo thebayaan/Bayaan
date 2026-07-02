@@ -14,7 +14,12 @@ Decomposed from `planning/sprint-40-plan.md`. Durable resume tracker (checkboxes
 **Functional acceptance:** data-contract — `node -e` parse of `package.json` (valid JSON, fork-only deps present, scripts preserved); visual confirm splash/Play = Qariah's via `git diff --stat`.
 **Fork-discipline flags:** external-state = none (local merge); splash/Play/branding must stay Qariah's; new files from upstream (download-all #307, adhkar script) owe a DIVERGENCE_LEDGER note at close.
 
-- [ ] Task 1
+- [x] Task 1 — merge `ef76c617`
+- [x] Task 2 — SDK-56 install + iOS prebuild regen + patches `0fb6b0a6`
+- [x] Task 3 — app-code resolved + migration sweep + gates green `0fb6b0a6`
+
+**Build phase complete. Gates: tsc exit 0 · jest 160/160 · branding clean · URL-leak clean.**
+Two-stage code-quality review = the whole-branch `/code-review` at post-sprint Step 2 (correct instrument for a 32-conflict merge, vs per-task). Tier-2 both-platform RELEASE boot-gate + internal beta at close.
 
 ### Task 2: Resolve native-config conflicts (iOS + Android) + npm install (SDK 56) + patches
 
