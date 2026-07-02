@@ -1,7 +1,7 @@
 import React, {useCallback, useMemo, useState} from 'react';
 import {Dimensions, FlatList, View, ViewStyle} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect} from 'expo-router';
 import {SURAHS, Surah} from '@/data/surahData';
 import {
   mushafSessionStore,
