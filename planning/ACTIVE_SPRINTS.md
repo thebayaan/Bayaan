@@ -33,15 +33,7 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-### Sprint 40 — Upstream absorption: Expo SDK 55 → 56 + upstream delta (#247)
-- **Status:** Active — kicked off 2026-07-01 (autonomous via `qariah-sprint-run`, GATE-1 "SDK 56 absorption (full run)"). Branch `sprint-40-qariah-sdk56-upstream-absorption`, worktree `.claude/worktrees/infallible-swartz-4b33a3`, base `qariah-main @ 0fa69f0e`. Plan: `planning/sprint-40-plan.md`.
-- **Goal:** Absorb `upstream/develop` (Expo SDK 55→56 + feature/chore delta) onto `qariah-main`, preserving Qariah divergences, verified on the Pixel 3 + an internal beta. Resolves the deferred #247.
-- **Story IDs:** S40.0 (merge + resolve 32 conflicts), S40.1 (re-verify mmkv/screens patches vs SDK 56), S40.2 (npm install + tsc + Jest + branding + URL-leak), S40.3 (both-platform RELEASE boot-gate + internal beta).
-- **File footprint (from the sizing merge — 32 conflicts):** `package.json`/`package-lock.json`; `android/app/build.gradle`+`AndroidManifest.xml`+`res/values/styles.xml`+11× `splashscreen_logo.png`; `ios/{Podfile.lock, Qariah.xcodeproj/project.pbxproj, Qariah/Supporting/Expo.plist, Bayaan/Info.plist, ExportOptions.example.plist, ShareExtension/ShareViewController.swift}`; `android/app/src/main/play/*`; `app.config.js` (kept-deleted); `app/(tabs)/(c.collection)/collection/notes.tsx`; `components/reciter-profile/ReciterProfile.tsx`; `patches/*`; broad app-wide react-navigation→expo-router re-export sweep.
-- **External-state-write claims:** internal TestFlight (`com.qariah.app.beta`) + Play **internal** track ONLY (autonomous ceiling). **No R2 mutation. No DATA_VERSION bump (stays 9).** No upstream Bayaan PR pushes.
-- **Reserved counters:** DIVERGENCE_LEDGER "2026-07-01 — Sprint 40" section; TECH_DEBT **#167+**; DATA_VERSION unchanged (9).
-- **Collision check (hard-rule #14):** zero other Active/Closing sprints at kickoff → branch off `qariah-main`. Worktree drift noted (`intelligent-meitner-7e04e3` 16 unmerged app commits; `compassionate-wozniak-64cfa8` stale) — not registered sprints, not external-state, git-recoverable.
-- **TestFlight beta:** pending.
+*(none)*
 
 ---
 
@@ -52,6 +44,17 @@ Every active sprint declares the following at kickoff:
 ---
 
 ## Closed (last 30 days)
+
+### Sprint 40 — Upstream absorption: Expo SDK 55 → 56 + upstream delta (#247)
+- **Status:** Closed 2026-07-02 — PR [#257](https://github.com/omar-zarka/qariah-v2/pull/257) **OPEN (owner-merge-gated — a major SDK bump is a GATE-2 decision).** Autonomous via `qariah-sprint-run` (GATE-1 "SDK 56 absorption (full run)"). Branch `sprint-40-qariah-sdk56-upstream-absorption`, worktree `.claude/worktrees/infallible-swartz-4b33a3`, base `qariah-main @ 0fa69f0e`. Detail: `planning/retro-sprint-40.md` + `planning/handoffs/handoff-sprint-40.md` + `planning/sprint-40-plan.md`.
+- **Outcome:** resolved the deferred **#247** as a full Expo **SDK 55→56** upgrade (expo `^55.0.4`→`^56.0.5`, RN `0.83.2`→`0.85.3`, react `19.2.0`→`19.2.3`) + absorbed `download-all-for-reciter` (#307). 29-commit delta, **32-conflict merge**, all Qariah divergences verified preserved. **iOS pbxproj regenerated via `expo prebuild --platform ios`** (plugin-driven config; #207 OAuth strip + App-Group + Sentry + icons verified survived). SDK-56 fixups: dropped obsolete `react-native-screens` patch (RNS 4.25.2), 5 timer→`ReturnType<typeof setTimeout>`, jest `moduleNameMapper` react single-instance pin, iOS deployment target 15.1→16.4.
+- **File footprint (actual):** `package.json`/`package-lock.json`; `android/{build.gradle, AndroidManifest.xml, res/values/styles.xml, 11× splash PNG}`; `ios/{Podfile.lock, project.pbxproj, Expo.plist, ShareViewController.swift, Info.plist, PrivacyInfo.xcprivacy}`; `app/(tabs)/(c.collection)/collection/notes.tsx`; `components/reciter-profile/ReciterProfile.tsx`; `components/hero/RecentReadingCarousel.tsx`; 5 timer-type files; `patches/` (screens dropped); `.github/workflows/branding-conformance.yml`. `app.config.js` + `ios/Bayaan/Info.plist` + `ios/ExportOptions.example.plist` kept-deleted.
+- **External-state writes:** internal TestFlight (`com.qariah.app.beta`) + Play **internal** track ONLY. **No R2 mutation. DATA_VERSION unchanged (9).** No upstream Bayaan PR pushes.
+- **Counters used:** DIVERGENCE_LEDGER "2026-07-01 — Sprint 40" (2 new: jest mapper + adhkar-script allowlist; 1 removed: screens patch); TECH_DEBT **#167** (prettier reflow) + **#168** (jest mapper + timer-type upstream chore) + **#169** (manifest share-intent bloat) added, **#75 RESOLVED-removed**. DATA_VERSION 9.
+- **Collision check (hard-rule #14):** zero other Active/Closing sprints. Worktree drift resolved mid-run per owner request (3 orphan branches pruned; `intelligent-meitner-7e04e3` RFC-017 WIP preserved for owner). No contested external surface.
+- **Boot-gate: Tier-2 RELEASE PASS both platforms.** Android device-verified on the Pixel 3 (`8BNX1CU9Z`, build **1549** clean install) — 4/4 Maestro smoke (launch/tabs/browse→play→**#114** single-rewaya surah rows/mushaf), MainActivity foreground, zero crashes. iOS build **1551** SDK-56 archive compiled+signed+uploaded clean (native compile = iOS gate for an SDK bump). Recovery: first Android build hung on a stale gradle daemon (killed+relaunched); first iOS archive failed on the 15.1→16.4 target (fixed).
+- **Beta:** iOS `3.1.8 (1551)` `com.qariah.app.beta` TestFlight **Delivery UUID `db613978-16eb-4909-b555-eb928fe11bb8`**; Android `3.1.8 (1549)` Play **internal** Edit `08762586593985807637` (live on track — may need manual "Send for review", S29 rule #6). 2-build cross-platform drift (iOS-only fix commits after the Android build; runtime-equivalent; S25 precedent). No public-beta/prod (owner GATE-2).
+- **Owner-owed:** merge PR #257; **tree-wide prettier-3.8.1 reflow** (#167, owner decision at merge); Play "Send for review"; upstream chore-PRs (#168); `intelligent-meitner` WIP disposition; S39 carryovers (promote v2→prod, Samsung repro, #120).
 
 ### Sprint 39 — Backlog burndown (issue-closure + cold-start hardening)
 - **Status:** Closed 2026-06-30 — PR [#251](https://github.com/omar-zarka/qariah-v2/pull/251) **MERGED** (`10506c3e`, squash). Autonomous via `qariah-sprint-run` (GATE-1 approved) + an owner GATE-2 follow-up. Branch `sprint-39-qariah-backlog-burndown` (worktree removed at close), base `qariah-main @ 49d4c6bd` (post-#250). Detail: `planning/retro-sprint-39.md` + `planning/handoffs/handoff-sprint-39.md`.
