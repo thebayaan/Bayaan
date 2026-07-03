@@ -59,7 +59,7 @@
     "@expo/server": "^0.1.0",
     "@expo/vector-icons": "^15.0.3",
     "@fawazahmed/react-native-read-more": "^3.0.4",
-    "@gorhom/bottom-sheet": "^5.2.8",
+    "@gorhom/bottom-sheet": "^5.2.14",
     "@legendapp/list": "^1.0.5",
     "@miblanchard/react-native-slider": "^2.6.0",
     "@quranjs/api": "3.2.0",
