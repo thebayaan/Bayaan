@@ -1,4 +1,9 @@
-import React, {useEffect, useMemo, useCallback} from 'react';
+import React, {
+  useEffect,
+  useMemo,
+  useCallback,
+  useSyncExternalStore,
+} from 'react';
 import {View, ActivityIndicator, StyleSheet} from 'react-native';
 import {Stack, useLocalSearchParams} from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -27,13 +32,38 @@ export default function MushafScreen() {
   const {surah, page, ayah, restored} = useLocalSearchParams<MushafScreenParams>();
   const {theme} = useTheme();
 
-  // Safety net — DK data is initialized at AppInitializer priority 4-5,
-  // so in practice this is always true by the time MushafScreen mounts.
-  // Capture it as a value so the hooks below run unconditionally.
+  // DigitalKhatt readiness must be REACTIVE. `initialized` is a plain property
+  // with no subscription; the old comment here claimed it's "always true by the
+  // time MushafScreen mounts" (DK ran as a blocking AppInitializer service).
+  // That stopped being true at Sprint 30 (`deferMushafPreload`): DK now inits
+  // NON-AWAITED off the splash path (app/_layout.tsx prepare()), so a cold-start
+  // session-restore push to /mushaf can mount THIS screen before DK finishes —
+  // and on a fresh update-install (DBs re-imported from assets = the slowest DK
+  // path, e.g. the very first boot after downloading a new build) it reliably
+  // loses that race. A non-reactive read then leaves the `!dkReady` spinner up
+  // FOREVER because nothing re-renders when DK completes (the iOS SDK-56 "white
+  // screen + spinner + back button on first boot" report). Subscribe to the
+  // service's cacheVersion — bumped in _doInit() right after `_initialized`
+  // flips true — so this screen re-renders the instant DK becomes ready.
+  useSyncExternalStore(
+    digitalKhattDataService.subscribeCacheChanges,
+    digitalKhattDataService.getCacheVersion,
+  );
   const dkReady = digitalKhattDataService.initialized;
   const surahStartPages = dkReady
     ? digitalKhattDataService.getSurahStartPages()
     : {};
+
+  // Defensive: if DK isn't ready at mount (deferred preload still in flight, or
+  // it lost/failed the race above), kick initialize() so this screen drives its
+  // own readiness instead of depending solely on the fire-and-forget boot
+  // preload. initialize() is idempotent (guards on _initialized / _initializing),
+  // so this is a no-op when the preload already ran or is in progress.
+  useEffect(() => {
+    if (!digitalKhattDataService.initialized) {
+      void digitalKhattDataService.initialize();
+    }
+  }, []);
 
   // Resolve page number from params
   const pageNumber = useMemo(() => {
