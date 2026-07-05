@@ -544,6 +544,16 @@ export default function MushafViewer({
   const navigation = useNavigation();
   const flatListRef = useRef<FlatList>(null);
   const continuousListRef = useRef<ContinuousListViewHandle>(null);
+  // #258 — rotation "page drift" guard. A paged list keeps its pixel scroll
+  // offset when the item size changes on rotation, so the visible page jumps
+  // to a different index (old offset ÷ new item width). While we re-anchor to
+  // the pre-rotation page, the transient drift fires viewability callbacks that
+  // must NOT be treated as real page changes; this ref suppresses them.
+  const reanchorGuardRef = useRef(false);
+  // Latest page, read by the rotation re-anchor effect via a ref so that effect
+  // never lists `currentPage` as a dep (which would make it re-run — and tear
+  // down its guard timer — on every normal page turn). Kept in sync below.
+  const currentPageRef = useRef(initialPage);
   const insets = useSafeAreaInsets();
   const {isTablet} = useResponsive();
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
@@ -819,6 +829,9 @@ export default function MushafViewer({
 
   const onViewableItemsChanged = useCallback(
     ({viewableItems}: {viewableItems: ViewToken[]}) => {
+      // #258 — ignore the transient viewability drift a rotation produces; the
+      // re-anchor effect below restores the real page.
+      if (reanchorGuardRef.current) return;
       if (viewableItems.length === 0) return;
       const first = viewableItems[0].item;
       if (first == null) return;
@@ -854,6 +867,60 @@ export default function MushafViewer({
       metrics.facingPages ? pageToSpreadIndex(page) : page - 1,
     [metrics.facingPages],
   );
+
+  // #258 — preserve the current page across rotation. The paged FlatList (and
+  // the vertical continuous lists) keep their pixel scroll offset when the item
+  // size changes on rotation, so the visible page drifts to a different index;
+  // `initialScrollIndex` is mount-only and never re-fires. A tester rotating
+  // portrait→landscape was thrown from their page into a different surah.
+  // Snapshot the page at the rotation render (before drift commits), suppress
+  // the drift viewability events via `reanchorGuardRef`, then re-anchor to the
+  // snapshot once the list has re-laid-out at the new item size.
+  useEffect(() => {
+    currentPageRef.current = currentPage;
+  }, [currentPage]);
+
+  const prevWindowWidthRef = useRef(windowWidth);
+  useEffect(() => {
+    if (prevWindowWidthRef.current === windowWidth) return;
+    prevWindowWidthRef.current = windowWidth;
+    const page = currentPageRef.current;
+    reanchorGuardRef.current = true;
+
+    let raf2 = 0;
+    let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+    // Two rAFs: let the list re-lay-out at the new item size before scrolling.
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (isVertical) {
+          continuousListRef.current?.scrollToPage(page);
+        } else {
+          try {
+            flatListRef.current?.scrollToIndex({
+              index: pageToFlatListIndex(page),
+              animated: false,
+            });
+          } catch {
+            /* index transiently out of range mid-relayout — benign */
+          }
+        }
+        // Reassert the snapshot in case a drift event slipped through before
+        // the guard was set (no-op when currentPage is already the snapshot).
+        setCurrentPage(page);
+        useMushafPlayerStore.setState({currentPage: page});
+        releaseTimer = setTimeout(() => {
+          reanchorGuardRef.current = false;
+        }, 250);
+      });
+    });
+
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+      if (releaseTimer) clearTimeout(releaseTimer);
+      reanchorGuardRef.current = false;
+    };
+  }, [windowWidth, isVertical, pageToFlatListIndex]);
 
   const navigateToPage = useCallback(
     (targetPage: number) => {
@@ -987,6 +1054,9 @@ export default function MushafViewer({
   // Vertical mode callbacks — update the same state as horizontal FlatList
   const handleContinuousPageChange = useCallback(
     (page: number) => {
+      // #258 — ignore the transient scroll drift a rotation produces; the
+      // re-anchor effect restores the real page.
+      if (reanchorGuardRef.current) return;
       // Record last-read unconditionally so "Continue Reading" resumes
       // correctly even when the viewer mounts on a fresh page (e.g.
       // opened via a surah tap) and the user never scrolls away. The
