@@ -1,4 +1,11 @@
-import React, {useState, useMemo, useRef, useCallback, useEffect} from 'react';
+import React, {
+  useState,
+  useMemo,
+  useRef,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+} from 'react';
 import {useKeepAwake} from 'expo-keep-awake';
 import {
   View,
@@ -880,6 +887,23 @@ export default function MushafViewer({
     currentPageRef.current = currentPage;
   }, [currentPage]);
 
+  // #258 flash fix — an opaque mask over the reader during the re-anchor so the
+  // transient drift (and the correct page's Skia re-raster) is never *seen*.
+  // The reanchorGuardRef above stops the drift being *recorded*; this stops it
+  // being *painted*. Raised synchronously (useLayoutEffect → pre-paint, before
+  // the native list repaints the drifted frame) the instant the width changes;
+  // faded out one frame after the re-anchor scroll has landed.
+  const rotationMaskOpacity = useSharedValue(0);
+  const rotationMaskStyle = useAnimatedStyle(() => ({
+    opacity: rotationMaskOpacity.value,
+  }));
+  const maskPrevWidthRef = useRef(windowWidth);
+  useLayoutEffect(() => {
+    if (maskPrevWidthRef.current === windowWidth) return;
+    maskPrevWidthRef.current = windowWidth;
+    rotationMaskOpacity.value = 1; // instant + opaque, before the drift paints
+  }, [windowWidth, rotationMaskOpacity]);
+
   const prevWindowWidthRef = useRef(windowWidth);
   useEffect(() => {
     if (prevWindowWidthRef.current === windowWidth) return;
@@ -888,6 +912,7 @@ export default function MushafViewer({
     reanchorGuardRef.current = true;
 
     let raf2 = 0;
+    let raf3 = 0;
     let releaseTimer: ReturnType<typeof setTimeout> | undefined;
     // Two rAFs: let the list re-lay-out at the new item size before scrolling.
     const raf1 = requestAnimationFrame(() => {
@@ -908,6 +933,11 @@ export default function MushafViewer({
         // the guard was set (no-op when currentPage is already the snapshot).
         setCurrentPage(page);
         useMushafPlayerStore.setState({currentPage: page});
+        // One more frame so the re-anchored page has painted, then reveal it
+        // with a short fade (turns "flash wrong page" into a clean blank→page).
+        raf3 = requestAnimationFrame(() => {
+          rotationMaskOpacity.value = withTiming(0, {duration: 140});
+        });
         releaseTimer = setTimeout(() => {
           reanchorGuardRef.current = false;
         }, 250);
@@ -917,10 +947,14 @@ export default function MushafViewer({
     return () => {
       cancelAnimationFrame(raf1);
       if (raf2) cancelAnimationFrame(raf2);
+      if (raf3) cancelAnimationFrame(raf3);
       if (releaseTimer) clearTimeout(releaseTimer);
       reanchorGuardRef.current = false;
+      // Don't reset the mask here — a rapid second rotation re-raises it in the
+      // layout effect (which runs before this cleanup), and its own re-anchor
+      // schedules the fade; resetting would clobber that and re-expose the drift.
     };
-  }, [windowWidth, isVertical, pageToFlatListIndex]);
+  }, [windowWidth, isVertical, pageToFlatListIndex, rotationMaskOpacity]);
 
   const navigateToPage = useCallback(
     (targetPage: number) => {
@@ -1226,6 +1260,27 @@ export default function MushafViewer({
           decelerationRate="fast"
         />
       )}
+
+      {/* #258 — rotation re-anchor mask. Opaque only during the re-anchor
+          window so the transient page drift + the Skia re-raster never flash;
+          matches the reader background so it reads as a clean blank→page fade.
+          pointerEvents none (never eats touches); zIndex 5 keeps it below the
+          header/bars (zIndex 10) so the correct page label stays visible. */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          StyleSheet.absoluteFill,
+          rotationMaskStyle,
+          {
+            zIndex: 5,
+            backgroundColor: isVertical
+              ? readingColors.background
+              : isBookLayout
+                ? edgeBg
+                : readingColors.card,
+          },
+        ]}
+      />
 
       {/* ================================================================ */}
       {/* Normal mode header — fades out when immersive                    */}
