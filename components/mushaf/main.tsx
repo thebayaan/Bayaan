@@ -1,11 +1,4 @@
-import React, {
-  useState,
-  useMemo,
-  useRef,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-} from 'react';
+import React, {useState, useMemo, useRef, useCallback, useEffect} from 'react';
 import {useKeepAwake} from 'expo-keep-awake';
 import {
   View,
@@ -551,16 +544,6 @@ export default function MushafViewer({
   const navigation = useNavigation();
   const flatListRef = useRef<FlatList>(null);
   const continuousListRef = useRef<ContinuousListViewHandle>(null);
-  // #258 — rotation "page drift" guard. A paged list keeps its pixel scroll
-  // offset when the item size changes on rotation, so the visible page jumps
-  // to a different index (old offset ÷ new item width). While we re-anchor to
-  // the pre-rotation page, the transient drift fires viewability callbacks that
-  // must NOT be treated as real page changes; this ref suppresses them.
-  const reanchorGuardRef = useRef(false);
-  // Latest page, read by the rotation re-anchor effect via a ref so that effect
-  // never lists `currentPage` as a dep (which would make it re-run — and tear
-  // down its guard timer — on every normal page turn). Kept in sync below.
-  const currentPageRef = useRef(initialPage);
   const insets = useSafeAreaInsets();
   const {isTablet} = useResponsive();
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
@@ -836,9 +819,6 @@ export default function MushafViewer({
 
   const onViewableItemsChanged = useCallback(
     ({viewableItems}: {viewableItems: ViewToken[]}) => {
-      // #258 — ignore the transient viewability drift a rotation produces; the
-      // re-anchor effect below restores the real page.
-      if (reanchorGuardRef.current) return;
       if (viewableItems.length === 0) return;
       const first = viewableItems[0].item;
       if (first == null) return;
@@ -875,86 +855,19 @@ export default function MushafViewer({
     [metrics.facingPages],
   );
 
-  // #258 — preserve the current page across rotation. The paged FlatList (and
-  // the vertical continuous lists) keep their pixel scroll offset when the item
-  // size changes on rotation, so the visible page drifts to a different index;
-  // `initialScrollIndex` is mount-only and never re-fires. A tester rotating
-  // portrait→landscape was thrown from their page into a different surah.
-  // Snapshot the page at the rotation render (before drift commits), suppress
-  // the drift viewability events via `reanchorGuardRef`, then re-anchor to the
-  // snapshot once the list has re-laid-out at the new item size.
-  useEffect(() => {
-    currentPageRef.current = currentPage;
-  }, [currentPage]);
-
-  // #258 flash fix — an opaque mask over the reader during the re-anchor so the
-  // transient drift (and the correct page's Skia re-raster) is never *seen*.
-  // The reanchorGuardRef above stops the drift being *recorded*; this stops it
-  // being *painted*. Raised synchronously (useLayoutEffect → pre-paint, before
-  // the native list repaints the drifted frame) the instant the width changes;
-  // faded out one frame after the re-anchor scroll has landed.
-  const rotationMaskOpacity = useSharedValue(0);
-  const rotationMaskStyle = useAnimatedStyle(() => ({
-    opacity: rotationMaskOpacity.value,
-  }));
-  const maskPrevWidthRef = useRef(windowWidth);
-  useLayoutEffect(() => {
-    if (maskPrevWidthRef.current === windowWidth) return;
-    maskPrevWidthRef.current = windowWidth;
-    rotationMaskOpacity.value = 1; // instant + opaque, before the drift paints
-  }, [windowWidth, rotationMaskOpacity]);
-
-  const prevWindowWidthRef = useRef(windowWidth);
-  useEffect(() => {
-    if (prevWindowWidthRef.current === windowWidth) return;
-    prevWindowWidthRef.current = windowWidth;
-    const page = currentPageRef.current;
-    reanchorGuardRef.current = true;
-
-    let raf2 = 0;
-    let raf3 = 0;
-    let releaseTimer: ReturnType<typeof setTimeout> | undefined;
-    // Two rAFs: let the list re-lay-out at the new item size before scrolling.
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        if (isVertical) {
-          continuousListRef.current?.scrollToPage(page);
-        } else {
-          try {
-            flatListRef.current?.scrollToIndex({
-              index: pageToFlatListIndex(page),
-              animated: false,
-            });
-          } catch {
-            /* index transiently out of range mid-relayout — benign */
-          }
-        }
-        // Reassert the snapshot in case a drift event slipped through before
-        // the guard was set (no-op when currentPage is already the snapshot).
-        setCurrentPage(page);
-        useMushafPlayerStore.setState({currentPage: page});
-        // One more frame so the re-anchored page has painted, then reveal it
-        // with a short fade (turns "flash wrong page" into a clean blank→page).
-        raf3 = requestAnimationFrame(() => {
-          rotationMaskOpacity.value = withTiming(0, {duration: 140});
-        });
-        releaseTimer = setTimeout(() => {
-          reanchorGuardRef.current = false;
-        }, 250);
-      });
-    });
-
-    return () => {
-      cancelAnimationFrame(raf1);
-      if (raf2) cancelAnimationFrame(raf2);
-      if (raf3) cancelAnimationFrame(raf3);
-      if (releaseTimer) clearTimeout(releaseTimer);
-      reanchorGuardRef.current = false;
-      // Don't reset the mask here — a rapid second rotation re-raises it in the
-      // layout effect (which runs before this cleanup), and its own re-anchor
-      // schedules the fade; resetting would clobber that and re-expose the drift.
-    };
-  }, [windowWidth, isVertical, pageToFlatListIndex, rotationMaskOpacity]);
+  // #258 — the reader re-anchors across rotation via the orientation `key` on
+  // the list(s) below (`orientationKey`). A paged native list preserves its
+  // pixel scroll offset when its items resize on rotation, so the visible page
+  // drifts (old offset ÷ new item width); `initialScrollIndex` is mount-only and
+  // never re-fires. Rather than let the drift happen and correct it a frame
+  // later (which flashes the wrong page), the `key` remounts the list on an
+  // orientation flip so it starts fresh at `initialScrollIndex = currentPage`
+  // and never inherits the stale offset — no drift, so nothing to mask.
+  // (MVCP / `maintainVisibleContentPosition` does NOT anchor this inverted paged
+  // list across a rotation resize — verified on-device — so the remount is the
+  // fix.) Keyed on orientation, not raw dimensions, so the on-screen keyboard
+  // shrinking the height never remounts the reader.
+  const orientationKey = windowWidth > windowHeight ? 'landscape' : 'portrait';
 
   const navigateToPage = useCallback(
     (targetPage: number) => {
@@ -1088,9 +1001,6 @@ export default function MushafViewer({
   // Vertical mode callbacks — update the same state as horizontal FlatList
   const handleContinuousPageChange = useCallback(
     (page: number) => {
-      // #258 — ignore the transient scroll drift a rotation produces; the
-      // re-anchor effect restores the real page.
-      if (reanchorGuardRef.current) return;
       // Record last-read unconditionally so "Continue Reading" resumes
       // correctly even when the viewer mounts on a fresh page (e.g.
       // opened via a surah tap) and the user never scrolls away. The
@@ -1146,6 +1056,7 @@ export default function MushafViewer({
       {/* Content area: horizontal FlatList or vertical continuous view */}
       {isVertical && viewMode === 'mushaf' ? (
         <ContinuousMushafView
+          key={orientationKey}
           ref={continuousListRef}
           textColor={readingColors.text}
           dividerColor={readingColors.textSecondary}
@@ -1156,6 +1067,7 @@ export default function MushafViewer({
         />
       ) : isVertical && viewMode === 'list' ? (
         <ContinuousListView
+          key={orientationKey}
           ref={continuousListRef}
           textColor={readingColors.text}
           labelColor={readingColors.textSecondary}
@@ -1166,6 +1078,7 @@ export default function MushafViewer({
         />
       ) : metrics.facingPages && viewMode === 'mushaf' ? (
         <FlatList
+          key={orientationKey}
           ref={flatListRef}
           data={spreads}
           renderItem={({item}) => (
@@ -1206,6 +1119,7 @@ export default function MushafViewer({
         />
       ) : (
         <FlatList
+          key={orientationKey}
           ref={flatListRef}
           data={pages}
           renderItem={({item}) => {
@@ -1260,27 +1174,6 @@ export default function MushafViewer({
           decelerationRate="fast"
         />
       )}
-
-      {/* #258 — rotation re-anchor mask. Opaque only during the re-anchor
-          window so the transient page drift + the Skia re-raster never flash;
-          matches the reader background so it reads as a clean blank→page fade.
-          pointerEvents none (never eats touches); zIndex 5 keeps it below the
-          header/bars (zIndex 10) so the correct page label stays visible. */}
-      <Animated.View
-        pointerEvents="none"
-        style={[
-          StyleSheet.absoluteFill,
-          rotationMaskStyle,
-          {
-            zIndex: 5,
-            backgroundColor: isVertical
-              ? readingColors.background
-              : isBookLayout
-                ? edgeBg
-                : readingColors.card,
-          },
-        ]}
-      />
 
       {/* ================================================================ */}
       {/* Normal mode header — fades out when immersive                    */}
