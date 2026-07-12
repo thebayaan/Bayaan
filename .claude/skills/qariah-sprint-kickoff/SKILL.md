@@ -187,7 +187,9 @@ Commit this entry on the new sprint branch as the first commit, so subsequent ki
 
 ## Step 6 — Verify the worktree builds
 
-Before writing any code, invoke `qariah-boot-gate-verify` against the new worktree branch (`variant: debug`, `platforms: both`). The sub-skill encodes every pre-flight check (DerivedData purge after Xcode update, `adb reverse`, pod-install drift detection, etc.) and returns a structured pass/fail.
+First, bootstrap the fresh worktree's environment: run `scripts/bootstrap-worktree.sh` from the new worktree (add `--ios` when the boot-gate will build iOS). It idempotently copies the gitignored files a build/publish needs from the main checkout (`.env.local`, `ios/ExportOptions.beta.plist`) and surfaces the `adb`-PATH / Metro-from-worktree caveats. Run it BEFORE the boot-gate so it can never fail on a missing gitignored file — this closes the papercuts Sprints 17/28/36/39/40 each re-hit (esp. `ios/ExportOptions.beta.plist`, without which `ios-archive.sh --upload` hard-aborts pre-flight). Safe to re-run; a no-op once the files are present.
+
+Then, before writing any code, invoke `qariah-boot-gate-verify` against the new worktree branch (`variant: debug`, `platforms: both`). The sub-skill encodes every pre-flight check (DerivedData purge after Xcode update, `adb reverse`, pod-install drift detection, etc.) and returns a structured pass/fail.
 
 If `Overall: FAIL`, surface to the user immediately. Sprint scope can't proceed if the baseline is red — fix the inherited-Bayaan-side issue first, or escalate.
 
