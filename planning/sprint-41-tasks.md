@@ -14,7 +14,7 @@ Throwaway-merge sizing (kickoff): `upstream/develop` → **8 conflict files / 18
 **Functional acceptance:** Bucket A — a Jest assertion that the local timestamp path resolves for Zaynab Talha's rewayat (`f543c610-837d-5fc5-825f-0b51752aa3a4`) through the new seam (extend an existing timestamps/branding-invariants suite or add one); device confirmation queued as a named Tier-2 step (Mushaf Player Settings shows Zaynab Talha).
 **Fork-discipline flags:** retires the `'local'`-timestamps divergence (DIVERGENCE_LEDGER update + TECH_DEBT #93 → RESOLVED at close) · upstream-first check not needed (this consumes an upstream seam we authored) · after merge, comment + close issue #260 (orchestrator).
 
-- [ ] Task 1
+- [x] Task 1 — merge `f8811e29` + adoption `d5d9ff86` + registry fast-follow `e2086ce8` (reviewer-found Follow-Along gap fixed; RED→GREEN-proven regression test). tsc 0 · Jest 172/172. Both review stages passed.
 
 ### Task 2: Re-apply PR #208 — js-thread-freeze fix
 
@@ -44,7 +44,7 @@ Throwaway-merge sizing (kickoff): `upstream/develop` → **8 conflict files / 18
 **Functional acceptance:** Bucket A — Bayaan-side unit/type checks (the seam is no-op-when-unset; assert default-off compiles + any existing RFC-018 tests pass).
 **Fork-discipline flags:** external-state write = push to `omar-zarka/Bayaan` PR branch + PR replies (orchestrator-gated, prepare-only for the agent).
 
-- [ ] Task 4
+- [x] Task 4 — merged develop into the PR branch (`b1effb7`, one import conflict) + `190ba9d` fixes Osman's 3 follow-ups (URL-scheme gate, provider-agnostic a11y label, locale note); pushed + point-by-point reply posted. Bayaan tsc 0 · jest 136/136.
 
 ### Task 5: Bayaan timer-type chore PR (TECH_DEBT #168) (prepare-only, orchestrator pushes)
 
@@ -54,7 +54,7 @@ Throwaway-merge sizing (kickoff): `upstream/develop` → **8 conflict files / 18
 **Functional acceptance:** Bucket A — type-level only (tsc is the proof).
 **Fork-discipline flags:** TECH_DEBT #168 → REPORTED at close.
 
-- [ ] Task 5
+- [x] Task 5 — [thebayaan/Bayaan#313](https://github.com/thebayaan/Bayaan/pull/313) opened (`c0ca664`, 5 files/5 lines, clean-history rebuild; honest framing — consistency chore, not a build fix: baseline develop tsc was already clean). Actual fix set was FIVE sites (not 3): + PlayerSheet.tsx + player/types/state.ts.
 
 ### Task 6: Collapse tripled AndroidManifest share-intent filters (TECH_DEBT #169)
 
