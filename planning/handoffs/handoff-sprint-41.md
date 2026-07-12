@@ -44,8 +44,12 @@ Nothing scoped was dropped. T4/T5 (Bayaan) were prepare-then-orchestrator-pushed
 
 ## Boot-gate result
 
-Tier-2 RELEASE, both platforms — **[FILLED AT CLOSE]**. Android on the `qariah_pixel_7` emulator (no physical Pixel 3 this session); `.maestro/flows/smoke/` = Stage 1; targeted device steps in `planning/sprint-41-tier2-device-steps.md`. iOS = release archive compile (JS-parity; the only native change is the Android-only manifest dedup).
+Tier-2 RELEASE, both platforms — **PASS**.
+- **Android — PASS** (release APK **vc1625** on the `qariah_pixel_7` emulator; no physical Pixel 3 this session): `.maestro/flows/smoke/` **4/4** (00-launch · 01-tabs · 02-browse-to-play with **#114 surah rows** · 03-mushaf-open); MainActivity foreground past splash; **zero** crash markers across the full run; **S41.5 device-verified** (`dumpsys` shows exactly one `SEND` + one `SEND_MULTIPLE` audio filter on MainActivity, filter IDs `26ecd5`/`e79ecea`); **S41.2** freeze fix exercised (browse→play flow passes in 16 s — a play-tap freeze would time it out); audio-onset advisory **0 underruns**; RFC-019 timestamp seam loaded clean (no init error). Screenshots `/tmp/qariah-bootgate-android*.png`.
+- **iOS — PASS (archive)** (`Qariah-beta-3.1.8-1626.xcarchive`): `** ARCHIVE SUCCEEDED **` + `** EXPORT SUCCEEDED **` — the SDK-56 Release compile IS the iOS gate (JS-parity; the only native change this sprint is the Android-only manifest dedup). Signed IPA at `build/export/Qariah.ipa` (147 MB).
 
 ## Internal beta
 
-**[FILLED AT CLOSE]** — internal channels only (autonomous ceiling): iOS `com.qariah.app.beta` TestFlight + Android Play **internal** track. Build ≥ 1569 (clears the 1562 Play floor). Never public-beta/prod (owner's GATE-2 decision).
+Internal channels only (autonomous ceiling); build derives to **1625/1626** (clears the 1562 Play floor — no override needed).
+- **Android — LIVE:** `3.1.8 (1625)`, `com.qariah.app`, Play **internal** track, Edit `05486344033550218224` (committed live; may need a manual "Send for review" in the Console — S29 rule #6).
+- **iOS — BLOCKED on an owner action (NOT a build failure):** the archive + export succeeded and the signed IPA is ready (`build/export/Qariah.ipa`, `com.qariah.app.beta`, build 1626), but the altool upload fails with **error 19** ("Cannot determine the Apple ID from Bundle ID"). Root-caused via a direct ASC API call to **`FORBIDDEN.REQUIRED_AGREEMENTS_MISSING_OR_EXPIRED`** — an Apple Developer legal agreement has expired, which blocks ALL ASC operations account-wide (incl. altool's bundle-id lookup). **Owner fix:** sign the pending agreement at App Store Connect → **Business** (`appstoreconnect.com/business`), then re-run `./scripts/ios-archive.sh --upload` (or `xcrun altool --upload-app -f build/export/Qariah.ipa -t ios --apiKey C8VJLN2BMG --apiIssuer <ISSUER>`). Never public-beta/prod (owner's GATE-2 decision).
