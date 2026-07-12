@@ -211,8 +211,8 @@ export function severityForRating(rating) {
   return rating <= 1
     ? 'critical'
     : rating === 2
-    ? 'high'
-    : rating === 3
-    ? 'medium'
-    : 'low';
+      ? 'high'
+      : rating === 3
+        ? 'medium'
+        : 'low';
 }

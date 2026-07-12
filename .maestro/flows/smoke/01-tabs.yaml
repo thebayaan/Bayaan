@@ -5,11 +5,11 @@ tags:
 ---
 - launchApp
 - runFlow: ../../subflows/skip-onboarding.yaml
-- tapOn: "Mushaf"
-- tapOn: "Search"
-- tapOn: "Collection"
-- tapOn: "Settings"
+- tapOn: 'Mushaf'
+- tapOn: 'Search'
+- tapOn: 'Collection'
+- tapOn: 'Settings'
 # a Settings content row (proves the Settings screen rendered, not just its tab label)
-- assertVisible: "Default Reciter"
-- tapOn: "Listen"
-- assertVisible: "Browse by"
+- assertVisible: 'Default Reciter'
+- tapOn: 'Listen'
+- assertVisible: 'Browse by'

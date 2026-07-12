@@ -219,17 +219,20 @@ class ExpoAudioService {
         finish();
       }, timeoutMs);
 
-      sub = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {
-        if (!status?.isLoaded) {
-          seenUnloaded = true;
-          return;
-        }
-        // isLoaded === true: accept once the new source has confirmed loading
-        // (seenUnloaded), or once the stale-status grace window has elapsed.
-        if (seenUnloaded || Date.now() - armedAt >= acceptStaleAfterMs) {
-          finish();
-        }
-      });
+      sub = player.addListener(
+        'playbackStatusUpdate',
+        (status: AudioStatus) => {
+          if (!status?.isLoaded) {
+            seenUnloaded = true;
+            return;
+          }
+          // isLoaded === true: accept once the new source has confirmed loading
+          // (seenUnloaded), or once the stale-status grace window has elapsed.
+          if (seenUnloaded || Date.now() - armedAt >= acceptStaleAfterMs) {
+            finish();
+          }
+        },
+      );
     });
   }
 

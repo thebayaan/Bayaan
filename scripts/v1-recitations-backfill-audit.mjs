@@ -27,10 +27,11 @@ for (const line of envText.split('\n')) {
 const OUT = '/tmp/sprint-19-backfill';
 mkdirSync(OUT, {recursive: true});
 
-const norm = (s) => (s ?? '').toString().toLowerCase().trim().replace(/\s+/g, ' ');
+const norm = s =>
+  (s ?? '').toString().toLowerCase().trim().replace(/\s+/g, ' ');
 // Style normalization — strip non-letters, strip vowels, dedupe doubles.
 // Robust to v1/v2 transliteration drift ("Hafs 'an 'Asim" / "Hafs A'n Assem" both → "hfsnsm").
-const normStyle = (s) =>
+const normStyle = s =>
   (s ?? '')
     .toString()
     .toLowerCase()
@@ -42,11 +43,19 @@ const normStyle = (s) =>
 
 const client = new MongoClient(process.env.MONGO_URL);
 await client.connect();
-const db = client.db(new URL(process.env.MONGO_URL.replace(/^mongodb(\+srv)?:\/\//, 'https://')).pathname.replace(/^\//, ''));
+const db = client.db(
+  new URL(
+    process.env.MONGO_URL.replace(/^mongodb(\+srv)?:\/\//, 'https://'),
+  ).pathname.replace(/^\//, ''),
+);
 
 // Load v1 recitationstyles FK -> name map.
-const styles = await db.collection('recitationstyles').find({}).project({name: 1}).toArray();
-const styleFkToName = new Map(styles.map((s) => [s._id.toString(), s.name]));
+const styles = await db
+  .collection('recitationstyles')
+  .find({})
+  .project({name: 1})
+  .toArray();
+const styleFkToName = new Map(styles.map(s => [s._id.toString(), s.name]));
 
 // Load v2 catalog and build lookup index by (reciter_name, rewayat_name, surah).
 const catalog = JSON.parse(readFileSync('assets/data/catalog.json', 'utf8'));
@@ -97,9 +106,11 @@ for (const [k, docs] of groups) {
   if (docs.length === 1) {
     winner = docs[0];
   } else {
-    const fulls = docs.filter((d) => d.is_full);
+    const fulls = docs.filter(d => d.is_full);
     const pool = fulls.length > 0 ? fulls : docs;
-    pool.sort((a, b) => new Date(b.updated_at ?? 0) - new Date(a.updated_at ?? 0));
+    pool.sort(
+      (a, b) => new Date(b.updated_at ?? 0) - new Date(a.updated_at ?? 0),
+    );
     winner = pool[0];
     for (const d of docs) {
       dupRows.push({
@@ -128,34 +139,67 @@ for (const [k, d] of winners) {
   const surah = d.surah_info?.index;
   const reciterEntry = v2Index.get(norm(recName));
   if (!reciterEntry) {
-    misses.push({reason: 'reciter not in v2', reciter: recName, style: styName, surah, is_full: d.is_full});
+    misses.push({
+      reason: 'reciter not in v2',
+      reciter: recName,
+      style: styName,
+      surah,
+      is_full: d.is_full,
+    });
     continue;
   }
   let rewayat = reciterEntry.rewayatByStyle.get(normStyle(styName));
   if (!rewayat) {
-    misses.push({reason: 'rewayat not in v2', reciter: recName, style: styName, surah, is_full: d.is_full});
+    misses.push({
+      reason: 'rewayat not in v2',
+      reciter: recName,
+      style: styName,
+      surah,
+      is_full: d.is_full,
+    });
     continue;
   }
   // surah must be in v2 surah_list for the join to be meaningful.
   if (!(rewayat.surah_list ?? []).includes(surah)) {
-    misses.push({reason: 'surah not in v2 surah_list', reciter: recName, style: rewayat.name, surah, is_full: d.is_full});
+    misses.push({
+      reason: 'surah not in v2 surah_list',
+      reciter: recName,
+      style: rewayat.name,
+      surah,
+      is_full: d.is_full,
+    });
     continue;
   }
   const key = `${norm(recName)}::${rewayat.id}`;
-  if (!payload.has(key)) payload.set(key, {reciter: recName, rewayat_id: rewayat.id, rewayat_name: rewayat.name, surah_metadata: []});
+  if (!payload.has(key))
+    payload.set(key, {
+      reciter: recName,
+      rewayat_id: rewayat.id,
+      rewayat_name: rewayat.name,
+      surah_metadata: [],
+    });
   const entry = {surah, is_full: !!d.is_full};
-  if (!d.is_full) entry.range = {from: d.ayahat_range?.from ?? 0, to: d.ayahat_range?.to ?? 0};
+  if (!d.is_full)
+    entry.range = {
+      from: d.ayahat_range?.from ?? 0,
+      to: d.ayahat_range?.to ?? 0,
+    };
   payload.get(key).surah_metadata.push(entry);
-  matches.push({reciter: recName, rewayat: rewayat.name, surah, is_full: d.is_full});
+  matches.push({
+    reciter: recName,
+    rewayat: rewayat.name,
+    surah,
+    is_full: d.is_full,
+  });
 }
 
 // Stats.
-const partialsMatched = matches.filter((m) => !m.is_full).length;
-const fullsMatched = matches.filter((m) => m.is_full).length;
+const partialsMatched = matches.filter(m => !m.is_full).length;
+const fullsMatched = matches.filter(m => m.is_full).length;
 const stats = [
   `v1 recitations (is_active): ${v1.length}`,
   `Unique (reciter, style, surah) cells: ${groups.size}`,
-  `Duplicate cells: ${dupRows.length === 0 ? 0 : new Set(dupRows.map((r) => `${r.reciter}|${r.style}|${r.surah}`)).size}`,
+  `Duplicate cells: ${dupRows.length === 0 ? 0 : new Set(dupRows.map(r => `${r.reciter}|${r.style}|${r.surah}`)).size}`,
   `  with conflicting rows (dup-review.csv lines): ${dupRows.length}`,
   `Matches into v2 catalog: ${matches.length}`,
   `  is_full=true: ${fullsMatched}`,
@@ -164,7 +208,8 @@ const stats = [
   `  by reason:`,
 ];
 const missReasons = new Map();
-for (const m of misses) missReasons.set(m.reason, (missReasons.get(m.reason) ?? 0) + 1);
+for (const m of misses)
+  missReasons.set(m.reason, (missReasons.get(m.reason) ?? 0) + 1);
 for (const [r, n] of missReasons) stats.push(`    ${r}: ${n}`);
 stats.push(`Reciters x rewayat keys with metadata: ${payload.size}`);
 
@@ -172,7 +217,7 @@ console.log(stats.join('\n'));
 writeFileSync(`${OUT}/stats.txt`, stats.join('\n'));
 
 // preview.json — payload grouped by reciter for ops console review.
-const previewArr = [...payload.values()].map((p) => ({
+const previewArr = [...payload.values()].map(p => ({
   ...p,
   surah_metadata: p.surah_metadata.sort((a, b) => a.surah - b.surah),
 }));
@@ -180,16 +225,36 @@ writeFileSync(`${OUT}/preview.json`, JSON.stringify(previewArr, null, 2));
 
 // dup-review.csv
 const dupHeader = 'reciter,style,surah,is_full,from,to,winner,file,updated_at';
-const dupCsv = [dupHeader, ...dupRows.map((r) =>
-  [r.reciter, r.style, r.surah, r.is_full, r.from, r.to, r.winner, r.file, r.updated_at].map((v) => `"${(v ?? '').toString().replace(/"/g, '""')}"`).join(','),
-)].join('\n');
+const dupCsv = [
+  dupHeader,
+  ...dupRows.map(r =>
+    [
+      r.reciter,
+      r.style,
+      r.surah,
+      r.is_full,
+      r.from,
+      r.to,
+      r.winner,
+      r.file,
+      r.updated_at,
+    ]
+      .map(v => `"${(v ?? '').toString().replace(/"/g, '""')}"`)
+      .join(','),
+  ),
+].join('\n');
 writeFileSync(`${OUT}/dup-review.csv`, dupCsv);
 
 // misses.csv
 const missHeader = 'reason,reciter,style,surah,is_full';
-const missCsv = [missHeader, ...misses.map((m) =>
-  [m.reason, m.reciter, m.style, m.surah, m.is_full].map((v) => `"${(v ?? '').toString().replace(/"/g, '""')}"`).join(','),
-)].join('\n');
+const missCsv = [
+  missHeader,
+  ...misses.map(m =>
+    [m.reason, m.reciter, m.style, m.surah, m.is_full]
+      .map(v => `"${(v ?? '').toString().replace(/"/g, '""')}"`)
+      .join(','),
+  ),
+].join('\n');
 writeFileSync(`${OUT}/misses.csv`, missCsv);
 
 console.log(`\nOutputs in ${OUT}/`);

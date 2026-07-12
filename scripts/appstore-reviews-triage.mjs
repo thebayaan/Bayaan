@@ -65,9 +65,18 @@ const REVIEWS_URL = `https://appstoreconnect.apple.com/apps/${APP_ID}/distributi
 // content (e.g. #114 "Zaynab Talha surah removed" is a 2025-03-03 v1 review).
 // Closed by --close-v1-phantoms.
 const V1_PHANTOM_ISSUES = [
-  {n: 99, why: 'a 2026-03 review of the v1 (Flutter) App Store build ("Couldn’t get it to work")'},
-  {n: 111, why: 'a 2026-02 review of the v1 (Flutter) App Store build ("Blank app")'},
-  {n: 114, why: 'a 2025-03-03 review of the v1 (Flutter) App Store build ("Zaynab Talha surah removed")'},
+  {
+    n: 99,
+    why: 'a 2026-03 review of the v1 (Flutter) App Store build ("Couldn’t get it to work")',
+  },
+  {
+    n: 111,
+    why: 'a 2026-02 review of the v1 (Flutter) App Store build ("Blank app")',
+  },
+  {
+    n: 114,
+    why: 'a 2025-03-03 review of the v1 (Flutter) App Store build ("Zaynab Talha surah removed")',
+  },
 ];
 
 // Legacy-v1 guard. The public App Store build of com.qariah.app is still
@@ -147,8 +156,18 @@ function closeV1Phantoms() {
   try {
     const open = JSON.parse(
       gh([
-        'issue', 'list', '--repo', GH_REPO, '--label', LABEL, '--state', 'open',
-        '--limit', '200', '--json', 'number',
+        'issue',
+        'list',
+        '--repo',
+        GH_REPO,
+        '--label',
+        LABEL,
+        '--state',
+        'open',
+        '--limit',
+        '200',
+        '--json',
+        'number',
       ]),
     );
     openNums = new Set(open.map(o => o.number));
@@ -167,14 +186,26 @@ function closeV1Phantoms() {
       `v2 (this repo) is TestFlight-only, so this review is NOT a v2 bug. The ` +
       `App Store reviews lane is now paused until v2 is public. Reopen only if the ` +
       `same complaint surfaces against a v2 build (TestFlight feedback / a v2 App Store review).`;
-    console.log(`  ${args.dryRun ? 'WOULD close' : 'close'} #${n} — v1 phantom`);
+    console.log(
+      `  ${args.dryRun ? 'WOULD close' : 'close'} #${n} — v1 phantom`,
+    );
     if (!args.dryRun) {
       gh(['issue', 'comment', String(n), '--repo', GH_REPO, '--body', reason]);
-      gh(['issue', 'close', String(n), '--repo', GH_REPO, '--reason', 'not planned']);
+      gh([
+        'issue',
+        'close',
+        String(n),
+        '--repo',
+        GH_REPO,
+        '--reason',
+        'not planned',
+      ]);
     }
     closed++;
   }
-  console.log(`\n▶ done — ${args.dryRun ? 'would close' : 'closed'} ${closed} v1-phantom issue(s).`);
+  console.log(
+    `\n▶ done — ${args.dryRun ? 'would close' : 'closed'} ${closed} v1-phantom issue(s).`,
+  );
 }
 
 async function main() {
@@ -215,7 +246,9 @@ async function main() {
   // Lane is active (v2 is public). Still skip any review created before the
   // launch date — those are v1, the only attribution lever this API gives us.
   const cutoff = Date.parse(V2_APPSTORE_LAUNCH_DATE);
-  console.log(`  v1/v2 cutoff: skipping reviews before ${V2_APPSTORE_LAUNCH_DATE}`);
+  console.log(
+    `  v1/v2 cutoff: skipping reviews before ${V2_APPSTORE_LAUNCH_DATE}`,
+  );
 
   const already = existingMarkers(LABEL, MARKER, {dryRun: args.dryRun});
   console.log(`  already filed: ${already.size}`);

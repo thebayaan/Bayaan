@@ -103,14 +103,16 @@ if (wantsJson) {
   console.log(`Total partial rows (is_full=false + range): ${partials.length}`);
   console.log('');
   console.log(`  Both paths exist:                ${RESULTS.bothExist.length}`);
-  console.log(`  Unsuffixed only (legacy):        ${RESULTS.unsuffixedOnly.length}`);
-  console.log(`  Suffixed only (Sprint-19+ ops):  ${RESULTS.suffixedOnly.length}`);
+  console.log(
+    `  Unsuffixed only (legacy):        ${RESULTS.unsuffixedOnly.length}`,
+  );
+  console.log(
+    `  Suffixed only (Sprint-19+ ops):  ${RESULTS.suffixedOnly.length}`,
+  );
   console.log(`  NEITHER (broken):                ${RESULTS.neither.length}`);
   console.log('');
   if (RESULTS.suffixedOnly.length > 0) {
-    console.log(
-      'TECH_DEBT #70 actionable: first suffixed-only rows detected.',
-    );
+    console.log('TECH_DEBT #70 actionable: first suffixed-only rows detected.');
     console.log('Add `audio_path: "suffixed"` to those rows + extend builder.');
     console.log('');
     for (const r of RESULTS.suffixedOnly.slice(0, 20)) {

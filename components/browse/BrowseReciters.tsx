@@ -807,8 +807,8 @@ export default function BrowseReciters({
               }}
               renderItem={({item}) => {
                 const rewayaLabel = item.rewaya.name
-                  ? getDisplayLabelFromName(item.rewaya.name) ??
-                    item.rewaya.name
+                  ? (getDisplayLabelFromName(item.rewaya.name) ??
+                    item.rewaya.name)
                   : undefined;
                 // Sprint 22 S22.1 — append the ayah range for a partial
                 // recitation of this surah, same line after the rewaya

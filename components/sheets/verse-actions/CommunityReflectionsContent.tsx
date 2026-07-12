@@ -187,9 +187,7 @@ interface ReflectionRowProps {
 function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
   const author = useMemo(
     () =>
-      authorLabel(
-        reflection as unknown as Parameters<typeof authorLabel>[0],
-      ),
+      authorLabel(reflection as unknown as Parameters<typeof authorLabel>[0]),
     [reflection],
   );
   const handleOpen = useCallback(() => {

@@ -16,7 +16,7 @@ name: Weekly upstream sync
 
 on:
   schedule:
-    - cron: "0 16 * * 1" # Mondays ~16:00 UTC (~8–9am PT). Actions cron is UTC.
+    - cron: '0 16 * * 1' # Mondays ~16:00 UTC (~8–9am PT). Actions cron is UTC.
   workflow_dispatch:
 
 permissions:

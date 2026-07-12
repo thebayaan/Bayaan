@@ -101,7 +101,10 @@ if (cmd === 'rates') {
     .filter(Boolean);
   const res = await fetch(`${API}/crashRateMetricSet:query`, {
     method: 'POST',
-    headers: {Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json'},
+    headers: {
+      Authorization: `Bearer ${tk}`,
+      'Content-Type': 'application/json',
+    },
     body: JSON.stringify({
       timelineSpec: {
         aggregationPeriod: 'DAILY',
@@ -115,7 +118,11 @@ if (cmd === 'rates') {
   });
   const data = await res.json();
   if (data.error) {
-    console.error('API error:', res.status, JSON.stringify(data.error).slice(0, 400));
+    console.error(
+      'API error:',
+      res.status,
+      JSON.stringify(data.error).slice(0, 400),
+    );
     process.exit(1);
   }
   for (const row of data.rows ?? []) {
@@ -124,7 +131,10 @@ if (cmd === 'rates') {
       .map(x => `${x.dimension}=${x.stringValue ?? x.int64Value}`)
       .join(' ');
     const mets = Object.fromEntries(
-      (row.metrics ?? []).map(x => [x.metric, x.decimalValue?.value ?? x.decimalValue]),
+      (row.metrics ?? []).map(x => [
+        x.metric,
+        x.decimalValue?.value ?? x.decimalValue,
+      ]),
     );
     console.log(
       `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')} ` +
@@ -148,7 +158,11 @@ if (cmd === 'rates') {
   const res = await fetch(url, {headers: {Authorization: `Bearer ${tk}`}});
   const data = await res.json();
   if (data.error) {
-    console.error('API error:', res.status, JSON.stringify(data.error).slice(0, 400));
+    console.error(
+      'API error:',
+      res.status,
+      JSON.stringify(data.error).slice(0, 400),
+    );
     process.exit(1);
   }
   for (const i of data.errorIssues ?? []) {

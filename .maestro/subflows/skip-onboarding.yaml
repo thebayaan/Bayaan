@@ -8,21 +8,21 @@ appId: com.qariah.app
 ---
 - runFlow:
     when:
-      visible: "Skip"
+      visible: 'Skip'
     commands:
-      - tapOn: "Skip"
+      - tapOn: 'Skip'
       - extendedWaitUntil:
-          visible: "Get started"
+          visible: 'Get started'
           timeout: 6000
-      - tapOn: "Get started"
+      - tapOn: 'Get started'
       - extendedWaitUntil:
-          visible: "Skip for now"
+          visible: 'Skip for now'
           timeout: 6000
-      - tapOn: "Skip for now"
+      - tapOn: 'Skip for now'
 # S33 background-playback prompt — a native dialog that can appear on launch in either mode
 # (onboarded or fresh); dismiss it independently of the onboarding guard above.
 - runFlow:
     when:
-      visible: "NOT NOW"
+      visible: 'NOT NOW'
     commands:
-      - tapOn: "NOT NOW"
+      - tapOn: 'NOT NOW'

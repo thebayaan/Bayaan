@@ -10,9 +10,9 @@ tags:
 # a native dialog steals the a11y focus, hiding the tab bar from the query).
 - runFlow:
     when:
-      visible: "NOT NOW"
+      visible: 'NOT NOW'
     commands:
-      - tapOn: "NOT NOW"
+      - tapOn: 'NOT NOW'
 # Past splash ⇒ the bottom tab bar is present (persists on every tab + Mushaf).
 - assertVisible:
-    text: "Listen"
+    text: 'Listen'

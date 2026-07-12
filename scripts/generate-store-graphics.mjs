@@ -146,7 +146,9 @@ async function main() {
   await generateIcon();
   await generateFeatureGraphic();
   console.log('\nDone.');
-  console.log('Phone screenshots still needed (capture from running app on device/sim).');
+  console.log(
+    'Phone screenshots still needed (capture from running app on device/sim).',
+  );
 }
 
 main().catch(e => {

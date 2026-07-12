@@ -240,8 +240,8 @@ export function classify(issue, ledger = {}) {
     const reason = pinned
       ? 'actionable but pinned-open (under active work — loop skips)'
       : fixedIn
-      ? `actionable but already fixed in build ${fixedIn} (pending verify/close — loop skips)`
-      : 'actionable bug/sentry with a stack';
+        ? `actionable but already fixed in build ${fixedIn} (pending verify/close — loop skips)`
+        : 'actionable bug/sentry with a stack';
     return out('actionable', reason, {loopEligible});
   }
 
@@ -264,13 +264,13 @@ export function parseTriageState(md) {
       section = t.startsWith('pinned open')
         ? 'pinned'
         : t.startsWith('resolved') ||
-          t.includes('do not reopen') ||
-          t.startsWith("won't fix") ||
-          t.startsWith('wont fix')
-        ? 'wontfix'
-        : t.startsWith('fixed in build')
-        ? 'fixed'
-        : null;
+            t.includes('do not reopen') ||
+            t.startsWith("won't fix") ||
+            t.startsWith('wont fix')
+          ? 'wontfix'
+          : t.startsWith('fixed in build')
+            ? 'fixed'
+            : null;
       continue;
     }
     if (!section || !/^\s*[-*]/.test(raw)) continue;

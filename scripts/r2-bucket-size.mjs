@@ -12,7 +12,13 @@ let total = 0n;
 let count = 0;
 let token;
 do {
-  const r = await s3.send(new ListObjectsV2Command({Bucket: CF_BUCKET, ContinuationToken: token, MaxKeys: 1000}));
+  const r = await s3.send(
+    new ListObjectsV2Command({
+      Bucket: CF_BUCKET,
+      ContinuationToken: token,
+      MaxKeys: 1000,
+    }),
+  );
   for (const o of r.Contents ?? []) {
     total += BigInt(o.Size ?? 0);
     count++;
@@ -20,5 +26,7 @@ do {
   token = r.IsTruncated ? r.NextContinuationToken : undefined;
 } while (token);
 
-const gb = Number(total) / (1024 ** 3);
-console.log(`bucket=${CF_BUCKET} objects=${count} total_bytes=${total.toString()} (${gb.toFixed(2)} GB)`);
+const gb = Number(total) / 1024 ** 3;
+console.log(
+  `bucket=${CF_BUCKET} objects=${count} total_bytes=${total.toString()} (${gb.toFixed(2)} GB)`,
+);

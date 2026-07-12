@@ -324,8 +324,8 @@ async function main() {
           r.comment
             ? firstWords(r.comment)
             : r.kind === 'crash'
-            ? 'Crash submission'
-            : 'Screenshot feedback'
+              ? 'Crash submission'
+              : 'Screenshot feedback'
         }${dupCount ? ` (×${dupCount + 1} testers)` : ''} — ${
           r.device || 'device'
         } ${r.os || ''}`,
@@ -338,10 +338,10 @@ async function main() {
         r.kind === 'crash'
           ? 'bug'
           : cat.key === 'feature-request'
-          ? 'enhancement'
-          : cat.key === 'other'
-          ? 'feedback'
-          : 'bug',
+            ? 'enhancement'
+            : cat.key === 'other'
+              ? 'feedback'
+              : 'bug',
         `severity:${severity}`,
         cat.label,
         'ios',

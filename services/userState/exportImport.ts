@@ -52,10 +52,14 @@ export async function buildExportState(): Promise<QariahUserStateV1> {
   // side.
   const lovedStore = useLovedStore.getState();
   for (const lv of lovedStore.getLovedTracks()) {
-    const reciter = RECITERS.find((r) => r.id === lv.reciterId);
-    const rewayat = reciter?.rewayat.find((rw) => rw.id === lv.rewayatId);
+    const reciter = RECITERS.find(r => r.id === lv.reciterId);
+    const rewayat = reciter?.rewayat.find(rw => rw.id === lv.rewayatId);
     const surahNumber = Number(lv.surahId);
-    if (!Number.isInteger(surahNumber) || surahNumber < 1 || surahNumber > 114) {
+    if (
+      !Number.isInteger(surahNumber) ||
+      surahNumber < 1 ||
+      surahNumber > 114
+    ) {
       continue;
     }
     state.favorites.recitations.push({
@@ -75,7 +79,8 @@ export async function buildExportState(): Promise<QariahUserStateV1> {
   try {
     const raw = await AsyncStorage.getItem(V1_FAVORITE_SURAHS_KEY);
     if (raw) {
-      const list: Array<{surahNumber: number; addedAt: string}> = JSON.parse(raw);
+      const list: Array<{surahNumber: number; addedAt: string}> =
+        JSON.parse(raw);
       for (const s of list) {
         if (
           typeof s.surahNumber === 'number' &&
@@ -99,11 +104,12 @@ export async function buildExportState(): Promise<QariahUserStateV1> {
   // can't satisfy, omit (lastPlayed stays null).
   const recent = useRecentlyPlayedStore.getState();
   for (const t of recent.recentTracks.slice(0, 20)) {
-    const reciter = RECITERS.find((r) => r.id === t.reciter?.id);
+    const reciter = RECITERS.find(r => r.id === t.reciter?.id);
     if (!reciter || !reciter.slug) continue;
     const surahNumber = Number(t.surah?.id);
-    if (!Number.isInteger(surahNumber) || surahNumber < 1 || surahNumber > 114) continue;
-    const rewayat = reciter.rewayat.find((rw) => rw.id === t.rewayatId);
+    if (!Number.isInteger(surahNumber) || surahNumber < 1 || surahNumber > 114)
+      continue;
+    const rewayat = reciter.rewayat.find(rw => rw.id === t.rewayatId);
     state.recentlyPlayed.push({
       reciterSlug: reciter.slug,
       reciterName: reciter.name,
@@ -114,7 +120,7 @@ export async function buildExportState(): Promise<QariahUserStateV1> {
   }
   const head = recent.recentTracks[0];
   if (head) {
-    const reciter = RECITERS.find((r) => r.id === head.reciter?.id);
+    const reciter = RECITERS.find(r => r.id === head.reciter?.id);
     const surahNumber = Number(head.surah?.id);
     if (
       reciter?.slug &&
@@ -122,7 +128,7 @@ export async function buildExportState(): Promise<QariahUserStateV1> {
       surahNumber >= 1 &&
       surahNumber <= 114
     ) {
-      const rewayat = reciter.rewayat.find((rw) => rw.id === head.rewayatId);
+      const rewayat = reciter.rewayat.find(rw => rw.id === head.rewayatId);
       state.lastPlayed = {
         reciterSlug: reciter.slug,
         reciterName: reciter.name,
@@ -205,7 +211,10 @@ export async function pickAndValidateImport(): Promise<ImportPickResult> {
       encoding: FileSystem.EncodingType.UTF8,
     });
   } catch (e) {
-    return {kind: 'read-error', detail: e instanceof Error ? e.message : 'read failed'};
+    return {
+      kind: 'read-error',
+      detail: e instanceof Error ? e.message : 'read failed',
+    };
   }
 
   let json: unknown;
@@ -219,7 +228,7 @@ export async function pickAndValidateImport(): Promise<ImportPickResult> {
   if (!parsed.success) {
     const detail = parsed.error.issues
       .slice(0, 3)
-      .map((i) => `${i.path.join('.') || '<root>'}: ${i.message}`)
+      .map(i => `${i.path.join('.') || '<root>'}: ${i.message}`)
       .join('; ');
     return {kind: 'schema-error', detail};
   }

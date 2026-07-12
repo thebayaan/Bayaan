@@ -111,7 +111,10 @@ export type RecentlyPlayedItem = z.infer<typeof RecentlyPlayedItemSchema>;
 export type Preferences = z.infer<typeof PreferencesSchema>;
 
 /** Construct an empty canonical state for a fresh user. */
-export function emptyQariahUserStateV1(source: QariahUserStateV1['source'], appVersion = ''): QariahUserStateV1 {
+export function emptyQariahUserStateV1(
+  source: QariahUserStateV1['source'],
+  appVersion = '',
+): QariahUserStateV1 {
   return {
     schemaVersion: 1,
     exportedAt: new Date().toISOString(),

@@ -45,7 +45,9 @@ export type NotesRestoreResult =
  * available — those users already saw the silent restore on first sign-in,
  * so the toast wouldn't be shown again anyway).
  */
-function readFlag(raw: string | null): {at: number; count: number | null} | null {
+function readFlag(
+  raw: string | null,
+): {at: number; count: number | null} | null {
   if (!raw) return null;
   if (/^\d+$/.test(raw)) {
     // Legacy shape — bare timestamp.
@@ -78,7 +80,9 @@ function writeFlag(count: number): Promise<void> {
  * build that didn't persist the count.
  */
 export async function getLastNotesRestoreCount(): Promise<number | null> {
-  const raw = await AsyncStorage.getItem(NOTES_RESTORED_AT_KEY).catch(() => null);
+  const raw = await AsyncStorage.getItem(NOTES_RESTORED_AT_KEY).catch(
+    () => null,
+  );
   const parsed = readFlag(raw);
   return parsed ? parsed.count : null;
 }

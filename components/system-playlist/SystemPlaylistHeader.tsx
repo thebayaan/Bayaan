@@ -99,7 +99,8 @@ export const SystemPlaylistHeader: React.FC<SystemPlaylistHeaderProps> = ({
         <View style={styles.contentContainer}>
           {/* System Playlist Badge */}
           <View style={styles.badge}>
-            <Text style={styles.badgeText}>{`${branding.appName} Curated`}</Text>
+            <Text
+              style={styles.badgeText}>{`${branding.appName} Curated`}</Text>
           </View>
 
           {/* Title and Description */}

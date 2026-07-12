@@ -12,7 +12,14 @@
  * Components consume via the useAuth() hook.
  */
 
-import React, {createContext, useCallback, useContext, useEffect, useMemo, useState} from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import * as Auth from './qfOAuth';
 
 export type AuthStatus = 'loading' | 'unauthenticated' | 'authenticated';
@@ -69,7 +76,8 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     await Auth.signOut();
     // Sprint 13 (TECH_DEBT #51) — drop the QF /userinfo cache so the next
     // sign-in re-fetches cleanly without leaking the previous user's email.
-    const {clearQfUserInfoCache} = await import('@/services/userState/qfUserInfo');
+    const {clearQfUserInfoCache} =
+      await import('@/services/userState/qfUserInfo');
     clearQfUserInfoCache();
     setStatus('unauthenticated');
     setLastError(null);

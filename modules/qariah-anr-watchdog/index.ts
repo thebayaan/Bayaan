@@ -19,7 +19,8 @@ interface NativeShape {
 let native: NativeShape | null = null;
 try {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  native = (require('./src/QariahAnrWatchdogModule').default as NativeShape) ?? null;
+  native =
+    (require('./src/QariahAnrWatchdogModule').default as NativeShape) ?? null;
 } catch {
   native = null;
 }

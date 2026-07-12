@@ -10,11 +10,13 @@
  */
 import {readFileSync, writeFileSync} from 'node:fs';
 
-const preview = JSON.parse(readFileSync('/tmp/sprint-19-backfill/preview.json', 'utf8'));
+const preview = JSON.parse(
+  readFileSync('/tmp/sprint-19-backfill/preview.json', 'utf8'),
+);
 const catalog = JSON.parse(readFileSync('assets/data/catalog.json', 'utf8'));
 
 // Index preview by rewayat_id for O(1) lookup.
-const previewByRewayatId = new Map(preview.map((p) => [p.rewayat_id, p]));
+const previewByRewayatId = new Map(preview.map(p => [p.rewayat_id, p]));
 
 let touchedReciters = 0;
 let touchedRewayat = 0;
@@ -26,16 +28,21 @@ for (const reciter of catalog) {
   for (const rewayat of reciter.rewayat ?? []) {
     const p = previewByRewayatId.get(rewayat.id);
     if (!p) continue;
-    rewayat.surah_metadata = p.surah_metadata.slice().sort((a, b) => a.surah - b.surah);
+    rewayat.surah_metadata = p.surah_metadata
+      .slice()
+      .sort((a, b) => a.surah - b.surah);
     touchedRewayat++;
     reciterTouched = true;
     totalSurahMetadata += rewayat.surah_metadata.length;
-    totalPartial += rewayat.surah_metadata.filter((m) => !m.is_full).length;
+    totalPartial += rewayat.surah_metadata.filter(m => !m.is_full).length;
   }
   if (reciterTouched) touchedReciters++;
 }
 
-writeFileSync('assets/data/catalog.json', JSON.stringify(catalog, null, 2) + '\n');
+writeFileSync(
+  'assets/data/catalog.json',
+  JSON.stringify(catalog, null, 2) + '\n',
+);
 console.log(`Reciters touched:     ${touchedReciters}`);
 console.log(`Rewayat touched:      ${touchedRewayat}`);
 console.log(`surah_metadata rows:  ${totalSurahMetadata}`);

@@ -101,7 +101,8 @@ export function enqueueFavoritesSync(reciterIds: string[]): void {
       .then(() => enqueueWrite(op))
       .then(() => flushScheduler?.('favorites-changed'))
       .catch(e => {
-        if (__DEV__) console.warn('[userState/syncBus] favorites enqueue failed:', e);
+        if (__DEV__)
+          console.warn('[userState/syncBus] favorites enqueue failed:', e);
       });
   } else {
     bufferOrDrop(op);
@@ -137,7 +138,10 @@ export function enqueueReadingSessionSync(payload: {
       .then(() => flushScheduler?.('reading-session-changed'))
       .catch(e => {
         if (__DEV__)
-          console.warn('[userState/syncBus] reading_session enqueue failed:', e);
+          console.warn(
+            '[userState/syncBus] reading_session enqueue failed:',
+            e,
+          );
       });
   } else {
     bufferOrDrop(op);

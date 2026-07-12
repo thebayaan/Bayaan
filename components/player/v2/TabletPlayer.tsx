@@ -670,7 +670,10 @@ const TabletPlayer: React.FC<TabletPlayerProps> = ({
       </Pressable>
       {onAmbientPress && (
         <Pressable
-          style={[styles.tool, ambientEnabled && {backgroundColor: toolActiveBg}]}
+          style={[
+            styles.tool,
+            ambientEnabled && {backgroundColor: toolActiveBg},
+          ]}
           onPress={onAmbientPress}>
           <AmbientIcon
             size={moderateScale(20)}

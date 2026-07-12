@@ -9,14 +9,14 @@ tags:
 - launchApp:
     clearState: true
 - runFlow: ../../../subflows/skip-onboarding.yaml
-- tapOn: "Settings"
-- assertVisible: "Default Reciter"
-- assertVisible: "QURAN"
+- tapOn: 'Settings'
+- assertVisible: 'Default Reciter'
+- assertVisible: 'QURAN'
 # Mushaf Settings sub-screen mounts (a control unique to it)
-- tapOn: "Mushaf Settings"
+- tapOn: 'Mushaf Settings'
 - extendedWaitUntil:
-    visible: "Arabic Font Size"
+    visible: 'Arabic Font Size'
     timeout: 6000
 # back returns to the Settings index
 - back
-- assertVisible: "Default Reciter"
+- assertVisible: 'Default Reciter'

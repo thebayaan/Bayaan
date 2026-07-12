@@ -26,7 +26,10 @@ const DRY_RUN = argv.includes('--dry-run');
 const TOKEN = process.env.SENTRY_WRITE_TOKEN || process.env.SENTRY_READ_TOKEN;
 const ORG = process.env.SENTRY_ORG || 'qariah';
 const PROJECT = process.env.SENTRY_PROJECT || 'qariahv2';
-const HOST = (process.env.SENTRY_REGION_HOST || 'https://de.sentry.io').replace(/\/$/, '');
+const HOST = (process.env.SENTRY_REGION_HOST || 'https://de.sentry.io').replace(
+  /\/$/,
+  '',
+);
 
 if (!TOKEN) {
   console.error('❌ Set SENTRY_WRITE_TOKEN (event:read + event:write).');
@@ -35,17 +38,21 @@ if (!TOKEN) {
 
 // shortId → why. Each issue is matched to a live Sentry id at runtime.
 const RESOLVE = {
-  'QARIAHV2-A': '/posts/feed 403 — fixed by the client_credentials token switch (Sprint 27 post-close)',
+  'QARIAHV2-A':
+    '/posts/feed 403 — fixed by the client_credentials token switch (Sprint 27 post-close)',
   'QARIAHV2-B': '/posts/feed 403 — same cc-token fix',
-  'QARIAHV2-6': "CommunityReflectionsSheet doesn't exist — resolved dev-only path (sprint-21)",
+  'QARIAHV2-6':
+    "CommunityReflectionsSheet doesn't exist — resolved dev-only path (sprint-21)",
 };
 const IGNORE = {
-  'QARIAHV2-7': 'postsRestore best-effort sync (Network request failed) — now dropped at beforeSend',
+  'QARIAHV2-7':
+    'postsRestore best-effort sync (Network request failed) — now dropped at beforeSend',
   'QARIAHV2-8': 'postsRestore 403 — best-effort sync noise',
   'QARIAHV2-E': '502 on reflections feed — transient Cloudflare blip',
   'QARIAHV2-D': 'generic Network request failed — single transient event',
   'QARIAHV2-4': 'Metro dev-server asset 404 — local development only',
-  'QARIAHV2-5': 'iOS simulator-only SIGABRT (swift_abortRetainUnowned) — dev artifact, hard-rule #13',
+  'QARIAHV2-5':
+    'iOS simulator-only SIGABRT (swift_abortRetainUnowned) — dev artifact, hard-rule #13',
 };
 
 async function sentry(path, init) {
@@ -58,13 +65,17 @@ async function sentry(path, init) {
     },
   });
   if (!res.ok) {
-    throw new Error(`Sentry ${res.status} ${init?.method || 'GET'} ${path}: ${(await res.text()).slice(0, 200)}`);
+    throw new Error(
+      `Sentry ${res.status} ${init?.method || 'GET'} ${path}: ${(await res.text()).slice(0, 200)}`,
+    );
   }
   return res.status === 204 ? null : res.json();
 }
 
 async function main() {
-  console.log(`▶ sentry-hygiene  org=${ORG} project=${PROJECT}${DRY_RUN ? '  (DRY RUN)' : ''}`);
+  console.log(
+    `▶ sentry-hygiene  org=${ORG} project=${PROJECT}${DRY_RUN ? '  (DRY RUN)' : ''}`,
+  );
 
   // Build a shortId → numeric id map across all statuses (14d covers the set).
   const idByShort = {};
@@ -101,10 +112,12 @@ async function main() {
     }
   }
 
-  console.log(`\n▶ done — ${DRY_RUN ? 'would change' : 'changed'} ${DRY_RUN ? plan.length : changed} issue(s).`);
+  console.log(
+    `\n▶ done — ${DRY_RUN ? 'would change' : 'changed'} ${DRY_RUN ? plan.length : changed} issue(s).`,
+  );
 }
 
-main().catch((e) => {
+main().catch(e => {
   console.error(`❌ ${e.message}`);
   process.exit(1);
 });

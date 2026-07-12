@@ -1,50 +1,155 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"/>
-<meta name="viewport" content="width=device-width, initial-scale=1"/>
-<title>Qariah v2 — Automation &amp; workflow map</title>
-<style>
-  :root{
-    --teal:#2f5059; --sage:#4b7a5a; --amber:#c97a3b; --purple:#5645a1;
-    --ink:#1c2b30; --muted:#5c6b70; --line:#d7ded8; --bg:#f6f4ee; --card:#fffdf8;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);
-    font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
-  header{padding:26px 30px 14px;border-bottom:1px solid var(--line);background:var(--card)}
-  h1{margin:0 0 4px;font-size:22px;color:var(--teal);letter-spacing:.2px}
-  header .sub{color:var(--muted);font-size:13px}
-  .wrap{max-width:1280px;margin:0 auto;padding:22px 30px 60px}
-  .diagram{background:var(--card);border:1px solid var(--line);border-radius:12px;
-    padding:14px;overflow:auto;box-shadow:0 1px 3px rgba(0,0,0,.05)}
-  .mermaid{min-width:1100px}
-  h2{font-size:15px;letter-spacing:.6px;text-transform:uppercase;color:var(--teal);
-    margin:34px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
-  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:16px 0 4px;font-size:13px;color:var(--muted)}
-  .legend span{display:inline-flex;align-items:center;gap:7px}
-  .chip{width:13px;height:13px;border-radius:3px;display:inline-block;border:1px solid rgba(0,0,0,.15)}
-  ol.keys{padding-left:20px;margin:0}
-  ol.keys li{margin:0 0 11px}
-  ol.keys b{color:var(--teal)}
-  code{background:#eef1ec;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px}
-  .callout{background:#fbf1e6;border:1px solid #e6cba8;border-left:4px solid var(--amber);
-    border-radius:8px;padding:14px 16px;margin:14px 0}
-  .callout b{color:#8a4a15}
-  .note{color:var(--muted);font-size:12.5px;margin-top:10px}
-  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:26px}
-  @media(max-width:820px){.grid2{grid-template-columns:1fr}}
-</style>
-</head>
-<body>
-<header>
-  <h1>Qariah v2 — Automation &amp; workflow map</h1>
-  <div class="sub">How the skills, GitHub Actions, the daily loop, and the sprint pipeline fit together · single source: production signals → GitHub Issues → fixes → verified beta</div>
-</header>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Qariah v2 — Automation &amp; workflow map</title>
+    <style>
+      :root {
+        --teal: #2f5059;
+        --sage: #4b7a5a;
+        --amber: #c97a3b;
+        --purple: #5645a1;
+        --ink: #1c2b30;
+        --muted: #5c6b70;
+        --line: #d7ded8;
+        --bg: #f6f4ee;
+        --card: #fffdf8;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font:
+          15px/1.55 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          Roboto,
+          Helvetica,
+          Arial,
+          sans-serif;
+      }
+      header {
+        padding: 26px 30px 14px;
+        border-bottom: 1px solid var(--line);
+        background: var(--card);
+      }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 22px;
+        color: var(--teal);
+        letter-spacing: 0.2px;
+      }
+      header .sub {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .wrap {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 22px 30px 60px;
+      }
+      .diagram {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 14px;
+        overflow: auto;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+      }
+      .mermaid {
+        min-width: 1100px;
+      }
+      h2 {
+        font-size: 15px;
+        letter-spacing: 0.6px;
+        text-transform: uppercase;
+        color: var(--teal);
+        margin: 34px 0 12px;
+        border-bottom: 1px solid var(--line);
+        padding-bottom: 6px;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 18px;
+        margin: 16px 0 4px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .legend span {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .chip {
+        width: 13px;
+        height: 13px;
+        border-radius: 3px;
+        display: inline-block;
+        border: 1px solid rgba(0, 0, 0, 0.15);
+      }
+      ol.keys {
+        padding-left: 20px;
+        margin: 0;
+      }
+      ol.keys li {
+        margin: 0 0 11px;
+      }
+      ol.keys b {
+        color: var(--teal);
+      }
+      code {
+        background: #eef1ec;
+        border: 1px solid var(--line);
+        border-radius: 4px;
+        padding: 1px 5px;
+        font-size: 12.5px;
+      }
+      .callout {
+        background: #fbf1e6;
+        border: 1px solid #e6cba8;
+        border-left: 4px solid var(--amber);
+        border-radius: 8px;
+        padding: 14px 16px;
+        margin: 14px 0;
+      }
+      .callout b {
+        color: #8a4a15;
+      }
+      .note {
+        color: var(--muted);
+        font-size: 12.5px;
+        margin-top: 10px;
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 26px;
+      }
+      @media (max-width: 820px) {
+        .grid2 {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Qariah v2 — Automation &amp; workflow map</h1>
+      <div class="sub">
+        How the skills, GitHub Actions, the daily loop, and the sprint pipeline
+        fit together · single source: production signals → GitHub Issues → fixes
+        → verified beta
+      </div>
+    </header>
 
-<div class="wrap">
-  <div class="diagram">
-    <pre class="mermaid">
+    <div class="wrap">
+      <div class="diagram">
+        <pre class="mermaid">
 flowchart LR
   classDef signal fill:#e8eef0,stroke:#2f5059,color:#183036;
   classDef action fill:#dbe8e0,stroke:#4b7a5a,color:#1c3a2b;
@@ -149,60 +254,185 @@ flowchart LR
   PGUARD -.->|"blocks"| S3
   BRAND -.->|"gates"| POST
     </pre>
-  </div>
+      </div>
 
-  <div class="legend">
-    <span><i class="chip" style="background:#e8eef0;border-color:#2f5059"></i>Production signal</span>
-    <span><i class="chip" style="background:#dbe8e0;border-color:#4b7a5a"></i>GitHub Action job</span>
-    <span><i class="chip" style="background:#f4e2cf;border-color:#c97a3b"></i>Central hub (Issues)</span>
-    <span><i class="chip" style="background:#e7e2f2;border-color:#5645a1"></i>Daily fix loop (local)</span>
-    <span><i class="chip" style="background:#dbe7ee;border-color:#2f5059"></i>Sprint skill</span>
-    <span><i class="chip" style="background:#dcece0;border-color:#3f7d54"></i>Device validation</span>
-    <span><i class="chip" style="background:#efe9e2;border-color:#8a7d6b"></i>Guardrail</span>
-    <span>— solid = data/handoff · dashed = gate/guard/fallback</span>
-  </div>
+      <div class="legend">
+        <span
+          ><i
+            class="chip"
+            style="background: #e8eef0; border-color: #2f5059"></i
+          >Production signal</span
+        >
+        <span
+          ><i
+            class="chip"
+            style="background: #dbe8e0; border-color: #4b7a5a"></i
+          >GitHub Action job</span
+        >
+        <span
+          ><i
+            class="chip"
+            style="background: #f4e2cf; border-color: #c97a3b"></i
+          >Central hub (Issues)</span
+        >
+        <span
+          ><i
+            class="chip"
+            style="background: #e7e2f2; border-color: #5645a1"></i
+          >Daily fix loop (local)</span
+        >
+        <span
+          ><i
+            class="chip"
+            style="background: #dbe7ee; border-color: #2f5059"></i
+          >Sprint skill</span
+        >
+        <span
+          ><i
+            class="chip"
+            style="background: #dcece0; border-color: #3f7d54"></i
+          >Device validation</span
+        >
+        <span
+          ><i
+            class="chip"
+            style="background: #efe9e2; border-color: #8a7d6b"></i
+          >Guardrail</span
+        >
+        <span>— solid = data/handoff · dashed = gate/guard/fallback</span>
+      </div>
 
-  <div class="grid2">
-    <div>
-      <h2>Key interaction points</h2>
-      <ol class="keys">
-        <li><b>Signals → Issues.</b> <code>diagnostics-watch.yml</code> runs once daily: six collectors (<code>sentry-triage</code>, <code>posthog-triage</code>, <code>play-vitals-triage</code>, <code>play-reviews</code>, <code>appstore-reviews</code>, <code>testflight-feedback</code>) dedup and file into <b>GitHub Issues</b>. This is the <i>Sentry → GitHub issues</i> edge.</li>
-        <li><b>Lifecycle ↔ ledger.</b> <code>triage-lifecycle</code> auto-closes on quiet and reopens on recurrence, but reads <code>docs/operations/triage-state.md</code> first so it never undoes a deliberate pin / do-not-reopen. <code>incident-correlate</code> collapses fragments into <code>incident:</code> umbrellas.</li>
-        <li><b>Issues → draft PRs.</b> The local <b>daily fix loop</b> (1:05pm PT, skips offline) turns each loop-actionable issue into a reviewed <b>DRAFT PR</b> via an isolated subagent + two-stage review + Pixel-3 smoke. It <i>never merges and never writes external state</i>.</li>
-        <li><b>Draft PRs → sprint.</b> A sprint <b>adopts</b> those drafts at close (<code>post-sprint</code> Step 0.6) so they ride <code>/code-review</code> + the Tier-2 boot-gate + beta. <code>kickoff</code> surfaces them at GATE&nbsp;1.</li>
-        <li><b>Sprint → verified beta.</b> <code>post-sprint</code> → <code>boot-gate-verify</code> → Stage&nbsp;1 smoke (device, local-first) → Stage&nbsp;2 regression (BrowserStack) → Stage&nbsp;3 internal beta. <code>release-health</code> is the crash-free promote gate.</li>
-        <li><b>Upstream loop.</b> <code>upstream-sync.yml</code> (weekly) merges <code>thebayaan/Bayaan</code> → opens a PR when clean / an issue when conflicted (never auto-merges); the sprint sends RFC + chore PRs back.</li>
-        <li><b>Guardrails.</b> The <code>publish-guard</code> hook blocks force-push / <code>--no-verify</code> / amend and any public-beta·prod publish during an autonomous run; <code>branding-conformance</code> is a hard CI gate; <b><code>with-device-lock.sh</code></b> serializes the single device.</li>
-      </ol>
-    </div>
-    <div>
-      <h2>Single-device contention</h2>
-      <div class="callout">
-        <b>One Pixel, several claimants.</b> The daily loop's smoke, an autonomous sprint's Tier-2 boot-gate, and any Maestro run all drive the same device. Two at once collide — the worst case is the Maestro gRPC instrumentation wedge that hangs the app on the splash.
-        <div style="margin-top:10px">
-          <code>scripts/with-device-lock.sh</code> is a dependency-free cross-process mutex (atomic <code>mkdir</code> — no <code>flock</code> on macOS). Exactly one holder at a time; auto-releases on exit; a blocked caller sees who holds it; a dead holder is reclaimed automatically.
+      <div class="grid2">
+        <div>
+          <h2>Key interaction points</h2>
+          <ol class="keys">
+            <li>
+              <b>Signals → Issues.</b> <code>diagnostics-watch.yml</code> runs
+              once daily: six collectors (<code>sentry-triage</code>,
+              <code>posthog-triage</code>, <code>play-vitals-triage</code>,
+              <code>play-reviews</code>, <code>appstore-reviews</code>,
+              <code>testflight-feedback</code>) dedup and file into
+              <b>GitHub Issues</b>. This is the
+              <i>Sentry → GitHub issues</i> edge.
+            </li>
+            <li>
+              <b>Lifecycle ↔ ledger.</b>
+              <code>triage-lifecycle</code> auto-closes on quiet and reopens on
+              recurrence, but reads
+              <code>docs/operations/triage-state.md</code> first so it never
+              undoes a deliberate pin / do-not-reopen.
+              <code>incident-correlate</code> collapses fragments into
+              <code>incident:</code> umbrellas.
+            </li>
+            <li>
+              <b>Issues → draft PRs.</b> The local <b>daily fix loop</b> (1:05pm
+              PT, skips offline) turns each loop-actionable issue into a
+              reviewed <b>DRAFT PR</b> via an isolated subagent + two-stage
+              review + Pixel-3 smoke. It
+              <i>never merges and never writes external state</i>.
+            </li>
+            <li>
+              <b>Draft PRs → sprint.</b> A sprint <b>adopts</b> those drafts at
+              close (<code>post-sprint</code> Step 0.6) so they ride
+              <code>/code-review</code> + the Tier-2 boot-gate + beta.
+              <code>kickoff</code> surfaces them at GATE&nbsp;1.
+            </li>
+            <li>
+              <b>Sprint → verified beta.</b> <code>post-sprint</code> →
+              <code>boot-gate-verify</code> → Stage&nbsp;1 smoke (device,
+              local-first) → Stage&nbsp;2 regression (BrowserStack) →
+              Stage&nbsp;3 internal beta. <code>release-health</code> is the
+              crash-free promote gate.
+            </li>
+            <li>
+              <b>Upstream loop.</b> <code>upstream-sync.yml</code> (weekly)
+              merges <code>thebayaan/Bayaan</code> → opens a PR when clean / an
+              issue when conflicted (never auto-merges); the sprint sends RFC +
+              chore PRs back.
+            </li>
+            <li>
+              <b>Guardrails.</b> The <code>publish-guard</code> hook blocks
+              force-push / <code>--no-verify</code> / amend and any
+              public-beta·prod publish during an autonomous run;
+              <code>branding-conformance</code> is a hard CI gate;
+              <b><code>with-device-lock.sh</code></b> serializes the single
+              device.
+            </li>
+          </ol>
+        </div>
+        <div>
+          <h2>Single-device contention</h2>
+          <div class="callout">
+            <b>One Pixel, several claimants.</b> The daily loop's smoke, an
+            autonomous sprint's Tier-2 boot-gate, and any Maestro run all drive
+            the same device. Two at once collide — the worst case is the Maestro
+            gRPC instrumentation wedge that hangs the app on the splash.
+            <div style="margin-top: 10px">
+              <code>scripts/with-device-lock.sh</code> is a dependency-free
+              cross-process mutex (atomic <code>mkdir</code> — no
+              <code>flock</code> on macOS). Exactly one holder at a time;
+              auto-releases on exit; a blocked caller sees who holds it; a dead
+              holder is reclaimed automatically.
+            </div>
+          </div>
+          <p style="font-size: 13.5px; margin: 6px 0 0">
+            Every device-touching entry point wraps its command:
+          </p>
+          <pre
+            style="
+              background: #101c1f;
+              color: #e8efe9;
+              border-radius: 8px;
+              padding: 12px 14px;
+              overflow: auto;
+              font-size: 12.5px;
+              line-height: 1.5;
+            ">
+scripts/with-device-lock.sh \
+  --label="sprint-39 boot-gate" -- \
+  maestro test .maestro/flows/smoke/</pre
+          >
+          <p class="note">
+            Auto-detects the single attached serial and exports
+            <code>ANDROID_SERIAL</code> so adb/maestro target the locked device.
+            Default wait 30&nbsp;min, then it fails loud with the holder's
+            identity rather than colliding.
+          </p>
         </div>
       </div>
-      <p style="font-size:13.5px;margin:6px 0 0">Every device-touching entry point wraps its command:</p>
-      <pre style="background:#101c1f;color:#e8efe9;border-radius:8px;padding:12px 14px;overflow:auto;font-size:12.5px;line-height:1.5">scripts/with-device-lock.sh \
-  --label="sprint-39 boot-gate" -- \
-  maestro test .maestro/flows/smoke/</pre>
-      <p class="note">Auto-detects the single attached serial and exports <code>ANDROID_SERIAL</code> so adb/maestro target the locked device. Default wait 30&nbsp;min, then it fails loud with the holder's identity rather than colliding.</p>
+
+      <p class="note">
+        Grounded in the live repo (2026-07-01): 10 workflows under
+        <code>.github/workflows/</code>, 11 skills under
+        <code>.claude/skills/</code>, the
+        <code>scripts/*-triage.mjs</code> collectors, and
+        <code>.maestro/flows/{smoke,regression}</code>. Diagram renders via
+        Mermaid (loaded from CDN — needs internet on first open).
+      </p>
     </div>
-  </div>
 
-  <p class="note">Grounded in the live repo (2026-07-01): 10 workflows under <code>.github/workflows/</code>, 11 skills under <code>.claude/skills/</code>, the <code>scripts/*-triage.mjs</code> collectors, and <code>.maestro/flows/{smoke,regression}</code>. Diagram renders via Mermaid (loaded from CDN — needs internet on first open).</p>
-</div>
-
-<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
-<script>
-  mermaid.initialize({
-    startOnLoad:true, securityLevel:'loose',
-    theme:'base',
-    themeVariables:{ fontFamily:'-apple-system,Segoe UI,Roboto,sans-serif', fontSize:'13px',
-      lineColor:'#7d8c86', primaryColor:'#dbe7ee', primaryTextColor:'#183036', primaryBorderColor:'#2f5059' },
-    flowchart:{ nodeSpacing:34, rankSpacing:64, curve:'basis', htmlLabels:true, padding:8 }
-  });
-</script>
-</body>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <script>
+      mermaid.initialize({
+        startOnLoad: true,
+        securityLevel: 'loose',
+        theme: 'base',
+        themeVariables: {
+          fontFamily: '-apple-system,Segoe UI,Roboto,sans-serif',
+          fontSize: '13px',
+          lineColor: '#7d8c86',
+          primaryColor: '#dbe7ee',
+          primaryTextColor: '#183036',
+          primaryBorderColor: '#2f5059',
+        },
+        flowchart: {
+          nodeSpacing: 34,
+          rankSpacing: 64,
+          curve: 'basis',
+          htmlLabels: true,
+          padding: 8,
+        },
+      });
+    </script>
+  </body>
 </html>

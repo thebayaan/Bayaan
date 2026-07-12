@@ -386,7 +386,10 @@ export const usePlayerStore = create<PlayerStoreState>()(
       },
 
       seekTo: async (position: number) => {
-        diagBreadcrumb('playback', {action: 'seek', position: Math.round(position)});
+        diagBreadcrumb('playback', {
+          action: 'seek',
+          position: Math.round(position),
+        });
         try {
           const currentTrack = get().queue.tracks[get().queue.currentIndex];
           if (currentTrack?.surahId && !currentTrack.isUserUpload) {

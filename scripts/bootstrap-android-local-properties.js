@@ -91,12 +91,20 @@ function checkEnvLocal() {
     // parent directory not readable; ignore
   }
 
-  console.log('[bootstrap-android] .env.local is missing. Some features (Sentry, PostHog, QF OAuth, CDN killswitch) will be disabled.');
+  console.log(
+    '[bootstrap-android] .env.local is missing. Some features (Sentry, PostHog, QF OAuth, CDN killswitch) will be disabled.',
+  );
   if (sibling) {
-    console.log(`[bootstrap-android] A sibling worktree has one at: ${sibling}`);
-    console.log(`[bootstrap-android] If still current: cp "${sibling}" "${target}"`);
+    console.log(
+      `[bootstrap-android] A sibling worktree has one at: ${sibling}`,
+    );
+    console.log(
+      `[bootstrap-android] If still current: cp "${sibling}" "${target}"`,
+    );
   } else {
-    console.log('[bootstrap-android] See .env.example for the expected variable shape.');
+    console.log(
+      '[bootstrap-android] See .env.example for the expected variable shape.',
+    );
   }
 }
 

@@ -28,7 +28,11 @@ import React, {
 } from 'react';
 import {AppState, type AppStateStatus} from 'react-native';
 import {useAuth} from '@/services/auth';
-import {initUserStateDb, upsertCachedPreference, upsertCachedReadingSession} from './db';
+import {
+  initUserStateDb,
+  upsertCachedPreference,
+  upsertCachedReadingSession,
+} from './db';
 import {
   registerFlushScheduler,
   setAuthSnapshot,
@@ -67,7 +71,8 @@ const Ctx = createContext<UserStateContextValue | undefined>(undefined);
 export function UserStateProvider({children}: {children: React.ReactNode}) {
   const {status} = useAuth();
   const [isReady, setIsReady] = useState(false);
-  const [v1RestoreCandidate, setV1RestoreCandidate] = useState<RestoreCandidate | null>(null);
+  const [v1RestoreCandidate, setV1RestoreCandidate] =
+    useState<RestoreCandidate | null>(null);
   const dbInitRef = useRef<Promise<void> | null>(null);
   const initialPullDoneForUserRef = useRef<string | null>(null);
 
@@ -148,10 +153,10 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
           if (__DEV__ && result.kind === 'restored') {
             console.log(`[notesRestore] inserted ${result.count} notes`);
           } else if (result.kind === 'error') {
-            Sentry.captureMessage(
-              `notesRestore error: ${result.detail}`,
-              {tags: {scope: 'notes-restore'}, level: 'warning'},
-            );
+            Sentry.captureMessage(`notesRestore error: ${result.detail}`, {
+              tags: {scope: 'notes-restore'},
+              level: 'warning',
+            });
           }
         } catch (e) {
           Sentry.captureException(e, {tags: {scope: 'notes-restore'}});
@@ -172,10 +177,10 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
               `[postsRestore] matched=${result.matched} created=${result.created} alreadyLinked=${result.alreadyLinked}`,
             );
           } else if (result.kind === 'error') {
-            Sentry.captureMessage(
-              `postsRestore error: ${result.detail}`,
-              {tags: {scope: 'posts-restore'}, level: 'warning'},
-            );
+            Sentry.captureMessage(`postsRestore error: ${result.detail}`, {
+              tags: {scope: 'posts-restore'},
+              level: 'warning',
+            });
           }
         } catch (e) {
           Sentry.captureException(e, {tags: {scope: 'posts-restore'}});
@@ -265,8 +270,7 @@ async function pullQfStateIntoCache(): Promise<void> {
           await upsertCachedPreference(key, value);
         }
       } catch (e) {
-        if (__DEV__)
-          console.warn(`[userState] pull ${key} failed:`, e);
+        if (__DEV__) console.warn(`[userState] pull ${key} failed:`, e);
       }
     }),
   );
@@ -283,7 +287,6 @@ async function pullQfStateIntoCache(): Promise<void> {
       });
     }
   } catch (e) {
-    if (__DEV__)
-      console.warn('[userState] pull reading_session failed:', e);
+    if (__DEV__) console.warn('[userState] pull reading_session failed:', e);
   }
 }

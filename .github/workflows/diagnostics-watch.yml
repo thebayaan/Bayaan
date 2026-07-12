@@ -285,7 +285,15 @@ jobs:
 
   incident-correlate:
     name: Correlate → incident umbrellas
-    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    needs:
+      [
+        sentry,
+        posthog,
+        playstore,
+        play-reviews,
+        appstore-reviews,
+        testflight-feedback,
+      ]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -306,7 +314,15 @@ jobs:
 
   triage-lifecycle:
     name: Lifecycle (resolve-on-quiet / reopen-on-recurrence)
-    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    needs:
+      [
+        sentry,
+        posthog,
+        playstore,
+        play-reviews,
+        appstore-reviews,
+        testflight-feedback,
+      ]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -338,7 +354,15 @@ jobs:
 
   release-health:
     name: Release health → issue + promote gate
-    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    needs:
+      [
+        sentry,
+        posthog,
+        playstore,
+        play-reviews,
+        appstore-reviews,
+        testflight-feedback,
+      ]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -392,4 +416,3 @@ jobs:
         run: |
           node scripts/triage-digest.mjs \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
-

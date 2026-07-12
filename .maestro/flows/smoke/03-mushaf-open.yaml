@@ -7,7 +7,7 @@ tags:
 ---
 - launchApp
 - runFlow: ../../subflows/skip-onboarding.yaml
-- tapOn: "Mushaf"
+- tapOn: 'Mushaf'
 - extendedWaitUntil:
-    visible: "Al-Fatihah"
+    visible: 'Al-Fatihah'
     timeout: 8000
