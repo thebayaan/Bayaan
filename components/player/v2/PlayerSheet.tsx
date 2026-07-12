@@ -339,7 +339,11 @@ export const PlayerSheet = () => {
       onSpeedPress={handleShowSpeedSheet}
       onSleepTimerPress={handleShowSleepTimerSheet}
       onMushafLayoutPress={handleShowMushafLayoutSheet}
-      onAmbientPress={isFeatureEnabled('ambientAudioOverlay') ? handleShowAmbientSheet : undefined}
+      onAmbientPress={
+        isFeatureEnabled('ambientAudioOverlay')
+          ? handleShowAmbientSheet
+          : undefined
+      }
       onOptionsPress={handleShowOptionsSheet}
       onFollowAlongPress={handleFollowAlongPress}
     />
@@ -348,7 +352,11 @@ export const PlayerSheet = () => {
       onSpeedPress={handleShowSpeedSheet}
       onSleepTimerPress={handleShowSleepTimerSheet}
       onMushafLayoutPress={handleShowMushafLayoutSheet}
-      onAmbientPress={isFeatureEnabled('ambientAudioOverlay') ? handleShowAmbientSheet : undefined}
+      onAmbientPress={
+        isFeatureEnabled('ambientAudioOverlay')
+          ? handleShowAmbientSheet
+          : undefined
+      }
       onOptionsPress={handleShowOptionsSheet}
       onFollowAlongPress={handleFollowAlongPress}
     />
@@ -377,7 +385,16 @@ export const PlayerSheet = () => {
         enableOverDrag={false}
         style={[styles.sheet, sheetMode !== 'full' && styles.sheetUntouchable]}
         backgroundStyle={[styles.background, {backgroundColor: 'transparent'}]}>
-        {showTabletSplit ? (
+        {/* Play-path UI-freeze fix (companion to the SurahItem selector narrowing —
+            QARIAHV2-J / incident #184): only MOUNT the heavy Skia player content
+            (PlayerContent → QuranView mushaf) when the sheet is actually expanded. On
+            play the sheet stays at index={-1} and the mini-player renders via a SEPARATE
+            component (tabs/_layout), so mounting the full mushaf behind a hidden sheet
+            paid a Skia render/allocation cost on every play with nothing visible. Keyed
+            off the LOGICAL `sheetMode` (immune to gorhom's internal position race — same
+            signal `sheetUntouchable` uses). Audio + the mini-player live outside
+            PlayerContent, so they are unaffected. */}
+        {sheetMode !== 'full' ? null : showTabletSplit ? (
           <View style={styles.tabletSplitRoot}>
             <View
               style={styles.tabletSplitPlayerPane}
@@ -402,7 +419,11 @@ export const PlayerSheet = () => {
                   onSpeedPress={handleShowSpeedSheet}
                   onSleepTimerPress={handleShowSleepTimerSheet}
                   onMushafLayoutPress={handleShowMushafLayoutSheet}
-                  onAmbientPress={isFeatureEnabled('ambientAudioOverlay') ? handleShowAmbientSheet : undefined}
+                  onAmbientPress={
+                    isFeatureEnabled('ambientAudioOverlay')
+                      ? handleShowAmbientSheet
+                      : undefined
+                  }
                   onOptionsPress={handleShowOptionsSheet}
                   onFollowAlongPress={handleFollowAlongPress}
                 />
