@@ -94,4 +94,4 @@ Throwaway-merge sizing (kickoff): `upstream/develop` → **8 conflict files / 18
 **Functional acceptance:** Bucket A — the whitespace-only proof + green suites.
 **Fork-discipline flags:** TECH_DEBT #167 → RESOLVED at close. Post-sprint whole-branch `/code-review` should assess the branch diff EXCLUDING this commit (run it on the pre-reflow range or read the reflow commit as mechanical).
 
-- [ ] Task 9
+- [x] Task 9 — `e7eaad6a`: `prettier --write .` via the LOCAL 3.8.1 binary (`npx` masked it with a hoisted 2.8.8 — S23 rule #7). `prettier --check .` now 0; tsc 0; Jest 172/172; GitHub Actions `on:` keys verified intact (no boolean coercion); the "invalid YAML" scare was a missing-PyYAML-module artifact. 170-file reflow, isolated last commit. TECH_DEBT #167 → RESOLVED (post-sprint flips it).
