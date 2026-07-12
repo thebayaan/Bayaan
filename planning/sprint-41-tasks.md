@@ -34,7 +34,7 @@ Throwaway-merge sizing (kickoff): `upstream/develop` → **8 conflict files / 18
 **Functional acceptance:** Bucket A — dry-run the script against this worktree (it should no-op/refresh idempotently, matching its own claim).
 **Fork-discipline flags:** external-state write (merge to qariah-main) — GATE-1 approved; ACTIVE_SPRINTS shows no other active sprint (hard-rule #14 clear).
 
-- [ ] Task 3
+- [x] Task 3 — PR #262 reviewed (sound: idempotent, no secrets echoed, correct main-checkout resolution) + squash-MERGED to qariah-main (`99ab188f`) + synced into the branch (`d85286e0`). Functional check: `bash -n` ✓ + live dry-run no-ops idempotently (all files present).
 
 ### Task 4: Bayaan #306 — rebase onto develop + address CHANGES_REQUESTED (prepare-only, orchestrator pushes)
 
