@@ -33,8 +33,14 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
+*(none)*
+
+---
+
+## Closing
+
 ### Sprint 41 — SDK-56 launch-base consolidation + freeze-fix landing
-- **Status:** Active — kicked off 2026-07-11, autonomous via `qariah-sprint-run` (GATE-1 approved: SDK-56 base / merge #257 · adopt PRs #208 + #262 · full story set).
+- **Status:** Closing 2026-07-12 — PR [#264](https://github.com/omar-zarka/qariah-v2/pull/264) OPEN (owner-merge-gated). All 9 execute tasks done; Tier-1 green (tsc 0 · Jest 172/172 · branding · URL-leak); whole-branch `/code-review` = no High (1 Medium, ledger staleness — fixed). Tier-2 boot-gate + internal beta in progress. *(was: Active — kicked off 2026-07-11, autonomous via `qariah-sprint-run`, GATE-1 approved: SDK-56 base / merge #257 · adopt PRs #208 + #262 · full story set).*
 - **Branch:** `sprint-41-qariah-launch-consolidation`. **Worktree:** `.claude/worktrees/trusting-mcnulty-f6907c`. **Base:** `qariah-main @ ffe3f8fb` (the #257 merge commit — S41.0 merged PR #257 at kickoff via **merge commit**, preserving the upstream merge-base + the build floor: count 1314 → build 1569 > 1562).
 - **Story IDs:** S41.0 (✅ #257 merged + EAS-preview TS5112 CI fix) · S41.1 (absorb upstream 07-06 delta; RFC-019 `timestampLocalProvider` adoption, retire the `'local'`-timestamps divergence, closes #260) · S41.2 (land PR #208 js-thread-freeze, incident #184) · S41.3 (prettier 3.8.1 tree reflow, #167) · S41.4 (Bayaan #306 rebase+review-fix; #168 timer-type chore PRs) · S41.5 (AndroidManifest share-intent collapse, #169) · S41.6 (triage: #164 recurrence attribution, #259 lineage, #261 disposition, merge PR #262) · Close (Tier-2 both platforms + internal beta).
 - **File footprint:** `services/timestamps/TimestampFetchService.ts` + `store/timestampStore.ts` + `config/branding.{js,d.ts}` + `assets/data/timings/*` (S41.1); `components/SurahItem.tsx` + `components/player/v2/PlayerSheet.tsx` (S41.2); **tree-wide one-commit prettier reflow** (S41.3); `android/app/src/main/AndroidManifest.xml` (S41.5); governance docs.
