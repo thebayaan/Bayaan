@@ -24,7 +24,7 @@ Throwaway-merge sizing (kickoff): `upstream/develop` → **8 conflict files / 18
 **Functional acceptance:** Bucket B — named Tier-2 device steps queued: (1) open a large-catalog reciter profile → tap play on row N → audio starts AND row N shows the playing indicator while other rows are unchanged; (2) expand the full player (backdrop gate unbroken); (3) pause/resume from the mini player. Plus an RNTL/unit assertion if the selector shape is cheaply assertable.
 **Fork-discipline flags:** none new (perf fix to inherited files; #208 already RN-expert-reviewed — upstream-PR candidate later, not this sprint). At close: close PR #208 as superseded + comment #184 with fix-in-build.
 
-- [ ] Task 2
+- [x] Task 2 — re-applied PR #208 onto the SDK-56 base (`b1e3b3f2`): SurahItem scalar-boolean selectors + PlayerSheet `sheetMode==='full'` mount gate. tsc 0 · Jest 172/172 · eslint 0-err. Stage-2 review: no ≥80 findings; two notes captured — a sub-threshold close-transition Tier-2 check (queued) + SurahCard sibling still whole-array-subscribed (→ TECH_DEBT, out of scope). RNTL render-count test skipped (Skia-heavy component; Bucket-B device steps queued in `sprint-41-tier2-device-steps.md`).
 
 ### Task 3: Review + merge PR #262 (worktree env bootstrap); sync main into the sprint branch
 
