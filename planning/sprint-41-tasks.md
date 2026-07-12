@@ -64,7 +64,7 @@ Throwaway-merge sizing (kickoff): `upstream/develop` → **8 conflict files / 18
 **Functional acceptance:** Bucket B — named Tier-2 device step queued: after release install, `adb shell dumpsys package com.qariah.app` shows exactly one SEND + one SEND_MULTIPLE audio share filter and the app still appears as a share target.
 **Fork-discipline flags:** mirror the change into any config-plugin source of truth if one drives these filters (check `expo-share-intent` plugin config in `app.config.ts` first — if the plugin re-adds them on prebuild, the fix belongs at the plugin/config layer, not the committed manifest; S32 rule #4).
 
-- [ ] Task 6
+- [x] Task 6 — `3d644b9a`: deduped 3× SEND/SEND_MULTIPLE `audio/*` pairs → 1 pair (drift from repeated non-clean prebuilds; plugin config already emits one pair, so no config-layer change needed — S32-rule-#4 checked). Minimal diff, annotations preserved, XML well-formed. Caught + fixed an illegal `--` in the XML comment. Tier-2 dumpsys check queued.
 
 ### Task 7: Attribute the 2026-07-04 QARIAHV2-G recurrence (#164)
 
@@ -74,7 +74,7 @@ Throwaway-merge sizing (kickoff): `upstream/develop` → **8 conflict files / 18
 **Functional acceptance:** evidence-cited comment on #164 + a coherent ledger state.
 **Fork-discipline flags:** none.
 
-- [ ] Task 7
+- [x] Task 7 — #164 attributed: 07-01/07-04 recurrence is a pre-1518 straggler on ONE Xiaomi Redmi (builds 1353/1508), zero events on ≥1518 or SDK-56 — NOT a launch-base regression. Comment posted; `triage-state.md` corrected (fixed-in 1345→1518 + do-not-reopen ≥1518 guard); #164 re-closed not-planned. Cross-cutting gap → TECH_DEBT #172 (build-blind Sentry reopen pass).
 
 ### Task 8: Disposition #259 (MIUI Play crash) + #261 (iOS network noise)
 
@@ -84,7 +84,7 @@ Throwaway-merge sizing (kickoff): `upstream/develop` → **8 conflict files / 18
 **Functional acceptance:** evidence-cited comments/labels on both issues.
 **Fork-discipline flags:** none.
 
-- [ ] Task 8
+- [x] Task 8 — #259: MIUI `perfdebug` OOM on a HandlerThread, 100% OS/`com.miui.*` frames, vc1255 (v1), 1 user/0.00% → closed NOT_PLANNED, folded into the #183 v1-noise cluster. #261: root-caused to the best-effort community-reflections `.catch` escalating transient iOS -1005 → **fixed** (`ce452fce`, beforeSend transient-drop extended to the reflections `source` tags + regex widened to the -1005 class; observability-only). Both commented. SurahCard sibling → TECH_DEBT #173.
 
 ### Task 9: Prettier 3.8.1 tree-wide reflow (TECH_DEBT #167) — LAST code task
 
