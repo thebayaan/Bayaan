@@ -239,6 +239,36 @@ const branding = {
   timestampCdnBase: process.env.EXPO_PUBLIC_TIMESTAMP_CDN_BASE || undefined,
 
   /**
+   * RFC-019 — bundled ayah-timing provider pair (upstream Bayaan #305,
+   * absorbed 2026-07 / Sprint 41). Routes Qariah's bundled Zaynab Talha
+   * timings (`assets/data/timings/`, Sprint 8) through the upstream seam:
+   * `TimestampFetchService.hasSource`/`hasSurah` gate the follow-along UI on
+   * the coverage list (exact allow-list — empty/null means NO local
+   * coverage), and `fetchAndCache` reads the data provider before any
+   * network fetch, writing the result to the SQLite cache as source
+   * `'local'`. Retires the hand-patched `'local'` source branch the service
+   * carried since Sprint 8 (silently dropped by Sprint 26's wholesale
+   * absorption, re-preserved via 93821ea — a Sprint-24-rule-#4 recurrence
+   * site this seam now closes structurally).
+   *
+   * The lazy `require` keeps `app.config.ts`'s config-time `require` of this
+   * file from evaluating the ~44k-line TS timings registry at Node
+   * config-time (plain Node can't require `.ts`; Metro/jest transform it at
+   * runtime — pattern matches `initialPlayerVerseKey` below, Sprint 24
+   * standing rule #2). RFC-019 contracts both functions synchronous +
+   * side-effect-free: `require()` is synchronous and module-cached, so the
+   * contract holds.
+   */
+  timestampLocalProvider: (rewayatId, surahNumber) => {
+    const {getBundledTimings} = require('../assets/data/timings');
+    return getBundledTimings(rewayatId, surahNumber);
+  },
+  timestampLocalSurahList: rewayatId => {
+    const {getBundledSurahList} = require('../assets/data/timings');
+    return getBundledSurahList(rewayatId);
+  },
+
+  /**
    * RFC-014 — opt out of the gorhom bottom-sheet scrollable wrapper on the
    * player's Mushaf FlashList. Qariah's catalog includes partial-ayah
    * recitations (e.g. Bouchra Ferhat's Al-Baqarah 79–86); RFC-013's
@@ -275,7 +305,7 @@ const branding = {
     const surahNum = parseInt(track.surahId, 10);
     if (Number.isNaN(surahNum)) return undefined;
     // Lazy require — only evaluated at runtime, never by app.config.ts.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+
     const {getSurahMetadataSync} = require('../services/dataService');
     const meta = getSurahMetadataSync(
       track.reciterId,
@@ -302,7 +332,6 @@ const branding = {
    * filter shape the underlying call uses.
    */
   communityReflectionsProvider: (chapterId, verseNumber, locale) => {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
     const {
       listCommunityReflectionsByAyah,
     } = require('../services/userState/communityReflections');
@@ -359,7 +388,6 @@ Object.defineProperty(branding, 'listenTabTopComponent', {
   enumerable: true,
   configurable: true,
   get() {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
     return require('../components/hero/ListenTabTopGrid').ListenTabTopGrid;
   },
 });

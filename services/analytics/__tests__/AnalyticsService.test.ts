@@ -68,9 +68,9 @@ async function loadService(envEnabled: string | undefined): Promise<{
   }
   jest.resetModules();
   mockStorage.clear();
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+
   const mod = require('../AnalyticsService');
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+
   const consentMod = require('@/store/analyticsConsentStore');
   const consentStore: ConsentStore = consentMod.useAnalyticsConsentStore;
   // Initialize while the env flag is still set — the service latches `enabled`
