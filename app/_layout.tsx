@@ -95,6 +95,11 @@ configureReanimatedLogger({
 // Cache for expo-navigation-bar module (Android only)
 let NavigationBarModule: any = null;
 
+// Cold-start budget: if prepare() blows past this, fire a one-shot
+// 'slow-cold-start' Sentry message naming the phase it stalled in. prepare()
+// is gated by initializationRef, so this fires at most once per process.
+const SLOW_BOOT_THRESHOLD_MS = 8000;
+
 // Prevent the splash screen from auto-hiding
 SplashScreen.preventAutoHideAsync().catch(() => {
   /* reloading the app might trigger some race conditions, ignore them */
@@ -659,7 +664,9 @@ function RootLayout() {
           // before the next natural flush, so push the event out immediately.
           if (DIAGNOSTIC_BUILD_FLAG) void Sentry.flush();
         },
-        DIAGNOSTIC_BUILD_FLAG ? 5000 : 8000,
+        // Upstream (#303 review) names the default budget SLOW_BOOT_THRESHOLD_MS;
+        // diagnostic builds tighten it to 5s so a wedged boot reports sooner.
+        DIAGNOSTIC_BUILD_FLAG ? 5000 : SLOW_BOOT_THRESHOLD_MS,
       );
       try {
         markBoot('start');
