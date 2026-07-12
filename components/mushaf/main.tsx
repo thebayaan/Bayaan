@@ -855,6 +855,20 @@ export default function MushafViewer({
     [metrics.facingPages],
   );
 
+  // #258 — the reader re-anchors across rotation via the orientation `key` on
+  // the list(s) below (`orientationKey`). A paged native list preserves its
+  // pixel scroll offset when its items resize on rotation, so the visible page
+  // drifts (old offset ÷ new item width); `initialScrollIndex` is mount-only and
+  // never re-fires. Rather than let the drift happen and correct it a frame
+  // later (which flashes the wrong page), the `key` remounts the list on an
+  // orientation flip so it starts fresh at `initialScrollIndex = currentPage`
+  // and never inherits the stale offset — no drift, so nothing to mask.
+  // (MVCP / `maintainVisibleContentPosition` does NOT anchor this inverted paged
+  // list across a rotation resize — verified on-device — so the remount is the
+  // fix.) Keyed on orientation, not raw dimensions, so the on-screen keyboard
+  // shrinking the height never remounts the reader.
+  const orientationKey = windowWidth > windowHeight ? 'landscape' : 'portrait';
+
   const navigateToPage = useCallback(
     (targetPage: number) => {
       setIsSearchMode(false);
@@ -1042,6 +1056,7 @@ export default function MushafViewer({
       {/* Content area: horizontal FlatList or vertical continuous view */}
       {isVertical && viewMode === 'mushaf' ? (
         <ContinuousMushafView
+          key={orientationKey}
           ref={continuousListRef}
           textColor={readingColors.text}
           dividerColor={readingColors.textSecondary}
@@ -1052,6 +1067,7 @@ export default function MushafViewer({
         />
       ) : isVertical && viewMode === 'list' ? (
         <ContinuousListView
+          key={orientationKey}
           ref={continuousListRef}
           textColor={readingColors.text}
           labelColor={readingColors.textSecondary}
@@ -1062,6 +1078,7 @@ export default function MushafViewer({
         />
       ) : metrics.facingPages && viewMode === 'mushaf' ? (
         <FlatList
+          key={orientationKey}
           ref={flatListRef}
           data={spreads}
           renderItem={({item}) => (
@@ -1102,6 +1119,7 @@ export default function MushafViewer({
         />
       ) : (
         <FlatList
+          key={orientationKey}
           ref={flatListRef}
           data={pages}
           renderItem={({item}) => {

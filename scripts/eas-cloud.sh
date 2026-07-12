@@ -63,7 +63,10 @@ npx tsc app.config.ts \
   --esModuleInterop \
   --skipLibCheck \
   --resolveJsonModule \
+  --ignoreConfig \
   || true   # tsc may emit type errors; the .js emit is still produced.
+# --ignoreConfig: TS 6 hard-errors (TS5112, no emit) when files are passed on
+# the CLI while tsconfig.json exists; without it app.config.js never appears.
 test -f app.config.js || { echo "eas-cloud: app.config.js was not produced — aborting." >&2; exit 1; }
 mv app.config.ts app.config.ts.bak
 

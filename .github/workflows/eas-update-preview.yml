@@ -95,7 +95,11 @@ jobs:
             --esModuleInterop \
             --skipLibCheck \
             --resolveJsonModule \
+            --ignoreConfig \
             || true   # Suppress non-fatal type errors; emit still produced.
+          # --ignoreConfig: TS 6 hard-errors (TS5112, no emit) when files are
+          # passed on the CLI while tsconfig.json exists; this restores the
+          # standalone-compile behavior the step has always relied on.
           test -f app.config.js
           mv app.config.ts app.config.ts.bak
 
