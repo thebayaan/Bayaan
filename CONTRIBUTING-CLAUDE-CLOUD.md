@@ -3,8 +3,13 @@
 Operating manual for a **Claude Cloud** contributor — a teammate (or an
 autonomous Claude agent) developing Qariah v2 from a cloud environment with
 **no Mac**. You make changes, build + publish your own previews via EAS, and
-validate them on a real Android device through **BetterBrowser**. The owner
-reviews and merges; the owner owns all production publishing.
+validate them on real Android devices through **BrowserStack** — running the
+project's Maestro smoke suite. The owner reviews and merges; the owner owns all
+production publishing.
+
+> **Naming:** the real-device cloud is **BrowserStack** (the harness lives at
+> `scripts/browserstack/` + `.maestro/`). If you've heard it called
+> "BetterBrowser," that's the same thing — this doc uses **BrowserStack**.
 
 Read these first, in order: [`CLAUDE.md`](./CLAUDE.md) (the canonical project
 map), then this file. For contribution *rules* (Prettier/ESLint/TS-strict,
@@ -12,8 +17,10 @@ AI-assist marking) see [`CONTRIBUTING-QARIAH.md`](./CONTRIBUTING-QARIAH.md).
 This is the **single** operating manual for cloud contributors (it replaces the
 older Replit-specific doc). Two things set it apart from a local-Mac setup:
 **(a)** you may run a scoped set of EAS commands yourself (no Mac needed to
-build), and **(b)** you validate on **Android via BetterBrowser**, not a local
-simulator.
+build), and **(b)** you validate on **Android via BrowserStack** — the project's
+[`.maestro`](./.maestro/README.md) smoke suite on the cloud device fleet
+([`regression-test-plan.md`](./docs/operations/regression-test-plan.md) Stage 1),
+not a local simulator.
 
 > **What Qariah is:** a fork-and-rebrand of
 > [`thebayaan/Bayaan`](https://github.com/thebayaan/Bayaan) (an Expo /
@@ -28,8 +35,8 @@ simulator.
 Don't freehand the workflow — **invoke the `/qariah-contribute` skill.** It walks
 your change through the whole loop with the project's best practices baked in:
 understand the area → implement (one fresh isolated subagent per task + a
-two-stage code review) → verify (the cloud profile: `tsc`/Jest/lint, then an EAS
-preview on the BetterBrowser Android device) → open a PR to `qariah-main`. It
+two-stage code review) → verify (the cloud profile: `tsc`/Jest/lint, then the
+Maestro smoke suite on a BrowserStack device) → open a PR to `qariah-main`. It
 reads **your** idea/bug — it does **not** pull scope from the maintainer's sprint
 plans, `TECH_DEBT`, or issue backlog. The numbered sections below are the
 reference detail the skill relies on.
@@ -64,13 +71,13 @@ reference detail the skill relies on.
   (Expo's cloud), which builds on Apple/Android hardware for you.
 - **Most changes ship as OTA updates** (`eas update`) — a JS bundle delivered
   to a dev client with no native rebuild. That is your fast loop.
-- You validate on a **real Android device in BetterBrowser** (a browser-
-  accessible device cloud), not a simulator.
+- You validate on **real Android devices in BrowserStack** (a browser-accessible
+  device cloud) by running the project's **Maestro** flows there — not a simulator.
 
 The contract:
 
 1. Make changes on a feature branch in the repo.
-2. Build/test your own preview via EAS (§4) on the BetterBrowser device.
+2. Build your own preview via EAS (§4) and run the Maestro smoke suite on BrowserStack.
 3. Open a PR from your branch → `qariah-main` (same repo).
 4. CI runs (lint, test, branding-conformance, Claude Code Review). **Pushing your
    branch auto-publishes its preview bundle to EAS** — you push directly to the
@@ -91,6 +98,7 @@ of [`.env.example`](./.env.example), never section **[4]** (signing/store/R2):
 | `EXPO_PUBLIC_EAS_PROJECT_ID` | `9da1070a-0852-40df-ac56-6f97a1dce359` — gates OTA on in `app.config.ts` and tells eas-cli which project. |
 | `EXPO_PUBLIC_QF_*` | shared QF **prelive** dev client (sign-in / sync). |
 | `EXPO_PUBLIC_CATALOG_*`, `TOP_RECITERS`, `TIMESTAMP_CDN_BASE` | Qariah CDN URLs (or leave blank → bundled fallback catalog). |
+| `BROWSERSTACK_USERNAME`, `BROWSERSTACK_ACCESS_KEY` | **scoped, revocable** device-cloud creds so you can self-run the Maestro smoke suite (§4). Worst case if leaked = burned BrowserStack minutes — no signing/store reach. Not a `.env.example` section; provisioned separately by the owner. |
 
 You will **never** be given: the Android upload keystore, the App Store Connect
 key, the Google Play service account, Cloudflare R2 keys, the Mongo URL, or QF
@@ -141,9 +149,10 @@ scripts/eas-cloud.sh update \
   --platform android
 ```
 
-Then on the BetterBrowser **development dev-client** (a standing build the owner
-parked on the device): open the app → the **dev launcher lists EAS Update
-branches** → pick your branch → it loads your bundle. Run the test plan.
+Then, for a quick manual peek, open a **BrowserStack App Live** session on the
+**development dev-client** (a standing build the owner parked): the **dev launcher
+lists EAS Update branches** → pick your branch → it loads your bundle. This is the
+fast eyeball loop; the smoke suite in §4c is the actual gate.
 
 > **runtimeVersion gotcha:** an OTA update only loads on a dev client built with
 > the **same `runtimeVersion`** — which here is the app's **semantic version**
@@ -165,10 +174,30 @@ scripts/eas-cloud.sh build --profile preview --platform android
 scripts/eas-cloud.sh build --profile development --platform android
 ```
 
-EAS returns an **install URL / QR** for the internal-distribution APK. Install
-it on the BetterBrowser device and run the test plan.
+EAS returns an **install URL / QR** for the internal-distribution APK.
 
-### 4c. Which build proves what (from CLAUDE.md hard-rule #15)
+### 4c. Validate: the Maestro smoke suite on BrowserStack (your device gate)
+
+This is the **functional proof for your PR** — the same `.maestro/flows/smoke/`
+suite the owner runs on a local device (regression-plan **Stage 1**), run on the
+BrowserStack Android fleet against your `preview` APK:
+
+```bash
+scripts/browserstack/run-maestro.sh --set=smoke        # uploads the latest ~/qariah-releases APK, or pass --app=bs://<hash>
+```
+
+Green across the fleet = your functional gate is met. If your change **adds or
+changes a user-facing feature**, add or update its Maestro flow too — see
+[`.maestro/README.md`](./.maestro/README.md) (selector gotchas) and the
+[`regression-test-plan.md`](./docs/operations/regression-test-plan.md) coverage
+matrix. A flow your change makes stale is a coverage gap, not a green suite. For a
+touched area with an existing flow, also run `--set=regression`.
+
+> You own **Stage 1** (Android smoke). **Stage 2** (full-fleet regression) and
+> **Stage 3** (internal beta + soak) are the owner's at publish. iOS is the
+> owner's via TestFlight — you validate Android.
+
+### 4d. Which build proves what (from CLAUDE.md hard-rule #15)
 
 - **Development dev-client** (debug, over the dev launcher): valid for
   **functional** checks only — does the feature work, render, complete the flow.
@@ -210,7 +239,7 @@ dev-client rebuild, and several are owner-curated. **Stop and ask the owner**
 - `.github/workflows/*`, `DIVERGENCE_LEDGER.md`, `CLAUDE.md` — owner-curated
 
 If your change needs a new native dev client, say so in the PR — the owner
-rebuilds it (~20 min) and re-parks it on the BetterBrowser device.
+rebuilds it (~20 min) and re-parks it on the BrowserStack device.
 
 ---
 
@@ -229,13 +258,13 @@ rebuilds it (~20 min) and re-parks it on the BetterBrowser device.
 ## 8. Quick reference
 
 ```bash
-# fast loop (JS change):
+# fast loop (JS change) — quick manual peek:
 scripts/eas-cloud.sh update --branch "$(git branch --show-current)" --message "wip" --platform android
-#   → BetterBrowser dev client → pick branch → test
+#   → BrowserStack App Live → dev client → pick branch → eyeball
 
-# your own release-class Android build:
+# release-class Android build + the device gate (Maestro smoke on BrowserStack):
 scripts/eas-cloud.sh build --profile preview --platform android
-#   → install URL → BetterBrowser device → test
+scripts/browserstack/run-maestro.sh --set=smoke        # = regression-plan Stage 1
 
 # open the PR (owner reviews + merges):
 gh pr create --base qariah-main --head "$(git branch --show-current)"
