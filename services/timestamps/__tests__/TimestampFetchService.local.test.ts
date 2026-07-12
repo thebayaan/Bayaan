@@ -18,6 +18,8 @@ import branding from '@/config/branding';
 import type {AyahTimestamp} from '@/types/timestamps';
 import {timestampFetchService} from '../TimestampFetchService';
 import {timestampDatabaseService} from '../TimestampDatabaseService';
+import {useTimestampStore} from '@/store/timestampStore';
+import {RECITERS, type Reciter, type Rewayat} from '@/data/reciterData';
 
 // The SQLite cache pulls in expo-sqlite (native); replace it with a recording
 // fake so `fetchAndCache`'s 'local' write path is observable in jest.
@@ -146,5 +148,76 @@ describe('TimestampFetchService through the RFC-019 seam', () => {
     expect(result).toBeNull();
     expect(mockedWrite).not.toHaveBeenCalled();
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('Follow-Along registry (store/timestampStore) through the seam', () => {
+  // Sprint 41 fast-follow (stage-2 review finding): loadFollowAlongRegistry
+  // used to read the raw catalog `has_timestamps` flag — false for every
+  // rewayat in Qariah's catalog — so the registry was permanently empty and
+  // the Follow-Along badge / FollowAlongSheet / verse-actions gating never
+  // saw Zaynab Talha's bundled coverage. It must derive support from
+  // timestampFetchService.hasSource (local coverage OR R2 flag), the way
+  // mushafPlayerStore.computeAvailableReciters does.
+  const FIXTURE_RECITER_ID = 'fixture-zaynab-talha';
+  const R2_FLAGGED_REWAYAT_ID = 'fixture-r2-flagged-rewayat';
+  const NO_COVERAGE_REWAYAT_ID = 'fixture-no-coverage-rewayat';
+
+  const makeRewayat = (
+    id: string,
+    hasTimestamps: boolean | undefined,
+  ): Rewayat => ({
+    id,
+    reciter_id: FIXTURE_RECITER_ID,
+    name: "Hafs A'n Assem",
+    style: 'murattal',
+    server: 'https://example.invalid/audio',
+    surah_total: 114,
+    surah_list: [1],
+    source_type: 'catalog',
+    created_at: '2026-01-01',
+    has_timestamps: hasTimestamps,
+  });
+
+  // Minimal catalog fixture: Zaynab's real bundled rewayat id with the flag
+  // FALSE (the live-catalog shape), one R2-flagged rewayat (flag-only path
+  // must keep working), one with neither (must stay excluded).
+  const fixtureReciter: Reciter = {
+    id: FIXTURE_RECITER_ID,
+    name: 'Zaynab Talha (fixture)',
+    date: null,
+    image_url: null,
+    rewayat: [
+      makeRewayat(ZAYNAB_REWAYAT_ID, false),
+      makeRewayat(R2_FLAGGED_REWAYAT_ID, true),
+      makeRewayat(NO_COVERAGE_REWAYAT_ID, false),
+    ],
+  };
+
+  beforeAll(() => {
+    RECITERS.push(fixtureReciter);
+  });
+
+  afterAll(() => {
+    const idx = RECITERS.indexOf(fixtureReciter);
+    if (idx !== -1) RECITERS.splice(idx, 1);
+  });
+
+  it("registry includes Zaynab's locally-covered rewayat despite has_timestamps: false (regression: raw-flag read left the registry empty)", () => {
+    useTimestampStore.getState().loadFollowAlongRegistry();
+    const {supportedRewayatIds, supportedReciterIds, registryLoaded} =
+      useTimestampStore.getState();
+
+    expect(registryLoaded).toBe(true);
+    expect(supportedRewayatIds.has(ZAYNAB_REWAYAT_ID)).toBe(true);
+    expect(supportedReciterIds.has(FIXTURE_RECITER_ID)).toBe(true);
+  });
+
+  it('still honors the R2 has_timestamps flag and still excludes rewayat with no coverage anywhere', () => {
+    useTimestampStore.getState().loadFollowAlongRegistry();
+    const {supportedRewayatIds} = useTimestampStore.getState();
+
+    expect(supportedRewayatIds.has(R2_FLAGGED_REWAYAT_ID)).toBe(true);
+    expect(supportedRewayatIds.has(NO_COVERAGE_REWAYAT_ID)).toBe(false);
   });
 });
