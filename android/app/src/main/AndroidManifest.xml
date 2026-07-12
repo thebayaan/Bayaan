@@ -67,26 +67,14 @@
         <data android:scheme="exp+qariah"/>
         <data android:scheme="com.qariah.app"/>
       </intent-filter>
-      <intent-filter>
-        <action android:name="android.intent.action.SEND"/>
-        <data android:mimeType="audio/*"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-      </intent-filter>
-      <intent-filter>
-        <action android:name="android.intent.action.SEND_MULTIPLE"/>
-        <data android:mimeType="audio/*"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-      </intent-filter>
-      <intent-filter>
-        <action android:name="android.intent.action.SEND"/>
-        <data android:mimeType="audio/*"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-      </intent-filter>
-      <intent-filter>
-        <action android:name="android.intent.action.SEND_MULTIPLE"/>
-        <data android:mimeType="audio/*"/>
-        <category android:name="android.intent.category.DEFAULT"/>
-      </intent-filter>
+      <!-- Audio share-intent target (expo-share-intent: androidIntentFilters +
+           androidMultiIntentFilters = ['audio/*'], one pair each). The committed
+           manifest had accumulated THREE identical pairs from repeated non-clean
+           `expo prebuild` runs (the plugin's manifest mod appends rather than
+           replaces), so this was deduped to a single pair by hand (TECH_DEBT #169).
+           The plugin config already emits exactly one pair, so do NOT re-triple by
+           re-running prebuild without the clean flag; a clean prebuild regenerates
+           the whole file (re-apply the Qariah annotations above), or dedupe after. -->
       <intent-filter>
         <action android:name="android.intent.action.SEND"/>
         <data android:mimeType="audio/*"/>
