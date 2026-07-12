@@ -241,24 +241,38 @@ if (analyticsEnabled) {
       // app-group throw on the iOS Simulator that filed false FATALs on a build
       // that launches fine on real devices). Sentry sets contexts.device.simulator.
       if (event.contexts?.device?.simulator === true) return null;
-      // Best-effort QF user-state sync (posts/notes restore) is local-first
-      // and non-fatal — it was the loudest issue in the project (QARIAHV2-7,
-      // 100+ events, mostly transient "Network request failed"). Drop the
-      // transient variants and collapse the rest under one fingerprint so they
-      // can't bury real signal. Capture sites tag these scope:'posts-restore'
-      // / 'notes-restore' (services/userState/UserStateContext.tsx).
+      // Best-effort, non-fatal fetches surface transient network drops (iOS
+      // -1005 "The network connection was lost", radio/Wi-Fi handoffs, timeouts,
+      // 5xx) on which the UI degrades silently — so they shouldn't page as errors.
+      // Two such sites: (1) QF user-state sync (posts/notes restore) — local-first,
+      // once the loudest issue in the project (QARIAHV2-7, 100+ events); (2) inline
+      // community reflections (QARIAHV2-1R) — an optional per-ayah enhancement that
+      // just shows nothing on failure. Drop the transient variants from both;
+      // collapse the remaining posts/notes-sync errors under one fingerprint so
+      // they can't bury real signal. Capture sites tag scope:'posts-restore'/
+      // 'notes-restore' (UserStateContext.tsx) or source:'communityReflectionsProvider'
+      // /'CommunityReflectionsContent' (AyahCommunityReflections.tsx /
+      // CommunityReflectionsContent.tsx). NB the regex now includes the iOS -1005
+      // "network connection was lost" string, which the prior pattern missed.
       const scope =
         typeof event.tags?.scope === 'string' ? event.tags.scope : undefined;
-      if (scope === 'posts-restore' || scope === 'notes-restore') {
+      const source =
+        typeof event.tags?.source === 'string' ? event.tags.source : undefined;
+      const isBestEffortSync =
+        scope === 'posts-restore' || scope === 'notes-restore';
+      const isBestEffortReflections =
+        source === 'communityReflectionsProvider' ||
+        source === 'CommunityReflectionsContent';
+      if (isBestEffortSync || isBestEffortReflections) {
         const msg = event.message ?? event.exception?.values?.[0]?.value ?? '';
         if (
-          /network request failed|failed to fetch|timed out|timeout|abort|50[234]\b/i.test(
+          /network request failed|failed to fetch|network connection was lost|connection was lost|timed out|timeout|abort|50[234]\b/i.test(
             msg,
           )
         ) {
           return null;
         }
-        event.fingerprint = ['qf-best-effort-sync'];
+        if (isBestEffortSync) event.fingerprint = ['qf-best-effort-sync'];
       }
       return event;
     },
