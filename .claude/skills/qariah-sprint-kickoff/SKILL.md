@@ -32,7 +32,7 @@ If `ACTIVE_SPRINTS.md` shows zero `Active` or `Closing` sprints: skip this step;
 If there are active/closing sprints, **before scoping**, draft the new sprint's expected:
 - **File footprint** — list of paths the sprint is likely to heavily touch, inferred from the carryover handoff + TECH_DEBT picks. Best-effort.
 - **External-state-write claims** — any R2 catalog mutations, ops-console operations, upstream PR targets, TestFlight bundle uploads the sprint will perform.
-- **Reserved counter ranges** — next DIVERGENCE_LEDGER row #s, next TECH_DEBT row #s, next `DATA_VERSION` bump.
+- **Reserved counter ranges** — next DIVERGENCE_LEDGER row #s, next TECH_DEBT row #s (read the **`Next TECH_DEBT id`** marker at the top of `TECH_DEBT.md` — ids are permanent across `TECH_DEBT.md` + `TECH_DEBT_ARCHIVE.md`, so the marker is authoritative and you never scan the archive), next `DATA_VERSION` bump.
 
 Then auto-detect overlap with each active sprint's claims in the manifest:
 
@@ -71,7 +71,7 @@ Open `~/claude/qariah-v2/DIVERGENCE_LEDGER.md`. For each row:
 
 ## Step 3 — Review TECH_DEBT.md
 
-Open `~/claude/qariah-v2/TECH_DEBT.md`. Walk every open row and bucket each into one of three buckets:
+Open `~/claude/qariah-v2/TECH_DEBT.md` — it now holds only OPEN / PLANNED / IN PROGRESS / REPORTED / PARTIAL rows (resolved rows are archived in `TECH_DEBT_ARCHIVE.md`, which you don't need to load for triage). Walk every open row and bucket each into one of three buckets:
 
 **Bucket A — Autonomous-closable (fold into sprint scope as explicit stories):**
 A row qualifies for Bucket A when ALL of:
