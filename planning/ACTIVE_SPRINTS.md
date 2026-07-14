@@ -33,18 +33,13 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-*(none)*
-
----
-
-## Closing
-
-*(none)*
-- **Branch:** `sprint-41-qariah-launch-consolidation`. **Worktree:** `.claude/worktrees/trusting-mcnulty-f6907c`. **Base:** `qariah-main @ ffe3f8fb` (the #257 merge commit — S41.0 merged PR #257 at kickoff via **merge commit**, preserving the upstream merge-base + the build floor: count 1314 → build 1569 > 1562).
-- **Story IDs:** S41.0 (✅ #257 merged + EAS-preview TS5112 CI fix) · S41.1 (absorb upstream 07-06 delta; RFC-019 `timestampLocalProvider` adoption, retire the `'local'`-timestamps divergence, closes #260) · S41.2 (land PR #208 js-thread-freeze, incident #184) · S41.3 (prettier 3.8.1 tree reflow, #167) · S41.4 (Bayaan #306 rebase+review-fix; #168 timer-type chore PRs) · S41.5 (AndroidManifest share-intent collapse, #169) · S41.6 (triage: #164 recurrence attribution, #259 lineage, #261 disposition, merge PR #262) · Close (Tier-2 both platforms + internal beta).
-- **File footprint:** `services/timestamps/TimestampFetchService.ts` + `store/timestampStore.ts` + `config/branding.{js,d.ts}` + `assets/data/timings/*` (S41.1); `components/SurahItem.tsx` + `components/player/v2/PlayerSheet.tsx` (S41.2); **tree-wide one-commit prettier reflow** (S41.3); `android/app/src/main/AndroidManifest.xml` (S41.5); governance docs.
-- **External-state-write claims:** `qariah-main` merges (#257 ✅ done at kickoff; PR #262; the sprint PR itself owner-gated at GATE 2); pushes to `omar-zarka/Bayaan` branches for #306 + a new chore PR; GitHub issue closes/comments (#247 ✅, #260, #208, #184, #164, #259, #261); **internal TestFlight (`com.qariah.app.beta`) + Play internal track upload at close — autonomous ceiling, never public-beta/prod.** **No R2 mutation. DATA_VERSION stays 9.**
-- **Reserved counters:** DIVERGENCE_LEDGER "2026-07-11 — Sprint 41" section; TECH_DEBT **#170+**.
+### Sprint 42 — Launch-candidate hardening + reliability + upstream maintenance
+- **Status:** Active — kicked off 2026-07-13 (autonomous via `qariah-sprint-run`; GATE-1: combined focus [launch hardening + reliability + upstream maintenance] + stack on PR #264). Branch `sprint-42-qariah-launch-hardening`, worktree `/Users/omarzarka/claude/qariah-v2-sprint-42`, base **`sprint-41-qariah-launch-consolidation @ cf1d9e46`** (= PR [#264](https://github.com/omar-zarka/qariah-v2/pull/264) head — Sprint 42 STACKS on the unmerged #264). Detail: `planning/sprint-42-plan.md`.
+- **Story IDs:** S42.1 (player top play/pause fixes — #268/#269a, verify-on-current) · S42.2 (close/dismiss mini-player — #266) · S42.3 (TECH_DEBT #173 SurahCard scalar selectors) · S42.4 (TECH_DEBT #172 build-aware Sentry reopen) · S42.5 (backlog triage/closure sweep — #184/#261/#260 close, cold-start cluster attribution) · S42.6 (upstream absorption + RFC-018 seam adoption).
+- **File footprint (claimed):** `components/player/v2/PlayerContent/QuranView/*` + `components/player/**` mini-player (S42.1/S42.2); `components/cards/SurahCard.tsx` (S42.3); `scripts/triage-lifecycle.mjs` (S42.4); `docs/operations/triage-state.md` (S42.5); `config/branding.{js,d.ts}` + `components/mushaf/AyahCommunityReflections.tsx` + upstream merge-conflict files (S42.6); governance docs.
+- **External-state-write claims:** GitHub issue closes/comments (#266/#268/#269/#184/#261/#260/#272 + cold-start cluster attribution); possible goodwill Bayaan PRs (player fixes) — pushes to `omar-zarka/Bayaan`; **internal TestFlight (`com.qariah.app.beta`) + Play internal track upload at close — autonomous ceiling, never public-beta/prod.** **No R2 mutation. DATA_VERSION stays 9.**
+- **Reserved counters:** DIVERGENCE_LEDGER "2026-07-13 — Sprint 42" section (retires the community-reflections row if RFC-018 adoptable); TECH_DEBT #172/#173 RESOLVED, new **#174+** if surfaced; DATA_VERSION 9 (no bump).
+- **Collision check (hard-rule #14):** Sprint 41 is Closed but its PR #264 is unmerged → Sprint 42 branches off its HEAD (file-footprint overlap → branch-off-HEAD, the Sprint-18-off-17 pattern). No external-state collision (S41's beta 1625/1626 already shipped; S42 supersedes with a higher build). No contested R2/upstream surface.
 - **TestFlight beta:** pending.
 
 ---
