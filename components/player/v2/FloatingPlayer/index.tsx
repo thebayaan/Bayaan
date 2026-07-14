@@ -158,11 +158,15 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
 
 const styles = StyleSheet.create({
   content: {
+    // #270 — symmetric horizontal insets (was 14) + even 12px rhythm so the
+    // play/close cluster isn't cramped against the right edge. Vertical padding
+    // is already symmetric here (the Android pill is a normal component; its
+    // bottom clearance is handled by the container's safe-area inset).
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: moderateScale(14, 0.2),
+    paddingHorizontal: moderateScale(16, 0.2),
     paddingVertical: moderateScale(7, 0.2),
-    gap: moderateScale(10, 0.2),
+    gap: moderateScale(12, 0.2),
   },
   artwork: {
     width: moderateScale(36, 0.2),
@@ -192,7 +196,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   closeButton: {
-    width: moderateScale(28, 0.2),
+    width: moderateScale(32, 0.2),
     height: moderateScale(34, 0.2),
     alignItems: 'center',
     justifyContent: 'center',

@@ -107,12 +107,19 @@ export const MiniPlayer: React.FC = React.memo(MiniPlayerInner);
 
 const styles = StyleSheet.create({
   row: {
+    // #270 — symmetric horizontal insets (was 14) so the artwork and the
+    // play/close cluster sit the same distance from each pill edge (the play
+    // control read cramped against the right edge), even 12px rhythm between
+    // every element, and balanced top/bottom padding (was 8/20) so the content
+    // is vertically centred in the native BottomAccessory instead of riding
+    // high — the accessory sizes to content, so a bottom-heavy pad off-centred
+    // the row.
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingTop: 8,
-    paddingBottom: 20,
-    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    gap: 12,
   },
   artwork: {
     width: 36,
@@ -142,7 +149,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   closeButton: {
-    width: 28,
+    width: 32,
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',
