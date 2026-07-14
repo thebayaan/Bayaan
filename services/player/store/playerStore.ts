@@ -225,23 +225,49 @@ export const usePlayerStore = create<PlayerStoreState>()(
         }
       },
 
-      // Stop playback and dismiss the mini-player (#266). There is no
-      // native "stop" distinct from pause — `expoAudioService.pause()` is
-      // what actually halts audio (same call `pause()` above makes) — so
-      // this pauses, then clears the queue. MiniPlayer/FloatingPlayer both
-      // gate their visibility on `currentTrack` being set (derived from
-      // `queue.tracks[queue.currentIndex]`), so an emptied queue is what
-      // hides them; the player reappears the next time something is queued
-      // and played. Deliberately narrow: playback settings (repeat/shuffle/
-      // sleep timer) and other stores (e.g. recently-played history) are
-      // left untouched — this dismisses the current track, it doesn't reset
-      // preferences. Mirrors `mushafPlayerStore.stop()`.
+      // Stop playback and dismiss the mini-player (#266). There is no native
+      // "stop" distinct from pause — `expoAudioService.pause()` is what halts
+      // audio (same call `pause()` above makes) — so this pauses, deactivates
+      // the OS media session, then clears the queue. MiniPlayer/FloatingPlayer
+      // gate their visibility on `currentTrack` (`queue.tracks[currentIndex]`),
+      // so an emptied queue hides them; the player reappears the next time
+      // something is queued and played.
+      //
+      // Why NOT remove() the native player (unlike mushafPlayerStore.stop()):
+      // the main AudioPlayer is a persistent `useAudioPlayer(null)` hook
+      // instance injected once via `expoAudioService.setPlayer()` on
+      // ExpoAudioProvider mount, and `loadTrack()` reuses it via
+      // `player.replace()`. There is no re-init path in `play()`/`updateQueue()`
+      // (mushaf, by contrast, `createAudioPlayer()`s a fresh player on every
+      // `loadSurah`), so `remove()`ing it would break the NEXT play. Instead we
+      // pause it and deactivate its lock-screen controls — that leaves no live
+      // media session to resume from ("ghost playback"), and `replace()` on the
+      // next play re-arms it.
+      //
+      // Deliberately narrow: playback settings (repeat/shuffle/sleep timer) and
+      // other stores (e.g. recently-played history) are left untouched — this
+      // dismisses the current track, it doesn't reset preferences.
       stop: async () => {
         diagBreadcrumb('playback', {action: 'stop'});
         try {
           await expoAudioService.pause();
         } catch (error) {
           console.error('[PlayerStore] Stop failed to pause audio:', error);
+        }
+
+        // Deactivate the main player's lock-screen / media session so there's
+        // no remote Play/Seek control left once the queue is empty. Lazy
+        // require to dodge the playerStore<->LockScreenService import cycle
+        // (LockScreenService imports usePlayerStore) — mirrors AudioCoordinator's
+        // lazy mushaf require.
+        try {
+          const {
+            lockScreenService,
+          } = require('@/services/audio/LockScreenService');
+          lockScreenService.clearMainPlayer();
+        } catch (error) {
+          if (__DEV__)
+            console.warn('[PlayerStore] Stop lock-screen clear failed:', error);
         }
 
         audioCoordinator.sourceDidStop('main');
