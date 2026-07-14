@@ -48,6 +48,7 @@ these once the signal is quiet on builds ≥ that versionCode (and reopens on a 
 - #165 — fixed-in:1361 — `diagnostic-js-stall` Redmi play-time UI freeze; load-bearing fix = gorhom `BottomSheetBackdrop` gated on logical `sheetMode` + `forceDarkAllowed=false` (PR #214/#227), tester-confirmed on the real Redmi. (Sprint 39 — supersedes the stale 1318 pin.)
 - #186 — fixed-in:1361 — `deeplink-dropped` cold-start replay; fixed by PR #225. Close umbrella when members quiet on ≥1361. (Sprint 39.)
 - #213 — fixed-in:1361 — `playback-killed-in-background` (single event, SM-N975W); S33.2 battery-unrestrict prompt + #156 bounded re-prompt ship in 1361. Reopen only on a multi-user ≥1361 recurrence. (Sprint 39.)
+- #261 — fixed-in:1625 — QARIAHV2-1R `fetch failed: The network connection was lost`. A best-effort community-reflections `.catch` was escalating transient iOS -1005 network blips to Sentry; S41.6 `beforeSend` drop (`ce452fce`) stops the over-reporting. Ships in the SDK-56 launch base 1625/1626; resolves on quiet once a build ≥1625 is out. (Sprint 42 triage.)
 
 ## Resolved / duplicate — do not reopen
 
@@ -64,7 +65,7 @@ and as a guard if any were ever re-closed `COMPLETED`.)
 - #205 — QARIAHV2-19 `AppExitInfo` ANR, 1 event/1 user, Xiaomi 220733SI ~1.92 GB / Android 12, build **1293** (Sprint-32-era, predates the 1300-series). Main-thread stack is idle in the looper (`nativePollOnce`), no app code — low-fidelity OS-kill-as-ANR noise, fixed-forward by 1318. Reopen only if the signature recurs across multiple users on **1345+**.
 - #200 — TestFlight screenshot artifact, NOT_A_BUG (prior comment). v1 vc1255 — not v2 RN code.
 - #119 — TestFlight screenshot artifact, NOT_A_BUG (prior comment). v1 vc1255 — not v2 RN code.
-- #164 — QARIAHV2-G `slow-cold-start`. The 2026-07-01/07-04 reopen was a **pre-1518 straggler** (builds 1353/1508, one Xiaomi Redmi `220733SI`), NOT a launch-base recurrence; the Sentry reopen-on-recurrence pass is build-blind (reopens on any `lastSeen` after close). Do-not-reopen unless the signature surfaces on a build **≥1518**. Slow-SoC cold-start residual → #223. (Sprint 41.)
+- #164 — QARIAHV2-G `slow-cold-start`. The 2026-07-01/07-04 reopen was a **pre-1518 straggler** (builds 1353/1508, one Xiaomi Redmi `220733SI`), NOT a launch-base recurrence. **Sprint 42 (TECH_DEBT #172, `cfea69c2`) made the Sentry reopen-on-recurrence pass build-aware** — it now parses the recurrence event's versionCode and skips reopen when `< fixed-in:1518`, so this belt-and-suspenders entry is structurally redundant (the `fixed-in:1518` entry above now suffices). Kept for the record; reopen only if the signature surfaces on a build **≥1518**. Slow-SoC cold-start residual → #223. (Sprint 41 / 42.)
 - **Sprint 38 — v1-noise cluster (vc1255/vc35 = v1 Flutter; libflutter.so/ryanheise frames; not v2 RN code). Reopen only if a real v2 versionCode ≥1257 surfaces these crash families.**
   - #183 (memory-oom umbrella) + members: #95, #125, #150, #151, #152, #153, #160, #212, #215, #216, #233, #242, #259
   - #189 (native-sigabrt umbrella) + members: #94, #143, #177, #178, #230
