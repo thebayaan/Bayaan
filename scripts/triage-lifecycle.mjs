@@ -98,8 +98,15 @@ const quietCutoff = now - QUIET_DAYS * 24 * 60 * 60 * 1000;
 
 // ---------------------------------------------------------------------------
 // Source recency adapters. Each returns a map keyed by the source's id →
-// { lastSeenMs, status, newestVersionCode }. Built lazily + cached so a pass
-// that only touches Sentry never mints a Play token.
+// { lastSeenMs, status, users, ... }. Built lazily + cached so a pass that
+// only touches Sentry never mints a Play token. Play's entries carry
+// `newestVersionCode` directly — it's free, already in the bulk response
+// (Play's own `lastAppVersion`/`firstAppVersion` rolls forward as new events
+// land under the same aggregated errorIssue). Sentry's bulk issues-list
+// response carries NO release info at all, so its entries carry `id` (the
+// issue's internal numeric id) instead; `sentryReleaseVersionCode(id)`
+// (below, near `fixedInVersion`) resolves the versionCode lazily, per-issue,
+// only when the reopen-on-recurrence pass actually needs it.
 // ---------------------------------------------------------------------------
 let _sentryIndex = null;
 async function sentryIndex() {
@@ -135,6 +142,7 @@ async function sentryIndex() {
           const lastSeenMs = Date.parse(i.lastSeen) || 0;
           if (!prev || lastSeenMs > prev.lastSeenMs) {
             idx[i.shortId] = {
+              id: i.id,
               lastSeenMs,
               status: i.status,
               users: i.userCount || 0,
@@ -278,6 +286,110 @@ function fixedInVersion(issue) {
   if (lbl) return Number(lbl.split(':')[1]);
   const m = (issue.body || '').match(/fixed-in:(\d+)/);
   return m ? Number(m[1]) : null;
+}
+
+// Parse a versionCode out of a Qariah Sentry release string
+// ("com.qariah.app@3.1.8+1518" → 1518). Both platforms tag releases
+// `<bundleId>@<marketing>+<versionCode>` (see CLAUDE.md's release/dist notes;
+// confirmed live against #164/QARIAHV2-G's own "Release:" breakdown).
+export function parseVersionCodeFromRelease(value) {
+  const m = String(value || '').match(/\+(\d+)\s*$/);
+  return m ? Number(m[1]) : null;
+}
+
+// Lazily resolves the versionCode of the MOST RECENT event on a Sentry issue
+// (keyed by the issue's internal numeric id, NOT its shortId) via the same
+// per-issue tags/release endpoint scripts/sentry-triage.mjs already uses for
+// its release breakdown — the bulk issues-list query (sentryIndex, above)
+// carries no release info at all, so this is the cheapest available source.
+// Picks the release value with the latest `lastSeen` in `topValues` (NOT
+// topValues[0], which Sentry orders by event COUNT — the most-frequent
+// release on an issue isn't necessarily the most-recent one). Memoized per
+// id; best-effort — returns null (unknown) on any failure, matching this
+// file's degrade-gracefully style elsewhere (missing token, network error,
+// non-200, empty topValues all resolve to "unknown", never a thrown error).
+//
+// Only called from the reopen-on-recurrence pass below, and only for issues
+// that already cleared the recurrence-after-close gate AND carry a
+// `fixed-in` marker — a handful of calls per run, not a fan-out over the
+// whole Sentry index.
+const _sentryReleaseCache = new Map();
+export async function sentryReleaseVersionCode(sentryIssueId) {
+  if (!sentryIssueId) return null;
+  if (_sentryReleaseCache.has(sentryIssueId))
+    return _sentryReleaseCache.get(sentryIssueId);
+  const TOKEN = process.env.SENTRY_READ_TOKEN;
+  const ORG = process.env.SENTRY_ORG || 'qariah';
+  const HOST = (
+    process.env.SENTRY_REGION_HOST || 'https://de.sentry.io'
+  ).replace(/\/$/, '');
+  let vc = null;
+  if (TOKEN) {
+    try {
+      const res = await fetch(
+        `${HOST}/api/0/organizations/${ORG}/issues/${sentryIssueId}/tags/release/?statsPeriod=14d`,
+        {headers: {Authorization: `Bearer ${TOKEN}`}},
+      );
+      if (res.ok) {
+        const data = await res.json();
+        let newest = null;
+        let newestTs = -Infinity;
+        for (const v of data.topValues || []) {
+          const ts = Date.parse(v.lastSeen);
+          if (!Number.isNaN(ts) && ts > newestTs) {
+            newest = v;
+            newestTs = ts;
+          }
+        }
+        vc = newest ? parseVersionCodeFromRelease(newest.value) : null;
+      }
+    } catch {
+      /* best-effort — falls through as "unknown build", the conservative case */
+    }
+  }
+  _sentryReleaseCache.set(sentryIssueId, vc);
+  return vc;
+}
+
+// Same-day close + lingering-event tolerance for reopen-on-recurrence, below.
+const GRACE_MS = 24 * 60 * 60 * 1000;
+
+// Recurrence-vs-fix decision for reopen-on-recurrence — pulled out to a pure
+// function (no I/O) so it is unit-testable directly; see
+// scripts/__tests__/triage-lifecycle-reopen.test.mjs. Both source lanes
+// (Sentry + Play) funnel through this ONE decision so they can't drift apart
+// the way they did for TECH_DEBT #172 (the Sentry lane silently reopened
+// without ever checking the recurrence event's build against `fixed-in`).
+//
+//   lastSeenMs / closedAtMs — recency of the source signal vs. the issue's close.
+//   fixedInVc    — the recorded `fixed-in:<vc>` for this issue (falsy if none
+//                  was ever recorded — e.g. issues closed via resolve-on-quiet
+//                  never carry one).
+//   recurrenceVc — the versionCode the RECURRENCE event itself happened on
+//                  (falsy when it couldn't be resolved for this source/run).
+//
+// A signature reappearing after close is only a REAL recurrence of the FIXED
+// bug if it happened on a build at/after the fix. When we can positively
+// resolve the recurrence's build AND it is older than fixed-in, it's a
+// pre-fix straggler — e.g. #164/QARIAHV2-G: a Xiaomi Redmi lingering on
+// stale builds 1353/1508 (both < the 1518 fix) mechanically reopened a
+// genuinely-fixed issue. Leave it closed. A falsy fixedInVc or recurrenceVc
+// means we CAN'T prove it's stale — stay conservative and reopen (this is
+// the pre-existing behaviour; "unknown" never newly suppresses a reopen).
+export function shouldReopen({
+  lastSeenMs,
+  closedAtMs,
+  fixedInVc,
+  recurrenceVc,
+  graceMs = GRACE_MS,
+} = {}) {
+  if (!lastSeenMs || !closedAtMs) return {reopen: false, reason: 'no-recency'};
+  if (lastSeenMs <= closedAtMs + graceMs)
+    return {reopen: false, reason: 'not-recurred'};
+  if (fixedInVc && recurrenceVc && recurrenceVc < fixedInVc) {
+    return {reopen: false, reason: 'stale-build'};
+  }
+  return {reopen: true, reason: 'recurred'};
 }
 
 const fmtDate = ms =>
@@ -495,17 +607,47 @@ async function main() {
       if (!closedAtMs) continue;
       const rec = await recencyFor(issue.marker);
       if (!rec || !rec.lastSeenMs) continue;
-      // Recurred = the source's lastSeen is AFTER this issue was closed (with a
-      // small grace so a same-day close+lingering-event doesn't thrash). The
-      // "newer build" clause is implicit for Play (lastAppVersion is the newest
-      // affected); for Sentry we rely on lastSeen-after-close since the shortId
-      // is the stable logical group.
-      const GRACE_MS = 24 * 60 * 60 * 1000;
-      if (rec.lastSeenMs <= closedAtMs + GRACE_MS) continue;
+
+      // Recurred = the source's lastSeen is AFTER this issue was closed (with
+      // a small grace so a same-day close+lingering-event doesn't thrash).
+      // That alone is NOT proof the FIXED bug recurred — a pre-fix straggler
+      // (a slow/stale device still running an old cached build below the
+      // fix) also lands after closedAt; see #172. Play is implicitly safe
+      // here (`newestVersionCode` is Play's own rolled-forward aggregation,
+      // so it already names the recurrence's build for free); Sentry's
+      // shortId is a stable grouping key that does NOT roll forward with the
+      // build, so it needs an explicit — but lazy, only-when-recurred —
+      // lookup. Both lanes funnel through the same shouldReopen() so they
+      // can't drift apart again.
+      const fixVc = fixedInVersion(issue) || FIXED_IN.get(issue.number);
+      let recurrenceVc = null;
+      if (fixVc && rec.lastSeenMs > closedAtMs + GRACE_MS) {
+        recurrenceVc =
+          issue.marker.source === 'play-vitals'
+            ? rec.newestVersionCode || null
+            : await sentryReleaseVersionCode(rec.id);
+      }
+      const decision = shouldReopen({
+        lastSeenMs: rec.lastSeenMs,
+        closedAtMs,
+        fixedInVc: fixVc,
+        recurrenceVc,
+      });
+      if (!decision.reopen) {
+        if (decision.reason === 'stale-build') {
+          console.log(
+            `   · #${issue.number} recurred ${fmtDate(rec.lastSeenMs)} but on versionCode ${recurrenceVc}` +
+              ` — still older than fixed-in:${fixVc}; a pre-fix straggler, keeping closed`,
+          );
+        }
+        continue;
+      }
+
+      const displayVc = recurrenceVc || rec.newestVersionCode || null;
       const reason =
         `Reopening: this was closed ${fmtDate(closedAtMs)}, but the same signature ` +
         `(\`${issue.marker.source}:${issue.marker.id}\`) **recurred — last seen ${fmtDate(rec.lastSeenMs)}` +
-        `${rec.newestVersionCode ? ` on versionCode ${rec.newestVersionCode}` : ''}**, after the close. ` +
+        `${displayVc ? ` on versionCode ${displayVc}` : ''}**, after the close. ` +
         `Reopened by \`scripts/triage-lifecycle.mjs\` (reopen-on-recurrence) — the fix did not hold (or it is a new instance of the same root cause).`;
       console.log(
         `   ${DRY_RUN ? 'WOULD reopen' : 'reopen'} #${issue.number} — recurred ${fmtDate(rec.lastSeenMs)} > closed ${fmtDate(closedAtMs)}`,
@@ -527,7 +669,14 @@ async function main() {
   }
 }
 
-main().catch(e => {
-  console.error(`❌ ${e.message}`);
-  process.exit(1);
-});
+// Guarded so importing this module (e.g. scripts/__tests__/
+// triage-lifecycle-reopen.test.mjs, which imports the pure shouldReopen() /
+// parseVersionCodeFromRelease() helpers) never triggers a live gh/Sentry/
+// Play run as a side effect of import — main() only fires when this file is
+// executed directly.
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main().catch(e => {
+    console.error(`❌ ${e.message}`);
+    process.exit(1);
+  });
+}
