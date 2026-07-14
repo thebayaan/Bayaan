@@ -24,7 +24,7 @@ Nothing scoped was dropped. T4/T5 (Bayaan) were prepare-then-orchestrator-pushed
 
 - **Owner levers (re-flagged at GATE 2):**
   - **Promote a healthy v2 → prod** — the master lever. Closes the Play "won't open" reviews (#100/#108/#113/#116/#211), voids release-health, kills the v1 crash rate, clears #155 (iOS sign-in) + #160 (Sentry QARIAHV2-1G Resolve). The Sprint 41 internal beta (below) is the current soak candidate on the SDK-56 base.
-  - **Verify #258 (Mushaf rotation page-jump) on a TestFlight build** — the fix is now on `qariah-main` (rode #257); the issue stays open pending an owner device check (sim can't inject rotation).
+  - ~~**Verify #258 (Mushaf rotation page-jump) on a TestFlight build**~~ — **DONE 2026-07-13: owner device-verified on the internal beta 1626; GH #258 closed.** The fix (orientation `key`-remount, `cf7aa727`) rode #257 onto `qariah-main`.
   - **Flip `Qariah/mobile-app` PUBLIC** (#161 — the actual AGPL discharge).
   - **RFC-020 code** (#309, Search filters) — awaiting Osman sign-off, then the launcher-chips + destination-composer code-PR.
   - **`UPSTREAM_SYNC_PAT`** (#121).
