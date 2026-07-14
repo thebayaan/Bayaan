@@ -87,17 +87,16 @@ const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
 
   const renderBackdrop = useCallback(
     (props: BottomSheetBackdropProps) => {
-      // Settings touch-eater fix (mirrors the PlayerSheet H3 fix from c70efb62).
-      // gorhom's BottomSheetBackdrop MOUNTS with pointerEvents:'auto' and only
-      // flips to 'none' via a reanimated `useAnimatedReaction` -> `runOnJS` ->
-      // `setState` chain gated on its internal `animatedIndex` settling to -1.
-      // On slow CPUs (e.g. Helio G85 Redmi Note 9) the closed-sheet layout race
-      // delays that settle, so the full-screen backdrop (opacity 0 but
-      // hit-testable, wrapped in a Tap GestureDetector) keeps eating every touch
-      // while the modal is logically hidden — causing the Settings tab (which
-      // mounts SignOutConfirmModal + ImportConfirmModal) to go completely dead.
-      // Fix: gate on the LOGICAL `isVisible` prop so we never render the backdrop
-      // when the sheet is closed, immune to gorhom's racing `animatedIndex`.
+      // gorhom's BottomSheetBackdrop mounts with pointerEvents:'auto' (a
+      // full-screen, opacity-0-but-hit-testable Tap GestureDetector) and only
+      // flips to 'none' via a reanimated useAnimatedReaction -> runOnJS ->
+      // setState chain gated on its internal animatedIndex settling to -1. On
+      // slow Android CPUs the closed-sheet layout race delays that settle, so
+      // the backdrop keeps eating every touch while the sheet is LOGICALLY
+      // closed -> the entire host screen goes touch-dead until the next
+      // re-render. Gate on the logical `isVisible` prop so the backdrop never
+      // renders while closed, immune to gorhom's racing animatedIndex. Same
+      // touch-eater fix shipped for the PlayerSheet backdrop in #308.
       if (!isVisible) {
         return null;
       }
@@ -128,13 +127,11 @@ const BottomSheetModal: React.FC<BottomSheetModalProps> = ({
       handleComponent={CustomHandle}
       enableContentPanningGesture
       onClose={onClose}
-      // H3 two-sibling guard (Redmi 2026-06-20 rule #2). gorhom applies this
-      // `style` to its elevated BottomSheetBody — a SEPARATE sibling from the
-      // backdrop (renderBackdrop above). Gating only the backdrop leaves the
-      // elevated Body hit-testable while the sheet is logically closed / mid-
-      // close on slow CPUs, so it can still swallow touches. Gate the Body's
-      // pointerEvents on the LOGICAL `isVisible` too, mirroring PlayerSheet's
-      // `sheetUntouchable` guard (the proven full fix is BOTH siblings gated).
+      // The elevated BottomSheet Body is a SEPARATE sibling from the backdrop
+      // above; gorhom drops its touch-interactivity asynchronously too, so on
+      // slow CPUs it can still swallow touches while the sheet is logically
+      // closed. Gate its pointerEvents on `isVisible` as well — the proven fix
+      // is BOTH siblings gated (matches the PlayerSheet guard in #308).
       style={[
         {zIndex: 3000, elevation: 3000},
         !isVisible && {pointerEvents: 'none' as const},
