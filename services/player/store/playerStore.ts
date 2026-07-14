@@ -47,6 +47,7 @@ export interface PlayerStoreState extends Omit<UnifiedPlayerState, 'ui'> {
   // Playback Actions
   play: () => Promise<void>;
   pause: () => Promise<void>;
+  stop: () => Promise<void>;
   skipToNext: () => Promise<void>;
   skipToPrevious: () => Promise<void>;
   seekTo: (position: number) => Promise<void>;
@@ -222,6 +223,51 @@ export const usePlayerStore = create<PlayerStoreState>()(
             }));
           }
         }
+      },
+
+      // Stop playback and dismiss the mini-player (#266). There is no
+      // native "stop" distinct from pause — `expoAudioService.pause()` is
+      // what actually halts audio (same call `pause()` above makes) — so
+      // this pauses, then clears the queue. MiniPlayer/FloatingPlayer both
+      // gate their visibility on `currentTrack` being set (derived from
+      // `queue.tracks[queue.currentIndex]`), so an emptied queue is what
+      // hides them; the player reappears the next time something is queued
+      // and played. Deliberately narrow: playback settings (repeat/shuffle/
+      // sleep timer) and other stores (e.g. recently-played history) are
+      // left untouched — this dismisses the current track, it doesn't reset
+      // preferences. Mirrors `mushafPlayerStore.stop()`.
+      stop: async () => {
+        diagBreadcrumb('playback', {action: 'stop'});
+        try {
+          await expoAudioService.pause();
+        } catch (error) {
+          console.error('[PlayerStore] Stop failed to pause audio:', error);
+        }
+
+        audioCoordinator.sourceDidStop('main');
+
+        set(state => ({
+          playback: {
+            ...state.playback,
+            state: 'stopped' as StorePlaybackState,
+            position: 0,
+            duration: 0,
+            buffering: false,
+          },
+          queue: {
+            ...state.queue,
+            tracks: [],
+            currentIndex: -1,
+            total: 0,
+            loading: false,
+            endReached: false,
+          },
+          loading: {
+            ...state.loading,
+            trackLoading: false,
+            queueLoading: false,
+          },
+        }));
       },
 
       skipToNext: async () => {

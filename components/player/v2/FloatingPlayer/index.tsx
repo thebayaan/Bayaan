@@ -1,6 +1,7 @@
 import React, {useCallback, useMemo, useRef} from 'react';
 import {View, Text, Pressable, StyleSheet} from 'react-native';
 import {usePathname} from 'expo-router';
+import {Feather} from '@expo/vector-icons';
 import {useTheme} from '@/hooks/useTheme';
 import {moderateScale} from 'react-native-size-matters';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
@@ -23,7 +24,7 @@ import {useResponsive} from '@/hooks/useResponsive';
 export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
   const {theme} = useTheme();
   const glassColorScheme = useGlassColorScheme();
-  const {play, pause} = usePlayerActions();
+  const {play, pause, stop} = usePlayerActions();
   const playbackState = usePlayerStore(state => state.playback.state);
   const queueTracks = usePlayerStore(state => state.queue.tracks);
   const currentIndex = usePlayerStore(state => state.queue.currentIndex);
@@ -63,6 +64,10 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
       await play();
     }
   }, [playbackState, pause, play]);
+
+  const handleDismiss = useCallback(() => {
+    stop();
+  }, [stop]);
 
   const containerStyle = useMemo(
     () => ({
@@ -133,6 +138,19 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
             <PlayIcon color={theme.colors.text} size={moderateScale(20, 0.2)} />
           )}
         </Pressable>
+
+        <Pressable
+          onPress={handleDismiss}
+          style={styles.closeButton}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Close player">
+          <Feather
+            name="x"
+            size={moderateScale(16, 0.2)}
+            color={subtitleColor}
+          />
+        </Pressable>
       </Pressable>
     </Container>
   );
@@ -168,6 +186,13 @@ const styles = StyleSheet.create({
   },
   playButton: {
     width: moderateScale(34, 0.2),
+    height: moderateScale(34, 0.2),
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  closeButton: {
+    width: moderateScale(28, 0.2),
     height: moderateScale(34, 0.2),
     alignItems: 'center',
     justifyContent: 'center',
