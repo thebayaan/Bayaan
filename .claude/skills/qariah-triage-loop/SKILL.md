@@ -1,6 +1,6 @@
 ---
 name: qariah-triage-loop
-description: Local DAILY issue-fix loop for Qariah v2 — the loop wrapper over qariah-triage-remediate. Runs once a day on the owner's machine (registered as a scheduled task), sequenced AFTER the daily diagnostics-watch feedback aggregation. Skips cleanly when offline. Enumerates the loop-actionable queue (via the canonical taxonomy), turns each into a reviewed DRAFT PR using the same isolated-subagent + two-stage-review + verification posture as /qariah-sprint-run, and refreshes the pinned Daily Triage Digest. NEVER merges, NEVER writes external state, NEVER code-fixes reviews / native-OOM / release-health / PostHog-investigate issues. Use when the user says "work the whole issue queue", "run the daily fix loop", "drain the open bugs into draft PRs", or runs /qariah-triage-loop (or the scheduled task fires it).
+description: Local DAILY issue-fix loop for Qariah v2 — the loop wrapper over qariah-triage-remediate. Runs once a day on the owner's machine (registered as a scheduled task), sequenced AFTER the daily diagnostics-watch feedback aggregation. Skips cleanly when offline. Enumerates the loop-actionable queue (via the canonical taxonomy), turns each into a reviewed DRAFT PR using the same isolated-subagent + two-stage-review + verification posture as /qariah-sprint-run, refreshes the pinned Daily Triage Digest, and surfaces GitHub Actions health (failing workflows + stalled crons) each run. NEVER merges, NEVER writes external state, NEVER code-fixes reviews / native-OOM / release-health / PostHog-investigate issues, NEVER edits/re-runs CI workflows. Use when the user says "work the whole issue queue", "run the daily fix loop", "drain the open bugs into draft PRs", or runs /qariah-triage-loop (or the scheduled task fires it).
 ---
 
 # Qariah v2 — Daily Triage-Fix Loop (draft-PRs, never merge)
@@ -22,7 +22,9 @@ The automated remediation half of the monitoring pipeline, run as a daily loop:
    ├─ Step 3  per issue → isolated worktree subagent drafts the fix (qariah-triage-remediate
    │          Steps 2–6) → a SECOND reviewer subagent adversarially reviews → open ONE
    │          DRAFT PR per surviving fix; close provable non-issues as not-planned
-   └─ Step 4  refresh the digest + report: N drafted / K skipped / F failed-gate. Never merge.
+   ├─ Step 4  refresh the digest + report: N drafted / K skipped / F failed-gate. Never merge.
+   └─ Step 4b CI-health surface: probe every active workflow/cron → report any
+              failing gate or stalled cron (surfaced for a human, never fixed).
 ```
 
 It does NOT reimplement `qariah-triage-remediate` — it **loops** it over the loop
@@ -177,11 +179,45 @@ past the cap, AND a one-line tally of the surfaced-not-fixed buckets (native cra
 investigations / reviews / release-health / feature requests) so the owner sees the whole
 picture. Do NOT merge / publish / write external state.
 
+## Step 4b — CI-health surface (the workflows, not the issue queue)
+
+The loop also watches the pipeline that *feeds* it. A GitHub Actions workflow can
+fail — or a cron can silently STOP firing — with nobody noticing, because nothing
+files an issue about a dead Action (the exact failure mode Sprint 31's dead
+upstream-sync cron and Sprint 37's failing scheduled sync each cost a sprint to
+catch). Run the deterministic probe every loop day, independent of the issue queue:
+
+```bash
+node scripts/check-ci-health.mjs          # human summary (headline + per-problem detail)
+node scripts/check-ci-health.mjs --json   # machine-readable partition, for the report
+```
+
+It reads every ACTIVE workflow's latest *meaningful* run (ignoring
+`skipped`/`cancelled`, which are event-gating, not health) and classifies it —
+`ok` / `failing` / `cron-stalled` (a scheduled cron past its cadence-adaptive
+grace) / `idle` (event-gated, e.g. the `@claude` workflow) — separating **gate
+failures + stalled crons (ALERT)** from **advisory failures (WARN)**. The advisory
+set (`Claude Code Review`, `EAS Update Preview`) can error transiently (a
+review-agent usage-limit / oversized diff) without CI being broken, so those are a
+WARN, not an ALERT. Disabled workflows (`Promote beta → prod`, `Test`) are listed
+as expected, never flagged.
+
+Fold the one-line 🩺 verdict into the Step 4 report. For any **ALERT** — a hard
+gate like Branding Conformance failing, or a cron that stopped — name the workflow
++ run URL prominently so the owner sees it the same day.
+
+**Surface, never fix.** A broken workflow is like a native crash or a store review:
+it is NOT in the loop queue. Never edit `.github/workflows/*`, re-run a run, or
+disable/enable a workflow from the loop — CI repair is a human/sprint action. The
+loop only reports it (a lone transient advisory failure is just noted, not escalated).
+
 ## Hard nevers (restating the rails)
 
 - Never `gh pr merge` / ready-and-merge. Draft PRs only.
 - Never code-fix anything outside the `loopQueue` (reviews / native-OOM / release-health /
   investigations / feedback are surfaced, not drafted).
+- Never edit / re-run / enable / disable a GitHub Actions workflow from the loop — CI
+  health is surfaced for a human, never fixed by the loop (Step 4b).
 - Never force-push, `--no-verify`, `git commit --amend`.
 - Never write external state (R2 / TestFlight / Play).
 - Never claim "verified" off a debug build or a single-OEM smoke.
