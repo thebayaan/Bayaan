@@ -48,7 +48,6 @@ export interface PlayerStoreState extends Omit<UnifiedPlayerState, 'ui'> {
   // Playback Actions
   play: () => Promise<void>;
   pause: () => Promise<void>;
-  stop: () => Promise<void>;
   skipToNext: () => Promise<void>;
   skipToPrevious: () => Promise<void>;
   seekTo: (position: number) => Promise<void>;
@@ -82,13 +81,15 @@ export interface PlayerStoreState extends Omit<UnifiedPlayerState, 'ui'> {
 }
 
 // @ai #266 review fix — monotonic id for the in-flight play operation.
-// Every loadTrackAtIndex() claims a fresh id at entry; stop()/cleanup() bump
-// it via invalidatePlayOps(). Without this, a stop() fired while updateQueue()
-// (or a skip) is awaiting the network re-creates ghost playback: the load's
-// play() lands AFTER stop()'s pause (audible audio, empty queue, hidden
-// mini-player, cleared lock screen) and the caller's trailing set() clobbers
-// the 'stopped' state. loadTrackAtIndex re-checks the id after each await and
-// returns false when superseded so callers skip their trailing state writes.
+// Every loadTrackAtIndex() claims a fresh id at entry; cleanup() bumps it via
+// invalidatePlayOps(). Without this, two overlapping loads both run to
+// completion: a second tap (a rapid skip, or re-queueing while the first load
+// is still awaiting the network) starts its own load, then the OLDER one's
+// play() lands after the newer one's and its caller's trailing set() clobbers
+// the newer track's state — audible track A over a queue that says track B.
+// loadTrackAtIndex re-checks the id after each await and returns false when
+// superseded, so callers skip their trailing state writes and the last
+// legitimate operation wins.
 let playOpId = 0;
 
 /** Invalidate any in-flight loadTrackAtIndex (see playOpId above). */
@@ -99,9 +100,9 @@ function invalidatePlayOps(): void {
 /**
  * Helper to load and optionally play a track from the queue.
  *
- * Returns `false` when the operation was superseded mid-flight (a stop(),
- * cleanup(), or newer load won the race) — the caller MUST skip its trailing
- * state write in that case so the superseding action's state stands.
+ * Returns `false` when the operation was superseded mid-flight (a cleanup() or
+ * a newer load won the race) — the caller MUST skip its trailing state write in
+ * that case so the superseding action's state stands.
  */
 async function loadTrackAtIndex(
   tracks: Track[],
@@ -141,8 +142,8 @@ async function loadTrackAtIndex(
   await expoAudioService.loadTrack(track.url);
   diagBreadcrumb('play:load-loadTrack-done', {index});
   if (opId !== playOpId) {
-    // stop()/cleanup() or a newer load landed while we awaited the network —
-    // do NOT seek or play; the superseding action's state is authoritative.
+    // cleanup() or a newer load landed while we awaited the network — do NOT
+    // seek or play; the superseding action's state is authoritative.
     diagBreadcrumb('play:load-superseded', {index});
     return false;
   }
@@ -266,82 +267,6 @@ export const usePlayerStore = create<PlayerStoreState>()(
         }
       },
 
-      // Stop playback and dismiss the mini-player (#266). There is no native
-      // "stop" distinct from pause — `expoAudioService.pause()` is what halts
-      // audio (same call `pause()` above makes) — so this pauses, deactivates
-      // the OS media session, then clears the queue. MiniPlayer/FloatingPlayer
-      // gate their visibility on `currentTrack` (`queue.tracks[currentIndex]`),
-      // so an emptied queue hides them; the player reappears the next time
-      // something is queued and played.
-      //
-      // Why NOT remove() the native player (unlike mushafPlayerStore.stop()):
-      // the main AudioPlayer is a persistent `useAudioPlayer(null)` hook
-      // instance injected once via `expoAudioService.setPlayer()` on
-      // ExpoAudioProvider mount, and `loadTrack()` reuses it via
-      // `player.replace()`. There is no re-init path in `play()`/`updateQueue()`
-      // (mushaf, by contrast, `createAudioPlayer()`s a fresh player on every
-      // `loadSurah`), so `remove()`ing it would break the NEXT play. Instead we
-      // pause it and deactivate its lock-screen controls — that leaves no live
-      // media session to resume from ("ghost playback"), and `replace()` on the
-      // next play re-arms it.
-      //
-      // Deliberately narrow: playback settings (repeat/shuffle/sleep timer) and
-      // other stores (e.g. recently-played history) are left untouched — this
-      // dismisses the current track, it doesn't reset preferences.
-      stop: async () => {
-        diagBreadcrumb('playback', {action: 'stop'});
-        // Invalidate any in-flight loadTrackAtIndex FIRST (synchronously,
-        // before the pause await) so a load still waiting on the network
-        // can't play() after our pause or let its caller overwrite the
-        // 'stopped' state below (#266 close-button vs in-flight-load race).
-        invalidatePlayOps();
-        try {
-          await expoAudioService.pause();
-        } catch (error) {
-          console.error('[PlayerStore] Stop failed to pause audio:', error);
-        }
-
-        // Deactivate the main player's lock-screen / media session so there's
-        // no remote Play/Seek control left once the queue is empty. Lazy
-        // require to dodge the playerStore<->LockScreenService import cycle
-        // (LockScreenService imports usePlayerStore) — mirrors AudioCoordinator's
-        // lazy mushaf require.
-        try {
-          const {
-            lockScreenService,
-          } = require('@/services/audio/LockScreenService');
-          lockScreenService.clearMainPlayer();
-        } catch (error) {
-          if (__DEV__)
-            console.warn('[PlayerStore] Stop lock-screen clear failed:', error);
-        }
-
-        audioCoordinator.sourceDidStop('main');
-
-        set(state => ({
-          playback: {
-            ...state.playback,
-            state: 'stopped' as StorePlaybackState,
-            position: 0,
-            duration: 0,
-            buffering: false,
-          },
-          queue: {
-            ...state.queue,
-            tracks: [],
-            currentIndex: -1,
-            total: 0,
-            loading: false,
-            endReached: false,
-          },
-          loading: {
-            ...state.loading,
-            trackLoading: false,
-            queueLoading: false,
-          },
-        }));
-      },
-
       skipToNext: async () => {
         diagBreadcrumb('playback', {action: 'skipToNext'});
         const state = get();
@@ -400,7 +325,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
             0,
             true,
           );
-          if (!stillCurrent) return; // superseded by stop()/a newer load
+          if (!stillCurrent) return; // superseded by cleanup()/a newer load
 
           set(state => ({
             playback: {
@@ -494,7 +419,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
             0,
             true,
           );
-          if (!stillCurrent) return; // superseded by stop()/a newer load
+          if (!stillCurrent) return; // superseded by cleanup()/a newer load
 
           set(state => ({
             playback: {
@@ -623,10 +548,10 @@ export const usePlayerStore = create<PlayerStoreState>()(
               true,
             );
             diagBreadcrumb('play:loadTrack-returned', {currentIndex});
-            // A stop() (mini-player ✕) or newer play landed while the load
-            // awaited the network — keep ITS state; writing 'ready' here
-            // would leave audio-less 'ready' (or worse, resurrect a playing
-            // state over an emptied queue = ghost playback, #266 review).
+            // A cleanup() or a newer play landed while the load awaited the
+            // network — keep ITS state; writing 'ready' here would report the
+            // superseded track as the ready one (or resurrect a playing state
+            // over a queue that has already moved on).
             if (!stillCurrent) return;
           }
 
@@ -726,9 +651,9 @@ export const usePlayerStore = create<PlayerStoreState>()(
                     0,
                     state.playback.state === 'playing',
                   );
-                  // Superseded by stop()/a newer load — bail before the
+                  // Superseded by cleanup()/a newer load — bail before the
                   // trailing set() below re-writes queue.tracks (that would
-                  // resurrect a queue stop() just emptied).
+                  // resurrect the queue the superseding action replaced).
                   if (!stillCurrent) return;
                 }
               }

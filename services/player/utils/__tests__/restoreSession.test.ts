@@ -37,13 +37,6 @@ jest.mock('@sentry/react-native', () => ({
 jest.mock('@/services/audio/AudioCoordinator', () => ({
   audioCoordinator: {
     mainWillPlay: jest.fn(),
-    sourceDidStop: jest.fn(),
-  },
-}));
-
-jest.mock('@/services/audio/LockScreenService', () => ({
-  lockScreenService: {
-    clearMainPlayer: jest.fn(),
   },
 }));
 
@@ -203,26 +196,9 @@ describe('restoreSession vs setPlayer boot order', () => {
     expect(player.sources).toEqual([RESTORE_URL]);
   });
 
-  // Safety tests (not regressions): they pass on the unfixed code too, where
-  // the load throws at once. They prove the wait does not re-open the #266
-  // stop race or the cleanup path.
-  it('S-a1 (safety): stop() while a load waits for the player -> no play(), no crash when the wait ends', async () => {
-    const update = usePlayerStore.getState().updateQueue([userTrack()], 0);
-    await sleep(10);
-
-    await usePlayerStore.getState().stop();
-
-    const player = new FakeAudioPlayer();
-    inject(player);
-    await update;
-    await sleep(50);
-
-    expect(player.play).not.toHaveBeenCalled();
-    const state = usePlayerStore.getState();
-    expect(state.playback.state).toBe('stopped');
-    expect(state.queue.tracks).toHaveLength(0);
-  });
-
+  // Safety test (not a regression): it passes on the unfixed code too, where
+  // the load throws at once. It proves the wait does not re-open the cleanup
+  // path.
   it('S-a2 (safety): playerStore.cleanup() while a load waits for the player -> no replace(), no play(), no crash when the wait ends', async () => {
     const update = usePlayerStore.getState().updateQueue([userTrack()], 0);
     await sleep(10);
