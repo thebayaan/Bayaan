@@ -5,14 +5,17 @@ tags:
   - smoke
   - boot
 ---
-- launchApp
-# Dismiss the background-playback prompt if it appears on launch (S33 battery prompt;
-# a native dialog steals the a11y focus, hiding the tab bar from the query).
-- runFlow:
-    when:
-      visible: "NOT NOW"
-    commands:
-      - tapOn: "NOT NOW"
+# clearState so the gate always measures a TRUE cold first-run, and so this flow
+# cannot inherit state from whichever flow ran before it (Maestro runs the suite
+# in filename order and `02-browse-to-play` leaves the player sheet expanded over
+# the tab bar).
+- launchApp:
+    clearState: true
+# Clears the Android 13+ notification dialog, the 3-step onboarding, and the S33
+# background-playback prompt. 00-launch previously inlined only the S33 guard and
+# so failed on any clean install — the app was correctly sitting on onboarding,
+# but the flow asserted "Listen" immediately. Fixed 2026-08-02.
+- runFlow: ../../subflows/skip-onboarding.yaml
 # Past splash ⇒ the bottom tab bar is present (persists on every tab + Mushaf).
 - assertVisible:
     text: "Listen"

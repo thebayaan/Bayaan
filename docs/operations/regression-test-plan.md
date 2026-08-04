@@ -39,6 +39,50 @@ This is the hard-rule #5 gate, now matrix-wide. If Stage 1 fails on any device t
 
 ## Stage 2 — BrowserStack full regression
 
+> ### ⚠️ BLOCKED: the subscription is **App Live**, not **App Automate** (verified 2026-08-04)
+>
+> **This whole stage is currently unavailable, and no amount of harness fixing changes that.**
+> Read this before re-diagnosing a BrowserStack failure.
+>
+> The two BrowserStack products are not interchangeable:
+>
+> | | What it is | API |
+> |---|---|---|
+> | **App Automate** | automated test execution (Appium / Espresso / XCUITest / **Maestro**) | full REST API — upload app, upload suite, run on a device matrix, poll results. **This is what `scripts/browserstack/run-maestro.sh` needs.** |
+> | **App Live** | a human interactively driving one real device streamed in a browser | **upload only** — there is NO API to start a session, tap, swipe, or run a flow |
+>
+> Qariah's subscription is **App Live**. The App Automate side is the free tier and its trial
+> minutes are spent, so `POST /app-automate/upload` returns **HTTP 403
+> `BROWSERSTACK_TESTING_TIME_LIMIT_EXHAUSTED`**. The credentials are valid — read-only
+> endpoints (`app-automate/plan.json`, `devices.json`, `maestro/v2/builds`) all return 200,
+> which makes this look like a config bug when it is an entitlement one. Endpoint reality:
+>
+> - `POST /app-live/upload` → **200** (works)
+> - `GET  /app-live/recent_apps` → **200** (works)
+> - `GET  /app-live/plan.json`, `GET /app-live/devices.json` → **404** (do not exist)
+>
+> **Consequence:** automated Stage-2 regression across the OEM fleet requires buying an
+> **App Automate** plan. Until then Stage 2 is *manual*: upload the release build to App Live
+> and drive the Samsung One UI / Xiaomi MIUI devices by hand. That still covers the breadth
+> Stage 2 exists for (the device-specific bug class), just without automation or a pass/fail gate.
+>
+> ```bash
+> # stage a build for a manual App Live session (both platforms accepted)
+> curl -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
+>   -X POST https://api-cloud.browserstack.com/app-live/upload \
+>   -F "file=@$HOME/qariah-releases/<build>.apk" -F 'data={"custom_id":"qariah-<version>"}'
+> ```
+>
+> **What App Live still cannot do:** the v1→v2 user-data migration (needs a real QF account
+> and persisted session state; App Live sessions are wiped between runs, and signing into a
+> real account on a shared cloud device is not advisable). That signal only comes from field
+> telemetry — which is why the daily triage loop's rollout watch
+> ([`active-rollout.json`](./active-rollout.json)) treats it as the primary signal.
+>
+> The `scripts/browserstack/` harness was nonetheless repaired on first real use (5 devices
+> that do not exist, an android+ios build split, a vacuous-pass guard, plus
+> `validate-device-sets.mjs`). It is correct and ready the day App Automate is purchased.
+
 | | |
 |---|---|
 | **Runs** | every publish (the functional content of Tier 2) — and the *full* device set on release candidates / after an upstream-absorption merge |

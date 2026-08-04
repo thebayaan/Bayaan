@@ -5,7 +5,8 @@ appId: com.qariah.app
 tags:
   - smoke
 ---
-- launchApp
+- launchApp:
+    clearState: true
 - runFlow: ../../subflows/skip-onboarding.yaml
 - tapOn: "Mushaf"
 - extendedWaitUntil:

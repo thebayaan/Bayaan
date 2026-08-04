@@ -1,0 +1,66 @@
+{
+  "_comment": "Declares an IN-FLIGHT staged rollout for the daily triage loop's rollout watch (qariah-triage-loop Step 0.6). When `active` is false — or this file is absent — the loop skips the whole rollout section. Delete/flip it the moment the rollout reaches 100% and settles, or the loop will keep reporting on a finished release. Mirrors the docs/operations/triage-state.md pattern: hand-maintained, read by automation.",
+
+  "active": true,
+  "release": "3.2.0",
+  "build": 1705,
+  "sentryRelease": "com.qariah.app@3.2.0+1705",
+  "startedAt": "2026-08-02",
+  "branch": "release/3.2.0-pre-sdk56",
+  "plan": "planning/release-3.2.0-pre-sdk56-plan.md",
+
+  "why": "First-ever v2 release to production on BOTH stores. Production previously served v1 Flutter (3.0.1 / build 35) to everyone — Play's v2 1255 was halted and no 3.1.x ever shipped on the App Store. So this is a v1→v2 MIGRATION, not an incremental update, and the dominant risk is not a crash.",
+
+  "platforms": {
+    "android": {
+      "track": "production",
+      "mechanism": "userFraction, manual — HOLDS at whatever fraction is set; it never advances on its own",
+      "ladder": [0.01, 0.02, 0.05, 0.10, 0.20, 0.50, 1.0]
+    },
+    "ios": {
+      "mechanism": "Apple phased release — ADVANCES ONE RUNG PER DAY BY ITSELF; the ladder is fixed and not configurable",
+      "ladder": [1, 2, 5, 10, 20, 50, 100],
+      "releaseType": "AFTER_APPROVAL (owner changed it from MANUAL on 2026-08-04). Approval AUTO-RELEASES and starts the phased ladder with no human action — so day 1 begins whenever Apple approves, possibly overnight. Nobody presses a button. Day 5 (20%) therefore lands ~5 days after approval, NOT 5 days after any owner action. The loop must track the actual phase from the API, never from an assumed start date."
+    }
+  },
+
+  "pauseGate": {
+    "atPercent": 20,
+    "instruction": "STOP and tell the owner. Do not advance either platform past 20% without an explicit owner decision.",
+    "iosIsTheUrgentOne": "Android holds by itself; iOS will move to 50% the NEXT DAY unless actively paused via `node scripts/asc-phased-release.mjs pause`."
+  },
+
+  "baseline": {
+    "sentryRelease": "com.qariah.app@3.1.8+1508",
+    "note": "1508 sits on the SAME pre-SDK-56 code line as 1705 and had ~889 sessions at 100% crash-free over 14d. It is the honest comparison point — NOT the SDK-56 builds (1683-1694), which are a different dependency stack."
+  },
+
+  "watch": {
+    "primary": {
+      "signal": "v1 → v2 user-data migration",
+      "where": "Sentry scopes containing `v1Restore` / `posts-restore` / `notes-restore`; PostHog restore-modal funnel",
+      "why": "~1,573 v1 users get favorites restored only on QF sign-in (the Sprint 11 path). It has NEVER run at scale, and its failure mode is SILENT — a user losing their favorites is not a crash and will not move crash-free-sessions. This is the single most important signal of the rollout and the easiest to miss."
+    },
+    "secondary": [
+      "screen-content-stalled (useContentReadyWatchdog) — a surface that never renders; `screen=listen` is newly wired on this build",
+      "main-thread-stall scope:anr — native freeze (diagnostics cohort only)",
+      "slow-cold-start / boot-not-completed furthest_step",
+      "Play vitals ANR + crash rate for versionCode 1705 specifically"
+    ],
+    "thresholds": {
+      "crashFreeSessions": 0.995,
+      "crashFreeUsers": 0.99,
+      "minSessionsToTrust": 50
+    }
+  },
+
+  "expectedNotRegressions": [
+    "#276 Mushaf bookmark highlight — its fix is on the SDK-56 line and is deliberately NOT in 3.2.0. A tester report about bookmark highlighting is EXPECTED, not a new regression. Do not open a fix PR against it on this line.",
+    "#258 Mushaf rotation page-jump — this one IS fixed in 3.2.0 (backported; components/mushaf/main.tsx is byte-identical to qariah-main's fixed version). A NEW report of rotation drift on 1705 WOULD be a real regression and should be escalated."
+  ],
+
+  "attribution": {
+    "warning": "Play's crash backlog is still dominated by v1 (versionCode 35) until v2 actually takes over production. Classify by FRAME LINEAGE, not versionCode: `libflutter.so` / `ryanheise` frames are impossible in React Native and are therefore v1. Do not attribute v1 crashes to this rollout.",
+    "sentryEnvironment": "Also drop `environment: development` and `device.model_id: simulator` events before calling anything a prod signal."
+  }
+}

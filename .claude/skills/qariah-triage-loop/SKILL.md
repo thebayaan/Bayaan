@@ -100,6 +100,82 @@ Read `CLAUDE.md` (hard rules + current state), `TECH_DEBT.md`, and
 `~/claude/qariah-v2`, `git status` clean, and `qariah-main` is up to date
 (`git fetch && git pull --ff-only origin qariah-main`).
 
+## Step 1.5 — ROLLOUT WATCH (runs FIRST when a staged rollout is in flight)
+
+```bash
+test -f docs/operations/active-rollout.json && node -e 'const r=require("./docs/operations/active-rollout.json"); process.exit(r.active?0:1)' && echo ROLLOUT_ACTIVE
+```
+
+If that prints nothing, there is no rollout — **skip this whole step** and go to Step 2.
+
+If it prints `ROLLOUT_ACTIVE`, read the file. It declares the release, the ladder, the
+pause gate, the baseline to compare against, and — importantly — which reports are
+**expected** rather than regressions. Everything below is **report-only**: the rollout watch
+NEVER opens a fix PR and never changes a rollout percentage. It observes and escalates.
+
+**Why this outranks the issue queue:** during a ramp, the queue is a lagging indicator.
+A bad rollout shows up in telemetry hours before anyone files an issue, and the worst
+failure here (the v1→v2 data migration) never files an issue at all.
+
+1. **Where are we on the ladder?**
+   ```bash
+   node scripts/asc-phased-release.mjs status
+   ```
+   Record the iOS phase/day and the Android `userFraction`.
+
+2. **Release health for the rolling build vs the declared baseline.**
+   ```bash
+   node scripts/release-health.mjs --dry-run --window=14d
+   ```
+   Compare the rollout's `sentryRelease` against `baseline.sentryRelease` from the JSON —
+   NOT against whatever release happens to be noisiest. Apply the JSON's thresholds, and
+   ignore any release under `minSessionsToTrust` (an early ramp has a tiny denominator, so
+   a single crash can read as a catastrophic percentage — say "too few sessions to judge"
+   rather than raising a false alarm).
+
+3. **The primary signal — the silent one.** Query Sentry for the `watch.primary` scopes on
+   this release. **A clean crash-free number does NOT clear this.** A user whose favorites
+   fail to restore is not a crash, does not move crash-free-sessions, and may never file
+   anything. If restore errors are non-zero on the new release and ~zero on the baseline,
+   say so loudly even if every other number is green.
+
+4. **Secondary signals** — each `watch.secondary` entry on this release only.
+
+5. **New issue classes.** List Sentry issues whose *first seen* is on the rolling release.
+   Anything that did not exist on the baseline is the highest-value finding of the run.
+
+6. **Attribution before alarm.** Apply `attribution` from the JSON: frame lineage decides
+   v1 vs v2 (`libflutter.so` / `ryanheise` ⇒ v1, impossible in RN), and drop
+   `environment: development` / simulator events. Do not attribute v1 noise to the ramp.
+
+7. **Expected-not-regression filter.** Check `expectedNotRegressions` before flagging
+   anything or drafting any fix. A report matching one of those entries is a KNOWN
+   omission of this release line — note it and move on. Conversely, an entry listed there
+   as *fixed* recurring IS a real regression: escalate it.
+
+### The 20% pause gate
+
+If either platform is **at or past `pauseGate.atPercent`**, the run's report must OPEN with
+an unmissable notice — before the issue queue, before anything else:
+
+> ⛔ **ROLLOUT AT 20% — OWNER DECISION REQUIRED.** Android holds here by itself. **iOS does
+> not**: Apple advances one rung per day, so without `node scripts/asc-phased-release.mjs pause`
+> it moves to 50% tomorrow. Pause iOS now or confirm you intend to continue.
+
+### Stop-the-ramp conditions
+
+If any of these hold, lead the report with a recommendation to **halt** (and say plainly
+that halting is the owner's call — the loop must not do it):
+
+- crash-free sessions or users below the JSON thresholds on a trustworthy sample size
+- a new crash class, first seen on the rolling release, affecting multiple distinct users
+- restore/migration errors materially above the baseline
+- a Play-vitals ANR or crash rate for this versionCode meaningfully above trend
+
+Halt commands, for the owner to run — never the loop:
+`scripts/android-upload-play.sh --track=production --status=halted …` ·
+`node scripts/asc-phased-release.mjs pause`
+
 ## Step 2 — Enumerate the LOOP QUEUE (the taxonomy decides, not you)
 
 ```bash
@@ -179,6 +255,20 @@ past the cap, AND a one-line tally of the surfaced-not-fixed buckets (native cra
 investigations / reviews / release-health / feature requests) so the owner sees the whole
 picture. Do NOT merge / publish / write external state.
 
+**When a rollout is active (Step 1.5), the ROLLOUT LINE COMES FIRST** — ahead of the draft
+list, in both the summary and the push notification. A ramp anomaly buried under six draft
+PRs is a missed ramp anomaly. Format:
+
+```
+🚦 3.2.0 (1705) — Android 1% · iOS day 2 (2%) · crash-free 100% (n=41 vs baseline 1508 100%/n=889)
+   restore errors: 0 (baseline 0) · new issue classes: none · verdict: HEALTHY — continue
+```
+
+and when it is not healthy, or at the pause gate, that line becomes the ⛔ notice from
+Step 1.5 instead. If the rollout has reached 100% and settled, say so and remind the owner
+to flip `active: false` in `docs/operations/active-rollout.json` — otherwise this section
+keeps reporting on a finished release and becomes noise the loop learns to ignore.
+
 ## Step 4b — CI-health surface (the workflows, not the issue queue)
 
 The loop also watches the pipeline that *feeds* it. A GitHub Actions workflow can
@@ -224,6 +314,14 @@ loop only reports it (a lone transient advisory failure is just noted, not escal
 - Never error-out on a transient (offline / rate-limit) — skip the day cleanly.
 - Closing is allowed ONLY for provable non-issues (dev/sim / v1-phantom / already-fixed),
   as `not planned`, with a `triage-state.md` ledger entry. Ambiguous → `investigating`, leave open.
+- **Never advance, pause, halt or otherwise change a rollout percentage** on either store.
+  The rollout watch (Step 1.5) is report-only; changing the ramp is an owner action, always,
+  including when the stop-the-ramp conditions are met — recommend, never execute.
+- **Never open a fix PR out of the rollout watch.** If a ramp anomaly is genuinely
+  loop-actionable it will arrive as a filed issue and enter the queue through Step 2 like
+  anything else. Do not shortcut telemetry straight into a code change during a ramp.
+- **Never treat an `expectedNotRegressions` entry as a regression** — those are known,
+  deliberate omissions of the shipping release line.
 
 ## Scheduling (how this runs daily, locally)
 
