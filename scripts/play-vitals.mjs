@@ -53,13 +53,36 @@ if (cmd !== 'rates' && cmd !== 'issues') {
 }
 
 const days = Number(args.days || 14);
-const end = new Date();
-const start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000);
+let end = new Date();
+let start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000);
 const ymd = d => ({
   year: d.getUTCFullYear(),
   month: d.getUTCMonth() + 1,
   day: d.getUTCDate(),
 });
+
+// Play's Reporting API publishes on a lag (typically 2-5 days) and REJECTS any
+// window ending past its freshness date outright — so a naive `end = now` 400s
+// and the caller sees NOTHING, not even the data that does exist. That blinds
+// the rollout watch exactly when a release is new and most needs watching
+// (found 2026-08-04: freshness 2026-07-30 predated the 2026-08-02 rollout).
+// The error message carries the freshness date, so clamp to it and retry once.
+const FRESHNESS_RE = /current freshness (\d{4})-(\d{2})-(\d{2})/;
+async function queryWindow(run) {
+  let out = await run();
+  const m = out.data?.error?.message?.match(FRESHNESS_RE);
+  if (out.data?.error && m) {
+    end = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+    start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000);
+    console.error(
+      `  ⚠ Play data freshness is ${m[1]}-${m[2]}-${m[3]} — window clamped to it.\n` +
+        `    Anything newer is NOT published yet and cannot be checked here; a brand-new\n` +
+        `    release may legitimately have zero rows for several days.`,
+    );
+    out = await run();
+  }
+  return out;
+}
 
 async function token() {
   const sa = JSON.parse(readFileSync(SA_PATH, 'utf8'));
@@ -99,21 +122,23 @@ if (cmd === 'rates') {
   const dims = String(args.dims || 'versionCode,apiLevel')
     .split(',')
     .filter(Boolean);
-  const res = await fetch(`${API}/crashRateMetricSet:query`, {
-    method: 'POST',
-    headers: {Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json'},
-    body: JSON.stringify({
-      timelineSpec: {
-        aggregationPeriod: 'DAILY',
-        startTime: ymd(start),
-        endTime: ymd(end),
-      },
-      dimensions: dims,
-      metrics: ['userPerceivedCrashRate', 'distinctUsers'],
-      pageSize: 1000,
-    }),
+  const {res, data} = await queryWindow(async () => {
+    const r = await fetch(`${API}/crashRateMetricSet:query`, {
+      method: 'POST',
+      headers: {Authorization: `Bearer ${tk}`, 'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        timelineSpec: {
+          aggregationPeriod: 'DAILY',
+          startTime: ymd(start),
+          endTime: ymd(end),
+        },
+        dimensions: dims,
+        metrics: ['userPerceivedCrashRate', 'distinctUsers'],
+        pageSize: 1000,
+      }),
+    });
+    return {res: r, data: await r.json()};
   });
-  const data = await res.json();
   if (data.error) {
     console.error('API error:', res.status, JSON.stringify(data.error).slice(0, 400));
     process.exit(1);
@@ -133,20 +158,22 @@ if (cmd === 'rates') {
   }
   console.log(`rows: ${(data.rows ?? []).length}`);
 } else {
-  const url = new URL(`${API}/errorIssues:search`);
-  const s = ymd(start);
-  const e = ymd(end);
-  url.searchParams.set('interval.startTime.year', String(s.year));
-  url.searchParams.set('interval.startTime.month', String(s.month));
-  url.searchParams.set('interval.startTime.day', String(s.day));
-  url.searchParams.set('interval.endTime.year', String(e.year));
-  url.searchParams.set('interval.endTime.month', String(e.month));
-  url.searchParams.set('interval.endTime.day', String(e.day));
-  if (args.filter) url.searchParams.set('filter', String(args.filter));
-  url.searchParams.set('orderBy', 'errorReportCount desc');
-  url.searchParams.set('pageSize', '25');
-  const res = await fetch(url, {headers: {Authorization: `Bearer ${tk}`}});
-  const data = await res.json();
+  const {res, data} = await queryWindow(async () => {
+    const url = new URL(`${API}/errorIssues:search`);
+    const s = ymd(start);
+    const e = ymd(end);
+    url.searchParams.set('interval.startTime.year', String(s.year));
+    url.searchParams.set('interval.startTime.month', String(s.month));
+    url.searchParams.set('interval.startTime.day', String(s.day));
+    url.searchParams.set('interval.endTime.year', String(e.year));
+    url.searchParams.set('interval.endTime.month', String(e.month));
+    url.searchParams.set('interval.endTime.day', String(e.day));
+    if (args.filter) url.searchParams.set('filter', String(args.filter));
+    url.searchParams.set('orderBy', 'errorReportCount desc');
+    url.searchParams.set('pageSize', '25');
+    const r = await fetch(url, {headers: {Authorization: `Bearer ${tk}`}});
+    return {res: r, data: await r.json()};
+  });
   if (data.error) {
     console.error('API error:', res.status, JSON.stringify(data.error).slice(0, 400));
     process.exit(1);

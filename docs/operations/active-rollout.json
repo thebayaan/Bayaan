@@ -38,8 +38,10 @@
   "watch": {
     "primary": {
       "signal": "v1 → v2 user-data migration",
-      "where": "Sentry scopes containing `v1Restore` / `posts-restore` / `notes-restore`; PostHog restore-modal funnel",
-      "why": "~1,573 v1 users get favorites restored only on QF sign-in (the Sprint 11 path). It has NEVER run at scale, and its failure mode is SILENT — a user losing their favorites is not a crash and will not move crash-free-sessions. This is the single most important signal of the rollout and the easiest to miss."
+      "where": "Sentry tag `scope:v1-restore-merge` — that is the ONLY instrument on this path. Also check `posts-restore` / `notes-restore`, but those are QF content sync, NOT the v1 migration.",
+      "why": "~1,573 v1 users get favorites restored only on QF sign-in (the Sprint 11 path). It has NEVER run at scale, and its failure mode is SILENT — a user losing their favorites is not a crash and will not move crash-free-sessions. This is the single most important signal of the rollout and the easiest to miss.",
+      "instrumentationGap": "VERIFIED 2026-08-04 — this signal is NEAR-BLIND and a zero here is NOT evidence of health. (1) The earlier tag name in this file (`v1Restore`) never matched anything; the real one is hyphenated. (2) `components/auth/V1RestoreModal.tsx:95` holds the single `Sentry.captureException({scope:'v1-restore-merge'})` — it fires only on a THROWN error during merge. (3) `services/userState/v1Restore.ts` has ZERO Sentry and ZERO analytics calls. (4) There is NO PostHog instrumentation anywhere on this path, so the 'restore-modal funnel' this file used to name does not exist. Net: the exact failure we most fear — modal shown, user taps Restore, 0 items merged, nothing throws — emits NOTHING in either system. Read a zero as 'unobserved', never as 'clean'. As of 2026-08-04 the path had almost certainly not executed at all: no sign-in/restore-shaped events on any build in 14d, and 1705's traffic is fresh installs (19 installs / 8 onboarding_started), not returning v1 users.",
+      "outOfBandCheck": "Until the app is instrumented, the only real observation is server-side: the restore path GETs `migrations/v1/{sha256(email)}.json` from the public R2 bucket. Cloudflare R2/CDN request metrics for that prefix show whether restore is being ATTEMPTED at all, with no app change and no new build."
     },
     "secondary": [
       "screen-content-stalled (useContentReadyWatchdog) — a surface that never renders; `screen=listen` is newly wired on this build",
