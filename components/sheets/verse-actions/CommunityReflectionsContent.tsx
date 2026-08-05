@@ -20,8 +20,8 @@ import {
   Pressable,
   ScrollView,
   ActivityIndicator,
-  Linking,
 } from 'react-native';
+import {openExternalUrl} from '@/utils/openExternalUrl';
 import {
   ScaledSheet,
   moderateScale,
@@ -162,7 +162,7 @@ export const CommunityReflectionsContent: React.FC<
               styles.footerLink,
               pressed && {opacity: 0.6},
             ]}
-            onPress={() => Linking.openURL(verseUrl)}
+            onPress={() => openExternalUrl(verseUrl, 'QuranReflect')}
             accessibilityRole="link"
             accessibilityLabel="View all reflections on QuranReflect">
             <Text style={styles.footerLinkText}>View all on QuranReflect</Text>
@@ -193,7 +193,10 @@ function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
     [reflection],
   );
   const handleOpen = useCallback(() => {
-    Linking.openURL(`https://quranreflect.com/posts/${reflection.id}`);
+    openExternalUrl(
+      `https://quranreflect.com/posts/${reflection.id}`,
+      'this reflection on QuranReflect',
+    );
   }, [reflection.id]);
 
   return (
