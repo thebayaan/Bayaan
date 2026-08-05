@@ -3,9 +3,12 @@
 
   "active": true,
   "release": "3.2.0",
-  "build": 1705,
-  "sentryRelease": "com.qariah.app@3.2.0+1705",
+  "build": 1712,
+  "sentryRelease": "com.qariah.app@3.2.0+1712",
+  "sentryReleaseIos": "com.qariah.app@3.2.0+1713",
+  "buildNote": "SUPERSEDED 1705 on 2026-08-04. 1705 shipped a Mushaf session-restore hang: it was cut from the pre-SDK-56 base and so lost 54797bfe (reactive DigitalKhatt readiness), which lives on the SDK-56 line. Reproduced on a Pixel 3 — 1705 FAILS the restore flow (spinner + back button + zero UI text nodes), 1712 PASSES. Android ships 1712 (the device-verified binary: smoke 4/4, regression 7/7); iOS ships 1713, one commit later, whose only delta is a test-only Maestro yaml that is not bundled — runtime-equivalent, S40 drift precedent. Watch BOTH Sentry releases.",
   "startedAt": "2026-08-02",
+  "rebuiltAt": "2026-08-04",
   "branch": "release/3.2.0-pre-sdk56",
   "plan": "planning/release-3.2.0-pre-sdk56-plan.md",
 
@@ -58,7 +61,9 @@
 
   "expectedNotRegressions": [
     "#276 Mushaf bookmark highlight — its fix is on the SDK-56 line and is deliberately NOT in 3.2.0. A tester report about bookmark highlighting is EXPECTED, not a new regression. Do not open a fix PR against it on this line.",
-    "#258 Mushaf rotation page-jump — this one IS fixed in 3.2.0 (backported; components/mushaf/main.tsx is byte-identical to qariah-main's fixed version). A NEW report of rotation drift on 1705 WOULD be a real regression and should be escalated."
+    "#258 Mushaf rotation page-jump — this one IS fixed in 3.2.0 (backported; components/mushaf/main.tsx is byte-identical to qariah-main's fixed version). A NEW report of rotation drift WOULD be a real regression and should be escalated.",
+    "Mushaf session-restore hang — FIXED in 1712/1713, was broken in 1705. A report from a user still on 1705 is EXPECTED until the 1712 rollout reaches them. A report on 1712+ is a REAL regression: escalate immediately and check that app/mushaf.tsx still subscribes to the DigitalKhatt cacheVersion via useSyncExternalStore.",
+    "QARIAHV2-1Y (Unable to open URL / quranreflect.com) — the unguarded Linking.openURL is FIXED in 1712/1713 via utils/openExternalUrl.ts. It no longer surfaces as an unhandled rejection; it now reports as a HANDLED exception under scope 'external-link' with a user-facing Alert. Events under that scope on 1712+ are NOT a crash — they are the guard working, and they are the signal for diagnosing why a valid https URL fails to open on iOS 26.6."
   ],
 
   "attribution": {
