@@ -45,6 +45,7 @@ import {checkForV1Restore, type RestoreCandidate} from './v1Restore';
 import {restoreQfNotesOnce} from './notesRestore';
 import {syncQfPostsToLocal} from './postsRestore';
 import {V1RestoreModal} from '@/components/auth/V1RestoreModal';
+import {analyticsService} from '@/services/analytics/AnalyticsService';
 import * as Sentry from '@sentry/react-native';
 
 interface UserStateContextValue {
@@ -74,6 +75,32 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
   const runV1RestoreCheck = useCallback(async (): Promise<void> => {
     try {
       const result = await checkForV1Restore();
+      // Emit on EVERY arm — that is the entire point. Until now a quiet
+      // dashboard could not distinguish "the check never ran" from "it ran and
+      // legitimately found nothing", so a zero meant unobserved, not healthy.
+      // Counts exist only on the candidate arm; zeros elsewhere are truthful.
+      // `reason`/`http_status` are the closed-set codes assigned in
+      // v1Restore.ts — never the free-text `detail` (it can carry the
+      // sha256(email) lookup key; see V1RestoreCheckedProps).
+      const checkedCounts =
+        result.kind === 'candidate'
+          ? result.candidate.counts
+          : {reciters: 0, surahs: 0, recitations: 0, recitationsWithoutSlug: 0};
+      analyticsService.trackV1RestoreChecked({
+        kind: result.kind,
+        reciters: checkedCounts.reciters,
+        surahs: checkedCounts.surahs,
+        recitations: checkedCounts.recitations,
+        recitations_without_slug: checkedCounts.recitationsWithoutSlug,
+        reason:
+          result.kind === 'schema-error' || result.kind === 'network-error'
+            ? result.reason
+            : null,
+        http_status:
+          result.kind === 'network-error' && result.httpStatus !== undefined
+            ? result.httpStatus
+            : null,
+      });
       if (result.kind === 'candidate') {
         setV1RestoreCandidate(result.candidate);
       } else if (result.kind === 'schema-error') {

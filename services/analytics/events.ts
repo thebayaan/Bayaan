@@ -60,6 +60,17 @@ export const ANALYTICS_EVENTS = {
   COLD_START_BEGAN: 'cold_start_began',
   SCREEN_CONTENT_STALLED: 'screen_content_stalled',
   SCREEN_CONTENT_RENDERED: 'screen_content_rendered',
+  // @ai v1 → v2 favorites restore funnel. The 3.2.0 rollout's declared PRIMARY
+  // risk signal (~1,573 v1 users get their favorites back only on QF sign-in)
+  // was effectively UNINSTRUMENTED: the sole instrument was a Sentry
+  // captureException that fires only on a THROW, so the exact failure we fear —
+  // modal shows, user taps Restore, 0 items merge, nothing throws — emitted
+  // nothing anywhere, and a zero in Sentry meant "unobserved", not "healthy".
+  // Every value below was already computed, typed, and then DISCARDED; these
+  // events emit what existed rather than measuring anything new.
+  V1_RESTORE_CHECKED: 'v1_restore_checked',
+  V1_RESTORE_MERGED: 'v1_restore_merged',
+  V1_RESTORE_SKIPPED: 'v1_restore_skipped',
 } as const;
 
 export interface PlaybackStartedProps {
@@ -365,4 +376,64 @@ export interface PlaybackStoppedInBackgroundProps {
   position_sec: number;
   started_at_ms: number;
   detected_at_ms: number;
+}
+
+// --- v1 → v2 favorites restore funnel ---
+
+/** The restore check ran and resolved to one of the 7 union arms of
+ *  `RestoreCheckResult`. Fired on EVERY arm, which is the whole point: without
+ *  it, "no restores happened" is indistinguishable from "the check never ran".
+ *  `kind` is the funnel's top; counts are zero for every non-candidate arm.
+ *
+ *  PII: carries `reason` (a closed-set coarse code assigned at the construction
+ *  site) and `http_status`, NEVER the free-text `detail`. `detail` can embed a
+ *  fetch error message containing the request URL, and that URL's path segment
+ *  is sha256(email) — the direct lookup key into the public migration bucket.
+ *  Zod issue text can likewise echo received values. Neither belongs in
+ *  analytics; the coarse code carries the triage value without the risk. */
+export interface V1RestoreCheckedProps {
+  kind:
+    | 'candidate'
+    | 'empty'
+    | 'not-found'
+    | 'already-done'
+    | 'no-auth'
+    | 'schema-error'
+    | 'network-error';
+  reciters: number;
+  surahs: number;
+  recitations: number;
+  recitations_without_slug: number;
+  /** Closed-set failure code for the two error arms; null on success arms. */
+  reason: string | null;
+  /** HTTP status when the failure was an R2 non-OK response; null otherwise. */
+  http_status: number | null;
+}
+
+/** The user tapped Restore and the merge completed. `restored_total` is the
+ *  headline (the number the user was promised); the 8 skip/add counters are the
+ *  breakdown that explains a disappointing total. All 9 already existed on
+ *  `RestoreMergeResult` and were thrown away after building a toast string. */
+export interface V1RestoreMergedProps {
+  restored_total: number;
+  reciters_added: number;
+  recitations_added: number;
+  surahs_added: number;
+  reciters_skipped_no_slug: number;
+  recitations_skipped_no_slug: number;
+  recitations_skipped_no_surah: number;
+  recitations_skipped_no_reciter: number;
+  recitations_skipped_no_rewayat: number;
+  /** Items the candidate offered — the denominator for restored_total. */
+  candidate_total: number;
+}
+
+/** The user declined the restore (Skip, backdrop dismiss, or the zero-item
+ *  variant's Continue). `pending_total` separates a real decline (> 0 items
+ *  left on the table) from the empty-state acknowledgement (0). */
+export interface V1RestoreSkippedProps {
+  pending_total: number;
+  reciters: number;
+  surahs: number;
+  recitations: number;
 }

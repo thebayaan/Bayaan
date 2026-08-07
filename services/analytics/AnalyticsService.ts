@@ -44,6 +44,9 @@ import {
   ColdStartBeganProps,
   ScreenContentStalledProps,
   ScreenContentRenderedProps,
+  V1RestoreCheckedProps,
+  V1RestoreMergedProps,
+  V1RestoreSkippedProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
@@ -398,6 +401,22 @@ class AnalyticsServiceImpl {
     props: PlaybackStoppedInBackgroundProps,
   ): void {
     this.capture(ANALYTICS_EVENTS.PLAYBACK_STOPPED_IN_BACKGROUND, {...props});
+  }
+
+  // --- v1 → v2 favorites restore funnel ---
+  // The 3.2.0 rollout's primary risk signal. Report-only: these emit values the
+  // restore path already computed and discarded — no behavior changes.
+
+  trackV1RestoreChecked(props: V1RestoreCheckedProps): void {
+    this.capture(ANALYTICS_EVENTS.V1_RESTORE_CHECKED, {...props});
+  }
+
+  trackV1RestoreMerged(props: V1RestoreMergedProps): void {
+    this.capture(ANALYTICS_EVENTS.V1_RESTORE_MERGED, {...props});
+  }
+
+  trackV1RestoreSkipped(props: V1RestoreSkippedProps): void {
+    this.capture(ANALYTICS_EVENTS.V1_RESTORE_SKIPPED, {...props});
   }
 
   // --- Identity ---

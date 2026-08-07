@@ -70,14 +70,40 @@ export interface RestoreCandidate {
   emailHashPreview: string;
 }
 
+/**
+ * Closed-set, analytics-safe failure code for the two error arms.
+ *
+ * Assigned at each construction site (where the branch is known exactly) rather
+ * than sniffed out of `detail` downstream — string-sniffing an error message is
+ * fragile and would silently mis-bucket the moment a message changes.
+ *
+ * This exists because `detail` is NOT safe to emit to analytics: the
+ * `r2 fetch` arm interpolates a fetch error message that can embed the request
+ * URL, whose path segment is sha256(email) — the direct lookup key into the
+ * public migration bucket — and Zod issue text can echo received values.
+ * `detail` stays for Sentry + dev logs; `reason` is what telemetry carries.
+ */
+export type V1RestoreFailureReason =
+  | 'userinfo-failed'
+  | 'r2-fetch-failed'
+  | 'r2-http-error'
+  | 'invalid-json'
+  | 'schema-invalid';
+
 export type RestoreCheckResult =
   | {kind: 'candidate'; candidate: RestoreCandidate}
   | {kind: 'empty'}
   | {kind: 'not-found'}
   | {kind: 'already-done'}
   | {kind: 'no-auth'}
-  | {kind: 'schema-error'; detail: string}
-  | {kind: 'network-error'; detail: string};
+  | {kind: 'schema-error'; detail: string; reason: V1RestoreFailureReason}
+  | {
+      kind: 'network-error';
+      detail: string;
+      reason: V1RestoreFailureReason;
+      /** Present only for `r2-http-error`. Safe to emit (a bare status code). */
+      httpStatus?: number;
+    };
 
 /**
  * Idempotent entry point — called from UserStateContext on first authenticated
@@ -94,7 +120,11 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
     userInfo = await fetchQfUserInfo();
   } catch (e) {
     const detail = e instanceof Error ? e.message : 'unknown';
-    return {kind: 'network-error', detail: `userinfo: ${detail}`};
+    return {
+      kind: 'network-error',
+      detail: `userinfo: ${detail}`,
+      reason: 'userinfo-failed',
+    };
   }
   if (!userInfo) return {kind: 'no-auth'};
 
@@ -106,7 +136,11 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
     res = await fetch(url, {method: 'GET'});
   } catch (e) {
     const detail = e instanceof Error ? e.message : 'network';
-    return {kind: 'network-error', detail: `r2 fetch: ${detail}`};
+    return {
+      kind: 'network-error',
+      detail: `r2 fetch: ${detail}`,
+      reason: 'r2-fetch-failed',
+    };
   }
 
   if (res.status === 404) {
@@ -114,14 +148,23 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
     return {kind: 'not-found'};
   }
   if (!res.ok) {
-    return {kind: 'network-error', detail: `r2 ${res.status}`};
+    return {
+      kind: 'network-error',
+      detail: `r2 ${res.status}`,
+      reason: 'r2-http-error',
+      httpStatus: res.status,
+    };
   }
 
   let json: unknown;
   try {
     json = await res.json();
   } catch (e) {
-    return {kind: 'schema-error', detail: 'invalid JSON in R2 response'};
+    return {
+      kind: 'schema-error',
+      detail: 'invalid JSON in R2 response',
+      reason: 'invalid-json',
+    };
   }
 
   const parsed = QariahUserStateV1Schema.safeParse(json);
@@ -130,7 +173,7 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
       .slice(0, 3)
       .map((i) => `${i.path.join('.') || '<root>'}: ${i.message}`)
       .join('; ');
-    return {kind: 'schema-error', detail};
+    return {kind: 'schema-error', detail, reason: 'schema-invalid'};
   }
 
   const data = parsed.data;
