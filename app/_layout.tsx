@@ -44,6 +44,7 @@ import {
   useFeatureFlagWithPayload,
 } from 'posthog-react-native';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {AuthTelemetry} from '@/services/analytics/AuthTelemetry';
 import {ExpoAudioProvider} from '@/services/audio';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {restoreSession} from '@/services/player/utils/restoreSession';
@@ -1007,6 +1008,10 @@ function RootLayout() {
         }}>
         <AnalyticsConnector />
         <AuthProvider>
+          {/* Observes AuthContext state to emit the sign-in funnel. Renders
+              null and swallows its own errors — see AuthTelemetry's header for
+              why this is an observer rather than a call inside signIn(). */}
+          <AuthTelemetry />
           <ThemeProvider value={navigationTheme}>
             <SafeAreaProvider>
               <ExpoAudioProvider>

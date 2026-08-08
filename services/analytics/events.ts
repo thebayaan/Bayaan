@@ -71,6 +71,16 @@ export const ANALYTICS_EVENTS = {
   V1_RESTORE_CHECKED: 'v1_restore_checked',
   V1_RESTORE_MERGED: 'v1_restore_merged',
   V1_RESTORE_SKIPPED: 'v1_restore_skipped',
+  // @ai Sign-in funnel. The v1→v2 restore events above only fire AFTER a
+  // successful QF sign-in, so without these a user who never gets through
+  // sign-in is indistinguishable from one who had nothing to restore — the
+  // migration's largest drop-off was structurally invisible. Derived by
+  // OBSERVING AuthContext's existing `status` + `lastError`; neither
+  // AuthContext nor qfOAuth is modified (see services/analytics/AuthTelemetry).
+  SIGN_IN_STARTED: 'sign_in_started',
+  SIGN_IN_SUCCEEDED: 'sign_in_succeeded',
+  SIGN_IN_FAILED: 'sign_in_failed',
+  SIGN_IN_ABANDONED: 'sign_in_abandoned',
 } as const;
 
 export interface PlaybackStartedProps {
@@ -436,4 +446,53 @@ export interface V1RestoreSkippedProps {
   reciters: number;
   surahs: number;
   recitations: number;
+}
+
+/**
+ * Closed set of sign-in failure reasons.
+ *
+ * `AuthContext.lastError` is a raw human-readable string built in
+ * `services/auth/qfOAuth.ts` — it can embed an OAuth error_description or a
+ * caught exception message, so it is NOT safe to emit verbatim (same reasoning
+ * as `V1RestoreFailureReason`). We classify it into this fixed set and emit
+ * ONLY these labels, so a reworded upstream message degrades to `other` rather
+ * than leaking anything. Classifying by inspection rather than at the
+ * construction site is a deliberate trade: it keeps `qfOAuth.ts` — the most
+ * fragile file in the app — at a zero-line diff.
+ */
+export type SignInFailureReason =
+  | 'session-ended'
+  | 'oauth-error'
+  | 'state-mismatch'
+  | 'no-code'
+  | 'other';
+
+/** A sign-in attempt began (`unauthenticated` → `loading`). The initial mount,
+ *  which also starts in `loading`, is deliberately NOT counted. */
+export interface SignInStartedProps {
+  platform: string;
+}
+
+/** Sign-in completed and the session is authenticated. `duration_ms` is the
+ *  full round trip including the external browser, so a rising tail here is the
+ *  signal for "sign-in feels broken" reports that never produce an error. */
+export interface SignInSucceededProps {
+  platform: string;
+  duration_ms: number | null;
+}
+
+/** Sign-in returned an actual error (NOT a user cancellation — AuthContext
+ *  deliberately leaves `lastError` null for those; see SignInAbandonedProps). */
+export interface SignInFailedProps {
+  platform: string;
+  duration_ms: number | null;
+  reason: SignInFailureReason;
+}
+
+/** The attempt ended back at `unauthenticated` with NO error recorded — i.e.
+ *  the user dismissed the OAuth browser. This is the drop-off that matters most
+ *  for the migration: these users keep their v1 favorites stranded. */
+export interface SignInAbandonedProps {
+  platform: string;
+  duration_ms: number | null;
 }

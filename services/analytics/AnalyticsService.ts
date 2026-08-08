@@ -47,6 +47,10 @@ import {
   V1RestoreCheckedProps,
   V1RestoreMergedProps,
   V1RestoreSkippedProps,
+  SignInStartedProps,
+  SignInSucceededProps,
+  SignInFailedProps,
+  SignInAbandonedProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
@@ -417,6 +421,27 @@ class AnalyticsServiceImpl {
 
   trackV1RestoreSkipped(props: V1RestoreSkippedProps): void {
     this.capture(ANALYTICS_EVENTS.V1_RESTORE_SKIPPED, {...props});
+  }
+
+  // --- Sign-in funnel ---
+  // The gate in front of the restore funnel above. Emitted by an OBSERVER of
+  // AuthContext's public state (services/analytics/AuthTelemetry), so the auth
+  // implementation itself carries no analytics coupling.
+
+  trackSignInStarted(props: SignInStartedProps): void {
+    this.capture(ANALYTICS_EVENTS.SIGN_IN_STARTED, {...props});
+  }
+
+  trackSignInSucceeded(props: SignInSucceededProps): void {
+    this.capture(ANALYTICS_EVENTS.SIGN_IN_SUCCEEDED, {...props});
+  }
+
+  trackSignInFailed(props: SignInFailedProps): void {
+    this.capture(ANALYTICS_EVENTS.SIGN_IN_FAILED, {...props});
+  }
+
+  trackSignInAbandoned(props: SignInAbandonedProps): void {
+    this.capture(ANALYTICS_EVENTS.SIGN_IN_ABANDONED, {...props});
   }
 
   // --- Identity ---
