@@ -71,15 +71,25 @@ export function deriveSignInEvent(
   prev: string | null,
   next: string,
   lastError: string | null,
+  attemptInFlight: boolean,
 ): SignInFunnelEvent {
-  // First observation: the provider boots in `loading`, which is NOT an
-  // attempt. Recording without emitting is what stops every cold start from
-  // logging a phantom sign-in and inflating the funnel's denominator.
   if (prev === null) return null;
   if (prev === next) return null;
 
+  // Only `unauthenticated -> loading` is user-initiated. The provider ALSO
+  // boots in `loading` and leaves it when Auth.isSignedIn() resolves, and that
+  // hydrate edge is byte-identical to a real attempt terminating.
   if (prev === 'unauthenticated' && next === 'loading')
     return {type: 'started'};
+
+  // Hence `attemptInFlight`: a terminal event may only fire if we actually saw
+  // the attempt OPEN. Skipping only the FIRST observation guards the wrong
+  // edge — cold-start hydrate then emits a phantom `abandoned` (signed-out) or
+  // `succeeded` (signed-in) on EVERY launch. Caught on-device 2026-08-08: 9
+  // phantom abandonments from 1 real attempt, because the unit tests asserted
+  // the buggy behaviour rather than the intended one.
+  if (!attemptInFlight) return null;
+
   if (prev === 'loading' && next === 'authenticated')
     return {type: 'succeeded'};
   if (prev === 'loading' && next === 'unauthenticated') {

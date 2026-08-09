@@ -57,7 +57,15 @@ export function AuthTelemetry(): null {
       const prev = prevStatus.current;
       prevStatus.current = status;
 
-      const event = deriveSignInEvent(prev, status, lastError);
+      // `startedAt` is set only when a `started` was emitted, so it doubles
+      // as the "an attempt is actually open" flag that suppresses cold-start
+      // hydrate transitions.
+      const event = deriveSignInEvent(
+        prev,
+        status,
+        lastError,
+        startedAt.current !== null,
+      );
       if (!event) return;
 
       const platform = Platform.OS;

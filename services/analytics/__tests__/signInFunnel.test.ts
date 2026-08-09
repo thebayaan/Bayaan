@@ -13,27 +13,29 @@ describe('deriveSignInEvent', () => {
   it('emits nothing on first observation — the provider boots in `loading`', () => {
     // Regression guard: without this, every cold start logs a phantom attempt
     // and the funnel's denominator is silently inflated.
-    expect(deriveSignInEvent(null, 'loading', null)).toBeNull();
-    expect(deriveSignInEvent(null, 'authenticated', null)).toBeNull();
-    expect(deriveSignInEvent(null, 'unauthenticated', null)).toBeNull();
+    expect(deriveSignInEvent(null, 'loading', null, false)).toBeNull();
+    expect(deriveSignInEvent(null, 'authenticated', null, false)).toBeNull();
+    expect(deriveSignInEvent(null, 'unauthenticated', null, false)).toBeNull();
   });
 
   it('emits nothing when the status has not actually changed', () => {
     // The effect also re-runs when `lastError` changes alone.
-    expect(deriveSignInEvent('loading', 'loading', null)).toBeNull();
+    expect(deriveSignInEvent('loading', 'loading', null, true)).toBeNull();
     expect(
-      deriveSignInEvent('unauthenticated', 'unauthenticated', 'boom'),
+      deriveSignInEvent('unauthenticated', 'unauthenticated', 'boom', false),
     ).toBeNull();
   });
 
   it('counts unauthenticated → loading as a started attempt', () => {
-    expect(deriveSignInEvent('unauthenticated', 'loading', null)).toEqual({
+    expect(
+      deriveSignInEvent('unauthenticated', 'loading', null, false),
+    ).toEqual({
       type: 'started',
     });
   });
 
   it('counts loading → authenticated as success', () => {
-    expect(deriveSignInEvent('loading', 'authenticated', null)).toEqual({
+    expect(deriveSignInEvent('loading', 'authenticated', null, true)).toEqual({
       type: 'succeeded',
     });
   });
@@ -44,6 +46,7 @@ describe('deriveSignInEvent', () => {
         'loading',
         'unauthenticated',
         'State mismatch (possible CSRF)',
+        true,
       ),
     ).toEqual({type: 'failed', reason: 'state-mismatch'});
   });
@@ -52,21 +55,60 @@ describe('deriveSignInEvent', () => {
     // AuthContext deliberately leaves lastError null when the user dismisses
     // the OAuth browser: `if (!result.cancelled && result.error) setLastError`.
     // This is the migration's most important drop-off.
-    expect(deriveSignInEvent('loading', 'unauthenticated', null)).toEqual({
-      type: 'abandoned',
+    expect(deriveSignInEvent('loading', 'unauthenticated', null, true)).toEqual(
+      {
+        type: 'abandoned',
+      },
+    );
+  });
+
+  describe('cold start must be silent — the bug found on-device 2026-08-08', () => {
+    // The provider boots in `loading`, then leaves it when Auth.isSignedIn()
+    // resolves. With no attempt open, BOTH outcomes of that hydrate are
+    // indistinguishable from a real attempt terminating — and an earlier
+    // version emitted 9 phantom abandonments from 1 real attempt.
+    it('signed-out hydrate (loading → unauthenticated) emits nothing', () => {
+      expect(
+        deriveSignInEvent('loading', 'unauthenticated', null, false),
+      ).toBeNull();
+    });
+
+    it('signed-in hydrate (loading → authenticated) emits nothing', () => {
+      expect(
+        deriveSignInEvent('loading', 'authenticated', null, false),
+      ).toBeNull();
+    });
+
+    it('a hydrate carrying a stale error still emits nothing', () => {
+      expect(
+        deriveSignInEvent('loading', 'unauthenticated', 'boom', false),
+      ).toBeNull();
+    });
+
+    it('but the SAME transitions do emit once an attempt is open', () => {
+      expect(
+        deriveSignInEvent('loading', 'unauthenticated', null, true),
+      ).toEqual({
+        type: 'abandoned',
+      });
+      expect(deriveSignInEvent('loading', 'authenticated', null, true)).toEqual(
+        {
+          type: 'succeeded',
+        },
+      );
     });
   });
 
   it('ignores sign-out (authenticated → unauthenticated)', () => {
     // Would otherwise be miscounted as an abandoned sign-in.
     expect(
-      deriveSignInEvent('authenticated', 'unauthenticated', null),
+      deriveSignInEvent('authenticated', 'unauthenticated', null, true),
     ).toBeNull();
   });
 
   it('ignores a silent re-hydrate to authenticated', () => {
     expect(
-      deriveSignInEvent('unauthenticated', 'authenticated', null),
+      deriveSignInEvent('unauthenticated', 'authenticated', null, true),
     ).toBeNull();
   });
 });
