@@ -1,0 +1,629 @@
+#!/usr/bin/env node
+// @ai
+//
+// scripts/rollout-engagement.mjs
+// -----------------------------
+// Engagement watch for an in-flight staged rollout — the deterministic half of
+// the daily triage loop's "did anyone actually USE it?" check
+// (qariah-triage-loop SKILL.md, Step 1.5 item 2.5).
+//
+// WHY THIS EXISTS. On 2026-08-08 the 3.2.0 ramp reported "100% crash-free" and
+// looked healthy. It was 24 people. Six of them ever reached a listen. And a
+// 12-user day-cohort had ZERO playback of any kind — invisible to every
+// aggregate, because the other 12 users on the same build played fine and the
+// mean washed it out. None of that moves a crash metric, so nothing would ever
+// have escalated it. Crash-free % without a denominator, and without knowing
+// whether the app did its job, is a number that flatters a bad rollout.
+//
+// WHAT IT CHECKS
+//   1. Denominator + volume sanity   users on the rolling builds, vs
+//                                    rolloutFraction × expected daily base
+//   2. Activation funnel             per-USER reach at each step (never
+//                                    event-count ratios — the #149 artifact)
+//   3. Core-value events             the three "app did its job" signals,
+//                                    reported IN PARALLEL, never collapsed
+//   4. Cohort split                  first-seen day × OS version; a cohort with
+//                                    zero value across ALL THREE is the alert
+//   5. Retention                     maturity-gated (users must be old enough
+//                                    to HAVE a day 2 before they count against it)
+//   6. Instrumentation presence      "instrumented and zero" vs "not in this
+//                                    build" — never conflate the two
+//
+// Report-only and read-only. It never files, never fixes, never touches a
+// rollout percentage. Engagement is interpretation-heavy (a zero-playback
+// cohort has more than one honest explanation), so this produces numbers and
+// verdicts; a human decides what they mean.
+//
+//   node scripts/rollout-engagement.mjs             # human summary
+//   node scripts/rollout-engagement.mjs --json      # machine-readable
+//   node scripts/rollout-engagement.mjs --days=30   # lookback (default 30)
+//   node scripts/rollout-engagement.mjs --builds=1712,1713   # override config
+//   node scripts/rollout-engagement.mjs --fraction=0.15      # live Android
+//        rollout fraction, for the volume sanity note. Pass what
+//        `asc-phased-release.mjs status` just reported — it is the live truth
+//        and drifts, so it is deliberately NOT hand-maintained in the JSON.
+//        Omitted → the volume check is skipped rather than guessed.
+//
+// Always exits 0 (advisory tool) — the verdict is in the output, never the exit
+// code, so a `set -e` caller cannot be tripped by a bad engagement reading.
+//
+// Env: POSTHOG_PROJECT_ID, POSTHOG_PERSONAL_API_TOKEN, POSTHOG_HOST
+//      (default https://us.posthog.com). Config: docs/operations/active-rollout.json.
+
+// The repo's eslint config is React-Native-oriented and declares no Node
+// globals; AbortSignal is a Node 18+ builtin used here for request timeouts.
+/* global AbortSignal */
+
+import {readFileSync} from 'node:fs';
+import {dirname, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const CONFIG_PATH = resolve(ROOT, 'docs/operations/active-rollout.json');
+
+const HOST = (process.env.POSTHOG_HOST || 'https://us.posthog.com').replace(
+  /\/$/,
+  '',
+);
+const PROJECT = process.env.POSTHOG_PROJECT_ID;
+const TOKEN = process.env.POSTHOG_PERSONAL_API_TOKEN;
+
+function parseArgs(argv) {
+  const args = {json: false, days: 30, builds: null, fraction: null};
+  for (const a of argv.slice(2)) {
+    if (a === '--json') args.json = true;
+    else if (a.startsWith('--days=')) args.days = Number(a.slice(7)) || 30;
+    else if (a.startsWith('--builds='))
+      args.builds = a
+        .slice(9)
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+    else if (a.startsWith('--fraction=')) {
+      const f = Number(a.slice(11));
+      // Accept either 0.15 or 15 — the ASC script prints percent, the Play API
+      // speaks fractions, and a silent 100× error here would fake a shortfall.
+      args.fraction = Number.isFinite(f) ? (f > 1 ? f / 100 : f) : null;
+    }
+  }
+  return args;
+}
+
+const ARGS = parseArgs(process.argv);
+
+// --- PostHog -----------------------------------------------------------------
+
+async function hogql(query) {
+  const res = await fetch(`${HOST}/api/projects/${PROJECT}/query/`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({query: {kind: 'HogQLQuery', query}}),
+    signal: AbortSignal.timeout(90_000),
+  });
+  if (!res.ok) {
+    throw new Error(
+      `PostHog ${res.status}: ${(await res.text()).slice(0, 300)}`,
+    );
+  }
+  return (await res.json()).results || [];
+}
+
+// Build values are config/CLI-supplied, but they still reach HogQL as literals —
+// quote them defensively so a stray apostrophe can't break (or reshape) a query.
+const sqlList = xs =>
+  xs.map(x => `'${String(x).replace(/'/g, "''")}'`).join(', ');
+
+// --- helpers -----------------------------------------------------------------
+
+const pct = (n, d) => (d > 0 ? n / d : null);
+const fpct = v =>
+  v === null ? ' —  ' : `${(v * 100).toFixed(0).padStart(3)}%`;
+const hoursSince = ts => (Date.now() - new Date(ts).getTime()) / 36e5;
+
+function loadConfig() {
+  let raw;
+  try {
+    raw = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+  } catch {
+    return null;
+  }
+  if (!raw.active) return null;
+  if (!raw.engagement) return null;
+  return raw;
+}
+
+// --- checks ------------------------------------------------------------------
+
+async function collect(cfg) {
+  const eng = cfg.engagement;
+  const builds = ARGS.builds || eng.buildsToWatch || [];
+  const B = `properties.$app_build IN (${sqlList(builds)})`;
+  const WINDOW = `timestamp > now() - INTERVAL ${ARGS.days} DAY`;
+
+  // Every event we care about, in one pass: per-user reach is derivable from
+  // this, and one query beats seven round-trips.
+  const funnelEvents = [...new Set(eng.funnel.flatMap(s => s.events))];
+  const coreEvents = eng.coreValueEvents;
+  const allEvents = [...new Set([...funnelEvents, ...coreEvents])];
+
+  // ONE per-user matrix drives everything: funnel reach, core-value, cohorts,
+  // activation, retention. Deriving reach from per-user counts gives an EXACT
+  // union across a step's events — a separate per-event reach query could only
+  // be max()'d, which silently under-counts any step with two alternatives
+  // (e.g. Installed-vs-Updated, or listen-vs-read).
+  const COLS = allEvents
+    .map((e, i) => `countIf(event='${e.replace(/'/g, "''")}') AS e_${i}`)
+    .join(', ');
+  const idx = new Map(allEvents.map((e, i) => [e, i]));
+  const BASE = 6; // first event column offset in each per-user row
+
+  const [perBuild, perUser, everSeen] = await Promise.all([
+    hogql(
+      `SELECT properties.$app_build AS build, count(DISTINCT person_id) AS users,
+              count() AS events, min(timestamp) AS first_seen, max(timestamp) AS last_seen
+       FROM events WHERE ${WINDOW} AND ${B}
+       GROUP BY build ORDER BY users DESC`,
+    ),
+    hogql(
+      `SELECT properties.$app_build AS build, person_id,
+              min(timestamp) AS first_seen,
+              count(DISTINCT toDate(timestamp)) AS active_days,
+              any(properties.$os) AS os, any(properties.$os_version) AS os_version,
+              ${COLS}
+       FROM events WHERE ${WINDOW} AND ${B}
+       GROUP BY build, person_id`,
+    ),
+    // Instrumentation presence: has this event EVER appeared on this build, over
+    // all time? A zero in the window means nothing if the answer here is "never"
+    // — that is "not shipped in this binary", not "users never did it".
+    hogql(
+      `SELECT properties.$app_build AS build, event, count() AS n
+       FROM events WHERE ${B} AND event IN (${sqlList(allEvents)})
+       GROUP BY build, event`,
+    ),
+  ]);
+
+  return {builds, perBuild, perUser, everSeen, coreEvents, idx, BASE};
+}
+
+function analyse(cfg, data) {
+  const eng = cfg.engagement;
+  const T = eng.thresholds;
+  const {perBuild, perUser, everSeen, coreEvents, idx, BASE} = data;
+
+  const seenMap = new Map(
+    everSeen.map(([b, e, n]) => [`${b}|${e}`, Number(n)]),
+  );
+  // Did this user fire event `ev` at all?
+  const did = (row, ev) => Number(row[BASE + idx.get(ev)] || 0) > 0;
+  const didAny = (row, evs) => evs.some(e => did(row, e));
+
+  const alerts = [];
+  const warns = [];
+  const builds = [];
+
+  for (const [build, users, events, firstSeen, lastSeen] of perBuild) {
+    const mine = perUser.filter(r => r[0] === build);
+    const totalUsers = Number(users);
+
+    // --- funnel: EXACT per-user reach (union across each step's events) ------
+    const steps = eng.funnel.map(s => {
+      const u = mine.filter(r => didAny(r, s.events)).length;
+      const instrumented = s.events.some(
+        e => (seenMap.get(`${build}|${e}`) || 0) > 0,
+      );
+      return {step: s.step, users: u, pct: pct(u, totalUsers), instrumented};
+    });
+
+    // --- core-value events, IN PARALLEL (never collapsed) --------------------
+    // Three different intents with very different base rates: audio, reading,
+    // and completion. Averaging them into one "engagement %" would hide exactly
+    // the thing we built this to see.
+    const core = coreEvents.map(e => {
+      const u = mine.filter(r => did(r, e)).length;
+      const n = mine.reduce((a, r) => a + Number(r[BASE + idx.get(e)] || 0), 0);
+      return {
+        event: e,
+        users: u,
+        events: n,
+        pct: pct(u, totalUsers),
+        instrumented: (seenMap.get(`${build}|${e}`) || 0) > 0,
+      };
+    });
+    const hasValue = r => didAny(r, coreEvents);
+    const anyValueUsers = mine.filter(hasValue).length;
+
+    // --- cohort split --------------------------------------------------------
+    // Alerting happens at the DAY level, diagnosis at day × OS version. This
+    // split is load-bearing: on 2026-08-05 the 12-user zero-playback cluster
+    // fragmented into a 3-user and a 9-user OS slice, and a per-OS threshold
+    // sailed straight past the very thing this check exists to catch.
+    const dayKey = r => String(r[2]).slice(0, 10);
+    const byDay = new Map();
+    for (const r of mine) {
+      const d = dayKey(r);
+      const c = byDay.get(d) || {
+        day: d,
+        users: 0,
+        valueUsers: 0,
+        matured: 0,
+        maturedValue: 0,
+        returned: 0,
+        osVersions: new Map(),
+      };
+      c.users++;
+      if (hasValue(r)) c.valueUsers++;
+      if (hoursSince(r[2]) >= T.cohortMaturityHours) {
+        c.matured++;
+        if (hasValue(r)) c.maturedValue++;
+      }
+      if (hoursSince(r[2]) >= T.retentionMaturityHours && Number(r[3]) >= 2)
+        c.returned++;
+      const osv = r[5] ?? '—';
+      const o = c.osVersions.get(osv) || {users: 0, valueUsers: 0};
+      o.users++;
+      if (hasValue(r)) o.valueUsers++;
+      c.osVersions.set(osv, o);
+      byDay.set(d, c);
+    }
+    const cohortList = [...byDay.values()].sort((a, b) =>
+      a.day.localeCompare(b.day),
+    );
+
+    // Build-wide matured value rate — the reference a cohort is judged against.
+    const buildMatured = mine.filter(
+      r => hoursSince(r[2]) >= T.cohortMaturityHours,
+    );
+    const buildValueRate = pct(
+      buildMatured.filter(hasValue).length,
+      buildMatured.length,
+    );
+
+    for (const c of cohortList) {
+      if (c.matured < T.zeroValueCohortMinUsers) continue;
+      const rate = pct(c.maturedValue, c.matured);
+      // Compare against the OTHER cohorts, not the build average — a bad cohort
+      // large enough to matter also drags the build average down toward itself,
+      // so a build-wide reference lets the worst cohort define its own norm and
+      // escape. On 2026-08-05 that cohort was 12 of 18 matured users.
+      const others = cohortList.filter(o => o !== c && o.matured > 0);
+      const oMatured = others.reduce((a, o) => a + o.matured, 0);
+      const refRate = pct(
+        others.reduce((a, o) => a + o.maturedValue, 0),
+        oMatured,
+      );
+      if (c.maturedValue === 0) {
+        // The pure silent-failure shape: enough people, old enough to have
+        // acted, and not one of them got any value from the app.
+        c.flag = 'zero';
+        alerts.push(
+          `ZERO-VALUE COHORT — build ${build}, ${c.day}: ${c.matured} matured users, ` +
+            `not one reached ${coreEvents.join(' / ')}`,
+        );
+      } else if (
+        refRate &&
+        oMatured >= T.zeroValueCohortMinUsers &&
+        T.cohortValueRatioFloor &&
+        rate < refRate * T.cohortValueRatioFloor
+      ) {
+        // Not zero, but far below every OTHER cohort — the same shape one day
+        // later, once a single straggler converts and a strict ==0 test goes
+        // quiet while nothing has actually improved.
+        c.flag = 'low';
+        warns.push(
+          `LOW-VALUE COHORT — build ${build}, ${c.day}: ${(rate * 100).toFixed(
+            0,
+          )}% of ` +
+            `${c.matured} matured users got value, vs ${(refRate * 100).toFixed(
+              0,
+            )}% ` +
+            `across the other ${oMatured} matured users on this build`,
+        );
+      }
+    }
+
+    // --- activation ----------------------------------------------------------
+    const maturedForActivation = buildMatured;
+    let activation = null;
+    if (maturedForActivation.length >= T.activationMinUsers) {
+      activation = buildValueRate;
+      if (activation < T.activationFloor) {
+        warns.push(
+          `LOW ACTIVATION — build ${build}: ${(activation * 100).toFixed(
+            0,
+          )}% of ` +
+            `${maturedForActivation.length} matured users reached a core-value event ` +
+            `(floor ${(T.activationFloor * 100).toFixed(0)}%)`,
+        );
+      }
+    }
+
+    // --- splash reach: the cold-start hang, as population data ---------------
+    const launched = steps.find(s => s.step === 'launched');
+    const splash = steps.find(s => s.step === 'past_splash');
+    let splashReach = null;
+    if (splash?.instrumented && launched && launched.users > 0) {
+      splashReach = pct(splash.users, launched.users);
+      if (splashReach < T.splashReachFloor) {
+        alerts.push(
+          `SPLASH REACH — build ${build}: only ${(splashReach * 100).toFixed(
+            0,
+          )}% of ` +
+            `${launched.users} launchers reached splash_hidden ` +
+            `(floor ${(T.splashReachFloor * 100).toFixed(
+              0,
+            )}%) — the cold-start-hang shape`,
+        );
+      }
+    }
+
+    // --- retention, maturity-gated ------------------------------------------
+    // Only users old enough to HAVE had a day 2 count. Without this gate the
+    // number is dominated by people who installed this morning and reads as a
+    // retention collapse (2026-08-08: "23 of 24 one-day-only" was mostly that).
+    const matured = mine.filter(
+      r => hoursSince(r[2]) >= T.retentionMaturityHours,
+    );
+    const retention =
+      matured.length >= T.retentionMinMaturedUsers
+        ? pct(matured.filter(r => Number(r[3]) >= 2).length, matured.length)
+        : null;
+    const androidUsers = mine.filter(
+      r => String(r[4] || '').toLowerCase() === 'android',
+    ).length;
+
+    // --- instrumentation gaps -----------------------------------------------
+    const notInstrumented = [...steps, ...core]
+      .filter(x => !x.instrumented)
+      .map(x => x.step || x.event);
+
+    builds.push({
+      build,
+      users: totalUsers,
+      androidUsers,
+      events: Number(events),
+      firstSeen,
+      lastSeen,
+      steps,
+      core,
+      anyValueUsers,
+      anyValuePct: pct(anyValueUsers, totalUsers),
+      activation,
+      activationSample: maturedForActivation.length,
+      splashReach,
+      retention,
+      retentionSample: matured.length,
+      cohorts: cohortList,
+      notInstrumented,
+    });
+  }
+
+  // --- volume sanity ---------------------------------------------------------
+  const ev = eng.expectedVolume || {};
+  const frac = ARGS.fraction; // live, from --fraction; never guessed
+  let volume = null;
+  if (ev.estimate && frac) {
+    const expected = ev.estimate * frac;
+    // ANDROID ONLY — `--fraction` is the Play staged-rollout fraction, so
+    // folding iOS users in would compare a number against a denominator that
+    // never governed them (and iOS is currently internal-only anyway).
+    const actual = builds.reduce((a, b) => a + b.androidUsers, 0);
+    volume = {
+      expected: Math.round(expected),
+      actual,
+      ratio: pct(actual, expected),
+      scope: 'android',
+    };
+    if (volume.ratio !== null && volume.ratio < T.volumeShortfall) {
+      warns.push(
+        `VOLUME SHORTFALL — ${actual} users vs ~${Math.round(
+          expected,
+        )} expected ` +
+          `(${(frac * 100).toFixed(0)}% × ${
+            ev.estimate
+          }) — distribution or telemetry may be broken`,
+      );
+    }
+  }
+
+  const verdict = alerts.length ? 'ALERT' : warns.length ? 'WARN' : 'OK';
+  return {verdict, alerts, warns, builds, volume, caveats: eng.caveats || []};
+}
+
+// --- output ------------------------------------------------------------------
+
+function render(cfg, res) {
+  const L = [];
+  L.push(
+    `▶ rollout-engagement  release=${cfg.release} builds=[${res.builds
+      .map(b => b.build)
+      .join(', ')}] ` + `window=${ARGS.days}d  verdict=${res.verdict}`,
+  );
+
+  if (res.volume) {
+    const r =
+      res.volume.ratio === null
+        ? '—'
+        : `${(res.volume.ratio * 100).toFixed(0)}%`;
+    L.push(
+      `  volume: ${res.volume.actual} users vs ~${res.volume.expected} expected (${r} of estimate)`,
+    );
+  } else {
+    L.push(
+      '  volume: skipped — pass --fraction=<live rollout %> to enable the sanity check',
+    );
+  }
+
+  for (const b of res.builds) {
+    L.push('');
+    L.push(
+      `  ── build ${b.build} — ${b.users} users · ${b.events} events · ${String(
+        b.firstSeen,
+      ).slice(0, 10)} → ${String(b.lastSeen).slice(0, 10)}`,
+    );
+
+    L.push('     funnel (per-user reach):');
+    for (const s of b.steps) {
+      const tag = s.instrumented ? '' : '  ⚠ NOT INSTRUMENTED IN THIS BUILD';
+      L.push(
+        `       ${fpct(s.pct)}  ${String(s.users).padStart(4)}  ${
+          s.step
+        }${tag}`,
+      );
+    }
+
+    L.push(
+      '     core-value events (parallel — different intents, different base rates):',
+    );
+    for (const c of b.core) {
+      const tag = c.instrumented ? '' : '  ⚠ NOT INSTRUMENTED IN THIS BUILD';
+      L.push(
+        `       ${fpct(c.pct)}  ${String(c.users).padStart(4)} users  ${String(
+          c.events,
+        ).padStart(5)} ev  ${c.event}${tag}`,
+      );
+    }
+    L.push(
+      `       → ${b.anyValueUsers}/${
+        b.users
+      } users reached AT LEAST ONE (${fpct(b.anyValuePct).trim()})`,
+    );
+
+    L.push(
+      `     activation: ${
+        b.activation === null
+          ? `too few matured users to judge (${b.activationSample})`
+          : `${(b.activation * 100).toFixed(0)}% of ${
+              b.activationSample
+            } matured users`
+      }`,
+    );
+    L.push(
+      `     retention (day-2): ${
+        b.retention === null
+          ? `too few matured users to judge (${b.retentionSample})`
+          : `${(b.retention * 100).toFixed(0)}% of ${
+              b.retentionSample
+            } matured users`
+      }`,
+    );
+    if (b.splashReach !== null) {
+      L.push(
+        `     past-splash: ${(b.splashReach * 100).toFixed(0)}% of launchers`,
+      );
+    }
+
+    L.push(
+      '     cohorts by first-seen day (alerting level) — OS split beneath for diagnosis:',
+    );
+    for (const c of b.cohorts) {
+      const flag =
+        c.flag === 'zero'
+          ? '  ⛔ ZERO VALUE'
+          : c.flag === 'low'
+            ? '  ⚠ LOW VALUE'
+            : '';
+      L.push(
+        `       ${c.day}  ${String(c.users).padStart(3)} users  ${String(
+          c.valueUsers,
+        ).padStart(3)} w/ value  ` +
+          `(matured ${c.maturedValue}/${c.matured})${flag}`,
+      );
+      const os = [...c.osVersions.entries()].sort((x, y) =>
+        String(x[0]).localeCompare(String(y[0])),
+      );
+      L.push(
+        `           OS ${os
+          .map(([v, o]) => `${v}:${o.valueUsers}/${o.users}`)
+          .join('  ')}`,
+      );
+    }
+
+    if (b.notInstrumented.length) {
+      L.push(
+        `     ⚠ absent from this build (a zero here is "unobserved", NOT "clean"): ${b.notInstrumented.join(
+          ', ',
+        )}`,
+      );
+    }
+  }
+
+  if (res.alerts.length) {
+    L.push('');
+    for (const a of res.alerts) L.push(`  ⛔ ${a}`);
+  }
+  if (res.warns.length) {
+    L.push('');
+    for (const w of res.warns) L.push(`  ⚠️  ${w}`);
+  }
+
+  if (res.caveats.length) {
+    L.push('');
+    L.push('  Standing caveats (read before interpreting any zero):');
+    for (const c of res.caveats) L.push(`    • ${c}`);
+  }
+
+  L.push('');
+  L.push(
+    `▶ done — verdict=${res.verdict}; report-only, nothing filed or changed.`,
+  );
+  return L.join('\n');
+}
+
+// --- main --------------------------------------------------------------------
+
+async function main() {
+  const cfg = loadConfig();
+  if (!cfg) {
+    const msg =
+      'rollout-engagement: no active rollout (or no `engagement` block) — skipping.';
+    console.log(
+      ARGS.json ? JSON.stringify({skipped: true, reason: msg}, null, 2) : msg,
+    );
+    return;
+  }
+  if (!PROJECT || !TOKEN) {
+    const msg =
+      'rollout-engagement: POSTHOG_PROJECT_ID / POSTHOG_PERSONAL_API_TOKEN unset — skipping.';
+    console.log(
+      ARGS.json ? JSON.stringify({skipped: true, reason: msg}, null, 2) : msg,
+    );
+    return;
+  }
+
+  let res;
+  try {
+    res = analyse(cfg, await collect(cfg));
+  } catch (err) {
+    // Advisory tool: a PostHog hiccup must never fail the loop that calls it.
+    const msg = `rollout-engagement: query failed — ${err.message}`;
+    console.log(
+      ARGS.json ? JSON.stringify({skipped: true, reason: msg}, null, 2) : msg,
+    );
+    return;
+  }
+
+  if (ARGS.json) {
+    // Cohort osVersions is a Map — JSON.stringify would silently emit `{}` and
+    // quietly drop the whole per-OS diagnostic breakdown.
+    const out = {
+      release: cfg.release,
+      ...res,
+      builds: res.builds.map(b => ({
+        ...b,
+        cohorts: b.cohorts.map(c => ({
+          ...c,
+          osVersions: Object.fromEntries(c.osVersions),
+        })),
+      })),
+    };
+    console.log(JSON.stringify(out, null, 2));
+    return;
+  }
+  console.log(render(cfg, res));
+}
+
+await main();

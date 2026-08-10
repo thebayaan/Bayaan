@@ -59,6 +59,55 @@
     }
   },
 
+  "engagement": {
+    "_comment": "Read by scripts/rollout-engagement.mjs (qariah-triage-loop Step 1.5 item 2.5). Crash-free % is meaningless without a denominator and without knowing whether anyone did anything — on 2026-08-08 build 1712 read '100% crash-free' off 24 people, 6 of whom ever reached a listen, and a 12-user day-cohort with ZERO playback was invisible to every aggregate. These are the knobs for catching that class.",
+
+    "buildsToWatch": ["1712", "1713"],
+    "note": "buildsToWatch are PostHog `properties.$app_build` values (strings). Keep in sync with build/sentryRelease above; include every build actually in users' hands, not just the newest.",
+
+    "coreValueEvents": [
+      "meaningful_listen",
+      "mushaf_page_read",
+      "playback_completed"
+    ],
+    "coreValueNote": "The three 'the app did its job' events, reported IN PARALLEL (never collapsed into one number) — they measure different intents and have very different base rates: meaningful_listen = audio intent, mushaf_page_read = reading intent, playback_completed = a finished recitation and the strictest of the three (on 1712 it was 1 user, so a zero here alone is NOT alarming). The zero-value cohort ALERT fires only when ALL THREE are zero across a cohort — that is the silent-failure shape worth waking someone for.",
+
+    "funnel": [
+      {"step": "installed", "events": ["Application Installed", "Application Updated"]},
+      {"step": "launched", "events": ["cold_start_began"]},
+      {"step": "past_splash", "events": ["splash_hidden"]},
+      {"step": "onboarded", "events": ["onboarding_completed", "onboarding_skipped"]},
+      {"step": "browsed", "events": ["reciter_selected", "search_performed"]},
+      {"step": "engaged", "events": ["playback_started", "mushaf_page_opened"]},
+      {"step": "got_value", "events": ["meaningful_listen", "mushaf_page_read", "playback_completed"]}
+    ],
+    "funnelNote": "Per-USER reach at each step (count DISTINCT person_id), never event-count ratios — raw ratios mislead at beta scale (the #149 measurement-artifact class). `past_splash` earns its slot twice over: a cohort that launches but never fires `splash_hidden` IS the cold-start hang showing up as population data instead of a single Sentry warning.",
+
+    "thresholds": {
+      "zeroValueCohortMinUsers": 5,
+      "cohortValueRatioFloor": 0.35,
+      "activationFloor": 0.20,
+      "activationMinUsers": 15,
+      "splashReachFloor": 0.90,
+      "volumeShortfall": 0.25,
+      "retentionMinMaturedUsers": 10,
+      "cohortMaturityHours": 24,
+      "retentionMaturityHours": 48
+    },
+    "thresholdNote": "Tuned so they cannot cry wolf at n=24. Anything under its minimum sample prints 'too few to judge' rather than a number — the same discipline as minSessionsToTrust above. Two-tier cohort rule, learned the hard way: a strict zero test is brittle (the 2026-08-05 cluster read 12-users/0-value one day and 12/1 the next, which would have silenced a ==0 alert while nothing had actually improved), so `cohortValueRatioFloor` also WARNs on a cohort converting below 35% of its own build's matured rate. Cohorts are judged at the DAY level — the same cluster fragmented into 3- and 9-user slices when split by OS version and slipped under a 5-user threshold entirely.",
+
+    "expectedVolume": {
+      "basis": "playVitalsDailyUsers",
+      "estimate": 160,
+      "note": "Rough v1 (vc35) daily-active base from Play vitals, used ONLY for a sanity note: expected ≈ rolloutFraction × estimate. On 2026-08-08, 15% × 160 ≈ 24 and we observed 24 — which is what proved distribution was working rather than broken. Update when the v1 base moves materially. Never gate a halt on this; it is an estimate."
+    },
+
+    "caveats": [
+      "A v1 Flutter user UPGRADING to v2 is INDISTINGUISHABLE from a fresh install in PostHog: the RN SDK derives Installed-vs-Updated from a stored version key that v1 Flutter never wrote, so the first v2 launch fires `Application Installed`. NEVER read '24 Installed / 0 Updated' as 'all new users' — it is silent on how many were v1 migrants.",
+      "Before reporting any event as ZERO, confirm the event EXISTS in that build. `sign_in_started` and the `v1_restore_*` events landed AFTER 1712/1713 were cut (2026-08-06 / 08-08) and ride 1715/1716 only — so their absence on the rolling builds is 'not instrumented', not 'never happened'. The script distinguishes these; do not collapse them."
+    ]
+  },
+
   "expectedNotRegressions": [
     "#276 Mushaf bookmark highlight — its fix is on the SDK-56 line and is deliberately NOT in 3.2.0. A tester report about bookmark highlighting is EXPECTED, not a new regression. Do not open a fix PR against it on this line.",
     "#258 Mushaf rotation page-jump — this one IS fixed in 3.2.0 (backported; components/mushaf/main.tsx is byte-identical to qariah-main's fixed version). A NEW report of rotation drift WOULD be a real regression and should be escalated.",

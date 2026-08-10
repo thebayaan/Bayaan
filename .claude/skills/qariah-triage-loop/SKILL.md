@@ -133,22 +133,68 @@ failure here (the v1→v2 data migration) never files an issue at all.
    a single crash can read as a catastrophic percentage — say "too few sessions to judge"
    rather than raising a false alarm).
 
-3. **The primary signal — the silent one.** Query Sentry for the `watch.primary` scopes on
+3. **Did anyone actually USE it?** — the denominator behind every number above.
+   ```bash
+   node scripts/rollout-engagement.mjs --fraction=<the Android fraction step 1 just printed>
+   ```
+   Run this BEFORE the signal hunt, because it is what makes step 2 interpretable. On
+   2026-08-08 the ramp read "100% crash-free" — off 24 people, 6 of whom ever reached a
+   listen, with a 12-user day-cohort that had ZERO playback of any kind. A percentage
+   without a denominator, and without knowing whether the app did its job, flatters a bad
+   rollout. Read from its output, in order:
+
+   - **verdict + volume.** `ALERT` / `WARN` / `OK`, and actual-vs-expected users
+     (`fraction × expectedVolume.estimate`). A gross shortfall means distribution or
+     telemetry is broken, not that it was a quiet day. Pass `--fraction` from step 1 —
+     omitted, the volume check is skipped rather than guessed.
+   - **the funnel**, per-USER reach (never event-count ratios — the #149 artifact class).
+     `past_splash` is doing double duty: a cohort that launches and never reaches it IS the
+     cold-start hang, showing up as population data instead of one Sentry warning.
+   - **the three core-value events IN PARALLEL** — `meaningful_listen` (audio intent),
+     `mushaf_page_read` (reading intent), `playback_completed` (strictest). Never average
+     them into one "engagement %": they measure different intents at very different base
+     rates, and collapsing them hides the thing this check exists to see. A zero on
+     `playback_completed` alone is normal and is NOT an alarm — the alert bar is all three
+     zero across a cohort.
+   - **cohorts, judged per DAY.** The highest-value output, and the two design corrections
+     that make it work are load-bearing: cohorts are alerted at the day level because
+     splitting by OS version fragmented the 2026-08-05 cluster into 3- and 9-user slices
+     that both slipped under the threshold; and each cohort is scored against the OTHER
+     cohorts (leave-one-out), because a bad cohort large enough to matter also drags the
+     build average down toward itself and would otherwise excuse itself.
+   - **the ⚠ NOT INSTRUMENTED markers.** Never report an event as zero without them. On
+     1712/1713 the `sign_in_*` and `v1_restore_*` events do not exist in the binary at all
+     (they landed after the cut and ride 1715/1716), so their absence is "unobserved", not
+     "nobody did it". The script draws this distinction; do not collapse it in the writeup.
+
+   Fold the verdict into the report line. Engagement is interpretation-heavy — a zero-value
+   cohort has more than one honest explanation (a device farm and a real fault look alike
+   at this sample size) — so **surface it and name the candidates; never open a fix PR off
+   an engagement dip, and never let one halt a ramp by itself.**
+
+4. **The primary signal — the silent one.** Query Sentry for the `watch.primary` scopes on
    this release. **A clean crash-free number does NOT clear this.** A user whose favorites
    fail to restore is not a crash, does not move crash-free-sessions, and may never file
    anything. If restore errors are non-zero on the new release and ~zero on the baseline,
-   say so loudly even if every other number is green.
+   say so loudly even if every other number is green. Cross-check step 3's instrumentation
+   markers FIRST — on the current builds this path emits nothing at all, so a zero here is
+   evidence of nothing.
 
-4. **Secondary signals** — each `watch.secondary` entry on this release only.
+5. **Secondary signals** — each `watch.secondary` entry on this release only.
 
-5. **New issue classes.** List Sentry issues whose *first seen* is on the rolling release.
+6. **New issue classes.** List Sentry issues whose *first seen* is on the rolling release.
    Anything that did not exist on the baseline is the highest-value finding of the run.
 
-6. **Attribution before alarm.** Apply `attribution` from the JSON: frame lineage decides
+7. **Attribution before alarm.** Apply `attribution` from the JSON: frame lineage decides
    v1 vs v2 (`libflutter.so` / `ryanheise` ⇒ v1, impossible in RN), and drop
    `environment: development` / simulator events. Do not attribute v1 noise to the ramp.
+   **A `simulator:false` + `environment:production` event is still not automatically a real
+   user** — check `device.model_id` before escalating. On 2026-08-05 the ONLY thing dragging
+   iOS 1713 under the gate was `VPHONE300AP` / `iPhone99,7` / kernel `ARM64_VMAPPLE`: a
+   virtualized device that appeared once, emitted one fatal, and never returned. It defeats
+   both standard filters, and the tell is the model id plus a user with no other events.
 
-7. **Expected-not-regression filter.** Check `expectedNotRegressions` before flagging
+8. **Expected-not-regression filter.** Check `expectedNotRegressions` before flagging
    anything or drafting any fix. A report matching one of those entries is a KNOWN
    omission of this release line — note it and move on. Conversely, an entry listed there
    as *fixed* recurring IS a real regression: escalate it.
@@ -260,9 +306,14 @@ list, in both the summary and the push notification. A ramp anomaly buried under
 PRs is a missed ramp anomaly. Format:
 
 ```
-🚦 3.2.0 (1705) — Android 1% · iOS day 2 (2%) · crash-free 100% (n=41 vs baseline 1508 100%/n=889)
-   restore errors: 0 (baseline 0) · new issue classes: none · verdict: HEALTHY — continue
+🚦 3.2.0 (1712) — Android 15% · iOS WAITING_FOR_REVIEW · crash-free 100% (n=58 vs baseline 1508 100%/n=679)
+   👥 38 users (~24 expected) · 47% got value · 1 cohort LOW VALUE ⚠ · restore: NOT INSTRUMENTED in this build
+   new issue classes: none on Android · verdict: HEALTHY — continue
 ```
+
+The engagement clause is not optional garnish: a crash-free percentage with no denominator
+is the number that made a 24-person ramp look like a healthy one. Lead with people, not
+percentages.
 
 and when it is not healthy, or at the pause gate, that line becomes the ⛔ notice from
 Step 1.5 instead. If the rollout has reached 100% and settled, say so and remind the owner
