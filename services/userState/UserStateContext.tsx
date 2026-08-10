@@ -26,7 +26,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {AppState, type AppStateStatus} from 'react-native';
+import {AppState, Platform, type AppStateStatus} from 'react-native';
 import {useAuth} from '@/services/auth';
 import {initUserStateDb, upsertCachedPreference, upsertCachedReadingSession} from './db';
 import {
@@ -87,6 +87,7 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
           ? result.candidate.counts
           : {reciters: 0, surahs: 0, recitations: 0, recitationsWithoutSlug: 0};
       analyticsService.trackV1RestoreChecked({
+        platform: Platform.OS,
         kind: result.kind,
         reciters: checkedCounts.reciters,
         surahs: checkedCounts.surahs,
@@ -100,6 +101,12 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
           result.kind === 'network-error' && result.httpStatus !== undefined
             ? result.httpStatus
             : null,
+        // Absent by construction on the two arms that return before the hash
+        // is computed, and on `userinfo-failed` (optional there).
+        email_hash_preview:
+          result.kind === 'already-done' || result.kind === 'no-auth'
+            ? null
+            : (result.emailHashPreview ?? null),
       });
       if (result.kind === 'candidate') {
         setV1RestoreCandidate(result.candidate);

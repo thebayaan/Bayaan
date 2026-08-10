@@ -90,19 +90,49 @@ export type V1RestoreFailureReason =
   | 'invalid-json'
   | 'schema-invalid';
 
+/**
+ * First 8 hex chars of the sha256(email) lookup key, carried on every arm
+ * reached AFTER the hash is computed.
+ *
+ * Purpose: answer "which blob did we actually look at?" without a manual
+ * bucket fetch. A support report of "I had favorites but it found nothing"
+ * lands on the `not-found` arm, where the only useful question is whether we
+ * looked under the right key — so the preview matters most on the arms that
+ * carry no counts at all.
+ *
+ * Safe to emit: 8 hex chars is 32 of the key's 256 bits, leaving 2^224
+ * candidates, so it cannot be turned back into a bucket path. It is a
+ * correlation ID — enough to compare against a hash you compute yourself from
+ * a known address, not enough to enumerate anyone else's. Never emit the full
+ * hash: that IS the path into a public bucket.
+ */
+export type EmailHashPreview = string;
+
 export type RestoreCheckResult =
-  | {kind: 'candidate'; candidate: RestoreCandidate}
-  | {kind: 'empty'}
-  | {kind: 'not-found'}
+  | {
+      kind: 'candidate';
+      candidate: RestoreCandidate;
+      emailHashPreview: EmailHashPreview;
+    }
+  | {kind: 'empty'; emailHashPreview: EmailHashPreview}
+  | {kind: 'not-found'; emailHashPreview: EmailHashPreview}
+  // Both arms below return before the hash exists on the `userinfo-failed`
+  // path, hence optional rather than required.
   | {kind: 'already-done'}
   | {kind: 'no-auth'}
-  | {kind: 'schema-error'; detail: string; reason: V1RestoreFailureReason}
+  | {
+      kind: 'schema-error';
+      detail: string;
+      reason: V1RestoreFailureReason;
+      emailHashPreview?: EmailHashPreview;
+    }
   | {
       kind: 'network-error';
       detail: string;
       reason: V1RestoreFailureReason;
       /** Present only for `r2-http-error`. Safe to emit (a bare status code). */
       httpStatus?: number;
+      emailHashPreview?: EmailHashPreview;
     };
 
 /**
@@ -130,6 +160,10 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
 
   const hash = await emailHashKey(userInfo.email);
   const url = `https://${getR2PublicHost()}/migrations/v1/${hash}.json`;
+  // Derived once here so every arm below reports the SAME key it looked under.
+  // Recomputing per-arm would risk the two drifting apart, which would defeat
+  // the whole point of the field.
+  const emailHashPreview = hash.slice(0, 8);
 
   let res: Response;
   try {
@@ -140,12 +174,13 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
       kind: 'network-error',
       detail: `r2 fetch: ${detail}`,
       reason: 'r2-fetch-failed',
+      emailHashPreview,
     };
   }
 
   if (res.status === 404) {
     await AsyncStorage.setItem(V1_RESTORE_FLAG_KEY, '1').catch(() => {});
-    return {kind: 'not-found'};
+    return {kind: 'not-found', emailHashPreview};
   }
   if (!res.ok) {
     return {
@@ -153,6 +188,7 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
       detail: `r2 ${res.status}`,
       reason: 'r2-http-error',
       httpStatus: res.status,
+      emailHashPreview,
     };
   }
 
@@ -164,6 +200,7 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
       kind: 'schema-error',
       detail: 'invalid JSON in R2 response',
       reason: 'invalid-json',
+      emailHashPreview,
     };
   }
 
@@ -173,7 +210,12 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
       .slice(0, 3)
       .map((i) => `${i.path.join('.') || '<root>'}: ${i.message}`)
       .join('; ');
-    return {kind: 'schema-error', detail, reason: 'schema-invalid'};
+    return {
+      kind: 'schema-error',
+      detail,
+      reason: 'schema-invalid',
+      emailHashPreview,
+    };
   }
 
   const data = parsed.data;
@@ -187,11 +229,12 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
 
   if (total === 0) {
     await AsyncStorage.setItem(V1_RESTORE_FLAG_KEY, '1').catch(() => {});
-    return {kind: 'empty'};
+    return {kind: 'empty', emailHashPreview};
   }
 
   return {
     kind: 'candidate',
+    emailHashPreview,
     candidate: {
       state: data,
       counts: {
@@ -200,7 +243,7 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
         recitations: data.favorites.recitations.length,
         recitationsWithoutSlug,
       },
-      emailHashPreview: hash.slice(0, 8),
+      emailHashPreview,
     },
   };
 }

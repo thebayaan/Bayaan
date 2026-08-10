@@ -402,6 +402,7 @@ export interface PlaybackStoppedInBackgroundProps {
  *  Zod issue text can likewise echo received values. Neither belongs in
  *  analytics; the coarse code carries the triage value without the risk. */
 export interface V1RestoreCheckedProps {
+  platform: string;
   kind:
     | 'candidate'
     | 'empty'
@@ -418,6 +419,16 @@ export interface V1RestoreCheckedProps {
   reason: string | null;
   /** HTTP status when the failure was an R2 non-OK response; null otherwise. */
   http_status: number | null;
+  /** First 8 hex chars of the sha256(email) lookup key — which blob we looked
+   *  under. Null on the two arms that return before the hash is computed
+   *  (`already-done`, `no-auth`) and on the `userinfo-failed` error.
+   *
+   *  Deliberately a PREVIEW, never the full hash: the full value is the path
+   *  segment into a public bucket, whereas 8 hex chars is 32 of 256 bits and
+   *  cannot be walked back to a key. It exists so "we looked under the wrong
+   *  key" is answerable from the dashboard — the question a `not-found` report
+   *  always raises and no other field on this event can settle. */
+  email_hash_preview: string | null;
 }
 
 /** The user tapped Restore and the merge completed. `restored_total` is the
@@ -425,6 +436,7 @@ export interface V1RestoreCheckedProps {
  *  breakdown that explains a disappointing total. All 9 already existed on
  *  `RestoreMergeResult` and were thrown away after building a toast string. */
 export interface V1RestoreMergedProps {
+  platform: string;
   restored_total: number;
   reciters_added: number;
   recitations_added: number;
@@ -442,6 +454,7 @@ export interface V1RestoreMergedProps {
  *  variant's Continue). `pending_total` separates a real decline (> 0 items
  *  left on the table) from the empty-state acknowledgement (0). */
 export interface V1RestoreSkippedProps {
+  platform: string;
   pending_total: number;
   reciters: number;
   surahs: number;

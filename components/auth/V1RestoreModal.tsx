@@ -21,7 +21,7 @@
  */
 
 import React, {useState, useCallback} from 'react';
-import {View, Text, Pressable, ActivityIndicator, StyleSheet} from 'react-native';
+import {View, Text, Pressable, ActivityIndicator, Platform, StyleSheet} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import BottomSheetModal from '@/components/BottomSheetModal';
 import {useTheme} from '@/hooks/useTheme';
@@ -87,6 +87,7 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
         candidate.counts.surahs +
         candidate.counts.recitations;
       analyticsService.trackV1RestoreMerged({
+        platform: Platform.OS,
         restored_total: restored,
         reciters_added: result.recitersAdded,
         recitations_added: result.recitationsAdded,
@@ -162,6 +163,7 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
     // the zero-item acknowledgement, so the two never blur together.
     if (candidate) {
       analyticsService.trackV1RestoreSkipped({
+        platform: Platform.OS,
         pending_total:
           candidate.counts.reciters +
           candidate.counts.surahs +
