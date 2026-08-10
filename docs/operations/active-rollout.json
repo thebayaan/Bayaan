@@ -3,12 +3,13 @@
 
   "active": true,
   "release": "3.2.0",
-  "build": 1712,
-  "sentryRelease": "com.qariah.app@3.2.0+1712",
+  "build": 1717,
+  "sentryRelease": "com.qariah.app@3.2.0+1717",
   "sentryReleaseIos": "com.qariah.app@3.2.0+1713",
-  "buildNote": "SUPERSEDED 1705 on 2026-08-04. 1705 shipped a Mushaf session-restore hang: it was cut from the pre-SDK-56 base and so lost 54797bfe (reactive DigitalKhatt readiness), which lives on the SDK-56 line. Reproduced on a Pixel 3 — 1705 FAILS the restore flow (spinner + back button + zero UI text nodes), 1712 PASSES. Android ships 1712 (the device-verified binary: smoke 4/4, regression 7/7); iOS ships 1713, one commit later, whose only delta is a test-only Maestro yaml that is not bundled — runtime-equivalent, S40 drift precedent. Watch BOTH Sentry releases.",
+  "buildNote": "ANDROID IS ON 1717 (verified 2026-08-09 against the live Play track, not assumed). iOS 3.2.0 is still attached to build 1713 and is WAITING_FOR_REVIEW — confirmed from the ASC appStoreVersions/{id}/build relationship, so the two platforms are legitimately on DIFFERENT builds and both Sentry releases must be watched. History: 1705 (2026-08-02) shipped a Mushaf session-restore hang — cut from the pre-SDK-56 base, it lost 54797bfe (reactive DigitalKhatt readiness) which lives on the SDK-56 line; reproduced on a Pixel 3, 1705 FAILS the restore flow, 1712 PASSES. 1712 superseded it on 08-04, then 1715/1716/1717 followed (1715/1716 added the sign-in + v1_restore_* telemetry; see engagement.buildsToWatch). KEEP THIS FIELD HONEST: on 2026-08-09 this file still said 1712 while Play had been serving 1717, which is the same drift that made it say 1705 for days. Re-verify against `asc-phased-release.mjs status` whenever a build ships.",
   "startedAt": "2026-08-02",
   "rebuiltAt": "2026-08-04",
+  "buildVerifiedAt": "2026-08-09",
   "branch": "release/3.2.0-pre-sdk56",
   "plan": "planning/release-3.2.0-pre-sdk56-plan.md",
 
@@ -30,7 +31,13 @@
   "pauseGate": {
     "atPercent": 20,
     "instruction": "STOP and tell the owner. Do not advance either platform past 20% without an explicit owner decision.",
-    "iosIsTheUrgentOne": "Android holds by itself; iOS will move to 50% the NEXT DAY unless actively paused via `node scripts/asc-phased-release.mjs pause`."
+    "iosIsTheUrgentOne": "Android holds by itself; iOS will move to 50% the NEXT DAY unless actively paused via `node scripts/asc-phased-release.mjs pause`.",
+
+    "ownerDecision2026-08-09": {
+      "android": "HOLD at 20% on vc1717. Decided by the owner on 2026-08-09. Android holds by itself, so this needs no action — but do NOT advance it, and keep reporting it as a deliberate hold rather than a gate that nobody has answered.",
+      "ios": "Build 1713 was WAITING_FOR_REVIEW on 2026-08-09. The owner's decision: once Apple APPROVES, let the phased release run for ONE DAY, then PAUSE it. Because releaseType is AFTER_APPROVAL, approval auto-releases with nobody pressing anything, so day 1 can begin overnight — the loop must detect the transition itself, from the API, not from a calendar assumption.",
+      "iosActionForTheLoop": "Each run, check `node scripts/asc-phased-release.mjs status`. While state=WAITING_FOR_REVIEW (or phased release INACTIVE/day=0) there is NOTHING to do — say so and move on; do not recite the generic 'iOS advances to 50% tomorrow' warning, which is false before release. The moment the phased release is ACTIVE with currentDayNumber >= 2, the owner's one-day window has elapsed: OPEN the report with that fact and tell them to run `node scripts/asc-phased-release.mjs pause`. The loop must NEVER run pause itself — changing the ramp is an owner action, always (see the skill's hard nevers)."
+    }
   },
 
   "baseline": {
@@ -43,7 +50,7 @@
       "signal": "v1 → v2 user-data migration",
       "where": "Sentry tag `scope:v1-restore-merge` — that is the ONLY instrument on this path. Also check `posts-restore` / `notes-restore`, but those are QF content sync, NOT the v1 migration.",
       "why": "~1,573 v1 users get favorites restored only on QF sign-in (the Sprint 11 path). It has NEVER run at scale, and its failure mode is SILENT — a user losing their favorites is not a crash and will not move crash-free-sessions. This is the single most important signal of the rollout and the easiest to miss.",
-      "instrumentationGap": "VERIFIED 2026-08-04 — this signal is NEAR-BLIND and a zero here is NOT evidence of health. (1) The earlier tag name in this file (`v1Restore`) never matched anything; the real one is hyphenated. (2) `components/auth/V1RestoreModal.tsx:95` holds the single `Sentry.captureException({scope:'v1-restore-merge'})` — it fires only on a THROWN error during merge. (3) `services/userState/v1Restore.ts` has ZERO Sentry and ZERO analytics calls. (4) There is NO PostHog instrumentation anywhere on this path, so the 'restore-modal funnel' this file used to name does not exist. Net: the exact failure we most fear — modal shown, user taps Restore, 0 items merged, nothing throws — emits NOTHING in either system. Read a zero as 'unobserved', never as 'clean'. As of 2026-08-04 the path had almost certainly not executed at all: no sign-in/restore-shaped events on any build in 14d, and 1705's traffic is fresh installs (19 installs / 8 onboarding_started), not returning v1 users.",
+      "instrumentationGap": "LARGELY CLOSED as of 2026-08-09 — but read the two halves separately. SENTRY half unchanged: `components/auth/V1RestoreModal.tsx` holds the single `Sentry.captureException({scope:'v1-restore-merge'})` and it fires only on a THROWN error, so a zero on that tag alone is still 'unobserved', never 'clean'. POSTHOG half is now REAL: `v1_restore_checked` / `v1_restore_merged` / `v1_restore_skipped` (+ `sign_in_started` / `sign_in_succeeded` / `sign_in_failed`) landed on 1715/1716 and are present on 1717, and `v1_restore_merged` carries the counts that make the feared silent failure VISIBLE — `candidate_total`, `recitations_added`, `reciters_added`, and the `recitations_skipped_no_*` breakdown. The failure shape to hunt is now explicit: a `v1_restore_merged` with a non-zero `candidate_total` but `*_added: 0`, or non-zero `skipped_no_slug` / `skipped_no_reciter`. FIRST END-TO-END EXECUTION OBSERVED 2026-08-09 — BUT ON LAB HARDWARE, NOT A REAL USER. Two merges, both complete and lossless (1717 merged 4/4 recitations; 1716 merged 2 recitations + 2 reciters; every skip counter 0), which proves the code path AND the new instrumentation both work end to end. It does NOT prove the migration works in the field: every one of those events came from `$device_name` OnePlus8Pro / Pixel 3 — the boot-gate and regression devices. Across 30 days there are ZERO sign-in or v1_restore_* events from any organic device. So the original warning still stands in the only sense that matters: the v1->v2 migration has never run for a real v1 user, and it is being rolled out to production at 20% unvalidated in the field. Do not let the green lab result be reported as production health. The thing to wait for is a v1_restore_* event from a device that is NOT one of the two lab models.",
       "outOfBandCheck": "Until the app is instrumented, the only real observation is server-side: the restore path GETs `migrations/v1/{sha256(email)}.json` from the public R2 bucket. Cloudflare R2/CDN request metrics for that prefix show whether restore is being ATTEMPTED at all, with no app change and no new build."
     },
     "secondary": [
@@ -62,8 +69,8 @@
   "engagement": {
     "_comment": "Read by scripts/rollout-engagement.mjs (qariah-triage-loop Step 1.5 item 2.5). Crash-free % is meaningless without a denominator and without knowing whether anyone did anything — on 2026-08-08 build 1712 read '100% crash-free' off 24 people, 6 of whom ever reached a listen, and a 12-user day-cohort with ZERO playback was invisible to every aggregate. These are the knobs for catching that class.",
 
-    "buildsToWatch": ["1712", "1713"],
-    "note": "buildsToWatch are PostHog `properties.$app_build` values (strings). Keep in sync with build/sentryRelease above; include every build actually in users' hands, not just the newest.",
+    "buildsToWatch": ["1712", "1713", "1715", "1716", "1717"],
+    "note": "buildsToWatch are PostHog `properties.$app_build` values (strings). Keep in sync with build/sentryRelease above; include every build actually in users' hands, not just the newest. Updated 2026-08-09: was [1712, 1713] while 1717 was the build actually rolling on Play, so the default-configured run was measuring a superseded build and the live one only showed up because it was queried by hand. All five are genuinely in users' hands — 1712 (42 users) is still the largest cohort, 1717 (12) is the current Play production build, 1713 is the iOS build awaiting review, and 1715/1716 are small internal/TestFlight populations that carry the newest telemetry. Prune a build from this list only once its users have actually migrated off it, not when a newer build ships.",
 
     "coreValueEvents": [
       "meaningful_listen",
@@ -104,7 +111,13 @@
 
     "caveats": [
       "A v1 Flutter user UPGRADING to v2 is INDISTINGUISHABLE from a fresh install in PostHog: the RN SDK derives Installed-vs-Updated from a stored version key that v1 Flutter never wrote, so the first v2 launch fires `Application Installed`. NEVER read '24 Installed / 0 Updated' as 'all new users' — it is silent on how many were v1 migrants.",
-      "Before reporting any event as ZERO, confirm the event EXISTS in that build. `sign_in_started` and the `v1_restore_*` events landed AFTER 1712/1713 were cut (2026-08-06 / 08-08) and ride 1715/1716 only — so their absence on the rolling builds is 'not instrumented', not 'never happened'. The script distinguishes these; do not collapse them."
+      "Before reporting any event as ZERO, confirm the event EXISTS in that build. `sign_in_started` and the `v1_restore_*` events landed AFTER 1712/1713 were cut (2026-08-06 / 08-08), so they ride 1715/1716/1717 — their absence on 1712/1713 is 'not instrumented', not 'never happened'. On 1715+ they ARE live and have fired. The script distinguishes these; do not collapse them.",
+
+      "LAB TRAFFIC IS IN THE PRODUCTION DATASET AND IS NOT EXCLUDED — this is currently the single largest distortion in every engagement number here. VERIFIED 2026-08-09: 33 of 67 users across the watched builds (49%) are Qariah's own verification hardware, identifiable as `$device_name` IN ('Pixel 3','OnePlus8Pro'). Those two models appear on 24 different builds in 30 days including never-shipped internal ones (983, 1625, 1651, 1655, 1665, 1676, 1679), always in bursts, because the boot-gate does a clean uninstall+reinstall each run and so mints a fresh anonymous person_id every cycle. Consequences measured that day: build 1717 was 100% lab and ZERO real users, so its 8%-got-value funnel described automation exiting after onboarding, not people; the flagged '2026-08-05 low-value cohort' on 1712 was the same two machines, and its 'Android 11: 0/3 vs Android 12: 1/9 OS signal' was just 'OnePlus8Pro runs 11, Pixel 3 runs 12'; and day-2 retention of 8% was computed on a denominator of exactly the 12 lab devices (0 organic users had matured to 48h) when it should have printed 'no matured users'. Organic-only 1712 value rate was 61% (19/31), not the reported 45%. UNTIL LAB TRAFFIC IS EXCLUDED AT THE SOURCE (tag internal/boot-gate runs with a person property at init — a $device_name denylist is the quick fix but is fragile, since a real user can own a Pixel 3), treat every cohort, funnel, activation and retention figure as contaminated, and check `$device_name` before believing any of them.",
+
+      "The `browsed` funnel step is a feature counter mis-slotted as an ordered gate, so its 'drop-off' is routinely false. `reciter_selected` has exactly ONE emit site (components/reciter-profile/ReciterProfile.tsx, on reciter-profile mount) and `search_performed` fires only on a settled long-idle Search query — so `browsed` misses the Listen-tab rows, hero cards, shuffle, continue-listening and opening the Mushaf entirely. Users reach `engaged` and even `got_value` WITHOUT ever firing `browsed` (2026-08-09: 8 such users on 1712, where engaged=26 actually EXCEEDED browsed=23). Either broaden the step to the real browse surfaces or drop it from the ordered funnel and report it as a plain feature counter.",
+
+      "The script's `⚠ NOT INSTRUMENTED IN THIS BUILD` label is NOT trustworthy at low volume — it is computed as 'zero events observed on this build', which is circular. On 2026-08-09 it labelled `meaningful_listen` and `playback_completed` uninstrumented on 1717 (12 users, one day) when both are present in the release branch's services/analytics/events.ts and had fired 96x / 39x on 1712 — the same code line. That inverts the very discipline this caveat list exists to enforce, turning 'unobserved' into a false 'missing'. Until the heuristic is fixed (compare against the event's presence in SOURCE, or against any build on the same release line, not against the build's own event count), verify any such label against the source before repeating it in a report."
     ]
   },
 
