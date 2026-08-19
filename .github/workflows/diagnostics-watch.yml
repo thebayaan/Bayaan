@@ -286,6 +286,15 @@ jobs:
   incident-correlate:
     name: Correlate → incident umbrellas
     needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    # Run even if a COLLECTOR failed. The six collectors are independent sources and
+    # these passes read the GitHub issue list, not the collectors' output, so partial
+    # input still produces a correct-for-what-landed result. Without this guard a
+    # single transient upstream blip takes the whole cross-source layer down with it:
+    # on 2026-08-18 a Play Reporting 503 in `playstore` skipped correlate, lifecycle,
+    # release-health AND the digest, so the pinned summary — whose whole promise is
+    # that it refreshes server-side every day regardless of the laptop — silently did
+    # not update. `!cancelled()` still stops the job on a real workflow cancellation.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -307,6 +316,15 @@ jobs:
   triage-lifecycle:
     name: Lifecycle (resolve-on-quiet / reopen-on-recurrence)
     needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    # Run even if a COLLECTOR failed. The six collectors are independent sources and
+    # these passes read the GitHub issue list, not the collectors' output, so partial
+    # input still produces a correct-for-what-landed result. Without this guard a
+    # single transient upstream blip takes the whole cross-source layer down with it:
+    # on 2026-08-18 a Play Reporting 503 in `playstore` skipped correlate, lifecycle,
+    # release-health AND the digest, so the pinned summary — whose whole promise is
+    # that it refreshes server-side every day regardless of the laptop — silently did
+    # not update. `!cancelled()` still stops the job on a real workflow cancellation.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -339,6 +357,15 @@ jobs:
   release-health:
     name: Release health → issue + promote gate
     needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    # Run even if a COLLECTOR failed. The six collectors are independent sources and
+    # these passes read the GitHub issue list, not the collectors' output, so partial
+    # input still produces a correct-for-what-landed result. Without this guard a
+    # single transient upstream blip takes the whole cross-source layer down with it:
+    # on 2026-08-18 a Play Reporting 503 in `playstore` skipped correlate, lifecycle,
+    # release-health AND the digest, so the pinned summary — whose whole promise is
+    # that it refreshes server-side every day regardless of the laptop — silently did
+    # not update. `!cancelled()` still stops the job on a real workflow cancellation.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -375,6 +402,9 @@ jobs:
   digest:
     name: Digest → pinned summary issue
     needs: [incident-correlate, triage-lifecycle, release-health]
+    # Same reasoning as above, one level down: the digest must publish even if an
+    # upstream pass failed, because a stale pinned digest is worse than a partial one.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

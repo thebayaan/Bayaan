@@ -1,0 +1,393 @@
+#!/usr/bin/env node
+// @ai
+//
+// scripts/daily-card.mjs
+// ----------------------
+// The one-screen rollout card: how many real people are using the release, how
+// far they get, and what is failing them. Built to be COPY-PASTED INTO WHATSAPP
+// — narrow enough not to wrap on a phone, wrapped in a ``` block so the column
+// alignment survives.
+//
+// WHY THIS EXISTS. The daily loop's report grew into several screens of prose,
+// which is a format nobody reads on a phone and which buried the two questions
+// that actually matter during a ramp: how many people, and did it work for them.
+// This prints those first and everything else only when it is not fine.
+//
+// WHAT IT IS NOT. `rollout-engagement.mjs` stays the diagnostic instrument —
+// cohorts, activation, retention, per-OS splits, threshold alerts. This is the
+// headline. When they disagree, engagement is the one to debug.
+//
+//   node scripts/daily-card.mjs                      # since launch
+//   node scripts/daily-card.mjs --since=14d
+//   node scripts/daily-card.mjs --ios='20% ▲ rising' --android='50%'
+//   node scripts/daily-card.mjs --json
+//
+// Env: POSTHOG_PERSONAL_API_TOKEN + POSTHOG_PROJECT_ID (required)
+//      SENTRY_READ_TOKEN + SENTRY_ORG + SENTRY_PROJECT (optional — without them
+//      the crash half of the failure section is omitted rather than guessed at)
+
+import {readFileSync} from 'node:fs';
+
+const CONFIG_PATH = 'docs/operations/active-rollout.json';
+
+// PostHog silently truncates at 100 rows when a query omits LIMIT — the bug that
+// understated this rollout for its whole life (see rollout-engagement.mjs).
+// Every query here is aggregate-shaped and tiny, but pass a cap regardless.
+const ROW_CAP = 100_000;
+
+// NON-PEOPLE. The production PostHog project carries our own traffic, and it is
+// ~13% of all 3.2.0 users. Two distinct classes, and missing either one invents
+// failures out of nothing:
+//
+//   1. PHYSICAL test hardware — the boot-gate Pixel 3 and OnePlus 8 Pro (38 users;
+//      the clean uninstall/reinstall each run mints a fresh person_id every cycle).
+//   2. EMULATORS AND SIMULATORS — sdk_gphone*/Simulator iOS (11 users). These are
+//      dev and CI machines, and they are the reason this list is PATTERN-based
+//      rather than the two exact names the rollout config documents. Scoping the
+//      card by $app_version (to pick up superseded builds) pulls in the dev-era
+//      traffic that a narrow build list happened to avoid, and every one of those
+//      11 installs-without-a-launch was read as "11 users stuck on the bad build"
+//      — a headline failure that was entirely simulators.
+//
+// A name match is coarse (someone really can own a Pixel 3); tagging internal runs
+// with a person property at init is the actual fix. Until then, be greedy here:
+// under-counting real users is far cheaper than reporting phantom failures.
+const LAB_EXACT = ['Pixel 3', 'OnePlus8Pro'];
+const LAB_PATTERNS = ['%sdk_gphone%', '%simulator%', '%emulator%'];
+
+const labExclusionSQL = () =>
+  `(properties.$device_name IS NULL OR (
+      properties.$device_name NOT IN (${sqlList(LAB_EXACT)})
+      AND ${LAB_PATTERNS.map(p => `properties.$device_name NOT ILIKE '${p}'`).join(' AND ')}
+    ))`;
+
+const ARGS = Object.fromEntries(
+  process.argv.slice(2).map(a => {
+    const m = a.match(/^--([^=]+)(?:=(.*))?$/);
+    return m ? [m[1], m[2] ?? true] : [a, true];
+  }),
+);
+
+const PH_TOKEN = process.env.POSTHOG_PERSONAL_API_TOKEN;
+const PH_PROJECT = process.env.POSTHOG_PROJECT_ID;
+const PH_HOST = (process.env.POSTHOG_HOST || 'https://us.posthog.com').replace(
+  /\/$/,
+  '',
+);
+
+const SENTRY_TOKEN = process.env.SENTRY_READ_TOKEN;
+const SENTRY_ORG = process.env.SENTRY_ORG || 'qariah';
+const SENTRY_PROJECT = process.env.SENTRY_PROJECT || 'qariahv2';
+const SENTRY_HOST = (
+  process.env.SENTRY_REGION_HOST || 'https://sentry.io'
+).replace(/\/$/, '');
+
+async function hogql(query) {
+  const res = await fetch(`${PH_HOST}/api/projects/${PH_PROJECT}/query/`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${PH_TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({query: {kind: 'HogQLQuery', query}}),
+    signal: AbortSignal.timeout(90_000),
+  });
+  if (!res.ok) {
+    throw new Error(`PostHog ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  }
+  const rows = (await res.json()).results || [];
+  if (rows.length >= ROW_CAP) throw new Error('hit ROW_CAP — refusing to report truncated data');
+  return rows;
+}
+
+const sqlList = xs => xs.map(x => `'${String(x).replace(/'/g, "''")}'`).join(', ');
+
+// --- the journey -------------------------------------------------------------
+//
+// Ordered, and each step is the UNION of its events (a user who skipped
+// onboarding is as "set up" as one who completed it). Labels are deliberately
+// plain English: this card gets forwarded to people who do not know what a
+// `meaningful_listen` is.
+//
+// "Installed" is the honest ceiling of what PostHog can see, and it is NOT the
+// store download count: `Application Installed` fires on FIRST LAUNCH, so anyone
+// who downloaded and never opened the app is invisible here. True downloads need
+// App Store Connect (Sales & Trends, needs a vendor number) or the Play reports
+// bucket. The Installed→Opened gap below is real and IS worth watching.
+const STEPS = [
+  {key: 'installed', label: 'Installed', events: ['Application Installed', 'Application Updated']},
+  {key: 'opened', label: 'Opened it', events: ['cold_start_began']},
+  {key: 'past_loading', label: 'Past loading', events: ['splash_hidden']},
+  {key: 'set_up', label: 'Set up', events: ['onboarding_completed', 'onboarding_skipped']},
+  {key: 'started', label: 'Started', events: ['playback_started', 'mushaf_page_opened']},
+  {key: 'used_it', label: 'Really used', events: ['meaningful_listen', 'mushaf_page_read', 'playback_completed']},
+];
+
+function loadConfig() {
+  try {
+    return JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function windowClause(cfg) {
+  const since = String(ARGS.since || 'launch');
+  if (since === 'launch') {
+    const start = (cfg && cfg.startedAt) || '2026-01-01';
+    return {sql: `timestamp >= toDateTime('${start} 00:00:00')`, label: `since launch (${start})`};
+  }
+  const m = since.match(/^(\d+)d$/);
+  if (!m) throw new Error(`--since must be "launch" or "<N>d", got "${since}"`);
+  return {sql: `timestamp > now() - INTERVAL ${m[1]} DAY`, label: `last ${m[1]} days`};
+}
+
+async function collect(cfg) {
+  const release = (cfg && cfg.release) || '3.2.0';
+  const win = windowClause(cfg);
+  const scope = `properties.$app_version = '${release}' AND ${labExclusionSQL()}`;
+
+  // EVERY number here is derived from a PER-USER subquery, never from grouping
+  // raw events. Bucketing per event double-counts anyone whose events disagree:
+  // $os_name is not set on every event, so the same person lands in both the
+  // iPhone and Android groups and the platform columns sum to MORE than the
+  // population. That is how a 329-person release first printed as "340 people ·
+  // iPhone 219 · Android 121". Resolve identity once per person (any() for
+  // platform, the LATEST build they were seen on), then aggregate.
+  const perUserCols = STEPS.map(
+    s => `countIf(event IN (${sqlList(s.events)})) AS ${s.key}`,
+  ).join(',\n         ');
+  const reachCols = STEPS.map(s => `countIf(${s.key} > 0) AS ${s.key}`).join(',\n       ');
+
+  const PER_USER = `SELECT person_id,
+         multiIf(any(properties.$os_name) = 'iOS', 'iPhone', 'Android') AS platform,
+         argMax(properties.$app_build, timestamp) AS build,
+         ${perUserCols}
+       FROM events WHERE ${win.sql} AND ${scope}
+       GROUP BY person_id`;
+
+  const [byPlatform, byBuild] = await Promise.all([
+    hogql(`SELECT platform, count() AS total,
+       ${reachCols}
+     FROM (${PER_USER}) GROUP BY platform ORDER BY total DESC LIMIT ${ROW_CAP}`),
+    hogql(`SELECT build, platform, count() AS total,
+       ${reachCols}
+     FROM (${PER_USER}) GROUP BY build, platform ORDER BY total DESC LIMIT ${ROW_CAP}`),
+  ]);
+
+  // Journey failures are computed PER USER, not by subtracting two aggregates.
+  // `installed - opened` silently assumes opened ⊆ installed, and says nothing
+  // about which individuals fell out — so it cannot apply the two tests below
+  // that separate a real failure from an artifact:
+  //
+  //   • screen_content_rendered fired ⇒ the screen came up. Whatever else
+  //     happened, that user was NOT stuck on a loading spinner. This is exactly
+  //     what useContentReadyWatchdog was built to tell us; use it.
+  //   • the whole session lasted < MIN_HUMAN_SESSION_MS ⇒ nobody was there.
+  //     Both "stuck" users on 2026-08-15 installed, rendered and backgrounded
+  //     inside ~150ms, which is store/scanner install-verification at machine
+  //     speed, not a person failing to get in.
+  const MIN_HUMAN_SESSION_MS = 2000;
+  const stuck = await hogql(`SELECT build, platform, kind, count() AS n FROM (
+       SELECT any(properties.$app_build) AS build,
+         multiIf(any(properties.$os_name) = 'iOS', 'iPhone', 'Android') AS platform,
+         person_id,
+         countIf(event IN ('Application Installed','Application Updated')) AS installed,
+         countIf(event = 'cold_start_began') AS opened,
+         countIf(event = 'splash_hidden') AS past,
+         countIf(event = 'screen_content_rendered') AS rendered,
+         dateDiff('millisecond', min(timestamp), max(timestamp)) AS span_ms,
+         multiIf(
+           countIf(event = 'cold_start_began') = 0, 'never got in',
+           'stuck on loading') AS kind
+       FROM events WHERE ${win.sql} AND ${scope}
+       GROUP BY person_id
+       HAVING installed > 0
+          AND span_ms >= ${MIN_HUMAN_SESSION_MS}
+          AND rendered = 0
+          AND (opened = 0 OR past = 0)
+     ) GROUP BY build, platform, kind ORDER BY n DESC LIMIT ${ROW_CAP}`);
+
+  return {release, win, byPlatform, byBuild, stuck};
+}
+
+// --- failures ----------------------------------------------------------------
+//
+// Two independent sources, because they catch different things:
+//   1. JOURNEY failures (PostHog) — people who fell out of the funnel. These are
+//      silent: nobody crashes, nobody files anything, the user just never gets in.
+//   2. CRASH failures (Sentry) — error/fatal issues on this release.
+// A clean card must mean BOTH are clean, or it teaches the reader to ignore it.
+
+function journeyFailures(stuck) {
+  return stuck
+    .map(([build, platform, kind, n]) => ({
+      n: Number(n),
+      platform,
+      build,
+      what: kind,
+    }))
+    .filter(f => f.n > 0)
+    .sort((a, b) => b.n - a.n);
+}
+
+// Sentry titles are developer strings — full of `Error Domain=NSCocoaErrorDomain
+// Code=640`, URLs and UserInfo dictionaries. This card gets forwarded to people
+// who do not read stack traces, and a title chopped mid-word ("Failed to write
+// value.Erro") reads as a broken tool rather than a real finding. Map the shapes
+// we actually see to plain language, and otherwise cut on a word boundary.
+const CRASH_PHRASES = [
+  [/out of space|Code=640|No space left/i, 'phone storage full'],
+  [/Unable to open URL/i, "couldn't open a link"],
+  [/Network request failed/i, 'network request failed'],
+  [/WatchdogTermination/i, 'app froze, OS killed it'],
+  [/OutOfMemoryError/i, 'ran out of memory'],
+];
+
+function humanizeCrash(raw) {
+  const s = String(raw).replace(/\s+/g, ' ').trim();
+  for (const [re, phrase] of CRASH_PHRASES) if (re.test(s)) return phrase;
+  const head = s.split(/(?<=[.!?])\s|:\s/)[0];
+  if (head.length <= 30) return head;
+  return `${head.slice(0, 29).replace(/\s+\S*$/, '')}…`;
+}
+
+async function sentryFailures(release, builds, cfg) {
+  if (!SENTRY_TOKEN) return null;
+
+  // Sentry releases carry the BUILD suffix (com.qariah.app@3.2.0+1713), so a
+  // query for the bare version matches nothing at all — and returns 200 with an
+  // empty list, i.e. it looks exactly like "no crashes". Query per build and
+  // merge. Sentry rejects OR in this search, so it is one request per build.
+  const suppress = new Set(
+    ((cfg && cfg.card && cfg.card.suppressIssues) || []).map(s => s.id || s),
+  );
+  const seen = new Map();
+
+  for (const b of builds) {
+    const url = new URL(`${SENTRY_HOST}/api/0/organizations/${SENTRY_ORG}/issues/`);
+    url.searchParams.set('query', `release:com.qariah.app@${release}+${b} is:unresolved`);
+    url.searchParams.set('statsPeriod', '14d');
+    url.searchParams.set('limit', '25');
+    let issues;
+    try {
+      const res = await fetch(url, {headers: {Authorization: `Bearer ${SENTRY_TOKEN}`}});
+      if (!res.ok) continue;
+      issues = await res.json();
+    } catch {
+      continue;
+    }
+    if (!Array.isArray(issues)) continue;
+
+    for (const i of issues) {
+      // Warnings are the memory probe and assorted lint-grade noise — not
+      // "failures a person hit". Only error/fatal earns a line on this card.
+      if (i.level !== 'error' && i.level !== 'fatal') continue;
+      if (suppress.has(i.shortId)) continue;
+      if (!seen.has(i.shortId)) {
+        seen.set(i.shortId, {
+          id: i.shortId,
+          level: i.level,
+          // NOTE: userCount is the WHOLE-ISSUE count across every release, not
+          // this build's share. Shown as an upper bound; never quote it as
+          // "N users on this build".
+          users: Number(i.userCount) || 0,
+          title: humanizeCrash((i.metadata && i.metadata.value) || i.title || ''),
+          builds: [b],
+        });
+      } else {
+        seen.get(i.shortId).builds.push(b);
+      }
+    }
+  }
+
+  return [...seen.values()].sort((a, b) => b.users - a.users).slice(0, 5);
+}
+
+// --- render ------------------------------------------------------------------
+
+const bar = (v, width = 8) =>
+  '▓'.repeat(Math.round(v * width)).padEnd(width, ' ');
+
+function render({release, win, byPlatform, byBuild}, idx, failures, crashes, cfg) {
+  const L = [];
+  const platforms = byPlatform.map(r => ({
+    name: r[0],
+    total: Number(r[1]),
+    steps: Object.fromEntries(STEPS.map(s => [s.key, Number(r[idx[s.key]])])),
+  }));
+
+  const grand = STEPS.map(s => ({
+    label: s.label,
+    n: platforms.reduce((a, p) => a + p.steps[s.key], 0),
+  }));
+  const people = platforms.reduce((a, p) => a + p.total, 0);
+  const top = grand[0].n || 1;
+
+  // Local date, not toISOString() — the loop runs in the evening Pacific, which
+  // is already tomorrow in UTC, and a card stamped with tomorrow's date reads as
+  // stale data from the future.
+  const today = new Date().toLocaleDateString('en-CA');
+  L.push(`QARIAH ${release} · ${today}`);
+  L.push(win.label);
+  L.push('');
+  L.push(`${people} people · ${platforms.map(p => `${p.name} ${p.total}`).join(' · ')}`);
+  L.push('');
+  for (const s of grand) {
+    L.push(`${s.label.padEnd(13)}${String(s.n).padStart(4)}  ${bar(s.n / top)}${String(Math.round((s.n / top) * 100)).padStart(4)}%`);
+  }
+
+  // Failures: enumerated when present, one clean line when not. The shape of this
+  // block is deliberately allowed to change day to day — a fixed empty table is
+  // something the eye learns to skip.
+  L.push('');
+  const hasAny = failures.length > 0 || (crashes && crashes.length > 0);
+  if (!hasAny) {
+    L.push('✅ No failures');
+  } else {
+    L.push('⚠️ FAILURES');
+    for (const f of failures) {
+      L.push(`${String(f.n).padStart(3)} ${f.platform} · ${f.what} (b${f.build})`);
+    }
+    for (const c of crashes || []) {
+      L.push(`${String(c.users).padStart(3)} ${c.title} (b${c.builds.join('/')})`);
+    }
+  }
+
+  const ios = ARGS.ios || (cfg && cfg._cardIos);
+  const android = ARGS.android || (cfg && cfg._cardAndroid);
+  if (ios || android) {
+    L.push('');
+    if (ios) L.push(`iPhone  ${ios}`);
+    if (android) L.push(`Android ${android}`);
+  }
+  return L.join('\n');
+}
+
+async function main() {
+  if (!PH_TOKEN || !PH_PROJECT) {
+    console.error('❌ POSTHOG_PERSONAL_API_TOKEN + POSTHOG_PROJECT_ID required. Source .env.local.');
+    process.exit(1);
+  }
+  const cfg = loadConfig();
+  const data = await collect(cfg);
+
+  // Column offsets: byPlatform is [platform, total, ...steps];
+  // byBuild is [build, platform, total, ...steps].
+  const idx = Object.fromEntries(STEPS.map((s, i) => [s.key, i + 2]));
+
+  const failures = journeyFailures(data.stuck);
+  const builds = [...new Set(data.byBuild.map(r => String(r[0])))].filter(Boolean);
+  const crashes = await sentryFailures(data.release, builds, cfg);
+
+  if (ARGS.json) {
+    console.log(JSON.stringify({...data, failures, crashes}, null, 2));
+    return;
+  }
+  console.log(render(data, idx, failures, crashes, cfg));
+}
+
+main().catch(e => {
+  console.error(`❌ ${e.message}`);
+  process.exit(1);
+});

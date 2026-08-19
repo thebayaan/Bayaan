@@ -93,14 +93,50 @@ const ARGS = parseArgs(process.argv);
 
 // --- PostHog -----------------------------------------------------------------
 
-async function hogql(query) {
+// PostHog applies a DEFAULT `LIMIT 100` to any HogQL query that does not carry
+// one of its own, and it truncates SILENTLY — no error, no flag in the response.
+// That is not a theoretical footgun: it silently corrupted every funnel, cohort,
+// activation and retention figure this script printed once the watched population
+// grew past 100 users. On 2026-08-18 the per-user query returned 100 rows against
+// a real population of 611, so build 1713 reported "9% got value" where the true
+// figure was 59%, and 1717 reported 0% where the truth was 39%. A rollout that was
+// healthy read as broken. The bug was invisible for as long as it was harmless
+// (fewer than 100 users total) and became wrong exactly when the numbers started
+// to matter.
+//
+// What let this survive in plain sight (worth remembering, from PR #315): the
+// headline "N users" comes from a SEPARATE `GROUP BY build` query that was never
+// truncated, while the funnel came from the capped per-user matrix. So the report
+// printed impossible pairs — "1713 — 202 users" directly above "launched: 65" —
+// when every user fires cold_start_began and those two numbers cannot both be
+// true. The contradiction WAS the bug, visible on every run for the life of the
+// 3.2.0 ramp, and nobody read the two lines against each other.
+//
+// So: ALWAYS send an explicit LIMIT, and treat a full result set as a failure
+// rather than a number. If a query ever comes back holding exactly `limit` rows
+// we cannot tell a complete answer from a truncated one, so we refuse to report
+// instead of quietly under-counting.
+const ROW_LIMIT = 100_000;
+
+async function hogql(query, {limit = ROW_LIMIT} = {}) {
+  // Appending unconditionally is safe: every call site here builds its own query
+  // text and none of them set a LIMIT. If one ever does, this throws rather than
+  // producing a query with two LIMIT clauses.
+  if (/\blimit\s+\d/i.test(query)) {
+    throw new Error(
+      'hogql(): query already carries a LIMIT — pass {limit} instead so the ' +
+        'truncation guard can see it.',
+    );
+  }
   const res = await fetch(`${HOST}/api/projects/${PROJECT}/query/`, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${TOKEN}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({query: {kind: 'HogQLQuery', query}}),
+    body: JSON.stringify({
+      query: {kind: 'HogQLQuery', query: `${query}\nLIMIT ${limit}`},
+    }),
     signal: AbortSignal.timeout(90_000),
   });
   if (!res.ok) {
@@ -108,7 +144,15 @@ async function hogql(query) {
       `PostHog ${res.status}: ${(await res.text()).slice(0, 300)}`,
     );
   }
-  return (await res.json()).results || [];
+  const rows = (await res.json()).results || [];
+  if (rows.length >= limit) {
+    throw new Error(
+      `PostHog returned ${rows.length} rows at the ${limit}-row cap — the result ` +
+        'is truncated and every per-user figure derived from it would under-count. ' +
+        'Raise ROW_LIMIT or narrow the window; do NOT report these numbers.',
+    );
+  }
+  return rows;
 }
 
 // Build values are config/CLI-supplied, but they still reach HogQL as literals —

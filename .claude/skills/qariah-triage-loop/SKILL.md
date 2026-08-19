@@ -199,14 +199,78 @@ failure here (the v1→v2 data migration) never files an issue at all.
    omission of this release line — note it and move on. Conversely, an entry listed there
    as *fixed* recurring IS a real regression: escalate it.
 
-### The 20% pause gate
+### The pause gate
 
-If either platform is **at or past `pauseGate.atPercent`**, the run's report must OPEN with
-an unmissable notice — before the issue queue, before anything else:
+**Read the threshold from `pauseGate.atPercent` in the JSON — never from this file.** This
+section used to hardcode "20%" in its heading and its notice text, and that number went stale
+the moment the gate moved to 50%: a skill that confidently states a threshold the source of
+truth disagrees with is worse than one that states none. The same applies to any build number,
+ladder rung or date — they live in the JSON, and only there.
 
-> ⛔ **ROLLOUT AT 20% — OWNER DECISION REQUIRED.** Android holds here by itself. **iOS does
-> not**: Apple advances one rung per day, so without `node scripts/asc-phased-release.mjs pause`
-> it moves to 50% tomorrow. Pause iOS now or confirm you intend to continue.
+If either platform is **at or past `pauseGate.atPercent`**, the run's report must OPEN with an
+unmissable notice — before the issue queue, before anything else. Also read `pauseGate.status`
+and the newest `ownerDecision*` block first: a gate the owner has already ruled on is a
+**deliberate hold**, and must be reported as such rather than as an unanswered question.
+
+> ⛔ **ROLLOUT AT `<atPercent>`% — OWNER DECISION REQUIRED.** Android holds here by itself.
+> **iOS does not**: Apple advances one rung per day, so without
+> `node scripts/asc-phased-release.mjs pause` it moves to the next rung tomorrow. Pause iOS now
+> or confirm you intend to continue.
+
+Two traps this gate has actually fallen into, both worth checking every run:
+
+- **A fresh version resets the ladder.** Shipping a new App Store version ends the previous
+  version's phased release and starts a new one at day 1. "iOS is at 1%" can therefore mean a
+  *new build's* reach while an older build still sits at 50% — not a rollback. Report both.
+- **`pauseGate.atPercent` is a percentage; Apple's ladder is day-indexed.** Convert via the
+  `platforms.ios.ladder` array (day N = ladder[N-1]) rather than assuming, and remember there
+  is no rung between 20% and 50% — overshooting the gate by one day doubles the exposure.
+
+### AUTO-PAUSE iOS AT 50% — the one ramp action the loop MAY take
+
+**Owner instruction, 2026-08-15.** This is a deliberate, narrow exception to the
+"never change a rollout percentage" hard-never below. Read both together.
+
+**When iOS phased release reports `ACTIVE` at day ≥ 6 (≈50%) — or any rung at or past 50% —
+run the pause yourself, immediately, before writing the report:**
+
+```bash
+node scripts/asc-phased-release.mjs pause
+```
+
+Then re-read `status` and confirm it prints `PAUSED`. Report both the action and the
+verification. If the pause fails, say so loudly and tell the owner to run it by hand —
+do not retry in a loop and do not quietly omit it.
+
+**Why this one action, when the rule says never:** pause is the only ramp command that is
+purely *de-escalatory*. It cannot increase anyone's exposure — it freezes the fraction where
+it already is, and `resume` undoes it. The hard-never exists to stop the loop from changing
+how many users are exposed; here, *not acting* is what changes exposure, because Apple's
+ladder advances on its own overnight. Day 7 is 100%, which is the irreversible rung and has
+no rung between it and 50%. Pausing preserves the exposure the owner already chose; letting
+it ride replaces that choice with a timer.
+
+**This exception does NOT extend to:**
+
+- `resume`, `complete`, or `halt` on iOS — all still owner-only, always.
+- Android's `userFraction`, at any value, in either direction. Play holds by itself, so
+  there is no runaway to prevent and therefore no justification.
+- Pausing *below* 50% because the numbers look bad. That is a stop-the-ramp recommendation
+  (see below), not this. Recommend a halt; do not pre-empt it with a pause.
+
+**Where the script lives (corrected 2026-08-18).** `scripts/asc-phased-release.mjs` now lives
+on `qariah-main`, so run it from the repo root — no `cd`, no worktree, no `git show` fallback:
+
+```bash
+cd ~/claude/qariah-v2 && set -a && source .env.local && set +a
+node scripts/asc-phased-release.mjs pause && node scripts/asc-phased-release.mjs status
+```
+
+It previously existed only on the release-line branches, so a bare invocation from the repo
+root failed with `MODULE_NOT_FOUND` — which is part of why the intended 20% hold was missed on
+2026-08-14. If it is ever missing again, that is a REGRESSION: say the lever is unavailable and
+escalate loudly. Never treat a missing script as "nothing to do", and never silently fall back
+to older behaviour (TECH_DEBT #190).
 
 ### Stop-the-ramp conditions
 
@@ -301,19 +365,96 @@ past the cap, AND a one-line tally of the surfaced-not-fixed buckets (native cra
 investigations / reviews / release-health / feature requests) so the owner sees the whole
 picture. Do NOT merge / publish / write external state.
 
-**When a rollout is active (Step 1.5), the ROLLOUT LINE COMES FIRST** — ahead of the draft
-list, in both the summary and the push notification. A ramp anomaly buried under six draft
-PRs is a missed ramp anomaly. Format:
+**When a rollout is active (Step 1.5), THE CARD IS THE REPORT, and it comes FIRST** — ahead
+of the draft list, in both the summary and the push notification. A ramp anomaly buried under
+six draft PRs is a missed ramp anomaly.
+
+**Generate it. Do not hand-write it.** The one-screen card is produced by a script, and the
+whole point is that it cannot drift from the data:
+
+```bash
+node scripts/daily-card.mjs \
+  --ios='<phase from asc-phased-release status>' \
+  --android='<userFraction from the same>'
+```
+
+Paste its output verbatim as the first thing in the report. It renders the since-launch
+population, the per-user journey (installed → opened → past loading → set up → started →
+really used), and any real failure lines, with lab/simulator traffic already excluded.
+
+> ⚠️ **This step is the one that has actually failed, twice, in the same way.** The card was
+> written on 2026-08-15 and this section was not updated to call it, so for days the loop kept
+> emitting the older prose format while the owner believed the new one was in use — and it
+> surfaced only because the owner asked, twice. The lesson is not "remember the card": it is
+> that **a report format lives in a script, and this file's job is to invoke it.** If you find
+> yourself hand-composing the headline, stop — you are reintroducing the bug.
+
+**If a script this skill names is missing, FAIL LOUDLY — never fall back.** A silent
+degradation to superseded behaviour is worse than a crash, because a report that looks fine
+is never investigated (TECH_DEBT #190, and the identical #187 for `asc-phased-release.mjs`).
+Check before reporting:
+
+```bash
+for s in daily-card.mjs asc-phased-release.mjs release-health.mjs \
+         rollout-engagement.mjs play-vitals.mjs triage-digest.mjs; do
+  [ -f "scripts/$s" ] || echo "MISSING SCRIPT: scripts/$s — REPORT THIS, do not work around it"
+done
+```
+
+A missing script is a REGRESSION to report at the top of the run, not a workaround to
+improvise from a branch or a worktree.
+
+Beneath the card, emit the CLINICAL BLOCK below. **No prose. No narrative paragraphs. No
+restating a number in a sentence after you have already put it in a field.** Every line is
+`label  value`. Completeness is not traded away for brevity — every section appears every day,
+and a section with nothing in it prints an explicit zero or `none`, never nothing at all.
 
 ```
-🚦 3.2.0 (1712) — Android 15% · iOS WAITING_FOR_REVIEW · crash-free 100% (n=58 vs baseline 1508 100%/n=679)
-   👥 38 users (~24 expected) · 47% got value · 1 cohort LOW VALUE ⚠ · restore: NOT INSTRUMENTED in this build
-   new issue classes: none on Android · verdict: HEALTHY — continue
+ROLLOUT
+  builds         <iOS release (build)> · <Android release (build)>
+  ladder         iOS day <n>/7 ≈<pct>% <STATE> · Android <pct>% (holds by itself)
+  action due     <none | the exact command, and the date it is due>
+  crash-free     <build> <sess%>/<user%> n=<n> · … (one per live build)
+  baseline       <baseline release> <sess%> n=<n>
+  new classes    <none | ISSUE-ID level count/users first-seen>
+  verdict        HEALTHY | WATCH | HALT
+
+PRIMARY SIGNAL — v1→v2 restore   (silent-failure class; a clean crash rate does NOT clear it)
+  checked        <n> (<organic|lab> split) · not-found <n> · already-done <n> · candidate <n>
+  merged         <n> organic, all-time        ← the outstanding milestone
+  sign-in        <platform/build> <started> → <succeeded> (<pct>%) · abandoned <n>
+
+SECONDARY
+  <signal>       <value>                       (one line each, from watch.secondary)
+
+QUEUE
+  loop-queue     <n> actionable · <n> drafted · <n> closed not-planned · <n> to human · <n> deferred
+  drafts         <PR links, or "none">
+  skip reason    <why the queue was empty/capped — one clause>
+  surfaced       native <n> · investigations <n> · reviews <n> · feedback <n> · release-health <n> · awaiting-merge <n>
+  digest         <url>
+
+CI
+  <status>       <n> gate-fail · <n> cron-stalled · <n> ok
+  <detail line per failure: workflow — cause — run url>
+
+OWNER-OWED
+  1. <action> — <deadline or trigger>
 ```
 
-The engagement clause is not optional garnish: a crash-free percentage with no denominator
-is the number that made a 24-person ramp look like a healthy one. Lead with people, not
-percentages.
+Rules for the block:
+
+- **A field with no data prints `0` or `none`**, never an omitted line. A missing line reads as
+  "not checked" and is indistinguishable from "checked, nothing found".
+- **Never report a percentage without its denominator.** `crash-free 100%` off n=3 is noise;
+  `100% n=259` is a measurement.
+- **Never report an uninstrumented signal as zero.** Print `not instrumented` — the distinction
+  is the whole point of the Step 1.5 markers.
+- **Attribution before alarm** — lab/simulator/virtualized traffic and v1 frame lineage are
+  excluded BEFORE a number reaches the block, not explained away in a footnote after it.
+- Anything that does not fit a field — a judgement call, a caveat that changes how a number
+  should be read — goes in **at most two sentences** under `OWNER-OWED`, not woven through
+  the block.
 
 and when it is not healthy, or at the pause gate, that line becomes the ⛔ notice from
 Step 1.5 instead. If the rollout has reached 100% and settled, say so and remind the owner
@@ -365,9 +506,14 @@ loop only reports it (a lone transient advisory failure is just noted, not escal
 - Never error-out on a transient (offline / rate-limit) — skip the day cleanly.
 - Closing is allowed ONLY for provable non-issues (dev/sim / v1-phantom / already-fixed),
   as `not planned`, with a `triage-state.md` ledger entry. Ambiguous → `investigating`, leave open.
-- **Never advance, pause, halt or otherwise change a rollout percentage** on either store.
+- **Never advance, halt or otherwise change a rollout percentage** on either store.
   The rollout watch (Step 1.5) is report-only; changing the ramp is an owner action, always,
   including when the stop-the-ramp conditions are met — recommend, never execute.
+  **ONE EXCEPTION, added by the owner 2026-08-15: pausing iOS at ≥50%** — see "AUTO-PAUSE iOS
+  AT 50%" in Step 1.5. Pause only, iOS only, at 50% or beyond only. It is allowed precisely
+  because it cannot raise anyone's exposure and because Apple's ladder would otherwise advance
+  unattended to the irreversible 100%. `resume` / `complete` / `halt`, and Android's
+  `userFraction` in either direction, remain owner-only with no exception.
 - **Never open a fix PR out of the rollout watch.** If a ramp anomaly is genuinely
   loop-actionable it will arrive as a filed issue and enter the queue through Step 2 like
   anything else. Do not shortcut telemetry straight into a code change during a ramp.
