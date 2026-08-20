@@ -29,7 +29,7 @@ For the full reasoning, see `planning/adr-qariah-0001-fork-and-rebrand.md` and `
 | `CONTRIBUTING-QARIAH.md` | Fork-specific contribution rules layered on Bayaan's `CONTRIBUTING.md` | Yes |
 | `.github/workflows/branding-conformance.yml` | CI lint against hardcoded brand strings | Yes |
 | `.claude/skills/` | Project-aware skills (sprint kickoff, post-sprint, upstream-first refactor check, divergence audit) | Yes |
-| `.claude/scheduled-tasks/qariah-upstream-sync/` | Weekly upstream-sync cron | Yes |
+| `.claude/scheduled-tasks/` | Claude scheduled tasks (daily triage-fix loop, bi-weekly hygiene sweep). The live `~/.claude/scheduled-tasks/<name>/SKILL.md` paths are SYMLINKS into this dir — run `scripts/link-scheduled-tasks.sh` to establish or repair, `--check` to detect drift. Never edit the live path expecting it to stay local; it is the repo file. | Yes |
 | Everything else | Inherited from Bayaan upstream | Yes (via merges) |
 
 ## Branch model

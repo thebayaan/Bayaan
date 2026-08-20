@@ -404,6 +404,18 @@ done
 A missing script is a REGRESSION to report at the top of the run, not a workaround to
 improvise from a branch or a worktree.
 
+**Also verify the scheduled-task files have not drifted out of version control:**
+
+```bash
+scripts/link-scheduled-tasks.sh --check   # exits non-zero if a live task file is no longer a repo symlink
+```
+
+The scheduled task carries its OWN copy of the report format. When that copy lived outside git
+it silently won over the corrected skill for a full day (2026-08-18). It is now a symlink into
+`.claude/scheduled-tasks/`, so the two cannot diverge — but a runner that rewrites the path in
+place would restore the hazard, and this check is what catches that. Report a non-zero exit;
+re-run without `--check` to repair.
+
 Beneath the card, emit the CLINICAL BLOCK below. **No prose. No narrative paragraphs. No
 restating a number in a sentence after you have already put it in a field.** Every line is
 `label  value`. Completeness is not traded away for brevity — every section appears every day,

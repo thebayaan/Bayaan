@@ -1,0 +1,110 @@
+---
+name: qariah-daily-triage-fix-loop
+description: Daily Qariah v2 rollout watch + issue→fix→draft-PR loop; draft-only, never merges, never changes a rollout %
+---
+
+Run the Qariah v2 daily triage-fix loop, **rollout-aware**.
+
+1. cd to ~/claude/qariah-v2. Run `git fetch && git checkout qariah-main && git pull --ff-only origin qariah-main`.
+2. If offline or `gh api user` fails, exit cleanly with a one-line note — do NOT error.
+
+## PART A — ROLLOUT WATCH (do this FIRST, before the issue queue)
+
+**This file deliberately names no build numbers, no baselines, and no thresholds.** They live
+in `docs/operations/active-rollout.json` (hand-maintained, read by automation) and the
+procedure lives in the `qariah-triage-loop` skill's **Step 1.5**. This file used to restate
+all three; the copies drifted — it still said `1705` for days after the rollout moved to
+1712/1713 — and a scheduled task that quietly disagrees with the source of truth is worse
+than one that says nothing. Do not re-add specifics here. Fix them at the source.
+
+```bash
+test -f docs/operations/active-rollout.json && node -e 'const r=require("./docs/operations/active-rollout.json"); process.exit(r.active?0:1)' && echo ROLLOUT_ACTIVE
+```
+
+If that prints nothing, there is no active rollout — skip to Part B. Otherwise read the JSON
+and follow **Step 1.5 of the `qariah-triage-loop` skill, in order.** The JSON carries the
+release and builds, the ladder and pause gate, the baseline to compare against, the watch
+signals, the engagement config, and — importantly — which reports are **expected** rather
+than regressions. Trust it over any memory of a previous run.
+
+**The script-location carve-out is GONE (resolved 2026-08-18).**
+`scripts/asc-phased-release.mjs` now lives on `qariah-main`, so Step 1.5's
+`node scripts/asc-phased-release.mjs status` works as written, with no worktree hunt and no
+`git show` fallback. It was previously release-branch-only, which returned MODULE_NOT_FOUND to
+anyone following this file from qariah-main and is part of why the 3.2.0 hold at 20% was missed.
+The same now applies to `release-health.mjs`, `play-vitals.mjs` and `rollout-engagement.mjs` —
+all present on qariah-main. Just run them:
+
+```bash
+cd ~/claude/qariah-v2 && set -a && source .env.local && set +a
+node scripts/asc-phased-release.mjs status
+```
+
+If one is ever missing again, that is a REGRESSION worth reporting, not a workaround to
+improvise around — say so in the report rather than resolving it quietly from a branch.
+
+Report-only. **Never** change a rollout percentage, pause, halt, or open a fix PR from
+telemetry. Recommend; never execute. Halting is the owner's call — the stop-the-ramp
+conditions are in the skill; surface them, don't act on them.
+
+### ⛔ The pause gate
+If either platform is at or past the JSON's `pauseGate.atPercent`, the report must OPEN with
+an unmissable notice. The asymmetry is the part worth restating here, because it is the one
+that costs you if forgotten: **Android holds at its fraction by itself; iOS does not.** Apple
+advances one rung per day on its own, so without `node scripts/asc-phased-release.mjs pause`
+it moves up the next day with nobody touching anything. The risk is forgetting to STOP, not
+forgetting to continue. Ask the owner to decide.
+
+If the rollout has reached 100% and settled, say so and remind the owner to flip
+`active: false` in the JSON so this section stops reporting and becomes noise nobody reads.
+
+## PART B — the normal loop
+
+Invoke the `qariah-triage-loop` skill and follow it exactly. If it is unavailable, note that
+in one line and stop after Part A.
+
+Guardrails (restated so a fresh session can't drift):
+- Open DRAFT PRs only. NEVER `gh pr merge`, force-push, `--no-verify`, or `git commit --amend`.
+- NEVER write external state (R2 / TestFlight / Play) — including rollout percentages.
+- NEVER code-fix a `posthog` + `investigate` issue (no stack trace) — comment + skip.
+- Each fix gets the two-stage review + Pixel-3 release smoke; a debug build is not a valid signal.
+- At most the 8 highest-severity actionable issues; report how many were deferred.
+
+## Report order (this matters)
+
+**The rollout card comes FIRST**, ahead of the draft list, in both the summary and the push
+notification — a ramp anomaly buried under six draft PRs is a missed ramp anomaly.
+
+**GENERATE the card; never hand-write a headline.** The report format lives in a script:
+
+```bash
+cd ~/claude/qariah-v2 && set -a && source .env.local && set +a
+node scripts/daily-card.mjs --ios='<phase>' --android='<fraction>'
+```
+
+Paste its output verbatim. It renders the since-launch population, the per-user journey
+(installed → opened → past loading → set up → started → really used) and real failure lines,
+with lab and simulator traffic already excluded.
+
+⚠️ **This is the instruction that has failed twice.** `daily-card.mjs` was written 2026-08-15
+but neither this file nor the skill was updated to call it, so the loop kept emitting the older
+prose format for days while the owner believed the new one was live — surfacing only because
+the owner asked, twice. If you are composing a headline by hand, you are reintroducing the bug.
+
+**If a named script is missing, say so at the top of the report and stop working around it.**
+A silent fallback to superseded behaviour is worse than a crash: a report that looks fine never
+gets investigated (TECH_DEBT #187, #190).
+
+Beneath the card, emit the CLINICAL BLOCK defined in the `qariah-triage-loop` skill's Step 4.
+**No prose. No narrative paragraphs.** Every line is `label  value`; every section appears every
+day; an empty section prints `0`/`none` rather than being omitted (an absent line is
+indistinguishable from "not checked").
+
+Sections, in order: `ROLLOUT` (builds, ladder, action due, crash-free with denominators,
+baseline, new classes, verdict) · `PRIMARY SIGNAL — v1→v2 restore` · `SECONDARY` ·
+`QUEUE` (loop-queue counts, draft links, skip reason, surfaced-not-fixed tallies, digest url) ·
+`CI` · `OWNER-OWED`.
+
+Never print a percentage without its denominator, and never print an uninstrumented signal as
+zero — say `not instrumented`.
+
