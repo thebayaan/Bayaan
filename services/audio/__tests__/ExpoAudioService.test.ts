@@ -308,3 +308,131 @@ describe('ExpoAudioService — Group A characterization', () => {
     expect(listener).toHaveBeenCalledTimes(callCountBeforeUnsubscribe);
   });
 });
+
+/**
+ * Group H — load-window behaviour (the "false ready" fix).
+ *
+ * WHY THIS EXISTS. Two users reported "the recitations won't play": pause
+ * glyph shown, duration visible, position frozen at 0:00. 19 more were found
+ * in telemetry pressing pause/skip/seek while position was still exactly 0.
+ * Reproduced on-device: the player sits in BUFFERING with `error=null` while
+ * buffered position creeps a few hundred ms at a time.
+ *
+ * `waitForLoaded()` resolves rather than rejects when its window expires, and
+ * `loadTrack()` USED TO respond by reporting `state='ready'` and clearing
+ * `lastError` — telling the whole app a track was playable when nothing had
+ * loaded. These tests pin the corrected contract: a load that has not
+ * confirmed is reported as still `loading`, never as `ready`, and never as an
+ * error either (it is usually still downloading and will succeed).
+ */
+describe('ExpoAudioService — Group H: load-window behaviour', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('H1: an unconfirmed load reports LOADING, not ready, and is not an error', async () => {
+    const {service, player} = makeService();
+
+    // The player never emits isLoaded:true — what a 195 MB surah looks like
+    // on a weak link at t=5s.
+    const loading = service.loadTrack('https://example.test/002.mp3');
+    await jest.advanceTimersByTimeAsync(5000);
+    await expect(loading).resolves.toBeUndefined();
+
+    expect(player.isLoaded).toBe(false);
+    expect(service.getIsLoaded()).toBe(false);
+
+    // The fix: honest state. Still loading, flagged, and NOT an error —
+    // the download is very likely still in flight.
+    expect(service.getPlaybackState()).toBe('loading');
+    expect(service.getLoadTimedOut()).toBe(true);
+    expect(service.getLastError()).toBeNull();
+    expect(service.getCurrentUrl()).toBe('https://example.test/002.mp3');
+  });
+
+  it('H2: a load that confirms in time still reports READY and clears the flag', async () => {
+    const {service, player} = makeService();
+
+    player.replace.mockImplementationOnce(async () => {
+      player.isLoaded = false;
+      setTimeout(() => player.simulateLoaded(8524), 0);
+    });
+
+    const loading = service.loadTrack('https://example.test/002.mp3');
+    await jest.advanceTimersByTimeAsync(10);
+    await loading;
+
+    expect(service.getPlaybackState()).toBe('ready');
+    expect(service.getLoadTimedOut()).toBe(false);
+    expect(service.getLastError()).toBeNull();
+    expect(service.getDuration()).toBe(8524);
+  });
+
+  it('H3: a confirmed load AFTER a timed-out one clears the stale flag', async () => {
+    const {service, player} = makeService();
+
+    const slow = service.loadTrack('https://example.test/002.mp3');
+    await jest.advanceTimersByTimeAsync(5000);
+    await slow;
+    expect(service.getLoadTimedOut()).toBe(true);
+
+    // User backs out and picks a short surah that loads promptly.
+    player.replace.mockImplementationOnce(async () => {
+      player.isLoaded = false;
+      setTimeout(() => player.simulateLoaded(56), 0);
+    });
+    const fast = service.loadTrack('https://example.test/001.mp3');
+    await jest.advanceTimersByTimeAsync(10);
+    await fast;
+
+    expect(service.getLoadTimedOut()).toBe(false);
+    expect(service.getPlaybackState()).toBe('ready');
+  });
+
+  it('H4: a real load failure is still an error — the fix must not mask it', async () => {
+    const {service, player} = makeService();
+    const boom = new Error('network down');
+    player.replace.mockRejectedValueOnce(boom);
+
+    await expect(
+      service.loadTrack('https://example.test/002.mp3'),
+    ).rejects.toThrow('network down');
+
+    expect(service.getPlaybackState()).toBe('error');
+    expect(service.getLastError()).toBe(boom);
+  });
+
+  it('H5: a timed-out load does NOT clear a previously recorded error', async () => {
+    const {service, player} = makeService();
+
+    player.replace.mockRejectedValueOnce(new Error('first failure'));
+    await expect(service.loadTrack('https://example.test/a.mp3')).rejects.toThrow();
+    expect(service.getLastError()).not.toBeNull();
+
+    // A subsequent slow load must not paper over the earlier failure by
+    // clearing lastError on the strength of a load that never confirmed.
+    const slow = service.loadTrack('https://example.test/002.mp3');
+    await jest.advanceTimersByTimeAsync(5000);
+    await slow;
+
+    expect(service.getLastError()?.message).toBe('first failure');
+    expect(service.getPlaybackState()).toBe('loading');
+  });
+
+  it('H6: cleanup() clears the timed-out flag', async () => {
+    const {service} = makeService();
+    const slow = service.loadTrack('https://example.test/002.mp3');
+    await jest.advanceTimersByTimeAsync(5000);
+    await slow;
+    expect(service.getLoadTimedOut()).toBe(true);
+
+    service.cleanup();
+    expect(service.getLoadTimedOut()).toBe(false);
+    expect(service.getPlaybackState()).toBe('idle');
+  });
+});

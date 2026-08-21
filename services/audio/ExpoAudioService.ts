@@ -36,6 +36,10 @@ class ExpoAudioService {
   private currentUrl: string | null = null;
   private stateListeners: Set<StateListener> = new Set();
   private playbackState: PlaybackState = 'idle';
+  /** True when the last loadTrack() returned before the player confirmed
+   *  the source was loaded. The track may still be buffering; callers use
+   *  this to tell "ready" apart from "gave up waiting". */
+  private loadTimedOut = false;
   private lastError: Error | null = null;
 
   private constructor() {
@@ -146,11 +150,24 @@ class ExpoAudioService {
       await this.player.replace(source);
 
       // Wait for the player to report the new source is loaded (event-driven)
-      await ready;
+      const loaded = await ready;
 
       this.currentUrl = url;
-      this.playbackState = 'ready';
-      this.lastError = null;
+      this.loadTimedOut = !loaded;
+      if (loaded) {
+        this.playbackState = 'ready';
+        this.lastError = null;
+      } else {
+        // The window expired without the player confirming the source loaded.
+        // It is almost certainly STILL loading — a 195 MB surah over a weak
+        // link needs far longer than 5s — so this is NOT an error and must not
+        // be reported as one. But it is not `ready` either, and saying so is
+        // what let the app present a playable-looking track whose position sat
+        // at 0:00 forever with nothing on screen to explain it. Stay in
+        // `loading`, and leave `lastError` untouched rather than clearing a
+        // real earlier failure on the strength of a load that never happened.
+        this.playbackState = 'loading';
+      }
       this.notifyListeners();
 
       if (__DEV__)
@@ -181,11 +198,11 @@ class ExpoAudioService {
    * devices and hard-locked the UI at play (Redmi Note 9, root-caused
    * 2026-06-19). The event is delivered native->JS and never blocks.
    */
-  private waitForLoaded(timeoutMs = 5000): Promise<void> {
+  private waitForLoaded(timeoutMs = 5000): Promise<boolean> {
     const player = this.player;
-    if (!player) return Promise.resolve();
+    if (!player) return Promise.resolve(false);
 
-    return new Promise<void>(resolve => {
+    return new Promise<boolean>(resolve => {
       let settled = false;
       let seenUnloaded = false;
       let sub: {remove: () => void} | undefined;
@@ -200,7 +217,7 @@ class ExpoAudioService {
       // next true anyway rather than stalling until the timeout.
       const acceptStaleAfterMs = 500;
 
-      const finish = (): void => {
+      const finish = (loaded: boolean): void => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
@@ -209,14 +226,14 @@ class ExpoAudioService {
         } catch {
           // listener already gone; ignore
         }
-        resolve();
+        resolve(loaded);
       };
 
       const timer = setTimeout(() => {
         if (__DEV__) {
           console.warn('[ExpoAudioService] Timeout waiting for track to load');
         }
-        finish();
+        finish(false);
       }, timeoutMs);
 
       sub = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {
@@ -227,7 +244,7 @@ class ExpoAudioService {
         // isLoaded === true: accept once the new source has confirmed loading
         // (seenUnloaded), or once the stale-status grace window has elapsed.
         if (seenUnloaded || Date.now() - armedAt >= acceptStaleAfterMs) {
-          finish();
+          finish(true);
         }
       });
     });
@@ -449,6 +466,10 @@ class ExpoAudioService {
   /**
    * Get current playback state
    */
+  getLoadTimedOut(): boolean {
+    return this.loadTimedOut;
+  }
+
   getPlaybackState(): PlaybackState {
     return this.playbackState;
   }
@@ -489,6 +510,7 @@ class ExpoAudioService {
     this.currentUrl = null;
     this.playbackState = 'idle';
     this.lastError = null;
+    this.loadTimedOut = false;
     this.stateListeners.clear();
     if (__DEV__) console.log('[ExpoAudioService] Cleaned up');
   }
