@@ -17,8 +17,22 @@
  * @ai
  */
 
-/** Player states that mean "waiting for audio", as surfaced by the store. */
-const WAITING_STATES = ['buffering', 'loading'] as const;
+/**
+ * Player states during which a frozen position means playback is stuck.
+ *
+ * `playing` is deliberately included, and it is the load-bearing one. The
+ * on-device reproduction of the reported bug showed the media session in
+ * state=PLAYING with position pinned at 0:00 and the transport showing the
+ * pause glyph — the app believed it was playing while nothing was arriving.
+ * An earlier version of this module gated on buffering/loading alone, which
+ * left exactly the reported symptom uncovered. A player that claims to be
+ * playing while its position does not move is the strongest stall signal we
+ * have, so it must be in this set.
+ *
+ * `paused` / `ready` / `idle` / `error` stay OUT: a motionless position is
+ * correct in those states and a notice there would be a lie.
+ */
+const STALL_CANDIDATE_STATES = ['buffering', 'loading', 'playing'] as const;
 
 export type StallNotice = null | 'slow' | 'stalled';
 
@@ -57,13 +71,45 @@ export const INITIAL_STALL_TRACKER: StallTracker = {
 
 export interface StallInput {
   nowMs: number;
-  /** The store's playback state. Anything outside WAITING_STATES clears. */
+  /**
+   * The store's playback state. Anything outside STALL_CANDIDATE_STATES
+   * clears the notice — unless `loadTimedOut` says otherwise.
+   */
   state: string;
   positionSec: number;
+  /**
+   * True when the last loadTrack() gave up waiting for the player to confirm
+   * the source loaded.
+   *
+   * This exists because the store's own state is NOT trustworthy during the
+   * failure we are detecting. Measured on a Pixel 3 against a throttled CDN:
+   * for 77 seconds the store reported 'ready' and trackLoading false while
+   * the media session sat in BUFFERING with position frozen. No status update
+   * ever arrived, so nothing in the store ever moved off its initial value.
+   * Keying the notice on state alone therefore misses the real bug entirely.
+   */
+  loadTimedOut?: boolean;
 }
 
-function isWaiting(state: string): boolean {
-  return (WAITING_STATES as readonly string[]).includes(state);
+function isStallCandidate(state: string): boolean {
+  return (STALL_CANDIDATE_STATES as readonly string[]).includes(state);
+}
+
+/**
+ * States in which a timed-out load must stay silent.
+ *
+ * 'paused' / 'stopped' / 'ended' mean the user (or the queue) deliberately
+ * stopped, so a frozen position is expected and a notice would be a lie.
+ * 'error' already has its own user-facing surface; two messages for one
+ * failure is worse than one.
+ */
+const SILENT_STATES = ['paused', 'stopped', 'ended', 'error'] as const;
+
+function timedOutAndNotSilenced(input: StallInput): boolean {
+  return (
+    input.loadTimedOut === true &&
+    !(SILENT_STATES as readonly string[]).includes(input.state)
+  );
 }
 
 /** Non-finite position (NaN/Infinity) is treated as 0 rather than propagated. */
@@ -82,9 +128,10 @@ export function advanceStallTracker(
 ): StallTracker {
   const position = sanitize(input.positionSec);
 
-  // Not waiting → nothing to report, and the window resets so the next wait
-  // starts from zero rather than inheriting a stale timestamp.
-  if (!isWaiting(input.state)) {
+  // Not a state where a frozen position means trouble → nothing to report,
+  // and the window resets so the next wait starts from zero rather than
+  // inheriting a stale timestamp.
+  if (!isStallCandidate(input.state) && !timedOutAndNotSilenced(input)) {
     return {waitingSince: null, lastPositionSec: position, notice: null};
   }
 

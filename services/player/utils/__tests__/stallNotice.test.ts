@@ -18,8 +18,10 @@ function run(
 }
 
 describe('advanceStallTracker', () => {
-  it('reports nothing while idle, playing, paused or ready', () => {
-    for (const state of ['idle', 'playing', 'paused', 'ready', 'error']) {
+  it('reports nothing while idle, paused, ready or errored', () => {
+    // NB: 'playing' is deliberately NOT here — see the frozen-playing tests
+    // below. A motionless position is only *correct* in these states.
+    for (const state of ['idle', 'paused', 'ready', 'error']) {
       expect(
         advanceStallTracker(INITIAL_STALL_TRACKER, {
           nowMs: 999_999,
@@ -110,12 +112,94 @@ describe('advanceStallTracker', () => {
     const notices = run([
       {nowMs: 0, state: 'buffering', positionSec: 0},
       {nowMs: T.slowMs, state: 'buffering', positionSec: 0},
-      {nowMs: T.slowMs + 1, state: 'playing', positionSec: 0},
+      {nowMs: T.slowMs + 1, state: 'paused', positionSec: 0},
       {nowMs: T.slowMs + 2, state: 'buffering', positionSec: 0},
       {nowMs: T.slowMs + 3, state: 'buffering', positionSec: 0},
     ]);
     // The final tick is only 1ms into a fresh window, so it must be quiet.
     expect(notices).toEqual([null, 'slow', null, null, null]);
+  });
+
+  // --- The reported bug, exactly as reproduced on a Pixel 3 -------------
+  // media_session showed state=PLAYING, position pinned at 0, pause glyph on
+  // screen, and nothing on screen said anything was wrong.
+
+  it('reports a stall when the player claims to be playing but never advances', () => {
+    const notices = run([
+      {nowMs: 0, state: 'playing', positionSec: 0},
+      {nowMs: T.slowMs, state: 'playing', positionSec: 0},
+      {nowMs: T.stalledMs, state: 'playing', positionSec: 0},
+    ]);
+    expect(notices).toEqual([null, 'slow', 'stalled']);
+  });
+
+  it('stays silent while playback is genuinely advancing', () => {
+    // The false-positive guard for the change above: normal playback moves
+    // position every tick, so the window resets and the user is never nagged.
+    const notices = run(
+      Array.from({length: 40}, (_, i) => ({
+        nowMs: i * 1000,
+        state: 'playing',
+        positionSec: i,
+      })),
+    );
+    expect(notices.every(n => n === null)).toBe(true);
+  });
+
+  it('escalates across a buffering -> frozen-playing transition', () => {
+    // The player flipping to 'playing' must not reset the clock when nothing
+    // actually moved; that flip is what hid the bug from the first version.
+    const notices = run([
+      {nowMs: 0, state: 'buffering', positionSec: 0},
+      {nowMs: T.slowMs, state: 'buffering', positionSec: 0},
+      {nowMs: T.stalledMs, state: 'playing', positionSec: 0},
+    ]);
+    expect(notices).toEqual([null, 'slow', 'stalled']);
+  });
+
+  // --- loadTimedOut: the signal that survives an un-updating store --------
+  // Measured on a Pixel 3 against a throttled CDN: 77s of store state 'ready'
+  // + trackLoading false, while the media session sat in BUFFERING with a
+  // frozen position. State alone cannot see this; loadTimedOut can.
+
+  it("reports a stall when the load timed out and the store still says 'ready'", () => {
+    const notices = run([
+      {nowMs: 0, state: 'ready', positionSec: 0, loadTimedOut: true},
+      {nowMs: T.slowMs, state: 'ready', positionSec: 0, loadTimedOut: true},
+      {nowMs: T.stalledMs, state: 'ready', positionSec: 0, loadTimedOut: true},
+    ]);
+    expect(notices).toEqual([null, 'slow', 'stalled']);
+  });
+
+  it("stays silent in 'ready' when the load did NOT time out", () => {
+    // A cued-but-not-started track is a normal resting state, not a stall.
+    const notices = run([
+      {nowMs: 0, state: 'ready', positionSec: 0},
+      {nowMs: T.stalledMs, state: 'ready', positionSec: 0},
+    ]);
+    expect(notices).toEqual([null, null]);
+  });
+
+  it('never nags when the user deliberately paused, even after a timeout', () => {
+    for (const state of ['paused', 'stopped', 'ended', 'error']) {
+      const notices = run([
+        {nowMs: 0, state, positionSec: 12, loadTimedOut: true},
+        {nowMs: T.stalledMs, state, positionSec: 12, loadTimedOut: true},
+      ]);
+      expect(notices).toEqual([null, null]);
+    }
+  });
+
+  it('clears a timed-out stall as soon as audio actually moves', () => {
+    // loadTimedOut stays true until the next load, so position movement is
+    // what must clear the notice — otherwise it would stick during playback.
+    const notices = run([
+      {nowMs: 0, state: 'playing', positionSec: 0, loadTimedOut: true},
+      {nowMs: T.stalledMs, state: 'playing', positionSec: 0, loadTimedOut: true},
+      {nowMs: T.stalledMs + 1000, state: 'playing', positionSec: 3, loadTimedOut: true},
+      {nowMs: T.stalledMs + 2000, state: 'playing', positionSec: 6, loadTimedOut: true},
+    ]);
+    expect(notices).toEqual([null, 'stalled', null, null]);
   });
 
   it('does not report when the clock does not advance', () => {

@@ -435,4 +435,23 @@ describe('ExpoAudioService — Group H: load-window behaviour', () => {
     expect(service.getLoadTimedOut()).toBe(false);
     expect(service.getPlaybackState()).toBe('idle');
   });
+
+  it('H7: clearLoadTimedOut() resets the marker once audio is playing', async () => {
+    // The provider calls this on every status update with playing===true.
+    // Without it the marker survives until the NEXT loadTrack(), which would
+    // pin the "still loading" notice over healthy playback if the JS progress
+    // store ever desyncs from the native player after a wedge.
+    const {service} = makeService();
+    const slow = service.loadTrack('https://example.test/002.mp3');
+    await jest.advanceTimersByTimeAsync(5000);
+    await slow;
+    expect(service.getLoadTimedOut()).toBe(true);
+
+    service.clearLoadTimedOut();
+    expect(service.getLoadTimedOut()).toBe(false);
+
+    // Idempotent: the provider calls it on EVERY status update.
+    service.clearLoadTimedOut();
+    expect(service.getLoadTimedOut()).toBe(false);
+  });
 });

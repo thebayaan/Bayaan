@@ -275,6 +275,11 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
       });
 
       if (status.playing) {
+        // Audio is genuinely running, so any earlier load timeout is history.
+        // Leaving the marker set would pin the "still loading" notice over
+        // healthy playback if the JS progress store ever desyncs.
+        expoAudioService.clearLoadTimedOut();
+
         persistCurrentProgress(status.currentTime, status.duration);
 
         // Update meaningful listen tracker (currentTime is in seconds)

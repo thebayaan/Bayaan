@@ -464,10 +464,26 @@ class ExpoAudioService {
   }
 
   /**
-   * Get current playback state
+   * True when the last loadTrack() returned before the player confirmed the
+   * source had loaded. Consumed by the stalled-playback notice.
    */
   getLoadTimedOut(): boolean {
     return this.loadTimedOut;
+  }
+
+  /**
+   * Clear the timed-out marker once audio is genuinely playing.
+   *
+   * Without this the flag survives until the NEXT loadTrack(), so a session
+   * that timed out and then recovered would keep claiming it had timed out.
+   * The stall notice normally clears on position movement, but the JS
+   * progress store can desync from the native player after a wedge — in that
+   * case the flag is the only thing still asserting a problem, and it would
+   * pin a "still loading" message over healthy playback. Cheap and
+   * idempotent, so it is safe to call on every status update.
+   */
+  clearLoadTimedOut(): void {
+    this.loadTimedOut = false;
   }
 
   getPlaybackState(): PlaybackState {

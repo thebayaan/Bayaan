@@ -14,6 +14,7 @@
 import {useEffect, useRef, useState} from 'react';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useProgress} from '@/services/player/store/progressStore';
+import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {
   advanceStallTracker,
   INITIAL_STALL_TRACKER,
@@ -40,6 +41,11 @@ export function useStalledPlaybackNotice(): StallNotice {
         nowMs: Date.now(),
         state: latest.current.state,
         positionSec: latest.current.position,
+        // Read straight off the service rather than the store: during the
+        // real failure the store never updates at all (measured: 77s of
+        // 'ready' while the player sat in BUFFERING), so the store cannot be
+        // the source of truth for "we gave up waiting".
+        loadTimedOut: expoAudioService.getLoadTimedOut(),
       });
       setNotice(prev =>
         prev === tracker.current.notice ? prev : tracker.current.notice,
