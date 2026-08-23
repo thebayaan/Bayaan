@@ -1,7 +1,7 @@
 import {create} from 'zustand';
-import {persist, createJSONStorage} from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {persist} from 'zustand/middleware';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
 
 const STORAGE_KEY = 'loved-tracks-store';
 
@@ -189,7 +189,7 @@ export const useLovedStore = create<LovedTracksState>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: guardedJSONStorage(STORAGE_KEY),
       partialize: state => ({
         tracks: state.tracks,
         lastSynced: state.lastSynced,

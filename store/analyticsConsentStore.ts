@@ -1,6 +1,6 @@
 import {create} from 'zustand';
-import {createJSONStorage, persist} from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {persist} from 'zustand/middleware';
+import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
 
 /**
  * User consent for anonymous product-usage analytics.
@@ -25,7 +25,7 @@ export const useAnalyticsConsentStore = create<AnalyticsConsentState>()(
     }),
     {
       name: 'analytics-consent-store',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: guardedJSONStorage('analytics-consent-store'),
     },
   ),
 );

@@ -1,10 +1,10 @@
 import {create} from 'zustand';
-import {persist, createJSONStorage} from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {persist} from 'zustand/middleware';
 import type {DownloadedTafseerMeta} from '@/types/tafseer';
 import {tafseerApiService} from '@/services/tafseer/TafseerApiService';
 import {tafseerDbService} from '@/services/tafseer/TafseerDbService';
 import {AVAILABLE_TAFASEER} from '@/data/availableTafaseer';
+import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
 
 interface TafseerStoreState {
   // Metadata for downloaded tafaseer (synced from SQLite)
@@ -106,7 +106,7 @@ export const useTafseerStore = create<TafseerStoreState>()(
     }),
     {
       name: 'tafseer-store',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: guardedJSONStorage('tafseer-store'),
       version: 3,
       // Only persist selected tafseer
       partialize: state => ({
