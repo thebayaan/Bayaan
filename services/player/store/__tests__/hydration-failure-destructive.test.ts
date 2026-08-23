@@ -6,8 +6,12 @@
  * `favoriteRecitersStore` is the store under test because it is one of the two
  * landing sites for the v1 -> v2 migration (the other is `lovedStore`), so a
  * silent overwrite here destroys data the migration just successfully restored.
- * The guard itself is shared by all 16 persisted stores
+ * The guard itself is shared by all 17 persisted stores
  * (`services/storage/hydrationGuardedStorage.ts`), so this covers the class.
+ * "one store's failure does not block another store" is asserted separately
+ * against a second real store (`hooks/useSettings.ts`), because a shared/global
+ * flag would pass every single-store test here while silently stopping the
+ * whole app from saving.
  *
  * Before the fix, "overwrites seeded data after a failed read" FAILED: zustand's
  * persist middleware calls `setItem()` on every `set()` with no hydration check,
@@ -24,6 +28,8 @@
 import type {Reciter} from '@/data/reciterData';
 
 const STORAGE_KEY = 'player-favorite-reciters-storage';
+/** A SECOND real persisted store, for the cross-store isolation test. */
+const SETTINGS_KEY = 'settings-storage';
 
 /**
  * The exact iOS data-protection failure seen in production (QARIAHV2-20).
@@ -42,13 +48,20 @@ const mockReadError = Object.assign(
 // permits a factory to close over out-of-scope bindings named this way. Safe
 // here because nothing requires the mocked module until `loadStore()` runs.
 let mockDisk: Record<string, string> = {};
-let mockFailReads = false;
+// 'none' | 'all' | a set of keys. The per-key form exists so one store's read
+// can fail while another's succeeds, which is what the isolation test needs.
+let mockFailReadsFor: 'none' | 'all' | Set<string> = 'none';
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: {
     getItem: jest.fn(async (key: string) => {
-      if (mockFailReads) throw mockReadError;
+      if (
+        mockFailReadsFor === 'all' ||
+        (mockFailReadsFor instanceof Set && mockFailReadsFor.has(key))
+      ) {
+        throw mockReadError;
+      }
       return Object.prototype.hasOwnProperty.call(mockDisk, key)
         ? mockDisk[key]
         : null;
@@ -93,6 +106,19 @@ function persistedIds(): string[] {
   return JSON.parse(raw).state.favoriteReciterIds;
 }
 
+function seedSettings(preferences: Record<string, string>): void {
+  mockDisk[SETTINGS_KEY] = JSON.stringify({
+    state: {reciterPreferences: preferences},
+    version: 0,
+  });
+}
+
+function persistedPreferences(): Record<string, string> {
+  const raw = mockDisk[SETTINGS_KEY];
+  if (!raw) return {};
+  return JSON.parse(raw).state.reciterPreferences;
+}
+
 /** Fresh module registry per test — persist hydrates once, at module load. */
 function loadStore() {
   let store: typeof import('../favoriteRecitersStore').useFavoriteRecitersStore;
@@ -101,6 +127,21 @@ function loadStore() {
   });
   // @ts-expect-error assigned synchronously inside isolateModules
   return store;
+}
+
+/**
+ * Load TWO real persisted stores into ONE module registry — the same shape the
+ * running app has, where every store shares a single AsyncStorage.
+ */
+function loadBothStores() {
+  let favorites: typeof import('../favoriteRecitersStore').useFavoriteRecitersStore;
+  let settings: typeof import('@/hooks/useSettings').useSettings;
+  jest.isolateModules(() => {
+    favorites = require('../favoriteRecitersStore').useFavoriteRecitersStore;
+    settings = require('@/hooks/useSettings').useSettings;
+  });
+  // @ts-expect-error both assigned synchronously inside isolateModules
+  return {favorites, settings};
 }
 
 /** Let the hydration promise chain (and any queued write) settle. */
@@ -117,7 +158,7 @@ describe('persisted store hydration failure', () => {
 
   beforeEach(() => {
     mockDisk = {};
-    mockFailReads = false;
+    mockFailReadsFor = 'none';
     // The guard warns in __DEV__ on every suppressed write; silence it here and
     // assert on it instead of letting it flood the runner output.
     warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -129,7 +170,7 @@ describe('persisted store hydration failure', () => {
 
   it('does not overwrite stored favourites when the hydrating read fails', async () => {
     seedDisk(['reciter-alpha', 'reciter-beta']);
-    mockFailReads = true;
+    mockFailReadsFor = 'all';
 
     const useFavoriteRecitersStore = loadStore();
     await settle();
@@ -212,15 +253,49 @@ describe('persisted store hydration failure', () => {
     // A recovered read is out of scope for this fix (see #329) — what matters
     // is that the refusal does not lapse and let a later write through.
     seedDisk(['reciter-alpha']);
-    mockFailReads = true;
+    mockFailReadsFor = 'all';
 
     const useFavoriteRecitersStore = loadStore();
     await settle();
 
-    mockFailReads = false; // storage becomes readable again mid-process
+    mockFailReadsFor = 'none'; // storage becomes readable again mid-process
     useFavoriteRecitersStore.getState().addFavoriteReciter(gamma);
     await settle();
 
     expect(persistedIds()).toEqual(['reciter-alpha']);
+  });
+
+  it("one store's failed read does not suppress a DIFFERENT store's writes", async () => {
+    // The guard state lives in a closure created per `guardedJSONStorage(name)`
+    // call, so each store owns its own gate. If that ever regresses to shared
+    // module-level state, a single unreadable key would silently stop the WHOLE
+    // app from saving anything — a far worse outcome than the bug being fixed,
+    // and one every single-store test above would still pass through.
+    seedDisk(['reciter-alpha']);
+    seedSettings({'reciter-alpha': 'hafs'});
+    // ONLY the favourites key is unreadable.
+    mockFailReadsFor = new Set([STORAGE_KEY]);
+
+    const {favorites, settings} = loadBothStores();
+    await settle();
+
+    expect(favorites.persist.hasHydrated()).toBe(false);
+    expect(settings.persist.hasHydrated()).toBe(true);
+    expect(settings.getState().reciterPreferences).toEqual({
+      'reciter-alpha': 'hafs',
+    });
+
+    // One ordinary write against each store.
+    favorites.getState().addFavoriteReciter(gamma);
+    settings.getState().setReciterPreference('reciter-beta', 'warsh');
+    await settle();
+
+    // The blocked store kept the user's stored data...
+    expect(persistedIds()).toEqual(['reciter-alpha']);
+    // ...and the healthy store persisted normally, keeping its existing entry.
+    expect(persistedPreferences()).toEqual({
+      'reciter-alpha': 'hafs',
+      'reciter-beta': 'warsh',
+    });
   });
 });

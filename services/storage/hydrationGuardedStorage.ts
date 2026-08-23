@@ -40,6 +40,13 @@
  * therefore keys off resolve-vs-reject, never off the value — so first-run
  * persistence keeps working exactly as before.
  *
+ * All 17 persisted stores go through this module. When adding a persisted
+ * store, use `guardedJSONStorage` — the completeness check is that every
+ * `persist(` call site in the tree names it. Note that a store can reach
+ * AsyncStorage through the `@/utils/storage` alias rather than importing it
+ * directly (`hooks/useSettings.ts` does), so grepping for AsyncStorage alone
+ * under-counts; grep for `persist(`.
+ *
  * Deliberately NOT done here (see #329): retrying the read harder, or writing
  * defaults back after a failed read. Recovering a readable container mid-process
  * (`applicationProtectedDataDidBecomeAvailable`) is the follow-up; blocking the
