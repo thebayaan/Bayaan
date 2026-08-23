@@ -2,12 +2,15 @@ import {
   advanceStallTracker,
   DEFAULT_STALL_THRESHOLDS as T,
   INITIAL_STALL_TRACKER,
+  type StallInput,
   type StallTracker,
 } from '../stallNotice';
 
 /** Drive a sequence of ticks and return the notice after each. */
 function run(
-  ticks: Array<{nowMs: number; state: string; positionSec: number}>,
+  // Use the real StallInput type rather than a local structural copy, so a
+  // new field on the reducer's input cannot silently bypass typechecking here.
+  ticks: StallInput[],
   start: StallTracker = INITIAL_STALL_TRACKER,
 ) {
   let t = start;
@@ -195,9 +198,24 @@ describe('advanceStallTracker', () => {
     // what must clear the notice — otherwise it would stick during playback.
     const notices = run([
       {nowMs: 0, state: 'playing', positionSec: 0, loadTimedOut: true},
-      {nowMs: T.stalledMs, state: 'playing', positionSec: 0, loadTimedOut: true},
-      {nowMs: T.stalledMs + 1000, state: 'playing', positionSec: 3, loadTimedOut: true},
-      {nowMs: T.stalledMs + 2000, state: 'playing', positionSec: 6, loadTimedOut: true},
+      {
+        nowMs: T.stalledMs,
+        state: 'playing',
+        positionSec: 0,
+        loadTimedOut: true,
+      },
+      {
+        nowMs: T.stalledMs + 1000,
+        state: 'playing',
+        positionSec: 3,
+        loadTimedOut: true,
+      },
+      {
+        nowMs: T.stalledMs + 2000,
+        state: 'playing',
+        positionSec: 6,
+        loadTimedOut: true,
+      },
     ]);
     expect(notices).toEqual([null, 'stalled', null, null]);
   });

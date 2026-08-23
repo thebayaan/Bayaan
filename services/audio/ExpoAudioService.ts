@@ -40,6 +40,17 @@ class ExpoAudioService {
    *  the source was loaded. The track may still be buffering; callers use
    *  this to tell "ready" apart from "gave up waiting". */
   private loadTimedOut = false;
+  /**
+   * Cancels the in-flight waitForLoaded() window, if any.
+   *
+   * The wait is armed BEFORE player.replace() so the load->ready transition
+   * cannot be missed. That ordering means a replace() rejection would
+   * otherwise leave the window's 5s timer and its status listener alive: they
+   * outlive the failed load, leak a listener per failure, and eventually log
+   * a misleading "Timeout waiting for track to load" for what was really a
+   * network error. loadTrack()'s failure path calls this to tear it down.
+   */
+  private cancelLoadWait: (() => void) | null = null;
   private lastError: Error | null = null;
 
   private constructor() {
@@ -176,6 +187,9 @@ class ExpoAudioService {
           this.getDuration(),
         );
     } catch (error) {
+      // Tear down the readiness window armed before replace(). Without this a
+      // replace() rejection leaves its 5s timer and status listener alive.
+      this.cancelLoadWait?.();
       console.error('[ExpoAudioService] Failed to load track:', error);
       this.playbackState = 'error';
       this.lastError =
@@ -220,6 +234,7 @@ class ExpoAudioService {
       const finish = (loaded: boolean): void => {
         if (settled) return;
         settled = true;
+        this.cancelLoadWait = null;
         clearTimeout(timer);
         try {
           sub?.remove();
@@ -235,6 +250,11 @@ class ExpoAudioService {
         }
         finish(false);
       }, timeoutMs);
+
+      // Expose a teardown so a failed replace() can close this window
+      // instead of leaving it armed. Settling with `false` is correct: the
+      // source never confirmed loaded.
+      this.cancelLoadWait = () => finish(false);
 
       sub = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {
         if (!status?.isLoaded) {
@@ -483,6 +503,7 @@ class ExpoAudioService {
    * idempotent, so it is safe to call on every status update.
    */
   clearLoadTimedOut(): void {
+    this.cancelLoadWait?.();
     this.loadTimedOut = false;
   }
 

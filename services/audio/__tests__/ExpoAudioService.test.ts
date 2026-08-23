@@ -90,6 +90,11 @@ class FakeAudioPlayer {
     return {remove: () => void this.statusListeners.delete(cb)};
   }
 
+  /** How many status listeners are currently attached (leak assertions). */
+  get listenerCount(): number {
+    return this.statusListeners.size;
+  }
+
   private emitStatus(isLoaded: boolean) {
     const status: FakeStatus = {
       isLoaded,
@@ -332,6 +337,12 @@ describe('ExpoAudioService — Group H: load-window behaviour', () => {
   });
 
   afterEach(() => {
+    // Clear BEFORE switching back to real timers. A test that starts a load
+    // without awaiting it leaves the 5s load-window timer pending; handing
+    // that to the real clock lets it fire after the test has finished, which
+    // logs "Cannot log after tests are done" and leaves jest with an open
+    // handle (a non-zero exit even though every test passed).
+    jest.clearAllTimers();
     jest.useRealTimers();
   });
 
@@ -434,6 +445,33 @@ describe('ExpoAudioService — Group H: load-window behaviour', () => {
     service.cleanup();
     expect(service.getLoadTimedOut()).toBe(false);
     expect(service.getPlaybackState()).toBe('idle');
+  });
+
+  it('H8: a failed replace() tears down the readiness window it armed', async () => {
+    // The wait is armed BEFORE replace() so the load->ready edge cannot be
+    // missed. That ordering means a replace() rejection used to leave the 5s
+    // timer AND the playbackStatusUpdate listener alive: one leaked listener
+    // per failed load, plus a misleading "Timeout waiting for track to load"
+    // logged 5s after what was really a network error.
+    const {service, player} = makeService();
+    expect(player.listenerCount).toBe(0);
+
+    player.replace.mockRejectedValueOnce(new Error('network down'));
+    await expect(
+      service.loadTrack('https://example.test/x.mp3'),
+    ).rejects.toThrow('network down');
+
+    // The window's listener must be gone, not left subscribed.
+    expect(player.listenerCount).toBe(0);
+
+    // And nothing is still pending: advancing well past the window must not
+    // fire the timeout warning for a load that already failed.
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    await jest.advanceTimersByTimeAsync(6000);
+    expect(warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('Timeout waiting for track to load'),
+    );
+    warn.mockRestore();
   });
 
   it('H7: clearLoadTimedOut() resets the marker once audio is playing', async () => {
