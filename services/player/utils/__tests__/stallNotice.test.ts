@@ -220,6 +220,49 @@ describe('advanceStallTracker', () => {
     expect(notices).toEqual([null, 'stalled', null, null]);
   });
 
+  // --- the iOS trigger: AVPlayer's own account ---------------------------
+  // On iOS neither other trigger fires. The item reaches readyToPlay, so
+  // loadTimedOut stays false and the store can sit at 'ready'. Measured: the
+  // playhead frozen 31 s while AVPlayer reported waitingToPlayAtSpecifiedRate.
+
+  it("reports a stall on playerWaiting even when the store says 'ready'", () => {
+    const notices = run([
+      {nowMs: 0, state: 'ready', positionSec: 3.16, playerWaiting: true},
+      {nowMs: T.slowMs, state: 'ready', positionSec: 3.16, playerWaiting: true},
+      {
+        nowMs: T.stalledMs,
+        state: 'ready',
+        positionSec: 3.16,
+        playerWaiting: true,
+      },
+    ]);
+    expect(notices).toEqual([null, 'slow', 'stalled']);
+  });
+
+  it('ignores playerWaiting when the user deliberately stopped', () => {
+    for (const state of ['paused', 'stopped', 'ended', 'error']) {
+      const notices = run([
+        {nowMs: 0, state, positionSec: 9, playerWaiting: true},
+        {nowMs: T.stalledMs, state, positionSec: 9, playerWaiting: true},
+      ]);
+      expect(notices).toEqual([null, null]);
+    }
+  });
+
+  it('clears once the player stops waiting and audio moves', () => {
+    const notices = run([
+      {nowMs: 0, state: 'ready', positionSec: 3.16, playerWaiting: true},
+      {
+        nowMs: T.stalledMs,
+        state: 'ready',
+        positionSec: 3.16,
+        playerWaiting: true,
+      },
+      {nowMs: T.stalledMs + 1000, state: 'playing', positionSec: 4.5},
+    ]);
+    expect(notices).toEqual([null, 'stalled', null]);
+  });
+
   it('does not report when the clock does not advance', () => {
     const notices = run([
       {nowMs: 5000, state: 'buffering', positionSec: 0},

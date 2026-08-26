@@ -2076,3 +2076,28 @@ it is to consult `getWaitingDiagnostics()` rather than the store state.
 **This is decided by step 4 of section 10.4**, which remains the highest-value
 experiment and is still not run. It needs an iOS build and a forced-state probe
 over Metro; touch injection is blocked in this environment.
+
+### 13.5 The iOS trigger — the gap in 13.4, now closed in code
+
+The gap named above is real and is now addressed. On iOS neither existing
+trigger fires: the item reaches `readyToPlay`, so `loadTimedOut` stays false,
+and the store can sit at `ready`, which is not a stall-candidate state.
+
+`StallInput` gains `playerWaiting`. The hook sets it from
+`getWaitingDiagnostics().timeControlStatus === 'waitingToPlayAtSpecifiedRate'`
+— AVPlayer's own account of why it is not playing. The reducer treats it as a
+trigger in its own right, and still stays silent in
+`paused`/`stopped`/`ended`/`error`.
+
+The read is made ONLY when the position did not move since the previous tick.
+In healthy playback the position moves every tick, so the healthy path never
+touches the player. On Android `getWaitingDiagnostics()` returns nulls without
+touching the player at all, so the branch is inert there by construction.
+
+Three tests cover it, and two of the three fail against the pre-fix reducer.
+
+**Still not device-verified.** This is the correct fix for the mechanism
+measured in 12.2, and it is verified against that mechanism in unit tests. It
+has not been observed firing on an iOS device, because that needs an iOS build
+and a forced-state probe over Metro. Section 10.4 step 4 remains the
+outstanding experiment.

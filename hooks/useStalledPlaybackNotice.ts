@@ -36,16 +36,28 @@ export function useStalledPlaybackNotice(): StallNotice {
   latest.current = {state: playbackState, position: progress.position};
 
   const tracker = useRef<StallTracker>(INITIAL_STALL_TRACKER);
+  const lastPosition = useRef<number>(0);
   // One event per severity per stall episode. Without this the 1 Hz tick would
   // emit continuously for as long as the stall lasts.
   const reported = useRef<StallNotice>(null);
 
   useEffect(() => {
     const id = setInterval(() => {
+      // Only ask the native player anything when the position did NOT move.
+      // In the healthy case it moves every tick, so this costs nothing there.
+      const pos = latest.current.position;
+      const moved = Math.abs(pos - lastPosition.current) >= 0.25;
+      lastPosition.current = pos;
+      const playerWaiting = moved
+        ? false
+        : expoAudioService.getWaitingDiagnostics().timeControlStatus ===
+          'waitingToPlayAtSpecifiedRate';
+
       tracker.current = advanceStallTracker(tracker.current, {
         nowMs: Date.now(),
         state: latest.current.state,
         positionSec: latest.current.position,
+        playerWaiting,
         // Read straight off the service rather than the store: during the
         // real failure the store never updates at all (measured: 77s of
         // 'ready' while the player sat in BUFFERING), so the store cannot be

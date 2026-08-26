@@ -89,6 +89,21 @@ export interface StallInput {
    * Keying the notice on state alone therefore misses the real bug entirely.
    */
   loadTimedOut?: boolean;
+  /**
+   * True when the native player itself reports that it is waiting rather than
+   * playing. iOS only; see ExpoAudioService.getWaitingDiagnostics().
+   *
+   * This exists because on iOS NEITHER other trigger fires. AVPlayer holds the
+   * item at `readyToPlay`, so `isLoaded` is true, `waitForLoaded` resolves with
+   * success, `loadTimedOut` stays false, and the store can sit at `ready` —
+   * which is not a stall-candidate state. Measured: the playhead frozen for 31
+   * continuous seconds in exactly that condition, with AVPlayer reporting
+   * `waitingToPlayAtSpecifiedRate` / `toMinimizeStalls` the whole time.
+   *
+   * The player's own account is the only thing telling the truth there, so it
+   * is a trigger in its own right.
+   */
+  playerWaiting?: boolean;
 }
 
 function isStallCandidate(state: string): boolean {
@@ -131,7 +146,14 @@ export function advanceStallTracker(
   // Not a state where a frozen position means trouble → nothing to report,
   // and the window resets so the next wait starts from zero rather than
   // inheriting a stale timestamp.
-  if (!isStallCandidate(input.state) && !timedOutAndNotSilenced(input)) {
+  const nativeWaiting =
+    input.playerWaiting === true &&
+    !(SILENT_STATES as readonly string[]).includes(input.state);
+  if (
+    !isStallCandidate(input.state) &&
+    !timedOutAndNotSilenced(input) &&
+    !nativeWaiting
+  ) {
     return {waitingSince: null, lastPositionSec: position, notice: null};
   }
 
