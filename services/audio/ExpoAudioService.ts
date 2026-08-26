@@ -14,6 +14,13 @@ import {
   type AudioStatus,
 } from 'expo-audio';
 
+/** Per-call handles for one readiness wait. Never shared between loads. */
+interface LoadWait {
+  promise: Promise<boolean>;
+  markSwapped: () => void;
+  cancel: () => void;
+}
+
 type PlaybackState =
   | 'idle'
   | 'loading'
@@ -51,18 +58,21 @@ class ExpoAudioService {
    * a misleading "Timeout waiting for track to load" for what was really a
    * network error. loadTrack()'s failure path calls this to tear it down.
    */
-  private cancelLoadWait: (() => void) | null = null;
   /**
-   * Tells the in-flight waitForLoaded() that `replace()` has resolved, so its
-   * grace window can start from the SWAP instead of from the arm.
+   * The readiness wait belonging to the CURRENT load, kept only so cleanup()
+   * can tear it down.
    *
-   * Measured on a Pixel 3 under throttle: 4 of 10 track transitions resolved
-   * through the grace branch at 807 to 1736 ms. In the 807 ms case fewer than
-   * 500 bytes of the new source could have arrived, so the wait had accepted
-   * the PREVIOUS track's `isLoaded: true`. The service then reported `ready`
-   * with `loadTimedOut` false, which is silent and undetectable.
+   * It must NOT be the channel loadTrack() uses to reach its own wait. Two
+   * loadTrack() calls can overlap — playerStore.loadTrackAtIndex() serialises
+   * nothing, so tapping a second track while the first still awaits replace()
+   * runs both. When these handles lived on the instance, the later call
+   * overwrote them and the earlier call's `replace()` then marked the LATER
+   * call as swapped, letting it accept a stale isLoaded:true describing the
+   * previous track. That is precisely the bug the swap anchor exists to
+   * prevent. Each call now holds its own handles as locals; this field is
+   * identity-checked so a finishing call cannot clear a newer one's.
    */
-  private markSourceSwapped: (() => void) | null = null;
+  private activeLoadWait: LoadWait | null = null;
   private lastError: Error | null = null;
 
   private constructor() {
@@ -151,6 +161,8 @@ class ExpoAudioService {
       );
     }
 
+    // Declared outside the try so the catch can tear down this call's window.
+    let wait: LoadWait | undefined;
     try {
       this.playbackState = 'loading';
       this.notifyListeners();
@@ -167,17 +179,20 @@ class ExpoAudioService {
       // on a slow device with a busy main thread the old poll loop (~110 reads)
       // turned into a multi-second JS-thread hard-lock at play, while audio kept
       // playing on its own native thread (Redmi Note 9 freeze, 2026-06-19).
-      const ready = this.waitForLoaded(5000);
+      wait = this.waitForLoaded(5000);
+      // Exposed only so cleanup() can tear it down. loadTrack uses `wait`
+      // directly, so a concurrent load cannot redirect this call's handles.
+      this.activeLoadWait = wait;
 
       // Replace current audio with new source
       await this.player.replace(source);
 
       // The swap has taken effect. Only now may the readiness wait fall back
       // to accepting an isLoaded:true it did not see transition.
-      this.markSourceSwapped?.();
+      wait.markSwapped();
 
       // Wait for the player to report the new source is loaded (event-driven)
-      const loaded = await ready;
+      const loaded = await wait.promise;
 
       this.currentUrl = url;
       this.loadTimedOut = !loaded;
@@ -203,9 +218,9 @@ class ExpoAudioService {
           this.getDuration(),
         );
     } catch (error) {
-      // Tear down the readiness window armed before replace(). Without this a
-      // replace() rejection leaves its 5s timer and status listener alive.
-      this.cancelLoadWait?.();
+      // Tear down THIS call's readiness window. Without it a replace()
+      // rejection leaves its 5s timer and status listener alive.
+      wait?.cancel();
       console.error('[ExpoAudioService] Failed to load track:', error);
       this.playbackState = 'error';
       this.lastError =
@@ -228,11 +243,26 @@ class ExpoAudioService {
    * devices and hard-locked the UI at play (Redmi Note 9, root-caused
    * 2026-06-19). The event is delivered native->JS and never blocks.
    */
-  private waitForLoaded(timeoutMs = 5000): Promise<boolean> {
+  private waitForLoaded(timeoutMs = 5000): LoadWait {
+    // Named so the "no player" and "not yet armed" cases read as deliberate
+    // rather than as four anonymous empty functions.
+    const noop = (): void => {
+      /* nothing to tear down */
+    };
     const player = this.player;
-    if (!player) return Promise.resolve(false);
+    if (!player) {
+      return {promise: Promise.resolve(false), markSwapped: noop, cancel: noop};
+    }
 
-    return new Promise<boolean>(resolve => {
+    let markSwapped: () => void = noop;
+    let cancel: () => void = noop;
+    // Declared before the promise body so finish() can identity-check it.
+    // finish() only ever runs from a listener or a timer, i.e. after the
+    // assignment below has completed.
+    // A holder rather than a bare `let`, so finish() can identity-check
+    // without TypeScript flagging use-before-assignment.
+    const self: {handle: LoadWait | null} = {handle: null};
+    const promise = new Promise<boolean>(resolve => {
       let settled = false;
       let seenUnloaded = false;
       let sub: {remove: () => void} | undefined;
@@ -254,8 +284,8 @@ class ExpoAudioService {
       const finish = (loaded: boolean): void => {
         if (settled) return;
         settled = true;
-        this.cancelLoadWait = null;
-        this.markSourceSwapped = null;
+        // Only clear the shared pointer if it still refers to THIS wait.
+        if (this.activeLoadWait === self.handle) this.activeLoadWait = null;
         clearTimeout(timer);
         try {
           sub?.remove();
@@ -275,8 +305,8 @@ class ExpoAudioService {
       // Expose a teardown so a failed replace() can close this window
       // instead of leaving it armed. Settling with `false` is correct: the
       // source never confirmed loaded.
-      this.cancelLoadWait = () => finish(false);
-      this.markSourceSwapped = () => {
+      cancel = () => finish(false);
+      markSwapped = () => {
         if (swappedAt === null) swappedAt = Date.now();
       };
 
@@ -299,6 +329,9 @@ class ExpoAudioService {
         },
       );
     });
+
+    self.handle = {promise, markSwapped, cancel};
+    return self.handle;
   }
 
   /**
@@ -534,7 +567,7 @@ class ExpoAudioService {
    * idempotent, so it is safe to call on every status update.
    */
   clearLoadTimedOut(): void {
-    this.cancelLoadWait?.();
+    this.activeLoadWait?.cancel();
     this.loadTimedOut = false;
   }
 
