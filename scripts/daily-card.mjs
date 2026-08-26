@@ -123,6 +123,30 @@ const STEPS = [
   {key: 'used_it', label: 'Really used', events: ['meaningful_listen', 'mushaf_page_read', 'playback_completed']},
 ];
 
+// --- how much it is being used -----------------------------------------------
+//
+// The journey above counts PEOPLE and answers "did it work for them". It cannot
+// answer "how much is it being used", because a person who played one ayah and a
+// person who played four hundred are the same single tick in "Really used". This
+// block is the volume half: raw event counts, not reach.
+//
+// `playback_started` is the honest recitation-start count. It fires ONCE per
+// track — ExpoAudioProvider guards it with hasFiredStartedRef and only clears
+// that when the track id changes — so pausing and resuming the same recitation
+// does NOT re-count, and the number cannot be inflated by a user scrubbing.
+// User uploads are excluded at the emit site, so this is catalog listening only.
+//
+// The other three are the depth behind that headline:
+//   • meaningful_listen  — fired at 10% of the track or 30s, whichever is SMALLER
+//   • playback_completed — played through to the end
+//   • mushaf_page_opened — the reading side, which the play count is blind to
+const USAGE = [
+  {key: 'plays', label: 'Recitations', events: ['playback_started']},
+  {key: 'heard', label: 'Heard properly', events: ['meaningful_listen']},
+  {key: 'finished', label: 'Finished', events: ['playback_completed']},
+  {key: 'pages', label: 'Mushaf pages', events: ['mushaf_page_opened']},
+];
+
 function loadConfig() {
   try {
     return JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
@@ -135,11 +159,25 @@ function windowClause(cfg) {
   const since = String(ARGS.since || 'launch');
   if (since === 'launch') {
     const start = (cfg && cfg.startedAt) || '2026-01-01';
-    return {sql: `timestamp >= toDateTime('${start} 00:00:00')`, label: `since launch (${start})`};
+    // Calendar days elapsed, floored at 1 — it is only ever the divisor for the
+    // per-day rates, and a zero here would print Infinity on launch day itself.
+    const days = Math.max(
+      1,
+      Math.ceil((Date.now() - new Date(`${start}T00:00:00`).getTime()) / 86_400_000),
+    );
+    return {
+      sql: `timestamp >= toDateTime('${start} 00:00:00')`,
+      label: `since launch (${start})`,
+      days,
+    };
   }
   const m = since.match(/^(\d+)d$/);
   if (!m) throw new Error(`--since must be "launch" or "<N>d", got "${since}"`);
-  return {sql: `timestamp > now() - INTERVAL ${m[1]} DAY`, label: `last ${m[1]} days`};
+  return {
+    sql: `timestamp > now() - INTERVAL ${m[1]} DAY`,
+    label: `last ${m[1]} days`,
+    days: Number(m[1]),
+  };
 }
 
 async function collect(cfg) {
@@ -166,14 +204,39 @@ async function collect(cfg) {
        FROM events WHERE ${win.sql} AND ${scope}
        GROUP BY person_id`;
 
-  const [byPlatform, byBuild] = await Promise.all([
+  // Volume, unlike the journey, is a straight event count — grouping raw events
+  // is CORRECT here (we want every occurrence) and the $os_name double-count that
+  // ruins the per-user aggregates cannot bite, because we never split by platform.
+  const usageQuery = `SELECT event, count() AS n, uniq(person_id) AS people
+     FROM events
+     WHERE ${win.sql} AND ${scope}
+       AND event IN (${sqlList(USAGE.flatMap(u => u.events))})
+     GROUP BY event LIMIT ${ROW_CAP}`;
+
+  const [byPlatform, byBuild, usageRows] = await Promise.all([
     hogql(`SELECT platform, count() AS total,
        ${reachCols}
      FROM (${PER_USER}) GROUP BY platform ORDER BY total DESC LIMIT ${ROW_CAP}`),
     hogql(`SELECT build, platform, count() AS total,
        ${reachCols}
      FROM (${PER_USER}) GROUP BY build, platform ORDER BY total DESC LIMIT ${ROW_CAP}`),
+    hogql(usageQuery),
   ]);
+
+  // Absent event ⇒ 0, never undefined: a metric that never fired must print as a
+  // real zero, not vanish from the block (an absent line reads as "not checked").
+  const usageByEvent = Object.fromEntries(
+    usageRows.map(r => [String(r[0]), {n: Number(r[1]), people: Number(r[2])}]),
+  );
+  const usage = USAGE.map(u => {
+    const hits = u.events.map(e => usageByEvent[e]).filter(Boolean);
+    return {
+      label: u.label,
+      key: u.key,
+      n: hits.reduce((a, h) => a + h.n, 0),
+      people: Math.max(0, ...hits.map(h => h.people), 0),
+    };
+  });
 
   // Journey failures are computed PER USER, not by subtracting two aggregates.
   // `installed - opened` silently assumes opened ⊆ installed, and says nothing
@@ -208,7 +271,7 @@ async function collect(cfg) {
           AND (opened = 0 OR past = 0)
      ) GROUP BY build, platform, kind ORDER BY n DESC LIMIT ${ROW_CAP}`);
 
-  return {release, win, byPlatform, byBuild, stuck};
+  return {release, win, byPlatform, byBuild, stuck, usage};
 }
 
 // --- failures ----------------------------------------------------------------
@@ -309,7 +372,7 @@ async function sentryFailures(release, builds, cfg) {
 const bar = (v, width = 8) =>
   '▓'.repeat(Math.round(v * width)).padEnd(width, ' ');
 
-function render({release, win, byPlatform, byBuild}, idx, failures, crashes, cfg) {
+function render({release, win, byPlatform, byBuild, usage}, idx, failures, crashes, cfg) {
   const L = [];
   const platforms = byPlatform.map(r => ({
     name: r[0],
@@ -335,6 +398,20 @@ function render({release, win, byPlatform, byBuild}, idx, failures, crashes, cfg
   L.push('');
   for (const s of grand) {
     L.push(`${s.label.padEnd(13)}${String(s.n).padStart(4)}  ${bar(s.n / top)}${String(Math.round((s.n / top) * 100)).padStart(4)}%`);
+  }
+
+  // Volume. The funnel above says how many people got in; this says how hard they
+  // are using it, which no reach percentage can show. Per-day is over calendar
+  // days in the window, so it is a plain average and dips on the day it is read.
+  if (usage && usage.length) {
+    const days = win.days || 1;
+    L.push('');
+    L.push(`${'HOW MUCH'.padEnd(15)}${'total'.padStart(6)}${'/day'.padStart(7)}`);
+    for (const u of usage) {
+      L.push(
+        `${u.label.padEnd(15)}${String(u.n).padStart(6)}${String(Math.round(u.n / days)).padStart(7)}`,
+      );
+    }
   }
 
   // Failures: enumerated when present, one clean line when not. The shape of this
