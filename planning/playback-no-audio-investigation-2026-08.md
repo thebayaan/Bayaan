@@ -2186,3 +2186,36 @@ blocking the MAIN THREAD; an AVPlayer wait is asynchronous and holds the
 playhead, not the main thread, which is why the reported symptom is a live UI
 with a frozen 0:00 rather than a freeze or a crash. It needs its own
 investigation.
+
+### 14.6 The notice RENDERING, verified on iOS
+
+Section 14.5 recorded the rendering as unverified on iOS, and gave the reason
+as "touch injection is blocked in this environment". **That reason was wrong.**
+It was carried over from an earlier note and never re-tested.
+
+**Maestro drives the iOS Simulator.** It is version 2.6.1, already installed,
+and it is the same tool this repository already uses for the Android flows in
+`.maestro/`. `maestro list-devices` shows the simulator, and
+`maestro --device <UDID> test <flow>` runs against it.
+
+Two practical notes for the next person:
+- Maestro selects the **Android** device when a Pixel is attached over USB.
+  Pass `--device <SIMULATOR-UDID>` to target iOS.
+- Maestro's text matcher does not always see React Native text as tappable on
+  iOS, because the elements carry no accessibility label. Coordinate taps work:
+  `tapOn: { point: "50%,92%" }`.
+
+**Result.** With the probe supplying a throttled load and Maestro navigating
+through onboarding to the Listen tab, the mini player rendered:
+
+```
+QPROBE Ya-Sin
+Still loading — connection may be slow
+```
+
+at the same moment the probe reported `waitingToPlayAtSpecifiedRate` /
+`toMinimizeStalls` with the position frozen at 37.00 s. The hierarchy dump
+carries the string, and the screenshot shows it.
+
+The chain is now verified end to end on the platform that reported the bug:
+mechanism (12.2, 14.1), decision logic (14.4), and rendering (14.6).
