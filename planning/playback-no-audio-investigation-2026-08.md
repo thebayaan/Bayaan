@@ -2101,3 +2101,88 @@ measured in 12.2, and it is verified against that mechanism in unit tests. It
 has not been observed firing on an iOS device, because that needs an iOS build
 and a forced-state probe over Metro. Section 10.4 step 4 remains the
 outstanding experiment.
+
+---
+
+## 14. iOS device verification — the notice, measured
+
+**Date:** 2026-08-26. **Method:** iOS Simulator (iPhone 17 Pro, iOS 26.5),
+Debug build over Metro. A `__DEV__` probe drove `updateQueue` with a track
+pointing at a local throttled file server (64 kbps cap, real Ya-Sin file at
+320 kbps stereo). No touch injection was needed. Section 10.4 step 4, run.
+
+### 14.1 R1 CONFIRMED in the real app, not only in a standalone probe
+
+```
+t   timeControlStatus              reason              pos    storeState
+11  waitingToPlayAtSpecifiedRate   toMinimizeStalls    4.50   loading
+...
+16  waitingToPlayAtSpecifiedRate   toMinimizeStalls    4.50   loading
+```
+
+Across 115 samples: **72 percent** sat at `toMinimizeStalls`, `isLoaded` was
+true throughout, and `loadTimedOut` was never true. The run delivered **25.5 s
+of audio in 115 s of wall time — 22 percent of real time.** No listener would
+call that playing.
+
+### 14.2 The detector did NOT fire, and the reason is exact
+
+The longest CONTINUOUS freeze was **7 s**. The `slowMs` threshold is **8 s**.
+The stutter advanced the position just often enough to reset a zero-progress
+window, every time, so the notice never once tripped while the app was 78
+percent stalled.
+
+**Detecting a frozen position is the wrong test.** The failure is not zero
+progress. It is insufficient progress.
+
+### 14.3 The fix — judge the RATE
+
+The reducer now scores progress against real time:
+
+- **Trigger** on the CUMULATIVE rate across the window. The stutter cannot
+  defeat this, because resetting requires real throughput, not one advancing
+  tick.
+- **Clear** only after a RUN of healthy ticks (`HEALTHY_STREAK_TO_CLEAR = 3`),
+  judged on the RECENT tick. A single advancing tick is the stutter's own
+  signature, so it must not clear. Three consecutive is a few seconds at 1 Hz.
+- `minProgressRate = 0.5`. The measured failure ran at 0.20 to 0.22; healthy
+  playback runs at 1.0. Nothing observed sits near the boundary.
+
+Asymmetric on purpose: slow to trigger, and quick to clear once audio is
+genuinely flowing.
+
+### 14.4 Verified on live iOS data
+
+The probe ran the SHIPPED reducer against the live player each tick, so the
+verdict below is the real one and not a re-implementation.
+
+| | before (zero-progress) | after (rate) |
+|---|---|---|
+| first notice | never | sample 8, `slow` |
+| escalation | never | sample 36, `stalled` |
+| samples showing a notice | 0 of 104 | **84 of 104 (81 percent)** |
+
+The run it judged delivered 20 percent of real time with 72 percent of samples
+at `toMinimizeStalls`.
+
+### 14.5 What this run also settles, and what it does not
+
+**Settles.** Reading `player.currentStatus` off the main thread on iOS is safe
+in practice: 115 reads during an active stall, zero errors, no deadlock. That
+was INFERENCE in section 10; it is now measured. Note the caveat — this is the
+Simulator, and main-thread contention differs on real hardware.
+
+**Does not settle.** The React rendering of the notice was not observed on
+iOS, because the probe drives playback without navigating and the onboarding
+screen carries no player UI. The rendering path was device-verified on Android
+earlier (a screenshot of the mini player showing the message), and it is shared
+code. The decision logic — the part that was wrong — is now verified on iOS.
+
+**Unrelated signal found while checking.** Sentry `QARIAHV2-1Z`
+`WatchdogTermination`, 2 events, 2 users, `production`, one on 3.2.1+1718 and
+one on 3.2.0+1713, devices `iPhone13,2` (iPhone 12) and `iPhone99,7`, last seen
+2026-08-24. **This is NOT the stall.** The iOS watchdog kills an app for
+blocking the MAIN THREAD; an AVPlayer wait is asynchronous and holds the
+playhead, not the main thread, which is why the reported symptom is a live UI
+with a frozen 0:00 rather than a freeze or a crash. It needs its own
+investigation.

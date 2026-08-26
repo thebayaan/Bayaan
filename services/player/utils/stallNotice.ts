@@ -47,26 +47,60 @@ export interface StallThresholds {
    * 0.0001s of drift is not playing.
    */
   progressEpsilonSec: number;
+  /**
+   * Least share of real time that playback must cover to count as healthy.
+   *
+   * Detecting only a FROZEN position is not enough, and this is measured, not
+   * assumed. On an iOS simulator against a throttled 320 kbps file, the player
+   * spent 72 percent of its samples at `toMinimizeStalls` and delivered 25.5 s
+   * of audio in 115 s of wall time — 22 percent of real time, which no listener
+   * would call playing. Its longest CONTINUOUS freeze was 7 s, just under the
+   * 8 s threshold, so a zero-progress test never once tripped. The stutter
+   * reset the window every time.
+   */
+  minProgressRate: number;
 }
 
 export const DEFAULT_STALL_THRESHOLDS: StallThresholds = {
   slowMs: 8000,
   stalledMs: 25000,
   progressEpsilonSec: 0.25,
+  // Half of real time. The measured failure ran at 0.22; healthy playback runs
+  // at 1.0. Nothing observed sits near this boundary.
+  minProgressRate: 0.5,
 };
 
 export interface StallTracker {
-  /** When the current no-progress window began; null when not waiting. */
+  /** When the current poor-progress window began; null when not waiting. */
   waitingSince: number | null;
-  /** Highest position seen in this window, for progress comparison. */
+  /** The position when this window opened, for the progress-rate comparison. */
   lastPositionSec: number;
   notice: StallNotice;
+  /**
+   * Consecutive ticks that covered real time at a healthy rate.
+   *
+   * A SINGLE advancing tick cannot clear the notice, because a single
+   * advancing tick is exactly what the measured stutter produces: it moved
+   * for one or two ticks, then waited six. Requiring a short run of healthy
+   * ticks keeps the notice stutter-immune while still clearing within a few
+   * seconds once audio genuinely resumes.
+   */
+  healthyStreak: number;
+  /** The previous tick's clock and position, for the RECENT-rate judgement. */
+  prevTickMs: number | null;
+  prevTickPositionSec: number;
 }
+
+/** Healthy ticks needed to clear a notice. */
+const HEALTHY_STREAK_TO_CLEAR = 3;
 
 export const INITIAL_STALL_TRACKER: StallTracker = {
   waitingSince: null,
   lastPositionSec: 0,
   notice: null,
+  healthyStreak: 0,
+  prevTickMs: null,
+  prevTickPositionSec: 0,
 };
 
 export interface StallInput {
@@ -143,38 +177,76 @@ export function advanceStallTracker(
 ): StallTracker {
   const position = sanitize(input.positionSec);
 
-  // Not a state where a frozen position means trouble → nothing to report,
-  // and the window resets so the next wait starts from zero rather than
-  // inheriting a stale timestamp.
   const nativeWaiting =
     input.playerWaiting === true &&
     !(SILENT_STATES as readonly string[]).includes(input.state);
+
+  const idle = (pos: number): StallTracker => ({
+    waitingSince: null,
+    lastPositionSec: pos,
+    notice: null,
+    healthyStreak: 0,
+    prevTickMs: null,
+    prevTickPositionSec: pos,
+  });
+  const restart = (nowMs: number, pos: number): StallTracker => ({
+    waitingSince: nowMs,
+    lastPositionSec: pos,
+    notice: null,
+    healthyStreak: 0,
+    prevTickMs: nowMs,
+    prevTickPositionSec: pos,
+  });
+
+  // Not a state where poor progress means trouble -> nothing to report.
   if (
     !isStallCandidate(input.state) &&
     !timedOutAndNotSilenced(input) &&
     !nativeWaiting
   ) {
-    return {waitingSince: null, lastPositionSec: position, notice: null};
+    return idle(position);
   }
 
-  // Audio actually advanced (or the user seeked, which also moves position).
-  // Either way playback is not stuck: restart the window. A backwards jump is
-  // treated the same — it means something happened.
-  const moved =
-    Math.abs(position - prev.lastPositionSec) >= thresholds.progressEpsilonSec;
-  if (moved || prev.waitingSince === null) {
-    return {waitingSince: input.nowMs, lastPositionSec: position, notice: null};
+  // First waiting tick opens the window.
+  if (prev.waitingSince === null) return restart(input.nowMs, position);
+
+  // A backwards jump is a seek. That is the user acting, not a stall.
+  if (position + thresholds.progressEpsilonSec < prev.lastPositionSec) {
+    return restart(input.nowMs, position);
   }
 
-  // Waiting, and position has not moved since the window opened.
+  // RECENT rate decides whether THIS tick was healthy.
+  const tickMs = prev.prevTickMs === null ? 0 : input.nowMs - prev.prevTickMs;
+  const tickAdvance = position - prev.prevTickPositionSec;
+  const healthy =
+    tickMs > 0 && tickAdvance / (tickMs / 1000) >= thresholds.minProgressRate;
+  const streak = healthy ? prev.healthyStreak + 1 : 0;
+
+  // Clearing needs a RUN of healthy ticks, never a single one: a single
+  // advancing tick is exactly what the measured stutter produced.
+  if (streak >= HEALTHY_STREAK_TO_CLEAR) return restart(input.nowMs, position);
+
+  // CUMULATIVE rate over the whole window decides whether to report. This is
+  // what the stutter cannot defeat: it kept resetting a zero-progress test
+  // while delivering 22 percent of real time.
   const elapsed = input.nowMs - prev.waitingSince;
-  let notice: StallNotice = null;
-  if (elapsed >= thresholds.stalledMs) notice = 'stalled';
-  else if (elapsed >= thresholds.slowMs) notice = 'slow';
+  const windowAdvance = position - prev.lastPositionSec;
+  const windowRate =
+    elapsed > 0 ? windowAdvance / (elapsed / 1000) : Number.POSITIVE_INFINITY;
+
+  let notice: StallNotice = prev.notice;
+  if (windowRate < thresholds.minProgressRate) {
+    if (elapsed >= thresholds.stalledMs) notice = 'stalled';
+    else if (elapsed >= thresholds.slowMs) notice = 'slow';
+    else notice = null;
+  }
 
   return {
     waitingSince: prev.waitingSince,
     lastPositionSec: prev.lastPositionSec,
     notice,
+    healthyStreak: streak,
+    prevTickMs: input.nowMs,
+    prevTickPositionSec: position,
   };
 }
