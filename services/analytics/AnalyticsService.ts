@@ -51,6 +51,8 @@ import {
   SignInSucceededProps,
   SignInFailedProps,
   SignInAbandonedProps,
+  type PlaybackStalledProps,
+  type PlaybackFirstAudioProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
@@ -375,6 +377,14 @@ class AnalyticsServiceImpl {
 
   trackSplashStalled(props: SplashStalledProps): void {
     this.capture(ANALYTICS_EVENTS.SPLASH_STALLED, {...props});
+  }
+
+  trackPlaybackStalled(props: PlaybackStalledProps): void {
+    this.capture(ANALYTICS_EVENTS.PLAYBACK_STALLED, {...props});
+  }
+
+  trackPlaybackFirstAudio(props: PlaybackFirstAudioProps): void {
+    this.capture(ANALYTICS_EVENTS.PLAYBACK_FIRST_AUDIO, {...props});
   }
 
   trackPlaybackKilledInBackground(

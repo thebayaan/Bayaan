@@ -6,6 +6,7 @@
  * Queue management is handled by playerStore.
  */
 
+import {Platform} from 'react-native';
 import {
   setAudioModeAsync,
   AudioPlayer,
@@ -51,6 +52,17 @@ class ExpoAudioService {
    * network error. loadTrack()'s failure path calls this to tear it down.
    */
   private cancelLoadWait: (() => void) | null = null;
+  /**
+   * Tells the in-flight waitForLoaded() that `replace()` has resolved, so its
+   * grace window can start from the SWAP instead of from the arm.
+   *
+   * Measured on a Pixel 3 under throttle: 4 of 10 track transitions resolved
+   * through the grace branch at 807 to 1736 ms. In the 807 ms case fewer than
+   * 500 bytes of the new source could have arrived, so the wait had accepted
+   * the PREVIOUS track's `isLoaded: true`. The service then reported `ready`
+   * with `loadTimedOut` false, which is silent and undetectable.
+   */
+  private markSourceSwapped: (() => void) | null = null;
   private lastError: Error | null = null;
 
   private constructor() {
@@ -160,6 +172,10 @@ class ExpoAudioService {
       // Replace current audio with new source
       await this.player.replace(source);
 
+      // The swap has taken effect. Only now may the readiness wait fall back
+      // to accepting an isLoaded:true it did not see transition.
+      this.markSourceSwapped?.();
+
       // Wait for the player to report the new source is loaded (event-driven)
       const loaded = await ready;
 
@@ -220,7 +236,11 @@ class ExpoAudioService {
       let settled = false;
       let seenUnloaded = false;
       let sub: {remove: () => void} | undefined;
-      const armedAt = Date.now();
+      // The grace window is anchored on the SWAP, not on the arm. A status
+      // that arrives before `replace()` resolves describes the OUTGOING
+      // source, so it must never satisfy the fall-through. See
+      // `markSourceSwapped`.
+      let swappedAt: number | null = null;
       // Prefer to observe an isLoaded:false (the new source has begun loading)
       // before accepting isLoaded:true — otherwise a stale periodic status
       // update carrying the PREVIOUS track's isLoaded:true (expo-audio's ~500ms
@@ -235,6 +255,7 @@ class ExpoAudioService {
         if (settled) return;
         settled = true;
         this.cancelLoadWait = null;
+        this.markSourceSwapped = null;
         clearTimeout(timer);
         try {
           sub?.remove();
@@ -255,18 +276,28 @@ class ExpoAudioService {
       // instead of leaving it armed. Settling with `false` is correct: the
       // source never confirmed loaded.
       this.cancelLoadWait = () => finish(false);
+      this.markSourceSwapped = () => {
+        if (swappedAt === null) swappedAt = Date.now();
+      };
 
-      sub = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {
-        if (!status?.isLoaded) {
-          seenUnloaded = true;
-          return;
-        }
-        // isLoaded === true: accept once the new source has confirmed loading
-        // (seenUnloaded), or once the stale-status grace window has elapsed.
-        if (seenUnloaded || Date.now() - armedAt >= acceptStaleAfterMs) {
-          finish(true);
-        }
-      });
+      sub = player.addListener(
+        'playbackStatusUpdate',
+        (status: AudioStatus) => {
+          if (!status?.isLoaded) {
+            seenUnloaded = true;
+            return;
+          }
+          // isLoaded === true: accept once the new source has confirmed loading
+          // (seenUnloaded), or once the grace window has elapsed SINCE THE SWAP.
+          // Before the swap resolves, an isLoaded:true can only describe the
+          // outgoing source, so it is never accepted.
+          const graceElapsed =
+            swappedAt !== null && Date.now() - swappedAt >= acceptStaleAfterMs;
+          if (seenUnloaded || graceElapsed) {
+            finish(true);
+          }
+        },
+      );
     });
   }
 
@@ -505,6 +536,47 @@ class ExpoAudioService {
   clearLoadTimedOut(): void {
     this.cancelLoadWait?.();
     this.loadTimedOut = false;
+  }
+
+  /**
+   * Read AVPlayer's own account of why it is not playing. iOS ONLY.
+   *
+   * Returns nulls on Android by design, and does NOT touch the player there.
+   * Two reasons. expo-audio's Android `currentStatus` binding wraps the read in
+   * `runOnMain { }` — that is `runBlocking(mainQueue)` on the JS thread, the
+   * exact mechanism behind the Redmi Note 9 hard-lock — and its Kotlin
+   * `currentStatus()` hardcodes `reasonForWaitingToPlay` to null and derives
+   * `timeControlStatus` from `playing` alone. So the read would cost a
+   * main-queue park on a device that is already struggling, and return nothing.
+   * The iOS binding has no dispatch wrapper and runs inline.
+   *
+   * Call this ONLY when a stall has already been detected. There is no reason
+   * to touch several AVPlayer properties on the healthy path.
+   */
+  getWaitingDiagnostics(): {
+    timeControlStatus: string | null;
+    reasonForWaitingToPlay: string | null;
+    isLoaded: boolean | null;
+  } {
+    const empty = {
+      timeControlStatus: null,
+      reasonForWaitingToPlay: null,
+      isLoaded: null,
+    };
+    if (Platform.OS !== 'ios' || !this.player) return empty;
+    try {
+      const status = this.player.currentStatus;
+      return {
+        timeControlStatus: status?.timeControlStatus ?? null,
+        reasonForWaitingToPlay: status?.reasonForWaitingToPlay ?? null,
+        // Item readiness. NOT `playbackState`, which is AVPlayer.status and
+        // reads readyToPlay almost at once, so it says little here.
+        isLoaded: status?.isLoaded ?? null,
+      };
+    } catch {
+      // A native read must never take the player down with it.
+      return empty;
+    }
   }
 
   getPlaybackState(): PlaybackState {

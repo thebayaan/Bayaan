@@ -105,6 +105,15 @@ class FakeAudioPlayer {
     for (const cb of [...this.statusListeners]) cb(status);
   }
 
+  /**
+   * Test driver: emit ONE status with the given isLoaded, without touching
+   * this.isLoaded. Models a stale periodic status describing the OUTGOING
+   * source, which is what the grace window used to accept.
+   */
+  emitRawStatus(isLoaded: boolean) {
+    this.emitStatus(isLoaded);
+  }
+
   // Test driver: mark the player as loaded with a duration. Mirrors expo-audio
   // emitting the new source's false→true `playbackStatusUpdate` edge, which is
   // what waitForLoaded()'s seenUnloaded gate keys on.
@@ -445,6 +454,36 @@ describe('ExpoAudioService — Group H: load-window behaviour', () => {
     service.cleanup();
     expect(service.getLoadTimedOut()).toBe(false);
     expect(service.getPlaybackState()).toBe('idle');
+  });
+
+  it('H9: a stale isLoaded:true arriving BEFORE the swap must not resolve the wait', async () => {
+    // R3, measured on a Pixel 3: 4 of 10 transitions resolved through the
+    // grace branch at 807-1736 ms, accepting the PREVIOUS track's
+    // isLoaded:true. Fewer than 500 bytes of the new source had arrived. The
+    // service then reported `ready` with loadTimedOut false — silent, and
+    // undetectable. The grace window is now anchored on the swap, so a status
+    // that predates replace() resolving can never satisfy it.
+    const {service, player} = makeService();
+
+    player.replace.mockImplementationOnce(async () => {
+      // The outgoing source is still loaded, and expo-audio's periodic timer
+      // fires while replace() is still in flight.
+      player.emitRawStatus(true);
+      await jest.advanceTimersByTimeAsync(1500); // well past acceptStaleAfterMs
+      player.emitRawStatus(true);
+    });
+
+    const loading = service.loadTrack('https://example.test/002.mp3');
+    await jest.advanceTimersByTimeAsync(2000);
+
+    // The stale statuses must NOT have resolved it as loaded.
+    expect(service.getPlaybackState()).not.toBe('ready');
+
+    // Let the window expire so the promise settles for the assertion.
+    await jest.advanceTimersByTimeAsync(5000);
+    await loading;
+    expect(service.getLoadTimedOut()).toBe(true);
+    expect(service.getPlaybackState()).toBe('loading');
   });
 
   it('H8: a failed replace() tears down the readiness window it armed', async () => {
