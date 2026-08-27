@@ -188,18 +188,17 @@
     "sentryEnvironment": "Also drop `environment: development` and `device.model_id: simulator` events before calling anything a prod signal."
   },
   "betaSoak_2026_08_26": {
-    "why": "The 2026-08 no-audio fixes have NO field data. They are lab- and device-verified (standalone AVPlayer, Pixel 3, iOS Simulator end to end) but playback_stalled has never run in production. This beta exists to get that signal before any prod publish.",
-    "version": "3.2.1 (1725)",
-    "sha": "22795373",
+    "version": "3.2.1 (1726) \u2014 SUPERSEDES 1725",
+    "sha": "fee54a65",
     "branch": "release/3.2.0-pre-sdk56",
-    "ios": "TestFlight, bundle com.qariah.app.beta, QF prelive. Delivery UUID 65cc2812-8789-48ca-8bd7-26b56eb2a6c2.",
-    "android": "Play INTERNAL track, versionCode 1725, QF prelive. May still need 'Send for review' in the Console \u2014 the script's 'live on track' message is optimistic (S29 rule #6).",
-    "watchFor": "playback_stalled \u2014 specifically reason_for_waiting == 'toMinimizeStalls', which is the single field that decides whether real users hit the AVPlayer stall. Its companion playback_first_audio gives the denominator. Both are iOS-only for the waiting fields; Android sends nulls there by design.",
-    "doesNotAffectProd": "The paused iOS 3.2.1 phased release (day 4, ~10%) and Android production vc1717 at 50% are UNCHANGED by this. A beta build carries a different iOS bundle id and cannot be promoted; a prod cut would be a separate build from the same SHA, already built and sitting in ~/qariah-releases.",
-    "decisionsWaitingOnThisSoak": [
-      "Whether to publish the prod 3.2.1 (1725) artifacts.",
-      "TECH_DEBT #197 \u2014 whether to re-encode the catalog. The lab A/B is decisive but bitrate shows r=0.018 against field success, so only real stall telemetry can size the win."
-    ]
+    "ios": "TestFlight, com.qariah.app.beta, QF prelive. Delivery UUID 30c74934-2a9e-4896-b233-8543fb5919bd. (1725 was 65cc2812-8789-48ca-8bd7-26b56eb2a6c2.)",
+    "android": "Play INTERNAL track, versionCode 1726, QF prelive. May still need 'Send for review' in the Console \u2014 the script's 'live on track' message is optimistic (S29 rule #6).",
+    "why": "Carries BOTH the no-audio root-cause fixes AND the copyable anonymous debug ID. 1726 is the one to test; 1725 predates the debug ID and should not be used for new reports.",
+    "whatIsNew_1726": "A user can copy one anonymous string (Settings -> Privacy -> Copy debug ID) that finds their telemetry in BOTH Sentry and PostHog, and the Help & Support / Feature Requests mailto links carry it automatically. It is the existing anonymous device UUID; Sentry now carries it as the searchable tag `debug_id`. No new identity, and it never includes the QF subject, an email, or a sha256(email).",
+    "watchFor": "playback_stalled \u2014 specifically reason_for_waiting == 'toMinimizeStalls', the single field that decides whether real users hit the AVPlayer stall. playback_first_audio is the denominator. The waiting fields are iOS-only; Android sends nulls by design.",
+    "howToUseADebugId": "Sentry: search `debug_id:<uuid>`. PostHog: person distinct_id == the same uuid. Both address the same device.",
+    "doesNotAffectProd": "Production is UNCHANGED and stays on iOS 3.2.1 (1718) and Android vc1717. A beta build carries a different iOS bundle id and cannot be promoted; prod artifacts for 1725 exist in ~/qariah-releases but the debug ID is NOT in them.",
+    "boot_gate": "Android release APK on the Pixel 3: 4/4 Maestro smoke flows. iOS: archive compiled + signed + exported clean, IPA re-verified for bundle id and CFBundleURLTypes."
   },
   "ownerDecision2026_08_26_ramp": {
     "instruction": "Ramp Android to 75% and iOS to ~25%, holding the CURRENT prod builds, not the new beta.",
