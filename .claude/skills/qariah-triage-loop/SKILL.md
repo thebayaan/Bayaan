@@ -226,13 +226,19 @@ Two traps this gate has actually fallen into, both worth checking every run:
   `platforms.ios.ladder` array (day N = ladder[N-1]) rather than assuming, and remember there
   is no rung between 20% and 50% — overshooting the gate by one day doubles the exposure.
 
-### AUTO-PAUSE iOS AT 50% — the one ramp action the loop MAY take
+### AUTO-PAUSE iOS AT THE OWNER'S CURRENT GATE — the one ramp action the loop MAY take
 
 **Owner instruction, 2026-08-15.** This is a deliberate, narrow exception to the
 "never change a rollout percentage" hard-never below. Read both together.
 
-**When iOS phased release reports `ACTIVE` at day ≥ 6 (≈50%) — or any rung at or past 50% —
-run the pause yourself, immediately, before writing the report:**
+**Read the gate from `docs/operations/active-rollout.json` → `pauseGate.atPercent`. Pause at
+THAT rung, not at a number hardcoded here.** The gate moves; this file must not pretend
+otherwise. As of 2026-08-26 it is **20 percent (day 5)**, lowered from 50 because the owner
+ramped Android to 75 and asked for iOS near 25 — and 20 is the nearest rung UNDER that. If
+the file is missing or the field is absent, fall back to day ≥ 6 (≈50%).
+
+**When iOS phased release reports `ACTIVE` at or past the gate rung, run the pause yourself,
+immediately, before writing the report:**
 
 ```bash
 node scripts/asc-phased-release.mjs pause
@@ -255,8 +261,13 @@ it ride replaces that choice with a timer.
 - `resume`, `complete`, or `halt` on iOS — all still owner-only, always.
 - Android's `userFraction`, at any value, in either direction. Play holds by itself, so
   there is no runaway to prevent and therefore no justification.
-- Pausing *below* 50% because the numbers look bad. That is a stop-the-ramp recommendation
-  (see below), not this. Recommend a halt; do not pre-empt it with a pause.
+- Pausing *below* the gate because the numbers look bad. That is a stop-the-ramp
+  recommendation (see below), not this. Recommend a halt; do not pre-empt it with a pause.
+
+**Why the gate moved to 20 percent (2026-08-26).** Day 6 is 50 percent and there is no rung
+between 20 and 50, so a gate set at 50 cannot hold a 20 percent target — by the time it
+fires, exposure has already doubled past what the owner chose. A gate must sit AT the rung
+being held, never one past it.
 
 **Where the script lives (corrected 2026-08-18).** `scripts/asc-phased-release.mjs` now lives
 on `qariah-main`, so run it from the repo root — no `cd`, no worktree, no `git show` fallback:
