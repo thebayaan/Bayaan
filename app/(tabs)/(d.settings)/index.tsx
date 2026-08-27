@@ -44,6 +44,9 @@ import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
 import {ThemePicker} from '@/components/settings/ThemePicker';
 import {showBackgroundPlaybackGuide} from '@/hooks/useBackgroundPlaybackPrompt';
 import branding from '@/config/branding';
+import * as Clipboard from 'expo-clipboard';
+import {getDebugId, getDebugIdBlock} from '@/services/diagnostics/debugId';
+import {showToast} from '@/utils/toastUtils';
 
 // Opens the user's mail composer pre-addressed to branding.supportEmail.
 // Calls Linking.openURL('mailto:…') directly instead of gating on
@@ -52,9 +55,13 @@ import branding from '@/config/branding';
 // code fall back to branding.supportUrl (the marketing homepage) and read as
 // a dead link. If no mail handler exists, surface the address in an Alert so
 // the user can still reach us — never bounce to a web page.
+// The body carries the anonymous diagnostic block, so a report arrives with the
+// debug ID that finds the sender's telemetry in Sentry and PostHog. The user
+// sees the text in the composer before they send it — it is never hidden.
 const openSupportEmail = async (subjectSuffix: string): Promise<void> => {
   const subject = encodeURIComponent(`${branding.appName} ${subjectSuffix}`);
-  const mailto = `mailto:${branding.supportEmail}?subject=${subject}`;
+  const body = encodeURIComponent(`\n\n${getDebugIdBlock()}\n`);
+  const mailto = `mailto:${branding.supportEmail}?subject=${subject}&body=${body}`;
   try {
     await Linking.openURL(mailto);
   } catch {
@@ -290,6 +297,21 @@ export default function SettingsScreen() {
       cancelled = true;
     };
   }, [status]);
+
+  // The debug ID is stable for the install, so read it once per mount.
+  const debugId = useMemo(() => getDebugId(), []);
+
+  // Copies the full diagnostic block. The toast repeats the ID, so the user
+  // sees the value even if the paste target is another app. Never rejects: a
+  // clipboard failure falls back to an Alert that shows the ID to read or type.
+  const handleCopyDebugId = async (): Promise<void> => {
+    try {
+      await Clipboard.setStringAsync(getDebugIdBlock());
+      showToast('Debug ID copied', debugId);
+    } catch {
+      Alert.alert('Debug ID', debugId);
+    }
+  };
 
   const handleAnalyticsToggle = (value: boolean): void => {
     // The analytics service subscribes to this store and pushes the choice
@@ -553,32 +575,68 @@ export default function SettingsScreen() {
         <View style={styles.section}>
           <Text style={styles.sectionHeader}>PRIVACY</Text>
           {renderCard(
-            <View style={styles.settingsRow}>
-              <View style={styles.settingsItemIcon}>
-                <Feather
-                  name="bar-chart-2"
-                  size={moderateScale(20)}
-                  color={iconColor}
+            <>
+              <View style={styles.settingsRow}>
+                <View style={styles.settingsItemIcon}>
+                  <Feather
+                    name="bar-chart-2"
+                    size={moderateScale(20)}
+                    color={iconColor}
+                  />
+                </View>
+                <View style={styles.settingsTextContainer}>
+                  <Text style={styles.settingsTitle}>
+                    Share anonymous usage data
+                  </Text>
+                  <Text style={styles.settingsDescription}>
+                    Help improve {branding.appName} with anonymous, non-personal
+                    analytics. Your name and account are never shared.
+                  </Text>
+                </View>
+                <Switch
+                  value={analyticsEnabled}
+                  onValueChange={handleAnalyticsToggle}
+                  trackColor={trackColor}
+                  thumbColor="#FFFFFF"
+                  ios_backgroundColor={trackColor.false}
+                  style={styles.switchStyle}
                 />
               </View>
-              <View style={styles.settingsTextContainer}>
-                <Text style={styles.settingsTitle}>
-                  Share anonymous usage data
-                </Text>
-                <Text style={styles.settingsDescription}>
-                  Help improve {branding.appName} with anonymous, non-personal
-                  analytics. Your name and account are never shared.
-                </Text>
-              </View>
-              <Switch
-                value={analyticsEnabled}
-                onValueChange={handleAnalyticsToggle}
-                trackColor={trackColor}
-                thumbColor="#FFFFFF"
-                ios_backgroundColor={trackColor.false}
-                style={styles.switchStyle}
-              />
-            </View>,
+              <View style={styles.divider} />
+              {/*
+               * Copy debug ID. The subtitle shows the ID itself, so a user who
+               * cannot paste can read it aloud or type it. The tap copies the
+               * full diagnostic block. The ID is the anonymous device UUID —
+               * it holds no name, no email, and no account link.
+               */}
+              <Pressable
+                style={({pressed}) => [
+                  styles.settingsRow,
+                  pressed && styles.pressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Copy debug ID"
+                onPress={handleCopyDebugId}>
+                <View style={styles.settingsItemIcon}>
+                  <Feather
+                    name="hash"
+                    size={moderateScale(20)}
+                    color={iconColor}
+                  />
+                </View>
+                <View style={styles.settingsTextContainer}>
+                  <Text style={styles.settingsTitle}>Copy debug ID</Text>
+                  <Text style={styles.settingsDescription} selectable>
+                    {debugId}
+                  </Text>
+                </View>
+                <Feather
+                  name="copy"
+                  size={moderateScale(16)}
+                  color={chevronColor}
+                />
+              </Pressable>
+            </>,
           )}
         </View>
 
