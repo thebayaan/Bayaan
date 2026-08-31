@@ -213,7 +213,31 @@ async function collect(cfg) {
        AND event IN (${sqlList(USAGE.flatMap(u => u.events))})
      GROUP BY event LIMIT ${ROW_CAP}`;
 
-  const [byPlatform, byBuild, usageRows] = await Promise.all([
+  // Active users. DELIBERATELY NOT scoped to `release`, unlike everything else on
+  // this card. Scoping DAU to one $app_version measures rollout ADOPTION, not
+  // activity: a user who is active every day but still on 3.1.8 is a real active
+  // user and would vanish, and DAU would then dip whenever a new version starts
+  // rolling rather than when people stop showing up. Lab/simulator traffic is
+  // still excluded, so this stays comparable with the rest of the card.
+  //
+  // Unfiltered by version is only SAFE because this PostHog project receives v2
+  // traffic exclusively — verified 2026-08-30, where a 7-day scan of every
+  // $app_version returned 3.2.0, 3.2.1 and 3.1.8 and nothing else. v1 Flutter
+  // (3.0.1 / vc35) never shipped PostHog, so it cannot land here. IF v1 OR ANY
+  // OTHER APP EVER REPORTS TO THIS PROJECT, these two numbers silently stop
+  // meaning "v2 active users" and a version filter becomes mandatory.
+  //
+  // Trailing windows, not calendar days — "DAU" here is the last 24h and "WAU"
+  // the last 7x24h, both relative to run time. Read from the same 7-day scan so
+  // it costs one query, and so DAU is always a strict subset of WAU. Counting is
+  // per person, so someone who upgrades mid-week is one user, not two.
+  const activeQuery = `SELECT
+       uniqIf(person_id, timestamp > now() - INTERVAL 1 DAY) AS dau,
+       uniq(person_id) AS wau
+     FROM events
+     WHERE timestamp > now() - INTERVAL 7 DAY AND ${labExclusionSQL()}`;
+
+  const [byPlatform, byBuild, usageRows, activeRows] = await Promise.all([
     hogql(`SELECT platform, count() AS total,
        ${reachCols}
      FROM (${PER_USER}) GROUP BY platform ORDER BY total DESC LIMIT ${ROW_CAP}`),
@@ -221,7 +245,15 @@ async function collect(cfg) {
        ${reachCols}
      FROM (${PER_USER}) GROUP BY build, platform ORDER BY total DESC LIMIT ${ROW_CAP}`),
     hogql(usageQuery),
+    hogql(activeQuery),
   ]);
+
+  // Absent row ⇒ null, never 0: nobody active and "the query returned nothing"
+  // are different claims, and the renderer prints them differently.
+  let active = null;
+  if (activeRows && activeRows.length) {
+    active = {dau: Number(activeRows[0][0]), wau: Number(activeRows[0][1])};
+  }
 
   // Absent event ⇒ 0, never undefined: a metric that never fired must print as a
   // real zero, not vanish from the block (an absent line reads as "not checked").
@@ -271,7 +303,7 @@ async function collect(cfg) {
           AND (opened = 0 OR past = 0)
      ) GROUP BY build, platform, kind ORDER BY n DESC LIMIT ${ROW_CAP}`);
 
-  return {release, win, byPlatform, byBuild, stuck, usage};
+  return {release, win, byPlatform, byBuild, stuck, usage, active};
 }
 
 // --- failures ----------------------------------------------------------------
@@ -372,7 +404,7 @@ async function sentryFailures(release, builds, cfg) {
 const bar = (v, width = 8) =>
   '▓'.repeat(Math.round(v * width)).padEnd(width, ' ');
 
-function render({release, win, byPlatform, byBuild, usage}, idx, failures, crashes, cfg) {
+function render({release, win, byPlatform, byBuild, usage, active}, idx, failures, crashes, cfg) {
   const L = [];
   const platforms = byPlatform.map(r => ({
     name: r[0],
@@ -412,6 +444,18 @@ function render({release, win, byPlatform, byBuild, usage}, idx, failures, crash
         `${u.label.padEnd(15)}${String(u.n).padStart(6)}${String(Math.round(u.n / days)).padStart(7)}`,
       );
     }
+  }
+
+  // Active users. Sits apart from the two blocks above on purpose: the journey is
+  // cumulative since launch and the volume block is an average over that window,
+  // so neither says whether anyone came back THIS WEEK. These are the only two
+  // numbers on the card that move down when people leave.
+  if (active) {
+    L.push('');
+    L.push(`${'ACTIVE'.padEnd(15)}${'people'.padStart(6)}`);
+    L.push(`${'Today (24h)'.padEnd(15)}${String(active.dau).padStart(6)}`);
+    L.push(`${'This week (7d)'.padEnd(15)}${String(active.wau).padStart(6)}`);
+    L.push('all versions, lab excluded');
   }
 
   // Failures: enumerated when present, one clean line when not. The shape of this
