@@ -61,6 +61,12 @@ export interface DiagnosticsConfig {
    *  kill-switch (payload `memoryProbe:false`) for "in case it misbehaves". The
    *  build flag `memoryPressureProbe` is the hard local off; see isMemoryProbeEnabled. */
   memoryProbe: boolean;
+  /** Max memory-pressure events emitted per source, per device, per UTC day.
+   *  Remote-tunable because the original had NO cap at all and that exhausted
+   *  the whole Sentry error quota for six days (see memoryWatch.ts).
+   *  `memoryProbe:false` is the all-or-nothing kill; this is the dial between
+   *  "full signal" and "off", so the next incident does not force that choice. */
+  memoryProbeDailyCap: number;
   /** Native main-thread (UI-thread) freeze watchdog. Runs for the WHOLE enabled
    *  (diagnostics-cohort) session, NOT the heavy-probe sample — the freeze it
    *  catches is rare, so we want full-cohort coverage; its cost is one trivial
@@ -76,6 +82,7 @@ const DEFAULT_CONFIG: DiagnosticsConfig = {
   nav: true,
   sampleRate: 1,
   memoryProbe: true,
+  memoryProbeDailyCap: 2,
   mainThreadWatchdog: true,
 };
 
@@ -122,6 +129,11 @@ export function setDiagnosticsConfigListener(fn: (() => void) | null): void {
 /** Single source of truth for whether the S35.2 memory probe should run. */
 export function isMemoryProbeEnabled(): boolean {
   return enabled && cfg.memoryProbe && isFeatureEnabled('memoryPressureProbe');
+}
+
+/** Live per-source, per-UTC-day emit budget for the memory probe. */
+export function memoryProbeDailyCap(): number {
+  return cfg.memoryProbeDailyCap;
 }
 
 /** In-memory breadcrumb. No-op until diagnostics are enabled. */
@@ -323,6 +335,17 @@ function coerceConfig(raw: unknown): Partial<DiagnosticsConfig> {
   // S35.2 remote kill-switch: `{"memoryProbe": false}` disables the memory probe
   // live (no rebuild) for every session running diagnostics.
   if (typeof r.memoryProbe === 'boolean') out.memoryProbe = r.memoryProbe;
+  // Dial the per-day emit budget without a rebuild. A cap of 0 means "never
+  // emit"; the upper bound keeps a fat-fingered payload from re-opening the
+  // flood this cap exists to stop.
+  if (
+    typeof r.memoryProbeDailyCap === 'number' &&
+    Number.isFinite(r.memoryProbeDailyCap) &&
+    r.memoryProbeDailyCap >= 0 &&
+    r.memoryProbeDailyCap <= 50
+  ) {
+    out.memoryProbeDailyCap = Math.floor(r.memoryProbeDailyCap);
+  }
   return out;
 }
 
