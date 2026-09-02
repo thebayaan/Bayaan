@@ -22,8 +22,10 @@
 #                  rate vs Google's bar (auto-escalates over-bar v2 builds).
 #   4. play-reviews       — scripts/play-reviews-triage.mjs: Google Play user reviews.
 #   5. appstore-reviews   — scripts/appstore-reviews-triage.mjs: App Store reviews.
-#                  PAUSED until v2 is public (every current review is the v1 Flutter
-#                  build); the lane early-returns without an API call.
+#                  Gated on the repo variable V2_APPSTORE_LAUNCH_DATE (v2 went
+#                  public on the App Store 2026-08-11); reviews older than that are
+#                  the v1 Flutter build and are skipped. Unset the variable and the
+#                  lane early-returns without an API call.
 #   6. testflight-feedback — scripts/testflight-feedback-triage.mjs: TestFlight
 #                  tester feedback, keyword-categorized (audio/download/loading/
 #                  content/ux-regression) + near-dup-collapsed across testers.
@@ -245,6 +247,11 @@ jobs:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_API_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_B64 }}
+          # v1/v2 cutoff. Unset (or a >=2099 date) hard-pauses the lane, because the
+          # ASC customerReviews API exposes no per-review app version and every
+          # pre-launch review is the v1 Flutter build. Set to v2's App Store release
+          # date to resume filing. TECH_DEBT #162.
+          V2_APPSTORE_LAUNCH_DATE: ${{ vars.V2_APPSTORE_LAUNCH_DATE }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

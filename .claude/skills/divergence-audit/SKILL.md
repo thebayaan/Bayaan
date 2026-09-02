@@ -20,7 +20,7 @@ grep -rEn 'Bayaan|thebayaan' \
 ```
 
 Report any matches. Each one is either:
-- A regression (should be moved to `config/branding.ts`).
+- A regression (should be moved to `config/branding.js` — CJS at runtime, with its literal-narrow types in the sibling `config/branding.d.ts`; there is no `branding.ts`).
 - A legitimate exception (should be added to the allowlist).
 
 ## Step 2 — Cross-reference with DIVERGENCE_LEDGER.md
