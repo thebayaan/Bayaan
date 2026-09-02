@@ -33,10 +33,20 @@ signing keys and production credentials.
 ## 2. Backup — keeping the vault fresh
 
 ```bash
-scripts/backup-secrets.sh            # stages everything into /tmp/qariah-secrets-backup-<ts>
+scripts/backup-secrets.sh --dry-run  # check every CRITICAL source is present; copies nothing
+scripts/backup-secrets.sh            # stages into ~/qariah-secrets-backup-<ts> (NOT /tmp — macOS purges it)
 # → follow the printed checklist to drag files into the 1Password vault item
-# → then: rm -rf /tmp/qariah-secrets-backup-<ts>
+# → then: rm -rf ~/qariah-secrets-backup-<ts>
 ```
+
+**Read the last line, and the exit code.** The script ends with an explicit
+`✅ BACKUP COMPLETE` or `❌ BACKUP INCOMPLETE`, and `$?` agrees with it. A non-zero
+exit means a CRITICAL source was missing or a staged copy failed verification —
+that run is NOT a backup, however many ✓ lines scrolled past. Never judge it
+through `| head` or `| tail`, which discard the exit code.
+
+Start with `--dry-run`: it answers "would a real run succeed?" without putting
+secrets on disk, so it is safe to run often.
 
 **Run it:** after rotating any secret, after registering a new signing key/cert,
 and on a quarterly cadence. The one thing the script can't fully automate is the
@@ -92,7 +102,13 @@ chmod 600 ~/.android/keystores/* ~/.android/play-service-account.json ~/.appstor
 cd ~/claude/qariah-v2 && npm install && npm run bootstrap
 
 # 3.7 Restore Claude working context (optional)
-#     unzip the vault's claude/memory.zip → ~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/
+#     unzip the vault's claude/memory.zip → ~/.claude/projects/<slug>/memory/
+#     where <slug> is derived from the NEW machine's $HOME, e.g. for /Users/agents:
+#       -Users-agents-claude-qariah-v2
+#     Do NOT copy the slug from an old machine — it encodes the account name and
+#     silently points at a dead directory (this is exactly what broke the backup
+#     after the 2026-08-30 migration). Derive it:
+#       echo "-$(printf '%s' "${HOME#/}" | tr '/' '-')-claude-qariah-v2"
 ```
 
 ## 4. Verify the restore

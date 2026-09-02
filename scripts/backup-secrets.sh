@@ -15,78 +15,194 @@
 # TECH_DEBT #29). See DISASTER_RECOVERY.md for the restore side.
 #
 # Usage:
-#   scripts/backup-secrets.sh [STAGING_DIR]
-#       STAGING_DIR defaults to /tmp/qariah-secrets-backup-<timestamp>
+#   scripts/backup-secrets.sh [STAGING_DIR]     stage for real
+#   scripts/backup-secrets.sh --dry-run         report what WOULD be staged, copy nothing
+#
+#   STAGING_DIR defaults to ~/qariah-secrets-backup-<timestamp>.
 #
 # The script NEVER prints secret values. It copies files with 600 perms into a
-# 700 staging dir and prints a MANIFEST + an upload checklist. DELETE the staging
-# dir after you've uploaded to 1Password (the script reminds you).
+# 700 staging dir, VERIFIES each staged copy by independent re-read, and prints a
+# MANIFEST + an upload checklist. DELETE the staging dir after uploading.
+#
+# ---------------------------------------------------------------------------
+# DESIGN RULES (learned the hard way, 2026-09-01 — do not regress these)
+#
+# 1. FAIL LOUDLY. A backup that stages nothing and exits 0 is worse than no
+#    backup, because you only discover it at restore time — when the machine is
+#    already gone. Every source is CRITICAL or OPTIONAL; a missing CRITICAL is a
+#    non-zero exit, not a tally line. (Same class as the hygiene audit script
+#    that fabricated findings from empty reads and exited 0.)
+#
+# 2. NEVER HARDCODE AN ACCOUNT-DERIVED PATH. The Claude memory dir is
+#    ~/.claude/projects/-<home-with-slashes-as-dashes>-claude-qariah-v2/memory.
+#    It was hardcoded to the pre-migration account and silently became a
+#    "✗ MISSING" line on 2026-08-30 — the memory dir was dropped from every
+#    backup for two days and the script still exited 0. Derive it from $HOME.
+#
+# 3. VERIFY BY INDEPENDENT RE-READ, NOT BY THE WRITE SUCCEEDING. `cp` returning 0
+#    does not mean the bytes are usable. Each staged artifact is re-opened and
+#    sanity-checked (keystore loads, JSON parses, key has a PEM header, .env.local
+#    has a plausible key count) before the run is called a success.
+#
+# 4. DO NOT STAGE SECRETS IN /tmp. macOS purges it, so a backup can evaporate
+#    between staging and upload, and it is world-traversable. Default to $HOME.
+#
+# 5. DO NOT MASK THE EXIT CODE. Never judge a run by piping it through head/sed.
+#    The last line printed states PASS or FAIL explicitly, and $? agrees with it.
+# ---------------------------------------------------------------------------
 #
 set -euo pipefail
 
+DRY_RUN=0
+POSITIONAL=""
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) DRY_RUN=1 ;;
+    -h|--help) sed -n '17,25p' "$0"; exit 0 ;;
+    *) POSITIONAL="$arg" ;;
+  esac
+done
+
 TS="$(date +%Y%m%d-%H%M%S)"
-STAGING="${1:-/tmp/qariah-secrets-backup-$TS}"
+# Rule 4: $HOME, not /tmp.
+STAGING="${POSITIONAL:-$HOME/qariah-secrets-backup-$TS}"
 # Canonical maintainer checkout — .env.local lives here (worktrees only copy it
 # in and may be absent). Override with QARIAH_MAIN_REPO if your checkout differs.
 MAIN_REPO="${QARIAH_MAIN_REPO:-$HOME/claude/qariah-v2}"
 REPO_ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null || echo "$MAIN_REPO")"
 
-mkdir -p "$STAGING"
-chmod 700 "$STAGING"
-MANIFEST="$STAGING/MANIFEST.txt"
-: > "$MANIFEST"
+# Rule 2: derive the Claude project slug from $HOME instead of hardcoding an
+# account name. $HOME=/Users/agents → -Users-agents-claude-qariah-v2
+CLAUDE_SLUG="-$(printf '%s' "${HOME#/}" | tr '/' '-')-claude-qariah-v2"
+CLAUDE_MEMORY="$HOME/.claude/projects/$CLAUDE_SLUG/memory"
 
-ok=0; miss=0
+if [ "$DRY_RUN" -eq 0 ]; then
+  mkdir -p "$STAGING"
+  chmod 700 "$STAGING"
+  MANIFEST="$STAGING/MANIFEST.txt"
+  : > "$MANIFEST"
+  chmod 600 "$MANIFEST"
+else
+  MANIFEST="$(mktemp -t qariah-backup-manifest)"
+fi
+
+ok=0; miss_critical=0; miss_optional=0; verify_fail=0
 note()  { printf '%s\n' "$1" | tee -a "$MANIFEST" >/dev/null; }
 have()  { note "  ✓ $1"; ok=$((ok+1)); }
-lack()  { note "  ✗ MISSING: $1"; miss=$((miss+1)); }
+lack()  {
+  local sev="$1" msg="$2"
+  if [ "$sev" = CRITICAL ]; then note "  ✗ MISSING [CRITICAL]: $msg"; miss_critical=$((miss_critical+1))
+  else                          note "  – absent  [optional]: $msg"; miss_optional=$((miss_optional+1)); fi
+}
+bad()   { note "  ✗ VERIFY FAILED: $1"; verify_fail=$((verify_fail+1)); }
 
-# copy SRC into STAGING/<destrel>; warn (don't fail) if missing
+# Rule 3: re-open the STAGED copy and sanity-check it. Never prints values.
+verify_staged() {
+  local dest="$1" kind="$2" label="$3"
+  [ -e "$dest" ] || { bad "$label — staged path missing after copy"; return; }
+  case "$kind" in
+    envfile)
+      local keys; keys="$(grep -cE '^[A-Za-z_][A-Za-z0-9_]*=' "$dest" || true)"
+      [ "${keys:-0}" -ge 5 ] || bad "$label — only ${keys:-0} KEY= lines; expected a populated env file"
+      ;;
+    json)
+      python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$dest" >/dev/null 2>&1 \
+        || bad "$label — not parseable JSON"
+      ;;
+    keystore)
+      if command -v keytool >/dev/null 2>&1 && [ -n "${QARIAH_UPLOAD_STORE_PASSWORD:-}" ]; then
+        keytool -list -keystore "$dest" -storepass "$QARIAH_UPLOAD_STORE_PASSWORD" >/dev/null 2>&1 \
+          || bad "$label — keytool could not open the staged keystore"
+      else
+        # No password available: at least prove it is a real keystore container.
+        [ -s "$dest" ] || bad "$label — empty keystore file"
+      fi
+      ;;
+    pemkey)
+      # A dir of .p8s, or a single key file.
+      if [ -d "$dest" ]; then
+        grep -rlq -- '-----BEGIN' "$dest" 2>/dev/null || bad "$label — no PEM-headered key found in the staged dir"
+      else
+        grep -q -- '-----BEGIN' "$dest" 2>/dev/null || bad "$label — no PEM header in the staged key"
+      fi
+      ;;
+    dir)
+      [ -n "$(ls -A "$dest" 2>/dev/null)" ] || bad "$label — staged directory is empty"
+      ;;
+    file)
+      [ -s "$dest" ] || bad "$label — staged file is zero bytes"
+      ;;
+  esac
+}
+
+# grab SRC -> STAGING/<destrel>. SEVERITY is CRITICAL or OPTIONAL. KIND drives verification.
 grab() {
-  local src="$1" destrel="$2" label="$3"
+  local src="$1" destrel="$2" severity="$3" kind="$4" label="$5"
   local dest="$STAGING/$destrel"
-  if [ -e "$src" ]; then
-    mkdir -p "$(dirname "$dest")"
-    cp -R "$src" "$dest"
-    find "$dest" -type f -exec chmod 600 {} \;
-    have "$label  ($src)"
-  else
-    lack "$label  (expected at $src)"
+  if [ ! -e "$src" ]; then
+    lack "$severity" "$label  (expected at $src)"
+    return
   fi
+  if [ "$DRY_RUN" -eq 1 ]; then
+    have "$label  ($src)  [dry-run: not copied]"
+    return
+  fi
+  mkdir -p "$(dirname "$dest")"
+  cp -R "$src" "$dest"
+  find "$dest" -type f -exec chmod 600 {} \;
+  verify_staged "$dest" "$kind" "$label"
+  have "$label  ($src)"
 }
 
 note "Qariah secrets backup — $TS"
+[ "$DRY_RUN" -eq 1 ] && note "MODE: DRY RUN (nothing is copied)"
 note "Staging dir: $STAGING"
 note "Repo root:   $REPO_ROOT"
+note "Claude slug: $CLAUDE_SLUG  (derived from \$HOME)"
 note ""
 note "== Files staged =="
 
 # --- app/build/publish secrets ---
 # .env.local: prefer the canonical main checkout; fall back to this worktree.
 if [ -f "$MAIN_REPO/.env.local" ]; then
-  grab "$MAIN_REPO/.env.local"                                 "env/qariah-v2.env.local"            ".env.local (qariah-v2 main checkout)"
+  grab "$MAIN_REPO/.env.local"                    "env/qariah-v2.env.local"           CRITICAL envfile  ".env.local (qariah-v2 main checkout)"
 else
-  grab "$REPO_ROOT/.env.local"                                 "env/qariah-v2.env.local"            ".env.local (qariah-v2 worktree)"
+  grab "$REPO_ROOT/.env.local"                    "env/qariah-v2.env.local"           CRITICAL envfile  ".env.local (qariah-v2 worktree)"
 fi
-grab "$HOME/claude/qariah-ops-console/.dev.vars"               "env/ops-console.dev.vars"           "ops-console .dev.vars (if present)"
-grab "$HOME/claude/qariah-media-proxy/.dev.vars"               "env/media-proxy.dev.vars"           "media-proxy .dev.vars (if present)"
+grab "$HOME/claude/qariah-ops-console/.dev.vars"  "env/ops-console.dev.vars"          OPTIONAL file     "ops-console .dev.vars"
+grab "$HOME/claude/qariah-media-proxy/.dev.vars"  "env/media-proxy.dev.vars"          OPTIONAL file     "media-proxy .dev.vars"
 
 # --- Android signing + publishing ---
-grab "$HOME/.android/keystores/qariah-upload-key.jks"          "android/qariah-upload-key.jks"       "Android upload keystore (.jks)"
-grab "$HOME/.android/keystores/qariah-upload-cert.pem"         "android/qariah-upload-cert.pem"      "Android upload cert (.pem)"
-grab "$HOME/.android/play-service-account.json"                "android/play-service-account.json"  "Google Play service-account JSON"
+# The keystore is the one true irreplaceable: losing it forces a Play upload-key
+# reset with a multi-day Google turnaround (TECH_DEBT #29, lived through once).
+grab "$HOME/.android/keystores/qariah-upload-key.jks"   "android/qariah-upload-key.jks"      CRITICAL keystore "Android upload keystore (.jks)"
+# Targeted hint: a "LOCAL-VERIFY-ONLY" keystore is NOT the production upload key.
+# Seeing only that one means the real key never made it onto this machine (e.g. it
+# was left behind by an account migration) — check 1Password before assuming loss,
+# and never let a verify-only key masquerade as the backup.
+if [ ! -f "$HOME/.android/keystores/qariah-upload-key.jks" ] \
+   && ls "$HOME"/.android/keystores/*LOCAL-VERIFY-ONLY* >/dev/null 2>&1; then
+  note "      ↳ NOTE: only a *LOCAL-VERIFY-ONLY* keystore is present. That is NOT the"
+  note "        Play upload key. Confirm 1Password holds the real .jks + its passphrase"
+  note "        BEFORE relying on this backup — re-issuing it means another upload-key"
+  note "        reset (TECH_DEBT #29, multi-day Google turnaround)."
+fi
+grab "$HOME/.android/keystores/qariah-upload-cert.pem"  "android/qariah-upload-cert.pem"     CRITICAL pemkey   "Android upload cert (.pem)"
+grab "$HOME/.android/play-service-account.json"         "android/play-service-account.json"  CRITICAL json     "Google Play service-account JSON"
 
 # --- iOS publishing ---
-grab "$HOME/.appstoreconnect/private_keys"                     "ios/appstoreconnect_private_keys"   "App Store Connect API key (.p8)"
+grab "$HOME/.appstoreconnect/private_keys"        "ios/appstoreconnect_private_keys"  CRITICAL pemkey   "App Store Connect API key (.p8)"
 
 # --- Claude working memory (not in any repo) ---
-grab "$HOME/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory" "claude/memory"              "Claude Qariah memory dir"
+# Rule 2: path is derived, and this is CRITICAL — it silently vanished from
+# backups for two days after the 2026-08-30 account migration because it wasn't.
+grab "$CLAUDE_MEMORY"                             "claude/memory"                     CRITICAL dir      "Claude Qariah memory dir"
 
 # --- iOS Apple Distribution identity → .p12 (cert + PRIVATE KEY; not re-downloadable) ---
 note ""
 note "== iOS Apple Distribution .p12 export =="
 P12="$STAGING/ios/qariah-ios-distribution.p12"
-mkdir -p "$STAGING/ios"
+[ "$DRY_RUN" -eq 0 ] && mkdir -p "$STAGING/ios"
 if security find-identity -v -p codesigning 2>/dev/null | grep -q "Apple Distribution"; then
   note "  Found an 'Apple Distribution' identity in the login keychain."
   note "  Export it (interactive — Keychain will prompt to allow + you pick a passphrase):"
@@ -97,22 +213,22 @@ if security find-identity -v -p codesigning 2>/dev/null | grep -q "Apple Distrib
   note "  user-interaction-not-allowed message, do it via Keychain Access.app:"
   note "    Keychain Access → My Certificates → 'Apple Distribution: …' →"
   note "    right-click → Export → .p12 → set the passphrase."
-  lack "iOS Distribution .p12 (manual export — see commands above)"
+  lack OPTIONAL "iOS Distribution .p12 (MANUAL export — see commands above)"
 else
   note "  No 'Apple Distribution' identity found in the login keychain on this Mac."
-  lack "iOS Distribution .p12 (no identity present to export)"
+  lack OPTIONAL "iOS Distribution .p12 (no identity present to export)"
 fi
 
 note ""
 note "== Summary =="
-note "  staged OK: $ok    missing/manual: $miss"
+note "  staged OK: $ok    missing CRITICAL: $miss_critical    absent optional: $miss_optional    verify failures: $verify_fail"
 note ""
 note "== Upload checklist (1Password → 'Qariah — Infra Secrets' vault) =="
 note "  Create/Update a Secure Note item per group and attach the files:"
 note "    • env/        → .env.local + any .dev.vars"
 note "    • android/    → .jks + .pem + play-service-account.json"
 note "    • ios/        → AuthKey_*.p8 + qariah-ios-distribution.p12 (+ its passphrase as a field)"
-note "    • claude/     → memory/ (zip it first)"
+note "    • claude/     → memory/ (zipped for you below)"
 note "  Also record (text fields, not files): the keystore alias + passwords"
 note "  (QARIAH_UPLOAD_*), the .p12 passphrase, and the ops-console CF-dashboard"
 note "  secrets that have no local file (R2 keys, CF Access policy) — see"
@@ -122,13 +238,36 @@ note "  If you install the 1Password CLI (brew install 1password-cli) and run"
 note "  'op signin', a future version of this script can attach these"
 note "  automatically; today it stages for manual drag-and-drop."
 
-# zip the memory dir for tidy attachment, if it came across
-if [ -d "$STAGING/claude/memory" ]; then
-  ( cd "$STAGING/claude" && zip -qr memory.zip memory && rm -rf memory ) || true
+# zip the memory dir for tidy attachment. Rule 1: if the zip fails, say so —
+# do NOT swallow it, or the memory silently ships as nothing.
+if [ "$DRY_RUN" -eq 0 ] && [ -d "$STAGING/claude/memory" ]; then
+  if ( cd "$STAGING/claude" && zip -qr memory.zip memory ); then
+    [ -s "$STAGING/claude/memory.zip" ] && rm -rf "$STAGING/claude/memory" \
+      || bad "Claude memory zip is empty — keeping the raw dir"
+  else
+    bad "Claude memory zip failed — keeping the raw dir so nothing is lost"
+  fi
 fi
 
 echo
 cat "$MANIFEST"
+[ "$DRY_RUN" -eq 1 ] && rm -f "$MANIFEST"
 echo
+
+# Rule 1 + 5: an explicit verdict, and an exit code that agrees with it.
+if [ "$miss_critical" -gt 0 ] || [ "$verify_fail" -gt 0 ]; then
+  echo "❌ BACKUP INCOMPLETE — $miss_critical missing CRITICAL, $verify_fail failed verification."
+  echo "   Do NOT treat this as a backup. Fix the sources above and re-run."
+  [ "$DRY_RUN" -eq 0 ] && echo "   Partial staging left at: $STAGING"
+  exit 1
+fi
+
+if [ "$DRY_RUN" -eq 1 ]; then
+  echo "✅ DRY RUN PASS — every CRITICAL source is present and would be staged."
+  echo "   Re-run without --dry-run to stage for real."
+  exit 0
+fi
+
+echo "✅ BACKUP COMPLETE — $ok artifacts staged and verified by re-read."
 echo "⚠️  Staging dir contains REAL SECRETS at: $STAGING"
 echo "⚠️  Upload to 1Password, then DELETE it:  rm -rf '$STAGING'"
