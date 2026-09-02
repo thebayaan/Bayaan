@@ -50,6 +50,20 @@ re-import on a new Mac.
 ```bash
 # 3.1 Prereqs (see ONBOARDING.md §1 for versions)
 #     Xcode + CLT, Android Studio + SDK, Node ≥20, openjdk@21, watchman, gh, cocoapods
+#     PLUS Temurin 17 (`brew install --cask temurin@17`) — the Android build
+#     toolchain, separate from the JDK 21 that launches Gradle. Without it the
+#     first Android build fails with "JvmVendorSpec ... IBM_SEMERU", which
+#     names neither Java nor the toolchain (TECH_DEBT #206).
+#     No Android Studio? The SDK alone is enough:
+#       curl -sSL -o clt.zip https://dl.google.com/android/repository/commandlinetools-mac-13114758_latest.zip
+#       mkdir -p ~/Library/Android/sdk/cmdline-tools && unzip -q clt.zip -d ~/Library/Android/sdk/cmdline-tools
+#       mv ~/Library/Android/sdk/cmdline-tools/cmdline-tools ~/Library/Android/sdk/cmdline-tools/latest
+#       yes | ~/Library/Android/sdk/cmdline-tools/latest/bin/sdkmanager --licenses
+#       ~/Library/Android/sdk/cmdline-tools/latest/bin/sdkmanager --install \
+#         "platform-tools" "platforms;android-36" "build-tools;36.0.0" \
+#         "ndk;27.1.12297006" "cmake;3.22.1"
+#     (`brew install --cask android-commandlinetools` fails if Homebrew's
+#      directories are not owned by the current user.)
 
 # 3.2 Auth GitHub
 ssh-keygen -t ed25519 -C "omarzarka@…"      # or restore ~/.ssh from the vault
