@@ -11,13 +11,13 @@ import {
   Text,
   StyleSheet,
   Modal,
-  Dimensions,
   Pressable,
   FlatList,
   ViewToken,
+  useWindowDimensions,
   type ListRenderItemInfo,
 } from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import Animated, {
   ZoomIn,
   useSharedValue,
@@ -32,9 +32,26 @@ import {
 } from '@/utils/versionUtils';
 import {getOnboardingPages, OnboardingPage} from '@/data/onboardingPages';
 import OnboardingPageComponent from './OnboardingPage';
-import DotIndicator from './DotIndicator';
+import DotIndicator, {DOT_INDICATOR_HEIGHT} from './DotIndicator';
 
-const {width: SCREEN_WIDTH, height: SCREEN_HEIGHT} = Dimensions.get('window');
+// Card chrome, shared by the styles below and by the height budget that keeps
+// the footer inside the card. Keep the styles reading from these constants —
+// a literal in one place and a guess in the other is how the button escaped.
+const CARD_PADDING_TOP = moderateScale(20);
+const CARD_PADDING_BOTTOM = moderateScale(12);
+const PAGES_MARGIN_TOP = moderateScale(24);
+const BUTTON_PADDING_TOP = moderateScale(16);
+const BUTTON_PADDING_BOTTOM = moderateScale(4);
+const BUTTON_FONT_SIZE = moderateScale(16);
+const BUTTON_HEIGHT =
+  BUTTON_PADDING_TOP + BUTTON_PADDING_BOTTOM + BUTTON_FONT_SIZE * 1.4;
+// Everything in the card that is NOT the pager.
+const CARD_CHROME_HEIGHT =
+  CARD_PADDING_TOP +
+  PAGES_MARGIN_TOP +
+  BUTTON_HEIGHT +
+  DOT_INDICATOR_HEIGHT +
+  CARD_PADDING_BOTTOM;
 
 export interface WhatsNewModalRef {
   show: () => void;
@@ -48,11 +65,24 @@ export const WhatsNewModal = forwardRef<WhatsNewModalRef>((_, ref) => {
   const flatListRef = useRef<FlatList<OnboardingPage>>(null);
   const scrollX = useSharedValue(0);
 
+  // Live dimensions, not module-scope ones: on a tablet the card is sized from
+  // the CURRENT window, so a rotation / split-view resize can't leave the card
+  // capped at a stale height with its footer spilling outside the rounded edge.
+  const {width: windowWidth, height: windowHeight} = useWindowDimensions();
+
   const modalWidth = Math.min(
-    SCREEN_WIDTH - moderateScale(48),
+    windowWidth - moderateScale(48),
     moderateScale(420),
   );
   const pageWidth = modalWidth - moderateScale(64); // account for modal padding
+  const modalMaxHeight = windowHeight * 0.72;
+  // The pager grows with its content but is the only row allowed to shrink, and
+  // its floor is capped at whatever the card can actually spare — so the button
+  // and dots always land inside the card instead of spilling out below it.
+  const pagesMinHeight = Math.max(
+    0,
+    Math.min(moderateScale(280), modalMaxHeight - CARD_CHROME_HEIGHT),
+  );
 
   const isLastPage = currentPage === pages.length - 1;
 
@@ -88,6 +118,18 @@ export const WhatsNewModal = forwardRef<WhatsNewModalRef>((_, ref) => {
 
     checkAndShow();
   }, []);
+
+  // Re-anchor on resize: a paged horizontal list keeps its pixel contentOffset
+  // while the item width changes, so the visible page would otherwise drift.
+  const currentPageRef = useRef(0);
+  useEffect(() => {
+    currentPageRef.current = currentPage;
+  }, [currentPage]);
+  useEffect(() => {
+    const offset = currentPageRef.current * pageWidth;
+    flatListRef.current?.scrollToOffset({offset, animated: false});
+    scrollX.value = offset;
+  }, [pageWidth, scrollX]);
 
   function handleClose() {
     setVisible(false);
@@ -159,7 +201,7 @@ export const WhatsNewModal = forwardRef<WhatsNewModalRef>((_, ref) => {
             {
               backgroundColor: theme.colors.backgroundSecondary,
               width: modalWidth,
-              maxHeight: SCREEN_HEIGHT * 0.72,
+              maxHeight: modalMaxHeight,
             },
           ]}>
           {/* Skip button */}
@@ -173,8 +215,9 @@ export const WhatsNewModal = forwardRef<WhatsNewModalRef>((_, ref) => {
             </Text>
           </Pressable>
 
-          {/* Pages */}
-          <View style={styles.pagesContainer}>
+          {/* Pages — the only shrinkable row, so the footer below can never be
+              pushed out of the card when the window is short. */}
+          <View style={[styles.pagesContainer, {minHeight: pagesMinHeight}]}>
             <Animated.FlatList
               ref={flatListRef as any}
               data={pages}
@@ -194,25 +237,28 @@ export const WhatsNewModal = forwardRef<WhatsNewModalRef>((_, ref) => {
             />
           </View>
 
+          {/* Next / Get Started button — sits ABOVE the dots so the card ends on
+              the progress indicator rather than on a stray button. */}
+          <Pressable
+            style={({pressed}) => [
+              styles.button,
+              pressed && styles.buttonPressed,
+            ]}
+            onPress={handleNext}
+            accessibilityRole="button"
+            accessibilityLabel={isLastPage ? 'Get Started' : 'Next'}>
+            <Text
+              style={[styles.buttonText, {color: theme.colors.textSecondary}]}>
+              {isLastPage ? 'Get Started' : 'Next'}
+            </Text>
+          </Pressable>
+
           {/* Dot indicator */}
           <DotIndicator
             totalPages={pages.length}
             scrollX={scrollX}
             pageWidth={pageWidth}
           />
-
-          {/* Next / Get Started button */}
-          <Pressable
-            style={({pressed}) => [
-              styles.button,
-              pressed && styles.buttonPressed,
-            ]}
-            onPress={handleNext}>
-            <Text
-              style={[styles.buttonText, {color: theme.colors.textSecondary}]}>
-              {isLastPage ? 'Get Started' : 'Next'}
-            </Text>
-          </Pressable>
         </Animated.View>
       </View>
     </Modal>
@@ -233,9 +279,11 @@ const styles = StyleSheet.create({
   },
   modalContainer: {
     borderRadius: moderateScale(24),
-    paddingTop: moderateScale(20),
-    paddingBottom: moderateScale(24),
+    paddingTop: CARD_PADDING_TOP,
+    paddingBottom: CARD_PADDING_BOTTOM,
     paddingHorizontal: moderateScale(32),
+    // Backstop: nothing paints outside the rounded card, whatever the window.
+    overflow: 'hidden',
     shadowColor: '#000',
     shadowOffset: {width: 0, height: 8},
     shadowOpacity: 0.3,
@@ -254,19 +302,23 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope-SemiBold',
   },
   pagesContainer: {
-    marginTop: moderateScale(24),
-    minHeight: moderateScale(280),
+    marginTop: PAGES_MARGIN_TOP,
+    // The only shrinkable row: `minHeight` (set inline) is its floor, and it
+    // gives up space before the footer does when the card hits maxHeight.
+    flexShrink: 1,
+    overflow: 'hidden',
     justifyContent: 'center',
   },
   button: {
-    paddingVertical: moderateScale(10),
+    paddingTop: BUTTON_PADDING_TOP,
+    paddingBottom: BUTTON_PADDING_BOTTOM,
     alignItems: 'center',
   },
   buttonPressed: {
     opacity: 0.8,
   },
   buttonText: {
-    fontSize: moderateScale(16),
+    fontSize: BUTTON_FONT_SIZE,
     fontFamily: 'Manrope-SemiBold',
   },
 });
