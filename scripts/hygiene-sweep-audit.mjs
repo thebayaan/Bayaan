@@ -18,23 +18,44 @@
 // the report are the agent's job, not this script's.
 //
 // Usage:
-//   node scripts/hygiene-sweep-audit.mjs            # human-readable
-//   node scripts/hygiene-sweep-audit.mjs --json     # machine-readable
+//   node scripts/hygiene-sweep-audit.mjs               # human-readable
+//   node scripts/hygiene-sweep-audit.mjs --json        # machine-readable
+//   node scripts/hygiene-sweep-audit.mjs --ref=<ref>   # audit a different ref
 //
-// Safe to run from any branch or worktree: every repo read goes through
-// `git show <ref>:<path>`, so a checkout sitting on a release branch with dirty files
-// is never disturbed.
+// Safe to run from any branch, worktree, or working directory: the repo root is
+// resolved from THIS FILE's location (not `process.cwd()`), and every repo read goes
+// through `git -C <root> show <ref>:<path>`, so a checkout sitting on a release branch
+// with dirty files is neither read from nor disturbed.
+//
+// FAILS LOUDLY BY DESIGN. An audit tool that degrades quietly is worse than none. An
+// unreadable ref used to yield empty strings, which then read as "convention violated"
+// and produced confident HIGH findings against a compliant repo — at exit 0. Startup
+// now validates the repo and the ref, and a failed read of any file the checks depend
+// on aborts with a non-zero exit instead of being scored as a finding.
 
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
 
-const REF = process.env.HYGIENE_REF || 'origin/qariah-main';
+// Prefer the --ref= flag over the env var: `HYGIENE_REF=x node script` does NOT
+// prefix-match a `Bash(node scripts/hygiene-sweep-audit.mjs:*)` allowlist entry, so the
+// env form silently reintroduces the prompting this script exists to remove. The env
+// var is still honoured for compatibility.
+const refArg = process.argv.find((a) => a.startsWith('--ref='));
+const REF = refArg ? refArg.slice('--ref='.length) : process.env.HYGIENE_REF || 'origin/qariah-main';
 const REPO = process.env.HYGIENE_REPO || 'omar-zarka/qariah-v2';
 const UPSTREAM = process.env.HYGIENE_UPSTREAM || 'thebayaan/Bayaan';
 const JSON_OUT = process.argv.includes('--json');
 const TODAY = new Date().toISOString().slice(0, 10);
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const findings = [];
 const note = (severity, area, message) => findings.push({ severity, area, message });
+
+function die(msg) {
+  console.error(`\n✗ hygiene-sweep-audit: ${msg}\n`);
+  process.exit(1);
+}
 
 function sh(cmd, args, { allowFail = false } = {}) {
   try {
@@ -44,8 +65,30 @@ function sh(cmd, args, { allowFail = false } = {}) {
     throw e;
   }
 }
-const git = (...a) => sh('git', a, { allowFail: true });
-const show = (path, ref = REF) => git('show', `${ref}:${path}`);
+// Every git call is pinned to the resolved repo root, so the caller's cwd is irrelevant.
+const git = (...a) => sh('git', ['-C', ROOT, ...a], { allowFail: true });
+
+// --- startup validation: refuse to audit what we cannot read ------------------------
+if (!sh('git', ['-C', ROOT, 'rev-parse', '--git-dir'], { allowFail: true }).trim()) {
+  die(`\`${ROOT}\` is not a git repository. This script must live inside the repo it audits.`);
+}
+if (!git('rev-parse', '--verify', '--quiet', `${REF}^{commit}`).trim()) {
+  die(
+    `ref \`${REF}\` does not resolve in ${ROOT}.\n` +
+      `  Run \`git fetch origin\` first, or pass --ref=<a ref that exists>.\n` +
+      `  Refusing to continue — an unreadable ref previously produced fabricated findings.`
+  );
+}
+
+// `show` is load-bearing: a silent empty read is exactly what fabricated findings.
+// Anything the checks below reason about must be declared required.
+const show = (path, { ref = REF, required = false } = {}) => {
+  const out = git('show', `${ref}:${path}`);
+  if (required && !out) {
+    die(`could not read \`${path}\` at \`${ref}\` — aborting rather than scoring an empty file.`);
+  }
+  return out;
+};
 const ghJson = (args) => {
   const out = sh('gh', args, { allowFail: true });
   try {
@@ -56,7 +99,7 @@ const ghJson = (args) => {
 };
 
 // ---------------------------------------------------------------- 1. CLAUDE.md rotation
-const claude = show('CLAUDE.md');
+const claude = show('CLAUDE.md', { required: true });
 const datedEntries = (claude.match(/^20\d\d-\d\d-\d\d — /gm) || []).length;
 const hasCollapsed = /^## Dated history \(collapsed/m.test(claude);
 const hasConsolidated = /^## Standing rules \(consolidated/m.test(claude);
@@ -74,8 +117,9 @@ if (datedEntries > 3 || !hasCollapsed || !hasConsolidated) {
 
 // ---------------------------------------------------------------- 2. Branch model vs reality
 const branchModel = (claude.split(/^## Branch model$/m)[1] || '').split(/^## /m)[0];
-const remoteBranches = git('ls-remote', '--heads', 'origin')
-  .trim()
+const remoteRaw = git('ls-remote', '--heads', 'origin').trim();
+if (!remoteRaw) die('`git ls-remote origin` returned nothing — network or auth failure. Aborting: branch and branch-model checks would be silently empty.');
+const remoteBranches = remoteRaw
   .split('\n')
   .map((l) => l.split('\t')[1]?.replace('refs/heads/', ''))
   .filter(Boolean);
@@ -100,7 +144,15 @@ for (const b of sprintBranches) {
   const last = git('log', '-1', '--format=%ad', '--date=short', `origin/${b}`).trim();
   const ageDays = last ? Math.round((Date.parse(TODAY) - Date.parse(last)) / 86400000) : null;
   branchAges.push({ branch: b, ahead: +ahead, behind: +behind, lastCommit: last, ageDays });
-  if (ageDays !== null && ageDays > 30 && +behind > 0) {
+  // `ls-remote` is a live network read but ahead/behind/date come from LOCAL
+  // remote-tracking refs, so an un-fetched branch reads as null and used to vanish from
+  // the report with no trace. Say so rather than skipping silently.
+  if (ageDays === null) {
+    note('low', 'Unfetched branch',
+      `\`${b}\` exists on origin but has no local remote-tracking ref — not audited. Run \`git fetch origin\`.`);
+    continue;
+  }
+  if (ageDays > 30 && +behind > 0) {
     note(
       'medium',
       'Stale branch',
@@ -121,7 +173,7 @@ for (const pr of openPrs) {
 }
 
 // ---------------------------------------------------------------- 5. ACTIVE_SPRINTS sanity
-const active = show('planning/ACTIVE_SPRINTS.md');
+const active = show('planning/ACTIVE_SPRINTS.md', { required: true });
 const activeNone = /## Active\s*\n\s*\*\(none\)\*/.test(active);
 const closingNone = /## Closing\s*\n\s*\*\(none\)\*/.test(active);
 const inFlight = openPrs.filter((p) => /^sprint-/.test(p.baseRefName) || /Sprint \d+/.test(p.title));
@@ -137,7 +189,9 @@ if (closedRows.length > 4) {
 }
 
 // ---------------------------------------------------------------- 6. Stale path references (evergreen only)
-const tree = new Set(git('ls-tree', '-r', REF, '--name-only').trim().split('\n'));
+const treeRaw = git('ls-tree', '-r', REF, '--name-only').trim();
+if (!treeRaw) die(`could not list the tree at \`${REF}\` — aborting rather than reporting every path as missing.`);
+const tree = new Set(treeRaw.split('\n'));
 const basenames = new Set([...tree].map((p) => p.split('/').pop()));
 // Only scan the evergreen head of CLAUDE.md — dated history legitimately names deleted files.
 const evergreen = claude.split(/^## (?:Last updated|Standing rules)/m)[0];
@@ -173,11 +227,12 @@ for (const m of claude.matchAll(/~\/\.claude\/projects\/(-[A-Za-z0-9-]+)\/memory
 }
 
 // ---------------------------------------------------------------- 7. Feature flags
-const flagsSrc = show('config/featureFlags.ts');
+const flagsSrc = show('config/featureFlags.ts', { required: true });
 const declared = new Set([...flagsSrc.matchAll(/^\s{2,}([a-zA-Z][A-Za-z0-9]*)\s*:/gm)].map((m) => m[1]));
 
 // ---------------------------------------------------------------- 8. Skills cross-references
 const skillDirs = git('ls-tree', '-d', '--name-only', `${REF}:.claude/skills`).trim().split('\n').filter(Boolean);
+if (!skillDirs.length) die(`no skill directories found at \`${REF}:.claude/skills\` — that is a read failure, not a clean result.`);
 const skillIssues = [];
 for (const d of skillDirs) {
   const body = show(`.claude/skills/${d}/SKILL.md`);
