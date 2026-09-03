@@ -365,9 +365,12 @@ const DKSpreadView: React.FC<{
   // On a notched / Dynamic Island iPhone `pageWidth` is narrower than
   // `screenWidth` by the left+right cutout insets, and `pageOffsetX` is the
   // LEFT one. Pad by it so the page occupies exactly the safe span
-  // `[pageOffsetX, pageOffsetX + pageWidth]`. Centring instead would place the
-  // page at `(left + right) / 2`, which on a one-sided cutout is still under
-  // the housing — so the padding is load-bearing, not cosmetic.
+  // `[pageOffsetX, pageOffsetX + pageWidth]`.
+  //
+  // UIKit reports those insets symmetrically in landscape, so on real hardware
+  // this is bit-for-bit what `alignItems:'center'` produced. The explicit
+  // padding is used anyway because it stays correct if the two are ever
+  // unequal, where centring would place the page at `(left + right) / 2`.
   //
   // The `inverted` FlatList applies `scaleX: -1` to both the scroll view and
   // each cell, so within a cell left is still physically left.

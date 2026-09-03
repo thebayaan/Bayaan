@@ -157,19 +157,27 @@ export function getMushafLayout(
   const insetBottom = opts.insets?.bottom ?? 0;
   // Horizontal safe-area insets — honoured on iOS ONLY, deliberately.
   //
-  // In landscape a notched / Dynamic Island iPhone reports the sensor housing
-  // as a *side* inset, and the housing physically covers whatever is drawn
-  // under it (#349). Android reports something different and incompatible
-  // through the same field: the app draws edge-to-edge (`setTranslucent(true)`
-  // in `app/_layout.tsx` plus transparent `statusBarColor`/`navigationBarColor`
-  // in `styles.xml`), so there these insets are the NAVIGATION BAR — ~48dp on
-  // one side in landscape with 3-button navigation. Page content may safely sit
-  // under that bar, and honouring it would shrink the reader by ~48dp of font
-  // width for no benefit whatsoever.
+  // iOS: in landscape a notched / Dynamic Island iPhone reports the sensor
+  // housing as a *side* inset, and the housing physically covers whatever is
+  // drawn under it (#349). UIKit reports these SYMMETRICALLY — 59/59 on a
+  // Dynamic Island phone, 44/44 on a notch phone — whichever side the housing
+  // is physically on, so that content does not shift when the device is flipped
+  // 180°. `react-native-safe-area-context` passes UIKit's values straight
+  // through (`ios/RNCSafeAreaProvider.m`), so JS sees exactly that.
   //
-  // `react-native-safe-area-context` cannot distinguish a display cutout from
-  // system chrome, and we have no cutout API, so gate on the one platform where
-  // a horizontal inset is known to mean "hardware is covering this".
+  // Android: the same two fields mean something else entirely. The app draws
+  // edge-to-edge (`setTranslucent(true)` in `app/_layout.tsx` plus transparent
+  // `statusBarColor`/`navigationBarColor` in `styles.xml`), so in landscape
+  // these carry the NAVIGATION BAR — ~48dp on one side with 3-button
+  // navigation. Page content may safely sit under that bar.
+  //
+  // The gate is a deliberate trade, NOT a claim that Android is unexposed. On
+  // Android 15+ (what Expo 56 targets) the platform reinterprets every cutout
+  // mode as LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS, so a punch-hole device in
+  // landscape lays content into its cutout and therefore KEEPS this bug under
+  // the gate. We accept that: safe-area insets cannot distinguish a cutout from
+  // system chrome, and shrinking every 3-button-nav user's reader by ~48dp is
+  // the worse outcome. A real Android fix needs a cutout API, not these insets.
   const insetsAreCutout = Platform.OS === 'ios';
   const insetLeft = insetsAreCutout ? (opts.insets?.left ?? 0) : 0;
   const insetRight = insetsAreCutout ? (opts.insets?.right ?? 0) : 0;
@@ -234,10 +242,17 @@ export function getMushafLayout(
     // content is taller than the physical screen, so a ScrollView wraps it —
     // the user scrolls vertically and swipes horizontally to change pages.
     //
-    // The inset is ASYMMETRIC on purpose. The housing is on one side only, so
-    // subtracting it from both — a symmetric, optically-centred page — would
-    // cost twice the width and shrink the text by ~14% rather than ~7%, and
-    // landscape exists in this reader precisely to render LARGER text.
+    // The math keeps left and right separate for GENERALITY, not because it
+    // buys anything today. UIKit reports landscape horizontal insets
+    // symmetrically, so on every real iOS device this comes out identical to
+    // simply centring the page. It is written per-side so that a genuinely
+    // one-sided inset would also land correctly if one were ever reported.
+    //
+    // Cost: `fontSizeEst = contentWidth × 0.053`, so every point of inset is
+    // font size. On an iPhone 15 Pro landscape (59/59) `contentWidth` goes
+    // 844 → 726 and the glyphs 44.7 → 38.5pt — about −14%. That is the real
+    // number. A one-sided 59/0 would cost only ~7%, but no iOS device reports
+    // that shape.
     //
     // `pageOffsetX` carries the left inset, and both readers place the page
     // from it. Any offset stays self-consistent in each:

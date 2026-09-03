@@ -8,24 +8,31 @@
 // left/right safe area while leaving `screenWidth` at the full window width so
 // the horizontal pager keeps snapping.
 //
-// Two properties carry most of the weight here:
+// Two facts drive every number below, and both are easy to get wrong:
 //
-//   1. The inset is ASYMMETRIC — the housing is on one side only, so taking it
-//      off both sides would cost twice the width (see the font-cost test).
-//   2. The inset is honoured on iOS ONLY. Android reports the NAVIGATION BAR
-//      through the same field because the app draws edge-to-edge, and shrinking
-//      the reader by a nav bar would be a pure regression on hardware that has
-//      no cutout problem. That is the `android` test below.
+//   1. UIKit reports landscape horizontal insets SYMMETRICALLY (59/59 on a
+//      Dynamic Island phone, 44/44 on a notch phone) whichever side the housing
+//      is physically on, so that content does not shift when the device is
+//      flipped 180°. `react-native-safe-area-context` passes them through
+//      verbatim. There is no iOS configuration that reports `59/0`, so the
+//      symmetric cases below are the real ones and the asymmetric case is
+//      generality only.
+//   2. The insets are honoured on iOS ONLY. Android carries the NAVIGATION BAR
+//      through the same fields because the app draws edge-to-edge, so applying
+//      them there would be a pure regression. That is the `android` block.
 
 import {Platform} from 'react-native';
 import {getMushafLayout} from '../constants';
 
-// iPhone 15 Pro, landscape.
+// iPhone 15 Pro, landscape — the device in the #349 report.
 const W = 852;
 const H = 393;
+const ISLAND = 59; // Dynamic Island, reported on BOTH sides in landscape.
 
-// iOS reports the housing on ONE side, depending on rotation direction.
-const HOUSING = 59;
+// iPhone 11 / X-class notch, landscape.
+const NOTCH_W = 896;
+const NOTCH_H = 414;
+const NOTCH = 44;
 
 // Android 3-button navigation bar in landscape, reported through the very same
 // `insets.left` / `insets.right` fields.
@@ -47,67 +54,99 @@ const insets = (left: number, right: number) => ({
 });
 
 describe('getMushafLayout — phone landscape display cutout (#349)', () => {
-  it('offsets the page past a left-side housing and stops short of the right edge', () => {
-    const m = getMushafLayout({...baseOpts, insets: insets(HOUSING, 0)});
+  it('insets the page by the Dynamic Island on both sides (iPhone 15 Pro)', () => {
+    const m = getMushafLayout({...baseOpts, insets: insets(ISLAND, ISLAND)});
 
     // The pager item must stay one full window wide or `getItemLayout` in
     // main.tsx stops snapping.
     expect(m.screenWidth).toBe(W);
 
-    // Asymmetric: only the housing side is subtracted.
-    expect(m.pageOffsetX).toBe(HOUSING);
-    expect(m.pageWidth).toBe(W - HOUSING);
+    expect(m.pageOffsetX).toBe(ISLAND);
+    expect(m.pageWidth).toBe(W - ISLAND * 2); // 734
+    expect(m.contentWidth).toBe(726);
 
     // Confirms this is the landscape branch (it alone sets this).
     expect(m.scrollContainerHeight).toBe(H);
   });
 
-  it('mirrors for the other rotation direction, at the same width', () => {
-    const left = getMushafLayout({...baseOpts, insets: insets(HOUSING, 0)});
-    const right = getMushafLayout({...baseOpts, insets: insets(0, HOUSING)});
+  it('insets the page by the notch on both sides (iPhone 11)', () => {
+    const m = getMushafLayout({
+      ...baseOpts,
+      width: NOTCH_W,
+      height: NOTCH_H,
+      insets: insets(NOTCH, NOTCH),
+    });
 
-    // Same amount of reading width either way...
-    expect(right.pageWidth).toBe(left.pageWidth);
-    // ...but the page hugs the opposite edge.
-    expect(right.pageOffsetX).toBe(0);
-    expect(left.pageOffsetX).toBe(HOUSING);
+    expect(m.screenWidth).toBe(NOTCH_W);
+    expect(m.pageOffsetX).toBe(NOTCH);
+    expect(m.pageWidth).toBe(NOTCH_W - NOTCH * 2); // 808
+    expect(m.contentWidth).toBe(800);
   });
 
   it('keeps the whole page box inside both safe edges (the actual #349 property)', () => {
-    for (const [l, r] of [
-      [HOUSING, 0],
-      [0, HOUSING],
-      [HOUSING, 21],
+    for (const [w, l, r] of [
+      [W, ISLAND, ISLAND],
+      [NOTCH_W, NOTCH, NOTCH],
+      [W, ISLAND, 0], // hypothetical; see the generality test below
     ]) {
-      const m = getMushafLayout({...baseOpts, insets: insets(l, r)});
+      const m = getMushafLayout({
+        ...baseOpts,
+        width: w,
+        insets: insets(l, r),
+      });
 
       // Nothing is drawn left of the left inset...
       expect(m.pageOffsetX).toBeGreaterThanOrEqual(l);
       // ...nor right of the right inset.
-      expect(m.pageOffsetX + m.pageWidth).toBeLessThanOrEqual(W - r);
+      expect(m.pageOffsetX + m.pageWidth).toBeLessThanOrEqual(w - r);
     }
   });
 
-  it('documents the font cost of the asymmetric choice', () => {
-    // `fontSizeEst = contentWidth * 0.053` drives baseLineHeight and hence the
-    // rendered glyph size, so every point of inset is font. Landscape exists in
-    // this reader to render LARGER text, which is why the symmetric variant
-    // (which would double these numbers) was rejected.
-    const before = getMushafLayout({...baseOpts, insets: insets(0, 0)});
-    const after = getMushafLayout({...baseOpts, insets: insets(HOUSING, 0)});
+  it('is equivalent to centring whenever the insets are symmetric', () => {
+    // Which is to say: on every real iOS device. The per-side math is kept for
+    // generality, but it must not drift away from this equivalence.
+    for (const [w, i] of [
+      [W, ISLAND],
+      [NOTCH_W, NOTCH],
+    ]) {
+      const m = getMushafLayout({...baseOpts, width: w, insets: insets(i, i)});
+      expect(m.pageOffsetX).toBe((m.screenWidth - m.pageWidth) / 2);
+    }
+  });
 
-    expect(before.contentWidth).toBe(844); // font ≈ 44.7
-    expect(after.contentWidth).toBe(785); // font ≈ 41.6
+  it('documents the real font cost on an iPhone 15 Pro', () => {
+    // `fontSizeEst = contentWidth * 0.053` drives baseLineHeight and hence the
+    // rendered glyph size, so every point of inset is font size. This is the
+    // number the owner is deciding on.
+    const before = getMushafLayout({...baseOpts, insets: insets(0, 0)});
+    const after = getMushafLayout({
+      ...baseOpts,
+      insets: insets(ISLAND, ISLAND),
+    });
+
+    expect(before.contentWidth).toBe(844);
+    expect(after.contentWidth).toBe(726);
+
+    // Glyph size: 44.73pt -> 38.48pt.
+    expect(before.contentWidth * 0.053).toBeCloseTo(44.73, 2);
+    expect(after.contentWidth * 0.053).toBeCloseTo(38.48, 2);
 
     const lossPct = (1 - after.contentWidth / before.contentWidth) * 100;
-    expect(lossPct).toBeCloseTo(7.0, 1);
+    expect(lossPct).toBeCloseTo(14.0, 1);
+  });
 
-    // A symmetric inset would have cost ~14.0% (contentWidth 726) instead —
-    // twice the price, for a housing that is only ever on one side.
-    const symmetricContentWidth = W - HOUSING * 2 - after.paddingHorizontal * 2;
-    expect(symmetricContentWidth).toBe(726);
-    expect((1 - symmetricContentWidth / before.contentWidth) * 100).toBeCloseTo(
-      14.0,
+  it('handles a one-sided inset correctly (generality — NOT observed on iOS)', () => {
+    // No iOS device reports this shape; UIKit always mirrors the housing. Kept
+    // so the per-side math stays honest, and so the ~7% figure in the ledger is
+    // reproducible as the hypothetical it is.
+    const before = getMushafLayout({...baseOpts, insets: insets(0, 0)});
+    const m = getMushafLayout({...baseOpts, insets: insets(ISLAND, 0)});
+
+    expect(m.pageOffsetX).toBe(ISLAND);
+    expect(m.pageWidth).toBe(W - ISLAND); // 793
+    expect(m.contentWidth).toBe(785);
+    expect((1 - m.contentWidth / before.contentWidth) * 100).toBeCloseTo(
+      7.0,
       1,
     );
   });
@@ -142,7 +181,7 @@ describe('getMushafLayout — Android is never shrunk (regression guard)', () =>
   it('still applies the same insets on iOS', () => {
     Platform.OS = 'ios';
 
-    const m = getMushafLayout({...baseOpts, insets: insets(NAV_BAR, 0)});
+    const m = getMushafLayout({...baseOpts, insets: insets(NAV_BAR, NAV_BAR)});
     expect(m.pageOffsetX).toBe(NAV_BAR);
   });
 });
@@ -176,9 +215,9 @@ describe('getMushafLayout — no movement where there is no cutout', () => {
   it('phone portrait ignores horizontal insets entirely', () => {
     const portrait = {...baseOpts, width: H, height: W};
 
-    expect(getMushafLayout({...portrait, insets: insets(HOUSING, 0)})).toEqual(
-      getMushafLayout({...portrait, insets: insets(0, 0)}),
-    );
+    expect(
+      getMushafLayout({...portrait, insets: insets(ISLAND, ISLAND)}),
+    ).toEqual(getMushafLayout({...portrait, insets: insets(0, 0)}));
   });
 
   it('both iPad branches ignore horizontal insets entirely', () => {
@@ -192,9 +231,9 @@ describe('getMushafLayout — no movement where there is no cutout', () => {
     const tabletPortrait = {...tabletLandscape, width: 1024, height: 1366};
 
     for (const opts of [tabletLandscape, tabletPortrait]) {
-      expect(getMushafLayout({...opts, insets: insets(HOUSING, 0)})).toEqual(
-        getMushafLayout({...opts, insets: insets(0, 0)}),
-      );
+      expect(
+        getMushafLayout({...opts, insets: insets(ISLAND, ISLAND)}),
+      ).toEqual(getMushafLayout({...opts, insets: insets(0, 0)}));
     }
   });
 });
