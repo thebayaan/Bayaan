@@ -49,6 +49,14 @@
 #
 # 5. DO NOT MASK THE EXIT CODE. Never judge a run by piping it through head/sed.
 #    The last line printed states PASS or FAIL explicitly, and $? agrees with it.
+#
+# 6. HONOUR THE SAME PATH OVERRIDES THE REST OF THE TOOLCHAIN USES. Every other
+#    consumer resolves these as "$ENV_VAR, else the default path"
+#    (android-upload-play.sh:104, play-reviews-triage.mjs:74,
+#    android/app/build.gradle:126). A backup that only knows the default reports
+#    MISSING for a secret that publishing uses happily every day — both a false
+#    alarm and, worse, training to ignore a real one. Same shape as rule 2: an
+#    assumed path instead of the configured one.
 # ---------------------------------------------------------------------------
 #
 set -euo pipefail
@@ -75,6 +83,26 @@ REPO_ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null || e
 # account name. $HOME=/Users/agents → -Users-agents-claude-qariah-v2
 CLAUDE_SLUG="-$(printf '%s' "${HOME#/}" | tr '/' '-')-claude-qariah-v2"
 CLAUDE_MEMORY="$HOME/.claude/projects/$CLAUDE_SLUG/memory"
+
+# Rule 6: read one KEY= out of .env.local WITHOUT sourcing the whole file
+# (sourcing an arbitrary env file into this shell could clobber HOME/PATH).
+# Strips optional quotes and expands a leading ~.
+env_local_value() {
+  local key="$1" file="$MAIN_REPO/.env.local" raw
+  [ -f "$file" ] || return 0
+  raw="$(grep -m1 -E "^${key}=" "$file" 2>/dev/null | cut -d= -f2-)" || return 0
+  raw="${raw%\"}"; raw="${raw#\"}"
+  raw="${raw%\'}"; raw="${raw#\'}"
+  raw="${raw/#\~/$HOME}"
+  printf '%s' "$raw"
+}
+
+# Resolve overridable paths the way the publishing toolchain does:
+# environment first, then .env.local, then the documented default.
+PLAY_SA_JSON="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$(env_local_value GOOGLE_PLAY_SERVICE_ACCOUNT_JSON)}"
+PLAY_SA_JSON="${PLAY_SA_JSON:-$HOME/.android/play-service-account.json}"
+UPLOAD_KEYSTORE="${QARIAH_UPLOAD_STORE_FILE:-$(env_local_value QARIAH_UPLOAD_STORE_FILE)}"
+UPLOAD_KEYSTORE="${UPLOAD_KEYSTORE:-$HOME/.android/keystores/qariah-upload-key.jks}"
 
 if [ "$DRY_RUN" -eq 0 ]; then
   mkdir -p "$STAGING"
@@ -159,6 +187,8 @@ note "Qariah secrets backup — $TS"
 note "Staging dir: $STAGING"
 note "Repo root:   $REPO_ROOT"
 note "Claude slug: $CLAUDE_SLUG  (derived from \$HOME)"
+note "Play SA:     $PLAY_SA_JSON"
+note "Keystore:    $UPLOAD_KEYSTORE"
 note ""
 note "== Files staged =="
 
@@ -175,12 +205,12 @@ grab "$HOME/claude/qariah-media-proxy/.dev.vars"  "env/media-proxy.dev.vars"    
 # --- Android signing + publishing ---
 # The keystore is the one true irreplaceable: losing it forces a Play upload-key
 # reset with a multi-day Google turnaround (TECH_DEBT #29, lived through once).
-grab "$HOME/.android/keystores/qariah-upload-key.jks"   "android/qariah-upload-key.jks"      CRITICAL keystore "Android upload keystore (.jks)"
+grab "$UPLOAD_KEYSTORE"                                 "android/qariah-upload-key.jks"      CRITICAL keystore "Android upload keystore (.jks)"
 # Targeted hint: a "LOCAL-VERIFY-ONLY" keystore is NOT the production upload key.
 # Seeing only that one means the real key never made it onto this machine (e.g. it
 # was left behind by an account migration) — check 1Password before assuming loss,
 # and never let a verify-only key masquerade as the backup.
-if [ ! -f "$HOME/.android/keystores/qariah-upload-key.jks" ] \
+if [ ! -f "$UPLOAD_KEYSTORE" ] \
    && ls "$HOME"/.android/keystores/*LOCAL-VERIFY-ONLY* >/dev/null 2>&1; then
   note "      ↳ NOTE: only a *LOCAL-VERIFY-ONLY* keystore is present. That is NOT the"
   note "        Play upload key. Confirm 1Password holds the real .jks + its passphrase"
@@ -188,7 +218,7 @@ if [ ! -f "$HOME/.android/keystores/qariah-upload-key.jks" ] \
   note "        reset (TECH_DEBT #29, multi-day Google turnaround)."
 fi
 grab "$HOME/.android/keystores/qariah-upload-cert.pem"  "android/qariah-upload-cert.pem"     CRITICAL pemkey   "Android upload cert (.pem)"
-grab "$HOME/.android/play-service-account.json"         "android/play-service-account.json"  CRITICAL json     "Google Play service-account JSON"
+grab "$PLAY_SA_JSON"                                    "android/play-service-account.json"  CRITICAL json     "Google Play service-account JSON"
 
 # --- iOS publishing ---
 grab "$HOME/.appstoreconnect/private_keys"        "ios/appstoreconnect_private_keys"  CRITICAL pemkey   "App Store Connect API key (.p8)"
