@@ -243,6 +243,13 @@ const DKPageView: React.FC<{
           contentMarginLeft={effectiveMarginLeft}
           onReady={() => setPageReady(true)}
           onTap={onTap}
+          screenWidth={metrics.pageWidth}
+          screenHeight={metrics.screenHeight}
+          contentWidth={metrics.contentWidth}
+          contentHeight={metrics.contentHeight}
+          baseLineHeight={metrics.baseLineHeight}
+          paddingHorizontal={metrics.paddingHorizontal}
+          paddingTop={metrics.paddingTop}
         />
       ) : (
         <SkiaPage
