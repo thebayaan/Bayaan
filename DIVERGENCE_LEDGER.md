@@ -794,3 +794,22 @@ has the same player, the same store shape and the same expo-audio version.
 | `services/player/store/playerStore.ts` — `settledPlaybackState()` | Four sites wrote `state:'ready'`/`'playing'` + `trackLoading:false` unconditionally after an await. They now consult `expoAudioService.getLoadTimedOut()`. | An awaited call returning is not evidence audio is ready. Measured: the store reported `ready` for 77 continuous seconds while nothing played. | ✅ Yes — the same unconditional writes exist upstream. | Local-only; upstream PR owed. TECH_DEBT #195 | n/a |
 | `services/audio/ExpoAudioService.ts` — swap-anchored grace window, per-call wait handles, `cancelLoadWait` teardown, `getWaitingDiagnostics()` | The readiness wait now anchors its grace window on the source swap, holds its handles per call so overlapping loads cannot corrupt each other, tears down on a failed `replace()`, and can read AVPlayer's own waiting reason. | Measured: 4 of 10 transitions accepted the PREVIOUS track's `isLoaded:true`; a failed `replace()` leaked a timer and a listener per failure; and on iOS neither `loadTimedOut` nor the store state can see the stall, so the player's own account is the only truthful signal. | ✅ Yes for the first three — plain bugs in inherited code. ⚠️ Partial for `getWaitingDiagnostics()`: the iOS-only guard exists because expo-audio's ANDROID binding wraps the read in `runOnMain` (`runBlocking(mainQueue)` on the JS thread) and hardcodes `reasonForWaitingToPlay` to null. That asymmetry is an expo-audio fact, so it upstreams as-is. | Local-only; upstream PR owed. TECH_DEBT #195 | n/a |
 | `services/analytics/events.ts` + `AnalyticsService.ts` — `playback_stalled` / `playback_first_audio` | A discrete fault event carrying `time_control_status`, `reason_for_waiting` and `player_is_loaded` (iOS only), plus a success companion. Follows the existing `*_STALLED` tripwire convention. | `meaningful_listen` cannot measure this bug — it is inferred from an ABSENCE and cannot tell a broken player from a user who moved on. No variable correlates with it (size -0.382, partial-share -0.456, bitrate 0.018). | ⚠️ Partial — the event shape is generic; the property names couple to Qariah's PostHog schema. | Local-only | n/a |
+
+### 2026-09-01 — iPad onboarding overlap: What's-New card footer (#351 / PR #360)
+
+Feedback-driven, NOT a formal sprint. On a fresh install the root-mounted
+What's-New card presents over the Qariah-only onboarding welcome screen. On an
+iPad in **landscape** the card overflowed its own `maxHeight` and painted its
+"Next" button on top of the welcome screen's "Get started" CTA. Fixed on
+`qariah-main` by `330c3b68`; the ledger row was missed in that PR and is
+recorded here.
+
+**This divergence is upstream-able and should be upstreamed.** The bug is in
+inherited Bayaan code — upstream's `WhatsNewOnboarding` has the identical
+unfixed structure — and the fix uses `utils/scale.ts`, which is itself
+inherited from upstream and whose own doc-comment names this migration as the
+intended path.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/modals/WhatsNewOnboarding/{index,DotIndicator,OnboardingPage}.tsx` — tablet-capped scale + card height budget + footer reorder | Import `moderateScale` from the inherited `@/utils/scale` (tablet-capped) instead of `react-native-size-matters` (uncapped); derive `CARD_CHROME_HEIGHT` from shared constants and cap the pager's `minHeight` at what the card can spare; move the Next / Get Started button above the dot indicator; `overflow:'hidden'` on the card; size from `useWindowDimensions()` and re-anchor the paged list on resize. | The card is capped at `0.72 * windowHeight` while its content was sized from the uncapped window width. On a 12.9" iPad in landscape the card needed ~1063pt against a 737pt cap, and RN views do not clip, so the footer painted ~310pt below the card — on top of the welcome screen's bottom-pinned CTA. | ✅ Yes — a plain bug in inherited code, and `utils/scale.ts` is inherited too. Upstream PR owed. | Local-only (`330c3b68`, PR #360). **iPad device verification still owed** — the fix is computed and static-gated only. | n/a |
