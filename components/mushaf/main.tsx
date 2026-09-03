@@ -163,9 +163,18 @@ const DKPageView: React.FC<{
   // with all four corners rounded instead. `facingPages` is still the source
   // of truth: once we add the real two-page spread, that path will use the
   // asymmetric decoration on each half of the spread.
+  // `scrollContainerHeight` is set by exactly one branch — phone landscape.
+  // Before #349 that branch always had `pageWidth === screenWidth`, so this
+  // flag was always false there; now that the page is inset by the cutout it
+  // would flip TRUE on a notched iPhone and silently change three things at
+  // once (fully-rounded edge decoration, the symmetric card-background branch,
+  // and `effectiveMarginLeft` going undefined so `SkiaPage` drops its
+  // page-parity margin alternation). None of that is what #349 asks for, so
+  // keep phone landscape on the book-edge look it already had.
   const useSymmetricEdges =
     isBookLayout &&
     !metrics.facingPages &&
+    !metrics.scrollContainerHeight &&
     metrics.pageWidth < metrics.screenWidth;
 
   // In fullscreen mode, use symmetric padding; in book mode the content sits
@@ -351,17 +360,20 @@ const DKSpreadView: React.FC<{
 }) => {
   const spreadBg = isBookLayout ? edgeBg : cardColor;
 
-  // Phone landscape: scrollable page, centred inside the full-width pager item.
+  // Phone landscape: scrollable page, offset past the cutout (#349).
   //
-  // `pageWidth` is narrower than `screenWidth` by the horizontal safe area on a
-  // notched / Dynamic Island iPhone (#349), so the page has to be centred or it
-  // sits flush left and the housing still covers the outer glyphs on one side.
-  // `DKPageView` sizes itself to `metrics.pageWidth` and does NOT read
-  // `pageOffsetX` — that field belongs to the Skia continuous reader — so
-  // flexbox is the only mechanism placing the page here, exactly as in the
-  // iPad-portrait branch below. Wherever the side inset is 0 (portrait,
-  // Android, non-notched hardware) `pageWidth === screenWidth` and centring a
-  // full-width child is a no-op.
+  // On a notched / Dynamic Island iPhone `pageWidth` is narrower than
+  // `screenWidth` by the left+right cutout insets, and `pageOffsetX` is the
+  // LEFT one. Pad by it so the page occupies exactly the safe span
+  // `[pageOffsetX, pageOffsetX + pageWidth]`. Centring instead would place the
+  // page at `(left + right) / 2`, which on a one-sided cutout is still under
+  // the housing — so the padding is load-bearing, not cosmetic.
+  //
+  // The `inverted` FlatList applies `scaleX: -1` to both the scroll view and
+  // each cell, so within a cell left is still physically left.
+  //
+  // Wherever there is no cutout (portrait, Android, non-notched hardware, and
+  // every non-iOS platform) `pageOffsetX` is 0 and this is a no-op.
   if (metrics.scrollContainerHeight) {
     return (
       <ScrollView
@@ -372,7 +384,7 @@ const DKSpreadView: React.FC<{
         }}
         contentContainerStyle={{
           height: metrics.screenHeight,
-          alignItems: 'center',
+          paddingLeft: metrics.pageOffsetX,
         }}
         showsVerticalScrollIndicator={false}
         bounces={false}>

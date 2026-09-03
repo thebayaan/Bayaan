@@ -1,5 +1,5 @@
 import {useMemo} from 'react';
-import {Dimensions, useWindowDimensions} from 'react-native';
+import {Dimensions, Platform, useWindowDimensions} from 'react-native';
 import type {EdgeInsets} from 'react-native-safe-area-context';
 import {getIsTablet} from '@/utils/responsive';
 
@@ -155,19 +155,24 @@ export function getMushafLayout(
   const height = opts.containerHeight ?? opts.height ?? _liveHeight;
   const insetTop = opts.insets?.top ?? 0;
   const insetBottom = opts.insets?.bottom ?? 0;
-  // Horizontal safe-area inset. Zero in portrait and on Android; non-zero only
-  // on iOS in landscape, where the sensor housing / Dynamic Island becomes a
-  // *side* edge and physically covers whatever is drawn under it (#349).
+  // Horizontal safe-area insets — honoured on iOS ONLY, deliberately.
   //
-  // Deliberately symmetric (`max`, not the literal left/right pair). The Skia
-  // continuous reader positions its canvas with a SINGLE `marginHorizontal:
-  // canvasMarginX` value (see `ContinuousMushafView`), so the invariant
-  // `contentWidth + 2 * canvasMarginX === screenWidth` has to hold — an
-  // asymmetric inset breaks it, and with it the tap hit-test that maps a touch
-  // back onto the canvas. Symmetry also keeps the page optically centred,
-  // which is what a mushaf page wants. The cost is the ~59pt we give back on
-  // the side that has no housing.
-  const sideInset = Math.max(opts.insets?.left ?? 0, opts.insets?.right ?? 0);
+  // In landscape a notched / Dynamic Island iPhone reports the sensor housing
+  // as a *side* inset, and the housing physically covers whatever is drawn
+  // under it (#349). Android reports something different and incompatible
+  // through the same field: the app draws edge-to-edge (`setTranslucent(true)`
+  // in `app/_layout.tsx` plus transparent `statusBarColor`/`navigationBarColor`
+  // in `styles.xml`), so there these insets are the NAVIGATION BAR — ~48dp on
+  // one side in landscape with 3-button navigation. Page content may safely sit
+  // under that bar, and honouring it would shrink the reader by ~48dp of font
+  // width for no benefit whatsoever.
+  //
+  // `react-native-safe-area-context` cannot distinguish a display cutout from
+  // system chrome, and we have no cutout API, so gate on the one platform where
+  // a horizontal inset is known to mean "hardware is covering this".
+  const insetsAreCutout = Platform.OS === 'ios';
+  const insetLeft = insetsAreCutout ? (opts.insets?.left ?? 0) : 0;
+  const insetRight = insetsAreCutout ? (opts.insets?.right ?? 0) : 0;
   const headerHeight = opts.headerHeight ?? 0;
   const toolbarHeight = opts.toolbarHeight ?? 0;
   const isTablet = opts.isTablet ?? getIsTablet();
@@ -221,23 +226,30 @@ export function getMushafLayout(
       };
     }
 
-    // Phone landscape: "zoomed in" layout, inset by the horizontal safe area.
+    // Phone landscape: "zoomed in" layout, inset by the cutout safe area.
     //
-    // The page fills the landscape width minus `sideInset` on each side.
-    // Because the font size scales with contentWidth, the text is noticeably
-    // larger than in portrait. The page content is taller than the physical
-    // screen, so a ScrollView wraps it — the user scrolls vertically through
-    // the page and swipes horizontally to change pages.
+    // The page spans the window minus the left/right cutout insets, so no glyph
+    // can end up under the sensor housing. Because the font size scales with
+    // contentWidth, the text is noticeably larger than in portrait. The page
+    // content is taller than the physical screen, so a ScrollView wraps it —
+    // the user scrolls vertically and swipes horizontally to change pages.
+    //
+    // The inset is ASYMMETRIC on purpose. The housing is on one side only, so
+    // subtracting it from both — a symmetric, optically-centred page — would
+    // cost twice the width and shrink the text by ~14% rather than ~7%, and
+    // landscape exists in this reader precisely to render LARGER text.
+    //
+    // `pageOffsetX` carries the left inset, and both readers place the page
+    // from it. Any offset stays self-consistent in each:
+    //   • Skia continuous view — `canvasMarginX = pageOffsetX + …` both
+    //     positions the canvas and maps taps back onto it (same value).
+    //   • DK paged view — `DKSpreadView` pads its scroll content by
+    //     `pageOffsetX`.
     //
     // `screenWidth` stays the FULL window width on purpose: the pager item has
     // to remain exactly one window wide or horizontal paging stops snapping
     // (`getItemLayout` in main.tsx sizes items from `screenWidth`). Only the
-    // page drawn inside that item gets narrower. The two readers then place
-    // that narrower page by different means — one mechanism each, never both:
-    //   • Skia continuous view — consumes `pageOffsetX` via `canvasMarginX`.
-    //   • DK paged view — ignores `pageOffsetX` entirely; `DKSpreadView`
-    //     centres the page with flexbox, as it already does for the
-    //     iPad-portrait single-page case.
+    // page drawn inside that item gets narrower.
     //
     // fontSize ≈ contentWidth × 0.053 (from SkiaPage: FONTSIZE/PAGE_WIDTH × 0.9)
     // We maintain the portrait baseLineHeight/fontSize ratio of ~2.1 so
@@ -247,7 +259,7 @@ export function getMushafLayout(
     const landscapePaddingTop = headerH + insetTop + 12;
     const landscapePaddingBottom = toolbarH + insetBottom + 8;
 
-    const landscapePageWidth = Math.max(width - sideInset * 2, 1);
+    const landscapePageWidth = Math.max(width - insetLeft - insetRight, 1);
     const landscapeContentWidth = Math.max(
       landscapePageWidth - basePaddingHorizontal * 2,
       1,
@@ -262,7 +274,7 @@ export function getMushafLayout(
       screenWidth: width,
       screenHeight: landscapeScreenHeight,
       pageWidth: landscapePageWidth,
-      pageOffsetX: sideInset,
+      pageOffsetX: insetLeft,
       facingGap: 0,
       contentWidth: landscapeContentWidth,
       contentHeight: landscapeContentHeight,
