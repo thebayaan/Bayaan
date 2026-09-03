@@ -794,3 +794,43 @@ has the same player, the same store shape and the same expo-audio version.
 | `services/player/store/playerStore.ts` — `settledPlaybackState()` | Four sites wrote `state:'ready'`/`'playing'` + `trackLoading:false` unconditionally after an await. They now consult `expoAudioService.getLoadTimedOut()`. | An awaited call returning is not evidence audio is ready. Measured: the store reported `ready` for 77 continuous seconds while nothing played. | ✅ Yes — the same unconditional writes exist upstream. | Local-only; upstream PR owed. TECH_DEBT #195 | n/a |
 | `services/audio/ExpoAudioService.ts` — swap-anchored grace window, per-call wait handles, `cancelLoadWait` teardown, `getWaitingDiagnostics()` | The readiness wait now anchors its grace window on the source swap, holds its handles per call so overlapping loads cannot corrupt each other, tears down on a failed `replace()`, and can read AVPlayer's own waiting reason. | Measured: 4 of 10 transitions accepted the PREVIOUS track's `isLoaded:true`; a failed `replace()` leaked a timer and a listener per failure; and on iOS neither `loadTimedOut` nor the store state can see the stall, so the player's own account is the only truthful signal. | ✅ Yes for the first three — plain bugs in inherited code. ⚠️ Partial for `getWaitingDiagnostics()`: the iOS-only guard exists because expo-audio's ANDROID binding wraps the read in `runOnMain` (`runBlocking(mainQueue)` on the JS thread) and hardcodes `reasonForWaitingToPlay` to null. That asymmetry is an expo-audio fact, so it upstreams as-is. | Local-only; upstream PR owed. TECH_DEBT #195 | n/a |
 | `services/analytics/events.ts` + `AnalyticsService.ts` — `playback_stalled` / `playback_first_audio` | A discrete fault event carrying `time_control_status`, `reason_for_waiting` and `player_is_loaded` (iOS only), plus a success companion. Follows the existing `*_STALLED` tripwire convention. | `meaningful_listen` cannot measure this bug — it is inferred from an ABSENCE and cannot tell a broken player from a user who moved on. No variable correlates with it (size -0.382, partial-share -0.456, bitrate 0.018). | ⚠️ Partial — the event shape is generic; the property names couple to Qariah's PostHog schema. | Local-only | n/a |
+
+### 2026-09-02 — GH #364 (QCF renderer ignored the mushaf layout metrics)
+
+Daily triage fix-loop, NOT a formal sprint. The QCF V2 ("Mushaf 1440") renderer
+drew every page at the module-level PORTRAIT constants in
+`components/mushaf/constants.ts`, because `main.tsx` passed it no layout
+metrics — unlike `SkiaPage` (DigitalKhatt), which has taken them as props
+since upstream's iPad/landscape work (`f4168652`, `6a6b3b12`, both OKKHALIL3).
+
+**This is inherited upstream code and an inherited upstream bug.** Against
+`upstream/develop` (`ffc75664`), `components/mushaf/qcf/QCFPage.tsx`,
+`services/mushaf/QCFLayoutCacheService.ts` and `components/mushaf/constants.ts`
+are byte-identical to `qariah-main`, and so is the `<QCFPage />` call site in
+`main.tsx` (lines 239-246 on both sides). The renderer itself is Osman's
+(`4e1d879e`, 2026-05-01, reachable from `upstream/develop`); `75f908d5` is only
+the Qariah squash that absorbed it, which is what makes `git log --follow`
+misattribute it. Per the S25 mirror-PR cadence we ship Qariah-side first and
+port upstream second.
+
+Computed for a Pixel 3 in landscape (arithmetic on `getMushafLayout`, **not**
+device-measured): the content box is 376.7pt against the 777.5pt it should be —
+**48.45%** — leaving a ~400pt empty gutter and ~752pt of blank scroll below,
+with the surah/juz/page labels drawn at landscape positions while the text sits
+at portrait ones. iPad is wrong the same way in both orientations, in the
+opposite direction: the metrics cap the page at 720/640pt while the constants
+report the full window width, so the canvas overflows its parent.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/mushaf/qcf/QCFPage.tsx` — seven optional layout-metric props (`screenWidth`/`screenHeight`/`contentWidth`/`contentHeight`/`baseLineHeight`/`paddingHorizontal`/`paddingTop`), each falling back to the module constant | Mirrors the contract `SkiaPage` already exposes (`SkiaPage.tsx:59-78`), so both renderers follow `useMushafLayout()` identically. Phone portrait is unchanged because the metrics equal the import-time constants there. | The renderer was the only mushaf page component still reading the portrait snapshot. | ✅ Yes — a plain bug in inherited code; the file is byte-identical to `upstream/develop`. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
+| `components/mushaf/main.tsx` — pass `metrics.*` to `<QCFPage />` | The seven props above, taken from the same `metrics` object already handed to `SkiaPage` eight lines below. | The call site was the actual defect: it passed nothing. | ✅ Yes — the call site is byte-identical to `upstream/develop`. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
+| `services/mushaf/QCFLayoutCacheService.ts` — `fontSize` → `widestRef`; `SCHEMA_VERSION` 1 → 2 | The cache key is `(fontFamily, pageNumber)` and carries no orientation, so it may only hold orientation-INDEPENDENT measurements. It stored a concrete `fontSize`, so a page measured in portrait handed a portrait size back to a landscape render — plumbing the metrics alone would have silently no-opped on any cached page. Migration is safe twice over: the constructor `clearAll()`s on the version bump, and the `widestRef` validator rejects a surviving v1 blob. | Hidden second half of the same defect; not mentioned in #364. | ✅ Yes — same shape upstream. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
+| `services/mushaf/qcfFontSizing.ts` (NEW) — pure `qcfFontSizeForContentWidth` + `QCF_REF_FONT_SIZE` / `QCF_FILL_RATIO` | Faithful extraction of the inline sizing expression, so the render size derives from the live content width instead of being cached. Dependency-free (no native imports) so it is unit-testable. Only behavioural delta is a zero/negative guard on `widestRef`. | A pure function behind a native `react-native-mmkv` import could not be tested. | ✅ Yes — generic. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
+
+**Not done here:** no backport to `release/3.2.0-pre-sdk56`. Reach is opt-in
+(non-default renderer) × landscape only × cosmetic, which does not earn a
+hotfix on a frozen production base. **Owed:** device verification on the
+Pixel 3 (release build) — see the PR body; and after PR #363 lands, both
+renderers want `centerShortPages={!isPhoneLandscape}` (pages 1-2 still centre
+inside the tall landscape canvas, exactly as DigitalKhatt does today).

@@ -826,7 +826,12 @@ const QCFPage: React.FC<QCFPageProps> = ({
     [longPressDragGesture, tapGesture],
   );
 
-  const pageStyle = {width: SCREEN_WIDTH, height: SCREEN_HEIGHT};
+  // Memoised: this replaced a stable `StyleSheet.create` reference, and the
+  // mushaf keeps several pages mounted at once on the swipe hot path.
+  const pageStyle = useMemo(
+    () => ({width: SCREEN_WIDTH, height: SCREEN_HEIGHT}),
+    [SCREEN_WIDTH, SCREEN_HEIGHT],
+  );
 
   if (!fontMgr || pageLines.length === 0) {
     return <View style={pageStyle} />;
