@@ -36,6 +36,7 @@ delete it) once its fix lands + verifies.
 - #109 — PostHog "never completed boot" on 3.1.8. Active until the S39 beta is quiet.
 - #112 — PostHog "splash never hidden within 12s" on 3.1.8. Active until the S39 beta is quiet.
 - #184 — js-thread-freeze umbrella. S38.1 (Settings touch-eater fix) shipped; QARIAHV2-1C main-thread-stall is a watchdog doze-artifact concentrated on build 1345 (ages out); >30s defense-in-depth added (commit 7fe637a4). Member #165 fixed-in:1361 (below) — close umbrella when #165 closes.
+- #351 — iPad onboarding overlap (What's-New "Next" painting over the welcome screen's "Get started"). **Fixed on `qariah-main` by `330c3b68` (PR #360) but in NO shipped build** — Android 1717 and iOS 1718 both predate it, so it ships on the next release cut. Verified by layout derivation only; **iPad device verification still owed** (no iPad attached — the only device here is an Android Pixel 3). Move to Fixed-in:`<next-build>` once a build carrying it ships and an iPad confirms. Residual tracked here rather than separately: the What's-New modal still presents over the welcome screen on first run (root-mounted unconditionally in `app/_layout.tsx`), which is the issue's alternative remedy — an open product decision, not a defect.
 
 ## Fixed in build
 
