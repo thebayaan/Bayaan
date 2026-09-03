@@ -155,6 +155,19 @@ export function getMushafLayout(
   const height = opts.containerHeight ?? opts.height ?? _liveHeight;
   const insetTop = opts.insets?.top ?? 0;
   const insetBottom = opts.insets?.bottom ?? 0;
+  // Horizontal safe-area inset. Zero in portrait and on Android; non-zero only
+  // on iOS in landscape, where the sensor housing / Dynamic Island becomes a
+  // *side* edge and physically covers whatever is drawn under it (#349).
+  //
+  // Deliberately symmetric (`max`, not the literal left/right pair). The Skia
+  // continuous reader positions its canvas with a SINGLE `marginHorizontal:
+  // canvasMarginX` value (see `ContinuousMushafView`), so the invariant
+  // `contentWidth + 2 * canvasMarginX === screenWidth` has to hold — an
+  // asymmetric inset breaks it, and with it the tap hit-test that maps a touch
+  // back onto the canvas. Symmetry also keeps the page optically centred,
+  // which is what a mushaf page wants. The cost is the ~59pt we give back on
+  // the side that has no housing.
+  const sideInset = Math.max(opts.insets?.left ?? 0, opts.insets?.right ?? 0);
   const headerHeight = opts.headerHeight ?? 0;
   const toolbarHeight = opts.toolbarHeight ?? 0;
   const isTablet = opts.isTablet ?? getIsTablet();
@@ -208,13 +221,23 @@ export function getMushafLayout(
       };
     }
 
-    // Phone landscape: full-width "zoomed in" layout.
+    // Phone landscape: "zoomed in" layout, inset by the horizontal safe area.
     //
-    // The page fills the full landscape width (edge to edge). Because the
-    // font size scales with contentWidth, the text is noticeably larger than
-    // in portrait. The page content is taller than the physical screen, so a
-    // ScrollView wraps it — the user scrolls vertically through the page and
-    // swipes horizontally to change pages.
+    // The page fills the landscape width minus `sideInset` on each side.
+    // Because the font size scales with contentWidth, the text is noticeably
+    // larger than in portrait. The page content is taller than the physical
+    // screen, so a ScrollView wraps it — the user scrolls vertically through
+    // the page and swipes horizontally to change pages.
+    //
+    // `screenWidth` stays the FULL window width on purpose: the pager item has
+    // to remain exactly one window wide or horizontal paging stops snapping
+    // (`getItemLayout` in main.tsx sizes items from `screenWidth`). Only the
+    // page drawn inside that item gets narrower. The two readers then place
+    // that narrower page by different means — one mechanism each, never both:
+    //   • Skia continuous view — consumes `pageOffsetX` via `canvasMarginX`.
+    //   • DK paged view — ignores `pageOffsetX` entirely; `DKSpreadView`
+    //     centres the page with flexbox, as it already does for the
+    //     iPad-portrait single-page case.
     //
     // fontSize ≈ contentWidth × 0.053 (from SkiaPage: FONTSIZE/PAGE_WIDTH × 0.9)
     // We maintain the portrait baseLineHeight/fontSize ratio of ~2.1 so
@@ -224,7 +247,11 @@ export function getMushafLayout(
     const landscapePaddingTop = headerH + insetTop + 12;
     const landscapePaddingBottom = toolbarH + insetBottom + 8;
 
-    const landscapeContentWidth = width - basePaddingHorizontal * 2;
+    const landscapePageWidth = Math.max(width - sideInset * 2, 1);
+    const landscapeContentWidth = Math.max(
+      landscapePageWidth - basePaddingHorizontal * 2,
+      1,
+    );
     const fontSizeEst = landscapeContentWidth * 0.053;
     const landscapeBaseLineHeight = fontSizeEst * 2.1;
     const landscapeContentHeight = landscapeBaseLineHeight * LINES_PER_PAGE;
@@ -234,8 +261,8 @@ export function getMushafLayout(
     return {
       screenWidth: width,
       screenHeight: landscapeScreenHeight,
-      pageWidth: width,
-      pageOffsetX: 0,
+      pageWidth: landscapePageWidth,
+      pageOffsetX: sideInset,
       facingGap: 0,
       contentWidth: landscapeContentWidth,
       contentHeight: landscapeContentHeight,

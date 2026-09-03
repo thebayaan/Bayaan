@@ -351,7 +351,17 @@ const DKSpreadView: React.FC<{
 }) => {
   const spreadBg = isBookLayout ? edgeBg : cardColor;
 
-  // Phone landscape: full-width scrollable page.
+  // Phone landscape: scrollable page, centred inside the full-width pager item.
+  //
+  // `pageWidth` is narrower than `screenWidth` by the horizontal safe area on a
+  // notched / Dynamic Island iPhone (#349), so the page has to be centred or it
+  // sits flush left and the housing still covers the outer glyphs on one side.
+  // `DKPageView` sizes itself to `metrics.pageWidth` and does NOT read
+  // `pageOffsetX` — that field belongs to the Skia continuous reader — so
+  // flexbox is the only mechanism placing the page here, exactly as in the
+  // iPad-portrait branch below. Wherever the side inset is 0 (portrait,
+  // Android, non-notched hardware) `pageWidth === screenWidth` and centring a
+  // full-width child is a no-op.
   if (metrics.scrollContainerHeight) {
     return (
       <ScrollView
@@ -360,7 +370,10 @@ const DKSpreadView: React.FC<{
           height: metrics.scrollContainerHeight,
           backgroundColor: spreadBg,
         }}
-        contentContainerStyle={{height: metrics.screenHeight}}
+        contentContainerStyle={{
+          height: metrics.screenHeight,
+          alignItems: 'center',
+        }}
         showsVerticalScrollIndicator={false}
         bounces={false}>
         <DKPageView
