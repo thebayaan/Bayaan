@@ -236,6 +236,13 @@ const DKPageView: React.FC<{
         </>
       )}
       {isQCF ? (
+        // DO NOT DROP (#364) — QCFPage must receive the SAME `metrics.*` props
+        // as the SkiaPage branch below. This bug was born as drift between the
+        // two branches: SkiaPage gained the props upstream and QCFPage did not,
+        // so QCF silently rendered at the import-time portrait constants. A
+        // wholesale upstream take of this file is the known way to lose these
+        // lines again (see ReciterProfile.tsx). `main.metrics-parity.test.ts`
+        // guards it.
         <QCFPage
           pageNumber={pageNumber}
           textColor={textColor}

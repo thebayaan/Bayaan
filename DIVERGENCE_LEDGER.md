@@ -832,5 +832,5 @@ report the full window width, so the canvas overflows its parent.
 (non-default renderer) × landscape only × cosmetic, which does not earn a
 hotfix on a frozen production base. **Owed:** device verification on the
 Pixel 3 (release build) — see the PR body; and after PR #363 lands, both
-renderers want `centerShortPages={!isPhoneLandscape}` (pages 1-2 still centre
+renderers want `centerShortPages={!metrics.scrollContainerHeight}` (pages 1-2 still centre
 inside the tall landscape canvas, exactly as DigitalKhatt does today).
