@@ -804,11 +804,22 @@ covered by the hardware. Reported against Al-Ma'idah 5:3 (`ٱلسَّبُعُ`, 
 line 2). Portrait never reproduces it — the housing is a top edge there, and the
 page already clears it via `paddingTop`.
 
-**This is a bug in inherited Bayaan code, not a Qariah product choice.** Both
-the phone-landscape branch (`6a6b3b12`) and the responsive-metrics helper
-(`f4168652`) were authored upstream by the Bayaan maintainer (OKKHALIL3) and are
-inherited verbatim, so Bayaan has the identical defect. Goodwill chore-PR
-candidate; queue at sprint-adopt time.
+**This is a bug in inherited Bayaan code, not a Qariah product choice — and
+both edit sites are byte-identical to upstream.** Verified against
+`upstream/develop` @ `ffc75664`:
+
+- `components/mushaf/constants.ts` — **byte-identical**; Qariah has never
+  diverged from this file. `getMushafLayout` (and its landscape branch) is
+  wholly upstream code.
+- `components/mushaf/main.tsx` — Qariah diverges in exactly two places, the
+  QARIAHV2-C `useKeepAwake` guard (~L493) and the position/comment of the #258
+  `orientationKey` const (~L857 here, ~L544 upstream). The `DKSpreadView`
+  region this fix edits (~L351–372) is byte-identical to upstream.
+
+So the whole change lands **outside** every existing Qariah divergence, and
+Bayaan has the identical defect. Per the Sprint-31 rule that makes a Qariah
+release build a faithful test proxy for the upstream PR. Goodwill chore-PR
+candidate; queue at sprint-adopt time. Do not port the QARIAHV2-C line.
 
 | Area | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
