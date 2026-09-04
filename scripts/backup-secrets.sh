@@ -277,6 +277,9 @@ note "  automatically; today it stages for manual drag-and-drop."
 # do NOT swallow it, or the memory silently ships as nothing.
 if [ "$DRY_RUN" -eq 0 ] && [ -d "$STAGING/claude/memory" ]; then
   if ( cd "$STAGING/claude" && zip -qr memory.zip memory ); then
+    # The zip is created AFTER grab()'s per-file chmod pass, so it does not
+    # inherit 600 from it — set it here or the archive ships world-readable.
+    chmod 600 "$STAGING/claude/memory.zip" 2>/dev/null || true
     [ -s "$STAGING/claude/memory.zip" ] && rm -rf "$STAGING/claude/memory" \
       || bad "Claude memory zip is empty — keeping the raw dir"
   else
