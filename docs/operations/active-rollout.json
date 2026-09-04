@@ -233,5 +233,63 @@
     "primarySignalStatus": "STRONGLY POSITIVE and no longer the outstanding risk. 18 organic v1_restore_merged in the 30d to 2026-09-02 (+2 lab); all 20 reconcile exactly (restored_total == candidate_total, and recitations+reciters+surahs == restored_total) with every skip counter 0. The feared silent-loss shape has never occurred on any merge, organic or lab.",
     "sentryBlackoutAndRecovery": "\u26d4 READ BEFORE TRUSTING ANY CRASH-FREE NUMBER OVER A 14d WINDOW. Sentry accepted ZERO error events from 2026-08-26 through 2026-08-31 (six days) because the project error quota was exhausted \u2014 see PR #346, which traced 87% of all volume to QARIAHV2-17 onMemoryPressure, the Sprint 35 memory probe. Sessions kept ingesting while errors did not, so every crash-free percentage computed over a window covering those days is INFLATED, not clean. RECOVERED 2026-09-01 (accepted: 08-31 = 0, 09-01 = 637, 09-02 = 412; rate_limited back to 0) \u2014 consistent with a monthly quota rollover, NOT with anyone reducing the emission volume. THE UNDERLYING CAUSE IS UNFIXED and will re-exhaust the quota on the same cycle unless QARIAHV2-17 is rate-limited, ignored, or sampled at source. WHAT THIS COST ON 2026-09-02: the default `release-health.mjs --window=14d` read 1717 at sess=99.97% n=11071 and it was reported as OK; that window spans six blackout days and must not be used. The trustworthy 24h re-read the same day: 1717 sess=99.90% user=99.52% n=1002, 1718 100%/100% n=387, 1713 100%/100% n=152 \u2014 all above gate, so the verdict did not change but the warrant did. Until emission volume is fixed, prefer --window=24h and check the accepted/rate_limited series before believing any 14d figure.",
     "overlapWithPR346": "PR #346 (open draft, 2026-08-29) edits THIS FILE and already corrected the 08-28 ANR monotonic claim. The anrRetraction key here reaches the same conclusion from 8 more days of data and is not a contradiction. Whoever merges should reconcile the two rather than landing both blind \u2014 they are separate top-level keys, so git will merge them silently and the duplication will not surface as a conflict."
+  },
+  "installBase2026_08_30": {
+    "_comment": "Android install base by build, read from the Play Console UI. This is the ONLY field in this file that does not come from v2 telemetry.",
+    "asOf": "2026-08-30",
+    "recordedAt": "2026-09-03",
+    "platform": "Android",
+    "source": "Play Console -> Statistics -> Installed audience (All users, Unique users, Per interval, Daily). The owner read this from the Console and supplied it by hand. No script produces it. scripts/play-vitals.mjs holds a read-only playdeveloperreporting scope, which returns metrics and NOT install counts, so this field cannot be automated today.",
+    "totalInstalled": 16347,
+    "byVersionCode": {
+      "1717": {
+        "versionName": "3.2.0",
+        "devices": 5106,
+        "share": 0.312,
+        "line": "v2",
+        "note": "The current production build."
+      },
+      "35": {
+        "versionName": "3.0.1",
+        "devices": 5028,
+        "share": 0.308,
+        "line": "v1-flutter",
+        "note": "Still `completed` at 100%. Play serves this build to a new install that falls outside the vc1717 rollout bucket."
+      },
+      "1255": {
+        "versionName": "3.1.9",
+        "devices": 1635,
+        "share": 0.1,
+        "line": "v2",
+        "note": "HALTED on 2026-06-14 for a 7.07% crash rate. A halt stops the rollout. It does not move the devices that already have the build. vc1717 is their only exit."
+      },
+      "19": {
+        "versionName": "2.0.0",
+        "devices": 1534,
+        "share": 0.094,
+        "line": "v1-flutter"
+      }
+    },
+    "unlistedRemainder": {
+      "devices": 3044,
+      "share": 0.186,
+      "note": "DERIVED, not reported: totalInstalled minus the four versions the Console listed. The v1/v2 mix inside it is unknown. Treat every v1 count here as a FLOOR."
+    },
+    "v1StillInstalled": {
+      "devices": 6562,
+      "share": 0.401,
+      "note": "vc35 plus vc19. At least 40% of the Android install base has never migrated to v2. This is a large stranded population, not a trickle of new installs."
+    },
+    "notOnCurrentBuild": {
+      "devices": 11241,
+      "share": 0.688
+    },
+    "barredByRolloutFraction": {
+      "estimateDevices": 2810,
+      "note": "vc1717 sits at userFraction 0.75. About a quarter of the 11241 non-current devices fall outside the rollout bucket and CANNOT receive the update, however often their owner opens the Play Store. The estimate is 0.25 x 11241. Play assigns buckets per device, so read it as an expectation and not a count. About 1640 of them run v1 Flutter and about 410 run the halted vc1255. Advancing vc1717 to 100% is the only action that clears this."
+    },
+    "whyThisFieldExists": "Every other number in this file comes from v2 telemetry, and v2 telemetry cannot see a device that does not run v2. On 2026-09-03 the daily loop measured Android adoption at 98.6% of 769 weekly-active users and read it as near-complete. Both halves were correct and the conclusion was wrong, because the 11241 devices not on vc1717 were invisible to the measurement. Read this field before you state any Android adoption percentage.",
+    "iosEquivalent": "None. App Store Connect reports units and updates. It does not report an installed base by build, so the iOS holdout number stays telemetry-derived: 273 users active on 1713 in the 7 days to 2026-09-03, and 752 users on 1713 with zero 1718 events in 30 days.",
+    "refreshWhen": "Re-read the Console after any rollout change, and again at the 7-day checkpoint after vc1717 reaches 100%. A stranded v1 device migrates only when auto-update fires or its owner opens the Play Store, so expect weeks and not hours. This snapshot is dated 2026-08-30 and was already 4 days old when it was recorded."
   }
 }
