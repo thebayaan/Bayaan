@@ -5,12 +5,56 @@ description: Bi-weekly Qariah v2 docs/state hygiene sweep (proposal-only — aud
 
 Run the bi-weekly Qariah v2 documentation + project-state hygiene sweep.
 
-Guard first: if `~/claude/qariah-v2` is missing or the machine is offline (no `gh auth status` / network), note the skip reason and exit cleanly — do not retry.
+Guard first: run `bash ~/.claude/skills/machine-preflight/preflight.sh`. If `~/claude/qariah-v2` is absent, or the machine is offline, or `auth:gh` reports a gap, note the named skip reason from the preflight output and exit cleanly — do not retry.
 
-Work from the MAIN checkout `~/claude/qariah-v2` (branch `qariah-main`; `git fetch origin` first). Invoke the project skill `qariah-hygiene-sweep` (in `.claude/skills/`) and follow it — it is PROPOSAL-ONLY: it audits CLAUDE.md, memory/, TECH_DEBT.md, DIVERGENCE_LEDGER.md, planning/ACTIVE_SPRINTS.md, skills cross-references, and stale file/flag/script references, then writes a report or opens a chore PR. It NEVER auto-commits to qariah-main. Honor that constraint absolutely.
+## Step 1 — set up a clean audit worktree (do NOT assume the checkout's branch)
 
-In addition to the skill's own checklist, audit these two conventions established 2026-07-19:
-1. **CLAUDE.md rotation:** `## Last updated` holds at most 3 full dated entries; older entries are one-liners in `## Dated history (collapsed …)`; new standing rules live in the themed `## Standing rules (consolidated …)` section (deduplicated), not only inside dated entries. If a sprint close violated this, include the exact proposed collapse/fold in the report or chore PR.
-2. **Memory single-home rule:** in `~/.claude/projects/-Users-agents-claude-qariah-v2/memory/`, `project_sprint_state.md` must contain ONLY sprints whose PRs are still unmerged (check each referenced PR with `gh pr view N --json state`); merged sprints' sections + their MEMORY.md index lines should be deleted (CLAUDE.md owns merged history). Also verify every `[...](file.md)` link in MEMORY.md resolves to an existing file. Memory-file fixes may be applied directly (memory is not the repo); repo fixes stay proposal-only.
+`~/claude/qariah-v2` is routinely parked on a release branch with uncommitted work, and a branch that lacks the audit script gives `MODULE_NOT_FOUND` — the TECH_DEBT #187 failure exactly. Never switch that checkout's branch, never stash, never commit in it. Instead:
+
+```
+cd ~/claude/qariah-v2
+git fetch origin
+git worktree add -f .claude/worktrees/hygiene-audit origin/qariah-main --detach
+```
+
+Keep the worktree INSIDE the repo — `.claude/worktrees/` is the repo's convention and is gitignored, so it never dirties `git status`. Do not use `/tmp`: paths outside the project directory draw extra permission prompts, and macOS clears `/tmp` between runs. Remove it at the end with `git worktree remove --force .claude/worktrees/hygiene-audit`.
+
+## Step 2 — run the audit script FIRST
+
+```
+node .claude/worktrees/hygiene-audit/scripts/hygiene-sweep-audit.mjs
+node .claude/worktrees/hygiene-audit/scripts/hygiene-sweep-audit.mjs --json
+```
+
+It is strictly read-only and collapses the whole read phase into one invocation: CLAUDE.md rotation compliance, branch-model-vs-reality, the working-memory path, stale evergreen path references, stale branches and PRs, ACTIVE_SPRINTS truthfulness, feature flags, skills cross-references, and the upstream PR queue.
+
+Do NOT hand-roll compound shell pipelines to re-derive what it already reports. Every ad-hoc `git show … | grep …; gh pr view …` string is unique, so no permission allowlist can match it and each one re-prompts — that is the exact cost this script removes. If you need a check it does not cover, ADD IT TO THE SCRIPT and mention that in your report.
+
+Use the `--ref=<ref>` flag to target a different ref. Do NOT use `HYGIENE_REF=<ref> node …`: an env-var prefix moves the command outside the allowlisted `node …` prefix and re-prompts.
+
+**The script fails loudly on purpose.** If it exits non-zero, fix the input — do not proceed to write a report. Never judge the run by piping it through `head`/`sed`, which masks the exit code.
+
+## Step 3 — judgment, proposals, report
+
+Invoke the project skill `qariah-hygiene-sweep` (in `.claude/skills/`) and follow it. It is PROPOSAL-ONLY: it writes a report or opens a chore PR and NEVER auto-commits to `qariah-main`. Honor that absolutely — unless the owner is present in the conversation and explicitly tells you to implement the recommendations.
+
+Two items the script deliberately leaves to a human read:
+
+1. **Memory single-home rule:** in `~/.claude/projects/-Users-agents-claude-qariah-v2/memory/` (the path changed with the 2026-08-30 account migration; the old `-Users-omarzarka-` directory does not exist for this account), `project_sprint_state.md` must contain ONLY sprints whose PRs are still unmerged — check each with `gh pr view N --json state`. Merged sprints' sections and their MEMORY.md index lines should be deleted (CLAUDE.md owns merged history). Verify every `[...](file.md)` link in MEMORY.md resolves. Memory-file fixes may be applied directly (memory is not the repo); repo fixes stay proposal-only.
+
+2. **Forward-port debt between `qariah-main` and the release branch.** Run
+   `bash ~/.claude/bin/qariah-forward-port-debt.sh`. It is read-only. It lists every
+   `fix`/`feat`/`perf` commit from the last 14 days that sits on one branch only.
+   Production ships from the release branch, so a fix on `qariah-main` alone never
+   reaches users. Omar gave the same instruction three times in two days — 2026-09-01
+   (twice) and 2026-09-02: "merge to both release and main". Report the count and the
+   tooling commits. **Do not cherry-pick.** The branches sit on different Expo majors,
+   and much of the divergence is deliberate. Two limits to state in the report: the
+   script matches subject lines, so an adapted port can still show as debt; and a
+   long-running release line always carries real divergence.
+
+3. **DIVERGENCE_LEDGER drift** — a light pass only. The deep quarterly pass is the separate `qariah-quarterly-divergence-audit` task; do not duplicate it here.
+
+The CLAUDE.md rotation convention (established 2026-07-19, first actually enforced on `qariah-main` by commit `b557bcdb` / PR #359 on 2026-09-01): `## Last updated` holds at most 3 full dated entries; older entries are one-liners under `## Dated history (collapsed …)`; new standing rules are folded, deduplicated, into the themed `## Standing rules (consolidated …)` section. The script checks all three mechanically.
 
 Output: a concise report of findings + proposals (and the chore-PR link if one was opened). If everything is clean, say so in two sentences and stop — do not invent work.

@@ -5,8 +5,9 @@ description: Daily Qariah v2 rollout watch + issue→fix→draft-PR loop; draft-
 
 Run the Qariah v2 daily triage-fix loop, **rollout-aware**.
 
+0. Run `bash ~/.claude/skills/machine-preflight/preflight.sh` first. It names each absent tool and each absent credential. Read the `GAP` lines before you diagnose anything. On 2026-08-30 this task read the rollout as inactive because `node` was absent, not because the rollout had stopped. A false all-clear on a live rollout is the worst output this task can produce.
 1. cd to ~/claude/qariah-v2. Run `git fetch && git checkout qariah-main && git pull --ff-only origin qariah-main`.
-2. If offline or `gh api user` fails, exit cleanly with a one-line note — do NOT error.
+2. If offline or `gh api user` fails, exit cleanly with a one-line note — do NOT error. Name the cause from the preflight output. Do not write "missing dependency".
 
 ## PART A — ROLLOUT WATCH (do this FIRST, before the issue queue)
 
@@ -36,9 +37,15 @@ The same now applies to `release-health.mjs`, `play-vitals.mjs` and `rollout-eng
 all present on qariah-main. Just run them:
 
 ```bash
-cd ~/claude/qariah-v2 && set -a && source .env.local && set +a
-node scripts/asc-phased-release.mjs status
+~/.claude/bin/qariah-run node scripts/asc-phased-release.mjs status
 ```
+
+**Always invoke ops scripts through `~/.claude/bin/qariah-run`** (it loads `.env.local`, then
+execs the command; `-C <dir>` runs it in another worktree). Do NOT hand-write
+`cd … && set -a && source .env.local && set +a && node …`. Permission rules match on command
+PREFIX, so every distinct compound chain is an unmatchable new string and prompts the owner
+individually — on 2026-09-01 that meant a prompt on essentially every step of an unattended
+run. The wrapper collapses them all to one allowlisted prefix.
 
 If one is ever missing again, that is a REGRESSION worth reporting, not a workaround to
 improvise around — say so in the report rather than resolving it quietly from a branch.
@@ -78,8 +85,7 @@ notification — a ramp anomaly buried under six draft PRs is a missed ramp anom
 **GENERATE the card; never hand-write a headline.** The report format lives in a script:
 
 ```bash
-cd ~/claude/qariah-v2 && set -a && source .env.local && set +a
-node scripts/daily-card.mjs --ios='<phase>' --android='<fraction>'
+~/.claude/bin/qariah-run node scripts/daily-card.mjs --ios='<phase>' --android='<fraction>'
 ```
 
 Paste its output verbatim. It renders the since-launch population, the per-user journey
