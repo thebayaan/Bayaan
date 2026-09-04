@@ -20,7 +20,7 @@ Before doing anything else, read these in full:
 3. `planning/sprint-{N}-plan.md` for the closing sprint — the acceptance criteria you're closing against.
 4. **`planning/ACTIVE_SPRINTS.md`** — live manifest. Confirm this sprint's row is in `Closing` (you'll move it to `Closed` in Step 15) and note any other sprints still `Active` (informs the external-state HEAD-check in Step 14).
 
-Also surface: `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/MEMORY.md` (auto-loaded; skim the **Current state** section).
+Also surface: `~/.claude/projects/-Users-agents-claude-qariah-v2/memory/MEMORY.md` (auto-loaded; skim the **Current state** section).
 
 After this step, state in one sentence: which sprint is being closed, what landed vs. what didn't, any known blockers, and whether any other sprints are still in flight (those drive the external-state HEAD-check).
 

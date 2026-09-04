@@ -19,7 +19,7 @@ Before doing anything else, read these in full:
 2. `~/claude/qariah-v2/HANDOFF.md` — stable pointer to the most recent per-sprint handoff (under `planning/handoffs/handoff-sprint-{N}.md`). Follow the pointer and read that handoff too — its "Deferred to Sprint N+1" section is the primary input to scope.
 3. **`~/claude/qariah-v2/planning/ACTIVE_SPRINTS.md`** — live manifest of in-flight sprints. The collision-detection step (Step 0.5 below) reads from here.
 
-Also surface from memory: `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/MEMORY.md` is auto-loaded; skim the **Current state** section for the latest sprint-state entry.
+Also surface from memory: `~/.claude/projects/-Users-agents-claude-qariah-v2/memory/MEMORY.md` is auto-loaded; skim the **Current state** section for the latest sprint-state entry.
 
 Run `git worktree list` to corroborate what the manifest says — if a worktree appears on disk but isn't in the manifest (or vice versa), surface the drift to the user before proceeding.
 
@@ -197,7 +197,7 @@ Do NOT inline `npm run ios` / `npm run android` here. The single-source-of-truth
 
 ## Step 7 — Update memory
 
-Add or update the sprint-state entry in `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/project_sprint_state.md`:
+Add or update the sprint-state entry in `~/.claude/projects/-Users-agents-claude-qariah-v2/memory/project_sprint_state.md`:
 - Sprint N goal
 - Stories scoped (including TECH_DEBT rows bundled)
 - Worktree path
