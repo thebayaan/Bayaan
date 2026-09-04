@@ -238,6 +238,9 @@ if security find-identity -v -p codesigning 2>/dev/null | grep -q "Apple Distrib
   note "  Export it (interactive — Keychain will prompt to allow + you pick a passphrase):"
   note "    security export -t identities -f pkcs12 -k login.keychain-db \\"
   note "      -P '<choose-a-strong-passphrase>' -o '$P12'"
+  note "  ON RE-IMPORT (new Mac): pick the \"login\" keychain — the dialog defaults"
+  note "  to \"Local Items\", which silently hides the identity from codesign — and"
+  note "  do NOT tick \"Always Trust\" (it breaks signing; see RESTORE-FIRST.txt)."
   note "  Store BOTH the .p12 AND its passphrase in 1Password (the passphrase is"
   note "  required to import it on a new Mac). If 'security export' errors with a"
   note "  user-interaction-not-allowed message, do it via Keychain Access.app:"
@@ -259,6 +262,8 @@ note "    • env/        → .env.local + any .dev.vars"
 note "    • android/    → .jks + .pem + play-service-account.json"
 note "    • ios/        → AuthKey_*.p8 + qariah-ios-distribution.p12 (+ its passphrase as a field)"
 note "    • claude/     → memory/ (zipped for you below)"
+note "    • RESTORE-FIRST.txt → attach this too; it carries the restore traps"
+note "      that are otherwise only in the repo you will not have yet."
 note "  Also record (text fields, not files): the keystore alias + passwords"
 note "  (QARIAH_UPLOAD_*), the .p12 passphrase, and the ops-console CF-dashboard"
 note "  secrets that have no local file (R2 keys, CF Access policy) — see"
@@ -277,6 +282,68 @@ if [ "$DRY_RUN" -eq 0 ] && [ -d "$STAGING/claude/memory" ]; then
   else
     bad "Claude memory zip failed — keeping the raw dir so nothing is lost"
   fi
+fi
+
+# The vault is what survives a dead Mac — the repo may not be cloned yet at
+# restore time. Ship the restore-critical gotchas INSIDE the backup so they
+# arrive with the secrets, not only in DISASTER_RECOVERY.md.
+if [ "$DRY_RUN" -eq 0 ]; then
+  cat > "$STAGING/RESTORE-FIRST.txt" <<'RESTORE_EOF'
+QARIAH RESTORE — READ BEFORE IMPORTING ANYTHING
+================================================
+Full procedure: DISASTER_RECOVERY.md in the qariah-v2 repo. This file exists
+because on a dead-Mac restore you have this vault BEFORE you have the repo.
+
+Everything below was learned by losing hours to it on 2026-09-02.
+
+1. iOS .p12 import — three traps, in the order you will hit them:
+   a) The "Add Certificates" dialog DEFAULTS to the "Local Items" keychain.
+      Choose "login". Local Items is the iCloud password keychain; the import
+      looks successful and codesign never sees the identity.
+   b) DO NOT tick "Always Trust". Leave it on "Use System Defaults".
+      Always Trust marks the LEAF as a trust anchor, so codesign fails with
+        "unable to build chain to self-signed root" + errSecInternalComponent
+      while `security verify-cert -p codeSign` still reports SUCCESS.
+      That exact split is the fingerprint of a trust override, NOT a missing
+      certificate. Undo it:
+        security find-certificate -c "Apple Distribution: <name>" -p > /tmp/leaf.pem
+        security remove-trusted-cert /tmp/leaf.pem      # approve the GUI prompt
+        security dump-trust-settings                    # want "No Trust Settings were found"
+   c) Pre-authorize the key or the first xcodebuild archive HANGS on an
+      invisible prompt rather than failing:
+        security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+          ~/Library/Keychains/login.keychain-db
+
+2. WWDR intermediate — check BOTH keychains in the search list. A Mac carried
+   through OS upgrades often still holds the 2013 cert, EXPIRED 2023-02-07,
+   which shadows the good one:
+     good  G3  SHA-1 06EC06599F4ED0027CC58956B4D3AC1255114F35  (to 2030)
+     stale     SHA-1 FF6797793A3CD798DC5B2ABEF56F73EDC9F83A64  (expired) -> delete
+   Fix: sudo security delete-certificate -Z <stale-sha1> /Library/Keychains/System.keychain
+        cd /tmp && curl -fsSLO https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer \
+          && sudo security import AppleWWDRCAG3.cer -k /Library/Keychains/System.keychain
+
+3. VERIFY BY USING EACH SECRET, never by seeing the file exist. Everything
+   looked correct by inspection while signing was completely broken.
+     codesign --force --sign "Apple Distribution: <name> (<TEAMID>)" /tmp/somebinary
+   Want exit 0, no chain warning, and TeamIdentifier = APPLE_TEAM_ID.
+   `security find-identity` reporting "1 valid identity" proves NOTHING here.
+
+4. Known-good reference values (2026-09-02):
+     Apple team id ............ 9FX2C39549
+     Upload-key cert SHA-1 .... 52:13:B5:AD:89:C8:55:CA:82:3D:20:86:0A:83:96:12:C7:86:C5:1A
+     Play SA client email ..... qariah-play-publisher@sixth-well-487004-a5.iam.gserviceaccount.com
+     Distribution cert expiry . 2027-05-07  (re-issue + re-vault before then)
+   A keystore file named *LOCAL-VERIFY-ONLY* is NOT the Play upload key.
+
+5. Claude memory dir: unzip claude/memory.zip to
+     ~/.claude/projects/<slug>/memory/
+   DERIVE <slug> from the NEW machine's $HOME, never copy it from the old one:
+     echo "-$(printf '%s' "${HOME#/}" | tr '/' '-')-claude-qariah-v2"
+   A copied slug points at a dead directory and the backup silently stops
+   capturing memory (this happened, undetected, for days).
+RESTORE_EOF
+  chmod 600 "$STAGING/RESTORE-FIRST.txt"
 fi
 
 echo

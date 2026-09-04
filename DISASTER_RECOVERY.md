@@ -95,8 +95,47 @@ mkdir -p ~/.android/keystores ~/.appstoreconnect/private_keys
 chmod 600 ~/.android/keystores/* ~/.android/play-service-account.json ~/.appstoreconnect/private_keys/*
 
 # 3.5 Re-import the iOS Distribution identity (cert + private key)
-#     double-click the .p12 from the vault → enter its passphrase → adds to login keychain
-#     verify: security find-identity -v -p codesigning | grep "Apple Distribution"
+#     Double-click the .p12 from the vault → enter its passphrase.
+#     THREE traps here, all of which cost hours on 2026-09-02 — read before clicking:
+#
+#     (a) Keychain: the Add Certificates dialog DEFAULTS TO "Local Items".
+#         Choose "login". Local Items is the iCloud password keychain; the import
+#         appears to succeed and the identity never shows up for code signing.
+#
+#     (b) DO NOT tick "Always Trust". Leave the cert on "Use System Defaults".
+#         Always Trust writes kSecTrustSettingsResultTrustAsRoot on the LEAF,
+#         which tells Security to end the chain there — but a leaf is not
+#         self-signed, so codesign dies with:
+#           "unable to build chain to self-signed root" + errSecInternalComponent
+#         while `security verify-cert -p codeSign` still says SUCCESSFUL. That
+#         split (verify-cert passes, codesign fails) is the fingerprint of a trust
+#         override; it is NOT a missing intermediate. Undo:
+#           security find-certificate -c "Apple Distribution: <name>" -p > /tmp/leaf.pem
+#           security remove-trusted-cert /tmp/leaf.pem     # GUI prompt; approve it
+#           security dump-trust-settings                   # want: "No Trust Settings were found"
+#         Or: Keychain Access → the cert → Trust → "Use System Defaults".
+#
+#     (c) Pre-authorize the key, or the first xcodebuild archive HANGS on an
+#         invisible prompt instead of failing:
+#           security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+#             ~/Library/Keychains/login.keychain-db
+#         (zsh note: `read -s -p` is bash. Omit -k and let security prompt.)
+#
+#     Then check the WWDR intermediate in BOTH search-list keychains — a Mac that
+#     has been through an OS upgrade often still carries the 2013 one, which
+#     EXPIRED 2023-02-07, and it shadows the good copy:
+#       security find-certificate -a -c "Apple Worldwide Developer Relations" \
+#         -Z ~/Library/Keychains/login.keychain-db /Library/Keychains/System.keychain
+#     Good = G3, SHA-1 06EC06599F4ED0027CC58956B4D3AC1255114F35, valid to 2030.
+#     Stale = SHA-1 FF6797793A3CD798DC5B2ABEF56F73EDC9F83A64 → delete it:
+#       sudo security delete-certificate -Z FF6797793A3CD798DC5B2ABEF56F73EDC9F83A64 \
+#         /Library/Keychains/System.keychain
+#       cd /tmp && curl -fsSLO https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer \
+#         && sudo security import AppleWWDRCAG3.cer -k /Library/Keychains/System.keychain
+#     (curl -O into a directory you cannot write fails as "Failure writing output
+#      to destination" — cd somewhere writable first.)
+#
+#     VERIFY BY SIGNING, not by the identity merely appearing (§4.1).
 
 # 3.6 Build deps
 cd ~/claude/qariah-v2 && npm install && npm run bootstrap
@@ -113,15 +152,64 @@ cd ~/claude/qariah-v2 && npm install && npm run bootstrap
 
 ## 4. Verify the restore
 
+**Verify each secret by USING it, not by seeing the file exist.** Every failure in
+the 2026-09-02 restore looked fine by inspection: the identity was listed as
+valid, the cert verified, the files were all present — and signing still failed.
+A restore is only proven by an operation that consumes the credential.
+
+### 4.1 Cheap per-secret checks (seconds; run these first)
+
 ```bash
 cd ~/claude/qariah-v2
+
+# Backup completeness — the one command that answers "is anything missing?"
+bash scripts/backup-secrets.sh --dry-run     # want: ✅ DRY RUN PASS, exit 0
+
+# iOS signing identity — MUST be a real signing operation, not find-identity.
+# find-identity reports "1 valid identity" even when signing is completely broken.
+printf 'int main(void){return 0;}\n' > /tmp/h.c && cc -o /tmp/h /tmp/h.c
+codesign --force --sign "Apple Distribution: <name> (<TEAMID>)" /tmp/h \
+  && codesign -dv --verbose=2 /tmp/h 2>&1 | grep -E 'Authority|TeamIdentifier'
+# want exit 0, NO "unable to build chain" warning, and all three Authority lines:
+#   Apple Distribution: … / Apple Worldwide Developer Relations … / Apple Root CA
+#   TeamIdentifier = the value of APPLE_TEAM_ID in .env.local
+# If this fails, work §3.5's traps in order — (b) trust override is the likeliest.
+
+# Android keystore — proves the file AND the passwords in .env.local agree
+set -a; . ./.env.local; set +a
+keytool -list -keystore ~/.android/keystores/qariah-upload-key.jks \
+  -storepass "$QARIAH_UPLOAD_STORE_PASSWORD" >/dev/null && echo "keystore OK"
+# And that it is the key Google actually registered (not a local verify-only one):
+openssl x509 -in ~/.android/keystores/qariah-upload-cert.pem -noout -fingerprint -sha1
+# want: 52:13:B5:AD:89:C8:55:CA:82:3D:20:86:0A:83:96:12:C7:86:C5:1A
+# A file named *LOCAL-VERIFY-ONLY* is NOT the upload key.
+
+# Play service account — proves it parses and names the right project
+python3 -c "import json;d=json.load(open('$HOME/.android/play-service-account.json'));print(d['client_email'])"
+# want: qariah-play-publisher@sixth-well-487004-a5.iam.gserviceaccount.com
+```
+
+### 4.2 Full publish-path check (slow; proves the whole toolchain)
+
+```bash
 npm run ios       # boots the sim past splash
 npm run android   # boots the emulator past splash (Java 21 auto-pinned)
-# iOS publish path (proves signing identity + ASC key restored):
-#   ./scripts/ios-archive.sh           (archive only, no --upload) — should reach export with no signing error
-# Android publish path (proves keystore + passwords restored):
-#   ./scripts/android-archive.sh --bundle   — should produce a signed AAB
+./scripts/ios-archive.sh            # archive only, no --upload — must reach export with no signing error
+./scripts/android-archive.sh --bundle   # must produce a signed AAB
 ```
+
+### 4.3 Known-good reference values
+
+Recorded 2026-09-02 so a future restore can tell "correct" from "plausible":
+
+| Thing | Expected |
+|---|---|
+| Apple team id | `9FX2C39549` (matches `APPLE_TEAM_ID` in `.env.local`) |
+| Upload-key cert SHA-1 | `52:13:B5:AD:89:C8:55:CA:82:3D:20:86:0A:83:96:12:C7:86:C5:1A` |
+| WWDR intermediate | G3, SHA-1 `06EC06599F4ED0027CC58956B4D3AC1255114F35`, expires 2030-02-20 |
+| Stale WWDR to delete | SHA-1 `FF6797793A3CD798DC5B2ABEF56F73EDC9F83A64`, expired 2023-02-07 |
+| Play SA client email | `qariah-play-publisher@sixth-well-487004-a5.iam.gserviceaccount.com` |
+| Distribution cert expiry | 2027-05-07 — re-issue and re-vault before then |
 
 If `ios-archive.sh` errors with "No signing certificate found" → the `.p12`
 re-import (3.5) didn't take. If `android-archive.sh` errors at `storePassword` →
