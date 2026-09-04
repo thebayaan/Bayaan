@@ -67,7 +67,24 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run) DRY_RUN=1 ;;
     -h|--help) sed -n '17,25p' "$0"; exit 0 ;;
-    *) POSITIONAL="$arg" ;;
+    # Reject anything that LOOKS like a flag. Falling through to POSITIONAL made a
+    # mistyped `-dry-run` the staging DIRECTORY NAME, so the run died in mkdir with
+    # "illegal option -- d" — a confusing failure for a one-character slip, and a
+    # silent one for any typo that happens to be a legal directory name (you would
+    # get a real backup staged somewhere you did not intend).
+    -*)
+      echo "✗ backup-secrets.sh: unknown option '$arg'" >&2
+      echo "  Did you mean --dry-run? (two dashes)" >&2
+      echo "  Usage: backup-secrets.sh [--dry-run] [STAGING_DIR]" >&2
+      exit 2
+      ;;
+    *)
+      [ -n "$POSITIONAL" ] && {
+        echo "✗ backup-secrets.sh: more than one staging dir given ('$POSITIONAL', '$arg')" >&2
+        exit 2
+      }
+      POSITIONAL="$arg"
+      ;;
   esac
 done
 
