@@ -77,7 +77,7 @@ Q-on-transparent intermediate for the variants that need transparency):
 ```bash
 SRC=assets/branding/_source/qariah-logo-short.png
 OUT=assets/branding
-TMP=/tmp/qariah-icon-build
+TMP="${TMPDIR:-/tmp}/qariah-icon-build"
 mkdir -p "$TMP"
 
 # PREPROCESS — strip the sage from the master to get Q+book on transparent.

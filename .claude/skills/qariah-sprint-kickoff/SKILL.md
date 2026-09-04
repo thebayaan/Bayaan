@@ -113,7 +113,7 @@ Pull the bucketed partition from the canonical digest (read-only; writes nothing
 
 ```bash
 cd ~/claude/qariah-v2
-node scripts/triage-digest.mjs --json --dry-run 2>/dev/null > /tmp/kickoff-issue-backlog.json
+node scripts/triage-digest.mjs --json --dry-run 2>/dev/null > "$TMPDIR/kickoff-issue-backlog.json"
 ```
 
 - **Offline / `gh` unauthenticated** (`gh api user` fails) → note "filed-issue backlog not

@@ -25,13 +25,17 @@
 
 set -euo pipefail
 
+# Temporary files honour TMPDIR. macOS gives each user a private temp dir;
+# a hardcoded /tmp is world-writable and is denied under the agent sandbox.
+TMP_BASE="${TMPDIR:-/tmp}"; TMP_BASE="${TMP_BASE%/}"
+
 SRC_REPO="${SRC_REPO:-omar-zarka/qariah-v2}"
 DST_REPO="${DST_REPO:-Qariah/mobile-app}"
 SRC_BRANCH="${SRC_BRANCH:-qariah-main}"
 DST_BRANCH="${DST_BRANCH:-main}"
 SRC_URL="git@github.com:${SRC_REPO}.git"
 DST_URL="git@github.com:${DST_REPO}.git"
-WORK_DIR="${WORK_DIR:-/tmp/qariah-mobile-app-oss}"
+WORK_DIR="${WORK_DIR:-$TMP_BASE/qariah-mobile-app-oss}"
 # Resolve placeholder dir from THIS script's location (workspace copy), since the cloned
 # tree's copy may be mid-rewrite.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

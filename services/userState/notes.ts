@@ -25,7 +25,7 @@
  * field. Verified against the public docs + SDK type defs 2026-05-17;
  * anonymous-publish is not supported by QF.
  *
- * State machine (per /tmp/qariah-notes-reflections-mock.html):
+ * State machine:
  *   pure-local       — qfNoteId null, qfPostId null   (signed-out user)
  *   QF-private       — qfNoteId set,  qfPostId null
  *   Reflection       — qfNoteId set,  qfPostId set    (visible on QuranReflect)

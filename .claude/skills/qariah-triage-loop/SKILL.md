@@ -300,7 +300,7 @@ Halt commands, for the owner to run — never the loop:
 ## Step 2 — Enumerate the LOOP QUEUE (the taxonomy decides, not you)
 
 ```bash
-node scripts/triage-digest.mjs --json --dry-run 2>/dev/null > /tmp/triage-partition.json
+node scripts/triage-digest.mjs --json --dry-run 2>/dev/null > "$TMPDIR/triage-partition.json"
 ```
 
 `.loopQueue` is the loop-actionable set, **already** de-duped by incident and **already**

@@ -16,7 +16,7 @@
 #   ./scripts/perf-measure-android.sh --label branch --mushaf
 #   ./scripts/perf-measure-android.sh --label beta --pkg com.qariah.app.beta
 #
-# Then compare:  diff /tmp/qariah-perf/baseline-*.txt /tmp/qariah-perf/branch-*.txt
+# Then compare:  diff "$OUTDIR"/baseline-*.txt "$OUTDIR"/branch-*.txt
 #
 # Flags:
 #   --label NAME   report label (default: run)
@@ -24,13 +24,17 @@
 #   --serial S     adb device serial (default: first connected device)
 #   --runs N       cold-start iterations (default: 5)
 #   --mushaf       pause to capture Mushaf reading-page PSS (interactive only)
-#   --out DIR      report directory (default: /tmp/qariah-perf)
+#   --out DIR      report directory (default: $TMPDIR/qariah-perf)
 #
 # bash 3.2 compatible (macOS default shell) — no mapfile/readarray.
 # ---------------------------------------------------------------------------
 set -euo pipefail
 
-LABEL="run"; PKG="com.qariah.app"; SERIAL=""; RUNS=5; MUSHAF=0; OUTDIR="/tmp/qariah-perf"
+# Temporary files honour TMPDIR. macOS gives each user a private temp dir;
+# a hardcoded /tmp is world-writable and is denied under the agent sandbox.
+TMP_BASE="${TMPDIR:-/tmp}"; TMP_BASE="${TMP_BASE%/}"
+
+LABEL="run"; PKG="com.qariah.app"; SERIAL=""; RUNS=5; MUSHAF=0; OUTDIR="$TMP_BASE/qariah-perf"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --label)  LABEL="$2"; shift 2;;

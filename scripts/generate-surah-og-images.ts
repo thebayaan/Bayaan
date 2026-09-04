@@ -3,15 +3,20 @@
  *
  * Usage:
  *   npx tsx scripts/generate-surah-og-images.ts            # generate + upload all 114
- *   npx tsx scripts/generate-surah-og-images.ts --dry-run   # generate first 3 to /tmp/ and open
+ *   npx tsx scripts/generate-surah-og-images.ts --dry-run   # generate first 3 to $TMPDIR and open
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import {execSync} from 'child_process';
+import * as os from 'os';
 import {chromium} from 'playwright';
 import {S3Client, PutObjectCommand} from '@aws-sdk/client-s3';
 import dotenv from 'dotenv';
+
+// Dry-run output honours TMPDIR; a hardcoded /tmp is world-writable and is
+// denied under the agent sandbox.
+const DRY_RUN_DIR = os.tmpdir();
 
 // ── Config ──────────────────────────────────────────────────────────────────
 
@@ -460,7 +465,7 @@ async function main(): Promise<void> {
   const toProcess = DRY_RUN ? surahs.slice(0, 3) : surahs;
   console.log(
     DRY_RUN
-      ? `Dry run: generating ${toProcess.length} images to /tmp/`
+      ? `Dry run: generating ${toProcess.length} images to ${DRY_RUN_DIR}/`
       : `Generating and uploading ${toProcess.length} surah OG images...`,
   );
 
@@ -486,7 +491,10 @@ async function main(): Promise<void> {
       const suffix = mode === 'light' ? '-light' : '';
 
       if (DRY_RUN) {
-        const outPath = `/tmp/surah-og-${surah.id}${suffix}.png`;
+        const outPath = path.join(
+          DRY_RUN_DIR,
+          `surah-og-${surah.id}${suffix}.png`,
+        );
         fs.writeFileSync(outPath, png);
         console.log(`  [${surah.id}] ${surah.name} (${mode}) -> ${outPath}`);
       } else {
@@ -503,9 +511,10 @@ async function main(): Promise<void> {
     console.log('\nOpening generated images...');
     const files = toProcess
       .flatMap(s => [
-        `/tmp/surah-og-${s.id}.png`,
-        `/tmp/surah-og-${s.id}-light.png`,
+        path.join(DRY_RUN_DIR, `surah-og-${s.id}.png`),
+        path.join(DRY_RUN_DIR, `surah-og-${s.id}-light.png`),
       ])
+      .map(f => `"${f}"`)
       .join(' ');
     execSync(`open ${files}`);
   }

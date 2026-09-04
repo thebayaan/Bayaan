@@ -12,7 +12,9 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 
 const ENV_PATH = path.join(os.homedir(), 'claude/qariah-v2-sprint-3/.env.local');
-const STAGE_DIR = '/tmp/safa-transcode';
+// Temp files honour TMPDIR via os.tmpdir(); a hardcoded /tmp is world-writable
+// and is denied under the agent sandbox.
+const STAGE_DIR = path.join(os.tmpdir(), 'safa-transcode');
 
 function loadEnv() {
   const env = {};
