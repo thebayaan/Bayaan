@@ -27,7 +27,32 @@ set -euo pipefail
 
 REPO="$(git rev-parse --show-toplevel)"
 LIVE_ROOT="$HOME/.claude/scheduled-tasks"
-REPO_ROOT="$REPO/.claude/scheduled-tasks"
+
+# WHERE THE TRACKED COPIES LIVE - and why it is NOT the main checkout.
+#
+#   Linking the live task files into ~/claude/qariah-v2 broke the daily loop on
+#   2026-09-04. That checkout does not stay on qariah-main: it is routinely parked
+#   on release/3.2.0-pre-sdk56, which carries no .claude/scheduled-tasks/ at all.
+#   The symlinks went dangling, the scheduler could not read SKILL.md, and the run
+#   was skipped with no error anyone saw. A scheduled task must not depend on which
+#   branch a working tree happens to hold.
+#
+#   So the tracked copies live in a DETACHED worktree pinned to origin/qariah-main.
+#   Detached on purpose: if it held the branch, the loop's own `git checkout
+#   qariah-main` in the main checkout would fail.
+#
+#   Resolution order: environment override, then the documented default.
+TASKS_TREE="${QARIAH_TASKS_TREE:-$HOME/claude/.qariah-tasks}"
+REPO_ROOT="$TASKS_TREE/.claude/scheduled-tasks"
+
+if [[ ! -d "$TASKS_TREE/.git" && ! -f "$TASKS_TREE/.git" ]]; then
+  printf '\033[31m%s\033[0m\n' "  x  tasks worktree missing: $TASKS_TREE"
+  echo "     Create it, then re-run:"
+  echo "       git -C \"$REPO\" fetch origin"
+  echo "       git -C \"$REPO\" worktree add --detach \"$TASKS_TREE\" origin/qariah-main"
+  echo "     Do NOT fall back to the main checkout - that is what broke 2026-09-04."
+  exit 1
+fi
 BACKUP="$HOME/.claude/scheduled-tasks-backup-$(date +%Y%m%d-%H%M%S)"
 
 # Only tasks belonging to THIS project. Other tasks (backups, self-improvement)
@@ -42,6 +67,11 @@ red()   { printf '\033[31m%s\033[0m\n' "$1"; }
 warn()  { printf '\033[33m%s\033[0m\n' "$1"; }
 
 drift=0
+
+# Pull the pinned worktree up to origin/qariah-main first. Without this, --check
+# compares against a stale tree and can report drift that does not exist.
+git -C "$TASKS_TREE" fetch origin --quiet 2>/dev/null || true
+git -C "$TASKS_TREE" checkout --detach --quiet origin/qariah-main 2>/dev/null || true
 
 for task in "${TASKS[@]}"; do
   live="$LIVE_ROOT/$task/SKILL.md"
