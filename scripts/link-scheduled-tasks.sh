@@ -11,17 +11,31 @@
 #   kept winning. Fixing one copy could never have held.
 #
 # WHAT IT DOES
-#   Moves each Qariah task file into the repo at .claude/scheduled-tasks/<name>/,
-#   then replaces the live path with a symlink pointing at the repo copy. The
-#   runner keeps reading the same path; git becomes the source of truth; a drift
-#   between the two becomes impossible rather than merely unlikely.
+#   Keeps each Qariah task file in the repo at .claude/scheduled-tasks/<name>/ and
+#   SYNCS A REAL FILE COPY out to the live path. Git is the source of truth; the
+#   live path is a materialised copy of it.
+#
+# WHY A COPY AND NOT A SYMLINK (changed 2026-09-06)
+#   It used to symlink, which made drift structurally impossible. That is the
+#   nicer property and it had to be given up: the Claude desktop app does not
+#   read a routine through a symlink. It reported
+#       "Routine file not found or has an unexpected format"
+#   and greyed out "Run now", so the task could not be triggered by hand at all.
+#   The tell was that both symlinked tasks showed an EMPTY description in the
+#   scheduler while every regular-file task parsed its frontmatter correctly.
+#   Automatic runs were unaffected — the scheduler fires from its own registry —
+#   which is why this went unnoticed: only the manual trigger was broken, and
+#   only when someone tried to debug a run.
+#
+#   The cost is that a copy CAN drift. --check is what buys the guarantee back,
+#   so keep running it from the daily loop.
 #
 # USAGE
-#   scripts/link-scheduled-tasks.sh            # migrate + link (idempotent)
+#   scripts/link-scheduled-tasks.sh            # migrate + sync (idempotent)
 #   scripts/link-scheduled-tasks.sh --check    # verify only; non-zero if drifted
 #
-# Re-run --check any time (e.g. from the daily loop) to prove no copy has drifted
-# back to a regular file.
+# Re-run --check any time (e.g. from the daily loop) to prove the live copy still
+# matches the repo, and that nothing has turned back into a symlink.
 
 set -euo pipefail
 
@@ -80,46 +94,60 @@ for task in "${TASKS[@]}"; do
   if [[ $CHECK_ONLY -eq 1 ]]; then
     if [[ ! -e "$live" ]]; then
       warn "  ?  $task — no live task installed on this machine"
-    elif [[ -L "$live" && "$(readlink "$live")" == "$tracked" ]]; then
-      green "  ✓  $task — linked to the repo"
     elif [[ -L "$live" ]]; then
-      red   "  ✗  $task — symlink points elsewhere: $(readlink "$live")"; drift=1
+      # A symlink is now the BROKEN state, not the correct one: the desktop app
+      # cannot read a routine through one, which greys out "Run now".
+      red   "  ✗  $task — SYMLINK: the app cannot read routines through a link"; drift=1
+    elif [[ ! -e "$tracked" ]]; then
+      red   "  ✗  $task — no tracked copy in the repo"; drift=1
+    elif cmp -s "$live" "$tracked"; then
+      green "  ✓  $task — live copy matches the repo"
     else
-      red   "  ✗  $task — DRIFTED: live path is a real file, not a link to the repo"; drift=1
+      red   "  ✗  $task — DRIFTED: live copy differs from the repo"; drift=1
+      diff -u "$tracked" "$live" | head -20 || true
     fi
     continue
   fi
 
   [[ -e "$live" ]] || { warn "  skip $task — not installed on this machine"; continue; }
 
-  # Already correct? Nothing to do.
-  if [[ -L "$live" && "$(readlink "$live")" == "$tracked" ]]; then
-    green "  ✓  $task — already linked"; continue
-  fi
-
   mkdir -p "$(dirname "$tracked")"
 
-  if [[ -L "$live" ]]; then
-    # A symlink somewhere else — repoint it, nothing to preserve.
-    warn "  ~  $task — repointing stray symlink"
-  else
-    # A real file. Preserve it before anything is replaced.
+  # FIRST MIGRATION ONLY: no repo copy yet, so seed it from the live file, which
+  # is by definition the one the runner has been using.
+  if [[ ! -e "$tracked" && ! -L "$live" ]]; then
     mkdir -p "$BACKUP/$task"
     cp -p "$live" "$BACKUP/$task/SKILL.md"
-
-    if [[ -e "$tracked" ]] && ! cmp -s "$live" "$tracked"; then
-      # Both exist and differ — the live copy is what the runner actually used,
-      # so it wins, but keep the repo version alongside for inspection.
-      cp -p "$tracked" "$BACKUP/$task/SKILL.md.repo-version"
-      warn "  !  $task — live and repo copies DIFFER; taking the live copy (the one that ran)"
-      warn "     previous repo copy saved to $BACKUP/$task/SKILL.md.repo-version — diff before committing"
-    fi
     cp -p "$live" "$tracked"
+    green "  ✓  $task — seeded the repo copy from the live file"
+    continue
+  fi
+
+  if [[ ! -e "$tracked" ]]; then
+    red "  x  $task — live path is a symlink and there is no repo copy to sync from"
+    red "     Restore the file by hand before re-running; nothing was changed."
+    drift=1; continue
+  fi
+
+  # Already a real file with matching content? Nothing to do.
+  if [[ ! -L "$live" ]] && cmp -s "$live" "$tracked"; then
+    green "  ✓  $task — already in sync"; continue
+  fi
+
+  if [[ -L "$live" ]]; then
+    warn "  ~  $task — replacing symlink with a real copy (the app cannot read links)"
+  else
+    # A real file that differs. The REPO wins now — it is the reviewed copy —
+    # but never discard the live one silently: it is what actually ran.
+    mkdir -p "$BACKUP/$task"
+    cp -p "$live" "$BACKUP/$task/SKILL.md"
+    warn "  !  $task — live copy DIFFERED from the repo; repo wins"
+    warn "     the live copy that ran is saved at $BACKUP/$task/SKILL.md — diff it"
   fi
 
   rm -f "$live"
-  ln -s "$tracked" "$live"
-  green "  ✓  $task — migrated and linked"
+  cp -p "$tracked" "$live"
+  green "  ✓  $task — synced from the repo"
 done
 
 if [[ $CHECK_ONLY -eq 1 ]]; then
@@ -128,10 +156,10 @@ if [[ $CHECK_ONLY -eq 1 ]]; then
 fi
 
 echo
-green "Done. The live paths now point into the repo:"
+green "Done. The live paths are real files synced from the repo:"
 for task in "${TASKS[@]}"; do
   live="$LIVE_ROOT/$task/SKILL.md"
-  [[ -L "$live" ]] && printf '  %s\n     -> %s\n' "$live" "$(readlink "$live")"
+  [[ -f "$live" && ! -L "$live" ]] && printf '  %s  (%s bytes)\n' "$live" "$(wc -c < "$live" | tr -d ' ')"
 done
 [[ -d "$BACKUP" ]] && echo && echo "Originals backed up to: $BACKUP"
 echo
