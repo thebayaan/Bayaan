@@ -17,7 +17,7 @@
 // surah-start pages look identical between DK and QCF modes.
 
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {View, StyleSheet, Platform} from 'react-native';
+import {View, Platform} from 'react-native';
 import {
   Canvas,
   Group,
@@ -53,6 +53,10 @@ import {
   qcfFontLoader,
 } from '@/services/mushaf/QCFFontLoader';
 import {qcfLayoutCacheService} from '@/services/mushaf/QCFLayoutCacheService';
+import {
+  qcfFontSizeForContentWidth,
+  QCF_REF_FONT_SIZE as REF_FONT_SIZE,
+} from '@/services/mushaf/qcfFontSizing';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {getTextAllahNameCharMap} from '@/services/mushaf/AllahNameHighlightService';
@@ -68,12 +72,13 @@ import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
 import {useTheme} from '@/hooks/useTheme';
 import SkiaSurahHeader from '../skia/SkiaSurahHeader';
 import {
-  SCREEN_WIDTH,
-  SCREEN_HEIGHT,
-  PAGE_PADDING_HORIZONTAL,
-  PAGE_PADDING_TOP,
-  CONTENT_WIDTH,
-  CONTENT_HEIGHT,
+  SCREEN_WIDTH as DEFAULT_SCREEN_WIDTH,
+  SCREEN_HEIGHT as DEFAULT_SCREEN_HEIGHT,
+  PAGE_PADDING_HORIZONTAL as DEFAULT_PAGE_PADDING_HORIZONTAL,
+  PAGE_PADDING_TOP as DEFAULT_PAGE_PADDING_TOP,
+  CONTENT_WIDTH as DEFAULT_CONTENT_WIDTH,
+  CONTENT_HEIGHT as DEFAULT_CONTENT_HEIGHT,
+  BASE_LINE_HEIGHT as DEFAULT_BASE_LINE_HEIGHT,
   calculateLineYPositions,
 } from '../constants';
 
@@ -84,6 +89,18 @@ interface QCFPageProps {
   contentMarginLeft?: number;
   onReady?: () => void;
   onTap?: () => void;
+  /**
+   * Optional layout metrics overrides. When omitted, the component falls
+   * back to the module-level constants (phone-portrait defaults). iPad and
+   * rotation-aware callers should pass values from `useMushafLayout()`.
+   */
+  screenWidth?: number;
+  screenHeight?: number;
+  contentWidth?: number;
+  contentHeight?: number;
+  baseLineHeight?: number;
+  paddingHorizontal?: number;
+  paddingTop?: number;
 }
 
 const lineParStyle = {
@@ -92,13 +109,10 @@ const lineParStyle = {
   textHeightBehavior: TextHeightBehavior.DisableAll,
 };
 
-const REF_FONT_SIZE = 100;
-const FILL_RATIO = 0.97;
-
-// DK's font + size for basmallah rendering. Matches SkiaPage's calc
-// (FONTSIZE * scale * 0.9 where scale = CONTENT_WIDTH / PAGE_WIDTH).
+// DK's font for basmallah rendering. The matching size is derived per
+// render from the LIVE content width (SkiaPage's calc:
+// FONTSIZE * scale * 0.9 where scale = contentWidth / PAGE_WIDTH).
 const DK_FONT_FAMILY = 'DigitalKhattV2';
-const DK_FONT_SIZE = (CONTENT_WIDTH / PAGE_WIDTH) * FONTSIZE * 0.9;
 
 // Skia treats U+0020 (regular space) as a wrap-point and merges adjacent
 // PUA word-glyphs at line start when no separator precedes them — the two
@@ -133,7 +147,24 @@ const QCFPage: React.FC<QCFPageProps> = ({
   contentMarginLeft,
   onReady,
   onTap,
+  screenWidth: propScreenWidth,
+  screenHeight: propScreenHeight,
+  contentWidth: propContentWidth,
+  contentHeight: propContentHeight,
+  baseLineHeight: propBaseLineHeight,
+  paddingHorizontal: propPaddingHorizontal,
+  paddingTop: propPaddingTop,
 }) => {
+  const SCREEN_WIDTH = propScreenWidth ?? DEFAULT_SCREEN_WIDTH;
+  const SCREEN_HEIGHT = propScreenHeight ?? DEFAULT_SCREEN_HEIGHT;
+  const CONTENT_WIDTH = propContentWidth ?? DEFAULT_CONTENT_WIDTH;
+  const CONTENT_HEIGHT = propContentHeight ?? DEFAULT_CONTENT_HEIGHT;
+  const BASE_LINE_HEIGHT = propBaseLineHeight ?? DEFAULT_BASE_LINE_HEIGHT;
+  const PAGE_PADDING_HORIZONTAL =
+    propPaddingHorizontal ?? DEFAULT_PAGE_PADDING_HORIZONTAL;
+  const PAGE_PADDING_TOP = propPaddingTop ?? DEFAULT_PAGE_PADDING_TOP;
+  const DK_FONT_SIZE = (CONTENT_WIDTH / PAGE_WIDTH) * FONTSIZE * 0.9;
+
   const {theme} = useTheme();
   const fontMgr = useMushafFontMgr();
   const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
@@ -174,7 +205,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
       dividerFont: Skia.Font(qcTypeface, scaledSize),
       nameFontSize: scaledSize * 0.4,
     };
-  }, []);
+  }, [CONTENT_WIDTH]);
   const [fontReady, setFontReady] = useState<boolean>(() =>
     qcfFontLoader.isReady(pageNumber),
   );
@@ -186,8 +217,14 @@ const QCFPage: React.FC<QCFPageProps> = ({
   );
 
   const lineYPositions = useMemo(
-    () => calculateLineYPositions(pageLines, pageNumber),
-    [pageLines, pageNumber],
+    () =>
+      calculateLineYPositions(
+        pageLines,
+        pageNumber,
+        CONTENT_HEIGHT,
+        BASE_LINE_HEIGHT,
+      ),
+    [pageLines, pageNumber, CONTENT_HEIGHT, BASE_LINE_HEIGHT],
   );
 
   const orderedVerseKeys = useMemo(
@@ -268,7 +305,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
         : sortedDesc[0];
 
     const measured = {
-      fontSize: ((CONTENT_WIDTH * FILL_RATIO) / widestRef) * REF_FONT_SIZE,
+      widestRef,
       lineWidthsAtRef,
     };
     qcfLayoutCacheService.setPageLayout(pageNumber, fontFamily, measured);
@@ -383,7 +420,12 @@ const QCFPage: React.FC<QCFPageProps> = ({
     if (!fontMgr || !fontReady || !layoutMetrics) return [];
 
     const fontFamily = qcfFontFamilyForPage(pageNumber);
-    const fontSize = layoutMetrics.fontSize;
+    // Derived here, not cached: the page font is calibrated to fill the
+    // CURRENT content width, which changes on rotation and on iPad.
+    const fontSize = qcfFontSizeForContentWidth(
+      layoutMetrics.widestRef,
+      CONTENT_WIDTH,
+    );
     const lineWidthAtRefByLine = new Map(
       layoutMetrics.lineWidthsAtRef.map(entry => [
         entry.lineIndex,
@@ -556,6 +598,8 @@ const QCFPage: React.FC<QCFPageProps> = ({
     pageNumber,
     showAllahNameHighlight,
     textColor,
+    CONTENT_WIDTH,
+    DK_FONT_SIZE,
   ]);
 
   // Surah-header lines (line_type === 'surah_name'). DK's SkiaSurahHeader
@@ -579,7 +623,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
       });
     }
     return entries;
-  }, [pageLines, lineYPositions]);
+  }, [pageLines, lineYPositions, CONTENT_HEIGHT]);
 
   useEffect(() => {
     if (error) {
@@ -624,7 +668,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
       }
       return -1;
     },
-    [lineYPositions],
+    [lineYPositions, CONTENT_HEIGHT],
   );
 
   const hitTestVerse = useCallback(
@@ -656,7 +700,15 @@ const QCFPage: React.FC<QCFPageProps> = ({
 
       return findQCFVerseAtCharIndex(entry.model, charIndex);
     },
-    [contentMarginLeft, findLineAtY, renderEntryByLine],
+    [
+      contentMarginLeft,
+      findLineAtY,
+      renderEntryByLine,
+      CONTENT_WIDTH,
+      CONTENT_HEIGHT,
+      PAGE_PADDING_HORIZONTAL,
+      PAGE_PADDING_TOP,
+    ],
   );
 
   const handleDragStart = useCallback(
@@ -774,21 +826,28 @@ const QCFPage: React.FC<QCFPageProps> = ({
     [longPressDragGesture, tapGesture],
   );
 
+  // Memoised: this replaced a stable `StyleSheet.create` reference, and the
+  // mushaf keeps several pages mounted at once on the swipe hot path.
+  const pageStyle = useMemo(
+    () => ({width: SCREEN_WIDTH, height: SCREEN_HEIGHT}),
+    [SCREEN_WIDTH, SCREEN_HEIGHT],
+  );
+
   if (!fontMgr || pageLines.length === 0) {
-    return <View style={styles.page} />;
+    return <View style={pageStyle} />;
   }
 
   if (!fontReady || renderEntries.length === 0) {
     return (
       <GestureDetector gesture={composedGesture}>
-        <View style={styles.page} />
+        <View style={pageStyle} />
       </GestureDetector>
     );
   }
 
   return (
     <GestureDetector gesture={composedGesture}>
-      <View style={styles.page}>
+      <View style={pageStyle}>
         <Canvas
           style={{
             width: CONTENT_WIDTH,
@@ -863,12 +922,5 @@ const QCFPage: React.FC<QCFPageProps> = ({
     </GestureDetector>
   );
 };
-
-const styles = StyleSheet.create({
-  page: {
-    width: SCREEN_WIDTH,
-    height: SCREEN_HEIGHT,
-  },
-});
 
 export default QCFPage;
