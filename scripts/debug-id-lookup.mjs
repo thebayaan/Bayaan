@@ -115,7 +115,7 @@ async function lookupSentry() {
   if (!S.token) return {skipped: 'SENTRY_READ_TOKEN not set', issues: []};
   const q = encodeURIComponent(`debug_id:${uuid}`);
   const list = await sentry(
-    `/projects/${S.org}/${S.project}/issues/?query=${q}&statsPeriod=90d&limit=25`,
+    `/projects/${S.org}/${S.project}/issues/?query=${q}&statsPeriod=14d&limit=25`,
   );
   const issues = [];
   for (const i of list) {
