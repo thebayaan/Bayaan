@@ -83,7 +83,7 @@ L7 CLOSE THE LOOP
 | L1→L2 | issue with lane marker, lane + platform + severity labels, device, OS, build, permalink | exists |
 | L2→L3 | issue in bucket `feedback` or `investigation`, its `incident:<key>`, ledger status, attribution verdict (v1/v2, environment, simulator, virtualized model) | new |
 | L3→L4 | `loop-actionable` + a valid `### Evidence` block: platform, build range, bug class, `--signature`, one hard pointer | new |
-| L4→L5 | draft PR: `Refs #n`, root cause, gate table, two-stage verdict, device checklist, green checks, mergeable | exists |
+| L4→L5 | draft PR: `Refs #n`, root cause, gate table, two-stage verdict, device checklist, green checks, mergeable, `remediation-drafted` label on the PR (or a `qariah/fix-*` branch) | exists + new |
 | L5→L6 | sprint branch SHA, Tier-2 PASS on both platforms, review verdicts, list of issue numbers the branch fixes | exists + new |
 | L6→L7 | build number, `fixed-in` labels, `buildsToWatch`, audit file, reporters by install source | new |
 | L7→L2 | a recurrence of a closed signature on a newer build | exists |
@@ -167,7 +167,7 @@ Guards: Sentry `beforeSend` drops `environment === 'development'` and simulator 
 
 ### L5 — Verify (the daily auto-sprint)
 
-- **Inputs:** green, mergeable `remediation-drafted` drafts; evidence-backed `actionable` issues without a draft. **Outputs:** a sprint branch `auto/<date>` with Tier 1, `/code-review`, and Tier 2 evidence.
+- **Inputs:** green, mergeable loop drafts — a PR carrying `remediation-drafted` **or** on a `qariah/fix-*` / `qariah/triage-*` branch (either key alone; `ops/*` and `qariah/repro-*` are not loop fixes) — plus evidence-backed `actionable` issues without a draft. The 2026-09-07 dry run found the label on the issues only, which is why the branch pattern is a second key and why remediate Step 6 now labels the PR too. **Outputs:** a sprint branch `auto/<date>` with Tier 1, `/code-review`, and Tier 2 evidence.
 - **Owner:** scheduled task `qariah-daily-auto-sprint` (3pm PT) → `qariah-sprint-run` policy mode → kickoff Step 3.5 → execute → post-sprint. `docs/operations/auto-sprint-policy.json` is GATE 1.
 - **Policy:** adopt ≤ 8 · pick up ≤ 3 · hold `feature-request`, `decision`, `investigation`, `feedback`, `review`, `native-crash`, `release-health`, `incident`, `wontfix`, `other` and labels `needs-decision`, `blocked`, `deferred` · `skipWhenEmpty` → `nothing to ship` before any build.
 - **Gates in order:** Tier 1 (`tsc`, `test:ci`, `lint`, branding grep, `check-url-leaks.sh`) → `/code-review` (ultra for native deps or auth) → `/security-review` when `services/auth/`, secrets, signing, external-state writes, `qariah-media-proxy`, or OSS-mirror files change; High = stop → **Tier 2** = `qariah-boot-gate-verify variant: release, platforms: both` (= Stage 1 `.maestro/flows/smoke/`) → bucket-routed checks (A: `data/__tests__/catalog-contract.test.ts`, `config/__tests__/branding-invariants.test.ts`; B: `.maestro/flows/regression/*`, ADB device steps, RNTL) → Step 6.5 regression-suite update.
