@@ -97,7 +97,8 @@ MAIN_REPO="${QARIAH_MAIN_REPO:-$HOME/claude/qariah-v2}"
 REPO_ROOT="$(git -C "$(dirname "$0")" rev-parse --show-toplevel 2>/dev/null || echo "$MAIN_REPO")"
 
 # Rule 2: derive the Claude project slug from $HOME instead of hardcoding an
-# account name. $HOME=/Users/agents → -Users-agents-claude-qariah-v2
+# account name: the home path with its slashes turned into dashes, then
+# "-claude-qariah-v2" (the same rule ~/.claude/bin/check-portable-paths.sh documents).
 CLAUDE_SLUG="-$(printf '%s' "${HOME#/}" | tr '/' '-')-claude-qariah-v2"
 CLAUDE_MEMORY="$HOME/.claude/projects/$CLAUDE_SLUG/memory"
 
@@ -326,8 +327,8 @@ Everything below was learned by losing hours to it on 2026-09-02.
       while `security verify-cert -p codeSign` still reports SUCCESS.
       That exact split is the fingerprint of a trust override, NOT a missing
       certificate. Undo it:
-        security find-certificate -c "Apple Distribution: <name>" -p > /tmp/leaf.pem
-        security remove-trusted-cert /tmp/leaf.pem      # approve the GUI prompt
+        security find-certificate -c "Apple Distribution: <name>" -p > "${TMPDIR:-/tmp}/leaf.pem"
+        security remove-trusted-cert "${TMPDIR:-/tmp}/leaf.pem"      # approve the GUI prompt
         security dump-trust-settings                    # want "No Trust Settings were found"
    c) Pre-authorize the key or the first xcodebuild archive HANGS on an
       invisible prompt rather than failing:
@@ -345,7 +346,7 @@ Everything below was learned by losing hours to it on 2026-09-02.
 
 3. VERIFY BY USING EACH SECRET, never by seeing the file exist. Everything
    looked correct by inspection while signing was completely broken.
-     codesign --force --sign "Apple Distribution: <name> (<TEAMID>)" /tmp/somebinary
+     codesign --force --sign "Apple Distribution: <name> (<TEAMID>)" "${TMPDIR:-/tmp}/somebinary"
    Want exit 0, no chain warning, and TeamIdentifier = APPLE_TEAM_ID.
    `security find-identity` reporting "1 valid identity" proves NOTHING here.
 

@@ -78,7 +78,6 @@ const PH_HOST = (process.env.POSTHOG_HOST || 'https://us.posthog.com').replace(
 
 const SENTRY_TOKEN = process.env.SENTRY_READ_TOKEN;
 const SENTRY_ORG = process.env.SENTRY_ORG || 'qariah';
-const SENTRY_PROJECT = process.env.SENTRY_PROJECT || 'qariahv2';
 const SENTRY_HOST = (
   process.env.SENTRY_REGION_HOST || 'https://sentry.io'
 ).replace(/\/$/, '');
@@ -91,6 +90,7 @@ async function hogql(query) {
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({query: {kind: 'HogQLQuery', query}}),
+    // eslint-disable-next-line no-undef -- Node 18+ global; the shared ESLint env is the RN app's
     signal: AbortSignal.timeout(90_000),
   });
   if (!res.ok) {
@@ -582,7 +582,7 @@ const bar = (v, width = 8) =>
   '▓'.repeat(Math.round(v * width)).padEnd(width, ' ');
 
 function render(
-  {release, win, byPlatform, byBuild, usage, active},
+  {release, win, byPlatform, usage, active},
   idx,
   failures,
   crashes,
