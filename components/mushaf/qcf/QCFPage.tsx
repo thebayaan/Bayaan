@@ -101,6 +101,12 @@ interface QCFPageProps {
   baseLineHeight?: number;
   paddingHorizontal?: number;
   paddingTop?: number;
+  /**
+   * #358 — set false when the page is wrapped in a scroll viewport shorter
+   * than the page (phone landscape): centering pages 1-2 inside the full
+   * content box would put the whole block below the fold. Mirrors SkiaPage.
+   */
+  centerShortPages?: boolean;
 }
 
 const lineParStyle = {
@@ -154,6 +160,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
   baseLineHeight: propBaseLineHeight,
   paddingHorizontal: propPaddingHorizontal,
   paddingTop: propPaddingTop,
+  centerShortPages = true,
 }) => {
   const SCREEN_WIDTH = propScreenWidth ?? DEFAULT_SCREEN_WIDTH;
   const SCREEN_HEIGHT = propScreenHeight ?? DEFAULT_SCREEN_HEIGHT;
@@ -205,7 +212,12 @@ const QCFPage: React.FC<QCFPageProps> = ({
       dividerFont: Skia.Font(qcTypeface, scaledSize),
       nameFontSize: scaledSize * 0.4,
     };
-  }, [CONTENT_WIDTH]);
+    // `fontMgr` is not read here, but it is the observable signal that the
+    // preload finished: without it a memo that ran before the QuranCommon
+    // typeface arrived would cache the null divider for the life of the mount.
+    // SkiaPage keeps the same dependency for the same reason.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [CONTENT_WIDTH, fontMgr]);
   const [fontReady, setFontReady] = useState<boolean>(() =>
     qcfFontLoader.isReady(pageNumber),
   );
@@ -223,8 +235,9 @@ const QCFPage: React.FC<QCFPageProps> = ({
         pageNumber,
         CONTENT_HEIGHT,
         BASE_LINE_HEIGHT,
+        centerShortPages,
       ),
-    [pageLines, pageNumber, CONTENT_HEIGHT, BASE_LINE_HEIGHT],
+    [pageLines, pageNumber, CONTENT_HEIGHT, BASE_LINE_HEIGHT, centerShortPages],
   );
 
   const orderedVerseKeys = useMemo(
@@ -303,6 +316,10 @@ const QCFPage: React.FC<QCFPageProps> = ({
       sortedDesc.length > 1 && sortedDesc[0] > sortedDesc[1] * 1.05
         ? sortedDesc[1]
         : sortedDesc[0];
+    // A zero reference width is a failed measurement, not a layout. Never
+    // cache it: the v1 shape rejected it by accident (Infinity → null), the
+    // v2 shape would persist a blank page across restarts.
+    if (!(widestRef > 0)) return null;
 
     const measured = {
       widestRef,

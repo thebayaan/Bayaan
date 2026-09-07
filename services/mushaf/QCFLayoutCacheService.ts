@@ -51,7 +51,7 @@ class QCFLayoutCacheService {
       const parsed = JSON.parse(json) as QCFPageLayoutMetrics;
       if (
         !parsed ||
-        typeof parsed.widestRef !== 'number' ||
+        !(parsed.widestRef > 0) || // a 0/NaN/non-number ref is a failed measurement, not a layout
         !Array.isArray(parsed.lineWidthsAtRef) ||
         parsed.lineWidthsAtRef.length === 0
       ) {

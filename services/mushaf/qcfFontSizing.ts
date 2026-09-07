@@ -1,3 +1,4 @@
+// @ai
 // Pure QCF page-font sizing. Deliberately dependency-free (no native
 // imports) so it is unit-testable and so the sizing rule lives in one place
 // instead of inline in the renderer.

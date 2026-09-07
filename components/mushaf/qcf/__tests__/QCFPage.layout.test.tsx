@@ -1,3 +1,4 @@
+// @ai
 // Regression guard for GH #364 — the QCF renderer drew every page at the
 // module-level PORTRAIT constants in `components/mushaf/constants.ts`,
 // because `main.tsx` passed it no layout metrics. In phone landscape that

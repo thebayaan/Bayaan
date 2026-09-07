@@ -245,8 +245,8 @@ const DKPageView: React.FC<{
         </>
       )}
       {isQCF ? (
-        // DO NOT DROP (#364) — QCFPage must receive the SAME `metrics.*` props
-        // as the SkiaPage branch below. This bug was born as drift between the
+        // DO NOT DROP (#364, #358) — QCFPage must receive the SAME `metrics.*`
+        // props AND the same `centerShortPages` as the SkiaPage branch below. This bug was born as drift between the
         // two branches: SkiaPage gained the props upstream and QCFPage did not,
         // so QCF silently rendered at the import-time portrait constants. A
         // wholesale upstream take of this file is the known way to lose these
@@ -266,6 +266,9 @@ const DKPageView: React.FC<{
           baseLineHeight={metrics.baseLineHeight}
           paddingHorizontal={metrics.paddingHorizontal}
           paddingTop={metrics.paddingTop}
+          // #358 — same reason as the SkiaPage branch below; both renderers
+          // must agree (the 2026-09-07 review caught QCF missing it).
+          centerShortPages={!metrics.scrollContainerHeight}
         />
       ) : (
         <SkiaPage

@@ -1,3 +1,4 @@
+// @ai
 // GH #364 — the QCF layout cache half.
 //
 // The cache key is `(fontFamily, pageNumber)` and carries NO orientation, so

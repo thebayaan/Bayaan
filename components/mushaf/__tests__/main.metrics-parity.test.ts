@@ -32,10 +32,15 @@ function element(tag: string): string {
   return SOURCE.slice(start, end);
 }
 
-/** Every prop in `jsx` whose value is read off the layout metrics object. */
+/**
+ * Every prop in `jsx` whose value is read off the layout metrics object —
+ * including negated reads (`{!metrics.x}`). The 2026-09-07 review found the
+ * original regex blind to `centerShortPages={!metrics.scrollContainerHeight}`,
+ * which let the two branches diverge under a green parity test.
+ */
 function metricsProps(jsx: string): string[] {
-  return [...jsx.matchAll(/(\w+)=\{metrics\.(\w+)\}/g)]
-    .map(m => `${m[1]}=metrics.${m[2]}`)
+  return [...jsx.matchAll(/(\w+)=\{(!?)metrics\.(\w+)\}/g)]
+    .map(m => `${m[1]}=${m[2]}metrics.${m[3]}`)
     .sort();
 }
 
@@ -62,6 +67,7 @@ describe('main.tsx passes layout metrics to BOTH page renderers (GH #364)', () =
         'baseLineHeight=metrics.baseLineHeight',
         'paddingHorizontal=metrics.paddingHorizontal',
         'paddingTop=metrics.paddingTop',
+        'centerShortPages=!metrics.scrollContainerHeight',
       ].sort(),
     );
   });
