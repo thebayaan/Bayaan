@@ -403,7 +403,8 @@ Record each stage like boot-gate evidence (verification-tiers.md §"Record the t
 
 ## Cross-references
 - [`docs/operations/verification-tiers.md`](./verification-tiers.md) — the pre-merge automated-gate axis this composes with
-- [`.claude/skills/qariah-boot-gate-verify/SKILL.md`](../../.claude/skills/qariah-boot-gate-verify/SKILL.md) — local fallback boot-gate (no longer the gate of record; text update owed)
+- [`.claude/skills/qariah-boot-gate-verify/SKILL.md`](../../.claude/skills/qariah-boot-gate-verify/SKILL.md) — the Stage-1 runner: local attached device first, BrowserStack smoke set as the fallback (its text says so since 2026-09-07)
+- [`feedback-graph.md`](./feedback-graph.md) — where Stage 1–3 sit in the end-to-end feedback → fix → publish → close graph (Tier 2 = Stage 1; Stage 2 drawn as blocked; Stage 3 → owner promote → `prod-close.mjs`)
 - `hooks/useContentReadyWatchdog.ts` · `modules/qariah-anr-watchdog` · `services/diagnostics/memoryWatch.ts` — the Stage-3 field probes
 - `config/featureFlags.ts` — source of truth for what's in scope
 - TECH_DEBT #152 (dial diagnostics up — load-bearing for Stage 3) · #154 (content-watchdog → Listen/reciter)

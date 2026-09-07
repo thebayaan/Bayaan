@@ -112,16 +112,20 @@ A cliff between two steps on a specific device tier / OS version is a "stuck" UX
 Two decoupled layers turn the boards above into action without a human polling
 them. **Detection is cloud + durable; remediation is local + device-gated.**
 
-### Layer 1 — Detection (GitHub Action, twice daily)
+### Layer 1 — Detection (GitHub Action, once daily)
 
-`.github/workflows/diagnostics-watch.yml` runs **08:13 + 20:13 UTC**, three detector jobs (+ an optional enrich):
+`.github/workflows/diagnostics-watch.yml` runs **08:13 UTC** (once daily since S37.2), six collector lanes + three cross-source passes + the digest. There is **no** `claude-enrich` job (the workflow header says so; an earlier version of this table listed one that never existed):
 
 | Job | Script | What it files |
 |---|---|---|
 | `sentry` | `scripts/sentry-triage.mjs` | NEW production crash-class issues (error/fatal), deduped, capped, with device/OS/release breakdown + correlation note. Labels: `sentry` `bug` `severity:*`. |
 | `posthog` | `scripts/posthog-triage.mjs` | PRODUCT-HEALTH regressions that never crash. Labels: `posthog` `investigate`/`regression` `severity:*`. |
 | `playstore` | `scripts/play-vitals-triage.mjs` | Android **ANR + native CRASH** issues pulled from the **Google Play Developer Reporting API** — the kernel-level / pre-JS-bridge / OEM-killed hangs Sentry can't see. Each issue carries the distinct-user count, the device/OEM + API-level spread, and the main-thread head of a sample thread dump. Labels: `play-store` `anr`/`crash` `investigate` `severity:*`. |
-| `claude-enrich` | (optional) | Root-cause comment per fresh issue. Gated on `vars.DIAGNOSTICS_TRIAGE_CLAUDE` (or legacy `SENTRY_TRIAGE_CLAUDE`) `== "true"`. |
+| `play-reviews` | `scripts/play-reviews-triage.mjs` | Google Play user reviews (≤3★ with text, or any explicit feature ask). Labels: `play-store` `user-review` `bug`/`enhancement` `severity:*` `android`. |
+| `appstore-reviews` | `scripts/appstore-reviews-triage.mjs` | App Store customer reviews; paused until `V2_APPSTORE_LAUNCH_DATE` is set. Labels: `app-store` `user-review` … `ios`. |
+| `testflight-feedback` | `scripts/testflight-feedback-triage.mjs` | TestFlight tester submissions, keyword-categorized. Labels: `testflight` `feedback` + a category (`audio` `download` `loading` `content-defect` `ux-regression`). |
+| `incident-correlate` · `triage-lifecycle` · `release-health` | `scripts/incident-correlate.mjs` · `scripts/triage-lifecycle.mjs` · `scripts/release-health.mjs` | Cross-source passes after the six lanes: `incident:<key>` umbrellas · resolve-on-quiet / close-on-fix / reopen-on-recurrence (reads `triage-state.md`) · crash-free promote gate. |
+| `digest` | `scripts/triage-digest.mjs` | Upserts the pinned "📊 Daily Triage Digest"; `--json` emits `loopQueue` for the loop and the auto-sprint. |
 
 **What the Play-vitals lane sees (and why it's the third detector).** Sentry only
 catches what the in-app crash reporter can capture; an ANR where the OS kills the
@@ -189,4 +193,12 @@ need their own check).
 | `crash` | a Play-vitals native crash |
 | `investigate` | correlational; needs a human (no stack trace) — not auto-fixable |
 | `regression` | a health ratio moved past threshold |
-| `remediation-drafted` | a draft fix PR exists; awaiting human review + device check |
+| `remediation-drafted` | a draft fix PR exists; adopted by the daily auto-sprint once its checks are green |
+| `testflight` · `app-store` · `email` · `feedback` | user-voice lanes → bucket `feedback`; never loop-actionable on their own (2026-09-07) |
+| `user-review` | a store review (Play / App Store) → bucket `review`; gets a drafted reply |
+| `loop-actionable` | a human-lane issue PROMOTED into the fix loop with a validated `### Evidence` block (`scripts/lib/evidence-block.mjs`); applied by the owner, kickoff, or the loop's investigate step — never a collector |
+| `needs-decision` | the fix needs an owner call (design / copy / product) → bucket `decision`; listed under HELD on the daily card; never auto-drafted |
+| `investigating` | reviewed, real, no evidence yet; micro-questions posted; stays open |
+| `fixed-in:<build>` | the build number that carries the fix (post-sprint Step 14b); lifecycle closes on quiet ≥ build, `prod-close.mjs` closes at production |
+| `reply-draft` → `replied` | a store-review reply is drafted / has been posted (`scripts/review-reply.mjs`) |
+| `user-feedback` | **deprecated** — orphaned label the taxonomy ignores; use `feedback` |
