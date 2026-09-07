@@ -1,9 +1,17 @@
 import {createMMKV, type MMKV} from 'react-native-mmkv';
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 export interface QCFPageLayoutMetrics {
-  fontSize: number;
+  /**
+   * Width (at `REF_FONT_SIZE`) of the line the page font is calibrated
+   * against. Deliberately orientation-independent: the render font size is
+   * derived from this and the LIVE content width at render time. Caching a
+   * concrete `fontSize` here would be wrong, because the cache key is
+   * `(fontFamily, pageNumber)` only — a page measured in portrait would
+   * hand a portrait font size back to a landscape render.
+   */
+  widestRef: number;
   lineWidthsAtRef: Array<{
     lineIndex: number;
     width: number;
@@ -43,7 +51,7 @@ class QCFLayoutCacheService {
       const parsed = JSON.parse(json) as QCFPageLayoutMetrics;
       if (
         !parsed ||
-        typeof parsed.fontSize !== 'number' ||
+        !(parsed.widestRef > 0) || // a 0/NaN/non-number ref is a failed measurement, not a layout
         !Array.isArray(parsed.lineWidthsAtRef) ||
         parsed.lineWidthsAtRef.length === 0
       ) {

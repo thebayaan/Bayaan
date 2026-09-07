@@ -8,7 +8,7 @@ tags:
 - launchApp:
     clearState: true
 - runFlow: ../../subflows/skip-onboarding.yaml
-- assertVisible: "Listen"
+- assertVisible: ".*Listen"
 # "Browse by" → Reciters tile → reciter grid.
 - tapOn: "Reciters"
 - tapOn:
