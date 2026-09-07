@@ -41,6 +41,7 @@ repo, which have **no runtime** (see the dead-cron note below).
 | Task id | Schedule | Does | Status | Disposition |
 |---|---|---|---|---|
 | `qariah-daily-triage-fix-loop` | daily `0 13 * * *` (1pm PT — local; **after** the 08:13 UTC diagnostics-watch run) | invokes the `qariah-triage-loop` skill: connectivity-guard → enumerate the **loop queue** via `scripts/triage-digest.mjs --json` (canonical taxonomy — de-duped by incident; excludes reviews / native-OOM / release-health / investigations / feedback / pinned / fixed) → per-issue isolated fix + two-stage review + Pixel-3 release smoke → **DRAFT PR each**; closes provable non-issues as not-planned; refreshes the pinned digest; **probes CI health via `scripts/check-ci-health.mjs`** (failing workflows + stalled crons → reported, never fixed — Step 4b); never merges, skips offline, never writes external state. The remediation half of the pipeline. | 🆕 added Sprint 37 (S37.3); **ACTIVE since 2026-06-27** — `qariah-triage-loop` is now on `qariah-main` (#236 merged), so the step-2 guard passes and the loop runs for real on online days. **Taxonomy overhaul 2026-06-29** (`scripts/lib/triage-taxonomy.mjs` + digest). | ✅ **keep (owner-confirmed 2026-06-27)** — enabled, next run daily 1:05 PM PT; disable via `list_scheduled_tasks` + `update_scheduled_task` if ever undesired |
+| `qariah-daily-auto-sprint` | daily `0 15 * * *` (3pm PT — two hours **after** the 1pm fix loop) | invokes `qariah-sprint-run` in **policy mode** (`docs/operations/auto-sprint-policy.json` replaces GATE 1): adopts the loop's green `remediation-drafted` drafts + evidence-backed loop-actionable pickups → Tier 1 → `/code-review` (+ `/security-review` when flagged) → Tier-2 **release boot-gate both platforms** → **internal** beta on both stores → Step 14b `fixed-in:<build>` ledger + `buildsToWatch` → **Step 16 `gh pr merge --merge`** when every gate is green. Holds feature / `needs-decision` / no-evidence items for the owner (card `HELD`). Skips with `nothing to ship` when the scope is empty; skips when a platform device is unavailable. Never public-beta / prod / rollout changes (hook-enforced). | ✅ **REGISTERED 2026-09-07 15:04 PT** after the supervised first run PASSED: adopted 5 drafts (#372 #371 #369 #368 #363), `/code-review` caught a merge regression (#358 on QCF) and it was fixed in-run, Tier-2 8/8 smoke on iPhone 16 Pro sim + `qariah-anr` emulator, **3.2.2 (1769)** on TestFlight beta (UUID `07f2ae5e-…`) + Play internal, PR #386 merged `9427dac3`. Lessons folded into the task prompt: disk ≥12 GB before the archive, boot the sim/emulator itself, a11y-bridge recovery, version reconciliation against the last uploads. | **keep** — owner decision 2026-09-07: bug fixes ship daily by themselves |
 | `daily-claude-backup` | daily | `~/.claude` memory/config backup (disaster recovery) | ✅ enabled | **keep** |
 | `bi-weekly-claude-self-improvement` | Wed (`0 23 * * 3`) | reflective self-improvement pass | ✅ enabled, fired 2026-06-04 | **keep** |
 | `bayaan-extraction-poll` | (disabled) | legacy audio/mushaf extraction poll | ⏸ permanently disabled 2026-05-10 | **keep disabled** (audio/mushaf extraction is paused — `bayaan-platform/archive`) |
@@ -94,4 +95,14 @@ variables → Actions, or `gh secret set UPSTREAM_SYNC_PAT`). Set the value via 
 - **Merge:** **human-in-loop by default.** Even a fully-green, zero-conflict
   weekly upstream-sync PR awaits a human merge — the upstream-absorption surface
   is exactly where silent regressions hide (S29 rule #5: an upstream sync always
-  gets a verification beta before public/prod). No auto-merge.
+  gets a verification beta before public/prod). **One exception (owner decision
+  2026-09-07):** the daily auto-sprint's own PR merges itself in
+  `qariah-post-sprint` Step 16, with `--merge` (never squash), only after Tier 1,
+  `/code-review` with no High, the Tier-2 release boot-gate on both platforms,
+  and both internal uploads succeeded. Everything else — upstream syncs, the
+  loop's draft PRs, human sprints — still waits for a person.
+- **Publish-guard hook:** wired at the USER level in `~/.claude/settings.json`
+  (`PreToolUse` → `Bash`) so every worktree gets it; the command runs
+  `.claude/hooks/qariah-publish-guard.sh` only when the current project has one
+  and exits 0 elsewhere. Re-wire after a settings reset; `qariah-sprint-run`
+  "One-time setup" has the block.
