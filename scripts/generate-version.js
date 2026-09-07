@@ -126,8 +126,16 @@ function getSemanticVersion() {
  * (Sprint-36 internal beta vc1348). Bumped 246 → 255 so the count after the
  * offset-bump commit (1095) derives 1350, clearing 1348 on both platforms,
  * symmetric. Recorded in planning/ACTIVE_SPRINTS.md.
+ *
+ * 2026-09-07 (first daily auto-sprint): the 3.2.x line shipped from
+ * release/3.2.0-pre-sdk56, whose commit count ran ahead of qariah-main; the
+ * last uploads were Play internal vc1767 + TestFlight 3.2.1 (1767) on
+ * 2026-09-05, while qariah-main derived 1663. New value = 1767 (highest
+ * shipped versionCode) − 1409 (count after this offset-bump commit) + 1 = 359.
+ * 1409 + 359 = 1768, clearing 1767 on both platforms, symmetric. Recorded in
+ * planning/ACTIVE_SPRINTS.md (auto/2026-09-07 row).
  */
-const VERSION_CODE_OFFSET = 255;
+const VERSION_CODE_OFFSET = 359;
 
 /**
  * Get build number from total commit count + VERSION_CODE_OFFSET.

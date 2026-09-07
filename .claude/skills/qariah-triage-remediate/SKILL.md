@@ -70,6 +70,20 @@ reviewable PRs beat a batch.
 
 ## Step 2 — Pre-flight (cheap rejections before any code)
 
+- **Promoted issue? Re-validate its evidence first.** If the issue carries the
+  `loop-actionable` label (a human-lane issue — TestFlight, store review,
+  hand-filed, email — promoted by the loop's investigate step or the owner), run
+  the shared parser over the body + every comment:
+  ```bash
+  gh issue view <n> -R omar-zarka/qariah-v2 --json body,comments \
+    -q '.body, (.comments[].body)' | node scripts/lib/evidence-block.mjs
+  ```
+  Exit 0 → proceed; the block's `Signature:` is your `--signature` for Step 5 and
+  `Bug class:` routes the verification (A → Jest · B → device). Exit 1 → the label
+  was applied without a valid block: **remove `loop-actionable`, add
+  `investigating`, comment with the `missing` list, and skip.** Never draft from
+  the prose. The label alone never earns a PR — the parser does (belt and
+  suspenders with `scripts/lib/triage-taxonomy.mjs` rule 4b).
 - Re-read the Sentry breakdown in the issue body: is it on a build **older than
   the current `qariah-main`** and plausibly already fixed? If so, comment with
   the suspected fixing commit and skip rather than re-fixing.
@@ -165,8 +179,14 @@ Then mark the source issue and link the PR (do NOT close it):
 ```bash
 gh label create remediation-drafted -R omar-zarka/qariah-v2 --color 0e8a16 --force
 gh issue edit <n> -R omar-zarka/qariah-v2 --add-label remediation-drafted
-gh issue comment <n> -R omar-zarka/qariah-v2 --body "Draft fix in #<pr>. Static gates + Pixel-3 release smoke green; device verification still needed (see PR). Not merged — human review + device check required."
+gh pr edit <pr> -R omar-zarka/qariah-v2 --add-label remediation-drafted   # the PR too — adoption queries PRs, not issues
+gh issue comment <n> -R omar-zarka/qariah-v2 --body "Draft fix in #<pr>. Static gates + Pixel-3 release smoke green; device verification still needed (see PR). Not merged — the daily auto-sprint adopts it once its checks are green (Tier-2 boot gate on both platforms), or a human does."
 ```
+
+**Label BOTH the issue and the PR.** The issue label drives the taxonomy (`awaiting-merge`);
+the PR label is what `qariah-post-sprint` Step 0.6 and the auto-sprint policy query. Until
+2026-09-07 only the issue was labelled, so six open drafts were invisible to adoption; the
+branch pattern `qariah/fix-*` is now a second discovery key, but label the PR anyway.
 
 ## Step 7 — Stop. Do not merge.
 

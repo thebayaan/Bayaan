@@ -78,6 +78,7 @@ Every active sprint declares the following at kickoff:
 
 ## Closed (last 30 days)
 
+- **auto/2026-09-07** — daily auto-sprint (policy mode, first supervised run) · Status: Closed 2026-09-07 · Branch `auto/2026-09-07` · Worktree `~/claude/qariah-v2-auto-2026-09-07` · Kickoff 2026-09-07 13:40 PDT · Stories: adopt #372 #371 #369 #368 #363 (refs #349 #364 #365 #351 #358) · File footprint: `components/mushaf/*`, `app/(tabs)/*`, `DIVERGENCE_LEDGER.md`, `docs/operations/triage-state.md` · External-state-write claims: TestFlight `com.qariah.app.beta` + Play internal track (one build each) · Reserved counters: **VERSION_CODE_OFFSET 255 → 359** (Play/TestFlight floor 1767 from the release branch; qariah-main derived 1663) · TestFlight beta: 3.2.2 (1769) · com.qariah.app.beta · Delivery UUID 07f2ae5e-7e1b-4b39-ac9c-24938ebf8070 · Play internal vc1769 · sprint PR #386
 *(none — the most recent close is Sprint 43 on 2026-07-20, now beyond the 30-day window.)*
 
 Older rows: `planning/active-sprints-archive.md`. Per-sprint detail always lives in
