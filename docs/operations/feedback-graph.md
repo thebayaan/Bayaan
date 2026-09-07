@@ -173,7 +173,7 @@ Guards: Sentry `beforeSend` drops `environment === 'development'` and simulator 
 - **Gates in order:** Tier 1 (`tsc`, `test:ci`, `lint`, branding grep, `check-url-leaks.sh`) → `/code-review` (ultra for native deps or auth) → `/security-review` when `services/auth/`, secrets, signing, external-state writes, `qariah-media-proxy`, or OSS-mirror files change; High = stop → **Tier 2** = `qariah-boot-gate-verify variant: release, platforms: both` (= Stage 1 `.maestro/flows/smoke/`) → bucket-routed checks (A: `data/__tests__/catalog-contract.test.ts`, `config/__tests__/branding-invariants.test.ts`; B: `.maestro/flows/regression/*`, ADB device steps, RNTL) → Step 6.5 regression-suite update.
 - **Blocked:** Stage 2 (BrowserStack regression matrix). The subscription is App Live, not App Automate (`regression-test-plan.md` § Stage 2). Recorded as skipped, not as passed.
 - **Hard stops (unchanged):** boot-gate FAIL · external-state collision · security/code-review High · Tier-2 red · hook denial · unanticipated divergence. A BLOCKED product decision → `needs-decision`, drop the task, continue.
-- **Device:** both platforms must be reachable at 3pm PT; the task skips otherwise. Every device command under `scripts/with-device-lock.sh`.
+- **Device:** both platforms must be reachable at 3pm PT; the task boots the `qariah-anr` emulator and an iPhone simulator itself when nothing is attached, and skips when it cannot. Every device command under `scripts/with-device-lock.sh`. **Teardown:** the run shuts down the emulator and simulator it booted (never one the owner had running) and removes its worktree after the merge.
 
 ### L6 — Publish
 
