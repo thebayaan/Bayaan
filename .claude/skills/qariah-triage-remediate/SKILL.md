@@ -70,6 +70,20 @@ reviewable PRs beat a batch.
 
 ## Step 2 — Pre-flight (cheap rejections before any code)
 
+- **Promoted issue? Re-validate its evidence first.** If the issue carries the
+  `loop-actionable` label (a human-lane issue — TestFlight, store review,
+  hand-filed, email — promoted by the loop's investigate step or the owner), run
+  the shared parser over the body + every comment:
+  ```bash
+  gh issue view <n> -R omar-zarka/qariah-v2 --json body,comments \
+    -q '.body, (.comments[].body)' | node scripts/lib/evidence-block.mjs
+  ```
+  Exit 0 → proceed; the block's `Signature:` is your `--signature` for Step 5 and
+  `Bug class:` routes the verification (A → Jest · B → device). Exit 1 → the label
+  was applied without a valid block: **remove `loop-actionable`, add
+  `investigating`, comment with the `missing` list, and skip.** Never draft from
+  the prose. The label alone never earns a PR — the parser does (belt and
+  suspenders with `scripts/lib/triage-taxonomy.mjs` rule 4b).
 - Re-read the Sentry breakdown in the issue body: is it on a build **older than
   the current `qariah-main`** and plausibly already fixed? If so, comment with
   the suspected fixing commit and skip rather than re-fixing.
