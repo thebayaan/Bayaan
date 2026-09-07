@@ -35,6 +35,7 @@ Every active sprint declares the following at kickoff:
 
 *(none)*
 
+- **auto/2026-09-07** — daily auto-sprint (policy mode, first supervised run) · Status: Active · Branch `auto/2026-09-07` · Worktree `~/claude/qariah-v2-auto-2026-09-07` · Kickoff 2026-09-07 13:40 PDT · Stories: adopt #372 #371 #369 #368 #363 (refs #349 #364 #365 #351 #358) · File footprint: `components/mushaf/*`, `app/(tabs)/*`, `DIVERGENCE_LEDGER.md`, `docs/operations/triage-state.md` · External-state-write claims: TestFlight `com.qariah.app.beta` + Play internal track (one build each) · Reserved counters: none · TestFlight beta: pending
 ---
 
 ## Closing
