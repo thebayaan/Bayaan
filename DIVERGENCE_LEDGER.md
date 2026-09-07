@@ -863,3 +863,21 @@ hotfix on a frozen production base. **Owed:** device verification on the
 Pixel 3 (release build) — see the PR body; and after PR #363 lands, both
 renderers want `centerShortPages={!metrics.scrollContainerHeight}` (pages 1-2 still centre
 inside the tall landscape canvas, exactly as DigitalKhatt does today).
+### 2026-09-01 — iPad onboarding overlap: What's-New card footer (#351 / PR #360)
+
+Feedback-driven, NOT a formal sprint. On a fresh install the root-mounted
+What's-New card presents over the Qariah-only onboarding welcome screen. On an
+iPad in **landscape** the card overflowed its own `maxHeight` and painted its
+"Next" button on top of the welcome screen's "Get started" CTA. Fixed on
+`qariah-main` by `330c3b68`; the ledger row was missed in that PR and is
+recorded here.
+
+**This divergence is upstream-able and should be upstreamed.** The bug is in
+inherited Bayaan code — upstream's `WhatsNewOnboarding` has the identical
+unfixed structure — and the fix uses `utils/scale.ts`, which is itself
+inherited from upstream and whose own doc-comment names this migration as the
+intended path.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/modals/WhatsNewOnboarding/{index,DotIndicator,OnboardingPage}.tsx` — tablet-capped scale + card height budget + footer reorder | Import `moderateScale` from the inherited `@/utils/scale` (tablet-capped) instead of `react-native-size-matters` (uncapped); derive `CARD_CHROME_HEIGHT` from shared constants and cap the pager's `minHeight` at what the card can spare; move the Next / Get Started button above the dot indicator; `overflow:'hidden'` on the card; size from `useWindowDimensions()` and re-anchor the paged list on resize. | Two compounding faults, both iPad-landscape-only. (1) The card is capped at `0.72 * windowHeight` while its content was sized from the UNCAPPED window width, so on a 12.9" iPad launched in landscape it needed ~1055pt against a 737pt cap; RN views do not clip, so the footer painted ~300pt below the card. (2) `react-native-size-matters` and the old module-scope `Dimensions` both freeze at LAUNCH orientation, so an iPad launched in portrait and rotated to landscape sized a 845pt card against a stale 983pt cap and then centred it in the real 1024pt viewport — no overflow, but the Next label still landed ~17pt inside the welcome screen's bottom-pinned CTA. That second path is the owner's screenshot. Portrait and every phone were clear either way, which is why it read as intentional layering off-tablet. | ✅ Yes — verified against `upstream/develop` (ffc75664): these three files were byte-identical to upstream apart from one type-only line before `330c3b68`, and `utils/scale.ts` + `utils/responsive.ts` are inherited verbatim. Upstream has the identical unfixed structure, so this is a faithful-proxy port (Sprint-31 rule). Upstream PR owed. | Local-only (`330c3b68`, PR #360). **iPad device verification still owed** — the fix is computed and static-gated only. | n/a |
