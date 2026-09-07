@@ -38,6 +38,8 @@ gh pr list -R omar-zarka/qariah-v2 --state open --draft --label remediation-draf
 - **Offline / none open / `gh` unauthenticated** → note "no loop-drafted PRs to adopt" and skip.
 - **Kicked off via `/qariah-sprint-run`** → GATE 1 already surfaced these (kickoff Step 3.5) and the user approved which to adopt; adopt that set. Run standalone → default to adopting every draft that passes the confirm-review below, surfacing any judgment call.
 
+**Precondition (all modes): the draft's checks are green and it is mergeable.** `gh pr view <n> --json mergeable,statusCheckRollup`. A draft with a failing check or a conflict is NOT adopted — the loop's Step 3.5 (CI follow-up) owns it. In policy mode this is mechanical; standalone, say which drafts were skipped and why.
+
 For **each** open draft PR, a fast **confirm-and-adopt** pass (NOT a re-review from scratch — the loop already did root-cause + adversarial review):
 - Does the fix still apply to current `qariah-main`, and is it **not superseded** by this sprint's own changes? (A sprint that touched the same file may have already fixed or conflicted with it.)
 - Does the diff still look like a minimal, correct root-cause fix on a fresh read? Any hard-rule / divergence-drop concern the loop missed?
@@ -174,13 +176,13 @@ Both platform archive scripts pick their variant from the **current git branch**
 - `--beta` / `--prod` override the auto-detection; `-y` skips the confirmation prompt (use sparingly).
 - **Auto-uploads** to TestFlight via `altool`.
 
-### Android — `scripts/android-archive.sh --bundle`
+### Android — `scripts/android-archive.sh --upload=internal`
 
 - On `qariah-main` → **QF production** env. On any other branch → **QF prelive**.
 - applicationId is **always `com.qariah.app`** — there is no `.beta` bundle-id variant on Android. Google Play's **internal testing track** is the beta channel (same app listing, separate track), not a separate app.
 - `--prod` / `--prelive` override the auto-detection.
 - Produces a signed AAB at `android/app/build/outputs/bundle/release/app-release.aab` (signed with the upload keystore) plus the APK.
-- **Upload is currently manual** — no Play Developer API service account is provisioned yet. Upload `app-release.aab` by hand at Play Console → the Qariah app → Testing → Internal testing → Create new release. To automate later: provision a Google Play service-account JSON, add its path to `.env.local`, and wire a `fastlane supply` / Play Developer API step into the script (don't ship that code untested — probe with a real upload first, per Sprint 20 standing rule #3).
+- **Upload is automated.** `--upload=<internal|alpha|beta|production>` implies `--bundle` and hands the AAB to `scripts/android-upload-play.sh --track=<track>` (Play Developer API v3: edit → upload → track → commit, with the `changesNotSentForReview` retry). It needs the service-account JSON at `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (default `~/.android/play-service-account.json`, Release-manager role). The script appends `build/last-play-upload.ndjson`. **The internal track needs no Play review**; a `beta`/`production` track upload still leaves the owner the Console "Send for review" click (S29 rule #6 — the script's "live on track" line is optimistic). *(This paragraph replaced the stale "upload is manual" note on 2026-09-07 — the API path had existed since #50.)*
 
 ### The cadence runs Step 14 in two moments
 
@@ -204,8 +206,8 @@ Publish:
 
 ```bash
 cd ~/claude/qariah-v2
-./scripts/ios-archive.sh --upload     # iOS → TestFlight (auto-upload)
-./scripts/android-archive.sh --bundle # Android → signed AAB; upload to Play internal testing manually
+./scripts/ios-archive.sh --upload              # iOS → TestFlight (auto-upload; beta variant off a sprint branch)
+./scripts/android-archive.sh --upload=internal # Android → signed AAB → Play internal track (via android-upload-play.sh)
 ```
 
 `ios-archive.sh` prints the resolved variant + bundle id + branch + reason, then prompts for confirmation before uploading. **Do NOT run broad `pkill -f 'expo'` patterns while the iOS upload is in flight** (CLAUDE.md hard-rule #12 — `altool` is a child of the expo process tree on some configurations and broad kills can silently abort the upload mid-`UPLOAD_COMPLETE`-wait).
@@ -227,6 +229,31 @@ After publishing, record in Step 13's handoff (per platform):
 
 If skipped, note in the handoff so the next sprint's kickoff knows whether to pick up the publish.
 
+## Step 14b — Stamp what this build fixed (closes the feedback loop)
+
+Run right after both uploads succeed, using the build number from Step 14. Without this step
+nothing downstream knows which build carries which fix: `triage-lifecycle.mjs` cannot
+`close-on-fix`, `prod-close.mjs` cannot close issues at production, and the rollout watch
+measures the wrong build (the 1718 omission on 2026-08-16).
+
+1. **Collect the fixed issues.** Every `Refs #n` / `refs #n` in the adopted draft PRs' bodies
+   (Step 0.6) plus every pickup story's `#ref` from the sprint plan.
+   ```bash
+   gh pr view <draft-n> -R omar-zarka/qariah-v2 --json body -q .body | grep -oiE 'refs? #[0-9]+'
+   ```
+2. **Ledger.** Append one line per issue under `## Fixed in build` in
+   `docs/operations/triage-state.md`: `` - #n — fixed-in:<build> — <one-line what> (PR #<sprint-pr>) ``.
+   The lifecycle pass closes the issue once its signal is quiet on builds ≥ that number.
+3. **Label.** `gh issue edit <n> --add-label "fixed-in:<build>"` (create the label if absent).
+   `prod-close.mjs` keys on it at production time.
+4. **Rollout watch.** Add `<build>` to `engagement.buildsToWatch` in
+   `docs/operations/active-rollout.json` (a JSON edit; keep the array sorted). Standing rule:
+   a new build joins `buildsToWatch` the day it ships.
+5. **Audit.** Write `build/auto-sprint-last.json` (gitignored):
+   `{date, branch, sprintPr, builds:{ios,android}, deliveryUuid, playTrack, fixed:[n…], adopted:[pr…], held:[{n,question}], merged:false}`.
+   The daily card's `SHIPPED` section reads it; Step 16 flips `merged`.
+6. Commit the ledger + rollout JSON on the sprint branch (they ride the sprint PR).
+
 ## Step 15 — Close the sprint in `ACTIVE_SPRINTS.md`
 
 Move this sprint's row from `Closing` to `Closed (last 30 days)` in `planning/ACTIVE_SPRINTS.md`. Fill in the final TestFlight beta build number + Delivery UUID (from Step 14) or note the skip reason.
@@ -234,6 +261,27 @@ Move this sprint's row from `Closing` to `Closed (last 30 days)` in `planning/AC
 Prune any `Closed` rows older than 30 days at the bottom of the file — they're useful for cross-reference during nearby sprints, but stale beyond that.
 
 Commit the manifest update as part of the close-out PR or as a follow-on commit to `qariah-main`. The next kickoff reads this file as part of its Step 0; an out-of-date manifest defeats the whole coordination loop.
+
+## Step 16 — Merge the sprint PR (POLICY MODE ONLY)
+
+Only when `qariah-sprint-run` is in policy mode (the daily auto-sprint). Standalone sprints
+keep the human merge. `docs/operations/auto-sprint-policy.json` → `merge.requiresAll` is the
+checklist; every item must be true, in this order, before the merge:
+
+1. Tier 1 green (Step 1) · 2. `/code-review` with no High (Step 2–3) · 3. Tier-2 release
+boot-gate `Overall: PASS` on both platforms (Step 5) · 4. iOS upload succeeded · 5. Android
+upload succeeded (Step 14) · 6. no hard-stop fired during the run.
+
+```bash
+gh pr merge <sprint-pr> -R omar-zarka/qariah-v2 --merge --delete-branch   # NEVER --squash: the build number is the commit count
+git -C ~/claude/qariah-v2 worktree remove ../qariah-v2-auto-<date>
+```
+
+Then set `merged: true` in `build/auto-sprint-last.json`, remove `.claude/.autonomous-run`,
+and print the card. **Any unmet item → do not merge.** Leave the PR open, keep the marker off,
+and write the unmet item into the card's `SHIPPED` section (`merged: no — <reason>`). The
+owner merges by hand or the next day's run re-adopts nothing (the sprint PR is not a draft, so
+it is not re-adopted) — say so.
 
 ---
 

@@ -37,6 +37,39 @@ A thin wrapper that drives the three sprint skills as one pipeline so you interv
 1. **GATE 1 — scope approval (hard stop).** Run kickoff Steps 0–4, then present the scope with **`AskUserQuestion`** (goal, story list, divergences, upstream-PR targets, TECH_DEBT rows, **filed-issue pickups (feature requests / incident root-causes — with `#ref`s)**, **loop-drafted PR adoptions (the daily fix-loop's draft PRs — `#ref`s + PR links — to land at close)**, branching strategy). **Wait for the user.** This is the one gate the user must answer before the pipeline proceeds. If they adjust scope, re-present.
 2. **GATE 2 — outcome review (stop + report).** After the beta publish + manifest close, stop and report: PR link, what landed vs deferred, both build numbers + iOS delivery UUID + Play track, boot-gate + Tier-2 evidence, and any "Send for review" action the user still owes in Play Console. Do **not** promote to public-beta or prod — that's the user's separate decision.
 
+## Policy mode — the DAILY AUTO-SPRINT (no GATE 1 prompt)
+
+**Owner decision 2026-09-07:** bug fixes ship to internal beta every day without a scope
+prompt. The scheduled task `qariah-daily-auto-sprint` (3pm PT) invokes this skill in
+**policy mode**. Policy mode changes exactly three things; everything else above applies
+unchanged, including the marker, the publish ceiling, and every hard-stop.
+
+1. **GATE 1 is satisfied by `docs/operations/auto-sprint-policy.json`, not by a prompt.**
+   Kickoff Step 3.5 computes the scope from `node scripts/triage-digest.mjs --json --dry-run`
+   + the policy file: **adopt** every `remediation-drafted` draft PR whose checks are green
+   and that merges cleanly against `qariah-main` (max `adopt.max`); **pick up** at most
+   `pickup.max` loop-actionable issues that carry a valid `### Evidence` block
+   (`node scripts/lib/evidence-block.mjs`) and are not pinned; **hold** everything in
+   `hold.buckets` / `hold.labels`. Log the computed scope into the plan file
+   (`planning/auto-sprints/<date>-plan.md`); do not ask. **If the scope is empty, stop
+   here with "nothing to ship" — no branch, no build, no beta** (`skipWhenEmpty`).
+2. **A `BLOCKED` product / design / UX decision does not stop the run.** Label the issue
+   `needs-decision`, drop that task, continue with the rest. The daily card lists it under
+   `HELD` with a one-line question for the owner. Every other hard-stop in the list above
+   still stops the run before publish and merge.
+3. **GATE 2 is the daily card, and the sprint PR merges itself when every gate is green.**
+   `qariah-post-sprint` Step 16 (policy mode only) runs `gh pr merge --merge` once Tier 1,
+   `/code-review` (no High), the Tier-2 release boot-gate on BOTH platforms, and both
+   internal uploads have succeeded. Never squash (the build number is the commit count).
+   If any condition fails, the PR stays open and the card says why. The run ends by
+   printing the card's `SHIPPED` / `HELD` / `REPLY DRAFTS` / `CI FOLLOW-UP` sections.
+
+Sprint identity in policy mode: branch `auto/<YYYY-MM-DD>`, worktree
+`../qariah-v2-auto-<YYYY-MM-DD>`, one `ACTIVE_SPRINTS.md` row (one line; pruned at 30 days
+like any other), plan at `planning/auto-sprints/<date>-plan.md`. Remove the worktree after the
+merge. The ceiling is unchanged: internal TestFlight + Play internal only; production
+promotion, public beta, and rollout percentages stay owner actions.
+
 ## Autonomous-mode marker + the publish ceiling (hard-enforced)
 
 The moment GATE 1 is approved, **create the marker** `.claude/.autonomous-run` (e.g. `touch "$CLAUDE_PROJECT_DIR/.claude/.autonomous-run"`). It arms the `qariah-publish-guard` PreToolUse hook, which **blocks** `--public-beta`, `--prod`, `promote-beta-to-prod`, `--track production`, and any archive/publish run while on `qariah-main` (where the scripts auto-resolve to prod). **Remove the marker** at GATE 2 and on **any** abort or hard-stop — a lingering marker would block a later human-driven prod publish.
@@ -81,6 +114,7 @@ For a hands-off overnight run, the user can approve scope now and have the auton
 ## When to use this skill
 
 - The user wants a full sprint run with minimal intervention: "run sprint N", "autonomous sprint", "/qariah-sprint-run".
+- The `qariah-daily-auto-sprint` scheduled task fires (policy mode — see above).
 - They've accepted that internal/beta publishing happens without them, and they'll review the outcome + decide on wider promotion.
 
 ## When NOT to use this skill

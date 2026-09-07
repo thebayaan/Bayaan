@@ -26,7 +26,8 @@
 //      SENTRY_READ_TOKEN + SENTRY_ORG + SENTRY_PROJECT (optional — without them
 //      the crash half of the failure section is omitted rather than guessed at)
 
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
 
 const CONFIG_PATH = 'docs/operations/active-rollout.json';
 
@@ -93,14 +94,18 @@ async function hogql(query) {
     signal: AbortSignal.timeout(90_000),
   });
   if (!res.ok) {
-    throw new Error(`PostHog ${res.status}: ${(await res.text()).slice(0, 300)}`);
+    throw new Error(
+      `PostHog ${res.status}: ${(await res.text()).slice(0, 300)}`,
+    );
   }
   const rows = (await res.json()).results || [];
-  if (rows.length >= ROW_CAP) throw new Error('hit ROW_CAP — refusing to report truncated data');
+  if (rows.length >= ROW_CAP)
+    throw new Error('hit ROW_CAP — refusing to report truncated data');
   return rows;
 }
 
-const sqlList = xs => xs.map(x => `'${String(x).replace(/'/g, "''")}'`).join(', ');
+const sqlList = xs =>
+  xs.map(x => `'${String(x).replace(/'/g, "''")}'`).join(', ');
 
 // --- the journey -------------------------------------------------------------
 //
@@ -115,12 +120,28 @@ const sqlList = xs => xs.map(x => `'${String(x).replace(/'/g, "''")}'`).join(', 
 // App Store Connect (Sales & Trends, needs a vendor number) or the Play reports
 // bucket. The Installed→Opened gap below is real and IS worth watching.
 const STEPS = [
-  {key: 'installed', label: 'Installed', events: ['Application Installed', 'Application Updated']},
+  {
+    key: 'installed',
+    label: 'Installed',
+    events: ['Application Installed', 'Application Updated'],
+  },
   {key: 'opened', label: 'Opened it', events: ['cold_start_began']},
   {key: 'past_loading', label: 'Past loading', events: ['splash_hidden']},
-  {key: 'set_up', label: 'Set up', events: ['onboarding_completed', 'onboarding_skipped']},
-  {key: 'started', label: 'Started', events: ['playback_started', 'mushaf_page_opened']},
-  {key: 'used_it', label: 'Really used', events: ['meaningful_listen', 'mushaf_page_read', 'playback_completed']},
+  {
+    key: 'set_up',
+    label: 'Set up',
+    events: ['onboarding_completed', 'onboarding_skipped'],
+  },
+  {
+    key: 'started',
+    label: 'Started',
+    events: ['playback_started', 'mushaf_page_opened'],
+  },
+  {
+    key: 'used_it',
+    label: 'Really used',
+    events: ['meaningful_listen', 'mushaf_page_read', 'playback_completed'],
+  },
 ];
 
 // --- how much it is being used -----------------------------------------------
@@ -163,7 +184,9 @@ function windowClause(cfg) {
     // per-day rates, and a zero here would print Infinity on launch day itself.
     const days = Math.max(
       1,
-      Math.ceil((Date.now() - new Date(`${start}T00:00:00`).getTime()) / 86_400_000),
+      Math.ceil(
+        (Date.now() - new Date(`${start}T00:00:00`).getTime()) / 86_400_000,
+      ),
     );
     return {
       sql: `timestamp >= toDateTime('${start} 00:00:00')`,
@@ -195,7 +218,9 @@ async function collect(cfg) {
   const perUserCols = STEPS.map(
     s => `countIf(event IN (${sqlList(s.events)})) AS ${s.key}`,
   ).join(',\n         ');
-  const reachCols = STEPS.map(s => `countIf(${s.key} > 0) AS ${s.key}`).join(',\n       ');
+  const reachCols = STEPS.map(s => `countIf(${s.key} > 0) AS ${s.key}`).join(
+    ',\n       ',
+  );
 
   const PER_USER = `SELECT person_id,
          multiIf(any(properties.$os_name) = 'iOS', 'iPhone', 'Android') AS platform,
@@ -360,13 +385,20 @@ async function sentryFailures(release, builds, cfg) {
   const seen = new Map();
 
   for (const b of builds) {
-    const url = new URL(`${SENTRY_HOST}/api/0/organizations/${SENTRY_ORG}/issues/`);
-    url.searchParams.set('query', `release:com.qariah.app@${release}+${b} is:unresolved`);
+    const url = new URL(
+      `${SENTRY_HOST}/api/0/organizations/${SENTRY_ORG}/issues/`,
+    );
+    url.searchParams.set(
+      'query',
+      `release:com.qariah.app@${release}+${b} is:unresolved`,
+    );
     url.searchParams.set('statsPeriod', '14d');
     url.searchParams.set('limit', '25');
     let issues;
     try {
-      const res = await fetch(url, {headers: {Authorization: `Bearer ${SENTRY_TOKEN}`}});
+      const res = await fetch(url, {
+        headers: {Authorization: `Bearer ${SENTRY_TOKEN}`},
+      });
       if (!res.ok) continue;
       issues = await res.json();
     } catch {
@@ -387,7 +419,9 @@ async function sentryFailures(release, builds, cfg) {
           // this build's share. Shown as an upper bound; never quote it as
           // "N users on this build".
           users: Number(i.userCount) || 0,
-          title: humanizeCrash((i.metadata && i.metadata.value) || i.title || ''),
+          title: humanizeCrash(
+            (i.metadata && i.metadata.value) || i.title || '',
+          ),
           builds: [b],
         });
       } else {
@@ -399,12 +433,161 @@ async function sentryFailures(release, builds, cfg) {
   return [...seen.values()].sort((a, b) => b.users - a.users).slice(0, 5);
 }
 
+// --- ops sections (feedback graph) -------------------------------------------
+//
+// Four sections the daily auto-sprint and the fix loop hand the owner. Each
+// source is optional and independent: a missing file or an offline `gh` prints
+// `unavailable`, never a fabricated zero. `--no-ops` skips the block entirely
+// (the PostHog-only card the 1pm loop pastes when it has no shipping news).
+//
+//   SHIPPED       build/auto-sprint-last.json  — written by post-sprint Step 14b/16
+//   HELD          `needs-decision` issues       — the owner's queue (design / copy / product)
+//   REPLY DRAFTS  `reply-draft` issues          — store-review replies awaiting the owner's numbers
+//   CI FOLLOW-UP  remediation-drafted drafts with a red check — the loop's Step 3.5 queue
+
+const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
+const BUILD_DIR = process.env.QARIAH_BUILD_DIR || 'build';
+
+function gh(args) {
+  return JSON.parse(
+    execFileSync('gh', [...args, '-R', GH_REPO], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 30000,
+    }),
+  );
+}
+
+function shippedLines() {
+  const f = `${BUILD_DIR}/auto-sprint-last.json`;
+  if (!existsSync(f)) return ['none today (no build/auto-sprint-last.json)'];
+  let a;
+  try {
+    a = JSON.parse(readFileSync(f, 'utf8'));
+  } catch {
+    return ['unreadable build/auto-sprint-last.json'];
+  }
+  const today = new Date().toLocaleDateString('en-CA');
+  if (a.date !== today)
+    return [`none today (last: ${a.date || '?'} · ${a.branch || '?'})`];
+  if (a.skipped) return [`skipped — ${a.skipped}`];
+  const L = [];
+  L.push(
+    `${a.branch || '?'} → PR #${a.sprintPr || '?'} · merged: ${a.merged ? 'yes' : `no — ${a.mergeBlockedBy || 'gates not all green'}`}`,
+  );
+  const b = a.builds || {};
+  L.push(
+    `iOS ${b.ios || '?'} (${a.deliveryUuid || 'no delivery uuid'}) · Android ${b.android || '?'} (${a.playTrack || 'no track'})`,
+  );
+  L.push(
+    `fixed: ${(a.fixed || []).length ? (a.fixed || []).map(n => `#${n}`).join(' ') : 'none'} · adopted drafts: ${(a.adopted || []).length}`,
+  );
+  return L;
+}
+
+function heldLines() {
+  try {
+    const rows = gh([
+      'issue',
+      'list',
+      '--state',
+      'open',
+      '--label',
+      'needs-decision',
+      '--limit',
+      '20',
+      '--json',
+      'number,title',
+    ]);
+    if (!rows.length) return ['none'];
+    return rows.map(r => `#${r.number} ${r.title.slice(0, 70)}`);
+  } catch {
+    return ['unavailable (gh offline or unauthenticated)'];
+  }
+}
+
+function replyDraftLines() {
+  try {
+    const rows = gh([
+      'issue',
+      'list',
+      '--state',
+      'open',
+      '--label',
+      'reply-draft',
+      '--limit',
+      '20',
+      '--json',
+      'number,title',
+    ]);
+    if (!rows.length) return ['none'];
+    return rows
+      .map(
+        (r, i) =>
+          `${String(i + 1).padStart(2)}. #${r.number} ${r.title.slice(0, 64)}`,
+      )
+      .concat([
+        'to post: say "post replies <numbers>" → node scripts/review-reply.mjs post --issue=<n>',
+      ]);
+  } catch {
+    return ['unavailable (gh offline or unauthenticated)'];
+  }
+}
+
+function ciFollowUpLines() {
+  try {
+    const rows = gh([
+      'pr',
+      'list',
+      '--state',
+      'open',
+      '--draft',
+      '--label',
+      'remediation-drafted',
+      '--limit',
+      '30',
+      '--json',
+      'number,title,statusCheckRollup',
+    ]);
+    const red = rows.filter(r =>
+      (r.statusCheckRollup || []).some(c =>
+        /FAIL|ERROR|TIMED_OUT|CANCELLED/i.test(c.conclusion || c.state || ''),
+      ),
+    );
+    if (!rows.length) return ['no open loop drafts'];
+    if (!red.length) return [`all ${rows.length} loop drafts green`];
+    return red.map(r => `PR #${r.number} ${r.title.slice(0, 60)} — red check`);
+  } catch {
+    return ['unavailable (gh offline or unauthenticated)'];
+  }
+}
+
+function opsBlock() {
+  const L = [];
+  const section = (title, lines) => {
+    L.push('');
+    L.push(title);
+    for (const l of lines) L.push(`  ${l}`);
+  };
+  section('SHIPPED', shippedLines());
+  section('HELD (needs your decision)', heldLines());
+  section('REPLY DRAFTS', replyDraftLines());
+  section('CI FOLLOW-UP', ciFollowUpLines());
+  return L;
+}
+
 // --- render ------------------------------------------------------------------
 
 const bar = (v, width = 8) =>
   '▓'.repeat(Math.round(v * width)).padEnd(width, ' ');
 
-function render({release, win, byPlatform, byBuild, usage, active}, idx, failures, crashes, cfg) {
+function render(
+  {release, win, byPlatform, byBuild, usage, active},
+  idx,
+  failures,
+  crashes,
+  cfg,
+) {
   const L = [];
   const platforms = byPlatform.map(r => ({
     name: r[0],
@@ -426,10 +609,14 @@ function render({release, win, byPlatform, byBuild, usage, active}, idx, failure
   L.push(`QARIAH ${release} · ${today}`);
   L.push(win.label);
   L.push('');
-  L.push(`${people} people · ${platforms.map(p => `${p.name} ${p.total}`).join(' · ')}`);
+  L.push(
+    `${people} people · ${platforms.map(p => `${p.name} ${p.total}`).join(' · ')}`,
+  );
   L.push('');
   for (const s of grand) {
-    L.push(`${s.label.padEnd(13)}${String(s.n).padStart(4)}  ${bar(s.n / top)}${String(Math.round((s.n / top) * 100)).padStart(4)}%`);
+    L.push(
+      `${s.label.padEnd(13)}${String(s.n).padStart(4)}  ${bar(s.n / top)}${String(Math.round((s.n / top) * 100)).padStart(4)}%`,
+    );
   }
 
   // Volume. The funnel above says how many people got in; this says how hard they
@@ -438,7 +625,9 @@ function render({release, win, byPlatform, byBuild, usage, active}, idx, failure
   if (usage && usage.length) {
     const days = win.days || 1;
     L.push('');
-    L.push(`${'HOW MUCH'.padEnd(15)}${'total'.padStart(6)}${'/day'.padStart(7)}`);
+    L.push(
+      `${'HOW MUCH'.padEnd(15)}${'total'.padStart(6)}${'/day'.padStart(7)}`,
+    );
     for (const u of usage) {
       L.push(
         `${u.label.padEnd(15)}${String(u.n).padStart(6)}${String(Math.round(u.n / days)).padStart(7)}`,
@@ -468,10 +657,14 @@ function render({release, win, byPlatform, byBuild, usage, active}, idx, failure
   } else {
     L.push('⚠️ FAILURES');
     for (const f of failures) {
-      L.push(`${String(f.n).padStart(3)} ${f.platform} · ${f.what} (b${f.build})`);
+      L.push(
+        `${String(f.n).padStart(3)} ${f.platform} · ${f.what} (b${f.build})`,
+      );
     }
     for (const c of crashes || []) {
-      L.push(`${String(c.users).padStart(3)} ${c.title} (b${c.builds.join('/')})`);
+      L.push(
+        `${String(c.users).padStart(3)} ${c.title} (b${c.builds.join('/')})`,
+      );
     }
   }
 
@@ -482,12 +675,15 @@ function render({release, win, byPlatform, byBuild, usage, active}, idx, failure
     if (ios) L.push(`iPhone  ${ios}`);
     if (android) L.push(`Android ${android}`);
   }
+  if (!ARGS['no-ops']) L.push(...opsBlock());
   return L.join('\n');
 }
 
 async function main() {
   if (!PH_TOKEN || !PH_PROJECT) {
-    console.error('❌ POSTHOG_PERSONAL_API_TOKEN + POSTHOG_PROJECT_ID required. Source .env.local.');
+    console.error(
+      '❌ POSTHOG_PERSONAL_API_TOKEN + POSTHOG_PROJECT_ID required. Source .env.local.',
+    );
     process.exit(1);
   }
   const cfg = loadConfig();
@@ -498,7 +694,9 @@ async function main() {
   const idx = Object.fromEntries(STEPS.map((s, i) => [s.key, i + 2]));
 
   const failures = journeyFailures(data.stuck);
-  const builds = [...new Set(data.byBuild.map(r => String(r[0])))].filter(Boolean);
+  const builds = [...new Set(data.byBuild.map(r => String(r[0])))].filter(
+    Boolean,
+  );
   const crashes = await sentryFailures(data.release, builds, cfg);
 
   if (ARGS.json) {

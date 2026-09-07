@@ -1,0 +1,68 @@
+{
+  "_comment": "Scope policy for the DAILY AUTO-SPRINT (scheduled task qariah-daily-auto-sprint → qariah-sprint-run in policy mode). This file REPLACES GATE 1 (owner approves scope) for bug-fix sprints: the runner computes the scope from the triage digest + this file and logs it instead of asking. Owner decision 2026-09-07: bug fixes ship to internal beta by themselves; only feature requests, UX/copy judgments, and fixes without a device repro or crash pointer wait for the owner. Edit this file to change what the auto-sprint may touch; never hardcode the same values in a skill.",
+  "version": 1,
+  "mode": "policy",
+  "adopt": {
+    "_comment": "Draft PRs the daily fix loop already opened, reviewed twice, and smoke-tested. Adopt = merge into the sprint branch so they ride Tier 1 + /code-review + the Tier-2 release boot gate + beta.",
+    "label": "remediation-drafted",
+    "requireChecksGreen": true,
+    "requireMergeableAgainstBase": true,
+    "max": 8
+  },
+  "pickup": {
+    "_comment": "Loop-actionable issues the loop did not get to (cap overflow, or promoted after the loop ran). The sprint implements these as stories through qariah-sprint-execute. A pickup MUST carry a valid ### Evidence block (scripts/lib/evidence-block.mjs) or it is not a pickup.",
+    "bucket": "actionable",
+    "requireEvidenceBlock": true,
+    "excludePinned": true,
+    "excludeIncidentUmbrellas": true,
+    "max": 3
+  },
+  "hold": {
+    "_comment": "Never scoped by the auto-sprint. Listed in the daily card under HELD with the owner's question. `decision` = label needs-decision (design / copy / product). `investigation`/`feedback`/`review` = no evidence yet — the loop's investigate step promotes them when it finds some.",
+    "buckets": ["feature-request", "decision", "investigation", "feedback", "review", "native-crash", "release-health", "incident", "wontfix", "other"],
+    "labels": ["needs-decision", "blocked", "deferred"]
+  },
+  "onBlockedProductDecision": "label the issue needs-decision, drop the task from this sprint, continue with the rest; the daily card lists it under HELD",
+  "hardStops": {
+    "_comment": "Unchanged from qariah-sprint-run. Any of these stops the run BEFORE publish/merge and reports; nothing here is auto-resolved.",
+    "list": [
+      "qariah-boot-gate-verify Overall: FAIL",
+      "external-state collision (hard-rule #14 HEAD-check)",
+      "/security-review High finding",
+      "/code-review High finding that is not a trivial self-fix",
+      "Tier-2 regression red (full Jest, branding, URL-leak, ADB device checks)",
+      "publish-guard hook denial",
+      "unanticipated divergence (run upstream-first-refactor-check, then stop)"
+    ]
+  },
+  "verify": {
+    "tier1": true,
+    "codeReview": "default effort; ultra when a native dep, Podfile, gradle, Expo plugin, or services/auth file changed",
+    "securityReviewWhen": ["services/auth/", "secrets/tokens", "signing/keystore", "external-state writes (R2/TestFlight/Play/QF)", "qariah-media-proxy", "OSS-mirror-bound files"],
+    "tier2": "qariah-boot-gate-verify variant: release, platforms: both",
+    "stage2": "not automatable today (BrowserStack entitlement is App Live, not App Automate) — record as skipped"
+  },
+  "publish": {
+    "ios": "scripts/ios-archive.sh --upload  (sprint branch → com.qariah.app.beta, TestFlight internal)",
+    "android": "scripts/android-archive.sh --upload=internal  (Play internal track)",
+    "ceiling": "internal only — the publish-guard hook enforces it while .claude/.autonomous-run exists"
+  },
+  "afterPublish": {
+    "fixedInLedger": "docs/operations/triage-state.md → Fixed in build: `#n — fixed-in:<build> — <PR>` for every Refs #n in adopted PRs + pickups",
+    "buildsToWatch": "docs/operations/active-rollout.json → engagement.buildsToWatch += <build>",
+    "label": "fixed-in:<build> on each issue"
+  },
+  "merge": {
+    "target": "qariah-main",
+    "method": "merge",
+    "_why_not_squash": "a squash drops git rev-list --count and with it the build number (S22 rule); the build number must keep climbing",
+    "requiresAll": ["tier1 green", "code-review with no High", "tier2 PASS on both platforms", "iOS upload succeeded", "Android upload succeeded", "no hard stop fired"],
+    "onFailure": "leave the sprint PR open, do not merge, say why in the daily card"
+  },
+  "skipWhenEmpty": true,
+  "branch": "auto/{YYYY-MM-DD}",
+  "worktree": "../qariah-v2-auto-{YYYY-MM-DD}",
+  "planFile": "planning/auto-sprints/{YYYY-MM-DD}-plan.md",
+  "auditFile": "build/auto-sprint-last.json",
+  "schedule": "0 15 * * *  (3pm PT — two hours after the 1pm daily fix loop)"
+}
