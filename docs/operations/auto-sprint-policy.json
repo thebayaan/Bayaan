@@ -3,8 +3,16 @@
   "version": 1,
   "mode": "policy",
   "adopt": {
-    "_comment": "Draft PRs the daily fix loop already opened, reviewed twice, and smoke-tested. Adopt = merge into the sprint branch so they ride Tier 1 + /code-review + the Tier-2 release boot gate + beta.",
+    "_comment": "Draft PRs the daily fix loop already opened, reviewed twice, and smoke-tested. Adopt = merge into the sprint branch so they ride Tier 1 + /code-review + the Tier-2 release boot gate + beta. DISCOVERY (fixed 2026-09-07 after the e2e dry run found the label on the ISSUES only): a PR is a loop draft when it carries the label OR its branch matches a loop pattern; either alone is enough.",
     "label": "remediation-drafted",
+    "branchPatterns": [
+      "^qariah/fix-",
+      "^qariah/triage-"
+    ],
+    "excludeBranchPatterns": [
+      "^ops/",
+      "^qariah/repro-"
+    ],
     "requireChecksGreen": true,
     "requireMergeableAgainstBase": true,
     "max": 8
@@ -19,8 +27,23 @@
   },
   "hold": {
     "_comment": "Never scoped by the auto-sprint. Listed in the daily card under HELD with the owner's question. `decision` = label needs-decision (design / copy / product). `investigation`/`feedback`/`review` = no evidence yet — the loop's investigate step promotes them when it finds some.",
-    "buckets": ["feature-request", "decision", "investigation", "feedback", "review", "native-crash", "release-health", "incident", "wontfix", "other"],
-    "labels": ["needs-decision", "blocked", "deferred"]
+    "buckets": [
+      "feature-request",
+      "decision",
+      "investigation",
+      "feedback",
+      "review",
+      "native-crash",
+      "release-health",
+      "incident",
+      "wontfix",
+      "other"
+    ],
+    "labels": [
+      "needs-decision",
+      "blocked",
+      "deferred"
+    ]
   },
   "onBlockedProductDecision": "label the issue needs-decision, drop the task from this sprint, continue with the rest; the daily card lists it under HELD",
   "hardStops": {
@@ -38,7 +61,14 @@
   "verify": {
     "tier1": true,
     "codeReview": "default effort; ultra when a native dep, Podfile, gradle, Expo plugin, or services/auth file changed",
-    "securityReviewWhen": ["services/auth/", "secrets/tokens", "signing/keystore", "external-state writes (R2/TestFlight/Play/QF)", "qariah-media-proxy", "OSS-mirror-bound files"],
+    "securityReviewWhen": [
+      "services/auth/",
+      "secrets/tokens",
+      "signing/keystore",
+      "external-state writes (R2/TestFlight/Play/QF)",
+      "qariah-media-proxy",
+      "OSS-mirror-bound files"
+    ],
     "tier2": "qariah-boot-gate-verify variant: release, platforms: both",
     "stage2": "not automatable today (BrowserStack entitlement is App Live, not App Automate) — record as skipped"
   },
@@ -56,7 +86,14 @@
     "target": "qariah-main",
     "method": "merge",
     "_why_not_squash": "a squash drops git rev-list --count and with it the build number (S22 rule); the build number must keep climbing",
-    "requiresAll": ["tier1 green", "code-review with no High", "tier2 PASS on both platforms", "iOS upload succeeded", "Android upload succeeded", "no hard stop fired"],
+    "requiresAll": [
+      "tier1 green",
+      "code-review with no High",
+      "tier2 PASS on both platforms",
+      "iOS upload succeeded",
+      "Android upload succeeded",
+      "no hard stop fired"
+    ],
     "onFailure": "leave the sprint PR open, do not merge, say why in the daily card"
   },
   "skipWhenEmpty": true,

@@ -28,11 +28,12 @@ After this step, state in one sentence: which sprint is being closed, what lande
 
 The daily triage fix-loop (`qariah-triage-loop`) opens **DRAFT PRs** for small stack-traced bugs — each already twice-reviewed (implementer + adversarial reviewer) and gate-passed (`tsc` · eslint · branding · URL-leak · one Pixel-3 release smoke), but **never merged by design**: they wait on the device/OEM verification a single loop run can't give (hard-rule #5 / #15). **A sprint's Tier-2 boot-gate IS that verification** — so a sprint is the natural place these land. This is the **only sanctioned path to merge the loop's work**; the loop never merges itself.
 
-Convention to find them (all off `qariah-main`): label `remediation-drafted`, branch `qariah/fix-<slug>`, title `fix: … (refs #N)`.
+Convention to find them (all off `qariah-main`): label `remediation-drafted` **or** branch `qariah/fix-<slug>` / `qariah/triage-<slug>`, title `fix: … (refs #N)`. Match on either — the label historically landed on the ISSUE and not the PR, so a label-only query returned nothing (2026-09-07 dry run). Skip `ops/*` and `qariah/repro-*` branches (not loop fixes).
 
 ```bash
-gh pr list -R omar-zarka/qariah-v2 --state open --draft --label remediation-drafted \
-  --json number,title,headRefName,url
+gh pr list -R omar-zarka/qariah-v2 --state open \
+  --json number,title,headRefName,url,labels,isDraft,mergeable,statusCheckRollup \
+  -q '.[] | select((.labels|map(.name)|index("remediation-drafted")) or (.headRefName|test("^qariah/(fix|triage)-")))'
 ```
 
 - **Offline / none open / `gh` unauthenticated** → note "no loop-drafted PRs to adopt" and skip.

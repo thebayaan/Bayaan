@@ -145,12 +145,17 @@ Read `docs/operations/auto-sprint-policy.json` and compute the scope mechanicall
 
 ```bash
 node scripts/triage-digest.mjs --json --dry-run > "$TMPDIR/digest.json"
-gh pr list -R omar-zarka/qariah-v2 --state open --draft --label remediation-drafted \
-  --json number,title,headRefName,url,mergeable,statusCheckRollup > "$TMPDIR/drafts.json"
+gh pr list -R omar-zarka/qariah-v2 --state open \
+  --json number,title,headRefName,url,mergeable,statusCheckRollup,labels,isDraft > "$TMPDIR/prs.json"
 ```
 
-- **Adopt** every draft whose `statusCheckRollup` has no `FAILURE` and whose `mergeable` is
-  `MERGEABLE`, up to `adopt.max`. A draft with a red check is left for the loop's Step 3.5
+- A PR is a **loop draft** when it carries the `remediation-drafted` label **or** its
+  `headRefName` matches one of `adopt.branchPatterns` (`qariah/fix-*`, `qariah/triage-*`),
+  and does not match `adopt.excludeBranchPatterns` (`ops/*`, `qariah/repro-*`). Either
+  signal alone is enough — the 2026-09-07 dry run found the label on the issues but not
+  on the PRs, which made every draft invisible to a label-only query.
+- **Adopt** every loop draft whose `statusCheckRollup` has no `FAILURE` and whose
+  `mergeable` is `MERGEABLE`, up to `adopt.max`. A draft with a red check is left for the loop's Step 3.5
   (CI follow-up), not adopted.
 - **Pick up** `loopQueue` entries (bucket `actionable`, not pinned, not an incident umbrella)
   that have **no** open draft PR and whose body + comments pass

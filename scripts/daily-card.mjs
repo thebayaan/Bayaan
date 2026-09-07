@@ -536,19 +536,23 @@ function replyDraftLines() {
 
 function ciFollowUpLines() {
   try {
-    const rows = gh([
+    const all = gh([
       'pr',
       'list',
       '--state',
       'open',
-      '--draft',
-      '--label',
-      'remediation-drafted',
       '--limit',
-      '30',
+      '60',
       '--json',
-      'number,title,statusCheckRollup',
+      'number,title,headRefName,labels,statusCheckRollup',
     ]);
+    // A loop draft = label OR branch pattern (the label sat on the issues only until
+    // 2026-09-07, so a label-only query saw nothing). ops/* and repro-* are not fixes.
+    const isLoop = r =>
+      ((r.labels || []).some(l => l.name === 'remediation-drafted') ||
+        /^qariah\/(fix|triage)-/.test(r.headRefName || '')) &&
+      !/^(ops\/|qariah\/repro-)/.test(r.headRefName || '');
+    const rows = all.filter(isLoop);
     const red = rows.filter(r =>
       (r.statusCheckRollup || []).some(c =>
         /FAIL|ERROR|TIMED_OUT|CANCELLED/i.test(c.conclusion || c.state || ''),
