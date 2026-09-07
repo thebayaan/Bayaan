@@ -8,7 +8,9 @@ Run the Qariah v2 **daily auto-sprint**: `qariah-sprint-run` in **policy mode**.
 0. Run `bash ~/.claude/skills/machine-preflight/preflight.sh` first. Read the `GAP` lines. A missing `node`, `gh`, Xcode platform, or attached device is a reason to stop and say so, not a reason to reinterpret the backlog as empty.
 1. cd to ~/claude/qariah-v2. Run `git fetch && git checkout qariah-main && git pull --ff-only origin qariah-main`.
 2. If offline or `gh api user` fails, exit cleanly with a one-line note naming the cause from the preflight output. Do not write "missing dependency".
-3. **Device check before anything builds.** Both a booted iOS simulator (or bootable: `xcrun simctl boot <iPhone udid>`) and an Android device or emulator (`~/Library/Android/sdk/platform-tools/adb devices`; the `qariah-anr` AVD can be started with `~/Library/Android/sdk/emulator/emulator -avd qariah-anr -no-snapshot-load`) must be reachable. If either cannot be brought up, stop with `auto-sprint skipped: <platform> device unavailable` — the Tier-2 boot gate needs both platforms and a half gate is not a gate (hard-rule #5).
+3. **Device check before anything builds** — and remember what YOU booted. Record the
+   emulator serial / simulator udid the run starts (not ones already running) so the
+   teardown step shuts down only those. Both a booted iOS simulator (or bootable: `xcrun simctl boot <iPhone udid>`) and an Android device or emulator (`~/Library/Android/sdk/platform-tools/adb devices`; the `qariah-anr` AVD can be started with `~/Library/Android/sdk/emulator/emulator -avd qariah-anr -no-snapshot-load`) must be reachable. If either cannot be brought up, stop with `auto-sprint skipped: <platform> device unavailable` — the Tier-2 boot gate needs both platforms and a half gate is not a gate (hard-rule #5).
 4. **Disk check.** `df -h ~` must show ≥ 12 GB free before the iOS archive; if not, purge `~/Library/Developer/Xcode/DerivedData/Qariah-*` first (the 2026-09-07 run hit ENOSPC mid-build and shipped an unsigned simulator app until it was purged).
 
 ## The run
@@ -25,6 +27,15 @@ Guardrails (restated):
 - Wrap every device command in `scripts/with-device-lock.sh` (one Pixel; the 1pm loop may still hold it). If Maestro reports "Element not found" for text that is plainly on screen, recover the emulator accessibility bridge first: `adb shell am force-stop dev.mobile.maestro && adb shell pm clear com.qariah.app`, then rerun.
 - Do not touch the 1pm loop's open draft PRs except to adopt them.
 - Never run iOS xcodebuild and Android Gradle concurrently.
+
+## Teardown (always, even after a skip or a hard stop)
+
+Shut down every device this run booted itself, and only those: `adb -s <serial> emu kill`
+for the emulator, `xcrun simctl shutdown <udid>` for the simulator. A device that was
+already running when the run began belongs to the owner — leave it. Then
+`git -C ~/claude/qariah-v2 worktree remove --force ../qariah-v2-auto-<date>` if the merge
+happened (an unmerged sprint keeps its worktree for the owner). Say in the card what was
+shut down.
 
 ## Report
 

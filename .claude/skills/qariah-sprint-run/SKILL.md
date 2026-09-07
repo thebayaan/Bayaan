@@ -64,6 +64,11 @@ unchanged, including the marker, the publish ceiling, and every hard-stop.
    If any condition fails, the PR stays open and the card says why. The run ends by
    printing the card's `SHIPPED` / `HELD` / `REPLY DRAFTS` / `CI FOLLOW-UP` sections.
 
+4. **Teardown (policy mode only).** After the card, shut down every device the run
+   started: `adb -s <serial> emu kill` for an emulator it booted, `xcrun simctl shutdown
+   <udid>` for a simulator it booted. Record which ones it booted at step 3 of the task so
+   it never shuts down a device the owner had running. Then remove the sprint worktree.
+
 Sprint identity in policy mode: branch `auto/<YYYY-MM-DD>`, worktree
 `../qariah-v2-auto-<YYYY-MM-DD>`, one `ACTIVE_SPRINTS.md` row (one line; pruned at 30 days
 like any other), plan at `planning/auto-sprints/<date>-plan.md`. Remove the worktree after the
