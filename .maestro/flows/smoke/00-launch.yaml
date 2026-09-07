@@ -18,4 +18,4 @@ tags:
 - runFlow: ../../subflows/skip-onboarding.yaml
 # Past splash ⇒ the bottom tab bar is present (persists on every tab + Mushaf).
 - assertVisible:
-    text: "Listen"
+    text: ".*Listen"   # iOS exposes the selected tab as ", Listen" (2026-09-07)

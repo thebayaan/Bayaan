@@ -11,6 +11,6 @@ tags:
 - tapOn: "Collection"
 - tapOn: "Settings"
 # a Settings content row (proves the Settings screen rendered, not just its tab label)
-- assertVisible: "Default Reciter"
-- tapOn: "Listen"
+- assertVisible: "Default Reciter.*"   # iOS joins the row title + subtitle into one label
+- tapOn: ".*Listen"
 - assertVisible: "Browse by"

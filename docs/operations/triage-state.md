@@ -44,6 +44,11 @@ delete it) once its fix lands + verifies.
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
+- #349 — fixed-in:1769 — Mushaf phone-landscape horizontal safe area (PR #372); internal beta 3.2.2 (1769) via auto-sprint PR #386 (2026-09-07). Close when quiet on ≥1769, or at production via prod-close.mjs.
+- #364 — fixed-in:1769 — QCF renderer follows the layout metrics in landscape/iPad (PR #371); internal beta 3.2.2 (1769) via auto-sprint PR #386 (2026-09-07). Close when quiet on ≥1769, or at production via prod-close.mjs.
+- #365 — fixed-in:1769 — QARIAHV2-2A SurfaceControl NPE — splash-transfer fix pinned as merged (PR #369); internal beta 3.2.2 (1769) via auto-sprint PR #386 (2026-09-07). Close when quiet on ≥1769, or at production via prod-close.mjs.
+- #351 — fixed-in:1769 — iPad onboarding What's-New card overlap (PR #368); internal beta 3.2.2 (1769) via auto-sprint PR #386 (2026-09-07). Close when quiet on ≥1769, or at production via prod-close.mjs.
+- #358 — fixed-in:1769 — Mushaf pages 1–2 blank in phone landscape — both renderers after the review fix (PR #363); internal beta 3.2.2 (1769) via auto-sprint PR #386 (2026-09-07). Close when quiet on ≥1769, or at production via prod-close.mjs.
 - #217 — fixed-in:1361 — RNS iOS-26 accessory-helper KVO teardown (`NSRangeException` removing the `center` observer); fix `f3f7d573` (PR #235) merged to `qariah-main`, ships in beta 1361. Zero Sentry recurrence since fix; mark `QARIAHV2-1G` Resolved on prod promote.
 - #222 — fixed-in:1318 — vc1251 expo-audio runBlocking deadlock (v2 accidental-publish ANR); patched by Sprint 33 `launchOnMain`.
 - #164 — fixed-in:1345 — `slow-cold-start` (Tafseer DB init); resolved by S35.1 `lazyOpenFeatureDbs` (DBs lazy-open on first access). Last Sentry event 2026-06-13 (pre-1345); quiet on ≥1345. (Sprint 39.)

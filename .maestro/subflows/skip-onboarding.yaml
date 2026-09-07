@@ -24,12 +24,17 @@ appId: com.qariah.app
       - tapOn: "Skip"
       - extendedWaitUntil:
           visible: "Get started"
-          timeout: 6000
+          timeout: 15000
       - tapOn: "Get started"
+      # iOS exposes this button by its accessibilityLabel "Skip sign-in for now"
+      # while Android exposes the visible text "Skip for now" (found on the
+      # 2026-09-07 auto-sprint gate: the suite had only ever run on Android).
+      # Maestro text is a full-match regex, so accept both. First Release launch
+      # on a fresh simulator also needs more than 6 s to settle.
       - extendedWaitUntil:
-          visible: "Skip for now"
-          timeout: 6000
-      - tapOn: "Skip for now"
+          visible: "Skip( sign-in)? for now"
+          timeout: 15000
+      - tapOn: "Skip( sign-in)? for now"
 # S33 background-playback prompt — a native dialog that can appear on launch in either mode
 # (onboarded or fresh); dismiss it independently of the onboarding guard above.
 - runFlow:
