@@ -544,14 +544,23 @@ export function getHizbForPage(page: number): number {
  * `contentHeight` and `baseLineHeight` default to the module-level constants
  * (phone-portrait snapshot). iPad / rotation-aware callers should pass the
  * values returned by `useMushafLayout()` instead.
+ *
+ * `centerShortPages` guards the pages 1-2 centering. That centering assumes
+ * `contentHeight` is what the reader can actually see at scroll offset 0. In
+ * phone landscape the page is ~3x taller than its scroll viewport
+ * (`scrollContainerHeight`), so the centering offset pushes the whole block
+ * below the fold and the page reads as blank until the user scrolls (#358).
+ * Callers that render the page inside a shorter scroll viewport pass `false`
+ * so pages 1-2 start at the top, exactly like pages 3-604 already do.
  */
 export function calculateLineYPositions(
   lines: {line_type: string}[],
   pageNumber: number,
   contentHeight: number = CONTENT_HEIGHT,
   baseLineHeight: number = BASE_LINE_HEIGHT,
+  centerShortPages = true,
 ): number[] {
-  if (pageNumber === 1 || pageNumber === 2) {
+  if ((pageNumber === 1 || pageNumber === 2) && centerShortPages) {
     const totalHeight = lines.length * baseLineHeight;
     const topOffset = (contentHeight - totalHeight) / 2;
     return lines.map((_, i) => topOffset + i * baseLineHeight);

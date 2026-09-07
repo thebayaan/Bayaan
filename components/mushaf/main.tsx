@@ -282,6 +282,11 @@ const DKPageView: React.FC<{
           baseLineHeight={metrics.baseLineHeight}
           paddingHorizontal={metrics.paddingHorizontal}
           paddingTop={metrics.paddingTop}
+          // #358 — phone landscape wraps the page in a ScrollView that is
+          // much shorter than the page. Centering pages 1-2 inside the full
+          // (tall) content box would put the whole block below the fold at
+          // scroll offset 0, so the page reads as blank.
+          centerShortPages={!metrics.scrollContainerHeight}
         />
       )}
       {isBookLayout && (
