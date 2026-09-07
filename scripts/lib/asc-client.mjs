@@ -15,6 +15,7 @@
 // uploads also reads customerReviews + betaFeedback*Submissions (App Manager
 // role) — no extra credential.
 
+import {Buffer} from 'node:buffer';
 import crypto from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
@@ -77,6 +78,28 @@ export async function ascGet(path, jwt) {
       body.errors?.[0]?.detail || body.errors?.[0]?.title || `HTTP ${r.status}`;
     throw new Error(
       `ASC ${r.status} on ${path.split('?')[0]}: ${String(msg).slice(0, 300)}`,
+    );
+  }
+  return body;
+}
+
+// POST a JSON:API document. Used by scripts/review-reply.mjs to create a
+// customerReviewResponse (the developer reply under an App Store review).
+export async function ascPost(path, data, jwt) {
+  const r = await fetch(`https://api.appstoreconnect.apple.com${path}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${jwt}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(data),
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const msg =
+      body.errors?.[0]?.detail || body.errors?.[0]?.title || `HTTP ${r.status}`;
+    throw new Error(
+      `ASC ${r.status} on POST ${path}: ${String(msg).slice(0, 300)}`,
     );
   }
   return body;

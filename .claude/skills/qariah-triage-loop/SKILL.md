@@ -106,7 +106,21 @@ Read `CLAUDE.md` (hard rules + current state), `TECH_DEBT.md`, and
 test -f docs/operations/active-rollout.json && node -e 'const r=require("./docs/operations/active-rollout.json"); process.exit(r.active?0:1)' && echo ROLLOUT_ACTIVE
 ```
 
-If that prints nothing, there is no rollout — **skip this whole step** and go to Step 2.
+If that prints nothing, there is no rollout — but first check whether one just FINISHED:
+if the JSON has `completedAt` set, `active:false`, and `build/prod-close.ndjson` has no line
+for that build, run the **production close pass** (owner decision 2026-09-07 — an issue is
+done when its fix is in production, not in a beta):
+
+```bash
+~/.claude/bin/qariah-run node scripts/prod-close.mjs --from-rollout --dry-run   # read it
+~/.claude/bin/qariah-run node scripts/prod-close.mjs --from-rollout             # then do it
+```
+
+It closes every open issue whose `fixed-in:<build>` (label or `triage-state.md` line) is ≤
+the production build, comments the build/version/date, and resolves the matching Sentry
+issues when `SENTRY_WRITE_TOKEN` is present (say so in the report when it is not). Issues
+fixed in a newer beta stay open and are listed as waiting. Then **skip the rest of this
+step** and go to Step 2.
 
 If it prints `ROLLOUT_ACTIVE`, read the file. It declares the release, the ladder, the
 pause gate, the baseline to compare against, and — importantly — which reports are
@@ -315,6 +329,54 @@ For the record, also note from `.buckets` what is being surfaced-but-not-fixed (
 crashes, investigations, reviews, release-health, feature requests) so the Step 4 report
 is honest about everything the day's telemetry produced, not just the drafts.
 
+## Step 2.5 — INVESTIGATE the human lanes (read-only; the promotion edge)
+
+The taxonomy keeps `feedback` (TestFlight, store reviews, hand-filed, email) and
+`investigation` (PostHog, `investigate`) OUT of the loop queue because a report is a claim,
+not evidence. This step is how a claim becomes evidence. It **opens no branch and no PR**;
+its only outputs are comments and labels. Cap: **4 issues per run**, newest first, skipping
+any issue that already carries `loop-actionable`, `needs-decision`, `investigating`,
+`remediation-drafted`, or a `### Evidence` comment less than 7 days old.
+
+For each candidate (from `.buckets.feedback` + `.buckets.investigation` in the Step 2 JSON):
+
+1. **Pivot on the Debug ID** when the body carries one (`Debug ID: <uuid>` — the app prints
+   it in every Help & Support mail and the TestFlight lane often quotes it):
+   ```bash
+   ~/.claude/bin/qariah-run node scripts/debug-id-lookup.mjs <uuid> --around=<when the reporter said> --reported-build=<build they typed>
+   ```
+   It prints the Sentry issues and PostHog fault events for that device plus an Evidence
+   skeleton. A `BUILD MISMATCH` line means the reporter is on an old build — comment the
+   "please update to <build> and retry" reply draft and stop for this issue.
+2. **Correlate.** Does the report match an open Sentry issue or an `incident:<key>` family
+   (audio stops → `bg-audio-kill` / `oem-activity-kill`; won't open → `cold-start-hang`)?
+   `incident-correlate` may already have labelled it — read the label.
+3. **Reproduce when a device can.** Under `scripts/with-device-lock.sh`, on the Pixel 3
+   RELEASE build (hard-rule #15) or the emulator: follow the reporter's steps once. Record
+   device · build · steps · observed · expected · a screencap path under
+   `planning/boot-gate-evidence/`. An OEM-specific report the Pixel cannot show is written
+   as `Repro: none on Pixel 3 (OEM-specific: <model>)` — the Sentry pointer must carry it.
+4. **Write the `### Evidence` block as a comment** (shape in `scripts/lib/evidence-block.mjs`
+   header) and validate it:
+   ```bash
+   gh issue view <n> -R omar-zarka/qariah-v2 --json body,comments -q '.body, (.comments[].body)' | node scripts/lib/evidence-block.mjs
+   ```
+5. **Route by the result:**
+   - **valid** → `gh issue edit <n> --add-label loop-actionable`. It enters the queue on the
+     next Step 2 read (this run if you re-read; otherwise tomorrow). The remediate step
+     re-validates the block before it drafts — the label alone is never enough.
+   - **the fix needs a design / copy / product call** (a UX complaint, a wording change, a
+     content judgment like #110/#115) → `--add-label needs-decision` + a ONE-LINE question
+     for the owner as a comment. The daily card lists it under `HELD`. Never draft.
+   - **no evidence and no repro** → `--add-label investigating` + the matching micro-questions
+     from `planning/bug-report-form.md` §C as a comment (the reporter, or the owner relaying
+     to the reporter, answers on the issue). Never close.
+   - **provable non-issue** (v1 Flutter, simulator, already fixed in a merged build) → the
+     existing not-planned path with a `triage-state.md` line.
+
+Never add `bug`, `crash`, or `sentry` to a human-lane issue — those are fix orders and the
+block is the only sanctioned one.
+
 ## Step 3 — Per-issue: isolated draft + two-stage review (the /qariah-sprint-run gate)
 
 For EACH loop-queue issue, in its OWN git worktree (hard-rule #10 — independent fixes on
@@ -357,6 +419,31 @@ once). **The device smoke self-serializes:** `android-device-smoke.sh` re-execs 
 of colliding (which otherwise wedges the Maestro instrumentation — `.maestro/README.md` gotcha
 #7). Concurrency thus only needs to bound CPU (the APK builds), not the device.
 
+## Step 3.5 — CI FOLLOW-UP on the loop's own drafts (push a fix, never re-run by hand)
+
+The daily auto-sprint adopts only drafts whose checks are green, so a red check parks a fix
+indefinitely. Owner decision 2026-09-07: the loop may fix its own PRs.
+
+```bash
+gh pr list -R omar-zarka/qariah-v2 --state open --draft --label remediation-drafted \
+  --json number,headRefName,statusCheckRollup,mergeable
+```
+
+For each draft with a `FAILURE`/`ERROR` check or `mergeable: CONFLICTING` (cap 4 per run):
+1. `gh run view <run-id> --log-failed` (the run id is in `statusCheckRollup[].detailsUrl`).
+   Classify: **our code** (lint, tsc, a Jest assertion, branding grep, URL-leak) · **stale
+   base** (conflict with `qariah-main`) · **infrastructure** (org billing "job was not
+   started", runner outage — the S26 class).
+2. **our code** → check out the PR's own worktree, fix, run the same gate locally, commit,
+   `git push` (a NEW commit — never amend). The push re-triggers the workflow; that is the
+   only sanctioned way to get a new run. **stale base** → `git merge origin/qariah-main`
+   in the PR worktree, resolve, push. **infrastructure** → do nothing; report it under `CI`.
+3. Comment on the PR what changed. If the second attempt is still red, label `blocked`,
+   comment, and leave it for the owner — do not loop.
+
+Never edit `.github/workflows/*`, never `gh run rerun` a scheduled workflow, never touch a PR
+that is not `remediation-drafted` (a sprint PR or a human's PR is not yours).
+
 ## Step 4 — Refresh the digest. Report. Never merge.
 
 Refresh the pinned summary so it reflects the day's drafts (the issues you labelled
@@ -366,6 +453,27 @@ Refresh the pinned summary so it reflects the day's drafts (the issues you label
 node scripts/triage-digest.mjs          # upsert the pinned "📊 Daily Triage Digest"
                                         # (+ webhook if DIGEST_WEBHOOK_URL is set)
 ```
+
+**Draft store-review replies (owner decision 2026-09-07 — replying drives engagement).**
+For each open `user-review` issue without a `reply-draft` label:
+
+```bash
+node scripts/review-reply.mjs list --json          # who still needs a draft (id, platform, rating, text)
+```
+
+Write ONE reply per review — plain, warm, specific to what they wrote, in the review's
+language, no dates promised, no links, under 350 characters for Play (Google's limit) and
+under 1000 for the App Store. Thank praise; for a complaint name the concrete thing being
+done (or ask for the build number + device via the bug-report form fields). Then:
+
+```bash
+node scripts/review-reply.mjs draft --issue=<n> --text-file=<file>   # posts a `reply-draft` comment + label
+```
+
+**Never `post`.** Posting needs the owner's numbers from the card (`REPLY DRAFTS` section) —
+`node scripts/review-reply.mjs post --issue=<n>` runs only in a session where the owner
+said which ones. The owner may edit the draft comment first; `post` reads the latest
+`reply-draft` comment.
 
 Then emit a summary to the user (and, locally, a one-line `PushNotification` with the
 HEADLINE the generator printed + the digest link — on a headless VPS that PushNotification
@@ -418,14 +526,16 @@ improvise from a branch or a worktree.
 **Also verify the scheduled-task files have not drifted out of version control:**
 
 ```bash
-scripts/link-scheduled-tasks.sh --check   # exits non-zero if a live task file is no longer a repo symlink
+scripts/link-scheduled-tasks.sh --check   # exits non-zero if a live task file drifted from the repo copy
 ```
 
 The scheduled task carries its OWN copy of the report format. When that copy lived outside git
-it silently won over the corrected skill for a full day (2026-08-18). It is now a symlink into
-`.claude/scheduled-tasks/`, so the two cannot diverge — but a runner that rewrites the path in
-place would restore the hazard, and this check is what catches that. Report a non-zero exit;
-re-run without `--check` to repair.
+it silently won over the corrected skill for a full day (2026-08-18). The repo copy under
+`.claude/scheduled-tasks/` (in the detached tasks worktree pinned to `origin/qariah-main`) is
+the source of truth and the live file is a **real file copy** of it — not a symlink, because
+the desktop app cannot read a routine through a link (changed 2026-09-06). A copy CAN drift,
+and this check is what catches that. Report a non-zero exit; re-run without `--check` to
+repair.
 
 Beneath the card, emit the CLINICAL BLOCK below. **No prose. No narrative paragraphs. No
 restating a number in a sentence after you have already put it in a field.** Every line is
@@ -518,11 +628,21 @@ loop only reports it (a lone transient advisory failure is just noted, not escal
 
 ## Hard nevers (restating the rails)
 
-- Never `gh pr merge` / ready-and-merge. Draft PRs only.
-- Never code-fix anything outside the `loopQueue` (reviews / native-OOM / release-health /
-  investigations / feedback are surfaced, not drafted).
-- Never edit / re-run / enable / disable a GitHub Actions workflow from the loop — CI
-  health is surfaced for a human, never fixed by the loop (Step 4b).
+- Never `gh pr merge` / ready-and-merge. Draft PRs only. (The **daily auto-sprint** —
+  `qariah-daily-auto-sprint` → `qariah-sprint-run` policy mode — is the one thing that
+  merges, from post-sprint Step 16, after the Tier-2 gate. This loop never does.)
+- Never code-fix anything outside the `loopQueue`. Human-lane issues (reviews / feedback /
+  investigations) enter the queue ONLY via Step 2.5's validated `### Evidence` block +
+  `loop-actionable`; native-OOM / release-health stay surfaced, never drafted.
+- Never edit / enable / disable a GitHub Actions workflow, and never `gh run rerun` a
+  scheduled workflow. The loop MAY push a new commit to its OWN `remediation-drafted` draft
+  to fix a red check (Step 3.5) — the push is what re-triggers CI. CI health of the
+  workflows themselves is surfaced for a human (Step 4b).
+- Never `post` a store-review reply. Draft (Step 4) yes; posting waits for the owner's
+  numbers from the card.
+- Never close an issue because a beta carries its fix. Closing on fix happens at
+  production (`prod-close.mjs`, Step 1.5) or through the lifecycle pass; the loop's only
+  direct closes are provable non-issues.
 - Never force-push, `--no-verify`, `git commit --amend`.
 - Never write external state (R2 / TestFlight / Play).
 - Never claim "verified" off a debug build or a single-OEM smoke.
@@ -532,11 +652,14 @@ loop only reports it (a lone transient advisory failure is just noted, not escal
 - **Never advance, halt or otherwise change a rollout percentage** on either store.
   The rollout watch (Step 1.5) is report-only; changing the ramp is an owner action, always,
   including when the stop-the-ramp conditions are met — recommend, never execute.
-  **ONE EXCEPTION, added by the owner 2026-08-15: pausing iOS at ≥50%** — see "AUTO-PAUSE iOS
-  AT 50%" in Step 1.5. Pause only, iOS only, at 50% or beyond only. It is allowed precisely
-  because it cannot raise anyone's exposure and because Apple's ladder would otherwise advance
-  unattended to the irreversible 100%. `resume` / `complete` / `halt`, and Android's
-  `userFraction` in either direction, remain owner-only with no exception.
+  **ONE EXCEPTION, per rollout, when `active-rollout.json` → `pauseGate` grants it: pausing
+  iOS at or past `pauseGate.atPercent`** — see "AUTO-PAUSE iOS" in Step 1.5. Pause only, iOS
+  only, at the gate or beyond only. It is allowed precisely because it cannot raise anyone's
+  exposure and because Apple's ladder would otherwise advance unattended to the irreversible
+  100%. **Currently RETIRED** (`pauseGate.status`, 2026-09-04 — the 3.2.x rollout completed);
+  a new version starts a new ladder and needs a fresh grant in the JSON. `resume` /
+  `complete` / `halt`, and Android's `userFraction` in either direction, remain owner-only
+  with no exception.
 - **Never open a fix PR out of the rollout watch.** If a ramp anomaly is genuinely
   loop-actionable it will arrive as a filed issue and enter the queue through Step 2 like
   anything else. Do not shortcut telemetry straight into a code change during a ramp.
