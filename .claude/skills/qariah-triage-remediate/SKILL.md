@@ -179,8 +179,14 @@ Then mark the source issue and link the PR (do NOT close it):
 ```bash
 gh label create remediation-drafted -R omar-zarka/qariah-v2 --color 0e8a16 --force
 gh issue edit <n> -R omar-zarka/qariah-v2 --add-label remediation-drafted
-gh issue comment <n> -R omar-zarka/qariah-v2 --body "Draft fix in #<pr>. Static gates + Pixel-3 release smoke green; device verification still needed (see PR). Not merged — human review + device check required."
+gh pr edit <pr> -R omar-zarka/qariah-v2 --add-label remediation-drafted   # the PR too — adoption queries PRs, not issues
+gh issue comment <n> -R omar-zarka/qariah-v2 --body "Draft fix in #<pr>. Static gates + Pixel-3 release smoke green; device verification still needed (see PR). Not merged — the daily auto-sprint adopts it once its checks are green (Tier-2 boot gate on both platforms), or a human does."
 ```
+
+**Label BOTH the issue and the PR.** The issue label drives the taxonomy (`awaiting-merge`);
+the PR label is what `qariah-post-sprint` Step 0.6 and the auto-sprint policy query. Until
+2026-09-07 only the issue was labelled, so six open drafts were invisible to adoption; the
+branch pattern `qariah/fix-*` is now a second discovery key, but label the PR anyway.
 
 ## Step 7 — Stop. Do not merge.
 
