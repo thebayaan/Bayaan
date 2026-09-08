@@ -236,6 +236,30 @@ describe('mergeV1IntoLocalStores — the merge ledger', () => {
     ).toBe(candidateTotalOf(state));
   });
 
+  it('counts a repeated surah row as already-present, not a second append', async () => {
+    // Two v1 rows for the SAME surah. The sidecar `have` Set is seeded from
+    // stored contents only, so without marking each append the second row
+    // misses the Set, gets pushed again, and lands in the sidecar twice.
+    const state = stateWith({
+      surahs: [
+        {surahNumber: 18, addedAt: AT},
+        {surahNumber: 18, addedAt: AT},
+      ],
+    });
+
+    const result = await mergeV1IntoLocalStores(state);
+
+    expect(result.surahsAdded).toBe(1);
+    expect(result.surahsAlreadyPresent).toBe(1);
+    expect(surahsLedger(result)).toBe(candidateTotalOf(state));
+
+    const stored = JSON.parse(
+      (await AsyncStorage.getItem(V1_FAVORITE_SURAHS_KEY)) ?? '[]',
+    );
+    expect(stored).toHaveLength(1);
+    expect(stored[0].surahNumber).toBe(18);
+  });
+
   it('accounts for two v1 reciter rows that collapse onto one v2 reciter', async () => {
     // Nothing is favorited locally: both rows are genuinely new, but they
     // resolve to the SAME catalog reciter, so the batch add can only take one.

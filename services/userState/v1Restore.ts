@@ -376,6 +376,12 @@ export async function mergeV1IntoLocalStores(
           result.surahsAlreadyPresent++; // already in the sidecar key
           continue;
         }
+        // Mark it seen: a SECOND v1 row for the same surah must count as
+        // already-present, not push a duplicate into the sidecar. The reciter
+        // branch above does the same with `queuedReciterIds`; the recitation
+        // branch gets it for free because `isLovedWithRewayat` re-reads live
+        // store state.
+        have.add(s.surahNumber);
         existing.push(s);
         result.surahsAdded++;
       }
