@@ -1,6 +1,5 @@
 import {create} from 'zustand';
-import {createJSONStorage, persist} from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {persist} from 'zustand/middleware';
 import {Track} from '@/types/audio';
 import {
   UnifiedPlayerState,
@@ -16,6 +15,7 @@ import {diagBreadcrumb} from '@/services/diagnostics/diagnostics';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {audioCoordinator} from '@/services/audio/AudioCoordinator';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
 
 const STORAGE_KEY = 'player-store';
 
@@ -837,7 +837,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: guardedJSONStorage(STORAGE_KEY),
       partialize: state => ({
         settings: {
           ...state.settings,

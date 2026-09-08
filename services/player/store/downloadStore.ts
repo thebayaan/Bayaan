@@ -1,12 +1,12 @@
 import {create} from 'zustand';
-import {persist, createJSONStorage} from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {persist} from 'zustand/middleware';
 import {
   clearAllDownloads as clearAllDownloadsService,
   removeDownload as removeDownloadService,
   extractFilename,
 } from '@/services/downloadService';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
 
 // Throttle utility to prevent excessive state updates during downloads
 const throttleMap = new Map<
@@ -494,7 +494,7 @@ export const useDownloadStore = create<DownloadStoreState>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: guardedJSONStorage(STORAGE_KEY),
       partialize: state => ({
         downloads: state.downloads,
         playlists: state.playlists,

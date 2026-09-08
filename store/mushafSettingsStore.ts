@@ -1,11 +1,11 @@
 import {create} from 'zustand';
-import {persist, createJSONStorage} from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {persist} from 'zustand/middleware';
 import {getReadingThemeById} from '@/constants/readingThemes';
 import {
   migratePersistedId,
   type RewayahId,
 } from '@/services/rewayah/RewayahIdentity';
+import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
 
 // Re-exported for backward compat with existing imports across the app.
 // RewayahIdentity is the canonical source; do not redefine the union here.
@@ -277,7 +277,7 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
     }),
     {
       name: 'mushaf-settings',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: guardedJSONStorage('mushaf-settings'),
       version: 16,
       migrate: (persistedState: unknown, version: number) => {
         const state = persistedState as Record<string, unknown>;
