@@ -98,17 +98,33 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
         recitations_skipped_no_reciter: result.recitationsSkippedNoReciter,
         recitations_skipped_no_rewayat: result.recitationsSkippedNoRewayat,
         candidate_total: candidateTotal,
+        reciters_already_present: result.recitersAlreadyPresent,
+        recitations_already_present: result.recitationsAlreadyPresent,
+        surahs_already_present: result.surahsAlreadyPresent,
       });
 
       // The silent catastrophic failure: we showed the user a real list of
       // their v1 favorites, they tapped Restore, nothing threw — and nothing
       // landed. Loud on purpose. Deliberately NOT fired when the candidate
       // legitimately had zero items (that is the empty-state, not a failure).
-      // The skip counters ride along as `extra` so the issue explains ITSELF:
-      // all-zero skips means the items were already present locally (a benign
-      // re-run via Settings → Your Data), any non-zero skip names the filter
-      // that ate them.
-      if (candidateTotal > 0 && restored === 0) {
+      //
+      // #388 — it is ALSO not fired when every offered item was already
+      // present locally. That is the benign re-run (Settings → Your Data on a
+      // device that already merged), and it reaches this line with the exact
+      // same all-zero ledger as a real failure. `recitersAlreadyPresent` and
+      // friends are what separate them; the alarm stays at `level: 'error'`
+      // for every other zero, including a merge whose items were eaten by the
+      // skip filters. The counters ride along as `extra` so the issue still
+      // explains ITSELF: a non-zero skip names the filter that ate them.
+      const alreadyPresent =
+        result.recitersAlreadyPresent +
+        result.recitationsAlreadyPresent +
+        result.surahsAlreadyPresent;
+      if (
+        candidateTotal > 0 &&
+        restored === 0 &&
+        alreadyPresent < candidateTotal
+      ) {
         Sentry.captureMessage(ZERO_MERGE_MESSAGE, {
           level: 'error',
           tags: {scope: 'v1-restore-zero-merge'},
@@ -125,6 +141,10 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
             recitations_skipped_no_surah: result.recitationsSkippedNoSurah,
             recitations_skipped_no_reciter: result.recitationsSkippedNoReciter,
             recitations_skipped_no_rewayat: result.recitationsSkippedNoRewayat,
+            reciters_already_present: result.recitersAlreadyPresent,
+            recitations_already_present: result.recitationsAlreadyPresent,
+            surahs_already_present: result.surahsAlreadyPresent,
+            already_present_total: alreadyPresent,
           },
         });
       }

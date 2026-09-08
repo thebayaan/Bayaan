@@ -489,6 +489,14 @@ export interface V1RestoreMergedProps {
   recitations_skipped_no_rewayat: number;
   /** Items the candidate offered — the denominator for restored_total. */
   candidate_total: number;
+  /** Items that resolved to a v2 target the user already had locally. Neither
+   *  added nor skipped, so before #388 they were invisible here — which made a
+   *  benign re-run (restored 0, every skip 0) unreadable in the funnel and
+   *  indistinguishable from a real merge failure. `added + skipped +
+   *  already_present` should reconcile to `candidate_total`. */
+  reciters_already_present: number;
+  recitations_already_present: number;
+  surahs_already_present: number;
 }
 
 /** The user declined the restore (Skip, backdrop dismiss, or the zero-item
