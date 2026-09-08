@@ -119,8 +119,25 @@ done when its fix is in production, not in a beta):
 It closes every open issue whose `fixed-in:<build>` (label or `triage-state.md` line) is ≤
 the production build, comments the build/version/date, and resolves the matching Sentry
 issues when `SENTRY_WRITE_TOKEN` is present (say so in the report when it is not). Issues
-fixed in a newer beta stay open and are listed as waiting. Then **skip the rest of this
-step** and go to Step 2.
+fixed in a newer beta stay open and are listed as waiting.
+
+**Then DO NOT skip the rest of this step.** Skip only the ladder-specific parts — items 1
+and 2 below, and the pause gate — because there is no ladder to report a position on. Items
+**3 (engagement)** and **4 (the primary signal)** are STANDING MEASUREMENTS: they measure
+builds and user behaviour, not a ramp, and they run whether or not a rollout is in flight.
+Go to item 3 now and run it WITHOUT `--fraction` (there is no live fraction; the script
+ignores one anyway when `active:false`, and says so).
+
+> ⛔ **This paragraph exists because of a real failure, 2026-09-04 → 09-07.** `active` was
+> flipped false when the 3.2.0/3.2.1 rollout completed — correctly — and this step used to
+> say "skip the rest". That silently switched off the **v1→v2 restore measurement**, which
+> `watch.primary` calls the single most important signal of the entire migration, and the
+> daily digest reported it for three days as "not measured … not zero, unmeasured".
+> **A completed rollout is exactly when the restore signal matters most:** the population is
+> at its largest and the restore/sign-in instrumentation is finally on every build real
+> users run. Rollout state gates LADDER REPORTING. It does not gate measurement. The same
+> bug was fixed in `scripts/rollout-engagement.mjs` on the same day — it too exited early on
+> `active:false` — so do not reintroduce the gate at either level.
 
 If it prints `ROLLOUT_ACTIVE`, read the file. It declares the release, the ladder, the
 pause gate, the baseline to compare against, and — importantly — which reports are
@@ -186,8 +203,20 @@ failure here (the v1→v2 data migration) never files an issue at all.
    at this sample size) — so **surface it and name the candidates; never open a fix PR off
    an engagement dip, and never let one halt a ramp by itself.**
 
-4. **The primary signal — the silent one.** Query Sentry for the `watch.primary` scopes on
-   this release. **A clean crash-free number does NOT clear this.** A user whose favorites
+4. **The primary signal — the silent one.** Read `watch.primary` and query **both** of its
+   instruments. **PostHog is the real one**: the `v1_restore_checked` / `_merged` /
+   `_skipped` events, gated by the `sign_in_*` funnel, carrying the `candidate_total` /
+   `*_added` / `skipped_no_*` counts that make a silent loss visible. The Sentry tag
+   `scope:v1-restore-merge` is the NARROWEST instrument — it fires only on a THROWN merge
+   error — so querying Sentry alone returns near-nothing and reports it as "measured",
+   which is the exact trap `instrumentationGap` warns about. **When no rollout is in flight,
+   scope the query to `engagement.buildsToWatch` rather than to a rolling release** — there
+   is no ramping build, and the signal is not about one. Note that
+   `scripts/rollout-engagement.mjs` does NOT cover these events (its funnel and
+   `coreValueEvents` do not name them), so this item is the only place restore gets
+   measured — it is not redundant with item 3.
+
+   **A clean crash-free number does NOT clear this.** A user whose favorites
    fail to restore is not a crash, does not move crash-free-sessions, and may never file
    anything. If restore errors are non-zero on the new release and ~zero on the baseline,
    say so loudly even if every other number is green. Cross-check step 3's instrumentation

@@ -29,6 +29,25 @@
 //   6. Instrumentation presence      "instrumented and zero" vs "not in this
 //                                    build" — never conflate the two
 //
+// ROLLOUT STATE IS NOT A GATE ON MEASUREMENT (fixed 2026-09-07).
+// Every check above measures BUILDS — `engagement.buildsToWatch` — not a ladder,
+// so all of it is meaningful whether or not a staged rollout is in flight.
+// Exactly ONE check here is ladder-dependent: the volume sanity note, which
+// compares observed Android users against `rolloutFraction × expectedVolume`
+// and has nothing to compare against once there is no fraction. So the gate is
+// now "does the INSTRUMENTATION exist" (an `engagement` block), and `active` is
+// read in one place only — to skip the volume check.
+//
+// This script used to exit early on `active: false`. That flag went false on
+// 2026-09-04 when the 3.2.0/3.2.1 rollout completed, correctly — and it silently
+// took the v1→v2 restore measurement down with it. That is the PRIMARY signal of
+// the entire migration (`watch.primary` in the config), and a completed rollout
+// is precisely when you still want it: the population is at its largest and the
+// restore/sign-in instrumentation is finally on every build people run. The
+// daily digest then reported the signal as "not measured", which is not a
+// reading — it is the same "unobserved is not zero" error this script exists to
+// enforce one level down, committed one level up.
+//
 // Report-only and read-only. It never files, never fixes, never touches a
 // rollout percentage. Engagement is interpretation-heavy (a zero-playback
 // cohort has more than one honest explanation), so this produces numbers and
@@ -174,7 +193,11 @@ function loadConfig() {
   } catch {
     return null;
   }
-  if (!raw.active) return null;
+  // Gate on INSTRUMENTATION, not on rollout state: no `engagement` block means
+  // there is nothing configured to measure, which is the only honest reason to
+  // refuse. `raw.active` is deliberately NOT consulted here — it is read exactly
+  // once, in the volume check, which is the sole ladder-dependent thing in this
+  // file. See the header note for why gating the whole script on it was wrong.
   if (!raw.engagement) return null;
   return raw;
 }
@@ -445,11 +468,31 @@ function analyse(cfg, data) {
     });
   }
 
-  // --- volume sanity ---------------------------------------------------------
+  // --- volume sanity — THE ONLY ROLLOUT-LADDER-DEPENDENT CHECK IN THIS FILE ---
+  // expected ≈ rolloutFraction × daily base. BOTH halves need a ramp in flight:
+  // the fraction is a property of a live ladder and stops existing when the
+  // rollout completes. So when there is no rollout this is SKIPPED WITH A STATED
+  // REASON rather than computed from a stale or assumed fraction — a shortfall
+  // warning derived from a finished rollout is a fabricated alarm. Skipping it
+  // costs one advisory note; every other check in this file keeps running.
   const ev = eng.expectedVolume || {};
+  const rolloutActive = cfg.active === true;
   const frac = ARGS.fraction; // live, from --fraction; never guessed
   let volume = null;
-  if (ev.estimate && frac) {
+  let volumeSkipped = null;
+  if (!rolloutActive) {
+    // A caller written for an in-flight ramp may still pass --fraction (both the
+    // triage-loop skill and the scheduled task do). Ignore it LOUDLY rather than
+    // honouring a number that no longer describes anything.
+    volumeSkipped =
+      frac === null
+        ? 'no staged rollout in flight (active:false) — no ladder to compare against'
+        : 'no staged rollout in flight (active:false) — --fraction IGNORED; a ladder ' +
+          'fraction cannot describe a ramp that is already over';
+  } else if (!ev.estimate || !frac) {
+    volumeSkipped =
+      'pass --fraction=<live rollout %> to enable the sanity check';
+  } else {
     const expected = ev.estimate * frac;
     // ANDROID ONLY — `--fraction` is the Play staged-rollout fraction, so
     // folding iOS users in would compare a number against a denominator that
@@ -474,7 +517,16 @@ function analyse(cfg, data) {
   }
 
   const verdict = alerts.length ? 'ALERT' : warns.length ? 'WARN' : 'OK';
-  return {verdict, alerts, warns, builds, volume, caveats: eng.caveats || []};
+  return {
+    verdict,
+    rolloutActive,
+    alerts,
+    warns,
+    builds,
+    volume,
+    volumeSkipped,
+    caveats: eng.caveats || [],
+  };
 }
 
 // --- output ------------------------------------------------------------------
@@ -484,8 +536,20 @@ function render(cfg, res) {
   L.push(
     `▶ rollout-engagement  release=${cfg.release} builds=[${res.builds
       .map(b => b.build)
-      .join(', ')}] ` + `window=${ARGS.days}d  verdict=${res.verdict}`,
+      .join(', ')}] ` +
+      `window=${ARGS.days}d  rollout=${
+        res.rolloutActive ? 'IN FLIGHT' : 'not in flight'
+      }  verdict=${res.verdict}`,
   );
+
+  if (!res.rolloutActive) {
+    L.push(
+      '  (no staged rollout in flight — engagement, funnel, cohort and restore-related',
+    );
+    L.push(
+      '   measurement still runs; only the ladder volume check above is skipped)',
+    );
+  }
 
   if (res.volume) {
     const r =
@@ -496,9 +560,7 @@ function render(cfg, res) {
       `  volume: ${res.volume.actual} users vs ~${res.volume.expected} expected (${r} of estimate)`,
     );
   } else {
-    L.push(
-      '  volume: skipped — pass --fraction=<live rollout %> to enable the sanity check',
-    );
+    L.push(`  volume: skipped — ${res.volumeSkipped}`);
   }
 
   for (const b of res.builds) {
@@ -622,8 +684,12 @@ function render(cfg, res) {
 async function main() {
   const cfg = loadConfig();
   if (!cfg) {
+    // NOTE: this is now the ONLY config-shaped reason to skip. It fires when the
+    // file is missing/unparseable or carries no `engagement` block — i.e. nothing
+    // is configured to measure. It deliberately no longer fires on `active:false`.
     const msg =
-      'rollout-engagement: no active rollout (or no `engagement` block) — skipping.';
+      'rollout-engagement: no `engagement` block in docs/operations/active-rollout.json ' +
+      '(or the file is missing/unparseable) — nothing configured to measure, skipping.';
     console.log(
       ARGS.json ? JSON.stringify({skipped: true, reason: msg}, null, 2) : msg,
     );

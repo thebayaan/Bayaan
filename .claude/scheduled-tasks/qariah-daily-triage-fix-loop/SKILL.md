@@ -22,7 +22,15 @@ than one that says nothing. Do not re-add specifics here. Fix them at the source
 test -f docs/operations/active-rollout.json && node -e 'const r=require("./docs/operations/active-rollout.json"); process.exit(r.active?0:1)' && echo ROLLOUT_ACTIVE
 ```
 
-If that prints nothing, there is no active rollout — skip to Part B. Otherwise read the JSON
+If that prints nothing, there is **no active LADDER** — but do NOT skip to Part B. Follow
+Step 1.5 anyway: it tells you to run the production-close pass, then to skip only the
+ladder-specific items while still running the **standing measurements** (engagement, and the
+v1→v2 restore primary signal). Those measure builds and user behaviour, not a ramp.
+Rollout state gates ladder reporting; it does not gate measurement. This file used to say
+"skip to Part B", which on 2026-09-04 switched the restore signal off for three days the
+moment the rollout completed.
+
+Either way — ladder in flight or not — read the JSON
 and follow **Step 1.5 of the `qariah-triage-loop` skill, in order.** The JSON carries the
 release and builds, the ladder and pause gate, the baseline to compare against, the watch
 signals, the engagement config, and — importantly — which reports are **expected** rather
