@@ -5,8 +5,9 @@ description: Daily Qariah v2 rollout watch + issue→fix→draft-PR loop; draft-
 
 Run the Qariah v2 daily triage-fix loop, **rollout-aware**.
 
+0. Run `bash ~/.claude/skills/machine-preflight/preflight.sh` first. It names each absent tool and each absent credential. Read the `GAP` lines before you diagnose anything. On 2026-08-30 this task read the rollout as inactive because `node` was absent, not because the rollout had stopped. A false all-clear on a live rollout is the worst output this task can produce.
 1. cd to ~/claude/qariah-v2. Run `git fetch && git checkout qariah-main && git pull --ff-only origin qariah-main`.
-2. If offline or `gh api user` fails, exit cleanly with a one-line note — do NOT error.
+2. If offline or `gh api user` fails, exit cleanly with a one-line note — do NOT error. Name the cause from the preflight output. Do not write "missing dependency".
 
 ## PART A — ROLLOUT WATCH (do this FIRST, before the issue queue)
 
@@ -21,7 +22,15 @@ than one that says nothing. Do not re-add specifics here. Fix them at the source
 test -f docs/operations/active-rollout.json && node -e 'const r=require("./docs/operations/active-rollout.json"); process.exit(r.active?0:1)' && echo ROLLOUT_ACTIVE
 ```
 
-If that prints nothing, there is no active rollout — skip to Part B. Otherwise read the JSON
+If that prints nothing, there is **no active LADDER** — but do NOT skip to Part B. Follow
+Step 1.5 anyway: it tells you to run the production-close pass, then to skip only the
+ladder-specific items while still running the **standing measurements** (engagement, and the
+v1→v2 restore primary signal). Those measure builds and user behaviour, not a ramp.
+Rollout state gates ladder reporting; it does not gate measurement. This file used to say
+"skip to Part B", which on 2026-09-04 switched the restore signal off for three days the
+moment the rollout completed.
+
+Either way — ladder in flight or not — read the JSON
 and follow **Step 1.5 of the `qariah-triage-loop` skill, in order.** The JSON carries the
 release and builds, the ladder and pause gate, the baseline to compare against, the watch
 signals, the engagement config, and — importantly — which reports are **expected** rather
@@ -36,9 +45,15 @@ The same now applies to `release-health.mjs`, `play-vitals.mjs` and `rollout-eng
 all present on qariah-main. Just run them:
 
 ```bash
-cd ~/claude/qariah-v2 && set -a && source .env.local && set +a
-node scripts/asc-phased-release.mjs status
+~/.claude/bin/qariah-run node scripts/asc-phased-release.mjs status
 ```
+
+**Always invoke ops scripts through `~/.claude/bin/qariah-run`** (it loads `.env.local`, then
+execs the command; `-C <dir>` runs it in another worktree). Do NOT hand-write
+`cd … && set -a && source .env.local && set +a && node …`. Permission rules match on command
+PREFIX, so every distinct compound chain is an unmatchable new string and prompts the owner
+individually — on 2026-09-01 that meant a prompt on essentially every step of an unattended
+run. The wrapper collapses them all to one allowlisted prefix.
 
 If one is ever missing again, that is a REGRESSION worth reporting, not a workaround to
 improvise around — say so in the report rather than resolving it quietly from a branch.
@@ -78,8 +93,7 @@ notification — a ramp anomaly buried under six draft PRs is a missed ramp anom
 **GENERATE the card; never hand-write a headline.** The report format lives in a script:
 
 ```bash
-cd ~/claude/qariah-v2 && set -a && source .env.local && set +a
-node scripts/daily-card.mjs --ios='<phase>' --android='<fraction>'
+~/.claude/bin/qariah-run node scripts/daily-card.mjs --ios='<phase>' --android='<fraction>'
 ```
 
 Paste its output verbatim. It renders the since-launch population, the per-user journey

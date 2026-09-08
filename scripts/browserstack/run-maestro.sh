@@ -25,6 +25,10 @@
 # makes it look like a config problem). Full write-up + the manual App Live fallback:
 # docs/operations/regression-test-plan.md § "Stage 2".
 set -euo pipefail
+
+# Temporary files honour TMPDIR. macOS gives each user a private temp dir;
+# a hardcoded /tmp is world-writable and is denied under the agent sandbox.
+TMP_BASE="${TMPDIR:-/tmp}"; TMP_BASE="${TMP_BASE%/}"
 cd "$(git rev-parse --show-toplevel)"
 
 SET="smoke"; APP_URL=""; SWEEP_TAG=""; PLATFORM=""
@@ -56,7 +60,7 @@ if [ -z "$APP_URL" ]; then
 fi
 
 # 1. Zip the flow suite (Maestro App Automate takes a zip of the .maestro flows).
-ZIP="/tmp/qariah-maestro-${SET}.zip"; rm -f "$ZIP"
+ZIP="$TMP_BASE/qariah-maestro-${SET}.zip"; rm -f "$ZIP"
 ( cd .maestro && zip -qr "$ZIP" config.yaml subflows flows )
 echo "▶ test-suite zip: $ZIP" >&2
 
@@ -114,10 +118,10 @@ let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
   if (devs.length===0) { console.log("VERDICT=EMPTY"); process.exit(0); }
   if (total===0)       { console.log("VERDICT=NO_TESTS"); process.exit(0); }
   console.log(failed===0 ? "VERDICT=PASS" : "VERDICT=FAIL");
-});' > /tmp/qariah-bs-verdict-$$.txt 2>&1 || true
-cat /tmp/qariah-bs-verdict-$$.txt >&2
-VERDICT="$(grep -o 'VERDICT=[A-Z_]*' /tmp/qariah-bs-verdict-$$.txt | tail -1 | cut -d= -f2)"
-rm -f /tmp/qariah-bs-verdict-$$.txt
+});' > "$TMP_BASE/qariah-bs-verdict-$$.txt" 2>&1 || true
+cat "$TMP_BASE/qariah-bs-verdict-$$.txt" >&2
+VERDICT="$(grep -o 'VERDICT=[A-Z_]*' "$TMP_BASE/qariah-bs-verdict-$$.txt" | tail -1 | cut -d= -f2)"
+rm -f "$TMP_BASE/qariah-bs-verdict-$$.txt"
 
 case "$ST:$VERDICT" in
   passed:PASS) echo "✅ $SET/$PLATFORM PASS — https://app-automate.browserstack.com/builds/$BUILD_ID"; exit 0 ;;

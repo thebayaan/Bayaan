@@ -75,7 +75,7 @@ The raw-`adb` platform steps below share that one device too. If a parallel devi
    - Note: `npm run ios` exits before xcodebuild finishes (Sprint 19 standing rule). Do NOT treat the shell exit as build-complete. Watch `ps aux | grep xcodebuild` or poll `xcrun simctl get_app_container booted com.qariah.app` until it returns the installed-app path or errors. Background the build with a watcher PID.
 3. **Verify "launched past splash."** Confirm BOTH:
    - `xcrun simctl get_app_container booted com.qariah.app` returns the app container path (install succeeded).
-   - Screenshot via `xcrun simctl io booted screenshot /tmp/qariah-bootgate-ios.png` shows content beyond the splash logo. Inspect the image — splash is centered logo on background; "past splash" is the Listen tab / sign-in / onboarding card / actual content.
+   - Screenshot via `xcrun simctl io booted screenshot "$TMPDIR/qariah-bootgate-ios.png"` shows content beyond the splash logo. Inspect the image — splash is centered logo on background; "past splash" is the Listen tab / sign-in / onboarding card / actual content.
 4. **Tail the system log for the last 30 seconds.** `xcrun simctl spawn booted log show --last 30s --predicate 'subsystem == "com.qariah.app"'` (or `com.qariah.app.beta` for variants). No `Crashed:` or `swift_abortRetainUnowned` lines.
 
 ### Android
@@ -88,10 +88,10 @@ The raw-`adb` platform steps below share that one device too. If a parallel devi
    - Release/installed app: `monkey -p com.qariah.app -c android.intent.category.LAUNCHER 1`
 5. **Verify "launched past splash."** Confirm BOTH:
    - `adb shell dumpsys activity activities | grep -i topResumedActivity` shows `com.qariah.app/.MainActivity` (or the variant) — NOT the splash activity, NOT the system launcher.
-   - Screenshot via `adb exec-out screencap -p > /tmp/qariah-bootgate-android.png` shows content beyond splash.
+   - Screenshot via `adb exec-out screencap -p > "$TMPDIR/qariah-bootgate-android.png"` shows content beyond splash.
 6. **Reciter-profile render check (TECH_DEBT #114 — Android-only).** The 2026-06-04 whole-catalog hotfix shipped a single-tab reciter-profile **skeleton hang** that the splash/Listen-tab gate was blind to — and iOS structurally cannot catch it (Android's `ScrollView` skips `onContentSizeChange` for a non-scrollable single-tab pager, so the `neighborsReady` gate never lifts; UIScrollView always fires the callback). Verify the surah list renders:
    - From the Listen tab, tap a reciter card: `adb shell input tap <x> <y>` (device-coordinate caveat — Sprint 15: read coords from the screencap header, not the on-screen viewer). Open a **SINGLE-REWAYA** reciter — exactly one rewaya tab (e.g. a Hafs · Murattal reciter such as **Zaynab Talha** or **Hajjah Maria Ulfah**; Chaymae Belhadri / Bara'a Mahfouz / A'tii Qah Suhaimi also work). Most of the Qariah catalog is `userUploads:false` single-rewayah — exactly the class that hung.
-   - Screencap: `adb exec-out screencap -p > /tmp/qariah-bootgate-android-reciter.png`.
+   - Screencap: `adb exec-out screencap -p > "$TMPDIR/qariah-bootgate-android-reciter.png"`.
    - **Assert the surah rows RENDER within ~6s** — numbered surah names (Al-Fatihah, Al-Baqarah, …), not skeleton/shimmer placeholders.
    - **No cold-pressure setup, no ×5 loop.** The "force a cold launch under load to win the race" technique was dropped — the pressure theory didn't pan out (real cause: the gorhom-backdrop invisible-UI-layer, Redmi H3 fix, PR #214/#227). A skeleton hang here is a **dropped fix to find in the diff** (see Failure handling), and real-world recurrence is caught in the field by the reciter-profile surah-list watchdog (`reciter-profile-surahs-stalled`). RELEASE is still preferred — debug slowness is a separate non-signal (hard-rule #15).
 7. **Audio-onset stutter check (RELEASE, advisory — note in report, NOT a hard gate yet).** On the same single-rewaya reciter, start playback (tap a surah row) and capture audio-buffer logs for ~10s starting at playback onset:
@@ -155,11 +155,11 @@ Return this structure (Markdown or JSON, depending on caller):
 Boot-gate result for <branch> @ <short SHA>
   Variant: <debug | release>
   iOS:     PASS | FAIL — <one-line reason>
-           Screenshot: /tmp/qariah-bootgate-ios.png
+           Screenshot: $TMPDIR/qariah-bootgate-ios.png
            Build log:  <path or "n/a">
   Android: PASS | FAIL — <one-line reason>
-           Screenshot:       /tmp/qariah-bootgate-android.png
-           Reciter (#114):   /tmp/qariah-bootgate-android-reciter.png  (single-rewaya: surah rows render <6s, not skeleton)
+           Screenshot:       $TMPDIR/qariah-bootgate-android.png
+           Reciter (#114):   $TMPDIR/qariah-bootgate-android-reciter.png  (single-rewaya: surah rows render <6s, not skeleton)
            Audio onset:      advisory — <no underrun cluster | N underrun lines at playback start>
            Build log:        <path or "n/a">
   Overall: PASS | FAIL  (PASS iff both halves PASS; audio-onset is advisory, never flips this)

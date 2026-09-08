@@ -67,6 +67,69 @@ const phased = pr.body?.data;
 // Apple's fixed ladder, by day index.
 const LADDER = [1, 2, 5, 10, 20, 50, 100];
 
+// Describe the CURRENT reach of a phased release, from the state AND the day.
+//
+// The day counter alone is not the answer. Apple leaves `currentDayNumber`
+// frozen at whatever rung the ramp had reached when it ended, so a COMPLETE
+// release goes on reporting its last rung forever. Reading a percentage off
+// the day without consulting the state is how a finished, 100% rollout came
+// to be printed as "day=6 ≈50%" for days (2026-09-04) — wrong by half, in the
+// safe-sounding direction, on the one number the ramp is steered by.
+//
+// Returns {pct, text}. `pct` is the honest reach, or null when there isn't
+// one; `text` follows the state token already printed by the caller, so it
+// never repeats the state name.
+function describeReach(st, day) {
+  const rung =
+    typeof day === 'number' && day > 0
+      ? LADDER[Math.min(day - 1, LADDER.length - 1)]
+      : null;
+  const unknown = what => ({pct: null, text: `${what} — reach unknown`});
+  switch (st) {
+    case 'COMPLETE':
+      // Finished: everyone on auto-update can have it. The day is stale, so
+      // report it as provenance only and never as a rung.
+      return {
+        pct: 100,
+        text: `100% of auto-updating users — the ramp is FINISHED${typeof day === 'number' ? ` (day counter frozen at ${day}; it is not the reach)` : ''}`,
+      };
+    case 'ACTIVE':
+      // The live ramp. This is the branch the loop's auto-pause gate reads,
+      // so it keeps the day= and ≈pct% shape exactly as before.
+      return rung == null
+        ? unknown('started but no day counter yet')
+        : {
+            pct: rung,
+            text: `day=${day}  ≈${rung}% of auto-updating users — ADVANCING one rung per day`,
+          };
+    case 'PAUSED':
+      // The rung is accurate — pause freezes exposure where it stands — but
+      // it must not read as "still on schedule".
+      return rung == null
+        ? unknown('paused before the first rung')
+        : {
+            pct: rung,
+            text: `day=${day}  ≈${rung}% of auto-updating users — HELD here; does NOT advance until resumed`,
+          };
+    case 'INACTIVE':
+      // Configured but not started (version not released yet). Nobody is
+      // being phased, so there is no percentage to quote.
+      return {
+        pct: null,
+        text: 'not started — no one is being phased onto this build yet',
+      };
+    default:
+      // An unrecognised state means the ladder mapping above is unverified.
+      // Say so rather than quoting a number that may be as stale as COMPLETE's.
+      return rung == null
+        ? unknown('UNRECOGNISED STATE')
+        : {
+            pct: null,
+            text: `UNRECOGNISED STATE — day=${day} would map to ≈${rung}%, but do not trust that without checking Apple's meaning`,
+          };
+  }
+}
+
 function reportIOS() {
   console.log(`iOS  version ${version.attributes.versionString}  state=${vState}`);
   if (!phased) {
@@ -75,9 +138,11 @@ function reportIOS() {
   }
   const st = phased.attributes.phasedReleaseState;
   const day = phased.attributes.currentDayNumber;
-  const pct = typeof day === 'number' && day > 0 ? LADDER[Math.min(day - 1, LADDER.length - 1)] : 0;
-  console.log(`     phased release: ${st}  day=${day ?? '-'}  ≈${pct}% of auto-updating users`);
-  if (st === 'ACTIVE' && pct >= 20) {
+  const {pct, text} = describeReach(st, day);
+  console.log(`     phased release: ${st}  ${text}`);
+  // Only an ACTIVE ramp can overshoot: PAUSED holds, COMPLETE has nowhere
+  // left to go, INACTIVE has not started.
+  if (st === 'ACTIVE' && pct != null && pct >= 20) {
     console.log('     ⛔ AT/PAST 20% AND STILL ADVANCING — pause now if you meant to stop here.');
   }
 }

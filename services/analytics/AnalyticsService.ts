@@ -51,6 +51,8 @@ import {
   SignInSucceededProps,
   SignInFailedProps,
   SignInAbandonedProps,
+  type PlaybackStalledProps,
+  type PlaybackFirstAudioProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
@@ -89,11 +91,11 @@ function isConsentGranted(): boolean {
 
 class AnalyticsServiceImpl {
   private posthog: PostHog | null = null;
-  private deviceId: string = '';
-  private enabled: boolean = true;
+  private deviceId = '';
+  private enabled = true;
   private meaningfulListenTracker: MeaningfulListenTracker;
   private sessionStartTime: number = Date.now();
-  private sessionListenMs: number = 0;
+  private sessionListenMs = 0;
 
   constructor() {
     this.meaningfulListenTracker = new MeaningfulListenTracker(
@@ -121,7 +123,25 @@ class AnalyticsServiceImpl {
   setPostHogInstance(instance: PostHog): void {
     if (!this.enabled) return;
     this.posthog = instance;
-    instance.register({platform: 'mobile'});
+    // `debug_id` is the anonymous device UUID a user can copy from
+    // Settings -> Privacy. It rides as a SUPER PROPERTY, so every event carries
+    // it and a support ticket can be looked up with
+    // `properties.debug_id = '<uuid>'`.
+    //
+    // NOT identify(). PostHog mints its own anonymous distinct_id and this app
+    // deliberately never identifies the device, because identify() creates a
+    // server-side person profile — a heavier, more sensitive object than a
+    // property. Measured 2026-08-27: a real tester's events carried
+    // distinct_id 019ee501-… while their copied debug id was 6756d487-…, so a
+    // debug id looked up against distinct_id finds nothing. A super property
+    // closes that gap without creating a profile.
+    //
+    // `deviceId` is set in initialize(); guard in case that ordering ever
+    // changes, so a blank value never becomes a super property.
+    instance.register({
+      platform: 'mobile',
+      ...(this.deviceId ? {debug_id: this.deviceId} : {}),
+    });
     // Honor the user's runtime opt-out choice on the fresh instance — but only
     // once the persisted choice has hydrated, so we don't optIn() on the
     // default before a saved opt-out loads. If already hydrated, apply now;
@@ -375,6 +395,14 @@ class AnalyticsServiceImpl {
 
   trackSplashStalled(props: SplashStalledProps): void {
     this.capture(ANALYTICS_EVENTS.SPLASH_STALLED, {...props});
+  }
+
+  trackPlaybackStalled(props: PlaybackStalledProps): void {
+    this.capture(ANALYTICS_EVENTS.PLAYBACK_STALLED, {...props});
+  }
+
+  trackPlaybackFirstAudio(props: PlaybackFirstAudioProps): void {
+    this.capture(ANALYTICS_EVENTS.PLAYBACK_FIRST_AUDIO, {...props});
   }
 
   trackPlaybackKilledInBackground(

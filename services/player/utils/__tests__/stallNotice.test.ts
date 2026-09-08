@@ -72,24 +72,32 @@ describe('advanceStallTracker', () => {
     expect(notices).toEqual([null, 'slow']);
   });
 
-  it('clears the moment playback actually starts', () => {
+  it('clears once playback is SUSTAINED, not on one advancing tick', () => {
+    // Measured on an iOS simulator: the failing player advanced for one or two
+    // ticks and then waited six, over and over. So a single advancing tick is
+    // the stutter's own signature and cannot be the clear condition. Three
+    // consecutive healthy ticks clears it, which is a few seconds at 1 Hz.
     const notices = run([
       {nowMs: 0, state: 'buffering', positionSec: 0},
       {nowMs: T.stalledMs, state: 'buffering', positionSec: 0},
-      {nowMs: T.stalledMs + 500, state: 'playing', positionSec: 0.5},
+      {nowMs: T.stalledMs + 1000, state: 'playing', positionSec: 1},
+      {nowMs: T.stalledMs + 2000, state: 'playing', positionSec: 2},
+      {nowMs: T.stalledMs + 3000, state: 'playing', positionSec: 3},
     ]);
-    expect(notices).toEqual([null, 'stalled', null]);
+    expect(notices).toEqual([null, 'stalled', 'stalled', 'stalled', null]);
   });
 
-  it('clears when position advances even while still buffering', () => {
-    // Buffering that is genuinely making progress must not nag the user.
+  it('holds the notice until progress is SUSTAINED, not on one jump', () => {
+    // A burst of audio followed by another wait is the measured stutter, not
+    // recovery. Ticks 3 and 4 are one healthy tick and then a stalled one, so
+    // the run never reaches three and the notice correctly persists.
     const notices = run([
       {nowMs: 0, state: 'buffering', positionSec: 0},
       {nowMs: T.slowMs, state: 'buffering', positionSec: 0},
       {nowMs: T.slowMs + 100, state: 'buffering', positionSec: 5},
       {nowMs: T.slowMs + 200, state: 'buffering', positionSec: 5},
     ]);
-    expect(notices).toEqual([null, 'slow', null, null]);
+    expect(notices).toEqual([null, 'slow', 'slow', 'slow']);
   });
 
   it('ignores sub-epsilon position jitter — that is not progress', () => {
@@ -108,6 +116,7 @@ describe('advanceStallTracker', () => {
       {nowMs: T.stalledMs, state: 'buffering', positionSec: 60},
       {nowMs: T.stalledMs + 10, state: 'buffering', positionSec: 5},
     ]);
+    // The seek restarts the window, so the third tick reports nothing.
     expect(notices).toEqual([null, 'stalled', null]);
   });
 
@@ -193,7 +202,7 @@ describe('advanceStallTracker', () => {
     }
   });
 
-  it('clears a timed-out stall as soon as audio actually moves', () => {
+  it('clears a timed-out stall once audio moves for a sustained run', () => {
     // loadTimedOut stays true until the next load, so position movement is
     // what must clear the notice — otherwise it would stick during playback.
     const notices = run([
@@ -216,8 +225,59 @@ describe('advanceStallTracker', () => {
         positionSec: 6,
         loadTimedOut: true,
       },
+      {
+        nowMs: T.stalledMs + 3000,
+        state: 'playing',
+        positionSec: 9,
+        loadTimedOut: true,
+      },
     ]);
-    expect(notices).toEqual([null, 'stalled', null, null]);
+    expect(notices).toEqual([null, 'stalled', 'stalled', 'stalled', null]);
+  });
+
+  // --- the iOS trigger: AVPlayer's own account ---------------------------
+  // On iOS neither other trigger fires. The item reaches readyToPlay, so
+  // loadTimedOut stays false and the store can sit at 'ready'. Measured: the
+  // playhead frozen 31 s while AVPlayer reported waitingToPlayAtSpecifiedRate.
+
+  it("reports a stall on playerWaiting even when the store says 'ready'", () => {
+    const notices = run([
+      {nowMs: 0, state: 'ready', positionSec: 3.16, playerWaiting: true},
+      {nowMs: T.slowMs, state: 'ready', positionSec: 3.16, playerWaiting: true},
+      {
+        nowMs: T.stalledMs,
+        state: 'ready',
+        positionSec: 3.16,
+        playerWaiting: true,
+      },
+    ]);
+    expect(notices).toEqual([null, 'slow', 'stalled']);
+  });
+
+  it('ignores playerWaiting when the user deliberately stopped', () => {
+    for (const state of ['paused', 'stopped', 'ended', 'error']) {
+      const notices = run([
+        {nowMs: 0, state, positionSec: 9, playerWaiting: true},
+        {nowMs: T.stalledMs, state, positionSec: 9, playerWaiting: true},
+      ]);
+      expect(notices).toEqual([null, null]);
+    }
+  });
+
+  it('clears once the player stops waiting and audio sustains', () => {
+    const notices = run([
+      {nowMs: 0, state: 'ready', positionSec: 3.16, playerWaiting: true},
+      {
+        nowMs: T.stalledMs,
+        state: 'ready',
+        positionSec: 3.16,
+        playerWaiting: true,
+      },
+      {nowMs: T.stalledMs + 1000, state: 'playing', positionSec: 4.5},
+      {nowMs: T.stalledMs + 2000, state: 'playing', positionSec: 5.5},
+      {nowMs: T.stalledMs + 3000, state: 'playing', positionSec: 6.5},
+    ]);
+    expect(notices).toEqual([null, 'stalled', 'stalled', 'stalled', null]);
   });
 
   it('does not report when the clock does not advance', () => {
@@ -267,6 +327,9 @@ describe('advanceStallTracker', () => {
       waitingSince: 0,
       lastPositionSec: 0,
       notice: null,
+      healthyStreak: 0,
+      prevTickMs: null,
+      prevTickPositionSec: 0,
     };
     const input = {nowMs: T.stalledMs, state: 'buffering', positionSec: 0};
     expect(advanceStallTracker(prev, input)).toEqual(
@@ -276,7 +339,12 @@ describe('advanceStallTracker', () => {
   });
 
   it('honours custom thresholds', () => {
-    const custom = {slowMs: 100, stalledMs: 200, progressEpsilonSec: 0.25};
+    const custom = {
+      slowMs: 100,
+      stalledMs: 200,
+      progressEpsilonSec: 0.25,
+      minProgressRate: 0.5,
+    };
     let t = advanceStallTracker(
       INITIAL_STALL_TRACKER,
       {nowMs: 0, state: 'buffering', positionSec: 0},

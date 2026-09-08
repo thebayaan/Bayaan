@@ -7,7 +7,7 @@
  * Resolves duplicate cells (same reciter+style+surah, multiple v1 rows): prefer is_full=true,
  * tie-break on `updated_at` DESC.
  *
- * Outputs to /tmp/sprint-19-backfill/:
+ * Outputs to $TMPDIR/sprint-19-backfill/:
  *   - preview.json      — final per-(reciter, rewayat) surah_metadata payload
  *   - dup-review.csv    — the 78 multi-entry cells with our chosen winner + losers
  *   - misses.csv        — v1 rows that didn't match a v2 catalog cell
@@ -17,6 +17,8 @@
  */
 import {MongoClient} from 'mongodb';
 import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 
 const envText = readFileSync('.env.local', 'utf8');
 for (const line of envText.split('\n')) {
@@ -24,7 +26,9 @@ for (const line of envText.split('\n')) {
   if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
 }
 
-const OUT = '/tmp/sprint-19-backfill';
+// Temp files honour TMPDIR via os.tmpdir(); a hardcoded /tmp is world-writable
+// and is denied under the agent sandbox.
+const OUT = path.join(os.tmpdir(), 'sprint-19-backfill');
 mkdirSync(OUT, {recursive: true});
 
 const norm = (s) => (s ?? '').toString().toLowerCase().trim().replace(/\s+/g, ' ');

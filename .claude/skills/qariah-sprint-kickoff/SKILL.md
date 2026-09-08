@@ -19,7 +19,7 @@ Before doing anything else, read these in full:
 2. `~/claude/qariah-v2/HANDOFF.md` — stable pointer to the most recent per-sprint handoff (under `planning/handoffs/handoff-sprint-{N}.md`). Follow the pointer and read that handoff too — its "Deferred to Sprint N+1" section is the primary input to scope.
 3. **`~/claude/qariah-v2/planning/ACTIVE_SPRINTS.md`** — live manifest of in-flight sprints. The collision-detection step (Step 0.5 below) reads from here.
 
-Also surface from memory: `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/MEMORY.md` is auto-loaded; skim the **Current state** section for the latest sprint-state entry.
+Also surface from memory: `~/.claude/projects/-Users-agents-claude-qariah-v2/memory/MEMORY.md` is auto-loaded; skim the **Current state** section for the latest sprint-state entry.
 
 Run `git worktree list` to corroborate what the manifest says — if a worktree appears on disk but isn't in the manifest (or vice versa), surface the drift to the user before proceeding.
 
@@ -113,7 +113,7 @@ Pull the bucketed partition from the canonical digest (read-only; writes nothing
 
 ```bash
 cd ~/claude/qariah-v2
-node scripts/triage-digest.mjs --json --dry-run 2>/dev/null > /tmp/kickoff-issue-backlog.json
+node scripts/triage-digest.mjs --json --dry-run 2>/dev/null > "$TMPDIR/kickoff-issue-backlog.json"
 ```
 
 - **Offline / `gh` unauthenticated** (`gh api user` fails) → note "filed-issue backlog not
@@ -140,6 +140,34 @@ PR link — which are *landed at close* (`post-sprint` Step 0.6), not re-impleme
 Both go into the GATE 1 scope presentation so the user approves the story set AND which draft
 PRs to adopt in one pass.
 
+**Policy mode (daily auto-sprint, `qariah-sprint-run` invoked by `qariah-daily-auto-sprint`).**
+Read `docs/operations/auto-sprint-policy.json` and compute the scope mechanically:
+
+```bash
+node scripts/triage-digest.mjs --json --dry-run > "$TMPDIR/digest.json"
+gh pr list -R omar-zarka/qariah-v2 --state open \
+  --json number,title,headRefName,url,mergeable,statusCheckRollup,labels,isDraft > "$TMPDIR/prs.json"
+```
+
+- A PR is a **loop draft** when it carries the `remediation-drafted` label **or** its
+  `headRefName` matches one of `adopt.branchPatterns` (`qariah/fix-*`, `qariah/triage-*`),
+  and does not match `adopt.excludeBranchPatterns` (`ops/*`, `qariah/repro-*`). Either
+  signal alone is enough — the 2026-09-07 dry run found the label on the issues but not
+  on the PRs, which made every draft invisible to a label-only query.
+- **Adopt** every loop draft whose `statusCheckRollup` has no `FAILURE` and whose
+  `mergeable` is `MERGEABLE`, up to `adopt.max`. A draft with a red check is left for the loop's Step 3.5
+  (CI follow-up), not adopted.
+- **Pick up** `loopQueue` entries (bucket `actionable`, not pinned, not an incident umbrella)
+  that have **no** open draft PR and whose body + comments pass
+  `node scripts/lib/evidence-block.mjs`, up to `pickup.max`. Each becomes one story.
+- **Hold** everything in `hold.buckets` / `hold.labels`. List them for the card's `HELD`
+  section; do not scope them.
+- Write the result to `planning/auto-sprints/<YYYY-MM-DD>-plan.md` (goal: "daily bug-fix
+  sprint <date>", the adoption list, the pickup stories with their Evidence pointers, the held
+  list). **Do not present it with `AskUserQuestion`** — the policy file is the approval.
+- **Empty adopt + empty pickup → stop the whole run** with the one line `nothing to ship`
+  (`skipWhenEmpty`). No worktree, no boot-gate, no beta.
+
 ## Step 4 — Scope the sprint + verify scope with user
 
 Use the rebuild plan (`~/claude/qariah-v2/planning/qariah-v2-rebuild-plan.md`) as the source of truth for sprint sequence (Sprint 0–5). For sprints beyond 5 (v2.x backlog), reference the deferred-features register and the last handoff's "Deferred to Sprint N+1" section.
@@ -157,7 +185,7 @@ Combine the carryover stories (from handoff) + Bucket A picks (from step 3) + se
 - **Loop-drafted PRs to adopt at close** (from Step 3.5) — each `#ref` + PR link. These are *landed* via `post-sprint` Step 0.6, not re-implemented as stories; list them separately so they're not confused with new build work.
 - Boot-gate verification plan (iOS + Android, both)
 
-**Verify scope back to the user.** Present the scope as a short summary — goal, story list (max 1-line each), divergences, upstream-PR targets, TECH_DEBT rows being bundled, **and the loop-drafted PRs to adopt (with #refs)**. **Proceed unless the user objects in the same turn.** This is a soft gate, not a hard one — for a cold-start `/qariah-sprint-kickoff` the goal is to move into worktree setup without a second prompt unless the user pushes back.
+**Verify scope back to the user** (skip in policy mode — the policy file is the approval; log the scope into the plan file instead). Present the scope as a short summary — goal, story list (max 1-line each), divergences, upstream-PR targets, TECH_DEBT rows being bundled, **and the loop-drafted PRs to adopt (with #refs)**. **Proceed unless the user objects in the same turn.** This is a soft gate, not a hard one — for a cold-start `/qariah-sprint-kickoff` the goal is to move into worktree setup without a second prompt unless the user pushes back.
 
 ## Step 5 — Set up the sprint worktree + register in manifest
 
@@ -197,7 +225,7 @@ Do NOT inline `npm run ios` / `npm run android` here. The single-source-of-truth
 
 ## Step 7 — Update memory
 
-Add or update the sprint-state entry in `~/.claude/projects/-Users-omarzarka-claude-qariah-v2/memory/project_sprint_state.md`:
+Add or update the sprint-state entry in `~/.claude/projects/-Users-agents-claude-qariah-v2/memory/project_sprint_state.md`:
 - Sprint N goal
 - Stories scoped (including TECH_DEBT rows bundled)
 - Worktree path

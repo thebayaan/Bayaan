@@ -19,7 +19,8 @@ sessions, but it's the single best map of the repo) + `planning/`.
 | Tool | Version | Notes |
 |---|---|---|
 | Node | ≥ 20 LTS | `nvm` recommended |
-| Java (JDK) | **21** (NOT 24/25) | Android builds fail on Java 24+. `brew install openjdk@21`. The `npm run android` script pins it via `/usr/libexec/java_home -v 21`. |
+| Java (JDK) | **21** (NOT 24/25) | Runs Gradle itself. Android builds fail on Java 24+. `brew install openjdk@21`. The `npm run android` script pins it via `/usr/libexec/java_home -v 21`. |
+| Java (JDK) | **17, as well as 21** | The Android build TOOLCHAIN, a separate requirement from the JDK that launches Gradle — react-native and expo-modules-core declare `jvmToolchain(17)`, and **21 does not satisfy it**. `brew install --cask temurin@17`. Miss it and Gradle tries to auto-provision one, then dies with ``JvmVendorSpec does not have member field 'IBM_SEMERU'`` — a message naming neither Java nor the toolchain (TECH_DEBT #206). `npm run bootstrap` warns you before you hit it. |
 | Xcode | latest stable | iOS builds + CocoaPods. After a major Xcode update, purge `~/Library/Developer/Xcode/DerivedData/Qariah-*` (CLAUDE.md hard-rule #13). |
 | CocoaPods | bundled w/ Xcode toolchain | `pod install` runs on first `npm run ios` |
 | Android Studio + SDK | latest | set `ANDROID_HOME`. Emulator + `adb`. |

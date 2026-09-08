@@ -441,7 +441,7 @@ const KNOWLEDGE = [
 ];
 
 // ---------------------------------------------------------------------------
-// OAuth — mint a token from the SA via RS256 JWT (mirrors /tmp/play-vitals/fetch.mjs).
+// OAuth — mint a token from the SA via RS256 JWT.
 // ---------------------------------------------------------------------------
 /* global Buffer */ // Buffer is a Node.js built-in; eslint env lacks node:true
 const b64u = o =>

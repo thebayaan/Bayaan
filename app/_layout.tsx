@@ -65,6 +65,7 @@ import {
   diagNav,
 } from '@/services/diagnostics/diagnostics';
 import {startMemoryWatch} from '@/services/diagnostics/memoryWatch';
+import {getDebugId, DEBUG_ID_UNKNOWN} from '@/services/diagnostics/debugId';
 import {
   markBootStarted,
   markBootStep,
@@ -259,6 +260,21 @@ if (analyticsEnabled) {
       return event;
     },
   });
+
+  // Anonymous debug ID — the one string a bug reporter hands us. PostHog
+  // already uses this device UUID as its distinct id, but Sentry did not carry
+  // it, so a report could not be matched across the two tools. This closes that
+  // gap.
+  //
+  // It is a TAG, not a context, on purpose: Sentry indexes tags, so support can
+  // search `debug_id:<value>` and filter issues by it. A context is only
+  // visible after you open a single event, which does not answer "find this
+  // user's events".
+  //
+  // The value is the anonymous device UUID and nothing else. Never set the QF
+  // OAuth subject, an email, or any email-derived value here.
+  const debugId = getDebugId();
+  if (debugId !== DEBUG_ID_UNKNOWN) Sentry.setTag('debug_id', debugId);
 
   // Build-flag activation path (one-off diagnostic APK). The remote-flag path
   // (PostHog `diagnostics_mode`) is wired in AnalyticsConnector once flags load.

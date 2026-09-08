@@ -68,9 +68,9 @@ async function loadService(envEnabled: string | undefined): Promise<{
   }
   jest.resetModules();
   mockStorage.clear();
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+
   const mod = require('../AnalyticsService');
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
+
   const consentMod = require('@/store/analyticsConsentStore');
   const consentStore: ConsentStore = consentMod.useAnalyticsConsentStore;
   // Initialize while the env flag is still set — the service latches `enabled`
@@ -108,8 +108,33 @@ describe('AnalyticsService', () => {
         >[0],
       );
 
-      expect(posthog.register).toHaveBeenCalledWith({platform: 'mobile'});
+      // `debug_id` rides as a super property so a copied debug id can be
+      // looked up as `properties.debug_id`. It must NOT arrive via identify():
+      // that creates a server-side person profile, which this app avoids.
+      expect(posthog.register).toHaveBeenCalledWith(
+        expect.objectContaining({platform: 'mobile'}),
+      );
+      const registered = posthog.register.mock.calls[0][0];
+      expect(typeof registered.debug_id).toBe('string');
+      expect(registered.debug_id.length).toBeGreaterThan(0);
       expect(posthog.identify).not.toHaveBeenCalled();
+    });
+
+    it('never registers a blank debug_id as a super property', async () => {
+      // A blank value would be worse than an absent one: every event would
+      // carry an empty property that silently matches nothing.
+      const {analyticsService} = await loadService(undefined);
+      // @ts-expect-error - reach into the private field to force the edge case
+      analyticsService.deviceId = '';
+      const posthog = makeFakePostHog();
+      analyticsService.setPostHogInstance(
+        posthog as unknown as Parameters<
+          typeof analyticsService.setPostHogInstance
+        >[0],
+      );
+      const registered = posthog.register.mock.calls[0][0];
+      expect(registered).not.toHaveProperty('debug_id');
+      expect(registered.platform).toBe('mobile');
     });
 
     it('forwards event name and props to posthog.capture', async () => {

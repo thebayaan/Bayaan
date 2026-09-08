@@ -39,7 +39,7 @@ This is the hard-rule #5 gate, now matrix-wide. If Stage 1 fails on any device t
 
 ## Stage 2 — BrowserStack full regression
 
-> ### ⚠️ BLOCKED: the subscription is **App Live**, not **App Automate** (verified 2026-08-04)
+> ### ⚠️ BLOCKED: App Automate is on the account, but its minutes are spent (re-verified 2026-09-07)
 >
 > **This whole stage is currently unavailable, and no amount of harness fixing changes that.**
 > Read this before re-diagnosing a BrowserStack failure.
@@ -51,12 +51,19 @@ This is the hard-rule #5 gate, now matrix-wide. If Stage 1 fails on any device t
 > | **App Automate** | automated test execution (Appium / Espresso / XCUITest / **Maestro**) | full REST API — upload app, upload suite, run on a device matrix, poll results. **This is what `scripts/browserstack/run-maestro.sh` needs.** |
 > | **App Live** | a human interactively driving one real device streamed in a browser | **upload only** — there is NO API to start a session, tap, swipe, or run a flow |
 >
-> Qariah's subscription is **App Live**. The App Automate side is the free tier and its trial
-> minutes are spent, so `POST /app-automate/upload` returns **HTTP 403
-> `BROWSERSTACK_TESTING_TIME_LIMIT_EXHAUSTED`**. The credentials are valid — read-only
-> endpoints (`app-automate/plan.json`, `devices.json`, `maestro/v2/builds`) all return 200,
-> which makes this look like a config bug when it is an entitlement one. Endpoint reality:
+> **The account HAS App Automate, and the Maestro runner is available on it.** It sits on the
+> **Free** plan (`automate_plan: "Free"`, 5 parallel sessions). The trial minutes are spent, so
+> `POST /app-automate/upload` returns **HTTP 403
+> `BROWSERSTACK_TESTING_TIME_LIMIT_EXHAUSTED`** — and it returns that before it reads the file,
+> so an empty POST reproduces it. The credentials are valid, and every read-only endpoint
+> returns 200, so the block looks like a config bug when it is an entitlement one.
 >
+> Do **not** read this section as *"we do not have App Automate"*. We do. It has no minutes.
+> The earlier version of this note said the subscription was App Live only; that was wrong.
+> Endpoint reality (re-probed 2026-09-07):
+>
+> - `POST /app-automate/upload` → **403** `BROWSERSTACK_TESTING_TIME_LIMIT_EXHAUSTED` ← the block
+> - `GET  /app-automate/plan.json`, `devices.json`, `maestro/v2/builds` → **200**
 > - `POST /app-live/upload` → **200** (works)
 > - `GET  /app-live/recent_apps` → **200** (works)
 > - `GET  /app-live/plan.json`, `GET /app-live/devices.json` → **404** (do not exist)
@@ -65,6 +72,28 @@ This is the hard-rule #5 gate, now matrix-wide. If Stage 1 fails on any device t
 > **App Automate** plan. Until then Stage 2 is *manual*: upload the release build to App Live
 > and drive the Samsung One UI / Xiaomi MIUI devices by hand. That still covers the breadth
 > Stage 2 exists for (the device-specific bug class), just without automation or a pass/fail gate.
+>
+> ### What the fleet cannot reach (device catalogue read 2026-09-07)
+>
+> Buy the plan for **breadth on the functional surface** — launch, render, navigate, start
+> playback, across many OEMs and OS versions. Three limits are structural. They do not change
+> when you pay:
+>
+> - **No Galaxy A-series, no itel, no TECNO, no Infinix.** Of 49 Android devices, Samsung
+>   coverage is the S20–S26 flagships, the Tab range, one **Galaxy M32** and a Note 9. The
+>   `vc1717` ANR cluster sits on itel and TECNO hardware, so this fleet cannot reproduce it.
+>   A flagship pass there is a false all-clear, which is worse than no test.
+> - **No audio, and no device lock.** A cloud session gives no audio output, and Maestro
+>   cannot lock the screen or read the OS Now Playing card. The lock-screen ownership class
+>   (TECH_DEBT #213) and any dual-audio defect stay out of reach at every stage.
+> - **The low-end proxies are weak.** The closest are `Xiaomi Redmi Note 11`,
+>   `Samsung Galaxy M32`, `Vivo Y21` and `Motorola Moto G71 5G`. Prefer the Redmi Note 11: it
+>   is `2201117TG`, the largest single contributor to the memory-probe population. Below
+>   Android 11 the fleet keeps only flagships, so low-end Android 10 coverage is gone.
+>
+> An ~$80 physical itel or TECNO buys more of the ANR signal than a plan does, because it is
+> the hardware class that reproduces. Treat the plan as a standing breadth gate, not as an
+> answer to a live audio defect.
 >
 > ```bash
 > # stage a build for a manual App Live session (both platforms accepted)
@@ -86,7 +115,7 @@ This is the hard-rule #5 gate, now matrix-wide. If Stage 1 fails on any device t
 | | |
 |---|---|
 | **Runs** | every publish (the functional content of Tier 2) — and the *full* device set on release candidates / after an upstream-absorption merge |
-| **Devices** | Regression set: 8 Android (Smoke 3 + A55 + A16 [One UI 7 / A15-16 cohort] + OnePlus + a low-end + Galaxy Tab) + 4 iOS (Smoke 2 + iPhone 12/13 + iPad). **Full set** (RC/quarterly): 15–20 incl. S25 Ultra, Redmi-class SoC, Android 11→16 spread |
+| **Devices** | The authority is [`scripts/browserstack/device-sets.json`](../../scripts/browserstack/device-sets.json), not this row — validate it with `validate-device-sets.mjs` before a run. Regression set: 7 Android (Smoke 3 + Redmi Note 11 + Vivo Y21 + OnePlus 11R + Galaxy Tab S9) + 5 iOS. **Full set** (RC/quarterly): 15–20 incl. S25 Ultra, Galaxy M32, Android 11→16 spread. **Until 2026-09-07 this row named an A55 and an A16; BrowserStack carries no Galaxy A-series at all** — see the fleet note above. |
 | **Flows** | the `flows/regression/*` Maestro suites — **all enabled features** ([coverage matrix](#feature-coverage-matrix), Stage-2 rows) |
 | **Instrumentation** | enable `appProfiling` → CPU / memory / FPS / app-size per session + **build-over-build trend comparison** (auto-flags a gross perf or memory regression). *Caveat: BrowserStack documents profiling for Appium/Espresso/XCUITest; confirm it captures for the Maestro runner — if not, rely on Stage-2 device logs + the Stage-3 field probes for the perf signal.* |
 | **Pass** | all flows green across the set · no crash · profiling within trend (no CPU/memory/FPS cliff vs the last build) |
@@ -153,9 +182,9 @@ So the freeze / hang / leak / perf class is handled by **continuous instrumentat
 
 Grounded in the live fleet (CLAUDE.md S34: Android 11 ≈40%, 14 ≈33%; OnePlus/Samsung/Xiaomi ≈87%; 3 GB+ RAM; nobody < Android 10; minSdk 24).
 
-**BrowserStack — Android:** Smoke (3) Pixel 8 · Galaxy S23 · Redmi Note 12/13 · Regression (8) + A55 + A16 + OnePlus + lower-end Pixel + Galaxy Tab · Full (15–20) + S25 Ultra + Redmi-class SoC + Android 11/12/13/15/16 spread + 2nd tablet.
+**BrowserStack — Android** (as the fleet actually stood on 2026-09-07): Smoke (3) Pixel 8 · Galaxy S23 · Redmi Note 11 · Regression (7) + Vivo Y21 + OnePlus 11R + Pixel 6 + Galaxy Tab S9 · Full (10) + S25 Ultra + Galaxy S24 + Galaxy M32 + Android 11→16 spread. No Galaxy A-series exists on the fleet; the A55/A16 this line named before are a physical-device task.
 **BrowserStack — iOS:** Smoke (2) iPhone 15/16 Pro · iPhone SE · Regression (4) + iPhone 12/13 + iPad · Full (6+) + iOS 16→latest + iPad Pro.
-**Beta tester roster (physical, Stage 3):** Pixel 3 (`8BNX1CU9Z`, low-RAM reference) · Samsung A55/A35 (OEM battery-kill, RTL #140) · Xiaomi Redmi Note 9 (slow-SoC freeze) · an iPhone (+ older SE/12) for iOS background/auth/perf.
+**Beta tester roster (physical, Stage 3):** Pixel 3 (`8BNX1CU9Z`, low-RAM reference) · Samsung A55/A35 (OEM battery-kill, RTL #140) · Xiaomi Redmi Note 9 (slow-SoC freeze) · **an itel or TECNO handset — the `vc1717` ANR cluster hardware, absent from BrowserStack and from the lab** · an iPhone (+ older SE/12) for iOS background/auth/perf. Every device on this line is one BrowserStack cannot supply; that is why the roster exists.
 
 ---
 
@@ -403,7 +432,8 @@ Record each stage like boot-gate evidence (verification-tiers.md §"Record the t
 
 ## Cross-references
 - [`docs/operations/verification-tiers.md`](./verification-tiers.md) — the pre-merge automated-gate axis this composes with
-- [`.claude/skills/qariah-boot-gate-verify/SKILL.md`](../../.claude/skills/qariah-boot-gate-verify/SKILL.md) — local fallback boot-gate (no longer the gate of record; text update owed)
+- [`.claude/skills/qariah-boot-gate-verify/SKILL.md`](../../.claude/skills/qariah-boot-gate-verify/SKILL.md) — the Stage-1 runner: local attached device first, BrowserStack smoke set as the fallback (its text says so since 2026-09-07)
+- [`feedback-graph.md`](./feedback-graph.md) — where Stage 1–3 sit in the end-to-end feedback → fix → publish → close graph (Tier 2 = Stage 1; Stage 2 drawn as blocked; Stage 3 → owner promote → `prod-close.mjs`)
 - `hooks/useContentReadyWatchdog.ts` · `modules/qariah-anr-watchdog` · `services/diagnostics/memoryWatch.ts` — the Stage-3 field probes
 - `config/featureFlags.ts` — source of truth for what's in scope
 - TECH_DEBT #152 (dial diagnostics up — load-bearing for Stage 3) · #154 (content-watchdog → Listen/reciter)

@@ -105,6 +105,15 @@ class FakeAudioPlayer {
     for (const cb of [...this.statusListeners]) cb(status);
   }
 
+  /**
+   * Test driver: emit ONE status with the given isLoaded, without touching
+   * this.isLoaded. Models a stale periodic status describing the OUTGOING
+   * source, which is what the grace window used to accept.
+   */
+  emitRawStatus(isLoaded: boolean) {
+    this.emitStatus(isLoaded);
+  }
+
   // Test driver: mark the player as loaded with a duration. Mirrors expo-audio
   // emitting the new source's false→true `playbackStatusUpdate` edge, which is
   // what waitForLoaded()'s seenUnloaded gate keys on.
@@ -126,7 +135,9 @@ function makeService(): {service: ExpoAudioService; player: FakeAudioPlayer} {
   const service = ExpoAudioService.getInstance();
   service.reset();
   const player = new FakeAudioPlayer();
-  service.setPlayer(player as unknown as Parameters<typeof service.setPlayer>[0]);
+  service.setPlayer(
+    player as unknown as Parameters<typeof service.setPlayer>[0],
+  );
   return {service, player};
 }
 
@@ -154,12 +165,16 @@ describe('ExpoAudioService — Group A characterization', () => {
     service.reset();
 
     const first = new FakeAudioPlayer();
-    service.setPlayer(first as unknown as Parameters<typeof service.setPlayer>[0]);
+    service.setPlayer(
+      first as unknown as Parameters<typeof service.setPlayer>[0],
+    );
     expect(service.getPlayer()).toBe(first);
     expect(service.hasPlayer()).toBe(true);
 
     const second = new FakeAudioPlayer();
-    service.setPlayer(second as unknown as Parameters<typeof service.setPlayer>[0]);
+    service.setPlayer(
+      second as unknown as Parameters<typeof service.setPlayer>[0],
+    );
     expect(service.getPlayer()).toBe(second);
     expect(service.getPlayer()).not.toBe(first);
   });
@@ -184,7 +199,9 @@ describe('ExpoAudioService — Group A characterization', () => {
 
     expect(service.getPlaybackState()).toBe('ready');
     expect(service.getCurrentUrl()).toBe('https://example.test/track.mp3');
-    expect(player.replace).toHaveBeenCalledWith({uri: 'https://example.test/track.mp3'});
+    expect(player.replace).toHaveBeenCalledWith({
+      uri: 'https://example.test/track.mp3',
+    });
     // Listeners observed loading then ready (idle is the pre-listener baseline).
     expect(states).toContain('loading');
     expect(states[states.length - 1]).toBe('ready');
@@ -281,7 +298,9 @@ describe('ExpoAudioService — Group A characterization', () => {
 
     // At minimum: loading, ready, playing — plus any intermediate notifications.
     const states = observed.map(s => s.playbackState);
-    expect(states).toEqual(expect.arrayContaining(['loading', 'ready', 'playing']));
+    expect(states).toEqual(
+      expect.arrayContaining(['loading', 'ready', 'playing']),
+    );
 
     // Every notification carries the full state shape.
     for (const s of observed) {
@@ -422,7 +441,9 @@ describe('ExpoAudioService — Group H: load-window behaviour', () => {
     const {service, player} = makeService();
 
     player.replace.mockRejectedValueOnce(new Error('first failure'));
-    await expect(service.loadTrack('https://example.test/a.mp3')).rejects.toThrow();
+    await expect(
+      service.loadTrack('https://example.test/a.mp3'),
+    ).rejects.toThrow();
     expect(service.getLastError()).not.toBeNull();
 
     // A subsequent slow load must not paper over the earlier failure by
@@ -445,6 +466,72 @@ describe('ExpoAudioService — Group H: load-window behaviour', () => {
     service.cleanup();
     expect(service.getLoadTimedOut()).toBe(false);
     expect(service.getPlaybackState()).toBe('idle');
+  });
+
+  it('H9: a stale isLoaded:true arriving BEFORE the swap must not resolve the wait', async () => {
+    // R3, measured on a Pixel 3: 4 of 10 transitions resolved through the
+    // grace branch at 807-1736 ms, accepting the PREVIOUS track's
+    // isLoaded:true. Fewer than 500 bytes of the new source had arrived. The
+    // service then reported `ready` with loadTimedOut false — silent, and
+    // undetectable. The grace window is now anchored on the swap, so a status
+    // that predates replace() resolving can never satisfy it.
+    const {service, player} = makeService();
+
+    player.replace.mockImplementationOnce(async () => {
+      // The outgoing source is still loaded, and expo-audio's periodic timer
+      // fires while replace() is still in flight.
+      player.emitRawStatus(true);
+      await jest.advanceTimersByTimeAsync(1500); // well past acceptStaleAfterMs
+      player.emitRawStatus(true);
+    });
+
+    const loading = service.loadTrack('https://example.test/002.mp3');
+    await jest.advanceTimersByTimeAsync(2000);
+
+    // The stale statuses must NOT have resolved it as loaded.
+    expect(service.getPlaybackState()).not.toBe('ready');
+
+    // Let the window expire so the promise settles for the assertion.
+    await jest.advanceTimersByTimeAsync(5000);
+    await loading;
+    expect(service.getLoadTimedOut()).toBe(true);
+    expect(service.getPlaybackState()).toBe('loading');
+  });
+
+  it("H10: a failing load must not cancel a CONCURRENT load's wait window", async () => {
+    // playerStore.loadTrackAtIndex() serialises nothing, so tapping a second
+    // track while the first still awaits replace() runs two loadTrack() calls
+    // at once. When the teardown handle lived on the SERVICE instance, the
+    // later call overwrote it, and the earlier call's failure path then
+    // cancelled the LATER call's window — marking a healthy load as timed out
+    // and stranding it in `loading`, which is the very "won't play" state this
+    // work exists to fix.
+    const {service, player} = makeService();
+
+    // Load A fails, but only after B has started and armed its own window.
+    player.replace.mockImplementationOnce(async () => {
+      await jest.advanceTimersByTimeAsync(200);
+      throw new Error('network down');
+    });
+    // Attach the handler at creation: A is expected to reject, and an
+    // unhandled rejection would fail the suite before allSettled sees it.
+    const loadA = service
+      .loadTrack('https://example.test/A.mp3')
+      .catch(() => undefined);
+
+    // Load B is healthy: it swaps, then confirms loaded shortly after.
+    player.replace.mockImplementationOnce(async () => {
+      player.isLoaded = false;
+      setTimeout(() => player.simulateLoaded(120), 400);
+    });
+    const loadB = service.loadTrack('https://example.test/B.mp3');
+
+    await jest.advanceTimersByTimeAsync(1000);
+    await Promise.allSettled([loadA, loadB]);
+
+    // B confirmed loaded on its own terms. A's failure must not take it down.
+    expect(service.getLoadTimedOut()).toBe(false);
+    expect(service.getPlaybackState()).toBe('ready');
   });
 
   it('H8: a failed replace() tears down the readiness window it armed', async () => {
