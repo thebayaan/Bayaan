@@ -21,27 +21,21 @@
  */
 
 import React, {useState, useCallback} from 'react';
-import {
-  View,
-  Text,
-  Pressable,
-  ActivityIndicator,
-  StyleSheet,
-} from 'react-native';
+import {View, Text, Pressable, ActivityIndicator, Platform, StyleSheet} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import BottomSheetModal from '@/components/BottomSheetModal';
 import {useTheme} from '@/hooks/useTheme';
 import {showToast} from '@/utils/toastUtils';
-import {
-  mergeV1IntoLocalStores,
-  skipV1Restore,
-  type RestoreCandidate,
-} from '@/services/userState/v1Restore';
-import {
-  restoreQfNotesOnce,
-  getLastNotesRestoreCount,
-} from '@/services/userState/notesRestore';
+import {mergeV1IntoLocalStores, skipV1Restore, type RestoreCandidate} from '@/services/userState/v1Restore';
+import {restoreQfNotesOnce, getLastNotesRestoreCount} from '@/services/userState/notesRestore';
+import {analyticsService} from '@/services/analytics/AnalyticsService';
 import * as Sentry from '@sentry/react-native';
+
+/** Sentry message for the pathological case. Also the explicit fingerprint —
+ *  Sentry groups `captureMessage` by CALL SITE, so without this it would
+ *  collapse into whatever else this component reports (standing rule
+ *  2026-06-17, same reason `captureAndFlush` fingerprints by message). */
+const ZERO_MERGE_MESSAGE = 'v1-restore-zero-merge';
 
 interface V1RestoreModalProps {
   isVisible: boolean;
@@ -49,11 +43,7 @@ interface V1RestoreModalProps {
   onDone: () => void;
 }
 
-export function V1RestoreModal({
-  isVisible,
-  candidate,
-  onDone,
-}: V1RestoreModalProps) {
+export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalProps) {
   const {theme} = useTheme();
   const [merging, setMerging] = useState(false);
 
@@ -86,9 +76,58 @@ export function V1RestoreModal({
       } catch {
         // Defensive — never let the notes branch break the favorites toast.
       }
-      const restored =
-        result.recitersAdded + result.recitationsAdded + result.surahsAdded;
+      const restored = result.recitersAdded + result.recitationsAdded + result.surahsAdded;
       const restoredAnyNotes = notesCount !== null && notesCount > 0;
+
+      // The merge outcome already existed here (it built the toast string) and
+      // was then discarded. `restored` is what the user was promised; the skip
+      // counters are what explains a disappointing number.
+      const candidateTotal =
+        candidate.counts.reciters +
+        candidate.counts.surahs +
+        candidate.counts.recitations;
+      analyticsService.trackV1RestoreMerged({
+        platform: Platform.OS,
+        restored_total: restored,
+        reciters_added: result.recitersAdded,
+        recitations_added: result.recitationsAdded,
+        surahs_added: result.surahsAdded,
+        reciters_skipped_no_slug: result.recitersSkippedNoSlug,
+        recitations_skipped_no_slug: result.recitationsSkippedNoSlug,
+        recitations_skipped_no_surah: result.recitationsSkippedNoSurah,
+        recitations_skipped_no_reciter: result.recitationsSkippedNoReciter,
+        recitations_skipped_no_rewayat: result.recitationsSkippedNoRewayat,
+        candidate_total: candidateTotal,
+      });
+
+      // The silent catastrophic failure: we showed the user a real list of
+      // their v1 favorites, they tapped Restore, nothing threw — and nothing
+      // landed. Loud on purpose. Deliberately NOT fired when the candidate
+      // legitimately had zero items (that is the empty-state, not a failure).
+      // The skip counters ride along as `extra` so the issue explains ITSELF:
+      // all-zero skips means the items were already present locally (a benign
+      // re-run via Settings → Your Data), any non-zero skip names the filter
+      // that ate them.
+      if (candidateTotal > 0 && restored === 0) {
+        Sentry.captureMessage(ZERO_MERGE_MESSAGE, {
+          level: 'error',
+          tags: {scope: 'v1-restore-zero-merge'},
+          fingerprint: [ZERO_MERGE_MESSAGE],
+          extra: {
+            candidate_total: candidateTotal,
+            candidate_reciters: candidate.counts.reciters,
+            candidate_surahs: candidate.counts.surahs,
+            candidate_recitations: candidate.counts.recitations,
+            candidate_recitations_without_slug:
+              candidate.counts.recitationsWithoutSlug,
+            reciters_skipped_no_slug: result.recitersSkippedNoSlug,
+            recitations_skipped_no_slug: result.recitationsSkippedNoSlug,
+            recitations_skipped_no_surah: result.recitationsSkippedNoSurah,
+            recitations_skipped_no_reciter: result.recitationsSkippedNoReciter,
+            recitations_skipped_no_rewayat: result.recitationsSkippedNoRewayat,
+          },
+        });
+      }
       if (restored > 0 || restoredAnyNotes) {
         const parts = [
           `${result.recitersAdded} reciter${result.recitersAdded === 1 ? '' : 's'}`,
@@ -107,19 +146,11 @@ export function V1RestoreModal({
         );
       } else {
         // Everything filtered out — most likely a slug-only mismatch set.
-        showToast(
-          'Restore complete',
-          'Your account had no items that match the new app yet',
-          'done',
-        );
+        showToast('Restore complete', 'Your account had no items that match the new app yet', 'done');
       }
     } catch (e) {
       Sentry.captureException(e, {tags: {scope: 'v1-restore-merge'}});
-      showToast(
-        "Couldn't restore favorites",
-        'Try again from Settings → Your Data',
-        'error',
-      );
+      showToast("Couldn't restore favorites", 'Try again from Settings → Your Data', 'error');
     } finally {
       setMerging(false);
       onDone();
@@ -127,9 +158,24 @@ export function V1RestoreModal({
   }, [candidate, onDone]);
 
   const handleSkip = useCallback(async () => {
+    // Also the backdrop-dismiss handler and the empty-state Continue button.
+    // `pending_total` separates a real decline (items left on the table) from
+    // the zero-item acknowledgement, so the two never blur together.
+    if (candidate) {
+      analyticsService.trackV1RestoreSkipped({
+        platform: Platform.OS,
+        pending_total:
+          candidate.counts.reciters +
+          candidate.counts.surahs +
+          candidate.counts.recitations,
+        reciters: candidate.counts.reciters,
+        surahs: candidate.counts.surahs,
+        recitations: candidate.counts.recitations,
+      });
+    }
     await skipV1Restore();
     onDone();
-  }, [onDone]);
+  }, [candidate, onDone]);
 
   if (!candidate) {
     return null;
@@ -140,10 +186,7 @@ export function V1RestoreModal({
     counts.reciters === 0 && counts.surahs === 0 && counts.recitations === 0;
 
   return (
-    <BottomSheetModal
-      isVisible={isVisible}
-      onClose={handleSkip}
-      snapPoints={['55%']}>
+    <BottomSheetModal isVisible={isVisible} onClose={handleSkip} snapPoints={['55%']}>
       <View style={styles.container}>
         <Text style={[styles.title, {color: theme.colors.text}]}>
           {isEmpty ? 'Welcome back!' : 'Found your Qariah history'}
@@ -157,68 +200,37 @@ export function V1RestoreModal({
 
         {!isEmpty && counts.recitationsWithoutSlug > 0 && (
           <Text style={[styles.note, {color: theme.colors.textSecondary}]}>
-            Note: {counts.recitationsWithoutSlug} recitation
-            {counts.recitationsWithoutSlug === 1 ? '' : 's'} reference a reciter
-            that isn't available in the new app yet — these will be skipped.
+            Note: {counts.recitationsWithoutSlug} recitation{counts.recitationsWithoutSlug === 1 ? '' : 's'} reference a reciter that isn't available in the new app yet — these will be skipped.
           </Text>
         )}
 
         <View style={styles.actions}>
           {merging ? (
-            <View
-              style={[
-                styles.button,
-                styles.primaryButton,
-                {backgroundColor: theme.colors.primary},
-              ]}>
+            <View style={[styles.button, styles.primaryButton, {backgroundColor: theme.colors.primary}]}>
               <ActivityIndicator color={theme.colors.background} />
-              <Text
-                style={[
-                  styles.primaryButtonText,
-                  {color: theme.colors.background, marginLeft: 8},
-                ]}>
+              <Text style={[styles.primaryButtonText, {color: theme.colors.background, marginLeft: 8}]}>
                 Restoring…
               </Text>
             </View>
           ) : isEmpty ? (
             <Pressable
-              style={[
-                styles.button,
-                styles.primaryButton,
-                {backgroundColor: theme.colors.primary},
-              ]}
+              style={[styles.button, styles.primaryButton, {backgroundColor: theme.colors.primary}]}
               onPress={handleSkip}>
-              <Text
-                style={[
-                  styles.primaryButtonText,
-                  {color: theme.colors.background},
-                ]}>
+              <Text style={[styles.primaryButtonText, {color: theme.colors.background}]}>
                 Continue
               </Text>
             </Pressable>
           ) : (
             <>
               <Pressable
-                style={[
-                  styles.button,
-                  styles.primaryButton,
-                  {backgroundColor: theme.colors.primary},
-                ]}
+                style={[styles.button, styles.primaryButton, {backgroundColor: theme.colors.primary}]}
                 onPress={handleRestore}>
-                <Text
-                  style={[
-                    styles.primaryButtonText,
-                    {color: theme.colors.background},
-                  ]}>
+                <Text style={[styles.primaryButtonText, {color: theme.colors.background}]}>
                   Restore favorites
                 </Text>
               </Pressable>
               <Pressable style={styles.skipLink} onPress={handleSkip}>
-                <Text
-                  style={[
-                    styles.skipLinkText,
-                    {color: theme.colors.textSecondary},
-                  ]}>
+                <Text style={[styles.skipLinkText, {color: theme.colors.textSecondary}]}>
                   Skip for now
                 </Text>
               </Pressable>
@@ -233,17 +245,11 @@ export function V1RestoreModal({
 function describeCounts(counts: RestoreCandidate['counts']): string {
   const parts: string[] = [];
   if (counts.reciters > 0)
-    parts.push(
-      `${counts.reciters} reciter favorite${counts.reciters === 1 ? '' : 's'}`,
-    );
+    parts.push(`${counts.reciters} reciter favorite${counts.reciters === 1 ? '' : 's'}`);
   if (counts.recitations > 0)
-    parts.push(
-      `${counts.recitations} recitation favorite${counts.recitations === 1 ? '' : 's'}`,
-    );
+    parts.push(`${counts.recitations} recitation favorite${counts.recitations === 1 ? '' : 's'}`);
   if (counts.surahs > 0)
-    parts.push(
-      `${counts.surahs} surah favorite${counts.surahs === 1 ? '' : 's'}`,
-    );
+    parts.push(`${counts.surahs} surah favorite${counts.surahs === 1 ? '' : 's'}`);
   const list =
     parts.length === 1
       ? parts[0]

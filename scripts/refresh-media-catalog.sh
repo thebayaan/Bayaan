@@ -10,7 +10,8 @@
 # version.
 #
 # Usage:  ./scripts/refresh-media-catalog.sh
-# Cron:   0 9 * * *  cd /Users/omarzarka/claude/qariah-v2-sprint-28 && ./scripts/refresh-media-catalog.sh >> /tmp/qariah-media-catalog-refresh.log 2>&1
+# Cron:   install it with ./scripts/install-media-catalog-cron.sh, which derives the
+#         repo path and writes the log under ~/claude/.scratch/qariah-logs/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ ! -f .env.local ]]; then

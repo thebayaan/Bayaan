@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Qariah Feedback Graph</title>
+<style>
+  :root{
+    --teal:#2f5059; --sage:#4b7a5a; --amber:#c97a3b; --purple:#5645a1;
+    --ink:#1c2b30; --muted:#5c6b70; --line:#d7ded8; --bg:#f6f4ee; --card:#fffdf8;
+    --code-bg:#eef1ec; --callout-bg:#fbf1e6; --callout-line:#e6cba8; --callout-ink:#8a4a15;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --teal:#8fb7c2; --sage:#8fc39d; --amber:#e0a06a; --purple:#a99ae0;
+      --ink:#e6ece8; --muted:#a3b1b5; --line:#2c3a3e; --bg:#141c1e; --card:#1b262a;
+      --code-bg:#233034; --callout-bg:#2a2218; --callout-line:#4a3a25; --callout-ink:#e8c9a3;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"]{
+    --teal:#8fb7c2; --sage:#8fc39d; --amber:#e0a06a; --purple:#a99ae0;
+    --ink:#e6ece8; --muted:#a3b1b5; --line:#2c3a3e; --bg:#141c1e; --card:#1b262a;
+    --code-bg:#233034; --callout-bg:#2a2218; --callout-line:#4a3a25; --callout-ink:#e8c9a3;
+    color-scheme: dark;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
+  header{padding:26px 30px 14px;border-bottom:1px solid var(--line);background:var(--card)}
+  h1{margin:0 0 4px;font-size:22px;color:var(--teal);letter-spacing:.2px;text-wrap:balance}
+  header .sub{color:var(--muted);font-size:13px;max-width:70ch}
+  .wrap{max-width:1280px;margin:0 auto;padding:22px 30px 60px}
+  .diagram{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:14px;overflow:auto;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .mermaid{min-width:1000px}
+  h2{font-size:15px;letter-spacing:.6px;text-transform:uppercase;color:var(--teal);
+    margin:34px 0 12px;border-bottom:1px solid var(--line);padding-bottom:6px}
+  .legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin:16px 0 4px;font-size:13px;color:var(--muted)}
+  .legend span{display:inline-flex;align-items:center;gap:7px}
+  .chip{width:13px;height:13px;border-radius:3px;display:inline-block;border:1px solid rgba(0,0,0,.15)}
+  code{background:var(--code-bg);border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12.5px}
+  .callout{background:var(--callout-bg);border:1px solid var(--callout-line);border-left:4px solid var(--amber);
+    border-radius:8px;padding:14px 16px;margin:14px 0}
+  .callout b{color:var(--callout-ink)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:26px}
+  @media(max-width:820px){.grid2{grid-template-columns:1fr}}
+  table{border-collapse:collapse;width:100%;font-size:13.5px}
+  th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--teal);font-weight:600;letter-spacing:.3px}
+  td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+  ol.keys{padding-left:20px;margin:0}
+  ol.keys li{margin:0 0 11px}
+  ol.keys b{color:var(--teal)}
+  .note{color:var(--muted);font-size:12.5px;margin-top:10px}
+  .tablewrap{overflow-x:auto}
+  a{color:var(--teal)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Qariah Feedback Graph</h1>
+  <div class="sub">How a report becomes a shipped, verified, closed fix — every gate drawn, every human decision named. Spec: <code>docs/operations/feedback-graph.md</code>. The spine without gate depth lives in <code>system-map.html</code>.</div>
+</header>
+
+<div class="wrap">
+  <div class="diagram">
+    <pre class="mermaid">
+flowchart TB
+  classDef exists fill:#e8eef0,stroke:#2f5059,color:#183036;
+  classDef new fill:#dbe8e0,stroke:#4b7a5a,color:#1c3a2b,stroke-width:2.4px;
+  classDef hub fill:#f4e2cf,stroke:#c97a3b,color:#5a3312,stroke-width:2.2px;
+  classDef gate fill:#e7e2f2,stroke:#5645a1,color:#2c2356,stroke-width:2px;
+  classDef owner fill:#eceff1,stroke:#607d8b,color:#28383f,stroke-dasharray:5 3;
+  classDef blocked fill:#f7e9e2,stroke:#b5563a,color:#5a2a1c,stroke-dasharray:4 3;
+  classDef store fill:#f3f1e8,stroke:#8a7d6b,color:#463c30;
+
+  subgraph L0["L0 · Sources"]
+    direction LR
+    SEN["Sentry"]:::exists
+    PH["PostHog"]:::exists
+    PV["Play vitals"]:::exists
+    RH["Release health"]:::exists
+    TF["TestFlight feedback"]:::exists
+    PR_["Play reviews"]:::exists
+    AR["App Store reviews<br/>gated on launch date"]:::exists
+    HAND["Owner / tester direct<br/>hand-filed issue"]:::owner
+    MAIL["Email inbox<br/>deferred"]:::owner
+  end
+
+  subgraph L1["L1 · Intake — diagnostics-watch.yml 08:13 UTC"]
+    direction LR
+    COLL["6 collector lanes<br/>dedup marker · labels · caps"]:::exists
+    TPL["Issue template<br/>applies feedback, never bug"]:::new
+  end
+
+  ISSUES[("GitHub Issues — the hub")]:::hub
+
+  subgraph L2["L2 · Triage"]
+    direction LR
+    CLS["classify()<br/>rules 1–11"]:::exists
+    R4["4a needs-decision → decision<br/>4b loop-actionable → actionable"]:::new
+    CORR["incident-correlate"]:::exists
+    LIFE["triage-lifecycle<br/>quiet · fixed-in · recurrence"]:::exists
+    DIG["digest → loopQueue"]:::exists
+    LEDGER[("triage-state.md")]:::store
+    ROLL[("active-rollout.json")]:::store
+  end
+
+  subgraph L3["L3 · Root cause — loop Step 2.5 (read-only)"]
+    direction LR
+    DBG["debug-id-lookup.mjs<br/>Sentry + PostHog by device id"]:::new
+    REPRO["Reproduce on Pixel 3 release<br/>under with-device-lock"]:::new
+    EVID{"Evidence block valid?<br/>evidence-block.mjs"}:::gate
+    NDEC["needs-decision<br/>owner question"]:::owner
+    INV["investigating<br/>+ §C micro-questions"]:::exists
+  end
+
+  subgraph L4["L4 · Fix — loop Step 3 → qariah-triage-remediate"]
+    direction LR
+    REVAL["Step 2 re-validate Evidence"]:::new
+    IMPL["worktree · minimal fix<br/>upstream-first · two-stage review"]:::exists
+    T0["tsc · eslint · url-leak · branding<br/>Pixel-3 RELEASE smoke"]:::gate
+    DRAFT["DRAFT PR<br/>remediation-drafted · Refs #n"]:::exists
+    CIFU["Step 3.5 CI follow-up<br/>red check → new commit"]:::new
+  end
+
+  subgraph L5["L5 · Verify — daily auto-sprint 3pm PT (policy mode)"]
+    direction LR
+    POLICY["auto-sprint-policy.json<br/>= GATE 1"]:::new
+    ADOPT["Step 0.6 adopt green drafts ≤8<br/>pick up evidence-backed ≤3"]:::new
+    T1["Tier 1<br/>tsc · test:ci · lint · branding · url-leak"]:::gate
+    CR["/code-review<br/>+ /security-review when auth / secrets / external state"]:::gate
+    T2["Tier 2 = boot-gate release BOTH<br/>Stage 1 smoke · A→Jest · B→Maestro/ADB"]:::gate
+    S2["Stage 2 BrowserStack regression<br/>BLOCKED: App Live, not App Automate"]:::blocked
+    S65["Step 6.5 regression flow"]:::exists
+  end
+
+  subgraph L6["L6 · Publish — post-sprint Steps 14 → 14b → 15 → 16"]
+    direction LR
+    VS["verify-version-sync<br/>hard-rule #14 HEAD-check"]:::gate
+    HOOK["publish-guard hook<br/>internal-only ceiling"]:::gate
+    IOS["ios-archive.sh --upload<br/>TestFlight internal"]:::exists
+    AND["android-archive.sh --upload=internal<br/>Play internal"]:::exists
+    S14B["Step 14b fixed-in:&lt;build&gt;<br/>ledger + label + buildsToWatch"]:::new
+    S16["Step 16 gh pr merge --merge<br/>all six conditions"]:::new
+    CARD["Daily card = GATE 2<br/>SHIPPED · HELD · REPLY DRAFTS · CI FOLLOW-UP"]:::new
+  end
+
+  subgraph L7["L7 · Close the loop"]
+    direction LR
+    COF["lifecycle close-on-fix<br/>quiet ≥ build"]:::exists
+    PCLOSE["prod-close.mjs at production 100%<br/>close fixed-in ≤ prod · resolve Sentry"]:::new
+    RDRAFT["review-reply.mjs draft<br/>one reply per review"]:::new
+    RPOST["owner names numbers → post<br/>Play / App Store Connect"]:::owner
+    S3["Stage 3 soak → public beta / production"]:::owner
+    RETRO["retro · standing rule · Step 6.5"]:::exists
+  end
+
+  SEN & PH & PV & RH & TF & PR_ & AR --> COLL --> ISSUES
+  HAND --> TPL --> ISSUES
+  MAIL -.-> ISSUES
+  ISSUES --> CLS --> R4
+  CLS --> CORR & LIFE & DIG
+  LIFE <-.-> LEDGER
+  DIG -->|"loopQueue (actionable only)"| REVAL
+  CLS -->|"feedback · investigation"| DBG --> REPRO --> EVID
+  EVID -->|"valid → loop-actionable"| R4
+  EVID -->|"design / copy / product"| NDEC
+  EVID -->|"no pointer"| INV
+  R4 -->|"actionable"| DIG
+  REVAL --> IMPL --> T0 --> DRAFT
+  DRAFT <-->|"red check"| CIFU
+  DRAFT -->|"checks green · mergeable"| ADOPT
+  POLICY --> ADOPT --> T1 --> CR --> T2 --> S65
+  T2 -.->|"owed, skipped"| S2
+  S65 --> VS --> HOOK --> IOS & AND
+  IOS & AND --> S14B --> S16 --> CARD
+  S14B -.->|"buildsToWatch"| ROLL
+  S14B -.->|"fixed-in lines"| LEDGER
+  S14B --> COF
+  S14B -->|"when a production build ≥ fixed-in ships"| PCLOSE
+  ISSUES -->|"user-review issues"| RDRAFT --> CARD
+  CARD -->|"owner reads"| RPOST
+  CARD -->|"HELD"| NDEC
+  S3 -->|"promote"| PCLOSE
+  PCLOSE --> RETRO
+  COF -.->|"recurrence on a newer build → reopen"| CLS
+  S65 -.->|"next Tier 2 runs it"| T2
+    </pre>
+  </div>
+
+  <div class="legend">
+    <span><i class="chip" style="background:#e8eef0;border-color:#2f5059"></i>Exists</span>
+    <span><i class="chip" style="background:#dbe8e0;border-color:#4b7a5a;border-width:2px"></i>New 2026-09-07 (PRs #380 · #381 · #383)</span>
+    <span><i class="chip" style="background:#e7e2f2;border-color:#5645a1"></i>Gate (automated check)</span>
+    <span><i class="chip" style="background:#f4e2cf;border-color:#c97a3b"></i>Hub</span>
+    <span><i class="chip" style="background:#eceff1;border-color:#607d8b;border-style:dashed"></i>Owner-only, never automated</span>
+    <span><i class="chip" style="background:#f7e9e2;border-color:#b5563a;border-style:dashed"></i>Blocked today</span>
+    <span><i class="chip" style="background:#f3f1e8;border-color:#8a7d6b"></i>State store</span>
+    <span>— solid = data/handoff · dashed = gate/guard/feedback edge</span>
+  </div>
+
+  <h2>Issue state machine (labels)</h2>
+  <div class="diagram">
+    <pre class="mermaid">
+stateDiagram-v2
+  [*] --> bucketed : classify()
+  bucketed --> actionable : sentry | bug | crash (rule 10)
+  bucketed --> feedback : testflight | app-store | email | feedback (rule 9)
+  bucketed --> investigation : posthog | investigate (rule 8)
+  feedback --> investigating : Step 2.5 — no pointer
+  investigation --> investigating : Step 2.5 — no pointer
+  feedback --> needs_decision : Step 2.5 — design / copy / product
+  feedback --> actionable : Step 2.5 — valid Evidence → loop-actionable (rule 4b)
+  investigation --> actionable : valid Evidence → loop-actionable
+  needs_decision --> bucketed : owner answers
+  actionable --> remediation_drafted : loop Step 3 (draft PR)
+  remediation_drafted --> remediation_drafted : Step 3.5 CI follow-up
+  remediation_drafted --> adopted : auto-sprint Step 0.6 (checks green)
+  adopted --> fixed_in_build : Step 14b (internal beta)
+  fixed_in_build --> closed : lifecycle quiet ≥ build
+  fixed_in_build --> closed : prod-close at production 100% (+ Sentry resolved)
+  closed --> actionable : same signature on a newer build (reopen)
+  state "needs-decision" as needs_decision
+  state "remediation-drafted" as remediation_drafted
+  state "fixed-in:&lt;build&gt;" as fixed_in_build
+    </pre>
+  </div>
+
+  <div class="grid2">
+    <div>
+      <h2>What each new edge carries</h2>
+      <div class="tablewrap">
+      <table>
+        <tr><th>Edge</th><th>Payload</th></tr>
+        <tr><td>L2 → L3</td><td>issue in <code>feedback</code> or <code>investigation</code>, its <code>incident:&lt;key&gt;</code>, ledger status, attribution verdict</td></tr>
+        <tr><td>L3 → L4</td><td><code>loop-actionable</code> + a valid <code>### Evidence</code> block: platform, build range, bug class A/B, <code>--signature</code>, one hard pointer (Sentry shortId + count · PostHog distinct_id + sequence · device repro)</td></tr>
+        <tr><td>L4 → L5</td><td>draft PR with <code>Refs #n</code>, root cause, gate table, device checklist; checks green; mergeable</td></tr>
+        <tr><td>L5 → L6</td><td>sprint branch SHA, Tier-2 PASS on both platforms, review verdicts, the issue numbers the branch fixes</td></tr>
+        <tr><td>L6 → L7</td><td>build number, <code>fixed-in</code> labels, <code>buildsToWatch</code>, <code>build/auto-sprint-last.json</code></td></tr>
+        <tr><td>L7 → L2</td><td>a closed signature recurring on a newer build → reopen</td></tr>
+      </table>
+      </div>
+    </div>
+    <div>
+      <h2>Human decisions on the graph</h2>
+      <ol class="keys">
+        <li><b>needs-decision.</b> A fix that needs a design, copy, or product call. The loop labels it and asks one line; the card lists it under HELD. Nothing drafts until the owner answers.</li>
+        <li><b>Review replies.</b> The loop drafts. The owner names the numbers from the card. Only then does <code>review-reply.mjs post</code> run.</li>
+        <li><b>Production promote.</b> Stage 3 soak, public beta, production, and rollout percentages are owner actions. <code>prod-close.mjs</code> runs after, never before.</li>
+        <li><b>Held classes.</b> Feature requests, investigations without evidence, reviews, native crashes, release-health gates. The policy file lists them; the auto-sprint never scopes them.</li>
+      </ol>
+      <div class="callout">
+        <b>The one merge that is not a human's.</b> The daily auto-sprint's own PR merges itself (post-sprint Step 16, <code>--merge</code>, never squash) after Tier 1, <code>/code-review</code> with no High, the Tier-2 release boot-gate on both platforms, and both internal uploads succeed. Every other PR — upstream syncs, loop drafts, human sprints — still waits for a person.
+      </div>
+    </div>
+  </div>
+
+  <p class="note">Grounded in the live repo, 2026-09-07. Diagrams render via Mermaid (CDN on first open). Sibling map: <a href="./system-map.html">system-map.html</a>.</p>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+<script>
+  mermaid.initialize({
+    startOnLoad:true, securityLevel:'loose',
+    theme:'base',
+    themeVariables:{ fontFamily:'-apple-system,Segoe UI,Roboto,sans-serif', fontSize:'13px',
+      lineColor:'#7d8c86', primaryColor:'#dbe7ee', primaryTextColor:'#183036', primaryBorderColor:'#2f5059' },
+    flowchart:{ nodeSpacing:30, rankSpacing:56, curve:'basis', htmlLabels:true, padding:8 }
+  });
+</script>
+</body>
+</html>

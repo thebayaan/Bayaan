@@ -32,7 +32,15 @@ printf '%s' "$cmd" | grep -Eq -- 'git[[:space:]]+push([[:space:]].*)?(--force([[
 # 2) Autonomous-run publish ceiling.
 MARKER="${CLAUDE_PROJECT_DIR:-.}/.claude/.autonomous-run"
 if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
-  printf '%s' "$cmd" | grep -Eq -- '--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod)' \
+  # Patterns, one per production path (2026-09-07 closed four gaps found by the
+  # feedback-graph audit — --upload=production, asc-phased-release complete/resume,
+  # release-cadence.sh, and `gh workflow run promote-beta-to-prod` all reached
+  # prod without matching the original alternation):
+  #   --public-beta · --prod · --track=production|prod · --upload=production|prod
+  #   promote-beta-to-prod (script OR workflow, incl. `gh workflow run`)
+  #   asc-phased-release.mjs complete|resume  (pause stays allowed: de-escalatory)
+  #   release-cadence.sh                       (its Step 5 promotes beta → prod)
+  printf '%s' "$cmd" | grep -Eq -- '--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod)([[:space:]]|$)|--upload[[:space:]=](production|prod)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh' \
     && deny "AUTONOMOUS MODE: public-beta / production publishing needs human approval. An autonomous sprint may publish to internal TestFlight + Play internal/beta ONLY. The wrapper stops at the final gate for you to promote wider."
 
   if printf '%s' "$cmd" | grep -Eq -- 'ios-archive\.sh|android-archive\.sh|android-upload-play\.sh'; then

@@ -19,7 +19,7 @@ It runs the generic **`engineering:incident-response`** workflow with Qariah's s
 Invoke `engineering:incident-response` for the workflow spine (severity classification, incident log, status-update cadence, mitigation, resolution, blameless postmortem). Feed it Qariah's signal sources:
 
 - **Sentry** — but filter on `environment` + `device.model_id` tags (see attribution).
-- **PostHog** — HogQL per-user funnels + the un-suppressed OS/manufacturer split (`/tmp/qariah-posthog-os.mjs` pattern).
+- **PostHog** — HogQL per-user funnels + the un-suppressed OS/manufacturer split (the `qariah-posthog-os.mjs` probe pattern).
 - **Play vitals + Play Developer Reporting API** (`scripts/play-vitals.mjs`) — rate-aware, split by `versionCode × apiLevel`.
 - **App Store Connect** (iOS crash + review signals).
 

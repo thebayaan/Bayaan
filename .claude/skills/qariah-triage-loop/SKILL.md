@@ -1,6 +1,6 @@
 ---
 name: qariah-triage-loop
-description: Local DAILY issue-fix loop for Qariah v2 — the loop wrapper over qariah-triage-remediate. Runs once a day on the owner's machine (registered as a scheduled task), sequenced AFTER the daily diagnostics-watch feedback aggregation. Skips cleanly when offline. Enumerates the loop-actionable queue (via the canonical taxonomy), turns each into a reviewed DRAFT PR using the same isolated-subagent + two-stage-review + verification posture as /qariah-sprint-run, and refreshes the pinned Daily Triage Digest. NEVER merges, NEVER writes external state, NEVER code-fixes reviews / native-OOM / release-health / PostHog-investigate issues. Use when the user says "work the whole issue queue", "run the daily fix loop", "drain the open bugs into draft PRs", or runs /qariah-triage-loop (or the scheduled task fires it).
+description: Local DAILY issue-fix loop for Qariah v2 — the loop wrapper over qariah-triage-remediate. Runs once a day on the owner's machine (registered as a scheduled task), sequenced AFTER the daily diagnostics-watch feedback aggregation. Skips cleanly when offline. Enumerates the loop-actionable queue (via the canonical taxonomy), turns each into a reviewed DRAFT PR using the same isolated-subagent + two-stage-review + verification posture as /qariah-sprint-run, refreshes the pinned Daily Triage Digest, and surfaces GitHub Actions health (failing workflows + stalled crons) each run. NEVER merges, NEVER writes external state, NEVER code-fixes reviews / native-OOM / release-health / PostHog-investigate issues, NEVER edits/re-runs CI workflows. Use when the user says "work the whole issue queue", "run the daily fix loop", "drain the open bugs into draft PRs", or runs /qariah-triage-loop (or the scheduled task fires it).
 ---
 
 # Qariah v2 — Daily Triage-Fix Loop (draft-PRs, never merge)
@@ -22,7 +22,9 @@ The automated remediation half of the monitoring pipeline, run as a daily loop:
    ├─ Step 3  per issue → isolated worktree subagent drafts the fix (qariah-triage-remediate
    │          Steps 2–6) → a SECOND reviewer subagent adversarially reviews → open ONE
    │          DRAFT PR per surviving fix; close provable non-issues as not-planned
-   └─ Step 4  refresh the digest + report: N drafted / K skipped / F failed-gate. Never merge.
+   ├─ Step 4  refresh the digest + report: N drafted / K skipped / F failed-gate. Never merge.
+   └─ Step 4b CI-health surface: probe every active workflow/cron → report any
+              failing gate or stalled cron (surfaced for a human, never fixed).
 ```
 
 It does NOT reimplement `qariah-triage-remediate` — it **loops** it over the loop
@@ -98,10 +100,250 @@ Read `CLAUDE.md` (hard rules + current state), `TECH_DEBT.md`, and
 `~/claude/qariah-v2`, `git status` clean, and `qariah-main` is up to date
 (`git fetch && git pull --ff-only origin qariah-main`).
 
+## Step 1.5 — ROLLOUT WATCH (runs FIRST when a staged rollout is in flight)
+
+```bash
+test -f docs/operations/active-rollout.json && node -e 'const r=require("./docs/operations/active-rollout.json"); process.exit(r.active?0:1)' && echo ROLLOUT_ACTIVE
+```
+
+If that prints nothing, there is no rollout — but first check whether one just FINISHED:
+if the JSON has `completedAt` set, `active:false`, and `build/prod-close.ndjson` has no line
+for that build, run the **production close pass** (owner decision 2026-09-07 — an issue is
+done when its fix is in production, not in a beta):
+
+```bash
+~/.claude/bin/qariah-run node scripts/prod-close.mjs --from-rollout --dry-run   # read it
+~/.claude/bin/qariah-run node scripts/prod-close.mjs --from-rollout             # then do it
+```
+
+It closes every open issue whose `fixed-in:<build>` (label or `triage-state.md` line) is ≤
+the production build, comments the build/version/date, and resolves the matching Sentry
+issues when `SENTRY_WRITE_TOKEN` is present (say so in the report when it is not). Issues
+fixed in a newer beta stay open and are listed as waiting.
+
+**Then DO NOT skip the rest of this step.** Skip only the ladder-specific parts — items 1
+and 2 below, and the pause gate — because there is no ladder to report a position on. Items
+**3 (engagement)** and **4 (the primary signal)** are STANDING MEASUREMENTS: they measure
+builds and user behaviour, not a ramp, and they run whether or not a rollout is in flight.
+Go to item 3 now and run it WITHOUT `--fraction` (there is no live fraction; the script
+ignores one anyway when `active:false`, and says so).
+
+> ⛔ **This paragraph exists because of a real failure, 2026-09-04 → 09-07.** `active` was
+> flipped false when the 3.2.0/3.2.1 rollout completed — correctly — and this step used to
+> say "skip the rest". That silently switched off the **v1→v2 restore measurement**, which
+> `watch.primary` calls the single most important signal of the entire migration, and the
+> daily digest reported it for three days as "not measured … not zero, unmeasured".
+> **A completed rollout is exactly when the restore signal matters most:** the population is
+> at its largest and the restore/sign-in instrumentation is finally on every build real
+> users run. Rollout state gates LADDER REPORTING. It does not gate measurement. The same
+> bug was fixed in `scripts/rollout-engagement.mjs` on the same day — it too exited early on
+> `active:false` — so do not reintroduce the gate at either level.
+
+If it prints `ROLLOUT_ACTIVE`, read the file. It declares the release, the ladder, the
+pause gate, the baseline to compare against, and — importantly — which reports are
+**expected** rather than regressions. Everything below is **report-only**: the rollout watch
+NEVER opens a fix PR and never changes a rollout percentage. It observes and escalates.
+
+**Why this outranks the issue queue:** during a ramp, the queue is a lagging indicator.
+A bad rollout shows up in telemetry hours before anyone files an issue, and the worst
+failure here (the v1→v2 data migration) never files an issue at all.
+
+1. **Where are we on the ladder?**
+   ```bash
+   node scripts/asc-phased-release.mjs status
+   ```
+   Record the iOS phase/day and the Android `userFraction`.
+
+2. **Release health for the rolling build vs the declared baseline.**
+   ```bash
+   node scripts/release-health.mjs --dry-run --window=14d
+   ```
+   Compare the rollout's `sentryRelease` against `baseline.sentryRelease` from the JSON —
+   NOT against whatever release happens to be noisiest. Apply the JSON's thresholds, and
+   ignore any release under `minSessionsToTrust` (an early ramp has a tiny denominator, so
+   a single crash can read as a catastrophic percentage — say "too few sessions to judge"
+   rather than raising a false alarm).
+
+3. **Did anyone actually USE it?** — the denominator behind every number above.
+   ```bash
+   node scripts/rollout-engagement.mjs --fraction=<the Android fraction step 1 just printed>
+   ```
+   Run this BEFORE the signal hunt, because it is what makes step 2 interpretable. On
+   2026-08-08 the ramp read "100% crash-free" — off 24 people, 6 of whom ever reached a
+   listen, with a 12-user day-cohort that had ZERO playback of any kind. A percentage
+   without a denominator, and without knowing whether the app did its job, flatters a bad
+   rollout. Read from its output, in order:
+
+   - **verdict + volume.** `ALERT` / `WARN` / `OK`, and actual-vs-expected users
+     (`fraction × expectedVolume.estimate`). A gross shortfall means distribution or
+     telemetry is broken, not that it was a quiet day. Pass `--fraction` from step 1 —
+     omitted, the volume check is skipped rather than guessed.
+   - **the funnel**, per-USER reach (never event-count ratios — the #149 artifact class).
+     `past_splash` is doing double duty: a cohort that launches and never reaches it IS the
+     cold-start hang, showing up as population data instead of one Sentry warning.
+   - **the three core-value events IN PARALLEL** — `meaningful_listen` (audio intent),
+     `mushaf_page_read` (reading intent), `playback_completed` (strictest). Never average
+     them into one "engagement %": they measure different intents at very different base
+     rates, and collapsing them hides the thing this check exists to see. A zero on
+     `playback_completed` alone is normal and is NOT an alarm — the alert bar is all three
+     zero across a cohort.
+   - **cohorts, judged per DAY.** The highest-value output, and the two design corrections
+     that make it work are load-bearing: cohorts are alerted at the day level because
+     splitting by OS version fragmented the 2026-08-05 cluster into 3- and 9-user slices
+     that both slipped under the threshold; and each cohort is scored against the OTHER
+     cohorts (leave-one-out), because a bad cohort large enough to matter also drags the
+     build average down toward itself and would otherwise excuse itself.
+   - **the ⚠ NOT INSTRUMENTED markers.** Never report an event as zero without them. On
+     1712/1713 the `sign_in_*` and `v1_restore_*` events do not exist in the binary at all
+     (they landed after the cut and ride 1715/1716), so their absence is "unobserved", not
+     "nobody did it". The script draws this distinction; do not collapse it in the writeup.
+
+   Fold the verdict into the report line. Engagement is interpretation-heavy — a zero-value
+   cohort has more than one honest explanation (a device farm and a real fault look alike
+   at this sample size) — so **surface it and name the candidates; never open a fix PR off
+   an engagement dip, and never let one halt a ramp by itself.**
+
+4. **The primary signal — the silent one.** Read `watch.primary` and query **both** of its
+   instruments. **PostHog is the real one**: the `v1_restore_checked` / `_merged` /
+   `_skipped` events, gated by the `sign_in_*` funnel, carrying the `candidate_total` /
+   `*_added` / `skipped_no_*` counts that make a silent loss visible. The Sentry tag
+   `scope:v1-restore-merge` is the NARROWEST instrument — it fires only on a THROWN merge
+   error — so querying Sentry alone returns near-nothing and reports it as "measured",
+   which is the exact trap `instrumentationGap` warns about. **When no rollout is in flight,
+   scope the query to `engagement.buildsToWatch` rather than to a rolling release** — there
+   is no ramping build, and the signal is not about one. Note that
+   `scripts/rollout-engagement.mjs` does NOT cover these events (its funnel and
+   `coreValueEvents` do not name them), so this item is the only place restore gets
+   measured — it is not redundant with item 3.
+
+   **A clean crash-free number does NOT clear this.** A user whose favorites
+   fail to restore is not a crash, does not move crash-free-sessions, and may never file
+   anything. If restore errors are non-zero on the new release and ~zero on the baseline,
+   say so loudly even if every other number is green. Cross-check step 3's instrumentation
+   markers FIRST — on the current builds this path emits nothing at all, so a zero here is
+   evidence of nothing.
+
+5. **Secondary signals** — each `watch.secondary` entry on this release only.
+
+6. **New issue classes.** List Sentry issues whose *first seen* is on the rolling release.
+   Anything that did not exist on the baseline is the highest-value finding of the run.
+
+7. **Attribution before alarm.** Apply `attribution` from the JSON: frame lineage decides
+   v1 vs v2 (`libflutter.so` / `ryanheise` ⇒ v1, impossible in RN), and drop
+   `environment: development` / simulator events. Do not attribute v1 noise to the ramp.
+   **A `simulator:false` + `environment:production` event is still not automatically a real
+   user** — check `device.model_id` before escalating. On 2026-08-05 the ONLY thing dragging
+   iOS 1713 under the gate was `VPHONE300AP` / `iPhone99,7` / kernel `ARM64_VMAPPLE`: a
+   virtualized device that appeared once, emitted one fatal, and never returned. It defeats
+   both standard filters, and the tell is the model id plus a user with no other events.
+
+8. **Expected-not-regression filter.** Check `expectedNotRegressions` before flagging
+   anything or drafting any fix. A report matching one of those entries is a KNOWN
+   omission of this release line — note it and move on. Conversely, an entry listed there
+   as *fixed* recurring IS a real regression: escalate it.
+
+### The pause gate
+
+**Read the threshold from `pauseGate.atPercent` in the JSON — never from this file.** This
+section used to hardcode "20%" in its heading and its notice text, and that number went stale
+the moment the gate moved to 50%: a skill that confidently states a threshold the source of
+truth disagrees with is worse than one that states none. The same applies to any build number,
+ladder rung or date — they live in the JSON, and only there.
+
+If either platform is **at or past `pauseGate.atPercent`**, the run's report must OPEN with an
+unmissable notice — before the issue queue, before anything else. Also read `pauseGate.status`
+and the newest `ownerDecision*` block first: a gate the owner has already ruled on is a
+**deliberate hold**, and must be reported as such rather than as an unanswered question.
+
+> ⛔ **ROLLOUT AT `<atPercent>`% — OWNER DECISION REQUIRED.** Android holds here by itself.
+> **iOS does not**: Apple advances one rung per day, so without
+> `node scripts/asc-phased-release.mjs pause` it moves to the next rung tomorrow. Pause iOS now
+> or confirm you intend to continue.
+
+Two traps this gate has actually fallen into, both worth checking every run:
+
+- **A fresh version resets the ladder.** Shipping a new App Store version ends the previous
+  version's phased release and starts a new one at day 1. "iOS is at 1%" can therefore mean a
+  *new build's* reach while an older build still sits at 50% — not a rollback. Report both.
+- **`pauseGate.atPercent` is a percentage; Apple's ladder is day-indexed.** Convert via the
+  `platforms.ios.ladder` array (day N = ladder[N-1]) rather than assuming, and remember there
+  is no rung between 20% and 50% — overshooting the gate by one day doubles the exposure.
+
+### AUTO-PAUSE iOS AT THE OWNER'S CURRENT GATE — the one ramp action the loop MAY take
+
+**Owner instruction, 2026-08-15.** This is a deliberate, narrow exception to the
+"never change a rollout percentage" hard-never below. Read both together.
+
+**Read the gate from `docs/operations/active-rollout.json` → `pauseGate.atPercent`. Pause at
+THAT rung, not at a number hardcoded here.** The gate moves; this file must not pretend
+otherwise. As of 2026-08-26 it is **20 percent (day 5)**, lowered from 50 because the owner
+ramped Android to 75 and asked for iOS near 25 — and 20 is the nearest rung UNDER that. If
+the file is missing or the field is absent, fall back to day ≥ 6 (≈50%).
+
+**When iOS phased release reports `ACTIVE` at or past the gate rung, run the pause yourself,
+immediately, before writing the report:**
+
+```bash
+node scripts/asc-phased-release.mjs pause
+```
+
+Then re-read `status` and confirm it prints `PAUSED`. Report both the action and the
+verification. If the pause fails, say so loudly and tell the owner to run it by hand —
+do not retry in a loop and do not quietly omit it.
+
+**Why this one action, when the rule says never:** pause is the only ramp command that is
+purely *de-escalatory*. It cannot increase anyone's exposure — it freezes the fraction where
+it already is, and `resume` undoes it. The hard-never exists to stop the loop from changing
+how many users are exposed; here, *not acting* is what changes exposure, because Apple's
+ladder advances on its own overnight. Day 7 is 100%, which is the irreversible rung and has
+no rung between it and 50%. Pausing preserves the exposure the owner already chose; letting
+it ride replaces that choice with a timer.
+
+**This exception does NOT extend to:**
+
+- `resume`, `complete`, or `halt` on iOS — all still owner-only, always.
+- Android's `userFraction`, at any value, in either direction. Play holds by itself, so
+  there is no runaway to prevent and therefore no justification.
+- Pausing *below* the gate because the numbers look bad. That is a stop-the-ramp
+  recommendation (see below), not this. Recommend a halt; do not pre-empt it with a pause.
+
+**Why the gate moved to 20 percent (2026-08-26).** Day 6 is 50 percent and there is no rung
+between 20 and 50, so a gate set at 50 cannot hold a 20 percent target — by the time it
+fires, exposure has already doubled past what the owner chose. A gate must sit AT the rung
+being held, never one past it.
+
+**Where the script lives (corrected 2026-08-18).** `scripts/asc-phased-release.mjs` now lives
+on `qariah-main`, so run it from the repo root — no `cd`, no worktree, no `git show` fallback:
+
+```bash
+cd ~/claude/qariah-v2 && set -a && source .env.local && set +a
+node scripts/asc-phased-release.mjs pause && node scripts/asc-phased-release.mjs status
+```
+
+It previously existed only on the release-line branches, so a bare invocation from the repo
+root failed with `MODULE_NOT_FOUND` — which is part of why the intended 20% hold was missed on
+2026-08-14. If it is ever missing again, that is a REGRESSION: say the lever is unavailable and
+escalate loudly. Never treat a missing script as "nothing to do", and never silently fall back
+to older behaviour (TECH_DEBT #190).
+
+### Stop-the-ramp conditions
+
+If any of these hold, lead the report with a recommendation to **halt** (and say plainly
+that halting is the owner's call — the loop must not do it):
+
+- crash-free sessions or users below the JSON thresholds on a trustworthy sample size
+- a new crash class, first seen on the rolling release, affecting multiple distinct users
+- restore/migration errors materially above the baseline
+- a Play-vitals ANR or crash rate for this versionCode meaningfully above trend
+
+Halt commands, for the owner to run — never the loop:
+`scripts/android-upload-play.sh --track=production --status=halted …` ·
+`node scripts/asc-phased-release.mjs pause`
+
 ## Step 2 — Enumerate the LOOP QUEUE (the taxonomy decides, not you)
 
 ```bash
-node scripts/triage-digest.mjs --json --dry-run 2>/dev/null > /tmp/triage-partition.json
+node scripts/triage-digest.mjs --json --dry-run 2>/dev/null > "$TMPDIR/triage-partition.json"
 ```
 
 `.loopQueue` is the loop-actionable set, **already** de-duped by incident and **already**
@@ -115,6 +357,54 @@ so Step 2 only READS — Step 4 does the real digest upsert after drafting.)
 For the record, also note from `.buckets` what is being surfaced-but-not-fixed (native
 crashes, investigations, reviews, release-health, feature requests) so the Step 4 report
 is honest about everything the day's telemetry produced, not just the drafts.
+
+## Step 2.5 — INVESTIGATE the human lanes (read-only; the promotion edge)
+
+The taxonomy keeps `feedback` (TestFlight, store reviews, hand-filed, email) and
+`investigation` (PostHog, `investigate`) OUT of the loop queue because a report is a claim,
+not evidence. This step is how a claim becomes evidence. It **opens no branch and no PR**;
+its only outputs are comments and labels. Cap: **4 issues per run**, newest first, skipping
+any issue that already carries `loop-actionable`, `needs-decision`, `investigating`,
+`remediation-drafted`, or a `### Evidence` comment less than 7 days old.
+
+For each candidate (from `.buckets.feedback` + `.buckets.investigation` in the Step 2 JSON):
+
+1. **Pivot on the Debug ID** when the body carries one (`Debug ID: <uuid>` — the app prints
+   it in every Help & Support mail and the TestFlight lane often quotes it):
+   ```bash
+   ~/.claude/bin/qariah-run node scripts/debug-id-lookup.mjs <uuid> --around=<when the reporter said> --reported-build=<build they typed>
+   ```
+   It prints the Sentry issues and PostHog fault events for that device plus an Evidence
+   skeleton. A `BUILD MISMATCH` line means the reporter is on an old build — comment the
+   "please update to <build> and retry" reply draft and stop for this issue.
+2. **Correlate.** Does the report match an open Sentry issue or an `incident:<key>` family
+   (audio stops → `bg-audio-kill` / `oem-activity-kill`; won't open → `cold-start-hang`)?
+   `incident-correlate` may already have labelled it — read the label.
+3. **Reproduce when a device can.** Under `scripts/with-device-lock.sh`, on the Pixel 3
+   RELEASE build (hard-rule #15) or the emulator: follow the reporter's steps once. Record
+   device · build · steps · observed · expected · a screencap path under
+   `planning/boot-gate-evidence/`. An OEM-specific report the Pixel cannot show is written
+   as `Repro: none on Pixel 3 (OEM-specific: <model>)` — the Sentry pointer must carry it.
+4. **Write the `### Evidence` block as a comment** (shape in `scripts/lib/evidence-block.mjs`
+   header) and validate it:
+   ```bash
+   gh issue view <n> -R omar-zarka/qariah-v2 --json body,comments -q '.body, (.comments[].body)' | node scripts/lib/evidence-block.mjs
+   ```
+5. **Route by the result:**
+   - **valid** → `gh issue edit <n> --add-label loop-actionable`. It enters the queue on the
+     next Step 2 read (this run if you re-read; otherwise tomorrow). The remediate step
+     re-validates the block before it drafts — the label alone is never enough.
+   - **the fix needs a design / copy / product call** (a UX complaint, a wording change, a
+     content judgment like #110/#115) → `--add-label needs-decision` + a ONE-LINE question
+     for the owner as a comment. The daily card lists it under `HELD`. Never draft.
+   - **no evidence and no repro** → `--add-label investigating` + the matching micro-questions
+     from `planning/bug-report-form.md` §C as a comment (the reporter, or the owner relaying
+     to the reporter, answers on the issue). Never close.
+   - **provable non-issue** (v1 Flutter, simulator, already fixed in a merged build) → the
+     existing not-planned path with a `triage-state.md` line.
+
+Never add `bug`, `crash`, or `sentry` to a human-lane issue — those are fix orders and the
+block is the only sanctioned one.
 
 ## Step 3 — Per-issue: isolated draft + two-stage review (the /qariah-sprint-run gate)
 
@@ -158,6 +448,31 @@ once). **The device smoke self-serializes:** `android-device-smoke.sh` re-execs 
 of colliding (which otherwise wedges the Maestro instrumentation — `.maestro/README.md` gotcha
 #7). Concurrency thus only needs to bound CPU (the APK builds), not the device.
 
+## Step 3.5 — CI FOLLOW-UP on the loop's own drafts (push a fix, never re-run by hand)
+
+The daily auto-sprint adopts only drafts whose checks are green, so a red check parks a fix
+indefinitely. Owner decision 2026-09-07: the loop may fix its own PRs.
+
+```bash
+gh pr list -R omar-zarka/qariah-v2 --state open --draft --label remediation-drafted \
+  --json number,headRefName,statusCheckRollup,mergeable
+```
+
+For each draft with a `FAILURE`/`ERROR` check or `mergeable: CONFLICTING` (cap 4 per run):
+1. `gh run view <run-id> --log-failed` (the run id is in `statusCheckRollup[].detailsUrl`).
+   Classify: **our code** (lint, tsc, a Jest assertion, branding grep, URL-leak) · **stale
+   base** (conflict with `qariah-main`) · **infrastructure** (org billing "job was not
+   started", runner outage — the S26 class).
+2. **our code** → check out the PR's own worktree, fix, run the same gate locally, commit,
+   `git push` (a NEW commit — never amend). The push re-triggers the workflow; that is the
+   only sanctioned way to get a new run. **stale base** → `git merge origin/qariah-main`
+   in the PR worktree, resolve, push. **infrastructure** → do nothing; report it under `CI`.
+3. Comment on the PR what changed. If the second attempt is still red, label `blocked`,
+   comment, and leave it for the owner — do not loop.
+
+Never edit `.github/workflows/*`, never `gh run rerun` a scheduled workflow, never touch a PR
+that is not `remediation-drafted` (a sprint PR or a human's PR is not yours).
+
 ## Step 4 — Refresh the digest. Report. Never merge.
 
 Refresh the pinned summary so it reflects the day's drafts (the issues you labelled
@@ -168,6 +483,27 @@ node scripts/triage-digest.mjs          # upsert the pinned "📊 Daily Triage D
                                         # (+ webhook if DIGEST_WEBHOOK_URL is set)
 ```
 
+**Draft store-review replies (owner decision 2026-09-07 — replying drives engagement).**
+For each open `user-review` issue without a `reply-draft` label:
+
+```bash
+node scripts/review-reply.mjs list --json          # who still needs a draft (id, platform, rating, text)
+```
+
+Write ONE reply per review — plain, warm, specific to what they wrote, in the review's
+language, no dates promised, no links, under 350 characters for Play (Google's limit) and
+under 1000 for the App Store. Thank praise; for a complaint name the concrete thing being
+done (or ask for the build number + device via the bug-report form fields). Then:
+
+```bash
+node scripts/review-reply.mjs draft --issue=<n> --text-file=<file>   # posts a `reply-draft` comment + label
+```
+
+**Never `post`.** Posting needs the owner's numbers from the card (`REPLY DRAFTS` section) —
+`node scripts/review-reply.mjs post --issue=<n>` runs only in a session where the owner
+said which ones. The owner may edit the draft comment first; `post` reads the latest
+`reply-draft` comment.
+
 Then emit a summary to the user (and, locally, a one-line `PushNotification` with the
 HEADLINE the generator printed + the digest link — on a headless VPS that PushNotification
 is replaced by the generator's `DIGEST_WEBHOOK_URL` POST, so this skill stays delivery-
@@ -177,17 +513,187 @@ past the cap, AND a one-line tally of the surfaced-not-fixed buckets (native cra
 investigations / reviews / release-health / feature requests) so the owner sees the whole
 picture. Do NOT merge / publish / write external state.
 
+**When a rollout is active (Step 1.5), THE CARD IS THE REPORT, and it comes FIRST** — ahead
+of the draft list, in both the summary and the push notification. A ramp anomaly buried under
+six draft PRs is a missed ramp anomaly.
+
+**Generate it. Do not hand-write it.** The one-screen card is produced by a script, and the
+whole point is that it cannot drift from the data:
+
+```bash
+node scripts/daily-card.mjs \
+  --ios='<phase from asc-phased-release status>' \
+  --android='<userFraction from the same>'
+```
+
+Paste its output verbatim as the first thing in the report. It renders the since-launch
+population, the per-user journey (installed → opened → past loading → set up → started →
+really used), and any real failure lines, with lab/simulator traffic already excluded.
+
+> ⚠️ **This step is the one that has actually failed, twice, in the same way.** The card was
+> written on 2026-08-15 and this section was not updated to call it, so for days the loop kept
+> emitting the older prose format while the owner believed the new one was in use — and it
+> surfaced only because the owner asked, twice. The lesson is not "remember the card": it is
+> that **a report format lives in a script, and this file's job is to invoke it.** If you find
+> yourself hand-composing the headline, stop — you are reintroducing the bug.
+
+**If a script this skill names is missing, FAIL LOUDLY — never fall back.** A silent
+degradation to superseded behaviour is worse than a crash, because a report that looks fine
+is never investigated (TECH_DEBT #190, and the identical #187 for `asc-phased-release.mjs`).
+Check before reporting:
+
+```bash
+for s in daily-card.mjs asc-phased-release.mjs release-health.mjs \
+         rollout-engagement.mjs play-vitals.mjs triage-digest.mjs; do
+  [ -f "scripts/$s" ] || echo "MISSING SCRIPT: scripts/$s — REPORT THIS, do not work around it"
+done
+```
+
+A missing script is a REGRESSION to report at the top of the run, not a workaround to
+improvise from a branch or a worktree.
+
+**Also verify the scheduled-task files have not drifted out of version control:**
+
+```bash
+scripts/link-scheduled-tasks.sh --check   # exits non-zero if a live task file drifted from the repo copy
+```
+
+The scheduled task carries its OWN copy of the report format. When that copy lived outside git
+it silently won over the corrected skill for a full day (2026-08-18). The repo copy under
+`.claude/scheduled-tasks/` (in the detached tasks worktree pinned to `origin/qariah-main`) is
+the source of truth and the live file is a **real file copy** of it — not a symlink, because
+the desktop app cannot read a routine through a link (changed 2026-09-06). A copy CAN drift,
+and this check is what catches that. Report a non-zero exit; re-run without `--check` to
+repair.
+
+Beneath the card, emit the CLINICAL BLOCK below. **No prose. No narrative paragraphs. No
+restating a number in a sentence after you have already put it in a field.** Every line is
+`label  value`. Completeness is not traded away for brevity — every section appears every day,
+and a section with nothing in it prints an explicit zero or `none`, never nothing at all.
+
+```
+ROLLOUT
+  builds         <iOS release (build)> · <Android release (build)>
+  ladder         iOS day <n>/7 ≈<pct>% <STATE> · Android <pct>% (holds by itself)
+  action due     <none | the exact command, and the date it is due>
+  crash-free     <build> <sess%>/<user%> n=<n> · … (one per live build)
+  baseline       <baseline release> <sess%> n=<n>
+  new classes    <none | ISSUE-ID level count/users first-seen>
+  verdict        HEALTHY | WATCH | HALT
+
+PRIMARY SIGNAL — v1→v2 restore   (silent-failure class; a clean crash rate does NOT clear it)
+  checked        <n> (<organic|lab> split) · not-found <n> · already-done <n> · candidate <n>
+  merged         <n> organic, all-time        ← the outstanding milestone
+  sign-in        <platform/build> <started> → <succeeded> (<pct>%) · abandoned <n>
+
+SECONDARY
+  <signal>       <value>                       (one line each, from watch.secondary)
+
+QUEUE
+  loop-queue     <n> actionable · <n> drafted · <n> closed not-planned · <n> to human · <n> deferred
+  drafts         <PR links, or "none">
+  skip reason    <why the queue was empty/capped — one clause>
+  surfaced       native <n> · investigations <n> · reviews <n> · feedback <n> · release-health <n> · awaiting-merge <n>
+  digest         <url>
+
+CI
+  <status>       <n> gate-fail · <n> cron-stalled · <n> ok
+  <detail line per failure: workflow — cause — run url>
+
+OWNER-OWED
+  1. <action> — <deadline or trigger>
+```
+
+Rules for the block:
+
+- **A field with no data prints `0` or `none`**, never an omitted line. A missing line reads as
+  "not checked" and is indistinguishable from "checked, nothing found".
+- **Never report a percentage without its denominator.** `crash-free 100%` off n=3 is noise;
+  `100% n=259` is a measurement.
+- **Never report an uninstrumented signal as zero.** Print `not instrumented` — the distinction
+  is the whole point of the Step 1.5 markers.
+- **Attribution before alarm** — lab/simulator/virtualized traffic and v1 frame lineage are
+  excluded BEFORE a number reaches the block, not explained away in a footnote after it.
+- Anything that does not fit a field — a judgement call, a caveat that changes how a number
+  should be read — goes in **at most two sentences** under `OWNER-OWED`, not woven through
+  the block.
+
+and when it is not healthy, or at the pause gate, that line becomes the ⛔ notice from
+Step 1.5 instead. If the rollout has reached 100% and settled, say so and remind the owner
+to flip `active: false` in `docs/operations/active-rollout.json` — otherwise this section
+keeps reporting on a finished release and becomes noise the loop learns to ignore.
+
+## Step 4b — CI-health surface (the workflows, not the issue queue)
+
+The loop also watches the pipeline that *feeds* it. A GitHub Actions workflow can
+fail — or a cron can silently STOP firing — with nobody noticing, because nothing
+files an issue about a dead Action (the exact failure mode Sprint 31's dead
+upstream-sync cron and Sprint 37's failing scheduled sync each cost a sprint to
+catch). Run the deterministic probe every loop day, independent of the issue queue:
+
+```bash
+node scripts/check-ci-health.mjs          # human summary (headline + per-problem detail)
+node scripts/check-ci-health.mjs --json   # machine-readable partition, for the report
+```
+
+It reads every ACTIVE workflow's latest *meaningful* run (ignoring
+`skipped`/`cancelled`, which are event-gating, not health) and classifies it —
+`ok` / `failing` / `cron-stalled` (a scheduled cron past its cadence-adaptive
+grace) / `idle` (event-gated, e.g. the `@claude` workflow) — separating **gate
+failures + stalled crons (ALERT)** from **advisory failures (WARN)**. The advisory
+set (`Claude Code Review`, `EAS Update Preview`) can error transiently (a
+review-agent usage-limit / oversized diff) without CI being broken, so those are a
+WARN, not an ALERT. Disabled workflows (`Promote beta → prod`, `Test`) are listed
+as expected, never flagged.
+
+Fold the one-line 🩺 verdict into the Step 4 report. For any **ALERT** — a hard
+gate like Branding Conformance failing, or a cron that stopped — name the workflow
++ run URL prominently so the owner sees it the same day.
+
+**Surface, never fix.** A broken workflow is like a native crash or a store review:
+it is NOT in the loop queue. Never edit `.github/workflows/*`, re-run a run, or
+disable/enable a workflow from the loop — CI repair is a human/sprint action. The
+loop only reports it (a lone transient advisory failure is just noted, not escalated).
+
 ## Hard nevers (restating the rails)
 
-- Never `gh pr merge` / ready-and-merge. Draft PRs only.
-- Never code-fix anything outside the `loopQueue` (reviews / native-OOM / release-health /
-  investigations / feedback are surfaced, not drafted).
+- Never `gh pr merge` / ready-and-merge. Draft PRs only. (The **daily auto-sprint** —
+  `qariah-daily-auto-sprint` → `qariah-sprint-run` policy mode — is the one thing that
+  merges, from post-sprint Step 16, after the Tier-2 gate. This loop never does.)
+- Never code-fix anything outside the `loopQueue`. Human-lane issues (reviews / feedback /
+  investigations) enter the queue ONLY via Step 2.5's validated `### Evidence` block +
+  `loop-actionable`; native-OOM / release-health stay surfaced, never drafted.
+- Never edit / enable / disable a GitHub Actions workflow, and never `gh run rerun` a
+  scheduled workflow. The loop MAY push a new commit to its OWN `remediation-drafted` draft
+  to fix a red check (Step 3.5) — the push is what re-triggers CI. CI health of the
+  workflows themselves is surfaced for a human (Step 4b).
+- Never `post` a store-review reply. Draft (Step 4) yes; posting waits for the owner's
+  numbers from the card.
+- Never close an issue because a beta carries its fix. Closing on fix happens at
+  production (`prod-close.mjs`, Step 1.5) or through the lifecycle pass; the loop's only
+  direct closes are provable non-issues.
 - Never force-push, `--no-verify`, `git commit --amend`.
 - Never write external state (R2 / TestFlight / Play).
 - Never claim "verified" off a debug build or a single-OEM smoke.
 - Never error-out on a transient (offline / rate-limit) — skip the day cleanly.
 - Closing is allowed ONLY for provable non-issues (dev/sim / v1-phantom / already-fixed),
   as `not planned`, with a `triage-state.md` ledger entry. Ambiguous → `investigating`, leave open.
+- **Never advance, halt or otherwise change a rollout percentage** on either store.
+  The rollout watch (Step 1.5) is report-only; changing the ramp is an owner action, always,
+  including when the stop-the-ramp conditions are met — recommend, never execute.
+  **ONE EXCEPTION, per rollout, when `active-rollout.json` → `pauseGate` grants it: pausing
+  iOS at or past `pauseGate.atPercent`** — see "AUTO-PAUSE iOS" in Step 1.5. Pause only, iOS
+  only, at the gate or beyond only. It is allowed precisely because it cannot raise anyone's
+  exposure and because Apple's ladder would otherwise advance unattended to the irreversible
+  100%. **Currently RETIRED** (`pauseGate.status`, 2026-09-04 — the 3.2.x rollout completed);
+  a new version starts a new ladder and needs a fresh grant in the JSON. `resume` /
+  `complete` / `halt`, and Android's `userFraction` in either direction, remain owner-only
+  with no exception.
+- **Never open a fix PR out of the rollout watch.** If a ramp anomaly is genuinely
+  loop-actionable it will arrive as a filed issue and enter the queue through Step 2 like
+  anything else. Do not shortcut telemetry straight into a code change during a ramp.
+- **Never treat an `expectedNotRegressions` entry as a regression** — those are known,
+  deliberate omissions of the shipping release line.
 
 ## Scheduling (how this runs daily, locally)
 

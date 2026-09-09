@@ -30,7 +30,7 @@ If you can't decide between (1) and (2), default to (1) — being multi-tenant i
 Sketch the upstream PR:
 
 - Where does the hardcoded value live in Bayaan today? (file path + line number)
-- What's the cleanest config layer to read from? Bayaan's existing `constants/`, a new `config/branding.ts` (Qariah's pattern), or a build-time env var?
+- What's the cleanest config layer to read from? Bayaan's existing `constants/`, a new `config/branding.js` + sibling `.d.ts` (Qariah's pattern — CJS so Expo CLI can `require()` it from `app.config.ts`), or a build-time env var?
 - Will the refactor break any existing Bayaan callers? If yes, can we provide a default that preserves Bayaan's current behavior?
 - Is there an opportunity to fold multiple related divergences into one refactor?
 
@@ -71,6 +71,6 @@ If the user proceeds with implementation, ensure:
 
 ## When NOT to use this skill
 
-- Pure Qariah-only file changes (e.g., updating `config/branding.ts`, `services/userState/`). Just edit; the divergence is already accounted for.
+- Pure Qariah-only file changes (e.g., updating `config/branding.js`, `services/userState/`). Just edit; the divergence is already accounted for.
 - Changes to planning docs, ADRs, the divergence ledger itself.
 - Routine work on upstream Bayaan in `~/claude/Bayaan` (not the qariah-v2 fork).

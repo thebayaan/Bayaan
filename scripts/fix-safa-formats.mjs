@@ -6,20 +6,15 @@
  * as scripts/migrate-v3-to-r2.ts).
  */
 
-import {
-  S3Client,
-  PutObjectCommand,
-  HeadObjectCommand,
-} from '@aws-sdk/client-s3';
+import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 
-const ENV_PATH = path.join(
-  os.homedir(),
-  'claude/qariah-v2-sprint-3/.env.local',
-);
-const STAGE_DIR = '/tmp/safa-transcode';
+const ENV_PATH = path.join(os.homedir(), 'claude/qariah-v2-sprint-3/.env.local');
+// Temp files honour TMPDIR via os.tmpdir(); a hardcoded /tmp is world-writable
+// and is denied under the agent sandbox.
+const STAGE_DIR = path.join(os.tmpdir(), 'safa-transcode');
 
 function loadEnv() {
   const env = {};
@@ -33,12 +28,7 @@ function loadEnv() {
     const m = line.match(/^([A-Z0-9_]+)\s*[:=]\s*(.+)$/);
     if (m) env[m[1]] = m[2].trim();
   }
-  for (const k of [
-    'CF_ACCT_ID',
-    'CF_ACCESS_ID',
-    'CF_SECRET_KEY',
-    'CF_BUCKET',
-  ]) {
+  for (const k of ['CF_ACCT_ID', 'CF_ACCESS_ID', 'CF_SECRET_KEY', 'CF_BUCKET']) {
     if (!env[k]) throw new Error(`Missing ${k} in .env.local`);
   }
   return env;
@@ -60,16 +50,11 @@ async function main() {
   const s3 = new S3Client({
     region: 'auto',
     endpoint: `https://${env.CF_ACCT_ID}.r2.cloudflarestorage.com`,
-    credentials: {
-      accessKeyId: env.CF_ACCESS_ID,
-      secretAccessKey: env.CF_SECRET_KEY,
-    },
+    credentials: {accessKeyId: env.CF_ACCESS_ID, secretAccessKey: env.CF_SECRET_KEY},
   });
 
   console.log(`Bucket: ${env.CF_BUCKET}`);
-  console.log(
-    `Endpoint: https://${env.CF_ACCT_ID.slice(0, 6)}...r2.cloudflarestorage.com`,
-  );
+  console.log(`Endpoint: https://${env.CF_ACCT_ID.slice(0, 6)}...r2.cloudflarestorage.com`);
   console.log('');
 
   for (const [stem, key, oldFormat] of FILES) {
@@ -79,23 +64,17 @@ async function main() {
       continue;
     }
     const body = fs.readFileSync(localPath);
-    process.stdout.write(
-      `  ${key}  (was ${oldFormat}, now ${body.length.toLocaleString()} bytes MP3)... `,
-    );
+    process.stdout.write(`  ${key}  (was ${oldFormat}, now ${body.length.toLocaleString()} bytes MP3)... `);
     try {
-      await s3.send(
-        new PutObjectCommand({
-          Bucket: env.CF_BUCKET,
-          Key: key,
-          Body: body,
-          ContentType: 'audio/mpeg',
-          CacheControl: 'public, max-age=31536000, immutable',
-        }),
-      );
+      await s3.send(new PutObjectCommand({
+        Bucket: env.CF_BUCKET,
+        Key: key,
+        Body: body,
+        ContentType: 'audio/mpeg',
+        CacheControl: 'public, max-age=31536000, immutable',
+      }));
       // HEAD to confirm
-      const head = await s3.send(
-        new HeadObjectCommand({Bucket: env.CF_BUCKET, Key: key}),
-      );
+      const head = await s3.send(new HeadObjectCommand({Bucket: env.CF_BUCKET, Key: key}));
       console.log(`✓ uploaded (R2 reports ${head.ContentLength} bytes)`);
     } catch (e) {
       console.error(`✗ FAILED: ${e.message}`);

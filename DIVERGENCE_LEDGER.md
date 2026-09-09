@@ -784,3 +784,122 @@ Autonomous sprint (`qariah-sprint-run`, GATE-1: SDK-56 base / adopt PRs #208 + #
 | `services/timestamps/TimestampFetchService.ts` `'local'` hand-patch — **REMOVED** | Sprint 8's `'local'` bundled-timings source path (re-preserved as commit `93821ea` after S26.0) was a ~30 LOC hot-file divergence. RFC-019 (`branding.timestampLocalProvider` + `timestampLocalSurahList`) merged upstream (thebayaan/Bayaan #305), so the service is now taken upstream-wholesale and Qariah wires the seam from `config/branding.js` (lazy `require('../assets/data/timings')`) instead. | ✅ Already upstream (the seam is #305). | **Resolved (retired to config).** TECH_DEBT #93 RESOLVED. `assets/data/timings/index.ts` gains a `getBundledSurahList()` export; `store/timestampStore.ts` Follow-Along registry now reads `hasSource()` (was raw `has_timestamps`, always false in Qariah's catalog). | 41 |
 | `components/SurahItem.tsx` + `components/player/v2/PlayerSheet.tsx` — play-path re-render/mount narrowing | Re-applied the never-merged PR #208 fix for the QARIAHV2-J play-tap JS-thread freeze (incident #184): scalar-boolean player-store selectors so a queue swap re-renders one row not all N; PlayerSheet mounts the heavy QuranView mushaf only when `sheetMode==='full'`. Perf fix to inherited files (PlayerSheet already carried the Redmi backdrop divergence). | ✅ Yes — RN-expert-reviewed; upstream-PR candidate once soaked. | Local-only (Sprint 41 PR); PR #208 superseded. | 41 |
 | `app/_layout.tsx` `beforeSend` — best-effort community-reflections transient-network drop | Extends the existing posts/notes transient-Sentry-drop to the community-reflections `source` tags + widens the regex to the iOS `-1005` "network connection was lost" class (QARIAHV2-1R / #261). Refines an existing Qariah `beforeSend` divergence; observability-only. | ⚠️ Partial — the transient-drop pattern is generic (Bayaan's `beforeSend` could adopt it); the community-reflections `source` tags are Qariah-only (the feature is a Qariah seam). | Local-only (Sprint 41 PR). | 41 |
+
+### 2026-08-26 — No-audio root cause (stalled-playback detection)
+
+Feedback-driven, NOT a formal sprint. Two users reported "recitations won't
+play": the transport showed a pause glyph and a duration, the position sat at
+0:00, and nothing on screen explained it. Root-caused and reproduced — a
+content bitrate above available throughput parks AVPlayer at
+`toMinimizeStalls` with the playhead frozen while the item stays
+`readyToPlay`, so every load-based detector in the app was blind. Full record
+in `planning/playback-no-audio-investigation-2026-08.md`.
+
+**These divergences are all upstream-able and should be upstreamed.** Every one
+of them is a bug in inherited Bayaan code, not a Qariah product choice. Bayaan
+has the same player, the same store shape and the same expo-audio version.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/player/utils/stallNotice.ts` + `hooks/useStalledPlaybackNotice.ts` (NEW) | A pure reducer plus a 1 Hz hook that decide when to tell the user playback is not progressing. Judges progress RATE against real time, not a frozen position. Surfaced in `ProgressBar`, `MiniPlayer` and `FloatingPlayer`. | Nothing in the app could see this failure. Measured on iOS: the app delivered 22 percent of real time while a zero-progress test never fired once, because the longest continuous freeze was 7 s against an 8 s threshold. | ✅ Yes — wholly generic. Bayaan's player has the identical blind spot. | Local-only; upstream PR owed. TECH_DEBT #195 | n/a |
+| `services/player/store/playerStore.ts` — `settledPlaybackState()` | Four sites wrote `state:'ready'`/`'playing'` + `trackLoading:false` unconditionally after an await. They now consult `expoAudioService.getLoadTimedOut()`. | An awaited call returning is not evidence audio is ready. Measured: the store reported `ready` for 77 continuous seconds while nothing played. | ✅ Yes — the same unconditional writes exist upstream. | Local-only; upstream PR owed. TECH_DEBT #195 | n/a |
+| `services/audio/ExpoAudioService.ts` — swap-anchored grace window, per-call wait handles, `cancelLoadWait` teardown, `getWaitingDiagnostics()` | The readiness wait now anchors its grace window on the source swap, holds its handles per call so overlapping loads cannot corrupt each other, tears down on a failed `replace()`, and can read AVPlayer's own waiting reason. | Measured: 4 of 10 transitions accepted the PREVIOUS track's `isLoaded:true`; a failed `replace()` leaked a timer and a listener per failure; and on iOS neither `loadTimedOut` nor the store state can see the stall, so the player's own account is the only truthful signal. | ✅ Yes for the first three — plain bugs in inherited code. ⚠️ Partial for `getWaitingDiagnostics()`: the iOS-only guard exists because expo-audio's ANDROID binding wraps the read in `runOnMain` (`runBlocking(mainQueue)` on the JS thread) and hardcodes `reasonForWaitingToPlay` to null. That asymmetry is an expo-audio fact, so it upstreams as-is. | Local-only; upstream PR owed. TECH_DEBT #195 | n/a |
+| `services/analytics/events.ts` + `AnalyticsService.ts` — `playback_stalled` / `playback_first_audio` | A discrete fault event carrying `time_control_status`, `reason_for_waiting` and `player_is_loaded` (iOS only), plus a success companion. Follows the existing `*_STALLED` tripwire convention. | `meaningful_listen` cannot measure this bug — it is inferred from an ABSENCE and cannot tell a broken player from a user who moved on. No variable correlates with it (size -0.382, partial-share -0.456, bitrate 0.018). | ⚠️ Partial — the event shape is generic; the property names couple to Qariah's PostHog schema. | Local-only | n/a |
+
+### 2026-09-02 — Mushaf phone-landscape horizontal safe area (#349)
+
+Daily-loop fix, NOT a formal sprint. On a notched / Dynamic Island iPhone held
+in landscape the sensor housing becomes a **side** edge, and the Mushaf reader
+drew its page edge-to-edge, so the outermost word of a line was physically
+covered by the hardware. Reported against Al-Ma'idah 5:3 (`ٱلسَّبُعُ`, end of
+line 2). Portrait never reproduces it — the housing is a top edge there, and the
+page already clears it via `paddingTop`.
+
+**This is a bug in inherited Bayaan code, not a Qariah product choice — and
+both edit sites are byte-identical to upstream.** Verified against
+`upstream/develop` @ `ffc75664`:
+
+- `components/mushaf/constants.ts` — **byte-identical**; Qariah has never
+  diverged from this file. `getMushafLayout` (and its landscape branch) is
+  wholly upstream code.
+- `components/mushaf/main.tsx` — Qariah diverges in exactly two places, the
+  QARIAHV2-C `useKeepAwake` guard (~L493) and the position/comment of the #258
+  `orientationKey` const (~L857 here, ~L544 upstream). The `DKSpreadView`
+  region this fix edits (~L351–372) is byte-identical to upstream.
+
+So the whole change lands **outside** every existing Qariah divergence, and
+Bayaan has the identical defect. Per the Sprint-31 rule that makes a Qariah
+release build a faithful test proxy for the upstream PR. Goodwill chore-PR
+candidate; queue at sprint-adopt time. Do not port the QARIAHV2-C line.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/mushaf/constants.ts` `getMushafLayout()` phone-landscape branch + `components/mushaf/main.tsx` (`DKSpreadView`, `useSymmetricEdges`) | The landscape branch insets the drawn page by the **iOS-only** left/right safe area (`pageWidth = width − insetLeft − insetRight`, `pageOffsetX = insetLeft`), while `screenWidth` stays the FULL window width. `DKSpreadView`'s landscape `ScrollView` pads its content by `pageOffsetX`. `useSymmetricEdges` gains a `!metrics.scrollContainerHeight` guard. | Fixes #349. `screenWidth` must stay full-width because `getItemLayout` sizes pager items from it — shrinking it breaks horizontal page snapping. **The math is per-side for generality only.** UIKit reports landscape horizontal insets **symmetrically** (59/59 Dynamic Island, 44/44 notch) whichever side the housing is physically on, so content does not shift when the phone is flipped 180°; `react-native-safe-area-context` passes them through verbatim (`ios/RNCSafeAreaProvider.m`). On every real iOS device this therefore comes out **bit-for-bit identical to centring the page**. The per-side form is kept so a genuinely one-sided inset would also land correctly, not because it buys anything today. **The inset is iOS-gated**: on Android the same fields carry the ~48dp 3-button NAVIGATION BAR (the app draws edge-to-edge), which page content may safely sit under. | ✅ Yes — inherited upstream code, upstream has the same bug. Goodwill chore-PR candidate. | **Draft (loop-drafted, unmerged).** **Open owner question (S27 — a visual trade the loop must not settle):** the fix costs landscape font size, because `fontSizeEst = contentWidth × 0.053`. On an iPhone 15 Pro landscape `contentWidth` goes 844 → **726 (−14.0%)** and glyphs **44.7pt → 38.5pt**; on an iPhone 11 888 → 800 (−9.9%). Landscape exists in this reader precisely to render larger text, and because the insets are symmetric roughly **half the sacrificed width is physically clear screen** on the side away from the housing. A one-sided inset would cost only ~7.0%, but **no iOS device reports that shape** — treat ~7% as hypothetical, not as the decision number. Zero cost on any device without a cutout. **Android exposure is accepted, not absent:** on Android 15+ (what Expo 56 targets) the platform reinterprets every cutout mode as `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS`, so a punch-hole device in landscape lays content into its cutout and **keeps this bug under the gate**. Accepted because safe-area insets cannot distinguish a cutout from system chrome, and shrinking every 3-button-nav user's reader by ~48dp is the worse outcome. A real Android fix needs a cutout API. **Side-effect suppressed deliberately:** `useSymmetricEdges` is `isBookLayout && !facingPages && pageWidth < screenWidth`; phone landscape previously always had `pageWidth === screenWidth` so it was always false there, and this fix would have flipped it TRUE on a notched iPhone — changing edge decoration to fully-rounded, switching the card-background branch, and dropping `effectiveMarginLeft` so `SkiaPage` loses its page-parity margin alternation. `pageLayout:'book'` is the default, so that would have shipped unreviewed. The `!metrics.scrollContainerHeight` guard keeps phone landscape exactly as it was. **Coverage is 2 of the 4 readers reachable in phone landscape** — the metrics-driven ones (DK paged + Skia continuous). Still occluded: `reading/ReadingPageView.tsx` and `reading/ContinuousListView.tsx`, which ignore `metrics` and lay out against the module-level `SCREEN_WIDTH` frozen at import time (flush-left at ~46% of the item width in landscape); and `qcf/QCFPage.tsx` when `mushafRenderer === 'qcf_v2'`, the same frozen-`SCREEN_WIDTH` class (being fixed separately on #364). **Follow-up issue candidate** for the two translation readers. **Follow-up, deliberately NOT built:** if the owner wants the genuine ~7%, the housing's physical side is derivable from `expo-screen-orientation` (`LANDSCAPE_LEFT` vs `LANDSCAPE_RIGHT`), which `app/mushaf.tsx` already imports — never from safe-area insets. It would need its own subscription (rotating landscape-left → landscape-right does not change `useWindowDimensions`, so nothing re-renders today) plus device confirmation of the direction→side mapping. **iOS device verification still owed, and it is the gating measurement:** log the actual `useSafeAreaInsets()` values in BOTH landscape directions — that single reading settles whether the cost is −14.0% or −7.0%. Only an Android Pixel 3 is attached, and it is on gesture navigation (reports 0), the one configuration that can catch neither the cutout bug nor the nav-bar regression. Unit-tested in `components/mushaf/__tests__/mushafLayout.test.ts` (12 tests, incl. an Android nav-bar regression guard and a symmetric-insets ≡ centring equivalence check). | daily-loop 2026-09-02 |
+
+### 2026-09-02 — GH #364 (QCF renderer ignored the mushaf layout metrics)
+
+Daily triage fix-loop, NOT a formal sprint. The QCF V2 ("Mushaf 1440") renderer
+drew every page at the module-level PORTRAIT constants in
+`components/mushaf/constants.ts`, because `main.tsx` passed it no layout
+metrics — unlike `SkiaPage` (DigitalKhatt), which has taken them as props
+since upstream's iPad/landscape work (`f4168652`, `6a6b3b12`, both OKKHALIL3).
+
+**This is inherited upstream code and an inherited upstream bug.** Against
+`upstream/develop` (`ffc75664`), `components/mushaf/qcf/QCFPage.tsx`,
+`services/mushaf/QCFLayoutCacheService.ts` and `components/mushaf/constants.ts`
+are byte-identical to `qariah-main`, and so is the `<QCFPage />` call site in
+`main.tsx` (lines 239-246 on both sides). The renderer itself is Osman's
+(`4e1d879e`, 2026-05-01, reachable from `upstream/develop`); `75f908d5` is only
+the Qariah squash that absorbed it, which is what makes `git log --follow`
+misattribute it. Per the S25 mirror-PR cadence we ship Qariah-side first and
+port upstream second.
+
+Computed for a Pixel 3 in landscape (arithmetic on `getMushafLayout`, **not**
+device-measured): the content box is 376.7pt against the 777.5pt it should be —
+**48.45%** — leaving a ~400pt empty gutter and ~752pt of blank scroll below,
+with the surah/juz/page labels drawn at landscape positions while the text sits
+at portrait ones. iPad is wrong the same way in both orientations, in the
+opposite direction: the metrics cap the page at 720/640pt while the constants
+report the full window width, so the canvas overflows its parent.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/mushaf/qcf/QCFPage.tsx` — seven optional layout-metric props (`screenWidth`/`screenHeight`/`contentWidth`/`contentHeight`/`baseLineHeight`/`paddingHorizontal`/`paddingTop`), each falling back to the module constant | Mirrors the contract `SkiaPage` already exposes (`SkiaPage.tsx:59-78`), so both renderers follow `useMushafLayout()` identically. Phone portrait is unchanged because the metrics equal the import-time constants there. | The renderer was the only mushaf page component still reading the portrait snapshot. | ✅ Yes — a plain bug in inherited code; the file is byte-identical to `upstream/develop`. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
+| `components/mushaf/main.tsx` — pass `metrics.*` to `<QCFPage />` | The seven props above, taken from the same `metrics` object already handed to `SkiaPage` eight lines below. | The call site was the actual defect: it passed nothing. | ✅ Yes — the call site is byte-identical to `upstream/develop`. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
+| `services/mushaf/QCFLayoutCacheService.ts` — `fontSize` → `widestRef`; `SCHEMA_VERSION` 1 → 2 | The cache key is `(fontFamily, pageNumber)` and carries no orientation, so it may only hold orientation-INDEPENDENT measurements. It stored a concrete `fontSize`, so a page measured in portrait handed a portrait size back to a landscape render — plumbing the metrics alone would have silently no-opped on any cached page. Migration is safe twice over: the constructor `clearAll()`s on the version bump, and the `widestRef` validator rejects a surviving v1 blob. | Hidden second half of the same defect; not mentioned in #364. | ✅ Yes — same shape upstream. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
+| `components/mushaf/qcf/QCFPage.tsx` — module-level `StyleSheet.create({page})` replaced by a `useMemo` `pageStyle` | The page style read `SCREEN_WIDTH`/`SCREEN_HEIGHT`, which became prop-derived above; a module constant can no longer express it. Recorded 2026-09-07 so the next upstream absorption knows the deleted trailing block + import change were intentional (hard rule #2). | Consequence of the metrics props. | ✅ Yes — same upstream PR. | Local-only; upstream PR owed. TECH_DEBT #207 (QCF) | n/a |
+| `services/mushaf/qcfFontSizing.ts` (NEW) — pure `qcfFontSizeForContentWidth` + `QCF_REF_FONT_SIZE` / `QCF_FILL_RATIO` | Faithful extraction of the inline sizing expression, so the render size derives from the live content width instead of being cached. Dependency-free (no native imports) so it is unit-testable. Only behavioural delta is a zero/negative guard on `widestRef`. | A pure function behind a native `react-native-mmkv` import could not be tested. | ✅ Yes — generic. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
+
+**Not done here:** no backport to `release/3.2.0-pre-sdk56`. Reach is opt-in
+(non-default renderer) × landscape only × cosmetic, which does not earn a
+hotfix on a frozen production base. **Owed:** device verification on the
+Pixel 3 (release build) — see the PR body; and after PR #363 lands, both
+renderers want `centerShortPages={!metrics.scrollContainerHeight}` (pages 1-2 still centre
+inside the tall landscape canvas, exactly as DigitalKhatt does today).
+### 2026-09-01 — iPad onboarding overlap: What's-New card footer (#351 / PR #360)
+**Done 2026-09-07** in `auto/2026-09-07` (PR #386): the five-way adoption merged #363 and #364 together, `/code-review` caught QCFPage missing the prop, and `QCFPage` now takes `centerShortPages` and forwards it to `calculateLineYPositions`; the parity test also sees negated `!metrics.x` props.
+
+Feedback-driven, NOT a formal sprint. On a fresh install the root-mounted
+What's-New card presents over the Qariah-only onboarding welcome screen. On an
+iPad in **landscape** the card overflowed its own `maxHeight` and painted its
+"Next" button on top of the welcome screen's "Get started" CTA. Fixed on
+`qariah-main` by `330c3b68`; the ledger row was missed in that PR and is
+recorded here.
+
+**This divergence is upstream-able and should be upstreamed.** The bug is in
+inherited Bayaan code — upstream's `WhatsNewOnboarding` has the identical
+unfixed structure — and the fix uses `utils/scale.ts`, which is itself
+inherited from upstream and whose own doc-comment names this migration as the
+intended path.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/modals/WhatsNewOnboarding/{index,DotIndicator,OnboardingPage}.tsx` — tablet-capped scale + card height budget + footer reorder | Import `moderateScale` from the inherited `@/utils/scale` (tablet-capped) instead of `react-native-size-matters` (uncapped); derive `CARD_CHROME_HEIGHT` from shared constants and cap the pager's `minHeight` at what the card can spare; move the Next / Get Started button above the dot indicator; `overflow:'hidden'` on the card; size from `useWindowDimensions()` and re-anchor the paged list on resize. | Two compounding faults, both iPad-landscape-only. (1) The card is capped at `0.72 * windowHeight` while its content was sized from the UNCAPPED window width, so on a 12.9" iPad launched in landscape it needed ~1055pt against a 737pt cap; RN views do not clip, so the footer painted ~300pt below the card. (2) `react-native-size-matters` and the old module-scope `Dimensions` both freeze at LAUNCH orientation, so an iPad launched in portrait and rotated to landscape sized a 845pt card against a stale 983pt cap and then centred it in the real 1024pt viewport — no overflow, but the Next label still landed ~17pt inside the welcome screen's bottom-pinned CTA. That second path is the owner's screenshot. Portrait and every phone were clear either way, which is why it read as intentional layering off-tablet. | ✅ Yes — verified against `upstream/develop` (ffc75664): these three files were byte-identical to upstream apart from one type-only line before `330c3b68`, and `utils/scale.ts` + `utils/responsive.ts` are inherited verbatim. Upstream has the identical unfixed structure, so this is a faithful-proxy port (Sprint-31 rule). Upstream PR owed. | Local-only (`330c3b68`, PR #360). **iPad device verification still owed** — the fix is computed and static-gated only. | n/a |
+
+### 2026-09-03 — Mushaf phone-landscape blank pages 1–2 (#358 / PR #363)
+
+Daily-loop fix, NOT a formal sprint. Pages 1–2 (the short opening pages) rendered blank in phone landscape because `calculateLineYPositions()` centred them inside a canvas taller than the scroll container. Adopted by the daily auto-sprint `auto/2026-09-07`; the union merge of five drafts had appended this row to the #351 table, so it gets its own section here.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/mushaf/constants.ts` `calculateLineYPositions()` + `components/mushaf/skia/SkiaPage.tsx` | New `centerShortPages` param (default `true`). `main.tsx` passes `centerShortPages={!metrics.scrollContainerHeight}`, suppressing the pages-1–2 vertical centring **only** when the page renders inside a scroll viewport shorter than the page (phone landscape). | Fixes #358 — Mushaf page 1/2 rendered BLANK in Android phone landscape. The centring (`topOffset = (contentHeight − totalHeight) / 2`) assumes `contentHeight` is the visible height at scroll offset 0; true in portrait, false in phone landscape where `getMushafLayout` builds a page ~3× taller than the viewport and wraps it in a `ScrollView`. On a Pixel 3 that put the first line at ≈380 dp inside a 393 dp viewport. Pages 3–604 start at y=0 and never reproduced — which is why the bug tracked the `pageNumber === 1 \|\| pageNumber === 2` branch exactly. | ✅ Yes — the centring **and** the landscape mode are both inherited Bayaan code (authored upstream), so Bayaan has this bug too. Goodwill chore-PR candidate; queue at sprint-adopt time. | **Draft (loop-drafted, unmerged).** `scrollContainerHeight` is assigned at exactly ONE site (`constants.ts:247`, the `!isTablet && landscape` branch) — verified across all five `getMushafLayout` return paths — so portrait, iPad, `QCFPage` and `ContinuousMushafView` are inert by construction. Device-verified on Pixel 3 release (page 1 landscape 42 KB → 250 KB; portrait + pages 3–5 unchanged). **Known gap:** `QCFPage.tsx:189` calls `calculateLineYPositions` with portrait defaults and is NOT fixed — a separate, larger pre-existing landscape-scaling bug (renders wrongly-scaled, not blank); filed separately. | daily-loop 2026-09-01 |

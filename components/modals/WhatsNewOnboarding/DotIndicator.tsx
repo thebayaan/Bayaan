@@ -1,6 +1,6 @@
 import React from 'react';
 import {View, StyleSheet} from 'react-native';
-import {moderateScale} from 'react-native-size-matters';
+import {moderateScale} from '@/utils/scale';
 import Animated, {
   useAnimatedStyle,
   interpolate,
@@ -45,6 +45,15 @@ interface DotProps {
 
 const DOT_SIZE_INACTIVE = moderateScale(8);
 const DOT_SIZE_ACTIVE = moderateScale(20);
+const DOT_PADDING_VERTICAL = moderateScale(16);
+
+/**
+ * Total laid-out height of the indicator row. Exported so the modal can
+ * reserve exactly this much space for it and never let the card's content
+ * spill past the rounded edge.
+ */
+export const DOT_INDICATOR_HEIGHT =
+  DOT_SIZE_INACTIVE + DOT_PADDING_VERTICAL * 2;
 
 function Dot({index, scrollX, pageWidth, color}: DotProps) {
   const animatedStyle = useAnimatedStyle(() => {
@@ -86,10 +95,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: moderateScale(6),
-    paddingVertical: moderateScale(16),
+    paddingVertical: DOT_PADDING_VERTICAL,
   },
   dot: {
-    height: moderateScale(8),
+    height: DOT_SIZE_INACTIVE,
     borderRadius: moderateScale(4),
   },
 });

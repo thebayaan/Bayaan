@@ -5,11 +5,15 @@ import {moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {useProgress} from '@/services/player/store/progressStore';
+import {useStalledPlaybackNotice} from '@/hooks/useStalledPlaybackNotice';
 
 export const ProgressBar = React.memo(() => {
   const {theme} = useTheme();
   const {seekTo} = usePlayerActions();
   const progress = useProgress();
+  // Tells the user WHY the position is not moving. Without this the app
+  // looks dead: pause glyph, a duration, and 0:00 forever with no message.
+  const stallNotice = useStalledPlaybackNotice();
   const [isSeeking, setIsSeeking] = useState(false);
   const [seekValue, setSeekValue] = useState(0);
 
@@ -78,6 +82,15 @@ export const ProgressBar = React.memo(() => {
         maximumTrackTintColor={`${theme.colors.text}4D`}
         thumbTintColor={isSeeking ? theme.colors.text : 'transparent'}
       />
+      {stallNotice !== null && (
+        <Text
+          style={[styles.stallText, {color: theme.colors.textSecondary}]}
+          accessibilityLiveRegion="polite">
+          {stallNotice === 'stalled'
+            ? 'Still loading. Your connection may be too slow for this recitation \u2014 try a shorter surah or a stronger signal.'
+            : 'Still loading\u2026'}
+        </Text>
+      )}
     </View>
   );
 });
@@ -100,5 +113,11 @@ const styles = StyleSheet.create({
   slider: {
     width: '100%',
     height: 40,
+  },
+  stallText: {
+    fontSize: moderateScale(11),
+    textAlign: 'center',
+    paddingHorizontal: moderateScale(8),
+    marginTop: moderateScale(2),
   },
 });

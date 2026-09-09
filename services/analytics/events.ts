@@ -49,6 +49,17 @@ export const ANALYTICS_EVENTS = {
   BOOT_NOT_COMPLETED: 'boot_not_completed',
   SPLASH_HIDDEN: 'splash_hidden',
   SPLASH_STALLED: 'splash_stalled',
+  // @ai The no-audio class (2026-08). The transport shows the pause glyph and
+  // a duration, and the position sits at 0:00. Same discrete fault + companion
+  // success shape as the *_STALLED pair above, so the posthog-triage tripwire
+  // files on any occurrence. `playback_stalled` carries the iOS fields that
+  // DISCRIMINATE the causes, not just count them: AVPlayer reports
+  // `reasonForWaitingToPlay=toMinimizeStalls` when it holds a ready item back
+  // because its throughput estimate says playback would stall again. That was
+  // reproduced against the live CDN; see
+  // planning/playback-no-audio-investigation-2026-08.md section 12.
+  PLAYBACK_STALLED: 'playback_stalled',
+  PLAYBACK_FIRST_AUDIO: 'playback_first_audio',
   PLAYBACK_KILLED_IN_BACKGROUND: 'playback_killed_in_background',
   PLAYBACK_STOPPED_IN_BACKGROUND: 'playback_stopped_in_background',
   DEEPLINK_DROPPED: 'deeplink_dropped',
@@ -60,6 +71,27 @@ export const ANALYTICS_EVENTS = {
   COLD_START_BEGAN: 'cold_start_began',
   SCREEN_CONTENT_STALLED: 'screen_content_stalled',
   SCREEN_CONTENT_RENDERED: 'screen_content_rendered',
+  // @ai v1 → v2 favorites restore funnel. The 3.2.0 rollout's declared PRIMARY
+  // risk signal (~1,573 v1 users get their favorites back only on QF sign-in)
+  // was effectively UNINSTRUMENTED: the sole instrument was a Sentry
+  // captureException that fires only on a THROW, so the exact failure we fear —
+  // modal shows, user taps Restore, 0 items merge, nothing throws — emitted
+  // nothing anywhere, and a zero in Sentry meant "unobserved", not "healthy".
+  // Every value below was already computed, typed, and then DISCARDED; these
+  // events emit what existed rather than measuring anything new.
+  V1_RESTORE_CHECKED: 'v1_restore_checked',
+  V1_RESTORE_MERGED: 'v1_restore_merged',
+  V1_RESTORE_SKIPPED: 'v1_restore_skipped',
+  // @ai Sign-in funnel. The v1→v2 restore events above only fire AFTER a
+  // successful QF sign-in, so without these a user who never gets through
+  // sign-in is indistinguishable from one who had nothing to restore — the
+  // migration's largest drop-off was structurally invisible. Derived by
+  // OBSERVING AuthContext's existing `status` + `lastError`; neither
+  // AuthContext nor qfOAuth is modified (see services/analytics/AuthTelemetry).
+  SIGN_IN_STARTED: 'sign_in_started',
+  SIGN_IN_SUCCEEDED: 'sign_in_succeeded',
+  SIGN_IN_FAILED: 'sign_in_failed',
+  SIGN_IN_ABANDONED: 'sign_in_abandoned',
 } as const;
 
 export interface PlaybackStartedProps {
@@ -102,6 +134,36 @@ export interface PlaybackSkippedProps {
   position_ms: number;
   listened_ms: number;
   direction: 'next' | 'prev';
+}
+
+export interface PlaybackStalledProps {
+  platform: string;
+  surah_id: number | null;
+  reciter_id: string | null;
+  /** How long the position had not moved when the notice tripped. */
+  elapsed_ms: number;
+  /** 'slow' at the first threshold, 'stalled' at the higher one. */
+  severity: 'slow' | 'stalled';
+  /** What the app's own store believed at that moment. */
+  store_state: string;
+  /** Whether loadTrack() gave up waiting for the player to confirm the load. */
+  load_timed_out: boolean;
+  /**
+   * iOS only. Null on Android, where expo-audio hardcodes
+   * `reasonForWaitingToPlay` to null and derives `timeControlStatus` from
+   * `playing` alone, so neither field can carry this information.
+   */
+  time_control_status: string | null;
+  reason_for_waiting: string | null;
+  player_is_loaded: boolean | null;
+}
+
+export interface PlaybackFirstAudioProps {
+  platform: string;
+  surah_id: number | null;
+  reciter_id: string | null;
+  /** Wall time from the load starting to the position first advancing. */
+  time_to_first_audio_ms: number;
 }
 
 export interface PlaybackSeekedProps {
@@ -365,4 +427,126 @@ export interface PlaybackStoppedInBackgroundProps {
   position_sec: number;
   started_at_ms: number;
   detected_at_ms: number;
+}
+
+// --- v1 → v2 favorites restore funnel ---
+
+/** The restore check ran and resolved to one of the 7 union arms of
+ *  `RestoreCheckResult`. Fired on EVERY arm, which is the whole point: without
+ *  it, "no restores happened" is indistinguishable from "the check never ran".
+ *  `kind` is the funnel's top; counts are zero for every non-candidate arm.
+ *
+ *  PII: carries `reason` (a closed-set coarse code assigned at the construction
+ *  site) and `http_status`, NEVER the free-text `detail`. `detail` can embed a
+ *  fetch error message containing the request URL, and that URL's path segment
+ *  is sha256(email) — the direct lookup key into the public migration bucket.
+ *  Zod issue text can likewise echo received values. Neither belongs in
+ *  analytics; the coarse code carries the triage value without the risk. */
+export interface V1RestoreCheckedProps {
+  platform: string;
+  kind:
+    | 'candidate'
+    | 'empty'
+    | 'not-found'
+    | 'already-done'
+    | 'no-auth'
+    | 'schema-error'
+    | 'network-error';
+  reciters: number;
+  surahs: number;
+  recitations: number;
+  recitations_without_slug: number;
+  /** Closed-set failure code for the two error arms; null on success arms. */
+  reason: string | null;
+  /** HTTP status when the failure was an R2 non-OK response; null otherwise. */
+  http_status: number | null;
+  /** First 8 hex chars of the sha256(email) lookup key — which blob we looked
+   *  under. Null on the two arms that return before the hash is computed
+   *  (`already-done`, `no-auth`) and on the `userinfo-failed` error.
+   *
+   *  Deliberately a PREVIEW, never the full hash: the full value is the path
+   *  segment into a public bucket, whereas 8 hex chars is 32 of 256 bits and
+   *  cannot be walked back to a key. It exists so "we looked under the wrong
+   *  key" is answerable from the dashboard — the question a `not-found` report
+   *  always raises and no other field on this event can settle. */
+  email_hash_preview: string | null;
+}
+
+/** The user tapped Restore and the merge completed. `restored_total` is the
+ *  headline (the number the user was promised); the 8 skip/add counters are the
+ *  breakdown that explains a disappointing total. All 9 already existed on
+ *  `RestoreMergeResult` and were thrown away after building a toast string. */
+export interface V1RestoreMergedProps {
+  platform: string;
+  restored_total: number;
+  reciters_added: number;
+  recitations_added: number;
+  surahs_added: number;
+  reciters_skipped_no_slug: number;
+  recitations_skipped_no_slug: number;
+  recitations_skipped_no_surah: number;
+  recitations_skipped_no_reciter: number;
+  recitations_skipped_no_rewayat: number;
+  /** Items the candidate offered — the denominator for restored_total. */
+  candidate_total: number;
+}
+
+/** The user declined the restore (Skip, backdrop dismiss, or the zero-item
+ *  variant's Continue). `pending_total` separates a real decline (> 0 items
+ *  left on the table) from the empty-state acknowledgement (0). */
+export interface V1RestoreSkippedProps {
+  platform: string;
+  pending_total: number;
+  reciters: number;
+  surahs: number;
+  recitations: number;
+}
+
+/**
+ * Closed set of sign-in failure reasons.
+ *
+ * `AuthContext.lastError` is a raw human-readable string built in
+ * `services/auth/qfOAuth.ts` — it can embed an OAuth error_description or a
+ * caught exception message, so it is NOT safe to emit verbatim (same reasoning
+ * as `V1RestoreFailureReason`). We classify it into this fixed set and emit
+ * ONLY these labels, so a reworded upstream message degrades to `other` rather
+ * than leaking anything. Classifying by inspection rather than at the
+ * construction site is a deliberate trade: it keeps `qfOAuth.ts` — the most
+ * fragile file in the app — at a zero-line diff.
+ */
+export type SignInFailureReason =
+  | 'session-ended'
+  | 'oauth-error'
+  | 'state-mismatch'
+  | 'no-code'
+  | 'other';
+
+/** A sign-in attempt began (`unauthenticated` → `loading`). The initial mount,
+ *  which also starts in `loading`, is deliberately NOT counted. */
+export interface SignInStartedProps {
+  platform: string;
+}
+
+/** Sign-in completed and the session is authenticated. `duration_ms` is the
+ *  full round trip including the external browser, so a rising tail here is the
+ *  signal for "sign-in feels broken" reports that never produce an error. */
+export interface SignInSucceededProps {
+  platform: string;
+  duration_ms: number | null;
+}
+
+/** Sign-in returned an actual error (NOT a user cancellation — AuthContext
+ *  deliberately leaves `lastError` null for those; see SignInAbandonedProps). */
+export interface SignInFailedProps {
+  platform: string;
+  duration_ms: number | null;
+  reason: SignInFailureReason;
+}
+
+/** The attempt ended back at `unauthenticated` with NO error recorded — i.e.
+ *  the user dismissed the OAuth browser. This is the drop-off that matters most
+ *  for the migration: these users keep their v1 favorites stranded. */
+export interface SignInAbandonedProps {
+  platform: string;
+  duration_ms: number | null;
 }

@@ -1,5 +1,5 @@
 import {useMemo} from 'react';
-import {Dimensions, useWindowDimensions} from 'react-native';
+import {Dimensions, Platform, useWindowDimensions} from 'react-native';
 import type {EdgeInsets} from 'react-native-safe-area-context';
 import {getIsTablet} from '@/utils/responsive';
 
@@ -155,6 +155,32 @@ export function getMushafLayout(
   const height = opts.containerHeight ?? opts.height ?? _liveHeight;
   const insetTop = opts.insets?.top ?? 0;
   const insetBottom = opts.insets?.bottom ?? 0;
+  // Horizontal safe-area insets — honoured on iOS ONLY, deliberately.
+  //
+  // iOS: in landscape a notched / Dynamic Island iPhone reports the sensor
+  // housing as a *side* inset, and the housing physically covers whatever is
+  // drawn under it (#349). UIKit reports these SYMMETRICALLY — 59/59 on a
+  // Dynamic Island phone, 44/44 on a notch phone — whichever side the housing
+  // is physically on, so that content does not shift when the device is flipped
+  // 180°. `react-native-safe-area-context` passes UIKit's values straight
+  // through (`ios/RNCSafeAreaProvider.m`), so JS sees exactly that.
+  //
+  // Android: the same two fields mean something else entirely. The app draws
+  // edge-to-edge (`setTranslucent(true)` in `app/_layout.tsx` plus transparent
+  // `statusBarColor`/`navigationBarColor` in `styles.xml`), so in landscape
+  // these carry the NAVIGATION BAR — ~48dp on one side with 3-button
+  // navigation. Page content may safely sit under that bar.
+  //
+  // The gate is a deliberate trade, NOT a claim that Android is unexposed. On
+  // Android 15+ (what Expo 56 targets) the platform reinterprets every cutout
+  // mode as LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS, so a punch-hole device in
+  // landscape lays content into its cutout and therefore KEEPS this bug under
+  // the gate. We accept that: safe-area insets cannot distinguish a cutout from
+  // system chrome, and shrinking every 3-button-nav user's reader by ~48dp is
+  // the worse outcome. A real Android fix needs a cutout API, not these insets.
+  const insetsAreCutout = Platform.OS === 'ios';
+  const insetLeft = insetsAreCutout ? (opts.insets?.left ?? 0) : 0;
+  const insetRight = insetsAreCutout ? (opts.insets?.right ?? 0) : 0;
   const headerHeight = opts.headerHeight ?? 0;
   const toolbarHeight = opts.toolbarHeight ?? 0;
   const isTablet = opts.isTablet ?? getIsTablet();
@@ -208,13 +234,37 @@ export function getMushafLayout(
       };
     }
 
-    // Phone landscape: full-width "zoomed in" layout.
+    // Phone landscape: "zoomed in" layout, inset by the cutout safe area.
     //
-    // The page fills the full landscape width (edge to edge). Because the
-    // font size scales with contentWidth, the text is noticeably larger than
-    // in portrait. The page content is taller than the physical screen, so a
-    // ScrollView wraps it — the user scrolls vertically through the page and
-    // swipes horizontally to change pages.
+    // The page spans the window minus the left/right cutout insets, so no glyph
+    // can end up under the sensor housing. Because the font size scales with
+    // contentWidth, the text is noticeably larger than in portrait. The page
+    // content is taller than the physical screen, so a ScrollView wraps it —
+    // the user scrolls vertically and swipes horizontally to change pages.
+    //
+    // The math keeps left and right separate for GENERALITY, not because it
+    // buys anything today. UIKit reports landscape horizontal insets
+    // symmetrically, so on every real iOS device this comes out identical to
+    // simply centring the page. It is written per-side so that a genuinely
+    // one-sided inset would also land correctly if one were ever reported.
+    //
+    // Cost: `fontSizeEst = contentWidth × 0.053`, so every point of inset is
+    // font size. On an iPhone 15 Pro landscape (59/59) `contentWidth` goes
+    // 844 → 726 and the glyphs 44.7 → 38.5pt — about −14%. That is the real
+    // number. A one-sided 59/0 would cost only ~7%, but no iOS device reports
+    // that shape.
+    //
+    // `pageOffsetX` carries the left inset, and both readers place the page
+    // from it. Any offset stays self-consistent in each:
+    //   • Skia continuous view — `canvasMarginX = pageOffsetX + …` both
+    //     positions the canvas and maps taps back onto it (same value).
+    //   • DK paged view — `DKSpreadView` pads its scroll content by
+    //     `pageOffsetX`.
+    //
+    // `screenWidth` stays the FULL window width on purpose: the pager item has
+    // to remain exactly one window wide or horizontal paging stops snapping
+    // (`getItemLayout` in main.tsx sizes items from `screenWidth`). Only the
+    // page drawn inside that item gets narrower.
     //
     // fontSize ≈ contentWidth × 0.053 (from SkiaPage: FONTSIZE/PAGE_WIDTH × 0.9)
     // We maintain the portrait baseLineHeight/fontSize ratio of ~2.1 so
@@ -224,7 +274,11 @@ export function getMushafLayout(
     const landscapePaddingTop = headerH + insetTop + 12;
     const landscapePaddingBottom = toolbarH + insetBottom + 8;
 
-    const landscapeContentWidth = width - basePaddingHorizontal * 2;
+    const landscapePageWidth = Math.max(width - insetLeft - insetRight, 1);
+    const landscapeContentWidth = Math.max(
+      landscapePageWidth - basePaddingHorizontal * 2,
+      1,
+    );
     const fontSizeEst = landscapeContentWidth * 0.053;
     const landscapeBaseLineHeight = fontSizeEst * 2.1;
     const landscapeContentHeight = landscapeBaseLineHeight * LINES_PER_PAGE;
@@ -234,8 +288,8 @@ export function getMushafLayout(
     return {
       screenWidth: width,
       screenHeight: landscapeScreenHeight,
-      pageWidth: width,
-      pageOffsetX: 0,
+      pageWidth: landscapePageWidth,
+      pageOffsetX: insetLeft,
       facingGap: 0,
       contentWidth: landscapeContentWidth,
       contentHeight: landscapeContentHeight,
@@ -490,14 +544,23 @@ export function getHizbForPage(page: number): number {
  * `contentHeight` and `baseLineHeight` default to the module-level constants
  * (phone-portrait snapshot). iPad / rotation-aware callers should pass the
  * values returned by `useMushafLayout()` instead.
+ *
+ * `centerShortPages` guards the pages 1-2 centering. That centering assumes
+ * `contentHeight` is what the reader can actually see at scroll offset 0. In
+ * phone landscape the page is ~3x taller than its scroll viewport
+ * (`scrollContainerHeight`), so the centering offset pushes the whole block
+ * below the fold and the page reads as blank until the user scrolls (#358).
+ * Callers that render the page inside a shorter scroll viewport pass `false`
+ * so pages 1-2 start at the top, exactly like pages 3-604 already do.
  */
 export function calculateLineYPositions(
   lines: {line_type: string}[],
   pageNumber: number,
   contentHeight: number = CONTENT_HEIGHT,
   baseLineHeight: number = BASE_LINE_HEIGHT,
+  centerShortPages = true,
 ): number[] {
-  if (pageNumber === 1 || pageNumber === 2) {
+  if ((pageNumber === 1 || pageNumber === 2) && centerShortPages) {
     const totalHeight = lines.length * baseLineHeight;
     const topOffset = (contentHeight - totalHeight) / 2;
     return lines.map((_, i) => topOffset + i * baseLineHeight);

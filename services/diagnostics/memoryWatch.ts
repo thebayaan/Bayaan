@@ -25,9 +25,11 @@
 import DeviceInfo from 'react-native-device-info';
 import * as Sentry from '@sentry/react-native';
 import {AppState, type AppStateStatus} from 'react-native';
+import {createMMKV, type MMKV} from 'react-native-mmkv';
 import {
   DIAGNOSTIC_BUILD_FLAG,
   isMemoryProbeEnabled,
+  memoryProbeDailyCap,
   setDiagnosticsConfigListener,
 } from './diagnostics';
 // S35.2 — Android heap-composition probe (inert until setMemoryProbeEnabled(true)).
@@ -92,6 +94,137 @@ export async function captureMemorySnapshot(reason: string): Promise<void> {
 }
 
 // S35.2 — the native onTrimMemory pressure listener subscription (null when off).
+// ---------------------------------------------------------------------------
+// Per-device DAILY emit budget (2026-08-31).
+//
+// WHY THIS EXISTS: this probe exhausted the org's whole Sentry error quota.
+// `QARIAHV2-17 onMemoryPressure` was 10,852 events from 130 users over 14d —
+// ~83 events PER USER, and 87% of all project volume — which rate-limited every
+// other error in the project to zero for six days (2026-08-26 onward). Crash-free
+// numbers stayed green the whole time because sessions still ingest while errors
+// do not, so the blackout was invisible in exactly the dashboard used to judge
+// the 3.2.0 rollout.
+//
+// The hysteresis below (fire at HIGH_WATER, re-arm under RESET) bounds a single
+// excursion but NOT a device that oscillates across the ceiling: at POLL_MS=5s it
+// can legitimately re-fire every ~10s, all day. Nothing capped the total, and the
+// probe reached 100% of users when the `diagnostics_mode` rollout was dialled up.
+//
+// DAILY, not per-session: an OOM KILLS the process, so the pathological device
+// mints a fresh session on every restart — a per-session cap is exactly no cap on
+// a crash-looping device, which is the device generating the flood. The budget is
+// therefore persisted so it survives the kill it is built to observe; held only in
+// memory it would degrade back to per-session precisely where it matters.
+//
+// SEPARATE BUDGETS PER SOURCE: 'trim' is the rare, high-value pre-OOM signal
+// (fires seconds before a Java OOM); 'poll' is the frequent one that flooded. A
+// single shared budget would let a morning of 'poll' noise swallow an evening
+// 'trim' — losing the most valuable event to the least. They do not compete.
+//
+// Diagnostic value is unaffected: this probe answers "what is filling the heap on
+// this device" (composition), not "how often" (frequency). The 2nd..83rd event of
+// a day carries no information the 1st did not.
+// Default lives in diagnostics.ts DEFAULT_CONFIG (2) and is remote-tunable via
+// the `diagnostics_mode` payload key `memoryProbeDailyCap` — so the next time
+// this misbehaves the choice is not just "full signal or nothing".
+const BUDGET_KEY = 'memprobe:daily';
+
+// Lazy + GUARDED handle on the existing 'analytics' store, matching
+// bootSentinel.ts: MMKV native init throws on the iOS Simulator (no app-group
+// container), and this module must never throw into a pressure callback. A null
+// store means "cannot persist" — see consumeDailyBudget for why that FAILS CLOSED.
+let _mmkv: MMKV | null | undefined; // undefined = not tried; null = failed
+function store(): MMKV | null {
+  if (_mmkv !== undefined) return _mmkv;
+  try {
+    _mmkv = createMMKV({id: 'analytics'});
+  } catch {
+    _mmkv = null;
+    // A silent zero here is indistinguishable from "this device was healthy",
+    // which is the wrong story to tell about a device whose storage just failed.
+    // A TAG (not an event — this path must never add quota cost) leaves the
+    // caveat attached to whatever crash the device does report.
+    try {
+      Sentry.setTag('memprobe_store_unavailable', 'true');
+    } catch {
+      // never throw from the probe
+    }
+  }
+  return _mmkv;
+}
+
+// Negative-cache a failing WRITE the same way a failing init is cached. Without
+// this, a storage-full device re-attempts read+write on every pressure event —
+// extra I/O on exactly the device least able to afford it. Still fails closed.
+let writesBroken = false;
+
+interface DailyBudget {
+  day: string; // UTC YYYY-MM-DD
+  trim: number;
+  poll: number;
+}
+
+/** UTC so the reset aligns with Sentry's own daily buckets and never shifts
+ *  under a timezone change or DST. */
+function utcDay(now: number): string {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+/**
+ * Claim one emit from today's budget for `source`. Returns the 1-based sequence
+ * number for the event, or null when the budget is spent (caller must not emit).
+ *
+ * FAILS CLOSED when MMKV is unavailable: an unbounded probe is what caused the
+ * outage this cap exists to prevent, so "cannot count" must mean "do not emit",
+ * never "emit freely". The only environment where the store is unavailable is one
+ * where this Android-only probe does not run anyway (iOS Simulator).
+ */
+function consumeDailyBudget(
+  source: 'trim' | 'poll',
+  now: number,
+): number | null {
+  const mmkv = store();
+  if (!mmkv || writesBroken) return null; // fail closed
+  const cap = memoryProbeDailyCap();
+  if (cap <= 0) return null;
+  const today = utcDay(now);
+  let b: DailyBudget = {day: today, trim: 0, poll: 0};
+  try {
+    const raw = mmkv.getString(BUDGET_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<DailyBudget>;
+      // A stale day resets the budget; a corrupt record falls back to a fresh one.
+      if (parsed && parsed.day === today) {
+        b = {
+          day: today,
+          trim: typeof parsed.trim === 'number' ? parsed.trim : 0,
+          poll: typeof parsed.poll === 'number' ? parsed.poll : 0,
+        };
+      }
+    }
+  } catch {
+    // unreadable/corrupt — start today fresh rather than emit uncounted
+  }
+  const used = source === 'trim' ? b.trim : b.poll;
+  if (used >= cap) return null;
+  const seq = used + 1;
+  if (source === 'trim') b.trim = seq;
+  else b.poll = seq;
+  try {
+    mmkv.set(BUDGET_KEY, JSON.stringify(b));
+  } catch {
+    writesBroken = true; // could not record the spend — fail closed, and stay closed
+    return null;
+  }
+  return seq;
+}
+
+/** Test seam — drops the memoised MMKV handle so a fresh mock is picked up. */
+export function __resetMemoryBudgetForTests(): void {
+  _mmkv = undefined;
+  writesBroken = false;
+}
+
 let pressureSub: {remove(): void} | null = null;
 
 /**
@@ -106,11 +239,19 @@ function onMemoryPressure(
   trigger?: string,
 ): void {
   try {
+    // Bounded per device per UTC day — see memoryProbeDailyCap(). Claimed BEFORE the
+    // capture so a spent budget costs nothing but the lookup.
+    const seq = consumeDailyBudget(source, Date.now());
+    if (seq === null) return;
     Sentry.captureMessage('memory-pressure', {
       level: 'warning',
       tags: {
         scope: 'memory-probe',
         source,
+        // Which emit of today's per-source budget this is. If these are always
+        // at the cap the limit is binding and the device is still flapping; if
+        // they are mostly 1 the excursions are genuinely isolated.
+        daily_seq: String(seq),
         // Which poll condition tripped: 'art-effective' (dalvik+graphics vs the
         // ART ceiling — the bitmap/Glide OOM the dalvik-only ratio misses) or
         // 'dalvik' (pure java-heap growth — the media3 allocator signature).
