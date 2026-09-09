@@ -50,13 +50,17 @@ registerSheet('player-options', PlayerOptionsSheet);
 registerSheet('playback-speed', PlaybackSpeedSheet);
 registerSheet('sleep-timer', SleepTimerSheet);
 registerSheet('mushaf-layout', MushafLayoutSheet);
-if (isFeatureEnabled('adhkar')) registerSheet('adhkar-layout', AdhkarLayoutSheet);
-if (isFeatureEnabled('adhkar')) registerSheet('adhkar-copy-options', AdhkarCopyOptionsSheet);
+if (isFeatureEnabled('adhkar'))
+  registerSheet('adhkar-layout', AdhkarLayoutSheet);
+if (isFeatureEnabled('adhkar'))
+  registerSheet('adhkar-copy-options', AdhkarCopyOptionsSheet);
 registerSheet('organize-recitation', OrganizeRecitationSheet);
 registerSheet('download-options', DownloadOptionsSheet);
-if (isFeatureEnabled('userUploads')) registerSheet('upload-options', UploadOptionsSheet);
+if (isFeatureEnabled('userUploads'))
+  registerSheet('upload-options', UploadOptionsSheet);
 registerSheet('add-to-collection', AddToCollectionSheet);
-if (isFeatureEnabled('ambientAudioOverlay')) registerSheet('ambient-sounds', AmbientSoundsSheet);
+if (isFeatureEnabled('ambientAudioOverlay'))
+  registerSheet('ambient-sounds', AmbientSoundsSheet);
 registerSheet('collection-options', CollectionOptionsSheet);
 registerSheet('verse-actions', VerseActionsSheet);
 registerSheet('verse-copy', VerseCopySheet);

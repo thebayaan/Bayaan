@@ -15,7 +15,13 @@
  */
 
 import React, {useState, useEffect, useMemo} from 'react';
-import {Text, Pressable, ScrollView, View, ActivityIndicator} from 'react-native';
+import {
+  Text,
+  Pressable,
+  ScrollView,
+  View,
+  ActivityIndicator,
+} from 'react-native';
 import {moderateScale, ScaledSheet} from 'react-native-size-matters';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
@@ -49,7 +55,8 @@ export default function YourDataScreen() {
   const [exporting, setExporting] = useState(false);
   const [importPending, setImportPending] = useState(false);
   const [importMerging, setImportMerging] = useState(false);
-  const [importCandidate, setImportCandidate] = useState<ImportCandidate | null>(null);
+  const [importCandidate, setImportCandidate] =
+    useState<ImportCandidate | null>(null);
   const [restoreDone, setRestoreDone] = useState<boolean | null>(null);
   const [retryingRestore, setRetryingRestore] = useState(false);
 
@@ -100,7 +107,11 @@ export default function YourDataScreen() {
       }
     } catch (e) {
       Sentry.captureException(e, {tags: {scope: 'import-pick'}});
-      showToast("Couldn't open file", e instanceof Error ? e.message : 'unknown', 'error');
+      showToast(
+        "Couldn't open file",
+        e instanceof Error ? e.message : 'unknown',
+        'error',
+      );
     } finally {
       setImportPending(false);
     }
@@ -122,7 +133,11 @@ export default function YourDataScreen() {
       setRestoreDone(true);
     } catch (e) {
       Sentry.captureException(e, {tags: {scope: 'import-commit'}});
-      showToast("Couldn't import", e instanceof Error ? e.message : 'unknown', 'error');
+      showToast(
+        "Couldn't import",
+        e instanceof Error ? e.message : 'unknown',
+        'error',
+      );
     } finally {
       setImportMerging(false);
       setImportCandidate(null);
@@ -158,11 +173,14 @@ export default function YourDataScreen() {
     <View style={styles.container}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.scrollContent, {paddingBottom: bottomInset + moderateScale(40)}]}>
+        contentContainerStyle={[
+          styles.scrollContent,
+          {paddingBottom: bottomInset + moderateScale(40)},
+        ]}>
         <Text style={styles.intro}>
           Your favorites and listening history live on this device. Use Export
-          to save a backup or move data to another device, and Import to load
-          a backup.
+          to save a backup or move data to another device, and Import to load a
+          backup.
         </Text>
 
         <View style={styles.section}>
@@ -235,7 +253,10 @@ export default function YourDataScreen() {
                 <>
                   <View style={styles.divider} />
                   <Pressable
-                    style={({pressed}) => [styles.row, pressed && styles.pressed]}
+                    style={({pressed}) => [
+                      styles.row,
+                      pressed && styles.pressed,
+                    ]}
                     onPress={handleRetryRestore}
                     disabled={retryingRestore}>
                     <View style={styles.icon}>

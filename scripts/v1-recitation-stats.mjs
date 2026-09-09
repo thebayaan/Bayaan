@@ -9,9 +9,15 @@ for (const line of envText.split('\n')) {
   if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
 }
 
-const client = new MongoClient(process.env.MONGO_URL, {serverSelectionTimeoutMS: 10000});
+const client = new MongoClient(process.env.MONGO_URL, {
+  serverSelectionTimeoutMS: 10000,
+});
 await client.connect();
-const db = client.db(new URL(process.env.MONGO_URL.replace(/^mongodb(\+srv)?:\/\//, 'https://')).pathname.replace(/^\//, ''));
+const db = client.db(
+  new URL(
+    process.env.MONGO_URL.replace(/^mongodb(\+srv)?:\/\//, 'https://'),
+  ).pathname.replace(/^\//, ''),
+);
 
 const c = db.collection('recitations');
 const total = await c.countDocuments({});
@@ -33,7 +39,10 @@ console.log(`    with nonzero range:   ${partialWithRange}`);
 
 // Sample 5 partial recitations to see the range patterns
 console.log('\n=== Sample partial recitations ===');
-const partials = await c.find({is_active: true, is_full: false}).limit(8).toArray();
+const partials = await c
+  .find({is_active: true, is_full: false})
+  .limit(8)
+  .toArray();
 for (const r of partials) {
   console.log(
     `${r.reciter_info?.name ?? '?'} | ${r.surah} (${r.surah_info?.index}) | ${
@@ -43,23 +52,36 @@ for (const r of partials) {
 }
 
 // Reciter coverage: how many unique reciters have any partial?
-const recitersWithPartial = await c.distinct('reciter', {is_active: true, is_full: false});
-console.log(`\nUnique reciters with at least one partial: ${recitersWithPartial.length}`);
+const recitersWithPartial = await c.distinct('reciter', {
+  is_active: true,
+  is_full: false,
+});
+console.log(
+  `\nUnique reciters with at least one partial: ${recitersWithPartial.length}`,
+);
 
 // How many of the v1 recitations correspond to reciters that exist in v2 catalog?
 // Read v2 catalog
 const catalog = JSON.parse(readFileSync('assets/data/catalog.json', 'utf8'));
-const v2NamesLower = new Set(catalog.map((r) => (r.name ?? '').toLowerCase().trim()));
+const v2NamesLower = new Set(
+  catalog.map(r => (r.name ?? '').toLowerCase().trim()),
+);
 console.log(`\nv2 catalog reciters: ${v2NamesLower.size}`);
 
 const v1AllNames = await c.distinct('reciter_info.name', {is_active: true});
 console.log(`v1 active recitation reciters: ${v1AllNames.length}`);
 
-const overlap = v1AllNames.filter((n) => v2NamesLower.has((n ?? '').toLowerCase().trim()));
+const overlap = v1AllNames.filter(n =>
+  v2NamesLower.has((n ?? '').toLowerCase().trim()),
+);
 console.log(`Overlap (exact-name match): ${overlap.length}`);
 
-const missingFromV2 = v1AllNames.filter((n) => !v2NamesLower.has((n ?? '').toLowerCase().trim()));
-console.log(`In v1 but not v2 (name-mismatch or dropped): ${missingFromV2.length}`);
+const missingFromV2 = v1AllNames.filter(
+  n => !v2NamesLower.has((n ?? '').toLowerCase().trim()),
+);
+console.log(
+  `In v1 but not v2 (name-mismatch or dropped): ${missingFromV2.length}`,
+);
 if (missingFromV2.length > 0 && missingFromV2.length < 40) {
   console.log('  ', missingFromV2.join(' | '));
 }

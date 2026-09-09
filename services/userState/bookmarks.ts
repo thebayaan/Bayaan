@@ -44,7 +44,9 @@ function unwrapList(res: unknown): QfBookmark[] {
   return [];
 }
 
-export async function getBookmarks(collectionId: string): Promise<QfBookmark[]> {
+export async function getBookmarks(
+  collectionId: string,
+): Promise<QfBookmark[]> {
   // The SDK has both `auth.collections.get(id, query)` (which can include
   // bookmarks inline depending on query) and `auth.bookmarks.list(query)`.
   // For Qariah's "list bookmarks in a specific collection" need, we ask QF
@@ -84,7 +86,10 @@ export async function deleteBookmark(
   await withQfCall(
     `/collections/${collectionId}/bookmarks/${bookmarkId}`,
     async () => {
-      await getQfSdk().auth.collections.removeBookmark(collectionId, bookmarkId);
+      await getQfSdk().auth.collections.removeBookmark(
+        collectionId,
+        bookmarkId,
+      );
     },
   );
 }

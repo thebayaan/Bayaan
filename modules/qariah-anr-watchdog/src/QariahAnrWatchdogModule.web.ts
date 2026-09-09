@@ -1,5 +1,8 @@
-import { registerWebModule, NativeModule } from 'expo';
+import {registerWebModule, NativeModule} from 'expo';
 
 class QariahAnrWatchdogModule extends NativeModule<{}> {}
 
-export default registerWebModule(QariahAnrWatchdogModule, 'QariahAnrWatchdogModule');
+export default registerWebModule(
+  QariahAnrWatchdogModule,
+  'QariahAnrWatchdogModule',
+);

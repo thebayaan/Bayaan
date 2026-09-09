@@ -41,17 +41,17 @@ Every active sprint declares the following at kickoff:
 
 > Reconstructed 2026-09-01 by the hygiene sweep. Sprints 41–43 each registered themselves only on
 > their own branch, so `qariah-main` read `Closing: (none)` while four branches were in flight — the
-> exact blind spot hard-rule #14 leans on this file to prevent. **Merge order: #264 → #274 → #280 → #284.**
+> exact blind spot hard-rule #14 leans on this file to prevent. **Merge order: #264 (MERGED 2026-09-09) → #274 → #280 → #284.**
 
 ### Sprint 41 — SDK-56 launch-base consolidation + freeze-fix landing
-- **Status:** Closed 2026-07-12 — PR [#264](https://github.com/omar-zarka/qariah-v2/pull/264) **OPEN**, base `qariah-main`. Branch `sprint-41-qariah-launch-consolidation` (`cf1d9e46`). As of 2026-09-01: **60 ahead / 44 behind** `qariah-main`.
+- **Status:** Closed 2026-07-12 — PR [#264](https://github.com/omar-zarka/qariah-v2/pull/264) **MERGED 2026-09-09** (`c4a55689`), base `qariah-main`. Branch `sprint-41-qariah-launch-consolidation` (`cf1d9e46`). As of 2026-09-01: **60 ahead / 44 behind** `qariah-main`.
 - **Outcome:** RFC-019 `timestampLocalProvider` adopted (retires the `'local'`-timestamps divergence); PR #208 play-tap freeze fix re-applied; prettier 3.8.1 reflow (#167); AndroidManifest share-intent dedup (#169). Detail: `planning/retro-sprint-41.md` + `planning/handoffs/handoff-sprint-41.md`.
 - **External-state writes:** internal TestFlight + Play internal ONLY (Android vc1625 / iOS 1626). No R2. DATA_VERSION 9.
 
 ### Sprint 42 — Launch-candidate hardening (mini-player close, spacing, selectors, triage reopen)
-- **Status:** Closed 2026-07-14 — PR [#274](https://github.com/omar-zarka/qariah-v2/pull/274) **OPEN**, **stacked on `sprint-41-qariah-launch-consolidation` (merge #264 first)**. Branch `sprint-42-qariah-launch-hardening` (`6083ee80`). As of 2026-09-01: **88 ahead / 44 behind**.
+- **Status:** Closed 2026-07-14 — PR [#274](https://github.com/omar-zarka/qariah-v2/pull/274) **OPEN**, base retargeted to `qariah-main` on 2026-09-09 after #264 merged; `qariah-main` merged into the branch the same day. Branch `sprint-42-qariah-launch-hardening` (`6083ee80`). As of 2026-09-01: **88 ahead / 44 behind**.
 - **Outcome:** #266 mini-player ✕ + three ghost-playback variants (monotonic `playOpId` guard); #270 spacing; #173 SurahCard scalar selectors; #172 build-aware Sentry reopen. Carries the **#276 Mushaf bookmark-highlight hotfix** (beta 1657). Detail: `planning/retro-sprint-42.md` + `planning/handoffs/handoff-sprint-42.md`.
-- **External-state writes:** internal beta `3.1.8 (1651)` then `(1657)` both platforms. No R2. DATA_VERSION 9.
+- **External-state writes:** internal beta `3.1.8 (1651)` then `(1657)` both platforms — iOS `com.qariah.app.beta` Delivery UUID `73bc0b71-b3b2-46df-8496-aa84be2cfad4`, Android Play internal Edit `09942936936650296257`. No R2. DATA_VERSION 9.
 
 ### Sprint 43 — RFC-020 composable Search filters + mini-player a11y + signals triage
 - **Status:** Closed 2026-07-20 — PR [#284](https://github.com/omar-zarka/qariah-v2/pull/284) **OPEN**, **stacked on `sprint-42-qariah-launch-hardening`**. Branch `sprint-43-qariah-search-filters` (`f4b383f9`). As of 2026-09-01: **125 ahead / 44 behind**.

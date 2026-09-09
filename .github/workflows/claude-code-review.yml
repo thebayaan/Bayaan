@@ -100,4 +100,3 @@ jobs:
             Do not fail the review — just surface the candidates.
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options
-

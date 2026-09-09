@@ -38,7 +38,7 @@ SCRIPT_OPS_TOKENS='qariah-storage|qariah-audio|r2\.dev|b862a6da5618|pub-df67a0b9
 # legitimately carries these tokens as strip/redact rules). (mirror of publish STRIP_*)
 STATIC_EXCLUDES=(
   'planning/' '.planning/' '.claude/'
-  'CLAUDE.md' 'HANDOFF.md' 'DIVERGENCE_LEDGER.md' 'TECH_DEBT.md'
+  'CLAUDE.md' 'HANDOFF.md' 'DIVERGENCE_LEDGER.md' 'TECH_DEBT.md' 'TECH_DEBT_ARCHIVE.md'
   'CONTRIBUTING-CLAUDE-CLOUD.md' 'COLLABORATORS.md'
   'assets/data/catalog.json' 'data/reciters-fallback.json'
   'assets/data/timestampManifest.json' 'data/timestampManifest.json'

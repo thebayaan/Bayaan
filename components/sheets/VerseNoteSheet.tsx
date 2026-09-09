@@ -113,9 +113,8 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
           // Note pre-dates QF sync; push it up on first edit.
           (async () => {
             try {
-              const refreshed = await verseAnnotationService.getNoteById(
-                noteId,
-              );
+              const refreshed =
+                await verseAnnotationService.getNoteById(noteId);
               if (refreshed) {
                 await pushLocalNoteToQf(refreshed, {publish});
               }
@@ -142,8 +141,7 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
 
         if (signedIn) {
           pushLocalNoteToQf(localNote, {publish}).catch(err => {
-            if (__DEV__)
-              console.warn('[VerseNoteSheet] QF push failed', err);
+            if (__DEV__) console.warn('[VerseNoteSheet] QF push failed', err);
           });
         }
       }
@@ -231,8 +229,8 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
               color={theme.colors.textSecondary}
             />
             <Text style={styles.publishHintText}>
-              Publishing to QuranReflect — visible on QF community
-              surfaces under your name.
+              Publishing to QuranReflect — visible on QF community surfaces
+              under your name.
             </Text>
           </View>
         ) : null}

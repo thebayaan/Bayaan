@@ -35,5 +35,9 @@ await s3.send(
 console.log(`Uploaded ${KEY} to ${CF_BUCKET}`);
 console.log(`  size:   ${body.length} bytes`);
 console.log(`  sha256: ${sha256}`);
-console.log(`  url (current r2.dev): https://pub-7672860e80264854b543f2298b587464.r2.dev/${KEY}`);
-console.log(`  url (after CDN bind): https://${process.env.CDN_DOMAIN ?? 'qariah-storage.xyz'}/${KEY}`);
+console.log(
+  `  url (current r2.dev): https://pub-7672860e80264854b543f2298b587464.r2.dev/${KEY}`,
+);
+console.log(
+  `  url (after CDN bind): https://${process.env.CDN_DOMAIN ?? 'qariah-storage.xyz'}/${KEY}`,
+);

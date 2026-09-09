@@ -8,9 +8,9 @@ tags:
 - launchApp:
     clearState: true
 - runFlow: ../../../subflows/skip-onboarding.yaml
-- tapOn: "Settings"
-- assertVisible: "APPEARANCE"
-- tapOn: "Dark"
-- assertVisible: "APPEARANCE"   # index still rendered after applying (no crash / re-theme ok)
-- tapOn: "Light"
-- assertVisible: "APPEARANCE"
+- tapOn: 'Settings'
+- assertVisible: 'APPEARANCE'
+- tapOn: 'Dark'
+- assertVisible: 'APPEARANCE' # index still rendered after applying (no crash / re-theme ok)
+- tapOn: 'Light'
+- assertVisible: 'APPEARANCE'

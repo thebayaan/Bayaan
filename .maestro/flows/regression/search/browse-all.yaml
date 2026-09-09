@@ -7,12 +7,12 @@ tags:
 - launchApp:
     clearState: true
 - runFlow: ../../../subflows/skip-onboarding.yaml
-- tapOn: "Search"
-- tapOn: "Browse All"
+- tapOn: 'Search'
+- tapOn: 'Browse All'
 # grid mounted — a "N reciters" count header (full-match regex → wildcard)
 - extendedWaitUntil:
-    visible: ".*reciters.*"
+    visible: '.*reciters.*'
     timeout: 6000
 # grid scrolls without crashing
 - scroll
-- assertVisible: ".*reciters.*"
+- assertVisible: '.*reciters.*'

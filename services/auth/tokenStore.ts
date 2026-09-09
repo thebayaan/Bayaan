@@ -46,7 +46,11 @@ export async function saveTokens(t: AuthTokens): Promise<void> {
     t.idToken
       ? SecureStore.setItemAsync(KEY_ID_TOKEN, t.idToken, STORE_OPTIONS)
       : SecureStore.deleteItemAsync(KEY_ID_TOKEN),
-    SecureStore.setItemAsync(KEY_EXPIRES_AT, String(t.expiresAt), STORE_OPTIONS),
+    SecureStore.setItemAsync(
+      KEY_EXPIRES_AT,
+      String(t.expiresAt),
+      STORE_OPTIONS,
+    ),
   ]);
 }
 

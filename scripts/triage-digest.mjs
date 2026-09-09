@@ -171,8 +171,8 @@ function skipLine(it) {
   const why = it.fixedIn
     ? `✅ fixed-in:${it.fixedIn}`
     : it.pinned
-    ? '🔒 pinned (under active work)'
-    : '↳ covered by an incident draft';
+      ? '🔒 pinned (under active work)'
+      : '↳ covered by an incident draft';
   const sev = it.severity !== 'unknown' ? ` \`${it.severity}\`` : '';
   return `- #${it.number}${sev} — ${it.title} · _${why}_`;
 }

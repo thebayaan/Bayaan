@@ -26,14 +26,19 @@
  *
  *   node scripts/fix-codec-mismatches.mjs --from-verify-log "$TMPDIR/qariah-backfill-verify.log" --apply
  */
-import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  PutObjectCommand,
+  HeadObjectCommand,
+} from '@aws-sdk/client-s3';
 import {NodeHttpHandler} from '@smithy/node-http-handler';
 import {spawnSync} from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 
-const {CF_ACCT_ID, CF_ACCESS_ID, CF_SECRET_KEY, CF_BUCKET, CDN_DOMAIN} = process.env;
+const {CF_ACCT_ID, CF_ACCESS_ID, CF_SECRET_KEY, CF_BUCKET, CDN_DOMAIN} =
+  process.env;
 const QARIAH_API_TOKEN = process.env.QARIAH_API_TOKEN ?? 'Qariah-APP';
 const APPLY = process.argv.includes('--apply');
 
@@ -80,7 +85,11 @@ function parseVerifyLog(logPath, catalogPath) {
   for (const r of catalog) {
     for (const rw of r.rewayat) {
       const m = rw.server.match(/\/reciters\/([^/]+)\/([^/]+)\/?$/);
-      if (m) slugToInfo.set(`${m[1]}/${m[2]}`, {reciterName: r.name, narration: m[2]});
+      if (m)
+        slugToInfo.set(`${m[1]}/${m[2]}`, {
+          reciterName: r.name,
+          narration: m[2],
+        });
     }
   }
 
@@ -94,8 +103,13 @@ function parseVerifyLog(logPath, catalogPath) {
   // "Failed URLs:" trailing block.
   let inFailedBlock = false;
   for (const line of log.split(/\r?\n/)) {
-    if (line.startsWith('Failed URLs:')) { inFailedBlock = true; continue; }
-    if (inFailedBlock && /^\s*$/.test(line)) { inFailedBlock = false; }
+    if (line.startsWith('Failed URLs:')) {
+      inFailedBlock = true;
+      continue;
+    }
+    if (inFailedBlock && /^\s*$/.test(line)) {
+      inFailedBlock = false;
+    }
     const isFailLine = line.includes('✗') || inFailedBlock;
     if (!isFailLine) continue;
     re.lastIndex = 0;
@@ -106,7 +120,9 @@ function parseVerifyLog(logPath, catalogPath) {
       seen.add(key);
       const info = slugToInfo.get(`${slug}/${narration}`);
       if (!info) {
-        console.warn(`  ⚠ catalog lookup failed for slug=${slug} narration=${narration} — skipping ${key}`);
+        console.warn(
+          `  ⚠ catalog lookup failed for slug=${slug} narration=${narration} — skipping ${key}`,
+        );
         continue;
       }
       targets.push([key, info.reciterName, narration, parseInt(padded, 10)]);
@@ -121,7 +137,12 @@ function resolveTargets() {
   if (i >= 0) {
     const logPath = argv[i + 1];
     if (!logPath) throw new Error('--from-verify-log requires a path arg');
-    const catalogPath = path.join(process.cwd(), 'assets', 'data', 'catalog.json');
+    const catalogPath = path.join(
+      process.cwd(),
+      'assets',
+      'data',
+      'catalog.json',
+    );
     const t = parseVerifyLog(logPath, catalogPath);
     console.log(`Parsed ${t.length} failing keys from ${logPath}`);
     return t;
@@ -145,15 +166,20 @@ const s3 = new S3Client({
 });
 
 async function v3Fetch(path) {
-  const res = await fetch(`${V3_BASE}${path}`, {headers: {'Api-Access-Token': QARIAH_API_TOKEN}});
+  const res = await fetch(`${V3_BASE}${path}`, {
+    headers: {'Api-Access-Token': QARIAH_API_TOKEN},
+  });
   if (!res.ok) throw new Error(`v3 ${res.status} — ${path}`);
   const body = await res.json();
-  if (body.error) throw new Error(`v3 error ${path}: ${JSON.stringify(body.error)}`);
+  if (body.error)
+    throw new Error(`v3 error ${path}: ${JSON.stringify(body.error)}`);
   return body.success?.data;
 }
 
 async function findReciter(name) {
-  const data = await v3Fetch(`/reciters?search=${encodeURIComponent(name)}&limit=5`);
+  const data = await v3Fetch(
+    `/reciters?search=${encodeURIComponent(name)}&limit=5`,
+  );
   const items = Array.isArray(data) ? data : (data.items ?? []);
   const exact = items.find(r => r.name.toLowerCase() === name.toLowerCase());
   return exact ?? items[0];
@@ -163,7 +189,9 @@ async function listRecitations(reciterId) {
   const PAGE_SIZE = 100;
   const all = [];
   for (let page = 1; page <= 20; page++) {
-    const data = await v3Fetch(`/reciters/${reciterId}/recitations?limit=${PAGE_SIZE}&page=${page}`);
+    const data = await v3Fetch(
+      `/reciters/${reciterId}/recitations?limit=${PAGE_SIZE}&page=${page}`,
+    );
     const items = Array.isArray(data) ? data : (data.items ?? []);
     all.push(...items);
     if (items.length < PAGE_SIZE) break;
@@ -185,11 +213,16 @@ async function listRecitations(reciterId) {
 function narrationMatches(slugOrName, keyword) {
   const s = (slugOrName ?? '').toLowerCase();
   switch (keyword) {
-    case 'hafs': return s.includes('hafs');
-    case 'warsh': return s.includes('warsh');
-    case 'qaloon': return s.includes('qaloon') || s.includes('qalon');
-    case 'susi': return s.includes('susi') || s.includes('sūsī') || s.includes('assosi');
-    default: return s.includes(keyword);
+    case 'hafs':
+      return s.includes('hafs');
+    case 'warsh':
+      return s.includes('warsh');
+    case 'qaloon':
+      return s.includes('qaloon') || s.includes('qalon');
+    case 'susi':
+      return s.includes('susi') || s.includes('sūsī') || s.includes('assosi');
+    default:
+      return s.includes(keyword);
   }
 }
 
@@ -197,11 +230,23 @@ function sniff(buf) {
   if (buf.length < 12) return 'unknown';
   if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) return 'mp3';
   if (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) return 'mp3';
-  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
-      buf[8] === 0x57 && buf[9] === 0x41 && buf[10] === 0x56 && buf[11] === 0x45) return 'wav';
-  if (buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70) return 'm4a';
-  if (buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53) return 'ogg';
-  if (buf[0] === 0x66 && buf[1] === 0x4c && buf[2] === 0x61 && buf[3] === 0x43) return 'flac';
+  if (
+    buf[0] === 0x52 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x46 &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x41 &&
+    buf[10] === 0x56 &&
+    buf[11] === 0x45
+  )
+    return 'wav';
+  if (buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70)
+    return 'm4a';
+  if (buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53)
+    return 'ogg';
+  if (buf[0] === 0x66 && buf[1] === 0x4c && buf[2] === 0x61 && buf[3] === 0x43)
+    return 'flac';
   return 'unknown';
 }
 
@@ -218,14 +263,27 @@ function transcodeToMp3(input, srcExt) {
   fs.writeFileSync(inPath, input);
   try {
     const r = spawnSync('ffmpeg', [
-      '-loglevel', 'error',
-      '-i', inPath,
-      '-codec:a', 'libmp3lame', '-b:a', '192k',
-      '-map_metadata', '0', '-id3v2_version', '3',
-      '-f', 'mp3', '-y', outPath,
+      '-loglevel',
+      'error',
+      '-i',
+      inPath,
+      '-codec:a',
+      'libmp3lame',
+      '-b:a',
+      '192k',
+      '-map_metadata',
+      '0',
+      '-id3v2_version',
+      '3',
+      '-f',
+      'mp3',
+      '-y',
+      outPath,
     ]);
     if (r.status !== 0) {
-      throw new Error(`ffmpeg failed (${r.status}): ${r.stderr.toString().slice(0, 500)}`);
+      throw new Error(
+        `ffmpeg failed (${r.status}): ${r.stderr.toString().slice(0, 500)}`,
+      );
     }
     const out = fs.readFileSync(outPath);
     if (out.length < 1024) {
@@ -233,8 +291,12 @@ function transcodeToMp3(input, srcExt) {
     }
     return out;
   } finally {
-    try { fs.unlinkSync(inPath); } catch {}
-    try { fs.unlinkSync(outPath); } catch {}
+    try {
+      fs.unlinkSync(inPath);
+    } catch {}
+    try {
+      fs.unlinkSync(outPath);
+    } catch {}
   }
 }
 
@@ -243,7 +305,8 @@ async function httpGetBuffer(url, hops = 0) {
   const res = await fetch(url, {redirect: 'manual'});
   if (res.status >= 300 && res.status < 400) {
     const loc = res.headers.get('location');
-    if (!loc) throw new Error(`${res.status} redirect without location: ${url}`);
+    if (!loc)
+      throw new Error(`${res.status} redirect without location: ${url}`);
     return httpGetBuffer(loc, hops + 1);
   }
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} — ${url}`);
@@ -259,7 +322,9 @@ function checkFfmpeg() {
 
 async function main() {
   checkFfmpeg();
-  console.log(`Mode: ${APPLY ? 'APPLY (will overwrite R2)' : 'dry-run (no writes)'}`);
+  console.log(
+    `Mode: ${APPLY ? 'APPLY (will overwrite R2)' : 'dry-run (no writes)'}`,
+  );
   console.log(`Bucket: ${CF_BUCKET} | CDN: ${CDN_DOMAIN ?? '(none)'}`);
 
   // Group targets by reciter to amortize the v3 reciter+listing fetch.
@@ -273,17 +338,23 @@ async function main() {
   for (const [reciterName, items] of byReciter) {
     console.log(`\n── ${reciterName} (${items.length} files) ──`);
     const v3 = await findReciter(reciterName);
-    if (!v3) { console.error(`  v3 reciter not found`); continue; }
+    if (!v3) {
+      console.error(`  v3 reciter not found`);
+      continue;
+    }
     const recitations = await listRecitations(v3._id);
     console.log(`  v3 reciter ${v3._id} (${recitations.length} recitations)`);
 
     for (const [key, , narration, surah] of items) {
-      const r = recitations.find(rec =>
-        rec.surah_info?.index === surah &&
-        narrationMatches(rec.recitation_style?.name ?? '', narration),
+      const r = recitations.find(
+        rec =>
+          rec.surah_info?.index === surah &&
+          narrationMatches(rec.recitation_style?.name ?? '', narration),
       );
       if (!r) {
-        console.error(`  ✗ ${key}: no v3 match (surah=${surah}, narration=${narration})`);
+        console.error(
+          `  ✗ ${key}: no v3 match (surah=${surah}, narration=${narration})`,
+        );
         results.push({key, ok: false, reason: 'no v3 source'});
         continue;
       }
@@ -292,7 +363,9 @@ async function main() {
       console.log(`    src: ${url}`);
       const src = await httpGetBuffer(url);
       const fmt = sniff(src);
-      console.log(`    src-format: ${fmt} (${(src.length / 1024 / 1024).toFixed(1)} MB)`);
+      console.log(
+        `    src-format: ${fmt} (${(src.length / 1024 / 1024).toFixed(1)} MB)`,
+      );
 
       let body, finalFmt;
       if (fmt === 'mp3') {
@@ -307,7 +380,9 @@ async function main() {
         const out = transcodeToMp3(src, fmt);
         body = out;
         finalFmt = `mp3 (transcoded from ${fmt})`;
-        console.log(`    transcoded: ${(out.length / 1024 / 1024).toFixed(1)} MB`);
+        console.log(
+          `    transcoded: ${(out.length / 1024 / 1024).toFixed(1)} MB`,
+        );
       }
 
       if (!APPLY) {
@@ -316,17 +391,21 @@ async function main() {
         continue;
       }
 
-      await s3.send(new PutObjectCommand({
-        Bucket: CF_BUCKET,
-        Key: key,
-        Body: body,
-        ContentType: 'audio/mpeg',
-        CacheControl: 'public, max-age=31536000',
-      }));
+      await s3.send(
+        new PutObjectCommand({
+          Bucket: CF_BUCKET,
+          Key: key,
+          Body: body,
+          ContentType: 'audio/mpeg',
+          CacheControl: 'public, max-age=31536000',
+        }),
+      );
       console.log(`    ✓ uploaded ${finalFmt}`);
 
       // Quick HEAD verify
-      const head = await s3.send(new HeadObjectCommand({Bucket: CF_BUCKET, Key: key}));
+      const head = await s3.send(
+        new HeadObjectCommand({Bucket: CF_BUCKET, Key: key}),
+      );
       console.log(`    R2 HEAD: ${head.ContentLength} B, etag=${head.ETag}`);
 
       // Public CDN sniff
@@ -345,14 +424,20 @@ async function main() {
   }
 
   console.log(`\n── Summary ──`);
-  let pass = 0, fail = 0;
+  let pass = 0,
+    fail = 0;
   for (const r of results) {
-    if (r.ok) pass++; else fail++;
+    if (r.ok) pass++;
+    else fail++;
     console.log(`  ${r.ok ? '✓' : '✗'} ${r.key}: ${r.reason}`);
   }
   console.log(`\n${pass}/${results.length} OK, ${fail} failed.`);
-  if (!APPLY) console.log(`\nDry run. Re-run with --apply to actually overwrite R2.`);
+  if (!APPLY)
+    console.log(`\nDry run. Re-run with --apply to actually overwrite R2.`);
   process.exit(fail > 0 ? 1 : 0);
 }
 
-main().catch(e => { console.error(e); process.exit(1); });
+main().catch(e => {
+  console.error(e);
+  process.exit(1);
+});

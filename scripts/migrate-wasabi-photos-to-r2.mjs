@@ -46,7 +46,9 @@ async function getJSON(key) {
 }
 async function getText(key) {
   try {
-    const r = await s3.send(new GetObjectCommand({Bucket: CF_BUCKET, Key: key}));
+    const r = await s3.send(
+      new GetObjectCommand({Bucket: CF_BUCKET, Key: key}),
+    );
     return await r.Body.transformToString('utf-8');
   } catch (e) {
     if (e.name === 'NoSuchKey') return '';
@@ -70,10 +72,11 @@ const reciters = await getJSON('catalog/catalog-v1.json');
 if (!Array.isArray(reciters)) throw new Error('catalog is not a bare array');
 
 const wasabi = reciters.filter(
-  (r) => typeof r.image_url === 'string' && r.image_url.includes('wasabi'),
+  r => typeof r.image_url === 'string' && r.image_url.includes('wasabi'),
 );
 console.log(`Found ${wasabi.length} reciter(s) with Wasabi image_url:`);
-for (const r of wasabi) console.log(`  - ${r.slug}: ${r.image_url.split('?')[0]}`);
+for (const r of wasabi)
+  console.log(`  - ${r.slug}: ${r.image_url.split('?')[0]}`);
 if (wasabi.length === 0) {
   console.log('Nothing to migrate. Exiting.');
   process.exit(0);
@@ -86,32 +89,48 @@ for (const r of wasabi) {
   const key = `reciters/${r.slug}/photo.jpg`;
   process.stdout.write(`Downloading ${r.slug} … `);
   const resp = await fetch(srcUrl);
-  if (!resp.ok) throw new Error(`download failed for ${r.slug}: HTTP ${resp.status}`);
+  if (!resp.ok)
+    throw new Error(`download failed for ${r.slug}: HTTP ${resp.status}`);
   const buf = Buffer.from(await resp.arrayBuffer());
   console.log(`${buf.length} bytes → R2 ${key}`);
-  if (!DRY_RUN) await put(key, buf, 'image/jpeg', 'public, max-age=31536000, immutable');
+  if (!DRY_RUN)
+    await put(key, buf, 'image/jpeg', 'public, max-age=31536000, immutable');
   const newUrl = `https://${PUBLIC_HOST}/${key}?v=${ts}`;
   r.image_url = newUrl;
   migrated.push({slug: r.slug, newUrl});
 }
 
 if (DRY_RUN) {
-  console.log('\n[dry-run] would write catalog v-bump + bundled update. No R2 writes done.');
+  console.log(
+    '\n[dry-run] would write catalog v-bump + bundled update. No R2 writes done.',
+  );
   process.exit(0);
 }
 
 // ---- 4-key chokepoint write ----
-const versionDoc = await getJSON('catalog/catalog-version.json').catch(() => ({version: 0}));
+const versionDoc = await getJSON('catalog/catalog-version.json').catch(() => ({
+  version: 0,
+}));
 const prevVersion = versionDoc.version ?? 0;
 const newVersion = prevVersion + 1;
 console.log(`\nCatalog version: ${prevVersion} → ${newVersion}`);
 
 const bodyJson = JSON.stringify(reciters, null, 2);
-await put('catalog/catalog-v1.json', bodyJson, 'application/json', 'no-cache, max-age=0');
+await put(
+  'catalog/catalog-v1.json',
+  bodyJson,
+  'application/json',
+  'no-cache, max-age=0',
+);
 console.log(`PUT catalog/catalog-v1.json (${bodyJson.length} bytes)`);
 
 const historyKey = `catalog/history/v${newVersion}.json`;
-await put(historyKey, bodyJson, 'application/json', 'public, max-age=31536000, immutable');
+await put(
+  historyKey,
+  bodyJson,
+  'application/json',
+  'public, max-age=31536000, immutable',
+);
 console.log(`PUT ${historyKey}`);
 
 const newVersionDoc = {
@@ -133,7 +152,7 @@ const auditEntry = {
   actor: ACTOR_EMAIL,
   action: 'bootstrap',
   target: 'catalog',
-  detail: `Sprint 28 — migrated ${migrated.length} Wasabi reciter photo(s) into R2 + repointed image_url to ${PUBLIC_HOST}: ${migrated.map((m) => m.slug).join(', ')}. Closes the asset-gating Wasabi gap.`,
+  detail: `Sprint 28 — migrated ${migrated.length} Wasabi reciter photo(s) into R2 + repointed image_url to ${PUBLIC_HOST}: ${migrated.map(m => m.slug).join(', ')}. Closes the asset-gating Wasabi gap.`,
   version_before: prevVersion,
   version_after: newVersion,
 };
@@ -150,7 +169,7 @@ console.log('APPEND catalog/audit-log.ndjson');
 const bundledPath = 'assets/data/catalog.json';
 const bundled = JSON.parse(readFileSync(bundledPath, 'utf-8'));
 let bundledTouched = 0;
-const bySlug = new Map(migrated.map((m) => [m.slug, m.newUrl]));
+const bySlug = new Map(migrated.map(m => [m.slug, m.newUrl]));
 for (const r of bundled) {
   if (bySlug.has(r.slug)) {
     r.image_url = bySlug.get(r.slug);
@@ -160,4 +179,6 @@ for (const r of bundled) {
 writeFileSync(bundledPath, JSON.stringify(bundled, null, 2) + '\n');
 console.log(`Updated ${bundledTouched} entr(ies) in ${bundledPath}`);
 
-console.log('\nDone. Remember to bump DATA_VERSION in services/dataService.ts.');
+console.log(
+  '\nDone. Remember to bump DATA_VERSION in services/dataService.ts.',
+);

@@ -24,7 +24,12 @@ export class QfApiError extends Error {
   readonly status: number;
   readonly path: string;
   readonly body: string | null;
-  constructor(message: string, status: number, path: string, body: string | null = null) {
+  constructor(
+    message: string,
+    status: number,
+    path: string,
+    body: string | null = null,
+  ) {
     super(message);
     this.name = 'QfApiError';
     this.status = status;
@@ -80,7 +85,11 @@ export async function withQfCall<T>(
     } catch (e2) {
       const status2 = parseStatus(e2);
       const msg2 = e2 instanceof Error ? e2.message : 'unknown error';
-      throw new QfApiError(`QF ${path} failed after retry: ${msg2}`, status2, path);
+      throw new QfApiError(
+        `QF ${path} failed after retry: ${msg2}`,
+        status2,
+        path,
+      );
     }
   }
 }

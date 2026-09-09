@@ -8,7 +8,13 @@
  */
 
 import React from 'react';
-import {View, Text, Pressable, ActivityIndicator, StyleSheet} from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  ActivityIndicator,
+  StyleSheet,
+} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import BottomSheetModal from '@/components/BottomSheetModal';
 import {useTheme} from '@/hooks/useTheme';
@@ -50,7 +56,10 @@ export function ImportConfirmModal({
   const totalItems = counts.reciters + counts.surahs + counts.recitations;
 
   return (
-    <BottomSheetModal isVisible={isVisible} onClose={onCancel} snapPoints={['50%']}>
+    <BottomSheetModal
+      isVisible={isVisible}
+      onClose={onCancel}
+      snapPoints={['50%']}>
       <View style={styles.container}>
         <Text style={[styles.title, {color: theme.colors.text}]}>
           Import {totalItems} item{totalItems === 1 ? '' : 's'}?
@@ -84,23 +93,41 @@ export function ImportConfirmModal({
         </Text>
         <View style={styles.actions}>
           {pending ? (
-            <View style={[styles.button, styles.primaryButton, {backgroundColor: theme.colors.primary}]}>
+            <View
+              style={[
+                styles.button,
+                styles.primaryButton,
+                {backgroundColor: theme.colors.primary},
+              ]}>
               <ActivityIndicator color={theme.colors.background} />
-              <Text style={[styles.primaryButtonText, {color: theme.colors.background, marginLeft: 8}]}>
+              <Text
+                style={[
+                  styles.primaryButtonText,
+                  {color: theme.colors.background, marginLeft: 8},
+                ]}>
                 Importing…
               </Text>
             </View>
           ) : (
             <Pressable
-              style={[styles.button, styles.primaryButton, {backgroundColor: theme.colors.primary}]}
+              style={[
+                styles.button,
+                styles.primaryButton,
+                {backgroundColor: theme.colors.primary},
+              ]}
               onPress={onConfirm}>
-              <Text style={[styles.primaryButtonText, {color: theme.colors.background}]}>
+              <Text
+                style={[
+                  styles.primaryButtonText,
+                  {color: theme.colors.background},
+                ]}>
                 Import
               </Text>
             </Pressable>
           )}
           <Pressable style={styles.cancelLink} onPress={onCancel} hitSlop={12}>
-            <Text style={[styles.cancelText, {color: theme.colors.textSecondary}]}>
+            <Text
+              style={[styles.cancelText, {color: theme.colors.textSecondary}]}>
               Cancel
             </Text>
           </Pressable>

@@ -13,7 +13,8 @@ import * as Crypto from 'expo-crypto';
 function bytesToUrlSafeBase64(bytes: Uint8Array): string {
   // Manual base64-url encode without depending on Buffer.
   let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  for (let i = 0; i < bytes.length; i++)
+    binary += String.fromCharCode(bytes[i]);
   // btoa is available in Hermes via React Native polyfills.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const b64 = (globalThis as any).btoa(binary) as string;
