@@ -76,6 +76,11 @@ export const BUCKETS = {
     heading: 'Release health (promote gate)',
     loopEligible: false,
   },
+  decision: {
+    emoji: '🧭',
+    heading: 'Needs owner decision (design / copy / product)',
+    loopEligible: false,
+  },
   wontfix: {emoji: '🗑️', heading: "Won't fix / not-a-bug", loopEligible: false},
   other: {emoji: '❔', heading: 'Uncategorised', loopEligible: false},
 };
@@ -174,6 +179,34 @@ export function classify(issue, ledger = {}) {
       'promote gate (crash-free rate), not a code bug',
     );
 
+  // 4a. Owner decision — the investigate step (or the owner) judged that the fix
+  //     needs a design / copy / product call, not evidence. Wins over every human
+  //     lane AND over `bug`, so a mislabelled bug cannot be auto-drafted past a
+  //     pending decision. Never loop-eligible. The daily card lists this bucket.
+  if (has(labels, 'needs-decision'))
+    return out(
+      'decision',
+      'needs an owner decision (design / copy / product) — never auto-drafted',
+    );
+
+  // 4b. PROMOTED — a human-lane issue (TestFlight, store review, hand-filed,
+  //     email) that carries a validated `### Evidence` block. The label is applied
+  //     only by the owner, by sprint kickoff, or by the loop's read-only
+  //     investigate step AFTER scripts/lib/evidence-block.mjs validates the
+  //     block; no collector may stamp it. It sits here so rules 1–4 keep winning
+  //     (incident umbrella, already drafted, wontfix, release-health) while the
+  //     human-lane rules below (5, 6, 9) no longer swallow it. The remediate
+  //     skill re-validates the block before it drafts (belt and suspenders).
+  if (has(labels, 'loop-actionable')) {
+    const loopEligible = !pinned && !fixedIn;
+    const reason = pinned
+      ? 'promoted with evidence but pinned-open (under active work — loop skips)'
+      : fixedIn
+        ? `promoted with evidence but already fixed in build ${fixedIn} (pending verify/close — loop skips)`
+        : 'promoted with evidence (loop-actionable label)';
+    return out('actionable', reason, {loopEligible});
+  }
+
   // 5. Store review — a star review, no stack. (Often mislabelled `bug`.)
   if (
     has(labels, 'user-review') ||
@@ -225,7 +258,15 @@ export function classify(issue, ledger = {}) {
   //    not a defect). The genuinely loop-actionable iOS signal comes from Sentry,
   //    not from here. Store reviews were already split off in step 5. The category
   //    label the collector stamped (`bug`/`loading`/…) is advisory, not a fix order.
-  if (has(labels, 'testflight') || has(labels, 'app-store'))
+  //    `email` is the (deferred) free-form inbox lane and a bare `feedback` label
+  //    is the repaired hand-filed template — same posture: a human report is a
+  //    claim, not evidence; it reaches the loop only via rule 4b.
+  if (
+    has(labels, 'testflight') ||
+    has(labels, 'app-store') ||
+    has(labels, 'email') ||
+    has(labels, 'feedback')
+  )
     return out(
       'feedback',
       'tester feedback/submission — human/content judgment, not auto-drafted',
@@ -240,8 +281,8 @@ export function classify(issue, ledger = {}) {
     const reason = pinned
       ? 'actionable but pinned-open (under active work — loop skips)'
       : fixedIn
-      ? `actionable but already fixed in build ${fixedIn} (pending verify/close — loop skips)`
-      : 'actionable bug/sentry with a stack';
+        ? `actionable but already fixed in build ${fixedIn} (pending verify/close — loop skips)`
+        : 'actionable bug/sentry with a stack';
     return out('actionable', reason, {loopEligible});
   }
 
@@ -264,13 +305,13 @@ export function parseTriageState(md) {
       section = t.startsWith('pinned open')
         ? 'pinned'
         : t.startsWith('resolved') ||
-          t.includes('do not reopen') ||
-          t.startsWith("won't fix") ||
-          t.startsWith('wont fix')
-        ? 'wontfix'
-        : t.startsWith('fixed in build')
-        ? 'fixed'
-        : null;
+            t.includes('do not reopen') ||
+            t.startsWith("won't fix") ||
+            t.startsWith('wont fix')
+          ? 'wontfix'
+          : t.startsWith('fixed in build')
+            ? 'fixed'
+            : null;
       continue;
     }
     if (!section || !/^\s*[-*]/.test(raw)) continue;

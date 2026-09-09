@@ -64,8 +64,7 @@ const config: ExpoConfig = {
       ? {associatedDomains: [`applinks:${ASSOCIATED_DOMAIN}`]}
       : {}),
     infoPlist: {
-      NSAppleMusicUsageDescription:
-        'This app uses Apple Music to play audio.',
+      NSAppleMusicUsageDescription: 'This app uses Apple Music to play audio.',
       UILaunchStoryboardName: 'SplashScreen',
       LSRequiresIPhoneOS: true,
       UIRequiresFullScreen: true,
@@ -140,8 +139,7 @@ const config: ExpoConfig = {
     userInterfaceStyle: 'automatic',
     adaptiveIcon: {
       foregroundImage: branding.assets.appIcon.androidAdaptive.foregroundImage,
-      backgroundColor:
-        branding.assets.appIcon.androidAdaptive.backgroundColor,
+      backgroundColor: branding.assets.appIcon.androidAdaptive.backgroundColor,
     },
     // @ts-expect-error -- `screenOrientation` on Android is runtime-supported
     // (consumed by Expo to configure AndroidManifest.xml) but not typed in
@@ -206,7 +204,10 @@ const config: ExpoConfig = {
     // microphonePermission:false — Qariah is playback-only; this stops expo-audio
     // from injecting NSMicrophoneUsageDescription (iOS) + RECORD_AUDIO (Android),
     // which the app never uses. (Sprint 32 — privacy hygiene.)
-    ['expo-audio', {enableBackgroundPlayback: true, microphonePermission: false}],
+    [
+      'expo-audio',
+      {enableBackgroundPlayback: true, microphonePermission: false},
+    ],
     'expo-sqlite',
     [
       'expo-splash-screen',

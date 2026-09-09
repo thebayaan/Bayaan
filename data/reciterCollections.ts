@@ -234,7 +234,7 @@ export function getCuratedReciters(count?: number): Reciter[] {
  * processed by `scripts/apply-reciter-metadata.ts`. Starts empty.
  */
 const HONORED_RECITER_NAMES: string[] = [
-  'Bara\'a Mahfouz',
+  "Bara'a Mahfouz",
   'Ruwaida Shabaan Khamis',
   'Sondos Abu Jaish',
   'Iman Saeed',
@@ -342,7 +342,9 @@ export function getRecitersByTranslation(
   const fromMap = Object.entries(TRANSLATION_RECITER_SLUGS)
     .filter(([, t]) => t.toLowerCase() === lower)
     .map(([slug]) =>
-      RECITERS.find(r => r.slug === slug || normalizeReciterName(r.name) === slug),
+      RECITERS.find(
+        r => r.slug === slug || normalizeReciterName(r.name) === slug,
+      ),
     )
     .filter((r): r is Reciter => r !== undefined);
   // Dedupe (catalog wins).

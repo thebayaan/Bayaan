@@ -1,10 +1,13 @@
 name: Test
 
+# Inherited from Bayaan, where the branches are main/develop. Qariah's are
+# qariah-main and release/**, so this gate silently never ran on this fork —
+# which is how a test importing an undeclared dependency sat unnoticed.
 on:
   push:
-    branches: [main, develop]
+    branches: [qariah-main, 'release/**']
   pull_request:
-    branches: [main, develop]
+    branches: [qariah-main, 'release/**']
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

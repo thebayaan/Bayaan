@@ -810,25 +810,27 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     onBack={handleBack}
                   />
                 )}
-                {isFeatureEnabled('wordByWordTransliteration') && activeScreen === 'wbw' && (
-                  <WBWContent
-                    surahNumber={surahNumber}
-                    ayahNumber={ayahNumber}
-                  />
-                )}
+                {isFeatureEnabled('wordByWordTransliteration') &&
+                  activeScreen === 'wbw' && (
+                    <WBWContent
+                      surahNumber={surahNumber}
+                      ayahNumber={ayahNumber}
+                    />
+                  )}
               </View>
             ) : (
               <>
-                {isFeatureEnabled('coloredHighlights') && activeScreen === 'highlight' && (
-                  <HighlightContent
-                    verseKey={verseKey}
-                    surahNumber={surahNumber}
-                    ayahNumber={ayahNumber}
-                    verseKeys={verseKeys}
-                    rewayah={resolvedRewayah}
-                    onDone={handleDismiss}
-                  />
-                )}
+                {isFeatureEnabled('coloredHighlights') &&
+                  activeScreen === 'highlight' && (
+                    <HighlightContent
+                      verseKey={verseKey}
+                      surahNumber={surahNumber}
+                      ayahNumber={ayahNumber}
+                      verseKeys={verseKeys}
+                      rewayah={resolvedRewayah}
+                      onDone={handleDismiss}
+                    />
+                  )}
                 {isFeatureEnabled('verseNotes') &&
                   (activeScreen === 'note' ||
                     activeScreen === 'reflection') && (
@@ -1033,9 +1035,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                           size={moderateScale(18)}
                           color={theme.colors.text}
                         />
-                        <Text style={styles.optionText}>
-                          Remove Reflection
-                        </Text>
+                        <Text style={styles.optionText}>Remove Reflection</Text>
                       </Pressable>
                     </>
                   ) : null}

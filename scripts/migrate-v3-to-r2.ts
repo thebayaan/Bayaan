@@ -47,7 +47,11 @@ import * as path from 'path';
 import * as os from 'os';
 import * as https from 'https';
 import {spawnSync} from 'child_process';
-import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  PutObjectCommand,
+  HeadObjectCommand,
+} from '@aws-sdk/client-s3';
 import {NodeHttpHandler} from '@smithy/node-http-handler';
 
 // ─── Env ─────────────────────────────────────────────────────────────────────
@@ -117,14 +121,21 @@ interface PlannedUpload {
 function parseCatalogServer(server: string): {slug: string; narration: string} {
   // server: https://s3.us-east-1.wasabisys.com/qariah-storage.xyz/reciters/zaynab-talha/hafs
   const m = server.match(/\/reciters\/([^/]+)\/([^/]+)\/?$/);
-  if (!m) throw new Error(`Cannot parse slug/narration from server URL: ${server}`);
+  if (!m)
+    throw new Error(`Cannot parse slug/narration from server URL: ${server}`);
   return {slug: m[1], narration: m[2]};
 }
 
-function planUploads(catalog: CatalogReciter[], reciterFilter?: string): PlannedUpload[] {
+function planUploads(
+  catalog: CatalogReciter[],
+  reciterFilter?: string,
+): PlannedUpload[] {
   const plans: PlannedUpload[] = [];
   for (const reciter of catalog) {
-    if (reciterFilter && !reciter.name.toLowerCase().includes(reciterFilter.toLowerCase())) {
+    if (
+      reciterFilter &&
+      !reciter.name.toLowerCase().includes(reciterFilter.toLowerCase())
+    ) {
       continue;
     }
     for (const rewayat of reciter.rewayat) {
@@ -166,8 +177,12 @@ async function v3Fetch(path: string, token: string): Promise<unknown> {
   if (!res.ok) {
     throw new Error(`v3 ${res.status} ${res.statusText} — ${path}`);
   }
-  const body = (await res.json()) as {success?: {data?: unknown}; error?: unknown};
-  if (body.error) throw new Error(`v3 error ${path}: ${JSON.stringify(body.error)}`);
+  const body = (await res.json()) as {
+    success?: {data?: unknown};
+    error?: unknown;
+  };
+  if (body.error)
+    throw new Error(`v3 error ${path}: ${JSON.stringify(body.error)}`);
   return body.success?.data;
 }
 
@@ -184,7 +199,10 @@ async function findV3Reciter(name: string, token: string): Promise<V3Reciter> {
   return match;
 }
 
-async function listV3Recitations(reciterId: string, token: string): Promise<V3Recitation[]> {
+async function listV3Recitations(
+  reciterId: string,
+  token: string,
+): Promise<V3Recitation[]> {
   // v3 caps `limit` at 100. Paginate until we get a short page.
   const PAGE_SIZE = 100;
   const all: V3Recitation[] = [];
@@ -231,12 +249,25 @@ function matchesNarration(styleName: string, slugNarration: string): boolean {
       return style.includes('qaloon') || style.includes('qalon');
     case 'susi':
     case 'assosi':
-      return style.includes('susi') || style.includes('sūsī') || style.includes('sosi') || style.includes('assosi');
+      return (
+        style.includes('susi') ||
+        style.includes('sūsī') ||
+        style.includes('sosi') ||
+        style.includes('assosi')
+      );
     // Sprint 6: additional qira'at adopted from upstream convention.
     case 'shuba':
-      return style.includes("shu'bah") || style.includes('shuba') || style.includes('shu’bah');
+      return (
+        style.includes("shu'bah") ||
+        style.includes('shuba') ||
+        style.includes('shu’bah')
+      );
     case 'duri':
-      return style.includes('doori') || style.includes('duri') || style.includes('dūrī');
+      return (
+        style.includes('doori') ||
+        style.includes('duri') ||
+        style.includes('dūrī')
+      );
     case 'khalaf':
       return style.includes('khalaf');
     case 'kisai':
@@ -270,7 +301,11 @@ function r2Client(env: Env): S3Client {
   });
 }
 
-async function r2Has(client: S3Client, bucket: string, key: string): Promise<boolean> {
+async function r2Has(
+  client: S3Client,
+  bucket: string,
+  key: string,
+): Promise<boolean> {
   try {
     await client.send(new HeadObjectCommand({Bucket: bucket, Key: key}));
     return true;
@@ -281,7 +316,12 @@ async function r2Has(client: S3Client, bucket: string, key: string): Promise<boo
   }
 }
 
-async function r2Put(client: S3Client, bucket: string, key: string, body: Buffer): Promise<void> {
+async function r2Put(
+  client: S3Client,
+  bucket: string,
+  key: string,
+  body: Buffer,
+): Promise<void> {
   await client.send(
     new PutObjectCommand({
       Bucket: bucket,
@@ -347,15 +387,25 @@ function sniffAudioFormat(buf: Buffer): AudioFormat {
   if (buf[0] === 0xff && (buf[1] & 0xe0) === 0xe0) return 'mp3';
   // RIFF....WAVE → WAV
   if (
-    buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46 &&
-    buf[8] === 0x57 && buf[9] === 0x41 && buf[10] === 0x56 && buf[11] === 0x45
-  ) return 'wav';
+    buf[0] === 0x52 &&
+    buf[1] === 0x49 &&
+    buf[2] === 0x46 &&
+    buf[3] === 0x46 &&
+    buf[8] === 0x57 &&
+    buf[9] === 0x41 &&
+    buf[10] === 0x56 &&
+    buf[11] === 0x45
+  )
+    return 'wav';
   // ISO BMFF (M4A/MP4): bytes 4..7 = 'ftyp'
-  if (buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70) return 'm4a';
+  if (buf[4] === 0x66 && buf[5] === 0x74 && buf[6] === 0x79 && buf[7] === 0x70)
+    return 'm4a';
   // OggS → Ogg Vorbis
-  if (buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53) return 'ogg';
+  if (buf[0] === 0x4f && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53)
+    return 'ogg';
   // fLaC → FLAC
-  if (buf[0] === 0x66 && buf[1] === 0x4c && buf[2] === 0x61 && buf[3] === 0x43) return 'flac';
+  if (buf[0] === 0x66 && buf[1] === 0x4c && buf[2] === 0x61 && buf[3] === 0x43)
+    return 'flac';
   return 'unknown';
 }
 
@@ -396,30 +446,43 @@ function transcodeToMp3(input: Buffer): Buffer {
   const outPath = path.join(STAGE_DIR, `out-${stamp}.mp3`);
   fs.writeFileSync(inPath, input);
   try {
-    const r = spawnSync(
-      'ffmpeg',
-      [
-        '-loglevel', 'error',
-        '-i', inPath,
-        '-codec:a', 'libmp3lame',
-        '-b:a', '192k',
-        '-map_metadata', '0',
-        '-id3v2_version', '3',
-        '-f', 'mp3',
-        '-y', outPath,
-      ],
-    );
+    const r = spawnSync('ffmpeg', [
+      '-loglevel',
+      'error',
+      '-i',
+      inPath,
+      '-codec:a',
+      'libmp3lame',
+      '-b:a',
+      '192k',
+      '-map_metadata',
+      '0',
+      '-id3v2_version',
+      '3',
+      '-f',
+      'mp3',
+      '-y',
+      outPath,
+    ]);
     if (r.status !== 0) {
-      throw new Error(`ffmpeg transcode failed (${r.status}): ${r.stderr.toString().slice(0, 500)}`);
+      throw new Error(
+        `ffmpeg transcode failed (${r.status}): ${r.stderr.toString().slice(0, 500)}`,
+      );
     }
     const out = fs.readFileSync(outPath);
     if (out.length < 1024) {
-      throw new Error(`ffmpeg output suspiciously small: ${out.length} bytes (likely empty MP3)`);
+      throw new Error(
+        `ffmpeg output suspiciously small: ${out.length} bytes (likely empty MP3)`,
+      );
     }
     return out;
   } finally {
-    try { fs.unlinkSync(inPath); } catch {}
-    try { fs.unlinkSync(outPath); } catch {}
+    try {
+      fs.unlinkSync(inPath);
+    } catch {}
+    try {
+      fs.unlinkSync(outPath);
+    } catch {}
   }
 }
 
@@ -454,16 +517,30 @@ async function main(): Promise<void> {
   if (args.apply && !args.allowNonMp3) {
     checkFfmpegAvailable();
   }
-  const catalogPath = path.join(__dirname, '..', 'assets', 'data', 'catalog.json');
-  const catalog: CatalogReciter[] = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+  const catalogPath = path.join(
+    __dirname,
+    '..',
+    'assets',
+    'data',
+    'catalog.json',
+  );
+  const catalog: CatalogReciter[] = JSON.parse(
+    fs.readFileSync(catalogPath, 'utf8'),
+  );
 
   const plans = planUploads(catalog, args.reciterFilter);
   console.log(`Mode: ${args.apply ? 'APPLY' : 'DRY-RUN'}`);
-  console.log(`Transcode policy: ${args.allowNonMp3 ? 'permissive (--allow-non-mp3)' : 'strict (sniff + transcode non-MP3 to MP3)'}`);
-  console.log(`Bucket: ${env.CF_BUCKET}  endpoint: ${env.CF_ACCT_ID}.r2.cloudflarestorage.com`);
+  console.log(
+    `Transcode policy: ${args.allowNonMp3 ? 'permissive (--allow-non-mp3)' : 'strict (sniff + transcode non-MP3 to MP3)'}`,
+  );
+  console.log(
+    `Bucket: ${env.CF_BUCKET}  endpoint: ${env.CF_ACCT_ID}.r2.cloudflarestorage.com`,
+  );
   console.log(`Plan: ${plans.length} (reciter, narration) groups`);
   for (const p of plans) {
-    console.log(`  - ${p.reciterName} / ${p.rewayatName}  →  reciters/${p.slug}/${p.narration}/  (${p.surahs.length} surahs)`);
+    console.log(
+      `  - ${p.reciterName} / ${p.rewayatName}  →  reciters/${p.slug}/${p.narration}/  (${p.surahs.length} surahs)`,
+    );
   }
   if (!args.apply) {
     console.log('\nDry run. Re-run with --apply to perform uploads.');
@@ -486,7 +563,10 @@ async function main(): Promise<void> {
     } catch (e) {
       console.error(`  v3 lookup failed: ${(e as Error).message}`);
       for (const s of plan.surahs) {
-        failures.push({key: `reciters/${plan.slug}/${plan.narration}/${pad(s)}.mp3`, reason: 'v3 lookup failed'});
+        failures.push({
+          key: `reciters/${plan.slug}/${plan.narration}/${pad(s)}.mp3`,
+          reason: 'v3 lookup failed',
+        });
       }
       continue;
     }
@@ -499,7 +579,9 @@ async function main(): Promise<void> {
       const idx = r.surah_info?.index;
       if (idx && !bySurah.has(idx)) bySurah.set(idx, r);
     }
-    console.log(`  v3 ${v3._id} → ${recitations.length} total, ${inNarration.length} matching narration "${plan.narration}"`);
+    console.log(
+      `  v3 ${v3._id} → ${recitations.length} total, ${inNarration.length} matching narration "${plan.narration}"`,
+    );
 
     for (const surah of plan.surahs) {
       const key = `reciters/${plan.slug}/${plan.narration}/${pad(surah)}.mp3`;
@@ -520,14 +602,20 @@ async function main(): Promise<void> {
         const fmt = sniffAudioFormat(body);
         if (fmt !== 'mp3' && !args.allowNonMp3) {
           if (fmt === 'unknown') {
-            throw new Error(`Source bytes are not a recognized audio format (first 12 bytes: ${body.slice(0, 12).toString('hex')})`);
+            throw new Error(
+              `Source bytes are not a recognized audio format (first 12 bytes: ${body.slice(0, 12).toString('hex')})`,
+            );
           }
           const orig = body.length;
           body = transcodeToMp3(body);
-          console.log(`  surah ${pad(surah)}: source was ${fmt}, transcoded to MP3 (${orig.toLocaleString()} → ${body.length.toLocaleString()} bytes)`);
+          console.log(
+            `  surah ${pad(surah)}: source was ${fmt}, transcoded to MP3 (${orig.toLocaleString()} → ${body.length.toLocaleString()} bytes)`,
+          );
         }
         await r2Put(client, env.CF_BUCKET, key, body);
-        console.log(`  surah ${pad(surah)}: uploaded ${body.length.toLocaleString()} bytes`);
+        console.log(
+          `  surah ${pad(surah)}: uploaded ${body.length.toLocaleString()} bytes`,
+        );
         uploaded++;
       } catch (e) {
         const reason = (e as Error).message;
@@ -544,8 +632,10 @@ async function main(): Promise<void> {
   console.log(`Failed:          ${failures.length}`);
   if (failures.length) {
     console.log('\nFailures:');
-    for (const f of failures.slice(0, 50)) console.log(`  ${f.key}: ${f.reason}`);
-    if (failures.length > 50) console.log(`  ...and ${failures.length - 50} more`);
+    for (const f of failures.slice(0, 50))
+      console.log(`  ${f.key}: ${f.reason}`);
+    if (failures.length > 50)
+      console.log(`  ...and ${failures.length - 50} more`);
     process.exitCode = 1;
   }
 }

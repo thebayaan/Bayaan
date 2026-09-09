@@ -21,14 +21,21 @@
  */
 
 import React, {useState, useCallback} from 'react';
-import {View, Text, Pressable, ActivityIndicator, StyleSheet} from 'react-native';
+import {View, Text, Pressable, ActivityIndicator, Platform, StyleSheet} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import BottomSheetModal from '@/components/BottomSheetModal';
 import {useTheme} from '@/hooks/useTheme';
 import {showToast} from '@/utils/toastUtils';
 import {mergeV1IntoLocalStores, skipV1Restore, type RestoreCandidate} from '@/services/userState/v1Restore';
 import {restoreQfNotesOnce, getLastNotesRestoreCount} from '@/services/userState/notesRestore';
+import {analyticsService} from '@/services/analytics/AnalyticsService';
 import * as Sentry from '@sentry/react-native';
+
+/** Sentry message for the pathological case. Also the explicit fingerprint —
+ *  Sentry groups `captureMessage` by CALL SITE, so without this it would
+ *  collapse into whatever else this component reports (standing rule
+ *  2026-06-17, same reason `captureAndFlush` fingerprints by message). */
+const ZERO_MERGE_MESSAGE = 'v1-restore-zero-merge';
 
 interface V1RestoreModalProps {
   isVisible: boolean;
@@ -71,6 +78,56 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
       }
       const restored = result.recitersAdded + result.recitationsAdded + result.surahsAdded;
       const restoredAnyNotes = notesCount !== null && notesCount > 0;
+
+      // The merge outcome already existed here (it built the toast string) and
+      // was then discarded. `restored` is what the user was promised; the skip
+      // counters are what explains a disappointing number.
+      const candidateTotal =
+        candidate.counts.reciters +
+        candidate.counts.surahs +
+        candidate.counts.recitations;
+      analyticsService.trackV1RestoreMerged({
+        platform: Platform.OS,
+        restored_total: restored,
+        reciters_added: result.recitersAdded,
+        recitations_added: result.recitationsAdded,
+        surahs_added: result.surahsAdded,
+        reciters_skipped_no_slug: result.recitersSkippedNoSlug,
+        recitations_skipped_no_slug: result.recitationsSkippedNoSlug,
+        recitations_skipped_no_surah: result.recitationsSkippedNoSurah,
+        recitations_skipped_no_reciter: result.recitationsSkippedNoReciter,
+        recitations_skipped_no_rewayat: result.recitationsSkippedNoRewayat,
+        candidate_total: candidateTotal,
+      });
+
+      // The silent catastrophic failure: we showed the user a real list of
+      // their v1 favorites, they tapped Restore, nothing threw — and nothing
+      // landed. Loud on purpose. Deliberately NOT fired when the candidate
+      // legitimately had zero items (that is the empty-state, not a failure).
+      // The skip counters ride along as `extra` so the issue explains ITSELF:
+      // all-zero skips means the items were already present locally (a benign
+      // re-run via Settings → Your Data), any non-zero skip names the filter
+      // that ate them.
+      if (candidateTotal > 0 && restored === 0) {
+        Sentry.captureMessage(ZERO_MERGE_MESSAGE, {
+          level: 'error',
+          tags: {scope: 'v1-restore-zero-merge'},
+          fingerprint: [ZERO_MERGE_MESSAGE],
+          extra: {
+            candidate_total: candidateTotal,
+            candidate_reciters: candidate.counts.reciters,
+            candidate_surahs: candidate.counts.surahs,
+            candidate_recitations: candidate.counts.recitations,
+            candidate_recitations_without_slug:
+              candidate.counts.recitationsWithoutSlug,
+            reciters_skipped_no_slug: result.recitersSkippedNoSlug,
+            recitations_skipped_no_slug: result.recitationsSkippedNoSlug,
+            recitations_skipped_no_surah: result.recitationsSkippedNoSurah,
+            recitations_skipped_no_reciter: result.recitationsSkippedNoReciter,
+            recitations_skipped_no_rewayat: result.recitationsSkippedNoRewayat,
+          },
+        });
+      }
       if (restored > 0 || restoredAnyNotes) {
         const parts = [
           `${result.recitersAdded} reciter${result.recitersAdded === 1 ? '' : 's'}`,
@@ -101,9 +158,24 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
   }, [candidate, onDone]);
 
   const handleSkip = useCallback(async () => {
+    // Also the backdrop-dismiss handler and the empty-state Continue button.
+    // `pending_total` separates a real decline (items left on the table) from
+    // the zero-item acknowledgement, so the two never blur together.
+    if (candidate) {
+      analyticsService.trackV1RestoreSkipped({
+        platform: Platform.OS,
+        pending_total:
+          candidate.counts.reciters +
+          candidate.counts.surahs +
+          candidate.counts.recitations,
+        reciters: candidate.counts.reciters,
+        surahs: candidate.counts.surahs,
+        recitations: candidate.counts.recitations,
+      });
+    }
     await skipV1Restore();
     onDone();
-  }, [onDone]);
+  }, [candidate, onDone]);
 
   if (!candidate) {
     return null;

@@ -2,15 +2,22 @@
 /**
  * Sprint 19 — apply v1 recitations backfill to assets/data/catalog.json.
  *
- * Reads /tmp/sprint-19-backfill/preview.json (produced by the audit script)
+ * Reads $TMPDIR/sprint-19-backfill/preview.json (produced by the audit script)
  * and writes `surah_metadata: SurahMetadata[]` onto each matched Rewayat in
  * the local catalog. Idempotent — running twice yields the same output.
  *
  * Run order: audit → review → apply → upload (scripts/upload-catalog.mjs).
  */
 import {readFileSync, writeFileSync} from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 
-const preview = JSON.parse(readFileSync('/tmp/sprint-19-backfill/preview.json', 'utf8'));
+// Temp files honour TMPDIR via os.tmpdir(); a hardcoded /tmp is world-writable
+// and is denied under the agent sandbox.
+const OUT = path.join(os.tmpdir(), 'sprint-19-backfill');
+const preview = JSON.parse(
+  readFileSync(path.join(OUT, 'preview.json'), 'utf8'),
+);
 const catalog = JSON.parse(readFileSync('assets/data/catalog.json', 'utf8'));
 
 // Index preview by rewayat_id for O(1) lookup.

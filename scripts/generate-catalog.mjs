@@ -164,7 +164,8 @@ async function v3Fetch(path) {
   });
   if (!res.ok) throw new Error(`v3 ${res.status} ${res.statusText} — ${path}`);
   const body = await res.json();
-  if (body.error) throw new Error(`v3 error ${path}: ${JSON.stringify(body.error)}`);
+  if (body.error)
+    throw new Error(`v3 error ${path}: ${JSON.stringify(body.error)}`);
   return redactSensitive(body.success?.data);
 }
 
@@ -182,7 +183,9 @@ async function listAllReciters() {
 async function listRecitations(reciterId) {
   const all = [];
   for (let page = 1; page <= 20; page++) {
-    const data = await v3Fetch(`/reciters/${reciterId}/recitations?limit=100&page=${page}`);
+    const data = await v3Fetch(
+      `/reciters/${reciterId}/recitations?limit=100&page=${page}`,
+    );
     const items = Array.isArray(data) ? data : (data.items ?? []);
     all.push(...items);
     if (items.length < 100) break;
@@ -202,11 +205,18 @@ import {createHash} from 'node:crypto';
 function stableUuid(input) {
   const h = createHash('sha1').update(input).digest('hex');
   // 8-4-4-4-12 with version=5, variant=10
-  const v5 = h.slice(0, 8) + '-' +
-             h.slice(8, 12) + '-' +
-             '5' + h.slice(13, 16) + '-' +
-             ((parseInt(h.slice(16, 17), 16) & 0x3 | 0x8).toString(16)) + h.slice(17, 20) + '-' +
-             h.slice(20, 32);
+  const v5 =
+    h.slice(0, 8) +
+    '-' +
+    h.slice(8, 12) +
+    '-' +
+    '5' +
+    h.slice(13, 16) +
+    '-' +
+    ((parseInt(h.slice(16, 17), 16) & 0x3) | 0x8).toString(16) +
+    h.slice(17, 20) +
+    '-' +
+    h.slice(20, 32);
   return v5;
 }
 
@@ -266,7 +276,9 @@ async function main() {
         continue;
       }
       // Dedup surahs (v3 has been observed returning the same surah twice).
-      const uniqSurahs = Array.from(new Set(items.map(it => it.surah))).sort((a, b) => a - b);
+      const uniqSurahs = Array.from(new Set(items.map(it => it.surah))).sort(
+        (a, b) => a - b,
+      );
       if (uniqSurahs.length === 0) continue;
 
       const rewayatId = stableUuid(`rewayat:${r._id}:${m.narration}`);
@@ -287,7 +299,11 @@ async function main() {
     }
 
     if (rewayat.length === 0) {
-      skipReport.push([r.name, '(reciter)', 'no usable narrations after style filter']);
+      skipReport.push([
+        r.name,
+        '(reciter)',
+        'no usable narrations after style filter',
+      ]);
       continue;
     }
 
@@ -323,7 +339,9 @@ async function main() {
   }
 
   fs.writeFileSync(CATALOG_PATH, JSON.stringify(catalog, null, 2) + '\n');
-  console.log(`\nWrote ${CATALOG_PATH} (${fs.statSync(CATALOG_PATH).size} bytes)`);
+  console.log(
+    `\nWrote ${CATALOG_PATH} (${fs.statSync(CATALOG_PATH).size} bytes)`,
+  );
 }
 
 main().catch(e => {

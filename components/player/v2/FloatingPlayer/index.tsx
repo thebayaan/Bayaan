@@ -1,6 +1,7 @@
 import React, {useCallback, useMemo, useRef} from 'react';
 import {View, Text, Pressable, StyleSheet} from 'react-native';
 import {usePathname} from 'expo-router';
+import {Feather} from '@expo/vector-icons';
 import {useTheme} from '@/hooks/useTheme';
 import {moderateScale} from 'react-native-size-matters';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
@@ -19,11 +20,12 @@ import {GlassView} from 'expo-glass-effect';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {FrostedView} from '@/components/FrostedView';
 import {useResponsive} from '@/hooks/useResponsive';
+import {useStalledPlaybackNotice} from '@/hooks/useStalledPlaybackNotice';
 
 export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
   const {theme} = useTheme();
   const glassColorScheme = useGlassColorScheme();
-  const {play, pause} = usePlayerActions();
+  const {play, pause, stop} = usePlayerActions();
   const playbackState = usePlayerStore(state => state.playback.state);
   const queueTracks = usePlayerStore(state => state.queue.tracks);
   const currentIndex = usePlayerStore(state => state.queue.currentIndex);
@@ -34,6 +36,11 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
   const isMushafActive = pathname === '/mushaf';
   const {isTablet} = useResponsive();
   const prevTrackIdRef = useRef<string | null>(null);
+  // Same reason as MiniPlayer: on Android this row IS what the user is
+  // looking at when a recitation silently fails to start.
+  // MUST stay above the `shouldShow` early return below — a hook after that
+  // guard changes the hook count between renders and crashes the tree.
+  const stallNotice = useStalledPlaybackNotice();
 
   const currentTrack = useMemo(
     () => queueTracks?.[currentIndex],
@@ -63,6 +70,10 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
       await play();
     }
   }, [playbackState, pause, play]);
+
+  const handleDismiss = useCallback(() => {
+    stop();
+  }, [stop]);
 
   const containerStyle = useMemo(
     () => ({
@@ -114,8 +125,13 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
           </Text>
           <Text
             style={[styles.subtitle, {color: subtitleColor}]}
-            numberOfLines={1}>
-            {currentTrack.artist}
+            numberOfLines={1}
+            accessibilityLiveRegion={stallNotice ? 'polite' : 'none'}>
+            {stallNotice === 'stalled'
+              ? 'Still loading \u2014 connection may be slow'
+              : stallNotice === 'slow'
+                ? 'Still loading\u2026'
+                : currentTrack.artist}
           </Text>
         </View>
         <Pressable
@@ -133,6 +149,19 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
             <PlayIcon color={theme.colors.text} size={moderateScale(20, 0.2)} />
           )}
         </Pressable>
+
+        <Pressable
+          onPress={handleDismiss}
+          style={styles.closeButton}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Close player">
+          <Feather
+            name="x"
+            size={moderateScale(16, 0.2)}
+            color={subtitleColor}
+          />
+        </Pressable>
       </Pressable>
     </Container>
   );
@@ -140,11 +169,15 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
 
 const styles = StyleSheet.create({
   content: {
+    // #270 — symmetric horizontal insets (was 14) + even 12px rhythm so the
+    // play/close cluster isn't cramped against the right edge. Vertical padding
+    // is already symmetric here (the Android pill is a normal component; its
+    // bottom clearance is handled by the container's safe-area inset).
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: moderateScale(14, 0.2),
+    paddingHorizontal: moderateScale(16, 0.2),
     paddingVertical: moderateScale(7, 0.2),
-    gap: moderateScale(10, 0.2),
+    gap: moderateScale(12, 0.2),
   },
   artwork: {
     width: moderateScale(36, 0.2),
@@ -168,6 +201,13 @@ const styles = StyleSheet.create({
   },
   playButton: {
     width: moderateScale(34, 0.2),
+    height: moderateScale(34, 0.2),
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  closeButton: {
+    width: moderateScale(32, 0.2),
     height: moderateScale(34, 0.2),
     alignItems: 'center',
     justifyContent: 'center',

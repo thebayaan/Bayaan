@@ -1,0 +1,49 @@
+# Stage-1 #266 (Sprint 42): the mini-player close (✕) dismisses the bar AND a
+# subsequent play still works (stop must release the session without breaking
+# next-play — the playOpId/clearMainPlayer contract).
+# Selector notes: the ✕ carries accessibilityLabel="Close player" (RN →
+# content-desc). The S42 boot-gate found the FloatingPlayer subtree is
+# INVISIBLE to `uiautomator dump`; Maestro's driver reads the RN a11y tree
+# directly, so text selectors work here — if a Maestro upgrade ever goes
+# blind on this overlay, fall back to point taps (see handoff-sprint-42).
+# The surah row is point-tapped like 02's grid cell (testID refinement is the
+# same Phase-1 prereq).
+appId: com.qariah.app
+tags:
+  - smoke
+---
+# clearState: a dirty launch carries a pending restoreSession push (often to
+# the Mushaf) that can yank navigation MID-FLOW — both suite-context failures
+# of this flow were that race (profile open, then teleported to the Mushaf
+# browser while waiting on the row tap). A fresh state has no session to
+# restore; skip-onboarding is built for the clearState path.
+- launchApp:
+    clearState: true
+- runFlow: ../../subflows/skip-onboarding.yaml
+- assertVisible: 'Listen'
+# Same path as 02: Browse by → Reciters → first grid cell → surah rows.
+- tapOn: 'Reciters'
+- tapOn:
+    point: 50%,32%
+- extendedWaitUntil:
+    visible: '.*JUZ.*'
+    timeout: 6000
+# Start playback from the first surah row. Selected by TEXT ('\d+\. .*'
+# full-match regex = a surah title like "44. Ad-Dukhan"; nothing else on the
+# profile matches) — point-taps proved device-fragile (the row sits at ~66%
+# on a Pixel 7 but ~70% on a Pixel 3; both misses cost a re-gate cycle).
+- tapOn: '\d+\. .*'
+# Mini player appears once the track cues (network load — generous timeout).
+- extendedWaitUntil:
+    visible: 'Close player'
+    timeout: 10000
+# ✕ → the bar dismisses (the 'Close player' node unmounts with it).
+- tapOn: 'Close player'
+- extendedWaitUntil:
+    notVisible: 'Close player'
+    timeout: 5000
+# Next play still works after a stop (#266's second half): replay the row.
+- tapOn: '\d+\. .*'
+- extendedWaitUntil:
+    visible: 'Close player'
+    timeout: 10000

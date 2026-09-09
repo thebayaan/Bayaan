@@ -154,7 +154,8 @@ export function getQfOAuthConfig(): QfOAuthConfig {
 
   const clientId = process.env.EXPO_PUBLIC_QF_CLIENT_ID || DEFAULT_CLIENT_ID;
   const clientSecret = process.env.EXPO_PUBLIC_QF_CLIENT_SECRET || null;
-  const redirectUri = process.env.EXPO_PUBLIC_QF_REDIRECT_URI || DEFAULT_REDIRECT_URI;
+  const redirectUri =
+    process.env.EXPO_PUBLIC_QF_REDIRECT_URI || DEFAULT_REDIRECT_URI;
 
   return {
     env,

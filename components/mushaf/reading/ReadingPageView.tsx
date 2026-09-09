@@ -315,7 +315,9 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
         hitSlop={12}
         accessibilityRole="button"
         accessibilityLabel={`Page ${pageLabel}, tap to jump to a page`}>
-        <Text style={[styles.pageNumber, {color: labelColor}]}>{pageLabel}</Text>
+        <Text style={[styles.pageNumber, {color: labelColor}]}>
+          {pageLabel}
+        </Text>
       </Pressable>
     </>
   );

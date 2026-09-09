@@ -30,7 +30,9 @@ async function getJSON(key) {
 }
 async function getText(key) {
   try {
-    const r = await s3.send(new GetObjectCommand({Bucket: CF_BUCKET, Key: key}));
+    const r = await s3.send(
+      new GetObjectCommand({Bucket: CF_BUCKET, Key: key}),
+    );
     return await r.Body.transformToString('utf-8');
   } catch (e) {
     if (e.name === 'NoSuchKey') return '';
@@ -53,7 +55,9 @@ async function put(key, body, contentType, cacheControl) {
 const reciters = await getJSON('catalog/catalog-v1.json');
 if (!Array.isArray(reciters)) throw new Error('catalog is not a bare array');
 
-const versionDoc = await getJSON('catalog/catalog-version.json').catch(() => ({version: 0}));
+const versionDoc = await getJSON('catalog/catalog-version.json').catch(() => ({
+  version: 0,
+}));
 const prevVersion = versionDoc.version ?? 0;
 const newVersion = prevVersion + 1;
 console.log(`Previous version: ${prevVersion}  →  New: ${newVersion}`);
@@ -73,11 +77,21 @@ for (const r of reciters) {
 console.log(`Touched: ${touched}  Skipped (no image_url): ${skipped}`);
 
 const bodyJson = JSON.stringify(reciters, null, 2);
-await put('catalog/catalog-v1.json', bodyJson, 'application/json', 'no-cache, max-age=0');
+await put(
+  'catalog/catalog-v1.json',
+  bodyJson,
+  'application/json',
+  'no-cache, max-age=0',
+);
 console.log(`PUT catalog/catalog-v1.json (${bodyJson.length} bytes)`);
 
 const historyKey = `catalog/history/v${newVersion}.json`;
-await put(historyKey, bodyJson, 'application/json', 'public, max-age=31536000, immutable');
+await put(
+  historyKey,
+  bodyJson,
+  'application/json',
+  'public, max-age=31536000, immutable',
+);
 console.log(`PUT ${historyKey}`);
 
 const newVersionDoc = {
@@ -105,7 +119,14 @@ const auditEntry = {
 };
 const prevAudit = await getText('catalog/audit-log.ndjson');
 const nextAudit = prevAudit + JSON.stringify(auditEntry) + '\n';
-await put('catalog/audit-log.ndjson', nextAudit, 'application/x-ndjson', 'no-cache, max-age=0');
+await put(
+  'catalog/audit-log.ndjson',
+  nextAudit,
+  'application/x-ndjson',
+  'no-cache, max-age=0',
+);
 console.log(`APPEND catalog/audit-log.ndjson`);
 
-console.log('\nDone. Mobile clients will see fresh photos after next catalog refresh.');
+console.log(
+  '\nDone. Mobile clients will see fresh photos after next catalog refresh.',
+);

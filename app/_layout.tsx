@@ -44,6 +44,7 @@ import {
   useFeatureFlagWithPayload,
 } from 'posthog-react-native';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {AuthTelemetry} from '@/services/analytics/AuthTelemetry';
 import {ExpoAudioProvider} from '@/services/audio';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {restoreSession} from '@/services/player/utils/restoreSession';
@@ -64,6 +65,7 @@ import {
   diagNav,
 } from '@/services/diagnostics/diagnostics';
 import {startMemoryWatch} from '@/services/diagnostics/memoryWatch';
+import {getDebugId, DEBUG_ID_UNKNOWN} from '@/services/diagnostics/debugId';
 import {
   markBootStarted,
   markBootStep,
@@ -94,6 +96,11 @@ configureReanimatedLogger({
 
 // Cache for expo-navigation-bar module (Android only)
 let NavigationBarModule: any = null;
+
+// Cold-start budget: if prepare() blows past this, fire a one-shot
+// 'slow-cold-start' Sentry message naming the phase it stalled in. prepare()
+// is gated by initializationRef, so this fires at most once per process.
+const SLOW_BOOT_THRESHOLD_MS = 8000;
 
 // Prevent the splash screen from auto-hiding
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -236,28 +243,57 @@ if (analyticsEnabled) {
       // app-group throw on the iOS Simulator that filed false FATALs on a build
       // that launches fine on real devices). Sentry sets contexts.device.simulator.
       if (event.contexts?.device?.simulator === true) return null;
-      // Best-effort QF user-state sync (posts/notes restore) is local-first
-      // and non-fatal — it was the loudest issue in the project (QARIAHV2-7,
-      // 100+ events, mostly transient "Network request failed"). Drop the
-      // transient variants and collapse the rest under one fingerprint so they
-      // can't bury real signal. Capture sites tag these scope:'posts-restore'
-      // / 'notes-restore' (services/userState/UserStateContext.tsx).
+      // Best-effort, non-fatal fetches surface transient network drops (iOS
+      // -1005 "The network connection was lost", radio/Wi-Fi handoffs, timeouts,
+      // 5xx) on which the UI degrades silently — so they shouldn't page as errors.
+      // Two such sites: (1) QF user-state sync (posts/notes restore) — local-first,
+      // once the loudest issue in the project (QARIAHV2-7, 100+ events); (2) inline
+      // community reflections (QARIAHV2-1R) — an optional per-ayah enhancement that
+      // just shows nothing on failure. Drop the transient variants from both;
+      // collapse the remaining posts/notes-sync errors under one fingerprint so
+      // they can't bury real signal. Capture sites tag scope:'posts-restore'/
+      // 'notes-restore' (UserStateContext.tsx) or source:'communityReflectionsProvider'
+      // /'CommunityReflectionsContent' (AyahCommunityReflections.tsx /
+      // CommunityReflectionsContent.tsx). NB the regex now includes the iOS -1005
+      // "network connection was lost" string, which the prior pattern missed.
       const scope =
         typeof event.tags?.scope === 'string' ? event.tags.scope : undefined;
-      if (scope === 'posts-restore' || scope === 'notes-restore') {
+      const source =
+        typeof event.tags?.source === 'string' ? event.tags.source : undefined;
+      const isBestEffortSync =
+        scope === 'posts-restore' || scope === 'notes-restore';
+      const isBestEffortReflections =
+        source === 'communityReflectionsProvider' ||
+        source === 'CommunityReflectionsContent';
+      if (isBestEffortSync || isBestEffortReflections) {
         const msg = event.message ?? event.exception?.values?.[0]?.value ?? '';
         if (
-          /network request failed|failed to fetch|timed out|timeout|abort|50[234]\b/i.test(
+          /network request failed|failed to fetch|network connection was lost|connection was lost|timed out|timeout|abort|50[234]\b/i.test(
             msg,
           )
         ) {
           return null;
         }
-        event.fingerprint = ['qf-best-effort-sync'];
+        if (isBestEffortSync) event.fingerprint = ['qf-best-effort-sync'];
       }
       return event;
     },
   });
+
+  // Anonymous debug ID — the one string a bug reporter hands us. PostHog
+  // already uses this device UUID as its distinct id, but Sentry did not carry
+  // it, so a report could not be matched across the two tools. This closes that
+  // gap.
+  //
+  // It is a TAG, not a context, on purpose: Sentry indexes tags, so support can
+  // search `debug_id:<value>` and filter issues by it. A context is only
+  // visible after you open a single event, which does not answer "find this
+  // user's events".
+  //
+  // The value is the anonymous device UUID and nothing else. Never set the QF
+  // OAuth subject, an email, or any email-derived value here.
+  const debugId = getDebugId();
+  if (debugId !== DEBUG_ID_UNKNOWN) Sentry.setTag('debug_id', debugId);
 
   // Build-flag activation path (one-off diagnostic APK). The remote-flag path
   // (PostHog `diagnostics_mode`) is wired in AnalyticsConnector once flags load.
@@ -659,7 +695,9 @@ function RootLayout() {
           // before the next natural flush, so push the event out immediately.
           if (DIAGNOSTIC_BUILD_FLAG) void Sentry.flush();
         },
-        DIAGNOSTIC_BUILD_FLAG ? 5000 : 8000,
+        // Upstream (#303 review) names the default budget SLOW_BOOT_THRESHOLD_MS;
+        // diagnostic builds tighten it to 5s so a wedged boot reports sooner.
+        DIAGNOSTIC_BUILD_FLAG ? 5000 : SLOW_BOOT_THRESHOLD_MS,
       );
       try {
         markBoot('start');
@@ -1007,6 +1045,10 @@ function RootLayout() {
         }}>
         <AnalyticsConnector />
         <AuthProvider>
+          {/* Observes AuthContext state to emit the sign-in funnel. Renders
+              null and swallows its own errors — see AuthTelemetry's header for
+              why this is an observer rather than a call inside signIn(). */}
+          <AuthTelemetry />
           <ThemeProvider value={navigationTheme}>
             <SafeAreaProvider>
               <ExpoAudioProvider>

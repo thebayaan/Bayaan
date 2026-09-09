@@ -73,8 +73,8 @@ export default function SettingsLayout() {
           options={{title: 'Reciter Choice'}}
         />
         {/* Sprint 27 — upstream-introduced `account` route doesn't exist in
-          * Qariah (we expose sign-in + your-data directly under settings).
-          * Drop the Stack.Screen entry to silence the dev WARN. */}
+         * Qariah (we expose sign-in + your-data directly under settings).
+         * Drop the Stack.Screen entry to silence the dev WARN. */}
         <Stack.Screen
           name="translations"
           options={{title: 'Translations & Tafaseer'}}

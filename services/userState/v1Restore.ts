@@ -25,7 +25,11 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {digestStringAsync, CryptoDigestAlgorithm, CryptoEncoding} from 'expo-crypto';
+import {
+  digestStringAsync,
+  CryptoDigestAlgorithm,
+  CryptoEncoding,
+} from 'expo-crypto';
 import {QariahUserStateV1Schema, type QariahUserStateV1} from './schema';
 import {fetchQfUserInfo} from './qfUserInfo';
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
@@ -48,8 +52,7 @@ function getR2PublicHost(): string {
   // EXPO_PUBLIC_R2_MIGRATION_PUBLIC_HOST is injected at build-time from .env.local.
   // Hardcoded fallback covers the case where the env var didn't make it through.
   return (
-    process.env.EXPO_PUBLIC_R2_MIGRATION_PUBLIC_HOST ||
-    R2_PUBLIC_HOST_FALLBACK
+    process.env.EXPO_PUBLIC_R2_MIGRATION_PUBLIC_HOST || R2_PUBLIC_HOST_FALLBACK
   );
 }
 
@@ -70,14 +73,70 @@ export interface RestoreCandidate {
   emailHashPreview: string;
 }
 
+/**
+ * Closed-set, analytics-safe failure code for the two error arms.
+ *
+ * Assigned at each construction site (where the branch is known exactly) rather
+ * than sniffed out of `detail` downstream — string-sniffing an error message is
+ * fragile and would silently mis-bucket the moment a message changes.
+ *
+ * This exists because `detail` is NOT safe to emit to analytics: the
+ * `r2 fetch` arm interpolates a fetch error message that can embed the request
+ * URL, whose path segment is sha256(email) — the direct lookup key into the
+ * public migration bucket — and Zod issue text can echo received values.
+ * `detail` stays for Sentry + dev logs; `reason` is what telemetry carries.
+ */
+export type V1RestoreFailureReason =
+  | 'userinfo-failed'
+  | 'r2-fetch-failed'
+  | 'r2-http-error'
+  | 'invalid-json'
+  | 'schema-invalid';
+
+/**
+ * First 8 hex chars of the sha256(email) lookup key, carried on every arm
+ * reached AFTER the hash is computed.
+ *
+ * Purpose: answer "which blob did we actually look at?" without a manual
+ * bucket fetch. A support report of "I had favorites but it found nothing"
+ * lands on the `not-found` arm, where the only useful question is whether we
+ * looked under the right key — so the preview matters most on the arms that
+ * carry no counts at all.
+ *
+ * Safe to emit: 8 hex chars is 32 of the key's 256 bits, leaving 2^224
+ * candidates, so it cannot be turned back into a bucket path. It is a
+ * correlation ID — enough to compare against a hash you compute yourself from
+ * a known address, not enough to enumerate anyone else's. Never emit the full
+ * hash: that IS the path into a public bucket.
+ */
+export type EmailHashPreview = string;
+
 export type RestoreCheckResult =
-  | {kind: 'candidate'; candidate: RestoreCandidate}
-  | {kind: 'empty'}
-  | {kind: 'not-found'}
+  | {
+      kind: 'candidate';
+      candidate: RestoreCandidate;
+      emailHashPreview: EmailHashPreview;
+    }
+  | {kind: 'empty'; emailHashPreview: EmailHashPreview}
+  | {kind: 'not-found'; emailHashPreview: EmailHashPreview}
+  // Both arms below return before the hash exists on the `userinfo-failed`
+  // path, hence optional rather than required.
   | {kind: 'already-done'}
   | {kind: 'no-auth'}
-  | {kind: 'schema-error'; detail: string}
-  | {kind: 'network-error'; detail: string};
+  | {
+      kind: 'schema-error';
+      detail: string;
+      reason: V1RestoreFailureReason;
+      emailHashPreview?: EmailHashPreview;
+    }
+  | {
+      kind: 'network-error';
+      detail: string;
+      reason: V1RestoreFailureReason;
+      /** Present only for `r2-http-error`. Safe to emit (a bare status code). */
+      httpStatus?: number;
+      emailHashPreview?: EmailHashPreview;
+    };
 
 /**
  * Idempotent entry point — called from UserStateContext on first authenticated
@@ -86,7 +145,9 @@ export type RestoreCheckResult =
  * flag for candidate (the user hasn't decided yet) or error kinds (allow retry).
  */
 export async function checkForV1Restore(): Promise<RestoreCheckResult> {
-  const flag = await AsyncStorage.getItem(V1_RESTORE_FLAG_KEY).catch(() => null);
+  const flag = await AsyncStorage.getItem(V1_RESTORE_FLAG_KEY).catch(
+    () => null,
+  );
   if (flag) return {kind: 'already-done'};
 
   let userInfo;
@@ -94,48 +155,77 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
     userInfo = await fetchQfUserInfo();
   } catch (e) {
     const detail = e instanceof Error ? e.message : 'unknown';
-    return {kind: 'network-error', detail: `userinfo: ${detail}`};
+    return {
+      kind: 'network-error',
+      detail: `userinfo: ${detail}`,
+      reason: 'userinfo-failed',
+    };
   }
   if (!userInfo) return {kind: 'no-auth'};
 
   const hash = await emailHashKey(userInfo.email);
   const url = `https://${getR2PublicHost()}/migrations/v1/${hash}.json`;
+  // Derived once here so every arm below reports the SAME key it looked under.
+  // Recomputing per-arm would risk the two drifting apart, which would defeat
+  // the whole point of the field.
+  const emailHashPreview = hash.slice(0, 8);
 
   let res: Response;
   try {
     res = await fetch(url, {method: 'GET'});
   } catch (e) {
     const detail = e instanceof Error ? e.message : 'network';
-    return {kind: 'network-error', detail: `r2 fetch: ${detail}`};
+    return {
+      kind: 'network-error',
+      detail: `r2 fetch: ${detail}`,
+      reason: 'r2-fetch-failed',
+      emailHashPreview,
+    };
   }
 
   if (res.status === 404) {
     await AsyncStorage.setItem(V1_RESTORE_FLAG_KEY, '1').catch(() => {});
-    return {kind: 'not-found'};
+    return {kind: 'not-found', emailHashPreview};
   }
   if (!res.ok) {
-    return {kind: 'network-error', detail: `r2 ${res.status}`};
+    return {
+      kind: 'network-error',
+      detail: `r2 ${res.status}`,
+      reason: 'r2-http-error',
+      httpStatus: res.status,
+      emailHashPreview,
+    };
   }
 
   let json: unknown;
   try {
     json = await res.json();
   } catch (e) {
-    return {kind: 'schema-error', detail: 'invalid JSON in R2 response'};
+    return {
+      kind: 'schema-error',
+      detail: 'invalid JSON in R2 response',
+      reason: 'invalid-json',
+      emailHashPreview,
+    };
   }
 
   const parsed = QariahUserStateV1Schema.safeParse(json);
   if (!parsed.success) {
     const detail = parsed.error.issues
       .slice(0, 3)
-      .map((i) => `${i.path.join('.') || '<root>'}: ${i.message}`)
+      .map(i => `${i.path.join('.') || '<root>'}: ${i.message}`)
       .join('; ');
-    return {kind: 'schema-error', detail};
+    return {
+      kind: 'schema-error',
+      detail,
+      reason: 'schema-invalid',
+      emailHashPreview,
+    };
   }
 
   const data = parsed.data;
   const recitationsWithoutSlug = data.favorites.recitations.filter(
-    (r) => !r.reciterSlug,
+    r => !r.reciterSlug,
   ).length;
   const total =
     data.favorites.reciters.length +
@@ -144,11 +234,12 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
 
   if (total === 0) {
     await AsyncStorage.setItem(V1_RESTORE_FLAG_KEY, '1').catch(() => {});
-    return {kind: 'empty'};
+    return {kind: 'empty', emailHashPreview};
   }
 
   return {
     kind: 'candidate',
+    emailHashPreview,
     candidate: {
       state: data,
       counts: {
@@ -157,7 +248,7 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
         recitations: data.favorites.recitations.length,
         recitationsWithoutSlug,
       },
-      emailHashPreview: hash.slice(0, 8),
+      emailHashPreview,
     },
   };
 }
@@ -251,10 +342,9 @@ export async function mergeV1IntoLocalStores(
   if (state.favorites.surahs.length > 0) {
     try {
       const existingRaw = await AsyncStorage.getItem(V1_FAVORITE_SURAHS_KEY);
-      const existing: Array<{surahNumber: number; addedAt: string}> = existingRaw
-        ? JSON.parse(existingRaw)
-        : [];
-      const have = new Set(existing.map((e) => e.surahNumber));
+      const existing: Array<{surahNumber: number; addedAt: string}> =
+        existingRaw ? JSON.parse(existingRaw) : [];
+      const have = new Set(existing.map(e => e.surahNumber));
       for (const s of state.favorites.surahs) {
         if (have.has(s.surahNumber)) continue;
         existing.push(s);
@@ -287,7 +377,9 @@ export async function clearV1RestoreFlag(): Promise<void> {
 
 /** Has the flag been set already on this device? */
 export async function isV1RestoreDone(): Promise<boolean> {
-  const flag = await AsyncStorage.getItem(V1_RESTORE_FLAG_KEY).catch(() => null);
+  const flag = await AsyncStorage.getItem(V1_RESTORE_FLAG_KEY).catch(
+    () => null,
+  );
   return flag === '1';
 }
 
@@ -336,15 +428,15 @@ function findReciter(
   name?: string | null,
 ): Reciter | undefined {
   if (slug) {
-    const direct = RECITERS.find((r) => r.slug === slug);
+    const direct = RECITERS.find(r => r.slug === slug);
     if (direct) return direct;
-    const byCatalogName = RECITERS.find((r) => nameToSlug(r.name ?? '') === slug);
+    const byCatalogName = RECITERS.find(r => nameToSlug(r.name ?? '') === slug);
     if (byCatalogName) return byCatalogName;
   }
   if (name) {
     const v1NameSlug = nameToSlug(name);
     if (v1NameSlug) {
-      return RECITERS.find((r) => nameToSlug(r.name ?? '') === v1NameSlug);
+      return RECITERS.find(r => nameToSlug(r.name ?? '') === v1NameSlug);
     }
   }
   return undefined;
@@ -363,9 +455,8 @@ function findRewayatByName(
   }
   // Try exact match first, then case-insensitive fallback (v1 has casual casing).
   return (
-    reciter.rewayat.find((r) => r.name === name) ??
-    reciter.rewayat.find((r) => r.name.toLowerCase() === name.toLowerCase()) ??
+    reciter.rewayat.find(r => r.name === name) ??
+    reciter.rewayat.find(r => r.name.toLowerCase() === name.toLowerCase()) ??
     reciter.rewayat[0]
   );
 }
-

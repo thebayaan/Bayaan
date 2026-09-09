@@ -5,9 +5,10 @@ appId: com.qariah.app
 tags:
   - smoke
 ---
-- launchApp
+- launchApp:
+    clearState: true
 - runFlow: ../../subflows/skip-onboarding.yaml
 - tapOn: "Mushaf"
 - extendedWaitUntil:
-    visible: "Al-Fatihah"
+    visible: ".*Al-Fatihah.*"   # iOS exposes the header as "1, , Al-Fatihah, The Opener"
     timeout: 8000

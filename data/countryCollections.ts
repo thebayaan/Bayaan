@@ -35,11 +35,7 @@ const CURATED_COUNTRIES: Record<string, {name: string; flag?: string}> = {
 };
 
 function slugify(country: string): string {
-  return country
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, '-')
-    .replace(/-+/g, '-');
+  return country.trim().toLowerCase().replace(/\s+/g, '-').replace(/-+/g, '-');
 }
 
 /**

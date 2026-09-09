@@ -8,6 +8,11 @@ export const HIGHLIGHT_COLORS: Record<HighlightColor, string> = {
   purple: 'rgba(212, 176, 255, 0.3)',
 };
 
+// @ai #276 — persistent tint for bookmarked verses in the mushaf renderers.
+// With coloredHighlights disabled the bookmark is the user's only marker, so
+// it must leave a visible trace; an explicit colored highlight overrides it.
+export const BOOKMARK_HIGHLIGHT_COLOR = HIGHLIGHT_COLORS.yellow;
+
 // Optional rewayah this annotation was saved in. Null on legacy rows
 // written before rewayah stamping was introduced — the UI treats those
 // as rewayah-agnostic and opens them in whatever is currently active.

@@ -26,9 +26,13 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {AppState, type AppStateStatus} from 'react-native';
+import {AppState, Platform, type AppStateStatus} from 'react-native';
 import {useAuth} from '@/services/auth';
-import {initUserStateDb, upsertCachedPreference, upsertCachedReadingSession} from './db';
+import {
+  initUserStateDb,
+  upsertCachedPreference,
+  upsertCachedReadingSession,
+} from './db';
 import {
   registerFlushScheduler,
   setAuthSnapshot,
@@ -45,6 +49,7 @@ import {checkForV1Restore, type RestoreCandidate} from './v1Restore';
 import {restoreQfNotesOnce} from './notesRestore';
 import {syncQfPostsToLocal} from './postsRestore';
 import {V1RestoreModal} from '@/components/auth/V1RestoreModal';
+import {analyticsService} from '@/services/analytics/AnalyticsService';
 import * as Sentry from '@sentry/react-native';
 
 interface UserStateContextValue {
@@ -67,13 +72,47 @@ const Ctx = createContext<UserStateContextValue | undefined>(undefined);
 export function UserStateProvider({children}: {children: React.ReactNode}) {
   const {status} = useAuth();
   const [isReady, setIsReady] = useState(false);
-  const [v1RestoreCandidate, setV1RestoreCandidate] = useState<RestoreCandidate | null>(null);
+  const [v1RestoreCandidate, setV1RestoreCandidate] =
+    useState<RestoreCandidate | null>(null);
   const dbInitRef = useRef<Promise<void> | null>(null);
   const initialPullDoneForUserRef = useRef<string | null>(null);
 
   const runV1RestoreCheck = useCallback(async (): Promise<void> => {
     try {
       const result = await checkForV1Restore();
+      // Emit on EVERY arm — that is the entire point. Until now a quiet
+      // dashboard could not distinguish "the check never ran" from "it ran and
+      // legitimately found nothing", so a zero meant unobserved, not healthy.
+      // Counts exist only on the candidate arm; zeros elsewhere are truthful.
+      // `reason`/`http_status` are the closed-set codes assigned in
+      // v1Restore.ts — never the free-text `detail` (it can carry the
+      // sha256(email) lookup key; see V1RestoreCheckedProps).
+      const checkedCounts =
+        result.kind === 'candidate'
+          ? result.candidate.counts
+          : {reciters: 0, surahs: 0, recitations: 0, recitationsWithoutSlug: 0};
+      analyticsService.trackV1RestoreChecked({
+        platform: Platform.OS,
+        kind: result.kind,
+        reciters: checkedCounts.reciters,
+        surahs: checkedCounts.surahs,
+        recitations: checkedCounts.recitations,
+        recitations_without_slug: checkedCounts.recitationsWithoutSlug,
+        reason:
+          result.kind === 'schema-error' || result.kind === 'network-error'
+            ? result.reason
+            : null,
+        http_status:
+          result.kind === 'network-error' && result.httpStatus !== undefined
+            ? result.httpStatus
+            : null,
+        // Absent by construction on the two arms that return before the hash
+        // is computed, and on `userinfo-failed` (optional there).
+        email_hash_preview:
+          result.kind === 'already-done' || result.kind === 'no-auth'
+            ? null
+            : (result.emailHashPreview ?? null),
+      });
       if (result.kind === 'candidate') {
         setV1RestoreCandidate(result.candidate);
       } else if (result.kind === 'schema-error') {
@@ -148,10 +187,10 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
           if (__DEV__ && result.kind === 'restored') {
             console.log(`[notesRestore] inserted ${result.count} notes`);
           } else if (result.kind === 'error') {
-            Sentry.captureMessage(
-              `notesRestore error: ${result.detail}`,
-              {tags: {scope: 'notes-restore'}, level: 'warning'},
-            );
+            Sentry.captureMessage(`notesRestore error: ${result.detail}`, {
+              tags: {scope: 'notes-restore'},
+              level: 'warning',
+            });
           }
         } catch (e) {
           Sentry.captureException(e, {tags: {scope: 'notes-restore'}});
@@ -172,10 +211,10 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
               `[postsRestore] matched=${result.matched} created=${result.created} alreadyLinked=${result.alreadyLinked}`,
             );
           } else if (result.kind === 'error') {
-            Sentry.captureMessage(
-              `postsRestore error: ${result.detail}`,
-              {tags: {scope: 'posts-restore'}, level: 'warning'},
-            );
+            Sentry.captureMessage(`postsRestore error: ${result.detail}`, {
+              tags: {scope: 'posts-restore'},
+              level: 'warning',
+            });
           }
         } catch (e) {
           Sentry.captureException(e, {tags: {scope: 'posts-restore'}});
@@ -265,8 +304,7 @@ async function pullQfStateIntoCache(): Promise<void> {
           await upsertCachedPreference(key, value);
         }
       } catch (e) {
-        if (__DEV__)
-          console.warn(`[userState] pull ${key} failed:`, e);
+        if (__DEV__) console.warn(`[userState] pull ${key} failed:`, e);
       }
     }),
   );
@@ -283,7 +321,6 @@ async function pullQfStateIntoCache(): Promise<void> {
       });
     }
   } catch (e) {
-    if (__DEV__)
-      console.warn('[userState] pull reading_session failed:', e);
+    if (__DEV__) console.warn('[userState] pull reading_session failed:', e);
   }
 }

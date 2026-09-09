@@ -40,8 +40,10 @@ if (!CF_ACCT_ID || !CF_ACCESS_ID || !CF_SECRET_KEY || !CF_BUCKET) {
   console.error('Missing CF_* env vars (source .env.local first)');
   process.exit(1);
 }
-const LEGACY_HOST = process.env.EXPO_PUBLIC_ASSET_LEGACY_HOST ?? 'new.qariah-storage.xyz';
-const MEDIA_HOST = process.env.EXPO_PUBLIC_ASSET_PROXY_HOST ?? 'media.qariah-storage.xyz';
+const LEGACY_HOST =
+  process.env.EXPO_PUBLIC_ASSET_LEGACY_HOST ?? 'new.qariah-storage.xyz';
+const MEDIA_HOST =
+  process.env.EXPO_PUBLIC_ASSET_PROXY_HOST ?? 'media.qariah-storage.xyz';
 const DRY_RUN = process.argv.includes('--dry-run');
 
 const s3 = new S3Client({
@@ -56,7 +58,9 @@ async function getJSON(key) {
 }
 async function put(key, body, contentType, cacheControl) {
   if (DRY_RUN) {
-    console.log(`  [dry-run] PUT ${key} (${body.length} bytes, ${cacheControl})`);
+    console.log(
+      `  [dry-run] PUT ${key} (${body.length} bytes, ${cacheControl})`,
+    );
     return;
   }
   await s3.send(
@@ -80,23 +84,26 @@ function toMedia(url) {
 
 // ── source: the live shared catalog + its version ─────────────────────────────
 const reciters = await getJSON('catalog/catalog-v1.json');
-if (!Array.isArray(reciters)) throw new Error('shared catalog is not a bare array');
+if (!Array.isArray(reciters))
+  throw new Error('shared catalog is not a bare array');
 
-const sharedVersionDoc = await getJSON('catalog/catalog-version.json').catch(() => ({
-  version: 0,
-}));
+const sharedVersionDoc = await getJSON('catalog/catalog-version.json').catch(
+  () => ({
+    version: 0,
+  }),
+);
 const version = sharedVersionDoc.version ?? 0;
 
 // ── rewrite asset hosts: legacy → media (image_url + rewayat.server) ──────────
 let rewritten = 0;
-const mediaReciters = reciters.map((r) => {
+const mediaReciters = reciters.map(r => {
   const out = {...r};
   if (toMedia(r.image_url) !== r.image_url) {
     out.image_url = toMedia(r.image_url);
     rewritten++;
   }
   if (Array.isArray(r.rewayat)) {
-    out.rewayat = r.rewayat.map((rw) => {
+    out.rewayat = r.rewayat.map(rw => {
       const nextServer = toMedia(rw.server);
       if (nextServer !== rw.server) rewritten++;
       return {...rw, server: nextServer};
@@ -105,19 +112,33 @@ const mediaReciters = reciters.map((r) => {
   return out;
 });
 
-const remainingLegacy = JSON.stringify(mediaReciters).includes(legacyPrefix.replace(/\/$/, ''));
+const remainingLegacy = JSON.stringify(mediaReciters).includes(
+  legacyPrefix.replace(/\/$/, ''),
+);
 console.log(`Source: ${reciters.length} reciters @ shared catalog v${version}`);
 console.log(`Rewrote ${rewritten} asset URL(s) ${LEGACY_HOST} → ${MEDIA_HOST}`);
-console.log(`Any legacy host left in media mirror? ${remainingLegacy ? 'YES ⚠️' : 'no ✓'}`);
+console.log(
+  `Any legacy host left in media mirror? ${remainingLegacy ? 'YES ⚠️' : 'no ✓'}`,
+);
 
 // ── write the media-namespaced mirror (3 keys) ────────────────────────────────
 const body = JSON.stringify(mediaReciters, null, 2);
 
-await put('catalog/media/catalog-v1.json', body, 'application/json', 'no-cache, max-age=0');
+await put(
+  'catalog/media/catalog-v1.json',
+  body,
+  'application/json',
+  'no-cache, max-age=0',
+);
 console.log(`PUT catalog/media/catalog-v1.json (${body.length} bytes)`);
 
 const historyKey = `catalog/media/history/v${version}.json`;
-await put(historyKey, body, 'application/json', 'public, max-age=31536000, immutable');
+await put(
+  historyKey,
+  body,
+  'application/json',
+  'public, max-age=31536000, immutable',
+);
 console.log(`PUT ${historyKey}`);
 
 const mediaVersionDoc = {
@@ -134,7 +155,9 @@ await put(
   'application/json',
   'no-cache, max-age=0',
 );
-console.log(`PUT catalog/media/catalog-version.json → v${version} (url → ${MEDIA_HOST})`);
+console.log(
+  `PUT catalog/media/catalog-version.json → v${version} (url → ${MEDIA_HOST})`,
+);
 
 console.log(
   DRY_RUN

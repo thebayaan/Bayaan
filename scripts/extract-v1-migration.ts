@@ -28,7 +28,7 @@
  *     # --force re-writes existing R2 keys (default: skip).
  *
  *   npx tsx scripts/extract-v1-migration.ts --print-only
- *     # Same as dry-run but ALSO writes all transformed JSONs to /tmp/v1-migration-out/
+ *     # Same as dry-run but ALSO writes all transformed JSONs to $TMPDIR/v1-migration-out/
  *     # for offline inspection of the entire set.
  *
  * Env (from .env.db + .env.local):
@@ -42,6 +42,10 @@
 import {createHash} from 'node:crypto';
 import {readFileSync, mkdirSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {tmpdir} from 'node:os';
+
+// Temp output honours TMPDIR; a hardcoded /tmp is denied under the agent sandbox.
+const V1_MIGRATION_OUT_DIR = resolve(tmpdir(), 'v1-migration-out');
 import {Db, MongoClient, ObjectId} from 'mongodb';
 import {
   S3Client,
@@ -496,9 +500,9 @@ async function main(): Promise<void> {
     }
 
     if (PRINT_ONLY) {
-      mkdirSync('/tmp/v1-migration-out', {recursive: true});
+      mkdirSync(V1_MIGRATION_OUT_DIR, {recursive: true});
       const key = emailHashKey(email);
-      writeFileSync(`/tmp/v1-migration-out/${key}.json`, JSON.stringify(parsed.data, null, 2));
+      writeFileSync(resolve(V1_MIGRATION_OUT_DIR, `${key}.json`), JSON.stringify(parsed.data, null, 2));
       processed++;
       continue;
     }

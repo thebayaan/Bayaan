@@ -74,7 +74,9 @@ export function scheduleSyncFlush(reason: string = 'manual'): void {
  * Drains the queue. Returns a summary; never throws (errors per-row are
  * logged + recorded in sync_queue.last_error).
  */
-export async function flushSyncQueue(reason: string = 'manual'): Promise<FlushResult> {
+export async function flushSyncQueue(
+  reason: string = 'manual',
+): Promise<FlushResult> {
   if (inFlight) return inFlight;
   inFlight = (async () => {
     if (__DEV__) console.log(`[userState/syncQueue] flush start (${reason})`);

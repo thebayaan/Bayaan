@@ -6,6 +6,17 @@
 # The steps are nested under the "Skip" guard with waits so each screen transition settles.
 appId: com.qariah.app
 ---
+# Android 13+ POST_NOTIFICATIONS runtime dialog. Qariah requests it at player
+# init (S24.1) so background playback can post its media notification, and on a
+# clean install it is the FIRST thing on screen — a system dialog that covers the
+# app entirely. Found 2026-08-02 on the 3.2.0 boot gate: every flow that runs
+# from `clearState` sees this before any app UI, so it must be dismissed before
+# the onboarding guard below. Must come first.
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"
 - runFlow:
     when:
       visible: "Skip"
@@ -13,12 +24,17 @@ appId: com.qariah.app
       - tapOn: "Skip"
       - extendedWaitUntil:
           visible: "Get started"
-          timeout: 6000
+          timeout: 15000
       - tapOn: "Get started"
+      # iOS exposes this button by its accessibilityLabel "Skip sign-in for now"
+      # while Android exposes the visible text "Skip for now" (found on the
+      # 2026-09-07 auto-sprint gate: the suite had only ever run on Android).
+      # Maestro text is a full-match regex, so accept both. First Release launch
+      # on a fresh simulator also needs more than 6 s to settle.
       - extendedWaitUntil:
-          visible: "Skip for now"
-          timeout: 6000
-      - tapOn: "Skip for now"
+          visible: "Skip( sign-in)? for now"
+          timeout: 15000
+      - tapOn: "Skip( sign-in)? for now"
 # S33 background-playback prompt — a native dialog that can appear on launch in either mode
 # (onboarded or fresh); dismiss it independently of the onboarding guard above.
 - runFlow:
