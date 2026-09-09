@@ -12,12 +12,65 @@
 set -uo pipefail
 
 raw="$(cat)"
-cmd="$(printf '%s' "$raw" | python3 -c 'import sys,json
+
+# Pull BOTH the command and the hook payload's own cwd. The cwd is supplied by the
+# runtime, not by the process being policed, which is why it is the fallback of choice
+# for the build-tree check below (issue #391).
+_parsed="$(printf '%s' "$raw" | python3 -c 'import sys,json
 try:
-    print(json.load(sys.stdin).get("tool_input",{}).get("command",""))
+    d = json.load(sys.stdin)
 except Exception:
-    print("")' 2>/dev/null || true)"
+    d = {}
+ti = d.get("tool_input") or {}
+print(d.get("cwd") or "")
+print(ti.get("command") or "")' 2>/dev/null || true)"
+hook_cwd="$(printf '%s' "$_parsed" | sed -n '1p')"
+cmd="$(printf '%s' "$_parsed" | sed '1d')"
 [ -z "$cmd" ] && cmd="$raw"
+
+# Resolve the directory a command would ACTUALLY execute in: follow the `cd`s in the
+# command text, and prefer the directory of the archive script itself when the script is
+# named by path. Falls back to the hook payload cwd, then CLAUDE_PROJECT_DIR. It
+# deliberately does NOT consult a caller-supplied variable such as QARIAH_SPRINT_TREE:
+# the run being constrained must not get to choose the tree that constrains it.
+resolve_build_tree() {
+  QP_CMD="$1" QP_CWD="$2" QP_PROJ="${CLAUDE_PROJECT_DIR:-}" python3 - <<'PY'
+import os, shlex
+
+SCRIPTS = ('ios-archive.sh', 'android-archive.sh', 'android-upload-play.sh')
+cmd = os.environ.get('QP_CMD', '')
+base = os.environ.get('QP_CWD', '') or os.environ.get('QP_PROJ', '') or '.'
+
+
+def resolve(b, p):
+    p = os.path.expanduser(os.path.expandvars(p))
+    if not os.path.isabs(p):
+        p = os.path.join(b, p)
+    return os.path.normpath(p)
+
+
+try:
+    toks = shlex.split(cmd, posix=True)
+except ValueError:
+    toks = cmd.split()
+
+cur = resolve(os.getcwd(), base)
+out = ''
+i = 0
+while i < len(toks):
+    t = toks[i]
+    if t == 'cd' and i + 1 < len(toks) and not toks[i + 1].startswith('-'):
+        cur = resolve(cur, toks[i + 1])
+        i += 2
+        continue
+    if any(s in t for s in SCRIPTS):
+        out = resolve(cur, os.path.dirname(t)) if '/' in t else cur
+        break
+    i += 1
+print(out or cur)
+PY
+}
+
 
 deny() { echo "BLOCKED by qariah-publish-guard: $1" >&2; exit 2; }
 
@@ -43,10 +96,32 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   printf '%s' "$cmd" | grep -Eq -- '--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod)([[:space:]]|$)|--upload[[:space:]=](production|prod)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh' \
     && deny "AUTONOMOUS MODE: public-beta / production publishing needs human approval. An autonomous sprint may publish to internal TestFlight + Play internal/beta ONLY. The wrapper stops at the final gate for you to promote wider."
 
-  if printf '%s' "$cmd" | grep -Eq -- 'ios-archive\.sh|android-archive\.sh|android-upload-play\.sh'; then
-    branch="$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
+  # A command that merely READS one of those scripts is not a publish. Deliberately
+  # narrow: one simple viewer invocation, no chaining, redirection or substitution, so
+  # it cannot reach an executing archive. (Second half of issue #391.)
+  read_only_mention='^[[:space:]]*(grep|rg|cat|head|tail|wc|ls|stat|file|nl|sed[[:space:]]+-n)([[:space:]][^;&|<>`$()]*)?$'
+
+  if printf '%s' "$cmd" | grep -Eq -- 'ios-archive\.sh|android-archive\.sh|android-upload-play\.sh' \
+     && ! printf '%s' "$cmd" | grep -Eq -- "$read_only_mention"; then
+    # #391: this used to read ${CLAUDE_PROJECT_DIR:-.} -- the SESSION project dir, which
+    # sits on qariah-main for most of an auto-sprint while the build runs in
+    # ../qariah-v2-auto-<date> on auto/<date>. Inspect the build tree instead.
+    tree="$(resolve_build_tree "$cmd" "$hook_cwd")"
+    branch="$(git -C "$tree" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
+
+    # Fail CLOSED: an unresolvable tree or branch is not evidence of safety.
+    [ -z "$branch" ] \
+      && deny "AUTONOMOUS MODE: cannot determine which git branch this archive/publish would run on (tree: ${tree:-unknown}). Refusing rather than guessing. Run it from inside the sprint worktree."
+
+    if [ "$branch" = "HEAD" ]; then
+      # Detached: deny only if it is actually sitting on the qariah-main commit.
+      _head="$(git -C "$tree" rev-parse HEAD 2>/dev/null || echo 'x')"
+      _main="$(git -C "$tree" rev-parse qariah-main 2>/dev/null || echo 'y')"
+      [ "$_head" = "$_main" ] && branch="qariah-main"
+    fi
+
     [ "$branch" = "qariah-main" ] \
-      && deny "AUTONOMOUS MODE: the archive/publish scripts auto-resolve to PRODUCTION on qariah-main. Autonomous runs publish beta from a sprint branch only — check out the sprint branch, or stop the autonomous run (remove .claude/.autonomous-run) to publish prod under direct supervision."
+      && deny "AUTONOMOUS MODE: the archive/publish scripts auto-resolve to PRODUCTION on qariah-main, and this command would run in $tree (branch qariah-main). Autonomous runs publish beta from a sprint worktree only -- cd into the sprint worktree, or stop the autonomous run (remove .claude/.autonomous-run) to publish deliberately."
   fi
 fi
 
