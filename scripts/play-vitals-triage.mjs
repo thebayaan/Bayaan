@@ -441,7 +441,7 @@ const KNOWLEDGE = [
 ];
 
 // ---------------------------------------------------------------------------
-// OAuth — mint a token from the SA via RS256 JWT (mirrors /tmp/play-vitals/fetch.mjs).
+// OAuth — mint a token from the SA via RS256 JWT.
 // ---------------------------------------------------------------------------
 /* global Buffer */ // Buffer is a Node.js built-in; eslint env lacks node:true
 const b64u = o =>
@@ -493,22 +493,64 @@ async function mintToken(sa) {
 // ---------------------------------------------------------------------------
 const API_BASE = `https://playdeveloperreporting.googleapis.com/v1beta1/apps/${PACKAGE}`;
 
-async function playGet(token, path) {
-  const res = await fetch(API_BASE + path, {
-    headers: {Authorization: `Bearer ${token}`},
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok) {
+// Google's Reporting API returns 429/5xx as ordinary weather — on 2026-08-18 a
+// single `503 The service is currently unavailable` on /errorIssues:search failed
+// this collector, which (before the workflow guard landed) skipped the correlate,
+// lifecycle, release-health AND digest jobs downstream. A transient upstream blip
+// must not read as a broken CI gate, so: retry with backoff, and mark whatever
+// survives as `transient` so main() can exit 0 instead of red. Codes chosen
+// deliberately — 429 rate-limit and 500/502/503/504 availability are retryable;
+// 4xx auth/permission errors are NOT and must still fail loudly.
+const RETRYABLE = new Set([429, 500, 502, 503, 504]);
+const MAX_ATTEMPTS = 4;
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+async function playFetch(path, init) {
+  let last;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    let res;
+    try {
+      res = await fetch(API_BASE + path, init);
+    } catch (e) {
+      // Network-layer failure (DNS, socket) is transient by nature.
+      last = Object.assign(
+        new Error(`Play Reporting network error on ${path.split('?')[0]}: ${e.message}`),
+        {transient: true},
+      );
+      if (attempt < MAX_ATTEMPTS) {
+        await sleep(500 * 2 ** (attempt - 1));
+        continue;
+      }
+      throw last;
+    }
+    const json = await res.json().catch(() => null);
+    if (res.ok) return json;
+
     const msg = json?.error?.message || `HTTP ${res.status}`;
-    throw new Error(
-      `Play Reporting ${res.status} on ${path.split('?')[0]}: ${String(msg).slice(0, 300)}`,
+    const retryable = RETRYABLE.has(res.status);
+    last = Object.assign(
+      new Error(
+        `Play Reporting ${res.status} on ${path.split('?')[0]}: ${String(msg).slice(0, 300)}`,
+      ),
+      {transient: retryable, status: res.status},
     );
+    if (!retryable || attempt === MAX_ATTEMPTS) throw last;
+    const wait = 500 * 2 ** (attempt - 1);
+    console.error(
+      `  ⏳ ${res.status} on ${path.split('?')[0]} — retry ${attempt}/${MAX_ATTEMPTS - 1} in ${wait}ms`,
+    );
+    await sleep(wait);
   }
-  return json;
+  throw last;
+}
+
+async function playGet(token, path) {
+  return playFetch(path, {headers: {Authorization: `Bearer ${token}`}});
 }
 
 async function playPost(token, path, body) {
-  const res = await fetch(API_BASE + path, {
+  return playFetch(path, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -516,14 +558,6 @@ async function playPost(token, path, body) {
     },
     body: JSON.stringify(body),
   });
-  const json = await res.json().catch(() => null);
-  if (!res.ok) {
-    const msg = json?.error?.message || `HTTP ${res.status}`;
-    throw new Error(
-      `Play Reporting ${res.status} on ${path.split('?')[0]}: ${String(msg).slice(0, 300)}`,
-    );
-  }
-  return json;
 }
 
 // Pull per-versionCode userPerceivedCrashRate + userPerceivedAnrRate over the
@@ -1285,6 +1319,16 @@ async function main() {
 }
 
 main().catch(e => {
+  // A transient upstream outage is not a CI failure: exiting 1 here paints the
+  // whole Diagnostics Watch run red and (historically) skipped every downstream
+  // job. Report it and exit clean — tomorrow's run picks the data back up.
+  if (e.transient) {
+    console.error(`⚠️  ${e.message}`);
+    console.error(
+      '   Transient Play Reporting outage after retries — skipping this collector for today.',
+    );
+    process.exit(0);
+  }
   console.error(`❌ ${e.message}`);
   process.exit(1);
 });

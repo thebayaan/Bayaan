@@ -6,8 +6,17 @@
 # Privacy & Security → Full Disk Access) for `crontab` to write. If it errors,
 # grant that and re-run. Remove later with: crontab -l | grep -v refresh-media-catalog | crontab -
 set -euo pipefail
+
+# The cron log must survive a reboot, so it is NOT a temp file: temp dirs are
+# cleared periodically and /tmp is denied under the agent sandbox.
+LOG_DIR="${QARIAH_LOG_DIR:-$HOME/claude/.scratch/qariah-logs}"
+mkdir -p "$LOG_DIR"
+LOG_FILE="$LOG_DIR/media-catalog-refresh.log"
 NODE_BIN="$(dirname "$(command -v node)")"
-LINE="0 9 * * * cd /Users/omarzarka/claude/qariah-v2-sprint-28 && ./scripts/refresh-media-catalog.sh >> /tmp/qariah-media-catalog-refresh.log 2>&1"
+# Derive the repo root from this script, not a hardcoded home directory: the old
+# path named a sprint-28 worktree that no longer exists on any machine.
+REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+LINE="0 9 * * * cd \"$REPO_DIR\" && ./scripts/refresh-media-catalog.sh >> \"$LOG_FILE\" 2>&1"
 PATHLINE="PATH=${NODE_BIN}:/usr/local/bin:/usr/bin:/bin"
 existing="$(crontab -l 2>/dev/null || true)"
 if grep -q refresh-media-catalog <<<"$existing"; then

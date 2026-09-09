@@ -106,7 +106,27 @@ jobs:
       - name: Setup EAS CLI
         uses: expo/expo-github-action@v8
         with:
-          eas-version: latest
+          # PINNED, not `latest`. `latest` re-resolves on every run via a live
+          # npm lookup, so the CLI floated 22.2.0 -> 22.4.0 with no commit and
+          # no signal. Bump this deliberately.
+          eas-version: 22.4.0
+          # npm, NOT the action's default yarn. On 2026-08-24
+          # @oclif/plugin-autocomplete published 3.3.0, a MINOR bump that raised
+          # engines.node from >=18 to >=22. eas-cli depends on it via ^3.2.40,
+          # so that version satisfies the range — and yarn v1 treats a
+          # transitive `engines` mismatch as a HARD ERROR, breaking eas-cli's
+          # own declared engines.node ">=20.0.0" on this Node-20 runner.
+          # npm treats it as a warning AND prefers engine-compatible versions,
+          # resolving 3.2.56 here instead. Verified locally on Node 20.20.2 +
+          # yarn 1.22.22: yarn exits 1, npm exits 0 and `eas update --help` runs.
+          #
+          # Node stays at 20 on purpose: this workflow ships a JS bundle to
+          # devices, so keeping the Metro bundling runtime identical to the last
+          # known-good run is worth more than the version headroom. Node 22 was
+          # separately verified safe (all 1052 engines.node constraints in the
+          # lockfile resolve; `npm ci` is clean) if it is ever wanted — but the
+          # 22 line must be >= 22.13.0 for Metro/RN.
+          packager: npm
           token: ${{ secrets.EXPO_TOKEN }}
 
       - name: Determine EAS branch name

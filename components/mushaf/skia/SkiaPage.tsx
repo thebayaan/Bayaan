@@ -78,6 +78,13 @@ interface SkiaPageProps {
   baseLineHeight?: number;
   paddingHorizontal?: number;
   paddingTop?: number;
+  /**
+   * False when the page renders inside a scroll viewport shorter than the
+   * page itself (phone landscape). Suppresses the pages 1-2 vertical
+   * centering, which would otherwise push the block below the fold at scroll
+   * offset 0 and render the page blank (#358). See `calculateLineYPositions`.
+   */
+  centerShortPages?: boolean;
 }
 
 const SkiaPage: React.FC<SkiaPageProps> = ({
@@ -94,6 +101,7 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   baseLineHeight: propBaseLineHeight,
   paddingHorizontal: propPaddingHorizontal,
   paddingTop: propPaddingTop,
+  centerShortPages = true,
 }) => {
   const SCREEN_WIDTH = propScreenWidth ?? DEFAULT_SCREEN_WIDTH;
   const SCREEN_HEIGHT = propScreenHeight ?? DEFAULT_SCREEN_HEIGHT;
@@ -260,8 +268,9 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
         pageNumber,
         CONTENT_HEIGHT,
         BASE_LINE_HEIGHT,
+        centerShortPages,
       ),
-    [pageLines, pageNumber, CONTENT_HEIGHT, BASE_LINE_HEIGHT],
+    [pageLines, pageNumber, CONTENT_HEIGHT, BASE_LINE_HEIGHT, centerShortPages],
   );
 
   // Compute tajweed char-to-rule maps for each line

@@ -38,10 +38,10 @@ import {
   View,
   Text,
   Pressable,
-  Linking,
   ActivityIndicator,
   StyleSheet,
 } from 'react-native';
+import {openExternalUrl} from '@/utils/openExternalUrl';
 import {moderateScale} from 'react-native-size-matters';
 import * as Sentry from '@sentry/react-native';
 import {Feather} from '@expo/vector-icons';
@@ -189,7 +189,7 @@ export function AyahCommunityReflections({
       {moreCount > 0 && (
         <Pressable
           style={styles.viewMoreRow}
-          onPress={() => Linking.openURL(verseUrl)}
+          onPress={() => openExternalUrl(verseUrl, 'QuranReflect')}
           accessibilityRole="link"
           accessibilityLabel={`View ${moreCount} more reflections on QuranReflect`}>
           <Text style={styles.viewMoreText}>
@@ -221,7 +221,10 @@ function ReflectionCard({reflection, styles, theme}: ReflectionCardProps) {
     <Pressable
       style={styles.reflectionCard}
       onPress={() =>
-        Linking.openURL(`https://quranreflect.com/posts/${reflection.id}`)
+        openExternalUrl(
+          `https://quranreflect.com/posts/${reflection.id}`,
+          'this reflection on QuranReflect',
+        )
       }>
       <View style={styles.reflectionHeader}>
         <Text style={styles.authorName} numberOfLines={1}>

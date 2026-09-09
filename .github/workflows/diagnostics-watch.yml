@@ -22,8 +22,10 @@
 #                  rate vs Google's bar (auto-escalates over-bar v2 builds).
 #   4. play-reviews       — scripts/play-reviews-triage.mjs: Google Play user reviews.
 #   5. appstore-reviews   — scripts/appstore-reviews-triage.mjs: App Store reviews.
-#                  PAUSED until v2 is public (every current review is the v1 Flutter
-#                  build); the lane early-returns without an API call.
+#                  Gated on the repo variable V2_APPSTORE_LAUNCH_DATE (v2 went
+#                  public on the App Store 2026-08-11); reviews older than that are
+#                  the v1 Flutter build and are skipped. Unset the variable and the
+#                  lane early-returns without an API call.
 #   6. testflight-feedback — scripts/testflight-feedback-triage.mjs: TestFlight
 #                  tester feedback, keyword-categorized (audio/download/loading/
 #                  content/ux-regression) + near-dup-collapsed across testers.
@@ -245,6 +247,11 @@ jobs:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           APP_STORE_CONNECT_API_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_B64 }}
+          # v1/v2 cutoff. Unset (or a >=2099 date) hard-pauses the lane, because the
+          # ASC customerReviews API exposes no per-review app version and every
+          # pre-launch review is the v1 Flutter build. Set to v2's App Store release
+          # date to resume filing. TECH_DEBT #162.
+          V2_APPSTORE_LAUNCH_DATE: ${{ vars.V2_APPSTORE_LAUNCH_DATE }}
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -285,15 +292,16 @@ jobs:
 
   incident-correlate:
     name: Correlate → incident umbrellas
-    needs:
-      [
-        sentry,
-        posthog,
-        playstore,
-        play-reviews,
-        appstore-reviews,
-        testflight-feedback,
-      ]
+    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    # Run even if a COLLECTOR failed. The six collectors are independent sources and
+    # these passes read the GitHub issue list, not the collectors' output, so partial
+    # input still produces a correct-for-what-landed result. Without this guard a
+    # single transient upstream blip takes the whole cross-source layer down with it:
+    # on 2026-08-18 a Play Reporting 503 in `playstore` skipped correlate, lifecycle,
+    # release-health AND the digest, so the pinned summary — whose whole promise is
+    # that it refreshes server-side every day regardless of the laptop — silently did
+    # not update. `!cancelled()` still stops the job on a real workflow cancellation.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -314,15 +322,16 @@ jobs:
 
   triage-lifecycle:
     name: Lifecycle (resolve-on-quiet / reopen-on-recurrence)
-    needs:
-      [
-        sentry,
-        posthog,
-        playstore,
-        play-reviews,
-        appstore-reviews,
-        testflight-feedback,
-      ]
+    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    # Run even if a COLLECTOR failed. The six collectors are independent sources and
+    # these passes read the GitHub issue list, not the collectors' output, so partial
+    # input still produces a correct-for-what-landed result. Without this guard a
+    # single transient upstream blip takes the whole cross-source layer down with it:
+    # on 2026-08-18 a Play Reporting 503 in `playstore` skipped correlate, lifecycle,
+    # release-health AND the digest, so the pinned summary — whose whole promise is
+    # that it refreshes server-side every day regardless of the laptop — silently did
+    # not update. `!cancelled()` still stops the job on a real workflow cancellation.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -354,15 +363,16 @@ jobs:
 
   release-health:
     name: Release health → issue + promote gate
-    needs:
-      [
-        sentry,
-        posthog,
-        playstore,
-        play-reviews,
-        appstore-reviews,
-        testflight-feedback,
-      ]
+    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
+    # Run even if a COLLECTOR failed. The six collectors are independent sources and
+    # these passes read the GitHub issue list, not the collectors' output, so partial
+    # input still produces a correct-for-what-landed result. Without this guard a
+    # single transient upstream blip takes the whole cross-source layer down with it:
+    # on 2026-08-18 a Play Reporting 503 in `playstore` skipped correlate, lifecycle,
+    # release-health AND the digest, so the pinned summary — whose whole promise is
+    # that it refreshes server-side every day regardless of the laptop — silently did
+    # not update. `!cancelled()` still stops the job on a real workflow cancellation.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -399,6 +409,9 @@ jobs:
   digest:
     name: Digest → pinned summary issue
     needs: [incident-correlate, triage-lifecycle, release-health]
+    # Same reasoning as above, one level down: the digest must publish even if an
+    # upstream pass failed, because a stale pinned digest is worse than a partial one.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -416,3 +429,4 @@ jobs:
         run: |
           node scripts/triage-digest.mjs \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
+

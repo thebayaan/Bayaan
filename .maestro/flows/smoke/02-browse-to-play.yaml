@@ -5,19 +5,20 @@ appId: com.qariah.app
 tags:
   - smoke
 ---
-- launchApp
+- launchApp:
+    clearState: true
 - runFlow: ../../subflows/skip-onboarding.yaml
-- assertVisible: 'Listen'
+- assertVisible: ".*Listen"
 # "Browse by" → Reciters tile → reciter grid.
-- tapOn: 'Reciters'
+- tapOn: "Reciters"
 - tapOn:
     point: 50%,32%
 # reciter profile header loaded ("N recitation(s)"). Maestro text = full-match
 # regex, so wildcard to match the node "5 recitations".
 - extendedWaitUntil:
-    visible: '.*recitation.*'
+    visible: ".*recitation.*"
     timeout: 6000
 # #114 — the surah list rendered (a "JUZ N" divider is present), not the skeleton shimmer.
 - extendedWaitUntil:
-    visible: '.*JUZ.*'
+    visible: ".*JUZ.*"
     timeout: 6000

@@ -165,9 +165,18 @@ const DKPageView: React.FC<{
   // with all four corners rounded instead. `facingPages` is still the source
   // of truth: once we add the real two-page spread, that path will use the
   // asymmetric decoration on each half of the spread.
+  // `scrollContainerHeight` is set by exactly one branch — phone landscape.
+  // Before #349 that branch always had `pageWidth === screenWidth`, so this
+  // flag was always false there; now that the page is inset by the cutout it
+  // would flip TRUE on a notched iPhone and silently change three things at
+  // once (fully-rounded edge decoration, the symmetric card-background branch,
+  // and `effectiveMarginLeft` going undefined so `SkiaPage` drops its
+  // page-parity margin alternation). None of that is what #349 asks for, so
+  // keep phone landscape on the book-edge look it already had.
   const useSymmetricEdges =
     isBookLayout &&
     !metrics.facingPages &&
+    !metrics.scrollContainerHeight &&
     metrics.pageWidth < metrics.screenWidth;
 
   // In fullscreen mode, use symmetric padding; in book mode the content sits
@@ -238,6 +247,13 @@ const DKPageView: React.FC<{
         </>
       )}
       {isQCF ? (
+        // DO NOT DROP (#364, #358) — QCFPage must receive the SAME `metrics.*`
+        // props AND the same `centerShortPages` as the SkiaPage branch below. This bug was born as drift between the
+        // two branches: SkiaPage gained the props upstream and QCFPage did not,
+        // so QCF silently rendered at the import-time portrait constants. A
+        // wholesale upstream take of this file is the known way to lose these
+        // lines again (see ReciterProfile.tsx). `main.metrics-parity.test.ts`
+        // guards it.
         <QCFPage
           pageNumber={pageNumber}
           textColor={textColor}
@@ -245,6 +261,16 @@ const DKPageView: React.FC<{
           contentMarginLeft={effectiveMarginLeft}
           onReady={() => setPageReady(true)}
           onTap={onTap}
+          screenWidth={metrics.pageWidth}
+          screenHeight={metrics.screenHeight}
+          contentWidth={metrics.contentWidth}
+          contentHeight={metrics.contentHeight}
+          baseLineHeight={metrics.baseLineHeight}
+          paddingHorizontal={metrics.paddingHorizontal}
+          paddingTop={metrics.paddingTop}
+          // #358 — same reason as the SkiaPage branch below; both renderers
+          // must agree (the 2026-09-07 review caught QCF missing it).
+          centerShortPages={!metrics.scrollContainerHeight}
         />
       ) : (
         <SkiaPage
@@ -261,6 +287,11 @@ const DKPageView: React.FC<{
           baseLineHeight={metrics.baseLineHeight}
           paddingHorizontal={metrics.paddingHorizontal}
           paddingTop={metrics.paddingTop}
+          // #358 — phone landscape wraps the page in a ScrollView that is
+          // much shorter than the page. Centering pages 1-2 inside the full
+          // (tall) content box would put the whole block below the fold at
+          // scroll offset 0, so the page reads as blank.
+          centerShortPages={!metrics.scrollContainerHeight}
         />
       )}
       {isBookLayout && (
@@ -353,7 +384,23 @@ const DKSpreadView: React.FC<{
 }) => {
   const spreadBg = isBookLayout ? edgeBg : cardColor;
 
-  // Phone landscape: full-width scrollable page.
+  // Phone landscape: scrollable page, offset past the cutout (#349).
+  //
+  // On a notched / Dynamic Island iPhone `pageWidth` is narrower than
+  // `screenWidth` by the left+right cutout insets, and `pageOffsetX` is the
+  // LEFT one. Pad by it so the page occupies exactly the safe span
+  // `[pageOffsetX, pageOffsetX + pageWidth]`.
+  //
+  // UIKit reports those insets symmetrically in landscape, so on real hardware
+  // this is bit-for-bit what `alignItems:'center'` produced. The explicit
+  // padding is used anyway because it stays correct if the two are ever
+  // unequal, where centring would place the page at `(left + right) / 2`.
+  //
+  // The `inverted` FlatList applies `scaleX: -1` to both the scroll view and
+  // each cell, so within a cell left is still physically left.
+  //
+  // Wherever there is no cutout (portrait, Android, non-notched hardware, and
+  // every non-iOS platform) `pageOffsetX` is 0 and this is a no-op.
   if (metrics.scrollContainerHeight) {
     return (
       <ScrollView
@@ -362,7 +409,10 @@ const DKSpreadView: React.FC<{
           height: metrics.scrollContainerHeight,
           backgroundColor: spreadBg,
         }}
-        contentContainerStyle={{height: metrics.screenHeight}}
+        contentContainerStyle={{
+          height: metrics.screenHeight,
+          paddingLeft: metrics.pageOffsetX,
+        }}
         showsVerticalScrollIndicator={false}
         bounces={false}>
         <DKPageView

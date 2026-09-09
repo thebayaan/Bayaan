@@ -8,6 +8,7 @@ import {expandPlayerSheet} from '@/services/player/sheetRef';
 import {PlayIcon, PauseIcon} from '@/components/Icons';
 import {LoadingIndicator} from '@/components/LoadingIndicator';
 import {ReciterImage} from '@/components/ReciterImage';
+import {useStalledPlaybackNotice} from '@/hooks/useStalledPlaybackNotice';
 import Color from 'color';
 
 function MiniPlayerInner() {
@@ -19,6 +20,11 @@ function MiniPlayerInner() {
   const trackLoading = usePlayerStore(state => state.loading.trackLoading);
   const stateRestoring = usePlayerStore(state => state.loading.stateRestoring);
   const prevTrackIdRef = useRef<string | null>(null);
+  // The reported bug is visible from HERE, not from the expanded player: the
+  // user taps a surah, the mini player appears showing the pause glyph, and
+  // nothing ever moves. Most people never open the full player to find out
+  // why, so the notice has to reach this row too.
+  const stallNotice = useStalledPlaybackNotice();
 
   const currentTrack = useMemo(
     () => queueTracks?.[currentIndex],
@@ -69,8 +75,13 @@ function MiniPlayerInner() {
             styles.subtitle,
             {color: Color(textColor).alpha(0.5).toString()},
           ]}
-          numberOfLines={1}>
-          {currentTrack.artist}
+          numberOfLines={1}
+          accessibilityLiveRegion={stallNotice ? 'polite' : 'none'}>
+          {stallNotice === 'stalled'
+            ? 'Still loading \u2014 connection may be slow'
+            : stallNotice === 'slow'
+              ? 'Still loading\u2026'
+              : currentTrack.artist}
         </Text>
       </View>
 

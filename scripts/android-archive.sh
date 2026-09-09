@@ -273,14 +273,44 @@ fi
 # survive in volatile /private/tmp; the 1305 diagnostic APK did NOT (it was
 # purged), blocking the #139 tester repro. Copy each release APK to a stable,
 # versioned location so a build is always recoverable for later A/B / tester /
-# diagnostic use. Named versionName-versionCode-sha (from build.gradle = what
-# gradle actually baked) so a rebuild of the same commit overwrites rather than
-# accumulates, and distinct commits at the same versionCode stay separable.
+# diagnostic use. Named versionName-versionCode-sha so a rebuild of the same
+# commit overwrites rather than accumulates, and distinct commits at the same
+# versionCode stay separable.
+#
+# The version pair is read from the BUILT APK, not from build.gradle. The
+# comment here used to claim build.gradle was "what gradle actually baked";
+# it isn't. build.gradle carries a committed literal that lags the number
+# generate-version.js derives (`git rev-list --count HEAD` + VERSION_CODE_
+# OFFSET), and a `BUILD_NUMBER=` override diverges from both. That produced
+# `qariah-3.2.0-1705-5b7aead5.apk` containing versionCode 1716 — a filename
+# matching neither the natural number (1717) nor the baked one. A misnamed
+# archive is an upload hazard: these files are exactly what you reach for
+# months later to sideload or promote, when nothing else remembers.
+# aapt2 reads the binary manifest, so it cannot disagree with the artifact.
+# Falls back to build.gradle only if aapt2 is unavailable.
 # Non-fatal: a failed copy must never fail the build. Override dir with
 # QARIAH_RELEASES_DIR.
 RELEASES_DIR="${QARIAH_RELEASES_DIR:-$HOME/qariah-releases}"
-ARCHIVE_VN=$(grep -E '^[[:space:]]*versionName ' "$REPO_ROOT/android/app/build.gradle" | head -1 | sed -E 's/.*versionName "([^"]+)".*/\1/')
-ARCHIVE_VC=$(grep -E '^[[:space:]]*versionCode ' "$REPO_ROOT/android/app/build.gradle" | head -1 | sed -E 's/.*versionCode ([0-9]+).*/\1/')
+ARCHIVE_AAPT2=$(ls "$HOME"/Library/Android/sdk/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+ARCHIVE_VN=""
+ARCHIVE_VC=""
+if [ -n "$ARCHIVE_AAPT2" ] && [ -x "$ARCHIVE_AAPT2" ]; then
+    # NOT `aapt2 dump badging | head -1`. This script runs under `set -e -o
+    # pipefail`, so head closing the pipe after one line kills aapt2 with
+    # SIGPIPE, the pipeline reports 141, and the whole script dies AFTER the
+    # APK and AAB are already built — a silent loss of the archive step with a
+    # successful-looking build above it. Same trap as TECH_DEBT #27 (xcpretty).
+    # Capture whole (badging is a few dozen lines) and match the single
+    # `package:` line, so no early pipe close exists to trip over.
+    ARCHIVE_BADGING=$("$ARCHIVE_AAPT2" dump badging "$APK_PATH" 2>/dev/null || true)
+    ARCHIVE_VN=$(printf '%s\n' "$ARCHIVE_BADGING" | sed -nE "s/^package:.*versionName='([^']+)'.*/\1/p")
+    ARCHIVE_VC=$(printf '%s\n' "$ARCHIVE_BADGING" | sed -nE "s/^package:.*versionCode='([0-9]+)'.*/\1/p")
+fi
+if [ -z "$ARCHIVE_VC" ]; then
+    echo -e "${YELLOW}⚠ aapt2 unavailable — naming archive from build.gradle, which may lag the baked versionCode.${NC}"
+    ARCHIVE_VN=$(grep -E '^[[:space:]]*versionName ' "$REPO_ROOT/android/app/build.gradle" | head -1 | sed -E 's/.*versionName "([^"]+)".*/\1/')
+    ARCHIVE_VC=$(grep -E '^[[:space:]]*versionCode ' "$REPO_ROOT/android/app/build.gradle" | head -1 | sed -E 's/.*versionCode ([0-9]+).*/\1/')
+fi
 ARCHIVE_SHA=$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo nogit)
 if mkdir -p "$RELEASES_DIR" 2>/dev/null; then
     ARCHIVED_APK="$RELEASES_DIR/qariah-${ARCHIVE_VN:-unknown}-${ARCHIVE_VC:-0}-${ARCHIVE_SHA}.apk"

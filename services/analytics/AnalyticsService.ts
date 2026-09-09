@@ -44,6 +44,15 @@ import {
   ColdStartBeganProps,
   ScreenContentStalledProps,
   ScreenContentRenderedProps,
+  V1RestoreCheckedProps,
+  V1RestoreMergedProps,
+  V1RestoreSkippedProps,
+  SignInStartedProps,
+  SignInSucceededProps,
+  SignInFailedProps,
+  SignInAbandonedProps,
+  type PlaybackStalledProps,
+  type PlaybackFirstAudioProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
@@ -113,7 +122,25 @@ class AnalyticsServiceImpl {
   setPostHogInstance(instance: PostHog): void {
     if (!this.enabled) return;
     this.posthog = instance;
-    instance.register({platform: 'mobile'});
+    // `debug_id` is the anonymous device UUID a user can copy from
+    // Settings -> Privacy. It rides as a SUPER PROPERTY, so every event carries
+    // it and a support ticket can be looked up with
+    // `properties.debug_id = '<uuid>'`.
+    //
+    // NOT identify(). PostHog mints its own anonymous distinct_id and this app
+    // deliberately never identifies the device, because identify() creates a
+    // server-side person profile — a heavier, more sensitive object than a
+    // property. Measured 2026-08-27: a real tester's events carried
+    // distinct_id 019ee501-… while their copied debug id was 6756d487-…, so a
+    // debug id looked up against distinct_id finds nothing. A super property
+    // closes that gap without creating a profile.
+    //
+    // `deviceId` is set in initialize(); guard in case that ordering ever
+    // changes, so a blank value never becomes a super property.
+    instance.register({
+      platform: 'mobile',
+      ...(this.deviceId ? {debug_id: this.deviceId} : {}),
+    });
     // Honor the user's runtime opt-out choice on the fresh instance — but only
     // once the persisted choice has hydrated, so we don't optIn() on the
     // default before a saved opt-out loads. If already hydrated, apply now;
@@ -369,6 +396,14 @@ class AnalyticsServiceImpl {
     this.capture(ANALYTICS_EVENTS.SPLASH_STALLED, {...props});
   }
 
+  trackPlaybackStalled(props: PlaybackStalledProps): void {
+    this.capture(ANALYTICS_EVENTS.PLAYBACK_STALLED, {...props});
+  }
+
+  trackPlaybackFirstAudio(props: PlaybackFirstAudioProps): void {
+    this.capture(ANALYTICS_EVENTS.PLAYBACK_FIRST_AUDIO, {...props});
+  }
+
   trackPlaybackKilledInBackground(
     props: PlaybackKilledInBackgroundProps,
   ): void {
@@ -397,6 +432,43 @@ class AnalyticsServiceImpl {
     props: PlaybackStoppedInBackgroundProps,
   ): void {
     this.capture(ANALYTICS_EVENTS.PLAYBACK_STOPPED_IN_BACKGROUND, {...props});
+  }
+
+  // --- v1 → v2 favorites restore funnel ---
+  // The 3.2.0 rollout's primary risk signal. Report-only: these emit values the
+  // restore path already computed and discarded — no behavior changes.
+
+  trackV1RestoreChecked(props: V1RestoreCheckedProps): void {
+    this.capture(ANALYTICS_EVENTS.V1_RESTORE_CHECKED, {...props});
+  }
+
+  trackV1RestoreMerged(props: V1RestoreMergedProps): void {
+    this.capture(ANALYTICS_EVENTS.V1_RESTORE_MERGED, {...props});
+  }
+
+  trackV1RestoreSkipped(props: V1RestoreSkippedProps): void {
+    this.capture(ANALYTICS_EVENTS.V1_RESTORE_SKIPPED, {...props});
+  }
+
+  // --- Sign-in funnel ---
+  // The gate in front of the restore funnel above. Emitted by an OBSERVER of
+  // AuthContext's public state (services/analytics/AuthTelemetry), so the auth
+  // implementation itself carries no analytics coupling.
+
+  trackSignInStarted(props: SignInStartedProps): void {
+    this.capture(ANALYTICS_EVENTS.SIGN_IN_STARTED, {...props});
+  }
+
+  trackSignInSucceeded(props: SignInSucceededProps): void {
+    this.capture(ANALYTICS_EVENTS.SIGN_IN_SUCCEEDED, {...props});
+  }
+
+  trackSignInFailed(props: SignInFailedProps): void {
+    this.capture(ANALYTICS_EVENTS.SIGN_IN_FAILED, {...props});
+  }
+
+  trackSignInAbandoned(props: SignInAbandonedProps): void {
+    this.capture(ANALYTICS_EVENTS.SIGN_IN_ABANDONED, {...props});
   }
 
   // --- Identity ---

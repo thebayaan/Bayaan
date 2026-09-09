@@ -34,6 +34,10 @@
 
 set -uo pipefail
 
+# Temporary files honour TMPDIR. macOS gives each user a private temp dir;
+# a hardcoded /tmp is world-writable and is denied under the agent sandbox.
+TMP_BASE="${TMPDIR:-/tmp}"; TMP_BASE="${TMP_BASE%/}"
+
 # Serialize the single shared device (scripts/with-device-lock.sh). Re-exec under the
 # lock unless a parent already holds it (QARIAH_DEVICE_LOCK_HELD set) — so a parallel
 # boot-gate / triage-loop smoke / Maestro run can't collide on the one Pixel. Degrades
@@ -82,8 +86,8 @@ fi
 if [ -n "$APK" ]; then
   [ -f "$APK" ] || { echo "❌ APK not found: $APK" >&2; exit 2; }
   echo "  installing $APK ..."
-  if ! "${ADB[@]}" install -r -d "$APK" >/tmp/smoke-install.log 2>&1; then
-    echo "❌ install failed:"; tail -5 /tmp/smoke-install.log >&2; exit 2
+  if ! "${ADB[@]}" install -r -d "$APK" >"$TMP_BASE/smoke-install.log" 2>&1; then
+    echo "❌ install failed:"; tail -5 "$TMP_BASE/smoke-install.log" >&2; exit 2
   fi
 fi
 

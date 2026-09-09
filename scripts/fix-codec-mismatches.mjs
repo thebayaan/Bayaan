@@ -24,7 +24,7 @@
  * from a `verify-catalog-urls.ts` failure log. Cross-refs the catalog to
  * resolve slug → reciter-name + narration-keyword.
  *
- *   node scripts/fix-codec-mismatches.mjs --from-verify-log /tmp/qariah-backfill-verify.log --apply
+ *   node scripts/fix-codec-mismatches.mjs --from-verify-log "$TMPDIR/qariah-backfill-verify.log" --apply
  */
 import {
   S3Client,

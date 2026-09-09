@@ -6,12 +6,20 @@
  * Queue management is handled by playerStore.
  */
 
+import {Platform} from 'react-native';
 import {
   setAudioModeAsync,
   AudioPlayer,
   AudioSource,
   type AudioStatus,
 } from 'expo-audio';
+
+/** Per-call handles for one readiness wait. Never shared between loads. */
+interface LoadWait {
+  promise: Promise<boolean>;
+  markSwapped: () => void;
+  cancel: () => void;
+}
 
 type PlaybackState =
   | 'idle'
@@ -36,6 +44,35 @@ class ExpoAudioService {
   private currentUrl: string | null = null;
   private stateListeners: Set<StateListener> = new Set();
   private playbackState: PlaybackState = 'idle';
+  /** True when the last loadTrack() returned before the player confirmed
+   *  the source was loaded. The track may still be buffering; callers use
+   *  this to tell "ready" apart from "gave up waiting". */
+  private loadTimedOut = false;
+  /**
+   * Cancels the in-flight waitForLoaded() window, if any.
+   *
+   * The wait is armed BEFORE player.replace() so the load->ready transition
+   * cannot be missed. That ordering means a replace() rejection would
+   * otherwise leave the window's 5s timer and its status listener alive: they
+   * outlive the failed load, leak a listener per failure, and eventually log
+   * a misleading "Timeout waiting for track to load" for what was really a
+   * network error. loadTrack()'s failure path calls this to tear it down.
+   */
+  /**
+   * The readiness wait belonging to the CURRENT load, kept only so cleanup()
+   * can tear it down.
+   *
+   * It must NOT be the channel loadTrack() uses to reach its own wait. Two
+   * loadTrack() calls can overlap — playerStore.loadTrackAtIndex() serialises
+   * nothing, so tapping a second track while the first still awaits replace()
+   * runs both. When these handles lived on the instance, the later call
+   * overwrote them and the earlier call's `replace()` then marked the LATER
+   * call as swapped, letting it accept a stale isLoaded:true describing the
+   * previous track. That is precisely the bug the swap anchor exists to
+   * prevent. Each call now holds its own handles as locals; this field is
+   * identity-checked so a finishing call cannot clear a newer one's.
+   */
+  private activeLoadWait: LoadWait | null = null;
   private lastError: Error | null = null;
 
   private constructor() {
@@ -124,6 +161,8 @@ class ExpoAudioService {
       );
     }
 
+    // Declared outside the try so the catch can tear down this call's window.
+    let wait: LoadWait | undefined;
     try {
       this.playbackState = 'loading';
       this.notifyListeners();
@@ -140,17 +179,37 @@ class ExpoAudioService {
       // on a slow device with a busy main thread the old poll loop (~110 reads)
       // turned into a multi-second JS-thread hard-lock at play, while audio kept
       // playing on its own native thread (Redmi Note 9 freeze, 2026-06-19).
-      const ready = this.waitForLoaded(5000);
+      wait = this.waitForLoaded(5000);
+      // Exposed only so cleanup() can tear it down. loadTrack uses `wait`
+      // directly, so a concurrent load cannot redirect this call's handles.
+      this.activeLoadWait = wait;
 
       // Replace current audio with new source
       await this.player.replace(source);
 
+      // The swap has taken effect. Only now may the readiness wait fall back
+      // to accepting an isLoaded:true it did not see transition.
+      wait.markSwapped();
+
       // Wait for the player to report the new source is loaded (event-driven)
-      await ready;
+      const loaded = await wait.promise;
 
       this.currentUrl = url;
-      this.playbackState = 'ready';
-      this.lastError = null;
+      this.loadTimedOut = !loaded;
+      if (loaded) {
+        this.playbackState = 'ready';
+        this.lastError = null;
+      } else {
+        // The window expired without the player confirming the source loaded.
+        // It is almost certainly STILL loading — a 195 MB surah over a weak
+        // link needs far longer than 5s — so this is NOT an error and must not
+        // be reported as one. But it is not `ready` either, and saying so is
+        // what let the app present a playable-looking track whose position sat
+        // at 0:00 forever with nothing on screen to explain it. Stay in
+        // `loading`, and leave `lastError` untouched rather than clearing a
+        // real earlier failure on the strength of a load that never happened.
+        this.playbackState = 'loading';
+      }
       this.notifyListeners();
 
       if (__DEV__)
@@ -159,6 +218,9 @@ class ExpoAudioService {
           this.getDuration(),
         );
     } catch (error) {
+      // Tear down THIS call's readiness window. Without it a replace()
+      // rejection leaves its 5s timer and status listener alive.
+      wait?.cancel();
       console.error('[ExpoAudioService] Failed to load track:', error);
       this.playbackState = 'error';
       this.lastError =
@@ -181,15 +243,34 @@ class ExpoAudioService {
    * devices and hard-locked the UI at play (Redmi Note 9, root-caused
    * 2026-06-19). The event is delivered native->JS and never blocks.
    */
-  private waitForLoaded(timeoutMs = 5000): Promise<void> {
+  private waitForLoaded(timeoutMs = 5000): LoadWait {
+    // Named so the "no player" and "not yet armed" cases read as deliberate
+    // rather than as four anonymous empty functions.
+    const noop = (): void => {
+      /* nothing to tear down */
+    };
     const player = this.player;
-    if (!player) return Promise.resolve();
+    if (!player) {
+      return {promise: Promise.resolve(false), markSwapped: noop, cancel: noop};
+    }
 
-    return new Promise<void>(resolve => {
+    let markSwapped: () => void = noop;
+    let cancel: () => void = noop;
+    // Declared before the promise body so finish() can identity-check it.
+    // finish() only ever runs from a listener or a timer, i.e. after the
+    // assignment below has completed.
+    // A holder rather than a bare `let`, so finish() can identity-check
+    // without TypeScript flagging use-before-assignment.
+    const self: {handle: LoadWait | null} = {handle: null};
+    const promise = new Promise<boolean>(resolve => {
       let settled = false;
       let seenUnloaded = false;
       let sub: {remove: () => void} | undefined;
-      const armedAt = Date.now();
+      // The grace window is anchored on the SWAP, not on the arm. A status
+      // that arrives before `replace()` resolves describes the OUTGOING
+      // source, so it must never satisfy the fall-through. See
+      // `markSourceSwapped`.
+      let swappedAt: number | null = null;
       // Prefer to observe an isLoaded:false (the new source has begun loading)
       // before accepting isLoaded:true — otherwise a stale periodic status
       // update carrying the PREVIOUS track's isLoaded:true (expo-audio's ~500ms
@@ -200,24 +281,34 @@ class ExpoAudioService {
       // next true anyway rather than stalling until the timeout.
       const acceptStaleAfterMs = 500;
 
-      const finish = (): void => {
+      const finish = (loaded: boolean): void => {
         if (settled) return;
         settled = true;
+        // Only clear the shared pointer if it still refers to THIS wait.
+        if (this.activeLoadWait === self.handle) this.activeLoadWait = null;
         clearTimeout(timer);
         try {
           sub?.remove();
         } catch {
           // listener already gone; ignore
         }
-        resolve();
+        resolve(loaded);
       };
 
       const timer = setTimeout(() => {
         if (__DEV__) {
           console.warn('[ExpoAudioService] Timeout waiting for track to load');
         }
-        finish();
+        finish(false);
       }, timeoutMs);
+
+      // Expose a teardown so a failed replace() can close this window
+      // instead of leaving it armed. Settling with `false` is correct: the
+      // source never confirmed loaded.
+      cancel = () => finish(false);
+      markSwapped = () => {
+        if (swappedAt === null) swappedAt = Date.now();
+      };
 
       sub = player.addListener(
         'playbackStatusUpdate',
@@ -227,13 +318,20 @@ class ExpoAudioService {
             return;
           }
           // isLoaded === true: accept once the new source has confirmed loading
-          // (seenUnloaded), or once the stale-status grace window has elapsed.
-          if (seenUnloaded || Date.now() - armedAt >= acceptStaleAfterMs) {
-            finish();
+          // (seenUnloaded), or once the grace window has elapsed SINCE THE SWAP.
+          // Before the swap resolves, an isLoaded:true can only describe the
+          // outgoing source, so it is never accepted.
+          const graceElapsed =
+            swappedAt !== null && Date.now() - swappedAt >= acceptStaleAfterMs;
+          if (seenUnloaded || graceElapsed) {
+            finish(true);
           }
         },
       );
     });
+
+    self.handle = {promise, markSwapped, cancel};
+    return self.handle;
   }
 
   /**
@@ -450,8 +548,70 @@ class ExpoAudioService {
   }
 
   /**
-   * Get current playback state
+   * True when the last loadTrack() returned before the player confirmed the
+   * source had loaded. Consumed by the stalled-playback notice.
    */
+  getLoadTimedOut(): boolean {
+    return this.loadTimedOut;
+  }
+
+  /**
+   * Clear the timed-out marker once audio is genuinely playing.
+   *
+   * Without this the flag survives until the NEXT loadTrack(), so a session
+   * that timed out and then recovered would keep claiming it had timed out.
+   * The stall notice normally clears on position movement, but the JS
+   * progress store can desync from the native player after a wedge — in that
+   * case the flag is the only thing still asserting a problem, and it would
+   * pin a "still loading" message over healthy playback. Cheap and
+   * idempotent, so it is safe to call on every status update.
+   */
+  clearLoadTimedOut(): void {
+    this.activeLoadWait?.cancel();
+    this.loadTimedOut = false;
+  }
+
+  /**
+   * Read AVPlayer's own account of why it is not playing. iOS ONLY.
+   *
+   * Returns nulls on Android by design, and does NOT touch the player there.
+   * Two reasons. expo-audio's Android `currentStatus` binding wraps the read in
+   * `runOnMain { }` — that is `runBlocking(mainQueue)` on the JS thread, the
+   * exact mechanism behind the Redmi Note 9 hard-lock — and its Kotlin
+   * `currentStatus()` hardcodes `reasonForWaitingToPlay` to null and derives
+   * `timeControlStatus` from `playing` alone. So the read would cost a
+   * main-queue park on a device that is already struggling, and return nothing.
+   * The iOS binding has no dispatch wrapper and runs inline.
+   *
+   * Call this ONLY when a stall has already been detected. There is no reason
+   * to touch several AVPlayer properties on the healthy path.
+   */
+  getWaitingDiagnostics(): {
+    timeControlStatus: string | null;
+    reasonForWaitingToPlay: string | null;
+    isLoaded: boolean | null;
+  } {
+    const empty = {
+      timeControlStatus: null,
+      reasonForWaitingToPlay: null,
+      isLoaded: null,
+    };
+    if (Platform.OS !== 'ios' || !this.player) return empty;
+    try {
+      const status = this.player.currentStatus;
+      return {
+        timeControlStatus: status?.timeControlStatus ?? null,
+        reasonForWaitingToPlay: status?.reasonForWaitingToPlay ?? null,
+        // Item readiness. NOT `playbackState`, which is AVPlayer.status and
+        // reads readyToPlay almost at once, so it says little here.
+        isLoaded: status?.isLoaded ?? null,
+      };
+    } catch {
+      // A native read must never take the player down with it.
+      return empty;
+    }
+  }
+
   getPlaybackState(): PlaybackState {
     return this.playbackState;
   }
@@ -492,6 +652,7 @@ class ExpoAudioService {
     this.currentUrl = null;
     this.playbackState = 'idle';
     this.lastError = null;
+    this.loadTimedOut = false;
     this.stateListeners.clear();
     if (__DEV__) console.log('[ExpoAudioService] Cleaned up');
   }

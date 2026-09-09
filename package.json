@@ -6,7 +6,9 @@
   "expo": {
     "autolinking": {
       "android": {
-        "buildFromSource": ["expo-audio"]
+        "buildFromSource": [
+          "expo-audio"
+        ]
       }
     }
   },
@@ -49,6 +51,9 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "modulePathIgnorePatterns": [
+      "<rootDir>/.claude/worktrees/"
+    ],
     "moduleNameMapper": {
       "^react$": "<rootDir>/node_modules/react",
       "^react-test-renderer$": "<rootDir>/node_modules/react-test-renderer"
@@ -154,6 +159,7 @@
     "@react-native-community/eslint-config": "^3.2.0",
     "@react-native/jest-preset": "0.85.3",
     "@resvg/resvg-js": "^2.6.2",
+    "@testing-library/react-native": "^13.3.3",
     "@types/color": "^3.0.6",
     "@types/jest": "^29.5.12",
     "@types/lodash": "^4.17.7",

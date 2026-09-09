@@ -22,6 +22,19 @@
  * we surface the path so the contributor can copy it manually (we do NOT
  * copy automatically — secrets in `.env.local` could be stale).
  *
+ * 2026-08-30 (TECH_DEBT #206): also checks for a Java 17 TOOLCHAIN. React
+ * Native and expo-modules-core declare `jvmToolchain(17)`, which is a separate
+ * requirement from the JDK that launches Gradle (21). With no 17 installed,
+ * Gradle tries to auto-provision one through the foojay resolver pinned at
+ * 0.5.0 by @react-native/gradle-plugin, which is incompatible with this repo's
+ * Gradle 9 and dies with:
+ *
+ *   Class org.gradle.jvm.toolchain.JvmVendorSpec does not have member field
+ *   'org.gradle.jvm.toolchain.JvmVendorSpec IBM_SEMERU'
+ *
+ * That message names neither Java nor the missing toolchain, so it costs real
+ * time to diagnose. Having 21 and 25 installed is NOT enough. Warn early.
+ *
  * Run by package.json `postinstall` after patch-package, and exposed as
  * `npm run bootstrap` for explicit re-run.
  */
@@ -108,5 +121,95 @@ function checkEnvLocal() {
   }
 }
 
+/**
+ * Where Gradle looks for JDKs on its own, plus anything the user registered
+ * explicitly. A JDK in a non-standard directory (~/jdks, say) is invisible to
+ * Gradle unless `org.gradle.java.installations.paths` names it, so a machine
+ * can have Java 17 on disk and still fail.
+ */
+function javaInstallationDirs() {
+  const dirs = [];
+  const home = os.homedir();
+
+  const roots =
+    process.platform === 'darwin'
+      ? [
+          '/Library/Java/JavaVirtualMachines',
+          path.join(home, 'Library', 'Java', 'JavaVirtualMachines'),
+        ]
+      : ['/usr/lib/jvm'];
+
+  for (const root of roots) {
+    try {
+      for (const entry of fs.readdirSync(root)) {
+        dirs.push(path.join(root, entry));
+      }
+    } catch {
+      // root absent on this machine; fine
+    }
+  }
+
+  // Explicitly registered installations win regardless of location.
+  try {
+    const gradleProps = fs.readFileSync(
+      path.join(home, '.gradle', 'gradle.properties'),
+      'utf8',
+    );
+    const line = gradleProps
+      .split('\n')
+      .find(l => l.trim().startsWith('org.gradle.java.installations.paths'));
+    if (line) {
+      const value = line.slice(line.indexOf('=') + 1);
+      for (const p of value.split(',')) {
+        if (p.trim()) dirs.push(p.trim());
+      }
+    }
+  } catch {
+    // no user-level gradle.properties; fine
+  }
+
+  return dirs;
+}
+
+/** Read a JDK's feature version from its release file, without running it. */
+function majorVersionOf(dir) {
+  for (const rel of ['release', path.join('Contents', 'Home', 'release')]) {
+    try {
+      const text = fs.readFileSync(path.join(dir, rel), 'utf8');
+      const m = text.match(/JAVA_VERSION="?(\d+)/);
+      if (m) return Number(m[1]);
+    } catch {
+      // not a JDK dir, or unreadable
+    }
+  }
+  return null;
+}
+
+function checkJavaToolchain() {
+  const REQUIRED = 17;
+  const dirs = javaInstallationDirs();
+  const found = dirs.some(d => majorVersionOf(d) === REQUIRED);
+  if (found) return; // silent: the common case must not add noise
+
+  const versions = [...new Set(dirs.map(majorVersionOf).filter(Boolean))].sort(
+    (a, b) => a - b,
+  );
+  console.log(
+    `[bootstrap-android] No JDK ${REQUIRED} found${
+      versions.length ? ` (saw ${versions.join(', ')})` : ''
+    }. Android builds will FAIL.`,
+  );
+  console.log(
+    `[bootstrap-android] React Native and expo-modules-core declare jvmToolchain(${REQUIRED}); this is separate from the JDK 21 that launches Gradle, and 21 does NOT satisfy it.`,
+  );
+  console.log(
+    '[bootstrap-android] Without it Gradle tries to auto-provision and fails with "JvmVendorSpec does not have member field \'IBM_SEMERU\'", which names neither Java nor the toolchain.',
+  );
+  console.log(
+    `[bootstrap-android] Fix: brew install --cask temurin@${REQUIRED}  (or unpack Temurin ${REQUIRED} anywhere and add its path to org.gradle.java.installations.paths in ~/.gradle/gradle.properties)`,
+  );
+}
+
 main();
 checkEnvLocal();
+checkJavaToolchain();
