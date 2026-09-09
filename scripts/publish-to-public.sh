@@ -72,7 +72,7 @@ done
 # Workspace-only (strategy / IDE / personal):
 STRIP_WORKSPACE=(
   "planning/" ".claude/" ".planning/"
-  "CLAUDE.md" "HANDOFF.md" "DIVERGENCE_LEDGER.md" "TECH_DEBT.md"
+  "CLAUDE.md" "HANDOFF.md" "DIVERGENCE_LEDGER.md" "TECH_DEBT.md" "TECH_DEBT_ARCHIVE.md"
   "CONTRIBUTING-CLAUDE-CLOUD.md" "COLLABORATORS.md"
   # Bayaan-inherited community docs: README + SECURITY are REPLACED by the OSS doc set
   # (step 4b); CONTRIBUTING / CODE_OF_CONDUCT / GOVERNANCE are DROPPED (the README folds in

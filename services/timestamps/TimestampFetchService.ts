@@ -1,7 +1,6 @@
 import branding from '@/config/branding';
 import {RECITERS, type Rewayat} from '@/data/reciterData';
 import {timestampDatabaseService} from './TimestampDatabaseService';
-import {getBundledTimings, hasBundledTimings} from '@/assets/data/timings';
 import type {AyahTimestamp} from '@/types/timestamps';
 
 // RFC-015 — fork-supplied timestamp CDN base. Absent from `branding.js`
@@ -42,30 +41,68 @@ function isAyahTimestampShape(x: unknown): x is AyahTimestamp {
 
 class TimestampFetchService {
   /**
-   * Returns true if a rewayat has any timestamp coverage from EITHER
-   * R2 (`has_timestamps` flag set by the upstream mirror script) OR
-   * bundled `'local'` timings (`assets/data/timings/index.ts` —
-   * Sprint 8 S8.6, Qariah's pre-Bayaan-PR-#278 divergence).
+   * RFC-019 — fork-supplied bundled-timestamp coverage for a rewayat, as an
+   * EXACT allow-list. Reads the explicit coverage signal
+   * (`branding.timestampLocalSurahList`) and never probes the data provider, so
+   * a partial-coverage reciter whose bundle omits surah 1 is not falsely
+   * suppressed. `?? []` keeps Bayaan's behavior identical when the field is
+   * unset (empty list → no local coverage anywhere).
    *
-   * The local source was dropped by Sprint 26 S26.0's wholesale absorption
-   * of upstream PR #278; restored here to keep TECH_DEBT #36 RESOLVED for
-   * Zaynab Talha (and any other bundled-timing reciter we add later).
+   * NOTE: unlike the R2 `timestamps_surah_list` path, an empty list here means
+   * "no local coverage", NOT "all surahs" — membership is exact.
+   */
+  private localSurahs(rewayatId: string): number[] {
+    // Guard the fork-supplied provider exactly like the `timestampLocalProvider`
+    // data path below: a throwing `timestampLocalSurahList` must not propagate
+    // into the follow-along UI — guarding fork-supplied code is the whole point
+    // of the seam, and leaving the coverage path unguarded while the data path
+    // is wrapped is an inconsistent asymmetry.
+    try {
+      return branding.timestampLocalSurahList?.(rewayatId) ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * Returns true if a rewayat has any timestamp coverage from EITHER a
+   * fork-supplied bundled (`'local'`) dataset (RFC-019) OR R2
+   * (`has_timestamps`, set by the mirror script).
+   *
+   * Local coverage BYPASSES `has_timestamps` — a reciter need not carry the R2
+   * flag for bundled timings to apply.
    */
   hasSource(rewayatId: string): boolean {
-    if (hasBundledTimings(rewayatId)) return true;
+    // Any local coverage at all counts as a source (RFC-019), independent of
+    // the catalog's R2 `has_timestamps` flag.
+    if (this.localSurahs(rewayatId).length > 0) return true;
     const rw = this.findRewayat(rewayatId);
     return Boolean(rw?.has_timestamps);
   }
 
   /**
-   * Returns true if either bundled timings cover this surah, or R2 has
-   * coverage. Bundled check wins (zero-network, instant).
+   * Returns true if timestamps cover this specific surah from EITHER the
+   * fork-supplied bundle (RFC-019, exact allow-list membership) OR R2.
+   *
+   * The local branch is an EXACT allow-list (`includes(surahNumber)`) and
+   * bypasses `has_timestamps`. The R2 branch is unchanged: it gates on
+   * `has_timestamps` and treats an absent/empty `timestamps_surah_list` as
+   * "all surahs".
    */
   hasSurah(rewayatId: string, surahNumber: number): boolean {
-    const bundled = getBundledTimings(rewayatId, surahNumber);
-    if (bundled && bundled.length > 0) return true;
+    // RFC-019 local coverage: exact allow-list, no `has_timestamps` gate.
+    if (this.localSurahs(rewayatId).includes(surahNumber)) return true;
+    return this.r2HasSurah(this.findRewayat(rewayatId), surahNumber);
+  }
 
-    const rw = this.findRewayat(rewayatId);
+  /**
+   * R2-only surah coverage — the unchanged pre-RFC-019 behavior: gate on
+   * `has_timestamps`, treat an absent/empty `timestamps_surah_list` as "all
+   * surahs". Split out so `fetchAndCache` can evaluate the R2 path from an
+   * already-resolved local-coverage list without invoking the local provider a
+   * second time.
+   */
+  private r2HasSurah(rw: Rewayat | undefined, surahNumber: number): boolean {
     if (!rw?.has_timestamps) return false;
     if (!rw.timestamps_surah_list || rw.timestamps_surah_list.length === 0) {
       return true;
@@ -77,22 +114,56 @@ class TimestampFetchService {
     rewayatId: string,
     surahNumber: number,
   ): Promise<AyahTimestamp[] | null> {
-    // Prefer bundled `'local'` timings (Sprint 8 source — Qariah-only).
-    // Pre-Sprint-26 contract: when local data exists, use it directly +
-    // write into the SQLite cache as source `'local'` so subsequent
-    // reads short-circuit at TimestampService's SQLite step. No network.
-    const bundled = getBundledTimings(rewayatId, surahNumber);
-    if (bundled && bundled.length > 0) {
-      await timestampDatabaseService.writeTimestamps(
-        rewayatId,
-        surahNumber,
-        bundled,
-        'local',
-      );
-      return bundled;
+    // RFC-019 — a fork-supplied bundled (`'local'`) dataset wins over R2
+    // (Open question 3), but ONLY when the coverage allow-list claims this
+    // surah AND the provider returns a well-shaped array. Writing source
+    // `'local'` into the SQLite cache means subsequent reads short-circuit at
+    // TimestampService's SQLite step — no network. When unset, both `?? null`
+    // coalesces short-circuit and this block is inert (byte-equivalent to
+    // today).
+    // Resolve the fork's local coverage once; reused for both the local-wins
+    // branch and the R2 guard below so `timestampLocalSurahList` is invoked a
+    // single time per call (the provider is contracted side-effect-free).
+    const localList = this.localSurahs(rewayatId);
+    if (localList.includes(surahNumber)) {
+      const local =
+        branding.timestampLocalProvider?.(rewayatId, surahNumber) ?? null;
+      // Same first-element shape probe the R2 path runs (added in the RFC-015
+      // review): fork-authored bundles are an untrusted-shape source too. A
+      // malformed entry (snake_cased fields, a missing `durationMs`, an old
+      // shape) would otherwise land `undefined` in the SQLite `duration_ms`
+      // column and produce NaN highlight offsets.
+      if (
+        Array.isArray(local) &&
+        local.length > 0 &&
+        isAyahTimestampShape(local[0])
+      ) {
+        // NOTE (fork authors): a `'local'`-sourced surah is immutable once
+        // cached — `isSurahCached` keys on (rewayat, surah) and ignores
+        // `source`, so a subsequently shipped/updated bundle won't be picked up
+        // until the timestamp cache is reset.
+        await timestampDatabaseService.writeTimestamps(
+          rewayatId,
+          surahNumber,
+          local,
+          'local',
+        );
+        return local;
+      }
+      // Coverage claimed but data missing/malformed → fall through to the R2
+      // path rather than caching garbage.
     }
 
-    if (!this.hasSurah(rewayatId, surahNumber)) return null;
+    // Proceed to R2 when the local list claimed this surah (retry after a
+    // malformed local payload) or R2 itself covers it. Reuses `localList` and
+    // the extracted R2 check instead of `hasSurah`, which would re-invoke the
+    // local provider.
+    if (
+      !localList.includes(surahNumber) &&
+      !this.r2HasSurah(this.findRewayat(rewayatId), surahNumber)
+    ) {
+      return null;
+    }
 
     const padded = String(surahNumber).padStart(3, '0');
     const url = `${R2_BASE}/${rewayatId}/${padded}.json`;

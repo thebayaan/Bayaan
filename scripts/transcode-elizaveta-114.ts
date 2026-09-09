@@ -25,7 +25,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import {spawnSync} from 'child_process';
-import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  PutObjectCommand,
+  HeadObjectCommand,
+} from '@aws-sdk/client-s3';
 import {NodeHttpHandler} from '@smithy/node-http-handler';
 
 // ─── Env ─────────────────────────────────────────────────────────────────
@@ -98,7 +102,9 @@ async function fetchV3SourceFor114(token: string): Promise<string> {
       }
     }
   }
-  throw new Error(`api-v3 has no surah ${SURAH} recitation for ${SLUG} style="${STYLE_NAME}"`);
+  throw new Error(
+    `api-v3 has no surah ${SURAH} recitation for ${SLUG} style="${STYLE_NAME}"`,
+  );
 }
 
 async function fetchBytes(url: string): Promise<Buffer> {
@@ -143,14 +149,22 @@ function transcodeToMp3(input: Buffer): Buffer {
   fs.writeFileSync(inPath, input);
   try {
     const r = spawnSync('ffmpeg', [
-      '-loglevel', 'error',
-      '-i', inPath,
-      '-codec:a', 'libmp3lame',
-      '-b:a', '192k',
-      '-map_metadata', '0',
-      '-id3v2_version', '3',
-      '-f', 'mp3',
-      '-y', outPath,
+      '-loglevel',
+      'error',
+      '-i',
+      inPath,
+      '-codec:a',
+      'libmp3lame',
+      '-b:a',
+      '192k',
+      '-map_metadata',
+      '0',
+      '-id3v2_version',
+      '3',
+      '-f',
+      'mp3',
+      '-y',
+      outPath,
     ]);
     if (r.status !== 0) {
       throw new Error(`ffmpeg failed: ${r.stderr.toString().slice(0, 500)}`);
@@ -161,8 +175,12 @@ function transcodeToMp3(input: Buffer): Buffer {
     }
     return out;
   } finally {
-    try { fs.unlinkSync(inPath); } catch {}
-    try { fs.unlinkSync(outPath); } catch {}
+    try {
+      fs.unlinkSync(inPath);
+    } catch {}
+    try {
+      fs.unlinkSync(outPath);
+    } catch {}
   }
 }
 
@@ -183,12 +201,18 @@ function r2Client(env: ReturnType<typeof loadEnv>): S3Client {
   });
 }
 
-async function r2KeyExists(client: S3Client, bucket: string, key: string): Promise<boolean> {
+async function r2KeyExists(
+  client: S3Client,
+  bucket: string,
+  key: string,
+): Promise<boolean> {
   try {
     await client.send(new HeadObjectCommand({Bucket: bucket, Key: key}));
     return true;
   } catch (err) {
-    const code = (err as {$metadata?: {httpStatusCode?: number}}).$metadata?.httpStatusCode ?? 0;
+    const code =
+      (err as {$metadata?: {httpStatusCode?: number}}).$metadata
+        ?.httpStatusCode ?? 0;
     if (code === 404) return false;
     throw err;
   }
@@ -218,7 +242,9 @@ async function main() {
   console.log(`[v3] source: ${sourceUrl}`);
 
   if (!apply) {
-    console.log('[dry-run] would download source, transcode if non-MP3, upload to R2.');
+    console.log(
+      '[dry-run] would download source, transcode if non-MP3, upload to R2.',
+    );
     console.log('[dry-run] re-run with --apply to do it.');
     return;
   }
@@ -246,7 +272,9 @@ async function main() {
     }),
   );
   console.log(`[upload] done: ${R2_KEY}`);
-  console.log('[summary] 1 surah uploaded. No catalog rewrite needed — catalog already lists surah 114.');
+  console.log(
+    '[summary] 1 surah uploaded. No catalog rewrite needed — catalog already lists surah 114.',
+  );
 }
 
 main().catch(err => {

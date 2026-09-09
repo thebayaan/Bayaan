@@ -26,7 +26,7 @@ const PROJECT = process.env.POSTHOG_PROJECT_ID;
 if (!TOKEN || !PROJECT) {
   console.error(
     'Missing POSTHOG_PERSONAL_API_TOKEN or POSTHOG_PROJECT_ID env. ' +
-      "Run: set -a && source .env.local && set +a",
+      'Run: set -a && source .env.local && set +a',
   );
   process.exit(1);
 }
@@ -57,7 +57,14 @@ const api = async (path, opts = {}) => {
 
 // ---------- Insight builders (modern `query` schema, InsightVizNode) ----------
 
-const trendsLine = ({name, events, breakdown, interval = 'day', dateFrom = '-30d', mathProp}) => ({
+const trendsLine = ({
+  name,
+  events,
+  breakdown,
+  interval = 'day',
+  dateFrom = '-30d',
+  mathProp,
+}) => ({
   name,
   query: {
     kind: 'InsightVizNode',
@@ -106,7 +113,13 @@ const trendsBig = ({name, events, dateFrom = '-7d'}) => ({
   },
 });
 
-const trendsBar = ({name, events, breakdown, dateFrom = '-14d', breakdownLimit = 20}) => ({
+const trendsBar = ({
+  name,
+  events,
+  breakdown,
+  dateFrom = '-14d',
+  breakdownLimit = 20,
+}) => ({
   name,
   query: {
     kind: 'InsightVizNode',
@@ -130,7 +143,13 @@ const trendsBar = ({name, events, breakdown, dateFrom = '-14d', breakdownLimit =
   },
 });
 
-const funnel = ({name, steps, dateFrom = '-30d', windowInterval = 7, windowIntervalUnit = 'day'}) => ({
+const funnel = ({
+  name,
+  steps,
+  dateFrom = '-30d',
+  windowInterval = 7,
+  windowIntervalUnit = 'day',
+}) => ({
   name,
   query: {
     kind: 'InsightVizNode',
@@ -176,7 +195,12 @@ const DASHBOARDS = [
       }),
       funnel({
         name: 'First-launch funnel (open → reciter → playback → meaningful listen)',
-        steps: ['app_opened', 'reciter_selected', 'playback_started', 'meaningful_listen'],
+        steps: [
+          'app_opened',
+          'reciter_selected',
+          'playback_started',
+          'meaningful_listen',
+        ],
         windowInterval: 7,
         windowIntervalUnit: 'day',
       }),
@@ -390,7 +414,9 @@ async function ensureDashboard(spec) {
     console.log(`\nDashboard: ${d.name}`);
     await ensureDashboard(d);
   }
-  console.log('\n✓ Done. Open https://us.posthog.com/project/' + PROJECT + '/dashboard');
+  console.log(
+    '\n✓ Done. Open https://us.posthog.com/project/' + PROJECT + '/dashboard',
+  );
 })().catch(err => {
   console.error('FAILED:', err.message);
   process.exit(1);

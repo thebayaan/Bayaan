@@ -17,7 +17,9 @@ if (!MONGO_URL) {
 
 const client = new MongoClient(MONGO_URL, {serverSelectionTimeoutMS: 10000});
 await client.connect();
-const dbName = new URL(MONGO_URL.replace(/^mongodb(\+srv)?:\/\//, 'https://')).pathname.replace(/^\//, '');
+const dbName = new URL(
+  MONGO_URL.replace(/^mongodb(\+srv)?:\/\//, 'https://'),
+).pathname.replace(/^\//, '');
 const db = client.db(dbName);
 console.log(`Connected to db: ${dbName}\n`);
 
@@ -30,14 +32,16 @@ for (const c of colls) {
 console.log();
 
 const candidates = colls
-  .map((c) => c.name)
-  .filter((n) => /recit|surah|sura|ayah|reciter|track|audio/i.test(n));
+  .map(c => c.name)
+  .filter(n => /recit|surah|sura|ayah|reciter|track|audio/i.test(n));
 
 for (const cn of candidates) {
   console.log(`\n=== Sample from "${cn}" ===`);
   const sample = await db.collection(cn).find({}).limit(2).toArray();
   for (const doc of sample) {
-    console.log(JSON.stringify(doc, null, 2).split('\n').slice(0, 80).join('\n'));
+    console.log(
+      JSON.stringify(doc, null, 2).split('\n').slice(0, 80).join('\n'),
+    );
     console.log('---');
   }
   const keys = new Map();
@@ -50,12 +54,15 @@ for (const cn of candidates) {
   console.log(`\nField frequency (n=${docs.length}):`);
   const interesting = [...keys.entries()]
     .sort((a, b) => b[1] - a[1])
-    .filter(([k]) => /compl|partial|range|from|to|start|end|ayah|verse|full/i.test(k));
+    .filter(([k]) =>
+      /compl|partial|range|from|to|start|end|ayah|verse|full/i.test(k),
+    );
   if (interesting.length === 0) {
     console.log('  (no obvious completeness/range fields)');
     console.log('  all keys:', [...keys.keys()].join(', '));
   } else {
-    for (const [k, n] of interesting) console.log(`  ${k}: ${n}/${docs.length}`);
+    for (const [k, n] of interesting)
+      console.log(`  ${k}: ${n}/${docs.length}`);
     console.log('  all keys:', [...keys.keys()].join(', '));
   }
 }

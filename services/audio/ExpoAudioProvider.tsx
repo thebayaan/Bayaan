@@ -221,7 +221,9 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
               // explain it + deep-link to Settings. Clear it if granted, so a
               // later grant retires the prompt.
               if (status.status === 'denied') {
-                useBackgroundPlaybackStore.getState().recordNotificationsDenied();
+                useBackgroundPlaybackStore
+                  .getState()
+                  .recordNotificationsDenied();
               } else if (
                 status.status === 'granted' &&
                 useBackgroundPlaybackStore.getState().notificationsDenied

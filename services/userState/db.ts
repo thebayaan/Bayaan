@@ -390,14 +390,7 @@ export async function upsertCachedBookmark(b: CachedBookmark): Promise<void> {
        surah_number = excluded.surah_number,
        ayah_number = excluded.ayah_number,
        synced_at = excluded.synced_at`,
-    [
-      b.id,
-      b.collectionId,
-      b.verseKey,
-      b.surahNumber,
-      b.ayahNumber,
-      b.syncedAt,
-    ],
+    [b.id, b.collectionId, b.verseKey, b.surahNumber, b.ayahNumber, b.syncedAt],
   );
 }
 

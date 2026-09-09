@@ -29,7 +29,8 @@ export type MushafScreenParams = {
 };
 
 export default function MushafScreen() {
-  const {surah, page, ayah, restored} = useLocalSearchParams<MushafScreenParams>();
+  const {surah, page, ayah, restored} =
+    useLocalSearchParams<MushafScreenParams>();
   const {theme} = useTheme();
 
   // DigitalKhatt readiness must be REACTIVE. `initialized` is a plain property

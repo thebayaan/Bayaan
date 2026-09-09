@@ -48,7 +48,8 @@ const TARGETS = [
     name: 'Maryam from Elgo Academy',
     country: 'Spain',
     translation: 'Spanish',
-    bio_en: 'Reciter affiliated with Elgo Academy. Provides Spanish-language Quran translation recitations.',
+    bio_en:
+      'Reciter affiliated with Elgo Academy. Provides Spanish-language Quran translation recitations.',
     paradise: false,
     honored: false,
   },
@@ -58,7 +59,8 @@ const TARGETS = [
     name: 'Ameera Al-Mutawakil',
     country: 'United States of America',
     translation: 'English',
-    bio_en: 'English-translation Quran reciter using the M.A.S. Abdul Haleem translation.',
+    bio_en:
+      'English-translation Quran reciter using the M.A.S. Abdul Haleem translation.',
     paradise: false,
     honored: false,
   },
@@ -78,7 +80,8 @@ const TARGETS = [
     name: 'Elizaveta Mikhailovna Skulskaia',
     country: 'Russia',
     translation: 'Russian',
-    bio_en: "Russian-language Quran translation reciter using Elmir Kuliev's translation.",
+    bio_en:
+      "Russian-language Quran translation reciter using Elmir Kuliev's translation.",
     paradise: false,
     honored: false,
   },
@@ -87,8 +90,10 @@ const TARGETS = [
 // Deterministic UUID v5-ish from slug (matches Sprint 5 generator pattern
 // so re-runs don't churn IDs).
 function uuidFromSlug(slug) {
-  const h = createHash('sha1').update('qariah:' + slug).digest('hex');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${(parseInt(h.slice(16, 17), 16) & 0x3 | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+  const h = createHash('sha1')
+    .update('qariah:' + slug)
+    .digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-${((parseInt(h.slice(16, 17), 16) & 0x3) | 0x8).toString(16)}${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
 
 async function v3Fetch(pathSegment) {
@@ -212,7 +217,9 @@ async function main() {
     );
   }
 
-  console.log(`\nSummary: added ${added}, updated ${updated}, total ${catalog.length}.`);
+  console.log(
+    `\nSummary: added ${added}, updated ${updated}, total ${catalog.length}.`,
+  );
 
   if (APPLY) {
     fs.writeFileSync(CATALOG_PATH, JSON.stringify(catalog, null, 2) + '\n');

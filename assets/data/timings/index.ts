@@ -14,9 +14,11 @@
  *        { surahNumber, ayahNumber, timestampFrom, timestampTo, durationMs }
  *      with all millisecond values.
  *   2. Drop the data here as `BUNDLED_TIMINGS[<rewayat-id>][<surah-number>]`.
- *   3. The `TimestampFetchService.getSourceForRewayat()` will pick it up
- *      via `hasBundledTimings()`, and the rewayat will appear in the
- *      Mushaf Player Settings dropdown automatically.
+ *   3. Nothing else — `config/branding.js` routes this registry through the
+ *      upstream RFC-019 seam (`branding.timestampLocalProvider` +
+ *      `branding.timestampLocalSurahList`, Bayaan #305), so
+ *      `TimestampFetchService.hasSource()` picks the rewayat up and it
+ *      appears in the Mushaf Player Settings dropdown automatically.
  *
  * Structure:
  *   `BUNDLED_TIMINGS` is keyed by `Rewayat.id` (UUID from catalog.json),
@@ -43942,4 +43944,24 @@ export function getBundledTimings(
   const arr = byRewayat[surahNumber];
   if (!Array.isArray(arr) || arr.length === 0) return null;
   return arr;
+}
+
+/**
+ * RFC-019 coverage signal — the exact list of surah numbers this bundle
+ * covers for a rewayat, or `null` when the rewayat has no bundled timings.
+ *
+ * Feeds `branding.timestampLocalSurahList` (config/branding.js), which
+ * `TimestampFetchService.hasSource` / `hasSurah` treat as an EXACT
+ * allow-list (empty/null → no local coverage — NOT "all surahs"). The
+ * RFC-019 contract requires the coverage list and the data provider to
+ * agree, so entries whose timing array is empty are filtered out.
+ * Sorted ascending for determinism.
+ */
+export function getBundledSurahList(rewayatId: string): number[] | null {
+  const byRewayat = BUNDLED_TIMINGS[rewayatId];
+  if (!byRewayat) return null;
+  return Object.keys(byRewayat)
+    .map(Number)
+    .filter(n => hasBundledTimings(rewayatId, n))
+    .sort((a, b) => a - b);
 }

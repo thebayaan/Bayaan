@@ -8,8 +8,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  * Opt-out model: defaults to `true` (analytics on), and the user can turn it
  * off from Settings → Privacy. The choice is persisted across launches and is
  * applied to the live PostHog instance via `analyticsService.applyConsent`.
- *
- * This is generic (non-fork-specific) so it can be upstreamed to Bayaan.
  */
 interface AnalyticsConsentState {
   analyticsEnabled: boolean;

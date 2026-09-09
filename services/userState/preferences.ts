@@ -40,7 +40,8 @@ export const QARIAH_PREF_KEYS = {
   defaultRewayah: 'qariah:defaultRewayah',
 } as const;
 
-export type QariahPrefKey = (typeof QARIAH_PREF_KEYS)[keyof typeof QARIAH_PREF_KEYS];
+export type QariahPrefKey =
+  (typeof QARIAH_PREF_KEYS)[keyof typeof QARIAH_PREF_KEYS];
 
 interface QfPreferencesListResponse {
   preferences?: unknown;

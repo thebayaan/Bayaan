@@ -3,7 +3,7 @@
 # and on BrowserStack App Automate (scripts/browserstack/run-maestro.sh).
 # See docs/operations/regression-test-plan.md for the 3-stage model.
 flows:
-  - "flows/**"
+  - 'flows/**'
 
 # Filter by tag at run time:  maestro test --include-tags=smoke .maestro/flows
 #   smoke      → Stage 1 boot gate (every build)

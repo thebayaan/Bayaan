@@ -35,9 +35,14 @@ function loadEnv(): Record<string, string> {
       for (const line of raw.split('\n')) {
         if (!line || line.startsWith('#') || !line.includes('=')) continue;
         const i = line.indexOf('=');
-        merged[line.slice(0, i).trim()] = line.slice(i + 1).trim().replace(/^["']|["']$/g, '');
+        merged[line.slice(0, i).trim()] = line
+          .slice(i + 1)
+          .trim()
+          .replace(/^["']|["']$/g, '');
       }
-    } catch {/* */}
+    } catch {
+      /* */
+    }
   }
   return merged;
 }
@@ -54,8 +59,14 @@ const need = (k: string) => {
 const r2 = new S3Client({
   region: 'auto',
   endpoint: `https://${need('CF_ACCT_ID')}.r2.cloudflarestorage.com`,
-  credentials: {accessKeyId: need('CF_ACCESS_ID'), secretAccessKey: need('CF_SECRET_KEY')},
-  requestHandler: new NodeHttpHandler({requestTimeout: 30_000, connectionTimeout: 15_000}),
+  credentials: {
+    accessKeyId: need('CF_ACCESS_ID'),
+    secretAccessKey: need('CF_SECRET_KEY'),
+  },
+  requestHandler: new NodeHttpHandler({
+    requestTimeout: 30_000,
+    connectionTimeout: 15_000,
+  }),
 });
 
 const BUCKET = env.CF_MIGRATION_BUCKET || 'qariah-user-migration';
@@ -70,17 +81,25 @@ async function listAllUserKeys(): Promise<string[]> {
   const keys: string[] = [];
   let continuationToken: string | undefined;
   do {
-    const resp = await r2.send(new ListObjectsV2Command({
-      Bucket: BUCKET,
-      Prefix: 'migrations/v1/',
-      ContinuationToken: continuationToken,
-    }));
+    const resp = await r2.send(
+      new ListObjectsV2Command({
+        Bucket: BUCKET,
+        Prefix: 'migrations/v1/',
+        ContinuationToken: continuationToken,
+      }),
+    );
     for (const obj of resp.Contents ?? []) {
-      if (obj.Key && obj.Key.endsWith('.json') && !obj.Key.endsWith('_manifest.json')) {
+      if (
+        obj.Key &&
+        obj.Key.endsWith('.json') &&
+        !obj.Key.endsWith('_manifest.json')
+      ) {
         keys.push(obj.Key);
       }
     }
-    continuationToken = resp.IsTruncated ? resp.NextContinuationToken : undefined;
+    continuationToken = resp.IsTruncated
+      ? resp.NextContinuationToken
+      : undefined;
   } while (continuationToken);
   return keys;
 }
@@ -96,13 +115,19 @@ async function main() {
   try {
     manifest = await getJson('migrations/v1/_manifest.json');
     console.log(`  manifest.extractedAt: ${manifest.extractedAt}`);
-    console.log(`  manifest.stats.usersUploaded: ${manifest.stats.usersUploaded}`);
+    console.log(
+      `  manifest.stats.usersUploaded: ${manifest.stats.usersUploaded}`,
+    );
   } catch (err: any) {
-    console.error(`  ✗ manifest missing or unreadable: ${err.name}: ${err.message}`);
+    console.error(
+      `  ✗ manifest missing or unreadable: ${err.name}: ${err.message}`,
+    );
     process.exit(3);
   }
 
-  console.log(`\nValidating ${Math.min(SAMPLES, userKeys.length)} random samples against zod schema...`);
+  console.log(
+    `\nValidating ${Math.min(SAMPLES, userKeys.length)} random samples against zod schema...`,
+  );
 
   const shuffled = [...userKeys].sort(() => Math.random() - 0.5);
   const sample = shuffled.slice(0, SAMPLES);
@@ -124,18 +149,26 @@ async function main() {
         stats.fail++;
         failures.push({
           key,
-          reason: parsed.error.issues.slice(0, 2).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+          reason: parsed.error.issues
+            .slice(0, 2)
+            .map(i => `${i.path.join('.')}: ${i.message}`)
+            .join('; '),
         });
         continue;
       }
       const d = parsed.data;
       stats.pass++;
       stats.totalFavoritesAcrossSamples +=
-        d.favorites.reciters.length + d.favorites.surahs.length + d.favorites.recitations.length;
-      if (d.favorites.reciters.some((r) => !r.slug) || d.favorites.recitations.some((r) => !r.reciterSlug)) {
+        d.favorites.reciters.length +
+        d.favorites.surahs.length +
+        d.favorites.recitations.length;
+      if (
+        d.favorites.reciters.some(r => !r.slug) ||
+        d.favorites.recitations.some(r => !r.reciterSlug)
+      ) {
         stats.samplesWithSlugMisses++;
       }
-      if (d.favorites.recitations.some((r) => r.surahNumber === null)) {
+      if (d.favorites.recitations.some(r => r.surahNumber === null)) {
         stats.samplesWithRecitationSurahMisses++;
       }
     } catch (err: any) {
@@ -148,14 +181,17 @@ async function main() {
   console.log(JSON.stringify(stats, null, 2));
   if (failures.length) {
     console.log('\nFAILURES:');
-    for (const f of failures.slice(0, 10)) console.log(`  ${f.key.slice(-20)}: ${f.reason}`);
+    for (const f of failures.slice(0, 10))
+      console.log(`  ${f.key.slice(-20)}: ${f.reason}`);
   }
 
-  console.log(`\n${stats.fail === 0 ? '✓' : '✗'} ${stats.pass}/${stats.pass + stats.fail} samples passed schema validation`);
+  console.log(
+    `\n${stats.fail === 0 ? '✓' : '✗'} ${stats.pass}/${stats.pass + stats.fail} samples passed schema validation`,
+  );
   process.exit(stats.fail === 0 ? 0 : 4);
 }
 
-main().catch((err) => {
+main().catch(err => {
   console.error('FATAL:', err);
   process.exit(1);
 });

@@ -181,11 +181,7 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
   return (
     <View style={containerStyle}>
       <View style={[styles.header, expanded && styles.headerExpanded]}>
-        <LogoIcon
-          color={theme.colors.text}
-          size={40}
-          isDarkMode={isDarkMode}
-        />
+        <LogoIcon color={theme.colors.text} size={40} isDarkMode={isDarkMode} />
         {expanded ? (
           <Text style={[styles.brand, {color: theme.colors.text}]}>Qariah</Text>
         ) : null}

@@ -99,12 +99,11 @@ Cross-reference: any new file in `services/auth/`, `services/userState/`, `asset
 
 ## Step 11 — TECH_DEBT pruning + new-row capture
 
-Open `~/claude/qariah-v2/TECH_DEBT.md`. Two passes:
+`TECH_DEBT.md` holds only OPEN / PLANNED / IN PROGRESS / REPORTED / PARTIAL rows; resolved rows live in `TECH_DEBT_ARCHIVE.md` (same section headings, permanent ids). Two passes:
 
 **Pass A — Close out rows this sprint resolved.**
-- For each row referenced in the sprint plan or retro as "RESOLVED" / "CLOSED": mark the row Resolved with a one-line note (commit SHA, PR #, or sprint #).
+- For each row referenced in the sprint plan or retro as "RESOLVED" / "CLOSED": stamp its `RESOLVED Sprint N (SX.Y)` disposition (commit SHA, PR #, or sprint #), then **MOVE the whole row from `TECH_DEBT.md` to `TECH_DEBT_ARCHIVE.md`** under its same section heading (create the section in the archive if it's the first close there). Don't delete it — the archive is the audit trail. Only move genuinely-resolved / merged / formally-accepted rows; leave `REPORTED` / `PARTIAL` / `IN PROGRESS` in `TECH_DEBT.md`.
 - Spot-check by scanning the sprint's commit messages + retro for `TECH_DEBT #N` mentions — historically a few get closed in passing without being scoped.
-- Don't delete resolved rows; they're a useful audit trail. Move them to the "Resolved" section if the file has one, or leave inline with the status field updated.
 
 **Pass B — Capture new rows discovered mid-sprint.**
 - Walk the sprint's retro "Deferred / new debt" notes.

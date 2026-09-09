@@ -6,4 +6,6 @@ declare class QariahAnrWatchdogModule extends NativeModule<QariahAnrWatchdogModu
   setEnabled(enabled: boolean, intervalMs: number, thresholdMs: number): void;
 }
 
-export default requireNativeModule<QariahAnrWatchdogModule>('QariahAnrWatchdog');
+export default requireNativeModule<QariahAnrWatchdogModule>(
+  'QariahAnrWatchdog',
+);

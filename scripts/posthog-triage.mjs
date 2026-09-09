@@ -72,18 +72,18 @@
 // cohort-maturity window. The zero-floor discrete-fault tripwire (splash_stalled
 // / boot_not_completed) is KEPT intact — it is correct and denominator-immune.
 
-import { execFileSync } from 'node:child_process';
-import { writeFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {writeFileSync, mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 
 // ---------------------------------------------------------------------------
 // Config
 // ---------------------------------------------------------------------------
 const argv = process.argv.slice(2);
-const flag = (name) => argv.includes(`--${name}`);
+const flag = name => argv.includes(`--${name}`);
 const opt = (name, def) => {
-  const hit = argv.find((a) => a.startsWith(`--${name}=`));
+  const hit = argv.find(a => a.startsWith(`--${name}=`));
   return hit ? hit.slice(name.length + 3) : def;
 };
 
@@ -103,7 +103,10 @@ if (flag('help')) {
 
 const TOKEN = process.env.POSTHOG_PERSONAL_API_TOKEN;
 const PROJECT = process.env.POSTHOG_PROJECT_ID;
-const HOST = (process.env.POSTHOG_HOST || 'https://us.posthog.com').replace(/\/$/, '');
+const HOST = (process.env.POSTHOG_HOST || 'https://us.posthog.com').replace(
+  /\/$/,
+  '',
+);
 const FLAG_KEY = process.env.DIAGNOSTICS_FLAG_KEY || 'diagnostics_mode';
 const FLAG_ID = process.env.DIAGNOSTICS_FLAG_ID || '706025';
 const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
@@ -113,7 +116,8 @@ const WINDOW = opt('window', '7d');
 const MIN_OPENS = parseInt(opt('min-opens', '40'), 10);
 const MIN_BASELINE_USERS = parseInt(opt('min-baseline-users', '30'), 10);
 const TRIPWIRE_OPENS = parseInt(opt('tripwire-opens', '25'), 10);
-const COHORT_MATURITY_DAYS = parseInt(opt('cohort-maturity-days', '0'), 10) || 0;
+const COHORT_MATURITY_DAYS =
+  parseInt(opt('cohort-maturity-days', '0'), 10) || 0;
 const DROP = parseFloat(opt('drop', '0.4'));
 const MAX = parseInt(opt('max', '8'), 10);
 const EMIT = opt('emit-candidates', '');
@@ -125,14 +129,16 @@ const WINDOW_PARSED = (() => {
   const m = String(WINDOW).match(/^(\d+)\s*([dhw]?)$/i);
   if (!m) {
     console.warn(`  ⚠ unparseable --window="${WINDOW}", defaulting to 7 DAY`);
-    return { n: 7, unit: 'DAY' };
+    return {n: 7, unit: 'DAY'};
   }
-  const unit = { d: 'DAY', h: 'HOUR', w: 'WEEK', '': 'DAY' }[m[2].toLowerCase()];
-  return { n: parseInt(m[1], 10) || 7, unit };
+  const unit = {d: 'DAY', h: 'HOUR', w: 'WEEK', '': 'DAY'}[m[2].toLowerCase()];
+  return {n: parseInt(m[1], 10) || 7, unit};
 })();
 
 if (!TOKEN || !PROJECT) {
-  console.error('❌ POSTHOG_PERSONAL_API_TOKEN and POSTHOG_PROJECT_ID must be set. Source .env.local or set the secrets.');
+  console.error(
+    '❌ POSTHOG_PERSONAL_API_TOKEN and POSTHOG_PROJECT_ID must be set. Source .env.local or set the secrets.',
+  );
   process.exit(2);
 }
 
@@ -151,14 +157,38 @@ const KEY_EVENTS = [
 // Health ratios: name -> { num, den, dir }. dir='down' means a DROP is bad
 // (the feature is being used less); dir='up' means a RISE is bad.
 const RATIOS = [
-  { key: 'listen_start_rate', label: 'playback_started / app_opened', num: 'playback_started', den: 'app_opened', dir: 'down',
-    hint: 'Fewer sessions reach playback. Audio init, catalog load, or the Listen tab may be failing on this build.' },
-  { key: 'listen_complete_rate', label: 'playback_completed / playback_started', num: 'playback_completed', den: 'playback_started', dir: 'down',
-    hint: 'Sessions start but do not complete. Correlates with the #54 "recitation stops mid-ayah" class (Android foreground-service kill / audio drop).' },
-  { key: 'meaningful_listen_rate', label: 'meaningful_listen / app_opened', num: 'meaningful_listen', den: 'app_opened', dir: 'down',
-    hint: 'Core engagement (a real listen) dropped. Broad regression signal.' },
-  { key: 'mushaf_open_rate', label: 'mushaf_page_opened / app_opened', num: 'mushaf_page_opened', den: 'app_opened', dir: 'down',
-    hint: 'Mushaf usage dropped. Skia/SQLite preload or navigation into the Mushaf tab may be failing.' },
+  {
+    key: 'listen_start_rate',
+    label: 'playback_started / app_opened',
+    num: 'playback_started',
+    den: 'app_opened',
+    dir: 'down',
+    hint: 'Fewer sessions reach playback. Audio init, catalog load, or the Listen tab may be failing on this build.',
+  },
+  {
+    key: 'listen_complete_rate',
+    label: 'playback_completed / playback_started',
+    num: 'playback_completed',
+    den: 'playback_started',
+    dir: 'down',
+    hint: 'Sessions start but do not complete. Correlates with the #54 "recitation stops mid-ayah" class (Android foreground-service kill / audio drop).',
+  },
+  {
+    key: 'meaningful_listen_rate',
+    label: 'meaningful_listen / app_opened',
+    num: 'meaningful_listen',
+    den: 'app_opened',
+    dir: 'down',
+    hint: 'Core engagement (a real listen) dropped. Broad regression signal.',
+  },
+  {
+    key: 'mushaf_open_rate',
+    label: 'mushaf_page_opened / app_opened',
+    num: 'mushaf_page_opened',
+    den: 'app_opened',
+    dir: 'down',
+    hint: 'Mushaf usage dropped. Skia/SQLite preload or navigation into the Mushaf tab may be failing.',
+  },
   // RETIRED 2026-06-13 (issue #163): skip_rate = playback_skipped / playback_started
   // was structurally misleading. `playback_skipped` is ALSO emitted by auto-advance
   // (skipToNext is called from handleTrackEnd on didJustFinish — services/player/store/
@@ -180,18 +210,21 @@ const RATIOS = [
 // feature is still caught by the zero/near-zero per-user tripwire (Signal 2),
 // which only fires when the event reaches ~0 users — not on a noisy swing.
 // Remove a key here only after a deliberate per-user re-validation.
-const SUPPRESSED_RATIOS = new Set(['meaningful_listen_rate', 'mushaf_open_rate']);
+const SUPPRESSED_RATIOS = new Set([
+  'meaningful_listen_rate',
+  'mushaf_open_rate',
+]);
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-async function ph(path, { method = 'GET', body } = {}) {
+async function ph(path, {method = 'GET', body} = {}) {
   const url = `${HOST}/api/projects/${PROJECT}${path}`;
   const res = await fetch(url, {
     method,
     headers: {
       Authorization: `Bearer ${TOKEN}`,
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(body ? {'Content-Type': 'application/json'} : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -203,11 +236,14 @@ async function ph(path, { method = 'GET', body } = {}) {
 }
 
 async function hogql(query) {
-  const out = await ph('/query/', { method: 'POST', body: { query: { kind: 'HogQLQuery', query } } });
+  const out = await ph('/query/', {
+    method: 'POST',
+    body: {query: {kind: 'HogQLQuery', query}},
+  });
   return out.results || [];
 }
 
-function gh(args, { input } = {}) {
+function gh(args, {input} = {}) {
   try {
     return execFileSync('gh', args, {
       encoding: 'utf8',
@@ -223,8 +259,12 @@ function gh(args, { input } = {}) {
 
 // "3.1.8" > "3.1.6". Returns >0 if a>b, <0 if a<b, 0 if equal/unparseable.
 function semverCmp(a, b) {
-  const pa = String(a).split('.').map((n) => parseInt(n, 10) || 0);
-  const pb = String(b).split('.').map((n) => parseInt(n, 10) || 0);
+  const pa = String(a)
+    .split('.')
+    .map(n => parseInt(n, 10) || 0);
+  const pb = String(b)
+    .split('.')
+    .map(n => parseInt(n, 10) || 0);
   for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
     const d = (pa[i] || 0) - (pb[i] || 0);
     if (d) return d;
@@ -232,7 +272,7 @@ function semverCmp(a, b) {
   return 0;
 }
 
-const pct = (x) => (x == null ? '—' : `${(x * 100).toFixed(1)}%`);
+const pct = x => (x == null ? '—' : `${(x * 100).toFixed(1)}%`);
 const ratio = (counts, num, den) => {
   const d = counts[den] || 0;
   if (!d) return null;
@@ -255,7 +295,16 @@ function ensureLabels(labels) {
   };
   for (const l of labels) {
     try {
-      gh(['label', 'create', l, '--repo', GH_REPO, '--color', palette[l] || 'ededed', '--force']);
+      gh([
+        'label',
+        'create',
+        l,
+        '--repo',
+        GH_REPO,
+        '--color',
+        palette[l] || 'ededed',
+        '--force',
+      ]);
     } catch {
       /* exists / race — fine */
     }
@@ -282,8 +331,10 @@ async function main() {
     flagState = await ph(`/feature_flags/${FLAG_ID}/`);
   } catch {
     try {
-      const list = await ph(`/feature_flags/?search=${encodeURIComponent(FLAG_KEY)}`);
-      flagState = (list.results || []).find((f) => f.key === FLAG_KEY) || null;
+      const list = await ph(
+        `/feature_flags/?search=${encodeURIComponent(FLAG_KEY)}`,
+      );
+      flagState = (list.results || []).find(f => f.key === FLAG_KEY) || null;
     } catch (e) {
       console.warn(`  ⚠ could not read feature flag: ${e.message}`);
     }
@@ -291,7 +342,9 @@ async function main() {
   if (flagState) {
     const rollout = flagState?.filters?.groups?.[0]?.rollout_percentage;
     const active = !!flagState.active;
-    console.log(`  flag ${FLAG_KEY}: active=${active} rollout=${rollout ?? '—'}%`);
+    console.log(
+      `  flag ${FLAG_KEY}: active=${active} rollout=${rollout ?? '—'}%`,
+    );
     if (!active || rollout === 0) {
       signals.push({
         key: `flag-off:${FLAG_KEY}`,
@@ -321,7 +374,7 @@ async function main() {
   // restricts to persons whose FIRST-EVER event is >= N days old, so a build's
   // brand-new installers (who haven't had time to convert) don't drag the rate.
   // -------------------------------------------------------------------------
-  const evList = KEY_EVENTS.map((e) => `'${e}'`).join(',');
+  const evList = KEY_EVENTS.map(e => `'${e}'`).join(',');
   const maturityClause =
     COHORT_MATURITY_DAYS > 0
       ? `AND person_id IN (
@@ -348,8 +401,8 @@ async function main() {
   }
   // `counts(v)` now returns the per-USER reach per event; `opensOf` = distinct
   // app_opened USERS (the per-user funnel denominator).
-  const counts = (v) => ({ ...(byVer[v] || {}) });
-  const opensOf = (v) => byVer[v]?.[ANCHOR] || 0;
+  const counts = v => ({...(byVer[v] || {})});
+  const opensOf = v => byVer[v]?.[ANCHOR] || 0;
 
   const versions = Object.keys(byVer).sort(semverCmp); // ascending
   if (versions.length === 0) {
@@ -360,7 +413,7 @@ async function main() {
     // BASELINE = the version (other than candidate) with the most app_opened
     // USERS — the established, well-sampled stable build to compare against.
     const baseline = versions
-      .filter((v) => v !== candidate)
+      .filter(v => v !== candidate)
       .sort((a, b) => opensOf(b) - opensOf(a))[0];
 
     const cOpens = opensOf(candidate); // distinct users
@@ -368,11 +421,15 @@ async function main() {
     const bOpens = baseline ? opensOf(baseline) : 0;
     console.log(
       `  candidate=${candidate} (app_opened users=${cOpens})  baseline=${baseline || '—'} (users=${bOpens})` +
-        (COHORT_MATURITY_DAYS ? `  [cohort-maturity ${COHORT_MATURITY_DAYS}d]` : ''),
+        (COHORT_MATURITY_DAYS
+          ? `  [cohort-maturity ${COHORT_MATURITY_DAYS}d]`
+          : ''),
     );
 
     if (cOpens < TRIPWIRE_OPENS) {
-      console.log(`  ⏳ candidate ${candidate} has ${cOpens} < ${TRIPWIRE_OPENS} app_opened users — insufficient volume; watching, filing nothing.`);
+      console.log(
+        `  ⏳ candidate ${candidate} has ${cOpens} < ${TRIPWIRE_OPENS} app_opened users — insufficient volume; watching, filing nothing.`,
+      );
     } else {
       // SIGNAL 2 — zero tripwire (PER-USER). A downstream key event reaches ~0%
       // of users on a build with real traffic, vs a baseline where it did.
@@ -386,8 +443,10 @@ async function main() {
         // Only trip vs-baseline when the baseline is trusted (>= min users);
         // the absolute-zero arm needs no baseline trust (it's denominator-free).
         const baselineHadIt = baselineTrusted && bRate != null && bRate > 0.05;
-        const crateredVsBaseline = baselineHadIt && (cRate == null || cRate <= bRate * 0.1);
-        const crateredAbsolute = cN === 0 && cOpens >= TRIPWIRE_OPENS && baselineHadIt;
+        const crateredVsBaseline =
+          baselineHadIt && (cRate == null || cRate <= bRate * 0.1);
+        const crateredAbsolute =
+          cN === 0 && cOpens >= TRIPWIRE_OPENS && baselineHadIt;
         if (crateredVsBaseline || crateredAbsolute) {
           signals.push({
             key: `event-zero:${ev}:${candidate}`,
@@ -396,13 +455,21 @@ async function main() {
             title: `[PostHog] "${ev}" reaches ~0 users on ${candidate} (${pct(cRate)} vs ${pct(bRate)} baseline, per-user)`,
             body: regressionBody({
               kind: 'Zero/near-zero per-user tripwire',
-              candidate, baseline, cOpens, bOpens,
-              metric: `distinct users with ${ev} / distinct users with ${ANCHOR}`, cRate, bRate,
+              candidate,
+              baseline,
+              cOpens,
+              bOpens,
+              metric: `distinct users with ${ev} / distinct users with ${ANCHOR}`,
+              cRate,
+              bRate,
               hint:
                 `\`${ev}\` reached essentially NO users on ${candidate} (${cOpens} app_opened users), while the baseline ` +
                 `had it at ${pct(bRate)} per-user. A downstream feature appears **broken on launch** for this build — the ` +
-                (ev.startsWith('playback') ? '#54 audio-init / catalog class' :
-                  ev === 'mushaf_page_opened' ? 'Mushaf preload / navigation class' : 'engagement-collapse class') +
+                (ev.startsWith('playback')
+                  ? '#54 audio-init / catalog class'
+                  : ev === 'mushaf_page_opened'
+                    ? 'Mushaf preload / navigation class'
+                    : 'engagement-collapse class') +
                 `. Cross-check Sentry for crashes on build/version ${candidate}.`,
             }),
           });
@@ -415,7 +482,9 @@ async function main() {
       if (baseline && cOpens >= MIN_OPENS && baselineTrusted) {
         for (const r of RATIOS) {
           if (SUPPRESSED_RATIOS.has(r.key)) {
-            console.log(`  · ratio ${r.key} suppressed (debunked measurement-artifact class — see RATIOS).`);
+            console.log(
+              `  · ratio ${r.key} suppressed (debunked measurement-artifact class — see RATIOS).`,
+            );
             continue;
           }
           const cR = ratio(cCounts, r.num, r.den); // per-user
@@ -431,16 +500,26 @@ async function main() {
               title: `[PostHog] ${r.label} (per-user) ${r.dir === 'down' ? 'dropped' : 'rose'} ${Math.abs(rel * 100).toFixed(0)}% on ${candidate}`,
               body: regressionBody({
                 kind: 'Per-user conversion regression',
-                candidate, baseline, cOpens, bOpens,
-                metric: `${r.label} (per distinct user)`, cRate: cR, bRate: bR, hint: r.hint,
+                candidate,
+                baseline,
+                cOpens,
+                bOpens,
+                metric: `${r.label} (per distinct user)`,
+                cRate: cR,
+                bRate: bR,
+                hint: r.hint,
               }),
             });
           }
         }
       } else if (baseline && !baselineTrusted) {
-        console.log(`  · ratio checks skipped — baseline ${baseline} has ${bOpens} < ${MIN_BASELINE_USERS} users (the 11-user-baseline trap guard).`);
+        console.log(
+          `  · ratio checks skipped — baseline ${baseline} has ${bOpens} < ${MIN_BASELINE_USERS} users (the 11-user-baseline trap guard).`,
+        );
       } else if (baseline) {
-        console.log(`  · ratio checks skipped — candidate ${candidate} has ${cOpens} < ${MIN_OPENS} app_opened users.`);
+        console.log(
+          `  · ratio checks skipped — candidate ${candidate} has ${cOpens} < ${MIN_OPENS} app_opened users.`,
+        );
       }
     }
   }
@@ -511,7 +590,7 @@ async function main() {
     if (!rows.length) continue;
     // Newest version (by semver) that has this fault in the window.
     const latest = rows
-      .map((r) => String(r[0]))
+      .map(r => String(r[0]))
       .filter(Boolean)
       .sort(semverCmp)
       .pop();
@@ -547,11 +626,26 @@ async function main() {
   let filedKeys = new Set();
   try {
     const existing = JSON.parse(
-      gh(['issue', 'list', '--repo', GH_REPO, '--label', LABEL, '--state', 'all', '--limit', '500', '--json', 'body']),
+      gh([
+        'issue',
+        'list',
+        '--repo',
+        GH_REPO,
+        '--label',
+        LABEL,
+        '--state',
+        'all',
+        '--limit',
+        '500',
+        '--json',
+        'body',
+      ]),
     );
     for (const e of existing) {
-      const m = (e.body || '').match(new RegExp(`${MARKER_PREFIX}([^\\s>]+)`, 'g'));
-      if (m) m.forEach((s) => filedKeys.add(s.slice(MARKER_PREFIX.length)));
+      const m = (e.body || '').match(
+        new RegExp(`${MARKER_PREFIX}([^\\s>]+)`, 'g'),
+      );
+      if (m) m.forEach(s => filedKeys.add(s.slice(MARKER_PREFIX.length)));
     }
   } catch (e) {
     console.warn(`  ⚠ could not list existing issues for dedup: ${e.message}`);
@@ -560,11 +654,13 @@ async function main() {
       process.exit(1);
     }
   }
-  const fresh = signals.filter((s) => !filedKeys.has(s.key));
-  console.log(`  signals: ${signals.length} total, ${fresh.length} new  [${filedKeys.size} already filed]`);
+  const fresh = signals.filter(s => !filedKeys.has(s.key));
+  console.log(
+    `  signals: ${signals.length} total, ${fresh.length} new  [${filedKeys.size} already filed]`,
+  );
 
   // Cap.
-  const sevRank = { critical: 4, high: 3, medium: 2, low: 1 };
+  const sevRank = {critical: 4, high: 3, medium: 2, low: 1};
   fresh.sort((a, b) => (sevRank[b.severity] || 0) - (sevRank[a.severity] || 0));
   const toFile = fresh.slice(0, MAX);
   const overflow = fresh.length - toFile.length;
@@ -584,7 +680,12 @@ async function main() {
       console.log('\n' + '─'.repeat(72));
       console.log(`WOULD FILE: ${s.title}`);
       console.log(`  labels: ${labels.join(', ')}`);
-      console.log(body.split('\n').map((l) => '  ' + l).join('\n'));
+      console.log(
+        body
+          .split('\n')
+          .map(l => '  ' + l)
+          .join('\n'),
+      );
       filed++;
       continue;
     }
@@ -592,8 +693,15 @@ async function main() {
     const bodyFile = join(tmp, `${s.key.replace(/[^a-z0-9]+/gi, '_')}.md`);
     writeFileSync(bodyFile, body);
     const url = gh([
-      'issue', 'create', '--repo', GH_REPO, '--title', s.title.slice(0, 140), '--body-file', bodyFile,
-      ...labels.flatMap((l) => ['--label', l]),
+      'issue',
+      'create',
+      '--repo',
+      GH_REPO,
+      '--title',
+      s.title.slice(0, 140),
+      '--body-file',
+      bodyFile,
+      ...labels.flatMap(l => ['--label', l]),
     ]);
     console.log(`  ✅ filed ${s.key} → ${url}`);
     filed++;
@@ -607,12 +715,22 @@ async function main() {
     writeFileSync(
       process.env.GITHUB_OUTPUT,
       `filed=${DRY_RUN ? 0 : filed}\nnew=${fresh.length}\ndeferred=${overflow}\n`,
-      { flag: 'a' },
+      {flag: 'a'},
     );
   }
 }
 
-function regressionBody({ kind, candidate, baseline, cOpens, bOpens, metric, cRate, bRate, hint }) {
+function regressionBody({
+  kind,
+  candidate,
+  baseline,
+  cOpens,
+  bOpens,
+  metric,
+  cRate,
+  bRate,
+  hint,
+}) {
   return `> Filed automatically by \`scripts/posthog-triage.mjs\` (see \`.github/workflows/diagnostics-watch.yml\`).
 
 ## PostHog: ${kind}
@@ -641,9 +759,12 @@ ${hint}
 
 // Discrete-fault issue body — a silent-hang fault detector fired (no ratio, no
 // baseline; the event's mere existence on the latest build is the signal).
-function faultBody({ event, label, hint, version, total, users, rows }) {
+function faultBody({event, label, hint, version, total, users, rows}) {
   const table = rows
-    .map(([ver, build, n, u]) => `| \`${ver}\` | \`${build ?? '—'}\` | ${n} | ${u} |`)
+    .map(
+      ([ver, build, n, u]) =>
+        `| \`${ver}\` | \`${build ?? '—'}\` | ${n} | ${u} |`,
+    )
     .join('\n');
   return `> Filed automatically by \`scripts/posthog-triage.mjs\` (see \`.github/workflows/diagnostics-watch.yml\`).
 
@@ -673,7 +794,7 @@ ${hint}
 `;
 }
 
-main().catch((e) => {
+main().catch(e => {
   console.error(`❌ ${e.message}`);
   process.exit(1);
 });

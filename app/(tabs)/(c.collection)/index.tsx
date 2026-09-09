@@ -156,11 +156,7 @@ export default function CollectionScreen() {
             id: 'reflections',
             label: 'Reflections',
             icon: (
-              <Feather
-                name="users"
-                size={moderateScale(22)}
-                color="#5645a1"
-              />
+              <Feather name="users" size={moderateScale(22)} color="#5645a1" />
             ),
             color: '#5645a1',
             count: reflectionCount,
@@ -169,15 +165,19 @@ export default function CollectionScreen() {
           },
         ]
       : []),
-    ...(isFeatureEnabled('userUploads') ? [{
-      id: 'uploads',
-      label: 'Uploads',
-      icon: <MicrophoneIcon color="#8B5CF6" size={moderateScale(22)} />,
-      color: '#8B5CF6',
-      count: uploadsTotalCount,
-      emptyText: 'No uploads yet',
-      route: '/collection/uploads',
-    }] : []),
+    ...(isFeatureEnabled('userUploads')
+      ? [
+          {
+            id: 'uploads',
+            label: 'Uploads',
+            icon: <MicrophoneIcon color="#8B5CF6" size={moderateScale(22)} />,
+            color: '#8B5CF6',
+            count: uploadsTotalCount,
+            emptyText: 'No uploads yet',
+            route: '/collection/uploads',
+          },
+        ]
+      : []),
   ];
 
   return (

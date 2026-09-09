@@ -81,8 +81,7 @@ const DROP_NON_PROD_INGESTION = __DEV__ || !Device.isDevice;
  * loads from AsyncStorage asynchronously, so on a cold launch the in-memory
  * value is the default (`true`) until the stored choice arrives. Returning
  * `false` while un-hydrated guarantees we never emit an event (or identify a
- * person) before the user's saved opt-out is known. Mirrors the upstream
- * Bayaan #304 fix.
+ * person) before the user's saved opt-out is known.
  */
 function isConsentGranted(): boolean {
   if (!useAnalyticsConsentStore.persist.hasHydrated()) return false;

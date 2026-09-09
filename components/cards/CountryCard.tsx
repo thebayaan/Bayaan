@@ -164,7 +164,7 @@ function createStyles(
       borderRadius: moderateScale(4),
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: Color(theme.colors.text).alpha(0.10).toString(),
+      backgroundColor: Color(theme.colors.text).alpha(0.1).toString(),
       borderWidth: 1,
       borderColor: Color(theme.colors.text).alpha(0.18).toString(),
     },

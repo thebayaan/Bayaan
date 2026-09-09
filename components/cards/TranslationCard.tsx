@@ -50,10 +50,7 @@ function TranslationCard({
     return (
       <Pressable onPress={onPress}>
         <GlassView
-          style={StyleSheet.flatten([
-            styles.container,
-            styles.glassContainer,
-          ])}
+          style={StyleSheet.flatten([styles.container, styles.glassContainer])}
           glassEffectStyle="regular"
           colorScheme={glassColorScheme}>
           {content}

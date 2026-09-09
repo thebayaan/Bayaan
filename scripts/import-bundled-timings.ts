@@ -96,7 +96,11 @@ function normalize(
   const fmt = format === 'auto' ? detectFormat(raw) : format;
 
   if (fmt === 'mp3quran') {
-    const data = raw as Array<{ayah: number; start_time: number; end_time: number}>;
+    const data = raw as Array<{
+      ayah: number;
+      start_time: number;
+      end_time: number;
+    }>;
     return data.map(t => ({
       surahNumber,
       ayahNumber: t.ayah,
@@ -154,7 +158,11 @@ function main() {
   for (const file of readdirSync(inputDir).sort()) {
     if (!file.endsWith('.json')) continue;
     const surahNumber = parseInt(basename(file, '.json'), 10);
-    if (!Number.isInteger(surahNumber) || surahNumber < 1 || surahNumber > 114) {
+    if (
+      !Number.isInteger(surahNumber) ||
+      surahNumber < 1 ||
+      surahNumber > 114
+    ) {
       continue;
     }
     const raw = JSON.parse(readFileSync(join(inputDir, file), 'utf8'));

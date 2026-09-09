@@ -291,7 +291,10 @@ export const QueueList: React.FC<QueueListProps> = ({
           {/* @ai B2: show source context so user knows where this queue came from */}
           {queueTitle ? (
             <Text
-              style={[styles.headerSubtitle, {color: theme.colors.textSecondary}]}
+              style={[
+                styles.headerSubtitle,
+                {color: theme.colors.textSecondary},
+              ]}
               numberOfLines={1}>
               {queueTitle}
             </Text>
@@ -304,7 +307,13 @@ export const QueueList: React.FC<QueueListProps> = ({
         </View>
       </View>
     ),
-    [theme.colors.border, theme.colors.text, theme.colors.textSecondary, tracks.length, queueTitle],
+    [
+      theme.colors.border,
+      theme.colors.text,
+      theme.colors.textSecondary,
+      tracks.length,
+      queueTitle,
+    ],
   );
 
   if (!tracks?.length) {
