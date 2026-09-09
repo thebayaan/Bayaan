@@ -49,6 +49,8 @@ import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
 import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
+import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
+import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import {useMushafAutoPageTurn} from '@/hooks/useMushafAutoPageTurn';
 import {MushafPlayerBar} from './MushafPlayerBar';
 import SkiaPage from './skia/SkiaPage';
@@ -597,6 +599,14 @@ export default function MushafViewer({
   const insets = useSafeAreaInsets();
   const {isTablet} = useResponsive();
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
+  // A paged, `inverted` FlatList preserves its pixel scroll offset when its
+  // items resize on rotation, so the visible page drifts to a different index
+  // (old offset ÷ new item width); `initialScrollIndex` is mount-only and never
+  // re-fires. Remount the list on an orientation flip via this key so it starts
+  // fresh at `initialScrollIndex = currentPage` and never inherits the stale
+  // offset. Keyed on orientation (not raw dimensions) so the on-screen keyboard
+  // shrinking the height never remounts the reader.
+  const orientationKey = windowWidth > windowHeight ? 'landscape' : 'portrait';
 
   // Measured size of the FlatList container. Using `useWindowDimensions()`
   // alone overestimates the available space on iPad because the stack
@@ -684,6 +694,28 @@ export default function MushafViewer({
     : {};
 
   const currentSurahId = pageToSurah[currentPage] || 1;
+
+  // @ai #276 — load verse annotations for every surah on the current page.
+  // Nothing in the horizontal paged pipeline loaded the store before, so
+  // bookmark tints never painted and the long-press sheet showed stale
+  // bookmark state on cold entry (tapping it then INSERTed a duplicate row).
+  // Multi-surah aware because Juz-'Amma pages hold several surahs; the
+  // continuous views' own per-surah loads become subset no-ops against this.
+  const loadAnnotationsForSurahs = useVerseAnnotationsStore(
+    s => s.loadAnnotationsForSurahs,
+  );
+  useEffect(() => {
+    const verseKeys =
+      mushafVerseMapService.getOrderedVerseKeysForPage(currentPage);
+    let surahs = [
+      ...new Set(verseKeys.map(vk => Number(vk.split(':')[0]))),
+    ].filter(n => Number.isFinite(n) && n > 0);
+    if (surahs.length === 0 && digitalKhattDataService.initialized) {
+      const fallback = digitalKhattDataService.getPageToSurah()[currentPage];
+      if (fallback) surahs = [fallback];
+    }
+    if (surahs.length > 0) void loadAnnotationsForSurahs(surahs);
+  }, [currentPage, loadAnnotationsForSurahs]);
 
   // --- Analytics: mushaf page tracking ---
   const pageReadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -904,20 +936,6 @@ export default function MushafViewer({
       metrics.facingPages ? pageToSpreadIndex(page) : page - 1,
     [metrics.facingPages],
   );
-
-  // #258 — the reader re-anchors across rotation via the orientation `key` on
-  // the list(s) below (`orientationKey`). A paged native list preserves its
-  // pixel scroll offset when its items resize on rotation, so the visible page
-  // drifts (old offset ÷ new item width); `initialScrollIndex` is mount-only and
-  // never re-fires. Rather than let the drift happen and correct it a frame
-  // later (which flashes the wrong page), the `key` remounts the list on an
-  // orientation flip so it starts fresh at `initialScrollIndex = currentPage`
-  // and never inherits the stale offset — no drift, so nothing to mask.
-  // (MVCP / `maintainVisibleContentPosition` does NOT anchor this inverted paged
-  // list across a rotation resize — verified on-device — so the remount is the
-  // fix.) Keyed on orientation, not raw dimensions, so the on-screen keyboard
-  // shrinking the height never remounts the reader.
-  const orientationKey = windowWidth > windowHeight ? 'landscape' : 'portrait';
 
   const navigateToPage = useCallback(
     (targetPage: number) => {
