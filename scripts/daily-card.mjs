@@ -443,7 +443,8 @@ async function sentryFailures(release, builds, cfg) {
 //   SHIPPED       build/auto-sprint-last.json  — written by post-sprint Step 14b/16
 //   HELD          `needs-decision` issues       — the owner's queue (design / copy / product)
 //   REPLY DRAFTS  `reply-draft` issues          — store-review replies awaiting the owner's numbers
-//   CI FOLLOW-UP  remediation-drafted drafts with a red check — the loop's Step 3.5 queue
+//   CI FOLLOW-UP  remediation-drafted drafts blocked by a red check OR a base
+//                 conflict — the loop's Step 3.5 queue
 
 const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 const BUILD_DIR = process.env.QARIAH_BUILD_DIR || 'build';
@@ -544,7 +545,7 @@ function ciFollowUpLines() {
       '--limit',
       '60',
       '--json',
-      'number,title,headRefName,labels,statusCheckRollup',
+      'number,title,headRefName,labels,statusCheckRollup,mergeable',
     ]);
     // A loop draft = label OR branch pattern (the label sat on the issues only until
     // 2026-09-07, so a label-only query saw nothing). ops/* and repro-* are not fixes.
@@ -553,14 +554,26 @@ function ciFollowUpLines() {
         /^qariah\/(fix|triage)-/.test(r.headRefName || '')) &&
       !/^(ops\/|qariah\/repro-)/.test(r.headRefName || '');
     const rows = all.filter(isLoop);
-    const red = rows.filter(r =>
+    // A draft is blocked by a red check OR by a conflict with the base. The
+    // auto-sprint adopts neither, so reporting only checks called a CONFLICTING
+    // draft "green" and parked it silently (observed on #331, 2026-09-08).
+    const redCheck = r =>
       (r.statusCheckRollup || []).some(c =>
         /FAIL|ERROR|TIMED_OUT|CANCELLED/i.test(c.conclusion || c.state || ''),
-      ),
-    );
+      );
+    const conflicting = r => r.mergeable === 'CONFLICTING';
+    const blocked = rows.filter(r => redCheck(r) || conflicting(r));
     if (!rows.length) return ['no open loop drafts'];
-    if (!red.length) return [`all ${rows.length} loop drafts green`];
-    return red.map(r => `PR #${r.number} ${r.title.slice(0, 60)} — red check`);
+    if (!blocked.length) return [`all ${rows.length} loop drafts green`];
+    return blocked.map(r => {
+      const why = [
+        redCheck(r) ? 'red check' : null,
+        conflicting(r) ? 'CONFLICTING with base' : null,
+      ]
+        .filter(Boolean)
+        .join(' + ');
+      return `PR #${r.number} ${r.title.slice(0, 60)} — ${why}`;
+    });
   } catch {
     return ['unavailable (gh offline or unauthenticated)'];
   }

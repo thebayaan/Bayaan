@@ -54,7 +54,7 @@ Pick the **single highest-severity** entry from `loopQueue`. If you must classif
 - **NOT** any of: `user-review` (a star review), `release-health` (a promote gate),
   `investigate`/`posthog` (no stack — human call), a `play-store`+`crash`/`anr` native crash
   (no JS stack), a `testflight`/`app-store` tester submission (content/UX judgment), an
-  `incident` umbrella parent, or already `remediation-drafted`/`investigating`/`blocked`/`wontfix`.
+  `incident` umbrella parent, or already `remediation-drafted`/`investigate`/`blocked`/`wontfix`.
 - **NOT** pinned-open or fixed-in-build per `docs/operations/triage-state.md` (under active
   work / already merged — re-fixing it wastes a PR).
 
@@ -81,7 +81,7 @@ reviewable PRs beat a batch.
   Exit 0 → proceed; the block's `Signature:` is your `--signature` for Step 5 and
   `Bug class:` routes the verification (A → Jest · B → device). Exit 1 → the label
   was applied without a valid block: **remove `loop-actionable`, add
-  `investigating`, comment with the `missing` list, and skip.** Never draft from
+  `investigate`, comment with the `missing` list, and skip.** Never draft from
   the prose. The label alone never earns a PR — the parser does (belt and
   suspenders with `scripts/lib/triage-taxonomy.mjs` rule 4b).
 - Re-read the Sentry breakdown in the issue body: is it on a build **older than
