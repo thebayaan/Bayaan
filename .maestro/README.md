@@ -13,6 +13,19 @@ scripts/with-device-lock.sh --label="smoke" -- maestro test .maestro/flows/smoke
 scripts/with-device-lock.sh --label="smoke" -- maestro test .maestro/flows/smoke/00-launch.yaml
 ```
 
+### iOS simulator — exclude the `android-only` tag
+
+`04-mini-player-close` is Android-only: iOS merges the mini-player bar into one composed a11y
+label, so the ✕ cannot be tapped individually and a loosened selector passes for the WRONG
+reason (it expands the player sheet instead of closing it). See #401. Run the iOS gate as:
+
+```bash
+maestro --device <sim-udid> test --exclude-tags=android-only .maestro/flows/smoke/
+```
+
+Expected: **5/5 on Android, 4/4 on iOS.** `platform:` in the flow config is not honoured by
+Maestro 2.10.0 — the tag is the mechanism.
+
 Install the build under test first if needed: `scripts/android-device-smoke.sh --apk=<release.apk>` (it self-locks — see below).
 
 ## Device contention (there is ONE Pixel)
