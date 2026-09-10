@@ -473,9 +473,12 @@ export interface V1RestoreCheckedProps {
 }
 
 /** The user tapped Restore and the merge completed. `restored_total` is the
- *  headline (the number the user was promised); the 8 skip/add counters are the
- *  breakdown that explains a disappointing total. All 9 already existed on
- *  `RestoreMergeResult` and were thrown away after building a toast string. */
+ *  headline (the number the user was promised); the 11 add/skip/already-present
+ *  counters are the breakdown that explains a disappointing total. All 12 come
+ *  off `RestoreMergeResult` — the 11 counters are its fields verbatim,
+ *  `restored_total` is the sum of the three `*_added` ones — and every one of
+ *  them was thrown away after building a toast string before this event
+ *  existed. */
 export interface V1RestoreMergedProps {
   platform: string;
   restored_total: number;
@@ -489,6 +492,21 @@ export interface V1RestoreMergedProps {
   recitations_skipped_no_rewayat: number;
   /** Items the candidate offered — the denominator for restored_total. */
   candidate_total: number;
+  /** Items that resolved to a v2 target the user already had locally. Neither
+   *  added nor skipped, so before #388 they were invisible here — which made a
+   *  benign re-run (restored 0, every skip 0) unreadable in the funnel and
+   *  indistinguishable from a real merge failure. `added + skipped +
+   *  already_present` should reconcile to `candidate_total`.
+   *
+   *  One honest exception: the plain-surah branch writes through a single
+   *  try/catch, so an AsyncStorage failure aborts the whole surah loop and
+   *  leaves those rows counted in NEITHER `surahs_added` nor
+   *  `surahs_already_present`. The sum then falls short of `candidate_total`
+   *  by the surahs that never got read. Reciters and recitations always
+   *  reconcile. */
+  reciters_already_present: number;
+  recitations_already_present: number;
+  surahs_already_present: number;
 }
 
 /** The user declined the restore (Skip, backdrop dismiss, or the zero-item

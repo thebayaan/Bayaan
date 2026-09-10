@@ -6,8 +6,7 @@
  */
 
 import {create} from 'zustand';
-import {createJSONStorage, persist} from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {persist} from 'zustand/middleware';
 import type {AyahTimestamp} from '@/types/timestamps';
 import {RECITERS} from '@/data/reciterData';
 import {timestampService} from '@/services/timestamps/TimestampService';
@@ -15,6 +14,7 @@ import {timestampFetchService} from '@/services/timestamps/TimestampFetchService
 import {mushafAudioService} from '@/services/audio/MushafAudioService';
 import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import {resolveMushafAudioUrl} from '@/utils/mushafAudioUtils';
+import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
 
 const STORAGE_KEY = 'mushaf-player-store';
 
@@ -426,7 +426,7 @@ export const useMushafPlayerStore = create<MushafPlayerStoreState>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: guardedJSONStorage(STORAGE_KEY),
       partialize: state => ({
         rewayatId: state.rewayatId,
         reciterName: state.reciterName,

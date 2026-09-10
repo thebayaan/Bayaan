@@ -1,6 +1,6 @@
 import {create} from 'zustand';
-import {persist, createJSONStorage} from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {persist} from 'zustand/middleware';
+import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
 
 // Constants for font sizing (same as mushafSettingsStore for consistency)
 export const DISPLAY_MIN = 1;
@@ -61,7 +61,7 @@ export const useAdhkarSettingsStore = create<AdhkarSettingsState>()(
     }),
     {
       name: 'adhkar-settings',
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: guardedJSONStorage('adhkar-settings'),
     },
   ),
 );
