@@ -43,22 +43,53 @@ const Sentry = require('@sentry/react-native');
 
 const mockShowToast = showToast as jest.MockedFunction<typeof showToast>;
 
-/** The exact iOS shape seen in production: 27 of QARIAHV2-20's 40 events. */
+/**
+ * The iOS shape as it ACTUALLY reaches JS: message only, no `code`, no
+ * `domain`.
+ *
+ * This matters, and an earlier version of this file got it wrong. Native
+ * builds the rejection at `RNCAsyncStorage.mm:572` via
+ * `RCTMakeError(@"Failed to write manifest file.", error, nil)`, and
+ * `RCTUtils.mm:529-538` returns a FLAT dict carrying only `message` (the
+ * `extraData` argument is nil here). async-storage's own `convertError` then
+ * does `new Error(error.message)` and attaches `key` — and nothing else.
+ * Android is the same: `AsyncStorageModule.java:209` →
+ * `AsyncStorageErrorUtil.getError(null, e.getMessage())`, message and `key`.
+ *
+ * So a rejected `setItem` NEVER carries `code` or `domain`, and the two
+ * `code`-based branches in `classifyStorageWriteError` are unreachable in
+ * production. Fixtures that set `code` return early and never evaluate
+ * `OUT_OF_SPACE_TEXT` — which is the single line the shipped behaviour
+ * actually depends on. These fixtures therefore carry the message alone.
+ *
+ * 27 of QARIAHV2-20's first 40 events are this iOS shape.
+ */
 function iosOutOfSpaceError(): Error {
-  return Object.assign(
-    new Error(
-      'Failed to write manifest file.Error Domain=NSCocoaErrorDomain Code=640 ' +
-        '"The file couldn’t be saved because there isn’t enough space."',
-    ),
-    {code: '640', domain: 'NSCocoaErrorDomain'},
+  return new Error(
+    'Failed to write manifest file.Error Domain=NSCocoaErrorDomain Code=640 ' +
+      '"The file couldn’t be saved because there isn’t enough space." ' +
+      'UserInfo={NSFilePath=/var/mobile/.../manifest.json}',
   );
 }
 
-/** The exact Android shape seen in production: 11 of the 40 events. */
+/** The Android shape as it reaches JS: message only. 11 of the 40 events. */
 function androidOutOfSpaceError(): Error {
-  return Object.assign(
-    new Error('database or disk is full (code 13 SQLITE_FULL)'),
-    {code: 13},
+  return new Error('database or disk is full (code 13 SQLITE_FULL[13])');
+}
+
+/** Android before API 28, which omits the bracketed extended result code. */
+function androidOutOfSpaceErrorLegacy(): Error {
+  return new Error('database or disk is full (code 13)');
+}
+
+/**
+ * iOS without the `UserInfo=` tail — some frames stringify the NSError more
+ * tersely. Still must classify on `Code=640`.
+ */
+function iosOutOfSpaceErrorTerse(): Error {
+  return new Error(
+    'Failed to write manifest file.Error Domain=NSCocoaErrorDomain Code=640 ' +
+      '"The file couldn’t be saved because there isn’t enough space."',
   );
 }
 
@@ -122,6 +153,18 @@ describe('classifyStorageWriteError', () => {
     );
   });
 
+  it('names the iOS shape without the UserInfo tail', () => {
+    expect(classifyStorageWriteError(iosOutOfSpaceErrorTerse())).toBe(
+      'out-of-space',
+    );
+  });
+
+  it('names the pre-API-28 Android message, which omits the extended code', () => {
+    expect(classifyStorageWriteError(androidOutOfSpaceErrorLegacy())).toBe(
+      'out-of-space',
+    );
+  });
+
   it('names a bare POSIX ENOSPC', () => {
     expect(
       classifyStorageWriteError(new Error('ENOSPC: no space left on device')),
@@ -138,6 +181,15 @@ describe('classifyStorageWriteError', () => {
       'other',
     );
     expect(classifyStorageWriteError(undefined)).toBe('other');
+    // A KNOWN MISS, pinned so it is a decision rather than a surprise. An
+    // Android device too full for SQLite to even OPEN the catalyst DB takes
+    // AsyncStorageModule.java's getDBError path, whose message is this bare
+    // literal — the worst end of the full-disk spectrum, and it says nothing
+    // we can name. Recorded as residue (d) on TECH_DEBT #215; the
+    // `writeErrorKind: 'other'` tag is what will size it.
+    expect(classifyStorageWriteError(new Error('Database Error'))).toBe(
+      'other',
+    );
   });
 });
 

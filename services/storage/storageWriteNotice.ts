@@ -9,14 +9,20 @@
  * is the WRITE half.
  *
  * A failed write is not destructive — the in-memory state stays correct — but
- * it is completely silent. zustand@4's `persist` middleware assigns the
- * rejection to a local `errorInSync` inside an async `.catch`, then tests that
- * variable SYNCHRONOUSLY (`node_modules/zustand/middleware.js`, ~369-384). For
- * an async storage backend the `.catch` always runs on a later tick, so the
- * check always sees `undefined`, and the returned thenable is discarded by the
- * caller. There is no throw, no unhandled rejection and no log. A write that
- * never lands is indistinguishable from one that succeeded. All 17 persisted
- * stores lose writes this way on a full device.
+ * it is completely silent. zustand@4.5.7 ships TWO persist implementations and
+ * picks between them at `middleware.js:593-600`: `oldImpl` only when one of
+ * `getStorage | serialize | deserialize` is passed. All 17 of our stores pass
+ * `storage:`, so every one of them takes `newImpl`, whose `setItem`
+ * (`middleware.js:493-498`) has no `try`, no `.catch` and no error handling at
+ * all — and callers invoke it as `void setItem()`. The rejection is therefore
+ * an UNHANDLED promise rejection that nothing surfaces: no throw the caller
+ * sees, no log. A write that never lands is indistinguishable from one that
+ * succeeded, and all 17 stores lose writes this way on a full device.
+ *
+ * (`oldImpl:369-384` — the deprecated path we do not take — is the variant
+ * that assigns the rejection to `errorInSync` inside an async `.catch` and
+ * then tests it synchronously, so it too is always `undefined`. Silent either
+ * way; the mechanism differs. Issue #398 quoted `oldImpl`.)
  *
  * `hydrationGuardedStorage` already catches the rejection and reports
  * `persist-write-failed` to Sentry. What was missing is a consequence the user
