@@ -9,6 +9,15 @@
 # branch the session project dir happens to sit on. Running it against the pre-#391
 # guard reproduces the false denial (case 1 fails).
 #
+# It also pins issue #397, the two bypasses /security-review found in the FIRST fix
+# for #391. Those matter more than #391 did, and the asymmetry is the point: #391 was
+# an over-broad denial, which is wrong but fails closed, while #397 let a PRODUCTION
+# archive run from qariah-main. Every #397 case therefore asserts a DENY, and several
+# assert it for shapes a human would call harmless (a pipe, a redirection, a third
+# command). That is deliberate -- a denied over-complex command costs one retry, and
+# an allowed one costs a production release. Twelve of these cases fail against the
+# pre-#397 guard; a case that passes against both guards tests nothing.
+#
 # The fixtures are BUILT HERE, in a temp directory, rather than read from the ambient
 # checkout. An earlier version resolved "main" and "sprint" from the enclosing repo's
 # worktree list and skipped itself unless that repo happened to sit on qariah-main with
