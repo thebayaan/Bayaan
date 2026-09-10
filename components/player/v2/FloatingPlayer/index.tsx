@@ -105,39 +105,65 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
 
   const Container = USE_GLASS ? GlassView : FrostedView;
 
+  // One source for what the second line SAYS, so the a11y label of the expand
+  // target announces the same thing the eye reads (the stall notice included).
+  const subtitleText =
+    stallNotice === 'stalled'
+      ? 'Still loading \u2014 connection may be slow'
+      : stallNotice === 'slow'
+        ? 'Still loading\u2026'
+        : currentTrack.artist;
+
   return (
     <Container
       style={containerStyle}
       {...(USE_GLASS
         ? {glassEffectStyle: 'regular' as const, colorScheme: glassColorScheme}
         : {})}>
+      {/* #401 -- `accessible={false}` keeps iOS from COMPOSING the whole bar
+       * into one accessibility element. This pill is the mini player on
+       * Android AND on iOS below 26 (USE_GLASS is false there), so it carries
+       * the same fix as MiniPlayer: every control declares itself, and the
+       * bar's "open the full player" affordance moves to the inner Pressable
+       * so VoiceOver/TalkBack keep a way to reach it.
+       */}
       <Pressable
         onPress={handlePress}
         style={styles.content}
+        accessible={false}
+        testID="mini-player-bar"
         android_ripple={{color: 'rgba(0, 0, 0, 0.1)', borderless: false}}>
-        <ReciterImage
-          reciterName={currentTrack.reciterName}
-          style={styles.artwork}
-        />
-        <View style={styles.trackInfo}>
-          <Text style={[styles.title, {color: textColor}]} numberOfLines={1}>
-            {currentTrack.title}
-          </Text>
-          <Text
-            style={[styles.subtitle, {color: subtitleColor}]}
-            numberOfLines={1}
-            accessibilityLiveRegion={stallNotice ? 'polite' : 'none'}>
-            {stallNotice === 'stalled'
-              ? 'Still loading \u2014 connection may be slow'
-              : stallNotice === 'slow'
-                ? 'Still loading\u2026'
-                : currentTrack.artist}
-          </Text>
-        </View>
+        <Pressable
+          onPress={handlePress}
+          style={styles.trackTarget}
+          accessibilityRole="button"
+          accessibilityLabel={`${currentTrack.title}, ${subtitleText}`}
+          accessibilityHint="Opens the full player"
+          testID="mini-player-expand">
+          <ReciterImage
+            reciterName={currentTrack.reciterName}
+            style={styles.artwork}
+          />
+          <View style={styles.trackInfo}>
+            <Text style={[styles.title, {color: textColor}]} numberOfLines={1}>
+              {currentTrack.title}
+            </Text>
+            <Text
+              style={[styles.subtitle, {color: subtitleColor}]}
+              numberOfLines={1}
+              accessibilityLiveRegion={stallNotice ? 'polite' : 'none'}>
+              {subtitleText}
+            </Text>
+          </View>
+        </Pressable>
         <Pressable
           onPress={handlePlayPause}
           style={styles.playButton}
-          hitSlop={10}>
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={playbackState === 'playing' ? 'Pause' : 'Play'}
+          accessibilityState={{busy: isLoadingNewTrack}}
+          testID="mini-player-play-pause">
           {isLoadingNewTrack ? (
             <LoadingIndicator color={theme.colors.text} />
           ) : playbackState === 'playing' ? (
@@ -155,7 +181,8 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
           style={styles.closeButton}
           hitSlop={10}
           accessibilityRole="button"
-          accessibilityLabel="Close player">
+          accessibilityLabel="Close player"
+          testID="mini-player-close">
           <Feather
             name="x"
             size={moderateScale(16, 0.2)}
@@ -177,6 +204,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: moderateScale(16, 0.2),
     paddingVertical: moderateScale(7, 0.2),
+    gap: moderateScale(12, 0.2),
+  },
+  // #401 — the expand target. Reproduces exactly the spacing the artwork and
+  // the text block had as direct children of `content` (same 12px rhythm,
+  // same flex:1 growth), so the pill is visually unchanged.
+  trackTarget: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: moderateScale(12, 0.2),
   },
   artwork: {

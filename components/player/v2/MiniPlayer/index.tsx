@@ -59,36 +59,65 @@ function MiniPlayerInner() {
 
   const textColor = theme.colors.text;
 
-  return (
-    <Pressable onPress={handlePress} style={styles.row}>
-      <ReciterImage
-        reciterName={currentTrack.reciterName}
-        style={styles.artwork}
-      />
+  // One source for what the second line SAYS, so the a11y label of the
+  // expand target announces the same thing the eye reads (the stall notice
+  // included -- that notice is the whole point of the row on a bad network).
+  const subtitleText =
+    stallNotice === 'stalled'
+      ? 'Still loading \u2014 connection may be slow'
+      : stallNotice === 'slow'
+        ? 'Still loading\u2026'
+        : currentTrack.artist;
 
-      <View style={styles.trackInfo}>
-        <Text style={[styles.title, {color: textColor}]} numberOfLines={1}>
-          {currentTrack.title}
-        </Text>
-        <Text
-          style={[
-            styles.subtitle,
-            {color: Color(textColor).alpha(0.5).toString()},
-          ]}
-          numberOfLines={1}
-          accessibilityLiveRegion={stallNotice ? 'polite' : 'none'}>
-          {stallNotice === 'stalled'
-            ? 'Still loading \u2014 connection may be slow'
-            : stallNotice === 'slow'
-              ? 'Still loading\u2026'
-              : currentTrack.artist}
-        </Text>
-      </View>
+  return (
+    // #401 -- `accessible={false}` keeps iOS from COMPOSING the whole bar into
+    // one accessibility element ("Ad-Dukhan, Still loading..., Close player").
+    // A Pressable is `accessible` by default, and on iOS an accessible
+    // container absorbs its children, so neither VoiceOver nor Maestro could
+    // reach the x or the play/pause control on their own. Each control below
+    // now declares itself instead, and the bar's own "open the full player"
+    // affordance moves to the inner Pressable so it stays reachable.
+    <Pressable
+      onPress={handlePress}
+      style={styles.row}
+      accessible={false}
+      testID="mini-player-bar">
+      <Pressable
+        onPress={handlePress}
+        style={styles.trackTarget}
+        accessibilityRole="button"
+        accessibilityLabel={`${currentTrack.title}, ${subtitleText}`}
+        accessibilityHint="Opens the full player"
+        testID="mini-player-expand">
+        <ReciterImage
+          reciterName={currentTrack.reciterName}
+          style={styles.artwork}
+        />
+
+        <View style={styles.trackInfo}>
+          <Text style={[styles.title, {color: textColor}]} numberOfLines={1}>
+            {currentTrack.title}
+          </Text>
+          <Text
+            style={[
+              styles.subtitle,
+              {color: Color(textColor).alpha(0.5).toString()},
+            ]}
+            numberOfLines={1}
+            accessibilityLiveRegion={stallNotice ? 'polite' : 'none'}>
+            {subtitleText}
+          </Text>
+        </View>
+      </Pressable>
 
       <Pressable
         onPress={handlePlayPause}
         style={styles.playButton}
-        hitSlop={10}>
+        hitSlop={10}
+        accessibilityRole="button"
+        accessibilityLabel={playbackState === 'playing' ? 'Pause' : 'Play'}
+        accessibilityState={{busy: isLoadingNewTrack}}
+        testID="mini-player-play-pause">
         {isLoadingNewTrack ? (
           <LoadingIndicator color={textColor} />
         ) : playbackState === 'playing' ? (
@@ -103,7 +132,8 @@ function MiniPlayerInner() {
         style={styles.closeButton}
         hitSlop={10}
         accessibilityRole="button"
-        accessibilityLabel="Close player">
+        accessibilityLabel="Close player"
+        testID="mini-player-close">
         <Feather
           name="x"
           size={18}
@@ -130,6 +160,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 12,
+    gap: 12,
+  },
+  // #401 — the expand target. It carries the artwork + the two text lines, so
+  // it reproduces exactly the row spacing those elements had as direct
+  // children of `row` (same 12px gap, same flex:1 growth): the bar looks
+  // identical, it just gained its own accessibility element.
+  trackTarget: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
   },
   artwork: {
