@@ -44,6 +44,8 @@ delete it) once its fix lands + verifies.
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
+- #329 — fixed-in:1902 (iOS) / 1901 (Android) — a failed hydrating read no longer lets the next write destroy persisted user data; all 17 persisted stores route through `services/storage/hydrationGuardedStorage.ts` (PR #331); internal beta 3.2.2 via auto-sprint PR #390 (2026-09-09). Close when quiet on ≥1901, or at production via prod-close.mjs.
+- #388 — fixed-in:1902 (iOS) / 1901 (Android) — the v1-restore zero-merge alarm counts already-present items, so a benign all-duplicates re-run stops reporting as a failed merge (PR #389, plus an in-sprint review fix counting a repeated surah row as already-present); internal beta 3.2.2 via auto-sprint PR #390 (2026-09-09). Close when quiet on ≥1901, or at production via prod-close.mjs.
 - #349 — fixed-in:1769 — Mushaf phone-landscape horizontal safe area (PR #372); internal beta 3.2.2 (1769) via auto-sprint PR #386 (2026-09-07). Close when quiet on ≥1769, or at production via prod-close.mjs.
 - #364 — fixed-in:1769 — QCF renderer follows the layout metrics in landscape/iPad (PR #371); internal beta 3.2.2 (1769) via auto-sprint PR #386 (2026-09-07). Close when quiet on ≥1769, or at production via prod-close.mjs.
 - #365 — fixed-in:1769 — QARIAHV2-2A SurfaceControl NPE — splash-transfer fix pinned as merged (PR #369); internal beta 3.2.2 (1769) via auto-sprint PR #386 (2026-09-07). Close when quiet on ≥1769, or at production via prod-close.mjs.

@@ -364,7 +364,7 @@ The taxonomy keeps `feedback` (TestFlight, store reviews, hand-filed, email) and
 `investigation` (PostHog, `investigate`) OUT of the loop queue because a report is a claim,
 not evidence. This step is how a claim becomes evidence. It **opens no branch and no PR**;
 its only outputs are comments and labels. Cap: **4 issues per run**, newest first, skipping
-any issue that already carries `loop-actionable`, `needs-decision`, `investigating`,
+any issue that already carries `loop-actionable`, `needs-decision`, `investigate`,
 `remediation-drafted`, or a `### Evidence` comment less than 7 days old.
 
 For each candidate (from `.buckets.feedback` + `.buckets.investigation` in the Step 2 JSON):
@@ -397,11 +397,16 @@ For each candidate (from `.buckets.feedback` + `.buckets.investigation` in the S
    - **the fix needs a design / copy / product call** (a UX complaint, a wording change, a
      content judgment like #110/#115) → `--add-label needs-decision` + a ONE-LINE question
      for the owner as a comment. The daily card lists it under `HELD`. Never draft.
-   - **no evidence and no repro** → `--add-label investigating` + the matching micro-questions
+   - **no evidence and no repro** → `--add-label investigate` + the matching micro-questions
      from `planning/bug-report-form.md` §C as a comment (the reporter, or the owner relaying
      to the reporter, answers on the issue). Never close.
    - **provable non-issue** (v1 Flutter, simulator, already fixed in a merged build) → the
      existing not-planned path with a `triage-state.md` line.
+
+> **The label is `investigate`, not `investigating`.** That is the name that exists in
+> the repo; `gh issue edit --add-label investigating` fails with `'investigating' not
+> found` and the edit is silently lost unless you read the exit line. This file said
+> `investigating` in five places until 2026-09-09.
 
 Never add `bug`, `crash`, or `sentry` to a human-lane issue — those are fix orders and the
 block is the only sanctioned one.
@@ -433,7 +438,7 @@ separate branches; isolated worktrees prevent the stash-juggling deadlock):
        "Fixed in build") so the lifecycle pass + the digest stop surfacing it. This is the
        sanctioned "won't-fix the non-issues" path.
        `gh issue close <n> -R omar-zarka/qariah-v2 --reason "not planned" --comment "<why>"`
-     - **Genuinely needs a human** (real but not safely auto-fixable): label `investigating`,
+     - **Genuinely needs a human** (real but not safely auto-fixable): label `investigate`,
        comment why, leave open. Do not close.
 3. On SHIP, open ONE **DRAFT** PR (`gh pr create --draft … --base qariah-main`,
    title `fix: <concise> (refs #<n>)`, `Refs #<n>` not `Closes`). Body MUST carry: root
@@ -508,7 +513,7 @@ Then emit a summary to the user (and, locally, a one-line `PushNotification` wit
 HEADLINE the generator printed + the digest link — on a headless VPS that PushNotification
 is replaced by the generator's `DIGEST_WEBHOOK_URL` POST, so this skill stays delivery-
 agnostic): issues drafted (PR links), issues closed-as-not-planned (with the reason),
-issues left for a human (labelled `investigating`), how many loop-queue issues were deferred
+issues left for a human (labelled `investigate`), how many loop-queue issues were deferred
 past the cap, AND a one-line tally of the surfaced-not-fixed buckets (native crashes /
 investigations / reviews / release-health / feature requests) so the owner sees the whole
 picture. Do NOT merge / publish / write external state.
@@ -677,7 +682,7 @@ loop only reports it (a lone transient advisory failure is just noted, not escal
 - Never claim "verified" off a debug build or a single-OEM smoke.
 - Never error-out on a transient (offline / rate-limit) — skip the day cleanly.
 - Closing is allowed ONLY for provable non-issues (dev/sim / v1-phantom / already-fixed),
-  as `not planned`, with a `triage-state.md` ledger entry. Ambiguous → `investigating`, leave open.
+  as `not planned`, with a `triage-state.md` ledger entry. Ambiguous → `investigate`, leave open.
 - **Never advance, halt or otherwise change a rollout percentage** on either store.
   The rollout watch (Step 1.5) is report-only; changing the ramp is an owner action, always,
   including when the stop-the-ramp conditions are met — recommend, never execute.
