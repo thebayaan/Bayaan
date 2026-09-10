@@ -64,7 +64,7 @@ jest.mock('@sentry/react-native', () => ({
   flush: () => Promise.resolve(true),
 }));
 
-import {shouldReportZeroMerge} from '../V1RestoreModal';
+import {shouldReportWriteLoss, shouldReportZeroMerge} from '../V1RestoreModal';
 
 describe('shouldReportZeroMerge', () => {
   it('stays quiet when every offered item was already present', () => {
@@ -91,5 +91,28 @@ describe('shouldReportZeroMerge', () => {
   it('fires on the unexplained zero — nothing landed, nothing accounted for', () => {
     // The original signal this alarm exists for.
     expect(shouldReportZeroMerge(1, 0, 0)).toBe(true);
+  });
+});
+
+// #394 — the failure `shouldReportZeroMerge` cannot see. A full device
+// (QARIAHV2-20) throws inside the plain-surah write, so those rows never reach
+// disk; the reciter and recitation merges still succeed, leaving `restored > 0`.
+// Every condition in the zero-merge predicate is gated on `restored === 0`, so
+// the loss needs its own trigger or it reports through nothing at all.
+describe('shouldReportWriteLoss', () => {
+  it('fires on a partial loss the zero-merge alarm is blind to', () => {
+    // Three items offered, two landed, one surah eaten by the failed write.
+    expect(shouldReportZeroMerge(3, 2, 0)).toBe(false); // the blindness
+    expect(shouldReportWriteLoss(1)).toBe(true); // the report
+  });
+
+  it('fires even when the whole merge otherwise succeeded', () => {
+    expect(shouldReportWriteLoss(5)).toBe(true);
+  });
+
+  it('stays quiet when nothing was lost', () => {
+    // The overwhelming majority of merges. This must not add noise to a
+    // healthy restore.
+    expect(shouldReportWriteLoss(0)).toBe(false);
   });
 });

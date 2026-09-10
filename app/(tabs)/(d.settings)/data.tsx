@@ -123,13 +123,24 @@ export default function YourDataScreen() {
     try {
       const r = await commitImport(importCandidate.state);
       const total = r.recitersAdded + r.recitationsAdded + r.surahsAdded;
-      showToast(
-        'Import complete',
-        total > 0
-          ? `${r.recitersAdded} reciters, ${r.recitationsAdded} recitations, ${r.surahsAdded} surahs added`
-          : 'Nothing new to add',
-        'done',
-      );
+      if (total === 0 && r.surahsLostToWriteError > 0) {
+        // #394 — the surah write failed, so "Nothing new to add" would be a
+        // false explanation. This screen is where the restore flow sends
+        // people to retry, so it must not report the failure as a no-op.
+        showToast(
+          "Couldn't save your surah favorites",
+          'Your device may be out of storage. Free up space and try again',
+          'error',
+        );
+      } else {
+        showToast(
+          'Import complete',
+          total > 0
+            ? `${r.recitersAdded} reciters, ${r.recitationsAdded} recitations, ${r.surahsAdded} surahs added`
+            : 'Nothing new to add',
+          'done',
+        );
+      }
       setRestoreDone(true);
     } catch (e) {
       Sentry.captureException(e, {tags: {scope: 'import-commit'}});
