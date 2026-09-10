@@ -11,8 +11,22 @@
 # then passes for the wrong reason (the bar is gone because the sheet covers
 # it) — a false green. Verified 2026-09-09 on the iPhone 16 Pro sim: the
 # post-tap hierarchy is "Bottom Sheet" + "Bottom sheet backdrop", and the next
-# step could no longer find the surah rows. Re-enable iOS once the ✕ is
-# individually addressable (testID / accessible={false} on the bar) — see #401.
+# step could no longer find the surah rows.
+#
+# #401 APP-SIDE FIX LANDED (2026-09-10), TAG DELIBERATELY KEPT: both bars
+# (`MiniPlayer` = iOS 26+, `FloatingPlayer` = Android and iOS < 26) now set
+# `accessible={false}` on the bar and give every control its own testID —
+# `mini-player-close`, `mini-player-play-pause`, `mini-player-expand` — so the
+# ✕ is its own element. That fix has NOT been proven on an iOS run: it needs a
+# build carrying it, and no such build has been installed on a simulator yet.
+# TO UN-GATE (do all three, in this order, and only then delete the tag):
+#   1. build + install a build that contains the #401 fix,
+#   2. `maestro test .maestro/flows/smoke/04-mini-player-close.yaml` on iOS,
+#      switching the three `Close player` selectors to `id: mini-player-close`,
+#   3. re-run the SAME file on Android (the `id` selector must hold on both;
+#      Android is 5/5 today on the text selector and must not regress).
+# Un-gating without step 2 re-creates exactly the false green this flow
+# documents.
 # The S42 boot-gate found the FloatingPlayer subtree is INVISIBLE to
 # `uiautomator dump`; Maestro's driver reads the RN a11y tree directly, so text
 # selectors work here — if a Maestro upgrade ever goes blind on this overlay,
