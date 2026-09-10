@@ -274,6 +274,19 @@ export interface RestoreMergeResult {
   recitationsSkippedNoSurah: number;
   recitationsSkippedNoReciter: number;
   recitationsSkippedNoRewayat: number;
+  /**
+   * The v1 item resolved to a real v2 target the user ALREADY has locally.
+   *
+   * Neither added nor skipped — so before #388 these rows fell through the
+   * ledger entirely, and a benign re-run (every offered item already in the
+   * stores) produced `restored === 0` with all-zero skips. That is the exact
+   * shape of the silent-catastrophic-failure alarm in V1RestoreModal, which
+   * fired at `level: 'error'` on a perfectly healthy merge. Counting them is
+   * what lets the alarm tell the two apart.
+   */
+  recitersAlreadyPresent: number;
+  recitationsAlreadyPresent: number;
+  surahsAlreadyPresent: number;
 }
 
 export async function mergeV1IntoLocalStores(
@@ -288,6 +301,9 @@ export async function mergeV1IntoLocalStores(
     recitationsSkippedNoSurah: 0,
     recitationsSkippedNoReciter: 0,
     recitationsSkippedNoRewayat: 0,
+    recitersAlreadyPresent: 0,
+    recitationsAlreadyPresent: 0,
+    surahsAlreadyPresent: 0,
   };
 
   // 1. Reciter favorites — look up v2 Reciter by slug, then add via the
@@ -295,13 +311,24 @@ export async function mergeV1IntoLocalStores(
   // final list rather than N enqueues (Sprint 13, TECH_DEBT #52).
   const favStore = useFavoriteRecitersStore.getState();
   const recitersToAdd: Reciter[] = [];
+  const queuedReciterIds = new Set<string>();
   for (const v1r of state.favorites.reciters) {
     const reciter = findReciter(v1r.slug, v1r.name);
     if (!reciter) {
       result.recitersSkippedNoSlug++;
       continue;
     }
-    if (favStore.isFavoriteReciter(reciter.id)) continue; // already a favorite
+    // Already a favorite, or a second v1 row that resolved to the SAME v2
+    // reciter — the batch drops both cases, so they are counted here rather
+    // than falling through unaccounted.
+    if (
+      favStore.isFavoriteReciter(reciter.id) ||
+      queuedReciterIds.has(reciter.id)
+    ) {
+      result.recitersAlreadyPresent++;
+      continue;
+    }
+    queuedReciterIds.add(reciter.id);
     recitersToAdd.push(reciter);
   }
   result.recitersAdded = favStore.addFavoriteRecitersBatch(recitersToAdd);
@@ -332,7 +359,10 @@ export async function mergeV1IntoLocalStores(
       continue;
     }
     const surahId = String(rec.surahNumber);
-    if (loved.isLovedWithRewayat(reciter.id, surahId, rewayat.id)) continue;
+    if (loved.isLovedWithRewayat(reciter.id, surahId, rewayat.id)) {
+      result.recitationsAlreadyPresent++; // already loved locally
+      continue;
+    }
     loved.toggleLoved(reciter.id, surahId, rewayat.id);
     result.recitationsAdded++;
   }
@@ -346,7 +376,16 @@ export async function mergeV1IntoLocalStores(
         existingRaw ? JSON.parse(existingRaw) : [];
       const have = new Set(existing.map(e => e.surahNumber));
       for (const s of state.favorites.surahs) {
-        if (have.has(s.surahNumber)) continue;
+        if (have.has(s.surahNumber)) {
+          result.surahsAlreadyPresent++; // already in the sidecar key
+          continue;
+        }
+        // Mark it seen: a SECOND v1 row for the same surah must count as
+        // already-present, not push a duplicate into the sidecar. The reciter
+        // branch above does the same with `queuedReciterIds`; the recitation
+        // branch gets it for free because `isLovedWithRewayat` re-reads live
+        // store state.
+        have.add(s.surahNumber);
         existing.push(s);
         result.surahsAdded++;
       }

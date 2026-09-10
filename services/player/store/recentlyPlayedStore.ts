@@ -2,12 +2,12 @@ import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
 import {Reciter, RECITERS} from '@/data/reciterData';
 import {Surah, SURAHS} from '@/data/surahData';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 // @ai Qariah-only: auth-gated QF reading_session sync side-effect.
 // No-op for unauthenticated users (upstream-equivalent behavior).
 // See services/userState/syncBus.ts.
 import {enqueueReadingSessionSync} from '@/services/userState';
+import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
 
 export interface RecentlyPlayedTrack {
   reciter: Reciter;
@@ -317,18 +317,7 @@ export const useRecentlyPlayedStore = create<RecentlyPlayedState>()(
     }),
     {
       name: 'player-recently-played-storage',
-      storage: {
-        getItem: async name => {
-          const value = await AsyncStorage.getItem(name);
-          return value ? JSON.parse(value) : null;
-        },
-        setItem: async (name, value) => {
-          await AsyncStorage.setItem(name, JSON.stringify(value));
-        },
-        removeItem: async name => {
-          await AsyncStorage.removeItem(name);
-        },
-      },
+      storage: guardedJSONStorage('player-recently-played-storage'),
       partialize: state =>
         ({
           recentTracks: state.recentTracks,

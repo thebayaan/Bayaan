@@ -1,9 +1,9 @@
 import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Reciter} from '@/data/reciterData';
 import {RECITERS} from '@/data/reciterData';
 import {HAFS_REWAYAT_NAME} from '@/data/rewayat';
+import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
 
 // Helper function to get the Hafs A'n Assem rewayat from a reciter
 function getHafsRewayat(reciter: Reciter) {
@@ -100,18 +100,7 @@ export const useReciterStore = create<ReciterState>()(
     {
       name: 'reciter-storage',
       partialize: state => ({defaultReciter: state.defaultReciter}),
-      storage: {
-        getItem: async name => {
-          const value = await AsyncStorage.getItem(name);
-          return value ? JSON.parse(value) : null;
-        },
-        setItem: async (name, value) => {
-          await AsyncStorage.setItem(name, JSON.stringify(value));
-        },
-        removeItem: async name => {
-          await AsyncStorage.removeItem(name);
-        },
-      },
+      storage: guardedJSONStorage('reciter-storage'),
       // Qariah: if the persisted default reciter doesn't have a complete Quran
       // (legacy installs picked Maryam Amir, who only has ~5 surahs), reset to
       // a sensible default. Runs once on app launch after rehydration.

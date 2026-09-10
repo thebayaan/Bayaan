@@ -37,6 +37,41 @@ import * as Sentry from '@sentry/react-native';
  *  2026-06-17, same reason `captureAndFlush` fingerprints by message). */
 const ZERO_MERGE_MESSAGE = 'v1-restore-zero-merge';
 
+/**
+ * Should the zero-merge alarm fire for this merge outcome?
+ *
+ * The silent catastrophic failure: we showed the user a real list of their v1
+ * favorites, they tapped Restore, nothing threw — and nothing landed. Loud on
+ * purpose.
+ *
+ * Two outcomes look identical on the surface and are deliberately NOT that:
+ *
+ *   - `candidateTotal === 0` — the empty-state, not a failure. Nothing was
+ *     offered, so nothing landing is correct.
+ *   - `alreadyPresent === candidateTotal` — #388. Every offered item was
+ *     already in the local stores, so the merge had nothing left to do. This
+ *     is the benign re-run (Settings → Your Data on a device that already
+ *     merged), and before the already-present counters existed it reached the
+ *     alarm with the exact all-zero ledger of a real failure.
+ *
+ * Every other `restored === 0` still fires — including a merge whose items
+ * were eaten by the skip filters, which is why the suppression is
+ * `alreadyPresent < candidateTotal` and not merely `alreadyPresent > 0`.
+ *
+ * Exported as a pure predicate so the boundary is testable on its own. The
+ * thing being repaired here is trust in an alarm, so a regression in this line
+ * is otherwise invisible.
+ */
+export function shouldReportZeroMerge(
+  candidateTotal: number,
+  restored: number,
+  alreadyPresent: number,
+): boolean {
+  return (
+    candidateTotal > 0 && restored === 0 && alreadyPresent < candidateTotal
+  );
+}
+
 interface V1RestoreModalProps {
   isVisible: boolean;
   candidate: RestoreCandidate | null;
@@ -98,17 +133,19 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
         recitations_skipped_no_reciter: result.recitationsSkippedNoReciter,
         recitations_skipped_no_rewayat: result.recitationsSkippedNoRewayat,
         candidate_total: candidateTotal,
+        reciters_already_present: result.recitersAlreadyPresent,
+        recitations_already_present: result.recitationsAlreadyPresent,
+        surahs_already_present: result.surahsAlreadyPresent,
       });
 
-      // The silent catastrophic failure: we showed the user a real list of
-      // their v1 favorites, they tapped Restore, nothing threw — and nothing
-      // landed. Loud on purpose. Deliberately NOT fired when the candidate
-      // legitimately had zero items (that is the empty-state, not a failure).
-      // The skip counters ride along as `extra` so the issue explains ITSELF:
-      // all-zero skips means the items were already present locally (a benign
-      // re-run via Settings → Your Data), any non-zero skip names the filter
-      // that ate them.
-      if (candidateTotal > 0 && restored === 0) {
+      // See `shouldReportZeroMerge` above for why this fires and when it
+      // deliberately does not. The counters ride along as `extra` so the issue
+      // explains ITSELF: a non-zero skip names the filter that ate the items.
+      const alreadyPresent =
+        result.recitersAlreadyPresent +
+        result.recitationsAlreadyPresent +
+        result.surahsAlreadyPresent;
+      if (shouldReportZeroMerge(candidateTotal, restored, alreadyPresent)) {
         Sentry.captureMessage(ZERO_MERGE_MESSAGE, {
           level: 'error',
           tags: {scope: 'v1-restore-zero-merge'},
@@ -125,6 +162,10 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
             recitations_skipped_no_surah: result.recitationsSkippedNoSurah,
             recitations_skipped_no_reciter: result.recitationsSkippedNoReciter,
             recitations_skipped_no_rewayat: result.recitationsSkippedNoRewayat,
+            reciters_already_present: result.recitersAlreadyPresent,
+            recitations_already_present: result.recitationsAlreadyPresent,
+            surahs_already_present: result.surahsAlreadyPresent,
+            already_present_total: alreadyPresent,
           },
         });
       }
