@@ -70,21 +70,16 @@ function MiniPlayerInner() {
         : currentTrack.artist;
 
   return (
-    // #401 -- `accessible={false}` keeps iOS from COMPOSING the whole bar into
-    // one accessibility element ("Ad-Dukhan, Still loading..., Close player").
-    // A Pressable is `accessible` by default, and on iOS an accessible
-    // container absorbs its children, so neither VoiceOver nor Maestro could
-    // reach the x or the play/pause control on their own. Each control below
-    // now declares itself instead, and the bar's own "open the full player"
-    // affordance moves to the inner Pressable so it stays reachable.
-    <Pressable
-      onPress={handlePress}
-      style={styles.row}
-      accessible={false}
-      testID="mini-player-bar">
+    // #179 / #401 a11y -- plain View row (not a grouping Pressable) so the
+    // play/pause control and the x are INDIVIDUALLY focusable. A Pressable is
+    // `accessible` by default, and on iOS an accessible container ABSORBS its
+    // children into one composed label ("Ad-Dukhan, Still loading..., Close
+    // player") -- which is why neither VoiceOver nor Maestro could reach the x
+    // on its own. The expand action lives on the inner body only.
+    <View style={styles.row} testID="mini-player-bar">
       <Pressable
         onPress={handlePress}
-        style={styles.trackTarget}
+        style={styles.body}
         accessibilityRole="button"
         accessibilityLabel={`${currentTrack.title}, ${subtitleText}`}
         accessibilityHint="Opens the full player"
@@ -140,7 +135,7 @@ function MiniPlayerInner() {
           color={Color(textColor).alpha(0.5).toString()}
         />
       </Pressable>
-    </Pressable>
+    </View>
   );
 }
 
@@ -166,7 +161,10 @@ const styles = StyleSheet.create({
   // it reproduces exactly the row spacing those elements had as direct
   // children of `row` (same 12px gap, same flex:1 growth): the bar looks
   // identical, it just gained its own accessibility element.
-  trackTarget: {
+  body: {
+    // #179 / #401 a11y -- the expand-to-full-player hit target (artwork +
+    // track info). Preserves the artwork|trackInfo rhythm of the old grouping
+    // row, so the layout is visually unchanged.
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',

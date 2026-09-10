@@ -63,8 +63,11 @@ jest.mock('@/hooks/useTheme', () => ({
   }),
 }));
 
+// Steerable, so the stall path -- the reason the subtitle text and the a11y
+// label share ONE source -- is actually exercised rather than mocked away.
+let mockStallNotice: 'stalled' | 'slow' | null = null;
 jest.mock('@/hooks/useStalledPlaybackNotice', () => ({
-  useStalledPlaybackNotice: () => null,
+  useStalledPlaybackNotice: () => mockStallNotice,
 }));
 
 jest.mock('@/components/ReciterImage', () => {
@@ -130,11 +133,22 @@ const bars = [
 describe.each(bars)('$name accessibility (#401)', ({Component}) => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockStallNotice = null;
   });
 
   it('does not make the bar itself an accessibility element', () => {
+    // The row is a plain View. A Pressable here would be `accessible` by
+    // default, and on iOS an accessible container ABSORBS its children into
+    // one composed label -- which is the #401 defect. Assert the row declares
+    // nothing that would group it, rather than asserting a literal `false`:
+    // a View that never opts in is the stronger shape, and `accessible` is
+    // simply undefined on it.
     const {getByTestId} = render(<Component />);
-    expect(getByTestId('mini-player-bar').props.accessible).toBe(false);
+    const bar = getByTestId('mini-player-bar').props;
+    expect(bar.accessible).not.toBe(true);
+    expect(bar.accessibilityRole).toBeUndefined();
+    expect(bar.accessibilityLabel).toBeUndefined();
+    expect(bar.onPress).toBeUndefined();
   });
 
   it('exposes the close control as its own labelled button', () => {
@@ -158,6 +172,23 @@ describe.each(bars)('$name accessibility (#401)', ({Component}) => {
     expect(playPause.props.accessibilityLabel).toBe('Pause');
     expect(playPause.props.accessibilityRole).toBe('button');
   });
+
+  it.each([
+    ['slow', 'Ad-Dukhan, Still loading\u2026'],
+    ['stalled', 'Ad-Dukhan, Still loading \u2014 connection may be slow'],
+  ] as const)(
+    'announces the %s stall notice instead of the artist (#400)',
+    (notice, expected) => {
+      // #400: the visible subtitle switches to the stall notice while the
+      // a11y label used to keep reading the artist, so a screen-reader user
+      // was told the track was fine. Both now read one `subtitleText`.
+      mockStallNotice = notice;
+      const {getByTestId} = render(<Component />);
+      expect(getByTestId('mini-player-expand').props.accessibilityLabel).toBe(
+        expected,
+      );
+    },
+  );
 
   it('keeps an expand target that opens the full player', () => {
     const {getByTestId} = render(<Component />);

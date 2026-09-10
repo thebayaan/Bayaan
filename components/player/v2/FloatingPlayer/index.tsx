@@ -120,22 +120,19 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
       {...(USE_GLASS
         ? {glassEffectStyle: 'regular' as const, colorScheme: glassColorScheme}
         : {})}>
-      {/* #401 -- `accessible={false}` keeps iOS from COMPOSING the whole bar
-       * into one accessibility element. This pill is the mini player on
-       * Android AND on iOS below 26 (USE_GLASS is false there), so it carries
-       * the same fix as MiniPlayer: every control declares itself, and the
-       * bar's "open the full player" affordance moves to the inner Pressable
-       * so VoiceOver/TalkBack keep a way to reach it.
+      {/* #179 / #401 a11y -- the row is a plain View, not a grouping
+       * Pressable, so the play/pause control and the x are INDIVIDUALLY
+       * focusable by TalkBack / VoiceOver (a wrapping `accessible` Pressable
+       * collapses the whole row into one node). This pill is the mini player
+       * on Android AND on iOS below 26 (USE_GLASS is false there), so it
+       * carries the same fix as MiniPlayer. The expand action -- and with it
+       * the Android ripple -- lives on the inner body only.
        */}
-      <Pressable
-        onPress={handlePress}
-        style={styles.content}
-        accessible={false}
-        testID="mini-player-bar"
-        android_ripple={{color: 'rgba(0, 0, 0, 0.1)', borderless: false}}>
+      <View style={styles.content} testID="mini-player-bar">
         <Pressable
           onPress={handlePress}
-          style={styles.trackTarget}
+          style={styles.body}
+          android_ripple={{color: 'rgba(0, 0, 0, 0.1)', borderless: false}}
           accessibilityRole="button"
           accessibilityLabel={`${currentTrack.title}, ${subtitleText}`}
           accessibilityHint="Opens the full player"
@@ -189,7 +186,7 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
             color={subtitleColor}
           />
         </Pressable>
-      </Pressable>
+      </View>
     </Container>
   );
 });
@@ -209,7 +206,10 @@ const styles = StyleSheet.create({
   // #401 — the expand target. Reproduces exactly the spacing the artwork and
   // the text block had as direct children of `content` (same 12px rhythm,
   // same flex:1 growth), so the pill is visually unchanged.
-  trackTarget: {
+  body: {
+    // #179 / #401 a11y -- the expand-to-full-player hit target (artwork +
+    // track info). A row inside `content`; keeps the artwork|trackInfo rhythm
+    // the old grouping `content` row had, so the layout is visually unchanged.
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
