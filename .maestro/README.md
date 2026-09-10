@@ -68,7 +68,7 @@ The flows fall back to text / point selectors today. Add stable `testID`s to mak
 
 - **reciter card** (browse grid) → replaces the `point: 50%,32%` tap in `02`.
 - **surah row** → a precise #114 "rows rendered" assertion.
-- **mini-player play/pause** → assert playback actually started; unlocks the player G-series (G1/G2/G3). Today the mini-player may already show a prior session's track, so it can't be asserted blindly.
+- **mini-player play/pause** → ~~assert playback actually started~~ **testIDs added in source 2026-09-10 (#401), not yet in any build**, together with the rest of the bar: `mini-player-bar`, `mini-player-expand`, `mini-player-play-pause`, `mini-player-close` on both `MiniPlayer` (iOS 26+) and `FloatingPlayer` (Android, iOS < 26). The bar is also demoted from a grouping `Pressable` to a plain `View`, so iOS no longer composes its controls into one label. **Not yet exercised by any run** — `04-mini-player-close` still selects by text and stays `android-only` until an iOS run proves the new `id` selectors (see that flow's header). Unlocks the player G-series (G1/G2/G3); the mini-player may still show a prior session's track, so assert the control, not blind playback.
 - **rewaya card + country card** (Listen "Browse by" rows) → C2/C3. A rewaya-card tap *starts playback*, so a filtered-list vs play target must be disambiguated.
 - **system-playlist card + its destination** → unblocks the `wip` J4 flow (tap currently lands on the Mushaf grid, no titled detail to assert).
 </content>
