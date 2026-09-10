@@ -118,6 +118,17 @@ check "absolute-path archive into MAIN, run from the sprint tree, is DENIED (#39
 check "absolute-path archive where BOTH trees are the sprint tree is ALLOWED" 0 \
   "cd $WT && bash $WT/scripts/ios-archive.sh --internal" "$MAIN" 1
 
+# A VAR=value prefix cannot change directory or run anything, and
+# `VERIFY_FIX=1 ./scripts/ios-archive.sh` is the documented version-drift recovery.
+check "a VAR=value prefix on the archive is ALLOWED from the sprint tree" 0 \
+  "cd $WT && VERIFY_FIX=1 ./scripts/ios-archive.sh --upload -y" "$MAIN" 1
+
+check "a VAR=value prefix on the archive is DENIED from qariah-main" 2 \
+  "cd $MAIN && VERIFY_FIX=1 ./scripts/ios-archive.sh --upload -y" "$MAIN" 1
+
+check "a command prefix that is not an assignment is DENIED" 2 \
+  "cd $WT && nohup bash scripts/ios-archive.sh" "$MAIN" 1
+
 # --- issue #397, vuln 2: the resolver simulated the shell, and the shell won ---------
 # All four were verified ALLOWED against the #395 guard with the payload cwd on
 # qariah-main. The relative ./scripts/… then ran in the REAL cwd and selected production.
@@ -135,7 +146,27 @@ check "a cd that dies with its subshell is DENIED (#397 v2c)" 2 \
 check "a second archive after an honest cd back to main is DENIED (#397 v2d)" 2 \
   "cd $WT && bash ./scripts/ios-archive.sh -y ; cd $MAIN && bash ./scripts/ios-archive.sh --upload -y" "$MAIN" 1
 
+# The guard resolves paths textually, so a symlink is a way to make a tree LOOK like a
+# sprint worktree. `git -C` follows it, which is why the branch read is what decides.
+ln -s "$MAIN" "$FIX/looks-like-a-sprint-tree"
+check "a cd through a symlink onto main is DENIED" 2 \
+  "cd $FIX/looks-like-a-sprint-tree && bash scripts/ios-archive.sh --upload -y" "$MAIN" 1
+
+# The hook payload's cwd is supplied by the runtime; CLAUDE_PROJECT_DIR is only the
+# fallback. A friendlier project dir must never override where the command actually runs.
+check "the hook cwd wins over a friendlier CLAUDE_PROJECT_DIR" 2 \
+  "bash scripts/ios-archive.sh --upload -y" "$MAIN" 1
+
 # --- other shapes the guard cannot evaluate: all fail closed ------------------------
+check "a bash -c wrapper around cd + archive is DENIED" 2 \
+  "bash -c \"cd $WT && bash scripts/ios-archive.sh\"" "$MAIN" 1
+
+check "two archives, BOTH in the sprint tree, is DENIED (one archive per command)" 2 \
+  "cd $WT && bash scripts/ios-archive.sh && bash scripts/ios-archive.sh" "$MAIN" 1
+
+check "xargs feeding the archive to bash is DENIED" 2 \
+  "echo scripts/ios-archive.sh | xargs bash" "$MAIN" 1
+
 check "a pipe around the archive is DENIED" 2 \
   "cd $WT && bash scripts/ios-archive.sh --internal | tee out.log" "$MAIN" 1
 

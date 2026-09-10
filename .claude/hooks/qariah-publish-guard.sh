@@ -141,9 +141,14 @@ if len(segs) == 2:
     if not os.path.isdir(tree):
         deny('the leading `cd` targets %s, which is not a directory' % tree)
 
-# 4) The last command must BE the archive, not merely mention it.
+# 4) The last command must BE the archive, not merely mention it. A leading VAR=value
+#    prefix is allowed -- it can neither change directory nor run anything, and
+#    `VERIFY_FIX=1 ./scripts/ios-archive.sh --upload -y` is the documented recovery
+#    incantation for a version-drift abort.
 inv = segs[-1]
-m = re.match(r'^(?:(?:bash|sh|zsh)\s+)?("[^"]*"|\'[^\']*\'|[^\s]+)(?:\s.*)?$', inv)
+m = re.match(
+    r'^(?:[A-Za-z_][A-Za-z_0-9]*=(?:"[^"]*"|\'[^\']*\'|[^\s]*)\s+)*'
+    r'(?:(?:bash|sh|zsh)\s+)?("[^"]*"|\'[^\']*\'|[^\s]+)(?:\s.*)?$', inv)
 tok = m.group(1).strip('"\'') if m else ''
 if not any(s in tok for s in SCRIPTS):
     deny('the archive/publish script is named but is not the command being run '
