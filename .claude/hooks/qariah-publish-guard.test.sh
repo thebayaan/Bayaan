@@ -130,6 +130,21 @@ check "read-only grep that merely names the script is ALLOWED" 0 \
 check "chained command hiding behind a grep prefix is still DENIED" 2 \
   "grep -n internal scripts/ios-archive.sh && bash scripts/ios-archive.sh" "$MAIN" 1
 
+# A MULTI-LINE command must never inherit the exemption from one benign line inside it.
+# `grep -Eq` anchors ^ and $ per LINE, so before the 2026-09-09 fix either of these
+# skipped the branch check entirely and let a PRODUCTION archive run from qariah-main.
+check "archive hidden under a benign first line is DENIED" 2 \
+  "cat scripts/ios-archive.sh
+bash scripts/ios-archive.sh --internal" "$MAIN" 1
+
+check "archive hidden above a benign last line is DENIED" 2 \
+  "bash scripts/ios-archive.sh --internal
+ls scripts/ios-archive.sh" "$MAIN" 1
+
+check "multi-line archive in the SPRINT tree is still ALLOWED" 0 \
+  "cd $WT
+bash scripts/ios-archive.sh --internal" "$MAIN" 1
+
 # --- everything the guard already enforced ------------------------------------------
 check "--public-beta is DENIED in autonomous mode" 2 \
   "cd $WT && bash scripts/ios-archive.sh --public-beta" "$MAIN" 1

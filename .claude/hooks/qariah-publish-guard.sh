@@ -101,8 +101,20 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   # it cannot reach an executing archive. (Second half of issue #391.)
   read_only_mention='^[[:space:]]*(grep|rg|cat|head|tail|wc|ls|stat|file|nl|sed[[:space:]]+-n)([[:space:]][^;&|<>`$()]*)?$'
 
+  # The exemption is a property of the WHOLE command, never of a line inside it.
+  # `grep -Eq` anchors ^ and $ per LINE, so a MULTI-LINE command carrying one
+  # benign viewer line satisfied the pattern and skipped the branch check below
+  # entirely -- a real bypass of the qariah-main -> PRODUCTION guard, in either
+  # order, found reviewing PR #395 on 2026-09-09. Refuse a multi-line command the
+  # exemption before matching it: a reader never needs more than one line, and a
+  # multi-line one is precisely the shape that hides an archive.
+  is_read_only_mention() {
+    [ "$(printf '%s' "$1" | wc -l | tr -d '[:space:]')" != "0" ] && return 1
+    printf '%s' "$1" | grep -Eq -- "$read_only_mention"
+  }
+
   if printf '%s' "$cmd" | grep -Eq -- 'ios-archive\.sh|android-archive\.sh|android-upload-play\.sh' \
-     && ! printf '%s' "$cmd" | grep -Eq -- "$read_only_mention"; then
+     && ! is_read_only_mention "$cmd"; then
     # #391: this used to read ${CLAUDE_PROJECT_DIR:-.} -- the SESSION project dir, which
     # sits on qariah-main for most of an auto-sprint while the build runs in
     # ../qariah-v2-auto-<date> on auto/<date>. Inspect the build tree instead.
