@@ -11,7 +11,7 @@ Run the Qariah v2 **daily auto-sprint**: `qariah-sprint-run` in **policy mode**.
 3. **Device check before anything builds** — and remember what YOU booted. Record the
    emulator serial / simulator udid the run starts (not ones already running) so the
    teardown step shuts down only those. Both a booted iOS simulator (or bootable: `xcrun simctl boot <iPhone udid>`) and an Android device or emulator (`~/Library/Android/sdk/platform-tools/adb devices`; the `qariah-anr` AVD can be started with `~/Library/Android/sdk/emulator/emulator -avd qariah-anr -no-snapshot-load`) must be reachable. If either cannot be brought up, stop with `auto-sprint skipped: <platform> device unavailable` — the Tier-2 boot gate needs both platforms and a half gate is not a gate (hard-rule #5).
-4. **Disk check.** `df -h ~` must show ≥ 12 GB free before the iOS archive; if not, purge `~/Library/Developer/Xcode/DerivedData/Qariah-*` first (the 2026-09-07 run hit ENOSPC mid-build and shipped an unsigned simulator app until it was purged).
+4. **Disk check.** `df -h ~` must show ≥ 12 GB free before the iOS archive; if not, purge `~/Library/Developer/Xcode/DerivedData/Qariah-*` first (the 2026-09-07 run hit ENOSPC mid-build and shipped an unsigned simulator app until it was purged). **`~` is deliberate — do not "simplify" it to `df /`.** On APFS `/` is the sealed read-only system snapshot (`/dev/disk3s1s1`), stuck at ~37% and useless for free space; `~` and `/System/Volumes/Data` (`/dev/disk3s5`) are the real writable volume, which was 96% full with ~20 GiB free on 2026-09-08.
 
 ## The run
 

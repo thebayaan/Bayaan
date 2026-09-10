@@ -8,10 +8,10 @@ tags:
 - launchApp:
     clearState: true
 - runFlow: ../../../subflows/skip-onboarding.yaml
-- tapOn: "Collection"
-- assertVisible: "Bookmarks"
-- assertVisible: "Personal Notes"
-- assertVisible: "Reflections"
-- assertVisible: "Loved"
-- assertVisible: "Downloads"
-- assertVisible: "Playlists"
+- tapOn: 'Collection'
+- assertVisible: 'Bookmarks'
+- assertVisible: 'Personal Notes'
+- assertVisible: 'Reflections'
+- assertVisible: 'Loved'
+- assertVisible: 'Downloads'
+- assertVisible: 'Playlists'

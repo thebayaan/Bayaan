@@ -20,8 +20,17 @@
 
 import * as WebBrowser from 'expo-web-browser';
 import {getQfOAuthConfig, type QfOAuthConfig} from './config';
-import {generateCodeChallenge, generateCodeVerifier, generateRandomHex} from './pkce';
-import {clearTokens, loadTokens, saveTokens, type AuthTokens} from './tokenStore';
+import {
+  generateCodeChallenge,
+  generateCodeVerifier,
+  generateRandomHex,
+} from './pkce';
+import {
+  clearTokens,
+  loadTokens,
+  saveTokens,
+  type AuthTokens,
+} from './tokenStore';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -96,7 +105,9 @@ function basicAuthHeader(clientId: string, clientSecret: string): string {
     typeof btoa === 'function'
       ? btoa(creds)
       : // eslint-disable-next-line @typescript-eslint/no-require-imports
-        (require('buffer').Buffer.from(creds, 'utf8').toString('base64') as string);
+        (require('buffer')
+          .Buffer.from(creds, 'utf8')
+          .toString('base64') as string);
   return `Basic ${encoded}`;
 }
 
@@ -120,7 +131,10 @@ async function exchangeCodeForTokens(
   // arrive in S5.4 if they register a public client) fall through to client_id
   // in the body via the else branch.
   if (config.clientSecret) {
-    headers.Authorization = basicAuthHeader(config.clientId, config.clientSecret);
+    headers.Authorization = basicAuthHeader(
+      config.clientId,
+      config.clientSecret,
+    );
   } else {
     body.set('client_id', config.clientId);
   }
@@ -131,7 +145,9 @@ async function exchangeCodeForTokens(
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`Token exchange failed (${res.status}): ${text || 'no body'}`);
+    throw new Error(
+      `Token exchange failed (${res.status}): ${text || 'no body'}`,
+    );
   }
   return (await res.json()) as TokenResponse;
 }
@@ -160,10 +176,14 @@ export async function signIn(): Promise<SignInResult> {
         redirectUri: config.redirectUri,
         authUrl: url.slice(0, 200),
       });
-    const result = await WebBrowser.openAuthSessionAsync(url, config.redirectUri, {
-      // Ephemeral session = no Safari/Chrome shared cookies; cleaner for OAuth.
-      preferEphemeralSession: true,
-    });
+    const result = await WebBrowser.openAuthSessionAsync(
+      url,
+      config.redirectUri,
+      {
+        // Ephemeral session = no Safari/Chrome shared cookies; cleaner for OAuth.
+        preferEphemeralSession: true,
+      },
+    );
     if (__DEV__)
       console.log('[auth-trace] openAuthSessionAsync:result', {
         type: result.type,
@@ -174,7 +194,10 @@ export async function signIn(): Promise<SignInResult> {
       return {ok: false, cancelled: true};
     }
     if (result.type !== 'success' || !result.url) {
-      return {ok: false, error: `Auth session ended without success (type=${result.type})`};
+      return {
+        ok: false,
+        error: `Auth session ended without success (type=${result.type})`,
+      };
     }
 
     const params = parseRedirectParams(result.url);
@@ -241,7 +264,9 @@ export async function getValidAccessToken(): Promise<string | null> {
   return refreshed?.accessToken ?? null;
 }
 
-export async function refreshAccessToken(refreshToken: string): Promise<AuthTokens | null> {
+export async function refreshAccessToken(
+  refreshToken: string,
+): Promise<AuthTokens | null> {
   try {
     const config = getQfOAuthConfig();
     const body = new URLSearchParams({
@@ -253,7 +278,10 @@ export async function refreshAccessToken(refreshToken: string): Promise<AuthToke
     };
     // Same client_secret_basic vs public-client branching as exchangeCodeForTokens.
     if (config.clientSecret) {
-      headers.Authorization = basicAuthHeader(config.clientId, config.clientSecret);
+      headers.Authorization = basicAuthHeader(
+        config.clientId,
+        config.clientSecret,
+      );
     } else {
       body.set('client_id', config.clientId);
     }

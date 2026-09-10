@@ -58,19 +58,19 @@
 // cold-start / init / OOM categories, so the cold-start answer (Tafseer DB) and
 // the OOM memory state aren't buried.
 
-import { execFileSync } from 'node:child_process';
+import {execFileSync} from 'node:child_process';
 import crypto from 'node:crypto';
-import { writeFileSync, mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import {writeFileSync, mkdtempSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 
 // ---------------------------------------------------------------------------
 // Config
 // ---------------------------------------------------------------------------
 const argv = process.argv.slice(2);
-const flag = (name) => argv.includes(`--${name}`);
+const flag = name => argv.includes(`--${name}`);
 const opt = (name, def) => {
-  const hit = argv.find((a) => a.startsWith(`--${name}=`));
+  const hit = argv.find(a => a.startsWith(`--${name}=`));
   return hit ? hit.slice(name.length + 3) : def;
 };
 
@@ -90,7 +90,10 @@ if (flag('help')) {
 const TOKEN = process.env.SENTRY_READ_TOKEN;
 const ORG = process.env.SENTRY_ORG || 'qariah';
 const PROJECT = process.env.SENTRY_PROJECT || 'qariahv2';
-const HOST = (process.env.SENTRY_REGION_HOST || 'https://de.sentry.io').replace(/\/$/, '');
+const HOST = (process.env.SENTRY_REGION_HOST || 'https://de.sentry.io').replace(
+  /\/$/,
+  '',
+);
 const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 
 const DRY_RUN = flag('dry-run');
@@ -101,18 +104,24 @@ const SENTRY_WINDOWS = ['', '24h', '14d'];
 const WINDOW_RAW = opt('window', '24h');
 const WINDOW = SENTRY_WINDOWS.includes(WINDOW_RAW) ? WINDOW_RAW : '24h';
 if (WINDOW !== WINDOW_RAW) {
-  console.warn(`  ⚠ invalid --window="${WINDOW_RAW}" for Sentry (allowed: '', 24h, 14d); using 24h`);
+  console.warn(
+    `  ⚠ invalid --window="${WINDOW_RAW}" for Sentry (allowed: '', 24h, 14d); using 24h`,
+  );
 }
 const MAX = parseInt(opt('max', '10'), 10);
 const INCLUDE_WARNINGS = flag('include-warnings');
 const EMIT = opt('emit-candidates', '');
 
 if (!TOKEN) {
-  console.error('❌ SENTRY_READ_TOKEN is not set. Source .env.local or set the secret.');
+  console.error(
+    '❌ SENTRY_READ_TOKEN is not set. Source .env.local or set the secret.',
+  );
   process.exit(2);
 }
 
-const LEVELS = INCLUDE_WARNINGS ? ['fatal', 'error', 'warning'] : ['fatal', 'error'];
+const LEVELS = INCLUDE_WARNINGS
+  ? ['fatal', 'error', 'warning']
+  : ['fatal', 'error'];
 
 // Narrow allow-list for purpose-built REPORT-ONLY *user-impacting* signals the
 // app emits as level=`warning`/`info` — nothing threw, but the user still hit a
@@ -185,7 +194,7 @@ const KNOWLEDGE = [
       '(the #144 lazy-open lever) + Mushaf Skia/SQLite preload; verify `bundleFirstCatalog` + ' +
       '`deferMushafPreload` are in the build, and the device_tier context (is_low_ram). ' +
       'Field truth: ~95% stall at `boot_step=catalog-ready`. NOTE: if Android `release`/`dist` ' +
-      'shows `None`, the build can\'t be pinned until native manifest tagging lands.',
+      "shows `None`, the build can't be pinned until native manifest tagging lands.",
   },
   {
     // ExpoKeepAwake.deactivate / ExpoSystemUI.setBackgroundColorAsync / etc.
@@ -213,7 +222,7 @@ const KNOWLEDGE = [
       'report). `playback-killed-in-background` = the reliably-caught process-death variant (the ' +
       'sentinel survives to the next foreground); it trips the one-time battery-unrestrict prompt ' +
       '(`store/backgroundPlaybackStore.ts`). `playback-stopped-in-background` = the silent ' +
-      'player-death variant (best-effort — this OEM\'s restriction-stop disarms the foreground ' +
+      "player-death variant (best-effort — this OEM's restriction-stop disarms the foreground " +
       'detector, so it fires rarely). Read the `extra` for standby-bucket / battery-optimization ' +
       'state + `device.model`. The kill is **non-deterministic per run** even on one device ' +
       '(process-death vs service-stop-survives vs audio-survives). Compare the per-build rate ' +
@@ -254,7 +263,7 @@ const KNOWLEDGE = [
       'cluster (Android #4/#5/#8/#9). Prime suspect is heavy cold-start: catalog network fetch (10s timeout) + ' +
       'Mushaf Skia/SQLite preload + bundled Tafseer/translation DB imports — the exact Sprint 30/31 perf targets. ' +
       'Verify `bundleFirstCatalog` (offline first-launch) is in the build. NOTE: Android `release` tagging may be ' +
-      'missing — if so the dist/release is `None` and this can\'t be tied to a build until that is fixed.',
+      "missing — if so the dist/release is `None` and this can't be tied to a build until that is fixed.",
   },
   {
     re: /DigitalKhatt|typeface|fontMgr|font.?manager/i,
@@ -293,7 +302,7 @@ const KNOWLEDGE = [
 // ---------------------------------------------------------------------------
 async function sentry(path) {
   const url = `${HOST}/api/0${path}`;
-  const res = await fetch(url, { headers: { Authorization: `Bearer ${TOKEN}` } });
+  const res = await fetch(url, {headers: {Authorization: `Bearer ${TOKEN}`}});
   if (!res.ok) {
     const body = await res.text();
     throw new Error(`Sentry ${res.status} on ${path}: ${body.slice(0, 300)}`);
@@ -301,7 +310,7 @@ async function sentry(path) {
   return res.json();
 }
 
-function gh(args, { input } = {}) {
+function gh(args, {input} = {}) {
   try {
     return execFileSync('gh', args, {
       encoding: 'utf8',
@@ -315,12 +324,15 @@ function gh(args, { input } = {}) {
   }
 }
 
-const haystack = (i) =>
-  [i.title, i.culprit, i?.metadata?.value, i?.metadata?.type].filter(Boolean).join(' ').toLowerCase();
+const haystack = i =>
+  [i.title, i.culprit, i?.metadata?.value, i?.metadata?.type]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
 
 function isIgnored(i) {
   const h = haystack(i);
-  return IGNORE_PATTERNS.find((p) => h.includes(p.toLowerCase())) || null;
+  return IGNORE_PATTERNS.find(p => h.includes(p.toLowerCase())) || null;
 }
 
 // `collapsedUsers` (optional) is the SUMMED reach across all shortIds that share
@@ -328,7 +340,7 @@ function isIgnored(i) {
 // rated on its true reach, not the largest single fragment.
 function classify(i, tags, collapsedUsers) {
   const h = `${i.title} ${i.culprit} ${i?.metadata?.value} ${i?.metadata?.type}`;
-  const known = KNOWLEDGE.find((k) => k.re.test(h));
+  const known = KNOWLEDGE.find(k => k.re.test(h));
   // Severity from level + user reach (collapsed when provided).
   const users = collapsedUsers != null ? collapsedUsers : i.userCount || 0;
   let sev;
@@ -341,13 +353,17 @@ function classify(i, tags, collapsedUsers) {
   // critical via the reach rule above.
   if (i.level === 'fatal' && sev !== 'critical') sev = 'high';
   // Platform from device.family / os tags.
-  const platTags = `${tags['device.family'] || ''} ${tags['os'] || ''}`.toLowerCase();
+  const platTags =
+    `${tags['device.family'] || ''} ${tags['os'] || ''}`.toLowerCase();
   const platforms = [];
   if (/ios|iphone|ipad/.test(platTags)) platforms.push('ios');
-  if (/android|pixel|sm-|redmi|moto|samsung/.test(platTags)) platforms.push('android');
+  if (/android|pixel|sm-|redmi|moto|samsung/.test(platTags))
+    platforms.push('android');
   return {
     category: known?.category || 'uncategorized — needs manual triage',
-    note: known?.note || 'No known correlation. Review the stack + device/release breakdown above.',
+    note:
+      known?.note ||
+      'No known correlation. Review the stack + device/release breakdown above.',
     severity: sev,
     platforms,
   };
@@ -355,7 +371,7 @@ function classify(i, tags, collapsedUsers) {
 
 function topTagLine(tags, key) {
   const v = tags[key];
-  return v && v.length ? v.map((t) => `${t.value} (${t.count})`).join(', ') : '—';
+  return v && v.length ? v.map(t => `${t.value} (${t.count})`).join(', ') : '—';
 }
 
 // Categories whose init/OOM context tags are worth surfacing.
@@ -371,27 +387,26 @@ function fmtIssueBody(i, tags, triage, group) {
     members.length > 1
       ? `\n> **Collapsed signal** — Sentry split this one logical signal across ${members.length} issues; ` +
         `filed once here. Summed reach: **${group.users} users / ${group.count} events**.\n> Members: ` +
-        members.map((m) => `\`${m.shortId}\``).join(', ') +
+        members.map(m => `\`${m.shortId}\``).join(', ') +
         '\n'
       : '';
 
   // Surface the init/OOM context tags for the relevant categories.
-  const initTags =
-    SHOW_INIT_TAGS.test(triage.category)
-      ? [
-          ['Stalled init service', 'slow_init_service'],
-          ['Boot step', 'boot_step'],
-          ['Device tier', 'device_tier'],
-          ['Low RAM', 'is_low_ram'],
-          ['App memory (PSS)', 'app_memory'],
-        ]
-          .map(([label, key]) => {
-            const line = topTagLine(tags, key);
-            return line === '—' ? null : `- **${label}:** ${line}`;
-          })
-          .filter(Boolean)
-          .join('\n')
-      : '';
+  const initTags = SHOW_INIT_TAGS.test(triage.category)
+    ? [
+        ['Stalled init service', 'slow_init_service'],
+        ['Boot step', 'boot_step'],
+        ['Device tier', 'device_tier'],
+        ['Low RAM', 'is_low_ram'],
+        ['App memory (PSS)', 'app_memory'],
+      ]
+        .map(([label, key]) => {
+          const line = topTagLine(tags, key);
+          return line === '—' ? null : `- **${label}:** ${line}`;
+        })
+        .filter(Boolean)
+        .join('\n')
+    : '';
 
   return `> Filed automatically by \`scripts/sentry-triage.mjs\` (see \`.github/workflows/diagnostics-watch.yml\`).
 ${collapsedBlock}
@@ -490,7 +505,16 @@ function ensureLabels(labels) {
   };
   for (const l of labels) {
     try {
-      gh(['label', 'create', l, '--repo', GH_REPO, '--color', palette[l] || 'ededed', '--force']);
+      gh([
+        'label',
+        'create',
+        l,
+        '--repo',
+        GH_REPO,
+        '--color',
+        palette[l] || 'ededed',
+        '--force',
+      ]);
     } catch {
       /* label exists / race — fine */
     }
@@ -519,7 +543,8 @@ async function main() {
     // Keep the default fatal/error gate, but never drop the purpose-built
     // silent-hang warning signals (MESSAGE_ALLOWLIST) — they are level=warning
     // by design (nothing threw).
-    if (!LEVELS.includes(i.level) && !MESSAGE_ALLOWLIST.test(haystack(i))) continue;
+    if (!LEVELS.includes(i.level) && !MESSAGE_ALLOWLIST.test(haystack(i)))
+      continue;
     const ig = isIgnored(i);
     if (ig) {
       console.log(`  · skip ${i.shortId} (noise: "${ig}")`);
@@ -534,8 +559,15 @@ async function main() {
   // works on the very first run (when no issue has created it yet).
   if (!DRY_RUN)
     ensureLabels([
-      LABEL, 'bug', 'severity:critical', 'severity:high', 'severity:medium',
-      'severity:low', 'android', 'ios', 'user-impacting',
+      LABEL,
+      'bug',
+      'severity:critical',
+      'severity:high',
+      'severity:medium',
+      'severity:low',
+      'android',
+      'ios',
+      'user-impacting',
     ]);
   let alreadyFiled = new Set(); // shortIds
   let alreadyFiledSigs = new Set(); // signal signatures
@@ -543,19 +575,31 @@ async function main() {
   try {
     const existing = JSON.parse(
       gh([
-        'issue', 'list', '--repo', GH_REPO, '--label', LABEL, '--state', 'all',
-        '--limit', '500', '--json', 'title,body',
+        'issue',
+        'list',
+        '--repo',
+        GH_REPO,
+        '--label',
+        LABEL,
+        '--state',
+        'all',
+        '--limit',
+        '500',
+        '--json',
+        'title,body',
       ]),
     );
     for (const e of existing) {
       const blob = `${e.title}\n${e.body || ''}`;
       const m = blob.match(/QARIAHV2-[A-Z0-9]+/g);
-      if (m) m.forEach((id) => alreadyFiled.add(id));
+      if (m) m.forEach(id => alreadyFiled.add(id));
       const ms = blob.match(new RegExp(`${SIG_PREFIX}([^\\s>]+)`, 'g'));
-      if (ms) ms.forEach((s) => alreadyFiledSigs.add(s.slice(SIG_PREFIX.length)));
+      if (ms) ms.forEach(s => alreadyFiledSigs.add(s.slice(SIG_PREFIX.length)));
     }
   } catch (e) {
-    console.warn(`  ⚠ could not list existing GitHub issues for dedup: ${e.message}`);
+    console.warn(
+      `  ⚠ could not list existing GitHub issues for dedup: ${e.message}`,
+    );
     if (!DRY_RUN) {
       console.error('  refusing to file without a working dedup check.');
       process.exit(1);
@@ -568,13 +612,19 @@ async function main() {
   //     ONE logical signal. Group fresh issues by signalToken, keep the
   //     highest-reach representative, sum the reach, and remember the members.
   const freshRaw = filtered.filter(
-    (i) => !alreadyFiled.has(i.shortId) && !alreadyFiledSigs.has(signature(i)),
+    i => !alreadyFiled.has(i.shortId) && !alreadyFiledSigs.has(signature(i)),
   );
   const byToken = new Map();
   for (const i of freshRaw) {
     const tok = signalToken(i);
     const g = byToken.get(tok);
-    if (!g) byToken.set(tok, { rep: i, members: [i], users: i.userCount || 0, count: i.count || 0 });
+    if (!g)
+      byToken.set(tok, {
+        rep: i,
+        members: [i],
+        users: i.userCount || 0,
+        count: i.count || 0,
+      });
     else {
       g.members.push(i);
       g.users += i.userCount || 0;
@@ -583,28 +633,41 @@ async function main() {
     }
   }
   // Drop any group whose signature is already filed (a re-split of a known signal).
-  const groups = [...byToken.values()].filter((g) => !alreadyFiledSigs.has(signature(g.rep)));
+  const groups = [...byToken.values()].filter(
+    g => !alreadyFiledSigs.has(signature(g.rep)),
+  );
   const collapsedCount = freshRaw.length - groups.length;
   if (collapsedCount > 0)
-    console.log(`  collapsed ${collapsedCount} split shortId(s) into their signal representative`);
+    console.log(
+      `  collapsed ${collapsedCount} split shortId(s) into their signal representative`,
+    );
   console.log(
     `  new logical signal(s): ${groups.length}  ` +
       `[${alreadyFiled.size} shortIds / ${alreadyFiledSigs.size} signatures known]`,
   );
 
   // 4. Cap — sort by collapsed severity-ish (fatal first, then summed reach).
-  const rank = (g) => (g.rep.level === 'fatal' ? 1e9 : 0) + g.users * 1000 + g.count;
+  const rank = g =>
+    (g.rep.level === 'fatal' ? 1e9 : 0) + g.users * 1000 + g.count;
   groups.sort((a, b) => rank(b) - rank(a));
   const toFileGroups = groups.slice(0, MAX);
   const overflow = groups.length - toFileGroups.length;
   if (overflow > 0) {
-    console.log(`  ⚠ capping at --max=${MAX}; ${overflow} more new signal(s) will be filed on the next run:`);
-    groups.slice(MAX).forEach((g) => console.log(`      ${g.rep.shortId} ${g.rep.title} (×${g.members.length})`));
+    console.log(
+      `  ⚠ capping at --max=${MAX}; ${overflow} more new signal(s) will be filed on the next run:`,
+    );
+    groups
+      .slice(MAX)
+      .forEach(g =>
+        console.log(
+          `      ${g.rep.shortId} ${g.rep.title} (×${g.members.length})`,
+        ),
+      );
   }
   // The per-issue pipeline below operates on the representative, carrying the
   // collapsed reach + member list.
-  const toFile = toFileGroups.map((g) => g.rep);
-  const groupByRep = new Map(toFileGroups.map((g) => [g.rep.shortId, g]));
+  const toFile = toFileGroups.map(g => g.rep);
+  const groupByRep = new Map(toFileGroups.map(g => [g.rep.shortId, g]));
 
   // 5. Enrich survivors with tag breakdowns + triage, then file.
   //    The init/OOM context the app already collects (slow_init_service =
@@ -612,8 +675,16 @@ async function main() {
   //    boot_step, device_tier, is_low_ram, app_memory PSS) is now pulled and
   //    surfaced for the cold-start / init / OOM categories.
   const TAG_KEYS = [
-    'environment', 'release', 'os', 'device', 'device.family',
-    'slow_init_service', 'boot_step', 'device_tier', 'is_low_ram', 'app_memory',
+    'environment',
+    'release',
+    'os',
+    'device',
+    'device.family',
+    'slow_init_service',
+    'boot_step',
+    'device_tier',
+    'is_low_ram',
+    'app_memory',
   ];
   const candidates = [];
   for (const i of toFile) {
@@ -623,7 +694,9 @@ async function main() {
         const t = await sentry(
           `/organizations/${ORG}/issues/${i.id}/tags/${encodeURIComponent(key)}/?statsPeriod=${WINDOW}`,
         );
-        tags[key] = (t.topValues || []).slice(0, 5).map((v) => ({ value: v.value, count: v.count }));
+        tags[key] = (t.topValues || [])
+          .slice(0, 5)
+          .map(v => ({value: v.value, count: v.count}));
       } catch {
         tags[key] = [];
       }
@@ -632,19 +705,19 @@ async function main() {
     const triage = classify(
       i,
       {
-        'device.family': tags['device.family']?.map((t) => t.value).join(' '),
-        os: tags['os']?.map((t) => t.value).join(' '),
+        'device.family': tags['device.family']?.map(t => t.value).join(' '),
+        os: tags['os']?.map(t => t.value).join(' '),
       },
       group?.users,
     );
-    candidates.push({ issue: i, tags, triage, group });
+    candidates.push({issue: i, tags, triage, group});
   }
 
   if (EMIT) {
     writeFileSync(
       EMIT,
       JSON.stringify(
-        candidates.map((c) => ({
+        candidates.map(c => ({
           shortId: c.issue.shortId,
           title: c.issue.title,
           level: c.issue.level,
@@ -663,13 +736,14 @@ async function main() {
   // 6. File.
   let filed = 0;
   const tmp = mkdtempSync(join(tmpdir(), 'sentry-triage-'));
-  for (const { issue: i, tags, triage, group } of candidates) {
+  for (const {issue: i, tags, triage, group} of candidates) {
     // A collapsed signal can span platforms — union them across members.
     const memberPlat = new Set(triage.platforms);
     for (const m of group?.members || []) {
       const h = haystack(m);
       if (/ios|iphone|ipad/.test(h)) memberPlat.add('ios');
-      if (/android|pixel|sm-|redmi|moto|samsung/.test(h)) memberPlat.add('android');
+      if (/android|pixel|sm-|redmi|moto|samsung/.test(h))
+        memberPlat.add('android');
     }
     const labels = [
       LABEL,
@@ -680,10 +754,11 @@ async function main() {
       // deep link) get a `user-impacting` label so they're filterable apart from crashes.
       ...(MESSAGE_ALLOWLIST.test(haystack(i)) ? ['user-impacting'] : []),
     ];
-    const titleText = `${i.metadata?.type ? i.metadata.type + ': ' : ''}${i.metadata?.value || i.title}`
-      .replace(/\s+/g, ' ') // GitHub titles can't contain newlines
-      .trim()
-      .slice(0, 140);
+    const titleText =
+      `${i.metadata?.type ? i.metadata.type + ': ' : ''}${i.metadata?.value || i.title}`
+        .replace(/\s+/g, ' ') // GitHub titles can't contain newlines
+        .trim()
+        .slice(0, 140);
     const title = `[Sentry ${i.shortId}] ${titleText}`;
     const body = fmtIssueBody(i, tags, triage, group);
 
@@ -691,7 +766,12 @@ async function main() {
       console.log('\n' + '─'.repeat(72));
       console.log(`WOULD FILE: ${title}`);
       console.log(`  labels: ${labels.join(', ')}`);
-      console.log(body.split('\n').map((l) => '  ' + l).join('\n'));
+      console.log(
+        body
+          .split('\n')
+          .map(l => '  ' + l)
+          .join('\n'),
+      );
       filed++;
       continue;
     }
@@ -700,8 +780,15 @@ async function main() {
     const bodyFile = join(tmp, `${i.shortId}.md`);
     writeFileSync(bodyFile, body);
     const url = gh([
-      'issue', 'create', '--repo', GH_REPO, '--title', title, '--body-file', bodyFile,
-      ...labels.flatMap((l) => ['--label', l]),
+      'issue',
+      'create',
+      '--repo',
+      GH_REPO,
+      '--title',
+      title,
+      '--body-file',
+      bodyFile,
+      ...labels.flatMap(l => ['--label', l]),
     ]);
     console.log(`  ✅ filed ${i.shortId} → ${url}`);
     filed++;
@@ -718,12 +805,12 @@ async function main() {
       // In --dry-run nothing was actually filed, so report 0 (keeps the
       // optional claude-enrich job from triggering on a side-effect-free run).
       `filed=${DRY_RUN ? 0 : filed}\nnew=${groups.length}\ndeferred=${overflow}\n`,
-      { flag: 'a' },
+      {flag: 'a'},
     );
   }
 }
 
-main().catch((e) => {
+main().catch(e => {
   console.error(`❌ ${e.message}`);
   process.exit(1);
 });

@@ -36,7 +36,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as https from 'https';
-import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  PutObjectCommand,
+  HeadObjectCommand,
+} from '@aws-sdk/client-s3';
 import {NodeHttpHandler} from '@smithy/node-http-handler';
 
 // ─── Env ─────────────────────────────────────────────────────────────────────
@@ -104,7 +108,8 @@ interface SniffedFormat {
 }
 
 function sniffImageFormat(buf: Buffer): SniffedFormat {
-  if (buf.length < 12) return {ext: 'unknown', contentType: 'application/octet-stream'};
+  if (buf.length < 12)
+    return {ext: 'unknown', contentType: 'application/octet-stream'};
   // JPEG: FF D8 FF
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
     return {ext: 'jpg', contentType: 'image/jpeg'};
@@ -130,7 +135,12 @@ function sniffImageFormat(buf: Buffer): SniffedFormat {
     return {ext: 'webp', contentType: 'image/webp'};
   }
   // GIF: 'GIF87a' or 'GIF89a'
-  if (buf.subarray(0, 6).toString('ascii').match(/^GIF8[79]a$/)) {
+  if (
+    buf
+      .subarray(0, 6)
+      .toString('ascii')
+      .match(/^GIF8[79]a$/)
+  ) {
     return {ext: 'gif', contentType: 'image/gif'};
   }
   return {ext: 'unknown', contentType: 'application/octet-stream'};
@@ -187,7 +197,11 @@ function r2Client(env: Env): S3Client {
   });
 }
 
-async function r2Has(client: S3Client, bucket: string, key: string): Promise<boolean> {
+async function r2Has(
+  client: S3Client,
+  bucket: string,
+  key: string,
+): Promise<boolean> {
   try {
     await client.send(new HeadObjectCommand({Bucket: bucket, Key: key}));
     return true;
@@ -233,7 +247,10 @@ function planMigrations(
   const plans: PlannedMigration[] = [];
   for (let i = 0; i < catalog.length; i++) {
     const r = catalog[i];
-    if (reciterFilter && !r.name.toLowerCase().includes(reciterFilter.toLowerCase())) {
+    if (
+      reciterFilter &&
+      !r.name.toLowerCase().includes(reciterFilter.toLowerCase())
+    ) {
       continue;
     }
     if (!r.image_url) {
@@ -286,7 +303,11 @@ async function migrateOne(
   client: S3Client,
   bucket: string,
   apply: boolean,
-): Promise<{newUrl: string | null; uploaded: boolean; skipped: 'existing' | null}> {
+): Promise<{
+  newUrl: string | null;
+  uploaded: boolean;
+  skipped: 'existing' | null;
+}> {
   const buf = await httpGetBuffer(plan.sourceUrl);
   const sniff = sniffImageFormat(buf);
   if (sniff.ext === 'unknown') {
@@ -315,10 +336,19 @@ async function main(): Promise<void> {
   const args = process.argv.slice(2);
   const apply = args.includes('--apply');
   const reciterArgIdx = args.indexOf('--reciter');
-  const reciterFilter = reciterArgIdx >= 0 ? args[reciterArgIdx + 1] : undefined;
+  const reciterFilter =
+    reciterArgIdx >= 0 ? args[reciterArgIdx + 1] : undefined;
 
-  const catalogPath = path.join(__dirname, '..', 'assets', 'data', 'catalog.json');
-  const catalog: CatalogReciter[] = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+  const catalogPath = path.join(
+    __dirname,
+    '..',
+    'assets',
+    'data',
+    'catalog.json',
+  );
+  const catalog: CatalogReciter[] = JSON.parse(
+    fs.readFileSync(catalogPath, 'utf8'),
+  );
 
   console.log(`Mode: ${apply ? 'APPLY' : 'DRY-RUN'}`);
   console.log(`Catalog: ${catalogPath} (${catalog.length} reciters)`);
@@ -331,7 +361,9 @@ async function main(): Promise<void> {
   const skipAlreadyR2 = plans.filter(p => p.reason === 'skip-already-r2');
   const skipNoSlug = plans.filter(p => p.reason === 'skip-no-slug');
 
-  console.log(`Planned: ${toMigrate.length} migrate, ${skipAlreadyR2.length} already-R2, ${skipNoUrl.length} no-url, ${skipNoSlug.length} no-slug`);
+  console.log(
+    `Planned: ${toMigrate.length} migrate, ${skipAlreadyR2.length} already-R2, ${skipNoUrl.length} no-url, ${skipNoSlug.length} no-slug`,
+  );
   if (skipNoSlug.length > 0) {
     console.log('\nSlug-resolution failures:');
     for (const p of skipNoSlug) {
@@ -344,7 +376,9 @@ async function main(): Promise<void> {
     for (const p of toMigrate.slice(0, 10)) {
       console.log(`  - ${p.reciterName} (${p.slug}) ← ${p.sourceUrl}`);
     }
-    console.log('\nDry run. Re-run with --apply to actually migrate + rewrite catalog.');
+    console.log(
+      '\nDry run. Re-run with --apply to actually migrate + rewrite catalog.',
+    );
     return;
   }
 
@@ -357,9 +391,17 @@ async function main(): Promise<void> {
 
   for (let i = 0; i < toMigrate.length; i++) {
     const plan = toMigrate[i];
-    process.stdout.write(`[${i + 1}/${toMigrate.length}] ${plan.reciterName} (${plan.slug}) … `);
+    process.stdout.write(
+      `[${i + 1}/${toMigrate.length}] ${plan.reciterName} (${plan.slug}) … `,
+    );
     try {
-      const result = await migrateOne(plan, catalog, client, env.CF_BUCKET, true);
+      const result = await migrateOne(
+        plan,
+        catalog,
+        client,
+        env.CF_BUCKET,
+        true,
+      );
       if (result.uploaded) {
         uploadedCount++;
         console.log(`uploaded → ${result.newUrl}`);

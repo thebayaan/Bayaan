@@ -69,6 +69,18 @@ set -o pipefail
 # of the worktree, or via an absolute path from elsewhere).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Anchor the whole script to the tree it LIVES in, not the tree it was launched
+# from (issue #397, 2026-09-09). Everything below this line -- the workspace
+# glob, ExportOptions, .env.local, the pbxproj/icon/Info.plist variant patch and
+# its EXIT trap, build/export, and generate-version's git commit count -- was
+# CWD-relative, while `bash /abs/path/to/other-worktree/scripts/ios-archive.sh`
+# is a perfectly ordinary way to call it. That call read the OTHER tree's branch
+# to choose prod-vs-beta and then patched THIS tree's files. `git -C "$REPO_ROOT"`
+# below closes the same gap for the branch read, and mirrors what
+# android-archive.sh:117 and android-upload-play.sh:311 have always done.
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+cd "$REPO_ROOT"
+
 # Force UTF-8 locale for CocoaPods. Ruby 3.3 + CocoaPods 1.16.x raise
 # Encoding::CompatibilityError when LANG isn't a UTF-8 locale. Mirrors
 # the same guard in package.json's "ios" script.
@@ -160,7 +172,7 @@ fi
 # means we're shipping prod. Anywhere else (sprint branches, detached
 # HEAD, parallel worktrees) means beta. Explicit `--beta` / `--prod`
 # overrides this for unusual cases.
-CURRENT_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+CURRENT_BRANCH="$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
 if [ "$BETA" = false ] && [ "$PUBLIC_BETA" = false ] && [ "$PROD_OVERRIDE" = false ]; then
     if [ "$CURRENT_BRANCH" = "qariah-main" ]; then
         # On qariah-main → prod.
@@ -185,7 +197,11 @@ PROD_SHARE_BUNDLE_ID="com.qariah.app.share-extension"
 BETA_BUNDLE_ID="${PROD_BUNDLE_ID}.beta"
 BETA_SHARE_BUNDLE_ID="${PROD_BUNDLE_ID}.beta.share-extension"
 
-PBXPROJ="ios/Qariah.xcodeproj/project.pbxproj"
+# Absolute, because the EXIT trap below restores these files and a trap can fire
+# from a different working directory than the one that set it (a failing
+# `cd ios && pod install` used to leave exactly that state, and the leftover
+# beta-patched pbxproj is a documented recovery step in CLAUDE.md).
+PBXPROJ="$REPO_ROOT/ios/Qariah.xcodeproj/project.pbxproj"
 VARIANT_SUFFIX=""
 if [ "$BETA" = true ]; then
     VARIANT_SUFFIX="beta-"
@@ -199,10 +215,10 @@ fi
 # without needing an active Xcode account session — the Sprint 7 close
 # session got stuck on "No Accounts" because the CLI couldn't see Xcode's
 # account, and the workaround was a manual Organizer GUI upload.
-if [ -f .env.local ]; then
+if [ -f "$REPO_ROOT/.env.local" ]; then
     set -a
     # shellcheck disable=SC1091
-    source .env.local
+    source "$REPO_ROOT/.env.local"
     set +a
 fi
 
@@ -336,13 +352,13 @@ fi
 # BEFORE committing the resulting sync.
 if [ "${VERIFY_FIX:-}" = "1" ] || [ "${VERIFY_FIX:-}" = "true" ]; then
     echo -e "\n${YELLOW}🔍 Verifying version sync (VERIFY_FIX=1 → auto-fix on drift)...${NC}"
-    node "$(dirname "$0")/verify-version-sync.js" --platform=ios --fix || {
+    node "$SCRIPT_DIR/verify-version-sync.js" --platform=ios --fix || {
         echo -e "${RED}❌ Version sync patch failed — manual fix needed (see output above).${NC}"
         exit 1
     }
 else
     echo -e "\n${YELLOW}🔍 Verifying version sync (check-only, iOS)...${NC}"
-    node "$(dirname "$0")/verify-version-sync.js" --platform=ios || {
+    node "$SCRIPT_DIR/verify-version-sync.js" --platform=ios || {
         echo -e "${RED}❌ Version drift detected. Review output above, then either:${NC}"
         echo -e "${RED}   - re-run with VERIFY_FIX=1 ${0} to auto-patch and archive in one shot, OR${NC}"
         echo -e "${RED}   - fix manually and re-run ${0}.${NC}"
@@ -390,8 +406,8 @@ if [ "$BETA" = true ] || [ "$PUBLIC_BETA" = true ]; then
     #   1. pbxproj bundle IDs (app + share extension)   — BETA only
     #   2. App icon (light/dark/tinted) → variant-banded — both
     #   3. CFBundleDisplayName → "Qariah Beta"/"Qariah PB" — both
-    ICON_DIR="ios/Qariah/Images.xcassets/AppIcon.appiconset"
-    INFO_PLIST="ios/Qariah/Info.plist"
+    ICON_DIR="$REPO_ROOT/ios/Qariah/Images.xcassets/AppIcon.appiconset"
+    INFO_PLIST="$REPO_ROOT/ios/Qariah/Info.plist"
     ICON_LIGHT="$ICON_DIR/App-Icon-1024x1024@1x.png"
     ICON_DARK="$ICON_DIR/App-Icon-dark-1024x1024@1x.png"
     ICON_TINTED="$ICON_DIR/App-Icon-tinted-1024x1024@1x.png"
@@ -428,9 +444,9 @@ if [ "$BETA" = true ] || [ "$PUBLIC_BETA" = true ]; then
         echo -e "${YELLOW}🧬 Patched $PBXPROJ:${NC} ${PROD_BUNDLE_ID} → ${BETA_BUNDLE_ID} (+ share extension)"
     fi
 
-    cp "assets/branding/ios-light-${ICON_VARIANT_SUFFIX}.png" "$ICON_LIGHT"
-    cp "assets/branding/ios-dark-${ICON_VARIANT_SUFFIX}.png" "$ICON_DARK"
-    cp "assets/branding/ios-tinted-${ICON_VARIANT_SUFFIX}.png" "$ICON_TINTED"
+    cp "$REPO_ROOT/assets/branding/ios-light-${ICON_VARIANT_SUFFIX}.png" "$ICON_LIGHT"
+    cp "$REPO_ROOT/assets/branding/ios-dark-${ICON_VARIANT_SUFFIX}.png" "$ICON_DARK"
+    cp "$REPO_ROOT/assets/branding/ios-tinted-${ICON_VARIANT_SUFFIX}.png" "$ICON_TINTED"
     echo -e "${YELLOW}🎨 Swapped AppIcon to ${ICON_VARIANT_SUFFIX}-banded variant${NC}"
 
     /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName ${DISPLAY_NAME}" "$INFO_PLIST"
@@ -444,7 +460,9 @@ mkdir -p build/
 
 # Run pod install
 echo -e "\n${YELLOW}📦 Running pod install...${NC}"
-cd ios && pod install && cd ..
+# In a subshell so a pod-install failure cannot leave the script -- and its EXIT
+# trap -- running from ios/ instead of the repo root.
+(cd "$REPO_ROOT/ios" && pod install)
 
 # Archive
 # `-allowProvisioningUpdates` lets xcodebuild refresh provisioning profiles for
@@ -542,9 +560,9 @@ if [ "$UPLOAD" = true ]; then
             REC_BUNDLE_ID="$PROD_BUNDLE_ID"
             REC_QF_ENV="production"  # public beta authenticates against prod QF (real users)
         fi
-        REC_SHA="$(git rev-parse HEAD)"
-        REC_SHORT_SHA="$(git rev-parse --short HEAD)"
-        REC_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
+        REC_SHA="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+        REC_SHORT_SHA="$(git -C "$REPO_ROOT" rev-parse --short HEAD)"
+        REC_BRANCH="$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD)"
         REC_TIMESTAMP="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
         REC_IPA_ABS="$(cd "$(dirname "$IPA_PATH")" && pwd)/$(basename "$IPA_PATH")"
 

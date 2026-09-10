@@ -208,9 +208,10 @@ export async function listAllComments(
   postId: string | number,
 ): Promise<QfComment[]> {
   return withQfCall(`/posts/${postId}/all-comments`, async () => {
-    const res = await getQfSdk().quranReflect.v1.raw.postsControllerGetAllComment({
-      path: {id: String(postId)},
-    });
+    const res =
+      await getQfSdk().quranReflect.v1.raw.postsControllerGetAllComment({
+        path: {id: String(postId)},
+      });
     return unwrapList<QfComment>(res);
   });
 }
@@ -224,9 +225,11 @@ export async function listComments(
   postId: string | number,
 ): Promise<QfComment[]> {
   return withQfCall(`/posts/${postId}/comments`, async () => {
-    const res = await getQfSdk().quranReflect.v1.raw.postsControllerGetComments({
-      path: {id: String(postId)},
-    });
+    const res = await getQfSdk().quranReflect.v1.raw.postsControllerGetComments(
+      {
+        path: {id: String(postId)},
+      },
+    );
     return unwrapList<QfComment>(res);
   });
 }
@@ -257,9 +260,10 @@ export async function toggleCommentLike(
   commentId: string | number,
 ): Promise<QfComment | null> {
   return withQfCall(`/comments/${commentId}/toggle-like`, async () => {
-    const res = await getQfSdk().quranReflect.v1.raw.commentsControllerToggleLike({
-      path: {id: String(commentId)},
-    });
+    const res =
+      await getQfSdk().quranReflect.v1.raw.commentsControllerToggleLike({
+        path: {id: String(commentId)},
+      });
     return (res as QfComment) ?? null;
   });
 }

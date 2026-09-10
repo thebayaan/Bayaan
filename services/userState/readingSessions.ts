@@ -71,7 +71,9 @@ export async function getLatestReadingSession(): Promise<QfReadingSession | null
     const list = unwrapList(res);
     if (list.length === 0) return null;
     // QF list endpoint is "most recent first"; defensive max-by-timestamp.
-    const sorted = [...list].sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1));
+    const sorted = [...list].sort((a, b) =>
+      a.timestamp < b.timestamp ? 1 : -1,
+    );
     return sorted[0];
   });
 }

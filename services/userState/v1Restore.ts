@@ -25,7 +25,11 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {digestStringAsync, CryptoDigestAlgorithm, CryptoEncoding} from 'expo-crypto';
+import {
+  digestStringAsync,
+  CryptoDigestAlgorithm,
+  CryptoEncoding,
+} from 'expo-crypto';
 import {QariahUserStateV1Schema, type QariahUserStateV1} from './schema';
 import {fetchQfUserInfo} from './qfUserInfo';
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
@@ -48,8 +52,7 @@ function getR2PublicHost(): string {
   // EXPO_PUBLIC_R2_MIGRATION_PUBLIC_HOST is injected at build-time from .env.local.
   // Hardcoded fallback covers the case where the env var didn't make it through.
   return (
-    process.env.EXPO_PUBLIC_R2_MIGRATION_PUBLIC_HOST ||
-    R2_PUBLIC_HOST_FALLBACK
+    process.env.EXPO_PUBLIC_R2_MIGRATION_PUBLIC_HOST || R2_PUBLIC_HOST_FALLBACK
   );
 }
 
@@ -142,7 +145,9 @@ export type RestoreCheckResult =
  * flag for candidate (the user hasn't decided yet) or error kinds (allow retry).
  */
 export async function checkForV1Restore(): Promise<RestoreCheckResult> {
-  const flag = await AsyncStorage.getItem(V1_RESTORE_FLAG_KEY).catch(() => null);
+  const flag = await AsyncStorage.getItem(V1_RESTORE_FLAG_KEY).catch(
+    () => null,
+  );
   if (flag) return {kind: 'already-done'};
 
   let userInfo;
@@ -208,7 +213,7 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
   if (!parsed.success) {
     const detail = parsed.error.issues
       .slice(0, 3)
-      .map((i) => `${i.path.join('.') || '<root>'}: ${i.message}`)
+      .map(i => `${i.path.join('.') || '<root>'}: ${i.message}`)
       .join('; ');
     return {
       kind: 'schema-error',
@@ -220,7 +225,7 @@ export async function checkForV1Restore(): Promise<RestoreCheckResult> {
 
   const data = parsed.data;
   const recitationsWithoutSlug = data.favorites.recitations.filter(
-    (r) => !r.reciterSlug,
+    r => !r.reciterSlug,
   ).length;
   const total =
     data.favorites.reciters.length +
@@ -367,10 +372,9 @@ export async function mergeV1IntoLocalStores(
   if (state.favorites.surahs.length > 0) {
     try {
       const existingRaw = await AsyncStorage.getItem(V1_FAVORITE_SURAHS_KEY);
-      const existing: Array<{surahNumber: number; addedAt: string}> = existingRaw
-        ? JSON.parse(existingRaw)
-        : [];
-      const have = new Set(existing.map((e) => e.surahNumber));
+      const existing: Array<{surahNumber: number; addedAt: string}> =
+        existingRaw ? JSON.parse(existingRaw) : [];
+      const have = new Set(existing.map(e => e.surahNumber));
       for (const s of state.favorites.surahs) {
         if (have.has(s.surahNumber)) {
           result.surahsAlreadyPresent++; // already in the sidecar key
@@ -412,7 +416,9 @@ export async function clearV1RestoreFlag(): Promise<void> {
 
 /** Has the flag been set already on this device? */
 export async function isV1RestoreDone(): Promise<boolean> {
-  const flag = await AsyncStorage.getItem(V1_RESTORE_FLAG_KEY).catch(() => null);
+  const flag = await AsyncStorage.getItem(V1_RESTORE_FLAG_KEY).catch(
+    () => null,
+  );
   return flag === '1';
 }
 
@@ -461,15 +467,15 @@ function findReciter(
   name?: string | null,
 ): Reciter | undefined {
   if (slug) {
-    const direct = RECITERS.find((r) => r.slug === slug);
+    const direct = RECITERS.find(r => r.slug === slug);
     if (direct) return direct;
-    const byCatalogName = RECITERS.find((r) => nameToSlug(r.name ?? '') === slug);
+    const byCatalogName = RECITERS.find(r => nameToSlug(r.name ?? '') === slug);
     if (byCatalogName) return byCatalogName;
   }
   if (name) {
     const v1NameSlug = nameToSlug(name);
     if (v1NameSlug) {
-      return RECITERS.find((r) => nameToSlug(r.name ?? '') === v1NameSlug);
+      return RECITERS.find(r => nameToSlug(r.name ?? '') === v1NameSlug);
     }
   }
   return undefined;
@@ -488,9 +494,8 @@ function findRewayatByName(
   }
   // Try exact match first, then case-insensitive fallback (v1 has casual casing).
   return (
-    reciter.rewayat.find((r) => r.name === name) ??
-    reciter.rewayat.find((r) => r.name.toLowerCase() === name.toLowerCase()) ??
+    reciter.rewayat.find(r => r.name === name) ??
+    reciter.rewayat.find(r => r.name.toLowerCase() === name.toLowerCase()) ??
     reciter.rewayat[0]
   );
 }
-

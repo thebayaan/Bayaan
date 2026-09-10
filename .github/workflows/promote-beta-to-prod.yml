@@ -5,13 +5,13 @@ on:
   # 7 days have elapsed since `promotedAt`, it advances both platforms
   # from staged rollout to fully released.
   schedule:
-    - cron: "0 12 */2 * *"
+    - cron: '0 12 */2 * *'
   workflow_dispatch:
     inputs:
       force:
         description: "Force-run even if the 7-day soak hasn't elapsed"
         required: false
-        default: "false"
+        default: 'false'
 
 concurrency:
   group: ${{ github.workflow }}
@@ -22,7 +22,7 @@ jobs:
     name: Promote staged release to public
     runs-on: ubuntu-latest
     permissions:
-      contents: write  # may push the cleared soak-state file back
+      contents: write # may push the cleared soak-state file back
     steps:
       - name: Checkout qariah-main
         uses: actions/checkout@v4

@@ -92,23 +92,23 @@ export default function AboutScreen() {
           <View style={styles.section}>
             <Text style={styles.contentHeading}>Alhamdulillah</Text>
             <Text style={styles.bodyText}>
-              All praise belongs to Allah, who revealed His Book and made it easy
-              to remember. Qariah was built out of love for the Qur&apos;an and
-              for the women whose voices carry it. We ask Allah to accept this
-              small effort and make it a source of good for our daughters and for
-              the whole Ummah.
+              All praise belongs to Allah, who revealed His Book and made it
+              easy to remember. Qariah was built out of love for the Qur&apos;an
+              and for the women whose voices carry it. We ask Allah to accept
+              this small effort and make it a source of good for our daughters
+              and for the whole Ummah.
             </Text>
           </View>
 
           <View style={styles.section}>
             <Text style={styles.contentHeading}>Our Mission</Text>
             <Text style={styles.bodyText}>
-              Qariah celebrates the recitation of the Holy Qur&apos;an by women —
-              contemporary and historical, gathered from across the world and
-              across many narrations. We&apos;ve brought over 60 reciters into one
-              calm, beautiful space, so that every listener — and especially the
-              next generation of girls — can hear the Qur&apos;an in a voice that
-              feels like their own.
+              Qariah celebrates the recitation of the Holy Qur&apos;an by women
+              — contemporary and historical, gathered from across the world and
+              across many narrations. We&apos;ve brought over 60 reciters into
+              one calm, beautiful space, so that every listener — and especially
+              the next generation of girls — can hear the Qur&apos;an in a voice
+              that feels like their own.
             </Text>
           </View>
 
@@ -179,8 +179,9 @@ export default function AboutScreen() {
               We&apos;re committed to honoring these reciters, and the Book they
               recite, with the care it deserves. Qariah will stay a respectful,
               thoughtfully curated home for the Qur&apos;an, and we&apos;ll keep
-              adding reciters and refining the experience, insha&apos;Allah. Thank
-              you for being part of this journey. May Allah accept it from us all.
+              adding reciters and refining the experience, insha&apos;Allah.
+              Thank you for being part of this journey. May Allah accept it from
+              us all.
             </Text>
           </View>
         </View>

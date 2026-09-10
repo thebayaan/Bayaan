@@ -159,7 +159,8 @@ async function fetchCatalogFromLiveUrl(url: string): Promise<Reciter[]> {
     const res = await fetch(url, {signal: controller.signal});
     if (!res.ok) throw new Error(`Catalog fetch failed: ${res.status}`);
     const data = await res.json();
-    if (!Array.isArray(data)) throw new Error('Catalog response is not an array');
+    if (!Array.isArray(data))
+      throw new Error('Catalog response is not an array');
     return data as Reciter[];
   } finally {
     clearTimeout(timeout);
@@ -333,7 +334,8 @@ export async function refetchCatalogToVersion(
       populateReciters(fresh);
     }
   } catch (err) {
-    if (__DEV__) console.warn('[dataService] refetchCatalogToVersion failed:', err);
+    if (__DEV__)
+      console.warn('[dataService] refetchCatalogToVersion failed:', err);
   }
 }
 

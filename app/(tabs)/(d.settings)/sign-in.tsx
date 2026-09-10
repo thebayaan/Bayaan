@@ -10,7 +10,13 @@
  */
 
 import React from 'react';
-import {ActivityIndicator, Pressable, StyleSheet, Text, View} from 'react-native';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {useRouter} from 'expo-router';
 import {moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
@@ -65,7 +71,11 @@ export default function SettingsSignIn() {
           </View>
         ) : null}
       </View>
-      <View style={[styles.footer, {paddingBottom: bottomInset + moderateScale(12)}]}>
+      <View
+        style={[
+          styles.footer,
+          {paddingBottom: bottomInset + moderateScale(12)},
+        ]}>
         <Pressable
           onPress={signIn}
           disabled={isWorking}
@@ -90,7 +100,8 @@ export default function SettingsSignIn() {
           hitSlop={12}
           accessibilityRole="button"
           accessibilityLabel="Cancel sign-in">
-          <Text style={[styles.cancelText, {color: theme.colors.textSecondary}]}>
+          <Text
+            style={[styles.cancelText, {color: theme.colors.textSecondary}]}>
             Cancel
           </Text>
         </Pressable>

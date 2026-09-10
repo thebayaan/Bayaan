@@ -47,7 +47,11 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import {S3Client, PutObjectCommand, HeadObjectCommand} from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  PutObjectCommand,
+  HeadObjectCommand,
+} from '@aws-sdk/client-s3';
 import {NodeHttpHandler} from '@smithy/node-http-handler';
 
 // ─── Env ─────────────────────────────────────────────────────────────────────
@@ -98,10 +102,26 @@ interface Target {
 }
 
 const TARGETS: readonly Target[] = [
-  {slug: 'maryam-elgo-academy',  v3Id: '675dd66a99c8e4ff24d2a64d', styleName: 'Spanish Translation'},
-  {slug: 'ameera-al-mutawakil',  v3Id: '67b4b95699c8e4ff24261910', styleName: 'English Translation'},
-  {slug: 'hayrunnisa-yengilmes', v3Id: '697a2d125456d068749b8705', styleName: "Hafs 'an 'Asim"},
-  {slug: 'elizaveta-skulskaia',  v3Id: '6996342d17aad13eac88896f', styleName: 'Russian Translation'},
+  {
+    slug: 'maryam-elgo-academy',
+    v3Id: '675dd66a99c8e4ff24d2a64d',
+    styleName: 'Spanish Translation',
+  },
+  {
+    slug: 'ameera-al-mutawakil',
+    v3Id: '67b4b95699c8e4ff24261910',
+    styleName: 'English Translation',
+  },
+  {
+    slug: 'hayrunnisa-yengilmes',
+    v3Id: '697a2d125456d068749b8705',
+    styleName: "Hafs 'an 'Asim",
+  },
+  {
+    slug: 'elizaveta-skulskaia',
+    v3Id: '6996342d17aad13eac88896f',
+    styleName: 'Russian Translation',
+  },
 ];
 
 const TARGET_SLUGS = new Set(TARGETS.map(t => t.slug));
@@ -248,10 +268,7 @@ function isMp3(buf: Buffer): boolean {
 
 // ─── Fetch with retry ────────────────────────────────────────────────────
 
-async function fetchBytesWithRetry(
-  url: string,
-  attempts = 3,
-): Promise<Buffer> {
+async function fetchBytesWithRetry(url: string, attempts = 3): Promise<Buffer> {
   let lastErr: unknown;
   for (let i = 0; i < attempts; i++) {
     try {
@@ -337,7 +354,9 @@ async function main() {
     console.log(
       `\n[transfer] ${reciter.name} / ${rewayat.name} → ${targetServer}`,
     );
-    console.log(`  v3Id: ${target.v3Id}, expected surahs: ${rewayat.surah_list.filter(n => n !== null).length}`);
+    console.log(
+      `  v3Id: ${target.v3Id}, expected surahs: ${rewayat.surah_list.filter(n => n !== null).length}`,
+    );
 
     let recitations: V3Recitation[];
     try {
@@ -352,7 +371,9 @@ async function main() {
     const matching = recitations.filter(
       r => r.recitation_style?.name === target.styleName,
     );
-    console.log(`  v3 returned ${recitations.length} total, ${matching.length} matching style`);
+    console.log(
+      `  v3 returned ${recitations.length} total, ${matching.length} matching style`,
+    );
 
     if (!matching.length) {
       console.log(
@@ -381,7 +402,10 @@ async function main() {
       }
 
       try {
-        if (skipExisting && (await r2KeyExists(client!, env.CF_BUCKET, r2Key))) {
+        if (
+          skipExisting &&
+          (await r2KeyExists(client!, env.CF_BUCKET, r2Key))
+        ) {
           process.stdout.write('s');
           skipped++;
           continue;
@@ -407,7 +431,9 @@ async function main() {
   }
 
   if (!apply) {
-    console.log(`\nDry run complete. ${dryRunCount} surahs would be transferred.`);
+    console.log(
+      `\nDry run complete. ${dryRunCount} surahs would be transferred.`,
+    );
     console.log('Re-run with --apply to actually transfer + rewrite catalog.');
     return;
   }
@@ -438,11 +464,19 @@ async function main() {
     `\n[summary] uploaded=${uploaded} skipped=${skipped} invalidFormat=${invalidFormat} failed=${failed} catalogRewrites=${rewrites}`,
   );
   console.log('\nNext steps (run manually):');
-  console.log('  1) node scripts/upload-catalog.mjs   # publish rewritten catalog.json to R2');
-  console.log('  2) Bump DATA_VERSION in services/dataService.ts to invalidate AsyncStorage caches');
-  console.log('  3) Verify: scripts/verify-catalog-urls.ts (HEAD-200 + magic-byte sniff)');
+  console.log(
+    '  1) node scripts/upload-catalog.mjs   # publish rewritten catalog.json to R2',
+  );
+  console.log(
+    '  2) Bump DATA_VERSION in services/dataService.ts to invalidate AsyncStorage caches',
+  );
+  console.log(
+    '  3) Verify: scripts/verify-catalog-urls.ts (HEAD-200 + magic-byte sniff)',
+  );
   if (failed > 0) {
-    console.log(`\nNOTE: ${failed} surahs failed to transfer. Re-run with --skip-existing to retry.`);
+    console.log(
+      `\nNOTE: ${failed} surahs failed to transfer. Re-run with --skip-existing to retry.`,
+    );
     process.exit(1);
   }
 }

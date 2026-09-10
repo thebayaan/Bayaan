@@ -19,7 +19,9 @@ import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotati
 import * as qfNotes from './notes';
 import * as Auth from '@/services/auth/qfOAuth';
 
-function buildRanges(note: Pick<VerseNote, 'verseKey' | 'verseKeys'>): string[] {
+function buildRanges(
+  note: Pick<VerseNote, 'verseKey' | 'verseKeys'>,
+): string[] {
   if (note.verseKeys && note.verseKeys.length > 0) {
     return [qfNotes.verseKeysToRange(note.verseKeys)];
   }
@@ -183,9 +185,7 @@ export async function setNotePublishState(
  * orphaned QF rows are recoverable via the next list-and-reconcile
  * pass (out of scope for Sprint 18).
  */
-export async function syncDeleteToQf(
-  localNote: VerseNote,
-): Promise<void> {
+export async function syncDeleteToQf(localNote: VerseNote): Promise<void> {
   if (!localNote.qfNoteId) return;
   const signedIn = await Auth.isSignedIn();
   if (!signedIn) return;

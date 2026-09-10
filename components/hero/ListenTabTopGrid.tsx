@@ -136,9 +136,7 @@ export function ListenTabTopGrid() {
   // card color. Round-4 shipped only the mesh; this round adds the
   // colored underlay so both surfaces read with the same intensity.
   const heroTheme = useMemo(() => pickHeroTheme(), []);
-  const baseBg = theme.isDarkMode
-    ? heroTheme.bg[0]
-    : heroTheme.bgLight[0];
+  const baseBg = theme.isDarkMode ? heroTheme.bg[0] : heroTheme.bgLight[0];
 
   // Shuffle handler — inlines the same logic as
   // RandomRecitationHero.handleRandomPlay so upstream Bayaan's file stays

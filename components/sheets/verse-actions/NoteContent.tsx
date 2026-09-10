@@ -144,8 +144,8 @@ export const NoteContent: React.FC<NoteContentProps> = ({
             color={theme.colors.textSecondary}
           />
           <Text style={styles.publishHintText}>
-            Publishing to QuranReflect — visible on QF community surfaces
-            under your name.
+            Publishing to QuranReflect — visible on QF community surfaces under
+            your name.
           </Text>
         </View>
       ) : null}

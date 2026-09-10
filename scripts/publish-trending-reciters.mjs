@@ -117,7 +117,9 @@ ORDER BY plays DESC
 LIMIT ${LIMIT}
 `.trim();
 
-console.log(`▶ Querying PostHog (${POSTHOG_HOST}, project ${POSTHOG_PROJECT_ID})…`);
+console.log(
+  `▶ Querying PostHog (${POSTHOG_HOST}, project ${POSTHOG_PROJECT_ID})…`,
+);
 console.log(`  Window: last ${WINDOW_DAYS} days, top ${LIMIT}.`);
 
 const queryRes = await fetch(
@@ -136,7 +138,9 @@ const queryRes = await fetch(
 
 if (!queryRes.ok) {
   const body = await queryRes.text();
-  console.error(`PostHog query failed: ${queryRes.status} ${queryRes.statusText}`);
+  console.error(
+    `PostHog query failed: ${queryRes.status} ${queryRes.statusText}`,
+  );
   console.error(body.slice(0, 500));
   process.exit(1);
 }
