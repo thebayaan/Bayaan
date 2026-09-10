@@ -65,6 +65,7 @@ import {
   diagNav,
 } from '@/services/diagnostics/diagnostics';
 import {startMemoryWatch} from '@/services/diagnostics/memoryWatch';
+import {applyPerProcessEventBudget} from '@/services/diagnostics/sentryEventBudget';
 import {getDebugId, DEBUG_ID_UNKNOWN} from '@/services/diagnostics/debugId';
 import {
   markBootStarted,
@@ -276,7 +277,14 @@ if (analyticsEnabled) {
         }
         if (isBestEffortSync) event.fingerprint = ['qf-best-effort-sync'];
       }
-      return event;
+      // LAST. Everything above decides whether a class is worth reporting AT
+      // ALL; this decides how many copies of an already-reported condition this
+      // process may spend quota on. It runs last so an explicit fingerprint set
+      // above is the key it budgets against, and so a class dropped outright
+      // never consumes budget. `fatal` passes straight through — the six-day
+      // error blackout this guards against (see the module header) is precisely
+      // a loss of crash visibility, so crashes are never the thing limited.
+      return applyPerProcessEventBudget(event);
     },
   });
 
