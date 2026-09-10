@@ -9,13 +9,17 @@
 //
 // These tests pin the invariant that makes the two readable apart:
 //
-//     added + skipped + alreadyPresent === candidateTotal
+//     added + skipped + alreadyPresent + lostToWriteError === candidateTotal
 //
 // per class (reciters / recitations / surahs) and in total. If a future edit
 // re-introduces an unaccounted `continue`, the sum drops below the candidate
 // total and one of these fails — which is the whole point, because the thing
 // under repair here is trust in an alarm, and a detector regression is
 // otherwise silent.
+//
+// #394 added the last term. The surah branch commits through one all-or-nothing
+// write, and it used to count the rows BEFORE that write — so a storage failure
+// reported data it never saved. The final describe block below pins that.
 
 // react-native-mmkv + expo-crypto: the import chain reaches AnalyticsService
 // (lovedStore → analyticsService) and v1Restore's own `digestStringAsync`,
@@ -108,6 +112,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   mergeV1IntoLocalStores,
   V1_FAVORITE_SURAHS_KEY,
+  V1_RESTORE_FLAG_KEY,
   type RestoreMergeResult,
 } from '../v1Restore';
 import {emptyQariahUserStateV1, type QariahUserStateV1} from '../schema';
@@ -172,7 +177,7 @@ function recitationsLedger(r: RestoreMergeResult): number {
 }
 
 function surahsLedger(r: RestoreMergeResult): number {
-  return r.surahsAdded + r.surahsAlreadyPresent;
+  return r.surahsAdded + r.surahsAlreadyPresent + r.surahsLostToWriteError;
 }
 
 beforeEach(async () => {
@@ -180,6 +185,39 @@ beforeEach(async () => {
   useFavoriteRecitersStore.getState().reset();
   useLovedStore.getState().clearLoved();
 });
+
+const storageRestores: Array<() => void> = [];
+
+afterEach(() => {
+  while (storageRestores.length > 0) storageRestores.pop()?.();
+});
+
+/**
+ * Make ONE AsyncStorage method reject for the sidecar surah key only.
+ *
+ * Scoped to that key on purpose: `mergeV1IntoLocalStores` also writes the
+ * done-flag through the same API, and a blanket failure would exercise a
+ * different path than the one under test. This reproduces QARIAHV2-20, where
+ * the device is out of storage and the write — not the app — is what fails.
+ *
+ * The package's jest mock is already a `jest.fn`, and `jest.spyOn` hands back
+ * that SAME function rather than wrapping it — so delegating to a captured
+ * reference recurses forever. Swap the implementation and put the previous one
+ * back by hand instead.
+ */
+function failSidecar(method: 'getItem' | 'setItem', message: string) {
+  const mock = AsyncStorage[method] as unknown as jest.Mock;
+  const original = mock.getMockImplementation();
+  mock.mockImplementation((key: string, ...rest: unknown[]) => {
+    if (key === V1_FAVORITE_SURAHS_KEY) {
+      return Promise.reject(new Error(message));
+    }
+    return original?.(key, ...rest);
+  });
+  storageRestores.push(() => {
+    if (original) mock.mockImplementation(original);
+  });
+}
 
 describe('mergeV1IntoLocalStores — the merge ledger', () => {
   it('accounts for every offered item across all three classes', async () => {
@@ -312,5 +350,118 @@ describe('mergeV1IntoLocalStores — the merge ledger', () => {
 
     expect(restored).toBe(0);
     expect(alreadyPresent).toBe(candidateTotalOf(state));
+  });
+});
+
+// #394 — the surah write is the one merge in this function that can fail after
+// the rows were counted. QARIAHV2-20 makes that failure real in production on
+// both platforms (iOS NSCocoaErrorDomain 640 / Android SQLITE_FULL). The
+// branch used to raise `surahsAdded` inside the loop, ahead of the write, so a
+// full device reported rows it never saved — and because `restored` is the sum
+// of the three `*Added` fields, the loss then hid behind `restored > 0`, where
+// the zero-merge alarm cannot look.
+describe('mergeV1IntoLocalStores — a failed sidecar write', () => {
+  it('does not count surahs the write never saved', async () => {
+    failSidecar('setItem', 'SQLITE_FULL');
+
+    const state = stateWith({
+      surahs: [
+        {surahNumber: 18, addedAt: AT},
+        {surahNumber: 67, addedAt: AT},
+      ],
+    });
+
+    const result = await mergeV1IntoLocalStores(state);
+
+    // The claim the user is shown. Nothing reached disk, so it must be zero.
+    expect(result.surahsAdded).toBe(0);
+    // …and the rows are reported as lost rather than dropped from the ledger.
+    expect(result.surahsLostToWriteError).toBe(2);
+    expect(surahsLedger(result)).toBe(candidateTotalOf(state));
+
+    // Nothing was written: the merge must not have half-committed either.
+    expect(await AsyncStorage.getItem(V1_FAVORITE_SURAHS_KEY)).toBeNull();
+  });
+
+  it('keeps the loss visible when the other two classes merged fine', async () => {
+    // The alarm-blind shape. Reciters and recitations land, so `restored > 0`
+    // and every condition in `shouldReportZeroMerge` is excluded — the surah
+    // loss can only report through its own counter.
+    failSidecar('setItem', 'SQLITE_FULL');
+
+    const state = stateWith({
+      reciters: [reciterRow('alpha-reciter', 'Alpha Reciter')],
+      recitations: [recitationRow('alpha-reciter', 'Alpha Reciter', 2)],
+      surahs: [{surahNumber: 18, addedAt: AT}],
+    });
+
+    const result = await mergeV1IntoLocalStores(state);
+
+    const restored =
+      result.recitersAdded + result.recitationsAdded + result.surahsAdded;
+    expect(restored).toBe(2); // > 0 — the zero-merge alarm stays silent here
+    expect(result.surahsAdded).toBe(0);
+    expect(result.surahsLostToWriteError).toBe(1);
+    expect(surahsLedger(result)).toBe(state.favorites.surahs.length);
+  });
+
+  it('counts only the additions as lost — already-present rows are still on disk', async () => {
+    // The write threw, but the rows it read back came FROM disk and survive
+    // it. Calling those lost would over-report the damage.
+    await AsyncStorage.setItem(
+      V1_FAVORITE_SURAHS_KEY,
+      JSON.stringify([{surahNumber: 36, addedAt: AT}]),
+    );
+    failSidecar('setItem', 'NSCocoaErrorDomain 640');
+
+    const state = stateWith({
+      surahs: [
+        {surahNumber: 36, addedAt: AT}, // already in the sidecar
+        {surahNumber: 67, addedAt: AT}, // new — lost
+      ],
+    });
+
+    const result = await mergeV1IntoLocalStores(state);
+
+    expect(result.surahsAdded).toBe(0);
+    expect(result.surahsAlreadyPresent).toBe(1);
+    expect(result.surahsLostToWriteError).toBe(1);
+    expect(surahsLedger(result)).toBe(candidateTotalOf(state));
+  });
+
+  it('counts every offered row as lost when the read itself failed', async () => {
+    // A failed read classified nothing, so the merge cannot say which rows it
+    // already had. Reporting all of them as lost is the honest floor.
+    failSidecar('getItem', 'NSCocoaErrorDomain 257');
+
+    const state = stateWith({
+      surahs: [
+        {surahNumber: 18, addedAt: AT},
+        {surahNumber: 67, addedAt: AT},
+      ],
+    });
+
+    const result = await mergeV1IntoLocalStores(state);
+
+    expect(result.surahsAdded).toBe(0);
+    expect(result.surahsAlreadyPresent).toBe(0);
+    expect(result.surahsLostToWriteError).toBe(2);
+    expect(surahsLedger(result)).toBe(candidateTotalOf(state));
+  });
+
+  it('still finishes the restore — a lost sidecar does not fail the merge', async () => {
+    // The original catch existed for a reason: the reciter and recitation
+    // favorites already merged, and the done-flag write must still happen.
+    failSidecar('setItem', 'SQLITE_FULL');
+
+    const state = stateWith({
+      reciters: [reciterRow('alpha-reciter', 'Alpha Reciter')],
+      surahs: [{surahNumber: 18, addedAt: AT}],
+    });
+
+    await expect(mergeV1IntoLocalStores(state)).resolves.toMatchObject({
+      recitersAdded: 1,
+    });
+    expect(await AsyncStorage.getItem(V1_RESTORE_FLAG_KEY)).toBe('1');
   });
 });

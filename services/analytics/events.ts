@@ -496,17 +496,23 @@ export interface V1RestoreMergedProps {
    *  added nor skipped, so before #388 they were invisible here — which made a
    *  benign re-run (restored 0, every skip 0) unreadable in the funnel and
    *  indistinguishable from a real merge failure. `added + skipped +
-   *  already_present` should reconcile to `candidate_total`.
+   *  already_present + surahs_lost_to_write_error` reconciles to
+   *  `candidate_total`.
    *
-   *  One honest exception: the plain-surah branch writes through a single
-   *  try/catch, so an AsyncStorage failure aborts the whole surah loop and
-   *  leaves those rows counted in NEITHER `surahs_added` nor
-   *  `surahs_already_present`. The sum then falls short of `candidate_total`
-   *  by the surahs that never got read. Reciters and recitations always
-   *  reconcile. */
+   *  The last term used to be the honest exception: the plain-surah branch
+   *  writes through a single try/catch, so an AsyncStorage failure aborted the
+   *  whole surah loop and the sum fell short. #394 gave that abort its own
+   *  counter, so the ledger reconciles on every class. */
   reciters_already_present: number;
   recitations_already_present: number;
   surahs_already_present: number;
+  /** #394 — plain-surah rows an AsyncStorage failure lost (QARIAHV2-20: a full
+   *  device throws in `setItem`). Non-zero means the user restored less than
+   *  the app told them, so it is the one counter here that is a fault report
+   *  rather than a breakdown. `surahs_added` deliberately excludes these:
+   *  before #394 they were counted as added, which put the loss behind
+   *  `restored_total > 0` where the zero-merge alarm could never see it. */
+  surahs_lost_to_write_error: number;
 }
 
 /** The user declined the restore (Skip, backdrop dismiss, or the zero-item

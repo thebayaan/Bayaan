@@ -287,6 +287,30 @@ export interface RestoreMergeResult {
   recitersAlreadyPresent: number;
   recitationsAlreadyPresent: number;
   surahsAlreadyPresent: number;
+  /**
+   * #394 — plain-surah rows an AsyncStorage failure lost.
+   *
+   * The sidecar surah branch is the one class whose merge is a single
+   * all-or-nothing write, and `AsyncStorage.setItem` really does throw in
+   * production: QARIAHV2-20 is a device-out-of-storage class live on both
+   * platforms (iOS `NSCocoaErrorDomain 640`, Android `SQLITE_FULL`). The
+   * branch used to raise `surahsAdded` inside the loop, BEFORE that write, so
+   * a full device produced `restored > 0` for rows that never reached disk —
+   * a success toast over lost data, and invisible to the `v1-restore-zero-merge`
+   * alarm, which only looks at `restored === 0`.
+   *
+   * `surahsAdded` now counts only what a successful write made true, and the
+   * rows the failure lost land here instead of vanishing. That keeps the
+   * per-class ledger reconciling:
+   *
+   *     surahsAdded + surahsAlreadyPresent + surahsLostToWriteError
+   *       === candidate surahs
+   *
+   * A failed READ classifies nothing, so every offered row counts as lost. A
+   * failed WRITE loses only the additions — the already-present rows came FROM
+   * disk and are still there.
+   */
+  surahsLostToWriteError: number;
 }
 
 export async function mergeV1IntoLocalStores(
@@ -304,6 +328,7 @@ export async function mergeV1IntoLocalStores(
     recitersAlreadyPresent: 0,
     recitationsAlreadyPresent: 0,
     surahsAlreadyPresent: 0,
+    surahsLostToWriteError: 0,
   };
 
   // 1. Reciter favorites — look up v2 Reciter by slug, then add via the
@@ -370,14 +395,26 @@ export async function mergeV1IntoLocalStores(
   // 3. Plain surah favorites — no v2 UI; persist them to a sidecar AsyncStorage
   // key so future UI work can surface them without re-running the migration.
   if (state.favorites.surahs.length > 0) {
+    // #394 — provisional counts. They are NOT written into `result` until the
+    // single `setItem` that makes them true has landed. Counting inside the
+    // loop (as this branch used to) claims rows the `catch` below may be about
+    // to lose, and because `restored` is a sum of the three `*Added` fields, a
+    // lost surah write then hides behind `restored > 0`.
+    let pendingAdded = 0;
+    let pendingAlreadyPresent = 0;
+    // The read + parse either classified the offered rows or it did not. On a
+    // failure that distinction is the difference between "we lost the
+    // additions" and "we could not tell what we had".
+    let readSucceeded = false;
     try {
       const existingRaw = await AsyncStorage.getItem(V1_FAVORITE_SURAHS_KEY);
       const existing: Array<{surahNumber: number; addedAt: string}> =
         existingRaw ? JSON.parse(existingRaw) : [];
+      readSucceeded = true;
       const have = new Set(existing.map(e => e.surahNumber));
       for (const s of state.favorites.surahs) {
         if (have.has(s.surahNumber)) {
-          result.surahsAlreadyPresent++; // already in the sidecar key
+          pendingAlreadyPresent++; // already in the sidecar key
           continue;
         }
         // Mark it seen: a SECOND v1 row for the same surah must count as
@@ -387,15 +424,30 @@ export async function mergeV1IntoLocalStores(
         // store state.
         have.add(s.surahNumber);
         existing.push(s);
-        result.surahsAdded++;
+        pendingAdded++;
       }
       await AsyncStorage.setItem(
         V1_FAVORITE_SURAHS_KEY,
         JSON.stringify(existing),
       );
+      // The write landed. Only now are the counts true.
+      result.surahsAdded = pendingAdded;
+      result.surahsAlreadyPresent = pendingAlreadyPresent;
     } catch {
-      // If AsyncStorage is full or corrupt, the data is lost — but the user's
-      // reciter + recitation favorites already merged successfully. Don't fail.
+      // AsyncStorage is full or corrupt (QARIAHV2-20). The reciter and
+      // recitation favorites already merged, so don't fail the whole restore —
+      // but don't claim the surahs either. `surahsAdded` stays 0 and the loss
+      // is reported, so telemetry and the alarm can both see it.
+      if (readSucceeded) {
+        // The write threw. The already-present rows came FROM disk and are
+        // still there; only the additions are lost.
+        result.surahsAlreadyPresent = pendingAlreadyPresent;
+        result.surahsLostToWriteError = pendingAdded;
+      } else {
+        // The read threw, so nothing was classified — every offered row is
+        // unaccounted for.
+        result.surahsLostToWriteError = state.favorites.surahs.length;
+      }
     }
   }
 
