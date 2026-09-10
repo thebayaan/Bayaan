@@ -309,6 +309,12 @@ export interface RestoreMergeResult {
    * A failed READ classifies nothing, so every offered row counts as lost. A
    * failed WRITE loses only the additions — the already-present rows came FROM
    * disk and are still there.
+   *
+   * The reciter and recitation classes are NOT covered. They count after a
+   * synchronous in-memory store update, and their disk write goes through
+   * zustand's fire-and-forget `setItem`. On a full device that write can still
+   * fail after this function returns; the out-of-storage notice (#398) fires,
+   * but these counts do not drop. TECH_DEBT #216.
    */
   surahsLostToWriteError: number;
 }
