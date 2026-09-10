@@ -28,46 +28,135 @@ hook_cwd="$(printf '%s' "$_parsed" | sed -n '1p')"
 cmd="$(printf '%s' "$_parsed" | sed '1d')"
 [ -z "$cmd" ] && cmd="$raw"
 
-# Resolve the directory a command would ACTUALLY execute in: follow the `cd`s in the
-# command text, and prefer the directory of the archive script itself when the script is
-# named by path. Falls back to the hook payload cwd, then CLAUDE_PROJECT_DIR. It
-# deliberately does NOT consult a caller-supplied variable such as QARIAH_SPRINT_TREE:
-# the run being constrained must not get to choose the tree that constrains it.
+# Decide which tree(s) an archive/publish command would ACTUALLY execute in.
+#
+# History, because the shape here is the whole point (issue #397):
+#   v1 read CLAUDE_PROJECT_DIR — the SESSION dir, which sits on qariah-main for the whole
+#     of an auto-sprint, so it denied EVERY archive and stopped the 2026-09-08 run (#391).
+#   v2 (#395) walked shlex tokens, applied every `cd` it saw, and stopped at the first
+#     token naming a script. /security-review defeated it four ways: `echo cd X && …`
+#     (the cd was an argument), `false && cd X ; …` (the cd never ran), `( cd X ) ; …`
+#     (the cd died with the subshell), and `cd X && … ; cd main && …` (the break never
+#     reached the honest cd back). It also PREFERRED the script's own directory, while
+#     ios-archive.sh chose prod-vs-beta from the process cwd — so an absolute-path call
+#     into a sprint tree, made from the main checkout, was allowed and built PRODUCTION.
+#
+# v3 stops simulating the shell. It accepts exactly ONE command shape and denies anything
+# else, because a denied over-complex command costs one retry and an allowed one costs a
+# production release:
+#
+#     [ cd <existing dir> (&& | ; | newline) ] [bash|sh|zsh] <path>/<policed script> [args]
+#
+# with no substitution, pipe, redirection, subshell or background operator anywhere, and
+# the policed script named exactly once. Both candidate trees — the resolved cwd AND the
+# script's own directory — are then handed back, and the caller denies if EITHER is
+# qariah-main. It deliberately does NOT consult a caller-supplied variable such as
+# QARIAH_SPRINT_TREE: the run being constrained must not choose the tree that constrains it.
+#
+# Prints either "DENY|<reason>" or one or more "TREE|<absolute path>" lines.
 resolve_build_tree() {
   QP_CMD="$1" QP_CWD="$2" QP_PROJ="${CLAUDE_PROJECT_DIR:-}" python3 - <<'PY'
-import os, shlex
+import os, re, sys
 
 SCRIPTS = ('ios-archive.sh', 'android-archive.sh', 'android-upload-play.sh')
 cmd = os.environ.get('QP_CMD', '')
-base = os.environ.get('QP_CWD', '') or os.environ.get('QP_PROJ', '') or '.'
+base = os.environ.get('QP_CWD', '') or os.environ.get('QP_PROJ', '')
+
+
+def emit(*lines):
+    sys.stdout.write('\n'.join(lines) + '\n')
+    raise SystemExit(0)
+
+
+def deny(reason):
+    emit('DENY|' + reason)
 
 
 def resolve(b, p):
-    p = os.path.expanduser(os.path.expandvars(p))
+    # `~` only, never $VAR: the hook's environment and the command's shell are two
+    # different environments, and a variable that expands differently in each is a way
+    # to show the guard one tree and the shell another. An unexpanded $VAR therefore
+    # resolves to a path that does not exist, and the isdir check below denies it.
+    p = os.path.expanduser(p)
     if not os.path.isabs(p):
         p = os.path.join(b, p)
     return os.path.normpath(p)
 
 
-try:
-    toks = shlex.split(cmd, posix=True)
-except ValueError:
-    toks = cmd.split()
+# CDPATH makes `cd foo` land somewhere this guard cannot predict from the text alone.
+# It is never set here; if it ever is, that is not evidence of safety.
+if os.environ.get('CDPATH'):
+    deny('CDPATH is set, so a relative `cd` cannot be resolved from the command text')
 
-cur = resolve(os.getcwd(), base)
-out = ''
-i = 0
-while i < len(toks):
-    t = toks[i]
-    if t == 'cd' and i + 1 < len(toks) and not toks[i + 1].startswith('-'):
-        cur = resolve(cur, toks[i + 1])
-        i += 2
-        continue
-    if any(s in t for s in SCRIPTS):
-        out = resolve(cur, os.path.dirname(t)) if '/' in t else cur
-        break
-    i += 1
-print(out or cur)
+if not base.strip():
+    deny('the hook supplied no working directory and CLAUDE_PROJECT_DIR is unset, '
+         'so there is no tree to judge')
+
+cwd = resolve(os.getcwd(), base)
+text = cmd.strip()
+
+# 1) The policed script must be named exactly once. Naming it twice is the `cd sprint &&
+#    archive ; cd main && archive` shape, where reading only the first invocation is a lie.
+named = sum(text.count(s) for s in SCRIPTS)
+if named != 1:
+    deny('it names an archive/publish script %d times; run one archive per command'
+         % named)
+
+# 2) No construct whose runtime behaviour this guard cannot predict. `&&` is the single
+#    exception, and only as the separator of the one optional leading `cd`.
+AND = '\x00'
+probe = text.replace('&&', AND)
+for token, what in (
+    ('`', 'a backtick command substitution'),
+    ('$(', 'a $(...) command substitution'),
+    ('<(', 'a process substitution'),
+    ('>(', 'a process substitution'),
+    ('(', 'a subshell'),
+    (')', 'a subshell'),
+    ('{', 'a brace group'),
+    ('}', 'a brace group'),
+    ('|', 'a pipe or ||'),
+    ('&', 'a background & or an &-redirection'),
+    ('<', 'an input redirection'),
+    ('>', 'an output redirection'),
+):
+    if token in probe:
+        deny('it contains %s, which this guard cannot evaluate' % what)
+
+# 3) At most two commands: an optional `cd`, then the archive invocation.
+segs = [s.strip() for s in re.split('[' + AND + ';\n]', probe)]
+segs = [s for s in segs if s]
+if len(segs) > 2:
+    deny('it runs %d separate commands; the guard reads at most a leading `cd` plus the '
+         'archive itself' % len(segs))
+
+tree = cwd
+if len(segs) == 2:
+    m = re.match(r'^cd\s+("[^"]*"|\'[^\']*\'|[^\s]+)$', segs[0])
+    if not m:
+        deny('the command before the archive is %r, not a plain `cd <dir>`' % segs[0][:60])
+    tree = resolve(cwd, m.group(1).strip('"\''))
+    # A `;`/newline separator does not require the cd to have succeeded, so demand a
+    # directory that exists: then the cd cannot fail and drop the archive back into cwd.
+    if not os.path.isdir(tree):
+        deny('the leading `cd` targets %s, which is not a directory' % tree)
+
+# 4) The last command must BE the archive, not merely mention it.
+inv = segs[-1]
+m = re.match(r'^(?:(?:bash|sh|zsh)\s+)?("[^"]*"|\'[^\']*\'|[^\s]+)(?:\s.*)?$', inv)
+tok = m.group(1).strip('"\'') if m else ''
+if not any(s in tok for s in SCRIPTS):
+    deny('the archive/publish script is named but is not the command being run '
+         '(command word: %r)' % (tok[:60] or inv[:60]))
+
+# 5) Both candidate trees. ios-archive.sh reads the process cwd; android-archive.sh reads
+#    its own directory. Hand back both and let the caller deny on either.
+cands = [tree]
+if '/' in tok:
+    d = resolve(tree, os.path.dirname(tok))
+    if d != tree:
+        cands.append(d)
+emit(*['TREE|' + c for c in cands])
 PY
 }
 
@@ -96,10 +185,14 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   printf '%s' "$cmd" | grep -Eq -- '--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod)([[:space:]]|$)|--upload[[:space:]=](production|prod)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh' \
     && deny "AUTONOMOUS MODE: public-beta / production publishing needs human approval. An autonomous sprint may publish to internal TestFlight + Play internal/beta ONLY. The wrapper stops at the final gate for you to promote wider."
 
-  # A command that merely READS one of those scripts is not a publish. Deliberately
-  # narrow: one simple viewer invocation, no chaining, redirection or substitution, so
-  # it cannot reach an executing archive. (Second half of issue #391.)
-  read_only_mention='^[[:space:]]*(grep|rg|cat|head|tail|wc|ls|stat|file|nl|sed[[:space:]]+-n)([[:space:]][^;&|<>`$()]*)?$'
+  # A command that merely READS or STAGES one of those scripts is not a publish.
+  # Deliberately narrow: ONE simple invocation of a command that cannot execute its
+  # argument, with no chaining, redirection or substitution, so it cannot reach an
+  # executing archive. (Second half of issue #391.) The `git` verbs are listed one by
+  # one — `git bisect run <script>` and `git submodule foreach` DO execute, so a bare
+  # `git` prefix would be a hole. Without them a sprint that edits the archive scripts
+  # cannot `git add` its own work, which is exactly the shape of PR #395/#397.
+  read_only_mention='^[[:space:]]*((grep|rg|cat|head|tail|wc|ls|stat|file|nl)|(sed[[:space:]]+-n)|(git[[:space:]]+(add|diff|show|log|status|blame|restore|checkout|stash|grep)))([[:space:]][^;&|<>`$()]*)?$'
 
   # The exemption is a property of the WHOLE command, never of a line inside it.
   # `grep -Eq` anchors ^ and $ per LINE, so a MULTI-LINE command carrying one
@@ -118,22 +211,34 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
     # #391: this used to read ${CLAUDE_PROJECT_DIR:-.} -- the SESSION project dir, which
     # sits on qariah-main for most of an auto-sprint while the build runs in
     # ../qariah-v2-auto-<date> on auto/<date>. Inspect the build tree instead.
-    tree="$(resolve_build_tree "$cmd" "$hook_cwd")"
-    branch="$(git -C "$tree" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
+    # #397: and judge EVERY tree the command could build in, not the one that looks best.
+    verdict="$(resolve_build_tree "$cmd" "$hook_cwd")"
 
-    # Fail CLOSED: an unresolvable tree or branch is not evidence of safety.
-    [ -z "$branch" ] \
-      && deny "AUTONOMOUS MODE: cannot determine which git branch this archive/publish would run on (tree: ${tree:-unknown}). Refusing rather than guessing. Run it from inside the sprint worktree."
+    case "$verdict" in
+      DENY\|*)
+        deny "AUTONOMOUS MODE: refusing an archive/publish command whose build tree cannot be read unambiguously -- ${verdict#DENY|}. Send it as: [cd <sprint worktree> &&] bash scripts/<archive script> <flags>, with no pipe, redirection, substitution or extra command. (issue #397)"
+        ;;
+    esac
 
-    if [ "$branch" = "HEAD" ]; then
-      # Detached: deny only if it is actually sitting on the qariah-main commit.
-      _head="$(git -C "$tree" rev-parse HEAD 2>/dev/null || echo 'x')"
-      _main="$(git -C "$tree" rev-parse qariah-main 2>/dev/null || echo 'y')"
-      [ "$_head" = "$_main" ] && branch="qariah-main"
-    fi
+    while IFS= read -r _line; do
+      [ -z "$_line" ] && continue
+      tree="${_line#TREE|}"
+      branch="$(git -C "$tree" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '')"
 
-    [ "$branch" = "qariah-main" ] \
-      && deny "AUTONOMOUS MODE: the archive/publish scripts auto-resolve to PRODUCTION on qariah-main, and this command would run in $tree (branch qariah-main). Autonomous runs publish beta from a sprint worktree only -- cd into the sprint worktree, or stop the autonomous run (remove .claude/.autonomous-run) to publish deliberately."
+      # Fail CLOSED: an unresolvable tree or branch is not evidence of safety.
+      [ -z "$branch" ] \
+        && deny "AUTONOMOUS MODE: cannot determine which git branch this archive/publish would run on (tree: ${tree:-unknown}). Refusing rather than guessing. Run it from inside the sprint worktree."
+
+      if [ "$branch" = "HEAD" ]; then
+        # Detached: deny only if it is actually sitting on the qariah-main commit.
+        _head="$(git -C "$tree" rev-parse HEAD 2>/dev/null || echo 'x')"
+        _main="$(git -C "$tree" rev-parse qariah-main 2>/dev/null || echo 'y')"
+        [ "$_head" = "$_main" ] && branch="qariah-main"
+      fi
+
+      [ "$branch" = "qariah-main" ] \
+        && deny "AUTONOMOUS MODE: the archive/publish scripts auto-resolve to PRODUCTION on qariah-main, and this command reaches $tree (branch qariah-main). Autonomous runs publish beta from a sprint worktree only -- run the archive with the sprint worktree as BOTH the working directory and the script's own location, or stop the autonomous run (remove .claude/.autonomous-run) to publish deliberately."
+    done <<< "$verdict"   # a here-string, NOT a pipe: `deny`'s exit must leave THIS shell
   fi
 fi
 

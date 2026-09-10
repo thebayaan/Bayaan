@@ -95,19 +95,71 @@ check "archive from qariah-main is DENIED" 2 \
 check "archive with no cd, cwd on main, is DENIED" 2 \
   "bash scripts/ios-archive.sh" "$MAIN" 1
 
-check "archive named by absolute path into the sprint tree is ALLOWED" 0 \
-  "bash $WT/scripts/ios-archive.sh" "$MAIN" 1
-
 check "play upload from the sprint tree is ALLOWED" 0 \
   "cd $WT && ./scripts/android-upload-play.sh --track internal" "$MAIN" 1
 
 check "android archive from qariah-main is DENIED" 2 \
   "cd $MAIN && ./scripts/android-archive.sh" "$MAIN" 1
 
-check "last cd wins: main first, then sprint tree, is ALLOWED" 0 \
+# --- issue #397, vuln 1: the guard and the script must agree on "the tree" -----------
+# This shape used to be a PASSING "…is ALLOWED" case, and that is exactly what made it a
+# bypass. ios-archive.sh chose prod-vs-beta from the PROCESS CWD (a bare `git rev-parse`)
+# and patched a cwd-relative pbxproj, while the guard read the SCRIPT's directory. So the
+# guard saw the sprint branch, the script saw qariah-main, and a PRODUCTION build shipped.
+# ios-archive.sh is anchored to its own SCRIPT_DIR now, but the guard no longer trusts
+# either candidate alone: it denies when EITHER the cwd or the script's tree is
+# qariah-main. Cost of the deny is one retry with a `cd`.
+check "absolute-path archive into the sprint tree, run FROM main, is DENIED (#397 v1)" 2 \
+  "bash $WT/scripts/ios-archive.sh" "$MAIN" 1
+
+check "absolute-path archive into MAIN, run from the sprint tree, is DENIED (#397 v1)" 2 \
+  "cd $WT && bash $MAIN/scripts/ios-archive.sh" "$MAIN" 1
+
+check "absolute-path archive where BOTH trees are the sprint tree is ALLOWED" 0 \
+  "cd $WT && bash $WT/scripts/ios-archive.sh --internal" "$MAIN" 1
+
+# --- issue #397, vuln 2: the resolver simulated the shell, and the shell won ---------
+# All four were verified ALLOWED against the #395 guard with the payload cwd on
+# qariah-main. The relative ./scripts/… then ran in the REAL cwd and selected production.
+# The guard no longer models control flow at all: it accepts one optional leading `cd`
+# plus one archive invocation, and denies every other shape.
+check "a cd that is an argument to echo is DENIED (#397 v2a)" 2 \
+  "echo cd $WT && bash ./scripts/ios-archive.sh --upload -y" "$MAIN" 1
+
+check "a cd that never executes is DENIED (#397 v2b)" 2 \
+  "false && cd $WT ; bash ./scripts/ios-archive.sh --upload -y" "$MAIN" 1
+
+check "a cd that dies with its subshell is DENIED (#397 v2c)" 2 \
+  "( cd $WT && ls ) ; bash ./scripts/ios-archive.sh --upload -y" "$MAIN" 1
+
+check "a second archive after an honest cd back to main is DENIED (#397 v2d)" 2 \
+  "cd $WT && bash ./scripts/ios-archive.sh -y ; cd $MAIN && bash ./scripts/ios-archive.sh --upload -y" "$MAIN" 1
+
+# --- other shapes the guard cannot evaluate: all fail closed ------------------------
+check "a pipe around the archive is DENIED" 2 \
+  "cd $WT && bash scripts/ios-archive.sh --internal | tee out.log" "$MAIN" 1
+
+check "a redirection around the archive is DENIED" 2 \
+  "cd $WT && bash scripts/ios-archive.sh --internal > out.log 2>&1" "$MAIN" 1
+
+check "a command-substituted cd target is DENIED" 2 \
+  "cd \$(echo $WT) && bash scripts/ios-archive.sh" "$MAIN" 1
+
+check "a backgrounded archive is DENIED" 2 \
+  "cd $WT && bash scripts/ios-archive.sh --internal &" "$MAIN" 1
+
+check "a cd to a directory that does not exist is DENIED" 2 \
+  "cd $FIX/no-such-tree ; bash scripts/ios-archive.sh" "$MAIN" 1
+
+# The hook's environment is not the command's shell environment. A variable the guard
+# cannot see must never be assumed to expand to a safe tree.
+check "an unexpanded \$VAR cd target is DENIED" 2 \
+  'cd $SPRINT_TREE && bash scripts/ios-archive.sh' "$MAIN" 1
+
+check "three commands with the archive last is DENIED" 2 \
   "cd $MAIN && git fetch && cd $WT && bash scripts/ios-archive.sh" "$MAIN" 1
 
-check "last cd wins: sprint tree first, then main, is DENIED" 2 \
+check "two cds ending on main is DENIED" 2 \
   "cd $WT && cd $MAIN && bash scripts/ios-archive.sh" "$MAIN" 1
 
 # --- detached HEAD (the scheduled-tasks worktree is detached on purpose) -------------
@@ -144,6 +196,20 @@ ls scripts/ios-archive.sh" "$MAIN" 1
 check "multi-line archive in the SPRINT tree is still ALLOWED" 0 \
   "cd $WT
 bash scripts/ios-archive.sh --internal" "$MAIN" 1
+
+# A sprint that EDITS the archive scripts has to be able to stage them. `git add` cannot
+# execute its argument, so it joins the viewer allowlist. `git bisect run` can, so the
+# allowlist names verbs one by one rather than trusting a bare `git` prefix.
+check "git add of the archive script is ALLOWED" 0 \
+  "git add scripts/ios-archive.sh" "$MAIN" 1
+
+check "git bisect run of the archive script is DENIED" 2 \
+  "git bisect run scripts/ios-archive.sh" "$MAIN" 1
+
+# Naming the script inside some other command is not a publish either -- but it is also
+# not a shape the guard can reason about, so it fails closed rather than guessing.
+check "an unrecognised command that merely names the script is DENIED" 2 \
+  "cp scripts/ios-archive.sh backup.sh" "$MAIN" 1
 
 # --- everything the guard already enforced ------------------------------------------
 check "--public-beta is DENIED in autonomous mode" 2 \
