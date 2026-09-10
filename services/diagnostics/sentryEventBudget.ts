@@ -113,7 +113,17 @@ export function eventSignature(event: ErrorEvent): string | null {
   // over anything inferred. Both the qf-best-effort-sync collapse in
   // app/_layout.tsx and the persist-* captures set one.
   const fp = event.fingerprint;
-  if (Array.isArray(fp) && fp.length > 0) return `fp:${fp.join('|')}`;
+  if (Array.isArray(fp) && fp.length > 0) {
+    // The persist-* captures share ONE fingerprint across all 17 stores (one
+    // Sentry issue) and name the store in a `store` tag. Each store already
+    // reports once per process at source, so key on the store as well:
+    // otherwise the first store to fail spends the budget and the other 16
+    // never say that they lost data.
+    const store = event.tags?.store;
+    return typeof store === 'string' && store.length > 0
+      ? `fp:${fp.join('|')}|store:${store}`
+      : `fp:${fp.join('|')}`;
+  }
 
   const ex = event.exception?.values?.[0];
   if (ex) {

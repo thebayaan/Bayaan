@@ -231,3 +231,36 @@ describe('eventSignature', () => {
     expect(eventSignature({level: 'error'} as ErrorEvent)).toBeNull();
   });
 });
+
+describe('persist-* captures (one fingerprint, one store tag)', () => {
+  function persistEvent(store: string): ErrorEvent {
+    return {
+      level: 'warning',
+      message: 'persist-write-failed',
+      fingerprint: ['persist-write-failed'],
+      tags: {scope: 'persist', store},
+    } as unknown as ErrorEvent;
+  }
+
+  it('delivers one report per store, not one for all 17 stores', () => {
+    // A full volume fails every store in the same moment. Sentry must still
+    // learn WHICH stores lost writes (hydrationGuardedStorage latches per store).
+    expect(applyPerProcessEventBudget(persistEvent('loved'))).not.toBeNull();
+    expect(
+      applyPerProcessEventBudget(persistEvent('favoriteReciters')),
+    ).not.toBeNull();
+    expect(applyPerProcessEventBudget(persistEvent('loved'))).toBeNull();
+  });
+
+  it('keys a fingerprinted event without a store tag on the fingerprint alone', () => {
+    const e = {
+      level: 'warning',
+      message: 'qf-best-effort-sync',
+      fingerprint: ['qf-best-effort-sync'],
+    } as unknown as ErrorEvent;
+    expect(eventSignature(e)).toBe('fp:qf-best-effort-sync');
+    expect(eventSignature(persistEvent('loved'))).toBe(
+      'fp:persist-write-failed|store:loved',
+    );
+  });
+});
