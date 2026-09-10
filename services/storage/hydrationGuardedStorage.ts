@@ -47,6 +47,15 @@
  * directly (`hooks/useSettings.ts` does), so grepping for AsyncStorage alone
  * under-counts; grep for `persist(`.
  *
+ * THE WRITE HALF (GitHub #398)
+ * ----------------------------
+ * A failed WRITE is the other half of QARIAHV2-20 and is not destructive — the
+ * in-memory state stays correct — but it is silent, because zustand discards
+ * the rejection (see `services/storage/storageWriteNotice.ts` for the exact
+ * mechanism). This adapter catches it, classifies it and hands it to
+ * `notifyStorageWriteFailure`, which shows one out-of-storage notice per
+ * session across all 17 stores.
+ *
  * Deliberately NOT done here (see #329): retrying the read harder, or writing
  * defaults back after a failed read. Recovering a readable container mid-process
  * (`applicationProtectedDataDidBecomeAvailable`) is the follow-up; blocking the
@@ -59,6 +68,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Sentry from '@sentry/react-native';
 import {createJSONStorage} from 'zustand/middleware';
 import type {StateStorage} from 'zustand/middleware';
+
+import {notifyStorageWriteFailure} from './storageWriteNotice';
 
 /**
  * The guard deliberately sits BENEATH the JSON layer, on the raw string
@@ -168,11 +179,19 @@ export function createHydrationGuardedStateStorage(
         // keeps it off the global handler. Writes stay enabled — a transient
         // write failure (e.g. NSFileWriteOutOfSpaceError 640) is not a reason
         // to stop trying, and it cannot destroy already-stored data.
+        //
+        // The user-facing half (GitHub #398) lives on the SHARED surface, not
+        // here: `notifyStorageWriteFailure` owns both the classification and a
+        // once-per-SESSION latch, so a full volume failing all 17 stores at the
+        // same moment still produces exactly one notice. The per-store latch
+        // below stays per-store, because Sentry wants to know which stores
+        // lost writes.
+        const kind = notifyStorageWriteFailure(error);
         if (!reportedWriteFailure) {
           reportedWriteFailure = true;
           Sentry.captureMessage('persist-write-failed', {
             level: 'warning',
-            tags: {scope: 'persist', store: storeName},
+            tags: {scope: 'persist', store: storeName, writeErrorKind: kind},
             extra: {key: name, error: describeError(error)},
             fingerprint: ['persist-write-failed'],
           });
