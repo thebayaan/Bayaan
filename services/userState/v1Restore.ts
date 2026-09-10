@@ -408,10 +408,20 @@ export async function mergeV1IntoLocalStores(
     let readSucceeded = false;
     try {
       const existingRaw = await AsyncStorage.getItem(V1_FAVORITE_SURAHS_KEY);
+      const parsed: unknown = existingRaw ? JSON.parse(existingRaw) : [];
+      // A sidecar value that parses but is NOT an array (`null`, `5`,
+      // `{"a":1}`) is corrupt: it holds no rows to preserve. Coerce it to an
+      // empty list so the offered surahs are written OVER it, rather than
+      // letting `.map` throw below and reporting them as lost — the user keeps
+      // their surahs either way, and nothing real is overwritten.
       const existing: Array<{surahNumber: number; addedAt: string}> =
-        existingRaw ? JSON.parse(existingRaw) : [];
-      readSucceeded = true;
+        Array.isArray(parsed) ? parsed : [];
       const have = new Set(existing.map(e => e.surahNumber));
+      // Only now is the read genuinely classified. Setting this before the
+      // Set is built would let a residual throw (a row that is not an object,
+      // e.g. `[null]`) take the "write threw" branch with pendingAdded still
+      // 0, which reports the loss as zero and hides it from the alarm.
+      readSucceeded = true;
       for (const s of state.favorites.surahs) {
         if (have.has(s.surahNumber)) {
           pendingAlreadyPresent++; // already in the sidecar key

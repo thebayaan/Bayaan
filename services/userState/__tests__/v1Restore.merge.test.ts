@@ -429,6 +429,64 @@ describe('mergeV1IntoLocalStores — a failed sidecar write', () => {
     expect(surahsLedger(result)).toBe(candidateTotalOf(state));
   });
 
+  it.each([
+    ['null', 'null'],
+    ['a number', '5'],
+    ['a string', '"corrupt"'],
+    ['an object', '{"a":1}'],
+  ])(
+    'writes the surahs over a corrupt sidecar holding %s, instead of losing them',
+    async (_label, raw) => {
+      // A sidecar value that PARSES but is not an array has no rows to
+      // preserve. Before the Array.isArray coercion, `existing.map` threw
+      // AFTER `readSucceeded` had been set, so the catch took the "write
+      // threw" branch with pendingAdded still 0 — every counter landed on 0,
+      // the surahs vanished from the ledger, and shouldReportWriteLoss(0)
+      // returned false. A silent loss, in the one branch the readSucceeded
+      // split exists to classify.
+      await AsyncStorage.setItem(V1_FAVORITE_SURAHS_KEY, raw);
+
+      const state = stateWith({
+        surahs: [
+          {surahNumber: 36, addedAt: AT},
+          {surahNumber: 67, addedAt: AT},
+        ],
+      });
+
+      const result = await mergeV1IntoLocalStores(state);
+
+      // The write is healthy here, so the honest outcome is that both surahs
+      // are SAVED — not reported as lost.
+      expect(result.surahsAdded).toBe(2);
+      expect(result.surahsAlreadyPresent).toBe(0);
+      expect(result.surahsLostToWriteError).toBe(0);
+      expect(surahsLedger(result)).toBe(candidateTotalOf(state));
+
+      const onDisk = JSON.parse(
+        (await AsyncStorage.getItem(V1_FAVORITE_SURAHS_KEY)) ?? '[]',
+      );
+      expect(onDisk.map((e: {surahNumber: number}) => e.surahNumber)).toEqual([
+        36, 67,
+      ]);
+    },
+  );
+
+  it('still accounts for every row when a corrupt sidecar meets a failed write', async () => {
+    // Both faults at once: the stored value is corrupt AND the device is
+    // full. The surahs cannot be saved, so they must be REPORTED lost rather
+    // than silently dropped from the ledger.
+    await AsyncStorage.setItem(V1_FAVORITE_SURAHS_KEY, 'null');
+    failSidecar('setItem', 'SQLITE_FULL');
+
+    const state = stateWith({surahs: [{surahNumber: 67, addedAt: AT}]});
+
+    const result = await mergeV1IntoLocalStores(state);
+
+    expect(result.surahsAdded).toBe(0);
+    expect(result.surahsLostToWriteError).toBe(1);
+    expect(surahsLedger(result)).toBe(candidateTotalOf(state));
+  });
+
   it('counts every offered row as lost when the read itself failed', async () => {
     // A failed read classified nothing, so the merge cannot say which rows it
     // already had. Reporting all of them as lost is the honest floor.
