@@ -17,7 +17,7 @@
 // dalvik-heap ceiling (Runtime) + the Debug.getMemoryInfo() java-heap/graphics
 // split (the bitmap-vs-other discriminator) + an onTrimMemory pre-OOM event. That
 // probe is gated (build flag `memoryPressureProbe` + the diagnostics cohort +
-// remote `memoryProbe` kill-switch + native inert-until-enabled) — see
+// remote `memoryProbe` opt-in + native inert-until-enabled) — see
 // isMemoryProbeEnabled() and planning/s35.2-memory-probe-test-plan.md.
 //
 // Telemetry only. Errors are swallowed — memory probing must never affect the app.
