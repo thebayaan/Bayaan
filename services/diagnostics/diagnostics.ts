@@ -11,6 +11,8 @@
 //      The payload is the live, no-rebuild control surface:
 //        { "sampleRate": 0.2, "heartbeatOverrunMs": 3000,
 //          "heartbeat": true, "network": true, "nav": true }
+//      The memory probe is opt-in on this path: it runs only when the payload
+//      says `"memoryProbe": true`. A payload without the key leaves it OFF.
 //      Toggle the flag / edit the payload / change its rollout % from the
 //      PostHog dashboard to dial diagnostics across the beta population.
 //
@@ -56,10 +58,12 @@ export interface DiagnosticsConfig {
   nav: boolean;
   /** Per-session gate [0..1] for the heavy probes (heartbeat + network). */
   sampleRate: number;
-  /** S35.2 memory-pressure field probe (the media3/Glide OOM). When diagnostics
-   *  are enabled, the probe also runs unless this is set false — the live remote
-   *  kill-switch (payload `memoryProbe:false`) for "in case it misbehaves". The
-   *  build flag `memoryPressureProbe` is the hard local off; see isMemoryProbeEnabled. */
+  /** S35.2 memory-pressure field probe (the media3/Glide OOM). FAIL-CLOSED on the
+   *  remote path: it runs only when the `diagnostics_mode` payload says
+   *  `memoryProbe:true`. A payload without the key (a stale cached payload that
+   *  predates the 2026-08-31 kill) leaves it OFF (#407). The one-off diagnostic
+   *  APK turns it on by default (see DEFAULT_CONFIG). The build flag
+   *  `memoryPressureProbe` is the hard local off; see isMemoryProbeEnabled. */
   memoryProbe: boolean;
   /** Max memory-pressure events emitted per source, per device, per UTC day.
    *  Remote-tunable because the original had NO cap at all and that exhausted
@@ -81,7 +85,11 @@ const DEFAULT_CONFIG: DiagnosticsConfig = {
   network: true,
   nav: true,
   sampleRate: 1,
-  memoryProbe: true,
+  // @ai #407 — fail closed. A remote payload must say `memoryProbe:true` to run
+  // the probe; a missing key must never turn it on. The one-off diagnostic APK is
+  // a deliberate local build, so there the probe defaults ON. Keyed on the build
+  // flag, not on "no payload", so a remote flag with an empty payload stays off.
+  memoryProbe: DIAGNOSTIC_BUILD_FLAG,
   memoryProbeDailyCap: 2,
   mainThreadWatchdog: true,
 };
@@ -115,9 +123,10 @@ export function areDiagnosticsEnabled(): boolean {
 
 // S35.2 — memory-pressure probe gating. The probe rides the diagnostics framework
 // (reuses the same remote-control surface), so it runs for sessions where
-// diagnostics are enabled AND the build flag is on AND the remote payload hasn't
-// killed it (`memoryProbe:false`). Three tiers: build flag (hard local off) →
-// remote payload (live kill-switch) → native inert-until-enabled (in memoryWatch).
+// diagnostics are enabled AND the build flag is on AND the config opts in
+// (`memoryProbe:true` in the remote payload, or the diagnostic-APK default).
+// Three tiers: build flag (hard local off) → remote payload (explicit opt-in; a
+// missing key is off) → native inert-until-enabled (in memoryWatch).
 let configListener: (() => void) | null = null;
 
 /** memoryWatch registers a sync fn here; called whenever the diagnostics config
@@ -332,8 +341,8 @@ function coerceConfig(raw: unknown): Partial<DiagnosticsConfig> {
   ) {
     out.sampleRate = r.sampleRate;
   }
-  // S35.2 remote kill-switch: `{"memoryProbe": false}` disables the memory probe
-  // live (no rebuild) for every session running diagnostics.
+  // S35.2 remote switch: `{"memoryProbe": true}` opts in; `false` disables the
+  // memory probe live (no rebuild). A missing key keeps the default (off).
   if (typeof r.memoryProbe === 'boolean') out.memoryProbe = r.memoryProbe;
   // Dial the per-day emit budget without a rebuild. A cap of 0 means "never
   // emit"; the upper bound keeps a fat-fingered payload from re-opening the
