@@ -145,7 +145,7 @@ The beta build runs with **diagnostics enabled** (dial `diagnostics_mode` rollou
 
 | Signal | Existing instrument | Catches |
 |---|---|---|
-| main-thread freeze | `modules/qariah-anr-watchdog` → `main-thread-stall` | freeze-after-playback / Redmi class |
+| main-thread freeze | `modules/qariah-anr-watchdog` → the `main_thread_stalls` context + `diag.main-thread-stall` breadcrumb on other Sentry events (tag `main_thread_stall_seen:true`; builds before #217 send a `main-thread-stall` event) | freeze-after-playback / Redmi class |
 | memory / **leak** | `services/diagnostics/memoryWatch.ts` + `modules/qariah-memory` | OOM + leaks (watch for **monotonic memory growth / repeated trims** across a session) |
 | skeleton never renders | `hooks/useContentReadyWatchdog.ts` → `screen-content-stalled` | **the #114 class** — wire it to the reciter profile + Listen tab (TECH_DEBT #154) so a non-rendering surah list self-reports from the field |
 | boot completion | `bootSentinel.ts` (`markBootStep`) | boot hangs (furthest-milestone) |
@@ -158,7 +158,7 @@ The beta build runs with **diagnostics enabled** (dial `diagnostics_mode` rollou
 - tester checklist signed off (or each gap explicitly accepted in writing by the owner)
 - **no new crash-class** in Sentry; crash-free sessions ≥ the release-health threshold
 - **no leak signal** — no monotonic memory climb / OOM cluster from the memory probe
-- no `main-thread-stall` / `screen-content-stalled` spike vs the prior build
+- no `screen-content-stalled` spike and no rise in events tagged `main_thread_stall_seen:true` (or `main-thread-stall` on builds before #217) vs the prior build
 - Play vitals not regressed (crash-rate / ANR-rate under Google's bar)
 
 ---
