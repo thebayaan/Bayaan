@@ -56,8 +56,13 @@ jest.mock('@/services/diagnostics/diagnostics', () => ({
   diagBreadcrumb: jest.fn(),
 }));
 
+jest.mock('@/services/diagnostics/playbackHealth', () => ({
+  notePlaybackAutoPlayLoad: jest.fn(),
+}));
+
 import {usePlayerStore} from '../playerStore';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
+import {notePlaybackAutoPlayLoad} from '@/services/diagnostics/playbackHealth';
 import {lockScreenService} from '@/services/audio/LockScreenService';
 import type {Track} from '@/types/audio';
 
@@ -139,6 +144,24 @@ describe('playerStore stop() vs in-flight load race (#266)', () => {
     expect(state.queue.tracks).toHaveLength(1);
     expect(state.queue.currentIndex).toBe(0);
     expect(state.loading.trackLoading).toBe(false);
+  });
+
+  // @ai playback-health: a load-then-play marks its URL BEFORE the load, so
+  // the telemetry counts the no-audio window from the tap.
+  it('marks a load-then-play for playback-health before it loads', async () => {
+    const markedBeforeLoad: boolean[] = [];
+    mockedAudio.loadTrack.mockImplementation(() => {
+      markedBeforeLoad.push(
+        (notePlaybackAutoPlayLoad as jest.Mock).mock.calls.length > 0,
+      );
+      return Promise.resolve();
+    });
+    await usePlayerStore.getState().updateQueue([makeTrack('c')], 0);
+    await flush();
+    expect(notePlaybackAutoPlayLoad).toHaveBeenCalledWith(
+      'https://cdn.example.com/c.mp3',
+    );
+    expect(markedBeforeLoad).toEqual([true]);
   });
 
   it('a newer updateQueue() supersedes an older in-flight one (last tap wins, single play())', async () => {

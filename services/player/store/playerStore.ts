@@ -12,6 +12,7 @@ import {
 } from '../types/state';
 import {createDefaultUnifiedPlayerState} from './validation';
 import {diagBreadcrumb} from '@/services/diagnostics/diagnostics';
+import {notePlaybackAutoPlayLoad} from '@/services/diagnostics/playbackHealth';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {audioCoordinator} from '@/services/audio/AudioCoordinator';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
@@ -134,6 +135,9 @@ async function loadTrackAtIndex(
       autoPlay,
     });
 
+  // @ai REPORT-ONLY playback-health: this load plays at once, so its attempt
+  // counts from the tap. No behaviour change.
+  if (autoPlay) notePlaybackAutoPlayLoad(track.url);
   await expoAudioService.loadTrack(track.url);
   diagBreadcrumb('play:load-loadTrack-done', {index});
   if (opId !== playOpId) {

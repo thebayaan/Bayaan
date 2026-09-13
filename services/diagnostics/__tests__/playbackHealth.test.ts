@@ -40,6 +40,8 @@ jest.mock('@/config/featureFlags', () => ({
 import {AppState} from 'react-native';
 import {
   NO_AUDIO_AFTER_MS,
+  PLAYBACK_HEALTH_EVENTS,
+  notePlaybackAutoPlayLoad,
   notePlaybackLoad,
   notePlaybackPaused,
   notePlaybackPlayRequested,
@@ -63,10 +65,17 @@ function events(name: string): unknown[][] {
   return mockCapture.mock.calls.filter(c => c[0] === name);
 }
 
-/** Load a source and request play: one attempt. */
+/** A store load-then-play (a user tap): one attempt. */
 function startAttempt(url = STREAM): void {
+  notePlaybackAutoPlayLoad(url);
   notePlaybackLoad(url);
   notePlaybackPlayRequested(() => 'loading');
+}
+
+/** A new process: module state resets, the daily budget store stays. */
+function newProcess(): void {
+  __resetPlaybackHealthForTests();
+  setPlaybackHealthEnabled(true);
 }
 
 describe('playbackHealth', () => {
@@ -95,6 +104,14 @@ describe('playbackHealth', () => {
     jest.restoreAllMocks();
   });
 
+  it('uses event names that no older build sends', () => {
+    expect(PLAYBACK_HEALTH_EVENTS).toEqual({
+      ATTEMPT: 'playback_health_attempt',
+      FIRST_AUDIO: 'playback_health_first_audio',
+      NO_AUDIO: 'playback_health_no_audio',
+    });
+  });
+
   it('does nothing while the remote flag is off (the default)', () => {
     startAttempt();
     notePlaybackProgress(0, true, false);
@@ -117,12 +134,12 @@ describe('playbackHealth', () => {
   it('cancels the timer when the flag turns off mid-attempt', () => {
     setPlaybackHealthEnabled(true);
     startAttempt();
-    expect(events('playback_attempt')).toHaveLength(1);
+    expect(events('playback_health_attempt')).toHaveLength(1);
     expect(jest.getTimerCount()).toBe(1);
     setPlaybackHealthEnabled(false);
     expect(jest.getTimerCount()).toBe(0);
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS + 1000);
-    expect(events('playback_no_audio')).toHaveLength(0);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
     expect(mockCaptureMessage).not.toHaveBeenCalled();
   });
 
@@ -130,24 +147,28 @@ describe('playbackHealth', () => {
     setPlaybackHealthEnabled(false);
     setPlaybackHealthEnabled(true);
     startAttempt();
-    expect(events('playback_attempt')).toHaveLength(1);
+    expect(events('playback_health_attempt')).toHaveLength(1);
   });
 
   it('reports first audio when the position advances before 6 s', () => {
     setPlaybackHealthEnabled(true);
     startAttempt();
-    const attempt = events('playback_attempt')[0][1] as {
+    const attempt = events('playback_health_attempt')[0][1] as {
       attempt_id: string;
       source: string;
     };
-    expect(attempt.source).toBe('stream');
-    expect(attempt.attempt_id).toMatch(/^[a-z0-9]+$/);
+    expect(attempt).toEqual({
+      attempt_id: expect.stringMatching(/^[a-z0-9]+$/),
+      source: 'stream',
+      load_ms: 0,
+      foreground: true,
+    });
 
     notePlaybackProgress(0, false, true);
     jest.advanceTimersByTime(2000);
     notePlaybackProgress(0.5, true, false);
 
-    const first = events('playback_first_audio');
+    const first = events('playback_health_first_audio');
     expect(first).toHaveLength(1);
     expect(first[0][1]).toEqual({
       attempt_id: attempt.attempt_id,
@@ -156,7 +177,7 @@ describe('playbackHealth', () => {
       after_no_audio: false,
     });
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
-    expect(events('playback_no_audio')).toHaveLength(0);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
     expect(mockCaptureMessage).not.toHaveBeenCalled();
   });
 
@@ -165,13 +186,13 @@ describe('playbackHealth', () => {
     startAttempt(DOWNLOAD);
     notePlaybackProgress(0, false, true);
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS - 1);
-    expect(events('playback_no_audio')).toHaveLength(0);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
     jest.advanceTimersByTime(1);
     // Further ticks with no movement must not re-send.
     notePlaybackProgress(0, false, true);
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS * 3);
 
-    const noAudio = events('playback_no_audio');
+    const noAudio = events('playback_health_no_audio');
     expect(noAudio).toHaveLength(1);
     expect(noAudio[0][1]).toEqual({
       attempt_id: expect.any(String),
@@ -196,7 +217,7 @@ describe('playbackHealth', () => {
     startAttempt();
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
     expect(
-      (events('playback_no_audio')[0][1] as {player_state: string})
+      (events('playback_health_no_audio')[0][1] as {player_state: string})
         .player_state,
     ).toBe('loading');
   });
@@ -210,8 +231,8 @@ describe('playbackHealth', () => {
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
     notePlaybackProgress(0, true, false);
     notePlaybackProgress(1, true, false);
-    expect(events('playback_no_audio')).toHaveLength(0);
-    expect(events('playback_first_audio')).toHaveLength(0);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
+    expect(events('playback_health_first_audio')).toHaveLength(0);
   });
 
   it('sends nothing when a remote pause (headset, notification) arrives as a native status', () => {
@@ -222,7 +243,7 @@ describe('playbackHealth', () => {
     notePlaybackProgress(0, false, false); // paused, not buffering
     expect(jest.getTimerCount()).toBe(0);
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
-    expect(events('playback_no_audio')).toHaveLength(0);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
     expect(mockCaptureMessage).not.toHaveBeenCalled();
   });
 
@@ -231,21 +252,23 @@ describe('playbackHealth', () => {
     startAttempt();
     notePlaybackProgress(0, false, false);
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
-    expect(events('playback_no_audio')).toHaveLength(1);
+    expect(events('playback_health_no_audio')).toHaveLength(1);
   });
 
   it('counts the 6 s from the tap when play() follows its own load', () => {
     setPlaybackHealthEnabled(true);
+    notePlaybackAutoPlayLoad(STREAM);
     notePlaybackLoad(STREAM);
     jest.advanceTimersByTime(4000); // the load wait
     notePlaybackPlayRequested(() => 'loading');
     expect(
-      (events('playback_attempt')[0][1] as {load_ms: number | null}).load_ms,
+      (events('playback_health_attempt')[0][1] as {load_ms: number | null})
+        .load_ms,
     ).toBe(4000);
     jest.advanceTimersByTime(1999);
-    expect(events('playback_no_audio')).toHaveLength(0);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
     jest.advanceTimersByTime(1);
-    const noAudio = events('playback_no_audio');
+    const noAudio = events('playback_health_no_audio');
     expect(noAudio).toHaveLength(1);
     expect((noAudio[0][1] as {waited_ms: number}).waited_ms).toBe(
       NO_AUDIO_AFTER_MS,
@@ -254,11 +277,12 @@ describe('playbackHealth', () => {
 
   it('fires at once when the load wait alone passed 6 s', () => {
     setPlaybackHealthEnabled(true);
+    notePlaybackAutoPlayLoad(STREAM);
     notePlaybackLoad(STREAM);
     jest.advanceTimersByTime(7000);
     notePlaybackPlayRequested(() => 'loading');
     jest.advanceTimersByTime(0);
-    const noAudio = events('playback_no_audio');
+    const noAudio = events('playback_health_no_audio');
     expect(noAudio).toHaveLength(1);
     expect((noAudio[0][1] as {waited_ms: number}).waited_ms).toBe(7000);
   });
@@ -269,12 +293,70 @@ describe('playbackHealth', () => {
     jest.advanceTimersByTime(60_000);
     notePlaybackPlayRequested(() => 'ready');
     expect(
-      (events('playback_attempt')[0][1] as {load_ms: number | null}).load_ms,
+      (events('playback_health_attempt')[0][1] as {load_ms: number | null})
+        .load_ms,
     ).toBeNull();
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS - 1);
-    expect(events('playback_no_audio')).toHaveLength(0);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
     jest.advanceTimersByTime(1);
-    expect(events('playback_no_audio')).toHaveLength(1);
+    expect(events('playback_health_no_audio')).toHaveLength(1);
+  });
+
+  it('counts from play() for a tap 7 s after a restore load (no false no_audio)', () => {
+    setPlaybackHealthEnabled(true);
+    // restoreSession loads at boot and does not play.
+    notePlaybackLoad(STREAM);
+    jest.advanceTimersByTime(7000);
+    notePlaybackPlayRequested(() => 'ready');
+    expect(
+      (events('playback_health_attempt')[0][1] as {load_ms: number | null})
+        .load_ms,
+    ).toBeNull();
+    jest.advanceTimersByTime(0);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
+    jest.advanceTimersByTime(NO_AUDIO_AFTER_MS - 1);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
+    jest.advanceTimersByTime(1);
+    const noAudio = events('playback_health_no_audio');
+    expect(noAudio).toHaveLength(1);
+    expect((noAudio[0][1] as {waited_ms: number}).waited_ms).toBe(
+      NO_AUDIO_AFTER_MS,
+    );
+  });
+
+  it('counts from play() for an unmarked load, however soon the tap', () => {
+    setPlaybackHealthEnabled(true);
+    notePlaybackLoad(STREAM);
+    jest.advanceTimersByTime(1000);
+    notePlaybackPlayRequested(() => 'ready');
+    jest.advanceTimersByTime(NO_AUDIO_AFTER_MS - 1);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
+    jest.advanceTimersByTime(1);
+    expect(events('playback_health_no_audio')).toHaveLength(1);
+  });
+
+  it('applies a mark only to the next load of the same URL', () => {
+    setPlaybackHealthEnabled(true);
+    // A mark for another URL does not apply.
+    notePlaybackAutoPlayLoad('https://cdn.example.test/other.mp3');
+    notePlaybackLoad(STREAM);
+    jest.advanceTimersByTime(3000);
+    notePlaybackPlayRequested(() => 'ready');
+    expect(
+      (events('playback_health_attempt')[0][1] as {load_ms: number | null})
+        .load_ms,
+    ).toBeNull();
+    // A mark is spent by one load: a second, unmarked load of the URL counts
+    // from play().
+    notePlaybackAutoPlayLoad(STREAM);
+    notePlaybackLoad(STREAM);
+    notePlaybackLoad(STREAM);
+    jest.advanceTimersByTime(3000);
+    notePlaybackPlayRequested(() => 'ready');
+    expect(
+      (events('playback_health_attempt')[1][1] as {load_ms: number | null})
+        .load_ms,
+    ).toBeNull();
   });
 
   it('does not treat a resume of the same source as a new attempt', () => {
@@ -282,7 +364,7 @@ describe('playbackHealth', () => {
     startAttempt();
     notePlaybackPaused();
     notePlaybackPlayRequested(() => 'paused');
-    expect(events('playback_attempt')).toHaveLength(1);
+    expect(events('playback_health_attempt')).toHaveLength(1);
     expect(jest.getTimerCount()).toBe(0);
   });
 
@@ -294,7 +376,7 @@ describe('playbackHealth', () => {
     appStateHandler?.('background');
     expect(jest.getTimerCount()).toBe(0);
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
-    expect(events('playback_no_audio')).toHaveLength(0);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
     expect(mockCaptureMessage).not.toHaveBeenCalled();
   });
 
@@ -302,7 +384,10 @@ describe('playbackHealth', () => {
     setPlaybackHealthEnabled(true);
     setAppState('background');
     startAttempt();
-    expect(events('playback_attempt')).toHaveLength(1);
+    expect(events('playback_health_attempt')).toHaveLength(1);
+    expect(events('playback_health_attempt')[0][1]).toMatchObject({
+      foreground: false,
+    });
     expect(jest.getTimerCount()).toBe(0);
   });
 
@@ -311,10 +396,10 @@ describe('playbackHealth', () => {
     startAttempt();
     notePlaybackProgress(0, false, true);
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
-    expect(events('playback_no_audio')).toHaveLength(1);
+    expect(events('playback_health_no_audio')).toHaveLength(1);
     jest.advanceTimersByTime(4000);
     notePlaybackProgress(0.6, true, false);
-    const first = events('playback_first_audio');
+    const first = events('playback_health_first_audio');
     expect(first).toHaveLength(1);
     expect(first[0][1]).toMatchObject({after_no_audio: true});
   });
@@ -326,16 +411,17 @@ describe('playbackHealth', () => {
     notePlaybackLoad('https://cdn.example.test/003.mp3');
     expect(jest.getTimerCount()).toBe(0);
     notePlaybackPlayRequested(() => 'loading');
-    expect(events('playback_attempt')).toHaveLength(2);
+    expect(events('playback_health_attempt')).toHaveLength(2);
     // The old attempt's 6 s passes: nothing.
     jest.advanceTimersByTime(2500);
-    expect(events('playback_no_audio')).toHaveLength(0);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
     // The new attempt's 6 s passes: one event, for the new attempt.
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
-    const noAudio = events('playback_no_audio');
+    const noAudio = events('playback_health_no_audio');
     expect(noAudio).toHaveLength(1);
     expect((noAudio[0][1] as {attempt_id: string}).attempt_id).toBe(
-      (events('playback_attempt')[1][1] as {attempt_id: string}).attempt_id,
+      (events('playback_health_attempt')[1][1] as {attempt_id: string})
+        .attempt_id,
     );
   });
 
@@ -344,9 +430,9 @@ describe('playbackHealth', () => {
     startAttempt();
     notePlaybackProgress(0, true, false);
     notePlaybackProgress(120, true, false);
-    expect(events('playback_first_audio')).toHaveLength(0);
+    expect(events('playback_health_first_audio')).toHaveLength(0);
     notePlaybackProgress(120.5, true, false);
-    expect(events('playback_first_audio')).toHaveLength(1);
+    expect(events('playback_health_first_audio')).toHaveLength(1);
   });
 
   it('enforces the daily caps', () => {
@@ -355,8 +441,27 @@ describe('playbackHealth', () => {
       startAttempt(`https://cdn.example.test/${i}.mp3`);
       jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
     }
-    expect(events('playback_attempt')).toHaveLength(12);
-    expect(events('playback_no_audio')).toHaveLength(10);
+    expect(events('playback_health_attempt')).toHaveLength(12);
+    expect(events('playback_health_no_audio')).toHaveLength(10);
+    // One Sentry warning per process.
+    expect(mockCaptureMessage).toHaveBeenCalledTimes(1);
+  });
+
+  it('caps Sentry at 3 a day across processes, and spends no unit on a second warning in one process', () => {
+    newProcess();
+    // Process 1: two no-audio attempts, one Sentry warning, one daily unit.
+    for (let i = 0; i < 2; i++) {
+      startAttempt(`https://cdn.example.test/p1-${i}.mp3`);
+      jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
+    }
+    expect(mockCaptureMessage).toHaveBeenCalledTimes(1);
+    // Processes 2 and 3 each spend one more unit. Process 4 finds none left.
+    for (let p = 2; p <= 4; p++) {
+      newProcess();
+      startAttempt(`https://cdn.example.test/p${p}.mp3`);
+      jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
+    }
+    expect(events('playback_health_no_audio')).toHaveLength(5);
     expect(mockCaptureMessage).toHaveBeenCalledTimes(3);
   });
 
@@ -365,7 +470,7 @@ describe('playbackHealth', () => {
     for (let i = 0; i < 105; i++) {
       startAttempt(`https://cdn.example.test/${i}.mp3`);
     }
-    expect(events('playback_attempt')).toHaveLength(100);
+    expect(events('playback_health_attempt')).toHaveLength(100);
   });
 
   it('emits nothing when the budget store throws', () => {

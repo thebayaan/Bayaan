@@ -7,20 +7,33 @@
 // Three events answer one question — "when a user starts a recitation, does
 // audio actually start?":
 //
-//   playback_attempt      a play of a NEWLY LOADED track was requested
-//   playback_first_audio  the position really advanced for that attempt
-//   playback_no_audio     6 s passed since the tap, app in the foreground, no
-//                         audio yet, and nobody paused, stopped or changed
-//                         track (an in-app pause, or a native paused status
-//                         after playing/buffering: headset, notification, call)
+//   playback_health_attempt      a play of a NEWLY LOADED track was requested
+//   playback_health_first_audio  the position really advanced for that attempt
+//   playback_health_no_audio     6 s passed since the tap, app in the
+//                                foreground, no audio yet, and nobody paused,
+//                                stopped or changed track (an in-app pause, or
+//                                a native paused status after playing or
+//                                buffering: headset, notification, call)
+//
+// The names carry a `playback_health_` prefix because older builds already send
+// `playback_attempt` and `playback_first_audio` with a different schema.
 //
 // THE CLOCK STARTS AT THE TAP. A tap loads, then plays, and the load wait can
-// take up to ~5 s. When play() follows its own load within LOAD_IS_TAP_MS, the
-// attempt starts at the load and `load_ms` reports the wait. A play long after
-// its load (restoreSession loads without playing) starts at play() instead.
+// take up to ~5 s. The store marks a load that will play at once
+// (notePlaybackAutoPlayLoad). For that load, the attempt starts at the load and
+// `load_ms` reports the wait. Any other load (restoreSession, a queue set with
+// no play) starts its attempt at play(), however soon the user taps.
 //
-// `playback_no_audio` also sends ONE Sentry warning, so a device that hits it
-// carries a searchable marker next to its other diagnostics.
+// RATE: `no_audio ÷ attempt` counts only attempts with `foreground: true`. A
+// background attempt (auto-advance, screen locked) never gets a timer.
+//
+// KNOWN BLIND SPOT: an iOS player that drops its rate to 0 on a network failure
+// while the item stays loaded looks like a remote pause, so it sends nothing.
+// That is a missed failure, never a false one.
+//
+// `playback_health_no_audio` also sends a Sentry warning, at most once per
+// process, so a device that hits it carries a searchable marker next to its
+// other diagnostics.
 //
 // GATED, FAIL CLOSED:
 //   - build flag `playbackHealthTelemetry` (config/featureFlags.ts) = hard off;
@@ -47,15 +60,18 @@ import {consumeDeviceDailyBudget} from './deviceDailyBudget';
 
 /** Event names. Defined here, not in the upstream-shared analytics/events.ts. */
 export const PLAYBACK_HEALTH_EVENTS = {
-  ATTEMPT: 'playback_attempt',
-  FIRST_AUDIO: 'playback_first_audio',
-  NO_AUDIO: 'playback_no_audio',
+  ATTEMPT: 'playback_health_attempt',
+  FIRST_AUDIO: 'playback_health_first_audio',
+  NO_AUDIO: 'playback_health_no_audio',
 } as const;
 
 /** How long an attempt may go without audio before `playback_no_audio`. */
 export const NO_AUDIO_AFTER_MS = 6000;
 
-/** A play() this soon after its load belongs to the same user tap. */
+/**
+ * Upper bound for a marked load: a play() later than this after its load starts
+ * at play(). The load wait itself times out at 5 s.
+ */
 export const LOAD_IS_TAP_MS = 10000;
 
 /** Per-device, per-UTC-day caps. */
@@ -93,6 +109,15 @@ let remoteEnabled = false;
 let loadedUrl: string | null = null;
 let loadedAt: number | null = null;
 let loadedUrlAttempted = false;
+/** The URL the store said it will play as soon as it loads; null otherwise. */
+let autoPlayUrl: string | null = null;
+/** True when the current load was marked by notePlaybackAutoPlayLoad. */
+let loadIsTap = false;
+/**
+ * One Sentry warning per process. Sentry's per-process budget drops a second
+ * one anyway, so this stops a daily unit from being spent on a dropped event.
+ */
+let sentrySentThisProcess = false;
 let attempt: Attempt | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let appStateSub: {remove(): void} | null = null;
@@ -174,11 +199,13 @@ function onNoAudioTimer(): void {
       },
     );
     if (
+      !sentrySentThisProcess &&
       consumeDeviceDailyBudget(
         SENTRY_BUDGET_KEY,
         PLAYBACK_HEALTH_DAILY_CAPS.sentryNoAudio,
       )
     ) {
+      sentrySentThisProcess = true;
       Sentry.captureMessage('playback-no-audio', {
         level: 'warning',
         tags: {scope: 'playback-health', source: a.source},
@@ -207,6 +234,19 @@ export function setPlaybackHealthEnabled(on: boolean): void {
 }
 
 /**
+ * The player store will load `url` and play it as soon as the load finishes
+ * (playerStore.loadTrackAtIndex with autoPlay). Call it just before the load.
+ * The attempt for that load then counts from the load, which is the tap.
+ */
+export function notePlaybackAutoPlayLoad(url: string): void {
+  try {
+    autoPlayUrl = url;
+  } catch {
+    // never throw from telemetry
+  }
+}
+
+/**
  * A new source is being loaded (ExpoAudioService.loadTrack). This is a track
  * change: it ends the previous attempt, and the next play request for this
  * source is a new attempt.
@@ -216,6 +256,8 @@ export function notePlaybackLoad(url: string): void {
     loadedUrl = url;
     loadedAt = Date.now();
     loadedUrlAttempted = false;
+    loadIsTap = autoPlayUrl === url;
+    autoPlayUrl = null;
     endAttempt();
   } catch {
     // never throw from telemetry
@@ -238,10 +280,14 @@ export function notePlaybackPlayRequested(
     loadedUrlAttempted = true;
     endAttempt();
     const now = Date.now();
-    // @ai Count from the tap when play() follows its own load (the load wait is
-    // part of what the user waits through). Otherwise count from play().
+    // @ai Count from the tap only for a load the store marked as load-then-play
+    // (the load wait is part of what the user waits through). A load with no
+    // play (restoreSession at boot) counts from play(), however soon the tap.
     const tapAt =
-      loadedAt !== null && now - loadedAt <= LOAD_IS_TAP_MS ? loadedAt : null;
+      loadIsTap && loadedAt !== null && now - loadedAt <= LOAD_IS_TAP_MS
+        ? loadedAt
+        : null;
+    const foreground = AppState.currentState === 'active';
     const startedAt = tapAt ?? now;
     const a: Attempt = {
       id: newAttemptId(),
@@ -258,11 +304,17 @@ export function notePlaybackPlayRequested(
       PLAYBACK_HEALTH_EVENTS.ATTEMPT,
       PLAYBACK_HEALTH_EVENTS.ATTEMPT,
       PLAYBACK_HEALTH_DAILY_CAPS.attempt,
-      {attempt_id: a.id, source: a.source, load_ms: a.loadMs},
+      {
+        attempt_id: a.id,
+        source: a.source,
+        load_ms: a.loadMs,
+        foreground,
+      },
     );
-    // Only a foreground attempt can become `playback_no_audio`. An auto-advance
-    // in the background still reports its first audio, but it gets no timer.
-    if (AppState.currentState !== 'active') return;
+    // Only a foreground attempt can become `playback_health_no_audio`. An
+    // auto-advance in the background still reports its first audio, but it
+    // gets no timer.
+    if (!foreground) return;
     timer = setTimeout(
       onNoAudioTimer,
       Math.max(0, NO_AUDIO_AFTER_MS - (now - startedAt)),
@@ -351,5 +403,8 @@ export function __resetPlaybackHealthForTests(): void {
   loadedUrl = null;
   loadedAt = null;
   loadedUrlAttempted = false;
+  autoPlayUrl = null;
+  loadIsTap = false;
+  sentrySentThisProcess = false;
   attempt = null;
 }
