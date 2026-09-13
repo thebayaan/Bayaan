@@ -5,7 +5,8 @@
 # Selector notes: the ✕ carries accessibilityLabel="Close player" (RN →
 # content-desc), which on Android is its OWN node and can be tapped directly.
 # iOS merges the whole mini-player bar into ONE composed label
-# ("Ad-Dukhan, Still loading…, Close player"), so the ✕ is not individually
+# ("Ad-Dukhan, Still loading…, Close player" on 2026-09-09; the "Still loading"
+# second line was reverted 2026-09-13), so the ✕ is not individually
 # addressable there: a `.*Close player.*` selector matches the BAR, and tapping
 # it EXPANDS the player sheet instead of closing it. The dismissal assertion
 # then passes for the wrong reason (the bar is gone because the sheet covers

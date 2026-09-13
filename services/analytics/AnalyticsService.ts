@@ -51,8 +51,6 @@ import {
   SignInSucceededProps,
   SignInFailedProps,
   SignInAbandonedProps,
-  type PlaybackStalledProps,
-  type PlaybackFirstAudioProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
@@ -184,6 +182,20 @@ class AnalyticsServiceImpl {
     // consent store has hydrated.
     if (!isConsentGranted()) return;
     this.posthog?.capture(event, properties);
+  }
+
+  /**
+   * @ai Qariah-only. Capture a diagnostics event whose name is owned by its
+   * own module (services/diagnostics/playbackHealth.ts), so that module does
+   * not have to edit the upstream-shared `events.ts`. It goes through the same
+   * `capture()` chokepoint, so the dev/simulator drop and the consent gate
+   * still apply.
+   */
+  captureDiagnosticEvent(
+    event: string,
+    properties: Record<string, string | number | boolean | null>,
+  ): void {
+    this.capture(event, properties);
   }
 
   // --- Listening ---
@@ -394,14 +406,6 @@ class AnalyticsServiceImpl {
 
   trackSplashStalled(props: SplashStalledProps): void {
     this.capture(ANALYTICS_EVENTS.SPLASH_STALLED, {...props});
-  }
-
-  trackPlaybackStalled(props: PlaybackStalledProps): void {
-    this.capture(ANALYTICS_EVENTS.PLAYBACK_STALLED, {...props});
-  }
-
-  trackPlaybackFirstAudio(props: PlaybackFirstAudioProps): void {
-    this.capture(ANALYTICS_EVENTS.PLAYBACK_FIRST_AUDIO, {...props});
   }
 
   trackPlaybackKilledInBackground(

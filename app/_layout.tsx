@@ -41,8 +41,10 @@ import {useNetworkMonitor} from '@/hooks/useNetworkMonitor';
 import {
   PostHogProvider,
   usePostHog,
+  useFeatureFlag,
   useFeatureFlagWithPayload,
 } from 'posthog-react-native';
+import {setPlaybackHealthEnabled} from '@/services/diagnostics/playbackHealth';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {AuthTelemetry} from '@/services/analytics/AuthTelemetry';
 import {ExpoAudioProvider} from '@/services/audio';
@@ -329,6 +331,15 @@ function AnalyticsConnector(): null {
   useEffect(() => {
     if (diagFlag) enableDiagnostics(diagPayload);
   }, [diagFlag, diagPayload]);
+
+  // @ai REPORT-ONLY playback-health telemetry (Qariah-only). PostHog boolean
+  // flag, no payload. Fails closed: `undefined` (flags not loaded) and `false`
+  // both mean off. Every change applies at once, in both directions — never
+  // latch the first value (the #407 bug).
+  const playbackHealthFlag = useFeatureFlag('playback_health');
+  useEffect(() => {
+    setPlaybackHealthEnabled(playbackHealthFlag === true);
+  }, [playbackHealthFlag]);
 
   // Navigation breadcrumbs — any captured freeze/crash event then shows the
   // exact screen path that led there. No-op until diagnostics are enabled.

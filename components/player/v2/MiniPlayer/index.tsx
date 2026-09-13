@@ -8,7 +8,6 @@ import {expandPlayerSheet} from '@/services/player/sheetRef';
 import {PlayIcon, PauseIcon} from '@/components/Icons';
 import {LoadingIndicator} from '@/components/LoadingIndicator';
 import {ReciterImage} from '@/components/ReciterImage';
-import {useStalledPlaybackNotice} from '@/hooks/useStalledPlaybackNotice';
 import Color from 'color';
 
 function MiniPlayerInner() {
@@ -20,11 +19,6 @@ function MiniPlayerInner() {
   const trackLoading = usePlayerStore(state => state.loading.trackLoading);
   const stateRestoring = usePlayerStore(state => state.loading.stateRestoring);
   const prevTrackIdRef = useRef<string | null>(null);
-  // The reported bug is visible from HERE, not from the expanded player: the
-  // user taps a surah, the mini player appears showing the pause glyph, and
-  // nothing ever moves. Most people never open the full player to find out
-  // why, so the notice has to reach this row too.
-  const stallNotice = useStalledPlaybackNotice();
 
   const currentTrack = useMemo(
     () => queueTracks?.[currentIndex],
@@ -59,29 +53,19 @@ function MiniPlayerInner() {
 
   const textColor = theme.colors.text;
 
-  // One source for what the second line SAYS, so the a11y label of the
-  // expand target announces the same thing the eye reads (the stall notice
-  // included -- that notice is the whole point of the row on a bad network).
-  const subtitleText =
-    stallNotice === 'stalled'
-      ? 'Still loading \u2014 connection may be slow'
-      : stallNotice === 'slow'
-        ? 'Still loading\u2026'
-        : currentTrack.artist;
-
   return (
     // #179 / #401 a11y -- plain View row (not a grouping Pressable) so the
     // play/pause control and the x are INDIVIDUALLY focusable. A Pressable is
     // `accessible` by default, and on iOS an accessible container ABSORBS its
-    // children into one composed label ("Ad-Dukhan, Still loading..., Close
-    // player") -- which is why neither VoiceOver nor Maestro could reach the x
-    // on its own. The expand action lives on the inner body only.
+    // children into one composed label ("Ad-Dukhan, <reciter>, Close player")
+    // -- which is why neither VoiceOver nor Maestro could reach the x on its
+    // own. The expand action lives on the inner body only.
     <View style={styles.row} testID="mini-player-bar">
       <Pressable
         onPress={handlePress}
         style={styles.body}
         accessibilityRole="button"
-        accessibilityLabel={`${currentTrack.title}, ${subtitleText}`}
+        accessibilityLabel={`${currentTrack.title}, ${currentTrack.artist}`}
         accessibilityHint="Opens the full player"
         testID="mini-player-expand">
         <ReciterImage
@@ -98,9 +82,8 @@ function MiniPlayerInner() {
               styles.subtitle,
               {color: Color(textColor).alpha(0.5).toString()},
             ]}
-            numberOfLines={1}
-            accessibilityLiveRegion={stallNotice ? 'polite' : 'none'}>
-            {subtitleText}
+            numberOfLines={1}>
+            {currentTrack.artist}
           </Text>
         </View>
       </Pressable>

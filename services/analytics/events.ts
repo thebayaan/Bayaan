@@ -49,17 +49,6 @@ export const ANALYTICS_EVENTS = {
   BOOT_NOT_COMPLETED: 'boot_not_completed',
   SPLASH_HIDDEN: 'splash_hidden',
   SPLASH_STALLED: 'splash_stalled',
-  // @ai The no-audio class (2026-08). The transport shows the pause glyph and
-  // a duration, and the position sits at 0:00. Same discrete fault + companion
-  // success shape as the *_STALLED pair above, so the posthog-triage tripwire
-  // files on any occurrence. `playback_stalled` carries the iOS fields that
-  // DISCRIMINATE the causes, not just count them: AVPlayer reports
-  // `reasonForWaitingToPlay=toMinimizeStalls` when it holds a ready item back
-  // because its throughput estimate says playback would stall again. That was
-  // reproduced against the live CDN; see
-  // planning/playback-no-audio-investigation-2026-08.md section 12.
-  PLAYBACK_STALLED: 'playback_stalled',
-  PLAYBACK_FIRST_AUDIO: 'playback_first_audio',
   PLAYBACK_KILLED_IN_BACKGROUND: 'playback_killed_in_background',
   PLAYBACK_STOPPED_IN_BACKGROUND: 'playback_stopped_in_background',
   DEEPLINK_DROPPED: 'deeplink_dropped',
@@ -134,36 +123,6 @@ export interface PlaybackSkippedProps {
   position_ms: number;
   listened_ms: number;
   direction: 'next' | 'prev';
-}
-
-export interface PlaybackStalledProps {
-  platform: string;
-  surah_id: number | null;
-  reciter_id: string | null;
-  /** How long the position had not moved when the notice tripped. */
-  elapsed_ms: number;
-  /** 'slow' at the first threshold, 'stalled' at the higher one. */
-  severity: 'slow' | 'stalled';
-  /** What the app's own store believed at that moment. */
-  store_state: string;
-  /** Whether loadTrack() gave up waiting for the player to confirm the load. */
-  load_timed_out: boolean;
-  /**
-   * iOS only. Null on Android, where expo-audio hardcodes
-   * `reasonForWaitingToPlay` to null and derives `timeControlStatus` from
-   * `playing` alone, so neither field can carry this information.
-   */
-  time_control_status: string | null;
-  reason_for_waiting: string | null;
-  player_is_loaded: boolean | null;
-}
-
-export interface PlaybackFirstAudioProps {
-  platform: string;
-  surah_id: number | null;
-  reciter_id: string | null;
-  /** Wall time from the load starting to the position first advancing. */
-  time_to_first_audio_ms: number;
 }
 
 export interface PlaybackSeekedProps {

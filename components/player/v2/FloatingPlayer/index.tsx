@@ -20,7 +20,6 @@ import {GlassView} from 'expo-glass-effect';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {FrostedView} from '@/components/FrostedView';
 import {useResponsive} from '@/hooks/useResponsive';
-import {useStalledPlaybackNotice} from '@/hooks/useStalledPlaybackNotice';
 
 export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
   const {theme} = useTheme();
@@ -36,11 +35,6 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
   const isMushafActive = pathname === '/mushaf';
   const {isTablet} = useResponsive();
   const prevTrackIdRef = useRef<string | null>(null);
-  // Same reason as MiniPlayer: on Android this row IS what the user is
-  // looking at when a recitation silently fails to start.
-  // MUST stay above the `shouldShow` early return below — a hook after that
-  // guard changes the hook count between renders and crashes the tree.
-  const stallNotice = useStalledPlaybackNotice();
 
   const currentTrack = useMemo(
     () => queueTracks?.[currentIndex],
@@ -105,15 +99,6 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
 
   const Container = USE_GLASS ? GlassView : FrostedView;
 
-  // One source for what the second line SAYS, so the a11y label of the expand
-  // target announces the same thing the eye reads (the stall notice included).
-  const subtitleText =
-    stallNotice === 'stalled'
-      ? 'Still loading \u2014 connection may be slow'
-      : stallNotice === 'slow'
-        ? 'Still loading\u2026'
-        : currentTrack.artist;
-
   return (
     <Container
       style={containerStyle}
@@ -134,7 +119,7 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
           style={styles.body}
           android_ripple={{color: 'rgba(0, 0, 0, 0.1)', borderless: false}}
           accessibilityRole="button"
-          accessibilityLabel={`${currentTrack.title}, ${subtitleText}`}
+          accessibilityLabel={`${currentTrack.title}, ${currentTrack.artist}`}
           accessibilityHint="Opens the full player"
           testID="mini-player-expand">
           <ReciterImage
@@ -147,9 +132,8 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
             </Text>
             <Text
               style={[styles.subtitle, {color: subtitleColor}]}
-              numberOfLines={1}
-              accessibilityLiveRegion={stallNotice ? 'polite' : 'none'}>
-              {subtitleText}
+              numberOfLines={1}>
+              {currentTrack.artist}
             </Text>
           </View>
         </Pressable>
