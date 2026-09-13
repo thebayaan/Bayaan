@@ -42,6 +42,7 @@ import {
   setMainThreadWatchdogEnabled,
   addMainThreadStallListener,
 } from '../../modules/qariah-anr-watchdog';
+import {persistMainThreadStallCount} from './mainThreadStallCount';
 
 /** Build-time flag — available at Sentry.init, forces diagnostics on for a
  *  one-off diagnostic APK regardless of the remote flag. */
@@ -409,23 +410,34 @@ function startMainThreadWatchdog(): void {
 }
 
 // --- Main-thread stall buffer (#217) ----------------------------------------
-// @ai A stall does NOT send a Sentry event of its own. Each stall joins a small
-// in-memory buffer of the most recent stalls, and the buffer rides on whatever
-// Sentry sends anyway, at no quota cost:
-//   - a JS error or warning in this process (the JS scope carries the context);
-//   - a native crash or ANR in this process, and the ANR that the Android SDK
-//     reports at the next launch (the RN SDK syncs scope to the native scope,
-//     and the Android SDK persists that scope for its ANR report).
+// @ai A stall does NOT send a Sentry event of its own. Two things replace it,
+// and neither adds an event:
+//
+// 1. EVIDENCE — a small in-memory buffer of the most recent stalls, set on the
+//    Sentry scope, so it rides on whatever Sentry sends anyway:
+//    - a JS error or warning in this process (the JS scope);
+//    - a Java crash, or an ANR that kills the process, on Android: the RN SDK
+//      syncs scope to the native scope, and sentry-android persists that scope
+//      and attaches it to the ANR it reports at the next launch;
+//    - an NDK (C/C++) crash gets the tag and the breadcrumb, but not the
+//      contexts (the NDK scope observer does not sync contexts).
+// 2. RATE — the process's stall count, persisted and sent once with the next
+//    `cold_start_began` PostHog event (mainThreadStallCount.ts).
+//
 // Why: a standalone event per stall had no daily ceiling (TECH_DEBT #217, the
 // shape that spent the whole quota for the memory probe in 2026-08), and the
-// remote payload fails open for this probe. With no standalone event, failing
-// open costs only a tiny amount of local work.
-// Trade-off: a stall that recovers and is followed by no Sentry event at all is
-// not reported. A foreground freeze long enough to matter to a user normally
-// ends in an OS ANR, which Sentry reports.
+// remote payload fails open for this probe.
+//
+// Limits: on API 30+ sentry-android reports only ANRs that killed the process
+// (ApplicationExitInfo). A stall that recovers — the user taps "Wait", or no
+// input was pending — produces no Sentry ANR. It is then visible only in the
+// rate, and in the buffer if another Sentry event follows in the process.
+// Number values in the next-launch ANR arrive as doubles (5200.0) through the
+// native bridge.
 const STALL_BUFFER_MAX = 5;
-// Per entry. Five entries stay well under Sentry's event size limit.
-const STALL_STACK_MAX_CHARS = 2000;
+// Per entry. Sentry's server keeps 8192 bytes per custom context and cuts the
+// rest; 5 entries at 1200 characters stay under that with room for the keys.
+const STALL_STACK_MAX_CHARS = 1200;
 
 interface BufferedStall {
   at: string;
@@ -458,12 +470,16 @@ export function recordMainThreadStall(
         stack,
       },
     ].slice(-STALL_BUFFER_MAX);
-    // Flat keys, newest first: Sentry normalizes nested objects past depth 3,
-    // so an array of objects would arrive as "[Object]".
-    const context: Record<string, string | number> = {
+    // The count lives in its own small context, so the server's 8 KB trim of
+    // the stack context can never drop it.
+    Sentry.setContext('main_thread_stall_count', {
       stalls_in_process: stallsInProcess,
       threshold_ms: e.thresholdMs,
-    };
+    });
+    persistMainThreadStallCount(stallsInProcess);
+    // Flat keys, newest first: an array of objects is harder to read in Sentry
+    // and costs more bytes of the context budget.
+    const context: Record<string, string | number> = {};
     [...stallBuffer].reverse().forEach((s, i) => {
       const n = i + 1;
       context[`stall_${n}_at`] = s.at;

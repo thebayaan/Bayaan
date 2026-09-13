@@ -309,6 +309,11 @@ export interface BootNotCompletedProps {
  *  `cold_start_began` is the true cold-start completion rate. */
 export interface ColdStartBeganProps {
   platform: string;
+  /** @ai #217 — native main-thread stalls in the PREVIOUS process (Android
+   *  watchdog, diagnostics cohort). Present only when it was > 0 and could be
+   *  read. The rate is: cold starts with this property ÷ Android cold starts on
+   *  builds that carry it. See services/diagnostics/mainThreadStallCount.ts. */
+  prev_process_main_thread_stalls?: number;
 }
 
 /** A screen mounted but its content never became ready within the budget — the

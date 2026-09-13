@@ -33,6 +33,11 @@ jest.mock('../../../modules/qariah-anr-watchdog', () => ({
   },
 }));
 
+const mockPersistCount = jest.fn();
+jest.mock('../mainThreadStallCount', () => ({
+  persistMainThreadStallCount: (n: number) => mockPersistCount(n),
+}));
+
 jest.mock('expo-device', () => ({}));
 jest.mock('expo-file-system', () => ({}));
 
@@ -69,15 +74,17 @@ function stall(blockedMs: number, stack = 'at main'): StallEvent {
   return {blockedMs, thresholdMs: 4000, mainStack: stack};
 }
 
-function lastContext(): Record<string, string | number> {
-  const calls = mockSetContext.mock.calls.filter(
-    c => c[0] === 'main_thread_stalls',
-  );
+function lastContext(
+  name = 'main_thread_stalls',
+): Record<string, string | number> {
+  const calls = mockSetContext.mock.calls.filter(c => c[0] === name);
   return calls[calls.length - 1][1] as Record<string, string | number>;
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
+  // clearAllMocks keeps implementations; one test makes setContext throw.
+  mockSetContext.mockReset();
   mockFlagOn = true;
   mockStallListener = null;
   jest.useFakeTimers();
@@ -100,9 +107,12 @@ describe('main-thread stall buffer (#217)', () => {
       'main-thread-stall',
       expect.anything(),
     );
-    expect(lastContext()).toMatchObject({
+    expect(lastContext('main_thread_stall_count')).toEqual({
       stalls_in_process: 1,
       threshold_ms: 4000,
+    });
+    expect(mockPersistCount).toHaveBeenCalledWith(1);
+    expect(lastContext()).toMatchObject({
       stall_1_blocked_ms: 5200,
       stall_1_bucket: '5-10s',
       stall_1_stack: 'at com.example.Blocked.run',
@@ -123,17 +133,27 @@ describe('main-thread stall buffer (#217)', () => {
       mod.recordMainThreadStall(stall(4000 + i), Date.UTC(2026, 8, 13, 0, i));
     }
     const ctx = lastContext();
-    expect(ctx.stalls_in_process).toBe(7);
+    expect(lastContext('main_thread_stall_count').stalls_in_process).toBe(7);
+    expect(mockPersistCount).toHaveBeenLastCalledWith(7);
     expect(ctx.stall_1_blocked_ms).toBe(4007);
     expect(ctx.stall_5_blocked_ms).toBe(4003);
     expect(ctx).not.toHaveProperty('stall_6_blocked_ms');
     expect(mockCaptureMessage).not.toHaveBeenCalled();
   });
 
-  it('caps each stack at 2000 characters', () => {
+  it('caps each stack at 1200 characters', () => {
     const mod = load('active');
     mod.recordMainThreadStall(stall(4500, 'x'.repeat(5000)));
-    expect(String(lastContext().stall_1_stack)).toHaveLength(2000);
+    expect(String(lastContext().stall_1_stack)).toHaveLength(1200);
+  });
+
+  it('keeps the full stall context under the 8 KB server limit', () => {
+    const mod = load('active');
+    for (let i = 0; i < 5; i++) {
+      // The native module sends up to 4000 characters.
+      mod.recordMainThreadStall(stall(29_999, 'y'.repeat(4000)));
+    }
+    expect(JSON.stringify(lastContext()).length).toBeLessThan(7500);
   });
 
   it('ignores a stall while the app is not in the foreground', () => {
@@ -176,8 +196,7 @@ describe('main-thread stall buffer (#217)', () => {
     mod.recordMainThreadStall(stall(4100));
     mod.__resetMainThreadStallsForTests();
     mod.recordMainThreadStall(stall(4300));
-    const ctx = lastContext();
-    expect(ctx.stalls_in_process).toBe(1);
-    expect(ctx).not.toHaveProperty('stall_2_blocked_ms');
+    expect(lastContext('main_thread_stall_count').stalls_in_process).toBe(1);
+    expect(lastContext()).not.toHaveProperty('stall_2_blocked_ms');
   });
 });

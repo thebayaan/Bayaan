@@ -304,7 +304,8 @@ export const featureFlags = {
    * expo-audio runBlocking deadlock during playback) that the JS-thread heartbeat
    * is structurally blind to. Since #217 a stall sends no Sentry event of its
    * own: the last 5 stalls ride on other Sentry events as the
-   * `main_thread_stalls` context (see recordMainThreadStall). Flip to false to
+   * `main_thread_stalls` context, and the count rides on the next
+   * `cold_start_began` (see recordMainThreadStall). Flip to false to
    * hard-disable in the next build.
    */
   mainThreadWatchdog: true, // v2 — report-only; gated further by the diagnostics cohort
