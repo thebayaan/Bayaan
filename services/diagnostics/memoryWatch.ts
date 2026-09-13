@@ -324,8 +324,15 @@ function pollHeap(): void {
 /**
  * Activate/deactivate the probe per the resolved gate (build flag + remote
  * diagnostics `memoryProbe` payload). Idempotent — called at boot and on every
- * diagnostics-config apply (so it flips on the moment the remote flag resolves,
- * and off the moment the remote kill-switch lands).
+ * diagnostics-config apply.
+ * @ai #407 — a payload change is NOT live in a running process.
+ * enableDiagnostics() is first-call-wins. The first call comes from PostHog's
+ * `featureflags` event, which fires after the flag request returns and stores
+ * the payload in memory. So a changed payload normally applies at the next
+ * cold start. When the flag request fails, PostHog emits the cached payload
+ * instead, and the old config applies again; an offline device can keep it for
+ * many cold starts. A long-lived process (for example one that holds the audio
+ * foreground service) never sees a change.
  */
 function syncMemoryProbe(): void {
   try {
@@ -368,7 +375,8 @@ export function startMemoryWatch(): () => void {
   started = true;
   void captureMemorySnapshot('boot');
   // S35.2 — (re)evaluate the memory probe at boot (diagnostic builds enable it
-  // immediately) and whenever the remote diagnostics config resolves/changes.
+  // immediately) and when the remote diagnostics config is applied. That happens
+  // once per process: a later payload change waits for a cold start.
   setDiagnosticsConfigListener(syncMemoryProbe);
   syncMemoryProbe();
   const sub = AppState.addEventListener('change', (s: AppStateStatus) => {
