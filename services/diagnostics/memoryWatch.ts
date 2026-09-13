@@ -326,11 +326,13 @@ function pollHeap(): void {
  * diagnostics `memoryProbe` payload). Idempotent — called at boot and on every
  * diagnostics-config apply.
  * @ai #407 — a payload change is NOT live in a running process.
- * enableDiagnostics() is first-call-wins. So a changed payload reaches a device
- * after 1 or 2 cold starts: 1 when the flag request finishes before the first
+ * enableDiagnostics() is first-call-wins. So a changed payload applies at the
+ * first cold start after the device stores the new payload. That is 1 or 2 cold
+ * starts on an online device: 1 when the flag request finishes before the first
  * call, 2 when that call uses the payload PostHog cached in the previous
- * session. A long-lived process (for example one that holds the audio
- * foreground service) never sees it.
+ * session. It is more when the flag request fails, because PostHog then
+ * re-emits the cached payload. A long-lived process (for example one that
+ * holds the audio foreground service) never sees it.
  */
 function syncMemoryProbe(): void {
   try {
@@ -373,7 +375,8 @@ export function startMemoryWatch(): () => void {
   started = true;
   void captureMemorySnapshot('boot');
   // S35.2 — (re)evaluate the memory probe at boot (diagnostic builds enable it
-  // immediately) and whenever the remote diagnostics config resolves/changes.
+  // immediately) and when the remote diagnostics config is applied. That happens
+  // once per process: a later payload change waits for a cold start.
   setDiagnosticsConfigListener(syncMemoryProbe);
   syncMemoryProbe();
   const sub = AppState.addEventListener('change', (s: AppStateStatus) => {

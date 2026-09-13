@@ -8,7 +8,8 @@
 //      flags load). The escape hatch that doesn't need a network round-trip.
 //   2. Remote flag — a PostHog `diagnostics_mode` boolean (read in
 //      AnalyticsConnector once flags load) calls enableDiagnostics(payload).
-//      The payload is the live, no-rebuild control surface:
+//      The payload is the no-rebuild control surface, applied once per process
+//      (first call wins; a change applies at a later cold start):
 //        { "sampleRate": 0.2, "heartbeatOverrunMs": 3000,
 //          "heartbeat": true, "network": true, "nav": true }
 //      The memory probe is opt-in on this path: it runs only when the payload
@@ -68,7 +69,7 @@ export interface DiagnosticsConfig {
   /** Max memory-pressure events emitted per source, per device, per UTC day.
    *  Remote-tunable because the original had NO cap at all and that exhausted
    *  the whole Sentry error quota for six days (see memoryWatch.ts).
-   *  `memoryProbe:false` is the all-or-nothing kill; this is the dial between
+   *  `memoryProbe:false` is the all-or-nothing off (on a later cold start); this is the dial between
    *  "full signal" and "off", so the next incident does not force that choice. */
   memoryProbeDailyCap: number;
   /** Native main-thread (UI-thread) freeze watchdog. Runs for the WHOLE enabled
@@ -129,8 +130,9 @@ export function areDiagnosticsEnabled(): boolean {
 // missing key is off) → native inert-until-enabled (in memoryWatch).
 let configListener: (() => void) | null = null;
 
-/** memoryWatch registers a sync fn here; called whenever the diagnostics config
- *  is (re)applied so the probe activates the moment the remote flag resolves. */
+/** memoryWatch registers a sync fn here; called when the diagnostics config is
+ *  applied (once per process), so the probe activates as soon as the first
+ *  remote config resolves. A later payload change is not applied. */
 export function setDiagnosticsConfigListener(fn: (() => void) | null): void {
   configListener = fn;
 }
@@ -343,8 +345,9 @@ function coerceConfig(raw: unknown): Partial<DiagnosticsConfig> {
   }
   // S35.2 remote switch: `{"memoryProbe": true}` opts in; `false` keeps it off.
   // A missing key keeps the default (off on a normal build). No rebuild, but not
-  // live: enableDiagnostics() is first-call-wins, so a change applies after 1 or
-  // 2 cold starts (see syncMemoryProbe in memoryWatch.ts).
+  // live: enableDiagnostics() is first-call-wins, so a change applies at the
+  // first cold start after the device stores the new payload (1 or 2 when
+  // online, more when the flag request fails; see syncMemoryProbe).
   if (typeof r.memoryProbe === 'boolean') out.memoryProbe = r.memoryProbe;
   // Dial the per-day emit budget without a rebuild. A cap of 0 means "never
   // emit"; the upper bound keeps a fat-fingered payload from re-opening the
@@ -438,7 +441,8 @@ export function enableDiagnostics(rawConfig?: unknown): void {
     sample_rate: cfg.sampleRate,
   });
 
-  // S35.2 — let memoryWatch (re)evaluate the probe now the remote config is live.
+  // S35.2 — let memoryWatch (re)evaluate the probe now the config is applied.
+  // This runs once per process (first call wins).
   try {
     configListener?.();
   } catch {

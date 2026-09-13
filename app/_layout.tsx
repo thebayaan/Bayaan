@@ -322,9 +322,11 @@ function AnalyticsConnector(): null {
 
   // Remote-flag activation. Once PostHog flags resolve, a truthy
   // `diagnostics_mode` enables diagnostics with the flag's JSON payload as the
-  // live config (sampleRate / thresholds). enableDiagnostics is idempotent, so
-  // a re-render or a flag refresh is harmless. The build flag (one-off APK) has
-  // already enabled it at init; this is the no-rebuild population control.
+  // config (sampleRate / thresholds). enableDiagnostics is first-call-wins, so
+  // a re-render or a flag refresh is IGNORED, not applied: a payload change
+  // reaches this process only at a later cold start. The build flag (one-off
+  // APK) has already enabled it at init; this is the no-rebuild population
+  // control.
   const [diagFlag, diagPayload] = useFeatureFlagWithPayload('diagnostics_mode');
   useEffect(() => {
     if (diagFlag) enableDiagnostics(diagPayload);

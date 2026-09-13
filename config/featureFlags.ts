@@ -220,13 +220,14 @@ export const featureFlags = {
    *   2. Remote opt-in — the PostHog `diagnostics_mode` payload's `memoryProbe`
    *      field: only `true` turns it on; `false` or a missing key keeps it off
    *      (#407, fail closed). `true` cannot override this build flag. A change
-   *      applies after 1 or 2 cold starts, not live. The one-off diagnostic APK
-   *      defaults it on. See `services/diagnostics/diagnostics.ts`.
+   *      applies at a later cold start, not live (1 or 2 when online, more when
+   *      the flag request fails). The one-off diagnostic APK defaults it on.
+   *      See `services/diagnostics/diagnostics.ts`.
    *   3. Native inert-until-enabled — `qariah-memory` only reads stats / emits the
    *      trim event after JS (gated by 1+2) calls `setEnabled(true)`.
    * See planning/s35.2-memory-probe-test-plan.md.
    */
-  memoryPressureProbe: true, // v2 — S35.2 report-only field probe; remote-killable
+  memoryPressureProbe: true, // v2 — S35.2 report-only field probe; remote opt-in (applies on a later cold start)
 
   // ───────── Sprint 35 — cold-start performance (Qariah-only) ─────────
 
