@@ -65,12 +65,14 @@ export const PLAYBACK_HEALTH_EVENTS = {
   NO_AUDIO: 'playback_health_no_audio',
 } as const;
 
-/** How long an attempt may go without audio before `playback_no_audio`. */
+/** How long an attempt may go without audio before `playback_health_no_audio`. */
 export const NO_AUDIO_AFTER_MS = 6000;
 
 /**
  * Upper bound for a marked load: a play() later than this after its load starts
- * at play(). The load wait itself times out at 5 s.
+ * at play(). The readiness wait times out at 5 s, but `replace()` has no time
+ * limit, so a very slow load counts from play(): a missed failure, never a
+ * false one.
  */
 export const LOAD_IS_TAP_MS = 10000;
 
@@ -334,9 +336,14 @@ export function notePlaybackPlayRequested(
   }
 }
 
-/** The user paused or stopped playback, or the player was torn down. */
+/**
+ * The user paused or stopped playback, or the player was torn down. A later
+ * play() of the same load counts from play(), not from the load.
+ */
 export function notePlaybackPaused(): void {
   try {
+    autoPlayUrl = null;
+    loadIsTap = false;
     endAttempt();
   } catch {
     // never throw from telemetry

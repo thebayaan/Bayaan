@@ -359,6 +359,36 @@ describe('playbackHealth', () => {
     ).toBeNull();
   });
 
+  it('counts from play() when a pause or stop came after a marked load', () => {
+    setPlaybackHealthEnabled(true);
+    notePlaybackAutoPlayLoad(STREAM);
+    notePlaybackLoad(STREAM);
+    notePlaybackPaused();
+    jest.advanceTimersByTime(7000);
+    notePlaybackPlayRequested(() => 'paused');
+    expect(
+      (events('playback_health_attempt')[0][1] as {load_ms: number | null})
+        .load_ms,
+    ).toBeNull();
+    jest.advanceTimersByTime(NO_AUDIO_AFTER_MS - 1);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
+    jest.advanceTimersByTime(1);
+    expect(events('playback_health_no_audio')).toHaveLength(1);
+  });
+
+  it('a pause clears a mark that no load has spent yet', () => {
+    setPlaybackHealthEnabled(true);
+    notePlaybackAutoPlayLoad(STREAM);
+    notePlaybackPaused();
+    notePlaybackLoad(STREAM);
+    jest.advanceTimersByTime(3000);
+    notePlaybackPlayRequested(() => 'ready');
+    expect(
+      (events('playback_health_attempt')[0][1] as {load_ms: number | null})
+        .load_ms,
+    ).toBeNull();
+  });
+
   it('does not treat a resume of the same source as a new attempt', () => {
     setPlaybackHealthEnabled(true);
     startAttempt();
@@ -465,7 +495,7 @@ describe('playbackHealth', () => {
     expect(mockCaptureMessage).toHaveBeenCalledTimes(3);
   });
 
-  it('caps playback_attempt at 100 a day', () => {
+  it('caps playback_health_attempt at 100 a day', () => {
     setPlaybackHealthEnabled(true);
     for (let i = 0; i < 105; i++) {
       startAttempt(`https://cdn.example.test/${i}.mp3`);

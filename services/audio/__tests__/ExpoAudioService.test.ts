@@ -28,6 +28,7 @@ jest.mock('@/services/diagnostics/playbackHealth', () => ({
 }));
 
 import {setAudioModeAsync} from 'expo-audio';
+import {notePlaybackLoad} from '@/services/diagnostics/playbackHealth';
 import {ExpoAudioService} from '../ExpoAudioService';
 import type {ExpoAudioServiceState} from '../ExpoAudioService';
 
@@ -172,6 +173,19 @@ describe('ExpoAudioService — Group A characterization', () => {
     );
     expect(service.getPlayer()).toBe(second);
     expect(service.getPlayer()).not.toBe(first);
+  });
+
+  // @ai playback-health: a load that throws must still spend the store's
+  // load-then-play mark, so the mark cannot leak to a later load.
+  it('loadTrack() reports the load to playback-health before the player check', async () => {
+    const service = ExpoAudioService.getInstance();
+    service.reset();
+    await expect(
+      service.loadTrack('https://cdn.example.test/x.mp3'),
+    ).rejects.toThrow('Player not set');
+    expect(notePlaybackLoad).toHaveBeenCalledWith(
+      'https://cdn.example.test/x.mp3',
+    );
   });
 
   // ---------------------------------------------------------------- A3 ---

@@ -304,8 +304,8 @@ export const featureFlags = {
   // ───────── Playback-health telemetry (Qariah-only, report-only) ─────────
 
   /**
-   * @ai REPORT-ONLY playback-health events (`playback_attempt`,
-   * `playback_first_audio`, `playback_no_audio`) from
+   * @ai REPORT-ONLY playback-health events (`playback_health_attempt`,
+   * `playback_health_first_audio`, `playback_health_no_audio`) from
    * services/diagnostics/playbackHealth.ts. No UI, no player-state change.
    * Local hard-off: the runtime activation is ALSO gated by the PostHog
    * boolean flag `playback_health` (fails closed until it resolves to true).

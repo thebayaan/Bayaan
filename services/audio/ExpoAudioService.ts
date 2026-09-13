@@ -123,14 +123,16 @@ class ExpoAudioService {
    * Uses the player's replace method to load new audio.
    */
   async loadTrack(url: string): Promise<void> {
+    // @ai REPORT-ONLY playback-health: a new source ends the previous attempt.
+    // Before the player check, so a load that throws still spends the store's
+    // load-then-play mark.
+    notePlaybackLoad(url);
+
     if (!this.player) {
       throw new Error(
         '[ExpoAudioService] Player not set. Call setPlayer first.',
       );
     }
-
-    // @ai REPORT-ONLY playback-health: a new source ends the previous attempt.
-    notePlaybackLoad(url);
 
     try {
       this.playbackState = 'loading';
