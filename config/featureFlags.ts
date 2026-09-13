@@ -221,10 +221,9 @@ export const featureFlags = {
    *      field: only `true` turns it on; `false` or a missing key keeps it off
    *      (#407, fail closed). `true` cannot override this build flag. A change
    *      normally applies at the next cold start whose flag request succeeds,
-   *      not live.
-   *      Builds without #407 (the release line, and `qariah-main` builds
-   *      before 1930) treat a missing key as ON. The
-   *      one-off diagnostic APK defaults it on.
+   *      not live. Builds without #407 (the release line, and `qariah-main`
+   *      builds before 1930) treat a missing key as ON. The one-off diagnostic
+   *      APK defaults it on.
    *      See `services/diagnostics/diagnostics.ts`.
    *   3. Native inert-until-enabled — `qariah-memory` only reads stats / emits the
    *      trim event after JS (gated by 1+2) calls `setEnabled(true)`.
