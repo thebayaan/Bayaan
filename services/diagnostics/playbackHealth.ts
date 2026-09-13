@@ -27,6 +27,10 @@
 // RATE: `no_audio ÷ attempt` counts only attempts with `foreground: true`. A
 // background attempt (auto-advance, screen locked) never gets a timer.
 //
+// `player_state: 'idle'` on a no-audio event means the load never ran (for
+// example a boot restore that reached loadTrack before setPlayer). The silence
+// is real; the cause is not a network stall.
+//
 // KNOWN BLIND SPOT: an iOS player that drops its rate to 0 on a network failure
 // while the item stays loaded looks like a remote pause, so it sends nothing.
 // That is a missed failure, never a false one.
@@ -90,6 +94,11 @@ const SENTRY_BUDGET_KEY = 'sentry:playback-no-audio';
 const MIN_ADVANCE_SEC = 0.1;
 // A step larger than this is a seek, not audio. It moves the baseline instead.
 const MAX_ADVANCE_SEC = 5;
+// Audio detection needs two statuses (expo-audio sends one about every 500 ms):
+// the first sets the baseline. When the player already reports `playing` at
+// the 6 s mark, wait this long once more, so a start in the last second is not
+// counted as no audio.
+export const DETECTION_GRACE_MS = 1000;
 
 export type PlaybackSource = 'stream' | 'download';
 
@@ -104,6 +113,8 @@ interface Attempt {
   /** The last native status seen for this attempt, if any. */
   observedState: 'playing' | 'buffering' | 'paused' | null;
   noAudioSent: boolean;
+  /** True after the one DETECTION_GRACE_MS extension was used. */
+  graceUsed: boolean;
   readServiceState: (() => string) | null;
 }
 
@@ -182,10 +193,24 @@ function playerStateOf(a: Attempt): string {
 function onNoAudioTimer(): void {
   try {
     timer = null;
-    removeAppStateSub();
     const a = attempt;
-    if (!a || !isEnabled()) return;
-    if (AppState.currentState !== 'active') return;
+    if (!a || !isEnabled() || AppState.currentState !== 'active') {
+      removeAppStateSub();
+      return;
+    }
+    // @ai The player says `playing` and a baseline position exists, but the
+    // second status has not arrived yet. Wait once more. The AppState listener
+    // stays, so a move to the background still cancels the extension.
+    if (
+      !a.graceUsed &&
+      a.observedState === 'playing' &&
+      a.lastPositionSec !== null
+    ) {
+      a.graceUsed = true;
+      timer = setTimeout(onNoAudioTimer, DETECTION_GRACE_MS);
+      return;
+    }
+    removeAppStateSub();
     a.noAudioSent = true;
     const waitedMs = Date.now() - a.startedAt;
     const playerState = playerStateOf(a);
@@ -299,6 +324,7 @@ export function notePlaybackPlayRequested(
       lastPositionSec: null,
       observedState: null,
       noAudioSent: false,
+      graceUsed: false,
       readServiceState: readServiceState ?? null,
     };
     attempt = a;

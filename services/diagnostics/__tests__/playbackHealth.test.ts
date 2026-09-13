@@ -39,6 +39,7 @@ jest.mock('@/config/featureFlags', () => ({
 
 import {AppState} from 'react-native';
 import {
+  DETECTION_GRACE_MS,
   NO_AUDIO_AFTER_MS,
   PLAYBACK_HEALTH_EVENTS,
   notePlaybackAutoPlayLoad,
@@ -387,6 +388,54 @@ describe('playbackHealth', () => {
       (events('playback_health_attempt')[0][1] as {load_ms: number | null})
         .load_ms,
     ).toBeNull();
+  });
+
+  it('waits one grace period when the player already reports playing at 6 s', () => {
+    setPlaybackHealthEnabled(true);
+    startAttempt();
+    jest.advanceTimersByTime(5600);
+    notePlaybackProgress(0, true, false); // baseline, playing
+    jest.advanceTimersByTime(400); // the 6 s mark
+    expect(events('playback_health_no_audio')).toHaveLength(0);
+    jest.advanceTimersByTime(500);
+    notePlaybackProgress(0.5, true, false); // audio moved
+    jest.advanceTimersByTime(DETECTION_GRACE_MS);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
+    expect(events('playback_health_first_audio')[0][1]).toMatchObject({
+      after_no_audio: false,
+    });
+    expect(mockCaptureMessage).not.toHaveBeenCalled();
+  });
+
+  it('sends no_audio after the grace period when a playing position never moves', () => {
+    setPlaybackHealthEnabled(true);
+    startAttempt();
+    notePlaybackProgress(0, true, false);
+    jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
+    notePlaybackProgress(0, true, false);
+    jest.advanceTimersByTime(DETECTION_GRACE_MS);
+    const noAudio = events('playback_health_no_audio');
+    expect(noAudio).toHaveLength(1);
+    expect(noAudio[0][1]).toMatchObject({
+      waited_ms: NO_AUDIO_AFTER_MS + DETECTION_GRACE_MS,
+      player_state: 'playing',
+    });
+    // Only one extension.
+    jest.advanceTimersByTime(DETECTION_GRACE_MS * 5);
+    expect(events('playback_health_no_audio')).toHaveLength(1);
+  });
+
+  it('cancels the grace period when the app goes to the background', () => {
+    setPlaybackHealthEnabled(true);
+    startAttempt();
+    notePlaybackProgress(0, true, false);
+    jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
+    setAppState('background');
+    appStateHandler?.('background');
+    expect(jest.getTimerCount()).toBe(0);
+    jest.advanceTimersByTime(DETECTION_GRACE_MS);
+    expect(events('playback_health_no_audio')).toHaveLength(0);
   });
 
   it('does not treat a resume of the same source as a new attempt', () => {
