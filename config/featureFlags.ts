@@ -220,7 +220,8 @@ export const featureFlags = {
    *   2. Remote opt-in — the PostHog `diagnostics_mode` payload's `memoryProbe`
    *      field: only `true` turns it on; `false` or a missing key keeps it off
    *      (#407, fail closed). `true` cannot override this build flag. A change
-   *      applies at the next cold start whose flag request succeeds, not live.
+   *      normally applies at the next cold start whose flag request succeeds,
+   *      not live.
    *      Builds without #407 (the release line) treat a missing key as ON. The
    *      one-off diagnostic APK defaults it on.
    *      See `services/diagnostics/diagnostics.ts`.
