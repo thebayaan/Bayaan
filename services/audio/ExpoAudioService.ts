@@ -12,6 +12,11 @@ import {
   AudioSource,
   type AudioStatus,
 } from 'expo-audio';
+import {
+  notePlaybackLoad,
+  notePlaybackPaused,
+  notePlaybackPlayRequested,
+} from '@/services/diagnostics/playbackHealth';
 
 type PlaybackState =
   | 'idle'
@@ -124,6 +129,9 @@ class ExpoAudioService {
       );
     }
 
+    // @ai REPORT-ONLY playback-health: a new source ends the previous attempt.
+    notePlaybackLoad(url);
+
     try {
       this.playbackState = 'loading';
       this.notifyListeners();
@@ -219,17 +227,20 @@ class ExpoAudioService {
         finish();
       }, timeoutMs);
 
-      sub = player.addListener('playbackStatusUpdate', (status: AudioStatus) => {
-        if (!status?.isLoaded) {
-          seenUnloaded = true;
-          return;
-        }
-        // isLoaded === true: accept once the new source has confirmed loading
-        // (seenUnloaded), or once the stale-status grace window has elapsed.
-        if (seenUnloaded || Date.now() - armedAt >= acceptStaleAfterMs) {
-          finish();
-        }
-      });
+      sub = player.addListener(
+        'playbackStatusUpdate',
+        (status: AudioStatus) => {
+          if (!status?.isLoaded) {
+            seenUnloaded = true;
+            return;
+          }
+          // isLoaded === true: accept once the new source has confirmed loading
+          // (seenUnloaded), or once the stale-status grace window has elapsed.
+          if (seenUnloaded || Date.now() - armedAt >= acceptStaleAfterMs) {
+            finish();
+          }
+        },
+      );
     });
   }
 
@@ -250,6 +261,10 @@ class ExpoAudioService {
       if (__DEV__) console.warn('[ExpoAudioService] Cannot play: no player');
       return;
     }
+
+    // @ai REPORT-ONLY playback-health: the first play after a load is an
+    // attempt. The reader returns a field, never a native player property.
+    notePlaybackPlayRequested(() => this.playbackState);
 
     try {
       await this.player.play();
@@ -274,6 +289,9 @@ class ExpoAudioService {
       if (__DEV__) console.warn('[ExpoAudioService] Cannot pause: no player');
       return;
     }
+
+    // @ai REPORT-ONLY playback-health: a pause or stop ends the attempt.
+    notePlaybackPaused();
 
     try {
       await this.player.pause();
@@ -485,6 +503,8 @@ class ExpoAudioService {
    * Clean up resources
    */
   cleanup(): void {
+    // @ai REPORT-ONLY playback-health: a torn-down player ends the attempt.
+    notePlaybackPaused();
     this.player = null;
     this.currentUrl = null;
     this.playbackState = 'idle';

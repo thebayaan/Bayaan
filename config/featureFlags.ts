@@ -300,6 +300,18 @@ export const featureFlags = {
    * is structurally blind to. Flip to false to hard-disable in the next build.
    */
   mainThreadWatchdog: true, // v2 — report-only; gated further by the diagnostics cohort
+
+  // ───────── Playback-health telemetry (Qariah-only, report-only) ─────────
+
+  /**
+   * @ai REPORT-ONLY playback-health events (`playback_attempt`,
+   * `playback_first_audio`, `playback_no_audio`) from
+   * services/diagnostics/playbackHealth.ts. No UI, no player-state change.
+   * Local hard-off: the runtime activation is ALSO gated by the PostHog
+   * boolean flag `playback_health` (fails closed until it resolves to true).
+   * Flip to false to hard-disable in the next build.
+   */
+  playbackHealthTelemetry: true, // v2 — report-only; gated further by `playback_health`
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

@@ -1,0 +1,317 @@
+// @ai
+// services/diagnostics/playbackHealth.ts
+// --------------------------------------
+// REPORT-ONLY playback-health telemetry. Qariah-only. No UI, and no change to
+// player state: this module only watches and reports.
+//
+// Three events answer one question — "when a user starts a recitation, does
+// audio actually start?":
+//
+//   playback_attempt      a play of a NEWLY LOADED track was requested
+//   playback_first_audio  the position really advanced for that attempt
+//   playback_no_audio     6 s passed, app in the foreground, no audio yet,
+//                         and the user did not pause, stop or change track
+//
+// `playback_no_audio` also sends ONE Sentry warning, so a device that hits it
+// carries a searchable marker next to its other diagnostics.
+//
+// GATED, FAIL CLOSED:
+//   - build flag `playbackHealthTelemetry` (config/featureFlags.ts) = hard off;
+//   - remote PostHog boolean flag `playback_health`, pushed in through
+//     setPlaybackHealthEnabled(). It starts OFF and every change applies at
+//     once — a flag turned off mid-attempt cancels the pending timer.
+// When either is off: no events, no timers.
+//
+// VOLUME CAPS, FAIL CLOSED: every emit spends a per-device, per-UTC-day budget
+// (deviceDailyBudget.ts). If the budget store cannot count, nothing is sent.
+// Sentry's per-process event budget (sentryEventBudget.ts) applies on top.
+//
+// COST: one timer per attempt and a few comparisons per status update, on the
+// JS thread. It never reads a native player property (a synchronous
+// expo-audio getter can block the JS thread on Android — the Redmi freeze).
+//
+// Every entry point swallows its own errors. Telemetry must never break play.
+
+import {AppState, type AppStateStatus} from 'react-native';
+import * as Sentry from '@sentry/react-native';
+import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {isFeatureEnabled} from '@/config/featureFlags';
+import {consumeDeviceDailyBudget} from './deviceDailyBudget';
+
+/** Event names. Defined here, not in the upstream-shared analytics/events.ts. */
+export const PLAYBACK_HEALTH_EVENTS = {
+  ATTEMPT: 'playback_attempt',
+  FIRST_AUDIO: 'playback_first_audio',
+  NO_AUDIO: 'playback_no_audio',
+} as const;
+
+/** How long an attempt may go without audio before `playback_no_audio`. */
+export const NO_AUDIO_AFTER_MS = 6000;
+
+/** Per-device, per-UTC-day caps. */
+export const PLAYBACK_HEALTH_DAILY_CAPS = {
+  attempt: 100,
+  firstAudio: 100,
+  noAudio: 10,
+  sentryNoAudio: 3,
+} as const;
+
+const SENTRY_BUDGET_KEY = 'sentry:playback-no-audio';
+
+// A position step smaller than this is jitter, not audio.
+const MIN_ADVANCE_SEC = 0.1;
+// A step larger than this is a seek, not audio. It moves the baseline instead.
+const MAX_ADVANCE_SEC = 5;
+
+export type PlaybackSource = 'stream' | 'download';
+
+interface Attempt {
+  id: string;
+  source: PlaybackSource;
+  startedAt: number;
+  /** The last position seen for this attempt; null until the first status. */
+  lastPositionSec: number | null;
+  /** The last native status seen for this attempt, if any. */
+  observedState: 'playing' | 'buffering' | 'paused' | null;
+  noAudioSent: boolean;
+  readServiceState: (() => string) | null;
+}
+
+let remoteEnabled = false;
+let loadedUrl: string | null = null;
+let loadedUrlAttempted = false;
+let attempt: Attempt | null = null;
+let timer: ReturnType<typeof setTimeout> | null = null;
+let appStateSub: {remove(): void} | null = null;
+
+function isEnabled(): boolean {
+  return remoteEnabled && isFeatureEnabled('playbackHealthTelemetry');
+}
+
+function sourceOf(url: string): PlaybackSource {
+  // Same test downloadService.ts uses for a local file path.
+  return url.startsWith('file://') || url.startsWith('/')
+    ? 'download'
+    : 'stream';
+}
+
+function newAttemptId(): string {
+  return Math.random().toString(36).slice(2, 10);
+}
+
+function removeAppStateSub(): void {
+  try {
+    appStateSub?.remove();
+  } catch {
+    // listener already gone
+  }
+  appStateSub = null;
+}
+
+function clearTimer(): void {
+  if (timer !== null) clearTimeout(timer);
+  timer = null;
+  removeAppStateSub();
+}
+
+/** Stop watching the current attempt. No event. */
+function endAttempt(): void {
+  clearTimer();
+  attempt = null;
+}
+
+function emit(
+  event: string,
+  budgetKey: string,
+  cap: number,
+  props: Record<string, string | number | boolean | null>,
+): void {
+  if (!consumeDeviceDailyBudget(budgetKey, cap)) return;
+  analyticsService.captureDiagnosticEvent(event, props);
+}
+
+function playerStateOf(a: Attempt): string {
+  if (a.observedState) return a.observedState;
+  try {
+    return a.readServiceState?.() ?? 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
+function onNoAudioTimer(): void {
+  try {
+    timer = null;
+    removeAppStateSub();
+    const a = attempt;
+    if (!a || !isEnabled()) return;
+    if (AppState.currentState !== 'active') return;
+    a.noAudioSent = true;
+    const waitedMs = Date.now() - a.startedAt;
+    const playerState = playerStateOf(a);
+    emit(
+      PLAYBACK_HEALTH_EVENTS.NO_AUDIO,
+      PLAYBACK_HEALTH_EVENTS.NO_AUDIO,
+      PLAYBACK_HEALTH_DAILY_CAPS.noAudio,
+      {
+        attempt_id: a.id,
+        waited_ms: waitedMs,
+        source: a.source,
+        player_state: playerState,
+      },
+    );
+    if (
+      consumeDeviceDailyBudget(
+        SENTRY_BUDGET_KEY,
+        PLAYBACK_HEALTH_DAILY_CAPS.sentryNoAudio,
+      )
+    ) {
+      Sentry.captureMessage('playback-no-audio', {
+        level: 'warning',
+        tags: {scope: 'playback-health', source: a.source},
+        fingerprint: ['playback-no-audio'],
+        extra: {attempt_id: a.id, player_state: playerState},
+      });
+    }
+    // Keep the attempt: a late first audio still reports, with
+    // after_no_audio = true.
+  } catch {
+    // never throw from telemetry
+  }
+}
+
+/**
+ * Turn the telemetry on or off from the remote flag. Only `true` turns it on.
+ * Every call applies at once; turning it off cancels any pending timer.
+ */
+export function setPlaybackHealthEnabled(on: boolean): void {
+  try {
+    remoteEnabled = on === true;
+    if (!isEnabled()) endAttempt();
+  } catch {
+    // never throw from telemetry
+  }
+}
+
+/**
+ * A new source is being loaded (ExpoAudioService.loadTrack). This is a track
+ * change: it ends the previous attempt, and the next play request for this
+ * source is a new attempt.
+ */
+export function notePlaybackLoad(url: string): void {
+  try {
+    loadedUrl = url;
+    loadedUrlAttempted = false;
+    endAttempt();
+  } catch {
+    // never throw from telemetry
+  }
+}
+
+/**
+ * Play was requested (ExpoAudioService.play). The first request after a load
+ * starts an attempt. A resume of the same loaded source is not an attempt.
+ *
+ * `readServiceState` gives `player_state` a value when no native status has
+ * arrived yet. It must be cheap and must not read a native player property.
+ */
+export function notePlaybackPlayRequested(
+  readServiceState?: () => string,
+): void {
+  try {
+    if (!isEnabled()) return;
+    if (!loadedUrl || loadedUrlAttempted) return;
+    loadedUrlAttempted = true;
+    endAttempt();
+    const a: Attempt = {
+      id: newAttemptId(),
+      source: sourceOf(loadedUrl),
+      startedAt: Date.now(),
+      lastPositionSec: null,
+      observedState: null,
+      noAudioSent: false,
+      readServiceState: readServiceState ?? null,
+    };
+    attempt = a;
+    emit(
+      PLAYBACK_HEALTH_EVENTS.ATTEMPT,
+      PLAYBACK_HEALTH_EVENTS.ATTEMPT,
+      PLAYBACK_HEALTH_DAILY_CAPS.attempt,
+      {attempt_id: a.id, source: a.source},
+    );
+    // Only a foreground attempt can become `playback_no_audio`. An auto-advance
+    // in the background still reports its first audio, but it gets no timer.
+    if (AppState.currentState !== 'active') return;
+    timer = setTimeout(onNoAudioTimer, NO_AUDIO_AFTER_MS);
+    appStateSub = AppState.addEventListener(
+      'change',
+      (next: AppStateStatus) => {
+        try {
+          if (next !== 'active') clearTimer();
+        } catch {
+          // never throw from telemetry
+        }
+      },
+    );
+  } catch {
+    // never throw from telemetry
+  }
+}
+
+/** The user paused or stopped playback, or the player was torn down. */
+export function notePlaybackPaused(): void {
+  try {
+    endAttempt();
+  } catch {
+    // never throw from telemetry
+  }
+}
+
+/**
+ * A native status update arrived (ExpoAudioProvider). The first time the
+ * position moves forward while playing, the attempt has audio.
+ */
+export function notePlaybackProgress(
+  positionSec: number,
+  playing: boolean,
+  buffering: boolean,
+): void {
+  try {
+    const a = attempt;
+    if (!a) return;
+    if (!isEnabled()) {
+      endAttempt();
+      return;
+    }
+    a.observedState = buffering ? 'buffering' : playing ? 'playing' : 'paused';
+    if (!Number.isFinite(positionSec)) return;
+    const prev = a.lastPositionSec;
+    a.lastPositionSec = positionSec;
+    if (prev === null || !playing) return;
+    const delta = positionSec - prev;
+    if (delta <= MIN_ADVANCE_SEC || delta > MAX_ADVANCE_SEC) return;
+    const afterNoAudio = a.noAudioSent;
+    endAttempt();
+    emit(
+      PLAYBACK_HEALTH_EVENTS.FIRST_AUDIO,
+      PLAYBACK_HEALTH_EVENTS.FIRST_AUDIO,
+      PLAYBACK_HEALTH_DAILY_CAPS.firstAudio,
+      {
+        attempt_id: a.id,
+        ms_to_first_audio: Date.now() - a.startedAt,
+        after_no_audio: afterNoAudio,
+      },
+    );
+  } catch {
+    // never throw from telemetry
+  }
+}
+
+/** Test seam — returns the module to its initial state. */
+export function __resetPlaybackHealthForTests(): void {
+  clearTimer();
+  remoteEnabled = false;
+  loadedUrl = null;
+  loadedUrlAttempted = false;
+  attempt = null;
+}

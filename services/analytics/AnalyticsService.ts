@@ -184,6 +184,20 @@ class AnalyticsServiceImpl {
     this.posthog?.capture(event, properties);
   }
 
+  /**
+   * @ai Qariah-only. Capture a diagnostics event whose name is owned by its
+   * own module (services/diagnostics/playbackHealth.ts), so that module does
+   * not have to edit the upstream-shared `events.ts`. It goes through the same
+   * `capture()` chokepoint, so the dev/simulator drop and the consent gate
+   * still apply.
+   */
+  captureDiagnosticEvent(
+    event: string,
+    properties: Record<string, string | number | boolean | null>,
+  ): void {
+    this.capture(event, properties);
+  }
+
   // --- Listening ---
 
   trackPlaybackStarted(props: PlaybackStartedProps): void {

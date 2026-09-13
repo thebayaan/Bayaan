@@ -13,6 +13,7 @@
 
 import React, {useEffect, useRef, useCallback} from 'react';
 import {AppState, Platform} from 'react-native';
+import {notePlaybackProgress} from '@/services/diagnostics/playbackHealth';
 import * as Sentry from '@sentry/react-native';
 import {useAudioPlayer, useAudioPlayerStatus} from 'expo-audio';
 import {expoAudioService} from './ExpoAudioService';
@@ -262,6 +263,13 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
   // Merged progress + playback state effect (throttled)
   useEffect(() => {
     if (!status.isLoaded) return;
+
+    // @ai REPORT-ONLY playback-health: a few comparisons, no native reads.
+    notePlaybackProgress(
+      status.currentTime,
+      status.playing,
+      status.isBuffering,
+    );
 
     const now = Date.now();
     const shouldUpdateProgress =
