@@ -324,8 +324,13 @@ function pollHeap(): void {
 /**
  * Activate/deactivate the probe per the resolved gate (build flag + remote
  * diagnostics `memoryProbe` payload). Idempotent — called at boot and on every
- * diagnostics-config apply (so it flips on the moment the remote flag resolves,
- * and off the moment the remote kill-switch lands).
+ * diagnostics-config apply.
+ * @ai #407 — a payload change is NOT live in a running process.
+ * enableDiagnostics() is first-call-wins. So a changed payload reaches a device
+ * after 1 or 2 cold starts: 1 when the flag request finishes before the first
+ * call, 2 when that call uses the payload PostHog cached in the previous
+ * session. A long-lived process (for example one that holds the audio
+ * foreground service) never sees it.
  */
 function syncMemoryProbe(): void {
   try {

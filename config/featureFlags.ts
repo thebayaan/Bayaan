@@ -217,9 +217,11 @@ export const featureFlags = {
    * it misbehaves" requirement):
    *   1. This build flag — the hard local on/off. Off → the probe never activates;
    *      the native module stays inert (it does nothing until JS calls setEnabled).
-   *   2. Remote kill-switch — the PostHog `diagnostics_mode` payload's `memoryProbe`
-   *      field: `false` force-disables it live (no rebuild); `true` force-enables;
-   *      absent → this build flag decides. See `services/diagnostics/diagnostics.ts`.
+   *   2. Remote opt-in — the PostHog `diagnostics_mode` payload's `memoryProbe`
+   *      field: only `true` turns it on; `false` or a missing key keeps it off
+   *      (#407, fail closed). `true` cannot override this build flag. A change
+   *      applies after 1 or 2 cold starts, not live. The one-off diagnostic APK
+   *      defaults it on. See `services/diagnostics/diagnostics.ts`.
    *   3. Native inert-until-enabled — `qariah-memory` only reads stats / emits the
    *      trim event after JS (gated by 1+2) calls `setEnabled(true)`.
    * See planning/s35.2-memory-probe-test-plan.md.

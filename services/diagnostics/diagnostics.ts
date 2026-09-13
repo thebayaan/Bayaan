@@ -341,8 +341,10 @@ function coerceConfig(raw: unknown): Partial<DiagnosticsConfig> {
   ) {
     out.sampleRate = r.sampleRate;
   }
-  // S35.2 remote switch: `{"memoryProbe": true}` opts in; `false` disables the
-  // memory probe live (no rebuild). A missing key keeps the default (off).
+  // S35.2 remote switch: `{"memoryProbe": true}` opts in; `false` keeps it off.
+  // A missing key keeps the default (off on a normal build). No rebuild, but not
+  // live: enableDiagnostics() is first-call-wins, so a change applies after 1 or
+  // 2 cold starts (see syncMemoryProbe in memoryWatch.ts).
   if (typeof r.memoryProbe === 'boolean') out.memoryProbe = r.memoryProbe;
   // Dial the per-day emit budget without a rebuild. A cap of 0 means "never
   // emit"; the upper bound keeps a fat-fingered payload from re-opening the

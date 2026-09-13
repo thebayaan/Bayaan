@@ -85,6 +85,10 @@ describe('memory probe gate — remote diagnostics_mode payload (normal build)',
     expect(remote(undefined).isMemoryProbeEnabled()).toBe(false);
   });
 
+  it('stays OFF for a null payload', () => {
+    expect(remote(null).isMemoryProbeEnabled()).toBe(false);
+  });
+
   it('stays OFF for a payload that is not an object', () => {
     expect(remote('{"memoryProbe": true}').isMemoryProbeEnabled()).toBe(false);
   });
@@ -127,7 +131,9 @@ describe('memory probe gate — one-off diagnostic APK (build flag, no payload)'
     expect(mod.isMemoryProbeEnabled()).toBe(true);
   });
 
-  it('still honours an explicit memoryProbe: false', () => {
+  // Not a real remote kill: the diagnostic APK enables diagnostics at boot with
+  // no payload, and the later remote call returns early. This pins coerceConfig.
+  it('config parsing: an explicit memoryProbe: false in a first call keeps it off', () => {
     const mod = load(true);
     mod.enableDiagnostics({memoryProbe: false});
     expect(mod.isMemoryProbeEnabled()).toBe(false);
