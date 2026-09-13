@@ -159,7 +159,7 @@ The beta build runs with **diagnostics enabled** (dial `diagnostics_mode` rollou
 - **no new crash-class** in Sentry; crash-free sessions ≥ the release-health threshold
 - **no leak signal** — no monotonic memory climb / OOM cluster from the memory probe
 - no `screen-content-stalled` spike vs the prior build
-- no rise in the main-thread stall RATE vs the prior build: `cold_start_began` with `prev_process_main_thread_stalls` > 0 ÷ `cold_start_began` with `prev_process_watchdog_ran`, grouped by `prev_process_build` (not by the event's own build: after an update, the first cold start reports the old build's process) (or `main-thread-stall` events on builds before #217). The first build with #217 has no baseline, because the build before it sent events and no record. Do not use the count of Sentry events tagged `main_thread_stall_seen:true` as a rate: the tag stays on for the whole process, so it counts other events, and zero tagged events does not mean zero stalls
+- no rise in the main-thread stall RATE vs the prior build: Android `cold_start_began` with `prev_process_main_thread_stalls` > 0 ÷ Android `cold_start_began` with `prev_process_watchdog_ran`, grouped by `prev_process_build` (not by the event's own build: after an update, the first cold start reports the old build's process) (or `main-thread-stall` events on builds before #217). The first build with #217 has no baseline, because the build before it sent events and no record. Do not use the count of Sentry events tagged `main_thread_stall_seen:true` as a rate: the tag stays on for the whole process, so it counts other events, and zero tagged events does not mean zero stalls
 - Play vitals not regressed (crash-rate / ANR-rate under Google's bar)
 
 ---

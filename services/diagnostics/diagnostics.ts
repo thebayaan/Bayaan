@@ -34,7 +34,7 @@
 // events + background. tracesSampleRate is untouched.
 
 import * as Sentry from '@sentry/react-native';
-import {AppState} from 'react-native';
+import {AppState, Platform} from 'react-native';
 import {isFeatureEnabled} from '@/config/featureFlags';
 // S-PR2 — native main-thread (UI-thread) freeze watchdog (Android-only; iOS/web
 // no-op). Catches the native main-thread block class the JS heartbeat is blind to.
@@ -393,8 +393,10 @@ function startMainThreadWatchdog(): void {
   watchdogStarted = true;
   setMainThreadWatchdogEnabled(true, MAIN_THREAD_PING_MS, MAIN_THREAD_STALL_MS);
   // #217 — record that the watchdog ran in this process (0 stalls so far), so
-  // the next cold start can report the rate's denominator. Never throws.
-  startMainThreadStallRecord();
+  // the next cold start can report the rate's denominator. Android only: the
+  // iOS module is a no-op stub, and an iOS record with 0 stalls would dilute
+  // the rate (one build number ships to both stores). Never throws.
+  if (Platform.OS === 'android') startMainThreadStallRecord();
   watchdogSub = addMainThreadStallListener(e => {
     // Foreground gate (mirrors the heartbeat guard). While the app is
     // backgrounded/dozing the OS throttles the main Looper, so the native

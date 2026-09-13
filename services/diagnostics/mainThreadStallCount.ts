@@ -10,9 +10,11 @@
 //   prev_process_watchdog_ran        true (present only when a record exists)
 //   prev_process_main_thread_stalls  the count, 0 included
 //
-// RATE = cold starts with prev_process_main_thread_stalls > 0
-//        ÷ cold starts with prev_process_watchdog_ran,
+// RATE = Android cold starts with prev_process_main_thread_stalls > 0
+//        ÷ Android cold starts with prev_process_watchdog_ran,
 //        grouped by prev_process_build.
+// Only Android writes a record (the watchdog is a no-op on iOS). Filter on
+// platform anyway, because one build number ships to both stores.
 // The build must come from the record, not from the event: after an update,
 // the first cold start runs the new build but reports the old build's process.
 //

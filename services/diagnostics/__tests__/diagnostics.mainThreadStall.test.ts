@@ -43,7 +43,7 @@ jest.mock('../mainThreadStallCount', () => ({
 jest.mock('expo-device', () => ({}));
 jest.mock('expo-file-system', () => ({}));
 
-import {AppState} from 'react-native';
+import {AppState, Platform} from 'react-native';
 
 type DiagnosticsModule = typeof import('../diagnostics');
 
@@ -61,14 +61,24 @@ const originalFetch = globalThis.fetch;
 
 /** A fresh module (and react-native) instance: `enableDiagnostics` is
  *  first-call-wins, and the stall buffer is per process. */
-function load(appState: string): DiagnosticsModule {
+function setPlatform(target: object, os: string): void {
+  Object.defineProperty(target, 'OS', {
+    value: os,
+    configurable: true,
+    writable: true,
+  });
+}
+
+function load(appState: string, os = 'android'): DiagnosticsModule {
   let mod: DiagnosticsModule | undefined;
   jest.isolateModules(() => {
     setAppState(require('react-native').AppState, appState);
+    setPlatform(require('react-native').Platform, os);
     mod = require('../diagnostics') as DiagnosticsModule;
   });
   if (!mod) throw new Error('diagnostics module failed to load');
   setAppState(AppState, appState);
+  setPlatform(Platform, os);
   return mod;
 }
 
@@ -178,6 +188,12 @@ describe('main-thread stall buffer (#217)', () => {
       'main_thread_stalls',
       expect.anything(),
     );
+  });
+
+  it('writes no stall record on iOS, where the watchdog is a no-op', () => {
+    const mod = load('active', 'ios');
+    mod.enableDiagnostics({});
+    expect(mockStartRecord).not.toHaveBeenCalled();
   });
 
   it('does not start the watchdog when the payload turns it off', () => {
