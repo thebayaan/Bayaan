@@ -9,8 +9,15 @@
 //
 //   playback_attempt      a play of a NEWLY LOADED track was requested
 //   playback_first_audio  the position really advanced for that attempt
-//   playback_no_audio     6 s passed, app in the foreground, no audio yet,
-//                         and the user did not pause, stop or change track
+//   playback_no_audio     6 s passed since the tap, app in the foreground, no
+//                         audio yet, and nobody paused, stopped or changed
+//                         track (an in-app pause, or a native paused status
+//                         after playing/buffering: headset, notification, call)
+//
+// THE CLOCK STARTS AT THE TAP. A tap loads, then plays, and the load wait can
+// take up to ~5 s. When play() follows its own load within LOAD_IS_TAP_MS, the
+// attempt starts at the load and `load_ms` reports the wait. A play long after
+// its load (restoreSession loads without playing) starts at play() instead.
 //
 // `playback_no_audio` also sends ONE Sentry warning, so a device that hits it
 // carries a searchable marker next to its other diagnostics.
@@ -48,6 +55,9 @@ export const PLAYBACK_HEALTH_EVENTS = {
 /** How long an attempt may go without audio before `playback_no_audio`. */
 export const NO_AUDIO_AFTER_MS = 6000;
 
+/** A play() this soon after its load belongs to the same user tap. */
+export const LOAD_IS_TAP_MS = 10000;
+
 /** Per-device, per-UTC-day caps. */
 export const PLAYBACK_HEALTH_DAILY_CAPS = {
   attempt: 100,
@@ -69,6 +79,8 @@ interface Attempt {
   id: string;
   source: PlaybackSource;
   startedAt: number;
+  /** Load wait before play(), when the attempt counts from the tap; else null. */
+  loadMs: number | null;
   /** The last position seen for this attempt; null until the first status. */
   lastPositionSec: number | null;
   /** The last native status seen for this attempt, if any. */
@@ -79,6 +91,7 @@ interface Attempt {
 
 let remoteEnabled = false;
 let loadedUrl: string | null = null;
+let loadedAt: number | null = null;
 let loadedUrlAttempted = false;
 let attempt: Attempt | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -201,6 +214,7 @@ export function setPlaybackHealthEnabled(on: boolean): void {
 export function notePlaybackLoad(url: string): void {
   try {
     loadedUrl = url;
+    loadedAt = Date.now();
     loadedUrlAttempted = false;
     endAttempt();
   } catch {
@@ -223,10 +237,17 @@ export function notePlaybackPlayRequested(
     if (!loadedUrl || loadedUrlAttempted) return;
     loadedUrlAttempted = true;
     endAttempt();
+    const now = Date.now();
+    // @ai Count from the tap when play() follows its own load (the load wait is
+    // part of what the user waits through). Otherwise count from play().
+    const tapAt =
+      loadedAt !== null && now - loadedAt <= LOAD_IS_TAP_MS ? loadedAt : null;
+    const startedAt = tapAt ?? now;
     const a: Attempt = {
       id: newAttemptId(),
       source: sourceOf(loadedUrl),
-      startedAt: Date.now(),
+      startedAt,
+      loadMs: tapAt !== null ? now - tapAt : null,
       lastPositionSec: null,
       observedState: null,
       noAudioSent: false,
@@ -237,12 +258,15 @@ export function notePlaybackPlayRequested(
       PLAYBACK_HEALTH_EVENTS.ATTEMPT,
       PLAYBACK_HEALTH_EVENTS.ATTEMPT,
       PLAYBACK_HEALTH_DAILY_CAPS.attempt,
-      {attempt_id: a.id, source: a.source},
+      {attempt_id: a.id, source: a.source, load_ms: a.loadMs},
     );
     // Only a foreground attempt can become `playback_no_audio`. An auto-advance
     // in the background still reports its first audio, but it gets no timer.
     if (AppState.currentState !== 'active') return;
-    timer = setTimeout(onNoAudioTimer, NO_AUDIO_AFTER_MS);
+    timer = setTimeout(
+      onNoAudioTimer,
+      Math.max(0, NO_AUDIO_AFTER_MS - (now - startedAt)),
+    );
     appStateSub = AppState.addEventListener(
       'change',
       (next: AppStateStatus) => {
@@ -283,6 +307,18 @@ export function notePlaybackProgress(
       endAttempt();
       return;
     }
+    // @ai A pause that does not go through ExpoAudioService.pause() (headset,
+    // notification, lock screen, an iOS call) arrives only as a native status.
+    // expo-audio reports a stall as buffering (iOS isBuffering; Android keeps
+    // playing = intended), and a failed item never reaches this function
+    // (isLoaded false). So "paused and not buffering, after playing or
+    // buffering" is a real pause: end the attempt and send nothing.
+    const wasActive =
+      a.observedState === 'playing' || a.observedState === 'buffering';
+    if (wasActive && !playing && !buffering && !a.noAudioSent) {
+      endAttempt();
+      return;
+    }
     a.observedState = buffering ? 'buffering' : playing ? 'playing' : 'paused';
     if (!Number.isFinite(positionSec)) return;
     const prev = a.lastPositionSec;
@@ -299,6 +335,7 @@ export function notePlaybackProgress(
       {
         attempt_id: a.id,
         ms_to_first_audio: Date.now() - a.startedAt,
+        load_ms: a.loadMs,
         after_no_audio: afterNoAudio,
       },
     );
@@ -312,6 +349,7 @@ export function __resetPlaybackHealthForTests(): void {
   clearTimer();
   remoteEnabled = false;
   loadedUrl = null;
+  loadedAt = null;
   loadedUrlAttempted = false;
   attempt = null;
 }

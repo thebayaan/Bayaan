@@ -82,8 +82,10 @@ describe('consumeDeviceDailyBudget', () => {
     expect(consumeDeviceDailyBudget('k', 1, DAY1)).toBe(false);
   });
 
-  it('never throws when the read throws', () => {
+  it('fails closed, and never throws, when the read throws', () => {
     mockGetThrows = true;
     expect(() => consumeDeviceDailyBudget('k', 1, DAY1)).not.toThrow();
+    expect(consumeDeviceDailyBudget('k', 1, DAY1)).toBe(false);
+    expect(mockStorage.has('daily-budget:k')).toBe(false);
   });
 });

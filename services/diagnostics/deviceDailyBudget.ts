@@ -67,9 +67,14 @@ export function consumeDeviceDailyBudget(
     if (!mmkv || writesBroken) return false; // fail closed
     const storageKey = KEY_PREFIX + key;
     const today = utcDay(now);
+    let raw: string | undefined;
+    try {
+      raw = mmkv.getString(storageKey);
+    } catch {
+      return false; // @ai cannot read the count — fail closed, never emit freely
+    }
     let used = 0;
     try {
-      const raw = mmkv.getString(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<DayCount> | null;
         // A record for an earlier day resets the budget.

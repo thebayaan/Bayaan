@@ -152,6 +152,7 @@ describe('playbackHealth', () => {
     expect(first[0][1]).toEqual({
       attempt_id: attempt.attempt_id,
       ms_to_first_audio: expect.any(Number),
+      load_ms: 0,
       after_no_audio: false,
     });
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
@@ -211,6 +212,69 @@ describe('playbackHealth', () => {
     notePlaybackProgress(1, true, false);
     expect(events('playback_no_audio')).toHaveLength(0);
     expect(events('playback_first_audio')).toHaveLength(0);
+  });
+
+  it('sends nothing when a remote pause (headset, notification) arrives as a native status', () => {
+    setPlaybackHealthEnabled(true);
+    startAttempt();
+    notePlaybackProgress(0, false, true); // buffering
+    jest.advanceTimersByTime(2000);
+    notePlaybackProgress(0, false, false); // paused, not buffering
+    expect(jest.getTimerCount()).toBe(0);
+    jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
+    expect(events('playback_no_audio')).toHaveLength(0);
+    expect(mockCaptureMessage).not.toHaveBeenCalled();
+  });
+
+  it('does not end the attempt on a first status of paused (no playing or buffering seen yet)', () => {
+    setPlaybackHealthEnabled(true);
+    startAttempt();
+    notePlaybackProgress(0, false, false);
+    jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
+    expect(events('playback_no_audio')).toHaveLength(1);
+  });
+
+  it('counts the 6 s from the tap when play() follows its own load', () => {
+    setPlaybackHealthEnabled(true);
+    notePlaybackLoad(STREAM);
+    jest.advanceTimersByTime(4000); // the load wait
+    notePlaybackPlayRequested(() => 'loading');
+    expect(
+      (events('playback_attempt')[0][1] as {load_ms: number | null}).load_ms,
+    ).toBe(4000);
+    jest.advanceTimersByTime(1999);
+    expect(events('playback_no_audio')).toHaveLength(0);
+    jest.advanceTimersByTime(1);
+    const noAudio = events('playback_no_audio');
+    expect(noAudio).toHaveLength(1);
+    expect((noAudio[0][1] as {waited_ms: number}).waited_ms).toBe(
+      NO_AUDIO_AFTER_MS,
+    );
+  });
+
+  it('fires at once when the load wait alone passed 6 s', () => {
+    setPlaybackHealthEnabled(true);
+    notePlaybackLoad(STREAM);
+    jest.advanceTimersByTime(7000);
+    notePlaybackPlayRequested(() => 'loading');
+    jest.advanceTimersByTime(0);
+    const noAudio = events('playback_no_audio');
+    expect(noAudio).toHaveLength(1);
+    expect((noAudio[0][1] as {waited_ms: number}).waited_ms).toBe(7000);
+  });
+
+  it('counts from play() when the load was long before it (restoreSession)', () => {
+    setPlaybackHealthEnabled(true);
+    notePlaybackLoad(STREAM);
+    jest.advanceTimersByTime(60_000);
+    notePlaybackPlayRequested(() => 'ready');
+    expect(
+      (events('playback_attempt')[0][1] as {load_ms: number | null}).load_ms,
+    ).toBeNull();
+    jest.advanceTimersByTime(NO_AUDIO_AFTER_MS - 1);
+    expect(events('playback_no_audio')).toHaveLength(0);
+    jest.advanceTimersByTime(1);
+    expect(events('playback_no_audio')).toHaveLength(1);
   });
 
   it('does not treat a resume of the same source as a new attempt', () => {
