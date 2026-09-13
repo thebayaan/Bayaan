@@ -68,7 +68,7 @@ import {
 } from '@/services/diagnostics/diagnostics';
 import {startMemoryWatch} from '@/services/diagnostics/memoryWatch';
 import {applyPerProcessEventBudget} from '@/services/diagnostics/sentryEventBudget';
-import {takePreviousProcessMainThreadStalls} from '@/services/diagnostics/mainThreadStallCount';
+import {takePreviousProcessStallRecord} from '@/services/diagnostics/mainThreadStallCount';
 import {getDebugId, DEBUG_ID_UNKNOWN} from '@/services/diagnostics/debugId';
 import {
   markBootStarted,
@@ -390,12 +390,16 @@ function AnalyticsConnector(): null {
     // (app_opened also fires on warm resume, inflating any hang ratio ~20x).
     if (!coldStartBeganRef.current) {
       coldStartBeganRef.current = true;
-      // @ai #217 — the previous process's stall count rides on this event.
-      const prevStalls = takePreviousProcessMainThreadStalls();
+      // @ai #217 — the previous watchdog process's record rides on this event.
+      const prevStalls = takePreviousProcessStallRecord();
       analyticsService.trackColdStartBegan({
         platform: Platform.OS,
         ...(prevStalls !== null
-          ? {prev_process_main_thread_stalls: prevStalls}
+          ? {
+              prev_process_watchdog_ran: true,
+              prev_process_build: prevStalls.build,
+              prev_process_main_thread_stalls: prevStalls.stalls,
+            }
           : {}),
       });
     }

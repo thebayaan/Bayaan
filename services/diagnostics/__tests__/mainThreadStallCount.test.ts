@@ -1,8 +1,8 @@
 // @ai
 /**
- * #217 review — the stall count of one process must reach the next cold start
- * once, must not be overwritten by the new process before it is reported, and
- * must fail closed.
+ * #217 review — the watchdog record of one process (its build and stall count)
+ * must reach the next cold start once, must survive a stall or a death in the
+ * new process before it is reported, and must fail closed.
  */
 
 const mockStorage = new Map<string, string>();
@@ -24,16 +24,21 @@ jest.mock('react-native-mmkv', () => ({
   },
 }));
 
+let mockBuild = '1950';
+jest.mock('../debugId', () => ({
+  readVersionInfo: () => ({semanticVersion: '3.2.2', buildNumber: mockBuild}),
+}));
+
 import {
   persistMainThreadStallCount,
-  takePreviousProcessMainThreadStalls,
+  startMainThreadStallRecord,
+  takePreviousProcessStallRecord,
   __resetMainThreadStallCountForTests,
 } from '../mainThreadStallCount';
 
-const KEY = 'diag:main-thread-stalls:last-process';
-
-/** A new process: module state resets, the stored value stays. */
-function newProcess(): void {
+/** A new process: module state resets, stored records stay. */
+function newProcess(build?: string): void {
+  if (build) mockBuild = build;
   __resetMainThreadStallCountForTests();
 }
 
@@ -41,50 +46,96 @@ beforeEach(() => {
   mockStorage.clear();
   mockInitThrows = false;
   mockGetThrows = false;
-  newProcess();
+  newProcess('1950');
 });
 
 describe('mainThreadStallCount', () => {
-  it('carries the last count of a process to the next process, once', () => {
+  it('carries the build and the last count of a process to the next process, once', () => {
+    startMainThreadStallRecord();
     persistMainThreadStallCount(1);
     persistMainThreadStallCount(3);
     newProcess();
-    expect(takePreviousProcessMainThreadStalls()).toBe(3);
-    expect(takePreviousProcessMainThreadStalls()).toBeNull();
-    expect(mockStorage.has(KEY)).toBe(false);
+    expect(takePreviousProcessStallRecord()).toEqual({
+      build: '1950',
+      stalls: 3,
+    });
+    expect(takePreviousProcessStallRecord()).toBeNull();
   });
 
-  it('returns null when the previous process had no stall', () => {
-    expect(takePreviousProcessMainThreadStalls()).toBeNull();
+  it('reports a process where the watchdog ran with no stall as 0', () => {
+    startMainThreadStallRecord();
+    newProcess();
+    expect(takePreviousProcessStallRecord()).toEqual({
+      build: '1950',
+      stalls: 0,
+    });
   });
 
-  it('does not let a stall of the new process overwrite the unreported count', () => {
+  it('returns null when the watchdog did not run in the previous process', () => {
+    expect(takePreviousProcessStallRecord()).toBeNull();
+  });
+
+  it('reports the old build after an update, not the new one', () => {
+    startMainThreadStallRecord();
+    persistMainThreadStallCount(2);
+    newProcess('1960');
+    expect(takePreviousProcessStallRecord()).toEqual({
+      build: '1950',
+      stalls: 2,
+    });
+  });
+
+  it('does not let a stall of the new process overwrite the unreported record', () => {
+    startMainThreadStallRecord();
     persistMainThreadStallCount(4);
     newProcess();
-    // The new process stalls before cold_start_began is sent.
+    // The new process starts the watchdog and stalls before cold_start_began.
+    startMainThreadStallRecord();
     persistMainThreadStallCount(1);
-    expect(takePreviousProcessMainThreadStalls()).toBe(4);
-    // The new process's own count waits for the process after it.
+    expect(takePreviousProcessStallRecord()).toEqual({
+      build: '1950',
+      stalls: 4,
+    });
+    // The new process's own record waits for the process after it.
     newProcess();
-    expect(takePreviousProcessMainThreadStalls()).toBe(1);
+    expect(takePreviousProcessStallRecord()).toEqual({
+      build: '1950',
+      stalls: 1,
+    });
   });
 
-  it('ignores a corrupt stored value', () => {
-    mockStorage.set(KEY, 'not a number');
-    expect(takePreviousProcessMainThreadStalls()).toBeNull();
-    expect(mockStorage.has(KEY)).toBe(false);
+  it('keeps the unreported record in storage when the new process dies before it reports', () => {
+    startMainThreadStallRecord();
+    persistMainThreadStallCount(5);
+    newProcess();
+    // The new process stalls, then dies before cold_start_began.
+    startMainThreadStallRecord();
+    persistMainThreadStallCount(1);
+    newProcess();
+    // The next process still gets a record: the newer one wins.
+    expect(takePreviousProcessStallRecord()).toEqual({
+      build: '1950',
+      stalls: 1,
+    });
+  });
+
+  it('ignores a corrupt stored record', () => {
+    mockStorage.set('diag:main-thread-stalls:current', '{not json');
+    expect(takePreviousProcessStallRecord()).toBeNull();
   });
 
   it('fails closed, and never throws, when the store cannot be opened', () => {
     mockInitThrows = true;
+    expect(() => startMainThreadStallRecord()).not.toThrow();
     expect(() => persistMainThreadStallCount(2)).not.toThrow();
-    expect(takePreviousProcessMainThreadStalls()).toBeNull();
+    expect(takePreviousProcessStallRecord()).toBeNull();
   });
 
   it('fails closed, and never throws, when the read throws', () => {
-    mockStorage.set(KEY, '5');
+    startMainThreadStallRecord();
+    newProcess();
     mockGetThrows = true;
-    expect(() => takePreviousProcessMainThreadStalls()).not.toThrow();
-    expect(takePreviousProcessMainThreadStalls()).toBeNull();
+    expect(() => takePreviousProcessStallRecord()).not.toThrow();
+    expect(takePreviousProcessStallRecord()).toBeNull();
   });
 });

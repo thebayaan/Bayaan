@@ -34,8 +34,10 @@ jest.mock('../../../modules/qariah-anr-watchdog', () => ({
 }));
 
 const mockPersistCount = jest.fn();
+const mockStartRecord = jest.fn();
 jest.mock('../mainThreadStallCount', () => ({
   persistMainThreadStallCount: (n: number) => mockPersistCount(n),
+  startMainThreadStallRecord: () => mockStartRecord(),
 }));
 
 jest.mock('expo-device', () => ({}));
@@ -100,6 +102,7 @@ describe('main-thread stall buffer (#217)', () => {
     const mod = load('active');
     mod.enableDiagnostics({});
     expect(mockStallListener).not.toBeNull();
+    expect(mockStartRecord).toHaveBeenCalledTimes(1);
 
     mockStallListener?.(stall(5200, 'at com.example.Blocked.run'));
 
@@ -181,6 +184,7 @@ describe('main-thread stall buffer (#217)', () => {
     const mod = load('active');
     mod.enableDiagnostics({mainThreadWatchdog: false});
     expect(mockStallListener).toBeNull();
+    expect(mockStartRecord).not.toHaveBeenCalled();
   });
 
   it('never throws when Sentry throws', () => {

@@ -42,7 +42,10 @@ import {
   setMainThreadWatchdogEnabled,
   addMainThreadStallListener,
 } from '../../modules/qariah-anr-watchdog';
-import {persistMainThreadStallCount} from './mainThreadStallCount';
+import {
+  persistMainThreadStallCount,
+  startMainThreadStallRecord,
+} from './mainThreadStallCount';
 
 /** Build-time flag — available at Sentry.init, forces diagnostics on for a
  *  one-off diagnostic APK regardless of the remote flag. */
@@ -389,6 +392,9 @@ function startMainThreadWatchdog(): void {
   if (watchdogStarted) return;
   watchdogStarted = true;
   setMainThreadWatchdogEnabled(true, MAIN_THREAD_PING_MS, MAIN_THREAD_STALL_MS);
+  // #217 — record that the watchdog ran in this process (0 stalls so far), so
+  // the next cold start can report the rate's denominator. Never throws.
+  startMainThreadStallRecord();
   watchdogSub = addMainThreadStallListener(e => {
     // Foreground gate (mirrors the heartbeat guard). While the app is
     // backgrounded/dozing the OS throttles the main Looper, so the native
@@ -421,7 +427,8 @@ function startMainThreadWatchdog(): void {
 //      and attaches it to the ANR it reports at the next launch;
 //    - an NDK (C/C++) crash gets the tag and the breadcrumb, but not the
 //      contexts (the NDK scope observer does not sync contexts).
-// 2. RATE — the process's stall count, persisted and sent once with the next
+// 2. RATE — a record of the build and the stall count of each process that
+//    ran the watchdog, persisted and sent once with the next
 //    `cold_start_began` PostHog event (mainThreadStallCount.ts).
 //
 // Why: a standalone event per stall had no daily ceiling (TECH_DEBT #217, the
