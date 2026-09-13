@@ -431,6 +431,8 @@ describe('playbackHealth', () => {
     startAttempt();
     notePlaybackProgress(0, true, false);
     jest.advanceTimersByTime(NO_AUDIO_AFTER_MS);
+    // The listener must stay subscribed through the grace second.
+    expect(mockRemove).not.toHaveBeenCalled();
     setAppState('background');
     appStateHandler?.('background');
     expect(jest.getTimerCount()).toBe(0);
