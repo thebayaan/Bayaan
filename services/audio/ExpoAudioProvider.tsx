@@ -261,34 +261,7 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
 
   // Merged progress + playback state effect (throttled)
   useEffect(() => {
-    if (!status.isLoaded) {
-      // The player has not reached a loaded state, so everything below — which
-      // assumes it has — must not run. But returning SILENTLY is what let the
-      // store keep reporting `ready` while nothing played: measured at 77
-      // continuous seconds on a Pixel 3, with the media session in BUFFERING
-      // and the position frozen.
-      //
-      // `isBuffering` and `isLoaded` are mutually exclusive, so the buffering
-      // branch further down is unreachable during exactly the wait we need to
-      // report. Report it here instead, so the stalled-playback detector can
-      // see a state that is true.
-      //
-      // Only when a track is actually cued and nothing deliberately stopped
-      // it. A motionless position is correct when the user paused.
-      const {playback, queue} = usePlayerStore.getState();
-      const hasTrack =
-        (queue.tracks?.length ?? 0) > 0 && queue.currentIndex >= 0;
-      const deliberatelyStopped =
-        playback.state === 'paused' ||
-        playback.state === 'stopped' ||
-        playback.state === 'ended' ||
-        playback.state === 'error' ||
-        playback.state === 'none';
-      if (hasTrack && !deliberatelyStopped && playback.state !== 'buffering') {
-        updatePlaybackState({state: 'buffering', buffering: true});
-      }
-      return;
-    }
+    if (!status.isLoaded) return;
 
     const now = Date.now();
     const shouldUpdateProgress =
@@ -304,11 +277,6 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
       });
 
       if (status.playing) {
-        // Audio is genuinely running, so any earlier load timeout is history.
-        // Leaving the marker set would pin the "still loading" notice over
-        // healthy playback if the JS progress store ever desyncs.
-        expoAudioService.clearLoadTimedOut();
-
         persistCurrentProgress(status.currentTime, status.duration);
 
         // Update meaningful listen tracker (currentTime is in seconds)

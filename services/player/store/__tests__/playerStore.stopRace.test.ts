@@ -25,11 +25,6 @@ jest.mock('@/services/audio/ExpoAudioService', () => ({
     getIsLoaded: jest.fn(() => true),
     getCurrentTime: jest.fn(() => 0),
     getIsPlaying: jest.fn(() => false),
-    // Merged from qariah-main: settledPlaybackState() consults this after
-    // every awaited load/play. `false` = the load confirmed, so the store
-    // writes its optimistic state — the pre-stall-work behaviour these
-    // #266 race assertions were written against.
-    getLoadTimedOut: jest.fn(() => false),
     setRate: jest.fn(),
     cleanup: jest.fn(),
   },

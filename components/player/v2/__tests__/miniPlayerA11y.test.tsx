@@ -5,7 +5,7 @@
 // The bug: both bars wrap their content in a `Pressable` (tap = open the full
 // player). A Pressable is `accessible` by default, and on iOS an accessible
 // container ABSORBS its children into one composed label
-// ("Ad-Dukhan, Still loading, Close player"). VoiceOver could not reach the
+// ("Ad-Dukhan, Qariah Reciter, Close player"). VoiceOver could not reach the
 // close control, and Maestro's `Close player` selector matched the BAR — so
 // the tap EXPANDED the player instead of closing it, and the flow's dismissal
 // assertion then passed for the wrong reason (the sheet covered the bar).
@@ -61,13 +61,6 @@ jest.mock('@/hooks/useTheme', () => ({
     theme: {colors: {text: '#111111', textSecondary: '#666666'}},
     isDarkMode: false,
   }),
-}));
-
-// Steerable, so the stall path -- the reason the subtitle text and the a11y
-// label share ONE source -- is actually exercised rather than mocked away.
-let mockStallNotice: 'stalled' | 'slow' | null = null;
-jest.mock('@/hooks/useStalledPlaybackNotice', () => ({
-  useStalledPlaybackNotice: () => mockStallNotice,
 }));
 
 jest.mock('@/components/ReciterImage', () => {
@@ -133,7 +126,6 @@ const bars = [
 describe.each(bars)('$name accessibility (#401)', ({Component}) => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockStallNotice = null;
   });
 
   it('does not make the bar itself an accessibility element', () => {
@@ -173,22 +165,15 @@ describe.each(bars)('$name accessibility (#401)', ({Component}) => {
     expect(playPause.props.accessibilityRole).toBe('button');
   });
 
-  it.each([
-    ['slow', 'Ad-Dukhan, Still loading\u2026'],
-    ['stalled', 'Ad-Dukhan, Still loading \u2014 connection may be slow'],
-  ] as const)(
-    'announces the %s stall notice instead of the artist (#400)',
-    (notice, expected) => {
-      // #400: the visible subtitle switches to the stall notice while the
-      // a11y label used to keep reading the artist, so a screen-reader user
-      // was told the track was fine. Both now read one `subtitleText`.
-      mockStallNotice = notice;
-      const {getByTestId} = render(<Component />);
-      expect(getByTestId('mini-player-expand').props.accessibilityLabel).toBe(
-        expected,
-      );
-    },
-  );
+  it('shows the artist on the second line and in the expand label', () => {
+    // The second line always reads the artist. The expand label announces
+    // the same text, so a screen-reader user hears what the eye reads.
+    const {getByTestId, getByText} = render(<Component />);
+    expect(getByText('Qariah Reciter')).toBeTruthy();
+    expect(getByTestId('mini-player-expand').props.accessibilityLabel).toBe(
+      'Ad-Dukhan, Qariah Reciter',
+    );
+  });
 
   it('keeps an expand target that opens the full player', () => {
     const {getByTestId} = render(<Component />);

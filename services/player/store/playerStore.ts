@@ -96,27 +96,6 @@ function invalidatePlayOps(): void {
 }
 
 /**
- * Decide which playback state to write after an awaited load or play resolves.
- *
- * An awaited call returning is NOT evidence that audio is ready or running.
- * `loadTrack()` resolves normally when its readiness window expires, and on
- * iOS AVPlayer can hold an item at `readyToPlay` while it waits at
- * `toMinimizeStalls` with the playhead frozen. Writing the optimistic state
- * unconditionally is what let this store report `ready` for 77 continuous
- * seconds on a Pixel 3 while nothing played — measured, not inferred — and it
- * is what made the stalled-playback notice inert.
- *
- * When the service tells us the load never confirmed, stay in `loading`. That
- * is honest: the track is probably still arriving, so it is not an error, but
- * it is not ready either.
- */
-function settledPlaybackState(
-  optimistic: StorePlaybackState,
-): StorePlaybackState {
-  return expoAudioService.getLoadTimedOut() ? 'loading' : optimistic;
-}
-
-/**
  * Helper to load and optionally play a track from the queue.
  *
  * Returns `false` when the operation was superseded mid-flight (a stop(),
@@ -241,7 +220,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
           set(state => ({
             playback: {
               ...state.playback,
-              state: settledPlaybackState('playing'),
+              state: 'playing' as StorePlaybackState,
             },
             loading: {...state.loading, trackLoading: false},
           }));
@@ -422,7 +401,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
           set(state => ({
             playback: {
               ...state.playback,
-              state: settledPlaybackState('playing'),
+              state: 'playing' as StorePlaybackState,
               position: 0,
             },
             loading: {...state.loading, trackLoading: false},
@@ -516,7 +495,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
           set(state => ({
             playback: {
               ...state.playback,
-              state: settledPlaybackState('playing'),
+              state: 'playing' as StorePlaybackState,
               position: 0,
             },
             loading: {...state.loading, trackLoading: false},
@@ -656,10 +635,10 @@ export const usePlayerStore = create<PlayerStoreState>()(
             },
             playback: {
               ...state.playback,
-              state: settledPlaybackState('ready'),
+              state: 'ready' as StorePlaybackState,
               position: startPosition,
               duration: expoAudioService.getDuration() || 0,
-              buffering: expoAudioService.getLoadTimedOut(),
+              buffering: false,
             },
           }));
 
