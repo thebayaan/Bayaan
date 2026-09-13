@@ -204,12 +204,25 @@ export async function restoreSession(): Promise<void> {
   }
 }
 
+/**
+ * @ai True while the queue's current track is still the one this restore
+ * loads. loadTrack() can wait for the player on a cold start
+ * (planning/boot-restore-player-order-plan.md). A track the user picks in that
+ * window owns the player, so the restore must not load or seek over it.
+ */
+function isStillRestoreTrack(url: string): boolean {
+  const {queue} = usePlayerStore.getState();
+  return queue.tracks[queue.currentIndex]?.url === url;
+}
+
 /** Loads the audio source and seeks to position. Runs after store is populated. */
 function loadAudioInBackground(url: string, startPosition: number) {
   // Use setTimeout to defer off the critical startup path
   setTimeout(async () => {
     try {
+      if (!isStillRestoreTrack(url)) return;
       await expoAudioService.loadTrack(url);
+      if (!isStillRestoreTrack(url)) return;
       if (startPosition > 0) {
         await expoAudioService.seekTo(startPosition);
       }

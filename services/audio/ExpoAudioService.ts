@@ -34,9 +34,20 @@ interface ExpoAudioServiceState {
 
 type StateListener = (state: ExpoAudioServiceState) => void;
 
+/**
+ * @ai How long loadTrack() waits for setPlayer() before it gives up. On a cold
+ * start, restoreSession can reach loadTrack() before ExpoAudioProvider mounts
+ * and injects the player (planning/boot-restore-player-order-plan.md). The
+ * mount takes well under a second on a Pixel 3. The limit only stops a hang
+ * when the provider never mounts.
+ */
+export const PLAYER_WAIT_MS = 10000;
+
 class ExpoAudioService {
   private static instance: ExpoAudioService;
   private player: AudioPlayer | null = null;
+  // @ai Loads that wait for setPlayer(). Each entry clears its own timer.
+  private playerWaiters: Set<() => void> = new Set();
   private isInitialized = false;
   private currentUrl: string | null = null;
   private stateListeners: Set<StateListener> = new Set();
@@ -100,6 +111,27 @@ class ExpoAudioService {
   setPlayer(player: AudioPlayer): void {
     this.player = player;
     if (__DEV__) console.log('[ExpoAudioService] Player instance set');
+    // @ai Release every load that arrived before the player (boot order).
+    const waiters = [...this.playerWaiters];
+    this.playerWaiters.clear();
+    waiters.forEach(release => release());
+  }
+
+  /**
+   * @ai Resolve when a player exists, or after `timeoutMs`. Never rejects.
+   * The caller re-checks `this.player`. A resolved wait leaves no timer.
+   */
+  private waitForPlayer(timeoutMs: number): Promise<void> {
+    if (this.player) return Promise.resolve();
+    return new Promise<void>(resolve => {
+      const release = (): void => {
+        clearTimeout(timer);
+        this.playerWaiters.delete(release);
+        resolve();
+      };
+      const timer = setTimeout(release, timeoutMs);
+      this.playerWaiters.add(release);
+    });
   }
 
   /**
@@ -127,6 +159,13 @@ class ExpoAudioService {
     // Before the player check, so a load that throws still spends the store's
     // load-then-play mark.
     notePlaybackLoad(url);
+
+    // @ai Boot order: wait for ExpoAudioProvider to inject the player instead
+    // of failing a load that arrived first. A caller that supersedes the load
+    // meanwhile (playerStore playOpId) re-checks after this await as before.
+    if (!this.player) {
+      await this.waitForPlayer(PLAYER_WAIT_MS);
+    }
 
     if (!this.player) {
       throw new Error(
@@ -521,6 +560,10 @@ class ExpoAudioService {
   reset(): void {
     this.cleanup();
     this.isInitialized = false;
+    // @ai Test isolation: end any waiting load now (it then throws "Player not
+    // set"). cleanup() keeps the waiters, so a player that re-mounts after a
+    // cleanup still releases them.
+    [...this.playerWaiters].forEach(release => release());
   }
 }
 

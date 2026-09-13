@@ -27,9 +27,11 @@
 // RATE: `no_audio ÷ attempt` counts only attempts with `foreground: true`. A
 // background attempt (auto-advance, screen locked) never gets a timer.
 //
-// `player_state: 'idle'` on a no-audio event means the load never ran (for
-// example a boot restore that reached loadTrack before setPlayer). The silence
-// is real; the cause is not a network stall.
+// `player_state: 'idle'` on a no-audio event means no load ran, or a load
+// waited PLAYER_WAIT_MS for setPlayer and gave up (ExpoAudioService). A boot
+// restore that reaches loadTrack before setPlayer now waits for the player
+// (planning/boot-restore-player-order-plan.md), so that case no longer shows
+// here. The silence is real; the cause is not a network stall.
 //
 // KNOWN BLIND SPOT: an iOS player that drops its rate to 0 on a network failure
 // while the item stays loaded looks like a remote pause, so it sends nothing.

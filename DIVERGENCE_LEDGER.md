@@ -816,6 +816,22 @@ boolean flag `playback_health` (fails closed; every change applies at once).
 | `services/analytics/AnalyticsService.ts` — `captureDiagnosticEvent()` | A public pass-through to the private `capture()` chokepoint (dev/simulator drop + consent gate still apply). | Lets a diagnostics module own its event names without editing the upstream-shared `events.ts`. | ⚠️ Partial — a generic seam, but no upstream caller. | Local-only | n/a |
 | `app/_layout.tsx` `AnalyticsConnector` + `config/featureFlags.ts` `playbackHealthTelemetry` | `useFeatureFlag('playback_health')` pushed into `setPlaybackHealthEnabled()` on every change; a build flag as the hard local off. | Live, fail-closed gate (no first-value latch — the #407 bug). | ❌ No | Local-only | n/a |
 
+### 2026-09-13 — Boot restore vs. player mount order
+
+A fix, not a sprint. The PR #417 review found it. On a cold start,
+`restoreSession` loads the restored track on a 100 ms timer, but
+`ExpoAudioProvider` injects the player only after the app is ready. When the
+load ran first, `loadTrack` threw `Player not set`. The mini-player then
+showed the track, and a tap showed Pause but played no audio. A forced-order
+release build on the Pixel 3 proved that failure. In 12 natural cold starts
+the player came first. The same code is on Bayaan `develop`. Plan and device
+evidence: `planning/boot-restore-player-order-plan.md`. TECH_DEBT #218.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/audio/ExpoAudioService.ts` — `loadTrack` waits for `setPlayer` | `loadTrack` waits up to `PLAYER_WAIT_MS` (10 s) for the player instead of throwing at once. `setPlayer` releases every waiting load. The wait never rejects and leaves no timer. With no player after the wait, it throws the same `Player not set`. `notePlaybackLoad` still runs first. `reset()` releases the waiters for test isolation; `cleanup()` keeps them. | The service owns its only dependency, so it owns the wait. Every early caller gets the fix. | ✅ Yes — upstream `loadTrack` has the same throw and `_layout.tsx` has the same order. Goodwill Bayaan PR owed (TECH_DEBT #218). | Local (this PR) | fix |
+| `services/player/utils/restoreSession.ts` — `isStillRestoreTrack` guard | Before the load and after it, the restore returns when the queue's current track URL is no longer the restore URL. | With the wait, a user pick during the wait queued a second load, and the restore seek then moved the user's track to the restored position (Jest R-b failed without the guard). This file was byte-identical to upstream before. | ✅ Yes — it goes with the row above. | Local (this PR) | fix |
+
 ### 2026-09-02 — Mushaf phone-landscape horizontal safe area (#349)
 
 Daily-loop fix, NOT a formal sprint. On a notched / Dynamic Island iPhone held

@@ -175,17 +175,92 @@ describe('ExpoAudioService — Group A characterization', () => {
     expect(service.getPlayer()).not.toBe(first);
   });
 
-  // @ai playback-health: a load that throws must still spend the store's
-  // load-then-play mark, so the mark cannot leak to a later load.
-  it('loadTrack() reports the load to playback-health before the player check', async () => {
+  // @ai Boot-order race (planning/boot-restore-player-order-plan.md). On a
+  // cold start, restoreSession can call loadTrack() before ExpoAudioProvider
+  // calls setPlayer(). The load must wait for the player, not throw.
+  it('B1: loadTrack() before setPlayer() waits for the player, then loads', async () => {
     const service = ExpoAudioService.getInstance();
     service.reset();
-    await expect(
-      service.loadTrack('https://cdn.example.test/x.mp3'),
-    ).rejects.toThrow('Player not set');
-    expect(notePlaybackLoad).toHaveBeenCalledWith(
-      'https://cdn.example.test/x.mp3',
+    const url = 'https://cdn.example.test/restore.mp3';
+
+    const load = service.loadTrack(url);
+    const settled = jest.fn();
+    load.then(settled, settled);
+    // Let any immediate rejection reach the handler.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).not.toHaveBeenCalled();
+
+    const player = new FakeAudioPlayer();
+    player.replace.mockImplementationOnce(async () => {
+      player.isLoaded = false;
+      setTimeout(() => player.simulateLoaded(60), 0);
+    });
+    service.setPlayer(
+      player as unknown as Parameters<typeof service.setPlayer>[0],
     );
+    await load;
+
+    expect(player.replace).toHaveBeenCalledWith({uri: url});
+    expect(service.getCurrentUrl()).toBe(url);
+    expect(service.getPlaybackState()).toBe('ready');
+    expect(notePlaybackLoad).toHaveBeenCalledWith(url);
+  });
+
+  // @ai playback-health: a load that fails must still spend the store's
+  // load-then-play mark, so the mark cannot leak to a later load. The error
+  // contract stays: no player within the wait -> "Player not set".
+  it('B2: loadTrack() rejects with Player not set when no player arrives within the wait', async () => {
+    jest.useFakeTimers();
+    try {
+      const service = ExpoAudioService.getInstance();
+      service.reset();
+      const url = 'https://cdn.example.test/x.mp3';
+
+      const load = service.loadTrack(url);
+      const settled = jest.fn();
+      load.then(settled, settled);
+      expect(notePlaybackLoad).toHaveBeenCalledWith(url);
+
+      await jest.advanceTimersByTimeAsync(9999);
+      expect(settled).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(1);
+      await expect(load).rejects.toThrow('Player not set');
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('B3: setPlayer() ends the wait and leaves no timer running', async () => {
+    jest.useFakeTimers();
+    try {
+      const service = ExpoAudioService.getInstance();
+      service.reset();
+      const url = 'https://cdn.example.test/y.mp3';
+
+      const load = service.loadTrack(url);
+      load.catch(() => undefined);
+      await Promise.resolve();
+      // The player wait holds exactly one timer.
+      expect(jest.getTimerCount()).toBe(1);
+
+      const player = new FakeAudioPlayer();
+      player.replace.mockImplementationOnce(async () => {
+        player.isLoaded = false;
+        player.simulateLoaded(60);
+      });
+      service.setPlayer(
+        player as unknown as Parameters<typeof service.setPlayer>[0],
+      );
+      await load;
+
+      expect(player.replace).toHaveBeenCalledWith({uri: url});
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   // ---------------------------------------------------------------- A3 ---
