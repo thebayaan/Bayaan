@@ -326,13 +326,13 @@ function pollHeap(): void {
  * diagnostics `memoryProbe` payload). Idempotent — called at boot and on every
  * diagnostics-config apply.
  * @ai #407 — a payload change is NOT live in a running process.
- * enableDiagnostics() is first-call-wins. So a changed payload applies at the
- * first cold start after the device stores the new payload. That is 1 or 2 cold
- * starts on an online device: 1 when the flag request finishes before the first
- * call, 2 when that call uses the payload PostHog cached in the previous
- * session. It is more when the flag request fails, because PostHog then
- * re-emits the cached payload. A long-lived process (for example one that
- * holds the audio foreground service) never sees it.
+ * enableDiagnostics() is first-call-wins. The first call comes from PostHog's
+ * `featureflags` event, which fires after the flag request returns and stores
+ * the payload in memory. So a changed payload normally applies at the next
+ * cold start. When the flag request fails, PostHog emits the cached payload
+ * instead, and the old config applies again; an offline device can keep it for
+ * many cold starts. A long-lived process (for example one that holds the audio
+ * foreground service) never sees a change.
  */
 function syncMemoryProbe(): void {
   try {

@@ -75,8 +75,9 @@ export interface DiagnosticsConfig {
   /** Native main-thread (UI-thread) freeze watchdog. Runs for the WHOLE enabled
    *  (diagnostics-cohort) session, NOT the heavy-probe sample — the freeze it
    *  catches is rare, so we want full-cohort coverage; its cost is one trivial
-   *  main-Handler post + a daemon-thread sleep per interval. Remote kill-switch:
-   *  `{"mainThreadWatchdog": false}` in the diagnostics_mode payload. */
+   *  main-Handler post + a daemon-thread sleep per interval. Remote off switch:
+   *  `{"mainThreadWatchdog": false}` in the diagnostics_mode payload; like all of
+   *  the config it applies at a later cold start, not live (TECH_DEBT #217). */
   mainThreadWatchdog: boolean;
 }
 
@@ -142,7 +143,8 @@ export function isMemoryProbeEnabled(): boolean {
   return enabled && cfg.memoryProbe && isFeatureEnabled('memoryPressureProbe');
 }
 
-/** Live per-source, per-UTC-day emit budget for the memory probe. */
+/** Per-source, per-UTC-day emit budget for the memory probe. Applied once per
+ *  process, like the rest of the config. */
 export function memoryProbeDailyCap(): number {
   return cfg.memoryProbeDailyCap;
 }
@@ -346,8 +348,7 @@ function coerceConfig(raw: unknown): Partial<DiagnosticsConfig> {
   // S35.2 remote switch: `{"memoryProbe": true}` opts in; `false` keeps it off.
   // A missing key keeps the default (off on a normal build). No rebuild, but not
   // live: enableDiagnostics() is first-call-wins, so a change applies at the
-  // first cold start after the device stores the new payload (1 or 2 when
-  // online, more when the flag request fails; see syncMemoryProbe).
+  // next cold start whose flag request succeeds (see syncMemoryProbe).
   if (typeof r.memoryProbe === 'boolean') out.memoryProbe = r.memoryProbe;
   // Dial the per-day emit budget without a rebuild. A cap of 0 means "never
   // emit"; the upper bound keeps a fat-fingered payload from re-opening the

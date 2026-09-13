@@ -220,8 +220,9 @@ export const featureFlags = {
    *   2. Remote opt-in — the PostHog `diagnostics_mode` payload's `memoryProbe`
    *      field: only `true` turns it on; `false` or a missing key keeps it off
    *      (#407, fail closed). `true` cannot override this build flag. A change
-   *      applies at a later cold start, not live (1 or 2 when online, more when
-   *      the flag request fails). The one-off diagnostic APK defaults it on.
+   *      applies at the next cold start whose flag request succeeds, not live.
+   *      Builds without #407 (the release line) treat a missing key as ON. The
+   *      one-off diagnostic APK defaults it on.
    *      See `services/diagnostics/diagnostics.ts`.
    *   3. Native inert-until-enabled — `qariah-memory` only reads stats / emits the
    *      trim event after JS (gated by 1+2) calls `setEnabled(true)`.
