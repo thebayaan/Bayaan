@@ -405,3 +405,12 @@ With the wait but no guard, only R-b failed (`seekTo` was called with 30). With 
 | Forced order WITHOUT the fix (section 2.4, for comparison) | 3 | `Player not set`. The tap showed Pause, `t=0`, media session `state=0`, no audio. |
 | Clean build of `4ea6b899` (no instrumentation), natural order | 5 cold starts plus a tap | `state=3` each run. The full player moved 0:29 → 0:36 (run 1) and 0:02 → 0:07 (run 5, after auto-advance to Al-Hashr). |
 | Clean build, Maestro `.maestro/flows/smoke/` | 5 flows | 5/5 passed. |
+
+### 8.4 Re-verification after the review fixes (head `27a13a71`, release vc1955)
+
+| Check | Result |
+|---|---|
+| Clean build, Maestro `.maestro/flows/smoke/` | 5/5 passed (installed vc1955 confirmed with `dumpsys package`). |
+| Forced order WITH the fix (temporary instrumentation, not committed), 3 cold starts plus a tap | Each run: `FORCED-run hasPlayer=false` → `loadTrack-WAIT-for-player gen=1` → `setPlayer` (+444-477 ms) → `wait-ended hasPlayer=true gen=1/1` → `load-returned` → the tap found `currentUrl=set state=ready`. The Qariah media session showed `state=3` in both samples. **UI proof:** the full player showed Pause, and the elapsed time moved exactly 4 s between two screencaps: 0:16 → 0:20 (run 1), 0:26 → 0:30 (run 2), 0:37 → 0:41 (run 3). |
+| M1: Settings → Storage → Clear cache, then play a track in the same process (clean build) | **Audio at once (root fix works).** A Maestro flow opened Storage by deep link (`qariah://storage`), tapped Clear, confirmed the dialog ("Cache has been cleared."), opened a reciter by deep link, and tapped a surah row. `MainActivity` is `singleTask`, and the app process (pid 27534) started at 17:54:01, before the cache clear at 17:54:17–23. So the same process played, with no relaunch. The Qariah media session showed `state=3` at the first poll after the tap step ended (the tap ran 17:54:25–30), so audio started within about 5 s of the tap. The full player showed Pause, and the elapsed time moved 0:06 → 0:10 between two screencaps 4 s apart. Before the fix, each play after Clear cache waited 10 s and then failed. Two earlier attempts through tab-bar taps went to the wrong screen and are not evidence. |
+| iOS Release simulator (`27a13a71`) | `** BUILD SUCCEEDED **`. Launched past splash to onboarding at 20 s and 30 s. |
