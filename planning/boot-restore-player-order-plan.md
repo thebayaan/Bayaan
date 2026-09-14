@@ -366,3 +366,34 @@ Wrap every device command in `bash scripts/with-device-lock.sh --serial=8BNX1CU9
 | A user tap during the wait | `updateQueue` → `loadTrackAtIndex` → `loadTrack` waits. Two loads now queue on one player. The later `opId` wins, and the restore load can land after the user's `replace()`. **This is the one real ordering risk.** It cannot happen in practice (no UI before the mount), but the code does not enforce it. | Make the restore load check, after the wait, that the store's current track URL is still its URL. If not, skip. Add a Jest case. |
 | Playback-health telemetry | `no_audio` with `player_state: 'idle'` should drop to near zero on fixed builds. A remaining non-zero rate points at a different cause. | Compare the PostHog rate before and after, per build. |
 | Cold-start time | None. The load already ran off the critical path. | No TTI change expected. Optional `am start -W` A/B. |
+
+## 8. Phase 2 result (2026-09-13)
+
+Omar approved Option A. Commit `4ea6b899` on this branch holds the fix, the tests and the docs.
+
+### 8.1 What changed from section 5
+
+- `ExpoAudioService.loadTrack` waits for `setPlayer` as planned (`PLAYER_WAIT_MS` = 10 s). The waiters are a `Set` of release functions, and each one clears its own timer. `reset()` releases them for test isolation. `cleanup()` keeps them.
+- The optional `restoreSession` guard is **required**, not optional. With the wait alone, Jest R-b failed: a user pick during the wait got the restore seek (the user track went to 30 s). `isStillRestoreTrack(url)` now runs before the load and after it.
+
+### 8.2 Tests first
+
+On the unfixed code (`jest-unfixed.txt`), 5 of 16 failed:
+- B1: the load settled at once, so there was no wait.
+- B2: the load rejected at once, not after 10 s.
+- B3: `getTimerCount()` was 0, not 1.
+- T4: `replace` was never called with the restore URL.
+- R-b: the user URL was never loaded.
+
+R-a1 and R-a2 passed, because the unfixed load throws instead of waiting.
+
+With the wait but no guard, only R-b failed (`seekTo` was called with 30). With the guard, all 20 passed across the three suites (`ExpoAudioService`, `restoreSession`, `playerStore.stopRace`).
+
+### 8.3 Device, Pixel 3, release vc1953
+
+| Build | Runs | Result |
+|---|---|---|
+| Forced order WITH the fix (temporary instrumentation, not committed) | 3 cold starts plus a tap | Each run: `FORCED-run hasPlayer=false` → `loadTrack-WAIT-for-player` → `setPlayer` (+420-455 ms) → `wait-ended hasPlayer=true` → `load-ok`. The tap found `currentUrl=set state=ready`. Media session `state=3`, and the live position moved 75.6 s → 80.4 s in 4 s. The full player showed Pause and moved 0:34 → 0:38. |
+| Forced order WITHOUT the fix (section 2.4, for comparison) | 3 | `Player not set`. The tap showed Pause, `t=0`, media session `state=0`, no audio. |
+| Clean build of `4ea6b899` (no instrumentation), natural order | 5 cold starts plus a tap | `state=3` each run. The full player moved 0:29 → 0:36 (run 1) and 0:02 → 0:07 (run 5, after auto-advance to Al-Hashr). |
+| Clean build, Maestro `.maestro/flows/smoke/` | 5 flows | 5/5 passed. |
