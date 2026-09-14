@@ -275,6 +275,7 @@ Two paths:
      `const player = this.player ?? (await this.waitForPlayer(PLAYER_WAIT_MS)); if (!player) throw new Error('[ExpoAudioService] Player not set. Call setPlayer first.');`
      Use `player` or `this.player` below as before. `waitForLoaded` already reads `this.player`.
    - `cleanup()`: leave the waiters in place. A later `setPlayer` still resolves them, and the timeout bounds them. Do not resolve them with `null` from `cleanup()`, because `playerStore.cleanup()` can run during a re-mount.
+     **⛔ CORRECTED 2026-09-13 (review of PR #422, finding M1):** this bullet is wrong. No re-mount calls `setPlayer` again. The `ExpoAudioProvider` effect depends on `[player]`, and the `useAudioPlayer` instance never changes. So after Settings → Clear cache (`playerStore.cleanup()` → `expoAudioService.cleanup()`, which set `player = null`), every later load waited 10 s and then failed. Before this PR it failed at once. The fix is at the root: `cleanup()` now keeps the injected player. See section 8.1.
    - Add a comment with `@ai` that names the boot race and this plan file.
 2. `services/player/utils/restoreSession.ts`: **no change** in the minimal fix. The file stays byte-identical to upstream.
    Optional hardening, from the section 7 risk "user tap during the wait": after `await expoAudioService.loadTrack(url)`, skip the seek when the current queue track URL is no longer `url`. That adds a divergence to a clean file. Do it only if the Jest case in 5.3 shows the overlap can happen.
@@ -373,8 +374,15 @@ Omar approved Option A. Commit `4ea6b899` on this branch holds the fix, the test
 
 ### 8.1 What changed from section 5
 
-- `ExpoAudioService.loadTrack` waits for `setPlayer` as planned (`PLAYER_WAIT_MS` = 10 s). The waiters are a `Set` of release functions, and each one clears its own timer. `reset()` releases them for test isolation. `cleanup()` keeps them.
+- `ExpoAudioService.loadTrack` waits for `setPlayer` as planned (`PLAYER_WAIT_MS` = 10 s). The waiters are a `Set` of release functions, and each one clears its own timer.
 - The optional `restoreSession` guard is **required**, not optional. With the wait alone, Jest R-b failed: a user pick during the wait got the restore seek (the user track went to 30 s). `isStillRestoreTrack(url)` now runs before the load and after it.
+- **Review of PR #422 (SHIP WITH NITS), closed on the same branch:**
+  - **M1, root fix:** `cleanup()` keeps the injected player. `ExpoAudioProvider` owns that persistent `useAudioPlayer()` instance and injects it only on mount, so the old `player = null` stopped every later play until a restart. That was already true before this PR, but then a play failed at once. With the wait, it waited 10 s first. Nothing reads a null player after cleanup: `LockScreenService` only clears or activates through `getPlayer()`, and no app code adds state listeners. `reset()` is test-only, and it now sets the player to null and releases the waiters. Test B4: load, cleanup, load → `replace` runs on the same player in the same tick.
+  - **L1:** a load generation counter. `loadTrack` increments it, and so does `cleanup()`. A load that waited for the player returns without `replace()` when the counter moved during the wait. The only callers are `loadTrackAtIndex` (stopped by `playOpId`) and `restoreSession` (stopped by its second guard). Tests B5, R-b (the restored URL never reaches `replace`) and S-a2 (no `replace` after `cleanup()`).
+  - **L2:** R-a1 and R-a2 are renamed S-a1 and S-a2 (safety tests). `stop()` does not touch the service, so S-a1 still allows the stale `replace` into a paused player with an empty queue. It asserts no `play()`.
+  - **L3:** B3 no longer asserts exactly one timer.
+  - **L4:** the media-session positions in 8.3 were invalid, and are replaced. See 8.3.
+  - **L5:** the 3 s hydration timer in `restoreSession` is cleared when hydration settles first.
 
 ### 8.2 Tests first
 
@@ -393,7 +401,7 @@ With the wait but no guard, only R-b failed (`seekTo` was called with 30). With 
 
 | Build | Runs | Result |
 |---|---|---|
-| Forced order WITH the fix (temporary instrumentation, not committed) | 3 cold starts plus a tap | Each run: `FORCED-run hasPlayer=false` → `loadTrack-WAIT-for-player` → `setPlayer` (+420-455 ms) → `wait-ended hasPlayer=true` → `load-ok`. The tap found `currentUrl=set state=ready`. Media session `state=3`, and the live position moved 75.6 s → 80.4 s in 4 s. The full player showed Pause and moved 0:34 → 0:38. |
+| Forced order WITH the fix (temporary instrumentation, not committed) | 3 cold starts plus a tap | Each run: `FORCED-run hasPlayer=false` → `loadTrack-WAIT-for-player` → `setPlayer` (+420-455 ms) → `wait-ended hasPlayer=true` → `load-ok`. The tap found `currentUrl=set state=ready`. The full player showed Pause, and its elapsed time moved 0:34 → 0:38 between two screencaps (run 1). **⛔ CORRECTED (review L4):** an earlier version also cited "live position 75.6 s → 80.4 s". That number is invalid. The track is 1:09 long, and the script computed `position + now - updated`, which grows with clock time. Do not use it. |
 | Forced order WITHOUT the fix (section 2.4, for comparison) | 3 | `Player not set`. The tap showed Pause, `t=0`, media session `state=0`, no audio. |
 | Clean build of `4ea6b899` (no instrumentation), natural order | 5 cold starts plus a tap | `state=3` each run. The full player moved 0:29 → 0:36 (run 1) and 0:02 → 0:07 (run 5, after auto-advance to Al-Hashr). |
 | Clean build, Maestro `.maestro/flows/smoke/` | 5 flows | 5/5 passed. |

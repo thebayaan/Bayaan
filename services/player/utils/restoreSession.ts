@@ -29,15 +29,12 @@ function waitForPlayerStoreHydration(timeoutMs = 3000): Promise<void> {
     const settle = () => {
       if (settled) return;
       settled = true;
+      // @ai Clear the timer, so a fast hydration leaves no 3 s timer behind.
+      clearTimeout(timer);
       resolve();
     };
 
-    const unsub = usePlayerStore.persist.onFinishHydration(() => {
-      unsub();
-      settle();
-    });
-
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       if (__DEV__ && !settled) {
         console.warn(
           `[RestoreSession] playerStore hydration timed out after ${timeoutMs}ms, continuing`,
@@ -45,6 +42,11 @@ function waitForPlayerStoreHydration(timeoutMs = 3000): Promise<void> {
       }
       settle();
     }, timeoutMs);
+
+    const unsub = usePlayerStore.persist.onFinishHydration(() => {
+      unsub();
+      settle();
+    });
   });
 }
 
@@ -207,8 +209,9 @@ export async function restoreSession(): Promise<void> {
 /**
  * @ai True while the queue's current track is still the one this restore
  * loads. loadTrack() can wait for the player on a cold start
- * (planning/boot-restore-player-order-plan.md). A track the user picks in that
- * window owns the player, so the restore must not load or seek over it.
+ * (planning/boot-restore-player-order-plan.md). When a newer load starts in
+ * that window, ExpoAudioService drops this stale load before its replace()
+ * (the load generation). This check then stops the restore before its seek.
  */
 function isStillRestoreTrack(url: string): boolean {
   const {queue} = usePlayerStore.getState();
@@ -220,8 +223,10 @@ function loadAudioInBackground(url: string, startPosition: number) {
   // Use setTimeout to defer off the critical startup path
   setTimeout(async () => {
     try {
+      // The queue changed before the timer fired: do not start a load.
       if (!isStillRestoreTrack(url)) return;
       await expoAudioService.loadTrack(url);
+      // The queue changed during the load: do not seek the newer track.
       if (!isStillRestoreTrack(url)) return;
       if (startPosition > 0) {
         await expoAudioService.seekTo(startPosition);

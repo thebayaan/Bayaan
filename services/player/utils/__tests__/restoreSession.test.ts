@@ -27,6 +27,13 @@ jest.mock('@/services/diagnostics/diagnostics', () => ({
   diagBreadcrumb: jest.fn(),
 }));
 
+// The real module starts a module-level interval (AsyncExpiringMap) that keeps
+// Jest from exiting. The storage layer calls only these two functions.
+jest.mock('@sentry/react-native', () => ({
+  addBreadcrumb: jest.fn(),
+  captureMessage: jest.fn(),
+}));
+
 jest.mock('@/services/audio/AudioCoordinator', () => ({
   audioCoordinator: {
     mainWillPlay: jest.fn(),
@@ -196,7 +203,10 @@ describe('restoreSession vs setPlayer boot order', () => {
     expect(player.sources).toEqual([RESTORE_URL]);
   });
 
-  it('R-a1: stop() while a load waits for the player -> no play(), no crash when the wait ends', async () => {
+  // Safety tests (not regressions): they pass on the unfixed code too, where
+  // the load throws at once. They prove the wait does not re-open the #266
+  // stop race or the cleanup path.
+  it('S-a1 (safety): stop() while a load waits for the player -> no play(), no crash when the wait ends', async () => {
     const update = usePlayerStore.getState().updateQueue([userTrack()], 0);
     await sleep(10);
 
@@ -213,7 +223,7 @@ describe('restoreSession vs setPlayer boot order', () => {
     expect(state.queue.tracks).toHaveLength(0);
   });
 
-  it('R-a2: playerStore.cleanup() while a load waits for the player -> no play(), no crash when the wait ends', async () => {
+  it('S-a2 (safety): playerStore.cleanup() while a load waits for the player -> no replace(), no play(), no crash when the wait ends', async () => {
     const update = usePlayerStore.getState().updateQueue([userTrack()], 0);
     await sleep(10);
 
@@ -224,6 +234,9 @@ describe('restoreSession vs setPlayer boot order', () => {
     await expect(update).resolves.toBeUndefined();
     await sleep(50);
 
+    // cleanup() ends the waiting load's claim (load generation), so its
+    // source never reaches the player.
+    expect(player.replace).not.toHaveBeenCalled();
     expect(player.play).not.toHaveBeenCalled();
   });
 
@@ -240,8 +253,10 @@ describe('restoreSession vs setPlayer boot order', () => {
     await update;
     await sleep(50);
 
-    // The last source handed to the native player is the user's.
-    expect(player.sources[player.sources.length - 1]).toBe(USER_URL);
+    // The stale restore load never reaches replace(): the only source handed
+    // to the native player is the user's.
+    expect(player.replace).not.toHaveBeenCalledWith({uri: RESTORE_URL});
+    expect(player.sources).toEqual([USER_URL]);
     expect(expoAudioService.getCurrentUrl()).toBe(USER_URL);
     expect(player.play).toHaveBeenCalledTimes(1);
     // The restore seek must not move the user's track.

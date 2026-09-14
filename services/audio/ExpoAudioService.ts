@@ -48,6 +48,9 @@ class ExpoAudioService {
   private player: AudioPlayer | null = null;
   // @ai Loads that wait for setPlayer(). Each entry clears its own timer.
   private playerWaiters: Set<() => void> = new Set();
+  // @ai Increments on each loadTrack() and each cleanup(). A load that waited
+  // for the player compares it after the wait, to learn if it is stale.
+  private loadGeneration = 0;
   private isInitialized = false;
   private currentUrl: string | null = null;
   private stateListeners: Set<StateListener> = new Set();
@@ -163,8 +166,14 @@ class ExpoAudioService {
     // @ai Boot order: wait for ExpoAudioProvider to inject the player instead
     // of failing a load that arrived first. A caller that supersedes the load
     // meanwhile (playerStore playOpId) re-checks after this await as before.
+    const generation = ++this.loadGeneration;
     if (!this.player) {
       await this.waitForPlayer(PLAYER_WAIT_MS);
+      // @ai A newer loadTrack() or a cleanup() started during the wait. The
+      // newer work owns the player, so this stale load must not replace() its
+      // source. The callers stop their next step on their own: playerStore
+      // through playOpId, restoreSession through isStillRestoreTrack().
+      if (generation !== this.loadGeneration) return;
     }
 
     if (!this.player) {
@@ -546,7 +555,12 @@ class ExpoAudioService {
   cleanup(): void {
     // @ai REPORT-ONLY playback-health: a torn-down player ends the attempt.
     notePlaybackPaused();
-    this.player = null;
+    // @ai Keep the injected player. It is the persistent useAudioPlayer()
+    // instance that ExpoAudioProvider owns. The provider injects it only once,
+    // on mount, so a null here made every later load fail until a restart
+    // (Settings -> Clear cache calls playerStore.cleanup()). A load that waits
+    // for the player is now stale, so end its claim.
+    this.loadGeneration++;
     this.currentUrl = null;
     this.playbackState = 'idle';
     this.lastError = null;
@@ -560,9 +574,9 @@ class ExpoAudioService {
   reset(): void {
     this.cleanup();
     this.isInitialized = false;
-    // @ai Test isolation: end any waiting load now (it then throws "Player not
-    // set"). cleanup() keeps the waiters, so a player that re-mounts after a
-    // cleanup still releases them.
+    // @ai Test isolation only: drop the player (cleanup() keeps it) and end
+    // any waiting load now. That load then returns as stale.
+    this.player = null;
     [...this.playerWaiters].forEach(release => release());
   }
 }

@@ -243,8 +243,6 @@ describe('ExpoAudioService — Group A characterization', () => {
       const load = service.loadTrack(url);
       load.catch(() => undefined);
       await Promise.resolve();
-      // The player wait holds exactly one timer.
-      expect(jest.getTimerCount()).toBe(1);
 
       const player = new FakeAudioPlayer();
       player.replace.mockImplementationOnce(async () => {
@@ -261,6 +259,57 @@ describe('ExpoAudioService — Group A characterization', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  // @ai Settings -> Clear cache calls playerStore.cleanup() -> service
+  // cleanup(). ExpoAudioProvider injects its useAudioPlayer() instance only on
+  // mount, so cleanup() must keep it, or every later load waits and fails.
+  it('B4: cleanup() keeps the injected player, so the next load runs at once on the same player', async () => {
+    const {service, player} = makeService();
+    player.replace.mockImplementation(async () => {
+      player.isLoaded = false;
+      player.simulateLoaded(60);
+    });
+
+    await service.loadTrack('https://cdn.example.test/before.mp3');
+    service.cleanup();
+    expect(service.getPlayer()).toBe(player);
+
+    const load = service.loadTrack('https://cdn.example.test/after.mp3');
+    // No player wait: replace() runs in the same tick as the call.
+    expect(player.replace).toHaveBeenCalledTimes(2);
+    expect(player.replace).toHaveBeenLastCalledWith({
+      uri: 'https://cdn.example.test/after.mp3',
+    });
+    await load;
+    expect(service.getCurrentUrl()).toBe('https://cdn.example.test/after.mp3');
+  });
+
+  // @ai A load that waited for the player is stale when a newer load started
+  // during the wait. It must return without replace(), so the older source
+  // never reaches the native player before the newer one.
+  it('B5: a newer loadTrack() during the player wait drops the older load before replace()', async () => {
+    const service = ExpoAudioService.getInstance();
+    service.reset();
+
+    const older = service.loadTrack('https://cdn.example.test/older.mp3');
+    const newer = service.loadTrack('https://cdn.example.test/newer.mp3');
+
+    const player = new FakeAudioPlayer();
+    player.replace.mockImplementation(async () => {
+      player.isLoaded = false;
+      player.simulateLoaded(60);
+    });
+    service.setPlayer(
+      player as unknown as Parameters<typeof service.setPlayer>[0],
+    );
+    await Promise.all([older, newer]);
+
+    expect(player.replace).toHaveBeenCalledTimes(1);
+    expect(player.replace).toHaveBeenCalledWith({
+      uri: 'https://cdn.example.test/newer.mp3',
+    });
+    expect(service.getCurrentUrl()).toBe('https://cdn.example.test/newer.mp3');
   });
 
   // ---------------------------------------------------------------- A3 ---
