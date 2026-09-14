@@ -241,4 +241,69 @@ describe('playerStore.play() before setPlayer (early tap)', () => {
     expect(player.play).not.toHaveBeenCalled();
     expect(usePlayerStore.getState().playback.state).not.toBe('playing');
   });
+
+  // @ai Review of d16b73bb, L4: three gaps in the early-tap cases.
+  it('E6: the native play() rejects after the wait -> the store records the error, ends loading, and does not show playing', async () => {
+    const errorSpy = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    try {
+      showRestoredTrack();
+
+      const tap = usePlayerStore.getState().play();
+      await sleep(10);
+
+      const player = new FakeAudioPlayer();
+      const nativeError = new Error('native play failed');
+      player.play.mockRejectedValueOnce(nativeError);
+      inject(player);
+      await expect(tap).resolves.toBeUndefined();
+
+      expect(player.play).toHaveBeenCalledTimes(1);
+      const state = usePlayerStore.getState();
+      expect(state.error.playback).toBe(nativeError);
+      expect(state.loading.trackLoading).toBe(false);
+      expect(state.playback.state).not.toBe('playing');
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('E7: playerStore.pause() during the wait -> no play() when the player arrives, the state is not playing', async () => {
+    showRestoredTrack();
+
+    const tap = usePlayerStore.getState().play();
+    await sleep(10);
+    await usePlayerStore.getState().pause();
+
+    const player = new FakeAudioPlayer();
+    inject(player);
+    await tap;
+    await sleep(20);
+
+    expect(player.play).not.toHaveBeenCalled();
+    const state = usePlayerStore.getState();
+    expect(state.playback.state).toBe('paused');
+    expect(state.loading.trackLoading).toBe(false);
+  });
+
+  it('E8: two play taps during the wait -> no crash, and both end in playing with loading done', async () => {
+    showRestoredTrack();
+
+    const firstTap = usePlayerStore.getState().play();
+    const secondTap = usePlayerStore.getState().play();
+    await sleep(10);
+    expect(usePlayerStore.getState().playback.state).not.toBe('playing');
+
+    const player = new FakeAudioPlayer();
+    inject(player);
+    await expect(Promise.all([firstTap, secondTap])).resolves.toBeDefined();
+
+    // player.play() is idempotent on a playing player.
+    expect(player.play).toHaveBeenCalled();
+    const state = usePlayerStore.getState();
+    expect(state.playback.state).toBe('playing');
+    expect(state.loading.trackLoading).toBe(false);
+    expect(state.error.playback).toBeFalsy();
+  });
 });

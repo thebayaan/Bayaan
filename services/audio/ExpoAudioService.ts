@@ -35,11 +35,12 @@ interface ExpoAudioServiceState {
 type StateListener = (state: ExpoAudioServiceState) => void;
 
 /**
- * @ai How long loadTrack() waits for setPlayer() before it gives up. On a cold
- * start, restoreSession can reach loadTrack() before ExpoAudioProvider mounts
- * and injects the player (planning/boot-restore-player-order-plan.md). The
- * mount takes well under a second on a Pixel 3. The limit only stops a hang
- * when the provider never mounts.
+ * @ai How long loadTrack() and play() wait for setPlayer() before they give
+ * up. On a cold start, restoreSession can reach loadTrack() before
+ * ExpoAudioProvider mounts and injects the player
+ * (planning/boot-restore-player-order-plan.md), and a tap on play can reach
+ * play() in the same window. The mount takes well under a second on a Pixel 3.
+ * The limit only stops a hang when the provider never injects the player.
  */
 export const PLAYER_WAIT_MS = 10000;
 

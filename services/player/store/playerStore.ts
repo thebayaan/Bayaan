@@ -231,7 +231,8 @@ export const usePlayerStore = create<PlayerStoreState>()(
           if (opId !== playOpId) return;
 
           set(state => ({
-            // @ai Write 'playing' only when audio really started. Before this
+            // @ai Write 'playing' only when the service called player.play().
+            // That call does not prove that audio is audible. Before this
             // check, a tap before setPlayer showed Pause with no audio.
             playback: played
               ? {...state.playback, state: 'playing' as StorePlaybackState}

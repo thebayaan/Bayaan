@@ -183,7 +183,14 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
     const initializePlayer = async () => {
       try {
         // Initialize the audio service
-        await expoAudioService.initialize();
+        // @ai A failed initialize() (audio mode) must not block setPlayer().
+        // Without the player, every play() and loadTrack() waits
+        // PLAYER_WAIT_MS and then plays nothing. Report the error and go on.
+        try {
+          await expoAudioService.initialize();
+        } catch (error) {
+          console.error('[ExpoAudioProvider] Failed to initialize:', error);
+        }
 
         // Connect the player instance to the service
         expoAudioService.setPlayer(player);
