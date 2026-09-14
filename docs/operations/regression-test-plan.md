@@ -145,7 +145,7 @@ The beta build runs with **diagnostics enabled** (dial `diagnostics_mode` rollou
 
 | Signal | Existing instrument | Catches |
 |---|---|---|
-| main-thread freeze | `modules/qariah-anr-watchdog` → `main-thread-stall` | freeze-after-playback / Redmi class |
+| main-thread freeze | `modules/qariah-anr-watchdog` → RATE: PostHog `cold_start_began` properties `prev_process_watchdog_ran` / `prev_process_build` / `prev_process_main_thread_stalls`; EVIDENCE: the `main_thread_stalls` context + `diag.main-thread-stall` breadcrumb on other Sentry events (tag `main_thread_stall_seen:true`). Builds before #217 send a `main-thread-stall` event instead | freeze-after-playback / Redmi class |
 | memory / **leak** | `services/diagnostics/memoryWatch.ts` + `modules/qariah-memory` | OOM + leaks (watch for **monotonic memory growth / repeated trims** across a session) |
 | skeleton never renders | `hooks/useContentReadyWatchdog.ts` → `screen-content-stalled` | **the #114 class** — wire it to the reciter profile + Listen tab (TECH_DEBT #154) so a non-rendering surah list self-reports from the field |
 | boot completion | `bootSentinel.ts` (`markBootStep`) | boot hangs (furthest-milestone) |
@@ -158,7 +158,8 @@ The beta build runs with **diagnostics enabled** (dial `diagnostics_mode` rollou
 - tester checklist signed off (or each gap explicitly accepted in writing by the owner)
 - **no new crash-class** in Sentry; crash-free sessions ≥ the release-health threshold
 - **no leak signal** — no monotonic memory climb / OOM cluster from the memory probe
-- no `main-thread-stall` / `screen-content-stalled` spike vs the prior build
+- no `screen-content-stalled` spike vs the prior build
+- no rise in the main-thread stall RATE vs the prior build: Android `cold_start_began` with `prev_process_main_thread_stalls` > 0 ÷ Android `cold_start_began` with `prev_process_watchdog_ran`, grouped by `prev_process_build` (not by the event's own build: after an update, the first cold start reports the old build's process) (or `main-thread-stall` events on builds before #217). The first build with #217 has no baseline, because the build before it sent events and no record. Do not use the count of Sentry events tagged `main_thread_stall_seen:true` as a rate: the tag stays on for the whole process, so it counts other events, and zero tagged events does not mean zero stalls
 - Play vitals not regressed (crash-rate / ANR-rate under Google's bar)
 
 ---

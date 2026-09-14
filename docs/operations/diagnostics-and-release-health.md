@@ -93,6 +93,9 @@ A cliff between two steps on a specific device tier / OS version is a "stuck" UX
 | Low-RAM devices | `ram_tier:low` |
 | Stuck-on-logo hangs | `message:slow-cold-start` (+ `boot_step` tag) |
 | JS-thread freezes | `message:diagnostic-js-stall` (+ `stall_bucket`) |
+| Native main-thread freezes, builds after #217 (evidence, not a rate) | `main_thread_stall_seen:true`; read the `main_thread_stalls` and `main_thread_stall_count` contexts and the `diag.main-thread-stall` breadcrumbs. In a next-launch ANR, numbers show as doubles (`5200.0`) |
+| Native main-thread freeze RATE, builds after #217 | PostHog, not Sentry: Android `cold_start_began` with `prev_process_main_thread_stalls` > 0 ÷ Android `cold_start_began` with `prev_process_watchdog_ran`, grouped by `prev_process_build` (not by the event's own build: after an update, the first cold start reports the old build's process) |
+| Native main-thread freezes, builds before #217 | `message:main-thread-stall` (+ `stall_bucket`) |
 | Hung request | breadcrumb `net:start` with no `net:end` on the event |
 
 ---
