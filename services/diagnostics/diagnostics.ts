@@ -20,7 +20,9 @@
 // Coverage, all global (no screen/nav call sites touched beyond one root hook):
 //   - stuck-on-logo / cold-start hang -> boot watchdog in app/_layout.tsx
 //   - JS-thread stall -> heartbeat -> `diagnostic-js-stall`
-//   - native main-thread freeze -> Sentry Android ANR (already on)
+//   - native main-thread freeze -> Sentry Android ANR (already on), plus the
+//     Qariah watchdog's stall buffer, which rides on other Sentry events
+//     (recordMainThreadStall; it sends no event of its own)
 //   - "responsive but spinning forever" (hung request) -> network breadcrumbs
 //     (a `net:start` with no `net:end` names the stuck request)
 //   - what-led-here -> nav breadcrumbs + (when EXPO_PUBLIC_SENTRY_REPLAY) a
@@ -32,7 +34,7 @@
 // events + background. tracesSampleRate is untouched.
 
 import * as Sentry from '@sentry/react-native';
-import {AppState} from 'react-native';
+import {AppState, Platform} from 'react-native';
 import {isFeatureEnabled} from '@/config/featureFlags';
 // S-PR2 — native main-thread (UI-thread) freeze watchdog (Android-only; iOS/web
 // no-op). Catches the native main-thread block class the JS heartbeat is blind to.
@@ -40,6 +42,10 @@ import {
   setMainThreadWatchdogEnabled,
   addMainThreadStallListener,
 } from '../../modules/qariah-anr-watchdog';
+import {
+  persistMainThreadStallCount,
+  startMainThreadStallRecord,
+} from './mainThreadStallCount';
 
 /** Build-time flag — available at Sentry.init, forces diagnostics on for a
  *  one-off diagnostic APK regardless of the remote flag. */
@@ -75,9 +81,11 @@ export interface DiagnosticsConfig {
   /** Native main-thread (UI-thread) freeze watchdog. Runs for the WHOLE enabled
    *  (diagnostics-cohort) session, NOT the heavy-probe sample — the freeze it
    *  catches is rare, so we want full-cohort coverage; its cost is one trivial
-   *  main-Handler post + a daemon-thread sleep per interval. Remote off switch:
-   *  `{"mainThreadWatchdog": false}` in the diagnostics_mode payload; like all of
-   *  the config it applies at a later cold start, not live (TECH_DEBT #217). */
+   *  main-Handler post + a daemon-thread sleep per interval. A stall sends no
+   *  Sentry event of its own (recordMainThreadStall), so a payload with no key
+   *  costs no quota. Remote off switch: `{"mainThreadWatchdog": false}` in the
+   *  diagnostics_mode payload; like all of the config it applies at a later cold
+   *  start, not live. */
   mainThreadWatchdog: boolean;
 }
 
@@ -176,10 +184,10 @@ async function captureAndFlush(
     tags: {scope: 'diagnostic', ...tags},
     extra,
     // Group by the message so distinct signals are distinct Sentry issues.
-    // Without this, every captureAndFlush message (diagnostic-js-stall AND the
-    // new main-thread-stall) collapses into one issue by call-site, burying the
-    // native-freeze signal inside the js-stall bucket — they must be separately
-    // triageable / auto-fileable.
+    // Without this, every captureAndFlush message collapses into one issue by
+    // call-site, so distinct signals could not be triaged or auto-filed apart.
+    // (`main-thread-stall` used this path until #217; it now rides on other
+    // events through recordMainThreadStall.)
     fingerprint: [message],
   });
   try {
@@ -384,6 +392,11 @@ function startMainThreadWatchdog(): void {
   if (watchdogStarted) return;
   watchdogStarted = true;
   setMainThreadWatchdogEnabled(true, MAIN_THREAD_PING_MS, MAIN_THREAD_STALL_MS);
+  // #217 — record that the watchdog ran in this process (0 stalls so far), so
+  // the next cold start can report the rate's denominator. Android only: the
+  // iOS module is a no-op stub, and an iOS record with 0 stalls would dilute
+  // the rate (one build number ships to both stores). Never throws.
+  if (Platform.OS === 'android') startMainThreadStallRecord();
   watchdogSub = addMainThreadStallListener(e => {
     // Foreground gate (mirrors the heartbeat guard). While the app is
     // backgrounded/dozing the OS throttles the main Looper, so the native
@@ -400,16 +413,108 @@ function startMainThreadWatchdog(): void {
     // at flush time, so the AppState gate above can miss these. Drop them: these
     // multi-minute "stalls" were the bulk of the QARIAHV2-1C noise (S38.6).
     if (e.blockedMs > 30_000) return;
-    void captureAndFlush(
-      'main-thread-stall',
-      {scope: 'anr', stall_bucket: bucketMs(e.blockedMs)},
-      {
-        blocked_ms: e.blockedMs,
-        threshold_ms: e.thresholdMs,
-        main_stack: e.mainStack,
-      },
-    );
+    recordMainThreadStall(e);
   });
+}
+
+// --- Main-thread stall buffer (#217) ----------------------------------------
+// @ai A stall does NOT send a Sentry event of its own. Two things replace it,
+// and neither adds an event:
+//
+// 1. EVIDENCE — a small in-memory buffer of the most recent stalls, set on the
+//    Sentry scope, so it rides on whatever Sentry sends anyway:
+//    - a JS error or warning in this process (the JS scope);
+//    - a Java crash, or an ANR that kills the process, on Android: the RN SDK
+//      syncs scope to the native scope, and sentry-android persists that scope
+//      and attaches it to the ANR it reports at the next launch;
+//    - an NDK (C/C++) crash gets the tag and the breadcrumb, but not the
+//      contexts (the NDK scope observer does not sync contexts).
+// 2. RATE — a record of the build and the stall count of each process that
+//    ran the watchdog, persisted and sent once with the next
+//    `cold_start_began` PostHog event (mainThreadStallCount.ts).
+//
+// Why: a standalone event per stall had no daily ceiling (TECH_DEBT #217, the
+// shape that spent the whole quota for the memory probe in 2026-08), and the
+// remote payload fails open for this probe.
+//
+// Limits: on API 30+ sentry-android reports only ANRs that killed the process
+// (ApplicationExitInfo). A stall that recovers — the user taps "Wait", or no
+// input was pending — produces no Sentry ANR. It is then visible only in the
+// rate, and in the buffer if another Sentry event follows in the process.
+// Number values in the next-launch ANR arrive as doubles (5200.0) through the
+// native bridge.
+const STALL_BUFFER_MAX = 5;
+// Per entry. Sentry's server keeps 8192 bytes per custom context and cuts the
+// rest; 5 entries at 1200 characters stay under that with room for the keys.
+const STALL_STACK_MAX_CHARS = 1200;
+
+interface BufferedStall {
+  at: string;
+  blockedMs: number;
+  bucket: string;
+  stack: string;
+}
+
+let stallBuffer: BufferedStall[] = [];
+let stallsInProcess = 0;
+
+/** Add one stall to the buffer and re-attach the buffer to the Sentry scope.
+ *  Never throws. Sends no event. */
+export function recordMainThreadStall(
+  e: {blockedMs: number; thresholdMs: number; mainStack: string},
+  now: number = Date.now(),
+): void {
+  try {
+    stallsInProcess += 1;
+    const stack =
+      typeof e.mainStack === 'string'
+        ? e.mainStack.slice(0, STALL_STACK_MAX_CHARS)
+        : '';
+    stallBuffer = [
+      ...stallBuffer,
+      {
+        at: new Date(now).toISOString(),
+        blockedMs: e.blockedMs,
+        bucket: bucketMs(e.blockedMs),
+        stack,
+      },
+    ].slice(-STALL_BUFFER_MAX);
+    // The count lives in its own small context, so the server's 8 KB trim of
+    // the stack context can never drop it.
+    Sentry.setContext('main_thread_stall_count', {
+      stalls_in_process: stallsInProcess,
+      threshold_ms: e.thresholdMs,
+    });
+    persistMainThreadStallCount(stallsInProcess);
+    // Flat keys, newest first: an array of objects is harder to read in Sentry
+    // and costs more bytes of the context budget.
+    const context: Record<string, string | number> = {};
+    [...stallBuffer].reverse().forEach((s, i) => {
+      const n = i + 1;
+      context[`stall_${n}_at`] = s.at;
+      context[`stall_${n}_blocked_ms`] = s.blockedMs;
+      context[`stall_${n}_bucket`] = s.bucket;
+      context[`stall_${n}_stack`] = s.stack;
+    });
+    Sentry.setContext('main_thread_stalls', context);
+    // Searchable: `main_thread_stall_seen:true` finds every event that carries
+    // the buffer.
+    Sentry.setTag('main_thread_stall_seen', 'true');
+    Sentry.addBreadcrumb({
+      category: 'diag.main-thread-stall',
+      level: 'warning',
+      message: `main thread blocked ${e.blockedMs} ms`,
+      data: {blocked_ms: e.blockedMs, stall_bucket: bucketMs(e.blockedMs)},
+    });
+  } catch {
+    // report-only — must never throw into the watchdog listener
+  }
+}
+
+/** Test seam — empties the stall buffer, standing in for a fresh process. */
+export function __resetMainThreadStallsForTests(): void {
+  stallBuffer = [];
+  stallsInProcess = 0;
 }
 
 /**
