@@ -133,6 +133,14 @@ const styles = StyleSheet.create({
     // is vertically centred in the native BottomAccessory instead of riding
     // high — the accessory sizes to content, so a bottom-heavy pad off-centred
     // the row.
+    // @ai #421 — fill the accessory height. The accessory does NOT size to
+    // content: its content view is absoluteFill inside a native frame of a
+    // fixed height (about 46pt on iOS 26.5), which is shorter than this row's
+    // 60pt. Without flex: 1 the row sits at the top of that frame, so the
+    // content reads low and the bottom of the artwork clips. With flex: 1 the
+    // row takes the frame height, and the symmetric padding plus
+    // alignItems: 'center' centre the content in it.
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 16,
