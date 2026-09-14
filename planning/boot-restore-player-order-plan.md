@@ -414,3 +414,43 @@ With the wait but no guard, only R-b failed (`seekTo` was called with 30). With 
 | Forced order WITH the fix (temporary instrumentation, not committed), 3 cold starts plus a tap | Each run: `FORCED-run hasPlayer=false` → `loadTrack-WAIT-for-player gen=1` → `setPlayer` (+444-477 ms) → `wait-ended hasPlayer=true gen=1/1` → `load-returned` → the tap found `currentUrl=set state=ready`. The Qariah media session showed `state=3` in both samples. **UI proof:** the full player showed Pause, and the elapsed time moved exactly 4 s between two screencaps: 0:16 → 0:20 (run 1), 0:26 → 0:30 (run 2), 0:37 → 0:41 (run 3). |
 | M1: Settings → Storage → Clear cache, then play a track in the same process (clean build) | **Audio at once (root fix works).** A Maestro flow opened Storage by deep link (`qariah://storage`), tapped Clear, confirmed the dialog ("Cache has been cleared."), opened a reciter by deep link, and tapped a surah row. `MainActivity` is `singleTask`, and the app process (pid 27534) started at 17:54:01, before the cache clear at 17:54:17–23. So the same process played, with no relaunch. **⛔ Evidence note (second review, L2):** the pid and its start time came from a live `adb shell ps` check that was not saved to a file. Section 8.5 holds a re-run with the pid and timestamps saved. The Qariah media session showed `state=3` at the first poll after the tap step ended (the tap ran 17:54:25–30), so audio started within about 5 s of the tap. The full player showed Pause, and the elapsed time moved 0:06 → 0:10 between two screencaps 4 s apart. Before the fix, each play after Clear cache waited 10 s and then failed. **This last sentence is code reasoning plus Jest B4, not a device result:** no device run used the pre-fix M1 build. Two earlier attempts through tab-bar taps went to the wrong screen and are not evidence. |
 | iOS Release simulator (`27a13a71`) | `** BUILD SUCCEEDED **`. Launched past splash to onboarding at 20 s and 30 s. |
+
+### 8.5 Second review of PR #422 (SHIP WITH NITS, three Lows), head `ec26f576`
+
+**L1.** `TECH_DEBT.md` #218 now lists the four parts that an upstream port must take together:
+1. the wait;
+2. `cleanup()` keeps the player;
+3. the load generation;
+4. the restore guard.
+
+It also lists the full test list. Without part 2, a port would make Bayaan wait 10 s and then fail after Clear cache.
+
+**L2.** Section 8.4 marks the pid claim as a live check that was not saved, and marks "each play waited 10 s and failed" as code reasoning plus Jest B4. The saved re-run is below.
+
+**L3, same-URL case.** When the user picks the **same** surah as the restore, a URL-only guard stays true. Two orders showed the defect:
+- **User first** (before the restore timer): the user's load was the older generation. It returned without `replace()`, and `play()` ran on the empty player. The restore then loaded the source, wrote `ready` over `playing`, and seeked to the restored position.
+- **Restore first:** the stale restore load returned, and the restore then seeked the user's track.
+
+**The fix:**
+- `restoreSession.restoreStillOwnsPlayer(url, generation)` also requires that `ExpoAudioService.getLoadGeneration()` has not moved since the restore scheduled its load. It checks before the load (the scheduled generation) and after it (the scheduled generation + 1).
+- `loadTrack` writes no state when a newer load or `cleanup()` superseded it during its load.
+- A finished load never writes `ready` over `playing`.
+
+**Why the generation, and not `playback.state !== 'paused'`:** the provider maps a status with `isBuffering` to `buffering`. That can happen during a normal restore load, and a state check would then skip a real resume. A `play()` tap on the restored track during its load starts no load, so the generation stays the same and the resume seek still runs. Test B6 keeps the service state `playing` in that case.
+
+**Test-first:** R-c1, R-c2, B6 and B7 fail against `ede0b58d` (`jest-l3-unfixed.txt`) and pass on `ec26f576`.
+
+**Gates on `ec26f576`:**
+- tsc: exit 0.
+- Full Jest: 38 suites, 391 tests.
+- eslint: no new errors.
+- prettier, url-leaks and branding: clean.
+- `--detectOpenHandles`: 0 handles in the restore suite. Two older handles exist outside this change: test A4's 5 s `waitForLoaded` timer after a rejected `replace()`, and the Sentry module interval that the stop-race suite loads.
+
+| Device and build check (`ec26f576`) | Result |
+|---|---|
+| Android release build | vc1957 (`ec26f576`) built. It was installed over vc1955, and `dumpsys package` confirmed vc1957. |
+| Maestro smoke, clean build | **5/5 passed** (3 m 53 s) on the clean vc1957 |
+| Natural cold start plus a tap (UI elapsed time) | Cold start (`am start -W` TotalTime 4948 ms), then a tap on the floating player play button. The media session showed `state=3` in both samples. The full player showed Pause, and the elapsed time moved **0:18 → 0:22** between two screencaps 4 s apart. |
+| M1 re-run with saved pid and timestamps (`~/claude/.scratch/boot-restore-order/m1-evidence-ec26f576.txt`) | **Audio at once, same process, proof saved** (`~/claude/.scratch/boot-restore-order/m1-evidence-ec26f576.txt`). vc1957 installed. `pidof com.qariah.app` = **30747** (process start `18:22:44`) at all three saved points: before the cache clear (`18:23:00`), after the cache clear (`18:23:18`, after the "Cache has been cleared." assertion passed) and after the play (`18:23:44`). The surah-row tap step ended at `18:23:36`. The Qariah media session showed `state=3` at the first poll after that. The full player showed Pause, and the elapsed time moved **0:08 → 0:12** between two screencaps 4 s apart. Each Maestro part ran without `launchApp`, and navigation used deep links. |
+| iOS Release simulator build and launch | `** BUILD SUCCEEDED **` (own `derivedDataPath`, `SENTRY_DISABLE_AUTO_UPLOAD=true SENTRY_ALLOW_FAILURE=true`). Launched on the iPhone 17 Pro simulator (iOS 26.5) past splash to onboarding at 20 s and 30 s, with one running instance. `ios/Podfile.lock` reverted after the build. Free disk fell to 1.4 GB at the end of this build and went back to 11 GB after DerivedData was deleted. |
