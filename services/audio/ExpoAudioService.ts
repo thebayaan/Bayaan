@@ -151,6 +151,15 @@ class ExpoAudioService {
     return this.player !== null;
   }
 
+  /**
+   * @ai The current load generation. restoreSession reads it when it schedules
+   * its load, and compares it later to learn if another load or a cleanup()
+   * started after that point.
+   */
+  getLoadGeneration(): number {
+    return this.loadGeneration;
+  }
+
   // ========== TRACK LOADING ==========
 
   /**
@@ -172,7 +181,7 @@ class ExpoAudioService {
       // @ai A newer loadTrack() or a cleanup() started during the wait. The
       // newer work owns the player, so this stale load must not replace() its
       // source. The callers stop their next step on their own: playerStore
-      // through playOpId, restoreSession through isStillRestoreTrack().
+      // through playOpId, restoreSession through restoreStillOwnsPlayer().
       if (generation !== this.loadGeneration) return;
     }
 
@@ -206,8 +215,17 @@ class ExpoAudioService {
       // Wait for the player to report the new source is loaded (event-driven)
       await ready;
 
+      // @ai A newer loadTrack() or a cleanup() started during this load. The
+      // newer work owns the service state, so this stale load writes nothing.
+      if (generation !== this.loadGeneration) return;
+
       this.currentUrl = url;
-      this.playbackState = 'ready';
+      // @ai A play() that landed during the load already set 'playing' (for
+      // example a tap on the restored track during the boot restore load).
+      // Do not report the playing source as only 'ready'. Read through the
+      // getter: play() can change the field during the awaits above, which
+      // TypeScript's narrowing from the 'loading' write does not model.
+      if (this.getPlaybackState() !== 'playing') this.playbackState = 'ready';
       this.lastError = null;
       this.notifyListeners();
 
@@ -218,10 +236,13 @@ class ExpoAudioService {
         );
     } catch (error) {
       console.error('[ExpoAudioService] Failed to load track:', error);
-      this.playbackState = 'error';
-      this.lastError =
-        error instanceof Error ? error : new Error(String(error));
-      this.notifyListeners();
+      // @ai Only the current load reports its failure in the service state.
+      if (generation === this.loadGeneration) {
+        this.playbackState = 'error';
+        this.lastError =
+          error instanceof Error ? error : new Error(String(error));
+        this.notifyListeners();
+      }
       throw error;
     }
   }

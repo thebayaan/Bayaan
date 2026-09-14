@@ -312,6 +312,52 @@ describe('ExpoAudioService — Group A characterization', () => {
     expect(service.getCurrentUrl()).toBe('https://cdn.example.test/newer.mp3');
   });
 
+  // @ai A play() that lands while a load is still in flight (for example a
+  // tap on the restored track during the boot restore load) sets 'playing'.
+  // The load must not write 'ready' over it when it finishes.
+  it('B6: play() during a load keeps the playing state when the load finishes', async () => {
+    const {service, player} = makeService();
+    let finishLoad: () => void = () => undefined;
+    player.replace.mockImplementationOnce(async () => {
+      player.isLoaded = false;
+      finishLoad = () => player.simulateLoaded(60);
+    });
+
+    const load = service.loadTrack('https://cdn.example.test/slow.mp3');
+    await Promise.resolve();
+    await service.play();
+    expect(service.getPlaybackState()).toBe('playing');
+
+    finishLoad();
+    await load;
+    expect(service.getPlaybackState()).toBe('playing');
+    expect(service.getCurrentUrl()).toBe('https://cdn.example.test/slow.mp3');
+  });
+
+  // @ai A load that a newer load supersedes during its own load must not write
+  // service state. Only the newer load reports 'ready'.
+  it('B7: a load superseded during its load writes no state', async () => {
+    const {service, player} = makeService();
+    const finishers: Array<() => void> = [];
+    player.replace.mockImplementation(async () => {
+      player.isLoaded = false;
+      finishers.push(() => player.simulateLoaded(60));
+    });
+    const states: ExpoAudioServiceState['playbackState'][] = [];
+    service.addStateListener(s => states.push(s.playbackState));
+
+    const older = service.loadTrack('https://cdn.example.test/older.mp3');
+    await Promise.resolve();
+    const newer = service.loadTrack('https://cdn.example.test/newer.mp3');
+    await Promise.resolve();
+    finishers.forEach(finish => finish());
+    await Promise.all([older, newer]);
+
+    expect(states.filter(s => s === 'ready')).toHaveLength(1);
+    expect(service.getCurrentUrl()).toBe('https://cdn.example.test/newer.mp3');
+    expect(service.getPlaybackState()).toBe('ready');
+  });
+
   // ---------------------------------------------------------------- A3 ---
   it('A3: loadTrack(url) happy path — state idle → loading → ready', async () => {
     const {service, player} = makeService();

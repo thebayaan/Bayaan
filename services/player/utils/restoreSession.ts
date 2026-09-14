@@ -207,27 +207,44 @@ export async function restoreSession(): Promise<void> {
 }
 
 /**
- * @ai True while the queue's current track is still the one this restore
- * loads. loadTrack() can wait for the player on a cold start
- * (planning/boot-restore-player-order-plan.md). When a newer load starts in
- * that window, ExpoAudioService drops this stale load before its replace()
- * (the load generation). This check then stops the restore before its seek.
+ * @ai True while the restore still owns the player. Two conditions:
+ * - the queue's current track is still the restored track, and
+ * - the ExpoAudioService load generation is still `expectedGeneration`.
+ *
+ * loadTrack() can wait for the player on a cold start
+ * (planning/boot-restore-player-order-plan.md). A user pick in that window
+ * starts a newer load, and Settings -> Clear cache runs cleanup(). Both move
+ * the generation. The generation check is necessary because the user can
+ * pick the SAME surah: the URL check alone then stays true, and the restore
+ * would seek the user's track. The check uses the generation, not the store
+ * playback state, because the provider can set 'buffering' during a normal
+ * restore load, and a state check would then skip a real resume.
  */
-function isStillRestoreTrack(url: string): boolean {
+function restoreStillOwnsPlayer(
+  url: string,
+  expectedGeneration: number,
+): boolean {
   const {queue} = usePlayerStore.getState();
-  return queue.tracks[queue.currentIndex]?.url === url;
+  return (
+    queue.tracks[queue.currentIndex]?.url === url &&
+    expoAudioService.getLoadGeneration() === expectedGeneration
+  );
 }
 
 /** Loads the audio source and seeks to position. Runs after store is populated. */
 function loadAudioInBackground(url: string, startPosition: number) {
+  // @ai The load generation when the restore scheduled its load. A load or a
+  // cleanup() after this point belongs to newer work.
+  const scheduledGeneration = expoAudioService.getLoadGeneration();
   // Use setTimeout to defer off the critical startup path
   setTimeout(async () => {
     try {
-      // The queue changed before the timer fired: do not start a load.
-      if (!isStillRestoreTrack(url)) return;
+      // Newer work started before the timer fired: do not start a load.
+      if (!restoreStillOwnsPlayer(url, scheduledGeneration)) return;
       await expoAudioService.loadTrack(url);
-      // The queue changed during the load: do not seek the newer track.
-      if (!isStillRestoreTrack(url)) return;
+      // loadTrack() increments the generation once. Any other change means
+      // newer work started during the load: do not seek over it.
+      if (!restoreStillOwnsPlayer(url, scheduledGeneration + 1)) return;
       if (startPosition > 0) {
         await expoAudioService.seekTo(startPosition);
       }

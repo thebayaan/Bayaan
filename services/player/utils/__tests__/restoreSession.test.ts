@@ -265,4 +265,62 @@ describe('restoreSession vs setPlayer boot order', () => {
     const state = usePlayerStore.getState();
     expect(state.queue.tracks[state.queue.currentIndex]?.url).toBe(USER_URL);
   });
+
+  // @ai Same-URL case (second review of PR #422, L3). The user picks the SAME
+  // surah as the restore, so a URL-only guard stays true. Before the fix, the
+  // restore still loaded and seeked over the user's play, and the service
+  // state went from 'playing' back to 'ready'. restoreStillOwnsPlayer() now
+  // also checks the load generation.
+  it('R-c1: a same-URL user pick before the restore timer fires -> one load, play after it, no restore seek, state stays playing', async () => {
+    await restoreSession();
+    // Before the 100 ms restore timer: the user picks the restored surah.
+    const update = usePlayerStore.getState().updateQueue([sameTrack()], 0);
+    await sleep(150); // The restore timer fires while the user's load waits.
+
+    const player = new FakeAudioPlayer();
+    inject(player);
+    await update;
+    await sleep(80);
+
+    expect(player.sources).toEqual([RESTORE_URL]);
+    expect(player.play).toHaveBeenCalledTimes(1);
+    expect(player.replace.mock.invocationCallOrder[0]).toBeLessThan(
+      player.play.mock.invocationCallOrder[0],
+    );
+    expect(player.seekTo).not.toHaveBeenCalledWith(RESTORE_POSITION);
+    expect(expoAudioService.getPlaybackState()).toBe('playing');
+  });
+
+  it('R-c2: a same-URL user pick while the restore load waits -> one load, no restore seek, state stays playing', async () => {
+    await restoreSession();
+    await sleep(150); // The restore load now waits for the player.
+
+    const update = usePlayerStore.getState().updateQueue([sameTrack()], 0);
+    await sleep(10);
+
+    const player = new FakeAudioPlayer();
+    inject(player);
+    await update;
+    await sleep(80);
+
+    expect(player.sources).toEqual([RESTORE_URL]);
+    expect(player.play).toHaveBeenCalledTimes(1);
+    expect(player.seekTo).not.toHaveBeenCalledWith(RESTORE_POSITION);
+    expect(player.currentTime).toBe(0);
+    expect(expoAudioService.getPlaybackState()).toBe('playing');
+  });
 });
+
+/** The same surah and URL that the restore puts at the head of the queue. */
+function sameTrack(): Track {
+  return {
+    id: 'reciter-1:44',
+    url: RESTORE_URL,
+    title: 'Surah 44',
+    artist: 'Test Reciter',
+    reciterId: 'reciter-1',
+    reciterName: 'Test Reciter',
+    surahId: '44',
+    rewayatId: RESTORE_REWAYAT,
+  } as unknown as Track;
+}
