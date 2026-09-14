@@ -1,0 +1,244 @@
+/**
+ * @ai Early-tap regression tests (third review of PR #422, 2026-09-13).
+ *
+ * ExpoAudioProvider renders the UI before it calls expoAudioService.setPlayer()
+ * (about 0.4 s after app ready on a Pixel 3). A tap on the mini-player play
+ * button in that window called playerStore.play() -> expoAudioService.play().
+ * The service returned at once with no player and no error, and the store
+ * still wrote 'playing'. The user saw Pause and heard no audio.
+ *
+ * These tests use the REAL ExpoAudioService and the REAL playerStore. Only the
+ * native player and side-effect services are fakes.
+ */
+
+jest.mock('expo-audio', () => ({
+  setAudioModeAsync: jest.fn(() => Promise.resolve()),
+}));
+
+jest.mock('@/services/diagnostics/playbackHealth', () => ({
+  notePlaybackLoad: jest.fn(),
+  notePlaybackPaused: jest.fn(),
+  notePlaybackPlayRequested: jest.fn(),
+  notePlaybackAutoPlayLoad: jest.fn(),
+}));
+
+jest.mock('@/services/diagnostics/diagnostics', () => ({
+  diagBreadcrumb: jest.fn(),
+}));
+
+// The real module starts a module-level interval that keeps Jest from exiting.
+jest.mock('@sentry/react-native', () => ({
+  addBreadcrumb: jest.fn(),
+  captureMessage: jest.fn(),
+}));
+
+jest.mock('@/services/audio/AudioCoordinator', () => ({
+  audioCoordinator: {
+    mainWillPlay: jest.fn(),
+    sourceDidStop: jest.fn(),
+  },
+}));
+
+jest.mock('@/services/audio/LockScreenService', () => ({
+  lockScreenService: {
+    clearMainPlayer: jest.fn(),
+  },
+}));
+
+jest.mock('@/services/analytics/AnalyticsService', () => ({
+  analyticsService: {
+    trackPlaybackSkipped: jest.fn(),
+    trackPlaybackSeeked: jest.fn(),
+    trackRateChanged: jest.fn(),
+  },
+}));
+
+import {
+  expoAudioService,
+  PLAYER_WAIT_MS,
+} from '@/services/audio/ExpoAudioService';
+import {usePlayerStore} from '../playerStore';
+import type {Track} from '@/types/audio';
+
+const RESTORED_URL = 'https://cdn.example.test/restored.mp3';
+const OTHER_URL = 'https://cdn.example.test/other.mp3';
+
+/** The slice of expo-audio's AudioPlayer that ExpoAudioService uses. */
+class FakeAudioPlayer {
+  isLoaded = false;
+  playing = false;
+  isBuffering = false;
+  currentTime = 0;
+  duration = 0;
+  playbackRate = 1;
+  volume = 1;
+  muted = false;
+  sources: string[] = [];
+  private listeners = new Set<(s: {isLoaded: boolean}) => void>();
+
+  replace = jest.fn(async (source: {uri: string}) => {
+    this.sources.push(source.uri);
+    this.isLoaded = false;
+    setTimeout(() => {
+      this.isLoaded = true;
+      this.duration = 60;
+      this.emit(false);
+      this.emit(true);
+    }, 5);
+  });
+
+  play = jest.fn(async () => {
+    this.playing = true;
+  });
+
+  pause = jest.fn(async () => {
+    this.playing = false;
+  });
+
+  seekTo = jest.fn(async (sec: number) => {
+    this.currentTime = sec;
+  });
+
+  setPlaybackRate = jest.fn();
+
+  addListener(event: string, cb: (s: {isLoaded: boolean}) => void) {
+    if (event === 'playbackStatusUpdate') this.listeners.add(cb);
+    return {
+      remove: () => {
+        this.listeners.delete(cb);
+      },
+    };
+  }
+
+  private emit(isLoaded: boolean) {
+    for (const cb of [...this.listeners]) cb({isLoaded});
+  }
+}
+
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+
+function inject(player: FakeAudioPlayer): void {
+  expoAudioService.setPlayer(
+    player as unknown as Parameters<typeof expoAudioService.setPlayer>[0],
+  );
+}
+
+/** The mini-player state after a boot restore: a track, paused. */
+function showRestoredTrack(): void {
+  const store = usePlayerStore.getState();
+  store.updateQueueState({
+    tracks: [
+      {
+        id: 'reciter-1:44',
+        url: RESTORED_URL,
+        title: 'Surah 44',
+        artist: 'Test Reciter',
+        reciterId: 'reciter-1',
+        reciterName: 'Test Reciter',
+        surahId: '44',
+      } as unknown as Track,
+    ],
+    currentIndex: 0,
+  });
+  store.updatePlaybackState({state: 'paused', position: 30, duration: 60});
+}
+
+describe('playerStore.play() before setPlayer (early tap)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    expoAudioService.reset();
+    usePlayerStore.getState().reset();
+  });
+
+  it('E1: a tap before setPlayer does not show playing during the wait, and plays once the player arrives', async () => {
+    showRestoredTrack();
+
+    const tap = usePlayerStore.getState().play();
+    await sleep(10);
+    // No player yet: the button must not show Pause.
+    expect(usePlayerStore.getState().playback.state).not.toBe('playing');
+
+    const player = new FakeAudioPlayer();
+    inject(player);
+    await tap;
+
+    expect(player.play).toHaveBeenCalledTimes(1);
+    const state = usePlayerStore.getState();
+    expect(state.playback.state).toBe('playing');
+    expect(state.loading.trackLoading).toBe(false);
+  });
+
+  it('E2: no player within the wait -> no crash, the state is not stuck on playing, loading ends', async () => {
+    jest.useFakeTimers();
+    try {
+      showRestoredTrack();
+
+      const tap = usePlayerStore.getState().play();
+      await jest.advanceTimersByTimeAsync(PLAYER_WAIT_MS);
+      await expect(tap).resolves.toBeUndefined();
+
+      const state = usePlayerStore.getState();
+      expect(state.playback.state).toBe('paused');
+      expect(state.loading.trackLoading).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // Safety tests (not regressions): they pass on the unfixed code too, where
+  // play() never waits. They prove the wait does not re-open the #266 ghost
+  // playback race.
+  it('E3 (safety): stop() during the wait -> no play() when the player arrives, state stays stopped', async () => {
+    showRestoredTrack();
+
+    const tap = usePlayerStore.getState().play();
+    await sleep(10);
+    await usePlayerStore.getState().stop();
+
+    const player = new FakeAudioPlayer();
+    inject(player);
+    await tap;
+    await sleep(20);
+
+    expect(player.play).not.toHaveBeenCalled();
+    const state = usePlayerStore.getState();
+    expect(state.playback.state).toBe('stopped');
+    expect(state.queue.tracks).toHaveLength(0);
+    expect(state.loading.trackLoading).toBe(false);
+  });
+
+  it('E4 (safety): playerStore.cleanup() during the wait -> no play() when the player arrives', async () => {
+    showRestoredTrack();
+
+    const tap = usePlayerStore.getState().play();
+    await sleep(10);
+    await usePlayerStore.getState().cleanup();
+
+    const player = new FakeAudioPlayer();
+    inject(player);
+    await tap;
+    await sleep(20);
+
+    expect(player.play).not.toHaveBeenCalled();
+    expect(usePlayerStore.getState().playback.state).not.toBe('playing');
+  });
+
+  it('E5: a newer load during the wait -> the stale tap does not start the new source and does not show playing', async () => {
+    showRestoredTrack();
+
+    const tap = usePlayerStore.getState().play();
+    await sleep(10);
+    // A load with no play (for example the boot restore load of another
+    // source) starts while the tap waits.
+    const load = expoAudioService.loadTrack(OTHER_URL);
+
+    const player = new FakeAudioPlayer();
+    inject(player);
+    await tap;
+    await load;
+
+    expect(player.sources).toEqual([OTHER_URL]);
+    expect(player.play).not.toHaveBeenCalled();
+    expect(usePlayerStore.getState().playback.state).not.toBe('playing');
+  });
+});
