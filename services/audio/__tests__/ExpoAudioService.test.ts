@@ -175,17 +175,187 @@ describe('ExpoAudioService — Group A characterization', () => {
     expect(service.getPlayer()).not.toBe(first);
   });
 
-  // @ai playback-health: a load that throws must still spend the store's
-  // load-then-play mark, so the mark cannot leak to a later load.
-  it('loadTrack() reports the load to playback-health before the player check', async () => {
+  // @ai Boot-order race (planning/boot-restore-player-order-plan.md). On a
+  // cold start, restoreSession can call loadTrack() before ExpoAudioProvider
+  // calls setPlayer(). The load must wait for the player, not throw.
+  it('B1: loadTrack() before setPlayer() waits for the player, then loads', async () => {
     const service = ExpoAudioService.getInstance();
     service.reset();
-    await expect(
-      service.loadTrack('https://cdn.example.test/x.mp3'),
-    ).rejects.toThrow('Player not set');
-    expect(notePlaybackLoad).toHaveBeenCalledWith(
-      'https://cdn.example.test/x.mp3',
+    const url = 'https://cdn.example.test/restore.mp3';
+
+    const load = service.loadTrack(url);
+    const settled = jest.fn();
+    load.then(settled, settled);
+    // Let any immediate rejection reach the handler.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(settled).not.toHaveBeenCalled();
+
+    const player = new FakeAudioPlayer();
+    player.replace.mockImplementationOnce(async () => {
+      player.isLoaded = false;
+      setTimeout(() => player.simulateLoaded(60), 0);
+    });
+    service.setPlayer(
+      player as unknown as Parameters<typeof service.setPlayer>[0],
     );
+    await load;
+
+    expect(player.replace).toHaveBeenCalledWith({uri: url});
+    expect(service.getCurrentUrl()).toBe(url);
+    expect(service.getPlaybackState()).toBe('ready');
+    expect(notePlaybackLoad).toHaveBeenCalledWith(url);
+  });
+
+  // @ai playback-health: a load that fails must still spend the store's
+  // load-then-play mark, so the mark cannot leak to a later load. The error
+  // contract stays: no player within the wait -> "Player not set".
+  it('B2: loadTrack() rejects with Player not set when no player arrives within the wait', async () => {
+    jest.useFakeTimers();
+    try {
+      const service = ExpoAudioService.getInstance();
+      service.reset();
+      const url = 'https://cdn.example.test/x.mp3';
+
+      const load = service.loadTrack(url);
+      const settled = jest.fn();
+      load.then(settled, settled);
+      expect(notePlaybackLoad).toHaveBeenCalledWith(url);
+
+      await jest.advanceTimersByTimeAsync(9999);
+      expect(settled).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(1);
+      await expect(load).rejects.toThrow('Player not set');
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('B3: setPlayer() ends the wait and leaves no timer running', async () => {
+    jest.useFakeTimers();
+    try {
+      const service = ExpoAudioService.getInstance();
+      service.reset();
+      const url = 'https://cdn.example.test/y.mp3';
+
+      const load = service.loadTrack(url);
+      load.catch(() => undefined);
+      await Promise.resolve();
+
+      const player = new FakeAudioPlayer();
+      player.replace.mockImplementationOnce(async () => {
+        player.isLoaded = false;
+        player.simulateLoaded(60);
+      });
+      service.setPlayer(
+        player as unknown as Parameters<typeof service.setPlayer>[0],
+      );
+      await load;
+
+      expect(player.replace).toHaveBeenCalledWith({uri: url});
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // @ai Settings -> Clear cache calls playerStore.cleanup() -> service
+  // cleanup(). ExpoAudioProvider injects its useAudioPlayer() instance only on
+  // mount, so cleanup() must keep it, or every later load waits and fails.
+  it('B4: cleanup() keeps the injected player, so the next load runs at once on the same player', async () => {
+    const {service, player} = makeService();
+    player.replace.mockImplementation(async () => {
+      player.isLoaded = false;
+      player.simulateLoaded(60);
+    });
+
+    await service.loadTrack('https://cdn.example.test/before.mp3');
+    service.cleanup();
+    expect(service.getPlayer()).toBe(player);
+
+    const load = service.loadTrack('https://cdn.example.test/after.mp3');
+    // No player wait: replace() runs in the same tick as the call.
+    expect(player.replace).toHaveBeenCalledTimes(2);
+    expect(player.replace).toHaveBeenLastCalledWith({
+      uri: 'https://cdn.example.test/after.mp3',
+    });
+    await load;
+    expect(service.getCurrentUrl()).toBe('https://cdn.example.test/after.mp3');
+  });
+
+  // @ai A load that waited for the player is stale when a newer load started
+  // during the wait. It must return without replace(), so the older source
+  // never reaches the native player before the newer one.
+  it('B5: a newer loadTrack() during the player wait drops the older load before replace()', async () => {
+    const service = ExpoAudioService.getInstance();
+    service.reset();
+
+    const older = service.loadTrack('https://cdn.example.test/older.mp3');
+    const newer = service.loadTrack('https://cdn.example.test/newer.mp3');
+
+    const player = new FakeAudioPlayer();
+    player.replace.mockImplementation(async () => {
+      player.isLoaded = false;
+      player.simulateLoaded(60);
+    });
+    service.setPlayer(
+      player as unknown as Parameters<typeof service.setPlayer>[0],
+    );
+    await Promise.all([older, newer]);
+
+    expect(player.replace).toHaveBeenCalledTimes(1);
+    expect(player.replace).toHaveBeenCalledWith({
+      uri: 'https://cdn.example.test/newer.mp3',
+    });
+    expect(service.getCurrentUrl()).toBe('https://cdn.example.test/newer.mp3');
+  });
+
+  // @ai A play() that lands while a load is still in flight (for example a
+  // tap on the restored track during the boot restore load) sets 'playing'.
+  // The load must not write 'ready' over it when it finishes.
+  it('B6: play() during a load keeps the playing state when the load finishes', async () => {
+    const {service, player} = makeService();
+    let finishLoad: () => void = () => undefined;
+    player.replace.mockImplementationOnce(async () => {
+      player.isLoaded = false;
+      finishLoad = () => player.simulateLoaded(60);
+    });
+
+    const load = service.loadTrack('https://cdn.example.test/slow.mp3');
+    await Promise.resolve();
+    await service.play();
+    expect(service.getPlaybackState()).toBe('playing');
+
+    finishLoad();
+    await load;
+    expect(service.getPlaybackState()).toBe('playing');
+    expect(service.getCurrentUrl()).toBe('https://cdn.example.test/slow.mp3');
+  });
+
+  // @ai A load that a newer load supersedes during its own load must not write
+  // service state. Only the newer load reports 'ready'.
+  it('B7: a load superseded during its load writes no state', async () => {
+    const {service, player} = makeService();
+    const finishers: Array<() => void> = [];
+    player.replace.mockImplementation(async () => {
+      player.isLoaded = false;
+      finishers.push(() => player.simulateLoaded(60));
+    });
+    const states: ExpoAudioServiceState['playbackState'][] = [];
+    service.addStateListener(s => states.push(s.playbackState));
+
+    const older = service.loadTrack('https://cdn.example.test/older.mp3');
+    await Promise.resolve();
+    const newer = service.loadTrack('https://cdn.example.test/newer.mp3');
+    await Promise.resolve();
+    finishers.forEach(finish => finish());
+    await Promise.all([older, newer]);
+
+    expect(states.filter(s => s === 'ready')).toHaveLength(1);
+    expect(service.getCurrentUrl()).toBe('https://cdn.example.test/newer.mp3');
+    expect(service.getPlaybackState()).toBe('ready');
   });
 
   // ---------------------------------------------------------------- A3 ---

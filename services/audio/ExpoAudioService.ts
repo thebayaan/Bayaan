@@ -34,9 +34,23 @@ interface ExpoAudioServiceState {
 
 type StateListener = (state: ExpoAudioServiceState) => void;
 
+/**
+ * @ai How long loadTrack() waits for setPlayer() before it gives up. On a cold
+ * start, restoreSession can reach loadTrack() before ExpoAudioProvider mounts
+ * and injects the player (planning/boot-restore-player-order-plan.md). The
+ * mount takes well under a second on a Pixel 3. The limit only stops a hang
+ * when the provider never mounts.
+ */
+export const PLAYER_WAIT_MS = 10000;
+
 class ExpoAudioService {
   private static instance: ExpoAudioService;
   private player: AudioPlayer | null = null;
+  // @ai Loads that wait for setPlayer(). Each entry clears its own timer.
+  private playerWaiters: Set<() => void> = new Set();
+  // @ai Increments on each loadTrack() and each cleanup(). A load that waited
+  // for the player compares it after the wait, to learn if it is stale.
+  private loadGeneration = 0;
   private isInitialized = false;
   private currentUrl: string | null = null;
   private stateListeners: Set<StateListener> = new Set();
@@ -100,6 +114,27 @@ class ExpoAudioService {
   setPlayer(player: AudioPlayer): void {
     this.player = player;
     if (__DEV__) console.log('[ExpoAudioService] Player instance set');
+    // @ai Release every load that arrived before the player (boot order).
+    const waiters = [...this.playerWaiters];
+    this.playerWaiters.clear();
+    waiters.forEach(release => release());
+  }
+
+  /**
+   * @ai Resolve when a player exists, or after `timeoutMs`. Never rejects.
+   * The caller re-checks `this.player`. A resolved wait leaves no timer.
+   */
+  private waitForPlayer(timeoutMs: number): Promise<void> {
+    if (this.player) return Promise.resolve();
+    return new Promise<void>(resolve => {
+      const release = (): void => {
+        clearTimeout(timer);
+        this.playerWaiters.delete(release);
+        resolve();
+      };
+      const timer = setTimeout(release, timeoutMs);
+      this.playerWaiters.add(release);
+    });
   }
 
   /**
@@ -116,6 +151,15 @@ class ExpoAudioService {
     return this.player !== null;
   }
 
+  /**
+   * @ai The current load generation. restoreSession reads it when it schedules
+   * its load, and compares it later to learn if another load or a cleanup()
+   * started after that point.
+   */
+  getLoadGeneration(): number {
+    return this.loadGeneration;
+  }
+
   // ========== TRACK LOADING ==========
 
   /**
@@ -127,6 +171,19 @@ class ExpoAudioService {
     // Before the player check, so a load that throws still spends the store's
     // load-then-play mark.
     notePlaybackLoad(url);
+
+    // @ai Boot order: wait for ExpoAudioProvider to inject the player instead
+    // of failing a load that arrived first. A caller that supersedes the load
+    // meanwhile (playerStore playOpId) re-checks after this await as before.
+    const generation = ++this.loadGeneration;
+    if (!this.player) {
+      await this.waitForPlayer(PLAYER_WAIT_MS);
+      // @ai A newer loadTrack() or a cleanup() started during the wait. The
+      // newer work owns the player, so this stale load must not replace() its
+      // source. The callers stop their next step on their own: playerStore
+      // through playOpId, restoreSession through restoreStillOwnsPlayer().
+      if (generation !== this.loadGeneration) return;
+    }
 
     if (!this.player) {
       throw new Error(
@@ -158,8 +215,17 @@ class ExpoAudioService {
       // Wait for the player to report the new source is loaded (event-driven)
       await ready;
 
+      // @ai A newer loadTrack() or a cleanup() started during this load. The
+      // newer work owns the service state, so this stale load writes nothing.
+      if (generation !== this.loadGeneration) return;
+
       this.currentUrl = url;
-      this.playbackState = 'ready';
+      // @ai A play() that landed during the load already set 'playing' (for
+      // example a tap on the restored track during the boot restore load).
+      // Do not report the playing source as only 'ready'. Read through the
+      // getter: play() can change the field during the awaits above, which
+      // TypeScript's narrowing from the 'loading' write does not model.
+      if (this.getPlaybackState() !== 'playing') this.playbackState = 'ready';
       this.lastError = null;
       this.notifyListeners();
 
@@ -170,10 +236,13 @@ class ExpoAudioService {
         );
     } catch (error) {
       console.error('[ExpoAudioService] Failed to load track:', error);
-      this.playbackState = 'error';
-      this.lastError =
-        error instanceof Error ? error : new Error(String(error));
-      this.notifyListeners();
+      // @ai Only the current load reports its failure in the service state.
+      if (generation === this.loadGeneration) {
+        this.playbackState = 'error';
+        this.lastError =
+          error instanceof Error ? error : new Error(String(error));
+        this.notifyListeners();
+      }
       throw error;
     }
   }
@@ -507,7 +576,12 @@ class ExpoAudioService {
   cleanup(): void {
     // @ai REPORT-ONLY playback-health: a torn-down player ends the attempt.
     notePlaybackPaused();
-    this.player = null;
+    // @ai Keep the injected player. It is the persistent useAudioPlayer()
+    // instance that ExpoAudioProvider owns. The provider injects it only once,
+    // on mount, so a null here made every later load fail until a restart
+    // (Settings -> Clear cache calls playerStore.cleanup()). A load that waits
+    // for the player is now stale, so end its claim.
+    this.loadGeneration++;
     this.currentUrl = null;
     this.playbackState = 'idle';
     this.lastError = null;
@@ -521,6 +595,10 @@ class ExpoAudioService {
   reset(): void {
     this.cleanup();
     this.isInitialized = false;
+    // @ai Test isolation only: drop the player (cleanup() keeps it) and end
+    // any waiting load now. That load then returns as stale.
+    this.player = null;
+    [...this.playerWaiters].forEach(release => release());
   }
 }
 

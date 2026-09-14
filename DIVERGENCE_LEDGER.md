@@ -816,6 +816,22 @@ boolean flag `playback_health` (fails closed; every change applies at once).
 | `services/analytics/AnalyticsService.ts` — `captureDiagnosticEvent()` | A public pass-through to the private `capture()` chokepoint (dev/simulator drop + consent gate still apply). | Lets a diagnostics module own its event names without editing the upstream-shared `events.ts`. | ⚠️ Partial — a generic seam, but no upstream caller. | Local-only | n/a |
 | `app/_layout.tsx` `AnalyticsConnector` + `config/featureFlags.ts` `playbackHealthTelemetry` | `useFeatureFlag('playback_health')` pushed into `setPlaybackHealthEnabled()` on every change; a build flag as the hard local off. | Live, fail-closed gate (no first-value latch — the #407 bug). | ❌ No | Local-only | n/a |
 
+### 2026-09-13 — Boot restore vs. player mount order
+
+A fix, not a sprint. The PR #417 review found it. On a cold start,
+`restoreSession` loads the restored track on a 100 ms timer, but
+`ExpoAudioProvider` injects the player only after the app is ready. When the
+load ran first, `loadTrack` threw `Player not set`. The mini-player then
+showed the track, and a tap showed Pause but played no audio. A forced-order
+release build on the Pixel 3 proved that failure. In 12 natural cold starts
+the player came first. The same code is on Bayaan `develop`. Plan and device
+evidence: `planning/boot-restore-player-order-plan.md`. TECH_DEBT #218.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/audio/ExpoAudioService.ts` — `loadTrack` waits for `setPlayer` | `loadTrack` waits up to `PLAYER_WAIT_MS` (10 s) for the player instead of throwing at once. `setPlayer` releases every waiting load. The wait never rejects and leaves no timer. With no player after the wait, it throws the same `Player not set`. `notePlaybackLoad` still runs first. A load generation counter (incremented by `loadTrack` and `cleanup()`) makes a load that waited return without `replace()` when newer work started during the wait. `cleanup()` keeps the injected player: it is the persistent `useAudioPlayer()` instance, injected once on mount, and the old `player = null` stopped every later play after Settings → Clear cache until a restart. Upstream `cleanup()` still sets `player = null`. `reset()` (test-only) drops the player and releases the waiters. | The service owns its only dependency, so it owns the wait. Every early caller gets the fix. | ✅ Yes — upstream `loadTrack` has the same throw and `_layout.tsx` has the same order. Goodwill Bayaan PR owed (TECH_DEBT #218). | Local (this PR) | fix |
+| `services/player/utils/restoreSession.ts` — `restoreStillOwnsPlayer` guard (was `isStillRestoreTrack`) | Before the load and after it, the restore returns when the queue's current track URL is no longer the restore URL, **or** when the service load generation moved since the restore scheduled its load (`getLoadGeneration()`). The 3 s hydration timer is cleared on settle. In `ExpoAudioService`, a load superseded during its load writes no state, and a finished load never writes `ready` over `playing`. | With the wait, a user pick during the wait queued a second load, and the restore seek then moved the user's track to the restored position (Jest R-b). A user pick of the SAME surah kept the URL check true, so the restore still seeked, and the service state went from `playing` to `ready` (second PR #422 review, L3; Jest R-c1, R-c2, B6, B7). This file was byte-identical to upstream before. | ✅ Yes — it goes with the row above. | Local (this PR) | fix |
+
 ### 2026-09-02 — Mushaf phone-landscape horizontal safe area (#349)
 
 Daily-loop fix, NOT a formal sprint. On a notched / Dynamic Island iPhone held
