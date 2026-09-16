@@ -33,7 +33,7 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-- **auto/2026-09-16** — daily auto-sprint (policy mode) · Status: **Active** · Branch `auto/2026-09-16` · Worktree `~/claude/qariah-v2-auto-2026-09-16` · Kickoff 2026-09-16 15:04 PDT · Stories: adopt #442 #423 (refs #421); 0 pickups · File footprint: `components/player/v2/MiniPlayer/index.tsx`, `scripts/lib/evidence-block.mjs`, `DIVERGENCE_LEDGER.md` · External-state-write claims: TestFlight `com.qariah.app.beta` + Play internal track (one build each) · VERSION_CODE_OFFSET unchanged · TestFlight beta: pending
+- **auto/2026-09-16** — daily auto-sprint (policy mode) · Status: **Active — HARD STOP 2026-09-16 (iOS build fails on Xcode 27.0; see plan)** · Branch `auto/2026-09-16` · Worktree `~/claude/qariah-v2-auto-2026-09-16` · Kickoff 2026-09-16 15:04 PDT · Stories: adopt #442 #423 (refs #421); 0 pickups · File footprint: `components/player/v2/MiniPlayer/index.tsx`, `scripts/lib/evidence-block.mjs`, `DIVERGENCE_LEDGER.md` · External-state-write claims: TestFlight `com.qariah.app.beta` + Play internal track (one build each) · VERSION_CODE_OFFSET unchanged · Tier 2: Android 5/5 PASS (vc1973, Pixel 3), iOS FAIL (build) · TestFlight beta: n/a (not uploaded) · Play internal: n/a (not uploaded) · sprint PR [#445](https://github.com/omar-zarka/qariah-v2/pull/445)
 
 ---
 
