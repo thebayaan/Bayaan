@@ -15,16 +15,19 @@ class QariahBootSplashModule : Module() {
 
     // Remove the native boot overlay (fade). Called where JS hides the splash.
     Function("dismiss") {
-      QariahBootSplash.dismiss(appContext.reactContext)
+      QariahBootSplash.dismiss(appContext.reactContext ?: appContext.currentActivity)
     }
 
     // Store the remote PostHog flag value. It applies at the NEXT cold start.
     Function("setEnabledForNextLaunch") { enabled: Boolean ->
-      QariahBootSplash.setEnabledForNextLaunch(appContext.reactContext, enabled)
+      QariahBootSplash.setEnabledForNextLaunch(
+        appContext.reactContext ?: appContext.currentActivity,
+        enabled
+      )
     }
 
     // The mode this process uses: control | treatment | fallback |
-    // lab-control | lab-treatment.
+    // lab-control | lab-treatment | lab-treatment-c1b.
     Function("getMode") {
       QariahBootSplash.getMode()
     }

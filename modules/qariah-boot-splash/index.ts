@@ -13,6 +13,7 @@ export type BootSplashMode =
   | 'fallback'
   | 'lab-control'
   | 'lab-treatment'
+  | 'lab-treatment-c1b'
   | 'unavailable';
 
 interface NativeShape {
