@@ -6,6 +6,10 @@
 
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {mkdtempSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {
   validate,
   extractBlock,
@@ -101,5 +105,62 @@ describe('evidence-block.validate', () => {
       sentry: 'QARIAHV2-C (2 events / 1 users)',
     });
     assert.equal(validate(sk).ok, true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// CLI contract.
+//
+// These guard the failure that motivated the fix: an EMPTY read used to print
+// the ordinary {ok:false, missing:["evidence block"]} verdict, so a `gh` call
+// that returned nothing was indistinguishable from an issue that genuinely had
+// no evidence — and would silently hold a properly documented bug. Empty input
+// must exit 2 and must never produce the missing-evidence shape.
+describe('CLI', () => {
+  const CLI = new URL('../lib/evidence-block.mjs', import.meta.url).pathname;
+
+  const run = (args, input) =>
+    spawnSync(process.execPath, [CLI, ...args], {
+      input: input ?? '',
+      encoding: 'utf8',
+    });
+
+  const GOOD_FILE = join(mkdtempSync(join(tmpdir(), 'evb-')), 'issue.md');
+  writeFileSync(GOOD_FILE, GOOD_SENTRY);
+
+  it('accepts --file=<path>', () => {
+    assert.equal(run([`--file=${GOOD_FILE}`]).status, 0);
+  });
+
+  it('accepts --file <path> (the space form the docstring showed)', () => {
+    assert.equal(run(['--file', GOOD_FILE]).status, 0);
+  });
+
+  it('accepts stdin', () => {
+    assert.equal(run([], GOOD_SENTRY).status, 0);
+  });
+
+  it('exits 1 — a verdict — when the text genuinely has no block', () => {
+    const r = run([], 'just prose, no evidence here');
+    assert.equal(r.status, 1);
+    assert.deepEqual(JSON.parse(r.stdout).missing, ['evidence block']);
+  });
+
+  it('exits 2 on empty stdin, and NOT with the missing-evidence shape', () => {
+    const r = run([], '');
+    assert.equal(r.status, 2);
+    const out = JSON.parse(r.stdout);
+    assert.equal(out.error, 'empty input');
+    assert.equal(out.missing, undefined);
+  });
+
+  it('exits 2 when --file has no path', () => {
+    assert.equal(run(['--file']).status, 2);
+  });
+
+  it('exits 2 when the file does not exist', () => {
+    const r = run(['--file=/nonexistent/nope.md']);
+    assert.equal(r.status, 2);
+    assert.equal(JSON.parse(r.stdout).missing, undefined);
   });
 });
