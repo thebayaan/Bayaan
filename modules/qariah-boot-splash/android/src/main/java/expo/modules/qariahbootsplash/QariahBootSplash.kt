@@ -20,6 +20,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.ViewTreeObserver
+import android.view.Window
+import android.view.WindowInsetsController
 import android.widget.FrameLayout
 import android.widget.ImageView
 import java.io.File
@@ -68,6 +70,16 @@ import java.util.concurrent.Executors
  * (BuildConfig.QARIAH_LAB) also accepts the launch intent extras
  * `qariah_lab_nonblocking_splash` (boolean) and `qariah_lab_splash_variant`
  * ("c1b": the content view stays INVISIBLE until dismiss) for a same-build A/B.
+ * With `--ez qariah_lab_persist true` a lab launch also writes the arm to the
+ * marker files, so a later real launcher tap uses it; JS then does not
+ * overwrite it. `--es qariah_lab_splash_variant clear` removes the lab markers.
+ *
+ * TIME LIMIT (review R7): OVERLAY_TIME_LIMIT_MS of STARTED time; it pauses at
+ * onStop and resumes at onStart. The JS 12 s force-reveal is unchanged.
+ *
+ * NAVIGATION BAR (review R8): while the overlay shows, the navigation bar gets
+ * the splash colour, no contrast scrim and light icons, like the system
+ * splash; each value is restored only if it still holds what was set here.
  *
  * CRASH GUARD (field "treatment" only). While a treatment process is started
  * and not yet dismissed, the guard file holds a mark (pid + time); onStop and
@@ -90,8 +102,12 @@ object QariahBootSplash {
   const val FLAG_FILE = "qariah_boot_nonblocking_splash.on"
   const val FALLBACK_FILE = "qariah_boot_nonblocking_splash.fallback"
   const val GUARD_FILE = "qariah_boot_nonblocking_splash.guard"
+  // Lab builds only: a persisted lab arm (see resolveMode).
+  const val LAB_C1B_FILE = "qariah_boot_nonblocking_splash.lab-c1b"
+  const val LAB_PERSIST_FILE = "qariah_boot_nonblocking_splash.lab-persist"
   const val LAB_EXTRA = "qariah_lab_nonblocking_splash"
   const val LAB_VARIANT_EXTRA = "qariah_lab_splash_variant"
+  const val LAB_PERSIST_EXTRA = "qariah_lab_persist"
   const val MAX_FOREGROUND_DEATHS = 3
   const val OVERLAY_TIME_LIMIT_MS = 30_000L
   private const val FADE_MS = 200L
@@ -128,7 +144,16 @@ object QariahBootSplash {
   private var modeResolved = false
   private var dismissed = false
   private var overlayGone = false // removed by dismiss or by the time limit
-  private var timeLimitScheduled = false
+  // Overlay time limit counts STARTED time only (review R7): paused at onStop.
+  private var timeLimitRemainingMs = OVERLAY_TIME_LIMIT_MS
+  private var timeLimitStartedAt = -1L // uptimeMillis while running, else -1
+  // Navigation bar state saved while the overlay shows (review R8).
+  private var navWindowRef: WeakReference<Window>? = null
+  private var navApplied = false
+  private var savedNavColor = 0
+  private var appliedNavColor = 0
+  private var savedNavContrast = true
+  private var savedLightNavIcons = false
   private var lifecycleCallbacks: Application.ActivityLifecycleCallbacks? = null
   private var mainActivityClass: String? = null
   private var appContext: Context? = null
@@ -210,7 +235,7 @@ object QariahBootSplash {
         setForegroundMark(true)
         startLogoDecode(activity, prestart = false)
         addOverlay(activity)
-        scheduleTimeLimit()
+        resumeTimeLimit()
       }
       true
     } catch (t: Throwable) {
@@ -254,6 +279,9 @@ object QariahBootSplash {
     val ctx = (context ?: appContext)?.applicationContext ?: return
     io.execute {
       try {
+        // A lab build that persisted an arm keeps it; the remote flag must not
+        // overwrite a lab experiment (lab builds only create this file).
+        if (File(dir(ctx), LAB_PERSIST_FILE).exists()) return@execute
         val flag = File(dir(ctx), FLAG_FILE)
         if (flag.exists() == enabled) return@execute
         if (enabled) flag.createNewFile() else deleteQuietly(flag)
@@ -269,21 +297,57 @@ object QariahBootSplash {
   private fun resolveMode(activity: Activity, allowLabOverride: Boolean): String {
     val intent = activity.intent
     if (allowLabOverride && intent != null && intent.hasExtra(LAB_EXTRA)) {
-      if (!intent.getBooleanExtra(LAB_EXTRA, false)) return MODE_LAB_CONTROL
-      return if (intent.getStringExtra(LAB_VARIANT_EXTRA) == "c1b") {
-        MODE_LAB_TREATMENT_C1B
-      } else {
-        MODE_LAB_TREATMENT
+      val variant = intent.getStringExtra(LAB_VARIANT_EXTRA)
+      val treatment = intent.getBooleanExtra(LAB_EXTRA, false)
+      val c1b = treatment && variant == "c1b"
+      // Lab persist-arm: with `--ez qariah_lab_persist true` the extra also
+      // writes the markers, so a later REAL launcher tap (no extra) uses the
+      // same arm. Opt-in, so the interleaved A/B runs (extra only) do not flip
+      // the markers between arms: a persisted "on" marker would start the logo
+      // decode in Application.onCreate of the next CONTROL run. Variant
+      // "clear" removes the lab markers and hands the flag back to JS/PostHog.
+      val clear = variant == "clear"
+      if (clear || intent.getBooleanExtra(LAB_PERSIST_EXTRA, false)) {
+        persistLabArm(activity, treatment, c1b, clear)
       }
+      if (!treatment) return MODE_LAB_CONTROL
+      return if (c1b) MODE_LAB_TREATMENT_C1B else MODE_LAB_TREATMENT
     }
     // Normally done in Application.onCreate; this covers a missed listener.
     checkMarkers(activity)
     if (!flagOnAtStart) return MODE_CONTROL
+    if (allowLabOverride && File(dir(activity), LAB_C1B_FILE).exists()) {
+      return MODE_LAB_TREATMENT_C1B // persisted lab C1b arm (lab builds only)
+    }
     if (fallbackAtStart) {
       Log.w(TAG, "boot splash fallback after $MAX_FOREGROUND_DEATHS foreground deaths")
       return MODE_FALLBACK
     }
     return MODE_TREATMENT
+  }
+
+  /** Lab builds only. Writes (or clears) the markers for a persisted arm. */
+  private fun persistLabArm(context: Context, treatment: Boolean, c1b: Boolean, clear: Boolean) {
+    val ctx = context.applicationContext
+    io.execute {
+      try {
+        val d = dir(ctx)
+        val flag = File(d, FLAG_FILE)
+        val c1bFile = File(d, LAB_C1B_FILE)
+        val persist = File(d, LAB_PERSIST_FILE)
+        if (clear) {
+          deleteQuietly(flag); deleteQuietly(c1bFile); deleteQuietly(persist)
+        } else {
+          if (treatment) flag.createNewFile() else deleteQuietly(flag)
+          if (c1b) c1bFile.createNewFile() else deleteQuietly(c1bFile)
+          persist.createNewFile()
+        }
+        guardDeaths = 0
+        deleteQuietly(File(d, GUARD_FILE))
+        deleteQuietly(File(d, FALLBACK_FILE))
+      } catch (_: Throwable) {
+      }
+    }
   }
 
   // --- crash guard (io thread) ------------------------------------------------
@@ -373,12 +437,19 @@ object QariahBootSplash {
     if (lifecycleCallbacks != null) return
     val cb = object : Application.ActivityLifecycleCallbacks {
       override fun onActivityStarted(a: Activity) {
-        if (a.javaClass.name == mainActivityClass) setForegroundMark(true)
+        if (a.javaClass.name != mainActivityClass) return
+        setForegroundMark(true)
+        resumeTimeLimit()
       }
       override fun onActivityStopped(a: Activity) {
+        if (a.javaClass.name != mainActivityClass) return
         // A stop before dismiss is a user or system move to the background,
         // not a crash: clear the mark (queued; no main-thread wait).
-        if (a.javaClass.name == mainActivityClass) setForegroundMark(false)
+        setForegroundMark(false)
+        // The boot runs slowly in the background; do not let that time use
+        // up the overlay limit (it removed the overlay before app-ready on
+        // the Pixel 3 after BACK + relaunch).
+        pauseTimeLimit()
       }
       override fun onActivityCreated(a: Activity, b: Bundle?) {}
       override fun onActivityResumed(a: Activity) {}
@@ -396,15 +467,27 @@ object QariahBootSplash {
     lifecycleCallbacks = null
   }
 
-  private fun scheduleTimeLimit() {
-    if (timeLimitScheduled) return
-    timeLimitScheduled = true
-    mainHandler.postDelayed({
-      if (!dismissed && !overlayGone) {
-        Log.w(TAG, "boot splash overlay time limit ${OVERLAY_TIME_LIMIT_MS} ms reached; removed")
-        removeOverlay()
-      }
-    }, OVERLAY_TIME_LIMIT_MS)
+  private val timeLimitRunnable = Runnable {
+    timeLimitStartedAt = -1L
+    if (!dismissed && !overlayGone) {
+      Log.w(TAG, "boot splash overlay time limit ${OVERLAY_TIME_LIMIT_MS} ms of started time reached; removed")
+      removeOverlay()
+    }
+  }
+
+  /** Main thread. Idempotent. Runs the limit while the activity is started. */
+  private fun resumeTimeLimit() {
+    if (dismissed || overlayGone || timeLimitStartedAt >= 0) return
+    timeLimitStartedAt = SystemClock.uptimeMillis()
+    mainHandler.postDelayed(timeLimitRunnable, timeLimitRemainingMs.coerceAtLeast(0L))
+  }
+
+  /** Main thread. Keeps the unused part of the limit for the next start. */
+  private fun pauseTimeLimit() {
+    if (timeLimitStartedAt < 0) return
+    mainHandler.removeCallbacks(timeLimitRunnable)
+    timeLimitRemainingMs -= SystemClock.uptimeMillis() - timeLimitStartedAt
+    timeLimitStartedAt = -1L
   }
 
   // --- logo (decode on io, set on main) ---------------------------------------
@@ -473,6 +556,9 @@ object QariahBootSplash {
   /** Fades out and removes the overlay; restores the content view. */
   private fun removeOverlay() {
     overlayGone = true
+    mainHandler.removeCallbacks(timeLimitRunnable)
+    timeLimitStartedAt = -1L
+    restoreNavigationBar()
     contentRef?.get()?.let { content ->
       content.importantForAccessibility = contentA11yBefore
       if (content.visibility == View.INVISIBLE) content.visibility = View.VISIBLE
@@ -498,8 +584,9 @@ object QariahBootSplash {
     val bgId = res.getIdentifier("splashscreen_background", "color", activity.packageName)
     val density = res.displayMetrics.density
 
+    val splashColor = if (bgId != 0) activity.getColor(bgId) else null
     val overlay = FrameLayout(activity).apply {
-      if (bgId != 0) setBackgroundColor(activity.getColor(bgId))
+      if (splashColor != null) setBackgroundColor(splashColor)
       // Consume touches so nothing under the overlay reacts. Not focusable, so
       // key events still reach the Activity.
       isClickable = true
@@ -557,6 +644,84 @@ object QariahBootSplash {
     )
     overlayRef = WeakReference(overlay)
     iconRef = WeakReference(icon)
+    if (splashColor != null) applyNavigationBar(activity, splashColor)
     applyLogo() // the decode may already be done
+  }
+
+  // --- navigation bar while the overlay shows (review R8) ----------------------
+
+  /**
+   * With button navigation the app window shows its navigation-bar contrast
+   * scrim (and dark icons) over the overlay, a visible strip the system splash
+   * does not have. While the overlay shows: splash colour, no contrast scrim,
+   * light (white) icons like the system splash. Each saved value is restored
+   * at removal ONLY if it still holds the value set here, so a colour or
+   * appearance JS set during boot (NavigationBar.setBackgroundColorAsync) is
+   * kept. On targetSdk 35+ edge-to-edge the colour is ignored by the system,
+   * but the scrim switch still applies and the overlay itself draws under the
+   * bar.
+   */
+  @Suppress("DEPRECATION")
+  private fun applyNavigationBar(activity: Activity, splashColor: Int) {
+    try {
+      val w = activity.window ?: return
+      savedNavColor = w.navigationBarColor
+      appliedNavColor = splashColor
+      w.navigationBarColor = splashColor
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        savedNavContrast = w.isNavigationBarContrastEnforced
+        w.isNavigationBarContrastEnforced = false
+      }
+      savedLightNavIcons = isLightNavIcons(w)
+      if (savedLightNavIcons) setLightNavIcons(w, false)
+      navWindowRef = WeakReference(w)
+      navApplied = true
+    } catch (_: Throwable) {
+    }
+  }
+
+  @Suppress("DEPRECATION")
+  private fun restoreNavigationBar() {
+    if (!navApplied) return
+    navApplied = false
+    try {
+      val w = navWindowRef?.get() ?: return
+      if (w.navigationBarColor == appliedNavColor) w.navigationBarColor = savedNavColor
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !w.isNavigationBarContrastEnforced) {
+        w.isNavigationBarContrastEnforced = savedNavContrast
+      }
+      if (savedLightNavIcons && !isLightNavIcons(w)) setLightNavIcons(w, true)
+    } catch (_: Throwable) {
+    }
+    navWindowRef = null
+  }
+
+  @Suppress("DEPRECATION")
+  private fun isLightNavIcons(w: Window): Boolean = when {
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+      ((w.insetsController?.systemBarsAppearance ?: 0) and
+        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS) != 0
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
+      (w.decorView.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) != 0
+    else -> false
+  }
+
+  @Suppress("DEPRECATION")
+  private fun setLightNavIcons(w: Window, light: Boolean) {
+    when {
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+        w.insetsController?.setSystemBarsAppearance(
+          if (light) WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS else 0,
+          WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        )
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.O -> {
+        val v = w.decorView
+        v.systemUiVisibility = if (light) {
+          v.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        } else {
+          v.systemUiVisibility and View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+        }
+      }
+    }
   }
 }
