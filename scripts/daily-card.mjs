@@ -21,13 +21,23 @@
 //   node scripts/daily-card.mjs --since=14d
 //   node scripts/daily-card.mjs --ios='20% ▲ rising' --android='50%'
 //   node scripts/daily-card.mjs --json
+//   node scripts/daily-card.mjs --anr                # the ANR section only
+//   node scripts/daily-card.mjs --no-anr             # the card without it
 //
 // Env: POSTHOG_PERSONAL_API_TOKEN + POSTHOG_PROJECT_ID (required)
 //      SENTRY_READ_TOKEN + SENTRY_ORG + SENTRY_PROJECT (optional — without them
 //      the crash half of the failure section is omitted rather than guessed at)
+//      Play service account + APP_STORE_CONNECT_API_KEY_ID (optional — the ANR
+//      section prints `unavailable` for a source it cannot reach)
 
 import {existsSync, readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
+import {
+  fetchAscHang,
+  fetchPlayAnr,
+  fetchSentryAnr,
+  renderAnrCard,
+} from './lib/anr-card.mjs';
 
 const CONFIG_PATH = 'docs/operations/active-rollout.json';
 
@@ -433,6 +443,42 @@ async function sentryFailures(release, builds, cfg) {
   return [...seen.values()].sort((a, b) => b.users - a.users).slice(0, 5);
 }
 
+// --- ANR -----------------------------------------------------------------------
+//
+// Sentry sessions carry no OS, so each release's platform comes from PostHog:
+// the OS its cold starts report. A build number seen on both platforms (the
+// internal builds share numbers) gets no platform and is left out of the ANR
+// rates entirely, which also keeps the simulators and emulators out.
+async function collectAnr() {
+  const rows = await hogql(`SELECT properties.$app_build AS build,
+       countIf(properties.$os IN ('iOS', 'iPadOS')) AS ios,
+       countIf(properties.$os = 'Android') AS android
+     FROM events
+     WHERE event = 'cold_start_began' AND timestamp > now() - INTERVAL 35 DAY
+     GROUP BY build LIMIT ${ROW_CAP}`);
+  const platformOfBuild = new Map();
+  for (const [build, ios, android] of rows) {
+    const total = Number(ios) + Number(android);
+    if (!build || !total) continue;
+    if (Number(ios) / total >= 0.9)
+      platformOfBuild.set(String(build), 'iPhone');
+    else if (Number(android) / total >= 0.9) {
+      platformOfBuild.set(String(build), 'Android');
+    }
+  }
+  const [play, sentry, appStore] = await Promise.all([
+    fetchPlayAnr(),
+    fetchSentryAnr({
+      token: SENTRY_TOKEN,
+      org: SENTRY_ORG,
+      host: SENTRY_HOST,
+      platformOfBuild,
+    }),
+    fetchAscHang(),
+  ]);
+  return {play, sentry, appStore};
+}
+
 // --- ops sections (feedback graph) -------------------------------------------
 //
 // Four sections the daily auto-sprint and the fix loop hand the owner. Each
@@ -604,6 +650,7 @@ function render(
   failures,
   crashes,
   cfg,
+  anr,
 ) {
   const L = [];
   const platforms = byPlatform.map(r => ({
@@ -692,6 +739,7 @@ function render(
     if (ios) L.push(`iPhone  ${ios}`);
     if (android) L.push(`Android ${android}`);
   }
+  if (anr) L.push('', ...renderAnrCard(anr, today));
   if (!ARGS['no-ops']) L.push(...opsBlock());
   return L.join('\n');
 }
@@ -704,7 +752,22 @@ async function main() {
     process.exit(1);
   }
   const cfg = loadConfig();
-  const data = await collect(cfg);
+
+  if (ARGS.anr) {
+    const anr = await collectAnr();
+    if (ARGS.json) console.log(JSON.stringify(anr, null, 2));
+    else {
+      console.log(
+        renderAnrCard(anr, new Date().toLocaleDateString('en-CA')).join('\n'),
+      );
+    }
+    return;
+  }
+
+  const [data, anr] = await Promise.all([
+    collect(cfg),
+    ARGS['no-anr'] ? null : collectAnr(),
+  ]);
 
   // Column offsets: byPlatform is [platform, total, ...steps];
   // byBuild is [build, platform, total, ...steps].
@@ -717,10 +780,10 @@ async function main() {
   const crashes = await sentryFailures(data.release, builds, cfg);
 
   if (ARGS.json) {
-    console.log(JSON.stringify({...data, failures, crashes}, null, 2));
+    console.log(JSON.stringify({...data, failures, crashes, anr}, null, 2));
     return;
   }
-  console.log(render(data, idx, failures, crashes, cfg));
+  console.log(render(data, idx, failures, crashes, cfg, anr));
 }
 
 main().catch(e => {

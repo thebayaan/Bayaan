@@ -198,7 +198,7 @@ Guards: Sentry `beforeSend` drops `environment === 'development'` and simulator 
 
 - **Graph meta-health:** `scripts/check-ci-health.mjs` (loop Step 4b) — failing workflows and stalled crons, surfaced never fixed.
 - **Rollout watch:** loop Step 1.5 over `active-rollout.json`. Report-only. The iOS pause authority is per-rollout and currently retired (2026-09-04).
-- **Daily card:** `scripts/daily-card.mjs` — funnel, failures, then `SHIPPED`, `HELD`, `REPLY DRAFTS`, `CI FOLLOW-UP`. The card is GATE 2. Never hand-write it.
+- **Daily card:** `scripts/daily-card.mjs` — funnel, failures, ANR (v2 only: Play, Sentry, App Store Connect), then `SHIPPED`, `HELD`, `REPLY DRAFTS`, `CI FOLLOW-UP`. The card is GATE 2. Never hand-write it.
 
 ---
 
