@@ -5,21 +5,27 @@ import android.app.ActivityManager
 import android.app.Application
 import android.app.ApplicationExitInfo
 import android.content.Context
-import android.content.SharedPreferences
+import android.content.res.Configuration
 import android.graphics.Outline
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.ImageView
+import java.io.File
 import java.lang.ref.WeakReference
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
  * Qariah (ANR WS-C, hypothesis H1): a non-blocking boot splash for Android.
@@ -41,35 +47,49 @@ import java.lang.ref.WeakReference
  * SplashScreen.hideAsync() today (utils/bootSplash.ts). A native time limit
  * (OVERLAY_TIME_LIMIT_MS) removes it if JS never does.
  *
+ * NO MAIN-THREAD PREFS (review R5). The flag is a marker file in
+ * noBackupFilesDir (so a backup never restores it to another device). The main
+ * thread only stat()s it (and, when it exists, the fallback marker) in
+ * Application.onCreate. Every write (flag, crash-guard state, fallback marker)
+ * runs on one background thread, as temp file + rename, without fsync.
+ *
+ * LOGO OFF THE MAIN THREAD (review R6). When the flag is on, the logo decode
+ * starts on a background thread in Application.onCreate. In a lab launch it
+ * starts in onActivityCreated. The overlay shows its background colour at
+ * once and sets the image when the decode is done. One log line gives the
+ * decode time and whether the image was set before the overlay's first frame.
+ *
  * NOTE: in treatment the window draws early, so Android "Displayed" and the
  * Sentry app-start span move earlier. That is NOT a faster boot. The log line
  * "boot splash dismissed" is the "app ready" moment in both arms.
  *
- * THE FLAG. Fail-closed. The mode is read once in MainActivity.onCreate, before
- * JS runs, from SharedPreferences("qariah_boot"). JS writes the PostHog value
- * there for the NEXT launch. A missing value means today's behaviour.
- * A lab build (BuildConfig.QARIAH_LAB) also accepts the launch intent extras
+ * THE FLAG. Fail-closed. JS writes the PostHog value (marker present = on) for
+ * the NEXT launch. A missing marker means today's behaviour. A lab build
+ * (BuildConfig.QARIAH_LAB) also accepts the launch intent extras
  * `qariah_lab_nonblocking_splash` (boolean) and `qariah_lab_splash_variant`
  * ("c1b": the content view stays INVISIBLE until dismiss) for a same-build A/B.
  *
- * CRASH GUARD (field "treatment" only). While a treatment process is in the
- * foreground and not yet dismissed, a mark (pid + time) sits in the prefs. The
- * mark is cleared at onStop and at dismiss. At the next launch a mark that is
- * still there means that process died in the foreground before the app was
- * ready. On API 30+ ApplicationExitInfo decides: only REASON_CRASH,
- * REASON_CRASH_NATIVE and REASON_ANR count. With no exit record (or below API
- * 30) the mark counts. MAX_FOREGROUND_DEATHS consecutive counted deaths give
+ * CRASH GUARD (field "treatment" only). While a treatment process is started
+ * and not yet dismissed, the guard file holds a mark (pid + time); onStop and
+ * dismiss clear it. At the next process start the background thread reads the
+ * guard file. A mark still there means that process died in the foreground
+ * before the app was ready. On API 30+ ApplicationExitInfo decides: only
+ * REASON_CRASH, REASON_CRASH_NATIVE and REASON_ANR count; with no exit record
+ * (or below API 30) the mark counts. The evaluation runs AFTER this launch's
+ * mode is fixed, so after MAX_FOREGROUND_DEATHS - 1 counted deaths it writes a
+ * fallback marker for the NEXT launch; a dismiss in this launch deletes it
+ * again. Net effect: MAX_FOREGROUND_DEATHS consecutive foreground deaths give
  * one launch in today's behaviour ("fallback"). That launch reaches JS, which
  * writes the current remote value, so a rolled-back flag always takes effect.
+ * A mark whose write was still queued when the process died is lost; the
+ * guard then under-counts (fail-open), it never over-counts.
  *
  * iOS is not affected. This module is Android-only.
  */
 object QariahBootSplash {
-  const val PREFS_NAME = "qariah_boot"
-  const val KEY_ENABLED = "nonblocking_splash"
-  const val KEY_MARK_PID = "nonblocking_splash_fg_pid"
-  const val KEY_MARK_TIME = "nonblocking_splash_fg_time"
-  const val KEY_DEATHS = "nonblocking_splash_fg_deaths"
+  const val FLAG_FILE = "qariah_boot_nonblocking_splash.on"
+  const val FALLBACK_FILE = "qariah_boot_nonblocking_splash.fallback"
+  const val GUARD_FILE = "qariah_boot_nonblocking_splash.guard"
   const val LAB_EXTRA = "qariah_lab_nonblocking_splash"
   const val LAB_VARIANT_EXTRA = "qariah_lab_splash_variant"
   const val MAX_FOREGROUND_DEATHS = 3
@@ -88,9 +108,23 @@ object QariahBootSplash {
 
   private val mainHandler = Handler(Looper.getMainLooper())
 
-  // Process-wide state. Main thread only, except `mode` (read by JS).
+  // One background thread for all file I/O, the guard evaluation and the
+  // logo decode. Tasks run in submit order.
+  private val io: ExecutorService by lazy {
+    Executors.newSingleThreadExecutor { r ->
+      Thread({
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+        r.run()
+      }, "qariah-boot-splash").apply { isDaemon = true }
+    }
+  }
+
+  // --- process state; main thread unless noted -----------------------------
   @Volatile
   private var mode: String = MODE_CONTROL
+  private var appStartChecked = false
+  private var flagOnAtStart = false
+  private var fallbackAtStart = false
   private var modeResolved = false
   private var dismissed = false
   private var overlayGone = false // removed by dismiss or by the time limit
@@ -99,14 +133,59 @@ object QariahBootSplash {
   private var mainActivityClass: String? = null
   private var appContext: Context? = null
   private var overlayRef: WeakReference<View>? = null
+  private var iconRef: WeakReference<ImageView>? = null
   private var contentRef: WeakReference<View>? = null
   private var contentA11yBefore = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+  private var overlayFirstDrawSeen = false
+
+  // Logo decode (written on the io thread, read on main after a post).
+  private var decodeStarted = false
+  private var decodePrestarted = false
+  private var logoDrawable: Drawable? = null
+  private var logoNight = false
+  private var logoDecodeMs = -1L
+  private var logoLogged = false
+  private var logoRedecoded = false
+
+  // Guard state, io thread only.
+  private var guardDeaths = 0
 
   /** The mode this process uses. "control" until MainActivity resolves it. */
   fun getMode(): String = mode
 
   private fun isTreatment() =
     mode == MODE_TREATMENT || mode == MODE_LAB_TREATMENT || mode == MODE_LAB_TREATMENT_C1B
+
+  private fun dir(context: Context): File = context.applicationContext.noBackupFilesDir
+
+  /**
+   * Application.onCreate (QariahBootSplashPackage). Main thread: one stat()
+   * for the flag marker, one more for the fallback marker when the flag is on.
+   * Everything else goes to the background thread.
+   */
+  fun onApplicationCreate(application: Application) {
+    try {
+      appContext = application
+      checkMarkers(application)
+      // Flag off (every control user): nothing more, not even the io thread.
+      // Guard state from an earlier "on" period was deleted when JS turned the
+      // flag off (setEnabledForNextLaunch).
+      if (flagOnAtStart) {
+        io.execute { evaluateGuard(application) }
+        if (!fallbackAtStart) startLogoDecode(application, prestart = true)
+      }
+    } catch (t: Throwable) {
+      Log.w(TAG, "boot splash app-start check failed; today's behaviour", t)
+    }
+  }
+
+  private fun checkMarkers(context: Context) {
+    if (appStartChecked) return
+    appStartChecked = true
+    val d = dir(context)
+    flagOnAtStart = File(d, FLAG_FILE).exists()
+    fallbackAtStart = flagOnAtStart && File(d, FALLBACK_FILE).exists()
+  }
 
   /**
    * Call from MainActivity.onCreate, AFTER super.onCreate(). Returns true when
@@ -128,7 +207,8 @@ object QariahBootSplash {
       if (!dismissed && !overlayGone) {
         mainActivityClass = activity.javaClass.name
         registerLifecycle(activity)
-        setForegroundMark(activity, true)
+        setForegroundMark(true)
+        startLogoDecode(activity, prestart = false)
         addOverlay(activity)
         scheduleTimeLimit()
       }
@@ -148,13 +228,13 @@ object QariahBootSplash {
           // One line per process: the app-ready moment in BOTH arms (JS calls
           // dismiss wherever it hides the splash). The lab A/B reads it.
           Log.i(TAG, "boot splash dismissed mode=$mode")
-          val ctx = context ?: appContext
-          if (mode == MODE_TREATMENT && ctx != null) {
-            prefs(ctx).edit()
-              .remove(KEY_MARK_PID)
-              .remove(KEY_MARK_TIME)
-              .putInt(KEY_DEATHS, 0)
-              .apply()
+          val ctx = (context ?: appContext)?.applicationContext
+          if ((mode == MODE_TREATMENT || mode == MODE_FALLBACK) && ctx != null) {
+            io.execute {
+              guardDeaths = 0
+              writeGuard(ctx, 0, 0L)
+              deleteQuietly(File(dir(ctx), FALLBACK_FILE))
+            }
           }
           unregisterLifecycle()
         }
@@ -166,21 +246,23 @@ object QariahBootSplash {
   }
 
   /**
-   * JS: store the remote flag value for the NEXT launch. A changed value also
-   * clears the crash-guard counter, so an owner who turns the flag off and on
-   * again gets a fresh start.
+   * JS: store the remote flag value for the NEXT launch (background thread).
+   * A changed value also clears the crash-guard state, so an owner who turns
+   * the flag off and on again gets a fresh start.
    */
   fun setEnabledForNextLaunch(context: Context?, enabled: Boolean) {
-    val ctx = context ?: appContext ?: return
-    try {
-      val p = prefs(ctx)
-      if (p.contains(KEY_ENABLED) && p.getBoolean(KEY_ENABLED, false) == enabled) return
-      p.edit()
-        .putBoolean(KEY_ENABLED, enabled)
-        .putInt(KEY_DEATHS, 0)
-        .apply()
-    } catch (_: Throwable) {
-      // Fail closed: the stored value stays as it was.
+    val ctx = (context ?: appContext)?.applicationContext ?: return
+    io.execute {
+      try {
+        val flag = File(dir(ctx), FLAG_FILE)
+        if (flag.exists() == enabled) return@execute
+        if (enabled) flag.createNewFile() else deleteQuietly(flag)
+        guardDeaths = 0
+        deleteQuietly(File(dir(ctx), GUARD_FILE))
+        deleteQuietly(File(dir(ctx), FALLBACK_FILE))
+      } catch (_: Throwable) {
+        // Fail closed: the stored value stays as it was.
+      }
     }
   }
 
@@ -194,23 +276,64 @@ object QariahBootSplash {
         MODE_LAB_TREATMENT
       }
     }
-    val p = prefs(activity)
-    val markPid = p.getInt(KEY_MARK_PID, 0)
-    val markTime = p.getLong(KEY_MARK_TIME, 0L)
-    var deaths = p.getInt(KEY_DEATHS, 0)
-    if (markPid != 0 && diedBadly(activity, markPid, markTime)) deaths += 1
-    val edit = p.edit().remove(KEY_MARK_PID).remove(KEY_MARK_TIME)
-    if (!p.getBoolean(KEY_ENABLED, false)) {
-      edit.putInt(KEY_DEATHS, 0).apply()
-      return MODE_CONTROL
-    }
-    if (deaths >= MAX_FOREGROUND_DEATHS) {
-      Log.w(TAG, "boot splash fallback after $deaths foreground deaths")
-      edit.putInt(KEY_DEATHS, 0).apply()
+    // Normally done in Application.onCreate; this covers a missed listener.
+    checkMarkers(activity)
+    if (!flagOnAtStart) return MODE_CONTROL
+    if (fallbackAtStart) {
+      Log.w(TAG, "boot splash fallback after $MAX_FOREGROUND_DEATHS foreground deaths")
       return MODE_FALLBACK
     }
-    edit.putInt(KEY_DEATHS, deaths).apply()
     return MODE_TREATMENT
+  }
+
+  // --- crash guard (io thread) ------------------------------------------------
+
+  private fun evaluateGuard(context: Context) {
+    try {
+      val g = readGuard(context)
+      guardDeaths = g.third
+      if (g.first != 0 && diedBadly(context, g.first, g.second)) guardDeaths += 1
+      writeGuard(context, 0, 0L)
+      if (guardDeaths >= MAX_FOREGROUND_DEATHS - 1) {
+        // This launch's mode is already fixed. If this launch also dies before
+        // it is ready, the next one falls back. A dismiss deletes the marker.
+        File(dir(context), FALLBACK_FILE).createNewFile()
+      }
+      if (fallbackAtStart) {
+        guardDeaths = 0
+        writeGuard(context, 0, 0L)
+        deleteQuietly(File(dir(context), FALLBACK_FILE))
+      }
+    } catch (_: Throwable) {
+      // Guard is best-effort; never throws into the app.
+    }
+  }
+
+  /** (pid, time, deaths); zeros when the file is missing or unreadable. */
+  private fun readGuard(context: Context): Triple<Int, Long, Int> =
+    try {
+      val parts = File(dir(context), GUARD_FILE).readText().trim().split(" ")
+      Triple(parts[0].toInt(), parts[1].toLong(), parts[2].toInt())
+    } catch (_: Throwable) {
+      Triple(0, 0L, 0)
+    }
+
+  /** temp file + rename, no fsync. */
+  private fun writeGuard(context: Context, pid: Int, time: Long) {
+    try {
+      val d = dir(context)
+      val tmp = File(d, "$GUARD_FILE.tmp")
+      tmp.writeText("$pid $time $guardDeaths")
+      if (!tmp.renameTo(File(d, GUARD_FILE))) deleteQuietly(tmp)
+    } catch (_: Throwable) {
+    }
+  }
+
+  private fun deleteQuietly(f: File) {
+    try {
+      if (f.exists()) f.delete()
+    } catch (_: Throwable) {
+    }
   }
 
   /**
@@ -238,29 +361,24 @@ object QariahBootSplash {
   }
 
   /** The crash-guard mark. Field "treatment" only; lab runs never touch it. */
-  private fun setForegroundMark(context: Context, on: Boolean) {
+  private fun setForegroundMark(on: Boolean) {
     if (mode != MODE_TREATMENT || dismissed) return
-    val edit = prefs(context).edit()
-    if (on) {
-      edit.putInt(KEY_MARK_PID, Process.myPid()).putLong(KEY_MARK_TIME, System.currentTimeMillis())
-    } else {
-      edit.remove(KEY_MARK_PID).remove(KEY_MARK_TIME)
-    }
-    // apply(): the write is queued. Android flushes queued work at onStop
-    // (QueuedWork.waitToFinish) on the main thread; the file is a few bytes.
-    edit.apply()
+    val ctx = appContext ?: return
+    val pid = if (on) Process.myPid() else 0
+    val time = if (on) System.currentTimeMillis() else 0L
+    io.execute { writeGuard(ctx, pid, time) }
   }
 
   private fun registerLifecycle(activity: Activity) {
     if (lifecycleCallbacks != null) return
     val cb = object : Application.ActivityLifecycleCallbacks {
       override fun onActivityStarted(a: Activity) {
-        if (a.javaClass.name == mainActivityClass) setForegroundMark(a, true)
+        if (a.javaClass.name == mainActivityClass) setForegroundMark(true)
       }
       override fun onActivityStopped(a: Activity) {
         // A stop before dismiss is a user or system move to the background,
-        // not a crash: clear the mark.
-        if (a.javaClass.name == mainActivityClass) setForegroundMark(a, false)
+        // not a crash: clear the mark (queued; no main-thread wait).
+        if (a.javaClass.name == mainActivityClass) setForegroundMark(false)
       }
       override fun onActivityCreated(a: Activity, b: Bundle?) {}
       override fun onActivityResumed(a: Activity) {}
@@ -289,10 +407,70 @@ object QariahBootSplash {
     }, OVERLAY_TIME_LIMIT_MS)
   }
 
-  private fun prefs(context: Context): SharedPreferences =
-    context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+  // --- logo (decode on io, set on main) ---------------------------------------
 
-  /** Main thread. Fades out and removes the overlay; restores the content view. */
+  private fun isNight(context: Context): Boolean =
+    (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+      Configuration.UI_MODE_NIGHT_YES
+
+  /** [context]: the Application at app start, the Activity otherwise. */
+  private fun startLogoDecode(context: Context, prestart: Boolean) {
+    if (decodeStarted) return
+    decodeStarted = true
+    decodePrestarted = prestart
+    io.execute { decodeLogo(context) }
+  }
+
+  /** io thread. */
+  private fun decodeLogo(context: Context) {
+    try {
+      val res = context.resources
+      val id = res.getIdentifier("splashscreen_logo", "drawable", context.packageName)
+      if (id == 0) return
+      val t0 = SystemClock.elapsedRealtime()
+      val night = isNight(context)
+      val drawable = res.getDrawable(id, null)
+      // Force the pixels in now, off the main thread.
+      drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
+      val ms = SystemClock.elapsedRealtime() - t0
+      mainHandler.post {
+        logoDrawable = drawable
+        logoNight = night
+        logoDecodeMs = ms
+        applyLogo()
+      }
+    } catch (t: Throwable) {
+      Log.w(TAG, "boot splash logo decode failed; overlay stays colour-only", t)
+    }
+  }
+
+  /** main thread. Sets the decoded logo on the overlay if it is showing. */
+  private fun applyLogo() {
+    val icon = iconRef?.get() ?: return
+    val drawable = logoDrawable ?: return
+    if (logoNight != isNight(icon.context) && !logoRedecoded) {
+      // The activity resolved a different day/night mode than the Application:
+      // decode once more with the activity's resources.
+      logoRedecoded = true
+      logoDrawable = null
+      decodeStarted = false
+      startLogoDecode(icon.context, prestart = false)
+      return
+    }
+    icon.setImageDrawable(drawable)
+    if (!logoLogged) {
+      logoLogged = true
+      Log.i(
+        TAG,
+        "boot splash logo decoded in $logoDecodeMs ms (prestarted=$decodePrestarted); " +
+          "ready_before_first_frame=${!overlayFirstDrawSeen}"
+      )
+    }
+  }
+
+  // --- overlay (main thread) ---------------------------------------------------
+
+  /** Fades out and removes the overlay; restores the content view. */
   private fun removeOverlay() {
     overlayGone = true
     contentRef?.get()?.let { content ->
@@ -300,6 +478,7 @@ object QariahBootSplash {
       if (content.visibility == View.INVISIBLE) content.visibility = View.VISIBLE
     }
     contentRef = null
+    iconRef = null
     val view = overlayRef?.get() ?: return
     overlayRef = null
     view.isClickable = false
@@ -316,42 +495,48 @@ object QariahBootSplash {
     overlayRef?.get()?.let { old -> (old.parent as? ViewGroup)?.removeView(old) }
 
     val res = activity.resources
-    val pkg = activity.packageName
-    val bgId = res.getIdentifier("splashscreen_background", "color", pkg)
-    val logoId = res.getIdentifier("splashscreen_logo", "drawable", pkg)
+    val bgId = res.getIdentifier("splashscreen_background", "color", activity.packageName)
     val density = res.displayMetrics.density
 
     val overlay = FrameLayout(activity).apply {
       if (bgId != 0) setBackgroundColor(activity.getColor(bgId))
       // Consume touches so nothing under the overlay reacts. Not focusable, so
-      // key events still reach the Activity (BACK keeps today's behaviour).
+      // key events still reach the Activity.
       isClickable = true
       isFocusable = false
       contentDescription = OVERLAY_A11Y_LABEL
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
-    if (logoId != 0) {
-      val maskPx = (192 * density).toInt()
-      val iconPx = (288 * density).toInt()
-      val mask = FrameLayout(activity).apply {
-        clipChildren = true
-        clipToOutline = true
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        outlineProvider = object : ViewOutlineProvider() {
-          override fun getOutline(view: View, outline: Outline) {
-            outline.setOval(0, 0, view.width, view.height)
-          }
+    val maskPx = (192 * density).toInt()
+    val iconPx = (288 * density).toInt()
+    val mask = FrameLayout(activity).apply {
+      clipChildren = true
+      clipToOutline = true
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+      outlineProvider = object : ViewOutlineProvider() {
+        override fun getOutline(view: View, outline: Outline) {
+          outline.setOval(0, 0, view.width, view.height)
         }
       }
-      val icon = ImageView(activity).apply {
-        setImageResource(logoId)
-        scaleType = ImageView.ScaleType.FIT_XY
-        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-      }
-      mask.addView(icon, FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER))
-      overlay.addView(mask, FrameLayout.LayoutParams(maskPx, maskPx, Gravity.CENTER))
     }
+    // Empty until the background decode is done (the overlay shows its
+    // background colour at once).
+    val icon = ImageView(activity).apply {
+      scaleType = ImageView.ScaleType.FIT_XY
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+    mask.addView(icon, FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER))
+    overlay.addView(mask, FrameLayout.LayoutParams(maskPx, maskPx, Gravity.CENTER))
+
+    overlayFirstDrawSeen = false
+    overlay.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+      override fun onPreDraw(): Boolean {
+        overlayFirstDrawSeen = true
+        overlay.viewTreeObserver.removeOnPreDrawListener(this)
+        return true
+      }
+    })
 
     // Hide the app content from accessibility services while the overlay
     // shows, so TalkBack reads "Loading" and not a half-built screen. In the
@@ -371,5 +556,7 @@ object QariahBootSplash {
       )
     )
     overlayRef = WeakReference(overlay)
+    iconRef = WeakReference(icon)
+    applyLogo() // the decode may already be done
   }
 }

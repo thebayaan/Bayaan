@@ -5,7 +5,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 
 /**
  * Qariah (ANR WS-C) — JS surface of the non-blocking boot splash. See
- * QariahBootSplash.kt for the mechanism, the flag and the boot-loop guard.
+ * QariahBootSplash.kt for the mechanism, the flag and the crash guard.
  * Every function is safe to call in any mode; in "control" the dismiss only
  * records that the app is ready.
  */
