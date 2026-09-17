@@ -1,4 +1,5 @@
 package com.qariah.app
+import expo.modules.qariahbootsplash.QariahBootSplash
 import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build
@@ -21,6 +22,11 @@ class MainActivity : ReactActivity() {
     SplashScreenManager.registerOnActivity(this)
     // @generated end expo-splashscreen
     super.onCreate(null)
+    // @generated begin qariah-nonblocking-splash - expo prebuild (DO NOT MODIFY) sync-50b69a7387a914b6c966a31d0cd2791cf613514e
+    if (QariahBootSplash.onActivityCreated(this, BuildConfig.QARIAH_LAB)) {
+      SplashScreenManager.hide()
+    }
+    // @generated end qariah-nonblocking-splash
   }
 
   /**

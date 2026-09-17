@@ -2,7 +2,9 @@ import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
 import {Stack, useRouter, usePathname} from 'expo-router';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import * as Font from 'expo-font';
-import * as SplashScreen from 'expo-splash-screen';
+// Qariah (ANR WS-C): same API as expo-splash-screen; hideAsync() also removes
+// the Android non-blocking boot overlay. See utils/bootSplash.ts.
+import * as SplashScreen from '@/utils/bootSplash';
 import * as SystemUI from 'expo-system-ui';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useDownloadStore} from '@/services/player/store/downloadStore';
@@ -45,6 +47,10 @@ import {
   useFeatureFlagWithPayload,
 } from 'posthog-react-native';
 import {setPlaybackHealthEnabled} from '@/services/diagnostics/playbackHealth';
+import {
+  getBootSplashMode,
+  setNonBlockingSplashForNextLaunch,
+} from '@/modules/qariah-boot-splash';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {AuthTelemetry} from '@/services/analytics/AuthTelemetry';
 import {ExpoAudioProvider} from '@/services/audio';
@@ -322,6 +328,30 @@ function AnalyticsConnector(): null {
   const posthog = usePostHog();
   // Once-per-process guard for the cold_start_began funnel marker.
   const coldStartBeganRef = useRef(false);
+
+  // @ai Qariah (ANR WS-C, H1) — non-blocking boot splash (Android only).
+  // 1. Tag every event with the mode THIS process booted in, so a field A/B can
+  //    split splash_hidden / ANR data by arm. Declared before the effect that
+  //    connects analyticsService, so the first events already carry it.
+  //    Skipped where the native module is absent (iOS), so iOS is unchanged.
+  // 2. Store the PostHog boolean flag `nonblocking_splash` for the NEXT cold
+  //    start (MainActivity reads it before JS runs). Fails closed: `undefined`
+  //    (flags not loaded) writes nothing; `false` or a missing flag writes
+  //    false. The build flag `nonBlockingSplash` is the hard-off.
+  useEffect(() => {
+    if (!posthog) return;
+    const mode = getBootSplashMode();
+    if (mode !== 'unavailable') posthog.register({boot_splash_mode: mode});
+  }, [posthog]);
+  const nonBlockingSplashFlag = useFeatureFlag('nonblocking_splash');
+  useEffect(() => {
+    if (!isFeatureEnabled('nonBlockingSplash')) {
+      setNonBlockingSplashForNextLaunch(false);
+      return;
+    }
+    if (nonBlockingSplashFlag === undefined) return;
+    setNonBlockingSplashForNextLaunch(nonBlockingSplashFlag === true);
+  }, [nonBlockingSplashFlag]);
 
   // Remote-flag activation. Once PostHog flags resolve, a truthy
   // `diagnostics_mode` enables diagnostics with the flag's JSON payload as the
