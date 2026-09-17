@@ -19,6 +19,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
@@ -78,9 +79,12 @@ import java.util.concurrent.Executors
  * TIME LIMIT (review R7): OVERLAY_TIME_LIMIT_MS of STARTED time; it pauses at
  * onStop and resumes at onStart. The JS 12 s force-reveal is unchanged.
  *
- * NAVIGATION BAR (review R8): while the overlay shows, the navigation bar gets
- * the splash colour, no contrast scrim and light icons, like the system
- * splash; each value is restored only if it still holds what was set here.
+ * NAVIGATION BAR (review R8 + R9): while the overlay shows, the navigation bar
+ * gets the splash colour, no contrast scrim and light (white) icons, like the
+ * system splash. The app sets its own icon appearance during boot, so R9
+ * re-applies the icon appearance on every overlay frame while the overlay
+ * shows. Each value is restored at removal only if it still holds what was
+ * set here.
  *
  * CRASH GUARD (field "treatment" only). While a treatment process is started
  * and not yet dismissed, the guard file holds a mark (pid + time); onStop and
@@ -155,6 +159,7 @@ object QariahBootSplash {
   private var appliedNavColor = 0
   private var savedNavContrast = true
   private var savedLightNavIcons = false
+  private var navIconsReapplied = 0
   private var lifecycleCallbacks: Application.ActivityLifecycleCallbacks? = null
   private var mainActivityClass: String? = null
   private var appContext: Context? = null
@@ -629,7 +634,20 @@ object QariahBootSplash {
       )
     )
     overlayRef = WeakReference(overlay)
-    if (splashColor != null) applyNavigationBar(activity, splashColor)
+    if (splashColor != null) {
+      applyNavigationBar(activity, splashColor)
+      // R9: hold the icon appearance for as long as the overlay draws.
+      overlay.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+        override fun onPreDraw(): Boolean {
+          if (!navApplied || overlayRef?.get() !== overlay) {
+            overlay.viewTreeObserver.removeOnPreDrawListener(this)
+            return true
+          }
+          enforceNavIcons()
+          return true
+        }
+      })
+    }
   }
 
   // --- navigation bar while the overlay shows (review R8) ----------------------
@@ -647,6 +665,7 @@ object QariahBootSplash {
    */
   @Suppress("DEPRECATION")
   private fun applyNavigationBar(activity: Activity, splashColor: Int) {
+    navIconsReapplied = 0
     try {
       val w = activity.window ?: return
       savedNavColor = w.navigationBarColor
@@ -675,9 +694,30 @@ object QariahBootSplash {
         w.isNavigationBarContrastEnforced = savedNavContrast
       }
       if (savedLightNavIcons && !isLightNavIcons(w)) setLightNavIcons(w, true)
+      if (navIconsReapplied > 0) {
+        Log.i(TAG, "boot splash nav icons re-applied $navIconsReapplied times while the overlay showed")
+      }
     } catch (_: Throwable) {
     }
     navWindowRef = null
+  }
+
+  /**
+   * R9. The app sets light (dark-icon) navigation bars during boot, which the
+   * single set in applyNavigationBar cannot hold. Called on every overlay
+   * frame while the overlay shows: cheap (one appearance read), and it stops
+   * as soon as the overlay goes.
+   */
+  private fun enforceNavIcons() {
+    if (!navApplied) return
+    try {
+      val w = navWindowRef?.get() ?: return
+      if (isLightNavIcons(w)) {
+        setLightNavIcons(w, false)
+        navIconsReapplied += 1
+      }
+    } catch (_: Throwable) {
+    }
   }
 
   @Suppress("DEPRECATION")
