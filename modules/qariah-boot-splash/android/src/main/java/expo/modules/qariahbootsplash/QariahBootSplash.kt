@@ -19,7 +19,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
-import android.view.ViewTreeObserver
 import android.view.Window
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
@@ -55,11 +54,13 @@ import java.util.concurrent.Executors
  * Application.onCreate. Every write (flag, crash-guard state, fallback marker)
  * runs on one background thread, as temp file + rename, without fsync.
  *
- * LOGO OFF THE MAIN THREAD (review R6). When the flag is on, the logo decode
- * starts on a background thread in Application.onCreate. In a lab launch it
- * starts in onActivityCreated. The overlay shows its background colour at
- * once and sets the image when the decode is done. One log line gives the
- * decode time and whether the image was set before the overlay's first frame.
+ * LOGO (review R6, reworked per lead ruling §7.13). When the flag is on, an
+ * early decode starts in Application.onCreate on its own thread at DEFAULT
+ * priority. addOverlay uses that result if it is already done; otherwise it
+ * decodes on the main thread (the pre-R6 behaviour) and discards the early
+ * result. So the overlay never shows a colour-only frame. One log line per
+ * launch: `logo source=early decode_ms=N` or
+ * `logo source=main main_decode_ms=N early_started=… early_ms_so_far=…`.
  *
  * NOTE: in treatment the window draws early, so Android "Displayed" and the
  * Sentry app-start span move earlier. That is NOT a faster boot. The log line
@@ -124,8 +125,8 @@ object QariahBootSplash {
 
   private val mainHandler = Handler(Looper.getMainLooper())
 
-  // One background thread for all file I/O, the guard evaluation and the
-  // logo decode. Tasks run in submit order.
+  // One background thread for all file I/O and the guard evaluation. Tasks
+  // run in submit order. (The logo decode has its own thread.)
   private val io: ExecutorService by lazy {
     Executors.newSingleThreadExecutor { r ->
       Thread({
@@ -158,19 +159,15 @@ object QariahBootSplash {
   private var mainActivityClass: String? = null
   private var appContext: Context? = null
   private var overlayRef: WeakReference<View>? = null
-  private var iconRef: WeakReference<ImageView>? = null
   private var contentRef: WeakReference<View>? = null
   private var contentA11yBefore = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
-  private var overlayFirstDrawSeen = false
 
-  // Logo decode (written on the io thread, read on main after a post).
-  private var decodeStarted = false
-  private var decodePrestarted = false
-  private var logoDrawable: Drawable? = null
-  private var logoNight = false
-  private var logoDecodeMs = -1L
-  private var logoLogged = false
-  private var logoRedecoded = false
+  // Early logo decode (written by the early thread, read on main).
+  @Volatile private var earlyStarted = false
+  @Volatile private var earlyStartedAt = 0L
+  @Volatile private var earlyDrawable: Drawable? = null
+  @Volatile private var earlyNight = false
+  @Volatile private var earlyMs = -1L
 
   // Guard state, io thread only.
   private var guardDeaths = 0
@@ -197,7 +194,7 @@ object QariahBootSplash {
       // flag off (setEnabledForNextLaunch).
       if (flagOnAtStart) {
         io.execute { evaluateGuard(application) }
-        if (!fallbackAtStart) startLogoDecode(application, prestart = true)
+        if (!fallbackAtStart) startEarlyLogoDecode(application)
       }
     } catch (t: Throwable) {
       Log.w(TAG, "boot splash app-start check failed; today's behaviour", t)
@@ -233,7 +230,6 @@ object QariahBootSplash {
         mainActivityClass = activity.javaClass.name
         registerLifecycle(activity)
         setForegroundMark(true)
-        startLogoDecode(activity, prestart = false)
         addOverlay(activity)
         resumeTimeLimit()
       }
@@ -303,8 +299,8 @@ object QariahBootSplash {
       // Lab persist-arm: with `--ez qariah_lab_persist true` the extra also
       // writes the markers, so a later REAL launcher tap (no extra) uses the
       // same arm. Opt-in, so the interleaved A/B runs (extra only) do not flip
-      // the markers between arms: a persisted "on" marker would start the logo
-      // decode in Application.onCreate of the next CONTROL run. Variant
+      // the markers between arms: a persisted "on" marker would start the early
+      // logo decode in Application.onCreate of the next CONTROL run. Variant
       // "clear" removes the lab markers and hands the flag back to JS/PostHog.
       val clear = variant == "clear"
       if (clear || intent.getBooleanExtra(LAB_PERSIST_EXTRA, false)) {
@@ -490,65 +486,65 @@ object QariahBootSplash {
     timeLimitStartedAt = -1L
   }
 
-  // --- logo (decode on io, set on main) ---------------------------------------
+  // --- logo (early thread, main fallback) --------------------------------------
 
   private fun isNight(context: Context): Boolean =
     (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
       Configuration.UI_MODE_NIGHT_YES
 
-  /** [context]: the Application at app start, the Activity otherwise. */
-  private fun startLogoDecode(context: Context, prestart: Boolean) {
-    if (decodeStarted) return
-    decodeStarted = true
-    decodePrestarted = prestart
-    io.execute { decodeLogo(context) }
-  }
-
-  /** io thread. */
-  private fun decodeLogo(context: Context) {
-    try {
-      val res = context.resources
-      val id = res.getIdentifier("splashscreen_logo", "drawable", context.packageName)
-      if (id == 0) return
-      val t0 = SystemClock.elapsedRealtime()
-      val night = isNight(context)
-      val drawable = res.getDrawable(id, null)
-      // Force the pixels in now, off the main thread.
-      drawable.setBounds(0, 0, drawable.intrinsicWidth, drawable.intrinsicHeight)
-      val ms = SystemClock.elapsedRealtime() - t0
-      mainHandler.post {
-        logoDrawable = drawable
-        logoNight = night
-        logoDecodeMs = ms
-        applyLogo()
+  /** Application.onCreate: decode the logo on its own DEFAULT-priority thread. */
+  private fun startEarlyLogoDecode(application: Application) {
+    if (earlyStarted) return
+    earlyStarted = true
+    earlyStartedAt = SystemClock.elapsedRealtime()
+    Thread({
+      try {
+        val res = application.resources
+        val id = res.getIdentifier("splashscreen_logo", "drawable", application.packageName)
+        if (id != 0) {
+          val t0 = SystemClock.elapsedRealtime()
+          val night = isNight(application)
+          val drawable = res.getDrawable(id, null)
+          earlyNight = night
+          earlyMs = SystemClock.elapsedRealtime() - t0
+          earlyDrawable = drawable // published last: non-null means complete
+        }
+      } catch (_: Throwable) {
+        // The overlay falls back to a main-thread decode.
       }
-    } catch (t: Throwable) {
-      Log.w(TAG, "boot splash logo decode failed; overlay stays colour-only", t)
+    }, "qariah-boot-splash-logo").apply {
+      priority = Thread.NORM_PRIORITY // DEFAULT, not background
+      isDaemon = true
+      start()
     }
   }
 
-  /** main thread. Sets the decoded logo on the overlay if it is showing. */
-  private fun applyLogo() {
-    val icon = iconRef?.get() ?: return
-    val drawable = logoDrawable ?: return
-    if (logoNight != isNight(icon.context) && !logoRedecoded) {
-      // The activity resolved a different day/night mode than the Application:
-      // decode once more with the activity's resources.
-      logoRedecoded = true
-      logoDrawable = null
-      decodeStarted = false
-      startLogoDecode(icon.context, prestart = false)
-      return
+  /**
+   * Main thread, from addOverlay. The early result if it is complete and for
+   * the same day/night mode; otherwise a synchronous decode here (the early
+   * result is then discarded). Logs the source once per launch.
+   */
+  private fun overlayLogo(activity: Activity, logoId: Int): Drawable? {
+    val early = earlyDrawable
+    if (early != null && earlyNight == isNight(activity)) {
+      Log.i(TAG, "boot splash logo source=early decode_ms=$earlyMs")
+      return early
     }
-    icon.setImageDrawable(drawable)
-    if (!logoLogged) {
-      logoLogged = true
-      Log.i(
-        TAG,
-        "boot splash logo decoded in $logoDecodeMs ms (prestarted=$decodePrestarted); " +
-          "ready_before_first_frame=${!overlayFirstDrawSeen}"
-      )
+    val soFar = if (earlyStarted) SystemClock.elapsedRealtime() - earlyStartedAt else -1L
+    val t0 = SystemClock.elapsedRealtime()
+    val drawable = try {
+      activity.resources.getDrawable(logoId, activity.theme)
+    } catch (_: Throwable) {
+      null
     }
+    earlyDrawable = null // discard a late early result
+    Log.i(
+      TAG,
+      "boot splash logo source=main main_decode_ms=${SystemClock.elapsedRealtime() - t0} " +
+        "early_started=$earlyStarted early_ms_so_far=$soFar" +
+        (if (early != null) " early_night_mismatch=true" else "")
+    )
+    return drawable
   }
 
   // --- overlay (main thread) ---------------------------------------------------
@@ -564,7 +560,6 @@ object QariahBootSplash {
       if (content.visibility == View.INVISIBLE) content.visibility = View.VISIBLE
     }
     contentRef = null
-    iconRef = null
     val view = overlayRef?.get() ?: return
     overlayRef = null
     view.isClickable = false
@@ -607,23 +602,14 @@ object QariahBootSplash {
         }
       }
     }
-    // Empty until the background decode is done (the overlay shows its
-    // background colour at once).
     val icon = ImageView(activity).apply {
       scaleType = ImageView.ScaleType.FIT_XY
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+    val logoId = res.getIdentifier("splashscreen_logo", "drawable", activity.packageName)
+    if (logoId != 0) overlayLogo(activity, logoId)?.let { icon.setImageDrawable(it) }
     mask.addView(icon, FrameLayout.LayoutParams(iconPx, iconPx, Gravity.CENTER))
     overlay.addView(mask, FrameLayout.LayoutParams(maskPx, maskPx, Gravity.CENTER))
-
-    overlayFirstDrawSeen = false
-    overlay.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
-      override fun onPreDraw(): Boolean {
-        overlayFirstDrawSeen = true
-        overlay.viewTreeObserver.removeOnPreDrawListener(this)
-        return true
-      }
-    })
 
     // Hide the app content from accessibility services while the overlay
     // shows, so TalkBack reads "Loading" and not a half-built screen. In the
@@ -643,9 +629,7 @@ object QariahBootSplash {
       )
     )
     overlayRef = WeakReference(overlay)
-    iconRef = WeakReference(icon)
     if (splashColor != null) applyNavigationBar(activity, splashColor)
-    applyLogo() // the decode may already be done
   }
 
   // --- navigation bar while the overlay shows (review R8) ----------------------
