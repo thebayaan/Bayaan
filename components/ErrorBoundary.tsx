@@ -9,6 +9,7 @@ interface Props {
 interface State {
   hasError: boolean;
   retries: number;
+  eventId: string | null;
 }
 
 // Two retries, then stop offering one. A render throw is usually deterministic,
@@ -19,6 +20,7 @@ class ErrorBoundary extends Component<Props, State> {
   public state: State = {
     hasError: false,
     retries: 0,
+    eventId: null,
   };
 
   public static getDerivedStateFromError(_: Error): Partial<State> {
@@ -37,13 +39,22 @@ class ErrorBoundary extends Component<Props, State> {
     // services/diagnostics/diagnostics.ts: without it every boundary crash
     // collapses into ONE issue by call-site, and distinct crashes cannot be
     // triaged apart.
-    Sentry.captureException(error, {
+    const eventId = Sentry.captureException(error, {
       tags: {scope: 'error-boundary'},
       contexts: {
         react: {componentStack: errorInfo?.componentStack ?? undefined},
       },
       fingerprint: ['error-boundary', error?.message ?? 'unknown'],
     });
+    this.setState(s => ({...s, eventId}));
+
+    // @ai #455 — flush, for the same reason `captureAndFlush` does in
+    // services/diagnostics/diagnostics.ts. This screen is what the user sees
+    // when the app is already dead, and their next action is a force quit: the
+    // owner's own report on 3.2.2 (1974) shows two cold starts three minutes
+    // apart. Without a flush the report races the kill and can lose it. This
+    // path fires at most a handful of times per process, so the cost is bounded.
+    Sentry.flush().catch(() => undefined);
   }
 
   private handleRetry = () => {
@@ -67,6 +78,14 @@ class ErrorBoundary extends Component<Props, State> {
               ? 'Qariah hit an unexpected error on this screen. Your downloads and saved items are safe.'
               : 'Qariah hit the same error again. Please close the app fully and open it once more.'}
           </Text>
+          {this.state.eventId ? (
+            <Text
+              style={styles.reference}
+              selectable
+              testID="app-error-boundary-id">
+              Reference {this.state.eventId.slice(0, 8)}
+            </Text>
+          ) : null}
           {canRetry ? (
             <Pressable
               onPress={this.handleRetry}
@@ -106,7 +125,16 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     color: '#5A5A5F',
     textAlign: 'center',
-    marginBottom: 28,
+    marginBottom: 16,
+  },
+  // Lets a tester quote the exact Sentry event instead of describing the
+  // screen. Selectable so it can be copied; truncated because the first 8 of
+  // 32 hex chars already identify the event in a search.
+  reference: {
+    fontSize: 12,
+    color: '#9A9A9F',
+    textAlign: 'center',
+    marginBottom: 24,
   },
   button: {
     paddingVertical: 12,

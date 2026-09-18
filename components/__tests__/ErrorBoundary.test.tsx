@@ -8,10 +8,12 @@ import {Text} from 'react-native';
 import {render, fireEvent} from '@testing-library/react-native';
 import ErrorBoundary from '../ErrorBoundary';
 
-const mockCaptureException = jest.fn();
+const mockCaptureException: jest.Mock = jest.fn(() => 'abcdef1234567890');
+const mockFlush: jest.Mock = jest.fn(() => Promise.resolve(true));
 
 jest.mock('@sentry/react-native', () => ({
   captureException: (...args: unknown[]) => mockCaptureException(...args),
+  flush: () => mockFlush(),
 }));
 
 // eslint wants a body; a named no-op reads better than an inline empty one.
@@ -27,6 +29,7 @@ describe('ErrorBoundary', () => {
 
   beforeEach(() => {
     mockCaptureException.mockClear();
+    mockFlush.mockClear();
     // React logs the caught error itself; the boundary logs it too.
     consoleError = jest.spyOn(console, 'error').mockImplementation(noop);
   });
@@ -56,6 +59,26 @@ describe('ErrorBoundary', () => {
     // frame with ANSI colour codes, so a substring match on a name is brittle.
     expect(typeof options.contexts.react.componentStack).toBe('string');
     expect(options.contexts.react.componentStack?.length).toBeGreaterThan(0);
+  });
+
+  it('flushes, so a force quit cannot lose the report', () => {
+    render(
+      <ErrorBoundary>
+        <Boom throws />
+      </ErrorBoundary>,
+    );
+
+    expect(mockFlush).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the Sentry event reference so a tester can quote it', () => {
+    const {getByText} = render(
+      <ErrorBoundary>
+        <Boom throws />
+      </ErrorBoundary>,
+    );
+
+    getByText('Reference abcdef12');
   });
 
   it('renders a retry the user can press, and recovers when the child stops throwing', () => {
