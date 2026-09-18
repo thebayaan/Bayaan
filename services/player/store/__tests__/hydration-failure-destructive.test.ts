@@ -51,20 +51,32 @@ let mockDisk: Record<string, string> = {};
 // 'none' | 'all' | a set of keys. The per-key form exists so one store's read
 // can fail while another's succeeds, which is what the isolation test needs.
 let mockFailReadsFor: 'none' | 'all' | Set<string> = 'none';
+/**
+ * Hold every read open, so a write can be made to arrive DURING hydration —
+ * the boot race of GitHub #457. `mockReleaseReads()` lets them resolve.
+ */
+let mockHoldReads = false;
+let mockHeldReads: Array<() => void> = [];
 
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
   default: {
-    getItem: jest.fn(async (key: string) => {
+    getItem: jest.fn((key: string) => {
       if (
         mockFailReadsFor === 'all' ||
         (mockFailReadsFor instanceof Set && mockFailReadsFor.has(key))
       ) {
-        throw mockReadError;
+        return Promise.reject(mockReadError);
       }
-      return Object.prototype.hasOwnProperty.call(mockDisk, key)
+      // Snapshot at CALL time: AsyncStorage is FIFO, so a read issued before a
+      // write returns the pre-write bytes.
+      const snapshot = Object.prototype.hasOwnProperty.call(mockDisk, key)
         ? mockDisk[key]
         : null;
+      if (!mockHoldReads) return Promise.resolve(snapshot);
+      return new Promise<string | null>(resolve => {
+        mockHeldReads.push(() => resolve(snapshot));
+      });
     }),
     setItem: jest.fn(async (key: string, value: string) => {
       mockDisk[key] = value;
@@ -98,6 +110,31 @@ function seedDisk(ids: string[]): void {
     },
     version: 0,
   });
+}
+
+/**
+ * A blob written by an OLDER build: the ids are there, the `favoriteReciters`
+ * map the current build also persists is not. That is the shape where a
+ * pre-hydration write carries a key storage lacks, so dropping it loses data
+ * (GitHub #457).
+ */
+function seedLegacyDisk(ids: string[]): void {
+  mockDisk[STORAGE_KEY] = JSON.stringify({
+    state: {favoriteReciterIds: ids},
+    version: 0,
+  });
+}
+
+function releaseHeldReads(): void {
+  const held = mockHeldReads;
+  mockHeldReads = [];
+  held.forEach(release => release());
+}
+
+function persistedFavourites(): Record<string, unknown> {
+  const raw = mockDisk[STORAGE_KEY];
+  if (!raw) return {};
+  return JSON.parse(raw).state.favoriteReciters ?? {};
 }
 
 function persistedIds(): string[] {
@@ -159,6 +196,8 @@ describe('persisted store hydration failure', () => {
   beforeEach(() => {
     mockDisk = {};
     mockFailReadsFor = 'none';
+    mockHoldReads = false;
+    mockHeldReads = [];
     // The guard warns in __DEV__ on every suppressed write; silence it here and
     // assert on it instead of letting it flood the runner output.
     warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -228,6 +267,39 @@ describe('persisted store hydration failure', () => {
       'reciter-beta',
       'reciter-gamma',
     ]);
+  });
+
+  it('keeps a favourite tapped BEFORE the hydrating read resolved (GitHub #457)', async () => {
+    // Boot race, not a failure: zustand issues the read at store creation and
+    // the user taps a heart 0.3 s later, before it comes back. Production saw
+    // this 1097 times in 24 h with zero read failures, and every one of those
+    // writes was dropped.
+    seedLegacyDisk(['reciter-alpha']);
+    mockHoldReads = true;
+
+    const useFavoriteRecitersStore = loadStore();
+    await settle();
+
+    // The read is still in flight, so the store sits at its defaults.
+    expect(useFavoriteRecitersStore.persist.hasHydrated()).toBe(false);
+
+    useFavoriteRecitersStore.getState().addFavoriteReciter(gamma);
+    await settle();
+
+    releaseHeldReads();
+    await settle();
+
+    expect(useFavoriteRecitersStore.persist.hasHydrated()).toBe(true);
+    // The stored ids win, exactly as zustand's merge decides in memory...
+    expect(persistedIds()).toEqual(['reciter-alpha']);
+    // ...and THE ASSERTION: the tap is on disk. Before the fix this was `{}` —
+    // the write was dropped and nothing ever wrote it again, so the next launch
+    // had never heard of it.
+    expect(Object.keys(persistedFavourites())).toEqual(['reciter-gamma']);
+    // Disk now matches the hydrated store instead of silently diverging.
+    expect(persistedFavourites()).toEqual(
+      useFavoriteRecitersStore.getState().favoriteReciters,
+    );
   });
 
   it('still self-heals a corrupt blob — an unparseable value is not an unreadable one', async () => {
