@@ -78,13 +78,37 @@ export const labExclusionSQL = () =>
       AND ${LAB_PATTERNS.map(p => `properties.$device_name NOT ILIKE '${p}'`).join(' AND ')}
     ))`;
 
-/** True when a `$device_name` value belongs to our own hardware. JS mirror of `labExclusionSQL`. */
+/**
+ * True when a `$device_name` value belongs to our own hardware.
+ *
+ * This is the JS mirror of `labExclusionSQL()`, and the two MUST agree — the
+ * card queries in SQL while rollout-engagement classifies in JS, so a mirror
+ * that drifts re-creates the exact split this module exists to end.
+ *
+ * Both SQL wildcards are honoured. `%` is any run of characters and `_` is
+ * ANY SINGLE CHARACTER — the second one is the trap. An earlier mirror stripped
+ * `%` and used `String.includes()`, which made `_` a literal underscore and left
+ * the SQL side strictly broader: `sdkXgphone64` read as lab in the card and as a
+ * real person in rollout-engagement. No such name exists in the data today, and
+ * a 500-value comparison against live PostHog found no mismatch — this closes the
+ * gap before a device name arrives that opens it.
+ */
 export const isLabDevice = name => {
   if (name === null || name === undefined) return false;
   const s = String(name);
   if (LAB_EXACT.includes(s)) return true;
-  const lower = s.toLowerCase();
-  return LAB_PATTERNS.some(p =>
-    lower.includes(p.replace(/%/g, '').toLowerCase()),
-  );
+  return LAB_PATTERNS.some(p => likeToRegExp(p).test(s));
+};
+
+/**
+ * Translate a SQL LIKE/ILIKE pattern into an anchored, case-insensitive RegExp.
+ * Regex metacharacters in the pattern are escaped first, so only `%` and `_`
+ * keep their wildcard meaning — exactly as the SQL engine reads them.
+ */
+const likeToRegExp = pattern => {
+  const body = pattern
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace(/%/g, '.*')
+    .replace(/_/g, '.');
+  return new RegExp(`^${body}$`, 'i');
 };
