@@ -29,6 +29,25 @@
 //   6. Instrumentation presence      "instrumented and zero" vs "not in this
 //                                    build" — never conflate the two
 //
+// LAB TRAFFIC IS EXCLUDED (added 2026-09-20). Until then this file measured our
+// own boot-gate hardware, CI emulators and dev simulators as if they were users,
+// while scripts/daily-card.mjs excluded them correctly — the two tools disagreed
+// about who counted as a person for the whole 3.2.0 rollout. On 2026-09-18 that
+// cost three false alerts in a single run: build 1901 reported "LOW ACTIVATION
+// — 12% of 25 matured users" when all 25 were 16 iOS simulators, 6 Android
+// emulators and 3 OnePlus 8 Pro, and builds 1769 and 1930 raised ZERO-VALUE
+// COHORT on cohorts that were 11-of-13 and 16-of-18 lab.
+//
+// The reading is THREE-WAY, not two-way:
+//   organic > 0   → every metric is computed over organic users; alerts fire.
+//   organic == 0  → `not measurable — N lab-only users`. No percentage, no
+//                   alert, no warn. A rate over an empty organic population is
+//                   a division by nothing, not a measurement.
+//   lab users     → always counted and shown SEPARATELY, never folded into a
+//                   funnel or a cohort. Automation has no intent, so a flow
+//                   exiting after onboarding is not a product failure.
+// The definition lives in scripts/lib/lab-exclusion.mjs, shared with the card.
+//
 // ROLLOUT STATE IS NOT A GATE ON MEASUREMENT (fixed 2026-09-07).
 // Every check above measures BUILDS — `engagement.buildsToWatch` — not a ladder,
 // so all of it is meaningful whether or not a staged rollout is in flight.
@@ -76,6 +95,12 @@
 import {readFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+
+// The one definition of "this event is our own traffic, not a user", shared with
+// scripts/daily-card.mjs. Before 2026-09-20 this file excluded NOTHING and the
+// card excluded correctly, so the two disagreed about who counted as a person
+// for the whole of the 3.2.0 rollout. See that file's header for the incidents.
+import {isLabDevice, sqlList} from './lib/lab-exclusion.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG_PATH = resolve(ROOT, 'docs/operations/active-rollout.json');
@@ -174,11 +199,6 @@ async function hogql(query, {limit = ROW_LIMIT} = {}) {
   return rows;
 }
 
-// Build values are config/CLI-supplied, but they still reach HogQL as literals —
-// quote them defensively so a stray apostrophe can't break (or reshape) a query.
-const sqlList = xs =>
-  xs.map(x => `'${String(x).replace(/'/g, "''")}'`).join(', ');
-
 // --- helpers -----------------------------------------------------------------
 
 const pct = (n, d) => (d > 0 ? n / d : null);
@@ -225,7 +245,12 @@ async function collect(cfg) {
     .map((e, i) => `countIf(event='${e.replace(/'/g, "''")}') AS e_${i}`)
     .join(', ');
   const idx = new Map(allEvents.map((e, i) => [e, i]));
-  const BASE = 6; // first event column offset in each per-user row
+  // First event column offset in each per-user row. The fixed prefix is
+  // build, person_id, first_seen, active_days, os, os_version, device_name.
+  // It was 6 until device_name was added on 2026-09-20 — if you add another
+  // fixed column, move it too, because an off-by-one here reads an event count
+  // out of an OS-version string and every funnel figure silently becomes zero.
+  const BASE = 7;
 
   const [perBuild, perUser, everSeen] = await Promise.all([
     hogql(
@@ -234,11 +259,16 @@ async function collect(cfg) {
        FROM events WHERE ${WINDOW} AND ${B}
        GROUP BY build ORDER BY users DESC`,
     ),
+    // `device_name` carries the organic/lab split. It is fetched rather than
+    // filtered in SQL on purpose: both lanes are counted and reported, because
+    // "0 organic · 25 lab" and "0 users" are different readings and only one of
+    // them is true. `analyse()` does the split with `isLabDevice`.
     hogql(
       `SELECT properties.$app_build AS build, person_id,
               min(timestamp) AS first_seen,
               count(DISTINCT toDate(timestamp)) AS active_days,
               any(properties.$os) AS os, any(properties.$os_version) AS os_version,
+              any(properties.$device_name) AS device_name,
               ${COLS}
        FROM events WHERE ${WINDOW} AND ${B}
        GROUP BY build, person_id`,
@@ -246,6 +276,11 @@ async function collect(cfg) {
     // Instrumentation presence: has this event EVER appeared on this build, over
     // all time? A zero in the window means nothing if the answer here is "never"
     // — that is "not shipped in this binary", not "users never did it".
+    //
+    // DELIBERATELY NOT lab-excluded. The question is "does this event exist in
+    // this binary", and a boot-gate run firing it answers that as well as a
+    // person does — better, on an internal build no person ever ran. Filtering
+    // here would relabel shipped instrumentation as missing.
     hogql(
       `SELECT properties.$app_build AS build, event, count() AS n
        FROM events WHERE ${B} AND event IN (${sqlList(allEvents)})
@@ -272,13 +307,43 @@ function analyse(cfg, data) {
   const warns = [];
   const builds = [];
 
-  for (const [build, users, events, firstSeen, lastSeen] of perBuild) {
-    const mine = perUser.filter(r => r[0] === build);
-    const totalUsers = Number(users);
+  // `perBuild.users` is deliberately NOT destructured. It counts every person_id
+  // on the build, lab included, and it was the headline "N users" that sat above
+  // a lab-only funnel and made it read as a product failure. The user counts now
+  // come from `perUser` — one source of truth, already split by lane.
+  for (const [build, , events, firstSeen, lastSeen] of perBuild) {
+    const rows = perUser.filter(r => r[0] === build);
+    const organic = rows.filter(r => !isLabDevice(r[6]));
+    const lab = rows.filter(r => isLabDevice(r[6]));
+    const totalUsers = organic.length;
+    const labUsers = lab.length;
+
+    // THE THIRD STATE. No organic users is not "0% got value" — it is nothing to
+    // measure. A rate over an empty organic population is a division by nothing,
+    // so every metric, alert and warn below is skipped rather than computed on a
+    // denominator that does not describe people. On 2026-09-18 the opposite
+    // behaviour raised three alerts in one run, all of them our own CI: build
+    // 1901 read "LOW ACTIVATION — 12% of 25 matured users" over 16 iOS
+    // simulators, 6 Android emulators and 3 OnePlus 8 Pro. Build health for a
+    // lab-only build comes from the boot gate and the .maestro suites, which
+    // measure it directly; automation has no intent, so a Maestro flow exiting
+    // after onboarding is not a product signal at all.
+    if (organic.length === 0) {
+      builds.push({
+        build,
+        notMeasurable: true,
+        users: 0,
+        labUsers,
+        events: Number(events),
+        firstSeen,
+        lastSeen,
+      });
+      continue;
+    }
 
     // --- funnel: EXACT per-user reach (union across each step's events) ------
     const steps = eng.funnel.map(s => {
-      const u = mine.filter(r => didAny(r, s.events)).length;
+      const u = organic.filter(r => didAny(r, s.events)).length;
       const instrumented = s.events.some(
         e => (seenMap.get(`${build}|${e}`) || 0) > 0,
       );
@@ -290,8 +355,11 @@ function analyse(cfg, data) {
     // and completion. Averaging them into one "engagement %" would hide exactly
     // the thing we built this to see.
     const core = coreEvents.map(e => {
-      const u = mine.filter(r => did(r, e)).length;
-      const n = mine.reduce((a, r) => a + Number(r[BASE + idx.get(e)] || 0), 0);
+      const u = organic.filter(r => did(r, e)).length;
+      const n = organic.reduce(
+        (a, r) => a + Number(r[BASE + idx.get(e)] || 0),
+        0,
+      );
       return {
         event: e,
         users: u,
@@ -301,7 +369,7 @@ function analyse(cfg, data) {
       };
     });
     const hasValue = r => didAny(r, coreEvents);
-    const anyValueUsers = mine.filter(hasValue).length;
+    const anyValueUsers = organic.filter(hasValue).length;
 
     // --- cohort split --------------------------------------------------------
     // Alerting happens at the DAY level, diagnosis at day × OS version. This
@@ -310,7 +378,7 @@ function analyse(cfg, data) {
     // sailed straight past the very thing this check exists to catch.
     const dayKey = r => String(r[2]).slice(0, 10);
     const byDay = new Map();
-    for (const r of mine) {
+    for (const r of organic) {
       const d = dayKey(r);
       const c = byDay.get(d) || {
         day: d,
@@ -341,7 +409,7 @@ function analyse(cfg, data) {
     );
 
     // Build-wide matured value rate — the reference a cohort is judged against.
-    const buildMatured = mine.filter(
+    const buildMatured = organic.filter(
       r => hoursSince(r[2]) >= T.cohortMaturityHours,
     );
     const buildValueRate = pct(
@@ -431,14 +499,14 @@ function analyse(cfg, data) {
     // Only users old enough to HAVE had a day 2 count. Without this gate the
     // number is dominated by people who installed this morning and reads as a
     // retention collapse (2026-08-08: "23 of 24 one-day-only" was mostly that).
-    const matured = mine.filter(
+    const matured = organic.filter(
       r => hoursSince(r[2]) >= T.retentionMaturityHours,
     );
     const retention =
       matured.length >= T.retentionMinMaturedUsers
         ? pct(matured.filter(r => Number(r[3]) >= 2).length, matured.length)
         : null;
-    const androidUsers = mine.filter(
+    const androidUsers = organic.filter(
       r => String(r[4] || '').toLowerCase() === 'android',
     ).length;
 
@@ -449,7 +517,11 @@ function analyse(cfg, data) {
 
     builds.push({
       build,
+      notMeasurable: false,
+      // `users` is ORGANIC users, and every rate in this entry is over that
+      // denominator. `labUsers` is reported beside it and never folded in.
       users: totalUsers,
+      labUsers,
       androidUsers,
       events: Number(events),
       firstSeen,
@@ -497,7 +569,10 @@ function analyse(cfg, data) {
     // ANDROID ONLY — `--fraction` is the Play staged-rollout fraction, so
     // folding iOS users in would compare a number against a denominator that
     // never governed them (and iOS is currently internal-only anyway).
-    const actual = builds.reduce((a, b) => a + b.androidUsers, 0);
+    // Organic Android users only, and a not-measurable build contributes none
+    // — it has no `androidUsers`, and counting its lab devices against a Play
+    // staged-rollout fraction would invent a population the ladder never served.
+    const actual = builds.reduce((a, b) => a + (b.androidUsers || 0), 0);
     volume = {
       expected: Math.round(expected),
       actual,
@@ -565,13 +640,30 @@ function render(cfg, res) {
 
   for (const b of res.builds) {
     L.push('');
+    // BOTH LANES, ALWAYS. The header names the organic count first because every
+    // percentage beneath it uses that denominator, and the lab count beside it so
+    // a reader can see at a glance when a build is our own machines. Printing one
+    // blended "N users" over an organic funnel is what made 1901 read as a
+    // product failure on 2026-09-18.
     L.push(
-      `  ── build ${b.build} — ${b.users} users · ${b.events} events · ${String(
-        b.firstSeen,
-      ).slice(0, 10)} → ${String(b.lastSeen).slice(0, 10)}`,
+      `  ── build ${b.build} — ${b.users} organic · ${
+        b.labUsers
+      } lab · ${b.events} events · ${String(b.firstSeen).slice(
+        0,
+        10,
+      )} → ${String(b.lastSeen).slice(0, 10)}`,
     );
 
-    L.push('     funnel (per-user reach):');
+    if (b.notMeasurable) {
+      L.push(
+        `     not measurable — ${b.labUsers} lab-only users (boot-gate / CI). ` +
+          'Engagement needs real users; build health comes from the boot gate ' +
+          'and the .maestro suites.',
+      );
+      continue;
+    }
+
+    L.push('     funnel (per-user reach, organic users only):');
     for (const s of b.steps) {
       const tag = s.instrumented ? '' : '  ⚠ NOT INSTRUMENTED IN THIS BUILD';
       L.push(
@@ -582,7 +674,7 @@ function render(cfg, res) {
     }
 
     L.push(
-      '     core-value events (parallel — different intents, different base rates):',
+      '     core-value events (organic; parallel — different intents, different base rates):',
     );
     for (const c of b.core) {
       const tag = c.instrumented ? '' : '  ⚠ NOT INSTRUMENTED IN THIS BUILD';
@@ -595,7 +687,7 @@ function render(cfg, res) {
     L.push(
       `       → ${b.anyValueUsers}/${
         b.users
-      } users reached AT LEAST ONE (${fpct(b.anyValuePct).trim()})`,
+      } organic users reached AT LEAST ONE (${fpct(b.anyValuePct).trim()})`,
     );
 
     L.push(
@@ -604,7 +696,7 @@ function render(cfg, res) {
           ? `too few matured users to judge (${b.activationSample})`
           : `${(b.activation * 100).toFixed(0)}% of ${
               b.activationSample
-            } matured users`
+            } matured organic users`
       }`,
     );
     L.push(
@@ -613,17 +705,19 @@ function render(cfg, res) {
           ? `too few matured users to judge (${b.retentionSample})`
           : `${(b.retention * 100).toFixed(0)}% of ${
               b.retentionSample
-            } matured users`
+            } matured organic users`
       }`,
     );
     if (b.splashReach !== null) {
       L.push(
-        `     past-splash: ${(b.splashReach * 100).toFixed(0)}% of launchers`,
+        `     past-splash: ${(b.splashReach * 100).toFixed(
+          0,
+        )}% of organic launchers`,
       );
     }
 
     L.push(
-      '     cohorts by first-seen day (alerting level) — OS split beneath for diagnosis:',
+      '     cohorts by first-seen day, organic (alerting level) — OS split beneath for diagnosis:',
     );
     for (const c of b.cohorts) {
       const flag =
@@ -722,13 +816,19 @@ async function main() {
     const out = {
       release: cfg.release,
       ...res,
-      builds: res.builds.map(b => ({
-        ...b,
-        cohorts: b.cohorts.map(c => ({
-          ...c,
-          osVersions: Object.fromEntries(c.osVersions),
-        })),
-      })),
+      // A not-measurable build carries no cohorts at all — mapping over it would
+      // throw, and emitting an empty array would read as "measured, found none".
+      builds: res.builds.map(b =>
+        b.cohorts
+          ? {
+              ...b,
+              cohorts: b.cohorts.map(c => ({
+                ...c,
+                osVersions: Object.fromEntries(c.osVersions),
+              })),
+            }
+          : b,
+      ),
     };
     console.log(JSON.stringify(out, null, 2));
     return;
