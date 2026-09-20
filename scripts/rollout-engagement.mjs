@@ -288,6 +288,21 @@ async function collect(cfg) {
     ),
   ]);
 
+  // GUARD THE OFFSET. An off-by-one in BASE is silent: it reads an event count
+  // out of an OS-version string, every countIf() lands one column late, and the
+  // whole report becomes zeros with no error and no warning. The row width is
+  // knowable — the fixed prefix plus one column per event — so check it rather
+  // than trusting the constant to stay in step with the SELECT above.
+  const expectedWidth = BASE + allEvents.length;
+  if (perUser.length > 0 && perUser[0].length !== expectedWidth) {
+    throw new Error(
+      `rollout-engagement: per-user row width is ${perUser[0].length}, expected ` +
+        `${expectedWidth} (BASE=${BASE} fixed columns + ${allEvents.length} events). ` +
+        'A fixed column was added or removed without moving BASE. Refusing to ' +
+        'report rather than printing zeros for every funnel figure.',
+    );
+  }
+
   return {builds, perBuild, perUser, everSeen, coreEvents, idx, BASE};
 }
 

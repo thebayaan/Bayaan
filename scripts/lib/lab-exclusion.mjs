@@ -46,8 +46,9 @@
  *                             signal: automation has no intent, so a Maestro flow
  *                             exiting after onboarding is not a product failure.
  *
- * `laneExpr()` exists for that split. Use it when you want both lanes counted;
- * use `labExclusionSQL()` when you only want people.
+ * `isLabDevice()` exists for that split — classify rows in JS when you need both
+ * lanes as separate populations; use `labExclusionSQL()` in the query when you
+ * only want people.
  */
 
 /** Exact `$device_name` values that are always our hardware. */
@@ -76,15 +77,6 @@ export const labExclusionSQL = () =>
       properties.$device_name NOT IN (${sqlList(LAB_EXACT)})
       AND ${LAB_PATTERNS.map(p => `properties.$device_name NOT ILIKE '${p}'`).join(' AND ')}
     ))`;
-
-/**
- * A HogQL expression yielding `'organic'` or `'lab'`, for a query that wants to
- * count both lanes in one pass rather than excluding one.
- *
- * @param {string} [alias] optional column alias, e.g. `laneExpr('lane')`.
- */
-export const laneExpr = (alias = '') =>
-  `if(${labExclusionSQL()}, 'organic', 'lab')${alias ? ` AS ${alias}` : ''}`;
 
 /** True when a `$device_name` value belongs to our own hardware. JS mirror of `labExclusionSQL`. */
 export const isLabDevice = name => {
