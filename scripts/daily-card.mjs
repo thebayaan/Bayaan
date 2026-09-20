@@ -38,6 +38,7 @@ import {
   fetchSentryAnr,
   renderAnrCard,
 } from './lib/anr-card.mjs';
+import {labExclusionSQL, sqlList} from './lib/lab-exclusion.mjs';
 
 const CONFIG_PATH = 'docs/operations/active-rollout.json';
 
@@ -46,31 +47,11 @@ const CONFIG_PATH = 'docs/operations/active-rollout.json';
 // Every query here is aggregate-shaped and tiny, but pass a cap regardless.
 const ROW_CAP = 100_000;
 
-// NON-PEOPLE. The production PostHog project carries our own traffic, and it is
-// ~13% of all 3.2.0 users. Two distinct classes, and missing either one invents
-// failures out of nothing:
-//
-//   1. PHYSICAL test hardware — the boot-gate Pixel 3 and OnePlus 8 Pro (38 users;
-//      the clean uninstall/reinstall each run mints a fresh person_id every cycle).
-//   2. EMULATORS AND SIMULATORS — sdk_gphone*/Simulator iOS (11 users). These are
-//      dev and CI machines, and they are the reason this list is PATTERN-based
-//      rather than the two exact names the rollout config documents. Scoping the
-//      card by $app_version (to pick up superseded builds) pulls in the dev-era
-//      traffic that a narrow build list happened to avoid, and every one of those
-//      11 installs-without-a-launch was read as "11 users stuck on the bad build"
-//      — a headline failure that was entirely simulators.
-//
-// A name match is coarse (someone really can own a Pixel 3); tagging internal runs
-// with a person property at init is the actual fix. Until then, be greedy here:
-// under-counting real users is far cheaper than reporting phantom failures.
-const LAB_EXACT = ['Pixel 3', 'OnePlus8Pro'];
-const LAB_PATTERNS = ['%sdk_gphone%', '%simulator%', '%emulator%'];
-
-const labExclusionSQL = () =>
-  `(properties.$device_name IS NULL OR (
-      properties.$device_name NOT IN (${sqlList(LAB_EXACT)})
-      AND ${LAB_PATTERNS.map(p => `properties.$device_name NOT ILIKE '${p}'`).join(' AND ')}
-    ))`;
+// NON-PEOPLE. The production PostHog project carries our own traffic (boot-gate
+// hardware, CI emulators, dev simulators) — roughly 13% of all 3.2.0 users.
+// The definition now lives in scripts/lib/lab-exclusion.mjs so this card and
+// rollout-engagement.mjs cannot disagree about what counts as a person; they
+// did disagree for the life of the 3.2.0 rollout, and only this file filtered.
 
 const ARGS = Object.fromEntries(
   process.argv.slice(2).map(a => {
@@ -113,9 +94,6 @@ async function hogql(query) {
     throw new Error('hit ROW_CAP — refusing to report truncated data');
   return rows;
 }
-
-const sqlList = xs =>
-  xs.map(x => `'${String(x).replace(/'/g, "''")}'`).join(', ');
 
 // --- the journey -------------------------------------------------------------
 //
