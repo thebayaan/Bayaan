@@ -473,6 +473,14 @@ object QariahBootSplash {
     if (!dismissed && !overlayGone) {
       Log.w(TAG, "boot splash overlay time limit ${OVERLAY_TIME_LIMIT_MS} ms of started time reached; removed")
       removeOverlay()
+      // The overlay is gone, so this process no longer tracks foreground
+      // deaths. Clear the mark and stop the lifecycle callbacks. Without this,
+      // `dismissed` stays false when JS never hides the splash, and every
+      // later start/stop keeps writing the mark. A crash hours later would
+      // then count as a boot-splash death: an over-count, which the guard
+      // must never do (under-count is the accepted residue).
+      setForegroundMark(false)
+      unregisterLifecycle()
     }
   }
 
