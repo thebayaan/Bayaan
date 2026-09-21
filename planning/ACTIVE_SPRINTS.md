@@ -70,6 +70,12 @@ Every active sprint declares the following at kickoff:
 - **Status:** exploratory ALPHA, **never merges, zero external writes** (deliberate — avoids the S43 collision). Branch `qariah/one-player-alpha` (`2fb249c0`), last commit 2026-07-24; **113 ahead / 44 behind**.
 - **Why it is listed here:** it is a live branch touching player internals, so a sprint claiming those paths should know it exists. Context: TECH_DEBT #166 + `memory/project_one_player_proposal.md`.
 
+### `hotfix/3.2.0-anr-splash` — Android ANR hotfix 3.2.1 (1975)
+- **Status:** on Play **internal** since 2026-09-21T04:34Z (edit `02941154777663400696`), for a soak before any production decision. Branch `hotfix/3.2.0-anr-splash`, cut from the production commit `beb35bb3` (vc1717, Expo 55) — NOT from `release/3.2.0-pre-sdk56` HEAD. Never merges forward; the same fix landed on `qariah-main` as PR #451 (`b289172e`). Android only: iOS production already runs `beb35bb3`, and the change is inert on iOS.
+- **What it carries:** the non-blocking boot splash (TECH_DEBT #223), shipped OFF. The PostHog flag `nonblocking_splash` arms it and does not exist yet, so 1975 behaves like vc1717 until that flag is created and turned on.
+- **External-state writes:** Play internal only. **VERSION_CODE_OFFSET is 696 on that branch** (441 here). Its versionCodes must stay BELOW `qariah-main`'s next derive, or `qariah-main`'s next internal upload is rejected by Play's global floor. Do not carry 696 onto `qariah-main`.
+- **Side effect to expect:** internal testers who were on 1974 (3.2.2) now get 1975 (3.2.1 content) until the next `qariah-main` internal upload supersedes it.
+
 ### `release/3.2.0-pre-sdk56`
 - **Status:** **the production line on BOTH stores** (3.2.0 / 3.2.1). Cut from a pre-SDK-56 base, so it is on Expo `^55.0.4` while `qariah-main` is `^56.0.5`.
 - **External-state writes:** App Store + Play **production**, staged. Live state: `docs/operations/active-rollout.json`. **Any sprint planning a store write must reconcile against this branch, not `qariah-main`.**
