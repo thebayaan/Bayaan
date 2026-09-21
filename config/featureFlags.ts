@@ -321,6 +321,18 @@ export const featureFlags = {
    * Flip to false to hard-disable in the next build.
    */
   playbackHealthTelemetry: true, // v2 — report-only; gated further by `playback_health`
+
+  /**
+   * @ai Qariah (ANR investigation WS-C, hypothesis H1) — Android non-blocking
+   * boot splash. When active, the app window draws at once and a native
+   * overlay keeps the splash look until the app is ready, so a BACK/VOLUME key
+   * during a long boot no longer ANRs with "No focused window". Local
+   * hard-off: the runtime activation is ALSO gated by the PostHog boolean flag
+   * `nonblocking_splash` (fails closed; applies at the NEXT cold start because
+   * MainActivity reads it before JS runs). iOS is unaffected. Flip to false to
+   * hard-disable in the next build. See modules/qariah-boot-splash.
+   */
+  nonBlockingSplash: true, // v2 — experiment; gated further by `nonblocking_splash`
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;
