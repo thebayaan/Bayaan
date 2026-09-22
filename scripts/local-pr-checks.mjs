@@ -167,18 +167,33 @@ function runLocalEquivalent(wfName, headSha) {
   }
 }
 
+/**
+ * Read the PR. GitHub reports `mergeable: UNKNOWN` for a few seconds after the
+ * base branch moves, while it recomputes. Retry that state before judging, or a
+ * sound draft reads as not-green on the run right after any merge to main.
+ */
+function readPr(n, tries = 6, waitMs = 5000) {
+  let pr;
+  for (let i = 0; i < tries; i++) {
+    pr = JSON.parse(
+      gh([
+        'pr',
+        'view',
+        String(n),
+        '-R',
+        REPO,
+        '--json',
+        'number,headRefOid,headRefName,mergeable,statusCheckRollup',
+      ]),
+    );
+    if (pr.mergeable !== 'UNKNOWN') return pr;
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, waitMs);
+  }
+  return pr;
+}
+
 export function checkPr(n, policy, today) {
-  const pr = JSON.parse(
-    gh([
-      'pr',
-      'view',
-      String(n),
-      '-R',
-      REPO,
-      '--json',
-      'number,headRefOid,headRefName,mergeable,statusCheckRollup',
-    ]),
-  );
+  const pr = readPr(n);
   const advisory = new Set(
     policy?.adopt?.localChecksFallback?.advisoryWorkflows || [],
   );
