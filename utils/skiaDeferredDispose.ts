@@ -48,17 +48,27 @@ const uiQueueBarrier = () => {
  * the batches in order too. A barrier that the cleanup queues therefore runs
  * after every draw that can still hold the object.
  *
- * A draw that the app queues AFTER the cleanup is safe, for this reason: a
- * SEPARATE React reconciler owns the Skia scene graph and owns the effects of
- * a component that renders Skia elements. `skiaReconciler.updateContainer()`
- * mutates that scene graph synchronously, and `redraw()` only runs after the
- * `await` that follows it (`sksg/Reconciler.ts`). `Canvas` starts that render
- * from a `useLayoutEffect` and never awaits it (`renderer/Canvas.tsx`). React
- * schedules a passive cleanup from the same commit that installs the
- * replacement value, so the scene graph already holds the new object before
- * the cleanup runs. Every later draw therefore reads the new object. On the
+ * A draw that the app queues AFTER the cleanup is safe. This argument makes
+ * no claim about WHEN the Skia commit happens, because two earlier versions
+ * of this comment each named a mechanism and each named it wrong. Do not
+ * reintroduce one.
+ *
+ * `redraw()` runs only from `SkiaSGRoot.render()`, and only after the `await`
+ * on `updateContainer()` resolves (`sksg/Reconciler.ts`) — that is, only
+ * after the Skia reconciler commits a tree. Every commit carries the newest
+ * element that the app rendered. An object becomes disposable only because
+ * the app rendered a replacement, or rendered nothing. Therefore every commit
+ * that can precede a later `redraw()` already carries the replacement, and no
+ * draw queued after the cleanup can reference the disposed object. On the
  * unmount path no later draw exists at all, because `redraw()` returns early
  * once `Container.unmount()` sets its flag.
+ *
+ * Two facts that a reader must not assume otherwise: the Skia renderer is
+ * PERSISTENT, not a mutation renderer (`sksg/HostConfig.ts` sets
+ * `supportsMutation: false`), and its host config returns
+ * `DefaultEventPriority` from `resolveUpdatePriority`, so the work takes a
+ * default lane and does NOT commit synchronously. Skia calls the async
+ * `updateContainer`, never react-reconciler's `updateContainerSync`.
  *
  * The promise resolves back on the JS thread. The object never crosses a
  * runtime boundary.
