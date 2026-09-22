@@ -43,13 +43,19 @@ describe('disposeAfterPendingDraws', () => {
     expect(strokeParagraph.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('queues one barrier worklet that takes no argument', () => {
+  // This test guards the one property whose loss disables the fix in silence.
+  // Drop `react-native-reanimated/plugin` from `babel.config.js` and the
+  // barrier becomes a plain function. `runOnUIAsync` then throws its `__DEV__`
+  // guard, the `catch` restores the pre-fix direct dispose, and nothing logs.
+  it('queues one barrier worklet that captures nothing', () => {
     disposeAfterPendingDraws([makeDisposable()]);
 
     expect(mockRunOnUIAsync).toHaveBeenCalledTimes(1);
     const [worklet, ...rest] = mockRunOnUIAsync.mock.calls[0];
     expect(typeof worklet).toBe('function');
     expect(rest).toHaveLength(0);
+    expect(worklet.__workletHash).toBeDefined();
+    expect(worklet.__closure).toEqual({});
   });
 
   it('skips null and undefined entries', async () => {
@@ -79,16 +85,9 @@ describe('disposeAfterPendingDraws', () => {
     expect(paragraph.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('disposes when the barrier promise rejects', async () => {
-    const paragraph = makeDisposable();
-    mockRunOnUIAsync.mockRejectedValue(new Error('UI runtime torn down'));
-
-    disposeAfterPendingDraws([paragraph]);
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(paragraph.dispose).toHaveBeenCalledTimes(1);
-  });
+  // There is deliberately no rejection test. `runOnUIAsync` builds its promise
+  // with a resolve callback only (`threads.native.ts`), so the promise cannot
+  // reject. A test that mocks a rejection would assert invented behaviour.
 
   it('disposes the remaining objects when one dispose throws', async () => {
     const failing = {

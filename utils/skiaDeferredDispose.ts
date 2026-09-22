@@ -40,7 +40,7 @@ const uiQueueBarrier = () => {
  *   Mushaf is the reliable trigger, because the orientation key in
  *   `components/mushaf/main.tsx` rebuilds every line in one commit.
  *
- * ## Why the barrier is correct
+ * ## Why the barrier works
  *
  * `runOnUIAsync` pushes onto the same `runOnUIQueue` array that Skia's
  * `runOnUI` uses (`react-native-worklets/src/threads.native.ts`). The UI
@@ -48,12 +48,30 @@ const uiQueueBarrier = () => {
  * the batches in order too. A barrier that the cleanup queues therefore runs
  * after every draw that can still hold the object.
  *
- * A draw that the app queues AFTER the cleanup is safe. React updates the
- * Skia scene graph in the layout phase, before it runs the effect cleanups, so
- * a later draw reads the new objects.
+ * A draw that the app queues AFTER the cleanup is safe, for this reason: a
+ * SEPARATE React reconciler owns the Skia scene graph and owns the effects of
+ * a component that renders Skia elements. `skiaReconciler.updateContainer()`
+ * mutates that scene graph synchronously, and `redraw()` only runs after the
+ * `await` that follows it (`sksg/Reconciler.ts`). `Canvas` starts that render
+ * from a `useLayoutEffect` and never awaits it (`renderer/Canvas.tsx`). React
+ * schedules a passive cleanup from the same commit that installs the
+ * replacement value, so the scene graph already holds the new object before
+ * the cleanup runs. Every later draw therefore reads the new object. On the
+ * unmount path no later draw exists at all, because `redraw()` returns early
+ * once `Container.unmount()` sets its flag.
  *
  * The promise resolves back on the JS thread. The object never crosses a
  * runtime boundary.
+ *
+ * ## The stated limit — this is an improvement, not a proof
+ *
+ * `IOSUIScheduler::scheduleOnUI` short-circuits when the caller is already on
+ * the main thread (`react-native-worklets/apple/worklets/apple/
+ * IOSUIScheduler.mm`): it runs the batch immediately and never touches the
+ * FIFO `uiJobs_` queue. A barrier that this path carries can therefore
+ * overtake an earlier batch that still waits in `uiJobs_`. Nobody has shown
+ * that React Native 0.85 runs these cleanups on the main thread, so the case
+ * is unproven. Treat the barrier as a verified happy-path improvement.
  */
 export function disposeAfterPendingDraws(
   objects: ReadonlyArray<SkiaDisposable | null | undefined>,
@@ -76,7 +94,15 @@ export function disposeAfterPendingDraws(
   };
 
   try {
-    runOnUIAsync(uiQueueBarrier).then(disposeAll, disposeAll);
+    // `runOnUIAsync` builds its promise with a resolve callback only. It has
+    // no reject path, so this call needs no rejection handler.
+    //
+    // A throw in ANY worklet is therefore permanent. `flushUIQueue` runs the
+    // batch with a bare `queue.forEach`, so a throw aborts the loop and no
+    // later `jobResolve` runs. Every barrier behind it waits for the life of
+    // the process and holds its `live` array. A Skia draw is one of the jobs
+    // most likely to throw, which puts the two paths next to each other.
+    runOnUIAsync(uiQueueBarrier).then(disposeAll);
   } catch {
     // The worklets runtime is unavailable, so no UI-thread draw is in flight.
     // Dispose now. This is the pre-fix behaviour.
