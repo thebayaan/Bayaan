@@ -47,6 +47,8 @@ unchanged, including the marker, the publish ceiling, and every hard-stop.
 1. **GATE 1 is satisfied by `docs/operations/auto-sprint-policy.json`, not by a prompt.**
    Kickoff Step 3.5 computes the scope from `node scripts/triage-digest.mjs --json --dry-run`
    + the policy file: **adopt** every `remediation-drafted` draft PR whose checks are green
+   (decide "green" with `node scripts/local-pr-checks.mjs --pr=<n>` — exit 0 = green; see
+   `adopt.localChecksFallback` for the temporary billing-outage fallback, on until 2026-10-01)
    and that merges cleanly against `qariah-main` (max `adopt.max`); **pick up** at most
    `pickup.max` loop-actionable issues that carry a valid `### Evidence` block
    (`node scripts/lib/evidence-block.mjs`) and are not pinned; **hold** everything in
