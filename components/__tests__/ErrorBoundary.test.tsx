@@ -114,6 +114,58 @@ describe('ErrorBoundary', () => {
     getByText(/close the app fully/);
   });
 
+  // @ai #455 review follow-up — `retries` is a per-INCIDENT budget. Without the
+  // componentDidUpdate reset it was a per-PROCESS counter, so a user who
+  // recovered twice over a long session was refused a retry on their next,
+  // unrelated error and told "Qariah hit the same error again".
+  it('restores the full retry budget after a recovery', () => {
+    const {queryByTestId, getByTestId, getByText, rerender} = render(
+      <ErrorBoundary>
+        <Boom throws />
+      </ErrorBoundary>,
+    );
+
+    // Incident 1: spend both retries, then recover.
+    fireEvent.press(getByTestId('app-error-boundary-retry'));
+    rerender(
+      <ErrorBoundary>
+        <Boom throws={false} />
+      </ErrorBoundary>,
+    );
+    fireEvent.press(getByTestId('app-error-boundary-retry'));
+    getByText('recovered');
+
+    // Incident 2, unrelated: the retry must be offered again.
+    rerender(
+      <ErrorBoundary>
+        <Boom throws />
+      </ErrorBoundary>,
+    );
+    getByText('Something went wrong');
+    expect(queryByTestId('app-error-boundary-retry')).not.toBeNull();
+    expect(queryByTestId('app-error-boundary-retry')).toBeTruthy();
+  });
+
+  // @ai #455 review follow-up — `getDerivedStateFromError` runs in the RENDER
+  // phase, before `componentDidCatch` captures the new event, so it must clear
+  // `eventId` itself. Otherwise the error screen's first paint after a SECOND
+  // crash carries the FIRST crash's reference and a tester quotes the wrong
+  // Sentry event.
+  //
+  // This asserts the static reducer DIRECTLY and deliberately. A rendered
+  // assertion cannot detect this bug: React Testing Library flushes
+  // `componentDidCatch`'s setState inside the same `act()` as the render, so
+  // every query already sees the corrected id and the test passes against the
+  // pre-fix code too. That version was tried and dropped for exactly this
+  // reason — the stale paint is one intermediate render, which RNTL cannot
+  // observe. Do not "upgrade" this to a rendered test.
+  it('clears the previous event reference in the render phase', () => {
+    expect(ErrorBoundary.getDerivedStateFromError(new Error('kaboom'))).toEqual({
+      hasError: true,
+      eventId: null,
+    });
+  });
+
   it('renders its children when nothing throws', () => {
     const {getByText} = render(
       <ErrorBoundary>

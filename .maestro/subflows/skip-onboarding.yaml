@@ -1,6 +1,17 @@
 # Reusable: get to the main app surface from any cold-start landing, on iOS AND Android.
-# Handles the full first-run sequence (shown after `clearState`) AND is a no-op when already
-# onboarded (restoreSession may land on any tab/Mushaf — every step is guarded).
+# Handles the full first-run sequence (shown after `clearState`) AND is a no-op when the tab
+# bar is already up (every step is guarded on it).
+#
+# CALLER CONTRACT — call this only on a launch that lands on the TAB BAR: i.e. right after
+# `launchApp: { clearState: true }`, or after a restore that lands on a tab. The loop exits on
+# `visible: "Mushaf"`, which is a TAB LABEL. The Mushaf READER is tab-less (README notes 4-5) —
+# it shows a surah header like "Al-Baqarah" and no "Mushaf" text. So on a `clearState: false`
+# relaunch that restoreSession pushes into the reader, this subflow is NOT a no-op: the loop
+# body runs, the `extendedWaitUntil` below matches none of its six selectors, and the flow
+# FAILS after 30 s. The old one-shot `when:` guards were skipped harmlessly in that case.
+# No flow does this today (mushaf-session-restore.yaml deliberately does not re-call this
+# after its relaunch). If one needs to, add the reader's own signal to the exit condition
+# rather than calling this as-is.
 #
 # First-run surfaces, and why the ORDER is not fixed:
 #   - welcome screen            → "Get started"

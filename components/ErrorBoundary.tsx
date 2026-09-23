@@ -23,8 +23,13 @@ class ErrorBoundary extends Component<Props, State> {
     eventId: null,
   };
 
+  // Clear `eventId` here, not just in `handleRetry`. This runs in the RENDER
+  // phase, so the error screen's first paint happens before
+  // `componentDidCatch` has captured the new event. Without the reset that
+  // paint shows the PREVIOUS crash's reference, and a tester who reads it
+  // quotes the wrong Sentry event — the exact thing the reference is for.
   public static getDerivedStateFromError(_: Error): Partial<State> {
-    return {hasError: true};
+    return {hasError: true, eventId: null};
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
@@ -55,6 +60,21 @@ class ErrorBoundary extends Component<Props, State> {
     // apart. Without a flush the report races the kill and can lose it. This
     // path fires at most a handful of times per process, so the cost is bounded.
     Sentry.flush().catch(() => undefined);
+  }
+
+  // `retries` is a per-INCIDENT budget, not a per-process one. Reset it once
+  // the children commit without throwing, or a user who recovered twice over
+  // a long session would be refused a retry on their next, unrelated error
+  // and told "Qariah hit the same error again".
+  //
+  // The guard is what keeps MAX_RETRIES meaningful. When a retry re-throws,
+  // React catches it during the render pass and re-renders with
+  // `hasError: true`, so the only `componentDidUpdate` that ever sees
+  // `hasError: false` is one where the children actually survived.
+  public componentDidUpdate() {
+    if (!this.state.hasError && this.state.retries > 0) {
+      this.setState(s => ({...s, retries: 0}));
+    }
   }
 
   private handleRetry = () => {
