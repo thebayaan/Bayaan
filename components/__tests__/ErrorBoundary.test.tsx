@@ -160,10 +160,12 @@ describe('ErrorBoundary', () => {
   // reason — the stale paint is one intermediate render, which RNTL cannot
   // observe. Do not "upgrade" this to a rendered test.
   it('clears the previous event reference in the render phase', () => {
-    expect(ErrorBoundary.getDerivedStateFromError(new Error('kaboom'))).toEqual({
-      hasError: true,
-      eventId: null,
-    });
+    expect(ErrorBoundary.getDerivedStateFromError(new Error('kaboom'))).toEqual(
+      {
+        hasError: true,
+        eventId: null,
+      },
+    );
   });
 
   it('renders its children when nothing throws', () => {
