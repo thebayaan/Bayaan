@@ -30,7 +30,7 @@ concurrency:
 
 jobs:
   sync:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.UPSTREAM_SYNC_PAT || secrets.GITHUB_TOKEN }}
     steps:

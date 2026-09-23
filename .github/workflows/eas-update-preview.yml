@@ -56,7 +56,7 @@ concurrency:
 jobs:
   publish:
     name: Publish JS bundle to branch channel
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
     if: |
       (github.event_name == 'push' && github.event.repository.fork == false && github.event.pusher.name != '') ||
       (github.event_name == 'pull_request_target' && contains(fromJson(vars.TRUSTED_FORK_CONTRIBUTORS || '["__none__"]'), github.event.pull_request.user.login)) ||
