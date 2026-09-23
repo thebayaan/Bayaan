@@ -1,17 +1,82 @@
-# Reusable: get to the main app surface from any cold-start landing.
-# Handles the full 3-step onboarding (shown after `clearState`) AND is a no-op when already
-# onboarded (restoreSession may land on any tab/Mushaf — the whole sequence is guarded on "Skip").
-# Onboarding exit order: intro carousel "Skip" → final "Get started" → sign-in "Skip for now".
-# Casing is exact (Maestro text = full-match regex): "Get started" / "Skip for now".
-# The steps are nested under the "Skip" guard with waits so each screen transition settles.
+# Reusable: get to the main app surface from any cold-start landing, on iOS AND Android.
+# Handles the full first-run sequence (shown after `clearState`) AND is a no-op when the tab
+# bar is already up (every step is guarded on it).
+#
+# CALLER CONTRACT — call this only on a launch that lands on the TAB BAR: i.e. right after
+# `launchApp: { clearState: true }`, or after a restore that lands on a tab. The loop exits on
+# `visible: "Mushaf"`, which is a TAB LABEL. The Mushaf READER is tab-less (README notes 4-5) —
+# it shows a surah header like "Al-Baqarah" and no "Mushaf" text. So on a `clearState: false`
+# relaunch that restoreSession pushes into the reader, this subflow is NOT a no-op: the loop
+# body runs, the `extendedWaitUntil` below matches none of its six selectors, and the flow
+# FAILS after 30 s. The old one-shot `when:` guards were skipped harmlessly in that case.
+# No flow does this today (mushaf-session-restore.yaml deliberately does not re-call this
+# after its relaunch). If one needs to, add the reader's own signal to the exit condition
+# rather than calling this as-is.
+#
+# First-run surfaces, and why the ORDER is not fixed:
+#   - welcome screen            → "Get started"
+#   - sign-in screen            → "Skip for now" (Android text) / "Skip sign-in for now" (iOS label)
+#   - What's New card           → "Skip". A root-mounted modal that opens 800 ms after an async
+#     version check (components/modals/WhatsNewOnboarding), so it races the onboarding stack:
+#     it can open OVER THE WELCOME screen or, after "Get started", OVER THE SIGN-IN screen.
+#     Both orders were seen on iOS 18 Release builds on 2026-09-20 (the 1975 hotfix boot gate
+#     hit the second one); the old subflow assumed "Skip" → "Get started" → "Skip for now"
+#     and failed 4/4 there.
+# Two more surfaces race the same way: the Android 13+ POST_NOTIFICATIONS system dialog
+# ("Allow", requested at player init, S24.1) came up ~10 s after launch over the splash on a
+# fresh API-34 emulator, and the S33 background-playback prompt ("NOT NOW") came up over the
+# welcome screen. A fixed chain of one-shot `when:` guards (they check once, never wait)
+# missed whichever overlay arrived a moment late, and that overlay then hid every other
+# selector (2026-09-20).
+# So this subflow is a bounded loop, not a sequence: each pass waits for ANY known surface,
+# dismisses overlays first, then advances whichever onboarding screen is showing, until the
+# tab bar ("Mushaf", a tab label on both platforms) is on screen. Already onboarded = the
+# loop body never runs.
+#
+# Maestro text is a FULL-MATCH, case-insensitive regex. "Skip" therefore matches only the
+# card's button, never "Skip for now". The card's last-page button reads "Get Started", which
+# also matches "Get started" — so each pass dismisses the card BEFORE it looks for "Get started".
 appId: com.qariah.app
 ---
-# Android 13+ POST_NOTIFICATIONS runtime dialog. Qariah requests it at player
-# init (S24.1) so background playback can post its media notification, and on a
-# clean install it is the FIRST thing on screen — a system dialog that covers the
-# app entirely. Found 2026-08-02 on the 3.2.0 boot gate: every flow that runs
-# from `clearState` sees this before any app UI, so it must be dismissed before
-# the onboarding guard below. Must come first.
+- repeat:
+    while:
+      notVisible: "Mushaf"
+    # welcome + card + sign-in + two dialogs = 5 surfaces; 8 passes leaves slack.
+    times: 8
+    commands:
+      # First Release launch on a fresh simulator/emulator can sit on splash for 10+ s.
+      - extendedWaitUntil:
+          visible: "Get started|Skip|Skip( sign-in)? for now|Allow|NOT NOW|Mushaf"
+          timeout: 30000
+      # Overlays first — each one hides the screen under it.
+      - runFlow:
+          when:
+            visible: "Allow"
+          commands:
+            - tapOn: "Allow"
+      - runFlow:
+          when:
+            visible: "NOT NOW"
+          commands:
+            - tapOn: "NOT NOW"
+      - runFlow:
+          when:
+            visible: "Skip"
+          commands:
+            - tapOn: "Skip"
+      # Then the onboarding screens. Android exposes the sign-in button's visible text
+      # "Skip for now"; iOS exposes its accessibilityLabel "Skip sign-in for now".
+      - runFlow:
+          when:
+            visible: "Get started"
+          commands:
+            - tapOn: "Get started"
+      - runFlow:
+          when:
+            visible: "Skip( sign-in)? for now"
+          commands:
+            - tapOn: "Skip( sign-in)? for now"
+# An overlay can still arrive just after the tab bar paints. One last sweep.
 - runFlow:
     when:
       visible: "Allow"
@@ -19,26 +84,11 @@ appId: com.qariah.app
       - tapOn: "Allow"
 - runFlow:
     when:
-      visible: "Skip"
-    commands:
-      - tapOn: "Skip"
-      - extendedWaitUntil:
-          visible: "Get started"
-          timeout: 15000
-      - tapOn: "Get started"
-      # iOS exposes this button by its accessibilityLabel "Skip sign-in for now"
-      # while Android exposes the visible text "Skip for now" (found on the
-      # 2026-09-07 auto-sprint gate: the suite had only ever run on Android).
-      # Maestro text is a full-match regex, so accept both. First Release launch
-      # on a fresh simulator also needs more than 6 s to settle.
-      - extendedWaitUntil:
-          visible: "Skip( sign-in)? for now"
-          timeout: 15000
-      - tapOn: "Skip( sign-in)? for now"
-# S33 background-playback prompt — a native dialog that can appear on launch in either mode
-# (onboarded or fresh); dismiss it independently of the onboarding guard above.
-- runFlow:
-    when:
       visible: "NOT NOW"
     commands:
       - tapOn: "NOT NOW"
+- runFlow:
+    when:
+      visible: "Skip"
+    commands:
+      - tapOn: "Skip"
