@@ -60,6 +60,12 @@ export const ANALYTICS_EVENTS = {
   COLD_START_BEGAN: 'cold_start_began',
   SCREEN_CONTENT_STALLED: 'screen_content_stalled',
   SCREEN_CONTENT_RENDERED: 'screen_content_rendered',
+  // The `nonblocking_splash` remote flag RESOLVED (ANR WS-C / TECH_DEBT #223).
+  // Must be an EVENT, not a super property: the flag lands ~1.8 s into a cold
+  // start (measured on build 1981) while every boot event fires in the first
+  // ~1.2 s, so a late `register()` cannot tag them and a super property reads
+  // `unresolved` forever. The event fires AT resolution and carries the value.
+  BOOT_SPLASH_FLAG_RESOLVED: 'boot_splash_flag_resolved',
   // @ai v1 → v2 favorites restore funnel. The 3.2.0 rollout's declared PRIMARY
   // risk signal (~1,573 v1 users get their favorites back only on QF sign-in)
   // was effectively UNINSTRUMENTED: the sole instrument was a Sentry
@@ -321,6 +327,18 @@ export interface ColdStartBeganProps {
   prev_process_build?: string;
   /** Its stall count, 0 included. */
   prev_process_main_thread_stalls?: number;
+}
+
+/** The `nonblocking_splash` flag resolved. `value` is what it resolved to;
+ *  `mode` is the boot-splash mode THIS process already booted with, so a single
+ *  event answers both "what does the flag say now" and "what did this launch
+ *  actually do" — the join `boot_splash_mode` alone cannot make, because it
+ *  reflects the PREVIOUS launch's flag. `armsNextLaunch` is the marker value
+ *  written for the next cold start. */
+export interface BootSplashFlagResolvedProps {
+  value: 'true' | 'false';
+  mode: string;
+  armsNextLaunch: boolean;
 }
 
 /** A screen mounted but its content never became ready within the budget — the

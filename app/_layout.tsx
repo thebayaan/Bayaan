@@ -328,6 +328,8 @@ function AnalyticsConnector(): null {
   const posthog = usePostHog();
   // Once-per-process guard for the cold_start_began funnel marker.
   const coldStartBeganRef = useRef(false);
+  // Once-per-process guard for the boot-splash flag-resolution event.
+  const splashFlagReportedRef = useRef(false);
 
   // @ai Qariah (ANR WS-C, H1) — non-blocking boot splash (Android only).
   // 1. Tag every event with the mode THIS process booted in, so a field A/B can
@@ -338,6 +340,9 @@ function AnalyticsConnector(): null {
   //    start (MainActivity reads it before JS runs). Fails closed: `undefined`
   //    (flags not loaded) writes nothing; `false` or a missing flag writes
   //    false. The build flag `nonBlockingSplash` is the hard-off.
+  // 3. Emit `boot_splash_flag_resolved` once per process AT resolution, so "the
+  //    flag never arrived" is distinguishable from "the flag said false". A
+  //    super property cannot do this — see the effect below.
   useEffect(() => {
     if (!posthog) return;
     const mode = getBootSplashMode();
@@ -347,11 +352,42 @@ function AnalyticsConnector(): null {
   useEffect(() => {
     if (!isFeatureEnabled('nonBlockingSplash')) {
       setNonBlockingSplashForNextLaunch(false);
+      // `off` (not `false`) so the build hard-off is distinguishable from a
+      // remote flag that resolved false.
+      posthog?.register({boot_splash_flag: 'off'});
       return;
     }
+    // Also tag later events in this session. Measured on build 1981: the flag
+    // lands ~1.8 s into a cold start while every boot event fires in the first
+    // ~1.2 s, so this property is `unresolved` on the boot burst and only
+    // becomes useful for a longer session. The EVENT below is the load-bearing
+    // instrument; do not read a `boot_splash_flag` super property as evidence
+    // that the flag never resolved.
+    posthog?.register({
+      boot_splash_flag:
+        nonBlockingSplashFlag === undefined
+          ? 'unresolved'
+          : nonBlockingSplashFlag === true
+            ? 'true'
+            : 'false',
+    });
     if (nonBlockingSplashFlag === undefined) return;
-    setNonBlockingSplashForNextLaunch(nonBlockingSplashFlag === true);
-  }, [nonBlockingSplashFlag]);
+    const arms = nonBlockingSplashFlag === true;
+    setNonBlockingSplashForNextLaunch(arms);
+    // 3. Fire ONCE per process at resolution. This is what makes "the flag
+    //    never arrived" distinguishable from "the flag said false" — the
+    //    ambiguity that sent the 2026-09-23 investigation after the wrong cause
+    //    for a day. `mode` is this launch's arm, so one event carries both the
+    //    flag's current value and what this launch actually did.
+    if (!splashFlagReportedRef.current) {
+      splashFlagReportedRef.current = true;
+      analyticsService.trackBootSplashFlagResolved({
+        value: arms ? 'true' : 'false',
+        mode: getBootSplashMode(),
+        armsNextLaunch: arms,
+      });
+    }
+  }, [nonBlockingSplashFlag, posthog]);
 
   // Remote-flag activation. Once PostHog flags resolve, a truthy
   // `diagnostics_mode` enables diagnostics with the flag's JSON payload as the

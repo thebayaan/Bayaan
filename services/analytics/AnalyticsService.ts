@@ -51,6 +51,7 @@ import {
   SignInSucceededProps,
   SignInFailedProps,
   SignInAbandonedProps,
+  BootSplashFlagResolvedProps,
 } from './events';
 import {localAggregationStore} from './LocalAggregationStore';
 import {MeaningfulListenTracker} from './MeaningfulListenTracker';
@@ -422,6 +423,10 @@ class AnalyticsServiceImpl {
   // class). Same discrete fault + companion success shape as the *_STALLED pair.
   trackColdStartBegan(props: ColdStartBeganProps): void {
     this.capture(ANALYTICS_EVENTS.COLD_START_BEGAN, {...props});
+  }
+
+  trackBootSplashFlagResolved(props: BootSplashFlagResolvedProps): void {
+    this.capture(ANALYTICS_EVENTS.BOOT_SPLASH_FLAG_RESOLVED, {...props});
   }
 
   trackScreenContentStalled(props: ScreenContentStalledProps): void {
