@@ -150,8 +150,12 @@ gh pr list -R omar-zarka/qariah-v2 --state open \
 ```
 
 - A PR is a **loop draft** when it carries the `remediation-drafted` label **or** its
-  `headRefName` matches one of `adopt.branchPatterns` (`qariah/fix-*`, `qariah/triage-*`),
-  and does not match `adopt.excludeBranchPatterns` (`ops/*`, `qariah/repro-*`). Either
+  `headRefName` matches one of `adopt.branchPatterns` (`qariah/fix-*`, `qariah/triage-*`,
+  `ops/triage-ledger-*`), and does not match `adopt.excludeBranchPatterns`
+  (`ops/` other than `ops/triage-ledger-*`, and `qariah/repro-*`). `ops/triage-ledger-*`
+  was added 2026-09-24 on owner decision — the blanket `^ops/` exclude left ledger PRs with
+  no route to merge at all, and four accumulated. A ledger PR touches
+  `docs/operations/triage-state.md` and nothing else; check the file list. Either
   signal alone is enough — the 2026-09-07 dry run found the label on the issues but not
   on the PRs, which made every draft invisible to a label-only query.
 - **Adopt** every loop draft whose `statusCheckRollup` has no `FAILURE` and whose
