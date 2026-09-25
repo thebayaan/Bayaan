@@ -7,11 +7,16 @@
     "label": "remediation-drafted",
     "branchPatterns": [
       "^qariah/fix-",
-      "^qariah/triage-"
+      "^qariah/triage-",
+      "^ops/triage-ledger-"
     ],
     "excludeBranchPatterns": [
-      "^ops/",
+      "^ops/(?!triage-ledger-)",
       "^qariah/repro-"
+    ],
+    "_ledgerComment": "`ops/triage-ledger-*` was added to branchPatterns on 2026-09-24, owner decision. It had been caught by the blanket `^ops/` exclude, which meant a ledger PR the loop opens had NO route to merge at all \u2014 the loop never merges (hard rule) and this adoption step is the only sanctioned path. Four accumulated between 09-13 and 09-24 (#419, #441, #454, #483) and #454 drifted into a conflict purely from waiting; all four were consolidated into #487. The exclude is now a negative lookahead, so every OTHER `ops/` branch stays excluded exactly as before. GUARD: a ledger PR touches `docs/operations/triage-state.md` and NOTHING else. Check the file list before adopting on this pattern \u2014 an `ops/triage-ledger-*` branch carrying anything else is not a ledger PR.",
+    "ledgerOnlyPaths": [
+      "docs/operations/triage-state.md"
     ],
     "requireChecksGreen": true,
     "checksGreenScript": "node scripts/local-pr-checks.mjs --pr=<n>",

@@ -28,12 +28,14 @@ After this step, state in one sentence: which sprint is being closed, what lande
 
 The daily triage fix-loop (`qariah-triage-loop`) opens **DRAFT PRs** for small stack-traced bugs — each already twice-reviewed (implementer + adversarial reviewer) and gate-passed (`tsc` · eslint · branding · URL-leak · one Pixel-3 release smoke), but **never merged by design**: they wait on the device/OEM verification a single loop run can't give (hard-rule #5 / #15). **A sprint's Tier-2 boot-gate IS that verification** — so a sprint is the natural place these land. This is the **only sanctioned path to merge the loop's work**; the loop never merges itself.
 
-Convention to find them (all off `qariah-main`): label `remediation-drafted` **or** branch `qariah/fix-<slug>` / `qariah/triage-<slug>`, title `fix: … (refs #N)`. Match on either — the label historically landed on the ISSUE and not the PR, so a label-only query returned nothing (2026-09-07 dry run). Skip `ops/*` and `qariah/repro-*` branches (not loop fixes).
+Convention to find them (all off `qariah-main`): label `remediation-drafted` **or** branch `qariah/fix-<slug>` / `qariah/triage-<slug>`, title `fix: … (refs #N)`. Match on either — the label historically landed on the ISSUE and not the PR, so a label-only query returned nothing (2026-09-07 dry run). Skip `qariah/repro-*` and every `ops/*` branch EXCEPT **`ops/triage-ledger-*`**.
+
+> **Why ledger branches are adopted (owner decision, 2026-09-24).** `^ops/` used to exclude them wholesale, and this step is the ONLY sanctioned path for the loop's work to merge — the loop never merges, by hard rule. So a ledger PR was stranded by construction: four piled up between 09-13 and 09-24 (#419, #441, #454, #483), and #454 drifted into a conflict purely from waiting. They were consolidated into #487 and the exclude is now a negative lookahead. **Guard:** a ledger PR touches `docs/operations/triage-state.md` and nothing else (`adopt.ledgerOnlyPaths`). Check the file list before adopting on this pattern — an `ops/triage-ledger-*` branch carrying anything else is not a ledger PR and is not adopted here. A ledger PR is doc-only, so it has no code gate to be green: `mergeable` is the whole precondition for it.
 
 ```bash
 gh pr list -R omar-zarka/qariah-v2 --state open \
   --json number,title,headRefName,url,labels,isDraft,mergeable,statusCheckRollup \
-  -q '.[] | select((.labels|map(.name)|index("remediation-drafted")) or (.headRefName|test("^qariah/(fix|triage)-")))'
+  -q '.[] | select((.labels|map(.name)|index("remediation-drafted")) or (.headRefName|test("^qariah/(fix|triage)-")) or (.headRefName|test("^ops/triage-ledger-")))'
 ```
 
 - **Offline / none open / `gh` unauthenticated** → note "no loop-drafted PRs to adopt" and skip.
