@@ -30,7 +30,18 @@ if (!CF_ACCT_ID || !CF_ACCESS_ID || !CF_SECRET_KEY || !CF_BUCKET) {
   console.error('Missing CF_* env vars (source .env.local first)');
   process.exit(1);
 }
-const ACTOR_EMAIL = process.env.ACTOR_EMAIL ?? 'omarzarka@gmail.com';
+// The actor goes ONLY to the private audit log in qariah-backups. qariah-audio
+// is public (new.qariah-storage.xyz), so no key in it may name a person. The
+// audit log left qariah-audio on 2026-09-26, after it leaked staff emails.
+const ACTOR_EMAIL = process.env.ACTOR_EMAIL;
+if (!ACTOR_EMAIL) {
+  console.error(
+    'Missing ACTOR_EMAIL (your ops email; it goes only to the private audit log)',
+  );
+  process.exit(1);
+}
+const AUDIT_BUCKET = process.env.AUDIT_BUCKET ?? 'qariah-backups';
+const AUDIT_KEY = process.env.AUDIT_KEY ?? 'audit/audit-log.ndjson';
 const PUBLIC_HOST = process.env.CDN_DOMAIN ?? 'new.qariah-storage.xyz';
 const DRY_RUN = process.argv.includes('--dry-run');
 
@@ -44,10 +55,10 @@ async function getJSON(key) {
   const r = await s3.send(new GetObjectCommand({Bucket: CF_BUCKET, Key: key}));
   return JSON.parse(await r.Body.transformToString('utf-8'));
 }
-async function getText(key) {
+async function getText(key, bucket = CF_BUCKET) {
   try {
     const r = await s3.send(
-      new GetObjectCommand({Bucket: CF_BUCKET, Key: key}),
+      new GetObjectCommand({Bucket: bucket, Key: key}),
     );
     return await r.Body.transformToString('utf-8');
   } catch (e) {
@@ -55,10 +66,10 @@ async function getText(key) {
     throw e;
   }
 }
-async function put(key, body, contentType, cacheControl) {
+async function put(key, body, contentType, cacheControl, bucket = CF_BUCKET) {
   await s3.send(
     new PutObjectCommand({
-      Bucket: CF_BUCKET,
+      Bucket: bucket,
       Key: key,
       Body: body,
       ContentType: contentType,
@@ -66,6 +77,10 @@ async function put(key, body, contentType, cacheControl) {
     }),
   );
 }
+
+// Fail before any write if this token cannot reach the private audit bucket.
+// (An R2 token scoped to qariah-audio only gets 403 here.)
+await getText(AUDIT_KEY, AUDIT_BUCKET);
 
 // LIVE catalog is the single source of truth.
 const reciters = await getJSON('catalog/catalog-v1.json');
@@ -136,7 +151,6 @@ console.log(`PUT ${historyKey}`);
 const newVersionDoc = {
   version: newVersion,
   updated_at: new Date().toISOString(),
-  actor_email: ACTOR_EMAIL,
   url: `https://${PUBLIC_HOST}/${historyKey}`, // legacy host — shared/prod-safe
 };
 await put(
@@ -156,14 +170,15 @@ const auditEntry = {
   version_before: prevVersion,
   version_after: newVersion,
 };
-const prevAudit = await getText('catalog/audit-log.ndjson');
+const prevAudit = await getText(AUDIT_KEY, AUDIT_BUCKET);
 await put(
-  'catalog/audit-log.ndjson',
+  AUDIT_KEY,
   prevAudit + JSON.stringify(auditEntry) + '\n',
   'application/x-ndjson',
   'no-cache, max-age=0',
+  AUDIT_BUCKET,
 );
-console.log('APPEND catalog/audit-log.ndjson');
+console.log(`APPEND ${AUDIT_BUCKET}/${AUDIT_KEY}`);
 
 // ---- update bundled fallback (surgical: only the migrated slugs) ----
 const bundledPath = 'assets/data/catalog.json';

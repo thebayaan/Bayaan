@@ -104,7 +104,6 @@ The catalog-ownership shift (api-v3 regen → manual) is the deeper change. It m
             │                                          │
             │  /catalog/catalog-v1.json   (truth)      │
             │  /catalog/catalog-version.json (poll)    │
-            │  /catalog/audit-log.ndjson  (append)     │
             │  /reciters/{slug}/photo.{ext}            │
             │  /reciters/{slug}/{rewaya}/{NNN}.mp3     │
             └────────────▲─────────────────────────────┘
@@ -152,8 +151,8 @@ The catalog-ownership shift (api-v3 regen → manual) is the deeper change. It m
    b. If ETag differs from `If-Match` → return 412, SPA prompts "refresh".
    c. Mutate the reciter row in the parsed catalog.
    d. `PUT catalog-v1.json` to R2 with `If-Match: <fetched-etag>`.
-   e. Increment `catalog-version.json` (`{version: N+1, updated_at, actor_email}`).
-   f. Append to `audit-log.ndjson`.
+   e. Increment `catalog-version.json` (`{version: N+1, updated_at, url}`).
+   f. Append to the audit log (private bucket `qariah-backups`, key `audit/audit-log.ndjson`).
 5. App users see the change on next cold-start (poll fires → version mismatch → refetch).
 
 ### Upload flow (audio)
@@ -184,11 +183,13 @@ The catalog-ownership shift (api-v3 regen → manual) is the deeper change. It m
 {
   "version": 7,
   "updated_at": "2026-05-15T18:32:11Z",
-  "actor_email": "ops@qariah.org"
+  "url": "https://new.qariah-storage.xyz/catalog/history/v7.json"
 }
 ```
 
-`audit-log.ndjson` (append-only, one line per write):
+> **Amended 2026-09-26.** The first version of this doc had `actor_email`, and the audit log was at the public key `catalog/audit-log.ndjson`. Both leaked staff email addresses to anyone at `new.qariah-storage.xyz`. The app reads only `version` and `url`. Do not put a person's name or email in any public key.
+
+The audit log (append-only, one line per write) is in the **private** `qariah-backups` bucket at `audit/audit-log.ndjson`. Each line names the actor's email, so the log must never be in `qariah-audio`:
 
 ```json
 {"ts":"2026-05-15T18:32:11Z","actor":"ops@qariah.org","action":"reciter.update","target":"maryam-amir","fields":["bio_en","country"],"version_before":6,"version_after":7}

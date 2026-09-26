@@ -7,7 +7,7 @@
  *   1. catalog/catalog-v1.json           (live, no-cache)
  *   2. catalog/history/v{N}.json         (immutable, year-cache)
  *   3. catalog/catalog-version.json      (no-cache; cheap poll)
- *   4. catalog/audit-log.ndjson          (append)
+ *   4. qariah-backups/audit/audit-log.ndjson (append; private bucket)
  *
  * Run AFTER `v1-recitations-backfill-apply.mjs` (which mutates the local
  * `assets/data/catalog.json`).
@@ -21,7 +21,18 @@ if (!CF_ACCT_ID || !CF_ACCESS_ID || !CF_SECRET_KEY || !CF_BUCKET) {
   process.exit(1);
 }
 
-const ACTOR_EMAIL = process.env.ACTOR_EMAIL ?? 'omarzarka@gmail.com';
+// The actor goes ONLY to the private audit log in qariah-backups. qariah-audio
+// is public (new.qariah-storage.xyz), so no key in it may name a person. The
+// audit log left qariah-audio on 2026-09-26, after it leaked staff emails.
+const ACTOR_EMAIL = process.env.ACTOR_EMAIL;
+if (!ACTOR_EMAIL) {
+  console.error(
+    'Missing ACTOR_EMAIL (your ops email; it goes only to the private audit log)',
+  );
+  process.exit(1);
+}
+const AUDIT_BUCKET = process.env.AUDIT_BUCKET ?? 'qariah-backups';
+const AUDIT_KEY = process.env.AUDIT_KEY ?? 'audit/audit-log.ndjson';
 const PUBLIC_HOST = process.env.CDN_DOMAIN ?? 'new.qariah-storage.xyz';
 
 const s3 = new S3Client({
@@ -35,11 +46,9 @@ async function getJSON(key) {
   return JSON.parse(await r.Body.transformToString('utf-8'));
 }
 
-async function getText(key) {
+async function getText(key, bucket = CF_BUCKET) {
   try {
-    const r = await s3.send(
-      new GetObjectCommand({Bucket: CF_BUCKET, Key: key}),
-    );
+    const r = await s3.send(new GetObjectCommand({Bucket: bucket, Key: key}));
     return await r.Body.transformToString('utf-8');
   } catch (e) {
     if (e.name === 'NoSuchKey') return '';
@@ -47,10 +56,10 @@ async function getText(key) {
   }
 }
 
-async function put(key, body, contentType, cacheControl) {
+async function put(key, body, contentType, cacheControl, bucket = CF_BUCKET) {
   await s3.send(
     new PutObjectCommand({
-      Bucket: CF_BUCKET,
+      Bucket: bucket,
       Key: key,
       Body: body,
       ContentType: contentType,
@@ -64,6 +73,10 @@ const localCatalog = readFileSync('assets/data/catalog.json', 'utf-8');
 const reciters = JSON.parse(localCatalog);
 if (!Array.isArray(reciters))
   throw new Error('local catalog is not a bare array');
+
+// Fail before any write if this token cannot reach the private audit bucket.
+// (An R2 token scoped to qariah-audio only gets 403 here.)
+await getText(AUDIT_KEY, AUDIT_BUCKET);
 
 // Read current version.
 const versionDoc = await getJSON('catalog/catalog-version.json').catch(() => ({
@@ -116,7 +129,6 @@ console.log(`PUT ${historyKey}`);
 const newVersionDoc = {
   version: newVersion,
   updated_at: new Date().toISOString(),
-  actor_email: ACTOR_EMAIL,
   url: `https://${PUBLIC_HOST}/${historyKey}`,
 };
 await put(
@@ -137,15 +149,16 @@ const auditEntry = {
   version_before: prevVersion,
   version_after: newVersion,
 };
-const prevAudit = await getText('catalog/audit-log.ndjson');
+const prevAudit = await getText(AUDIT_KEY, AUDIT_BUCKET);
 const nextAudit = prevAudit + JSON.stringify(auditEntry) + '\n';
 await put(
-  'catalog/audit-log.ndjson',
+  AUDIT_KEY,
   nextAudit,
   'application/x-ndjson',
   'no-cache, max-age=0',
+  AUDIT_BUCKET,
 );
-console.log(`APPEND catalog/audit-log.ndjson`);
+console.log(`APPEND ${AUDIT_BUCKET}/${AUDIT_KEY}`);
 
 console.log('\nBundle write complete.');
 console.log(`Live:    https://${PUBLIC_HOST}/catalog/catalog-v1.json`);
