@@ -156,7 +156,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 ### Catalog, R2 & external state
 
 - A catalog rewrite is two-stage, every time: `scripts/upload-catalog.mjs` + `DATA_VERSION` bump in `services/dataService.ts` (S14).
-- Every catalog write touches FOUR R2 keys in order: live `catalog-v1.json` → immutable `catalog/history/v{N}.json` → `catalog-version.json` pointer → audit log. One-shot migrations bypassing the ops-console owe the same chokepoint (S16, 2026-05-18 off-sprint).
+- Every catalog write touches FOUR R2 keys in order: live `catalog-v1.json` → immutable `catalog/history/v{N}.json` → `catalog-version.json` pointer → audit log. One-shot migrations bypassing the ops-console owe the same chokepoint (S16, 2026-05-18 off-sprint). The audit log is in the PRIVATE bucket `qariah-backups` at `audit/audit-log.ndjson`. `qariah-audio` is public, so no key in it may name a person: the old public `catalog/audit-log.ndjson` and the `actor_email` field in `catalog-version.json` leaked staff emails (2026-09-26).
 - External-state writes are not git-mergeable (hard-rule #14): HEAD-check before any R2/TestFlight/Play write, and any feature that mutates external state must propagate deletes/updates too — a local-only delete + server restore resurrects deleted data (2026-05-18).
 - Photo/asset URLs at deterministic keys need a `?v={ts}` cache-buster on every write (CDN + expo-image cache by URL) (2026-05-18 off-sprint).
 - Catalog `server`/`image_url` URLs must point at R2 — Wasabi 403s (S15). Immutable per-version URLs are the only honest cache story; a mutable URL + `no-cache` forces full re-downloads (S16).

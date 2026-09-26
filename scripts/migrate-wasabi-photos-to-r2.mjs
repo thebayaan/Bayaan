@@ -20,7 +20,10 @@
  * re-running finds no remaining wasabi URLs and no-ops.
  *
  * Run from the sprint-28 worktree with .env.local sourced:
- *   set -a; source .env.local; set +a; node scripts/migrate-wasabi-photos-to-r2.mjs
+ *   set -a; source .env.local; set +a
+ *   ACTOR_EMAIL=<your-ops-email> node scripts/migrate-wasabi-photos-to-r2.mjs
+ * The R2 key needs Object Read & Write on qariah-audio AND qariah-backups.
+ * `--dry-run` writes nothing and needs neither ACTOR_EMAIL nor qariah-backups.
  */
 import {S3Client, PutObjectCommand, GetObjectCommand} from '@aws-sdk/client-s3';
 import {readFileSync, writeFileSync} from 'node:fs';
@@ -30,9 +33,24 @@ if (!CF_ACCT_ID || !CF_ACCESS_ID || !CF_SECRET_KEY || !CF_BUCKET) {
   console.error('Missing CF_* env vars (source .env.local first)');
   process.exit(1);
 }
-const ACTOR_EMAIL = process.env.ACTOR_EMAIL ?? 'omarzarka@gmail.com';
-const PUBLIC_HOST = process.env.CDN_DOMAIN ?? 'new.qariah-storage.xyz';
+// The actor goes ONLY to the private audit log in qariah-backups. qariah-audio
+// is public (new.qariah-storage.xyz), so no key in it may name a person. The
+// audit log left qariah-audio on 2026-09-26, after it leaked staff emails.
 const DRY_RUN = process.argv.includes('--dry-run');
+const ACTOR_EMAIL = process.env.ACTOR_EMAIL;
+if (!ACTOR_EMAIL && !DRY_RUN) {
+  console.error(
+    'Missing ACTOR_EMAIL (your ops email; it goes only to the private audit log)',
+  );
+  process.exit(1);
+}
+const AUDIT_BUCKET = process.env.AUDIT_BUCKET ?? 'qariah-backups';
+const AUDIT_KEY = process.env.AUDIT_KEY ?? 'audit/audit-log.ndjson';
+if (AUDIT_BUCKET === CF_BUCKET) {
+  console.error(`AUDIT_BUCKET must not be ${CF_BUCKET}: that bucket is public`);
+  process.exit(1);
+}
+const PUBLIC_HOST = process.env.CDN_DOMAIN ?? 'new.qariah-storage.xyz';
 
 const s3 = new S3Client({
   region: 'auto',
@@ -44,26 +62,38 @@ async function getJSON(key) {
   const r = await s3.send(new GetObjectCommand({Bucket: CF_BUCKET, Key: key}));
   return JSON.parse(await r.Body.transformToString('utf-8'));
 }
-async function getText(key) {
+async function getText(key, bucket = CF_BUCKET) {
   try {
-    const r = await s3.send(
-      new GetObjectCommand({Bucket: CF_BUCKET, Key: key}),
-    );
+    const r = await s3.send(new GetObjectCommand({Bucket: bucket, Key: key}));
     return await r.Body.transformToString('utf-8');
   } catch (e) {
     if (e.name === 'NoSuchKey') return '';
     throw e;
   }
 }
-async function put(key, body, contentType, cacheControl) {
+async function put(key, body, contentType, cacheControl, bucket = CF_BUCKET) {
   await s3.send(
     new PutObjectCommand({
-      Bucket: CF_BUCKET,
+      Bucket: bucket,
       Key: key,
       Body: body,
       ContentType: contentType,
       CacheControl: cacheControl,
     }),
+  );
+}
+
+if (!DRY_RUN) {
+  // Fail before any catalog write if this token cannot read AND write the
+  // private audit bucket. (An R2 token scoped to qariah-audio only gets 403
+  // here.) The probe is one fixed key that each run overwrites.
+  await getText(AUDIT_KEY, AUDIT_BUCKET);
+  await put(
+    `${AUDIT_KEY}.write-probe`,
+    new Date().toISOString(),
+    'text/plain',
+    'no-store',
+    AUDIT_BUCKET,
   );
 }
 
@@ -136,7 +166,6 @@ console.log(`PUT ${historyKey}`);
 const newVersionDoc = {
   version: newVersion,
   updated_at: new Date().toISOString(),
-  actor_email: ACTOR_EMAIL,
   url: `https://${PUBLIC_HOST}/${historyKey}`, // legacy host — shared/prod-safe
 };
 await put(
@@ -156,14 +185,15 @@ const auditEntry = {
   version_before: prevVersion,
   version_after: newVersion,
 };
-const prevAudit = await getText('catalog/audit-log.ndjson');
+const prevAudit = await getText(AUDIT_KEY, AUDIT_BUCKET);
 await put(
-  'catalog/audit-log.ndjson',
+  AUDIT_KEY,
   prevAudit + JSON.stringify(auditEntry) + '\n',
   'application/x-ndjson',
   'no-cache, max-age=0',
+  AUDIT_BUCKET,
 );
-console.log('APPEND catalog/audit-log.ndjson');
+console.log(`APPEND ${AUDIT_BUCKET}/${AUDIT_KEY}`);
 
 // ---- update bundled fallback (surgical: only the migrated slugs) ----
 const bundledPath = 'assets/data/catalog.json';
