@@ -20,7 +20,10 @@
  * re-running finds no remaining wasabi URLs and no-ops.
  *
  * Run from the sprint-28 worktree with .env.local sourced:
- *   set -a; source .env.local; set +a; node scripts/migrate-wasabi-photos-to-r2.mjs
+ *   set -a; source .env.local; set +a
+ *   ACTOR_EMAIL=<your-ops-email> node scripts/migrate-wasabi-photos-to-r2.mjs
+ * The R2 key needs Object Read & Write on qariah-audio AND qariah-backups.
+ * `--dry-run` writes nothing and needs neither ACTOR_EMAIL nor qariah-backups.
  */
 import {S3Client, PutObjectCommand, GetObjectCommand} from '@aws-sdk/client-s3';
 import {readFileSync, writeFileSync} from 'node:fs';
@@ -33,8 +36,9 @@ if (!CF_ACCT_ID || !CF_ACCESS_ID || !CF_SECRET_KEY || !CF_BUCKET) {
 // The actor goes ONLY to the private audit log in qariah-backups. qariah-audio
 // is public (new.qariah-storage.xyz), so no key in it may name a person. The
 // audit log left qariah-audio on 2026-09-26, after it leaked staff emails.
+const DRY_RUN = process.argv.includes('--dry-run');
 const ACTOR_EMAIL = process.env.ACTOR_EMAIL;
-if (!ACTOR_EMAIL) {
+if (!ACTOR_EMAIL && !DRY_RUN) {
   console.error(
     'Missing ACTOR_EMAIL (your ops email; it goes only to the private audit log)',
   );
@@ -42,8 +46,11 @@ if (!ACTOR_EMAIL) {
 }
 const AUDIT_BUCKET = process.env.AUDIT_BUCKET ?? 'qariah-backups';
 const AUDIT_KEY = process.env.AUDIT_KEY ?? 'audit/audit-log.ndjson';
+if (AUDIT_BUCKET === CF_BUCKET) {
+  console.error(`AUDIT_BUCKET must not be ${CF_BUCKET}: that bucket is public`);
+  process.exit(1);
+}
 const PUBLIC_HOST = process.env.CDN_DOMAIN ?? 'new.qariah-storage.xyz';
-const DRY_RUN = process.argv.includes('--dry-run');
 
 const s3 = new S3Client({
   region: 'auto',
@@ -57,9 +64,7 @@ async function getJSON(key) {
 }
 async function getText(key, bucket = CF_BUCKET) {
   try {
-    const r = await s3.send(
-      new GetObjectCommand({Bucket: bucket, Key: key}),
-    );
+    const r = await s3.send(new GetObjectCommand({Bucket: bucket, Key: key}));
     return await r.Body.transformToString('utf-8');
   } catch (e) {
     if (e.name === 'NoSuchKey') return '';
@@ -78,9 +83,19 @@ async function put(key, body, contentType, cacheControl, bucket = CF_BUCKET) {
   );
 }
 
-// Fail before any write if this token cannot reach the private audit bucket.
-// (An R2 token scoped to qariah-audio only gets 403 here.)
-await getText(AUDIT_KEY, AUDIT_BUCKET);
+if (!DRY_RUN) {
+  // Fail before any catalog write if this token cannot read AND write the
+  // private audit bucket. (An R2 token scoped to qariah-audio only gets 403
+  // here.) The probe is one fixed key that each run overwrites.
+  await getText(AUDIT_KEY, AUDIT_BUCKET);
+  await put(
+    `${AUDIT_KEY}.write-probe`,
+    new Date().toISOString(),
+    'text/plain',
+    'no-store',
+    AUDIT_BUCKET,
+  );
+}
 
 // LIVE catalog is the single source of truth.
 const reciters = await getJSON('catalog/catalog-v1.json');

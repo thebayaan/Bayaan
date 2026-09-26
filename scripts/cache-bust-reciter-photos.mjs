@@ -27,6 +27,10 @@ if (!ACTOR_EMAIL) {
 }
 const AUDIT_BUCKET = process.env.AUDIT_BUCKET ?? 'qariah-backups';
 const AUDIT_KEY = process.env.AUDIT_KEY ?? 'audit/audit-log.ndjson';
+if (AUDIT_BUCKET === CF_BUCKET) {
+  console.error(`AUDIT_BUCKET must not be ${CF_BUCKET}: that bucket is public`);
+  process.exit(1);
+}
 const PUBLIC_HOST = process.env.CDN_DOMAIN ?? 'new.qariah-storage.xyz';
 
 const s3 = new S3Client({
@@ -60,9 +64,17 @@ async function put(key, body, contentType, cacheControl, bucket = CF_BUCKET) {
   );
 }
 
-// Fail before any write if this token cannot reach the private audit bucket.
-// (An R2 token scoped to qariah-audio only gets 403 here.)
+// Fail before any catalog write if this token cannot read AND write the
+// private audit bucket. (An R2 token scoped to qariah-audio only gets 403
+// here.) The probe is one fixed key that each run overwrites.
 await getText(AUDIT_KEY, AUDIT_BUCKET);
+await put(
+  `${AUDIT_KEY}.write-probe`,
+  new Date().toISOString(),
+  'text/plain',
+  'no-store',
+  AUDIT_BUCKET,
+);
 
 // Fetch LIVE catalog from R2 (single source of truth; don't trust local file).
 const reciters = await getJSON('catalog/catalog-v1.json');

@@ -124,7 +124,8 @@ The catalog-ownership shift (api-v3 regen → manual) is the deeper change. It m
             │       :rewaya/upload-complete            │
             │  DELETE /api/reciters/:slug/recitations/ │
             │       :rewaya/:surah                     │
-            │  GET  /api/audit                         │
+            │  GET  /api/audit  → R2 qariah-backups    │
+            │       (private; not the public bucket)   │
             │  POST /api/import-from-v3 (one-shot)     │
             └────────────▲─────────────────────────────┘
                          │
