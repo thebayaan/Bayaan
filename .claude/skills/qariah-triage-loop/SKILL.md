@@ -81,6 +81,42 @@ De-dup is baked in: `loopQueue` collapses to **at most one draft per `incident:<
 (the 24-issue `cold-start-hang` umbrella never becomes 24 drafts), and skips an **entire
 incident** if any member is pinned-open in `triage-state.md` (under active human work).
 
+## Cloud mode (the routine `qariah-daily-triage`) and the cutover switch
+
+**How to tell.** `CLAUDE_CODE_REMOTE=true` means a Claude Cloud session. The routine
+prompt `.claude/routines/qariah-daily-triage.md` starts it, with `bash scripts/run-start.sh
+triage [--shadow]` and `bash scripts/cloud/setup-triage-env.sh` first. Setup, keys and hosts:
+`docs/operations/cloud-triage.md`.
+
+**What runs in the cloud:**
+
+| Step | In the cloud |
+|---|---|
+| 0 | Replaced by `setup-triage-env.sh` (it checks `gh api repos/...`; `gh api user` can fail through the proxy). |
+| 1 | Read the files only. The checkout is a fresh clone of `qariah-main`; do not `git pull`. |
+| 1.5 | Yes: `asc-phased-release.mjs status`, `release-health.mjs --dry-run`, `rollout-engagement.mjs`, the primary signal, prod-close. Call `node` directly (no `~/.claude/bin/qariah-run`: the variables are already in the environment). There is no `build/prod-close.ndjson`: run `prod-close.mjs --from-rollout --dry-run`, then without `--dry-run` (it is idempotent). **Never pause iOS** — the cloud key is read-only; report the gate to the owner. |
+| 2 | Yes, read only: `node scripts/triage-digest.mjs --json --dry-run`. |
+| 2.5 | Yes, without a device: Debug ID pivot, correlation, the `### Evidence` comment and the routing label. Write `Repro: not run (cloud session, no device)`. Use `node scripts/gh-issue.mjs view|label|comment` (REST), never `gh issue view/edit`. |
+| 3, 3.5 | **No.** Drafts and CI follow-up stay on the Mac. |
+| 4 | Yes: `review-reply.mjs list` + `draft`; the card with `node scripts/daily-card.mjs --sections=triage --post-issue='<Daily card or Daily card (shadow)>'`; the clinical block. Do not refresh the digest issue (the Diagnostics Watch digest job and the Mac own it). No PushNotification: the card comment is the notification. |
+| 4b | Yes: `node scripts/check-ci-health.mjs` (REST). |
+| — | Mac-only, never in the cloud: device repro and smoke, `review-reply.mjs post`, `asc-phased-release.mjs pause`, `link-scheduled-tasks.sh --check`, anything under `~/.claude`. |
+
+**GitHub in the cloud.** The GitHub proxy refuses GraphQL, so `gh issue list|view|edit|comment`,
+`gh pr list|view` and `gh repo view` fail. The scripts use REST (`scripts/lib/triage-common.mjs`
+→ `ghApi`). By hand, use `gh api repos/omar-zarka/qariah-v2/...` only.
+
+**Shadow mode** (the first week): the routine runs `run-start.sh triage --shadow` and adds
+`--dry-run` to every command that can write. It posts only to the issue `Daily card (shadow)`.
+The marker `.claude/.shadow-run` makes the REST write helpers refuse everything else.
+
+**The cutover switch** — `triageRunsInCloud` in `docs/operations/auto-sprint-policy.json`:
+- `false` (now): the local task `qariah-daily-triage-fix-loop` runs every step, as before.
+- `true` (cutover, after the shadow week): the local task skips Part A and Steps 1.5, 2.5 and
+  4 (and 4b). It runs Steps 0–2 to read the queue, then only Steps 3 and 3.5, and reports the
+  drafts. The cloud routine posts the card to `Daily card`. `scripts/run-health.mjs` reads the
+  same switch to know where the triage lines are.
+
 ## Step 0 — Connectivity guard (skip cleanly when offline)
 
 The owner's machine may be offline when the task fires. Do NOT error — skip the day.
@@ -389,24 +425,26 @@ For each candidate (from `.buckets.feedback` + `.buckets.investigation` in the S
 4. **Write the `### Evidence` block as a comment** (shape in `scripts/lib/evidence-block.mjs`
    header) and validate it:
    ```bash
-   gh issue view <n> -R omar-zarka/qariah-v2 --json body,comments -q '.body, (.comments[].body)' | node scripts/lib/evidence-block.mjs
+   node scripts/gh-issue.mjs view <n> | node scripts/lib/evidence-block.mjs
    ```
+   (`gh-issue.mjs` uses REST, so the same line works on the Mac and in the cloud. Post the
+   block with `node scripts/gh-issue.mjs comment <n> --body-file=<file>`.)
 5. **Route by the result:**
-   - **valid** → `gh issue edit <n> --add-label loop-actionable`. It enters the queue on the
+   - **valid** → `node scripts/gh-issue.mjs label <n> loop-actionable`. It enters the queue on the
      next Step 2 read (this run if you re-read; otherwise tomorrow). The remediate step
      re-validates the block before it drafts — the label alone is never enough.
    - **the fix needs a design / copy / product call** (a UX complaint, a wording change, a
-     content judgment like #110/#115) → `--add-label needs-decision` + a ONE-LINE question
+     content judgment like #110/#115) → label `needs-decision` + a ONE-LINE question
      for the owner as a comment. The daily card lists it under `HELD`. Never draft.
-   - **no evidence and no repro** → `--add-label investigate` + the matching micro-questions
+   - **no evidence and no repro** → label `investigate` + the matching micro-questions
      from `planning/bug-report-form.md` §C as a comment (the reporter, or the owner relaying
      to the reporter, answers on the issue). Never close.
    - **provable non-issue** (v1 Flutter, simulator, already fixed in a merged build) → the
      existing not-planned path with a `triage-state.md` line.
 
 > **The label is `investigate`, not `investigating`.** That is the name that exists in
-> the repo; `gh issue edit --add-label investigating` fails with `'investigating' not
-> found` and the edit is silently lost unless you read the exit line. This file said
+> the repo; adding `investigating` fails (`gh-issue.mjs label` exits 1 with a 422) and the
+> edit is silently lost unless you read the exit line. This file said
 > `investigating` in five places until 2026-09-09.
 
 Never add `bug`, `crash`, or `sentry` to a human-lane issue — those are fix orders and the

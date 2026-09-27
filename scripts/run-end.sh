@@ -15,9 +15,17 @@
 #   3. Posts one line as a comment on the pinned GitHub issue "Daily card" (label `ops`),
 #      and creates and pins that issue if it is missing:
 #        run-health task=<t> date=<YYYY-MM-DD> status=<s> build=<n|none> toolCalls=<n> minutes=<n>
-#      date is the local date when the run started.
+#      date is the date in the owner's time zone (QARIAH_TZ, default America/Los_Angeles)
+#      when the run started. On the Mac that is the local date; a cloud VM runs on UTC.
+#   4. Shadow mode: when `run-start.sh triage --shadow` wrote <root>/.claude/.shadow-run,
+#      the line goes to the issue "Daily card (shadow)" instead, and this script removes
+#      the marker.
 #
-# RUN_END_DRY_RUN=1 prints the line and does not post it.
+# GitHub calls use REST only (`gh api repos/...`). The Claude Cloud GitHub proxy refuses
+# the GraphQL that `gh issue list|create|comment` and `gh repo view` use. Pinning has no
+# REST call; it is best effort.
+#
+# RUN_END_DRY_RUN=1 prints the line and the target issue, and does not post.
 # Exit 0 = posted. Exit 1 = the line did not post (the script prints it; put it in the report).
 set -uo pipefail
 
@@ -56,8 +64,7 @@ read -r tool_calls minutes run_date < <(
       }
     } catch {}
     const d = new Date(best ? best.startedAt : Date.now());
-    const pad = n => String(n).padStart(2, "0");
-    const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const date = d.toLocaleDateString("en-CA", { timeZone: process.env.QARIAH_TZ || "America/Los_Angeles" });
     console.log(best ? `${best.toolCalls} ${best.minutes} ${date}` : `unknown unknown ${date}`);
   ' 2>/dev/null || echo "unknown unknown $(date +%F)"
 )
@@ -71,9 +78,13 @@ if [ "$task" = autoSprint ] && [ -f "$root/.claude/.autonomous-run" ]; then
 fi
 
 # --- 3. post -------------------------------------------------------------------------
-if [ "${RUN_END_DRY_RUN:-}" = "1" ]; then
-  echo "run-end: dry run, not posted"
-  exit 0
+title="Daily card"
+shadow_marker="$root/.claude/.shadow-run"
+if [ -f "$shadow_marker" ]; then
+  title="Daily card (shadow)"
+  if [ "${RUN_END_DRY_RUN:-}" != "1" ]; then
+    rm -f "$shadow_marker" && echo "run-end: shadow run ended (removed .claude/.shadow-run)"
+  fi
 fi
 
 post_fail() {
@@ -81,21 +92,40 @@ post_fail() {
   exit 1
 }
 command -v gh >/dev/null 2>&1 || post_fail "gh is not on PATH"
-REPO="${QARIAH_REPO:-$(cd "$here" && gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null)}"
-[ -n "$REPO" ] || post_fail "cannot tell which GitHub repository this is"
 
-issue="$(gh issue list --repo "$REPO" --label ops --state open --limit 200 \
-  --json number,title --jq '[.[] | select(.title == "Daily card")][0].number // empty' 2>/dev/null)" ||
-  post_fail "gh issue list failed"
-if [ -z "$issue" ]; then
-  gh label create ops --repo "$REPO" --color 5319E7 \
-    --description "Operations: run health, the daily card" >/dev/null 2>&1 || true
-  url="$(gh issue create --repo "$REPO" --title "Daily card" --label ops --body \
-    "One comment for each scheduled run: \`run-health task=... status=...\`. Written by \`scripts/run-end.sh\`. See planning/claude-cloud-migration-plan.md §11." 2>/dev/null)" ||
-    post_fail "gh issue create failed"
-  issue="${url##*/}"
-  gh issue pin "$issue" --repo "$REPO" >/dev/null 2>&1 || echo "run-end: WARN could not pin issue #$issue"
-  echo "run-end: created the Daily card issue #$issue"
+# owner/name, with no GraphQL: QARIAH_REPO, GH_REPO, the origin URL, the default.
+REPO="${QARIAH_REPO:-${GH_REPO:-}}"
+if [ -z "$REPO" ]; then
+  origin="$(git -C "$here" remote get-url origin 2>/dev/null)"
+  origin="${origin%.git}"
+  case "$origin" in
+    *github.com[:/]*/* | */git/*/*) REPO="$(printf '%s' "$origin" | awk -F'[/:]' '{print $(NF-1)"/"$NF}')" ;;
+  esac
 fi
-gh issue comment "$issue" --repo "$REPO" --body "$line" >/dev/null 2>&1 || post_fail "gh issue comment failed"
+REPO="${REPO:-omar-zarka/qariah-v2}"
+
+issue="$(gh api -X GET "repos/$REPO/issues" -f state=open -f labels=ops -f per_page=100 --paginate \
+  --jq ".[] | select(.pull_request | not) | select(.title == \"$title\") | .number" 2>/dev/null)" ||
+  post_fail "the REST issue list failed"
+issue="$(printf '%s\n' "$issue" | head -1)"
+
+if [ "${RUN_END_DRY_RUN:-}" = "1" ]; then
+  if [ -n "$issue" ]; then
+    echo "run-end: dry run, not posted (target: https://github.com/$REPO/issues/$issue \"$title\")"
+  else
+    echo "run-end: dry run, not posted (target: a new issue \"$title\")"
+  fi
+  exit 0
+fi
+
+if [ -z "$issue" ]; then
+  gh api -X POST "repos/$REPO/labels" -f name=ops -f color=5319E7 \
+    -f description="Operations: run health, the daily card" >/dev/null 2>&1 || true
+  issue="$(gh api -X POST "repos/$REPO/issues" -f title="$title" -f 'labels[]=ops' -f body="One comment for each scheduled run: \`run-health task=... status=...\`. Written by \`scripts/run-end.sh\`. See planning/claude-cloud-migration-plan.md §11." \
+    --jq .number 2>/dev/null)" || post_fail "the REST issue create failed"
+  [ -n "$issue" ] || post_fail "the REST issue create returned no number"
+  gh issue pin "$issue" --repo "$REPO" >/dev/null 2>&1 || echo "run-end: WARN could not pin issue #$issue (pinning needs GraphQL; pin it by hand)"
+  echo "run-end: created the \"$title\" issue #$issue"
+fi
+gh api -X POST "repos/$REPO/issues/$issue/comments" -f body="$line" >/dev/null 2>&1 || post_fail "the REST comment failed"
 echo "run-end: posted on https://github.com/$REPO/issues/$issue"

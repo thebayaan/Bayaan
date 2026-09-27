@@ -15,9 +15,9 @@
 // use `play-store`) never dedup against each other's markers.
 
 import {execFileSync} from 'node:child_process';
-import {writeFileSync, mkdtempSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {existsSync, writeFileSync} from 'node:fs';
+import {dirname, join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 
 export const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 
@@ -33,6 +33,326 @@ export function gh(args, {input} = {}) {
     const msg = (e.stderr || e.stdout || e.message || '').toString();
     throw new Error(`gh ${args.join(' ')} failed: ${msg.slice(0, 400)}`);
   }
+}
+
+// ---------------------------------------------------------------------------
+// GitHub REST. Every issue and pull-request call in the triage path goes
+// through these helpers, never through `gh issue|pr list|view|edit|...`.
+// Those `gh` subcommands use GraphQL, and the Claude Cloud GitHub proxy
+// refuses GraphQL outside a small pull-request set
+// (https://code.claude.com/docs/en/cloud-environments, "GitHub proxy").
+// `gh api repos/...` is REST, so it works on the Mac, in GitHub Actions and
+// in a cloud session (where GH_TOKEN reads `proxy-injected`).
+//
+// Note: the REST `issues` endpoints return pull requests too. listIssues()
+// removes them.
+
+/**
+ * One REST call through `gh api`.
+ * @param {string} path  e.g. `repos/${GH_REPO}/issues`
+ * @param {{method?:string, query?:Record<string,string|number>, body?:object,
+ *   paginate?:boolean, timeout?:number}} [o]
+ *   query    — sent as URL parameters (GET only)
+ *   body     — sent as the JSON request body (POST, PATCH, PUT, DELETE)
+ *   paginate — follow every page; the response must be an array
+ * @returns {any} the parsed JSON (an array when paginate), or null when empty
+ */
+export function ghApi(path, o = {}) {
+  const method = o.method || 'GET';
+  const a = ['api', '-X', method, path];
+  for (const [k, v] of Object.entries(o.query || {})) a.push('-f', `${k}=${v}`);
+  if (o.body !== undefined) a.push('--input', '-');
+  if (o.paginate) a.push('--paginate', '--jq', '.[]');
+  let out;
+  try {
+    out = execFileSync('gh', a, {
+      encoding: 'utf8',
+      input: o.body !== undefined ? JSON.stringify(o.body) : undefined,
+      env: process.env,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: o.timeout || 120000,
+    }).trim();
+  } catch (e) {
+    const msg = (e.stderr || e.stdout || e.message || '').toString();
+    const err = new Error(
+      `gh api ${method} ${path} failed: ${msg.slice(0, 400)}`,
+    );
+    err.notFound = /HTTP 404/.test(msg);
+    throw err;
+  }
+  if (o.paginate)
+    return out
+      ? out
+          .split('\n')
+          .filter(Boolean)
+          .map(l => JSON.parse(l))
+      : [];
+  return out ? JSON.parse(out) : null;
+}
+
+/**
+ * Shadow mode (the first week of the cloud routine, planning/claude-cloud-
+ * migration-plan.md §12 Phase 1 step 5): the run must write nothing on GitHub
+ * except its card on the "Daily card (shadow)" issue. `bash scripts/run-start.sh
+ * triage --shadow` writes the marker <repo root>/.claude/.shadow-run, and
+ * `run-end.sh` removes it. QARIAH_SHADOW=1 does the same for one command.
+ * Every write helper below refuses to write while shadow mode is on.
+ */
+export const SHADOW_CARD_TITLE = 'Daily card (shadow)';
+export const DAILY_CARD_TITLE = 'Daily card';
+
+let repoRootCache;
+function repoRoot() {
+  if (repoRootCache !== undefined) return repoRootCache;
+  const here = dirname(fileURLToPath(import.meta.url));
+  try {
+    const common = execFileSync(
+      'git',
+      ['rev-parse', '--path-format=absolute', '--git-common-dir'],
+      {cwd: here, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']},
+    ).trim();
+    repoRootCache = dirname(common);
+  } catch {
+    repoRootCache = join(here, '..', '..');
+  }
+  return repoRootCache;
+}
+
+export function isShadowRun() {
+  return (
+    process.env.QARIAH_SHADOW === '1' ||
+    existsSync(join(repoRoot(), '.claude', '.shadow-run'))
+  );
+}
+
+/** True in a Claude Cloud session. Skip local-only files (build/*) there. */
+export function isCloudSession() {
+  return process.env.CLAUDE_CODE_REMOTE === 'true';
+}
+
+function guardWrite(what, {allowInShadow = false} = {}) {
+  if (isShadowRun() && !allowInShadow)
+    throw new Error(
+      `SHADOW: refused to ${what} (shadow mode writes only the "${SHADOW_CARD_TITLE}" card)`,
+    );
+}
+
+// gh-CLI-like shape, so callers that read `labels[].name`, `url` and
+// `comments[].body` work unchanged.
+function slimIssue(i) {
+  return {
+    number: i.number,
+    title: i.title || '',
+    body: i.body || '',
+    state: i.state,
+    url: i.html_url,
+    labels: (i.labels || []).map(l =>
+      typeof l === 'string' ? {name: l} : {name: l.name},
+    ),
+    createdAt: i.created_at,
+    updatedAt: i.updated_at,
+    closedAt: i.closed_at,
+  };
+}
+
+/**
+ * List issues (never pull requests), newest first — the order of
+ * `gh issue list`.
+ * @param {{state?:'open'|'closed'|'all', labels?:string|string[], limit?:number,
+ *   since?:string}} [o] labels are ANDed, like `gh issue list --label a --label b`
+ */
+export function listIssues(o = {}) {
+  const query = {state: o.state || 'open', per_page: 100};
+  const labels = [].concat(o.labels || []).filter(Boolean);
+  if (labels.length) query.labels = labels.join(',');
+  if (o.since) query.since = o.since;
+  const rows = ghApi(`repos/${GH_REPO}/issues`, {query, paginate: true})
+    .filter(i => !i.pull_request)
+    .map(slimIssue);
+  return o.limit ? rows.slice(0, o.limit) : rows;
+}
+
+/** One issue; with {comments:true} also its comments (oldest first). */
+export function getIssue(n, {comments = false} = {}) {
+  const issue = slimIssue(ghApi(`repos/${GH_REPO}/issues/${n}`));
+  if (comments)
+    issue.comments = ghApi(`repos/${GH_REPO}/issues/${n}/comments`, {
+      query: {per_page: 100},
+      paginate: true,
+    }).map(c => ({
+      id: c.id,
+      body: c.body || '',
+      url: c.html_url,
+      createdAt: c.created_at,
+      author: {login: c.user && c.user.login},
+    }));
+  return issue;
+}
+
+/** @returns {string} the comment URL */
+export function commentOnIssue(n, body, opts) {
+  guardWrite(`comment on #${n}`, opts);
+  return ghApi(`repos/${GH_REPO}/issues/${n}/comments`, {
+    method: 'POST',
+    body: {body},
+  }).html_url;
+}
+
+export function addIssueLabels(n, labels) {
+  guardWrite(`label #${n}`);
+  ghApi(`repos/${GH_REPO}/issues/${n}/labels`, {
+    method: 'POST',
+    body: {labels: [].concat(labels)},
+  });
+}
+
+/** Like `gh issue edit --remove-label`: a label the issue lacks is not an error. */
+export function removeIssueLabel(n, label) {
+  guardWrite(`unlabel #${n}`);
+  try {
+    ghApi(`repos/${GH_REPO}/issues/${n}/labels/${encodeURIComponent(label)}`, {
+      method: 'DELETE',
+    });
+  } catch (e) {
+    if (!e.notFound) throw e;
+  }
+}
+
+/** Like `gh issue close --reason <r> --comment <c>`: the comment first, then the close. */
+export function closeIssue(n, {reason = 'completed', comment} = {}) {
+  guardWrite(`close #${n}`);
+  if (comment) commentOnIssue(n, comment);
+  ghApi(`repos/${GH_REPO}/issues/${n}`, {
+    method: 'PATCH',
+    body: {
+      state: 'closed',
+      state_reason: reason === 'not planned' ? 'not_planned' : reason,
+    },
+  });
+}
+
+/** @returns {{number:number, url:string}} */
+export function createIssue({title, body, labels = [], assignees}, opts) {
+  guardWrite(`create issue "${title}"`, opts);
+  const i = ghApi(`repos/${GH_REPO}/issues`, {
+    method: 'POST',
+    body: {title, body, labels, ...(assignees ? {assignees} : {})},
+  });
+  return {number: i.number, url: i.html_url};
+}
+
+export function updateIssue(n, fields, opts) {
+  guardWrite(`edit #${n}`, opts);
+  ghApi(`repos/${GH_REPO}/issues/${n}`, {method: 'PATCH', body: fields});
+}
+
+/** Like `gh label create --force`: create the label, or update its colour. */
+export function upsertLabel(name, color, description, opts) {
+  guardWrite(`create label ${name}`, opts);
+  const body = {color, ...(description ? {description} : {})};
+  try {
+    ghApi(`repos/${GH_REPO}/labels`, {method: 'POST', body: {name, ...body}});
+  } catch {
+    ghApi(`repos/${GH_REPO}/labels/${encodeURIComponent(name)}`, {
+      method: 'PATCH',
+      body,
+    });
+  }
+}
+
+/**
+ * Pin an issue. GitHub has no REST call for this, only GraphQL, so it fails in
+ * a cloud session. Best effort: returns false on failure, never throws.
+ */
+export function pinIssue(n, opts) {
+  guardWrite(`pin #${n}`, opts);
+  try {
+    gh(['issue', 'pin', String(n), '--repo', GH_REPO]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Find the open issue with this exact title and label, or create it (and try
+ * to pin it). The card issues ("Daily card", "Daily card (shadow)") use this.
+ * @returns {{number:number, url:string, created:boolean, pinned?:boolean}}
+ */
+export function findOrCreateIssue(
+  {title, label, body, color = '5319e7'},
+  opts,
+) {
+  const hit = listIssues({state: 'open', labels: label}).find(
+    i => i.title === title,
+  );
+  if (hit) return {number: hit.number, url: hit.url, created: false};
+  try {
+    upsertLabel(label, color, undefined, opts);
+  } catch {
+    /* the label exists, or a race — the create below says if it matters */
+  }
+  const made = createIssue({title, body, labels: [label]}, opts);
+  return {...made, created: true, pinned: pinIssue(made.number, opts)};
+}
+
+/**
+ * Open pull requests with the fields the card needs. REST has no
+ * `statusCheckRollup`, so the checks come from the head commit: the latest
+ * check runs plus the commit statuses (the same two sources GraphQL rolls
+ * up). `mergeable` maps REST false → 'CONFLICTING', true → 'MERGEABLE',
+ * null → 'UNKNOWN', like GraphQL.
+ * @param {{limit?:number, filter?:(pr:object)=>boolean}} [o] filter runs on the
+ *   list row BEFORE the per-PR calls, so only the PRs you keep cost calls.
+ */
+export function listOpenPulls(o = {}) {
+  const rows = ghApi(`repos/${GH_REPO}/pulls`, {
+    query: {state: 'open', per_page: 100},
+    paginate: true,
+  })
+    .slice(0, o.limit || 60)
+    .map(p => ({
+      number: p.number,
+      title: p.title || '',
+      headRefName: p.head && p.head.ref,
+      headSha: p.head && p.head.sha,
+      isDraft: !!p.draft,
+      labels: (p.labels || []).map(l => ({name: l.name})),
+    }));
+  const kept = o.filter ? rows.filter(o.filter) : rows;
+  for (const r of kept) {
+    const pr = ghApi(`repos/${GH_REPO}/pulls/${r.number}`);
+    r.mergeable =
+      pr.mergeable === false
+        ? 'CONFLICTING'
+        : pr.mergeable === true
+          ? 'MERGEABLE'
+          : 'UNKNOWN';
+    const runs =
+      (
+        ghApi(`repos/${GH_REPO}/commits/${r.headSha}/check-runs`, {
+          query: {per_page: 100},
+        }) || {}
+      ).check_runs || [];
+    const statuses =
+      (ghApi(`repos/${GH_REPO}/commits/${r.headSha}/status`) || {}).statuses ||
+      [];
+    r.statusCheckRollup = [
+      ...runs.map(c => ({
+        name: c.name,
+        status: String(c.status || '').toUpperCase(),
+        conclusion: String(c.conclusion || '').toUpperCase(),
+        detailsUrl: c.details_url,
+      })),
+      ...statuses.map(s => ({
+        context: s.context,
+        state: String(s.state || '').toUpperCase(),
+        targetUrl: s.target_url,
+      })),
+    ];
+  }
+  return kept;
 }
 
 const PALETTE = {
@@ -56,16 +376,7 @@ export function ensureLabels(labels, dryRun) {
   if (dryRun) return;
   for (const l of labels) {
     try {
-      gh([
-        'label',
-        'create',
-        l,
-        '--repo',
-        GH_REPO,
-        '--color',
-        PALETTE[l] || 'ededed',
-        '--force',
-      ]);
+      upsertLabel(l, PALETTE[l] || 'ededed');
     } catch {
       /* label exists / race — fine */
     }
@@ -82,22 +393,7 @@ export function existingMarkers(label, markerPrefix, {dryRun} = {}) {
   const set = new Set();
   let existing;
   try {
-    existing = JSON.parse(
-      gh([
-        'issue',
-        'list',
-        '--repo',
-        GH_REPO,
-        '--label',
-        label,
-        '--state',
-        'all',
-        '--limit',
-        '800',
-        '--json',
-        'title,body',
-      ]),
-    );
+    existing = listIssues({state: 'all', labels: label, limit: 800});
   } catch (e) {
     console.warn(
       `  ⚠ could not list existing GitHub issues for dedup: ${e.message}`,
@@ -134,10 +430,9 @@ export function firstWords(s, n = 9) {
     .join(' ');
 }
 
-// items: [{ id, title, body, labels: [] }]  (id is only used for the temp file name)
+// items: [{ id, title, body, labels: [] }]
 export function fileIssues(items, {dryRun}) {
   let filed = 0;
-  const tmp = dryRun ? null : mkdtempSync(join(tmpdir(), 'triage-'));
   for (const it of items) {
     if (dryRun) {
       console.log('\n' + '─'.repeat(72));
@@ -153,24 +448,11 @@ export function fileIssues(items, {dryRun}) {
       continue;
     }
     ensureLabels(it.labels, false);
-    const bodyFile = join(
-      tmp,
-      `${String(it.id)
-        .replace(/[^\w.-]/g, '_')
-        .slice(0, 80)}.md`,
-    );
-    writeFileSync(bodyFile, it.body);
-    const url = gh([
-      'issue',
-      'create',
-      '--repo',
-      GH_REPO,
-      '--title',
-      it.title,
-      '--body-file',
-      bodyFile,
-      ...it.labels.flatMap(l => ['--label', l]),
-    ]);
+    const {url} = createIssue({
+      title: it.title,
+      body: it.body,
+      labels: it.labels,
+    });
     console.log(`  ✅ filed → ${url}`);
     filed++;
   }

@@ -1,0 +1,53 @@
+# Run-health watchdog (planning/claude-cloud-migration-plan.md §11).
+#
+# A scheduled run that dies still shows "succeeded" in its scheduler. This job
+# checks the OUTPUTS instead, once a day, on a machine that is not the Mac and
+# not the cloud routine: scripts/run-health.mjs reads the pinned issues
+# "Daily card" and "Daily card (shadow)" and looks for
+#   - today's triage card by 22:00 UTC (scripts/daily-card.mjs --post-issue);
+#   - a `run-health` line with status DONE or SKIPPED for task=triage, task=drafts
+#     and task=autoSprint (scripts/run-end.sh).
+# If one is missing or bad, it opens ONE issue labelled `run-health`, assigned to
+# the owner, or adds a comment to the open one.
+#
+# Test it: Actions → Run health → Run workflow (dry_run on, then off).
+
+name: Run health
+
+on:
+  schedule:
+    - cron: '30 23 * * *' # 23:30 UTC daily
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Print the result only; open or update no issue'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Check the daily runs
+    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Check the run-health lines and the card
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node scripts/run-health.mjs \
+            ${{ (inputs.dry_run && '--dry-run') || '' }}

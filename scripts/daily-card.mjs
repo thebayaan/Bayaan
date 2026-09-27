@@ -24,6 +24,15 @@
 //   node scripts/daily-card.mjs --anr                # the ANR section only
 //   node scripts/daily-card.mjs --no-anr             # the card without it
 //   node scripts/daily-card.mjs --release-watch      # the RELEASE WATCH section only
+//   node scripts/daily-card.mjs --sections=triage    # the card without SHIPPED (the
+//                                                    # cloud routine; SHIPPED reads a local file)
+//   node scripts/daily-card.mjs --sections=triage --post-issue='Daily card'
+//        # also post the card as a comment on the open `ops` issue with that exact
+//        # title (created and pinned when missing). Shadow mode posts only to
+//        # 'Daily card (shadow)'.
+//
+// In a cloud session (CLAUDE_CODE_REMOTE=true) the card reads no local file
+// under build/, and GitHub is read over REST only (scripts/lib/triage-common.mjs).
 //
 // Env: POSTHOG_PERSONAL_API_TOKEN + POSTHOG_PROJECT_ID (required)
 //      SENTRY_READ_TOKEN + SENTRY_ORG + SENTRY_PROJECT (optional — without them
@@ -33,6 +42,17 @@
 
 import {existsSync, readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
+import {classifyIntake, INTAKE_WINDOW_HOURS} from './lib/intake.mjs';
+import {
+  commentOnIssue,
+  findOrCreateIssue,
+  ghApi,
+  isCloudSession,
+  isShadowRun,
+  listIssues,
+  listOpenPulls,
+  SHADOW_CARD_TITLE,
+} from './lib/triage-common.mjs';
 import {
   fetchAscHang,
   fetchPlayAnr,
@@ -481,17 +501,9 @@ async function collectAnr() {
 const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 const BUILD_DIR = process.env.QARIAH_BUILD_DIR || 'build';
 
-function gh(args) {
-  return JSON.parse(
-    execFileSync('gh', [...args, '-R', GH_REPO], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-      timeout: 30000,
-    }),
-  );
-}
-
 function shippedLines() {
+  if (isCloudSession())
+    return ['not available in a cloud session (build/ is a local file)'];
   const f = `${BUILD_DIR}/auto-sprint-last.json`;
   if (!existsSync(f)) return ['none today (no build/auto-sprint-last.json)'];
   let a;
@@ -520,18 +532,11 @@ function shippedLines() {
 
 function heldLines() {
   try {
-    const rows = gh([
-      'issue',
-      'list',
-      '--state',
-      'open',
-      '--label',
-      'needs-decision',
-      '--limit',
-      '20',
-      '--json',
-      'number,title',
-    ]);
+    const rows = listIssues({
+      state: 'open',
+      labels: 'needs-decision',
+      limit: 20,
+    });
     if (!rows.length) return ['none'];
     return rows.map(r => `#${r.number} ${r.title.slice(0, 70)}`);
   } catch {
@@ -541,18 +546,7 @@ function heldLines() {
 
 function replyDraftLines() {
   try {
-    const rows = gh([
-      'issue',
-      'list',
-      '--state',
-      'open',
-      '--label',
-      'reply-draft',
-      '--limit',
-      '20',
-      '--json',
-      'number,title',
-    ]);
+    const rows = listIssues({state: 'open', labels: 'reply-draft', limit: 20});
     if (!rows.length) return ['none'];
     return rows
       .map(
@@ -569,23 +563,14 @@ function replyDraftLines() {
 
 function ciFollowUpLines() {
   try {
-    const all = gh([
-      'pr',
-      'list',
-      '--state',
-      'open',
-      '--limit',
-      '60',
-      '--json',
-      'number,title,headRefName,labels,statusCheckRollup,mergeable',
-    ]);
     // A loop draft = label OR branch pattern (the label sat on the issues only until
     // 2026-09-07, so a label-only query saw nothing). ops/* and repro-* are not fixes.
     const isLoop = r =>
       ((r.labels || []).some(l => l.name === 'remediation-drafted') ||
         /^qariah\/(fix|triage)-/.test(r.headRefName || '')) &&
       !/^(ops\/|qariah\/repro-)/.test(r.headRefName || '');
-    const rows = all.filter(isLoop);
+    // REST: the checks and `mergeable` are read only for the loop drafts.
+    const rows = listOpenPulls({limit: 60, filter: isLoop});
     // A draft is blocked by a red check OR by a conflict with the base. The
     // auto-sprint adopts neither, so reporting only checks called a CONFLICTING
     // draft "green" and parked it silently (observed on #331, 2026-09-08).
@@ -655,49 +640,20 @@ function buildAddedDates() {
 }
 
 function openIssueLabels() {
-  const out = execFileSync(
-    'gh',
-    [
-      'api',
-      '-X',
-      'GET',
-      `repos/${GH_REPO}/issues`,
-      '-f',
-      'state=open',
-      '-f',
-      'per_page=100',
-      '--paginate',
-      '--jq',
-      '.[] | select(.pull_request | not) | [.number, [.labels[].name]]',
-    ],
-    {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000},
-  );
-  return out
-    .split('\n')
-    .filter(Boolean)
-    .map(l => JSON.parse(l));
+  return listIssues({state: 'open'}).map(i => [
+    i.number,
+    i.labels.map(l => l.name),
+  ]);
 }
 
+// One page of size 1 → 0 or 1. The REST issues list includes pull requests,
+// but a `fixed-in:` label sits on issues only.
 function labelledCount(build) {
-  const out = execFileSync(
-    'gh',
-    [
-      'api',
-      '-X',
-      'GET',
-      `repos/${GH_REPO}/issues`,
-      '-f',
-      `labels=fixed-in:${build}`,
-      '-f',
-      'state=all',
-      '-f',
-      'per_page=1',
-      '--jq',
-      'length',
-    ],
-    {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000},
-  );
-  return Number(out.trim()) || 0;
+  const rows = ghApi(`repos/${GH_REPO}/issues`, {
+    query: {labels: `fixed-in:${build}`, state: 'all', per_page: 1},
+    timeout: 30000,
+  });
+  return Array.isArray(rows) ? rows.length : 0;
 }
 
 function releaseWatchLines(cfg) {
@@ -757,6 +713,49 @@ function releaseWatchLines(cfg) {
   return L;
 }
 
+// INTAKE. Does new work still enter the queue? (scripts/lib/intake.mjs)
+// Three REST reads: the last Diagnostics Watch runs, the issues updated in the
+// window, and the comments that github-actions[bot] wrote in the window.
+function intakeLines() {
+  try {
+    const now = Date.now();
+    const since = new Date(now - INTAKE_WINDOW_HOURS * 3_600_000).toISOString();
+    const runs =
+      (
+        ghApi(`repos/${GH_REPO}/actions/workflows/diagnostics-watch.yml/runs`, {
+          query: {per_page: 10},
+        }) || {}
+      ).workflow_runs || [];
+    const issues = listIssues({state: 'all', since});
+    const botComments = ghApi(`repos/${GH_REPO}/issues/comments`, {
+      query: {since, per_page: 100},
+      paginate: true,
+    })
+      .filter(c => c.user && c.user.login === 'github-actions[bot]')
+      .map(c => ({issueNumber: Number(c.issue_url.split('/').pop())}));
+    return [classifyIntake({now, runs, issues, botComments}).line];
+  } catch (e) {
+    return [
+      `Intake: unknown — could not read GitHub (${String(e.message).slice(0, 80)})`,
+    ];
+  }
+}
+
+// --sections=all (default) | triage. `triage` leaves out SHIPPED: that section
+// reads build/auto-sprint-last.json on the Mac, and the 3pm auto-sprint posts
+// its own ship card.
+const SECTIONS = String(ARGS.sections || 'all');
+if (!['all', 'triage'].includes(SECTIONS)) {
+  console.error(`❌ --sections=${SECTIONS}: use all or triage`);
+  process.exit(2);
+}
+if (ARGS['post-issue'] === true || ARGS['post-issue'] === '') {
+  console.error(
+    "❌ --post-issue needs a title, e.g. --post-issue='Daily card'",
+  );
+  process.exit(2);
+}
+
 function opsBlock(cfg) {
   const L = [];
   const section = (title, lines) => {
@@ -764,12 +763,54 @@ function opsBlock(cfg) {
     L.push(title);
     for (const l of lines) L.push(`  ${l}`);
   };
-  section('SHIPPED', shippedLines());
+  if (SECTIONS === 'all') section('SHIPPED', shippedLines());
+  section('INTAKE', intakeLines());
   section('HELD (needs your decision)', heldLines());
   section('REPLY DRAFTS', replyDraftLines());
   section('CI FOLLOW-UP', ciFollowUpLines());
   section('RELEASE WATCH', releaseWatchLines(cfg));
   return L;
+}
+
+// --post-issue=<title>. One comment for each run, on the open `ops` issue with
+// that title. The first line is the marker that scripts/run-health.mjs reads.
+const OWNER_TZ = process.env.QARIAH_TZ || 'America/Los_Angeles';
+const FENCE = '`'.repeat(3);
+function postCard(text) {
+  const title = String(ARGS['post-issue']);
+  if (isShadowRun() && title !== SHADOW_CARD_TITLE) {
+    throw new Error(
+      `shadow mode posts the card only to "${SHADOW_CARD_TITLE}", not to "${title}"`,
+    );
+  }
+  const opts = {allowInShadow: title === SHADOW_CARD_TITLE};
+  const issue = findOrCreateIssue(
+    {
+      title,
+      label: 'ops',
+      body:
+        'One comment for each scheduled run: the daily card (`scripts/daily-card.mjs --post-issue`) ' +
+        'and the `run-health` lines (`scripts/run-end.sh`). `scripts/run-health.mjs` reads them. ' +
+        'See planning/claude-cloud-migration-plan.md §8 and §11.',
+    },
+    opts,
+  );
+  if (issue.created)
+    console.error(
+      `daily-card: created issue #${issue.number} "${title}"${issue.pinned ? ' (pinned)' : ' (could not pin it; pin it by hand)'}`,
+    );
+  const date = new Date().toLocaleDateString('en-CA', {timeZone: OWNER_TZ});
+  const host = isCloudSession() ? 'cloud' : 'mac';
+  const body = [
+    `<!-- daily-card date=${date} sections=${SECTIONS} host=${host} -->`,
+    `**Daily card** · ${date} · ${SECTIONS} · ${host}`,
+    '',
+    `${FENCE}text`,
+    text.split(FENCE).join("'''"),
+    FENCE,
+  ].join('\n');
+  const url = commentOnIssue(issue.number, body, opts);
+  console.error(`daily-card: posted on ${url}`);
 }
 
 // --- render ------------------------------------------------------------------
@@ -877,6 +918,11 @@ function render(
   return L.join('\n');
 }
 
+function emit(text) {
+  console.log(text);
+  if (ARGS['post-issue'] && !ARGS.json) postCard(text);
+}
+
 async function main() {
   if ((!PH_TOKEN || !PH_PROJECT) && !ARGS['release-watch']) {
     console.error(
@@ -888,7 +934,7 @@ async function main() {
 
   // `--release-watch` prints only that section. It needs gh, not PostHog.
   if (ARGS['release-watch']) {
-    console.log(['RELEASE WATCH', ...releaseWatchLines(cfg)].join('\n  '));
+    emit(['RELEASE WATCH', ...releaseWatchLines(cfg)].join('\n  '));
     return;
   }
 
@@ -896,7 +942,7 @@ async function main() {
     const anr = await collectAnr();
     if (ARGS.json) console.log(JSON.stringify(anr, null, 2));
     else {
-      console.log(
+      emit(
         renderAnrCard(anr, new Date().toLocaleDateString('en-CA')).join('\n'),
       );
     }
@@ -922,7 +968,7 @@ async function main() {
     console.log(JSON.stringify({...data, failures, crashes, anr}, null, 2));
     return;
   }
-  console.log(render(data, idx, failures, crashes, cfg, anr));
+  emit(render(data, idx, failures, crashes, cfg, anr));
 }
 
 main().catch(e => {

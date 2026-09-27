@@ -34,10 +34,16 @@
 //     --match='Input dispatching timed out \(No focused window\)' \
 //     --flag=nonblocking_splash --apply
 //
-// Dry run is the default. Only --apply writes. REST only (`gh api`).
+// Dry run is the default. Only --apply writes. REST only (the `ghApi` helpers
+// in scripts/lib/triage-common.mjs), so it also works in a cloud session.
 // Env: GH_REPO (default omar-zarka/qariah-v2). Exit 2 on a usage error.
 
-import {execFileSync} from 'node:child_process';
+import {
+  addIssueLabels,
+  commentOnIssue,
+  ghApi,
+  removeIssueLabel,
+} from './lib/triage-common.mjs';
 import {
   incidentMembers,
   parseRefs,
@@ -82,23 +88,9 @@ if (!args.prs.length && !args.issues.length)
   usage('give --pr=<n> or --issues=<list>');
 if (FLAG && !/^[\w.-]+$/.test(FLAG)) usage('--flag takes a PostHog flag key');
 
-// `gh api` with REST. `--paginate --jq '.[]'` prints one JSON value per line.
-function api(path, {method = 'GET', fields = [], paginate = false} = {}) {
-  const a = ['api', '-X', method, path];
-  for (const [k, v] of fields) a.push('-f', `${k}=${v}`);
-  if (paginate) a.push('--paginate', '--jq', '.[]');
-  const out = execFileSync('gh', a, {
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim();
-  if (paginate)
-    return out
-      ? out
-          .split('\n')
-          .filter(Boolean)
-          .map(l => JSON.parse(l))
-      : [];
-  return out ? JSON.parse(out) : null;
+// GET through the shared REST helper. `fields` are URL parameters.
+function api(path, {fields = [], paginate = false} = {}) {
+  return ghApi(path, {query: Object.fromEntries(fields), paginate});
 }
 
 const slim = i => ({
@@ -143,13 +135,9 @@ function ensureLabel(name, color, description) {
   try {
     api(`repos/${REPO}/labels/${encodeURIComponent(name)}`);
   } catch {
-    api(`repos/${REPO}/labels`, {
+    ghApi(`repos/${REPO}/labels`, {
       method: 'POST',
-      fields: [
-        ['name', name],
-        ['color', color],
-        ['description', description],
-      ],
+      body: {name, color, description},
     });
   }
 }
@@ -244,22 +232,13 @@ function main() {
       );
     }
     if (!APPLY) continue;
-    for (const r of plan.remove)
-      api(`repos/${REPO}/issues/${it.number}/labels/${encodeURIComponent(r)}`, {
-        method: 'DELETE',
-      });
-    if (add.length)
-      api(`repos/${REPO}/issues/${it.number}/labels`, {
-        method: 'POST',
-        fields: add.map(l => ['labels[]', l]),
-      });
+    for (const r of plan.remove) removeIssueLabel(it.number, r);
+    if (add.length) addIssueLabels(it.number, add);
     if (ours && !hasMarker(it.number))
-      api(`repos/${REPO}/issues/${it.number}/comments`, {
-        method: 'POST',
-        fields: [
-          ['body', stampComment({build: BUILD, prs: args.prs, flag: FLAG})],
-        ],
-      });
+      commentOnIssue(
+        it.number,
+        stampComment({build: BUILD, prs: args.prs, flag: FLAG}),
+      );
   }
 
   console.log(
