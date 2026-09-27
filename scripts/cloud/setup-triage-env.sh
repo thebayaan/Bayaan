@@ -22,7 +22,9 @@
 #   4. Writes the Google Play service-account key from GOOGLE_PLAY_SA_JSON_B64 (base64 of
 #      the JSON file) to $HOME/.android/play-service-account.json, the default path of
 #      play-vitals.mjs, asc-phased-release.mjs and lib/anr-card.mjs.
-#   5. Checks that `gh api` reaches the repository over REST.
+#   5. Installs the GitHub CLI when it is missing (the cloud VM has no `gh`; found by the
+#      first shadow run on 2026-09-27). It uses the Ubuntu package (`apt-get install gh`).
+#      Then it checks that `gh api` reaches the repository over REST.
 #
 # It never prints a secret. It prints each path it writes, the byte count, and a check.
 # Without CLAUDE_CODE_REMOTE=true it stops before step 3, so it cannot replace the key
@@ -112,8 +114,22 @@ done
 [ -n "${SENTRY_WRITE_TOKEN:-}" ] ||
   say "note: SENTRY_WRITE_TOKEN is not set — prod-close.mjs will close GitHub issues but not resolve Sentry issues"
 
+if ! command -v gh >/dev/null 2>&1; then
+  if [ "${CLAUDE_CODE_REMOTE:-}" = "true" ] && command -v apt-get >/dev/null 2>&1; then
+    sudo_cmd=""
+    [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 && sudo_cmd="sudo"
+    say "gh is not installed — installing the Ubuntu package"
+    if $sudo_cmd apt-get update -qq >/dev/null 2>&1 &&
+      DEBIAN_FRONTEND=noninteractive $sudo_cmd apt-get install -y -qq gh >/dev/null 2>&1; then
+      say "installed $(gh --version 2>/dev/null | head -1)"
+    fi
+  fi
+fi
+
 repo="${GH_REPO:-omar-zarka/qariah-v2}"
-if full="$(gh api "repos/$repo" --jq .full_name 2>/dev/null)" && [ -n "$full" ]; then
+if ! command -v gh >/dev/null 2>&1; then
+  bad "gh is not installed and apt-get could not install it — check that the environment's network list includes the default package managers"
+elif full="$(gh api "repos/$repo" --jq .full_name 2>/dev/null)" && [ -n "$full" ]; then
   say "gh api reaches $full over REST"
 else
   bad "gh api repos/$repo failed — check that the routine has this repository attached"
