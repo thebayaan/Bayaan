@@ -58,6 +58,7 @@ import crypto from 'node:crypto';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {behindFlagsOf} from './lib/fixed-in.mjs';
 import {GH_REPO, gh, loadIssueCorpus} from './lib/incident-knowledge.mjs';
 
 const argv = process.argv.slice(2);
@@ -544,6 +545,16 @@ async function main() {
       const fixVc = fixedInVersion(issue) || FIXED_IN.get(issue.number);
       if (!fixVc) continue;
       considered++;
+      // A fix behind a flag is OFF in every build until the flag is on, so a
+      // quiet signal or an old build number proves nothing. Only
+      // scripts/prod-close.mjs closes these: it checks that the flag is fully on.
+      const flags = behindFlagsOf(issue.labels);
+      if (flags.length) {
+        console.log(
+          `   ⏸ #${issue.number} fixed-in:${fixVc} behind flag ${flags.join(', ')} — prod-close.mjs decides`,
+        );
+        continue;
+      }
       const rec = await recencyFor(issue.marker);
       // Close when: no recency (signal gone) OR last seen is quiet OR (Play) the
       // newest affected build is below the fix version (so it only persists on

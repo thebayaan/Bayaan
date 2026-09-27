@@ -129,7 +129,7 @@ describe('classify — hand-filed issues', () => {
 });
 
 describe('classify — fixed-in:<build> label (label OR ledger)', () => {
-  it('a sentry bug with a fixed-in label is actionable but NOT loop-eligible', () => {
+  it('a sentry bug with a fixed-in label waits for a release, NOT loop-eligible', () => {
     // The real #409 shape on 2026-09-11: post-sprint Step 14b labelled it
     // `fixed-in:1922`, the ledger had no row yet, and the loop re-queued it.
     const r = classify(
@@ -139,7 +139,7 @@ describe('classify — fixed-in:<build> label (label OR ledger)', () => {
         409,
       ),
     );
-    assert.equal(r.bucket, 'actionable');
+    assert.equal(r.bucket, 'awaiting-release');
     assert.equal(r.loopEligible, false);
     assert.equal(r.fixedIn, '1922');
     assert.match(r.reason, /1922/);
@@ -148,7 +148,7 @@ describe('classify — fixed-in:<build> label (label OR ledger)', () => {
     const r = classify(
       issue(['testflight', 'loop-actionable', 'fixed-in:1769'], 'x', 11),
     );
-    assert.equal(r.bucket, 'actionable');
+    assert.equal(r.bucket, 'awaiting-release');
     assert.equal(r.loopEligible, false);
     assert.equal(r.fixedIn, '1769');
   });
@@ -161,6 +161,41 @@ describe('classify — fixed-in:<build> label (label OR ledger)', () => {
     const r = classify(issue(['sentry', 'bug', 'fixed-in:next'], 'x', 13));
     assert.equal(r.loopEligible, true);
     assert.equal(r.fixedIn, null);
+  });
+  it('a fixed Play ANR leaves native-crash for awaiting-release', () => {
+    // The 2026-09-27 backfill shape: build 1975 carries #451, behind a flag.
+    const r = classify(
+      issue(
+        [
+          'play-store',
+          'anr',
+          'incident:cold-start-hang',
+          'fixed-in:1975',
+          'behind-flag:nonblocking_splash',
+        ],
+        '[Play ANR] x @ Input dispatching timed out (No focused window)',
+        275,
+      ),
+    );
+    assert.equal(r.bucket, 'awaiting-release');
+    assert.equal(r.loopEligible, false);
+    assert.equal(r.incident, 'cold-start-hang');
+  });
+  it('a fixed-in label beats remediation-drafted (an adopted draft that shipped)', () => {
+    const r = classify(
+      issue(['sentry', 'bug', 'remediation-drafted', 'fixed-in:2013'], 'x', 15),
+    );
+    assert.equal(r.bucket, 'awaiting-release');
+  });
+  it('the incident umbrella stays an incident even with a fixed-in label', () => {
+    const r = classify(
+      issue(
+        ['incident', 'incident:cold-start-hang', 'fixed-in:1975'],
+        '[incident] cold-start-hang',
+        187,
+      ),
+    );
+    assert.equal(r.bucket, 'incident');
   });
   it('the ledger alone still works (unchanged behaviour)', () => {
     const r = classify(issue(['sentry', 'bug'], 'x', 14), {

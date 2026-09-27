@@ -23,6 +23,7 @@
 //   node scripts/daily-card.mjs --json
 //   node scripts/daily-card.mjs --anr                # the ANR section only
 //   node scripts/daily-card.mjs --no-anr             # the card without it
+//   node scripts/daily-card.mjs --release-watch      # the RELEASE WATCH section only
 //
 // Env: POSTHOG_PERSONAL_API_TOKEN + POSTHOG_PROJECT_ID (required)
 //      SENTRY_READ_TOKEN + SENTRY_ORG + SENTRY_PROJECT (optional — without them
@@ -39,6 +40,11 @@ import {
   renderAnrCard,
 } from './lib/anr-card.mjs';
 import {labExclusionSQL, sqlList} from './lib/lab-exclusion.mjs';
+import {
+  fixedInLabelOf,
+  parseTriageState,
+  resolveFixedIn,
+} from './lib/triage-taxonomy.mjs';
 
 const CONFIG_PATH = 'docs/operations/active-rollout.json';
 
@@ -459,7 +465,7 @@ async function collectAnr() {
 
 // --- ops sections (feedback graph) -------------------------------------------
 //
-// Four sections the daily auto-sprint and the fix loop hand the owner. Each
+// Five sections the daily auto-sprint and the fix loop hand the owner. Each
 // source is optional and independent: a missing file or an offline `gh` prints
 // `unavailable`, never a fabricated zero. `--no-ops` skips the block entirely
 // (the PostHog-only card the 1pm loop pastes when it has no shipping news).
@@ -469,6 +475,8 @@ async function collectAnr() {
 //   REPLY DRAFTS  `reply-draft` issues          — store-review replies awaiting the owner's numbers
 //   CI FOLLOW-UP  remediation-drafted drafts blocked by a red check OR a base
 //                 conflict — the loop's Step 3.5 queue
+//   RELEASE WATCH issues whose fix is built but not in production, and each new
+//                 build that no issue names as its fix build (releaseWatchLines)
 
 const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 const BUILD_DIR = process.env.QARIAH_BUILD_DIR || 'build';
@@ -603,7 +611,153 @@ function ciFollowUpLines() {
   }
 }
 
-function opsBlock() {
+// RELEASE WATCH. Two deterministic lines.
+//   1. How many open issues wait for a release: a build carries the fix
+//      (`fixed-in:<build>` label or a triage-state ledger row), but production
+//      does not yet. These are NOT open work — the digest leaves them out too.
+//   2. Each new build in `engagement.buildsToWatch` that no issue names as its
+//      fix build. A hand-made build (hotfix, manual publish) skips post-sprint
+//      Step 14b, so nothing records what it fixes unless someone runs
+//      scripts/stamp-fixed-in.mjs. Build 1975 (PR #451) was the first miss.
+// Cost: one listing of the open issues + one REST call per new build.
+
+const RECENT_DAYS = 14;
+
+// When did each build join buildsToWatch? From the git history of the rollout
+// file. Returns null when the history is missing (a shallow CI checkout);
+// the caller then falls back to "every build above production".
+function buildAddedDates() {
+  try {
+    if (
+      execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim() === 'true'
+    )
+      return null;
+    const log = execFileSync(
+      'git',
+      ['log', '-p', '--reverse', '--format=@@COMMIT %cI', '--', CONFIG_PATH],
+      {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64e6},
+    );
+    const added = new Map();
+    let date = null;
+    for (const line of log.split('\n')) {
+      const c = line.match(/^@@COMMIT (\S+)/);
+      if (c) date = new Date(c[1]);
+      const b = line.match(/^\+\s*"(\d{3,5})",?\s*$/);
+      if (b && date && !added.has(b[1])) added.set(b[1], date);
+    }
+    return added.size ? added : null;
+  } catch {
+    return null;
+  }
+}
+
+function openIssueLabels() {
+  const out = execFileSync(
+    'gh',
+    [
+      'api',
+      '-X',
+      'GET',
+      `repos/${GH_REPO}/issues`,
+      '-f',
+      'state=open',
+      '-f',
+      'per_page=100',
+      '--paginate',
+      '--jq',
+      '.[] | select(.pull_request | not) | [.number, [.labels[].name]]',
+    ],
+    {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000},
+  );
+  return out
+    .split('\n')
+    .filter(Boolean)
+    .map(l => JSON.parse(l));
+}
+
+function labelledCount(build) {
+  const out = execFileSync(
+    'gh',
+    [
+      'api',
+      '-X',
+      'GET',
+      `repos/${GH_REPO}/issues`,
+      '-f',
+      `labels=fixed-in:${build}`,
+      '-f',
+      'state=all',
+      '-f',
+      'per_page=1',
+      '--jq',
+      'length',
+    ],
+    {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 30000},
+  );
+  return Number(out.trim()) || 0;
+}
+
+function releaseWatchLines(cfg) {
+  const L = [];
+  let ledger = new Map();
+  try {
+    ledger = parseTriageState(
+      readFileSync('docs/operations/triage-state.md', 'utf8'),
+    ).fixedInBuild;
+  } catch {
+    /* no ledger — the labels alone still count */
+  }
+
+  try {
+    let waiting = 0;
+    let behindFlag = 0;
+    for (const [num, labels] of openIssueLabels()) {
+      if (!resolveFixedIn(fixedInLabelOf(labels), ledger.get(num) || null))
+        continue;
+      waiting++;
+      if (labels.some(l => l.startsWith('behind-flag:'))) behindFlag++;
+    }
+    L.push(
+      `Waiting for a release: ${waiting} issues (fix built, not yet in production)` +
+        (behindFlag ? `, ${behindFlag} of them also wait for a flag` : ''),
+    );
+  } catch {
+    L.push(
+      'Waiting for a release: unavailable (gh offline or unauthenticated)',
+    );
+  }
+
+  const builds = (cfg && cfg.engagement && cfg.engagement.buildsToWatch) || [];
+  const prod = Number(cfg && cfg.build) || 0;
+  const dates = buildAddedDates();
+  const since = Date.now() - RECENT_DAYS * 86_400_000;
+  const recent = builds.filter(b =>
+    dates && dates.has(String(b))
+      ? dates.get(String(b)).getTime() >= since
+      : Number(b) > prod,
+  );
+  const ledgerBuilds = new Set([...ledger.values()].map(String));
+  for (const b of recent) {
+    if (ledgerBuilds.has(String(b))) continue;
+    let n;
+    try {
+      n = labelledCount(b);
+    } catch {
+      L.push(`Build ${b}: could not check its fixed-in label (gh offline)`);
+      continue;
+    }
+    if (!n)
+      L.push(
+        `Build ${b} shipped, but no issue says it fixes anything. Tell me which issues it fixes, or say none.`,
+      );
+  }
+  return L;
+}
+
+function opsBlock(cfg) {
   const L = [];
   const section = (title, lines) => {
     L.push('');
@@ -614,6 +768,7 @@ function opsBlock() {
   section('HELD (needs your decision)', heldLines());
   section('REPLY DRAFTS', replyDraftLines());
   section('CI FOLLOW-UP', ciFollowUpLines());
+  section('RELEASE WATCH', releaseWatchLines(cfg));
   return L;
 }
 
@@ -718,18 +873,24 @@ function render(
     if (android) L.push(`Android ${android}`);
   }
   if (anr) L.push('', ...renderAnrCard(anr, today));
-  if (!ARGS['no-ops']) L.push(...opsBlock());
+  if (!ARGS['no-ops']) L.push(...opsBlock(cfg));
   return L.join('\n');
 }
 
 async function main() {
-  if (!PH_TOKEN || !PH_PROJECT) {
+  if ((!PH_TOKEN || !PH_PROJECT) && !ARGS['release-watch']) {
     console.error(
       '❌ POSTHOG_PERSONAL_API_TOKEN + POSTHOG_PROJECT_ID required. Source .env.local.',
     );
     process.exit(1);
   }
   const cfg = loadConfig();
+
+  // `--release-watch` prints only that section. It needs gh, not PostHog.
+  if (ARGS['release-watch']) {
+    console.log(['RELEASE WATCH', ...releaseWatchLines(cfg)].join('\n  '));
+    return;
+  }
 
   if (ARGS.anr) {
     const anr = await collectAnr();

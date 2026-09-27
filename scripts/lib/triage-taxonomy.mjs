@@ -81,6 +81,11 @@ export const BUCKETS = {
     heading: 'Needs owner decision (design / copy / product)',
     loopEligible: false,
   },
+  'awaiting-release': {
+    emoji: '📦',
+    heading: 'Waiting for a release (fix built, not yet in production)',
+    loopEligible: false,
+  },
   wontfix: {emoji: '🗑️', heading: "Won't fix / not-a-bug", loopEligible: false},
   other: {emoji: '❔', heading: 'Uncategorised', loopEligible: false},
 };
@@ -197,6 +202,19 @@ export function classify(issue, ledger = {}) {
     return out(
       'incident',
       'incident umbrella (grouping thread, not a fix target)',
+    );
+
+  // 1a. Fix already built — a `fixed-in:<build>` label or a ledger row. This is
+  //     not open work: nobody can act on it until the build reaches production
+  //     (scripts/prod-close.mjs closes it then, and waits for the flag when the
+  //     issue also has `behind-flag:<key>`). It wins over `remediation-drafted`,
+  //     because an adopted draft keeps that label after its fix ships. Before
+  //     this rule, 32 fixed Play ANRs sat in `native-crash` and the digest
+  //     counted them as open work the robot "cannot act on".
+  if (fixedIn)
+    return out(
+      'awaiting-release',
+      `fix built in ${/^\d+$/.test(fixedIn) ? `build ${fixedIn}` : 'a merged PR'} — waits for production (loop skips)`,
     );
 
   // 2. Already drafted — a human owes the merge + device check. Never re-draft.

@@ -238,16 +238,23 @@ nothing downstream knows which build carries which fix: `triage-lifecycle.mjs` c
 `close-on-fix`, `prod-close.mjs` cannot close issues at production, and the rollout watch
 measures the wrong build (the 1718 omission on 2026-08-16).
 
-1. **Collect the fixed issues.** Every `Refs #n` / `refs #n` in the adopted draft PRs' bodies
-   (Step 0.6) plus every pickup story's `#ref` from the sprint plan.
+1. **Stamp the issues.** One command reads every `Refs #n` / `Fixes #n` / `Closes #n` in
+   the adopted draft PRs (Step 0.6) and the sprint PR, bodies and commit messages. It adds
+   `fixed-in:<build>` (the lower build wins when one exists), creates the label when absent,
+   and posts one comment per issue. Add each pickup story's `#ref` with `--issues`. An
+   incident group issue (for example #187) expands to its open members; `--match=<regex>`
+   narrows them. Add `--flag=<posthog-key>` when the fix ships off behind a flag.
    ```bash
-   gh pr view <draft-n> -R omar-zarka/qariah-v2 --json body -q .body | grep -oiE 'refs? #[0-9]+'
+   node scripts/stamp-fixed-in.mjs --build=<build> --pr=<sprint-pr> --pr=<draft-n>... --issues=<refs>        # dry run first
+   node scripts/stamp-fixed-in.mjs --build=<build> --pr=<sprint-pr> --pr=<draft-n>... --issues=<refs> --apply
    ```
+   `prod-close.mjs` keys on the label at production time.
 2. **Ledger.** Append one line per issue under `## Fixed in build` in
    `docs/operations/triage-state.md`: `` - #n — fixed-in:<build> — <one-line what> (PR #<sprint-pr>) ``.
-   The lifecycle pass closes the issue once its signal is quiet on builds ≥ that number.
-3. **Label.** `gh issue edit <n> --add-label "fixed-in:<build>"` (create the label if absent).
-   `prod-close.mjs` keys on it at production time.
+   The lifecycle pass closes the issue once its signal is quiet on builds ≥ that number
+   (not a `behind-flag:` issue — only `prod-close.mjs` closes those).
+3. **Check.** `node scripts/daily-card.mjs --release-watch` must not name this build as
+   "no issue says it fixes anything". When the build truly fixes nothing, say so in the handoff.
 4. **Rollout watch.** Add `<build>` to `engagement.buildsToWatch` in
    `docs/operations/active-rollout.json` (a JSON edit; keep the array sorted). Standing rule:
    a new build joins `buildsToWatch` the day it ships.
