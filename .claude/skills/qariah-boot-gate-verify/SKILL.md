@@ -60,7 +60,9 @@ export JAVA_HOME=$(/usr/libexec/java_home -v 21)
 export PATH="$HOME/.maestro/bin:$HOME/Library/Android/sdk/platform-tools:$PATH"
 # There is ONE Pixel. Acquire the device lock so a parallel run (the daily
 # triage-loop smoke, another sprint's boot-gate) can't collide — see gotcha #7
-# / .maestro/README.md "Device contention". Hold it for the WHOLE device session:
+# / .maestro/README.md "Device contention". Hold it for the WHOLE device session.
+# In a scheduled run, put a wall clock in front (the run-limits hook asks for it):
+#   bash scripts/bounded.sh <runLimits.commandMinutes.build> -- scripts/with-device-lock.sh ...
 scripts/with-device-lock.sh --label="boot-gate smoke" -- \
   maestro test .maestro/flows/smoke/        # local attached device (preferred)
 # no local device attached → scripts/browserstack/run-maestro.sh --set=smoke (needs BROWSERSTACK_* creds)

@@ -103,14 +103,11 @@ The pipeline is resumable from durable state — `planning/sprint-{N}-tasks.md` 
 
 ## One-time setup (per environment)
 
-`.claude/settings.json` is **gitignored**, so the hook *wiring* is per-checkout while the hook *script* (`.claude/hooks/qariah-publish-guard.sh`) travels with the repo. Before the first autonomous run in a given checkout, confirm `.claude/settings.json` registers the guard as a `PreToolUse` → `Bash` hook:
+Nothing to set up in a checkout of `qariah-main`. Since 2026-09-27 `.claude/settings.json` is **committed**. It wires two `PreToolUse` hooks in every checkout, cloud sessions included:
+- `.claude/hooks/qariah-publish-guard.sh` (matcher `Bash`) — hard rules #6/#7/#8 always, and the publish ceiling while `.claude/.autonomous-run` exists.
+- `.claude/hooks/qariah-run-limits.sh` (matcher `*`) — the limits of a scheduled run (`runLimits` in `docs/operations/auto-sprint-policy.json`). It does nothing in an interactive session.
 
-```json
-{ "hooks": { "PreToolUse": [ { "matcher": "Bash",
-  "hooks": [ { "type": "command", "command": "$CLAUDE_PROJECT_DIR/.claude/hooks/qariah-publish-guard.sh" } ] } ] } }
-```
-
-If absent, create it (and `chmod +x` the script). You can also place the same block in `~/.claude/settings.json` to make the hard-rule-#6/#7/#8 guards always-on across checkouts.
+Check both with `bash .claude/hooks/test-guards.sh` (exit 0 = all pass). A checkout of a branch that is older than 2026-09-27 (for example `release/3.2.0-pre-sdk56`) has no `.claude/settings.json`, so its sessions get no hook from the repository.
 
 ## Optional: schedule the unattended portion
 

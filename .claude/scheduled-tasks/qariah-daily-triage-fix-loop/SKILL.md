@@ -5,9 +5,17 @@ description: Daily Qariah v2 rollout watch + issue→fix→draft-PR loop; draft-
 
 Run the Qariah v2 daily triage-fix loop, **rollout-aware**.
 
-0. Run `bash ~/.claude/skills/machine-preflight/preflight.sh` first. It names each absent tool and each absent credential. Read the `GAP` lines before you diagnose anything. On 2026-08-30 this task read the rollout as inactive because `node` was absent, not because the rollout had stopped. A false all-clear on a live rollout is the worst output this task can produce.
+0. **First action, always:** `bash ~/claude/qariah-v2/scripts/run-start.sh drafts`. It prints the limits of this run, removes stale markers, and runs the machine preflight (`~/.claude/skills/machine-preflight/preflight.sh`), which names each absent tool and each absent credential. If it exits non-zero, run `bash ~/claude/qariah-v2/scripts/run-end.sh drafts FAILED`, then write the report with its `FAIL` lines. Read the `GAP` and `note` lines before you diagnose anything. On 2026-08-30 this task read the rollout as inactive because `node` was absent, not because the rollout had stopped. A false all-clear on a live rollout is the worst output this task can produce.
 1. cd to ~/claude/qariah-v2. Run `git fetch && git checkout qariah-main && git pull --ff-only origin qariah-main`.
 2. If offline or `gh api user` fails, exit cleanly with a one-line note — do NOT error. Name the cause from the preflight output. Do not write "missing dependency".
+
+## Limits
+
+This run has hard limits: `runLimits.drafts` in `docs/operations/auto-sprint-policy.json`. The run-limits hook (`.claude/hooks/qariah-run-limits.sh`) enforces them.
+- **Why `drafts` and not `triage`:** one rule — a run uses the limits of the heaviest work it can do. This run does the rollout watch AND can draft code (Part B), so it uses `drafts`. The `triage` limits are for a run that does API work only (the Phase 1 cloud routine in `planning/claude-cloud-migration-plan.md`).
+- A call denied with `RUN LIMIT` means the tool-call cap or the wall clock is reached. Run `bash ~/claude/qariah-v2/scripts/run-end.sh drafts STOPPED-LIMIT`, then write the report.
+- A call denied with `REPEAT STOP` means the same call ran three times in a row. Change the approach, or end the run.
+- Wrap each long command (ESLint, Jest, `npm run`/`npm test`, Gradle, xcodebuild, Maestro, `expo export`) in `bash scripts/bounded.sh <m> -- <command>`, with `<m>` from `runLimits.commandMinutes`. The hook denies an unwrapped one and names the form to use.
 
 ## PART A — ROLLOUT WATCH (do this FIRST, before the issue queue)
 
@@ -121,4 +129,18 @@ baseline, new classes, verdict) · `PRIMARY SIGNAL — v1→v2 restore` · `SECO
 
 Never print a percentage without its denominator, and never print an uninstrumented signal as
 zero — say `not instrumented`.
+
+## End of the run
+
+The LAST action before the report, on every path (an offline skip, a normal run, a limit, a failure):
+
+```bash
+bash ~/claude/qariah-v2/scripts/run-end.sh drafts <DONE|SKIPPED|STOPPED-LIMIT|FAILED>
+```
+
+`DONE` = the run finished. `SKIPPED` = offline or a clean skip. `STOPPED-LIMIT` = a `RUN LIMIT` denial. `FAILED` = anything else that stopped the run. It ends the limits and posts one `run-health` line on the pinned "Daily card" issue. Put its output line at the end of the report. If it exits non-zero, say so under `OWNER-OWED`.
+
+## After the report
+
+The run ends after the report. If Omar replies in this session, answer only short questions. For real work, say: "Start a new session for this, so tomorrow's run is not skipped." A desktop scheduled task skips a firing while its previous run is still in progress ([desktop scheduled tasks](https://code.claude.com/docs/en/desktop-scheduled-tasks)).
 
