@@ -30,6 +30,7 @@ it's billing infra, not code — CLAUDE.md Sprint 26 learning #1.)
 | `publish-trending.yml` | cron `0 0,12 * * *` (twice daily) + dispatch | regenerates `top-reciters.json` in R2 from PostHog | `POSTHOG_PERSONAL_API_TOKEN`, `POSTHOG_PROJECT_ID`, `POSTHOG_HOST`, `CF_ACCT_ID`, `CF_ACCESS_ID`, `CF_SECRET_KEY`, `CF_BUCKET` | ✅ green — **fired successfully 2026-06-06 03:52** (TECH_DEBT #40 secrets confirmed set) | **keep** |
 | `promote-beta-to-prod.yml` | cron `0 12 */2 * *` (every 2 days) + dispatch (`force`) | promotes a soaked beta → prod after a 7-day timer | `GOOGLE_PLAY_SA_JSON_B64` (+ ASC API key) | ⚠️ recently **fixed in #50** (was failing fast); not yet observed green on its cron | **monitor** — confirm the next 2-day cron fire is green; if not, dispatch manually to debug |
 | `upstream-sync.yml` | cron `0 16 * * 1` (Mondays) + dispatch | merges `upstream/develop` on a dated branch → clean opens a PR into `qariah-main`, conflicts open a tracking issue; dedup-guarded; **never auto-merges** | `GITHUB_TOKEN` (optional `UPSTREAM_SYNC_PAT` so the PR triggers CI) | ✅ **conflict path verified green** (filed issue #229, 2026-06-23 via `actions/github-script`). **S37.1: clean-path `gh pr create` also migrated to `github.rest.pulls.create`** — both write paths now use `github.token` directly, immune to the checkout-persisted-credential failure. Scheduled "19:27" runs are just GitHub delaying the 16:00 cron. | **keep** — replaces the dead declarative cron below |
+| `run-health.yml` | cron `30 23 * * *` (23:30 UTC) + dispatch (`dry_run`) | `scripts/run-health.mjs`: checks the pinned issues "Daily card" / "Daily card (shadow)" for today's triage card (by 22:00 UTC) and one `run-health` line per scheduled run (triage, drafts, autoSprint) with status DONE or SKIPPED; else opens or updates ONE `run-health` issue assigned to the owner | `GITHUB_TOKEN` | 🆕 2026-09-27 (Phase 1) | **keep** — the only check that a scheduled run left its output (plan §11) |
 
 ## Claude scheduled-tasks (the `scheduled-tasks` MCP runtime — what actually fires)
 
@@ -59,6 +60,12 @@ repo, which have **no runtime** (see the dead-cron note below).
 | Guard tests | `.claude/hooks/test-guards.sh` | Feeds crafted inputs to both hooks. Exit 0 = all pass. |
 
 The 1pm loop runs as task `drafts` (it can draft code). The 3pm auto-sprint runs as task `autoSprint`. `triage` is for the Phase 1 cloud routine.
+
+### Cloud routine (Phase 1, added 2026-09-27)
+
+| Routine | Schedule | Does | Status |
+|---|---|---|---|
+| `qariah-daily-triage` (Claude Cloud, environment `qariah-triage`) | daily 13:07 PT | `.claude/routines/qariah-daily-triage.md`: the triage loop in Cloud mode (rollout watch, prod-close, investigate, review-reply drafts, CI health, the card with an INTAKE line) → posts the card on the pinned issue. Read-only keys; writes no code. | 🆕 not created yet. Setup: `docs/operations/cloud-triage.md`. Shadow week first (`SHADOW=1`, posts to "Daily card (shadow)"); cutover = `SHADOW=0` + `triageRunsInCloud: true`. |
 
 > Upstream-sync is NOT a scheduled-task — it's the `upstream-sync.yml` GitHub
 > Action (above). The scheduled-task option was considered + declined in favor of
