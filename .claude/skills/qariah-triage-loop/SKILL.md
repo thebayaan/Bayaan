@@ -67,6 +67,7 @@ when not pinned / not already-fixed) is loop-eligible.** The rest are surfaced, 
 |---|---|---|---|
 | 🐛 **actionable** | `[Sentry QARIAHV2-J] diagnostic-js-stall` | **YES** | real stack / reproducible shape |
 | 🚨 incident umbrella | `[incident] cold-start-hang` | no | grouping thread, not a fix target |
+| 📦 awaiting-release | `fixed-in:<build>` (label or ledger row) | no | fix already built; `prod-close.mjs` closes it at production — not open work |
 | 📋 awaiting-merge | `remediation-drafted` | no | draft PR already open |
 | 💥 native-crash | `[Play Crash] … OutOfMemoryError` | no | no JS stack → human/device investigation |
 | 🔍 investigation | `[PostHog] funnel dropped`, any `investigate` | no | no stack — human call (real vs noise) |
