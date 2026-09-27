@@ -2,7 +2,13 @@
 # run-start.sh — the FIRST action of every scheduled run.
 #
 # Usage:
-#   bash scripts/run-start.sh <triage|drafts|autoSprint>
+#   bash scripts/run-start.sh <triage|drafts|autoSprint> [--shadow]
+#
+#   --shadow (triage only): the shadow week of the cloud routine. Writes the marker
+#   <root>/.claude/.shadow-run. While it exists, the REST write helpers in
+#   scripts/lib/triage-common.mjs refuse every GitHub write except the card on the issue
+#   "Daily card (shadow)", prod-close.mjs and review-reply.mjs run as a dry run, and
+#   run-end.sh posts the run-health line on "Daily card (shadow)" and removes the marker.
 #
 # What it does:
 #   1. Prints the limits this run works under (docs/operations/auto-sprint-policy.json →
@@ -26,10 +32,24 @@
 set -uo pipefail
 
 task="${1:-}"
+shadow="${2:-}"
 case "$task" in
   triage | drafts | autoSprint) ;;
   *)
-    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint>" >&2
+    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint> [--shadow]" >&2
+    exit 2
+    ;;
+esac
+case "$shadow" in
+  '') ;;
+  --shadow)
+    [ "$task" = triage ] || {
+      echo "run-start: --shadow is for the triage task only" >&2
+      exit 2
+    }
+    ;;
+  *)
+    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint> [--shadow]" >&2
     exit 2
     ;;
 esac
@@ -44,6 +64,7 @@ common="$(git -C "$tree" rev-parse --path-format=absolute --git-common-dir 2>/de
 root="$(dirname "$common")"
 state_dir="${QARIAH_RUN_STATE_DIR:-$root/.claude/.run-state}"
 marker="$root/.claude/.autonomous-run"
+shadow_marker="$root/.claude/.shadow-run"
 fail=0
 
 # --- 1. limits -----------------------------------------------------------------------
@@ -70,6 +91,13 @@ if [ -d "$state_dir" ]; then
 fi
 if [ -f "$marker" ] && [ -n "$(find "$marker" -mmin +"$stale_min" 2>/dev/null)" ]; then
   rm -f "$marker" && echo "run-start: removed a stale .claude/.autonomous-run marker (older than ${stale_h} h). A previous auto-sprint did not end cleanly."
+fi
+if [ -f "$shadow_marker" ] && [ -n "$(find "$shadow_marker" -mmin +"$stale_min" 2>/dev/null)" ]; then
+  rm -f "$shadow_marker" && echo "run-start: removed a stale .claude/.shadow-run marker (older than ${stale_h} h). A previous shadow run did not end cleanly."
+fi
+if [ "$shadow" = --shadow ]; then
+  mkdir -p "$(dirname "$shadow_marker")" && date -u +%FT%TZ >"$shadow_marker" &&
+    echo "run-start: SHADOW mode — no GitHub write except the card on \"Daily card (shadow)\"; scripts run as a dry run"
 fi
 
 # Did the hook start the limits for this session? (a state file for this task, < 2 min old)

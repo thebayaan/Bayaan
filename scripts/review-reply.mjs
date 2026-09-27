@@ -8,9 +8,10 @@
 // posts. Three subcommands, one file, so the approval seam is visible:
 //
 //   list  [--json]                      review issues that still need a draft
-//   draft --issue=<n> --text=<s> | --text-file=<path>
+//   draft --issue=<n> --text=<s> | --text-file=<path> [--dry-run]
 //                                       post the draft as an issue comment
-//                                       (<!-- reply-draft --> marker) + label `reply-draft`
+//                                       (<!-- reply-draft --> marker) + label `reply-draft`;
+//                                       --dry-run (or shadow mode) prints it only
 //   post  --issue=<n> [--dry-run]       POST the latest draft comment to the store,
 //                                       swap labels reply-draft → replied, audit-log
 //
@@ -30,12 +31,20 @@
 // (path) or ~/.android/play-service-account.json; ANDROID_PACKAGE · App Store:
 // APP_STORE_CONNECT_API_KEY_ID / _ISSUER_ID / (_API_KEY_P8_B64 or the .p8 file).
 
-import {execFileSync} from 'node:child_process';
 import {appendFileSync, mkdirSync, readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import crypto from 'node:crypto';
 import {Buffer} from 'node:buffer';
 import {ascJwt, ascPost} from './lib/asc-client.mjs';
+import {
+  addIssueLabels,
+  commentOnIssue,
+  getIssue,
+  isCloudSession,
+  isShadowRun,
+  listIssues,
+  removeIssueLabel,
+} from './lib/triage-common.mjs';
 
 const args = Object.fromEntries(
   process.argv.slice(2).map(a => {
@@ -44,27 +53,18 @@ const args = Object.fromEntries(
   }),
 );
 const cmd = process.argv.slice(2).find(a => !a.startsWith('--'));
-const REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 const PACKAGE = process.env.ANDROID_PACKAGE || 'com.qariah.app';
-const DRY = !!args['dry-run'];
+// Shadow mode (scripts/run-start.sh triage --shadow) forces a dry run.
+const DRY = !!args['dry-run'] || isShadowRun();
 const MARK = '<!-- reply-draft -->';
 const LIMITS = {'play-store': 350, 'app-store': 5970};
 
 const usage = () => {
   console.error(
-    'usage:\n  review-reply.mjs list [--json]\n  review-reply.mjs draft --issue=<n> (--text=<s> | --text-file=<path>)\n  review-reply.mjs post --issue=<n> [--dry-run]',
+    'usage:\n  review-reply.mjs list [--json]\n  review-reply.mjs draft --issue=<n> (--text=<s> | --text-file=<path>) [--dry-run]\n  review-reply.mjs post --issue=<n> [--dry-run]',
   );
   process.exit(2);
 };
-
-function gh(a, {input} = {}) {
-  return execFileSync('gh', [...a, '-R', REPO], {
-    encoding: 'utf8',
-    input,
-    stdio: ['pipe', 'pipe', 'pipe'],
-  }).trim();
-}
-const ghJson = a => JSON.parse(gh(a));
 
 function platformOf(labels) {
   const names = labels.map(l => (typeof l === 'string' ? l : l.name));
@@ -93,18 +93,7 @@ function ratingOf(body) {
 
 // ---------------------------------------------------------------- list
 function list() {
-  const rows = ghJson([
-    'issue',
-    'list',
-    '--state',
-    'open',
-    '--label',
-    'user-review',
-    '--limit',
-    '100',
-    '--json',
-    'number,title,labels,body,url',
-  ]);
+  const rows = listIssues({state: 'open', labels: 'user-review', limit: 100});
   const need = rows
     .filter(
       r =>
@@ -143,7 +132,7 @@ function draft() {
     ? readFileSync(args['text-file'], 'utf8').trim()
     : String(args.text || '').trim();
   if (!text) usage();
-  const issue = ghJson(['issue', 'view', String(n), '--json', 'labels,body']);
+  const issue = getIssue(n);
   const platform = platformOf(issue.labels);
   if (!platform) throw new Error(`#${n} has no play-store/app-store label`);
   const limit = LIMITS[platform];
@@ -153,8 +142,14 @@ function draft() {
     );
   if (/https?:\/\//i.test(text)) throw new Error('no links in a store reply');
   const comment = `${MARK}\n**Reply draft** — ${platform}, ${text.length}/${limit} chars. Edit this comment to change the wording; \`post\` reads the latest draft. Posting needs the owner's go from the daily card.\n\n${text}`;
-  gh(['issue', 'comment', String(n), '--body', comment]);
-  gh(['issue', 'edit', String(n), '--add-label', 'reply-draft']);
+  if (DRY) {
+    console.log(
+      `· DRY RUN — would post this draft on #${n} and add label reply-draft:\n---\n${comment}\n---`,
+    );
+    return;
+  }
+  commentOnIssue(n, comment);
+  addIssueLabels(n, ['reply-draft']);
   console.log(`✓ draft posted on #${n} (${platform}, ${text.length} chars)`);
 }
 
@@ -239,13 +234,7 @@ async function postAppStore(reviewId, text) {
 async function post() {
   const n = Number(args.issue);
   if (!n) usage();
-  const issue = ghJson([
-    'issue',
-    'view',
-    String(n),
-    '--json',
-    'labels,body,comments,url',
-  ]);
+  const issue = getIssue(n, {comments: true});
   const platform = platformOf(issue.labels);
   if (!platform) throw new Error(`#${n} has no play-store/app-store label`);
   if (!issue.labels.some(l => l.name === 'reply-draft'))
@@ -278,34 +267,26 @@ async function post() {
       ? await postPlay(reviewId, text)
       : await postAppStore(reviewId, text);
   const at = new Date().toISOString();
-  gh([
-    'issue',
-    'edit',
-    String(n),
-    '--remove-label',
-    'reply-draft',
-    '--add-label',
-    'replied',
-  ]);
-  gh([
-    'issue',
-    'comment',
-    String(n),
-    '--body',
+  removeIssueLabel(n, 'reply-draft');
+  addIssueLabels(n, ['replied']);
+  commentOnIssue(
+    n,
     `Reply posted to ${platform === 'play-store' ? 'Google Play' : 'App Store Connect'} at ${at} by \`scripts/review-reply.mjs\` (${result}).`,
-  ]);
-  mkdirSync('build', {recursive: true});
-  appendFileSync(
-    'build/review-replies.ndjson',
-    JSON.stringify({
-      at,
-      issue: n,
-      platform,
-      reviewId,
-      chars: text.length,
-      result,
-    }) + '\n',
   );
+  if (!isCloudSession()) {
+    mkdirSync('build', {recursive: true});
+    appendFileSync(
+      'build/review-replies.ndjson',
+      JSON.stringify({
+        at,
+        issue: n,
+        platform,
+        reviewId,
+        chars: text.length,
+        result,
+      }) + '\n',
+    );
+  }
   console.log(`✓ posted — ${result}`);
 }
 

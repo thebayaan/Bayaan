@@ -13,12 +13,15 @@
 //      issues — TestFlight, store reviews, hand-filed);
 //   2. resolves the matching Sentry issue (marker `sentry-triage-id:<shortId>`
 //      in the body) when SENTRY_WRITE_TOKEN is present — otherwise it says so;
-//   3. appends an audit line to build/prod-close.ndjson.
+//   3. appends an audit line to build/prod-close.ndjson (not in a cloud
+//      session, CLAUDE_CODE_REMOTE=true — the close comments are the record).
 //
 // An issue with a `behind-flag:<key>` label (scripts/stamp-fixed-in.mjs) closes
-// only when that PostHog flag is FULLY on: active, and one release-condition
-// group at 100% with no property filter. The build alone does not fix it — the
-// fix is off until the flag is on. When the flag cannot be read, it stays open.
+// only when that PostHog flag is on FOR THE PRODUCTION BUILD: active, and one
+// release-condition group at 100% with either no property filter or only an
+// `$app_build` filter that includes the production build (isFlagFullyOn in
+// scripts/lib/fixed-in.mjs). The build alone does not fix it — the fix is off
+// until the flag is on. When the flag cannot be read, it stays open.
 //
 // It does NOT add a "do not reopen" ledger line: `triage-lifecycle.mjs`
 // reopen-on-recurrence must still fire if the same signature returns on a
@@ -38,9 +41,14 @@
 // of a `behind-flag:` issue; without them those issues stay open.
 // Exit 0 on a completed pass (including "nothing to close"), 2 on usage error.
 
-import {execFileSync} from 'node:child_process';
 import {appendFileSync, existsSync, mkdirSync, readFileSync} from 'node:fs';
 import {behindFlagsOf, isFlagFullyOn} from './lib/fixed-in.mjs';
+import {
+  closeIssue,
+  isCloudSession,
+  isShadowRun,
+  listIssues,
+} from './lib/triage-common.mjs';
 import {parseTriageState} from './lib/triage-taxonomy.mjs';
 
 const args = Object.fromEntries(
@@ -49,8 +57,9 @@ const args = Object.fromEntries(
     return m ? [m[1], m[2] ?? true] : [a, true];
   }),
 );
-const DRY = !!args['dry-run'];
-const REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
+// Shadow mode (scripts/run-start.sh triage --shadow) forces a dry run: no
+// GitHub close and no Sentry resolve.
+const DRY = !!args['dry-run'] || isShadowRun();
 const S = {
   token: process.env.SENTRY_WRITE_TOKEN,
   org: process.env.SENTRY_ORG || 'qariah',
@@ -60,14 +69,6 @@ const S = {
     '',
   ),
 };
-
-function gh(a, {input} = {}) {
-  return execFileSync('gh', [...a, '-R', REPO], {
-    encoding: 'utf8',
-    input,
-    stdio: ['pipe', 'pipe', 'pipe'],
-  }).trim();
-}
 
 function resolveTarget() {
   if (args['from-rollout']) {
@@ -108,8 +109,9 @@ const PH = {
 };
 
 // One read per flag key. Returns {fullyOn:boolean} or {error:string}.
+// `fullyOn` means "on for the users of production build `build`".
 const flagCache = new Map();
-async function flagState(key) {
+async function flagState(key, build) {
   if (flagCache.has(key)) return flagCache.get(key);
   let out;
   if (!PH.token || !PH.project) {
@@ -122,7 +124,9 @@ async function flagState(key) {
       );
       if (!res.ok) throw new Error(`PostHog ${res.status}`);
       const flag = ((await res.json()).results || []).find(f => f.key === key);
-      out = flag ? {fullyOn: isFlagFullyOn(flag)} : {error: 'flag not found'};
+      out = flag
+        ? {fullyOn: isFlagFullyOn(flag, build)}
+        : {error: 'flag not found'};
     } catch (e) {
       out = {error: e.message.slice(0, 120)};
     }
@@ -178,18 +182,7 @@ async function resolveSentry(shortId) {
     ? parseTriageState(readFileSync('docs/operations/triage-state.md', 'utf8'))
         .fixedInBuild
     : new Map();
-  const open = JSON.parse(
-    gh([
-      'issue',
-      'list',
-      '--state',
-      'open',
-      '--limit',
-      '500',
-      '--json',
-      'number,title,labels,body',
-    ]),
-  );
+  const open = listIssues({state: 'open', limit: 500});
   const rows = open
     .map(i => {
       const lbl = (i.labels || [])
@@ -228,19 +221,23 @@ async function resolveSentry(shortId) {
   const waiting = rows.filter(r => r.fixedIn > t.build);
 
   // A build that carries a fix behind a flag is not enough: the flag must be
-  // fully on too. Otherwise the issue waits, and says which flag it waits for.
+  // on for the production build too. Otherwise the issue waits, and says which
+  // flag it waits for.
   const due = [];
   const flagWait = [];
   for (const r of inBuild) {
     let hold = null;
+    const on = [];
     for (const key of r.flags) {
-      const st = await flagState(key);
+      const st = await flagState(key, t.build);
       if (st.error)
         hold = `waits for flag ${key} (could not read it: ${st.error})`;
-      else if (!st.fullyOn) hold = hold || `waits for flag ${key}`;
+      else if (!st.fullyOn)
+        hold = hold || `waits for flag ${key} (not on for build ${t.build})`;
+      else on.push(key);
     }
     if (hold) flagWait.push({...r, hold});
-    else due.push(r);
+    else due.push({...r, flagsOn: on});
   }
 
   const results = [];
@@ -257,19 +254,11 @@ async function resolveSentry(shortId) {
         sentryRes = {status: 'error', why: e.message.slice(0, 120)};
       }
     }
-    if (!DRY)
-      gh([
-        'issue',
-        'close',
-        String(r.number),
-        '--reason',
-        'completed',
-        '--comment',
-        comment,
-      ]);
+    if (!DRY) closeIssue(r.number, {reason: 'completed', comment});
     results.push({...r, closed: !DRY, sentry: sentryRes});
     console.log(
       `  ${DRY ? '·' : '✓'} #${r.number} (fixed-in ${r.fixedIn}${r.humanLane ? ', human-reported' : ''})` +
+        `${r.flagsOn && r.flagsOn.length ? `  flag ${r.flagsOn.join(', ')} on for ${t.build}` : ''}` +
         `${r.shortId ? `  sentry ${r.shortId}: ${sentryRes?.status}${sentryRes?.why ? ` (${sentryRes.why})` : ''}` : ''}`,
     );
   }
@@ -280,7 +269,9 @@ async function resolveSentry(shortId) {
     );
   if (!due.length) console.log('  nothing to close');
 
-  if (!DRY && due.length) {
+  // build/ is a local audit file. A cloud session has no persistent disk: its
+  // GitHub close comments are the record there.
+  if (!DRY && due.length && !isCloudSession()) {
     mkdirSync('build', {recursive: true});
     appendFileSync(
       'build/prod-close.ndjson',

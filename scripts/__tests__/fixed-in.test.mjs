@@ -199,6 +199,114 @@ describe('isFlagFullyOn', () => {
     assert.equal(isFlagFullyOn(flag(g, {deleted: true})), false);
     assert.equal(isFlagFullyOn(null), false);
     assert.equal(isFlagFullyOn(flag([])), false);
+    assert.equal(isFlagFullyOn(flag(g, {active: false}), 1975), false);
+    assert.equal(isFlagFullyOn(null, 1975), false);
+  });
+
+  describe('for a production build ($app_build filter)', () => {
+    // The live `nonblocking_splash` flag on 2026-09-27.
+    const live = flag([
+      {
+        rollout_percentage: 100,
+        properties: [
+          {
+            key: '$app_build',
+            type: 'person',
+            operator: 'exact',
+            value: ['1975', '1981', '1982', '2019', '2026'],
+          },
+        ],
+      },
+    ]);
+    it('true when the build is in the exact list', () => {
+      assert.equal(isFlagFullyOn(live, 1975), true);
+      assert.equal(isFlagFullyOn(live, '2026'), true);
+    });
+    it('false when the build is not in the list', () => {
+      assert.equal(isFlagFullyOn(live, 1717), false);
+      assert.equal(isFlagFullyOn(live, 2027), false);
+    });
+    it('false without a build (the old, stricter rule)', () => {
+      assert.equal(isFlagFullyOn(live), false);
+    });
+    it('reads a single exact string and the in operator', () => {
+      const one = flag([
+        {
+          rollout_percentage: 100,
+          properties: [{key: '$app_build', value: '1975'}],
+        },
+      ]);
+      assert.equal(isFlagFullyOn(one, 1975), true);
+      assert.equal(isFlagFullyOn(one, 1976), false);
+      const inList = flag([
+        {
+          rollout_percentage: 100,
+          properties: [
+            {key: '$app_build', operator: 'in', value: [1975, 1976]},
+          ],
+        },
+      ]);
+      assert.equal(isFlagFullyOn(inList, 1976), true);
+    });
+    it('compares gte / gt / lte / lt as numbers', () => {
+      const f = op =>
+        flag([
+          {
+            rollout_percentage: 100,
+            properties: [{key: '$app_build', operator: op, value: '1975'}],
+          },
+        ]);
+      assert.equal(isFlagFullyOn(f('gte'), 1975), true);
+      assert.equal(isFlagFullyOn(f('gte'), 1974), false);
+      assert.equal(isFlagFullyOn(f('gt'), 1975), false);
+      assert.equal(isFlagFullyOn(f('gt'), 2000), true);
+      assert.equal(isFlagFullyOn(f('lte'), 1975), true);
+      assert.equal(isFlagFullyOn(f('lt'), 1975), false);
+    });
+    it('false for an operator it does not understand', () => {
+      const re = flag([
+        {
+          rollout_percentage: 100,
+          properties: [{key: '$app_build', operator: 'regex', value: '^19'}],
+        },
+      ]);
+      assert.equal(isFlagFullyOn(re, 1975), false);
+    });
+    it('false when the group also filters on another property', () => {
+      // The live `nonblocking_splash_draft_android_le12` shape.
+      const mixed = flag([
+        {
+          rollout_percentage: 100,
+          properties: [
+            {key: '$app_build', operator: 'exact', value: ['2026']},
+            {key: '$os_name', operator: 'exact', value: ['Android']},
+          ],
+        },
+      ]);
+      assert.equal(isFlagFullyOn(mixed, 2026), false);
+    });
+    it('false below 100% even when the build matches', () => {
+      const half = flag([
+        {
+          rollout_percentage: 50,
+          properties: [{key: '$app_build', operator: 'exact', value: ['1975']}],
+        },
+      ]);
+      assert.equal(isFlagFullyOn(half, 1975), false);
+    });
+    it('all $app_build filters in a group must match', () => {
+      const range = flag([
+        {
+          rollout_percentage: 100,
+          properties: [
+            {key: '$app_build', operator: 'gte', value: '1970'},
+            {key: '$app_build', operator: 'lt', value: '2000'},
+          ],
+        },
+      ]);
+      assert.equal(isFlagFullyOn(range, 1975), true);
+      assert.equal(isFlagFullyOn(range, 2019), false);
+    });
   });
 });
 

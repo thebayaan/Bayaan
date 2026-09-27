@@ -8,6 +8,12 @@ Run the Qariah v2 daily triage-fix loop, **rollout-aware**.
 0. **First action, always:** `bash ~/claude/qariah-v2/scripts/run-start.sh drafts`. It prints the limits of this run, removes stale markers, and runs the machine preflight (`~/.claude/skills/machine-preflight/preflight.sh`), which names each absent tool and each absent credential. If it exits non-zero, run `bash ~/claude/qariah-v2/scripts/run-end.sh drafts FAILED`, then write the report with its `FAIL` lines. Read the `GAP` and `note` lines before you diagnose anything. On 2026-08-30 this task read the rollout as inactive because `node` was absent, not because the rollout had stopped. A false all-clear on a live rollout is the worst output this task can produce.
 1. cd to ~/claude/qariah-v2. Run `git fetch && git checkout qariah-main && git pull --ff-only origin qariah-main`.
 2. If offline or `gh api user` fails, exit cleanly with a one-line note — do NOT error. Name the cause from the preflight output. Do not write "missing dependency".
+3. **Read the cutover switch** (`triageRunsInCloud` in `docs/operations/auto-sprint-policy.json`):
+   ```bash
+   node -e 'process.exit(require("./docs/operations/auto-sprint-policy.json").triageRunsInCloud===true?0:1)' && echo TRIAGE_IN_CLOUD
+   ```
+   - Prints nothing (`false`, the default): do everything below, as before.
+   - Prints `TRIAGE_IN_CLOUD`: the cloud routine `qariah-daily-triage` does the triage and posts the card (`.claude/routines/qariah-daily-triage.md`). **Skip PART A and the skill's Steps 1.5, 2.5, 4 and 4b.** In PART B, run the skill's Steps 0–2 to read the queue, then only Steps 3 and 3.5. The report is the draft list and the CI follow-up only: no card, no clinical block. The skill's "Cloud mode" section explains the split.
 
 ## Limits
 
