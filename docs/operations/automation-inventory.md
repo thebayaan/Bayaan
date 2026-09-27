@@ -46,6 +46,20 @@ repo, which have **no runtime** (see the dead-cron note below).
 | `bi-weekly-claude-self-improvement` | Wed (`0 23 * * 3`) | reflective self-improvement pass | ✅ enabled, fired 2026-06-04 | **keep** |
 | `bayaan-extraction-poll` | (disabled) | legacy audio/mushaf extraction poll | ⏸ permanently disabled 2026-05-10 | **keep disabled** (audio/mushaf extraction is paused — `bayaan-platform/archive`) |
 
+### Run safety for scheduled runs (added 2026-09-27, `planning/claude-cloud-migration-plan.md` Phase 0)
+
+| Part | Where | Does |
+|---|---|---|
+| `runLimits` | `docs/operations/auto-sprint-policy.json` | ONE block with every limit: tool-call cap and wall clock for each task (`triage`, `drafts`, `autoSprint`), minutes for long commands, the repeat stop, the disk floors, the stale-marker age. |
+| Run-limits hook | `.claude/hooks/qariah-run-limits.sh` (+ `.cjs`), wired in `.claude/settings.json` (matcher `*`) | In a session that ran `run-start.sh`: counts tool calls, stops the run at the cap or the wall clock, stops the same call 3 times in a row, denies a long command without `bounded.sh`. Does nothing in an interactive session. |
+| `scripts/bounded.sh <min> -- <cmd>` | repo | Kills the whole process group of a command at its limit (exit 124). |
+| `scripts/run-start.sh <task>` | repo | First action of each scheduled run: prints the limits, removes stale markers, runs preflight, checks the small disk floor (5 GB). |
+| `scripts/disk-floor.sh build` | repo | The auto-sprint runs it before the first build, only when the scope is not empty: 28 GB free on `$HOME`, one DerivedData purge, else stop with FAILED. |
+| `scripts/run-end.sh <task> <status> [build]` | repo | Last action of each scheduled run: ends the limits, removes `.claude/.autonomous-run` (autoSprint), posts `run-health ...` on the pinned **"Daily card"** issue (label `ops`; created on the first run). |
+| Guard tests | `.claude/hooks/test-guards.sh` | Feeds crafted inputs to both hooks. Exit 0 = all pass. |
+
+The 1pm loop runs as task `drafts` (it can draft code). The 3pm auto-sprint runs as task `autoSprint`. `triage` is for the Phase 1 cloud routine.
+
 > Upstream-sync is NOT a scheduled-task — it's the `upstream-sync.yml` GitHub
 > Action (above). The scheduled-task option was considered + declined in favor of
 > the reliable server-side cron.
@@ -101,8 +115,7 @@ variables → Actions, or `gh secret set UPSTREAM_SYNC_PAT`). Set the value via 
   `/code-review` with no High, the Tier-2 release boot-gate on both platforms,
   and both internal uploads succeeded. Everything else — upstream syncs, the
   loop's draft PRs, human sprints — still waits for a person.
-- **Publish-guard hook:** wired at the USER level in `~/.claude/settings.json`
-  (`PreToolUse` → `Bash`) so every worktree gets it; the command runs
-  `.claude/hooks/qariah-publish-guard.sh` only when the current project has one
-  and exits 0 elsewhere. Re-wire after a settings reset; `qariah-sprint-run`
-  "One-time setup" has the block.
+- **Publish-guard hook:** wired in the COMMITTED `.claude/settings.json`
+  (`PreToolUse` → `Bash`) since 2026-09-27, so every checkout of `qariah-main`
+  and every cloud session gets it. Until then it was wired only at the USER level
+  in `~/.claude/settings.json` on the Mac. Test: `bash .claude/hooks/test-guards.sh`.

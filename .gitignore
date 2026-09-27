@@ -174,6 +174,9 @@ AGENTS.md
 !.claude/skills/
 !.claude/scheduled-tasks/
 !.claude/hooks/
+# Committed hook wiring (2026-09-27): the publish guard + run limits run in every checkout,
+# cloud sessions included. Machine-local settings stay in settings.local.json (ignored below).
+!.claude/settings.json
 .claude/settings.local.json
 .claude/scheduled_tasks.lock
 .claude/worktrees/

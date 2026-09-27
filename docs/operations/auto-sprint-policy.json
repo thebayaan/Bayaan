@@ -2,6 +2,17 @@
   "_comment": "Scope policy for the DAILY AUTO-SPRINT (scheduled task qariah-daily-auto-sprint → qariah-sprint-run in policy mode). This file REPLACES GATE 1 (owner approves scope) for bug-fix sprints: the runner computes the scope from the triage digest + this file and logs it instead of asking. Owner decision 2026-09-07: bug fixes ship to internal beta by themselves; only feature requests, UX/copy judgments, and fixes without a device repro or crash pointer wait for the owner. Edit this file to change what the auto-sprint may touch; never hardcode the same values in a skill.",
   "version": 1,
   "mode": "policy",
+  "runLimits": {
+    "_comment": "Hard limits for every scheduled run (planning/claude-cloud-migration-plan.md §9). ONE block holds every value; do not copy a value into a skill or a prompt. Readers: .claude/hooks/qariah-run-limits.sh (tool-call cap, wall clock, repeat stop, unbounded long commands), scripts/run-start.sh (disk floor, stale markers), scripts/bounded.sh users (commandMinutes). The hook and run-start.sh read this block from origin/qariah-main, so a change takes effect when it merges. The tool-call cap counts main-thread calls only; subagent calls are recorded but not capped. Calibration: loop days with no output used 33-95 calls; the clean ships on 09-10 and 09-24 used 126-188 main-thread calls and up to ~5 h 10 min.",
+    "triage": { "maxToolCalls": 150, "maxWallMinutes": 90 },
+    "drafts": { "maxToolCalls": 200, "maxWallMinutes": 180 },
+    "autoSprint": { "maxToolCalls": 350, "maxWallMinutes": 360 },
+    "commandMinutes": { "default": 15, "build": 45, "upload": 60 },
+    "boundedCommands": "xcodebuild|gradlew|maestro|eslint|jest|npm (run|test)|pod install|expo export",
+    "repeatStop": { "sameCallInARow": 3, "sameAgentResultInARow": 3 },
+    "diskFloorGB": { "build": 28, "other": 5 },
+    "staleMarkerHours": 8
+  },
   "adopt": {
     "_comment": "Draft PRs the daily fix loop already opened, reviewed twice, and smoke-tested. Adopt = merge into the sprint branch so they ride Tier 1 + /code-review + the Tier-2 release boot gate + beta. DISCOVERY (fixed 2026-09-07 after the e2e dry run found the label on the ISSUES only): a PR is a loop draft when it carries the label OR its branch matches a loop pattern; either alone is enough.",
     "label": "remediation-drafted",
