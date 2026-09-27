@@ -749,6 +749,10 @@ if (!['all', 'triage'].includes(SECTIONS)) {
   console.error(`❌ --sections=${SECTIONS}: use all or triage`);
   process.exit(2);
 }
+if (ARGS['post-issue'] === true || ARGS['post-issue'] === '') {
+  console.error("❌ --post-issue needs a title, e.g. --post-issue='Daily card'");
+  process.exit(2);
+}
 
 function opsBlock(cfg) {
   const L = [];
