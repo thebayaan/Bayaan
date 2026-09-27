@@ -13,7 +13,7 @@ concurrency:
 jobs:
   branding:
     name: No hardcoded Bayaan brand strings
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 

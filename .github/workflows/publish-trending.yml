@@ -41,7 +41,7 @@ permissions:
 jobs:
   publish:
     name: PostHog → R2
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Checkout
