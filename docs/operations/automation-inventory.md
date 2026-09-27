@@ -53,7 +53,8 @@ repo, which have **no runtime** (see the dead-cron note below).
 | `runLimits` | `docs/operations/auto-sprint-policy.json` | ONE block with every limit: tool-call cap and wall clock for each task (`triage`, `drafts`, `autoSprint`), minutes for long commands, the repeat stop, the disk floors, the stale-marker age. |
 | Run-limits hook | `.claude/hooks/qariah-run-limits.sh` (+ `.cjs`), wired in `.claude/settings.json` (matcher `*`) | In a session that ran `run-start.sh`: counts tool calls, stops the run at the cap or the wall clock, stops the same call 3 times in a row, denies a long command without `bounded.sh`. Does nothing in an interactive session. |
 | `scripts/bounded.sh <min> -- <cmd>` | repo | Kills the whole process group of a command at its limit (exit 124). |
-| `scripts/run-start.sh <task>` | repo | First action of each scheduled run: prints the limits, removes stale markers, runs preflight, checks the disk floor (autoSprint: 28 GB, one DerivedData purge). |
+| `scripts/run-start.sh <task>` | repo | First action of each scheduled run: prints the limits, removes stale markers, runs preflight, checks the small disk floor (5 GB). |
+| `scripts/disk-floor.sh build` | repo | The auto-sprint runs it before the first build, only when the scope is not empty: 28 GB free on `$HOME`, one DerivedData purge, else stop with FAILED. |
 | `scripts/run-end.sh <task> <status> [build]` | repo | Last action of each scheduled run: ends the limits, removes `.claude/.autonomous-run` (autoSprint), posts `run-health ...` on the pinned **"Daily card"** issue (label `ops`; created on the first run). |
 | Guard tests | `.claude/hooks/test-guards.sh` | Feeds crafted inputs to both hooks. Exit 0 = all pass. |
 

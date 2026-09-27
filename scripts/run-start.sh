@@ -11,9 +11,9 @@
 #      runLimits.staleMarkerHours, and says which ones. An old file means a run that died.
 #   3. Runs ~/.claude/skills/machine-preflight/preflight.sh and stops on a GAP that this
 #      task needs.
-#   4. Checks free disk on $HOME against runLimits.diskFloorGB (build for autoSprint,
-#      other for the rest). For autoSprint it purges DerivedData/Qariah-* once, then
-#      checks again.
+#   4. Checks free disk on $HOME against runLimits.diskFloorGB.other. A skip day needs
+#      no build space. The auto-sprint checks the build floor later, only when its
+#      scope is not empty: `bash scripts/disk-floor.sh build`.
 #   Steps 3 and 4 are skipped when CLAUDE_CODE_REMOTE=true (a cloud session).
 #
 # Exit 0 = start the run. Exit 1 = do not start; write the report, and run
@@ -53,7 +53,6 @@ limits_json="$(cd "$tree" && node "$hook" --limits "$task")" || {
 }
 get() { printf '%s' "$limits_json" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=process.argv[1].split(".").reduce((o,k)=>o&&o[k],JSON.parse(s));console.log(v===undefined||v===null?"":v)})' "$1"; }
 floor_key=other
-[ "$task" = autoSprint ] && floor_key=build
 floor_gb="$(get "limits.diskFloorGB.$floor_key")"
 stale_h="$(get limits.staleMarkerHours)"
 echo "run-start: task=$task maxToolCalls=$(get limits.maxToolCalls) maxWallMinutes=$(get limits.maxWallMinutes)" \
@@ -119,10 +118,6 @@ if [ -n "$floor_gb" ]; then
   if [ -z "$gb" ]; then
     echo "run-start: FAIL df could not read $HOME" >&2
     fail=1
-  elif [ "$gb" -lt "$floor_gb" ] && [ "$task" = autoSprint ]; then
-    echo "run-start: ${gb} GB free on \$HOME, below the ${floor_gb} GB build floor. Purging ~/Library/Developer/Xcode/DerivedData/Qariah-* once."
-    rm -rf "$HOME"/Library/Developer/Xcode/DerivedData/Qariah-*
-    gb="$(free_gb)"
   fi
   if [ -n "$gb" ] && [ "$gb" -lt "$floor_gb" ]; then
     echo "run-start: FAIL only ${gb} GB free on \$HOME. This task needs ${floor_gb} GB. Free disk space, then run again (~/.claude/bin/qariah-disk-report.sh shows what is large)." >&2
