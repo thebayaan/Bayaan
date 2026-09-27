@@ -143,10 +143,11 @@ off the trunk:
   no-direct-push + no-merge rule is enforced by *contract* — the skill + docs —
   not mechanically. Hold the teammate to it.)
 - Confirm the `EXPO_TOKEN` **Actions secret** is set (used by
-  `.github/workflows/eas-update-preview.yml`). Because the teammate pushes
-  **directly** to the repo, their branch pushes auto-publish previews via the
-  workflow's `push` path — **no `TRUSTED_FORK_CONTRIBUTORS` entry is needed**
-  (keep that variable only for any future *fork* contributors). The workflow now
+  `.github/workflows/eas-update-preview.yml`). The workflow runs only when someone
+  asks: Actions tab → "EAS Update Preview" → Run workflow → pick the branch, or add
+  the `eas-preview` label to the PR. A push does not start it. A same-repo PR
+  needs **no `TRUSTED_FORK_CONTRIBUTORS` entry** (keep that variable only for any
+  future *fork* contributors). The workflow now
   publishes `--platform android`, so Android bundles publish for the BrowserStack device.
 
 > **Trust trade-off — direct access is broader than a fork.** A repo collaborator
