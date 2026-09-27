@@ -79,9 +79,10 @@ The contract:
 1. Make changes on a feature branch in the repo.
 2. Build your own preview via EAS (§4) and run the Maestro smoke suite on BrowserStack.
 3. Open a PR from your branch → `qariah-main` (same repo).
-4. CI runs (lint, test, branding-conformance, Claude Code Review). **Pushing your
-   branch auto-publishes its preview bundle to EAS** — you push directly to the
-   repo, so no allowlist is needed; the branch appears in the dev client's picker.
+4. CI runs (lint, test, branding-conformance, Claude Code Review). **A push does
+   not publish a preview bundle.** To publish one, open the Actions tab → "EAS Update
+   Preview" → Run workflow → pick your branch, or ask the owner to add the
+   `eas-preview` label to your PR (the bundle then goes to EAS branch `pr-<number>`).
 5. The owner reviews + merges. **You do not merge.**
 
 ---
