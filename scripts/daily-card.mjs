@@ -750,7 +750,9 @@ if (!['all', 'triage'].includes(SECTIONS)) {
   process.exit(2);
 }
 if (ARGS['post-issue'] === true || ARGS['post-issue'] === '') {
-  console.error("❌ --post-issue needs a title, e.g. --post-issue='Daily card'");
+  console.error(
+    "❌ --post-issue needs a title, e.g. --post-issue='Daily card'",
+  );
   process.exit(2);
 }
 
