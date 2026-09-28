@@ -265,20 +265,30 @@ describe('play-vitals-permission', () => {
 });
 
 describe('unclaimed-builds', () => {
-  it('asks once for each unclaimed build, with the exact replies', () => {
+  it('never asks Omar: one WAITING line per unclaimed build, for the loop', () => {
     const r = one(item('unclaimed-builds'), {
       watchBuilds: {
-        candidates: ['1726', '1769'],
+        candidates: ['1769', '1901'],
         ledgerBuilds: [],
-        labelled: {1726: 0, 1769: 0},
+        labelled: {1769: 0, 1901: 0},
       },
     });
-    assert.equal(r.state, 'needs-you');
+    assert.equal(r.state, 'waiting');
     assert.equal(r.lines.length, 2);
     assert.match(
       r.lines[0],
-      /^Build 1726 shipped.*'build 1726 fixes #<n> #<n>'.*'none for 1726'/,
+      /^Build 1769 has no fix record yet\. The Mac loop/,
     );
+  });
+  it('treats 1726 as recorded (noFixBuilds in the real list)', () => {
+    const r = one(item('unclaimed-builds'), {
+      watchBuilds: {
+        candidates: ['1726'],
+        ledgerBuilds: [],
+        labelled: {1726: 0},
+      },
+    });
+    assert.equal(r.state, 'done');
   });
   it('is done when every build is claimed or answered "none"', () => {
     const it0 = {...item('unclaimed-builds'), noFixBuilds: ['1726']};

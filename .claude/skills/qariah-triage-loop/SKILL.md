@@ -132,8 +132,8 @@ Every day, the card runs them (`daily-card.mjs` prints a `NEEDS YOU` section und
 headline). A run that prints no card runs `node scripts/owner-actions.mjs` instead (after the
 cutover, the Mac task runs `--only=mac`). Copy each `NEEDS YOU` line to the top of the report,
 word for word. Put `WAITING` and `NOT CHECKED` lines under `OWNER-OWED`. Each check reads live
-state, so a step is done only when its check says so. Never edit `owner-actions.json` in the
-loop, and never mark a step done by hand.
+state, so a step is done only when its check says so. The loop never marks an owner step done
+by hand. Its only edit to `owner-actions.json` is the `noFixBuilds` record of Step 1.6.
 
 When Omar replies with one of these phrases, a session (not the loop) does what the
 `replies` table in `owner-actions.json` says, in a small PR:
@@ -141,8 +141,6 @@ When Omar replies with one of these phrases, a session (not the loop) does what 
 | Reply | Item | The session |
 |---|---|---|
 | `play fixed` | `play-vitals-permission` | sets `status: "owner-acted"` + `statusDate` |
-| `build <N> fixes #<a> #<b>` | `unclaimed-builds` | runs `stamp-fixed-in.mjs --build=<N> --issues=<a>,<b>`, then with `--apply` |
-| `none for <N>` | `unclaimed-builds` | adds `"<N>"` to `noFixBuilds` |
 | `switch triage to cloud` | `shadow-week` | `SHADOW=0` in the routine, `triageRunsInCloud: true`, `cutoverDate` on `phase2-decision` |
 | `billing fixed` | `github-billing` | sets `status: "done"` + `statusDate` |
 | `merge 502` | `ci-back-to-hosted` | checks the hosted dry run ended `success`, then merges PR #502 |
@@ -407,6 +405,26 @@ that halting is the owner's call — the loop must not do it):
 Halt commands, for the owner to run — never the loop:
 `scripts/android-upload-play.sh --track=production --status=halted …` ·
 `node scripts/asc-phased-release.mjs pause`
+
+## Step 1.6 — Record what each shipped build fixes (Mac loop only; never ask Omar)
+
+`owner-actions.mjs` prints `WAITING · Build <N> has no fix record yet` for a shipped build
+that no issue claims. This is the loop's job, not Omar's. On 2026-09-27 the loop asked Omar
+about build 1726, and he could not answer it — the answer was in git. The cloud routine
+skips this step (its clone is shallow); the Mac loop does it:
+
+1. Find the build's commit: the `sha` recorded for it in `docs/operations/active-rollout.json`
+   (search the file for the build number), or `build/*.ndjson`. If neither names it, derive it
+   from `node scripts/generate-version.js` math on the branch that shipped it.
+2. List the commits since the previous shipped build on the same branch, and read their
+   `Refs|Fixes|Closes #n` lines (`git log --format=%B <prev>..<sha>`).
+3. If they name issues: `node scripts/stamp-fixed-in.mjs --build=<N> --issues=<a>,<b>`,
+   check the dry run, then run it again with `--apply`.
+4. If they name none: add `"<N>"` to `noFixBuilds` and a one-line reason to `noFixNotes` on
+   the `unclaimed-builds` item in `docs/operations/owner-actions.json`, in the loop's ledger PR
+   (`ops/triage-ledger-*`, which the auto-sprint adopts).
+5. Only if the commit cannot be found at all: put one plain line under `OWNER-OWED` that
+   names the build and says what is missing. Do not ask Omar to supply issue numbers.
 
 ## Step 2 — Enumerate the LOOP QUEUE (the taxonomy decides, not you)
 
