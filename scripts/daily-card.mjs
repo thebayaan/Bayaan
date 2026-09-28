@@ -701,7 +701,7 @@ function releaseWatchLines(cfg) {
       )
     : shallowWatchBuilds(cfg) || [];
   const ledgerBuilds = new Set([...ledger.values()].map(String));
-  // A build the owner answered "none for <N>" about (owner-actions.json).
+  // A build recorded in noFixBuilds (owner-actions.json, triage-loop Step 1.6).
   let noFix = new Set();
   try {
     noFix = new Set(noFixBuildsOf(loadOwnerActions()));
@@ -719,7 +719,7 @@ function releaseWatchLines(cfg) {
     }
     if (!n)
       L.push(
-        `Build ${b} shipped, but no issue says it fixes anything. Tell me which issues it fixes, or say none.`,
+        `Build ${b} has no fix record yet. The Mac loop records it itself (Step 1.6).`,
       );
   }
   return L;
