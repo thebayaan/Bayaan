@@ -148,7 +148,12 @@ export const CHECKS = {
     decide(item, f) {
       const builds = unclaimed(f.watchBuilds, item.noFixBuilds);
       if (!builds.length) return DONE;
-      return needs(builds.map(build => fill(item.promptWhenDue, {build})));
+      // Not Omar's step: the Mac loop reads the build's commits and records the
+      // answer itself (triage-loop skill Step 1.6). Omar is never asked.
+      return {
+        state: 'waiting',
+        lines: builds.map(build => fill(item.promptWhenDue, {build})),
+      };
     },
   },
 

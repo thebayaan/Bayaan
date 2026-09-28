@@ -8,16 +8,6 @@
       "session": "Set status \"owner-acted\" and statusDate (today) on the item. The check then waits graceDays for a clean cloud card."
     },
     {
-      "phrase": "build <N> fixes #<a> #<b>",
-      "item": "unclaimed-builds",
-      "session": "Run `node scripts/stamp-fixed-in.mjs --build=<N> --issues=<a>,<b>` (dry run), then again with `--apply`. The labels are the record; this file does not change."
-    },
-    {
-      "phrase": "none for <N>",
-      "item": "unclaimed-builds",
-      "session": "Add \"<N>\" to noFixBuilds on the item. The card's RELEASE WATCH then stops listing that build too."
-    },
-    {
       "phrase": "switch triage to cloud",
       "item": "shadow-week",
       "session": "In one PR: set the first line of .claude/routines/qariah-daily-triage.md to SHADOW=0, set \"triageRunsInCloud\": true in docs/operations/auto-sprint-policy.json, and set cutoverDate (today) on the phase2-decision item. Then change the first line of the routine prompt at https://claude.ai/code/routines to SHADOW=0, or give Omar that exact edit. Follow docs/operations/cloud-triage.md §3."
@@ -64,9 +54,14 @@
       "phase": "0.4",
       "notBefore": null,
       "check": "unclaimed-builds",
-      "promptWhenDue": "Build {build} shipped, but no issue says it fixes anything. Reply 'build {build} fixes #<n> #<n>' with the issue numbers, or reply 'none for {build}'.",
+      "promptWhenDue": "Build {build} has no fix record yet. The Mac loop records it itself (triage-loop Step 1.6); nothing for Omar to do.",
       "doneWhen": "Each build in engagement.buildsToWatch above both production builds has an issue labelled fixed-in:<build>, a row under Fixed in build in docs/operations/triage-state.md, or an entry in noFixBuilds.",
-      "noFixBuilds": []
+      "noFixBuilds": [
+        "1726"
+      ],
+      "noFixNotes": {
+        "1726": "2026-09-27: beta 3.2.1 (1726) from release/3.2.0-pre-sdk56 (fee54a65, 2026-08-26). Its fixes (no-audio root cause, debug ID) came from direct user reports; no commit carries a Refs line and no GitHub issue exists for them. Superseded by later betas."
+      }
     },
     {
       "id": "shadow-week",
@@ -97,7 +92,9 @@
       "title": "CI runs on GitHub-hosted runners again (PR #502)",
       "phase": "1",
       "notBefore": "2026-10-01",
-      "after": ["github-billing"],
+      "after": [
+        "github-billing"
+      ],
       "check": "pr-merged",
       "pr": 502,
       "promptWhenDue": "Run this command: gh workflow run diagnostics-watch.yml -R omar-zarka/qariah-v2 --ref qariah/ci-back-to-hosted -f dry_run=true — then open https://github.com/omar-zarka/qariah-v2/actions/workflows/diagnostics-watch.yml. If the run ends 'success', reply 'merge 502'.",
@@ -112,7 +109,9 @@
       "title": "The self-hosted runner qariah-mac is gone",
       "phase": "1",
       "notBefore": null,
-      "after": ["ci-back-to-hosted"],
+      "after": [
+        "ci-back-to-hosted"
+      ],
       "check": "runner-present",
       "runnerName": "qariah-mac",
       "promptWhenDue": "PR #502 is merged. Remove the Mac runner with this command: cd ~/actions-runner && ./svc.sh stop && ./svc.sh uninstall && ./config.sh remove --token \"$(gh api -X POST repos/omar-zarka/qariah-v2/actions/runners/remove-token --jq .token)\"",
@@ -133,7 +132,9 @@
       "title": "Decide Phase 2 (the cloud drafts the fixes too)",
       "phase": "2",
       "notBefore": null,
-      "after": ["shadow-week"],
+      "after": [
+        "shadow-week"
+      ],
       "check": "phase2-decision",
       "daysAfterCutover": 14,
       "cutoverDate": null,
