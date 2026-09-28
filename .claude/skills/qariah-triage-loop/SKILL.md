@@ -187,6 +187,13 @@ the production build, comments the build/version/date, and resolves the matching
 issues when `SENTRY_WRITE_TOKEN` is present (say so in the report when it is not). Issues
 fixed in a newer beta stay open and are listed as waiting.
 
+A lower number is not enough (2026-09-28): the commit of the fixed-in build must also be an
+ancestor of the production commit (`scripts/lib/build-lines.mjs`). A fix on another line
+(for example a `qariah-main` beta while production ships a hotfix line) is listed as `on another
+line` and waits. An issue whose line is not certain is `held`, with the reason. Copy the
+counts into the report. A shallow clone (Claude Cloud) holds every issue: say so, and do not
+close by hand.
+
 **Then DO NOT skip the rest of this step.** Skip only the ladder-specific parts — items 1
 and 2 below, and the pause gate — because there is no ladder to report a position on. Items
 **3 (engagement)** and **4 (the primary signal)** are STANDING MEASUREMENTS: they measure
