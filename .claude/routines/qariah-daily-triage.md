@@ -75,12 +75,17 @@ Use the iOS phase and the Android fraction from Step 1.5
 node scripts/daily-card.mjs --sections=triage --ios='<phase>' --android='<fraction>' --post-issue='<CARD>'
 ```
 
-Paste its output verbatim at the top of the report. Do not write a headline by hand. If it
+Paste its output verbatim at the top of the report, under the `NEEDS YOU` lines (step 5). Do not write a headline by hand. If it
 fails, say so at the top of the report and use status `FAILED` in step 6.
 
 ## 5. The report
 
-The card first, then the clinical block from the skill's Step 4 (every section, `none` or `0`
+The card has a `NEEDS YOU` section (the owner's next steps, `docs/operations/owner-actions.json`,
+checked against live state every day). Copy each numbered `NEEDS YOU` line to the first lines of
+the report, word for word. Never edit `owner-actions.json` and never mark a step done: a step is
+done only when its check says so. The Mac-only steps (disk, `~/.claude`) are not checked here.
+
+Then the card, then the clinical block from the skill's Step 4 (every section, `none` or `0`
 when empty, a denominator with every percentage). Then one line: the mode (`SHADOW=1` or
 `SHADOW=0`) and the list of writes this run made (or `none`).
 

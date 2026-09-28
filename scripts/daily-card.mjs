@@ -24,6 +24,8 @@
 //   node scripts/daily-card.mjs --anr                # the ANR section only
 //   node scripts/daily-card.mjs --no-anr             # the card without it
 //   node scripts/daily-card.mjs --release-watch      # the RELEASE WATCH section only
+//   node scripts/daily-card.mjs --no-owner           # the card without NEEDS YOU
+//                                                    # (scripts/owner-actions.mjs)
 //   node scripts/daily-card.mjs --sections=triage    # the card without SHIPPED (the
 //                                                    # cloud routine; SHIPPED reads a local file)
 //   node scripts/daily-card.mjs --sections=triage --post-issue='Daily card'
@@ -44,6 +46,14 @@ import {existsSync, readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {classifyIntake, INTAKE_WINDOW_HOURS} from './lib/intake.mjs';
 import {shallowWatchBuilds} from './lib/release-watch.mjs';
+import {cardSection, evaluateOwnerActions} from './lib/owner-actions.mjs';
+import {
+  fixedInLabelled,
+  loadOwnerActions,
+  makeFacts,
+  noFixBuildsOf,
+} from './lib/owner-actions-facts.mjs';
+import {ownerDate} from './lib/run-health.mjs';
 import {
   commentOnIssue,
   findOrCreateIssue,
@@ -647,16 +657,6 @@ function openIssueLabels() {
   ]);
 }
 
-// One page of size 1 → 0 or 1. The REST issues list includes pull requests,
-// but a `fixed-in:` label sits on issues only.
-function labelledCount(build) {
-  const rows = ghApi(`repos/${GH_REPO}/issues`, {
-    query: {labels: `fixed-in:${build}`, state: 'all', per_page: 1},
-    timeout: 30000,
-  });
-  return Array.isArray(rows) ? rows.length : 0;
-}
-
 function releaseWatchLines(cfg) {
   const L = [];
   let ledger = new Map();
@@ -701,11 +701,18 @@ function releaseWatchLines(cfg) {
       )
     : shallowWatchBuilds(cfg) || [];
   const ledgerBuilds = new Set([...ledger.values()].map(String));
+  // A build the owner answered "none for <N>" about (owner-actions.json).
+  let noFix = new Set();
+  try {
+    noFix = new Set(noFixBuildsOf(loadOwnerActions()));
+  } catch {
+    /* a broken list file: the NEEDS YOU section says so */
+  }
   for (const b of recent) {
-    if (ledgerBuilds.has(String(b))) continue;
+    if (ledgerBuilds.has(String(b)) || noFix.has(String(b))) continue;
     let n;
     try {
-      n = labelledCount(b);
+      n = fixedInLabelled(b);
     } catch {
       L.push(`Build ${b}: could not check its fixed-in label (gh offline)`);
       continue;
@@ -818,6 +825,32 @@ function postCard(text) {
   console.error(`daily-card: posted on ${url}`);
 }
 
+// NEEDS YOU. The owner's next steps of the Claude Cloud migration
+// (docs/operations/owner-actions.json, scripts/owner-actions.mjs). Each check
+// reads live state, so a prompt appears only on the days Omar must act, and
+// it goes away by itself when the step is done. REST reads only.
+function ownerActions() {
+  try {
+    const list = loadOwnerActions();
+    if (!list) return {error: 'docs/operations/owner-actions.json is missing'};
+    return {
+      results: evaluateOwnerActions(list, {
+        today: ownerDate(Date.now()),
+        cloud: isCloudSession(),
+        facts: makeFacts(list),
+      }),
+    };
+  } catch (e) {
+    return {error: String(e.message || e).slice(0, 120)};
+  }
+}
+
+function ownerLines(owner) {
+  if (!owner) return [];
+  if (owner.error) return [`unavailable (${owner.error})`];
+  return cardSection(owner.results, 58);
+}
+
 // --- render ------------------------------------------------------------------
 
 const bar = (v, width = 8) =>
@@ -830,6 +863,7 @@ function render(
   crashes,
   cfg,
   anr,
+  owner,
 ) {
   const L = [];
   const platforms = byPlatform.map(r => ({
@@ -856,6 +890,13 @@ function render(
     `${people} people · ${platforms.map(p => `${p.name} ${p.total}`).join(' · ')}`,
   );
   L.push('');
+  // The owner's own actions come right under the headline: the one part of
+  // the card that asks Omar to do something.
+  if (owner) {
+    L.push('NEEDS YOU');
+    for (const l of ownerLines(owner)) L.push(`  ${l}`);
+    L.push('');
+  }
   for (const s of grand) {
     L.push(
       `${s.label.padEnd(13)}${String(s.n).padStart(4)}  ${bar(s.n / top)}${String(Math.round((s.n / top) * 100)).padStart(4)}%`,
@@ -958,6 +999,7 @@ async function main() {
     collect(cfg),
     ARGS['no-anr'] ? null : collectAnr(),
   ]);
+  const owner = ARGS['no-owner'] ? null : ownerActions();
 
   // Column offsets: byPlatform is [platform, total, ...steps];
   // byBuild is [build, platform, total, ...steps].
@@ -970,10 +1012,12 @@ async function main() {
   const crashes = await sentryFailures(data.release, builds, cfg);
 
   if (ARGS.json) {
-    console.log(JSON.stringify({...data, failures, crashes, anr}, null, 2));
+    console.log(
+      JSON.stringify({...data, failures, crashes, anr, owner}, null, 2),
+    );
     return;
   }
-  emit(render(data, idx, failures, crashes, cfg, anr));
+  emit(render(data, idx, failures, crashes, cfg, anr, owner));
 }
 
 main().catch(e => {
