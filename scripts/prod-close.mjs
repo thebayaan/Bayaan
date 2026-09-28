@@ -23,12 +23,22 @@
 // scripts/lib/fixed-in.mjs). The build alone does not fix it — the fix is off
 // until the flag is on. When the flag cannot be read, it stays open.
 //
+// THE RELEASE LINE (2026-09-28). A lower build NUMBER is not proof that the
+// fix is in production: each branch has its own VERSION_CODE_OFFSET, so the
+// numbers of `qariah-main` betas and of a hotfix line interleave. Before an
+// issue closes, the commit of its fixed-in build must be an ancestor of the
+// production commit (scripts/lib/build-lines.mjs). The production commit is
+// the rollout file's `sha` (or --sha); without one, the one commit that
+// derives the production build. A fix on another line waits. When the answer
+// is not certain (a shallow clone, an ambiguous build, an unknown commit) the
+// issue is HELD open and the output says why.
+//
 // It does NOT add a "do not reopen" ledger line: `triage-lifecycle.mjs`
 // reopen-on-recurrence must still fire if the same signature returns on a
 // newer build — that is a real regression, not noise.
 //
 // Usage:
-//   node scripts/prod-close.mjs --build=1717 [--version=3.2.0] [--dry-run] [--json]
+//   node scripts/prod-close.mjs --build=1717 [--sha=<commit>] [--version=3.2.0] [--dry-run] [--json]
 //   node scripts/prod-close.mjs --from-rollout            # read docs/operations/active-rollout.json
 //
 // --from-rollout accepts the file only when `active` is false AND `completedAt`
@@ -42,6 +52,11 @@
 // Exit 0 on a completed pass (including "nothing to close"), 2 on usage error.
 
 import {appendFileSync, existsSync, mkdirSync, readFileSync} from 'node:fs';
+import {
+  gitBuildLines,
+  lineVerdict,
+  resolveProduction,
+} from './lib/build-lines.mjs';
 import {behindFlagsOf, isFlagFullyOn} from './lib/fixed-in.mjs';
 import {
   closeIssue,
@@ -83,12 +98,13 @@ function resolveTarget() {
       build: Number(r.build),
       version: r.release,
       completedAt: r.completedAt,
+      sha: r.sha || null,
     };
   }
   const build = Number(args.build);
   if (!Number.isFinite(build) || build < 500) {
     console.error(
-      'usage: prod-close.mjs --build=<versionCode> [--version=x.y.z] [--dry-run] | --from-rollout',
+      'usage: prod-close.mjs --build=<versionCode> [--sha=<commit>] [--version=x.y.z] [--dry-run] | --from-rollout',
     );
     process.exit(2);
   }
@@ -96,6 +112,7 @@ function resolveTarget() {
     build,
     version: args.version || null,
     completedAt: new Date().toISOString().slice(0, 10),
+    sha: typeof args.sha === 'string' ? args.sha : null,
   };
 }
 
@@ -217,8 +234,45 @@ async function resolveSentry(shortId) {
     })
     .filter(r => r.fixedIn !== null);
 
-  const inBuild = rows.filter(r => r.fixedIn <= t.build);
+  const byNumber = rows.filter(r => r.fixedIn <= t.build);
   const waiting = rows.filter(r => r.fixedIn > t.build);
+
+  // The release line: a lower number is not enough. The fix's build commit
+  // must be an ancestor of the production commit (scripts/lib/build-lines.mjs).
+  const inBuild = [];
+  const offLine = [];
+  const lineHold = [];
+  let prod = {build: t.build, commit: null, why: 'not needed'};
+  if (byNumber.length) {
+    const lines = gitBuildLines();
+    prod = resolveProduction(t, lines);
+    console.log(
+      `  production commit: ${prod.commit ? prod.commit.slice(0, 8) : 'UNKNOWN'} (${prod.why})`,
+    );
+    const verdicts = new Map();
+    for (const r of byNumber) {
+      if (!verdicts.has(r.fixedIn)) {
+        const candidates =
+          prod.commit && r.fixedIn !== t.build
+            ? lines.candidates(r.fixedIn)
+            : [];
+        verdicts.set(
+          r.fixedIn,
+          lineVerdict({
+            fixBuild: r.fixedIn,
+            prod,
+            candidates,
+            indexError: lines.indexError,
+            isAncestor: (a, b) => lines.isAncestor(a, b),
+          }),
+        );
+      }
+      const v = verdicts.get(r.fixedIn);
+      if (v.state === 'in') inBuild.push(r);
+      else if (v.state === 'out') offLine.push({...r, why: v.why});
+      else lineHold.push({...r, why: v.why});
+    }
+  }
 
   // A build that carries a fix behind a flag is not enough: the flag must be
   // on for the production build too. Otherwise the issue waits, and says which
@@ -263,6 +317,12 @@ async function resolveSentry(shortId) {
     );
   }
   for (const r of flagWait) console.log(`  ⏸ #${r.number} ${r.hold}`);
+  for (const r of lineHold)
+    console.log(`  ⏸ #${r.number} fixed-in ${r.fixedIn} held: ${r.why}`);
+  for (const r of offLine)
+    console.log(
+      `  ⏳ #${r.number} fixed-in ${r.fixedIn} not in production: ${r.why} — waits for a production build that carries it`,
+    );
   for (const r of waiting)
     console.log(
       `  ⏳ #${r.number} fixed-in ${r.fixedIn} > prod ${t.build} — waits for the next production promote`,
@@ -286,10 +346,22 @@ async function resolveSentry(shortId) {
   }
   if (args.json)
     console.log(
-      JSON.stringify({target: t, closed: results, flagWait, waiting}, null, 2),
+      JSON.stringify(
+        {
+          target: t,
+          production: prod,
+          closed: results,
+          flagWait,
+          lineHold,
+          offLine,
+          waiting,
+        },
+        null,
+        2,
+      ),
     );
   console.log(
-    `\n▶ done — ${DRY ? 'would close' : 'closed'} ${due.length}, waiting for a flag ${flagWait.length}, waiting for a build ${waiting.length}${S.token ? '' : ' · Sentry resolve skipped (no SENTRY_WRITE_TOKEN)'}`,
+    `\n▶ done — ${DRY ? 'would close' : 'closed'} ${due.length}, waiting for a flag ${flagWait.length}, waiting for a build ${waiting.length}, on another line ${offLine.length}, held (line not certain) ${lineHold.length}${S.token ? '' : ' · Sentry resolve skipped (no SENTRY_WRITE_TOKEN)'}`,
   );
 })().catch(e => {
   console.error(`❌ ${e.message}`);
