@@ -57,10 +57,12 @@
       "promptWhenDue": "Build {build} has no fix record yet. The Mac loop records it itself (triage-loop Step 1.6); nothing for Omar to do.",
       "doneWhen": "Each build in engagement.buildsToWatch above both production builds has an issue labelled fixed-in:<build>, a row under Fixed in build in docs/operations/triage-state.md, or an entry in noFixBuilds.",
       "noFixBuilds": [
-        "1726"
+        "1726",
+        "2027"
       ],
       "noFixNotes": {
-        "1726": "2026-09-27: beta 3.2.1 (1726) from release/3.2.0-pre-sdk56 (fee54a65, 2026-08-26). Its fixes (no-audio root cause, debug ID) came from direct user reports; no commit carries a Refs line and no GitHub issue exists for them. Superseded by later betas."
+        "1726": "2026-09-27: beta 3.2.1 (1726) from release/3.2.0-pre-sdk56 (fee54a65, 2026-08-26). Its fixes (no-audio root cause, debug ID) came from direct user reports; no commit carries a Refs line and no GitHub issue exists for them. Superseded by later betas.",
+        "2027": "2026-09-28: Android hotfix 3.2.1 (2027) from hotfix/3.2.0-anr-splash (b5b032f9), in Play production at 20% since 2026-09-28. Its fix (non-blocking splash v2, TECH_DEBT #223) targets the 32 'No focused window' ANR issues of incident #187. Those already carry fixed-in:1975 + behind-flag:nonblocking_splash, and stamp-fixed-in keeps the lower build, so no issue can carry fixed-in:2027. PR #506 has no Refs line; stamp-fixed-in --build=2027 --pr=506 stamped 0."
       }
     },
     {

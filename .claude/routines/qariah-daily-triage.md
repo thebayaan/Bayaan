@@ -80,8 +80,15 @@ fails, say so at the top of the report and use status `FAILED` in step 6.
 
 ## 5. The report
 
+When `docs/operations/active-rollout.json` has `active: true` and a `rampCheck`, the first
+lines of the report are the ramp lines from Step 1.5 item 9: a stop condition that FAILED, and,
+at or after `rampCheck.decisionDueAtUtc`, the `NEEDS YOU` ramp question. Then one line per stop
+condition, with its denominator. Also put the ramp state in the card's `--android` value, for
+example `--android='vc2027 20% staged, 30 h of 48, stop conditions 3 pass 1 too few'`, and
+after the due time add `, DECISION DUE (see report)`. Never change the rollout.
+
 The card has a `NEEDS YOU` section (the owner's next steps, `docs/operations/owner-actions.json`,
-checked against live state every day). Copy each numbered `NEEDS YOU` line to the first lines of
+checked against live state every day). Copy each numbered `NEEDS YOU` line to the next lines of
 the report, word for word. Never edit `owner-actions.json` and never mark a step done: a step is
 done only when its check says so. The Mac-only steps (disk, `~/.claude`) are not checked here.
 

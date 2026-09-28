@@ -94,7 +94,7 @@ triage [--shadow]` and `bash scripts/cloud/setup-triage-env.sh` first. Setup, ke
 |---|---|
 | 0 | Replaced by `setup-triage-env.sh` (it checks `gh api repos/...`; `gh api user` can fail through the proxy). It also probes each key once. Copy every `probe FAIL <service>` line into the report; that service gives no data this run, and the run goes on. |
 | 1 | Read the files only. The checkout is a fresh clone of `qariah-main`; do not `git pull`. |
-| 1.5 | Yes: `asc-phased-release.mjs status`, `release-health.mjs --dry-run`, `rollout-engagement.mjs`, the primary signal, prod-close. Call `node` directly (no `~/.claude/bin/qariah-run`: the variables are already in the environment). There is no `build/prod-close.ndjson`: run `prod-close.mjs --from-rollout --dry-run`, then without `--dry-run` (it is idempotent). **Never pause iOS** — the cloud key is read-only; report the gate to the owner. **The Android fraction in the cloud** comes from the `Android:` line of `asc-phased-release.mjs status`. The cloud Play key is view-only, so it cannot open the edit that reads the track. The line then says `Android: rollout not readable with this key ...` and, when `docs/operations/active-rollout.json` has `active:false`, the production build and state that the file records. Pass that recorded state to the card (for example `--android='complete, vc1717 (from active-rollout.json)'`). Never ask for more Play permissions. |
+| 1.5 | Yes: `asc-phased-release.mjs status`, `release-health.mjs --dry-run`, `rollout-engagement.mjs`, the primary signal, prod-close. Call `node` directly (no `~/.claude/bin/qariah-run`: the variables are already in the environment). There is no `build/prod-close.ndjson`: run `prod-close.mjs --from-rollout --dry-run`, then without `--dry-run` (it is idempotent). **Never pause iOS** — the cloud key is read-only; report the gate to the owner. **The Android fraction in the cloud** comes from the `Android:` line of `asc-phased-release.mjs status`. The cloud Play key is view-only, so it cannot open the edit that reads the track. The line then says `Android: rollout not readable with this key ...` and, when `docs/operations/active-rollout.json` has `active:false`, the production build and state that the file records. Pass that recorded state to the card (for example `--android='complete, vc1717 (from active-rollout.json)'`). When the file has `active:true`, pass `platforms.android.current` instead (for example `--android='vc2027 20% staged since 2026-09-28 (from active-rollout.json)'`). Do item 9 (stop conditions and the ramp decision) in the cloud too. Never ask for more Play permissions. |
 | 2 | Yes, read only: `node scripts/triage-digest.mjs --json --dry-run`. |
 | 2.5 | Yes, without a device: Debug ID pivot, correlation, the `### Evidence` comment and the routing label. Write `Repro: not run (cloud session, no device)`. Use `node scripts/gh-issue.mjs view|label|comment` (REST), never `gh issue view/edit`. |
 | 3, 3.5 | **No.** Drafts and CI follow-up stay on the Mac. |
@@ -307,6 +307,19 @@ failure here (the v1→v2 data migration) never files an issue at all.
    anything or drafting any fix. A report matching one of those entries is a KNOWN
    omission of this release line — note it and move on. Conversely, an entry listed there
    as *fixed* recurring IS a real regression: escalate it.
+
+9. **Stop conditions and the ramp decision** — only when the JSON has `stopConditions` and
+   `rampCheck` (added 2026-09-28 for the Android 3.2.1 (2027) ramp). Do this on every run,
+   on the Mac and in the cloud:
+   - Check each entry of `stopConditions.conditions`. Report `PASS`, `FAIL` or `TOO FEW`,
+     with the denominator. Exclude lab devices. Read `stopConditions.notAStopCondition`
+     first: a `splash_stalled` rise on 2027 is expected, not a failure.
+   - A `FAIL` goes to the first line of the report the same day, with the question "halt
+     2027?". Do not wait for the decision date.
+   - Before `rampCheck.decisionDueAtUtc`: report the soak hours and the checks. Ask nothing.
+   - At or after `rampCheck.decisionDueAtUtc`: open the report with the `NEEDS YOU` line of
+     `rampCheck.atOrAfterDue`, filled in. Repeat it on every run until the owner answers.
+   - Never change the rollout. The owner's replies go to a session (`rampCheck.ownerReplies`).
 
 ### The pause gate
 

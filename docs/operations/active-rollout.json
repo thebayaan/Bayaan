@@ -1,32 +1,87 @@
 {
   "_comment": "Declares an IN-FLIGHT staged rollout for the daily triage loop's rollout watch (qariah-triage-loop Step 0.6). When `active` is false \u2014 or this file is absent \u2014 the loop skips the whole rollout section. Delete/flip it the moment the rollout reaches 100% and settles, or the loop will keep reporting on a finished release. Mirrors the docs/operations/triage-state.md pattern: hand-maintained, read by automation.",
-  "active": false,
-  "release": "3.2.0",
-  "build": 1717,
-  "sentryRelease": "com.qariah.app@3.2.0+1717",
+  "active": true,
+  "release": "3.2.1",
+  "build": 2027,
+  "sentryRelease": "com.qariah.app@3.2.1+2027",
   "sentryReleaseIos": "com.qariah.app@3.2.1+1718",
-  "buildNote": "\u26d4 ROLLOUT COMPLETE 2026-09-04 \u2014 BOTH PLATFORMS AT 100%. Android production vc1717 status=completed, rollout=100%. iOS 3.2.1 (1718) phasedReleaseState=COMPLETE. Owner-authorised in chat. NOTE on the Android write: Play rejects more than one `completed` release, so vc35 (v1 Flutter) was DROPPED from the production track to let vc1717 take that slot. That was the point \u2014 it is what stops new installs and non-updaters being served v1, which had been crashing at 1.4-8.1% against vc1717's 0.0000. vc1255 (halted) was also dropped; Play rejected the commit while any other release was present, so the track now carries vc1717 alone. Removing a release from the track config uninstalls nothing \u2014 devices on vc35 simply update to 1717. NOTE on reading iOS status: `asc-phased-release.mjs status` USED TO print 'day=6 \u224850%' next to COMPLETE, because it derived the percentage from the frozen day counter without consulting the state. FIXED 2026-09-07 \u2014 it now reads `phasedReleaseState` first and prints '100% of auto-updating users \u2014 the ramp is FINISHED' for COMPLETE, so there is no longer a stale percentage to ignore. Kept here only so an OLD report quoting '\u224850%' next to COMPLETE can still be recognised as the bug rather than a rollback.",
-  "startedAt": "2026-08-02",
-  "rebuiltAt": "2026-08-04",
-  "buildVerifiedAt": "2026-08-27",
-  "branch": "release/3.2.0-pre-sdk56",
-  "plan": "planning/release-3.2.0-pre-sdk56-plan.md",
-  "why": "First-ever v2 release to production on BOTH stores. Production previously served v1 Flutter (3.0.1 / build 35) to everyone \u2014 Play's v2 1255 was halted and no 3.1.x ever shipped on the App Store. So this is a v1\u2192v2 MIGRATION, not an incremental update, and the dominant risk is not a crash.",
+  "buildNote": "ANDROID-ONLY STAGED ROLLOUT, STARTED 2026-09-28T03:05Z. Play production = vc2027 (3.2.1) status=inProgress userFraction=0.2, with vc1717 (3.2.0) status=completed serving the other 80%. Owner-authorised in chat 2026-09-27. Read back by an independent Play API track read at 2026-09-28T03:05:58Z. Android holds at 20% by itself; 100% needs the owner (see rampCheck). iOS is NOT part of this rollout: it stays on 3.2.1 (1718), phased release COMPLETE since 2026-09-04 (sentryReleaseIos). `release` is 3.2.1, so the daily card now counts iOS 1718 users and Android 2027 users, and no longer counts Android 1717 users. Compare 2027 with 1717 per build (engagement.buildsToWatch), not on the card total.",
+  "startedAt": "2026-09-28",
+  "buildVerifiedAt": "2026-09-27",
+  "branch": "hotfix/3.2.0-anr-splash",
+  "plan": "planning/anr-hotfix-v2-plan.md — on hotfix/3.2.0-anr-splash (PR #506, merged 2026-09-28) and on the qariah-main port, PR #507 (draft, boot gates owed). Not on qariah-main yet.",
+  "why": "Android ANR hotfix. vc1717's Play ANR rate (7 d) is about 1.30% against the 0.47% bar, and 74 of 82 vc1717 ANRs are \"No focused window\" while the boot splash holds. 2027 (commit b5b032f9) runs the non-blocking boot splash as a 50/50 A/B (flag nonblocking_splash_v2, PostHog id 914347) on boot-risk devices only: a device enrols after a stalled boot, an unfinished boot, or an ANR exit. Every other device boots exactly as 1717 does. Crash-free cannot see a hang, so the ANR arm comparison (plan section 5, Q1/Q2) is the outcome, and the stop conditions below are the safety net.",
+  "sha": "b5b032f9",
+  "stopConditions": {
+    "_comment": "Checked every loop run while `active` is true (qariah-triage-loop Step 1.5 item 9, Mac and cloud). Each condition reports PASS, FAIL or TOO FEW, with its denominator. A FAIL means: put it at the TOP of the report the same day and ask the owner whether to halt 2027. The loop never halts, advances or completes a rollout itself. Lab devices (Pixel 3, OnePlus8Pro, emulators: scripts/lib labExclusionSQL) never count.",
+    "conditions": [
+      {
+        "id": "crash-free-gate",
+        "check": "Sentry release health for com.qariah.app@3.2.1+2027, environment production: crash-free sessions and crash-free users against watch.thresholds (sessions >= 0.995, users >= 0.99).",
+        "tooFew": "fewer than watch.thresholds.minSessionsToTrust (50) sessions",
+        "fail": "either rate below its threshold"
+      },
+      {
+        "id": "new-crash-class-on-2027",
+        "check": "Sentry issues whose first-seen release is com.qariah.app@3.2.1+2027 (production, a real device model, not lab), and that 1717 did not have. Apply `attribution` first (frame lineage, simulator, virtualized models).",
+        "fail": "any such issue that is a crash (fatal) or an ANR. Name the issue, the device model and the Android API level."
+      },
+      {
+        "id": "crash-guard-fallback-launches",
+        "check": "PostHog, $app_build = '2027', organic: distinct devices with any event where properties.boot_splash_mode = 'fallback' (a super property on every event), or cold_start_began with prev_process_boot_splash_mode = 'fallback'. A fallback launch means the crash guard saw the treatment boot fail on that device and switched it back to the blocking splash.",
+        "fail": "one or more organic devices. Report the device model and API level of each."
+      },
+      {
+        "id": "past-splash-rate-vs-1717",
+        "check": "Per-user past_splash reach (engagement funnel: launched = cold_start_began, past_splash = splash_hidden) for build 2027 against build 1717 in the same window (scripts/rollout-engagement.mjs per-build output).",
+        "tooFew": "fewer than 30 organic 2027 users in the window",
+        "fail": "2027's rate is more than 5 percentage points below 1717's",
+        "bias": "2027 connects analytics at module load, so it counts users whose every launch stalled; 1717 dropped most of those events. A small shortfall on 2027 can therefore be measurement, not a worse boot. On a FAIL, also report how many of the missing users are boot_risk devices."
+      }
+    ],
+    "notAStopCondition": {
+      "splash_stalled": "splash_stalled RISES on 2027 by design. 2027 connects analytics at module load, so stall events that 1717 dropped (the provider was not mounted during a hard stall) now arrive. Read the rise as better measurement, not a worse boot (plan section 2.6, L2; owner 2026-09-27: keep it, no fix). splash_stalled is also an enrolment trigger for the A/B, not an outcome.",
+      "boot_risk_enrolled": "Enrolment events are expected on stalling devices. They are the A/B's intake, not a fault."
+    },
+    "alsoReport": [
+      "Play ANR rate for vc2027 against vc1717 (scripts/play-vitals.mjs). The cloud key got HTTP 403 on vitals on 2026-09-27; when it cannot read, say `not readable in the cloud` and do not guess. Play's ~50-users/day privacy floor can hide 2027 at 20%.",
+      "The A/B outcome: planning/anr-hotfix-v2-plan.md section 5 on hotfix/3.2.0-anr-splash, Q1 (devices with an ANR exit, by the arm of the process that died) over Q2 (enrolled devices per arm), and Q3 (assignment). Count uniq(uuid): PostHog stored some events twice with the same uuid."
+    ]
+  },
+  "rampCheck": {
+    "_comment": "Owner instruction 2026-09-27: check every day; after 48 h, report the stop-condition check and ask the owner before 100%. Read by qariah-triage-loop Step 1.5 item 9 and by the cloud routine .claude/routines/qariah-daily-triage.md.",
+    "currentFraction": 0.2,
+    "startedAtUtc": "2026-09-28T03:05Z",
+    "decisionDueAtUtc": "2026-09-30T03:05Z",
+    "firstRunAtOrAfterDue": "The loop runs of 2026-09-30 (cloud 20:07 UTC; Mac 13:00 PT).",
+    "beforeDue": "Report each stop condition (PASS / FAIL / TOO FEW + denominator) and the soak hours (<h> of 48). Ask nothing, unless a condition FAILS: a FAIL goes to the top of the report at once.",
+    "atOrAfterDue": "Open the report with this line, filled in: `NEEDS YOU · Android 3.2.1 (2027) has been at 20% for <h> h. Stop conditions: <n> pass, <n> fail, <n> too few. Go to 100%? Reply \"ramp 2027 to 100\" or \"hold 2027\".` Then one line per condition with its denominator. Repeat it on every run until the owner answers.",
+    "ownerReplies": {
+      "ramp 2027 to 100": "A session (never the loop) re-reads the Play production track, re-runs the stop-condition check, sets the vc2027 release to status completed with the Play API, reads the track back, and updates this file (currentFraction 1, and a line in ownerDecision2026_09_27_androidRamp).",
+      "hold 2027": "A session records the hold and the review date here. The loop then reports a DELIBERATE HOLD, not an open question."
+    },
+    "never": "The loop never changes userFraction, never halts, never completes, and never touches iOS for this rollout."
+  },
+  "ownerDecision2026_09_27_androidRamp": {
+    "instruction": "Promote vc2027 to Play production at 20% (staged, inProgress). Check the stop conditions every day. After 48 h, report them and ask the owner before 100%.",
+    "done": "2026-09-28T03:05Z: Play edit 16162357895654277554 committed without changesNotSentForReview (so Play sent the change for review itself). Production = vc2027 inProgress 0.2 + vc1717 completed. Independent track re-read at 2026-09-28T03:05:58Z. Log: ~/claude/.scratch/anr-hotfix-v2/play-promote-2027.log.",
+    "flag": "nonblocking_splash_v2 (PostHog 914347) has ONE condition group: $app_build = 2027 AND $os_name = Android AND boot_risk = true, 100%, variants control 50 / treatment 50. The Pixel 3 lab override group was removed on 2026-09-28 before the promotion. /flags probes after the removal: eligible -> a variant (3 control, 3 treatment of 6 synthetic ids); no boot_risk, iOS, build 1717, build 2026 -> false; Pixel 3 without boot_risk -> false.",
+    "flagTrap": "The OLD flag nonblocking_splash (900922) targets builds 1975, 1981, 1982, 2019 and 2026 at 100%. 2027 does not read it. Never add 2027 or a production build to it.",
+    "mergedBeforePromotion": "PR #472 (07ce098c) and PR #506 (d3e197ef) merged into hotfix/3.2.0-anr-splash on 2026-09-28 as merge commits. Their red checks never started (GitHub Actions billing block); the reason is recorded on each PR.",
+    "autoSprint": "The scheduled task qariah-daily-auto-sprint stays DISABLED (owner decision 2026-09-27) until the soak ends. The owner re-enables it; nothing re-enables it automatically."
+  },
   "platforms": {
     "android": {
       "track": "production",
       "mechanism": "userFraction, manual \u2014 HOLDS at whatever fraction is set; it never advances on its own",
       "ladder": [
-        0.01,
-        0.02,
-        0.05,
-        0.1,
         0.2,
-        0.5,
         1
-      ]
+      ],
+      "current": {"versionCode": 2027, "status": "inProgress", "userFraction": 0.2, "since": "2026-09-28T03:05Z", "alsoOnTrack": "vc1717 completed (serves the users outside the 20%)", "readBack": "independent Play API track read, 2026-09-28T03:05:58Z", "cloudNote": "The cloud Play key cannot read the track. The cloud loop passes this recorded state to the card: --android='vc2027 20% staged since 2026-09-28 (from active-rollout.json)'."}
     },
     "ios": {
+      "inThisRollout": "NO. iOS stays on 3.2.1 (1718), phased release COMPLETE since 2026-09-04. 2027 is an Android build. Take no iOS ramp action for this rollout, and do not read iOS at 100% as a gate.",
       "mechanism": "Apple phased release \u2014 ADVANCES ONE RUNG PER DAY BY ITSELF; the ladder is fixed and not configurable",
       "ladder": [
         1,
@@ -41,7 +96,8 @@
     }
   },
   "pauseGate": {
-    "status": "RETIRED 2026-09-04 \u2014 the rollout is complete on both platforms, so there is no ladder left to gate. The daily loop no longer has standing pause authority; a new version starts a NEW phased release at day 1 and would need a fresh gate.",
+    "status": "NONE FOR THE 2026-09-28 ANDROID ROLLOUT. Android holds at 20% by itself, and the step to 100% is an owner decision (rampCheck). iOS is not in this rollout (3.2.1 (1718), COMPLETE), so the loop has NO pause authority and must not pause, resume or complete iOS. Previous text: RETIRED 2026-09-04, when the 3.2.0/3.2.1 rollout completed on both platforms.",
+    "atPercent": null,
     "howToPause": "cd ~/claude/qariah-v2 && set -a && . ./.env.local && set +a && node scripts/asc-phased-release.mjs pause",
     "ifANewVersionShips": "iOS phased release is PER-VERSION and is NOT inherited. Verify it is CONFIGURED before approval, or the version ships to 100% at once."
   },
@@ -107,7 +163,8 @@
       "1974",
       "1975",
       "2013",
-      "2025"
+      "2025",
+      "2027"
     ],
     "note": "buildsToWatch are PostHog `properties.$app_build` values (strings). Keep in sync with build/sentryRelease above; include every build actually in users' hands, not just the newest. Prune a build only once its users have actually migrated off it, not when a newer build ships. \u26d4 EVERY ENGAGEMENT FIGURE RECORDED IN THIS FILE BEFORE 2026-08-18 IS UNDERSTATED \u2014 see the `rollout-engagement 100-row truncation` caveat below. The pre-08-18 numbers in earlier revisions of this note (e.g. 'iOS 1713 = 45 got value, activation 67% of 54 matured') were computed on a silently truncated 100-user sample and must not be used as a baseline or trend anchor. RE-MEASURED 2026-08-18 with the fixed script (window=30d, --fraction=50): iOS 1713 = 412 users, 99% past splash, 58% got value, activation 60% of 370 matured, day-2 retention 35% of 314 \u2014 by far the largest and cleanest real-user signal of the rollout. iOS 1718 = 89 users, 100% past splash, 60% got value, activation 60% of 47 matured (retention too few to judge). Android 1712 = 95 users, 98% past splash, 54% got value. Android 1717 = 34 users, 100% past splash, 50% got value. Per-day distinct users on 2026-08-18: iOS 1713 = 81 (+3 iPadOS), iOS 1718 = 38 (+3 iPadOS), Android 1717 = 14, Android 1712 = 9 \u2014 1718 is taking over from 1713, and 1717 has finally started taking Android users (see androidUptakeStall, now RESOLVED). \u26a0\ufe0f ONE OPEN ITEM: Android 1717 day-2 retention reads 0% of 14 matured users. The cohort is small and mixed lab/organic, so it is a WATCH not an alarm \u2014 re-check once today's 14 organic users mature past 48h. KEEPING buildsToWatch CURRENT IS PART OF THE JOB, not bookkeeping: 1718 was missing from this list on the day it went live, so a default-configured run measured only superseded builds and 1718 surfaced only because it was queried by hand \u2014 the same omission that measured 1712 while 1717 was the live Play build. Add a build the day it ships. \u2b50 2026-08-27 \u2014 ADDED 1726, the no-audio + debug-ID beta, per this field's own rule that a build joins the list the day it reaches users; it is the build the stall fix is being soaked on, so measuring it is the entire point. Health at n=47: 100% crash-free. Current per-build engagement, 30d, post-truncation-fix and therefore trustworthy: 1718 = 538 users / 66% got value / activation 66% of 499 matured / day-2 retention 41% of 453; 1717 = 571 / 66% / 66% of 514 / 41% of 458; 1713 = 652 / 59% / 59% of 637 / 43% of 615; 1712 = 103 / 53%. The two LOW-VALUE COHORT lines the script still prints (1717 on 08-09, 1712 on 08-05, both '8% of 12') are the SAME twelve lab machines flagged in the caveats below and are known false alarms \u2014 do not re-diagnose them. \u2b50 2026-08-28 \u2014 OWNER RULING ON WHAT COUNTS AS \"IN USERS' HANDS\": a build joins this list when it is PUBLISHED to a track people can install from (production, beta, or Play internal / TestFlight), NOT when it merely appears in telemetry. Builds 1727 and 1728 are in PostHog and Sentry today with one lab user each \u2014 they are local telemetry-fix builds off c9d7ba1f that were never published \u2014 so they are DELIBERATELY EXCLUDED and their absence is not the 1718-style omission this field warns about. The distinction that matters: 1718 was missing while real users were being served it, which corrupted every measurement; 1727/1728 have no users to miss. DO NOT re-flag them as a stale list, and DO add either one the day it ships to a track. The rule in one line: publish, then watch \u2014 telemetry alone is not publication. \u2b50 2026-09-09 \u2014 ADDED 1901 (Play internal, Android) and 1902 (TestFlight beta, iOS) the day they shipped, per this field's own publish-then-watch rule. They are the SAME sprint (auto-sprint PR #390) but carry different build numbers: the Android AAB was built and gate-verified at 1901, then a test-only commit bumped the commit count before the iOS archive derived 1902. No app-runtime code differs between them. \u2b50 2026-09-10 \u2014 ADDED 1922 (Play internal, Android, and TestFlight beta, iOS) the day it shipped: auto-sprint PR #406, one build number on both platforms. ⭐ 2026-09-16 — ADDED 1974 (Play internal, Android, and TestFlight beta, iOS) the day it shipped: auto-sprint PR #445, one build number on both platforms, archived on Xcode 26.6. ⭐ 2026-09-23 — ADDED 2013 (Play internal, Android, and TestFlight beta, iOS) the day it shipped: auto-sprint PR #468, one build number on both platforms. Carries the #458 Skia rotation-crash fix, the #455 error-boundary reporting fix, and the #463 Maestro onboarding-order fix. Note for engagement reads: this is an INTERNAL-only build, so expect it to be lab-dominated for a while — `not measurable — N lab-only users` is the honest output, not a regression. ⭐ 2026-09-24 — ADDED 2025 (Play internal, Android, and TestFlight beta, iOS) the day it shipped: auto-sprint PR #485, one build number on both platforms. Carries one fix, the #475 Mushaf page-label clipping floor. INTERNAL-only, so expect lab-dominated reads. ⚠️ The fix's own surface is NOT covered by this build's gate — it only manifests under iOS 26 liquid glass, and the gate ran on an 18.2 simulator plus an Android Pixel 3; owner verification on an iOS 26 iPhone and iPad is what confirms it.",
     "coreValueEvents": [
@@ -200,6 +257,7 @@
     "unsuppressed2026_08_25": "QARIAHV2-1Z WAS suppressed here as 'a virtualized device, one event, never recurred'. THAT JUSTIFICATION IS DEAD \u2014 it recurred on 2026-08-24 on `device: iPhone13,2`, a REAL iPhone 12, build 3.2.1+1718, environment production. The old entry's own stated re-open condition ('a second distinct user appears on the issue') was met. The suppression is REMOVED rather than narrowed: there is no device-level filter available in `suppressIssues`, so keeping the id here would hide the real event along with the virtualized one, and the card's own rule is that hiding a real failure is worse than crying wolf. Do NOT re-add it without a per-event filter. See expectedNotRegressions for the standing attribution note."
   },
   "expectedNotRegressions": [
+    "splash_stalled rising on build 2027 (Android) is EXPECTED: 2027 connects analytics at module load, so stall events that 1717 dropped now arrive. Better measurement, not a worse boot. See stopConditions.notAStopCondition.",
     "#276 Mushaf bookmark highlight \u2014 its fix is on the SDK-56 line and is deliberately NOT in 3.2.0. A tester report about bookmark highlighting is EXPECTED, not a new regression. Do not open a fix PR against it on this line.",
     "#258 Mushaf rotation page-jump \u2014 this one IS fixed in 3.2.0 (backported; components/mushaf/main.tsx is byte-identical to qariah-main's fixed version). A NEW report of rotation drift WOULD be a real regression and should be escalated.",
     "Mushaf session-restore hang \u2014 FIXED in 1712/1713, was broken in 1705. A report from a user still on 1705 is EXPECTED until the 1712 rollout reaches them. A report on 1712+ is a REAL regression: escalate immediately and check that app/mushaf.tsx still subscribes to the DigitalKhatt cacheVersion via useSyncExternalStore.",
@@ -300,8 +358,23 @@
     "iosEquivalent": "None. App Store Connect reports units and updates. It does not report an installed base by build, so the iOS holdout number stays telemetry-derived: 273 users active on 1713 in the 7 days to 2026-09-03, and 752 users on 1713 with zero 1718 events in 30 days.",
     "refreshWhen": "Re-read the Console after any rollout change, and again at the 7-day checkpoint after vc1717 reaches 100%. A stranded v1 device migrates only when auto-update fires or its owner opens the Play Store, so expect weeks and not hours. This snapshot is dated 2026-08-30 and was already 4 days old when it was recorded."
   },
-  "completedAt": "2026-09-04",
-  "activeNote": "Set false because the 3.2.0/3.2.1 staged rollout is finished on both stores. Since 2026-09-07 `active:false` gates ONLY the ladder-specific items of the daily loop's rollout watch (ladder position, pause gate, the volume sanity check); the standing measurements \u2014 engagement and the v1\u2192v2 restore primary signal \u2014 run regardless, and the production-close pass runs when `completedAt` is set. Re-set `active` to true and refresh `build`/`release`/`sentryRelease*` the moment a new staged PRODUCTION rollout starts (see productionPairIsLoadBearing before touching those fields), or the next ramp goes unwatched.",
+  "completedAt": null,
+  "activeNote": "Set true on 2026-09-28 for the Android 3.2.1 (2027) staged rollout. The ladder items of the rollout watch run again (ladder position, volume check), plus rampCheck. prod-close.mjs --from-rollout refuses while active is true, which is correct: a ramping build is not a production close. When 2027 reaches 100% and completes, read productionPairIsLoadBearing.prodCloseTrap2027 BEFORE you set active:false and completedAt.",
+  "previousRollout_3_2_0": {
+    "_comment": "The 3.2.0 / 3.2.1 (1717 / 1718) production rollout, COMPLETE on both stores since 2026-09-04. Moved here on 2026-09-28 when Android 3.2.1 (2027) started a new staged rollout. Kept for history; no script reads it.",
+    "release": "3.2.0",
+    "build": 1717,
+    "sentryRelease": "com.qariah.app@3.2.0+1717",
+    "buildNote": "⛔ ROLLOUT COMPLETE 2026-09-04 — BOTH PLATFORMS AT 100%. Android production vc1717 status=completed, rollout=100%. iOS 3.2.1 (1718) phasedReleaseState=COMPLETE. Owner-authorised in chat. NOTE on the Android write: Play rejects more than one `completed` release, so vc35 (v1 Flutter) was DROPPED from the production track to let vc1717 take that slot. That was the point — it is what stops new installs and non-updaters being served v1, which had been crashing at 1.4-8.1% against vc1717's 0.0000. vc1255 (halted) was also dropped; Play rejected the commit while any other release was present, so the track now carries vc1717 alone. Removing a release from the track config uninstalls nothing — devices on vc35 simply update to 1717. NOTE on reading iOS status: `asc-phased-release.mjs status` USED TO print 'day=6 ≈50%' next to COMPLETE, because it derived the percentage from the frozen day counter without consulting the state. FIXED 2026-09-07 — it now reads `phasedReleaseState` first and prints '100% of auto-updating users — the ramp is FINISHED' for COMPLETE, so there is no longer a stale percentage to ignore. Kept here only so an OLD report quoting '≈50%' next to COMPLETE can still be recognised as the bug rather than a rollback.",
+    "startedAt": "2026-08-02",
+    "rebuiltAt": "2026-08-04",
+    "buildVerifiedAt": "2026-08-27",
+    "branch": "release/3.2.0-pre-sdk56",
+    "plan": "planning/release-3.2.0-pre-sdk56-plan.md",
+    "why": "First-ever v2 release to production on BOTH stores. Production previously served v1 Flutter (3.0.1 / build 35) to everyone — Play's v2 1255 was halted and no 3.1.x ever shipped on the App Store. So this is a v1→v2 MIGRATION, not an incremental update, and the dominant risk is not a crash.",
+    "completedAt": "2026-09-04",
+    "activeNote": "Set false because the 3.2.0/3.2.1 staged rollout is finished on both stores. Since 2026-09-07 `active:false` gates ONLY the ladder-specific items of the daily loop's rollout watch (ladder position, pause gate, the volume sanity check); the standing measurements — engagement and the v1→v2 restore primary signal — run regardless, and the production-close pass runs when `completedAt` is set. Re-set `active` to true and refresh `build`/`release`/`sentryRelease*` the moment a new staged PRODUCTION rollout starts (see productionPairIsLoadBearing before touching those fields), or the next ramp goes unwatched."
+  },
   "nextRelease2026_09_07": {
     "candidate": "3.2.2 (1769) \u2014 the build at HEAD \u2014 is on BOTH internal tracks: TestFlight com.qariah.app.beta (Delivery UUID 07f2ae5e-7e1b-4b39-ac9c-24938ebf8070, uploaded 2026-09-07 14:37 PT) and Play internal vc1769 (edit committed 14:35 PT). Shipped by the first daily auto-sprint, PR #386 (merge 9427dac3). It SUPERSEDES 3.2.1 (1767), which this block named as the candidate on 2026-09-04; 1767 is no longer the build to test.",
     "contents": "Carries the 3.2.1 (1767) line forward \u2014 the playback-wedge fix, stall telemetry, auto-recovery behind a foreground gate and a {\"autoRecovery\": false} kill-switch, plus the Maestro playback assertions \u2014 and adds the five loop drafts adopted on 2026-09-07: mushaf phone-landscape safe area (#349), QCF renderer layout metrics (#364), mushaf pages 1\u20132 blank in landscape on both renderers (#358), iPad onboarding overlap (#351), #365 splash-transfer pin. Note 1769 was cut from qariah-main (SDK 56), not from release/3.2.0-pre-sdk56.",
@@ -312,9 +385,10 @@
   },
   "productionPairIsLoadBearing": {
     "_comment": "Added 2026-09-07 after a near-miss while correcting this file. READ BEFORE EDITING THE TOP-LEVEL `build` / `release` / `active` / `completedAt` FIELDS.",
-    "rule": "Top-level `build` (1717) and `release` (3.2.0) describe the COMPLETED PRODUCTION rollout. They are NOT a pointer to the newest build, and they must not be advanced to a beta or internal-track build such as 1769.",
+    "rule": "Top-level `build` and `release` describe the CURRENT PRODUCTION rollout. Since 2026-09-28 that is Android 3.2.1 (2027), staged at 20% (active:true). Before it, 3.2.0 (1717), complete (previousRollout_3_2_0). Never point them at a beta or internal-track build such as 1769 or 2025.",
     "why": "scripts/prod-close.mjs --from-rollout reads `active`, `completedAt`, `build` and `release` directly. It refuses to run unless `active` is false AND `completedAt` is set, then closes every open issue whose `fixed-in:<build>` is <= `build`, commenting that the fix is LIVE IN PRODUCTION. Pointing `build` at an internal-track build would close a batch of issues as shipped to users when they are only on TestFlight and Play internal \u2014 silently and in bulk, against the owner ruling that an issue is done when its fix is in PRODUCTION, not in a beta.",
     "alsoReads": "scripts/daily-card.mjs reads `release` (as its Sentry release filter, defaulting to 3.2.0), `startedAt`, and `card.suppressIssues`. scripts/rollout-engagement.mjs reads `engagement.*` and, since 2026-09-07, `active` ONLY to decide whether to run the ladder volume check \u2014 it no longer gates the whole measurement on it.",
-    "iosNote": "The `build`/`release` pair is Android-shaped (a versionCode). iOS production is 3.2.1 (1718), carried separately in `sentryReleaseIos`. Both platforms are COMPLETE."
+    "iosNote": "The `build`/`release` pair is Android-shaped (a versionCode). iOS production is 3.2.1 (1718), COMPLETE, carried separately in `sentryReleaseIos`.",
+    "prodCloseTrap2027": "STOP before you run prod-close.mjs --from-rollout for 2027. 2027 is the HOTFIX line (hotfix/3.2.0-anr-splash = vc1717's commit beb35bb3 + the non-blocking splash). It does NOT contain the qariah-main fixes stamped fixed-in 1769 to 2025 (for example #475 2025; #458 and #455 2013; #421 1974; #407 1930; #409, #394, #398 and #400 1922; #329 and #388 1901; #349, #364, #365, #351 and #358 1769). prod-close compares build NUMBERS only, so `build: 2027` would close all of them as live in production. When 2027 completes: run it with --dry-run first and close only the issues whose fix is on the hotfix line, or fix prod-close to check the line first. The 32 issues labelled fixed-in:1975 + behind-flag:nonblocking_splash stay open by design: that flag is not on for 2027."
   }
 }
