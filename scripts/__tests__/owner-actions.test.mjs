@@ -554,7 +554,7 @@ describe('share-redirect', () => {
     assert.equal(r.state, 'needs-you');
     assert.match(
       r.lines[0],
-      /answers nothing\).*Hostname equals app\.qariah\.app.*'share fixed'/,
+      /answers nothing\).*Page Rules.*app\.qariah\.app\/\*.*'share fixed'/,
     );
   });
   it('asks when it redirects somewhere else', () => {

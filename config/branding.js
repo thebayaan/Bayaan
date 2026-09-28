@@ -40,8 +40,10 @@ const branding = {
   // host app.qariah.app fell under a *.qariah.app DNS wildcard that points at
   // a retired server, so every shared link was dead. No shipped build
   // registers a link domain (associatedDomain is unset), so share links always
-  // opened a browser — the move breaks no deep link. qariah.org serves every
-  // path. Old links on app.qariah.app need the Cloudflare redirect in
+  // opened a browser — the move breaks no deep link. qariah.org renders its
+  // home page (store buttons) for the four share paths /reciter, /quran,
+  // /mushaf and /adhkar (Qariah/qariah-landingpage#4); any other path is its
+  // 404 page. Old links on app.qariah.app need the Cloudflare Page Rule in
   // docs/operations/owner-actions.json item "share-redirect".
   shareBaseUrl: 'https://qariah.org',
   emailProductName: 'Qariah',

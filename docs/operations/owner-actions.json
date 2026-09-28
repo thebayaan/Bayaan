@@ -131,7 +131,7 @@
       "notBefore": null,
       "check": "share-redirect",
       "macOnly": true,
-      "promptWhenDue": "Old share links are dead (app.qariah.app answers {code}). In Cloudflare: open the qariah.app site, then Rules, then Redirect Rules, then Create rule. Name: share links. When: Hostname equals app.qariah.app. Then: Dynamic redirect, expression concat(\"https://qariah.org\", http.request.uri.path), status 301, preserve query string. Deploy. Then reply 'share fixed'.",
+      "promptWhenDue": "Old share links are dead (app.qariah.app answers {code}). In Cloudflare: open the qariah.app site, then Rules, then Page Rules, then Create Page Rule. URL: app.qariah.app/*. Setting: Forwarding URL, 301 Permanent Redirect. Destination: https://qariah.org/$1. Save and Deploy. Then reply 'share fixed'.",
       "doneWhen": "https://app.qariah.app/reciter/maryam-amir answers a 301/302/307/308 to https://qariah.org/..."
     },
     {
