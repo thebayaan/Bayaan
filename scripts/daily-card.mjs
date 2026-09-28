@@ -43,6 +43,7 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {classifyIntake, INTAKE_WINDOW_HOURS} from './lib/intake.mjs';
+import {shallowWatchBuilds} from './lib/release-watch.mjs';
 import {
   commentOnIssue,
   findOrCreateIssue,
@@ -609,8 +610,8 @@ function ciFollowUpLines() {
 const RECENT_DAYS = 14;
 
 // When did each build join buildsToWatch? From the git history of the rollout
-// file. Returns null when the history is missing (a shallow CI checkout);
-// the caller then falls back to "every build above production".
+// file. Returns null when the history is missing (a shallow CI or cloud
+// checkout); the caller then uses shallowWatchBuilds().
 function buildAddedDates() {
   try {
     if (
@@ -690,11 +691,15 @@ function releaseWatchLines(cfg) {
   const prod = Number(cfg && cfg.build) || 0;
   const dates = buildAddedDates();
   const since = Date.now() - RECENT_DAYS * 86_400_000;
-  const recent = builds.filter(b =>
-    dates && dates.has(String(b))
-      ? dates.get(String(b)).getTime() >= since
-      : Number(b) > prod,
-  );
+  // No git history (a shallow clone, as in Claude Cloud): the rollout file
+  // decides (scripts/lib/release-watch.mjs). When it cannot, list no builds.
+  const recent = dates
+    ? builds.filter(b =>
+        dates.has(String(b))
+          ? dates.get(String(b)).getTime() >= since
+          : Number(b) > prod,
+      )
+    : shallowWatchBuilds(cfg) || [];
   const ledgerBuilds = new Set([...ledger.values()].map(String));
   for (const b of recent) {
     if (ledgerBuilds.has(String(b))) continue;

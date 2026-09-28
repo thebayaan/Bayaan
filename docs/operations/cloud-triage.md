@@ -93,6 +93,15 @@ Follow .claude/routines/qariah-daily-triage.md in the repository exactly.
 
 ## 4. How a failure shows
 
+- `setup-triage-env.sh` probes each key once (Sentry, PostHog, the Play reporting API) and
+  prints `probe <service>: OK` or `probe FAIL <service>: HTTP <code> <reason>`. A failed
+  probe does not stop the run. The report then names the key to replace. A `401` from Sentry
+  or PostHog means the token is wrong or expired; a Play `403` ("The caller does not have
+  permission") means the service account lacks the Play Console permission in the table above.
+- The Play key cannot open an edit (it is view-only on purpose), so
+  `asc-phased-release.mjs status` prints `Android: rollout not readable with this key ...`
+  and the production state that `docs/operations/active-rollout.json` records. This is the
+  expected cloud output, not a fault. Do not give the key more permissions.
 - Every run ends with `bash scripts/run-end.sh triage <status>`, which posts
   `run-health task=triage date=... status=...` on the card issue.
 - `run-health.yml` checks at 23:30 UTC that the card came by 22:00 UTC and that each run
@@ -104,5 +113,7 @@ Follow .claude/routines/qariah-daily-triage.md in the repository exactly.
 ## 5. Test it on the Mac (no cloud needed)
 
 Run the triage scripts with `CLAUDE_CODE_REMOTE=true`, the variables of `.env.local` exported
-in a subshell, `HOME` set to a scratch directory, and a `gh` wrapper that fails on GraphQL.
+in a subshell, `HOME` set to a scratch directory, a shallow clone (`git clone --depth 1`), and a
+`gh` wrapper that refuses what the cloud proxy refuses: GraphQL, `--paginate`, any
+`repositories/{id}/...` path and any path that does not start with `repos/`.
 All reads work and no write reaches GitHub. The PR that added this file shows the output.

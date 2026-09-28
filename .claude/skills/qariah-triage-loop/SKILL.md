@@ -92,9 +92,9 @@ triage [--shadow]` and `bash scripts/cloud/setup-triage-env.sh` first. Setup, ke
 
 | Step | In the cloud |
 |---|---|
-| 0 | Replaced by `setup-triage-env.sh` (it checks `gh api repos/...`; `gh api user` can fail through the proxy). |
+| 0 | Replaced by `setup-triage-env.sh` (it checks `gh api repos/...`; `gh api user` can fail through the proxy). It also probes each key once. Copy every `probe FAIL <service>` line into the report; that service gives no data this run, and the run goes on. |
 | 1 | Read the files only. The checkout is a fresh clone of `qariah-main`; do not `git pull`. |
-| 1.5 | Yes: `asc-phased-release.mjs status`, `release-health.mjs --dry-run`, `rollout-engagement.mjs`, the primary signal, prod-close. Call `node` directly (no `~/.claude/bin/qariah-run`: the variables are already in the environment). There is no `build/prod-close.ndjson`: run `prod-close.mjs --from-rollout --dry-run`, then without `--dry-run` (it is idempotent). **Never pause iOS** — the cloud key is read-only; report the gate to the owner. |
+| 1.5 | Yes: `asc-phased-release.mjs status`, `release-health.mjs --dry-run`, `rollout-engagement.mjs`, the primary signal, prod-close. Call `node` directly (no `~/.claude/bin/qariah-run`: the variables are already in the environment). There is no `build/prod-close.ndjson`: run `prod-close.mjs --from-rollout --dry-run`, then without `--dry-run` (it is idempotent). **Never pause iOS** — the cloud key is read-only; report the gate to the owner. **The Android fraction in the cloud** comes from the `Android:` line of `asc-phased-release.mjs status`. The cloud Play key is view-only, so it cannot open the edit that reads the track. The line then says `Android: rollout not readable with this key ...` and, when `docs/operations/active-rollout.json` has `active:false`, the production build and state that the file records. Pass that recorded state to the card (for example `--android='complete, vc1717 (from active-rollout.json)'`). Never ask for more Play permissions. |
 | 2 | Yes, read only: `node scripts/triage-digest.mjs --json --dry-run`. |
 | 2.5 | Yes, without a device: Debug ID pivot, correlation, the `### Evidence` comment and the routing label. Write `Repro: not run (cloud session, no device)`. Use `node scripts/gh-issue.mjs view|label|comment` (REST), never `gh issue view/edit`. |
 | 3, 3.5 | **No.** Drafts and CI follow-up stay on the Mac. |
@@ -104,7 +104,15 @@ triage [--shadow]` and `bash scripts/cloud/setup-triage-env.sh` first. Setup, ke
 
 **GitHub in the cloud.** The GitHub proxy refuses GraphQL, so `gh issue list|view|edit|comment`,
 `gh pr list|view` and `gh repo view` fail. The scripts use REST (`scripts/lib/triage-common.mjs`
-→ `ghApi`). By hand, use `gh api repos/omar-zarka/qariah-v2/...` only.
+→ `ghApi`). By hand, use `gh api repos/omar-zarka/qariah-v2/...` only. Do not use
+`gh api --paginate`: it follows `repositories/{id}/...` links, which the proxy refuses. Add
+`-f per_page=100 -f page=<n>` and read the pages one at a time. The proxy also refuses every
+path that does not start with `repos/` (for example `search/issues` or `user`).
+
+**The shallow clone.** The cloud clone has no git history, so the card's RELEASE WATCH cannot
+date builds. It then lists only builds in `engagement.buildsToWatch` that are above the
+production build of both platforms (`scripts/lib/release-watch.mjs`). If the rollout file
+cannot give both production builds, it lists no builds.
 
 **Shadow mode** (the first week): the routine runs `run-start.sh triage --shadow` and adds
 `--dry-run` to every command that can write. It posts only to the issue `Daily card (shadow)`.

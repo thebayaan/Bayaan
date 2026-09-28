@@ -25,6 +25,8 @@
 #   5. Installs the GitHub CLI when it is missing (the cloud VM has no `gh`; found by the
 #      first shadow run on 2026-09-27). It uses the Ubuntu package (`apt-get install gh`).
 #      Then it checks that `gh api` reaches the repository over REST.
+#   6. Probes each key with one read-only GET: Sentry, PostHog and the Play reporting API.
+#      A failed probe prints "probe FAIL <service>: HTTP <code> <reason>" and the run goes on.
 #
 # It never prints a secret. It prints each path it writes, the byte count, and a check.
 # Without CLAUDE_CODE_REMOTE=true it stops before step 3, so it cannot replace the key
@@ -135,8 +137,81 @@ else
   bad "gh api repos/$repo failed — check that the routine has this repository attached"
 fi
 
+# --- 6. live key probes -----------------------------------------------------------------
+# One cheap read-only GET for each service, so a run says exactly which key fails. The first
+# shadow run (2026-09-27) got Sentry "401 Invalid token" and Play "The caller does not have
+# permission" deep inside the triage scripts. Each probe prints "probe <service>: OK" or
+# "probe FAIL <service>: HTTP <code> <short reason>". It never prints a token. A failed probe
+# does not stop the other probes and does not change the exit code: the run continues, and
+# the report names the service that has no data. Skipped when a value it needs is missing
+# (step 5 already printed a FAIL line for that).
+probe_out="$(SA_FILE="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$sa}" node -e '
+  const {readFileSync} = require("fs");
+  const {createSign} = require("crypto");
+  const env = process.env;
+  const short = s => String(s || "").replace(/\s+/g, " ").slice(0, 100);
+  const reason = async r => {
+    const t = await r.text().catch(() => "");
+    try {
+      const j = JSON.parse(t);
+      return short(j.detail || (j.error && (j.error.message || j.error)) || j.message || t);
+    } catch {
+      return short(t);
+    }
+  };
+  async function probe(name, needs, run) {
+    if (needs.some(v => !env[v])) return console.log(`probe ${name}: skipped (${needs.filter(v => !env[v]).join(", ")} not set)`);
+    try {
+      const r = await run();
+      if (r.ok) console.log(`probe ${name}: OK`);
+      else console.log(`probe FAIL ${name}: HTTP ${r.status} ${await reason(r)}`);
+    } catch (e) {
+      console.log(`probe FAIL ${name}: no response (${short(e.cause ? e.cause.code || e.cause.message : e.message)})`);
+    }
+  }
+  const t = () => AbortSignal.timeout(15000);
+  (async () => {
+    await probe("sentry", ["SENTRY_READ_TOKEN", "SENTRY_ORG", "SENTRY_REGION_HOST"], () =>
+      fetch(`${env.SENTRY_REGION_HOST.replace(/\/+$/, "")}/api/0/organizations/${env.SENTRY_ORG}/`, {
+        headers: {authorization: `Bearer ${env.SENTRY_READ_TOKEN}`}, signal: t()}));
+    await probe("posthog", ["POSTHOG_PERSONAL_API_TOKEN", "POSTHOG_PROJECT_ID", "POSTHOG_HOST"], () =>
+      fetch(`${env.POSTHOG_HOST.replace(/\/+$/, "")}/api/projects/${env.POSTHOG_PROJECT_ID}/`, {
+        headers: {authorization: `Bearer ${env.POSTHOG_PERSONAL_API_TOKEN}`}, signal: t()}));
+    let sa = null;
+    try { sa = JSON.parse(readFileSync(env.SA_FILE, "utf8")); } catch {}
+    if (!sa) return console.log("probe play-reporting: skipped (no service-account file)");
+    await probe("play-reporting", [], async () => {
+      const b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url");
+      const now = Math.floor(Date.now() / 1000);
+      const u = `${b64({alg: "RS256", typ: "JWT"})}.${b64({iss: sa.client_email,
+        scope: "https://www.googleapis.com/auth/playdeveloperreporting",
+        aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 600})}`;
+      const sig = createSign("RSA-SHA256").update(u).sign(sa.private_key, "base64url");
+      const tok = await fetch("https://oauth2.googleapis.com/token", {method: "POST", signal: t(),
+        headers: {"content-type": "application/x-www-form-urlencoded"},
+        body: new URLSearchParams({grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${u}.${sig}`})});
+      if (!tok.ok) return tok;
+      const {access_token} = await tok.json();
+      return fetch("https://playdeveloperreporting.googleapis.com/v1beta1/apps/com.qariah.app/crashRateMetricSet", {
+        headers: {authorization: `Bearer ${access_token}`}, signal: t()});
+    });
+  })();
+' 2>&1)"
+probe_fails=0
+while IFS= read -r line; do
+  [ -n "$line" ] || continue
+  case "$line" in
+    "probe FAIL "*) probe_fails=$((probe_fails + 1)) ;;
+  esac
+  say "$line"
+done <<<"$probe_out"
+
 if [ "$fail" -ne 0 ]; then
   say "STOP. Fix the FAIL lines in the cloud environment settings (docs/operations/cloud-triage.md)."
   exit 1
 fi
-say "OK"
+if [ "$probe_fails" -gt 0 ]; then
+  say "OK, but $probe_fails live probe(s) failed. Copy each 'probe FAIL' line into the report; those services give no data this run."
+else
+  say "OK"
+fi

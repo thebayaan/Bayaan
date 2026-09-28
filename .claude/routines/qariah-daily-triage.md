@@ -48,7 +48,8 @@ bash scripts/cloud/setup-triage-env.sh
 
 It writes the store key files from the environment variables and checks each variable. It
 prints no secret. If it exits non-zero: put its `FAIL` lines in the report, run step 6 with
-`FAILED`, then stop.
+`FAILED`, then stop. If it exits zero but prints `probe FAIL <service>` lines: continue, and
+put each of those lines in the report. That service gives no data this run.
 
 ## 3. Triage — the `qariah-triage-loop` skill in Cloud mode
 
