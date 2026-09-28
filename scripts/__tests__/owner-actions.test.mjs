@@ -536,3 +536,31 @@ describe('rendering', () => {
     ]);
   });
 });
+
+describe('share-redirect', () => {
+  it('is done when the old host redirects to qariah.org', () => {
+    const r = one(item('share-redirect'), {
+      shareRedirect: {
+        code: 301,
+        location: 'https://qariah.org/reciter/maryam-amir',
+      },
+    });
+    assert.equal(r.state, 'done');
+  });
+  it('asks Omar while the old host is dead, with the exact steps', () => {
+    const r = one(item('share-redirect'), {
+      shareRedirect: {code: 0, location: ''},
+    });
+    assert.equal(r.state, 'needs-you');
+    assert.match(
+      r.lines[0],
+      /answers nothing\).*Hostname equals app\.qariah\.app.*'share fixed'/,
+    );
+  });
+  it('asks when it redirects somewhere else', () => {
+    const r = one(item('share-redirect'), {
+      shareRedirect: {code: 301, location: 'https://example.com/'},
+    });
+    assert.equal(r.state, 'needs-you');
+  });
+});

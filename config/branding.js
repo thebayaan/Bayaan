@@ -36,17 +36,14 @@ const branding = {
   supportUrl: 'https://qariah.org/support',
   termsUrl: 'https://qariah.org/terms',
   privacyUrl: 'https://qariah.org/privacy',
-  // NOTE: shareBaseUrl is intentionally still on qariah.app while the rest of
-  // the URL surface moved to qariah.org (2026-05-27). It's the universal-link
-  // host for share-card deep links, which only resolves cleanly back into the
-  // app when the corresponding apple-app-site-association +
-  // Android assetlinks.json are served from this host. Flipping the host
-  // without serving those first would break deep-linking on every newly-
-  // shared card (graceful browser fallback, but still a regression for
-  // shared-card UX). Migration to app.qariah.org is tracked as TECH_DEBT
-  // entry — see TECH_DEBT.md "shareBaseUrl host migration qariah.app →
-  // qariah.org".
-  shareBaseUrl: 'https://app.qariah.app',
+  // shareBaseUrl moved to qariah.org on 2026-09-27 (TECH_DEBT #95). The old
+  // host app.qariah.app fell under a *.qariah.app DNS wildcard that points at
+  // a retired server, so every shared link was dead. No shipped build
+  // registers a link domain (associatedDomain is unset), so share links always
+  // opened a browser — the move breaks no deep link. qariah.org serves every
+  // path. Old links on app.qariah.app need the Cloudflare redirect in
+  // docs/operations/owner-actions.json item "share-redirect".
+  shareBaseUrl: 'https://qariah.org',
   emailProductName: 'Qariah',
   catalog: {
     // RFC-007 fields:

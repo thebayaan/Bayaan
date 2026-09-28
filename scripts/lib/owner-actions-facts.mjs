@@ -11,7 +11,7 @@
 // The Mac-only facts (disk, ~/.claude/settings.json) are never asked for in
 // the cloud: the evaluator skips a `macOnly` check there.
 
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
@@ -115,6 +115,8 @@ function userGuardBlock() {
  * The `facts(name, item)` function for evaluateOwnerActions().
  * @param {object} list  the owner-actions file (for noFixBuilds)
  */
+export const SHARE_PROBE_URL = 'https://app.qariah.app/reciter/maryam-amir';
+
 export function makeFacts(list) {
   const memo = new Map();
   const once = (key, fn) => {
@@ -191,6 +193,27 @@ export function makeFacts(list) {
           query: {state: 'open', per_page: 100},
           paginate: true,
         }).filter(p => isLoopDraft(p, adopt)).length;
+      }),
+    // The old share host. A timeout or a refused connection is code 0.
+    shareRedirect: () =>
+      once('share', () => {
+        const r = spawnSync(
+          'curl',
+          [
+            '-s',
+            '-4',
+            '-m',
+            '15',
+            '-o',
+            '/dev/null',
+            '-w',
+            '%{http_code} %{redirect_url}',
+            SHARE_PROBE_URL,
+          ],
+          {encoding: 'utf8'},
+        );
+        const [code = '0', location = ''] = (r.stdout || '').trim().split(' ');
+        return {code: Number(code) || 0, location};
       }),
     userGuardBlock: () => once('guard', userGuardBlock),
   };

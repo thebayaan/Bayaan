@@ -201,6 +201,17 @@ export const CHECKS = {
     },
   },
 
+  'share-redirect': {
+    macOnly: true,
+    facts: ['shareRedirect'],
+    decide(item, f) {
+      const {code, location} = f.shareRedirect;
+      const redirects = [301, 302, 307, 308].includes(code);
+      if (redirects && /^https:\/\/qariah\.org\//.test(location)) return DONE;
+      return needs([fill(item.promptWhenDue, {code: code || 'nothing'})]);
+    },
+  },
+
   'disk-for-shipping': {
     macOnly: true,
     facts: ['policy', 'diskFreeGB', 'loopDrafts'],
@@ -284,7 +295,10 @@ export function evaluateOwnerActions(list, ctx) {
         set(out.state, out.lines || []);
       } catch (e) {
         set('not-checked', [
-          `${r.title}: could not check (${String(e.message || e).slice(0, 120)})`,
+          `${r.title}: could not check (${String(e.message || e).slice(
+            0,
+            120,
+          )})`,
         ]);
       }
     }
