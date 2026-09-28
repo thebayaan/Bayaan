@@ -104,10 +104,23 @@ if [ -z "$REPO" ]; then
 fi
 REPO="${REPO:-omar-zarka/qariah-v2}"
 
-issue="$(gh api -X GET "repos/$REPO/issues" -f state=open -f labels=ops -f per_page=100 --paginate \
-  --jq ".[] | select(.pull_request | not) | select(.title == \"$title\") | .number" 2>/dev/null)" ||
-  post_fail "the REST issue list failed"
-issue="$(printf '%s\n' "$issue" | head -1)"
+# Page by hand, never `--paginate`: `--paginate` follows GitHub's Link headers, which use
+# `repositories/{id}/...` URLs, and the Claude Cloud GitHub proxy refuses those (HTTP 403).
+# Each page prints "<item count> <first matching number or nothing>". Stop at a match or at
+# a short page. More than 50 full pages is an error, not a silent partial list.
+issue=""
+page=1
+while :; do
+  row="$(gh api -X GET "repos/$REPO/issues" -f state=open -f labels=ops -f per_page=100 -f page="$page" \
+    --jq "\"\(length) \([.[] | select(.pull_request | not) | select(.title == \"$title\") | .number][0] // \"\")\"" 2>/dev/null)" ||
+    post_fail "the REST issue list failed"
+  count="${row%% *}"
+  issue="${row#* }"
+  [ -n "$issue" ] && break
+  [ "${count:-0}" -lt 100 ] && break
+  page=$((page + 1))
+  [ "$page" -gt 50 ] && post_fail "the REST issue list has more than 50 pages"
+done
 
 if [ "${RUN_END_DRY_RUN:-}" = "1" ]; then
   if [ -n "$issue" ]; then

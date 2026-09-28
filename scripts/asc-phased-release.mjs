@@ -168,6 +168,34 @@ async function setState(next) {
 }
 
 // ── Google Play (status only — advancing is android-upload-play.sh) ──────
+const ROLLOUT_FILE = 'docs/operations/active-rollout.json';
+
+// The Android line when the key cannot open an edit. When the rollout file
+// says the rollout is finished (`active: false`), it adds the recorded
+// production build and state, so the card still has an Android value.
+function readOnlyPlayLine(cfg = readRolloutFile()) {
+  let line = `Android: rollout not readable with this key (read-only key cannot open an edit) — see ${ROLLOUT_FILE}`;
+  if (cfg && cfg.active === false) {
+    const parts = [`production vc${cfg.build ?? '?'}`];
+    if (cfg.release) parts[0] += ` (${cfg.release})`;
+    parts.push(
+      `rollout complete${cfg.completedAt ? ` since ${cfg.completedAt}` : ''} (active:false)`,
+    );
+    line += ` — the file records: ${parts.join(', ')}`;
+  }
+  return line;
+}
+
+function readRolloutFile() {
+  try {
+    return JSON.parse(
+      readFileSync(new URL(`../${ROLLOUT_FILE}`, import.meta.url), 'utf8'),
+    );
+  } catch {
+    return null;
+  }
+}
+
 async function reportPlay() {
   const saPath = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || `${process.env.HOME}/.android/play-service-account.json`;
   let sa;
@@ -191,7 +219,16 @@ async function reportPlay() {
   }
   const API = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PKG}`;
   const A = {authorization: `Bearer ${tok.access_token}`};
-  const edit = await (await fetch(`${API}/edits`, {method: 'POST', headers: A})).json();
+  const editRes = await fetch(`${API}/edits`, {method: 'POST', headers: A});
+  // The cloud's Play key is view-only by design (it must never be able to
+  // publish), and Play reads a track only inside an edit. So opening the edit
+  // is refused there with 401/403. Say so in one plain line, and give what the
+  // rollout file records, instead of printing nothing (first cloud run, 2026-09-27).
+  if (editRes.status === 401 || editRes.status === 403) {
+    console.log(readOnlyPlayLine());
+    return;
+  }
+  const edit = await editRes.json();
   const tr = await (await fetch(`${API}/edits/${edit.id}/tracks/production`, {headers: A})).json();
   for (const rel of tr.releases ?? []) {
     const frac = rel.userFraction != null ? `${(rel.userFraction * 100).toFixed(0)}%` : rel.status === 'completed' ? '100%' : '—';

@@ -47,22 +47,45 @@ export function gh(args, {input} = {}) {
 // Note: the REST `issues` endpoints return pull requests too. listIssues()
 // removes them.
 
+// Pagination is done by hand, never with `gh api --paginate`. `--paginate`
+// follows GitHub's `Link` headers, and those point at
+// `repositories/{id}/...` URLs. The Claude Cloud GitHub proxy refuses every
+// `repositories/{id}/...` path ("Numeric-ID repository paths ... are not
+// supported through this proxy", HTTP 403), so each paginated call failed in
+// the cloud (first shadow run, 2026-09-27). Each page here is a new request to
+// the same `repos/{owner}/{repo}/...` path with `per_page=100&page=N`.
+export const PAGE_SIZE = 100;
+export const MAX_PAGES = 50;
+
 /**
- * One REST call through `gh api`.
- * @param {string} path  e.g. `repos/${GH_REPO}/issues`
- * @param {{method?:string, query?:Record<string,string|number>, body?:object,
- *   paginate?:boolean, timeout?:number}} [o]
- *   query    — sent as URL parameters (GET only)
- *   body     — sent as the JSON request body (POST, PATCH, PUT, DELETE)
- *   paginate — follow every page; the response must be an array
- * @returns {any} the parsed JSON (an array when paginate), or null when empty
+ * Read pages until a page has fewer than `perPage` items.
+ * @param {(page:number) => any} fetchPage  returns the parsed page (an array)
+ * @param {{perPage?:number, maxPages?:number, what?:string}} [o]
+ * @returns {any[]} the items of every page, in order
+ * @throws when a page is not an array, or when `maxPages` full pages arrive
+ *   (the result would be incomplete, so the caller must not use it)
  */
-export function ghApi(path, o = {}) {
-  const method = o.method || 'GET';
+export function collectPages(fetchPage, o = {}) {
+  const perPage = o.perPage || PAGE_SIZE;
+  const maxPages = o.maxPages || MAX_PAGES;
+  const what = o.what || 'the list';
+  const all = [];
+  for (let page = 1; page <= maxPages; page++) {
+    const rows = fetchPage(page);
+    if (!Array.isArray(rows))
+      throw new Error(`${what}: page ${page} is not a JSON array`);
+    all.push(...rows);
+    if (rows.length < perPage) return all;
+  }
+  throw new Error(
+    `${what}: stopped after ${maxPages} full pages (${maxPages * perPage} items); the list is incomplete, so it was not used`,
+  );
+}
+
+function ghOnce(method, path, query, o) {
   const a = ['api', '-X', method, path];
-  for (const [k, v] of Object.entries(o.query || {})) a.push('-f', `${k}=${v}`);
+  for (const [k, v] of Object.entries(query || {})) a.push('-f', `${k}=${v}`);
   if (o.body !== undefined) a.push('--input', '-');
-  if (o.paginate) a.push('--paginate', '--jq', '.[]');
   let out;
   try {
     out = execFileSync('gh', a, {
@@ -81,14 +104,28 @@ export function ghApi(path, o = {}) {
     err.notFound = /HTTP 404/.test(msg);
     throw err;
   }
-  if (o.paginate)
-    return out
-      ? out
-          .split('\n')
-          .filter(Boolean)
-          .map(l => JSON.parse(l))
-      : [];
   return out ? JSON.parse(out) : null;
+}
+
+/**
+ * One REST call through `gh api`.
+ * @param {string} path  e.g. `repos/${GH_REPO}/issues`
+ * @param {{method?:string, query?:Record<string,string|number>, body?:object,
+ *   paginate?:boolean, timeout?:number}} [o]
+ *   query    — sent as URL parameters (GET only)
+ *   body     — sent as the JSON request body (POST, PATCH, PUT, DELETE)
+ *   paginate — read every page (100 items each, see collectPages); the
+ *              response must be an array
+ * @returns {any} the parsed JSON (an array when paginate), or null when empty
+ */
+export function ghApi(path, o = {}) {
+  const method = o.method || 'GET';
+  if (!o.paginate) return ghOnce(method, path, o.query, o);
+  return collectPages(
+    page =>
+      ghOnce(method, path, {...o.query, per_page: PAGE_SIZE, page}, o) || [],
+    {what: `gh api ${method} ${path}`},
+  );
 }
 
 /**
