@@ -15,6 +15,10 @@ Run the Qariah v2 daily triage-fix loop, **rollout-aware**.
    - Prints nothing (`false`, the default): do everything below, as before.
    - Prints `TRIAGE_IN_CLOUD`: the cloud routine `qariah-daily-triage` does the triage and posts the card (`.claude/routines/qariah-daily-triage.md`). **Skip PART A and the skill's Steps 1.5, 2.5, 4 and 4b.** In PART B, run the skill's Steps 0–2 to read the queue, then only Steps 3 and 3.5. The report is the draft list and the CI follow-up only: no card, no clinical block. The skill's "Cloud mode" section explains the split.
 
+## Owner actions (every run)
+
+The card prints a `NEEDS YOU` section: the owner's next steps from `docs/operations/owner-actions.json`, checked against live state every day. When this run prints no card (`TRIAGE_IN_CLOUD`), run `~/.claude/bin/qariah-run node scripts/owner-actions.mjs --only=mac` instead (the cloud card has the rest). Copy each `NEEDS YOU` line to the top of the report, word for word, above everything else. Never edit `owner-actions.json` and never mark a step done yourself: a step is done only when its check says so. The skill's "Owner actions" section lists the reply phrases.
+
 ## Limits
 
 This run has hard limits: `runLimits.drafts` in `docs/operations/auto-sprint-policy.json`. The run-limits hook (`.claude/hooks/qariah-run-limits.sh`) enforces them.

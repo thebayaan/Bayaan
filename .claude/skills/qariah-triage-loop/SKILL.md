@@ -125,6 +125,29 @@ The marker `.claude/.shadow-run` makes the REST write helpers refuse everything 
   drafts. The cloud routine posts the card to `Daily card`. `scripts/run-health.mjs` reads the
   same switch to know where the triage lines are.
 
+## Owner actions — NEEDS YOU (every run, Mac and cloud)
+
+The owner's next steps of the cloud migration are in `docs/operations/owner-actions.json`.
+Every day, the card runs them (`daily-card.mjs` prints a `NEEDS YOU` section under the
+headline). A run that prints no card runs `node scripts/owner-actions.mjs` instead (after the
+cutover, the Mac task runs `--only=mac`). Copy each `NEEDS YOU` line to the top of the report,
+word for word. Put `WAITING` and `NOT CHECKED` lines under `OWNER-OWED`. Each check reads live
+state, so a step is done only when its check says so. Never edit `owner-actions.json` in the
+loop, and never mark a step done by hand.
+
+When Omar replies with one of these phrases, a session (not the loop) does what the
+`replies` table in `owner-actions.json` says, in a small PR:
+
+| Reply | Item | The session |
+|---|---|---|
+| `play fixed` | `play-vitals-permission` | sets `status: "owner-acted"` + `statusDate` |
+| `build <N> fixes #<a> #<b>` | `unclaimed-builds` | runs `stamp-fixed-in.mjs --build=<N> --issues=<a>,<b>`, then with `--apply` |
+| `none for <N>` | `unclaimed-builds` | adds `"<N>"` to `noFixBuilds` |
+| `switch triage to cloud` | `shadow-week` | `SHADOW=0` in the routine, `triageRunsInCloud: true`, `cutoverDate` on `phase2-decision` |
+| `billing fixed` | `github-billing` | sets `status: "done"` + `statusDate` |
+| `merge 502` | `ci-back-to-hosted` | checks the hosted dry run ended `success`, then merges PR #502 |
+| `phase 2 yes` / `phase 2 no` | `phase2-decision` | sets `status: "done"`, `statusDate`, `answer` |
+
 ## Step 0 — Connectivity guard (skip cleanly when offline)
 
 The owner's machine may be offline when the task fires. Do NOT error — skip the day.
@@ -654,6 +677,7 @@ CI
 
 OWNER-OWED
   1. <action> — <deadline or trigger>
+  <each WAITING / NOT CHECKED line from the owner actions, word for word>
 ```
 
 Rules for the block:

@@ -1,0 +1,159 @@
+{
+  "_comment": "The owner's next steps for the Claude Cloud migration (planning/claude-cloud-migration-plan.md §12). scripts/owner-actions.mjs reads this file every day, runs the named check of each item, and prints `NEEDS YOU · <prompt>` only when Omar must act. The daily card prints the same lines under NEEDS YOU. The loop NEVER edits this file. A check computes done-ness from live state (GitHub, the policy file, the card comments, the disk). Only the fields `status`, `statusDate`, `answer`, `cutoverDate` and `noFixBuilds` are written by hand: a session writes them in a small PR when Omar sends one of the reply phrases below. The script fills the placeholders in braces ({build}, {need}, ...).",
+  "version": 1,
+  "replies": [
+    {
+      "phrase": "play fixed",
+      "item": "play-vitals-permission",
+      "session": "Set status \"owner-acted\" and statusDate (today) on the item. The check then waits graceDays for a clean cloud card."
+    },
+    {
+      "phrase": "build <N> fixes #<a> #<b>",
+      "item": "unclaimed-builds",
+      "session": "Run `node scripts/stamp-fixed-in.mjs --build=<N> --issues=<a>,<b>` (dry run), then again with `--apply`. The labels are the record; this file does not change."
+    },
+    {
+      "phrase": "none for <N>",
+      "item": "unclaimed-builds",
+      "session": "Add \"<N>\" to noFixBuilds on the item. The card's RELEASE WATCH then stops listing that build too."
+    },
+    {
+      "phrase": "switch triage to cloud",
+      "item": "shadow-week",
+      "session": "In one PR: set the first line of .claude/routines/qariah-daily-triage.md to SHADOW=0, set \"triageRunsInCloud\": true in docs/operations/auto-sprint-policy.json, and set cutoverDate (today) on the phase2-decision item. Then change the first line of the routine prompt at https://claude.ai/code/routines to SHADOW=0, or give Omar that exact edit. Follow docs/operations/cloud-triage.md §3."
+    },
+    {
+      "phrase": "billing fixed",
+      "item": "github-billing",
+      "session": "Set status \"done\" and statusDate (today) on the item."
+    },
+    {
+      "phrase": "merge 502",
+      "item": "ci-back-to-hosted",
+      "session": "Check that the newest Diagnostics Watch run on qariah/ci-back-to-hosted ended `success`. Then merge PR #502 with a merge commit. The merge is the record; this file does not change."
+    },
+    {
+      "phrase": "phase 2 yes",
+      "item": "phase2-decision",
+      "session": "Set status \"done\", statusDate (today) and answer \"yes\" on the item. Then plan Phase 2 (plan §12) in a new PR."
+    },
+    {
+      "phrase": "phase 2 no",
+      "item": "phase2-decision",
+      "session": "Set status \"done\", statusDate (today) and answer \"no\" on the item."
+    }
+  ],
+  "items": [
+    {
+      "id": "play-vitals-permission",
+      "title": "The cloud Play key reads Play vitals",
+      "phase": "1",
+      "notBefore": "2026-09-30",
+      "check": "cloud-card-play-error",
+      "graceDays": 2,
+      "promptWhenDue": "The cloud card cannot read Play vitals (it shows \"Play · seen error\"). Open https://play.google.com/console → Users and permissions → the qariah-cloud-triage service account → App permissions → Qariah. Make sure \"View app quality information\" is checked, then click Save. Then reply 'play fixed'.",
+      "promptWhenBlocked": "The cloud card still shows the Play error {days} days after your change on {statusDate}. Open https://play.google.com/console → Users and permissions → the qariah-cloud-triage service account. Make sure \"View app quality information\" is checked for Qariah under App permissions. Click Save, then reply 'play fixed' again.",
+      "waitingAfterReply": "Play permission changed on {statusDate}. The loop waits for a cloud card without the Play error (Google can take 48 hours).",
+      "doneWhen": "The newest cloud card with a Play line shows Play numbers, not \"Play · seen error\".",
+      "status": null,
+      "statusDate": null
+    },
+    {
+      "id": "unclaimed-builds",
+      "title": "Each shipped build records what it fixes",
+      "phase": "0.4",
+      "notBefore": null,
+      "check": "unclaimed-builds",
+      "promptWhenDue": "Build {build} shipped, but no issue says it fixes anything. Reply 'build {build} fixes #<n> #<n>' with the issue numbers, or reply 'none for {build}'.",
+      "doneWhen": "Each build in engagement.buildsToWatch above both production builds has an issue labelled fixed-in:<build>, a row under Fixed in build in docs/operations/triage-state.md, or an entry in noFixBuilds.",
+      "noFixBuilds": []
+    },
+    {
+      "id": "shadow-week",
+      "title": "Seven clean shadow days, then triage moves to the cloud",
+      "phase": "1",
+      "notBefore": null,
+      "check": "shadow-week",
+      "countFrom": "2026-09-28",
+      "daysNeeded": 7,
+      "waiting": "Cloud shadow week: {done} of {needed} clean days since {countFrom}. The check of the shadow card numbers against the Mac card is by hand: the Mac card is not on GitHub.",
+      "promptWhenDue": "The cloud triage ran cleanly {done} days. Reply 'switch triage to cloud' and a session will: set SHADOW=0 in the routine, set triageRunsInCloud=true, and keep the Mac for fixes and shipping only.",
+      "doneWhen": "\"triageRunsInCloud\": true in docs/operations/auto-sprint-policy.json."
+    },
+    {
+      "id": "github-billing",
+      "title": "GitHub Actions can run again",
+      "phase": "1",
+      "notBefore": "2026-10-01",
+      "check": "github-billing",
+      "pr": 502,
+      "promptWhenDue": "Fix the GitHub payment at https://github.com/settings/billing and set an Actions spending limit above $0. Then reply 'billing fixed'.",
+      "doneWhen": "Omar replied 'billing fixed', or PR #502 is no longer open.",
+      "status": null,
+      "statusDate": null
+    },
+    {
+      "id": "ci-back-to-hosted",
+      "title": "CI runs on GitHub-hosted runners again (PR #502)",
+      "phase": "1",
+      "notBefore": "2026-10-01",
+      "after": ["github-billing"],
+      "check": "pr-merged",
+      "pr": 502,
+      "promptWhenDue": "Run this command: gh workflow run diagnostics-watch.yml -R omar-zarka/qariah-v2 --ref qariah/ci-back-to-hosted -f dry_run=true — then open https://github.com/omar-zarka/qariah-v2/actions/workflows/diagnostics-watch.yml. If the run ends 'success', reply 'merge 502'.",
+      "promptWhenBlocked": "PR #502 is closed and not merged, so CI still uses the Mac runner. Tell a session how CI must leave the Mac: https://github.com/omar-zarka/qariah-v2/pull/502",
+      "waitingAfterReply": "You said 'merge 502' on {statusDate}. A session must merge PR #502.",
+      "doneWhen": "PR #502 is merged.",
+      "status": null,
+      "statusDate": null
+    },
+    {
+      "id": "remove-runner",
+      "title": "The self-hosted runner qariah-mac is gone",
+      "phase": "1",
+      "notBefore": null,
+      "after": ["ci-back-to-hosted"],
+      "check": "runner-present",
+      "runnerName": "qariah-mac",
+      "promptWhenDue": "PR #502 is merged. Remove the Mac runner with this command: cd ~/actions-runner && ./svc.sh stop && ./svc.sh uninstall && ./config.sh remove --token \"$(gh api -X POST repos/omar-zarka/qariah-v2/actions/runners/remove-token --jq .token)\"",
+      "doneWhen": "GET repos/omar-zarka/qariah-v2/actions/runners lists no runner named qariah-mac."
+    },
+    {
+      "id": "disk-for-shipping",
+      "title": "The Mac has disk space for the 3pm ship run",
+      "phase": "0.3",
+      "notBefore": null,
+      "check": "disk-for-shipping",
+      "macOnly": true,
+      "promptWhenDue": "Free {need} GB before the next 3pm ship run ({free} GB free, a build needs {floor} GB, {drafts} loop drafts wait to ship). Run ~/.claude/bin/qariah-disk-report.sh to see what is large.",
+      "doneWhen": "Free disk on $HOME is at or above runLimits.diskFloorGB.build, or no loop draft waits to ship."
+    },
+    {
+      "id": "phase2-decision",
+      "title": "Decide Phase 2 (the cloud drafts the fixes too)",
+      "phase": "2",
+      "notBefore": null,
+      "after": ["shadow-week"],
+      "check": "phase2-decision",
+      "daysAfterCutover": 14,
+      "cutoverDate": null,
+      "promptWhenDue": "Decide Phase 2: should the cloud also draft the fixes? Reply 'phase 2 yes' or 'phase 2 no'.",
+      "waitingNoCutoverDate": "Triage runs in the cloud, but cutoverDate is not recorded on phase2-decision in docs/operations/owner-actions.json. A session must record it.",
+      "doneWhen": "Omar replied 'phase 2 yes' or 'phase 2 no' (status \"done\").",
+      "status": null,
+      "statusDate": null,
+      "answer": null
+    },
+    {
+      "id": "user-level-guard-block",
+      "title": "Remove the old user-level publish-guard block",
+      "phase": "0.1",
+      "notBefore": null,
+      "check": "user-level-guard-block",
+      "macOnly": true,
+      "branch": "release/3.2.0-pre-sdk56",
+      "promptWhenDue": "The release branch is gone, so the old publish-guard block in ~/.claude/settings.json is not needed. Run this command (it keeps a backup first): cp ~/.claude/settings.json ~/.claude/settings.json.bak-guard && jq 'del(.hooks.PreToolUse[]? | select(.matcher == \"Bash\" and ([.hooks[]?.command // \"\"] | join(\" \") | contains(\"qariah-publish-guard\")))) | if .hooks.PreToolUse == [] then del(.hooks.PreToolUse) else . end | if .hooks == {} then del(.hooks) else . end' ~/.claude/settings.json.bak-guard > ~/.claude/settings.json",
+      "doneWhen": "~/.claude/settings.json has no hook that runs qariah-publish-guard."
+    }
+  ]
+}

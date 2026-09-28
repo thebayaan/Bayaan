@@ -12,6 +12,7 @@ keys, so it cannot publish.
 | Cutover switch | `triageRunsInCloud` in `docs/operations/auto-sprint-policy.json` |
 | Card and run-health lines | pinned issues `Daily card` and `Daily card (shadow)` (label `ops`) |
 | Watchdog | `.github/workflows/run-health.yml` → `scripts/run-health.mjs` (23:30 UTC) |
+| Omar's next steps (the card's `NEEDS YOU`) | `docs/operations/owner-actions.json` → `scripts/owner-actions.mjs` |
 
 Cloud facts used here: [cloud environments](https://code.claude.com/docs/en/cloud-environments),
 [routines](https://code.claude.com/docs/en/routines).
