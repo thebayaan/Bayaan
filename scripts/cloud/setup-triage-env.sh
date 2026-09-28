@@ -175,7 +175,7 @@ probe_out="$(SA_FILE="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$sa}" node -e '
       fetch(`${env.SENTRY_REGION_HOST.replace(/\/+$/, "")}/api/0/organizations/${env.SENTRY_ORG}/`, {
         headers: {authorization: `Bearer ${env.SENTRY_READ_TOKEN}`}, signal: t()}));
     await probe("posthog", ["POSTHOG_PERSONAL_API_TOKEN", "POSTHOG_PROJECT_ID", "POSTHOG_HOST"], () =>
-      fetch(`${env.POSTHOG_HOST.replace(/\/+$/, "")}/api/projects/${env.POSTHOG_PROJECT_ID}/`, {
+      fetch(`${env.POSTHOG_HOST.replace(/\/+$/, "")}/api/projects/${env.POSTHOG_PROJECT_ID}/feature_flags/?limit=1`, {
         headers: {authorization: `Bearer ${env.POSTHOG_PERSONAL_API_TOKEN}`}, signal: t()}));
     let sa = null;
     try { sa = JSON.parse(readFileSync(env.SA_FILE, "utf8")); } catch {}
