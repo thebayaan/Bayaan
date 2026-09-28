@@ -334,7 +334,7 @@ if (analyticsEnabled) {
 // `boot_risk` person property. The options are the options that the provider
 // used before. The provider set `captureAppLifecycleEvents: true` itself
 // (autocapture is not `false`), so this code sets it explicitly.
-// Plan: planning/anr-hotfix-v2-plan.md, section 2.2 (on the hotfix line).
+// Plan: planning/anr-hotfix-v2-plan.md, section 2.2.
 const posthogClient = new PostHog(
   process.env.EXPO_PUBLIC_POSTHOG_API_KEY || 'phc_disabled_placeholder',
   {
