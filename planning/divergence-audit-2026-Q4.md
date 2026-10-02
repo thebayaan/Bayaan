@@ -10,8 +10,8 @@ ledger status edits are the only changes. No app code changed. Nothing went to u
 2. **What Omar must do.**
    - Decide on the upstream round-up comment in [§5](#5-upstream-pr-queue-at-thebayaanbayaan).
      The draft is below. The audit did not post it.
-   - Schedule the upstream absorption (21 commits, 9 conflicting files). See §2.
-   - Decide on PR [#284](https://github.com/omar-zarka/qariah-v2/pull/284) (the mini-player ✕). See §3.
+   - The upstream absorption is TECH_DEBT #226 (PLANNED, first story of the next sprint). See §2.
+   - The mini-player ✕ removal is TECH_DEBT #227 (PLANNED, next sprint). See §3.
 3. **Where each thing is.**
    - This report: `planning/divergence-audit-2026-Q4.md` on branch `chore/divergence-audit-2026-10-02`.
    - Ledger edits: `DIVERGENCE_LEDGER.md` on the same branch (11 status cells and one audit-log entry).
