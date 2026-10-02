@@ -33,14 +33,11 @@
     ],
     "requireChecksGreen": true,
     "checksGreenScript": "node scripts/local-pr-checks.mjs --pr=<n>",
-    "localChecksFallback": {
-      "_comment": "TEMPORARY — owner decision 2026-09-21. GitHub Actions cannot start jobs (account billing) since 2026-09-14, so no PR can have green checks. Until `until`, a check that failed ONLY with the billing message counts as green when its local equivalent passes on the PR head (gate workflows) or is ignored (advisory workflows). Any other failure still blocks. The fallback turns itself off after `until`; delete this block when Actions runs green again.",
-      "until": "2026-10-01",
-      "advisoryWorkflows": [
-        "Claude Code Review",
-        "EAS Update Preview"
-      ]
-    },
+    "advisoryWorkflows": [
+      "Claude Code Review",
+      "EAS Update Preview"
+    ],
+    "_advisoryComment": "A failed check of an advisory workflow does not block adoption (the same set check-ci-health.mjs reports as WARN, not ALERT). Both run only on demand since 2026-09-27.",
     "requireMergeableAgainstBase": true,
     "max": 8
   },

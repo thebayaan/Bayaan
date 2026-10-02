@@ -37,8 +37,9 @@ meant to be **unattended on a daily schedule**.
 
 This loop **drafts and verifies; a human merges.** Restating the load-bearing rails:
 
-- **DRAFT PRs only.** Never `gh pr merge`, never mark ready-to-merge. `claude-code-review.yml`
-  auto-reviews each draft; a human merges after the device/OEM check one Pixel 3 can't give
+- **DRAFT PRs only.** Never `gh pr merge`, never mark ready-to-merge. The auto-sprint runs
+  `/code-review` on each draft it adopts (`claude-code-review.yml` runs only on the
+  `claude-review` label); a human merges after the device/OEM check one Pixel 3 can't give
   (hard-rule #5 / #15 — a green tsc + one-device smoke is necessary, not sufficient). **The
   sanctioned merge path is a sprint's `qariah-post-sprint` Step 0.6 adoption** — kickoff Step 3.5
   surfaces these `remediation-drafted` drafts, and post-sprint merges the sound ones into the

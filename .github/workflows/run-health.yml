@@ -35,7 +35,7 @@ permissions:
 jobs:
   check:
     name: Check the daily runs
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5

@@ -12,11 +12,34 @@ retired, or changes status — it exists so automation status is never ambiguous
 
 ## GitHub Actions (`.github/workflows/`)
 
-**Billing/firing state (2026-06-05):** healthy — runs are executing and billing
-is NOT blocked. (Sprint 25 saw an org-level Actions billing block that failed
-all checks identically; that has since cleared. If you see a uniform
-"FAILURE / The job was not started because recent account payments have failed",
-it's billing infra, not code — CLAUDE.md Sprint 26 learning #1.)
+**Billing/firing state (2026-09-27):** GitHub Actions stopped on 2026-09-14 22:10 UTC
+because a payment failed ("recent account payments have failed or your spending limit
+needs to be increased"). From 2026-09-23 the workflows ran on the owner's Mac as the
+self-hosted runner `qariah-mac` (PR #467). **They run on GitHub-hosted `ubuntu-latest`
+runners again** once the payment works. Set the Actions spending limit above $0 (GitHub →
+Settings → Billing and plans), so an overage slows the bill instead of stopping CI. A
+uniform "The job was not started because recent account payments have failed" on every
+check is billing, not code (CLAUDE.md Sprint 26 learning #1).
+
+### Runners
+
+| Runner | Used by | Status |
+|---|---|---|
+| GitHub-hosted `ubuntu-latest` | every workflow in the table below | ✅ **current** |
+| Self-hosted `qariah-mac` (the owner's Mac, `~/actions-runner`, launchd agent `actions.runner.omar-zarka-qariah-v2.qariah-mac`) | none since this change | 🗑️ **retired** — remove it (steps below) |
+
+**Remove the self-hosted runner** (after the first green hosted run of Diagnostics Watch):
+
+```bash
+cd ~/actions-runner
+./svc.sh stop        # stop the launchd agent
+./svc.sh uninstall   # remove ~/Library/LaunchAgents/actions.runner.omar-zarka-qariah-v2.qariah-mac.plist
+./config.sh remove --token "$(gh api -X POST repos/omar-zarka/qariah-v2/actions/runners/remove-token --jq .token)"
+```
+
+Then open GitHub → the repository → Settings → Actions → Runners and check that
+`qariah-mac` is gone (if it is still there, select it → Remove). After that you can delete
+`~/actions-runner`.
 
 | Workflow | Trigger | Does | Secrets | Status | Disposition |
 |---|---|---|---|---|---|
@@ -24,7 +47,7 @@ it's billing infra, not code — CLAUDE.md Sprint 26 learning #1.)
 | `branding-conformance.yml` | push + PR | lints for hardcoded `Bayaan` / `thebayaan.com` outside `config/branding.*` | none | ✅ green | **keep** (hard CI gate) |
 | `lint.yml` | push + PR | ESLint (`no-dupe-keys: error` since S29) | none | ✅ green | **keep** |
 | `test.yml` | push + PR | unit tests (`verify-version-sync` etc.) | none | ✅ green | **keep** |
-| `claude-code-review.yml` | pull_request | runs `/code-review` on the PR | `CLAUDE_CODE_OAUTH_TOKEN` | ✅ green (2–12 min) | **keep** — this is our PR-review automation |
+| `claude-code-review.yml` | **on demand only:** the `claude-review` label on a PR (since 2026-09-27; it used 645 min in 30 days) | runs `/code-review` on the PR | `CLAUDE_CODE_OAUTH_TOKEN` | ✅ when started by the label | **keep** — the daily auto-sprint runs `/code-review` itself on what it ships |
 | `claude.yml` | `@claude` mention on PR comment / review | on-demand Claude assist | `CLAUDE_CODE_OAUTH_TOKEN` | ✅ (on-demand) | **keep** |
 | `eas-update-preview.yml` | **manual only:** dispatch (Actions tab → Run workflow → pick the branch) or the `eas-preview` label on a PR (fork PRs also need the author allowlist). No push trigger since 2026-09-27. | EAS OTA preview build | `EXPO_TOKEN` | ✅ when started by hand; a push does not start it (security model in file header) | **keep** — note the author gate is intentional |
 | `publish-trending.yml` | cron `0 0,12 * * *` (twice daily) + dispatch | regenerates `top-reciters.json` in R2 from PostHog | `POSTHOG_PERSONAL_API_TOKEN`, `POSTHOG_PROJECT_ID`, `POSTHOG_HOST`, `CF_ACCT_ID`, `CF_ACCESS_ID`, `CF_SECRET_KEY`, `CF_BUCKET` | ✅ green — **fired successfully 2026-06-06 03:52** (TECH_DEBT #40 secrets confirmed set) | **keep** |
@@ -111,8 +134,8 @@ variables → Actions, or `gh secret set UPSTREAM_SYNC_PAT`). Set the value via 
 
 ## PR review / merge policy
 
-- **Review:** `claude-code-review.yml` runs `/code-review` on every PR
-  (human-in-loop). Keep.
+- **Review:** the daily auto-sprint runs `/code-review` on every PR it ships.
+  `claude-code-review.yml` runs only when someone adds the `claude-review` label.
 - **Merge:** **human-in-loop by default.** Even a fully-green, zero-conflict
   weekly upstream-sync PR awaits a human merge — the upstream-absorption surface
   is exactly where silent regressions hide (S29 rule #5: an upstream sync always

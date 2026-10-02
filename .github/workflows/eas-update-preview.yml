@@ -69,7 +69,7 @@ concurrency:
 jobs:
   publish:
     name: Publish JS bundle to branch channel
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     if: |
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request_target' &&

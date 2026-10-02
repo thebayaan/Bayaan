@@ -175,7 +175,7 @@ Skill `qariah-triage-remediate` (`/qariah-triage-remediate`) works the
 `sentry`/`bug` queue: picks the highest-severity actionable issue, drafts a
 minimal fix on `qariah/fix-*`, runs the static gates **plus a Pixel-3 release
 smoke**, and opens a **DRAFT PR** with an explicit "device verification still
-needed" checklist. `claude-code-review.yml` auto-reviews. **A human merges** —
+needed" checklist. The auto-sprint runs `/code-review` when it adopts the draft (`claude-code-review.yml` runs only on the `claude-review` label). **A human merges** —
 the routine never merges, never force-pushes, never writes external state, and
 never code-fixes a PostHog `investigate` issue.
 
