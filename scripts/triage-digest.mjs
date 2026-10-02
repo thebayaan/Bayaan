@@ -32,7 +32,14 @@
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {dirname, join} from 'node:path';
-import {gh, GH_REPO, ensureLabels} from './lib/triage-common.mjs';
+import {
+  GH_REPO,
+  createIssue,
+  ensureLabels,
+  listIssues,
+  pinIssue,
+  updateIssue,
+} from './lib/triage-common.mjs';
 import {
   classify,
   parseTriageState,
@@ -75,23 +82,11 @@ function loadLedger() {
 }
 
 function listOpenIssues() {
-  const raw = gh([
-    'issue',
-    'list',
-    '--repo',
-    GH_REPO,
-    '--state',
-    'open',
-    '--limit',
-    '400',
-    '--json',
-    'number,title,labels,url',
-  ]);
-  return JSON.parse(raw).map(i => ({
+  return listIssues({state: 'open', limit: 400}).map(i => ({
     number: i.number,
     title: i.title,
     url: i.url,
-    labels: (i.labels || []).map(l => l.name),
+    labels: i.labels.map(l => l.name),
   }));
 }
 
@@ -302,7 +297,7 @@ function renderBody(
     '- **🚨 incidents** = one root cause, many member signals (the de-dup). Fix the root, the members quiet.',
   );
   L.push(
-    '- **📦 waiting for a release** = a build already carries the fix (`fixed-in:<build>`). Not open work. `prod-close.mjs` closes these when production reaches the build (and the flag is fully on, for `behind-flag:<key>`).',
+    '- **📦 waiting for a release** = a build already carries the fix (`fixed-in:<build>`). Not open work. `prod-close.mjs` closes these when production reaches the build (and the flag is on for that production build, for `behind-flag:<key>`).',
   );
   L.push(
     '- Closing/reopening is `triage-lifecycle.mjs`; this digest only reports.',
@@ -321,48 +316,21 @@ function upsertDigestIssue(body, dryRun) {
   ensureLabels([DIGEST_LABEL], false);
   let existing = [];
   try {
-    existing = JSON.parse(
-      gh([
-        'issue',
-        'list',
-        '--repo',
-        GH_REPO,
-        '--label',
-        DIGEST_LABEL,
-        '--state',
-        'open',
-        '--limit',
-        '5',
-        '--json',
-        'number',
-      ]),
-    );
+    existing = listIssues({state: 'open', labels: DIGEST_LABEL, limit: 5});
   } catch {
     /* fall through to create */
   }
   if (existing.length) {
     const num = existing[0].number;
-    gh(['issue', 'edit', String(num), '--repo', GH_REPO, '--body', body]);
+    updateIssue(num, {body});
     return num;
   }
-  const url = gh([
-    'issue',
-    'create',
-    '--repo',
-    GH_REPO,
-    '--title',
-    DIGEST_TITLE,
-    '--label',
-    DIGEST_LABEL,
-    '--body',
+  const {number: num} = createIssue({
+    title: DIGEST_TITLE,
     body,
-  ]);
-  const num = Number((url.match(/\/issues\/(\d+)/) || [])[1]);
-  try {
-    if (num) gh(['issue', 'pin', String(num), '--repo', GH_REPO]);
-  } catch {
-    /* >3 pins, or no perms — non-fatal */
-  }
+    labels: [DIGEST_LABEL],
+  });
+  if (num) pinIssue(num); // >3 pins, no perms, or GraphQL refused — non-fatal
   return num;
 }
 

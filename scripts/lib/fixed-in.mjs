@@ -8,7 +8,8 @@
 // Users:
 //   scripts/stamp-fixed-in.mjs   — writes `fixed-in:<build>` (+ `behind-flag:<key>`)
 //   scripts/prod-close.mjs       — closes an issue at production, and holds a
-//                                  `behind-flag:` issue until the flag is fully on
+//                                  `behind-flag:` issue until the flag is on for
+//                                  the production build (isFlagFullyOn)
 //   scripts/triage-lifecycle.mjs — never closes a `behind-flag:` issue on its own
 
 const FIXED_IN_RE = /^fixed-in:(\d+)$/;
@@ -116,21 +117,62 @@ export function stampComment({build, prs, flag}) {
 }
 
 /**
- * Is a PostHog feature flag FULLY on? True only when the flag is active and one
- * release-condition group sends 100% of users with no property filter. A flag
- * at 100% for a filtered group (one build, one OS) is NOT fully on: users
- * outside the filter still run without the fix. PostHog stores "100%" as
- * `rollout_percentage: 100`, and also as `null` when nobody set a number.
- * @param {?{active?:boolean, deleted?:boolean, filters?:{groups?:{rollout_percentage?:?number, properties?:object[]}[]}}} flag
+ * Does one release-condition property filter on `$app_build` include `build`?
+ * PostHog stores `exact` with a string or an array of strings. `in` is read the
+ * same way. The numeric operators compare as numbers. Any other operator (regex,
+ * is_not, ...) is not understood, so it does NOT count as a match.
  */
-export function isFlagFullyOn(flag) {
+function appBuildMatches(p, build) {
+  const op = p.operator || 'exact';
+  const b = Number(build);
+  const values = [].concat(p.value).map(v => String(v).trim());
+  if (op === 'exact' || op === 'in') return values.includes(String(b));
+  const v = Number(values[0]);
+  if (values.length !== 1 || !Number.isFinite(v)) return false;
+  if (op === 'gte') return b >= v;
+  if (op === 'gt') return b > v;
+  if (op === 'lte') return b <= v;
+  if (op === 'lt') return b < v;
+  return false;
+}
+
+/**
+ * Is a PostHog feature flag on for the users of production build `build`?
+ *
+ * True when the flag is active and one release-condition group sends 100% of
+ * its users (PostHog stores "100%" as `rollout_percentage: 100`, and also as
+ * `null` when nobody set a number), and that group has either:
+ *   - no property filter (everyone), or
+ *   - only `$app_build` filters (`exact`/`in` a list, or `gte`/`gt`/`lte`/`lt`
+ *     a number), and every one of them includes `build`.
+ * A group with any other filter (OS, OS version, person) does not count: some
+ * users of the build are outside it and run without the fix.
+ *
+ * Without `build`, only an unfiltered 100% group counts.
+ * The caller treats "could not read the flag" as NOT on (the issue stays open).
+ *
+ * @param {?{active?:boolean, deleted?:boolean, filters?:{groups?:{rollout_percentage?:?number, properties?:{key:string, operator?:string, value:any}[]}[]}}} flag
+ * @param {number} [build] the production build (versionCode)
+ */
+export function isFlagFullyOn(flag, build) {
   if (!flag || !flag.active || flag.deleted) return false;
   const groups = (flag.filters && flag.filters.groups) || [];
-  return groups.some(
-    g =>
-      (g.rollout_percentage === 100 ||
-        g.rollout_percentage === null ||
-        g.rollout_percentage === undefined) &&
-      !(g.properties || []).length,
-  );
+  return groups.some(g => {
+    const full =
+      g.rollout_percentage === 100 ||
+      g.rollout_percentage === null ||
+      g.rollout_percentage === undefined;
+    if (!full) return false;
+    const props = g.properties || [];
+    if (!props.length) return true;
+    if (
+      build === undefined ||
+      build === null ||
+      !Number.isFinite(Number(build))
+    )
+      return false;
+    return props.every(
+      p => p.key === '$app_build' && appBuildMatches(p, build),
+    );
+  });
 }

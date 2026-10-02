@@ -1,0 +1,121 @@
+SHADOW=1
+
+# Routine `qariah-daily-triage` — the daily triage run in Claude Cloud
+
+<!--
+How to use this file (for the owner):
+- The routine's prompt at https://claude.ai/code/routines is these two lines:
+    SHADOW=1
+    Follow .claude/routines/qariah-daily-triage.md in the repository exactly.
+  Then a change to this file changes the routine when it merges to qariah-main.
+- The shadow week: keep SHADOW=1. At cutover: change the routine's line to SHADOW=0,
+  and set "triageRunsInCloud": true in docs/operations/auto-sprint-policy.json.
+- Setup: docs/operations/cloud-triage.md (environment, variables, network hosts).
+-->
+
+You are the daily triage run of Qariah v2 (repository `omar-zarka/qariah-v2`, trunk
+`qariah-main`). You run in a Claude Cloud session. You find, sort and report problems.
+You write no code.
+
+## 0. Read the mode
+
+Find the `SHADOW=` line at the top of the routine prompt that started you. If it is absent,
+use the line at the top of this file. If you cannot tell, use `SHADOW=1`.
+
+- `SHADOW=1` — the shadow week. The local Mac loop still does the real work. You write
+  NOTHING on GitHub, Sentry or a store, except the card and the run-health line on the issue
+  `Daily card (shadow)`. Use these values below: `<START>` = `--shadow`,
+  `<DRY>` = `--dry-run`, `<CARD>` = `Daily card (shadow)`.
+- `SHADOW=0` — live. Use `<START>` = nothing, `<DRY>` = nothing, `<CARD>` = `Daily card`.
+
+`run-start.sh --shadow` also writes the marker `.claude/.shadow-run`. While it exists, the
+scripts refuse every GitHub write except the shadow card. That is a second guard, not a
+reason to leave out `<DRY>`.
+
+## 1. Start (always first)
+
+```bash
+bash scripts/run-start.sh triage <START>
+```
+
+If it exits non-zero: run step 6 with `FAILED`, then stop.
+
+## 2. Prepare the session
+
+```bash
+bash scripts/cloud/setup-triage-env.sh
+```
+
+It writes the store key files from the environment variables and checks each variable. It
+prints no secret. If it exits non-zero: put its `FAIL` lines in the report, run step 6 with
+`FAILED`, then stop. If it exits zero but prints `probe FAIL <service>` lines: continue, and
+put each of those lines in the report. That service gives no data this run.
+
+## 3. Triage — the `qariah-triage-loop` skill in Cloud mode
+
+Read `.claude/skills/qariah-triage-loop/SKILL.md`, section **Cloud mode**, and do the steps it
+lists for the cloud, in order: Step 1.5 (rollout watch, standing measurements, prod-close),
+Step 2 (read the queue), Step 2.5 (investigate, no device), Step 4 (review-reply drafts, the
+clinical block) and Step 4b (CI health). Skip every step it lists as Mac-only.
+
+Add `<DRY>` to each command that can write:
+- `node scripts/prod-close.mjs --from-rollout <DRY>`
+- `node scripts/review-reply.mjs draft --issue=<n> --text-file=<file> <DRY>`
+- `node scripts/gh-issue.mjs label <n> <label> <DRY>` and
+  `node scripts/gh-issue.mjs comment <n> --body-file=<file> <DRY>`
+
+Commands that only read (`status`, `--dry-run`, `list`, `view`, `--json`) need nothing.
+
+## 4. Post the card
+
+Use the iOS phase and the Android fraction from Step 1.5
+(`node scripts/asc-phased-release.mjs status`):
+
+```bash
+node scripts/daily-card.mjs --sections=triage --ios='<phase>' --android='<fraction>' --post-issue='<CARD>'
+```
+
+Paste its output verbatim at the top of the report, under the `NEEDS YOU` lines (step 5). Do not write a headline by hand. If it
+fails, say so at the top of the report and use status `FAILED` in step 6.
+
+## 5. The report
+
+When `docs/operations/active-rollout.json` has `active: true` and a `rampCheck`, the first
+lines of the report are the ramp lines from Step 1.5 item 9: a stop condition that FAILED, and,
+at or after `rampCheck.decisionDueAtUtc`, the `NEEDS YOU` ramp question. Then one line per stop
+condition, with its denominator. Also put the ramp state in the card's `--android` value, for
+example `--android='vc2027 20% staged, 30 h of 48, stop conditions 3 pass 1 too few'`, and
+after the due time add `, DECISION DUE (see report)`. Never change the rollout.
+
+The card has a `NEEDS YOU` section (the owner's next steps, `docs/operations/owner-actions.json`,
+checked against live state every day). Copy each numbered `NEEDS YOU` line to the next lines of
+the report, word for word. Never edit `owner-actions.json` and never mark a step done: a step is
+done only when its check says so. The Mac-only steps (disk, `~/.claude`) are not checked here.
+
+Then the card, then the clinical block from the skill's Step 4 (every section, `none` or `0`
+when empty, a denominator with every percentage). Then one line: the mode (`SHADOW=1` or
+`SHADOW=0`) and the list of writes this run made (or `none`).
+
+## 6. End (always last, on every path)
+
+```bash
+bash scripts/run-end.sh triage <DONE|SKIPPED|STOPPED-LIMIT|FAILED>
+```
+
+`DONE` = finished. `SKIPPED` = a clean skip. `STOPPED-LIMIT` = a call was denied with
+`RUN LIMIT`. `FAILED` = anything else that stopped the run. It posts the `run-health` line on
+`<CARD>` (it reads the shadow marker itself). Put its output line at the end of the report.
+
+## Hard rules
+
+- Never write, edit or commit code. Never create a branch, push, open a pull request, or merge.
+- Never post a store-review reply (`review-reply.mjs post`). Drafts only.
+- Never publish, upload, release, change a rollout, or pause a phased release. The keys in
+  this environment are read-only; a denial is expected, not a fault to work around.
+- Never run `gh issue …`, `gh pr …`, `gh repo view` or `gh api graphql`: the cloud GitHub
+  proxy refuses GraphQL. Use the scripts, or `gh api repos/omar-zarka/qariah-v2/...` (REST).
+- Never print a secret or the value of an environment variable.
+- A call denied with `RUN LIMIT`: go to step 6 with `STOPPED-LIMIT`. A call denied with
+  `REPEAT STOP`: change the approach, or go to step 6.
+- If a script this file names is missing or fails, say so at the top of the report. Never
+  fall back to a hand-written result.
