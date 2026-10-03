@@ -154,7 +154,7 @@
       ],
       "check": "phase2-decision",
       "daysAfterCutover": 14,
-      "cutoverDate": null,
+      "cutoverDate": "2026-10-03",
       "promptWhenDue": "Decide Phase 2: should the cloud also draft the fixes? Reply 'phase 2 yes' or 'phase 2 no'.",
       "waitingNoCutoverDate": "Triage runs in the cloud, but cutoverDate is not recorded on phase2-decision in docs/operations/owner-actions.json. A session must record it.",
       "doneWhen": "Omar replied 'phase 2 yes' or 'phase 2 no' (status \"done\").",

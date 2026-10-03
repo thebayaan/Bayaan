@@ -454,7 +454,9 @@ describe('phase2-decision', () => {
     assert.equal(rs[1].state, 'blocked');
   });
   it('waits for a session when cutoverDate is missing', () => {
-    assert.equal(withShadow(item('phase2-decision')).state, 'waiting');
+    // Set cutoverDate here: the live file records the real date after the cutover.
+    const p2 = {...item('phase2-decision'), cutoverDate: null};
+    assert.equal(withShadow(p2).state, 'waiting');
   });
   it('says nothing until 14 days after the cutover, then asks', () => {
     const p2 = {...item('phase2-decision'), cutoverDate: '2026-10-07'};
