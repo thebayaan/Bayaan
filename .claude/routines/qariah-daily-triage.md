@@ -1,4 +1,4 @@
-SHADOW=1
+SHADOW=0
 
 # Routine `qariah-daily-triage` — the daily triage run in Claude Cloud
 

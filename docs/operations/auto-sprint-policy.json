@@ -14,7 +14,7 @@
     "staleMarkerHours": 8
   },
   "_triageRunsInCloud": "The cutover switch of the cloud triage routine (planning/claude-cloud-migration-plan.md §12 Phase 1, docs/operations/cloud-triage.md). false (now, and during the shadow week): the local 1pm task qariah-daily-triage-fix-loop runs every step, and the cloud routine runs in shadow mode and posts to the issue 'Daily card (shadow)'. true (at cutover): the local task drops Part A and Steps 1.5, 2.5 and 4 and keeps Steps 3 and 3.5 only; the routine posts the card to 'Daily card'. scripts/run-health.mjs reads it to know where the triage lines are.",
-  "triageRunsInCloud": false,
+  "triageRunsInCloud": true,
   "adopt": {
     "_comment": "Draft PRs the daily fix loop already opened, reviewed twice, and smoke-tested. Adopt = merge into the sprint branch so they ride Tier 1 + /code-review + the Tier-2 release boot gate + beta. DISCOVERY (fixed 2026-09-07 after the e2e dry run found the label on the ISSUES only): a PR is a loop draft when it carries the label OR its branch matches a loop pattern; either alone is enough.",
     "label": "remediation-drafted",
