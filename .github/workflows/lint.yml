@@ -1,10 +1,17 @@
 name: Lint & Typecheck
 
+# Inherited from Bayaan, where the branches are main/develop. Qariah's are
+# qariah-main and release/**, so GitHub never ran this gate on the fork (the
+# same bug test.yml had). TypeScript and the JS duplicate-key check block;
+# Prettier and the full ESLint run stay advisory below.
 on:
   push:
-    branches: [main, develop]
+    branches: [qariah-main, 'release/**']
   pull_request:
-    branches: [main, develop]
+    branches: [qariah-main, 'release/**']
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -12,16 +19,18 @@ concurrency:
 
 jobs:
   check:
-    name: Prettier, ESLint, TypeScript
+    # Only TypeScript and the duplicate-key check block. Prettier and the full
+    # ESLint run are advisory (see below), so the name says so.
+    name: TypeScript + duplicate keys (blocking); Prettier, ESLint (advisory)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
@@ -43,6 +52,31 @@ jobs:
         if: success() || failure()
         continue-on-error: true
         run: npm run lint
+
+      # Blocking. A duplicate key in an object literal (JS keeps the last one)
+      # shipped a broken Listen tab in 3 builds (Sprint 26). tsc reports a
+      # duplicate key in a TS file (TS1117), but it does not check JS files,
+      # and the full ESLint run above is advisory. So this step checks the JS
+      # files only, with ESLint's default parser and this one rule.
+      # ESLint skips dot-folders, so `.claude/hooks` is a separate argument.
+      # Each file parses as an ES module; today all of them parse.
+      # --no-inline-config ignores disable comments for rules that this
+      # minimal config does not load.
+      - name: Duplicate object keys (JS)
+        if: success() || failure()
+        run: >-
+          npx eslint --no-eslintrc --no-inline-config
+          --no-error-on-unmatched-pattern
+          --env es2024,node,browser
+          --parser-options 'ecmaVersion:latest'
+          --parser-options 'sourceType:module'
+          --rule 'no-dupe-keys: error'
+          --ext .js,.cjs,.mjs
+          --ignore-pattern 'node_modules/'
+          --ignore-pattern 'ios/'
+          --ignore-pattern 'android/'
+          --ignore-pattern '.claude/worktrees/'
+          . .claude/hooks
 
       - name: TypeScript
         if: success() || failure()

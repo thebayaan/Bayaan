@@ -32,15 +32,19 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, pinned 2026-10-03
         with:
           fetch-depth: 1
 
       - name: Run Claude Code Review
         id: claude-review
-        uses: anthropics/claude-code-action@v1
+        uses: anthropics/claude-code-action@cab360f6565aa35a51d6ce9e43f1f4287c0a32ea # v1, pinned 2026-10-03
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Known exception to the SHA pins: the action installs this plugin
+          # from the newest commit of anthropics/claude-code, and the plugin
+          # runs with CLAUDE_CODE_OAUTH_TOKEN. The workflow runs only when a
+          # person adds the `claude-review` label.
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
           plugins: 'code-review@claude-code-plugins'
           # Sprint 26 CI-5: in addition to the standard /code-review check,

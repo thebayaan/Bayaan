@@ -26,7 +26,7 @@ BRANCH="${BRANCH:-qariah-main}"
 #
 # Workflow → check name mapping (as of Sprint 26):
 #   .github/workflows/branding-conformance.yml → "No hardcoded Bayaan brand strings"
-#   .github/workflows/lint.yml                  → "Prettier, ESLint, TypeScript"
+#   .github/workflows/lint.yml                  → "TypeScript + duplicate keys (blocking); Prettier, ESLint (advisory)"
 #   .github/workflows/test.yml                  → "Jest"
 #
 # `claude-code-review.yml` ("claude-review") is NOT required: since 2026-09-27 it
@@ -34,7 +34,7 @@ BRANCH="${BRANCH:-qariah-main}"
 
 CONTEXTS_JSON='[
   "No hardcoded Bayaan brand strings",
-  "Prettier, ESLint, TypeScript",
+  "TypeScript + duplicate keys (blocking); Prettier, ESLint (advisory)",
   "Jest"
 ]'
 

@@ -68,9 +68,10 @@
 
 import crypto from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {readFileSync, writeFileSync, mkdtempSync} from 'node:fs';
+import {readFileSync, writeFileSync, mkdtempSync, realpathSync} from 'node:fs';
 import {tmpdir, homedir} from 'node:os';
 import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -515,7 +516,9 @@ async function playFetch(path, init) {
     } catch (e) {
       // Network-layer failure (DNS, socket) is transient by nature.
       last = Object.assign(
-        new Error(`Play Reporting network error on ${path.split('?')[0]}: ${e.message}`),
+        new Error(
+          `Play Reporting network error on ${path.split('?')[0]}: ${e.message}`,
+        ),
         {transient: true},
       );
       if (attempt < MAX_ATTEMPTS) {
@@ -1318,17 +1321,24 @@ async function main() {
   }
 }
 
-main().catch(e => {
-  // A transient upstream outage is not a CI failure: exiting 1 here paints the
-  // whole Diagnostics Watch run red and (historically) skipped every downstream
-  // job. Report it and exit clean — tomorrow's run picks the data back up.
-  if (e.transient) {
-    console.error(`⚠️  ${e.message}`);
-    console.error(
-      '   Transient Play Reporting outage after retries — skipping this collector for today.',
-    );
-    process.exit(0);
-  }
-  console.error(`❌ ${e.message}`);
-  process.exit(1);
-});
+// @ai Run only as a command. A test imports classifyAppLineage() from this
+// file; without this guard the import started the live collector, which can
+// file GitHub issues when a Play service account is on the machine.
+const isMain =
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+if (isMain)
+  main().catch(e => {
+    // A transient upstream outage is not a CI failure: exiting 1 here paints the
+    // whole Diagnostics Watch run red and (historically) skipped every downstream
+    // job. Report it and exit clean — tomorrow's run picks the data back up.
+    if (e.transient) {
+      console.error(`⚠️  ${e.message}`);
+      console.error(
+        '   Transient Play Reporting outage after retries — skipping this collector for today.',
+      );
+      process.exit(0);
+    }
+    console.error(`❌ ${e.message}`);
+    process.exit(1);
+  });

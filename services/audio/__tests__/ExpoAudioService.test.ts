@@ -395,13 +395,25 @@ describe('ExpoAudioService — Group A characterization', () => {
     const networkErr = new Error('network down');
     player.replace.mockRejectedValueOnce(networkErr);
 
-    await expect(
-      service.loadTrack('https://example.test/track.mp3'),
-    ).rejects.toThrow('network down');
+    try {
+      await expect(
+        service.loadTrack('https://example.test/track.mp3'),
+      ).rejects.toThrow('network down');
 
-    expect(service.getPlaybackState()).toBe('error');
-    expect(service.getLastError()).toBe(networkErr);
-    expect(states[states.length - 1]).toBe('error');
+      expect(service.getPlaybackState()).toBe('error');
+      expect(service.getLastError()).toBe(networkErr);
+      expect(states[states.length - 1]).toBe('error');
+    } finally {
+      // @ai loadTrack() arms waitForLoaded() BEFORE replace(), so a rejected
+      // replace() leaves that wait (a listener and a 5 s timer) running. End
+      // it here, also when an assertion fails. Otherwise the timer fires after
+      // the suite, Jest reports "Cannot log after tests are done", and CI
+      // fails a run whose tests all passed. The release line ends the wait in
+      // loadTrack() itself (`wait?.cancel()`, ab5624d1). qariah-main reverted
+      // the readiness-wait changes on purpose (c23b8dab; TECH_DEBT #207, owner
+      // decision 2026-09-13), so it accepts the 5 s wait after a failed load.
+      player.simulateLoaded(0);
+    }
   });
 
   // ---------------------------------------------------------------- A5 ---
