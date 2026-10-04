@@ -122,6 +122,45 @@ describe('android-upload-play.sh argument guard', () => {
   });
 });
 
+describe('android-upload-play.sh live-rollout check', () => {
+  // The jq filter that finds a live staged rollout, read from the script, run
+  // on sample track JSON. The script refuses a production upload when it
+  // prints anything.
+  const filter = require('fs')
+    .readFileSync(SCRIPT, 'utf8')
+    .match(/^LIVE_STAGED_JQ='(.+)'$/m)[1];
+  const live = track =>
+    spawnSync('jq', ['-r', filter], {
+      input: JSON.stringify(track),
+      encoding: 'utf8',
+    }).stdout.trim();
+
+  it('finds an inProgress release', () => {
+    expect(
+      live({
+        track: 'production',
+        releases: [
+          {versionCodes: ['2027'], status: 'inProgress', userFraction: 0.2},
+          {versionCodes: ['1717'], status: 'completed'},
+        ],
+      }),
+    ).toBe('2027');
+  });
+
+  it('ignores completed, halted and draft releases', () => {
+    expect(
+      live({
+        track: 'production',
+        releases: [
+          {versionCodes: ['2027'], status: 'halted'},
+          {versionCodes: ['1717'], status: 'completed'},
+          {versionCodes: ['2030'], status: 'draft'},
+        ],
+      }),
+    ).toBe('');
+  });
+});
+
 describe('android-archive.sh --upload guard', () => {
   it('refuses --upload=production before the build starts', () => {
     // --prod with --prelive is a conflict that android-archive.sh refuses

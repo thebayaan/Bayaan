@@ -175,6 +175,8 @@ git push origin v3.1.N --force-with-lease
 # rollout in the Play Console. `--status=inProgress --user-fraction=0.01`
 # starts a 1% staged rollout. `--status=completed` sends the build to 100% of
 # users at once. Ramp, halt or complete a live rollout in the Play Console.
+# The uploader refuses a production upload while a staged rollout is live
+# (an upload can stop it): complete or halt that rollout first.
 ```
 
 That's the whole guide. If a situation isn't covered here, default to "bump the marketing version tag and let the build number auto-derive."
