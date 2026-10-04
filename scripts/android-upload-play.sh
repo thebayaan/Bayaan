@@ -35,7 +35,7 @@
 #   5. POST /edits/<id>:commit → commits the edit (live on Play).
 #
 # After upload, appends a row to build/last-play-upload.ndjson:
-#   {timestamp, track, status, userFraction, versionCode, sha, aabPath}
+#   {timestamp, track, status, userFraction, sentForReview, versionCode, sha, aabPath}
 # Mirrors scripts/ios-archive.sh's testflight-uploads.ndjson audit pattern.
 #
 # Mirror PR candidate: this script is fork-generic — the package name
@@ -151,8 +151,10 @@ if [ "$RELEASE_STATUS" = "inProgress" ]; then
     # A plain decimal strictly between 0 and 1, for example 0.2 or .05.
     # `20` (meant as 20%), `1.0`, `abc`, extra JSON and a newline fail here.
     # [[ =~ ]] checks the whole string; grep would check each line apart.
-    if ! [[ "$USER_FRACTION" =~ ^0?\.[0-9]*[1-9][0-9]*$ ]]; then
-        echo -e "${RED}❌ --user-fraction must be a decimal between 0 and 1, exclusive (got: $USER_FRACTION). Example: 0.2 for 20%.${NC}"
+    # At most 4 decimals: a longer value such as 0.99999999999999999999
+    # parses to exactly 1, which Play rejects after the upload.
+    if ! [[ "$USER_FRACTION" =~ ^0?\.[0-9]{0,3}[1-9]$ ]]; then
+        echo -e "${RED}❌ --user-fraction must be a decimal between 0 and 1, exclusive, with at most 4 decimals (got: $USER_FRACTION). Example: 0.2 for 20%.${NC}"
         exit 1
     fi
     # JSON needs a leading zero: `.2` becomes `0.2`.
@@ -331,16 +333,12 @@ VERSION_CODE="$UPLOADED_VERSION_CODE"
 # ── Step 4: Assign to track ──────────────────────────────────────────────────
 
 echo -e "\n${YELLOW}🚀 Assigning versionCode $VERSION_CODE to track '$TRACK'…${NC}"
-# Build the JSON with jq, so that no argument value can change its shape.
-if [ -n "$USER_FRACTION" ]; then
-    TRACK_PAYLOAD=$(jq -n --arg track "$TRACK" --arg vc "$VERSION_CODE" \
-        --arg status "$RELEASE_STATUS" --argjson fraction "$USER_FRACTION" \
-        '{track: $track, releases: [{name: $vc, versionCodes: [$vc], userFraction: $fraction, status: $status}]}')
-else
-    TRACK_PAYLOAD=$(jq -n --arg track "$TRACK" --arg vc "$VERSION_CODE" \
-        --arg status "$RELEASE_STATUS" \
-        '{track: $track, releases: [{name: $vc, versionCodes: [$vc], status: $status}]}')
-fi
+# Build the JSON with jq, so that no argument value can change its shape. One
+# call for both cases: userFraction is present only for a staged rollout.
+TRACK_PAYLOAD=$(jq -n --arg track "$TRACK" --arg vc "$VERSION_CODE" \
+    --arg status "$RELEASE_STATUS" --argjson fraction "${USER_FRACTION:-null}" \
+    '{track: $track, releases: [{name: $vc, versionCodes: [$vc], status: $status}
+        + (if $fraction == null then {} else {userFraction: $fraction} end)]}')
 TRACK_RESPONSE=$(curl -sS -X PUT "${API_BASE}/edits/${EDIT_ID}/tracks/${TRACK}" \
     -H "Authorization: Bearer ${ACCESS_TOKEN}" \
     -H "Content-Type: application/json" \
@@ -386,11 +384,17 @@ if ! echo "$COMMIT_RESPONSE" | jq -e '.id' >/dev/null 2>&1; then
     echo "$COMMIT_RESPONSE" | jq .
     exit 1
 fi
-# Play serves nothing until Google's review approves the change, and a commit
-# with changesNotSentForReview=true is not in review at all. Say which.
+# The internal track needs no review. On the other tracks, Play serves nothing
+# until Google's review approves the change, and a commit with
+# changesNotSentForReview=true is not in review at all. A draft starts no
+# review until a person rolls it out.
 if [ "$RELEASE_STATUS" = "draft" ]; then
+    SENT_FOR_REVIEW=""
     echo -e "${GREEN}✓ Edit committed — release is a DRAFT on track '$TRACK' (NOT live).${NC}"
     echo -e "${YELLOW}  Start the rollout from the Play Console when ready.${NC}"
+elif [ "$TRACK" = "internal" ]; then
+    SENT_FOR_REVIEW=""
+    echo -e "${GREEN}✓ Edit committed — release is live on track 'internal' (no review).${NC}"
 elif [ "$RELEASE_STATUS" = "inProgress" ]; then
     echo -e "${GREEN}✓ Edit committed — staged rollout of ${USER_FRACTION} on track '$TRACK'. It starts after Play review approves it.${NC}"
 else
@@ -428,7 +432,10 @@ const meta = {
   track: process.env.REC_TRACK,
   status: process.env.REC_STATUS,
   userFraction: process.env.REC_USER_FRACTION ? Number(process.env.REC_USER_FRACTION) : null,
-  sentForReview: process.env.REC_SENT_FOR_REVIEW === 'true',
+  // true / false on a reviewed track; null for a draft or the internal track.
+  sentForReview: process.env.REC_SENT_FOR_REVIEW
+    ? process.env.REC_SENT_FOR_REVIEW === 'true'
+    : null,
   versionCode: process.env.REC_VERSION_CODE,
   sha: process.env.REC_SHA,
   branch: process.env.REC_BRANCH,

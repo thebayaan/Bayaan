@@ -2,8 +2,8 @@
 //
 // scripts/android-upload-play.sh must never send a production build to 100% of
 // users by default. Before PR #529, the qariah-main copy sent `completed` for
-// every track. These tests run only the argument checks: every case uses an
-// AAB path that does not exist, so the script stops before it reads a secret
+// every track. These tests run only the argument checks. Every case uses an
+// AAB path that does not exist. So the script stops before it reads a secret
 // or calls Google Play.
 
 const {spawnSync} = require('child_process');
@@ -12,11 +12,15 @@ const path = require('path');
 const SCRIPT = path.join(__dirname, '..', 'android-upload-play.sh');
 const NO_AAB = path.join(__dirname, 'no-such-dir', 'missing.aab');
 const ARCHIVE = path.join(__dirname, '..', 'android-archive.sh');
+// android-archive.sh refuses to run from a shell in another checkout, so run
+// both scripts from this repository's root.
+const REPO_ROOT = path.join(__dirname, '..', '..');
 
 function run(script, args) {
   const r = spawnSync('bash', [script, ...args], {
     encoding: 'utf8',
     timeout: 10000,
+    cwd: REPO_ROOT,
   });
   // The script wraps each message in ANSI colour codes. Each assertion below
   // checks a substring inside one message, so the codes do not interfere.
@@ -60,6 +64,8 @@ describe('android-upload-play.sh argument guard', () => {
     'abc',
     '0.01, "status": "completed"',
     '0.5\n{"x":1}',
+    '0.99999999999999999999',
+    '0.12345',
   ])('refuses the fraction %p', fraction => {
     const {status, out} = run(SCRIPT, [
       '--track=production',
