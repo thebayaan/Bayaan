@@ -3,7 +3,16 @@
 # Google Play Developer API — AAB upload + track assignment automation.
 #
 # Usage:
-#   ./scripts/android-upload-play.sh --track=<internal|beta|production> <path/to/app-release.aab>
+#   ./scripts/android-upload-play.sh --track=<internal|beta|production> [--status=<draft|inProgress|completed>]
+#                                    [--user-fraction=<0.0-1.0>] <path/to/app-release.aab>
+#
+#   --status defaults to `completed` (live to the whole track on commit) on
+#   the internal, alpha and beta tracks. On --track=production, --status is
+#   REQUIRED: the script refuses to guess, because `completed` there sends
+#   the release to 100% of users at once.
+#   Use --status=draft for a production release you intend to roll out by
+#   hand from the Console, or --status=inProgress --user-fraction=0.01 to
+#   start a 1% staged rollout directly.
 #
 # Pre-requisites (one-time setup; see "Provisioning" block below if missing):
 #   - .env.local var `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` pointing at a
@@ -45,14 +54,31 @@ NC='\033[0m'
 
 TRACK=""
 AAB_PATH=""
+# Release status on the track. Default `completed` preserves the historical
+# behaviour (release goes live to 100% of the track on commit).
+#   draft      — uploaded + attached to the track but NOT live. A human starts
+#                the rollout from the Play Console. This is what you want for a
+#                staged production rollout you intend to drive by hand.
+#   inProgress — live to --user-fraction of users (staged rollout).
+#   completed  — live to everyone on the track.
+RELEASE_STATUS="completed"
+STATUS_GIVEN=0
+USER_FRACTION=""
 
 for arg in "$@"; do
     case $arg in
         --track=*)
             TRACK="${arg#*=}"
             ;;
+        --status=*)
+            RELEASE_STATUS="${arg#*=}"
+            STATUS_GIVEN=1
+            ;;
+        --user-fraction=*)
+            USER_FRACTION="${arg#*=}"
+            ;;
         --help|-h)
-            sed -n '3,28p' "$0" | sed 's/^# \{0,1\}//'
+            sed -n '3,38p' "$0" | sed 's/^# \{0,1\}//'
             exit 0
             ;;
         --*)
@@ -73,6 +99,23 @@ if [ -z "$TRACK" ]; then
     echo -e "${RED}❌ --track=<internal|beta|production> required${NC}"
     exit 1
 fi
+case "$RELEASE_STATUS" in
+    draft|inProgress|completed|halted) ;;
+    *)
+        echo -e "${RED}❌ Invalid --status: $RELEASE_STATUS (expected draft|inProgress|completed|halted)${NC}"
+        exit 1
+        ;;
+esac
+# Play rejects userFraction on anything but a staged (inProgress/halted) release,
+# and requires it when the release IS staged.
+if [ -n "$USER_FRACTION" ] && [ "$RELEASE_STATUS" != "inProgress" ] && [ "$RELEASE_STATUS" != "halted" ]; then
+    echo -e "${RED}❌ --user-fraction is only valid with --status=inProgress (or halted); got --status=$RELEASE_STATUS${NC}"
+    exit 1
+fi
+if [ "$RELEASE_STATUS" = "inProgress" ] && [ -z "$USER_FRACTION" ]; then
+    echo -e "${RED}❌ --status=inProgress requires --user-fraction=<0.0-1.0> (e.g. 0.01 for 1%)${NC}"
+    exit 1
+fi
 case "$TRACK" in
     internal|alpha|beta|production) ;;
     *)
@@ -80,6 +123,15 @@ case "$TRACK" in
         exit 1
         ;;
 esac
+# The default status `completed` is safe on a test track, but on production it
+# sends the release to 100% of users at once. Make the caller choose.
+if [ "$TRACK" = "production" ] && [ "$STATUS_GIVEN" -eq 0 ]; then
+    echo -e "${RED}❌ --track=production requires an explicit --status.${NC}"
+    echo -e "${RED}   Use --status=draft (start the rollout by hand in the Play Console)${NC}"
+    echo -e "${RED}   or --status=inProgress --user-fraction=<0.0-1.0> (staged rollout).${NC}"
+    echo -e "${RED}   --status=completed sends the release to 100% of users at once.${NC}"
+    exit 1
+fi
 
 if [ -z "$AAB_PATH" ]; then
     AAB_PATH="$REPO_ROOT/android/app/build/outputs/bundle/release/app-release.aab"
@@ -246,6 +298,10 @@ VERSION_CODE="$UPLOADED_VERSION_CODE"
 # ── Step 4: Assign to track ──────────────────────────────────────────────────
 
 echo -e "\n${YELLOW}🚀 Assigning versionCode $VERSION_CODE to track '$TRACK'…${NC}"
+USER_FRACTION_FIELD=""
+if [ -n "$USER_FRACTION" ]; then
+    USER_FRACTION_FIELD="      \"userFraction\": ${USER_FRACTION},"
+fi
 TRACK_PAYLOAD=$(cat <<EOF
 {
   "track": "${TRACK}",
@@ -253,12 +309,16 @@ TRACK_PAYLOAD=$(cat <<EOF
     {
       "name": "${VERSION_CODE}",
       "versionCodes": ["${VERSION_CODE}"],
-      "status": "completed"
+${USER_FRACTION_FIELD}
+      "status": "${RELEASE_STATUS}"
     }
   ]
 }
 EOF
 )
+# Strip the blank line left when userFraction is absent (keeps the JSON tidy
+# in the failure dump below; Play tolerates either form).
+TRACK_PAYLOAD=$(echo "$TRACK_PAYLOAD" | sed '/^$/d')
 TRACK_RESPONSE=$(curl -sS -X PUT "${API_BASE}/edits/${EDIT_ID}/tracks/${TRACK}" \
     -H "Authorization: Bearer ${ACCESS_TOKEN}" \
     -H "Content-Type: application/json" \
@@ -302,7 +362,14 @@ if ! echo "$COMMIT_RESPONSE" | jq -e '.id' >/dev/null 2>&1; then
     echo "$COMMIT_RESPONSE" | jq .
     exit 1
 fi
-echo -e "${GREEN}✓ Edit committed — release is live on track '$TRACK'${NC}"
+if [ "$RELEASE_STATUS" = "draft" ]; then
+    echo -e "${GREEN}✓ Edit committed — release is a DRAFT on track '$TRACK' (NOT live).${NC}"
+    echo -e "${YELLOW}  Start the rollout from the Play Console when ready.${NC}"
+elif [ "$RELEASE_STATUS" = "inProgress" ]; then
+    echo -e "${GREEN}✓ Edit committed — staged rollout live to ${USER_FRACTION} of track '$TRACK'${NC}"
+else
+    echo -e "${GREEN}✓ Edit committed — release is live on track '$TRACK'${NC}"
+fi
 
 # ── Audit trail ──────────────────────────────────────────────────────────────
 
