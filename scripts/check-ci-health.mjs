@@ -28,6 +28,12 @@
 //   cron-stalled   newest scheduled run older than its adaptive cadence  → ALERT
 //   idle           only skipped/cancelled runs (event-gated, e.g. @claude)  → info
 //   no-signal      no runs at all yet                                       → info
+//   gate-disabled  a REQUIRED gate workflow is not active                   → ALERT
+//
+// A gate result reads only runs on the production lines: pushes to
+// qariah-main, release/** and hotfix/**, plus non-PR events (schedule,
+// dispatch, comment). A failed check on a draft PR belongs to that PR, not to
+// CI health, so pull_request runs are left out.
 //
 // ADVISORY workflows (a failure is a WARN, not an ALERT): the review agent and
 // the OTA preview are best-effort, non-blocking, and can error transiently
@@ -44,6 +50,25 @@ const REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 
 // A failure here is best-effort noise, not a broken pipeline — surface as WARN.
 const ADVISORY = new Set(['Claude Code Review', 'EAS Update Preview']);
+
+// @ai Gate workflows that must stay active. On 2026-10-03 `Test` had been
+// `disabled_manually` with zero runs, and this script reported it as
+// "disabled (expected)".
+const REQUIRED_GATES = new Set([
+  'Branding Conformance',
+  'Lint & Typecheck',
+  'Test',
+]);
+
+const PRODUCTION_LINE = /^(qariah-main|release\/.+|hotfix\/.+)$/;
+
+/** True for a run that says something about the health of a production line. */
+function isHealthSignal(r) {
+  if (r.event === 'pull_request' || r.event === 'pull_request_target')
+    return false;
+  if (r.event === 'push') return PRODUCTION_LINE.test(r.head_branch || '');
+  return true;
+}
 
 // Conclusions that carry no health signal (the workflow chose not to run).
 const NON_SIGNAL = new Set([
@@ -102,8 +127,9 @@ function cronStaleThresholdDays(scheduleRuns, floorDays) {
   return floorDays;
 }
 
-function classify(wf, runs, {staleDays}) {
+function classify(wf, allRuns, {staleDays}) {
   const advisory = ADVISORY.has(wf.name);
+  const runs = allRuns.filter(isHealthSignal);
   const latestMeaningful = runs.find(
     r => r.status === 'completed' && !NON_SIGNAL.has(r.conclusion),
   );
@@ -191,6 +217,23 @@ function main() {
   const disabled = workflows
     .filter(w => w.state !== 'active')
     .map(w => ({name: w.name, state: w.state}));
+  const disabledGates = disabled
+    .filter(d => REQUIRED_GATES.has(d.name))
+    .map(d => ({
+      name: d.name,
+      state: d.state,
+      status: 'gate-disabled',
+      advisory: false,
+      note: `required gate is ${d.state} — no PR or push runs it`,
+    }));
+  const missingGates = [...REQUIRED_GATES]
+    .filter(n => !workflows.some(w => w.name === n))
+    .map(n => ({
+      name: n,
+      status: 'gate-disabled',
+      advisory: false,
+      note: 'required gate workflow not found',
+    }));
 
   const results = [];
   for (const wf of active) {
@@ -206,9 +249,14 @@ function main() {
     results.push({name: wf.name, state: wf.state, ...classify(wf, runs, args)});
   }
 
-  const alerts = results.filter(
-    r => (r.status === 'failing' && !r.advisory) || r.status === 'cron-stalled',
-  );
+  const alerts = [
+    ...results.filter(
+      r =>
+        (r.status === 'failing' && !r.advisory) || r.status === 'cron-stalled',
+    ),
+    ...disabledGates,
+    ...missingGates,
+  ];
   const warnings = results.filter(r => r.status === 'failing' && r.advisory);
   const okCount = results.filter(r => r.status === 'ok').length;
 
@@ -220,6 +268,7 @@ function main() {
       ok: okCount,
       gateFailing: alerts.filter(r => r.status === 'failing').length,
       cronStalled: alerts.filter(r => r.status === 'cron-stalled').length,
+      gateDisabled: alerts.filter(r => r.status === 'gate-disabled').length,
       advisoryFailing: warnings.length,
       idle: results.filter(r => r.status === 'idle' || r.status === 'no-signal')
         .length,
@@ -245,7 +294,7 @@ function main() {
           ? ` · ${s.advisoryFailing} advisory-fail (non-blocking)`
           : '') +
         (s.idle ? ` · ${s.idle} idle` : '')
-      : `🩺 CI health: ⚠️ ${s.gateFailing} gate-fail · ${s.cronStalled} cron-stalled · ${s.ok} ok`;
+      : `🩺 CI health: ⚠️ ${s.gateFailing} gate-fail · ${s.gateDisabled} gate-disabled · ${s.cronStalled} cron-stalled · ${s.ok} ok`;
   console.log(headline);
 
   for (const a of alerts) {
@@ -255,9 +304,10 @@ function main() {
   for (const w of warnings) {
     console.log(`  ⚠️  ${w.name}: ${w.note}\n     ${w.latest?.url || ''}`);
   }
-  if (disabled.length) {
+  const otherDisabled = disabled.filter(d => !REQUIRED_GATES.has(d.name));
+  if (otherDisabled.length) {
     console.log(
-      `  ⏸️  disabled (expected): ${disabled.map(d => d.name).join(', ')}`,
+      `  ⏸️  disabled (not a gate): ${otherDisabled.map(d => d.name).join(', ')}`,
     );
   }
 }

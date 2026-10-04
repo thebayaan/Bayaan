@@ -19,16 +19,18 @@ concurrency:
 
 jobs:
   check:
-    name: Prettier, ESLint, TypeScript
+    # Only TypeScript and the duplicate-key check block. Prettier and the full
+    # ESLint run are advisory (see below), so the name says so.
+    name: TypeScript + duplicate keys (blocking); Prettier, ESLint (advisory)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
@@ -50,6 +52,23 @@ jobs:
         if: success() || failure()
         continue-on-error: true
         run: npm run lint
+
+      # Blocking. A duplicate key in an object literal (JS keeps the last one)
+      # shipped a broken Listen tab in 3 builds (Sprint 26). The full ESLint
+      # run above is advisory, and tsc does not check JS files, so this step
+      # runs only that one rule. --no-inline-config ignores disable comments
+      # for rules this minimal config does not load.
+      - name: Duplicate object keys
+        if: success() || failure()
+        run: >-
+          npx eslint --no-eslintrc --no-inline-config
+          --parser @typescript-eslint/parser
+          --parser-options 'ecmaVersion:latest'
+          --parser-options 'sourceType:module'
+          --parser-options 'ecmaFeatures:{jsx:true}'
+          --rule 'no-dupe-keys: error'
+          --ext .js,.cjs,.mjs,.ts,.tsx
+          app components config services store hooks utils modules
 
       - name: TypeScript
         if: success() || failure()

@@ -37,6 +37,12 @@
       "Claude Code Review",
       "EAS Update Preview"
     ],
+    "requiredWorkflows": [
+      "Branding Conformance",
+      "Lint & Typecheck",
+      "Test"
+    ],
+    "_requiredComment": "A PR is green only when each of these gates has a check run on it. A PR that the workflow token opens (the weekly upstream sync) starts no pull_request workflows, so its rollup is empty; scripts/local-pr-checks.mjs reports it as NOT GREEN instead of green.",
     "_advisoryComment": "A failed check of an advisory workflow does not block adoption (the same set check-ci-health.mjs reports as WARN, not ALERT). Both run only on demand since 2026-09-27.",
     "requireMergeableAgainstBase": true,
     "max": 8

@@ -90,4 +90,21 @@ describe('judgePr', () => {
       'mergeable=CONFLICTING',
     ]);
   });
+  it('a required gate with no check run blocks', () => {
+    const strict = {
+      adopt: {
+        advisoryWorkflows: [...ADVISORY],
+        requiredWorkflows: ['Branding Conformance', 'Test'],
+      },
+    };
+    const r = judgePr(
+      pr('MERGEABLE', [{...gate, conclusion: 'SUCCESS'}]),
+      strict,
+    );
+    assert.equal(r.green, false);
+    assert.deepEqual(r.reasons, [
+      'Test: no check run (the gate did not start)',
+    ]);
+    assert.equal(judgePr(pr('MERGEABLE', []), strict).green, false);
+  });
 });

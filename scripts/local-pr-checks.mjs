@@ -85,6 +85,13 @@ export function judgePr(pr, policy) {
   );
   const reasons = [];
   if (pr.mergeable !== 'MERGEABLE') reasons.push(`mergeable=${pr.mergeable}`);
+  // @ai A gate that never started is not a pass. A PR that the workflow token
+  // opens (the weekly upstream sync) starts no pull_request workflows, so its
+  // rollup is empty. Without this check, an empty rollup reads as green.
+  for (const wf of policy?.adopt?.requiredWorkflows || []) {
+    if (!checks.some(c => c.wf === wf))
+      reasons.push(`${wf}: no check run (the gate did not start)`);
+  }
   for (const c of checks) {
     if (c.verdict === 'fail') reasons.push(`${c.wf} / ${c.name}: failed`);
     if (c.verdict === 'pending')

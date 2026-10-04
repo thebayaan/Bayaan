@@ -81,7 +81,7 @@ jobs:
           contains(fromJson(vars.TRUSTED_FORK_CONTRIBUTORS || '["__none__"]'), github.event.pull_request.user.login)))
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, pinned 2026-10-03
         with:
           # For pull_request_target, default checkout is the BASE branch.
           # We want the PR's actual code, so explicitly checkout the head SHA.
@@ -89,7 +89,7 @@ jobs:
           persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4, pinned 2026-10-03
         with:
           node-version: 20
           cache: npm
@@ -122,7 +122,7 @@ jobs:
           mv app.config.ts app.config.ts.bak
 
       - name: Setup EAS CLI
-        uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8, pinned 2026-10-03 (the action receives a secret)
+        uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8, pinned 2026-10-03
         with:
           # PINNED, not `latest`. `latest` re-resolves on every run via a live
           # npm lookup, so the CLI floated 22.2.0 -> 22.4.0 with no commit and
@@ -173,6 +173,9 @@ jobs:
           EXPO_PUBLIC_EAS_PROJECT_ID: 9da1070a-0852-40df-ac56-6f97a1dce359
           MESSAGE_SOURCE: ${{ github.event.pull_request.title || format('manual run on {0}', github.ref_name) }}
           EAS_BRANCH: ${{ steps.branch.outputs.name }}
+          # On pull_request_target, GITHUB_SHA is the BASE commit. Name the
+          # commit that this job builds.
+          BUILT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           SUBJECT="$(printf '%s' "${MESSAGE_SOURCE}" | head -n1)"
           echo "Publishing to EAS branch: ${EAS_BRANCH}"
@@ -183,6 +186,6 @@ jobs:
           # iOS previews are the owner's via TestFlight. See CONTRIBUTING-CLAUDE-CLOUD.md.
           eas update \
             --branch "${EAS_BRANCH}" \
-            --message "${GITHUB_SHA::7} — ${SUBJECT}" \
+            --message "${BUILT_SHA::7} — ${SUBJECT}" \
             --platform android \
             --non-interactive

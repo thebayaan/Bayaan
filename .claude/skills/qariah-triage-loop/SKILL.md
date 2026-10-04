@@ -711,7 +711,7 @@ QUEUE
   digest         <url>
 
 CI
-  <status>       <n> gate-fail · <n> cron-stalled · <n> ok
+  <status>       <n> gate-fail · <n> gate-disabled · <n> cron-stalled · <n> ok
   <detail line per failure: workflow — cause — run url>
 
 OWNER-OWED
@@ -751,15 +751,19 @@ node scripts/check-ci-health.mjs          # human summary (headline + per-proble
 node scripts/check-ci-health.mjs --json   # machine-readable partition, for the report
 ```
 
-It reads every ACTIVE workflow's latest *meaningful* run (ignoring
-`skipped`/`cancelled`, which are event-gating, not health) and classifies it —
+It reads every ACTIVE workflow's latest *meaningful* run on a production line
+(pushes to `qariah-main`, `release/**`, `hotfix/**`, plus schedule, dispatch and
+comment events; never a `pull_request` run, because a draft PR's failure belongs to
+that PR) (ignoring `skipped`/`cancelled`, which are event-gating, not health) and
+classifies it —
 `ok` / `failing` / `cron-stalled` (a scheduled cron past its cadence-adaptive
 grace) / `idle` (event-gated, e.g. the `@claude` workflow) — separating **gate
 failures + stalled crons (ALERT)** from **advisory failures (WARN)**. The advisory
 set (`Claude Code Review`, `EAS Update Preview`) can error transiently (a
 review-agent usage-limit / oversized diff) without CI being broken, so those are a
-WARN, not an ALERT. Disabled workflows (`Promote beta → prod`, `Test`) are listed
-as expected, never flagged.
+WARN, not an ALERT. A required gate (`Branding Conformance`, `Lint & Typecheck`,
+`Test`) that is disabled or missing is an ALERT (`gate-disabled`). Other disabled
+workflows are listed, not flagged.
 
 Fold the one-line 🩺 verdict into the Step 4 report. For any **ALERT** — a hard
 gate like Branding Conformance failing, or a cron that stopped — name the workflow
