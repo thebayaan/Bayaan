@@ -159,8 +159,8 @@ gh pr list -R omar-zarka/qariah-v2 --state open \
   `docs/operations/triage-state.md` and nothing else; check the file list. Either
   signal alone is enough — the 2026-09-07 dry run found the label on the issues but not
   on the PRs, which made every draft invisible to a label-only query.
-- **Adopt** every loop draft whose `statusCheckRollup` has no `FAILURE` and whose
-  `mergeable` is `MERGEABLE`, up to `adopt.max`. A draft with a red check is left for the loop's Step 3.5
+- **Adopt** every loop draft that `node scripts/local-pr-checks.mjs --pr=<n>` reports
+  GREEN (mergeable, no failed check, and a run of each required gate), up to `adopt.max`. A draft with a red check is left for the loop's Step 3.5
   (CI follow-up), not adopted.
 - **Pick up** `loopQueue` entries (bucket `actionable`, not pinned, not an incident umbrella)
   that have **no** open draft PR and whose body + comments pass
