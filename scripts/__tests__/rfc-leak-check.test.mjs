@@ -5,10 +5,10 @@
 // Run:  node --test scripts/__tests__/rfc-leak-check.test.mjs
 //
 // scripts/rfc-leak-check.sh must find fork-internal text in every place that a
-// push of an upstream branch publishes: each commit's added lines and file
-// names, each commit message, uncommitted and untracked files, and extra files
-// such as the PR body. Each test builds a throwaway git repo under the OS temp
-// directory. Its `base` branch stands for upstream/develop.
+// push of an upstream branch publishes. These places are: each commit's added
+// lines, file names and message; uncommitted and untracked files; and extra
+// files such as the PR body. Each test builds a throwaway git repo under the
+// OS temp directory. Its `base` branch stands for upstream/develop.
 
 import {describe, it, beforeEach, afterEach} from 'node:test';
 import assert from 'node:assert/strict';
@@ -298,6 +298,9 @@ describe('rfc-leak-check.sh', () => {
     'Done in sprints 7, 10, 13.',
     'See the divergence-ledger row 61.',
     'Tracked in active-sprints.',
+    "Qariah's qariah-main branch removes the swap.",
+    'Walkthrough on a Galaxy A55, TF-1036',
+    "Qariah's ledger rows record it.",
     'Link: ../../planning/x.md',
   ]) {
     it(`finds ${JSON.stringify(line)}`, () => {

@@ -11,8 +11,8 @@
 #   3. uncommitted changes, untracked files and their names,
 #   4. each extra file that you name, for example the PR title and body.
 #
-# Run `git fetch upstream` first. With an old <base-ref>, upstream commits that
-# a merge brought in count as branch commits, and they can give a false leak.
+# Run `git fetch upstream` first. With an old <base-ref>, upstream commits
+# from a merge count as branch commits. They can then give a false leak.
 # The storage tokens come from scripts/check-url-leaks.sh (GATE_TOKENS).
 #
 # Usage:
@@ -53,7 +53,7 @@ TOKENS="$(sed -n "s/^GATE_TOKENS='\(.*\)'$/\1/p" "$HERE/check-url-leaks.sh")"
 # Case-insensitive: fork-only docs and repos, sprint labels, TECH_DEBT ids,
 # Sentry ids, storage tokens. `omar-zarka/qariah` covers the private repos;
 # a link to the public fork (omar-zarka/Bayaan) is allowed.
-PATTERN_I="(^|[^.])planning/|docs/operations/|sprints?[- _#]?[0-9]|tech[-_ ]?debt|divergence[-_ ]?ledger|active[-_ ]?sprints|HANDOFF\\.md|CONTRIBUTING-QARIAH|qariah-v2|qariah-ops-console|qariah-media-proxy|qariah-landingpage|bayaan-platform|omar-zarka/qariah|QARIAHV2-[0-9A-Z]+|${TOKENS}"
+PATTERN_I="(^|[^.])planning/|docs/operations/|sprints?[- _#]?[0-9]|tech[-_ ]?debt|divergence[-_ ]?ledger|ledger rows?|active[-_ ]?sprints|HANDOFF\\.md|CONTRIBUTING-QARIAH|qariah-v2|qariah-main|TF-[0-9]{3,}|qariah-ops-console|qariah-media-proxy|qariah-landingpage|bayaan-platform|omar-zarka/qariah|QARIAHV2-[0-9A-Z]+|${TOKENS}"
 # Case-sensitive: short sprint labels such as S41, S41. or S21.U1. A digit
 # after a comma or space is SVG path data ("S50,50"), and the value of an SVG
 # path attribute (d="...") is blanked before this rule runs.

@@ -65,7 +65,7 @@ PR_TEXT="$RFC_WT.pr.md"
 
 6. **Commit the draft, and write the PR text.** Commit in the RFC worktree. Write each commit message for the maintainer too: upstream merges with merge commits, so the messages stay in `develop`. Then write the PR title on the first line of `$PR_TEXT` and the body below it. In the body, link the RFC with a full URL (`https://github.com/omar-zarka/Bayaan/blob/<branch>/docs/rfcs/NNN-<short-title>.md`). A relative link from the RFC does not work in a PR description.
 
-7. **Run the leak check:**
+7. **Run the leak check** with the RFC worktree on `$BRANCH` (the check scans the worktree's HEAD, and step 9 pushes `$BRANCH`):
 
    ```bash
    bash scripts/rfc-leak-check.sh "$RFC_WT" upstream/develop "$PR_TEXT"
@@ -75,13 +75,19 @@ PR_TEXT="$RFC_WT.pr.md"
    - **Exit 0:** clean.
    - **Exit 1:** it prints each leak. Use the label of each hit to choose the fix:
      - **In `$PR_TEXT` or an uncommitted file:** edit the text, and run the check again.
+     - **In the branch name:** before the first push, rename the branch (`git -C "$RFC_WT" branch -m "$BRANCH" <new-name>`) and set `BRANCH` to the new name. After a push, ask the owner.
+     - **In the net change of the branch** (text from a merge conflict resolution): fix the file in a new commit.
      - **In a commit, before the first push of the branch:** rebuild the branch as one clean commit. First, make sure that the fork does not have the branch: the first command must exit 2. Fix the files. Then run the other commands, with a clean message. Reset to the merge base, not to `upstream/develop`: that ref can move, and the rebuilt commit would then revert upstream work. Then run step 7 again.
 
        ```bash
-       git -C "$RFC_WT" ls-remote --exit-code --heads fork "$BRANCH"
-       git -C "$RFC_WT" reset --soft "$(git -C "$RFC_WT" merge-base HEAD upstream/develop)"
-       git -C "$RFC_WT" add -A
-       git -C "$RFC_WT" commit -m "<clean message>"
+       # ls-remote exits 2 when the fork does not have the branch; only then rebuild.
+       if git -C "$RFC_WT" ls-remote --exit-code --heads fork "$BRANCH" >/dev/null; [ $? -eq 2 ]; then
+         git -C "$RFC_WT" reset --soft "$(git -C "$RFC_WT" merge-base HEAD upstream/develop)" &&
+         git -C "$RFC_WT" add -A &&
+         git -C "$RFC_WT" commit -m "<clean message>"
+       else
+         echo "The fork has the branch (or ls-remote failed): do not rebuild."
+       fi
        ```
 
      - **In a commit that is pushed:** never rewrite the branch (hard rules #6 and #8). Fix the text in a new commit. Then ask the owner whether to accept the old commit. For an accepted commit, set `RFC_LEAK_ALLOW_COMMITS="<sha>"` (7 or more characters) when you run the check again.
