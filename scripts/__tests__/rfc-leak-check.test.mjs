@@ -35,11 +35,18 @@ const TOKEN = readFileSync(
 ).match(/^GATE_TOKENS='([^'|]+)/m)[1];
 
 let repo;
+// No global or system git config: a user's commit.gpgsign or merge.ff=only
+// must not change these tests.
+const GIT_ENV = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+};
 const git = (...args) =>
   execFileSync(
     'git',
     ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args],
-    {cwd: repo, encoding: 'utf8'},
+    {cwd: repo, encoding: 'utf8', env: GIT_ENV},
   );
 const write = (rel, text) => {
   mkdirSync(path.dirname(path.join(repo, rel)), {recursive: true});
@@ -53,7 +60,7 @@ const commit = (rel, text, msg) => {
 const check = (extra = [], env = {}) => {
   const r = spawnSync('bash', [SCRIPT, repo, 'base', ...extra], {
     encoding: 'utf8',
-    env: {...process.env, ...env},
+    env: {...GIT_ENV, ...env},
   });
   return {status: r.status, out: `${r.stdout}${r.stderr}`};
 };
@@ -274,6 +281,58 @@ describe('rfc-leak-check.sh', () => {
   it('refuses an allow-list entry shorter than 7 characters', () => {
     const {status} = check([], {RFC_LEAK_ALLOW_COMMITS: 'a'});
     assert.equal(status, 2);
+  });
+
+  it('scans text after a binary file under a UTF-8 locale', () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0xc3]);
+    mkdirSync(path.join(repo, 'assets'), {recursive: true});
+    writeFileSync(path.join(repo, 'assets', 'x.png'), png);
+    write('docs/rfcs/021-sample.md', 'Shipped in Sprint 23.\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'RFC-021');
+    const {status, out} = check([], {LANG: 'en_US.UTF-8', LC_ALL: ''});
+    assert.equal(status, 1, out);
+  });
+
+  for (const line of [
+    'Done in sprints 7, 10, 13.',
+    'See the divergence-ledger row 61.',
+    'Tracked in active-sprints.',
+    'Link: ../../planning/x.md',
+  ]) {
+    it(`finds ${JSON.stringify(line)}`, () => {
+      commit('docs/rfcs/021-sample.md', `${line}\n`, 'RFC-021');
+      const {status, out} = check();
+      assert.equal(status, 1, out);
+    });
+  }
+
+  it('keeps the S-label rule on a line with an id attribute', () => {
+    commit(
+      'docs/rfcs/assets/021-d.svg',
+      '<svg><path d="M0 0 S50 50"/><text id="t1">S41 mock</text></svg>\n',
+      'mock',
+    );
+    const {status, out} = check();
+    assert.equal(status, 1, out);
+  });
+
+  it('finds text written in a merge conflict resolution', () => {
+    commit('docs/rfcs/021-sample.md', 'A\n', 'RFC-021');
+    git('switch', '-q', '-c', 'side', 'base');
+    commit('docs/rfcs/021-sample.md', 'B\n', 'side');
+    git('switch', '-q', 'rfc/021-sample');
+    try {
+      git('merge', '-q', 'side');
+    } catch {
+      /* the conflict is expected */
+    }
+    write('docs/rfcs/021-sample.md', 'A and B, per Sprint 23\n');
+    git('add', '-A');
+    git('commit', '-q', '--no-edit');
+    const {status, out} = check();
+    assert.equal(status, 1, out);
+    assert.match(out, /LEAK in the net change of the branch/);
   });
 
   it('exits 2 when the worktree or the base ref does not exist', () => {

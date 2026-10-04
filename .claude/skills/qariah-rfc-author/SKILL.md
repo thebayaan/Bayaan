@@ -47,7 +47,7 @@ PR_TEXT="$RFC_WT.pr.md"
    ```bash
    git fetch upstream
    git ls-tree --name-only upstream/develop docs/rfcs/
-   gh pr list --repo thebayaan/Bayaan --state open --json number,files \
+   gh pr list --repo thebayaan/Bayaan --state open --limit 200 --json number,files \
      --jq '.[] | {pr: .number, rfcs: [.files[].path | select(startswith("docs/rfcs/"))]} | select(.rfcs | length > 0)'
    ```
 
@@ -75,11 +75,12 @@ PR_TEXT="$RFC_WT.pr.md"
    - **Exit 0:** clean.
    - **Exit 1:** it prints each leak. Use the label of each hit to choose the fix:
      - **In `$PR_TEXT` or an uncommitted file:** edit the text, and run the check again.
-     - **In a commit, before the first push of the branch:** rebuild the branch as one clean commit. First, make sure that the fork does not have the branch. The first command must exit 2. Then fix the files, and run the next two commands. Write a clean message.
+     - **In a commit, before the first push of the branch:** rebuild the branch as one clean commit. First, make sure that the fork does not have the branch: the first command must exit 2. Fix the files. Then run the other commands, with a clean message. Reset to the merge base, not to `upstream/develop`: that ref can move, and the rebuilt commit would then revert upstream work. Then run step 7 again.
 
        ```bash
        git -C "$RFC_WT" ls-remote --exit-code --heads fork "$BRANCH"
-       git -C "$RFC_WT" reset --soft upstream/develop
+       git -C "$RFC_WT" reset --soft "$(git -C "$RFC_WT" merge-base HEAD upstream/develop)"
+       git -C "$RFC_WT" add -A
        git -C "$RFC_WT" commit -m "<clean message>"
        ```
 
@@ -88,7 +89,7 @@ PR_TEXT="$RFC_WT.pr.md"
 
    Also look for prototype names, internal script names and fork commit SHAs, which no pattern can catch. Earlier merged RFCs leaked "Sprint-23", "TECH_DEBT #36", `omar-zarka/qariah-v2` links and a storage host.
 
-8. **Get the owner's sign-off before anything leaves this machine.** The `fork` remote (`omar-zarka/Bayaan`) is public. Show the owner the draft, the PR text, the output of step 7, and the commit messages (`git -C "$RFC_WT" log --format=%B upstream/develop..HEAD`). Do not push until the owner approves.
+8. **Get the owner's sign-off before anything leaves this machine.** The `fork` remote (`omar-zarka/Bayaan`) is public. Show the owner the draft, the PR text, the output of step 7, the commit messages (`git -C "$RFC_WT" log --format=%B upstream/develop..HEAD`), and the list of changed files (`git -C "$RFC_WT" diff --stat upstream/develop...HEAD`). Do not push until the owner approves.
 
 9. **Push, and open the RFC PR** (only after step 8):
 

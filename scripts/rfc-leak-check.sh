@@ -25,6 +25,9 @@
 #             2 = the check could not run (treat that as NOT clean).
 
 set -euo pipefail
+# Bytes, not characters: a binary file in a commit must not stop awk or make
+# grep skip the text (a UTF-8 locale did both, and the scan read as clean).
+export LC_ALL=C
 
 WT="${1:-}"
 BASE="${2:-upstream/develop}"
@@ -50,18 +53,28 @@ TOKENS="$(sed -n "s/^GATE_TOKENS='\(.*\)'$/\1/p" "$HERE/check-url-leaks.sh")"
 # Case-insensitive: fork-only docs and repos, sprint labels, TECH_DEBT ids,
 # Sentry ids, storage tokens. `omar-zarka/qariah` covers the private repos;
 # a link to the public fork (omar-zarka/Bayaan) is allowed.
-PATTERN_I="(^|[^.])planning/|docs/operations/|sprint[- _#]?[0-9]|tech[-_ ]?debt|DIVERGENCE_LEDGER|ACTIVE_SPRINTS|HANDOFF\\.md|CONTRIBUTING-QARIAH|qariah-v2|qariah-ops-console|qariah-media-proxy|qariah-landingpage|bayaan-platform|omar-zarka/qariah|QARIAHV2-[0-9A-Z]+|${TOKENS}"
+PATTERN_I="(^|[^.])planning/|docs/operations/|sprints?[- _#]?[0-9]|tech[-_ ]?debt|divergence[-_ ]?ledger|active[-_ ]?sprints|HANDOFF\\.md|CONTRIBUTING-QARIAH|qariah-v2|qariah-ops-console|qariah-media-proxy|qariah-landingpage|bayaan-platform|omar-zarka/qariah|QARIAHV2-[0-9A-Z]+|${TOKENS}"
 # Case-sensitive: short sprint labels such as S41, S41. or S21.U1. A digit
-# after a comma or space is SVG path data ("S50,50"), and a line with an SVG
-# path attribute (d="...") is skipped for this rule.
+# after a comma or space is SVG path data ("S50,50"), and the value of an SVG
+# path attribute (d="...") is blanked before this rule runs.
 PATTERN_S="(^|[^[:alnum:],.])S[1-9][0-9](\\.[A-Z0-9]|[.,:;'!?)-]([^0-9]|$)|[[:space:]]([^0-9]|$)|$)"
 
 hits=0
+# grep exits 1 for no match and 2 for an error (for example a bad pattern).
+# Only 0 and 1 are results; 2 must stop the check, not read as clean.
+grep_hits() {
+    local out
+    if out="$(printf '%s\n' "$1" | grep -a -n "${@:2}")"; then
+        printf '%s\n' "$out"
+    else
+        [ "$?" -eq 1 ] || fail "grep failed while it scanned the text"
+    fi
+}
 scan() {
     # $1 = label; $2 = text to scan
-    local found
-    found="$( { printf '%s\n' "$2" | grep -n -i -E "$PATTERN_I" || true; \
-                printf '%s\n' "$2" | grep -n -E "$PATTERN_S" | grep -v -E 'd="' || true; } \
+    local found blanked
+    blanked="$(printf '%s\n' "$2" | sed -E 's/(^|[^[:alnum:]-])d="[^"]*"/\1d=""/g')"
+    found="$( { grep_hits "$2" -i -E "$PATTERN_I"; grep_hits "$blanked" -E "$PATTERN_S"; } \
               | sort -t: -k1,1n -u)"
     if [ -n "$found" ]; then
         echo "LEAK in $1:"
@@ -101,6 +114,12 @@ for c in $COMMITS; do
     patch="$("${G[@]}" show "${SHOW[@]}" --format= "$c")" || fail "git show failed for $short"
     scan "the lines that commit $short adds" "$(printf '%s\n' "$patch" | added_lines)"
 done
+
+# 1b. The net change of the branch, from the merge base: it holds the text of
+# a merge conflict resolution, which no single commit's diff shows.
+MB="$("${G[@]}" merge-base "$BASE" HEAD)" || fail "no merge base between $BASE and HEAD"
+net="$("${G[@]}" diff "${SHOW[@]}" "$MB" HEAD)" || fail "git diff $MB HEAD failed"
+scan "the net change of the branch" "$(printf '%s\n' "$net" | added_lines)"
 
 # 2. The branch name.
 branch="$("${G[@]}" rev-parse --abbrev-ref HEAD)" || fail "git rev-parse failed"
