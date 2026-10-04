@@ -11,29 +11,35 @@ Qariah proposes config seams and behavior contracts to `thebayaan/Bayaan` as RFC
 
 Run each command from your qariah-v2 checkout. Write the RFC only in the RFC worktree. Never switch your own checkout to an upstream branch: that removes `.claude/` (skills and guard hooks) and `scripts/` from your session.
 
-The RFC worktree has a fixed path under the main checkout, so every step and every session finds it:
+**Start each command block with these lines.** Each Bash call is a new shell, so a variable from an earlier call is empty. Set `BRANCH` for the case in step 1.
 
 ```bash
 MAIN="$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")"
-RFC_WT="$MAIN/.claude/worktrees/rfc-NNN"
+BRANCH=rfc/NNN-short-title
+RFC_WT="$MAIN/.claude/worktrees/${BRANCH//\//-}"
+PR_TEXT="$RFC_WT.pr.md"
 ```
+
+`RFC_WT` is a fixed path under the main checkout, so each session finds it, and no session cleanup removes it. `PR_TEXT` holds the PR title and body; it is outside the worktree, so it never goes into a commit.
 
 ## Procedure
 
 1. **Decide which case applies.**
-   - **A new RFC.** Do steps 2 to 10.
-   - **An RFC PR that is open and needs changes** (for example after maintainer review). The maintainer can push to the PR branch, so start from the PR branch:
+   - **A new RFC.** `BRANCH=rfc/NNN-short-title`. Do steps 2 to 10.
+   - **An RFC PR that is open and needs changes** (for example after maintainer review). `BRANCH` is the PR's branch. The maintainer can push to it, so start from the PR branch:
 
      ```bash
-     git fetch fork
-     # If the RFC worktree does not exist yet:
-     git worktree add --track -b rfc/NNN-short-title "$RFC_WT" fork/rfc/NNN-short-title
-     # If it exists:
-     git -C "$RFC_WT" merge --ff-only fork/rfc/NNN-short-title
+     git fetch fork upstream
+     # If the RFC worktree does not exist yet and the local branch does:
+     git worktree add "$RFC_WT" "$BRANCH"
+     # If neither exists:
+     git worktree add --track -b "$BRANCH" "$RFC_WT" "fork/$BRANCH"
+     # Then, in every case:
+     git -C "$RFC_WT" merge --ff-only "fork/$BRANCH"
      ```
 
-     Then edit, and do steps 6 to 9. Skip `gh pr create` in step 9.
-   - **Errata or a Status-table change on a merged RFC** ("Accepted", "Superseded by RFC-NNN"). Keep the number. Make the worktree with a `docs/` branch: `git worktree add --no-track -b docs/rfc-NNN-errata "$RFC_WT" upstream/develop`. Then do steps 6 to 9. Do not add a ledger row.
+     Then edit, and do steps 6 to 9. In step 9, push only; do not run `gh pr create`.
+   - **Errata or a Status-table change on a merged RFC** ("Accepted", "Superseded by RFC-NNN"). Keep the number. `BRANCH=docs/rfc-NNN-errata`. Run `git fetch upstream`, then `git worktree add --no-track -b "$BRANCH" "$RFC_WT" upstream/develop`. Edit, and do steps 6 to 9. Do not add a ledger row.
    - **An extension of a merged RFC.** Write a new numbered RFC with `Builds on: RFC-NNN` in its header. Do steps 2 to 10.
 
 2. **Find the next free number on upstream, not in your checkout.** A local checkout can sit on an old branch; for example, `release/3.2.0-pre-sdk56` stops at RFC-016. If you do not have the `upstream` remote, add it: `git remote add upstream https://github.com/thebayaan/Bayaan.git`. Then run:
@@ -47,49 +53,46 @@ RFC_WT="$MAIN/.claude/worktrees/rfc-NNN"
 
    Take the number after the highest one in both lists. Open RFC PRs reserve numbers that are not on `develop` yet. For example, RFC-020 got its number because #291, #299 and #302 already held 017, 018 and 019. The doc and its assets use the same number.
 
-3. **Make the RFC worktree, off `upstream/develop`.** A fork-only file in the shared `docs/rfcs/` path on a `qariah/*` branch causes an add/add conflict at the next weekly sync.
+3. **Make the RFC worktree, off `upstream/develop`.** A fork-only file in the shared `docs/rfcs/` path on a `qariah/*` branch causes an add/add conflict at the next weekly sync. Upstream's `CONTRIBUTING.md` requires the branch name `rfc/NNN-short-title`.
 
    ```bash
-   git worktree add --no-track -b rfc/NNN-short-title "$RFC_WT" upstream/develop
+   git worktree add --no-track -b "$BRANCH" "$RFC_WT" upstream/develop
    ```
-
-   Upstream's `CONTRIBUTING.md` requires the branch name `rfc/NNN-short-title`.
 
 4. **Start from the template.** In the RFC worktree, copy the sections of `docs/rfcs/000-template.md`: Status table, Summary, Motivation, Decision, Alternatives considered, Consequences, How we'll know it worked, Open questions. The convention is in `docs/rfcs/001-workspace-and-rfc-convention.md`.
 
 5. **Write it for the maintainer.** Apply the five rules in `CONTRIBUTING-QARIAH.md` § "Write upstream RFCs". Read that file in your qariah-v2 checkout, because the RFC worktree does not have it.
 
-6. **Commit the draft in the RFC worktree.** Write the commit message for the maintainer too: no sprint label, TECH_DEBT id or fork reference. Upstream merges with merge commits, so the messages stay in `develop`.
+6. **Commit the draft, and write the PR text.** Commit in the RFC worktree. Write each commit message for the maintainer too: upstream merges with merge commits, so the messages stay in `develop`. Then write the PR title on the first line of `$PR_TEXT` and the body below it. In the body, link the RFC with a full URL (`https://github.com/omar-zarka/Bayaan/blob/<branch>/docs/rfcs/NNN-<short-title>.md`). A relative link from the RFC does not work in a PR description.
 
 7. **Run the leak check:**
 
    ```bash
-   bash scripts/rfc-leak-check.sh "$RFC_WT"
+   bash scripts/rfc-leak-check.sh "$RFC_WT" upstream/develop "$PR_TEXT"
    ```
 
-   It scans the lines that the branch adds, the untracked files (for example an SVG) and the commit messages. It reads the storage tokens from `scripts/check-url-leaks.sh`.
-   - Exit 0: clean.
-   - Exit 1: it prints each leak. Remove each one, commit, and run the check again. To fix a commit message, make a new commit that does not repeat the text, then ask the owner how to handle the old message. Never amend and never force-push (hard rules #6 and #8).
-   - Exit 2: the check could not run. That is NOT clean. Fix the cause (for example `git fetch upstream`) and run it again.
+   It scans each commit on the branch (its added lines, file names and message), the uncommitted and untracked files, and the PR text. A push sends every commit, so a leak that a later commit removes still counts.
+   - **Exit 0:** clean.
+   - **Exit 1:** it prints each leak. Before the first push of the branch, rebuild the branch without the leak: make a new branch from `upstream/develop`, copy the final files into it, commit once, and delete the old local branch. After a push, never rewrite the branch (hard rules #6 and #8): fix the text in a new commit, and ask the owner whether to accept the old commit. For an accepted commit, set `RFC_LEAK_ALLOW_COMMITS="<sha>"` when you run the check again.
+   - **Exit 2:** the check could not run. That is NOT clean. Fix the cause (for example `git fetch upstream`), and run it again.
 
-   Also look for prototype names, internal script names and fork commit SHAs. Earlier merged RFCs leaked "Sprint-23", "TECH_DEBT #36", `omar-zarka/qariah-v2` links and a storage host.
+   Also look for prototype names, internal script names and fork commit SHAs, which no pattern can catch. Earlier merged RFCs leaked "Sprint-23", "TECH_DEBT #36", `omar-zarka/qariah-v2` links and a storage host.
 
-8. **Get the owner's sign-off before anything leaves this machine.** The `fork` remote (`omar-zarka/Bayaan`) is public. Show the owner the draft, the output of step 7, and the commit messages (`git -C "$RFC_WT" log --format=%B upstream/develop..HEAD`). Do not push until the owner approves.
+8. **Get the owner's sign-off before anything leaves this machine.** The `fork` remote (`omar-zarka/Bayaan`) is public. Show the owner the draft, the PR text, the output of step 7, and the commit messages (`git -C "$RFC_WT" log --format=%B upstream/develop..HEAD`). Do not push until the owner approves.
 
 9. **Push, and open the RFC PR** (only after step 8):
 
    ```bash
-   git -C "$RFC_WT" push -u fork rfc/NNN-short-title
-   gh pr create --repo thebayaan/Bayaan --base develop --head omar-zarka:rfc/NNN-short-title \
-     --title "RFC-NNN: <short title>" \
-     --body "RFC-NNN proposes <one sentence>. Full text: https://github.com/omar-zarka/Bayaan/blob/rfc/NNN-short-title/docs/rfcs/NNN-<short-title>.md"
+   git -C "$RFC_WT" push -u fork "$BRANCH"
+   gh pr create --repo thebayaan/Bayaan --base develop --head "omar-zarka:$BRANCH" \
+     --title "$(head -1 "$PR_TEXT")" --body "$(tail -n +2 "$PR_TEXT")"
    ```
 
-   `gh` needs `--title` and `--body` when no terminal is attached. Use a full URL in the body: a relative link from the RFC file does not work in a PR description. A contributor who is not the owner pushes to their own fork of Bayaan. That contributor also uses their own GitHub handle in `--head` and in the URL.
+   `gh` needs `--title` and `--body` when it runs with no terminal. A contributor who is not the owner pushes to their own fork of Bayaan. That contributor also uses their own GitHub handle in `--head` and in the URL.
 
-10. **Record it in the fork, not on the RFC branch.** Add or update the `DIVERGENCE_LEDGER.md` row on the sprint branch. For non-sprint work, use a `qariah/*` branch off `qariah-main`. Give the status "Upstream PR drafted" and the PR number. Also note the RFC in the active sprint's handoff, or in project memory for non-sprint work. When the RFC PR merges or closes, remove the RFC worktree: `git worktree remove "$RFC_WT"`.
+10. **Record it in the fork, not on the RFC branch.** Add or update the `DIVERGENCE_LEDGER.md` row on the sprint branch. For non-sprint work, use a `qariah/*` branch off `qariah-main`. Give the status "Upstream PR drafted" and the PR number. Also note the RFC in the active sprint's handoff, or in project memory for non-sprint work. When the RFC PR merges or closes, remove the RFC worktree and the PR text: `git worktree remove "$RFC_WT" && rm -f "$PR_TEXT"`.
 
 ## When not to use this skill
 
 - A change to a Qariah-internal planning doc or ADR. These are not upstream RFCs.
-- A code PR that implements an accepted RFC. That is a normal upstream PR (`CONTRIBUTING-QARIAH.md` § "Upstreaming workflow").
+- A code PR that implements an accepted RFC. That is a normal upstream PR (`CONTRIBUTING-QARIAH.md` § "Upstreaming workflow"). Run the same leak check before its push.

@@ -118,6 +118,10 @@ STRIP_SCRIPTS_STATIC=(
   # but it carries storage tokens in HISTORY (its own gate-token definitions) — strip statically
   # so filter-repo removes it from ALL commits, not just the tip. (Gate 4 caught this otherwise.)
   "scripts/publish-reviewer-build.sh"
+  # Fork-to-upstream leak check: it reads check-url-leaks.sh, which the mirror
+  # strips, so it cannot run there.
+  "scripts/rfc-leak-check.sh"
+  "scripts/__tests__/rfc-leak-check.test.mjs"
 )
 
 # Tokens that mark a scripts/ file as "ops/infra" (→ strip it). Broader than GATE_TOKENS
