@@ -38,7 +38,7 @@ PR_TEXT="$RFC_WT.pr.md"
      git -C "$RFC_WT" merge --ff-only "fork/$BRANCH"
      ```
 
-     Then edit, and do steps 6 to 9. In step 9, push only; do not run `gh pr create`.
+     Put the live PR title and body into `$PR_TEXT` first: `gh pr view <n> --repo thebayaan/Bayaan --json title,body --jq '.title, .body' > "$PR_TEXT"`. Then edit, and do steps 6 to 9. In step 9, replace `gh pr create` with `gh pr edit <n> --repo thebayaan/Bayaan --title "$(head -1 "$PR_TEXT")" --body "$(tail -n +2 "$PR_TEXT")"`.
    - **Errata or a Status-table change on a merged RFC** ("Accepted", "Superseded by RFC-NNN"). Keep the number. `BRANCH=docs/rfc-NNN-errata`. Run `git fetch upstream`, then `git worktree add --no-track -b "$BRANCH" "$RFC_WT" upstream/develop`. Edit, and do steps 6 to 9. Do not add a ledger row.
    - **An extension of a merged RFC.** Write a new numbered RFC with `Builds on: RFC-NNN` in its header. Do steps 2 to 10.
 
@@ -71,7 +71,7 @@ PR_TEXT="$RFC_WT.pr.md"
    bash scripts/rfc-leak-check.sh "$RFC_WT" upstream/develop "$PR_TEXT"
    ```
 
-   It scans each commit on the branch (its added lines, file names and message), the uncommitted and untracked files, and the PR text. A push sends every commit, so a leak that a later commit removes still counts.
+   It scans each commit on the branch (its added lines, file names and message), the net change of the branch, the uncommitted and untracked files, and the PR text. A push sends every commit, so a leak that a later non-merge commit removes still counts. (The procedure makes no merge commit on the branch.)
    - **Exit 0:** clean.
    - **Exit 1:** it prints each leak. Use the label of each hit to choose the fix:
      - **In `$PR_TEXT` or an uncommitted file:** edit the text, and run the check again.
@@ -103,12 +103,13 @@ PR_TEXT="$RFC_WT.pr.md"
 
    Also look for prototype names, internal script names and fork commit SHAs, which no pattern can catch. Earlier merged RFCs leaked "Sprint-23", "TECH_DEBT #36", `omar-zarka/qariah-v2` links and a storage host.
 
-8. **Get the owner's sign-off before anything leaves this machine.** The `fork` remote (`omar-zarka/Bayaan`) is public. Show the owner the draft, the PR text, the output of step 7, the commit messages (`git -C "$RFC_WT" log --format=%B upstream/develop..HEAD`), and the list of changed files (`git -C "$RFC_WT" diff --stat upstream/develop...HEAD`). Do not push until the owner approves.
+8. **Get the owner's sign-off before anything leaves this machine.** The `fork` remote (`omar-zarka/Bayaan`) is public. Show the owner the draft, the PR text, the output of step 7, the commit messages (`git -C "$RFC_WT" log --format=%B upstream/develop..HEAD`), and the list of changed files (`git -C "$RFC_WT" diff --stat upstream/develop...HEAD`). Do not push until the owner approves. After any change that the owner asks for, go back to step 7.
 
-9. **Push, and open the RFC PR** (only after step 8):
+9. **Push, and open the RFC PR** (only after step 8). The push runs only when a fresh leak check passes, so a change made after the sign-off cannot go out unscanned:
 
    ```bash
-   git -C "$RFC_WT" push -u fork "$BRANCH"
+   bash scripts/rfc-leak-check.sh "$RFC_WT" upstream/develop "$PR_TEXT" &&
+   git -C "$RFC_WT" push -u fork "$BRANCH" &&
    gh pr create --repo thebayaan/Bayaan --base develop --head "omar-zarka:$BRANCH" \
      --title "$(head -1 "$PR_TEXT")" --body "$(tail -n +2 "$PR_TEXT")"
    ```
