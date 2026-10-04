@@ -90,4 +90,34 @@ describe('judgePr', () => {
       'mergeable=CONFLICTING',
     ]);
   });
+  it('a required gate with no check run blocks', () => {
+    const strict = {
+      adopt: {
+        advisoryWorkflows: [...ADVISORY],
+        requiredWorkflows: ['Branding Conformance', 'Test'],
+      },
+    };
+    const r = judgePr(
+      pr('MERGEABLE', [{...gate, conclusion: 'SUCCESS'}]),
+      strict,
+    );
+    assert.equal(r.green, false);
+    assert.deepEqual(r.reasons, [
+      'Test: no check run (the gate did not start)',
+    ]);
+    assert.equal(judgePr(pr('MERGEABLE', []), strict).green, false);
+  });
+  it('a PR into a release branch is not held to the required gates', () => {
+    const strict = {
+      adopt: {
+        advisoryWorkflows: [...ADVISORY],
+        requiredWorkflows: ['Branding Conformance', 'Test'],
+      },
+    };
+    const r = judgePr(
+      {...pr('MERGEABLE', []), baseRefName: 'release/3.2.0-pre-sdk56'},
+      strict,
+    );
+    assert.equal(r.green, true);
+  });
 });
