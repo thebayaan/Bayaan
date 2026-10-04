@@ -60,6 +60,9 @@ on:
     branches: [qariah-main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   # The label name is in the group. Without it, a PR event for ANY other label
   # (the job then skips) would cancel a preview run that is in progress.
@@ -119,7 +122,7 @@ jobs:
           mv app.config.ts app.config.ts.bak
 
       - name: Setup EAS CLI
-        uses: expo/expo-github-action@v8
+        uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8, pinned 2026-10-03 (the action receives a secret)
         with:
           # PINNED, not `latest`. `latest` re-resolves on every run via a live
           # npm lookup, so the CLI floated 22.2.0 -> 22.4.0 with no commit and

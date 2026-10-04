@@ -1,10 +1,17 @@
 name: Lint & Typecheck
 
+# Inherited from Bayaan, where the branches are main/develop. Qariah's are
+# qariah-main and release/**, so GitHub never ran this gate on the fork (the
+# same bug test.yml had). Only the TypeScript step blocks; Prettier and
+# ESLint stay advisory below.
 on:
   push:
-    branches: [main, develop]
+    branches: [qariah-main, 'release/**']
   pull_request:
-    branches: [main, develop]
+    branches: [qariah-main, 'release/**']
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
