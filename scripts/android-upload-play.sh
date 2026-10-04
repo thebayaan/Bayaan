@@ -311,15 +311,16 @@ echo -e "${GREEN}✓ Edit id: $EDIT_ID${NC}"
 # ── Step 2b: Production only — refuse while a staged rollout is live ─────────
 # Step 4 sends a track update that holds only the new release. Play can read
 # that as the whole release list for the track, so the update could stop a
-# staged rollout that is live (Gradle Play Publisher copies a live rollout
-# into each update for this reason). Read the track first, in this edit, and
+# staged rollout that is live (Gradle Play Publisher's promote path keeps a
+# live rollout in its update for this reason). Read the track first, in this edit, and
 # refuse. A failed read also refuses: on production, safe beats fast.
 abandon_edit() {
     curl -sS -X DELETE "${API_BASE}/edits/${EDIT_ID}" \
         -H "Authorization: Bearer ${ACCESS_TOKEN}" >/dev/null 2>&1 || true
 }
 # The versionCodes of each live staged (inProgress) release, comma-separated.
-LIVE_STAGED_JQ='[.releases[]? | select(.status == "inProgress") | .versionCodes[]?] | join(",")'
+# A release with no versionCodes still blocks (it prints "?").
+LIVE_STAGED_JQ='[.releases[]? | select(.status == "inProgress") | (.versionCodes // ["?"])[]] | join(",")'
 if [ "$TRACK" = "production" ]; then
     TRACK_NOW=$(curl -sS "${API_BASE}/edits/${EDIT_ID}/tracks/production" \
         -H "Authorization: Bearer ${ACCESS_TOKEN}")
@@ -332,7 +333,8 @@ if [ "$TRACK" = "production" ]; then
     LIVE_STAGED=$(echo "$TRACK_NOW" | jq -r "$LIVE_STAGED_JQ")
     if [ -n "$LIVE_STAGED" ]; then
         echo -e "${RED}❌ A staged rollout is live on production (versionCode ${LIVE_STAGED}).${NC}"
-        echo -e "${RED}   An upload now can stop it. Complete or halt that rollout in the Play Console first.${NC}"
+        echo -e "${RED}   An upload now can stop it. First complete or halt that rollout in the Play Console.${NC}"
+        echo -e "${RED}   Or upload to --track=internal and promote the release in the Play Console.${NC}"
         abandon_edit
         exit 1
     fi

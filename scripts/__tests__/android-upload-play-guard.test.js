@@ -129,11 +129,14 @@ describe('android-upload-play.sh live-rollout check', () => {
   const filter = require('fs')
     .readFileSync(SCRIPT, 'utf8')
     .match(/^LIVE_STAGED_JQ='(.+)'$/m)[1];
-  const live = track =>
-    spawnSync('jq', ['-r', filter], {
+  const live = track => {
+    const r = spawnSync('jq', ['-r', filter], {
       input: JSON.stringify(track),
       encoding: 'utf8',
-    }).stdout.trim();
+    });
+    expect(r.status).toBe(0);
+    return r.stdout.trim();
+  };
 
   it('finds an inProgress release', () => {
     expect(
@@ -145,6 +148,23 @@ describe('android-upload-play.sh live-rollout check', () => {
         ],
       }),
     ).toBe('2027');
+  });
+
+  it('blocks an inProgress release with no versionCodes', () => {
+    expect(
+      live({
+        track: 'production',
+        releases: [{status: 'inProgress', userFraction: 0.2}],
+      }),
+    ).toBe('?');
+  });
+
+  it('treats an error response as unreadable (the script refuses)', () => {
+    const r = spawnSync('jq', ['-e', '.track'], {
+      input: JSON.stringify({error: {code: 403, message: 'denied'}}),
+      encoding: 'utf8',
+    });
+    expect(r.status).not.toBe(0);
   });
 
   it('ignores completed, halted and draft releases', () => {
