@@ -32,9 +32,19 @@ This file documents the **Qariah-specific** rules layered on top.
 When a divergence is identified as upstream-able:
 
 1. Run the `upstream-first-refactor-check` skill to design the multi-tenant refactor.
-2. Create a feature branch in `~/claude/Bayaan` (the Bayaan working tree, not qariah-v2). Push to `omar-zarka/Bayaan`. Open PR to `thebayaan/Bayaan develop`.
+2. In a qariah-v2 worktree, create a feature branch off `upstream/develop` (not off `qariah-main`). Push it to the `fork` remote (`omar-zarka/Bayaan`). Open a PR to `thebayaan/Bayaan develop`.
 3. Once that PR merges, the next weekly upstream-sync into Qariah picks it up automatically. Qariah's `config/branding.ts` (or equivalent) just sets a different value.
 4. Update `DIVERGENCE_LEDGER.md` row from "Local-only" to "Upstream PR merged."
+
+### Authoring upstream RFCs
+
+When the upstream-able change is a *design* — a new config seam, a behavior contract — it goes upstream as an **RFC doc-PR** in `docs/rfcs/` before the code PR. Run the `qariah-rfc-author` skill for the procedure (numbering, template, mock, the doc-PR off `upstream/develop` + owner sign-off). The RFC is written **for the Bayaan maintainer, not for us** — these rules are the bar:
+
+1. **Self-contained.** No links to anything the maintainer can't open — fork `planning/` docs, tappable prototypes, sprint labels (`S21.U1`), internal scripts. Reference only the shared `docs/rfcs/` tree and real shared code paths (`file.ts:line`). Embed mocks as a committed asset under `docs/rfcs/assets/`, never as a pointer to an external prototype.
+2. **Recommend, don't menu.** Pick the shape and justify it; demote rejected designs to "Alternatives considered." Don't hand the maintainer an "Option A vs B" to resolve.
+3. **Strip fork-internal context.** Qariah data-prerequisites, rollout gating, fork-only launcher/component work, and the exploration history that produced the decision stay in fork planning — the RFC states the decision, not how we reached it. *(These rules are themselves fork-authoring discipline — which is why they live here and not in the shared `docs/rfcs/` tree that publishes upstream.)*
+4. **Build on, don't rewrite.** If a prior RFC is merged, write a new numbered RFC that builds on it (`Builds on: RFC-NNN`); revise a merged RFC in place only for errata.
+5. **Include a visual** for any UX-touching RFC — a self-contained, tenant-neutral wireframe committed alongside (`docs/rfcs/assets/`).
 
 ## Sprint discipline
 

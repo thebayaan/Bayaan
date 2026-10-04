@@ -39,6 +39,8 @@ Write a brief PR description for the Bayaan side that explains:
 - The new config layer is multi-tenant by design, and Qariah is the first external consumer.
 - Reference: link to Qariah's planning doc or ADR if relevant.
 
+**If the refactor introduces a novel or contested *shape* (a new config seam, a behavior contract), send it upstream as an RFC doc-PR before the code PR — author it via the `qariah-rfc-author` skill.**
+
 ### Step 3 — If category 2, minimize the upstream-source diff
 
 Even Qariah-only divergences have a soft preference for upstream awareness:
