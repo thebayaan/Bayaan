@@ -42,7 +42,7 @@
       "Lint & Typecheck",
       "Test"
     ],
-    "_requiredComment": "A PR is green only when each of these gates has a check run on it. A PR that the workflow token opens (the weekly upstream sync) starts no pull_request workflows, so its rollup is empty; scripts/local-pr-checks.mjs reports it as NOT GREEN instead of green.",
+    "_requiredComment": "A PR is green only when each of these gates has a check run on it. A draft whose last push came before a gate existed has no run of that gate. scripts/local-pr-checks.mjs then reports NOT GREEN. Triage-loop Step 3.5 merges qariah-main into the draft and pushes, and that push starts the gate. scripts/check-ci-health.mjs reads the same list.",
     "_advisoryComment": "A failed check of an advisory workflow does not block adoption (the same set check-ci-health.mjs reports as WARN, not ALERT). Both run only on demand since 2026-09-27.",
     "requireMergeableAgainstBase": true,
     "max": 8

@@ -2,8 +2,8 @@ name: Lint & Typecheck
 
 # Inherited from Bayaan, where the branches are main/develop. Qariah's are
 # qariah-main and release/**, so GitHub never ran this gate on the fork (the
-# same bug test.yml had). Only the TypeScript step blocks; Prettier and
-# ESLint stay advisory below.
+# same bug test.yml had). TypeScript and the JS duplicate-key check block;
+# Prettier and the full ESLint run stay advisory below.
 on:
   push:
     branches: [qariah-main, 'release/**']
@@ -54,21 +54,26 @@ jobs:
         run: npm run lint
 
       # Blocking. A duplicate key in an object literal (JS keeps the last one)
-      # shipped a broken Listen tab in 3 builds (Sprint 26). The full ESLint
-      # run above is advisory, and tsc does not check JS files, so this step
-      # runs only that one rule. --no-inline-config ignores disable comments
-      # for rules this minimal config does not load.
-      - name: Duplicate object keys
+      # shipped a broken Listen tab in 3 builds (Sprint 26). tsc reports a
+      # duplicate key in a TS file (TS1117), but it does not check JS files,
+      # and the full ESLint run above is advisory. So this step checks the JS
+      # files only, with ESLint's default parser and this one rule.
+      # --no-inline-config ignores disable comments for rules that this
+      # minimal config does not load.
+      - name: Duplicate object keys (JS)
         if: success() || failure()
         run: >-
           npx eslint --no-eslintrc --no-inline-config
-          --parser @typescript-eslint/parser
+          --env es2024,node,browser
           --parser-options 'ecmaVersion:latest'
           --parser-options 'sourceType:module'
-          --parser-options 'ecmaFeatures:{jsx:true}'
           --rule 'no-dupe-keys: error'
-          --ext .js,.cjs,.mjs,.ts,.tsx
-          app components config services store hooks utils modules
+          --ext .js,.cjs,.mjs
+          --ignore-pattern 'node_modules/'
+          --ignore-pattern 'ios/'
+          --ignore-pattern 'android/'
+          --ignore-pattern '.claude/worktrees/'
+          .
 
       - name: TypeScript
         if: success() || failure()

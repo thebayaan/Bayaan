@@ -39,3 +39,9 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: npm run test:ci
+
+      # The scripts/ tests that use node:test (*.test.mjs). Jest does not
+      # collect .mjs files, so without this step they never run in CI.
+      - name: Script tests (node --test)
+        if: success() || failure()
+        run: node --test scripts/__tests__/*.test.mjs

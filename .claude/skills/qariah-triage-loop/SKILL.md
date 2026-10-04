@@ -572,15 +572,20 @@ gh pr list -R omar-zarka/qariah-v2 --state open --draft --label remediation-draf
   --json number,headRefName,statusCheckRollup,mergeable
 ```
 
-For each draft with a `FAILURE`/`ERROR` check or `mergeable: CONFLICTING` (cap 4 per run):
+For each draft with a `FAILURE`/`ERROR` check, `mergeable: CONFLICTING`, or **no check run
+for a required gate** (`adopt.requiredWorkflows` in `docs/operations/auto-sprint-policy.json`;
+`node scripts/local-pr-checks.mjs --pr=<n>` names it) (cap 4 per run):
 1. `gh run view <run-id> --log-failed` (the run id is in `statusCheckRollup[].detailsUrl`).
    Classify: **our code** (lint, tsc, a Jest assertion, branding grep, URL-leak) · **stale
    base** (conflict with `qariah-main`) · **infrastructure** (org billing "job was not
-   started", runner outage — the S26 class).
+   started", runner outage — the S26 class) · **gate never ran** (the draft's last push came
+   before the gate existed, for example a draft from before 2026-10-04).
 2. **our code** → check out the PR's own worktree, fix, run the same gate locally, commit,
    `git push` (a NEW commit — never amend). The push re-triggers the workflow; that is the
    only sanctioned way to get a new run. **stale base** → `git merge origin/qariah-main`
-   in the PR worktree, resolve, push. **infrastructure** → do nothing; report it under `CI`.
+   in the PR worktree, resolve, push. **gate never ran** → the same `git merge
+   origin/qariah-main` and push; the new push starts the gate. **infrastructure** → do
+   nothing; report it under `CI`.
 3. Comment on the PR what changed. If the second attempt is still red, label `blocked`,
    comment, and leave it for the owner — do not loop.
 
@@ -711,7 +716,7 @@ QUEUE
   digest         <url>
 
 CI
-  <status>       <n> gate-fail · <n> gate-disabled · <n> cron-stalled · <n> ok
+  <status>       <n> gate-fail · <n> gate-off · <n> cron-stalled · <n> ok
   <detail line per failure: workflow — cause — run url>
 
 OWNER-OWED
@@ -751,19 +756,18 @@ node scripts/check-ci-health.mjs          # human summary (headline + per-proble
 node scripts/check-ci-health.mjs --json   # machine-readable partition, for the report
 ```
 
-It reads every ACTIVE workflow's latest *meaningful* run on a production line
-(pushes to `qariah-main`, `release/**`, `hotfix/**`, plus schedule, dispatch and
-comment events; never a `pull_request` run, because a draft PR's failure belongs to
-that PR) (ignoring `skipped`/`cancelled`, which are event-gating, not health) and
-classifies it —
+It reads every ACTIVE workflow's latest *meaningful* run (ignoring
+`skipped`/`cancelled`, which are event-gating, not health) and classifies it —
 `ok` / `failing` / `cron-stalled` (a scheduled cron past its cadence-adaptive
 grace) / `idle` (event-gated, e.g. the `@claude` workflow) — separating **gate
 failures + stalled crons (ALERT)** from **advisory failures (WARN)**. The advisory
 set (`Claude Code Review`, `EAS Update Preview`) can error transiently (a
 review-agent usage-limit / oversized diff) without CI being broken, so those are a
-WARN, not an ALERT. A required gate (`Branding Conformance`, `Lint & Typecheck`,
-`Test`) that is disabled or missing is an ALERT (`gate-disabled`). Other disabled
-workflows are listed, not flagged.
+WARN, not an ALERT. A required gate (`adopt.requiredWorkflows`: `Branding Conformance`,
+`Lint & Typecheck`, `Test`) gets its own query of push runs on each production line.
+It is an ALERT when it is disabled or not found (`gate-disabled`), when it has no push
+run on `qariah-main` (`gate-silent`), or when its newest push run on any production line
+failed. Other disabled workflows are listed, not flagged.
 
 Fold the one-line 🩺 verdict into the Step 4 report. For any **ALERT** — a hard
 gate like Branding Conformance failing, or a cron that stopped — name the workflow
