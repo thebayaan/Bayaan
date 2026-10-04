@@ -14,7 +14,10 @@ const NO_AAB = path.join(__dirname, 'no-such-dir', 'missing.aab');
 const ARCHIVE = path.join(__dirname, '..', 'android-archive.sh');
 
 function run(script, args) {
-  const r = spawnSync('bash', [script, ...args], {encoding: 'utf8'});
+  const r = spawnSync('bash', [script, ...args], {
+    encoding: 'utf8',
+    timeout: 10000,
+  });
   // The script wraps each message in ANSI colour codes. Each assertion below
   // checks a substring inside one message, so the codes do not interfere.
   return {status: r.status, out: `${r.stdout}${r.stderr}`};
@@ -48,21 +51,25 @@ describe('android-upload-play.sh argument guard', () => {
     expect(out).toContain('requires --user-fraction');
   });
 
-  it.each(['20', '1.0', '1', '0', '0.0', 'abc', '0.01, "status": "completed"'])(
-    'refuses the fraction %p',
-    fraction => {
-      const {status, out} = run(SCRIPT, [
-        '--track=production',
-        '--status=inProgress',
-        `--user-fraction=${fraction}`,
-        NO_AAB,
-      ]);
-      expect(status).toBe(1);
-      expect(out).toContain(
-        '--user-fraction must be a decimal between 0 and 1',
-      );
-    },
-  );
+  it.each([
+    '20',
+    '1.0',
+    '1',
+    '0',
+    '0.0',
+    'abc',
+    '0.01, "status": "completed"',
+    '0.5\n{"x":1}',
+  ])('refuses the fraction %p', fraction => {
+    const {status, out} = run(SCRIPT, [
+      '--track=production',
+      '--status=inProgress',
+      `--user-fraction=${fraction}`,
+      NO_AAB,
+    ]);
+    expect(status).toBe(1);
+    expect(out).toContain('--user-fraction must be a decimal between 0 and 1');
+  });
 
   it('refuses a staged rollout on the internal track', () => {
     const {status, out} = run(SCRIPT, [
@@ -107,7 +114,14 @@ describe('android-upload-play.sh argument guard', () => {
 
 describe('android-archive.sh --upload guard', () => {
   it('refuses --upload=production before the build starts', () => {
-    const {status, out} = run(ARCHIVE, ['--upload=production']);
+    // --prod with --prelive is a conflict that android-archive.sh refuses
+    // before any side effect. If a later edit lets --upload=production
+    // through, that check stops the script, and the message check fails.
+    const {status, out} = run(ARCHIVE, [
+      '--upload=production',
+      '--prod',
+      '--prelive',
+    ]);
     expect(status).toBe(1);
     expect(out).toContain('--upload=production is not supported');
   });

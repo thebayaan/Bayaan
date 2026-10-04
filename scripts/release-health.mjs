@@ -12,8 +12,8 @@
 // nothing. This lane reads crash-free SESSIONS + crash-free USERS per release
 // from the Sentry Sessions API, files a `release-health` issue when a release
 // with real traffic falls below the documented thresholds, and emits a
-// `GITHUB_OUTPUT health_ok=true/false`. (`promote-beta-to-prod.yml` read it to
-// block a promotion. PR #529 deleted that workflow on 2026-10-03.)
+// `GITHUB_OUTPUT health_ok=true/false`. No workflow has ever read it; PR #529
+// deleted `promote-beta-to-prod.yml`, which never used it either.
 //
 // Documented thresholds (§3):
 //   crash-free sessions >= 99.5%

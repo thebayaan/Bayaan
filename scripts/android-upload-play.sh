@@ -60,8 +60,8 @@ NC='\033[0m'
 
 TRACK=""
 AAB_PATH=""
-# Release status on the track. Empty until the caller sets it; the per-track
-# default is applied after parsing.
+# Release status on the track. It stays empty until the caller sets it. The
+# script sets the per-track default after it parses the arguments.
 #   draft      — uploaded + attached to the track but NOT live. A human starts
 #                the rollout from the Play Console. This is what you want for a
 #                staged production rollout you intend to drive by hand.
@@ -124,8 +124,8 @@ if [ -z "$RELEASE_STATUS" ]; then
     fi
     RELEASE_STATUS="completed"
 fi
-# `halted` is not accepted: this script always uploads a NEW versionCode, and
-# halting a release that has just been uploaded does nothing useful. To halt
+# The script refuses `halted`. It always uploads a NEW versionCode, and a halt
+# of a release that the script has just uploaded does nothing useful. To halt
 # a live rollout, use the Play Console.
 case "$RELEASE_STATUS" in
     draft|inProgress|completed) ;;
@@ -149,8 +149,9 @@ if [ "$RELEASE_STATUS" = "inProgress" ]; then
         exit 1
     fi
     # A plain decimal strictly between 0 and 1, for example 0.2 or .05.
-    # `20` (meant as 20%), `1.0`, `abc` and anything with extra JSON fail here.
-    if ! printf '%s' "$USER_FRACTION" | grep -Eq '^0?\.[0-9]*[1-9][0-9]*$'; then
+    # `20` (meant as 20%), `1.0`, `abc`, extra JSON and a newline fail here.
+    # [[ =~ ]] checks the whole string; grep would check each line apart.
+    if ! [[ "$USER_FRACTION" =~ ^0?\.[0-9]*[1-9][0-9]*$ ]]; then
         echo -e "${RED}❌ --user-fraction must be a decimal between 0 and 1, exclusive (got: $USER_FRACTION). Example: 0.2 for 20%.${NC}"
         exit 1
     fi
@@ -170,6 +171,10 @@ if [ ! -f "$AAB_PATH" ]; then
     echo -e "${RED}   Build first with: ./scripts/android-archive.sh --bundle${NC}"
     exit 1
 fi
+
+# The guard above checked these values. Make them read-only, so a key with the
+# same name in .env.local stops the script instead of a silent override.
+readonly TRACK RELEASE_STATUS USER_FRACTION
 
 # ── Load env + service account ───────────────────────────────────────────────
 
@@ -367,11 +372,13 @@ commit_edit() {
         -H "Authorization: Bearer ${ACCESS_TOKEN}" \
         -H "Content-Length: 0"
 }
+SENT_FOR_REVIEW="true"
 COMMIT_RESPONSE=$(commit_edit "${API_BASE}/edits/${EDIT_ID}:commit")
 if ! echo "$COMMIT_RESPONSE" | jq -e '.id' >/dev/null 2>&1 \
    && echo "$COMMIT_RESPONSE" | grep -qi 'changesNotSentForReview'; then
     echo -e "${YELLOW}↻ Retrying commit with changesNotSentForReview=true…${NC}"
     COMMIT_RESPONSE=$(commit_edit "${API_BASE}/edits/${EDIT_ID}:commit?changesNotSentForReview=true")
+    SENT_FOR_REVIEW="false"
 fi
 
 if ! echo "$COMMIT_RESPONSE" | jq -e '.id' >/dev/null 2>&1; then
@@ -379,13 +386,19 @@ if ! echo "$COMMIT_RESPONSE" | jq -e '.id' >/dev/null 2>&1; then
     echo "$COMMIT_RESPONSE" | jq .
     exit 1
 fi
+# Play serves nothing until Google's review approves the change, and a commit
+# with changesNotSentForReview=true is not in review at all. Say which.
 if [ "$RELEASE_STATUS" = "draft" ]; then
     echo -e "${GREEN}✓ Edit committed — release is a DRAFT on track '$TRACK' (NOT live).${NC}"
     echo -e "${YELLOW}  Start the rollout from the Play Console when ready.${NC}"
 elif [ "$RELEASE_STATUS" = "inProgress" ]; then
-    echo -e "${GREEN}✓ Edit committed — staged rollout live to ${USER_FRACTION} of track '$TRACK'${NC}"
+    echo -e "${GREEN}✓ Edit committed — staged rollout of ${USER_FRACTION} on track '$TRACK'. It starts after Play review approves it.${NC}"
 else
-    echo -e "${GREEN}✓ Edit committed — release is live on track '$TRACK'${NC}"
+    echo -e "${GREEN}✓ Edit committed — release on track '$TRACK'. It goes live after Play review approves it.${NC}"
+fi
+if [ "$SENT_FOR_REVIEW" = "false" ]; then
+    echo -e "${RED}⚠ The commit used changesNotSentForReview=true, so the change is NOT in review.${NC}"
+    echo -e "${RED}  Click \"Send for review\" in the Play Console (Publishing overview), or no user gets this build.${NC}"
 fi
 
 # ── Audit trail ──────────────────────────────────────────────────────────────
@@ -402,6 +415,7 @@ REC_BRANCH="$REC_BRANCH" \
 REC_TRACK="$TRACK" \
 REC_STATUS="$RELEASE_STATUS" \
 REC_USER_FRACTION="$USER_FRACTION" \
+REC_SENT_FOR_REVIEW="$SENT_FOR_REVIEW" \
 REC_VERSION_CODE="$VERSION_CODE" \
 REC_AAB_PATH="$AAB_PATH" \
 REC_PACKAGE="$PACKAGE_NAME" \
@@ -414,6 +428,7 @@ const meta = {
   track: process.env.REC_TRACK,
   status: process.env.REC_STATUS,
   userFraction: process.env.REC_USER_FRACTION ? Number(process.env.REC_USER_FRACTION) : null,
+  sentForReview: process.env.REC_SENT_FOR_REVIEW === 'true',
   versionCode: process.env.REC_VERSION_CODE,
   sha: process.env.REC_SHA,
   branch: process.env.REC_BRANCH,
