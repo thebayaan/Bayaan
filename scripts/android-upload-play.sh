@@ -7,13 +7,13 @@
 #       [--status=<draft|inProgress|completed>] [--user-fraction=<0-1>] <path/to/app-release.aab>
 #
 #   On the internal, alpha and beta tracks, --status defaults to `completed`.
-#   The whole track then gets the build once Play accepts it; beta goes
-#   through Play review first. On --track=production, --status is REQUIRED.
+#   The whole track then gets the build once Play accepts it; alpha and beta
+#   go through Play review first. On --track=production, --status is REQUIRED.
 #   The script refuses to guess, because `completed` there sends the release
 #   to 100% of users at once.
-#   Use --status=draft for a production release you intend to roll out by
-#   hand from the Console, or --status=inProgress --user-fraction=0.01 to
-#   start a 1% staged rollout directly. A staged rollout needs a fraction
+#   For a production release that you roll out by hand from the Console, use
+#   --status=draft. To start a 1% staged rollout directly, use
+#   --status=inProgress --user-fraction=0.01. A staged rollout needs a fraction
 #   strictly between 0 and 1, and the internal track has no staged rollout.
 #
 #   This script UPLOADS a new AAB. It cannot ramp, halt or complete a release
@@ -172,7 +172,11 @@ if [ -z "$AAB_PATH" ]; then
 fi
 if [ ! -f "$AAB_PATH" ]; then
     echo -e "${RED}❌ AAB not found: $AAB_PATH${NC}"
-    echo -e "${RED}   Build first with: ./scripts/android-archive.sh --bundle${NC}"
+    if [ "$TRACK" = "production" ]; then
+        echo -e "${RED}   Build first with: ./scripts/android-archive.sh --bundle --prod${NC}"
+    else
+        echo -e "${RED}   Build first with: ./scripts/android-archive.sh --bundle${NC}"
+    fi
     exit 1
 fi
 
@@ -387,8 +391,8 @@ if ! echo "$COMMIT_RESPONSE" | jq -e '.id' >/dev/null 2>&1; then
     echo "$COMMIT_RESPONSE" | jq .
     exit 1
 fi
-# Play serves a beta or production release only after Google's review
-# approves it. A commit with changesNotSentForReview=true is not in review at
+# Play serves an alpha, beta or production release only after Google's
+# review approves it. A commit with changesNotSentForReview=true is not in review at
 # all, on any track, internal included: then the red warning below tells the
 # owner to send it. A draft starts no review until a person rolls it out.
 if [ "$RELEASE_STATUS" = "draft" ]; then

@@ -100,7 +100,7 @@ PR + squash-merge to qariah-main
 
 Prod cut from qariah-main (when sprint validated)
 ├── ./scripts/ios-archive.sh --prod --upload          → 3.1.N (P)  to com.qariah.app
-└── ./scripts/android-upload-play.sh --track=production --status=draft → 3.1.N (P)
+└── ./scripts/android-archive.sh --bundle --prod && ./scripts/android-upload-play.sh --track=production --status=draft → 3.1.N (P)
 ```
 
 After the squash-merge, the prod build number `P` will be **lower** than the beta build number `M`. That's fine — different bundle IDs, independent counters in App Store Connect / Play Console.
