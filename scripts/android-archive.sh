@@ -121,9 +121,11 @@ if [ -n "$UPLOAD_TRACK" ]; then
             # The uploader refuses production without an explicit --status, and
             # this script cannot pass one. Refuse here, before a long build.
             echo -e "${RED}❌ --upload=production is not supported: a production upload needs an explicit rollout status.${NC}"
-            echo -e "${RED}   Build with --bundle, then run:${NC}"
-            echo -e "${RED}   ./scripts/android-upload-play.sh --track=production --status=draft <aab>${NC}"
-            echo -e "${RED}   (or --status=inProgress --user-fraction=<0-1> for a staged rollout).${NC}"
+            echo -e "${RED}   Build against the production backend, then upload:${NC}"
+            echo -e "${RED}   ./scripts/android-archive.sh --bundle --prod${NC}"
+            echo -e "${RED}   ./scripts/android-upload-play.sh --track=production --status=draft${NC}"
+            echo -e "${RED}   (or --status=inProgress --user-fraction=0.01 for a staged rollout).${NC}"
+            echo -e "${RED}   Without --prod, a branch other than qariah-main builds against QF prelive.${NC}"
             exit 1
             ;;
         *)

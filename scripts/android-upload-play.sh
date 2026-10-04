@@ -6,11 +6,11 @@
 #   ./scripts/android-upload-play.sh --track=<internal|alpha|beta|production>
 #       [--status=<draft|inProgress|completed>] [--user-fraction=<0-1>] <path/to/app-release.aab>
 #
-#   --status defaults to `completed` (the whole track gets it once Play
-#   accepts the change; beta and production go through Play review first) on
-#   the internal, alpha and beta tracks. On --track=production, --status is
-#   REQUIRED: the script refuses to guess, because `completed` there sends
-#   the release to 100% of users at once.
+#   On the internal, alpha and beta tracks, --status defaults to `completed`.
+#   The whole track then gets the build once Play accepts it; beta goes
+#   through Play review first. On --track=production, --status is REQUIRED.
+#   The script refuses to guess, because `completed` there sends the release
+#   to 100% of users at once.
 #   Use --status=draft for a production release you intend to roll out by
 #   hand from the Console, or --status=inProgress --user-fraction=0.01 to
 #   start a 1% staged rollout directly. A staged rollout needs a fraction
@@ -434,7 +434,8 @@ const meta = {
   track: process.env.REC_TRACK,
   status: process.env.REC_STATUS,
   userFraction: process.env.REC_USER_FRACTION ? Number(process.env.REC_USER_FRACTION) : null,
-  // false when the commit needed changesNotSentForReview=true; null for a draft.
+  // false when the commit needed changesNotSentForReview=true (the change is
+  // not submitted); true otherwise; null for a draft, which starts no review.
   sentForReview: process.env.REC_SENT_FOR_REVIEW
     ? process.env.REC_SENT_FOR_REVIEW === 'true'
     : null,
