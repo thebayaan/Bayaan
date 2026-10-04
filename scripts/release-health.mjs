@@ -13,7 +13,7 @@
 // from the Sentry Sessions API, files a `release-health` issue when a release
 // with real traffic falls below the documented thresholds, and emits a
 // `GITHUB_OUTPUT health_ok=true/false`. (`promote-beta-to-prod.yml` read it to
-// block a promotion; that workflow was deleted on 2026-10-03.)
+// block a promotion. PR #529 deleted that workflow on 2026-10-03.)
 //
 // Documented thresholds (§3):
 //   crash-free sessions >= 99.5%

@@ -43,7 +43,8 @@
 #                  recurs on a newer build.
 #   9. release-health      — scripts/release-health.mjs: Sentry crash-free
 #                  sessions/users per release; files a `release-health` issue below
-#                  the §3 gates and emits health_ok for the promote gate.
+#                  the §3 gates. It also emits health_ok, which no workflow reads
+#                  since PR #529 deleted promote-beta-to-prod.yml.
 #
 # FINAL: digest — scripts/triage-digest.mjs upserts ONE pinned "📊 Daily Triage
 #   Digest" issue (loop queue / native crashes / reviews / release-health / feature

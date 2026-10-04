@@ -92,7 +92,7 @@ End-of-sprint beta
 ├── Boot-gate (both platforms — hard-rule #5)
 ├── ./scripts/ios-archive.sh --beta --upload          → 3.1.N (M)  to com.qariah.app.beta
 └── ./scripts/android-archive.sh --bundle && \
-    ./scripts/android-upload-play.sh --track=beta /tmp/*.aab → 3.1.N (M)
+    ./scripts/android-upload-play.sh --track=beta <aab> → 3.1.N (M)
 
 PR + squash-merge to qariah-main
 ├── Commit count drops on qariah-main (doesn't matter — new marketing version next sprint)
@@ -100,7 +100,7 @@ PR + squash-merge to qariah-main
 
 Prod cut from qariah-main (when sprint validated)
 ├── ./scripts/ios-archive.sh --prod --upload          → 3.1.N (P)  to com.qariah.app
-└── ./scripts/android-upload-play.sh --track=production /tmp/*.aab → 3.1.N (P)
+└── ./scripts/android-upload-play.sh --track=production --status=draft <aab> → 3.1.N (P)
 ```
 
 After the squash-merge, the prod build number `P` will be **lower** than the beta build number `M`. That's fine — different bundle IDs, independent counters in App Store Connect / Play Console.
@@ -166,11 +166,15 @@ git push origin v3.1.N --force-with-lease
 
 # To cut a beta:
 ./scripts/ios-archive.sh --beta --upload
-./scripts/android-archive.sh --bundle && ./scripts/android-upload-play.sh --track=beta /tmp/qariah-*.aab
+./scripts/android-archive.sh --bundle && ./scripts/android-upload-play.sh --track=beta <aab>
 
 # To cut a prod (from qariah-main only):
 ./scripts/ios-archive.sh --prod --upload
-./scripts/android-archive.sh --bundle && ./scripts/android-upload-play.sh --track=production /tmp/qariah-*.aab
+./scripts/android-archive.sh --bundle && ./scripts/android-upload-play.sh --track=production --status=draft <aab>
+# --status is required on production. `draft` waits for you to start the
+# rollout in the Play Console. `--status=inProgress --user-fraction=0.01`
+# starts a 1% staged rollout. `--status=completed` sends the build to 100% of
+# users at once. Ramp, halt or complete a live rollout in the Play Console.
 ```
 
 That's the whole guide. If a situation isn't covered here, default to "bump the marketing version tag and let the build number auto-derive."

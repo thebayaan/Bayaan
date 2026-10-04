@@ -1,0 +1,114 @@
+// @ai
+//
+// scripts/android-upload-play.sh must never send a production build to 100% of
+// users by default. Before PR #529, the qariah-main copy sent `completed` for
+// every track. These tests run only the argument checks: every case uses an
+// AAB path that does not exist, so the script stops before it reads a secret
+// or calls Google Play.
+
+const {spawnSync} = require('child_process');
+const path = require('path');
+
+const SCRIPT = path.join(__dirname, '..', 'android-upload-play.sh');
+const NO_AAB = path.join(__dirname, 'no-such-dir', 'missing.aab');
+const ARCHIVE = path.join(__dirname, '..', 'android-archive.sh');
+
+function run(script, args) {
+  const r = spawnSync('bash', [script, ...args], {encoding: 'utf8'});
+  // The script wraps each message in ANSI colour codes. Each assertion below
+  // checks a substring inside one message, so the codes do not interfere.
+  return {status: r.status, out: `${r.stdout}${r.stderr}`};
+}
+
+describe('android-upload-play.sh argument guard', () => {
+  it('refuses --track=production without an explicit --status', () => {
+    const {status, out} = run(SCRIPT, ['--track=production', NO_AAB]);
+    expect(status).toBe(1);
+    expect(out).toContain('--track=production requires an explicit --status');
+  });
+
+  it('refuses --status=halted and points to the Play Console', () => {
+    const {status, out} = run(SCRIPT, [
+      '--track=production',
+      '--status=halted',
+      NO_AAB,
+    ]);
+    expect(status).toBe(1);
+    expect(out).toContain('Invalid --status: halted');
+    expect(out).toContain('Play Console');
+  });
+
+  it('refuses a staged rollout without a fraction', () => {
+    const {status, out} = run(SCRIPT, [
+      '--track=production',
+      '--status=inProgress',
+      NO_AAB,
+    ]);
+    expect(status).toBe(1);
+    expect(out).toContain('requires --user-fraction');
+  });
+
+  it.each(['20', '1.0', '1', '0', '0.0', 'abc', '0.01, "status": "completed"'])(
+    'refuses the fraction %p',
+    fraction => {
+      const {status, out} = run(SCRIPT, [
+        '--track=production',
+        '--status=inProgress',
+        `--user-fraction=${fraction}`,
+        NO_AAB,
+      ]);
+      expect(status).toBe(1);
+      expect(out).toContain(
+        '--user-fraction must be a decimal between 0 and 1',
+      );
+    },
+  );
+
+  it('refuses a staged rollout on the internal track', () => {
+    const {status, out} = run(SCRIPT, [
+      '--track=internal',
+      '--status=inProgress',
+      '--user-fraction=0.1',
+      NO_AAB,
+    ]);
+    expect(status).toBe(1);
+    expect(out).toContain('not valid on the internal track');
+  });
+
+  it('refuses a fraction without --status=inProgress', () => {
+    const {status, out} = run(SCRIPT, [
+      '--track=production',
+      '--status=draft',
+      '--user-fraction=0.1',
+      NO_AAB,
+    ]);
+    expect(status).toBe(1);
+    expect(out).toContain('only valid with --status=inProgress');
+  });
+
+  it.each([
+    [['--track=production', '--status=draft']],
+    [['--track=production', '--status=inProgress', '--user-fraction=0.2']],
+    [['--track=production', '--status=inProgress', '--user-fraction=.05']],
+    [['--track=internal']],
+  ])('passes the guard for %p (stops at the missing AAB)', args => {
+    const {status, out} = run(SCRIPT, [...args, NO_AAB]);
+    expect(status).toBe(1);
+    expect(out).toContain('AAB not found');
+  });
+
+  it('--help prints the production warning', () => {
+    const {status, out} = run(SCRIPT, ['--help']);
+    expect(status).toBe(0);
+    expect(out).toContain('REQUIRED');
+    expect(out).toContain('Manage rollout');
+  });
+});
+
+describe('android-archive.sh --upload guard', () => {
+  it('refuses --upload=production before the build starts', () => {
+    const {status, out} = run(ARCHIVE, ['--upload=production']);
+    expect(status).toBe(1);
+    expect(out).toContain('--upload=production is not supported');
+  });
+});

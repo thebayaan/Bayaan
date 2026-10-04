@@ -3,8 +3,8 @@
 # Google Play Developer API — AAB upload + track assignment automation.
 #
 # Usage:
-#   ./scripts/android-upload-play.sh --track=<internal|beta|production> [--status=<draft|inProgress|completed>]
-#                                    [--user-fraction=<0.0-1.0>] <path/to/app-release.aab>
+#   ./scripts/android-upload-play.sh --track=<internal|alpha|beta|production>
+#       [--status=<draft|inProgress|completed>] [--user-fraction=<0-1>] <path/to/app-release.aab>
 #
 #   --status defaults to `completed` (live to the whole track on commit) on
 #   the internal, alpha and beta tracks. On --track=production, --status is
@@ -12,7 +12,13 @@
 #   the release to 100% of users at once.
 #   Use --status=draft for a production release you intend to roll out by
 #   hand from the Console, or --status=inProgress --user-fraction=0.01 to
-#   start a 1% staged rollout directly.
+#   start a 1% staged rollout directly. A staged rollout needs a fraction
+#   strictly between 0 and 1, and the internal track has no staged rollout.
+#
+#   This script UPLOADS a new AAB. It cannot ramp, halt or complete a release
+#   that is already on the track: Play rejects a second upload of the same
+#   versionCode. Change a live rollout in the Play Console
+#   (Release → Production → Manage rollout).
 #
 # Pre-requisites (one-time setup; see "Provisioning" block below if missing):
 #   - .env.local var `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` pointing at a
@@ -29,7 +35,7 @@
 #   5. POST /edits/<id>:commit → commits the edit (live on Play).
 #
 # After upload, appends a row to build/last-play-upload.ndjson:
-#   {timestamp, track, versionCode, sha, aabPath}
+#   {timestamp, track, status, userFraction, versionCode, sha, aabPath}
 # Mirrors scripts/ios-archive.sh's testflight-uploads.ndjson audit pattern.
 #
 # Mirror PR candidate: this script is fork-generic — the package name
@@ -54,15 +60,14 @@ NC='\033[0m'
 
 TRACK=""
 AAB_PATH=""
-# Release status on the track. Default `completed` preserves the historical
-# behaviour (release goes live to 100% of the track on commit).
+# Release status on the track. Empty until the caller sets it; the per-track
+# default is applied after parsing.
 #   draft      — uploaded + attached to the track but NOT live. A human starts
 #                the rollout from the Play Console. This is what you want for a
 #                staged production rollout you intend to drive by hand.
 #   inProgress — live to --user-fraction of users (staged rollout).
 #   completed  — live to everyone on the track.
-RELEASE_STATUS="completed"
-STATUS_GIVEN=0
+RELEASE_STATUS=""
 USER_FRACTION=""
 
 for arg in "$@"; do
@@ -72,13 +77,14 @@ for arg in "$@"; do
             ;;
         --status=*)
             RELEASE_STATUS="${arg#*=}"
-            STATUS_GIVEN=1
             ;;
         --user-fraction=*)
             USER_FRACTION="${arg#*=}"
             ;;
         --help|-h)
-            sed -n '3,38p' "$0" | sed 's/^# \{0,1\}//'
+            # Print the header comment block, from line 3 to the first line
+            # that is not a comment.
+            awk 'NR>=3 { if ($0 !~ /^#/) exit; sub(/^# ?/, ""); print }' "$0"
             exit 0
             ;;
         --*)
@@ -96,24 +102,7 @@ for arg in "$@"; do
 done
 
 if [ -z "$TRACK" ]; then
-    echo -e "${RED}❌ --track=<internal|beta|production> required${NC}"
-    exit 1
-fi
-case "$RELEASE_STATUS" in
-    draft|inProgress|completed|halted) ;;
-    *)
-        echo -e "${RED}❌ Invalid --status: $RELEASE_STATUS (expected draft|inProgress|completed|halted)${NC}"
-        exit 1
-        ;;
-esac
-# Play rejects userFraction on anything but a staged (inProgress/halted) release,
-# and requires it when the release IS staged.
-if [ -n "$USER_FRACTION" ] && [ "$RELEASE_STATUS" != "inProgress" ] && [ "$RELEASE_STATUS" != "halted" ]; then
-    echo -e "${RED}❌ --user-fraction is only valid with --status=inProgress (or halted); got --status=$RELEASE_STATUS${NC}"
-    exit 1
-fi
-if [ "$RELEASE_STATUS" = "inProgress" ] && [ -z "$USER_FRACTION" ]; then
-    echo -e "${RED}❌ --status=inProgress requires --user-fraction=<0.0-1.0> (e.g. 0.01 for 1%)${NC}"
+    echo -e "${RED}❌ --track=<internal|alpha|beta|production> required${NC}"
     exit 1
 fi
 case "$TRACK" in
@@ -123,13 +112,52 @@ case "$TRACK" in
         exit 1
         ;;
 esac
-# The default status `completed` is safe on a test track, but on production it
-# sends the release to 100% of users at once. Make the caller choose.
-if [ "$TRACK" = "production" ] && [ "$STATUS_GIVEN" -eq 0 ]; then
-    echo -e "${RED}❌ --track=production requires an explicit --status.${NC}"
-    echo -e "${RED}   Use --status=draft (start the rollout by hand in the Play Console)${NC}"
-    echo -e "${RED}   or --status=inProgress --user-fraction=<0.0-1.0> (staged rollout).${NC}"
-    echo -e "${RED}   --status=completed sends the release to 100% of users at once.${NC}"
+# On a test track the default `completed` is safe. On production it sends the
+# release to 100% of users at once, so the caller must choose.
+if [ -z "$RELEASE_STATUS" ]; then
+    if [ "$TRACK" = "production" ]; then
+        echo -e "${RED}❌ --track=production requires an explicit --status.${NC}"
+        echo -e "${RED}   Use --status=draft (start the rollout by hand in the Play Console)${NC}"
+        echo -e "${RED}   or --status=inProgress --user-fraction=<0-1> (staged rollout).${NC}"
+        echo -e "${RED}   --status=completed sends the release to 100% of users at once.${NC}"
+        exit 1
+    fi
+    RELEASE_STATUS="completed"
+fi
+# `halted` is not accepted: this script always uploads a NEW versionCode, and
+# halting a release that has just been uploaded does nothing useful. To halt
+# a live rollout, use the Play Console.
+case "$RELEASE_STATUS" in
+    draft|inProgress|completed) ;;
+    *)
+        echo -e "${RED}❌ Invalid --status: $RELEASE_STATUS (expected draft|inProgress|completed)${NC}"
+        if [ "$RELEASE_STATUS" = "halted" ]; then
+            echo -e "${RED}   To halt a live rollout, use the Play Console (Release → Production → Halt rollout).${NC}"
+        fi
+        exit 1
+        ;;
+esac
+# Play accepts userFraction only on a staged (inProgress) release, and requires
+# it there. The internal track has no staged rollout.
+if [ "$RELEASE_STATUS" = "inProgress" ]; then
+    if [ "$TRACK" = "internal" ]; then
+        echo -e "${RED}❌ --status=inProgress is not valid on the internal track (it has no staged rollout).${NC}"
+        exit 1
+    fi
+    if [ -z "$USER_FRACTION" ]; then
+        echo -e "${RED}❌ --status=inProgress requires --user-fraction=<0-1> (e.g. 0.01 for 1%)${NC}"
+        exit 1
+    fi
+    # A plain decimal strictly between 0 and 1, for example 0.2 or .05.
+    # `20` (meant as 20%), `1.0`, `abc` and anything with extra JSON fail here.
+    if ! printf '%s' "$USER_FRACTION" | grep -Eq '^0?\.[0-9]*[1-9][0-9]*$'; then
+        echo -e "${RED}❌ --user-fraction must be a decimal between 0 and 1, exclusive (got: $USER_FRACTION). Example: 0.2 for 20%.${NC}"
+        exit 1
+    fi
+    # JSON needs a leading zero: `.2` becomes `0.2`.
+    USER_FRACTION="0${USER_FRACTION#0}"
+elif [ -n "$USER_FRACTION" ]; then
+    echo -e "${RED}❌ --user-fraction is only valid with --status=inProgress; got --status=$RELEASE_STATUS${NC}"
     exit 1
 fi
 
@@ -298,27 +326,16 @@ VERSION_CODE="$UPLOADED_VERSION_CODE"
 # ── Step 4: Assign to track ──────────────────────────────────────────────────
 
 echo -e "\n${YELLOW}🚀 Assigning versionCode $VERSION_CODE to track '$TRACK'…${NC}"
-USER_FRACTION_FIELD=""
+# Build the JSON with jq, so that no argument value can change its shape.
 if [ -n "$USER_FRACTION" ]; then
-    USER_FRACTION_FIELD="      \"userFraction\": ${USER_FRACTION},"
+    TRACK_PAYLOAD=$(jq -n --arg track "$TRACK" --arg vc "$VERSION_CODE" \
+        --arg status "$RELEASE_STATUS" --argjson fraction "$USER_FRACTION" \
+        '{track: $track, releases: [{name: $vc, versionCodes: [$vc], userFraction: $fraction, status: $status}]}')
+else
+    TRACK_PAYLOAD=$(jq -n --arg track "$TRACK" --arg vc "$VERSION_CODE" \
+        --arg status "$RELEASE_STATUS" \
+        '{track: $track, releases: [{name: $vc, versionCodes: [$vc], status: $status}]}')
 fi
-TRACK_PAYLOAD=$(cat <<EOF
-{
-  "track": "${TRACK}",
-  "releases": [
-    {
-      "name": "${VERSION_CODE}",
-      "versionCodes": ["${VERSION_CODE}"],
-${USER_FRACTION_FIELD}
-      "status": "${RELEASE_STATUS}"
-    }
-  ]
-}
-EOF
-)
-# Strip the blank line left when userFraction is absent (keeps the JSON tidy
-# in the failure dump below; Play tolerates either form).
-TRACK_PAYLOAD=$(echo "$TRACK_PAYLOAD" | sed '/^$/d')
 TRACK_RESPONSE=$(curl -sS -X PUT "${API_BASE}/edits/${EDIT_ID}/tracks/${TRACK}" \
     -H "Authorization: Bearer ${ACCESS_TOKEN}" \
     -H "Content-Type: application/json" \
@@ -383,6 +400,8 @@ REC_TIMESTAMP="$REC_TIMESTAMP" \
 REC_SHA="$REC_SHA" \
 REC_BRANCH="$REC_BRANCH" \
 REC_TRACK="$TRACK" \
+REC_STATUS="$RELEASE_STATUS" \
+REC_USER_FRACTION="$USER_FRACTION" \
 REC_VERSION_CODE="$VERSION_CODE" \
 REC_AAB_PATH="$AAB_PATH" \
 REC_PACKAGE="$PACKAGE_NAME" \
@@ -393,6 +412,8 @@ const path = require('path');
 const meta = {
   timestamp: process.env.REC_TIMESTAMP,
   track: process.env.REC_TRACK,
+  status: process.env.REC_STATUS,
+  userFraction: process.env.REC_USER_FRACTION ? Number(process.env.REC_USER_FRACTION) : null,
   versionCode: process.env.REC_VERSION_CODE,
   sha: process.env.REC_SHA,
   branch: process.env.REC_BRANCH,
