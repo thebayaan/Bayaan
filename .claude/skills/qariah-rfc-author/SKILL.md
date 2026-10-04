@@ -29,7 +29,7 @@ PR_TEXT="$RFC_WT.pr.md"
    - **An RFC PR that is open and needs changes** (for example after maintainer review). `BRANCH` is the PR's branch. The maintainer can push to it, so start from the PR branch:
 
      ```bash
-     git fetch fork upstream
+     git fetch --multiple fork upstream
      # If the RFC worktree does not exist yet and the local branch does:
      git worktree add "$RFC_WT" "$BRANCH"
      # If neither exists:
@@ -73,7 +73,17 @@ PR_TEXT="$RFC_WT.pr.md"
 
    It scans each commit on the branch (its added lines, file names and message), the uncommitted and untracked files, and the PR text. A push sends every commit, so a leak that a later commit removes still counts.
    - **Exit 0:** clean.
-   - **Exit 1:** it prints each leak. Before the first push of the branch, rebuild the branch without the leak: make a new branch from `upstream/develop`, copy the final files into it, commit once, and delete the old local branch. After a push, never rewrite the branch (hard rules #6 and #8): fix the text in a new commit, and ask the owner whether to accept the old commit. For an accepted commit, set `RFC_LEAK_ALLOW_COMMITS="<sha>"` when you run the check again.
+   - **Exit 1:** it prints each leak. Use the label of each hit to choose the fix:
+     - **In `$PR_TEXT` or an uncommitted file:** edit the text, and run the check again.
+     - **In a commit, before the first push of the branch:** rebuild the branch as one clean commit. First, make sure that the fork does not have the branch. The first command must exit 2. Then fix the files, and run the next two commands. Write a clean message.
+
+       ```bash
+       git -C "$RFC_WT" ls-remote --exit-code --heads fork "$BRANCH"
+       git -C "$RFC_WT" reset --soft upstream/develop
+       git -C "$RFC_WT" commit -m "<clean message>"
+       ```
+
+     - **In a commit that is pushed:** never rewrite the branch (hard rules #6 and #8). Fix the text in a new commit. Then ask the owner whether to accept the old commit. For an accepted commit, set `RFC_LEAK_ALLOW_COMMITS="<sha>"` (7 or more characters) when you run the check again.
    - **Exit 2:** the check could not run. That is NOT clean. Fix the cause (for example `git fetch upstream`), and run it again.
 
    Also look for prototype names, internal script names and fork commit SHAs, which no pattern can catch. Earlier merged RFCs leaked "Sprint-23", "TECH_DEBT #36", `omar-zarka/qariah-v2` links and a storage host.

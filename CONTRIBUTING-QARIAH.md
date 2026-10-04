@@ -37,9 +37,10 @@ When a divergence is identified as upstream-able:
    - Run `git fetch upstream`.
    - Run `git worktree add --no-track -b <branch> <path> upstream/develop`. Do not switch your own checkout to the upstream branch.
    - Use upstream's branch prefixes: `feature/`, `fix/`, `chore/`, `docs/`, or `rfc/NNN-short-title` (see upstream `CONTRIBUTING.md`).
-   - Before the push, run `bash scripts/rfc-leak-check.sh <worktree> upstream/develop` and get the owner's sign-off. The fork is public, and a push sends every commit.
+   - Write the PR title on the first line of a file outside the worktree (for example `<worktree>.pr.md`), and the body below it. Past upstream PR bodies leaked sprint labels and ledger row numbers.
+   - Before the push, run `bash scripts/rfc-leak-check.sh <worktree> upstream/develop <worktree>.pr.md`. It must exit 0. Then get the owner's sign-off on the code and the PR text. The fork is public, and a push sends every commit.
    - Push the branch to your fork of Bayaan. The owner's fork is the `fork` remote (`omar-zarka/Bayaan`).
-   - Open the PR with an explicit target, because `gh` in a qariah-v2 worktree uses the qariah-v2 repo: `gh pr create --repo thebayaan/Bayaan --base develop --head <your-github-handle>:<branch> --title "<title>" --body "<body>"`.
+   - Open the PR with an explicit target, because `gh` in a qariah-v2 worktree uses the qariah-v2 repo: `gh pr create --repo thebayaan/Bayaan --base develop --head <your-github-handle>:<branch> --title "$(head -1 <worktree>.pr.md)" --body "$(tail -n +2 <worktree>.pr.md)"`.
 3. Once that PR merges, the next weekly upstream-sync into Qariah picks it up automatically. Qariah's `config/branding.ts` (or equivalent) just sets a different value.
 4. Update `DIVERGENCE_LEDGER.md` row from "Local-only" to "Upstream PR merged."
 

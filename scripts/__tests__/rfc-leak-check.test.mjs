@@ -153,7 +153,7 @@ describe('rfc-leak-check.sh', () => {
     assert.equal(status, 0, out);
   });
 
-  it('still works when git forces colour output', () => {
+  it('still works when git forces colour output (color.ui)', () => {
     git('config', 'color.ui', 'always');
     commit('docs/rfcs/021-sample.md', 'See planning/x.md\n', 'RFC-021');
     const {status, out} = check();
@@ -165,6 +165,115 @@ describe('rfc-leak-check.sh', () => {
     const sha = git('rev-parse', 'HEAD').trim();
     const {status, out} = check([], {RFC_LEAK_ALLOW_COMMITS: sha.slice(0, 10)});
     assert.equal(status, 0, out);
+  });
+
+  it('allows a link to the public fork in the PR text', () => {
+    const body = path.join(repo, '..', `${path.basename(repo)}.pr.md`);
+    writeFileSync(
+      body,
+      'RFC-021: a seam\nFull text: https://github.com/omar-zarka/Bayaan/blob/rfc/021-a/docs/rfcs/021-a.md\n',
+    );
+    try {
+      const {status, out} = check([body]);
+      assert.equal(status, 0, out);
+    } finally {
+      rmSync(body, {force: true});
+    }
+  });
+
+  it('finds a link to a private fork repo', () => {
+    commit(
+      'docs/rfcs/021-sample.md',
+      'See omar-zarka/qariah-v2#12\n',
+      'RFC-021',
+    );
+    const {status} = check();
+    assert.equal(status, 1);
+  });
+
+  for (const line of [
+    'Landed in S41.',
+    'S41, then more',
+    'S41: done',
+    "S41's rule",
+    'S41-era work',
+    'tech debt #36',
+    'see QARIAHV2-1Y',
+  ]) {
+    it(`finds ${JSON.stringify(line)}`, () => {
+      commit('docs/rfcs/021-sample.md', `${line}\n`, 'RFC-021');
+      const {status, out} = check();
+      assert.equal(status, 1, out);
+    });
+  }
+
+  it('does not flag SVG path data with spaces', () => {
+    commit(
+      'docs/rfcs/assets/021-b.svg',
+      '<path d="M0 0 S50 50 60 60"/>\n',
+      'm',
+    );
+    const {status, out} = check();
+    assert.equal(status, 0, out);
+  });
+
+  it('finds a TECH_DEBT id in a merge commit message', () => {
+    commit('docs/rfcs/021-sample.md', '# RFC-021\n', 'RFC-021');
+    git('switch', '-q', '-c', 'side', 'base');
+    commit('docs/rfcs/021-side.md', 'side\n', 'side');
+    git('switch', '-q', 'rfc/021-sample');
+    git('merge', '-q', '--no-ff', '-m', 'Merge side (TECH_DEBT #190)', 'side');
+    const {status, out} = check();
+    assert.equal(status, 1, out);
+    assert.match(out, /LEAK in the message of commit/);
+  });
+
+  it('finds a leak that a merged fork branch adds', () => {
+    commit('docs/rfcs/021-sample.md', '# RFC-021\n', 'RFC-021');
+    git('switch', '-q', '-c', 'side', 'base');
+    commit('notes/x.md', 'Sprint 23 notes\n', 'side');
+    git('switch', '-q', 'rfc/021-sample');
+    git('merge', '-q', '--no-ff', '-m', 'Merge side', 'side');
+    const {status} = check();
+    assert.equal(status, 1);
+  });
+
+  it('still works when git forces diff colour', () => {
+    git('config', 'color.diff', 'always');
+    commit('docs/rfcs/021-sample.md', 'See planning/x.md\n', 'RFC-021');
+    const {status} = check();
+    assert.equal(status, 1);
+  });
+
+  it('scans a file that .gitattributes marks -diff', () => {
+    commit('.gitattributes', '*.svg -diff\n', 'attrs');
+    commit('docs/rfcs/assets/021-c.svg', '<svg>Sprint-23</svg>\n', 'mock');
+    const {status} = check();
+    assert.equal(status, 1);
+  });
+
+  it('scans an added line whose text starts with "++ "', () => {
+    commit('docs/rfcs/021-sample.md', '++ planning/x.md\n', 'RFC-021');
+    const {status} = check();
+    assert.equal(status, 1);
+  });
+
+  it('reads an untracked file whose name has a quote character', () => {
+    write('docs/rfcs/assets/021-"q".svg', '<svg>Sprint-23</svg>\n');
+    const {status, out} = check();
+    assert.equal(status, 1, out);
+  });
+
+  it('finds a sprint label in the branch name', () => {
+    git('switch', '-q', '-c', 'rfc/021-sprint-43-mock');
+    const {status, out} = check();
+    assert.equal(status, 1, out);
+    assert.match(out, /LEAK in the branch name/);
+  });
+
+  it('refuses an allow-list entry shorter than 7 characters', () => {
+    const {status} = check([], {RFC_LEAK_ALLOW_COMMITS: 'a'});
+    assert.equal(status, 2);
   });
 
   it('exits 2 when the worktree or the base ref does not exist', () => {
