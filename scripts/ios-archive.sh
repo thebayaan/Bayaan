@@ -77,7 +77,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # is a perfectly ordinary way to call it. That call read the OTHER tree's branch
 # to choose prod-vs-beta and then patched THIS tree's files. `git -C "$REPO_ROOT"`
 # below closes the same gap for the branch read, and mirrors what
-# android-archive.sh:117 and android-upload-play.sh:311 have always done.
+# the `git -C "$REPO_ROOT"` calls in android-archive.sh and
+# android-upload-play.sh have always done.
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # Refuse to run from a shell whose cwd is inside a DIFFERENT git checkout
