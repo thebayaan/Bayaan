@@ -66,6 +66,7 @@ describe('android-upload-play.sh argument guard', () => {
     '0.5\n{"x":1}',
     '0.99999999999999999999',
     '0.12345',
+    '0.0000',
   ])('refuses the fraction %p', fraction => {
     const {status, out} = run(SCRIPT, [
       '--track=production',
@@ -103,6 +104,9 @@ describe('android-upload-play.sh argument guard', () => {
     [['--track=production', '--status=draft']],
     [['--track=production', '--status=inProgress', '--user-fraction=0.2']],
     [['--track=production', '--status=inProgress', '--user-fraction=.05']],
+    [['--track=production', '--status=inProgress', '--user-fraction=0.50']],
+    [['--track=production', '--status=inProgress', '--user-fraction=0.10']],
+    [['--track=production', '--status=inProgress', '--user-fraction=0.0001']],
     [['--track=internal']],
   ])('passes the guard for %p (stops at the missing AAB)', args => {
     const {status, out} = run(SCRIPT, [...args, NO_AAB]);

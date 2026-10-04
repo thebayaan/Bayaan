@@ -171,7 +171,7 @@ git push origin v3.1.N --force-with-lease
 # To cut a prod (from qariah-main only):
 ./scripts/ios-archive.sh --prod --upload
 ./scripts/android-archive.sh --bundle && ./scripts/android-upload-play.sh --track=production --status=draft <aab>
-# --status is required on production. `draft` waits for you to start the
+# A production upload needs an explicit --status. `draft` waits for you to start the
 # rollout in the Play Console. `--status=inProgress --user-fraction=0.01`
 # starts a 1% staged rollout. `--status=completed` sends the build to 100% of
 # users at once. Ramp, halt or complete a live rollout in the Play Console.

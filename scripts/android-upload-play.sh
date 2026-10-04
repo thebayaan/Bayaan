@@ -6,7 +6,8 @@
 #   ./scripts/android-upload-play.sh --track=<internal|alpha|beta|production>
 #       [--status=<draft|inProgress|completed>] [--user-fraction=<0-1>] <path/to/app-release.aab>
 #
-#   --status defaults to `completed` (live to the whole track on commit) on
+#   --status defaults to `completed` (the whole track gets it once Play
+#   accepts the change; beta and production go through Play review first) on
 #   the internal, alpha and beta tracks. On --track=production, --status is
 #   REQUIRED: the script refuses to guess, because `completed` there sends
 #   the release to 100% of users at once.
@@ -32,7 +33,7 @@
 #   2. POST /edits → returns edit id.
 #   3. POST /upload bundles → uploads AAB.
 #   4. PUT /tracks/<track> → assigns versionCode to the chosen track.
-#   5. POST /edits/<id>:commit → commits the edit (live on Play).
+#   5. POST /edits/<id>:commit → commits the edit (Play review starts, where it applies).
 #
 # After upload, appends a row to build/last-play-upload.ndjson:
 #   {timestamp, track, status, userFraction, sentForReview, versionCode, sha, aabPath}
@@ -65,8 +66,8 @@ AAB_PATH=""
 #   draft      — uploaded + attached to the track but NOT live. A human starts
 #                the rollout from the Play Console. This is what you want for a
 #                staged production rollout you intend to drive by hand.
-#   inProgress — live to --user-fraction of users (staged rollout).
-#   completed  — live to everyone on the track.
+#   inProgress — --user-fraction of users (staged rollout, after Play review).
+#   completed  — everyone on the track (after Play review, where it applies).
 RELEASE_STATUS=""
 USER_FRACTION=""
 
@@ -151,9 +152,10 @@ if [ "$RELEASE_STATUS" = "inProgress" ]; then
     # A plain decimal strictly between 0 and 1, for example 0.2 or .05.
     # `20` (meant as 20%), `1.0`, `abc`, extra JSON and a newline fail here.
     # [[ =~ ]] checks the whole string; grep would check each line apart.
-    # At most 4 decimals: a longer value such as 0.99999999999999999999
-    # parses to exactly 1, which Play rejects after the upload.
-    if ! [[ "$USER_FRACTION" =~ ^0?\.[0-9]{0,3}[1-9]$ ]]; then
+    # 1 to 4 decimals, not all zero. A longer value such as
+    # 0.99999999999999999999 parses to exactly 1, which Play rejects after
+    # the upload.
+    if ! [[ "$USER_FRACTION" =~ ^0?\.[0-9]{1,4}$ && "$USER_FRACTION" =~ [1-9] ]]; then
         echo -e "${RED}❌ --user-fraction must be a decimal between 0 and 1, exclusive, with at most 4 decimals (got: $USER_FRACTION). Example: 0.2 for 20%.${NC}"
         exit 1
     fi
@@ -174,8 +176,9 @@ if [ ! -f "$AAB_PATH" ]; then
     exit 1
 fi
 
-# The guard above checked these values. Make them read-only, so a key with the
-# same name in .env.local stops the script instead of a silent override.
+# The guard above checked TRACK, RELEASE_STATUS and USER_FRACTION. Make them
+# read-only, so a key with the same name in .env.local stops the script
+# instead of a silent override.
 readonly TRACK RELEASE_STATUS USER_FRACTION
 
 # ── Load env + service account ───────────────────────────────────────────────
@@ -384,17 +387,16 @@ if ! echo "$COMMIT_RESPONSE" | jq -e '.id' >/dev/null 2>&1; then
     echo "$COMMIT_RESPONSE" | jq .
     exit 1
 fi
-# The internal track needs no review. On the other tracks, Play serves nothing
-# until Google's review approves the change, and a commit with
-# changesNotSentForReview=true is not in review at all. A draft starts no
-# review until a person rolls it out.
+# Play serves a beta or production release only after Google's review
+# approves it. A commit with changesNotSentForReview=true is not in review at
+# all, on any track, internal included: then the red warning below tells the
+# owner to send it. A draft starts no review until a person rolls it out.
 if [ "$RELEASE_STATUS" = "draft" ]; then
     SENT_FOR_REVIEW=""
     echo -e "${GREEN}✓ Edit committed — release is a DRAFT on track '$TRACK' (NOT live).${NC}"
     echo -e "${YELLOW}  Start the rollout from the Play Console when ready.${NC}"
 elif [ "$TRACK" = "internal" ]; then
-    SENT_FOR_REVIEW=""
-    echo -e "${GREEN}✓ Edit committed — release is live on track 'internal' (no review).${NC}"
+    echo -e "${GREEN}✓ Edit committed — release is on track 'internal'.${NC}"
 elif [ "$RELEASE_STATUS" = "inProgress" ]; then
     echo -e "${GREEN}✓ Edit committed — staged rollout of ${USER_FRACTION} on track '$TRACK'. It starts after Play review approves it.${NC}"
 else
@@ -432,7 +434,7 @@ const meta = {
   track: process.env.REC_TRACK,
   status: process.env.REC_STATUS,
   userFraction: process.env.REC_USER_FRACTION ? Number(process.env.REC_USER_FRACTION) : null,
-  // true / false on a reviewed track; null for a draft or the internal track.
+  // false when the commit needed changesNotSentForReview=true; null for a draft.
   sentForReview: process.env.REC_SENT_FOR_REVIEW
     ? process.env.REC_SENT_FOR_REVIEW === 'true'
     : null,
