@@ -37,9 +37,9 @@ Sketch the upstream PR:
 Write a brief PR description for the Bayaan side that explains:
 - The user-facing behavior is unchanged for Bayaan.
 - The new config layer is multi-tenant by design, and Qariah is the first external consumer.
-- Reference: link to Qariah's planning doc or ADR if relevant.
+- Links: only shared `docs/rfcs/` files and shared code paths. Never link a fork planning doc, an ADR or the private qariah-v2 repo — the maintainer cannot open them.
 
-**If the refactor introduces a novel or contested *shape* (a new config seam, a behavior contract), send it upstream as an RFC doc-PR before the code PR — author it via the `qariah-rfc-author` skill.**
+**If the refactor adds a new or contested *shape* (a new config seam or a behavior contract), send it upstream as an RFC doc-PR before the code PR. Use the `qariah-rfc-author` skill to write it.**
 
 ### Step 3 — If category 2, minimize the upstream-source diff
 
@@ -75,4 +75,4 @@ If the user proceeds with implementation, ensure:
 
 - Pure Qariah-only file changes (e.g., updating `config/branding.js`, `services/userState/`). Just edit; the divergence is already accounted for.
 - Changes to planning docs, ADRs, the divergence ledger itself.
-- Routine work on upstream Bayaan in `~/claude/Bayaan` (not the qariah-v2 fork).
+- Routine work on an upstream branch (a branch off `upstream/develop` in a qariah-v2 worktree). That branch is Bayaan code, not the fork.

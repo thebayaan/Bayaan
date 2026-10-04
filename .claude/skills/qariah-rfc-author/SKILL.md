@@ -1,30 +1,64 @@
 ---
 name: qariah-rfc-author
-description: Use when drafting, revising, or opening an upstream RFC / doc-PR for thebayaan/Bayaan — anything in docs/rfcs/ headed upstream. Triggers from anywhere in the lifecycle (mid-sprint after upstream-first-refactor-check says "upstream it", at sprint close in qariah-post-sprint Step 10, or non-sprint product work). Covers RFC numbering, the maintainer-facing authoring rules, the embedded mock, and the doc-PR off `upstream/develop` + owner sign-off flow.
+description: Use when you draft, revise, or open an upstream RFC (a doc-PR in docs/rfcs/ for thebayaan/Bayaan). It applies at any point — mid-sprint after upstream-first-refactor-check says "upstream it", at sprint close in qariah-post-sprint Step 10, or in non-sprint product work. It covers the RFC number, the branch, the maintainer-facing rules, the mock, the owner sign-off, and the doc-PR.
 ---
 
-# Authoring an upstream Bayaan RFC
+# Write an upstream Bayaan RFC
 
-Qariah's upstream collaboration runs on RFCs (`docs/rfcs/`) — config seams and behavior contracts proposed to `thebayaan/Bayaan` before the code PR. This skill is the procedure for writing one well. It fires whenever you're about to draft, revise, or open an upstream RFC, regardless of where you are in the sprint lifecycle.
+Qariah proposes config seams and behavior contracts to `thebayaan/Bayaan` as RFCs in `docs/rfcs/`, before the code PR. This skill gives the procedure to write one. Use it each time you draft, revise or open an upstream RFC.
 
-**The authoring rules are owned by `CONTRIBUTING-QARIAH.md` § "Authoring upstream RFCs" — that is the single source of truth.** This skill executes the procedure and carries the rules only as a terse checklist; if the two ever disagree, the doc wins.
+**`CONTRIBUTING-QARIAH.md` § "Authoring upstream RFCs" holds the rules.** This skill gives the steps and points to those rules. If this skill and that section disagree, the section is correct.
 
 ## Procedure
 
-1. **New RFC vs revise-in-place.** If the RFC you're extending is already merged upstream, write a **new numbered RFC** with `Builds on: RFC-NNN` in the header — do not rewrite the merged one. Revise a merged RFC in place only for errata (typos, broken links).
-2. **Pick the next free number — check OPEN RFC PRs, not just merged `develop`.** `ls docs/rfcs/*.md` gives the *merged* numbers, but in-flight RFC PRs reserve numbers that aren't on `develop` yet. Also run `gh pr list --repo thebayaan/Bayaan --state open --search "RFC"` and skip any number an open PR claims. (RFC-017 shipped as #309, then had to renumber to 020 mid-review because #291/#302 already owned 017 on branches — invisible on `develop`.) The doc and its asset(s) share the number.
-3. **Start from the template.** Mirror the section skeleton in `docs/rfcs/000-template.md` (Status table · Summary · Motivation · Decision · Alternatives considered · Consequences · How we'll know it worked · Open questions). Convention reference: `docs/rfcs/001-workspace-and-rfc-convention.md`.
-4. **Write it for the maintainer** (rules + rationale in CONTRIBUTING-QARIAH § Authoring upstream RFCs):
-   - **Self-contained** — no links to fork-only docs, prototypes, sprint labels, or internal scripts; reference only the shared `docs/rfcs/` tree and real shared code paths (`file.ts:line`).
-   - **Recommend, don't menu** — pick the shape; rejected designs go under "Alternatives considered."
-   - **Strip fork-internal context** — data-prerequisites, rollout gating, fork-only component work, and the exploration history that produced the decision stay in fork planning.
-   - **Include a committed mock** for any UX-touching RFC — a self-contained, **tenant-neutral** wireframe at `docs/rfcs/assets/NNN-*.svg` (not a Qariah-branded screenshot), embedded with a relative path.
-5. **Self-review against the rules before opening anything.** Cheapest catch: grep the draft for `planning/`, sprint labels (`S\d`), prototype names, and internal script names — any hit is fork-internal leakage.
-6. **Open the doc-PR from a branch off `upstream/develop`, then surface for owner sign-off.** Per CONTRIBUTING § Upstreaming workflow: branch off `upstream/develop` in a qariah-v2 worktree → push to the `fork` remote (`omar-zarka/Bayaan`) → PR to `thebayaan/Bayaan develop`. Opening the PR is outward-facing — surface it for the owner first; never auto-open.
-7. **Record it.** Add/Update the `DIVERGENCE_LEDGER.md` row (status "Upstream PR drafted"), and note it in the active sprint's handoff or the project memory if the work is non-sprint.
+1. **Decide: a new RFC or an update.** If the RFC that you extend is merged upstream, write a **new numbered RFC** with `Builds on: RFC-NNN` in its header. Change a merged RFC in place only for errata (typos, broken links) or for its Status table ("Accepted", "Superseded by RFC-NNN").
 
-## When NOT to use
+2. **Find the next free number on upstream, not in your checkout.** A local checkout can sit on an old branch (for example `release/3.2.0-pre-sdk56` stops at RFC-016). Run:
 
-- Editing a Qariah-internal planning doc or ADR — those aren't upstream RFCs; the maintainer-facing rules don't apply.
-- A code PR that follows an already-accepted RFC — that's a normal upstream PR (CONTRIBUTING § Upstreaming workflow), not an RFC draft.
-- Pure errata on a merged RFC — fix in place; skip the new-number step.
+   ```bash
+   git fetch upstream
+   git ls-tree --name-only upstream/develop docs/rfcs/
+   gh pr list --repo thebayaan/Bayaan --state open --json number,files \
+     --jq '.[] | {pr: .number, rfcs: [.files[].path | select(startswith("docs/rfcs/"))]} | select(.rfcs | length > 0)'
+   ```
+
+   Take the number after the highest one in both lists. Open RFC PRs reserve numbers that are not on `develop` yet: RFC-020 got its number because #291, #299 and #302 already held 017, 018 and 019. The doc and its assets use the same number.
+
+3. **Create the branch first, off `upstream/develop`.** Write the draft on this branch, never on a `qariah/*` branch: a fork-only file in the shared `docs/rfcs/` path causes an add/add conflict at the next weekly sync. In a qariah-v2 worktree:
+
+   ```bash
+   git switch -c rfc/NNN-short-title upstream/develop
+   ```
+
+   `rfc/NNN-short-title` is the branch name that upstream's `CONTRIBUTING.md` requires. If the `upstream` remote is missing, add it: `git remote add upstream https://github.com/thebayaan/Bayaan.git`.
+
+4. **Start from the template.** Copy the sections of `docs/rfcs/000-template.md`: Status table, Summary, Motivation, Decision, Alternatives considered, Consequences, How we'll know it worked, Open questions. The convention is in `docs/rfcs/001-workspace-and-rfc-convention.md`.
+
+5. **Write it for the maintainer.** Apply the five rules in `CONTRIBUTING-QARIAH.md` § "Authoring upstream RFCs" (self-contained, one recommendation, no fork-internal context, build on merged RFCs, a committed mock for UX changes).
+
+6. **Check the draft for fork-internal text.** Each hit is a leak. Remove it.
+
+   ```bash
+   grep -n -E 'planning/|Sprint [0-9]|S[0-9]+\.|TECH_DEBT|DIVERGENCE_LEDGER|qariah-v2|omar-zarka/|ACTIVE_SPRINTS' docs/rfcs/NNN-*.md
+   ```
+
+   Also check for prototype names, internal script names and fork commit SHAs. Earlier merged RFCs leaked "Sprint 23", "TECH_DEBT #36" and `omar-zarka/qariah-v2` links.
+
+7. **Get the owner's sign-off before anything leaves this machine.** The `fork` remote (`omar-zarka/Bayaan`) is public. Show the owner the draft and the result of step 6. Do not push until the owner approves.
+
+8. **Push and open the doc-PR** (only after step 7):
+
+   ```bash
+   git push fork rfc/NNN-short-title
+   gh pr create --repo thebayaan/Bayaan --base develop --head omar-zarka:rfc/NNN-short-title
+   ```
+
+   A contributor who is not the owner pushes to their own fork of Bayaan and uses their own GitHub handle in `--head`.
+
+9. **Record it on `qariah-main`, not on the RFC branch.** In a qariah-main worktree, add or update the `DIVERGENCE_LEDGER.md` row with the status "Upstream PR drafted" and the PR number. Note the RFC in the active sprint's handoff, or in project memory for non-sprint work.
+
+## When not to use this skill
+
+- A change to a Qariah-internal planning doc or ADR. These are not upstream RFCs.
+- A code PR that implements an accepted RFC. That is a normal upstream PR (`CONTRIBUTING-QARIAH.md` § "Upstreaming workflow").
+- Errata or a Status-table change on a merged RFC. Change it in place, and skip step 2.

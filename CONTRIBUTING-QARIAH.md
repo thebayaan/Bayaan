@@ -32,19 +32,19 @@ This file documents the **Qariah-specific** rules layered on top.
 When a divergence is identified as upstream-able:
 
 1. Run the `upstream-first-refactor-check` skill to design the multi-tenant refactor.
-2. In a qariah-v2 worktree, create a feature branch off `upstream/develop` (not off `qariah-main`). Push it to the `fork` remote (`omar-zarka/Bayaan`). Open a PR to `thebayaan/Bayaan develop`.
+2. In a qariah-v2 worktree, run `git fetch upstream`, then create the branch off `upstream/develop` (not off `qariah-main`). Use upstream's branch names (`fix/…`, `feat/…`, `rfc/NNN-short-title`; see upstream `CONTRIBUTING.md`). If the remote is missing, add it: `git remote add upstream https://github.com/thebayaan/Bayaan.git`. Push the branch to your fork of Bayaan (the owner's is the `fork` remote, `omar-zarka/Bayaan`). Then open the PR with an explicit target, because `gh` in a qariah-v2 worktree defaults to the qariah-v2 repo: `gh pr create --repo thebayaan/Bayaan --base develop --head <your-github-handle>:<branch>`.
 3. Once that PR merges, the next weekly upstream-sync into Qariah picks it up automatically. Qariah's `config/branding.ts` (or equivalent) just sets a different value.
 4. Update `DIVERGENCE_LEDGER.md` row from "Local-only" to "Upstream PR merged."
 
 ### Authoring upstream RFCs
 
-When the upstream-able change is a *design* — a new config seam, a behavior contract — it goes upstream as an **RFC doc-PR** in `docs/rfcs/` before the code PR. Run the `qariah-rfc-author` skill for the procedure (numbering, template, mock, the doc-PR off `upstream/develop` + owner sign-off). The RFC is written **for the Bayaan maintainer, not for us** — these rules are the bar:
+When the upstream-able change is a *design* (a new config seam or a behavior contract), send it upstream as an **RFC doc-PR** in `docs/rfcs/` before the code PR. The `qariah-rfc-author` skill gives the steps: number, branch, template, leak check, owner sign-off, doc-PR. Write the RFC **for the Bayaan maintainer, not for us**. These five rules are the bar. This section is the only full copy of them; the skill points here.
 
-1. **Self-contained.** No links to anything the maintainer can't open — fork `planning/` docs, tappable prototypes, sprint labels (`S21.U1`), internal scripts. Reference only the shared `docs/rfcs/` tree and real shared code paths (`file.ts:line`). Embed mocks as a committed asset under `docs/rfcs/assets/`, never as a pointer to an external prototype.
-2. **Recommend, don't menu.** Pick the shape and justify it; demote rejected designs to "Alternatives considered." Don't hand the maintainer an "Option A vs B" to resolve.
-3. **Strip fork-internal context.** Qariah data-prerequisites, rollout gating, fork-only launcher/component work, and the exploration history that produced the decision stay in fork planning — the RFC states the decision, not how we reached it. *(These rules are themselves fork-authoring discipline — which is why they live here and not in the shared `docs/rfcs/` tree that publishes upstream.)*
-4. **Build on, don't rewrite.** If a prior RFC is merged, write a new numbered RFC that builds on it (`Builds on: RFC-NNN`); revise a merged RFC in place only for errata.
-5. **Include a visual** for any UX-touching RFC — a self-contained, tenant-neutral wireframe committed alongside (`docs/rfcs/assets/`).
+1. **Self-contained.** Do not link anything that the maintainer cannot open: fork `planning/` docs, prototypes, sprint labels (`S21.U1`, "Sprint 23"), TECH_DEBT ids, internal scripts, or the private `omar-zarka/qariah-v2` repo. Refer only to the shared `docs/rfcs/` tree and to real shared code paths (`file.ts:line`).
+2. **One recommendation.** Choose the shape and give the reasons. Put the rejected designs under "Alternatives considered". Do not ask the maintainer to choose between options.
+3. **No fork-internal context.** Qariah data prerequisites, rollout gates, fork-only component work, and the history of how we reached the decision stay in fork planning. The RFC states the decision. *(These rules are fork discipline, so they live here, not in the shared `docs/rfcs/` tree that goes upstream.)*
+4. **Build on merged RFCs.** If a prior RFC is merged, write a new numbered RFC that builds on it (`Builds on: RFC-NNN`). Change a merged RFC in place only for errata or for its Status table.
+5. **A visual for each UX change.** Commit a self-contained, tenant-neutral wireframe (no Qariah branding) at `docs/rfcs/assets/NNN-*.svg`, with the RFC's number, and embed it with a relative path.
 
 ## Sprint discipline
 
