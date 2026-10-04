@@ -409,9 +409,9 @@ describe('ExpoAudioService — Group A characterization', () => {
       // it here, also when an assertion fails. Otherwise the timer fires after
       // the suite, Jest reports "Cannot log after tests are done", and CI
       // fails a run whose tests all passed. The release line ends the wait in
-      // loadTrack() itself (`wait?.cancel()`, ab5624d1); qariah-main lost that
-      // in the c23b8dab revert. Restoring it is an app-code change for a
-      // sprint (it needs the boot gate).
+      // loadTrack() itself (`wait?.cancel()`, ab5624d1). qariah-main reverted
+      // the readiness-wait changes on purpose (c23b8dab; TECH_DEBT #207, owner
+      // decision 2026-09-13), so it accepts the 5 s wait after a failed load.
       player.simulateLoaded(0);
     }
   });

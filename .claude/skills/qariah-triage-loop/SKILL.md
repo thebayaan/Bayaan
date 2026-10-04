@@ -577,6 +577,10 @@ gh pr list -R omar-zarka/qariah-v2 --state open --draft \
   -q '.[] | select((.labels|map(.name)|index("remediation-drafted")) or (.headRefName|test("^qariah/(fix|triage)-")) or (.headRefName|test("^ops/triage-ledger-"))) | select(.headRefName as $b | (($b|test("^ops/")) and ($b|test("^ops/triage-ledger-")|not)) or ($b|test("^qariah/repro-")) | not)'
 ```
 
+For an `ops/triage-ledger-*` branch, also check the guard in `adopt.ledgerOnlyPaths`: it
+must touch `docs/operations/triage-state.md` and nothing else, or post-sprint does not adopt
+it, so do not push to it.
+
 First run `node scripts/check-ci-health.mjs --json`. If a required gate is `gate-disabled`,
 a missing run of that gate on a draft is **infrastructure**, not the draft's problem: do not
 push to the drafts for it, and report it under `CI`.

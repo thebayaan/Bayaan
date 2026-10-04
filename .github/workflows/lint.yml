@@ -66,6 +66,7 @@ jobs:
         if: success() || failure()
         run: >-
           npx eslint --no-eslintrc --no-inline-config
+          --no-error-on-unmatched-pattern
           --env es2024,node,browser
           --parser-options 'ecmaVersion:latest'
           --parser-options 'sourceType:module'

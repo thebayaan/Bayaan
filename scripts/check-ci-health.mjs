@@ -30,15 +30,17 @@
 //   no-signal      no runs at all yet                                       → info
 //   gate-disabled  a required gate workflow is not active, or not found     → ALERT
 //   gate-silent    a required gate does not fire on qariah-main pushes      → ALERT
+//   unchecked      a required gate could not be read                        → NOT CHECKED
 //
-// REQUIRED gates (`adopt.requiredWorkflows` in docs/operations/
-// auto-sprint-policy.json) are judged on push runs only: one query for
-// qariah-main and one for the release/** lines (the gates trigger on no other
+// The script judges REQUIRED gates (`adopt.requiredWorkflows` in
+// docs/operations/auto-sprint-policy.json) on push runs only: one query for
+// qariah-main and one for each release/* branch (the gates trigger on no other
 // branch). A gate fails when its newest push run on qariah-main failed, or
-// when its newest run on a release line used in the last 14 days failed. It
-// is silent when it has no push run on qariah-main, or when that run is more
-// than 24 h older than the newest qariah-main commit. Draft-PR runs never
-// count: a draft's failure belongs to that PR, not to CI health.
+// when its newest run on a release branch used in the last 14 days failed. It
+// is silent when it has no push run on qariah-main, or when its newest trunk
+// run is more than 24 h older than the newest qariah-main commit. It is "not
+// checked" when a read fails or its first trunk run is still in progress.
+// Draft-PR runs never count: a draft's failure belongs to that PR.
 //
 // ADVISORY workflows (a failure is a WARN, not an ALERT): the review agent and
 // the OTA preview are best-effort, non-blocking, and can error transiently
@@ -215,81 +217,102 @@ function gateRuns(wf, query) {
   );
 }
 
-/** The release/* branches on origin. A failed read gives none. */
+/** The release/* branches on origin, or null when the read fails. */
 function releaseBranches() {
   try {
     return ghJson(`repos/${REPO}/git/matching-refs/heads/release/`).map(r =>
       r.ref.replace('refs/heads/', ''),
     );
   } catch {
-    return [];
+    return null;
   }
 }
+
+const notChecked = note => ({
+  status: 'unchecked',
+  advisory: false,
+  note: `not checked — ${note}`,
+});
 
 /**
  * Classify a required gate from push runs only: one query for qariah-main and
  * one for each release branch. A window of the newest runs of all events or
  * branches is not enough: draft-PR runs and trunk runs push a red run out.
+ * A read that fails makes the gate "not checked", never "ok" or "silent".
  */
 function classifyGate(wf, trunkHeadDate, releases) {
+  const readTrunk = () => gateRuns(wf, 'branch=qariah-main&per_page=10');
   let trunkRuns;
   try {
-    trunkRuns = gateRuns(wf, 'branch=qariah-main&per_page=10');
+    trunkRuns = readTrunk();
   } catch (e) {
-    // A failed read is not evidence that the gate is silent. It is also not
-    // a pass: the report shows it as "not checked".
-    return {
-      status: 'unchecked',
-      advisory: false,
-      note: `not checked — read failed: ${String(e.message || e).split('\n')[0]}`,
-    };
+    return notChecked(`read failed: ${String(e.message || e).split('\n')[0]}`);
   }
+  if (releases === null)
+    return notChecked('the release branch list could not be read');
   const releaseLatest = [];
   for (const b of releases) {
+    let r;
     try {
-      const r = meaningful(
+      r = meaningful(
         gateRuns(wf, `branch=${encodeURIComponent(b)}&per_page=5`),
       );
-      if (r && daysAgo(r.created_at) <= RELEASE_LINE_WINDOW_DAYS)
-        releaseLatest.push(r);
     } catch {
-      /* the release lines are optional; the trunk result still stands */
+      return notChecked(`the runs on ${b} could not be read`);
     }
+    if (r && daysAgo(r.created_at) <= RELEASE_LINE_WINDOW_DAYS)
+      releaseLatest.push(r);
   }
 
   const trunk = meaningful(trunkRuns);
   const failed = [trunk, ...releaseLatest].filter(
-    r => r && r.conclusion !== 'success',
+    x => x && x.conclusion !== 'success',
   );
   if (failed.length) {
     return {
       status: 'failing',
       advisory: false,
       latest: summarize(failed[0]),
-      note: `GATE failed on ${failed.map(r => r.head_branch).join(', ')}`,
+      note: `GATE failed on ${failed.map(x => x.head_branch).join(', ')}`,
     };
   }
   if (!trunk) {
+    // The first trunk run can still be queued or running (for example just
+    // after the merge that adds the gate). That is not silence.
+    if (trunkRuns.some(x => x.status !== 'completed'))
+      return notChecked('the first qariah-main run is still in progress');
     return {
       status: 'gate-silent',
       advisory: false,
       note: 'no completed push run on qariah-main — the gate does not fire on the trunk',
     };
   }
+  if (!trunkHeadDate)
+    return notChecked('the qariah-main head commit could not be read');
   // Staleness uses the newest run of ANY status: a run that is still in
   // progress for the newest commit is not silence.
-  const newest = trunkRuns[0];
-  if (
-    trunkHeadDate &&
-    new Date(trunkHeadDate).getTime() - new Date(newest.created_at).getTime() >
-      TRUNK_STALE_HOURS * 3_600_000
-  ) {
-    return {
-      status: 'gate-silent',
-      advisory: false,
-      latest: summarize(trunk),
-      note: `the newest qariah-main run is older than the newest qariah-main commit by more than ${TRUNK_STALE_HOURS} h — the gate stopped firing`,
-    };
+  const isStale = runs =>
+    new Date(trunkHeadDate).getTime() - new Date(runs[0].created_at).getTime() >
+    TRUNK_STALE_HOURS * 3_600_000;
+  if (isStale(trunkRuns)) {
+    // Read once more before the ALERT: the runs API has once returned a list
+    // without its newest runs.
+    let again;
+    try {
+      again = readTrunk();
+    } catch (e) {
+      return notChecked(
+        `read failed: ${String(e.message || e).split('\n')[0]}`,
+      );
+    }
+    if (again.length && isStale(again)) {
+      return {
+        status: 'gate-silent',
+        advisory: false,
+        latest: summarize(trunk),
+        note: `the newest qariah-main run is older than the newest qariah-main commit by more than ${TRUNK_STALE_HOURS} h — the gate stopped firing`,
+      };
+    }
   }
   return {status: 'ok', advisory: false, latest: summarize(trunk)};
 }
