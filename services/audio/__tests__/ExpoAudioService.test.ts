@@ -402,6 +402,12 @@ describe('ExpoAudioService — Group A characterization', () => {
     expect(service.getPlaybackState()).toBe('error');
     expect(service.getLastError()).toBe(networkErr);
     expect(states[states.length - 1]).toBe('error');
+
+    // @ai loadTrack() arms waitForLoaded() BEFORE replace(), so a rejected
+    // replace() leaves that wait (a listener and a 5 s timer) running. End it
+    // here. Otherwise the timer fires after the suite, Jest reports "Cannot
+    // log after tests are done", and CI fails a run whose tests all passed.
+    player.simulateLoaded(0);
   });
 
   // ---------------------------------------------------------------- A5 ---
