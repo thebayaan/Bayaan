@@ -39,7 +39,7 @@ Write a brief PR description for the Bayaan side that explains:
 - The new config layer is multi-tenant by design, and Qariah is the first external consumer.
 - Links: only shared `docs/rfcs/` files and shared code paths. Never link a fork planning doc, an ADR or the private qariah-v2 repo — the maintainer cannot open them.
 
-**If the refactor adds a new or contested *shape* (a new config seam or a behavior contract), send it upstream as an RFC doc-PR before the code PR. Use the `qariah-rfc-author` skill to write it.**
+**If the refactor adds a new or contested *shape* (a new config seam or a behavior contract), send it upstream as an RFC PR before the code PR. Use the `qariah-rfc-author` skill to write it.**
 
 ### Step 3 — If category 2, minimize the upstream-source diff
 
