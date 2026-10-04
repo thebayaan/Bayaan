@@ -75,9 +75,17 @@ PR_TEXT="$RFC_WT.pr.md"
    - **Exit 0:** clean.
    - **Exit 1:** it prints each leak. Use the label of each hit to choose the fix:
      - **In `$PR_TEXT` or an uncommitted file:** edit the text, and run the check again.
-     - **In the branch name:** before the first push, rename the branch (`git -C "$RFC_WT" branch -m "$BRANCH" <new-name>`) and set `BRANCH` to the new name. After a push, ask the owner.
-     - **In the net change of the branch** (text from a merge conflict resolution): fix the file in a new commit.
-     - **In a commit, before the first push of the branch:** rebuild the branch as one clean commit. First, make sure that the fork does not have the branch: the first command must exit 2. Fix the files. Then run the other commands, with a clean message. Reset to the merge base, not to `upstream/develop`: that ref can move, and the rebuilt commit would then revert upstream work. Then run step 7 again.
+     - **In the branch name:** before the first push, rename the branch. Move the worktree and the PR text with it, because both paths come from `BRANCH`. Then set `BRANCH` to the new name in the definition lines. After a push, ask the owner.
+
+       ```bash
+       NEW=rfc/NNN-new-title
+       git -C "$RFC_WT" branch -m "$BRANCH" "$NEW" &&
+       git worktree move "$RFC_WT" "$MAIN/.claude/worktrees/${NEW//\//-}" &&
+       mv "$PR_TEXT" "$MAIN/.claude/worktrees/${NEW//\//-}.pr.md"
+       ```
+
+     - **In the net change of the branch:** the text is still in the files at HEAD. Fix it with the same rule as a hit in a commit (below).
+     - **In a commit, before the first push of the branch:** rebuild the branch as one clean commit. Fix the files first. Then run this block, with a clean message. It rebuilds only when the fork does not have the branch. Reset to the merge base, not to `upstream/develop`: that ref can move, and the rebuilt commit would then revert upstream work. Then run step 7 again.
 
        ```bash
        # ls-remote exits 2 when the fork does not have the branch; only then rebuild.
@@ -90,7 +98,7 @@ PR_TEXT="$RFC_WT.pr.md"
        fi
        ```
 
-     - **In a commit that is pushed:** never rewrite the branch (hard rules #6 and #8). Fix the text in a new commit. Then ask the owner whether to accept the old commit. For an accepted commit, set `RFC_LEAK_ALLOW_COMMITS="<sha>"` (7 or more characters) when you run the check again.
+     - **In a commit that the fork already has:** never rewrite the branch (hard rules #6 and #8). Fix the text in a new commit. Then ask the owner whether to accept the old commit. For an accepted commit, set `RFC_LEAK_ALLOW_COMMITS="<sha>"` (7 or more characters) when you run the check again.
    - **Exit 2:** the check could not run. That is NOT clean. Fix the cause (for example `git fetch upstream`), and run it again.
 
    Also look for prototype names, internal script names and fork commit SHAs, which no pattern can catch. Earlier merged RFCs leaked "Sprint-23", "TECH_DEBT #36", `omar-zarka/qariah-v2` links and a storage host.

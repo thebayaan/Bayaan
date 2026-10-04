@@ -5,8 +5,8 @@
 # A push sends every commit that the remote does not have, not only the final
 # files. So this script scans:
 #   1. each commit that is on the branch and not on <base-ref>: the lines it
-#      adds and the names of the files it touches (not for a merge commit,
-#      whose diff holds upstream changes), and its message (every commit),
+#      adds and the names of the files it touches, and its message. For a
+#      merge commit, only the message and the net change (step 1b) count,
 #   2. the branch name (upstream keeps it in "Merge pull request ... from"),
 #   3. uncommitted changes, untracked files and their names,
 #   4. each extra file that you name, for example the PR title and body.
@@ -52,11 +52,11 @@ TOKENS="$(sed -n "s/^GATE_TOKENS='\(.*\)'$/\1/p" "$HERE/check-url-leaks.sh")"
 
 # Case-insensitive: fork-only docs and repos, sprint labels, TECH_DEBT ids,
 # Sentry ids, storage tokens. `omar-zarka/qariah` covers the private repos;
-# a link to the public fork (omar-zarka/Bayaan) is allowed.
+# the pattern lets a link to the public fork (omar-zarka/Bayaan) through.
 PATTERN_I="(^|[^.])planning/|docs/operations/|sprints?[- _#]?[0-9]|tech[-_ ]?debt|divergence[-_ ]?ledger|ledger rows?|active[-_ ]?sprints|HANDOFF\\.md|CONTRIBUTING-QARIAH|qariah-v2|qariah-main|TF-[0-9]{3,}|qariah-ops-console|qariah-media-proxy|qariah-landingpage|bayaan-platform|omar-zarka/qariah|QARIAHV2-[0-9A-Z]+|${TOKENS}"
 # Case-sensitive: short sprint labels such as S41, S41. or S21.U1. A digit
-# after a comma or space is SVG path data ("S50,50"), and the value of an SVG
-# path attribute (d="...") is blanked before this rule runs.
+# after a comma or space is SVG path data ("S50,50"), and the script blanks
+# the value of an SVG path attribute (d="...") before this rule runs.
 PATTERN_S="(^|[^[:alnum:],.])S[1-9][0-9](\\.[A-Z0-9]|[.,:;'!?)-]([^0-9]|$)|[[:space:]]([^0-9]|$)|$)"
 
 hits=0
@@ -106,7 +106,8 @@ for c in $COMMITS; do
     msg="$("${G[@]}" log -1 --format=%B "$c")" || fail "git log failed for $short"
     scan "the message of commit $short" "$msg"
     parents="$("${G[@]}" rev-list --parents -n 1 "$c")" || fail "git rev-list failed for $short"
-    # A merge commit: scan only its message (its diff holds upstream changes).
+    # A merge commit: scan its message here. Its resolution text is in the
+    # net change (step 1b) while it stays at HEAD.
     [ "$(printf '%s\n' "$parents" | wc -w)" -gt 2 ] && continue
     names="$("${G[@]}" show "${SHOW[@]}" --format= --name-only "$c")" \
         || fail "git show failed for $short"
@@ -121,8 +122,9 @@ MB="$("${G[@]}" merge-base "$BASE" HEAD)" || fail "no merge base between $BASE a
 net="$("${G[@]}" diff "${SHOW[@]}" "$MB" HEAD)" || fail "git diff $MB HEAD failed"
 scan "the net change of the branch" "$(printf '%s\n' "$net" | added_lines)"
 
-# 2. The branch name.
-branch="$("${G[@]}" rev-parse --abbrev-ref HEAD)" || fail "git rev-parse failed"
+# 2. The branch name. The push sends a branch, so HEAD must be on one.
+branch="$("${G[@]}" symbolic-ref -q --short HEAD)" \
+    || fail "the worktree is on a detached HEAD; switch it to the branch that you push"
 scan "the branch name" "$branch"
 
 # 3. Uncommitted changes, and untracked files with their names.

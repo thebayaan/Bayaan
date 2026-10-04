@@ -338,6 +338,13 @@ describe('rfc-leak-check.sh', () => {
     assert.match(out, /LEAK in the net change of the branch/);
   });
 
+  it('exits 2 on a detached HEAD', () => {
+    commit('docs/rfcs/021-sample.md', '# RFC-021\n', 'RFC-021');
+    git('switch', '-q', '--detach');
+    const {status, out} = check();
+    assert.equal(status, 2, out);
+  });
+
   it('exits 2 when the worktree or the base ref does not exist', () => {
     const r1 = spawnSync('bash', [SCRIPT, path.join(repo, 'nope'), 'base'], {
       encoding: 'utf8',

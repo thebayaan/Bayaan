@@ -59,7 +59,7 @@ Write the RFC **for the Bayaan maintainer, not for us**. The RFC must obey these
    Refer only to the shared `docs/rfcs/` tree and to real shared code paths (`file.ts:line`).
 2. **One recommendation.** Choose the shape and give the reasons. Put the rejected designs under "Alternatives considered". Do not ask the maintainer to choose between options.
 3. **No fork-internal context.** Qariah data prerequisites, rollout gates, fork-only component work, and the history of how we reached the decision stay in the fork's planning docs. The RFC states the decision. *(These rules are fork discipline, so they live here, not in the shared `docs/rfcs/` tree that goes upstream.)*
-4. **Build on merged RFCs.** If a prior RFC is merged, write a new numbered RFC that builds on it (`Builds on: RFC-NNN`). Change a merged RFC in place only for errata or for its Status table.
+4. **Build on merged RFCs.** If upstream merged a prior RFC, write a new numbered RFC that builds on it (`Builds on: RFC-NNN`). Change a merged RFC in place only for errata or for its Status table.
 5. **A visual for each UX change.** Commit a self-contained, tenant-neutral wireframe (no Qariah branding) at `docs/rfcs/assets/NNN-*.svg`, with the RFC's number. Embed it in the RFC with a relative path.
 
 ## Sprint discipline
