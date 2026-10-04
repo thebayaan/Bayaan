@@ -58,6 +58,8 @@ jobs:
       # duplicate key in a TS file (TS1117), but it does not check JS files,
       # and the full ESLint run above is advisory. So this step checks the JS
       # files only, with ESLint's default parser and this one rule.
+      # ESLint skips dot-folders, so `.claude/hooks` is a separate argument.
+      # Each file parses as an ES module; today all of them parse.
       # --no-inline-config ignores disable comments for rules that this
       # minimal config does not load.
       - name: Duplicate object keys (JS)
@@ -73,7 +75,7 @@ jobs:
           --ignore-pattern 'ios/'
           --ignore-pattern 'android/'
           --ignore-pattern '.claude/worktrees/'
-          .
+          . .claude/hooks
 
       - name: TypeScript
         if: success() || failure()

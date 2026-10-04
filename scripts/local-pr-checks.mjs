@@ -23,7 +23,7 @@
 // Exit 0 when every PR is green, 1 when any is not, 2 on a usage or read error.
 
 import {execFileSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {readPolicy} from './lib/auto-sprint-policy.mjs';
 /* global SharedArrayBuffer, Atomics -- Node globals; the shared ESLint env is the RN app's */
 
 const REPO = 'omar-zarka/qariah-v2';
@@ -68,7 +68,7 @@ function readPr(n, tries = 6, waitMs = 5000) {
         '-R',
         REPO,
         '--json',
-        'number,headRefOid,headRefName,mergeable,statusCheckRollup',
+        'number,headRefOid,headRefName,baseRefName,mergeable,statusCheckRollup',
       ]),
     );
     if (pr.mergeable !== 'UNKNOWN') return pr;
@@ -85,10 +85,15 @@ export function judgePr(pr, policy) {
   );
   const reasons = [];
   if (pr.mergeable !== 'MERGEABLE') reasons.push(`mergeable=${pr.mergeable}`);
-  // @ai A gate that never started is not a pass. A PR that the workflow token
-  // opens (the weekly upstream sync) starts no pull_request workflows, so its
-  // rollup is empty. Without this check, an empty rollup reads as green.
-  for (const wf of policy?.adopt?.requiredWorkflows || []) {
+  // @ai A gate that never started is not a pass. A draft whose last push came
+  // before a gate existed has no run of that gate, and an empty rollup would
+  // read as green. The gates run only on PRs into qariah-main, so a PR into a
+  // release branch is not held to them.
+  const required =
+    !pr.baseRefName || pr.baseRefName === 'qariah-main'
+      ? policy?.adopt?.requiredWorkflows || []
+      : [];
+  for (const wf of required) {
     if (!checks.some(c => c.wf === wf))
       reasons.push(`${wf}: no check run (the gate did not start)`);
   }
@@ -124,9 +129,7 @@ function main() {
     );
     process.exit(2);
   }
-  const policy = JSON.parse(
-    readFileSync('docs/operations/auto-sprint-policy.json', 'utf8'),
-  );
+  const policy = readPolicy();
   const results = prs.map(n => checkPr(n, policy));
   if (json) console.log(JSON.stringify(results, null, 2));
   else

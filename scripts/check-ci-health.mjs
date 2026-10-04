@@ -29,13 +29,16 @@
 //   idle           only skipped/cancelled runs (event-gated, e.g. @claude)  → info
 //   no-signal      no runs at all yet                                       → info
 //   gate-disabled  a required gate workflow is not active, or not found     → ALERT
-//   gate-silent    a required gate has no push run on qariah-main           → ALERT
+//   gate-silent    a required gate does not fire on qariah-main pushes      → ALERT
 //
 // REQUIRED gates (`adopt.requiredWorkflows` in docs/operations/
-// auto-sprint-policy.json) get their own query for each production line:
-// push runs on qariah-main and on every release/* and hotfix/* branch. A gate
-// fails when the newest push run on ANY of those lines failed. Draft-PR runs
-// never count: a draft's failure belongs to that PR, not to CI health.
+// auto-sprint-policy.json) are judged on push runs only: one query for
+// qariah-main and one for the release/** lines (the gates trigger on no other
+// branch). A gate fails when its newest push run on qariah-main failed, or
+// when its newest run on a release line used in the last 14 days failed. It
+// is silent when it has no push run on qariah-main, or when that run is more
+// than 24 h older than the newest qariah-main commit. Draft-PR runs never
+// count: a draft's failure belongs to that PR, not to CI health.
 //
 // ADVISORY workflows (a failure is a WARN, not an ALERT): the review agent and
 // the OTA preview are best-effort, non-blocking, and can error transiently
@@ -47,29 +50,25 @@
 // Env:  GH_REPO (default omar-zarka/qariah-v2). Auth via the `gh` CLI.
 
 import {execFileSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
-import nodePath from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {readAdopt} from './lib/auto-sprint-policy.mjs';
 
 const REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 
-// @ai The advisory and required sets come from the auto-sprint policy, so
-// this script and scripts/local-pr-checks.mjs cannot drift apart. The
-// defaults apply only when the policy file cannot be read.
-function readPolicyAdopt() {
+// @ai The advisory and required sets come from the auto-sprint policy (the
+// same reader as scripts/local-pr-checks.mjs), so the two scripts cannot
+// drift apart. The defaults apply only when the policy cannot be read, and
+// the script then says so on stderr.
+function loadAdopt() {
   try {
-    const here = nodePath.dirname(fileURLToPath(import.meta.url));
-    const file = path.join(
-      here,
-      '..',
-      'docs/operations/auto-sprint-policy.json',
+    return readAdopt();
+  } catch (e) {
+    console.error(
+      `⚠️  check-ci-health: cannot read auto-sprint-policy.json (${e.message}); using the default gate list`,
     );
-    return JSON.parse(readFileSync(file, 'utf8')).adopt || {};
-  } catch {
     return {};
   }
 }
-const ADOPT = readPolicyAdopt();
+const ADOPT = loadAdopt();
 
 // A failure here is best-effort noise, not a broken pipeline — surface as WARN.
 const ADVISORY = new Set(
@@ -144,20 +143,21 @@ function cronStaleThresholdDays(scheduleRuns, floorDays) {
   return floorDays;
 }
 
+const summarize = r =>
+  r && {
+    conclusion: r.conclusion,
+    event: r.event,
+    headBranch: r.head_branch,
+    createdAt: r.created_at,
+    url: r.html_url,
+  };
+
 function classify(wf, runs, {staleDays}) {
   const advisory = ADVISORY.has(wf.name);
   const latestMeaningful = runs.find(
     r => r.status === 'completed' && !NON_SIGNAL.has(r.conclusion),
   );
   const scheduleRuns = runs.filter(r => r.event === 'schedule');
-  const summarize = r =>
-    r && {
-      conclusion: r.conclusion,
-      event: r.event,
-      headBranch: r.head_branch,
-      createdAt: r.created_at,
-      url: r.html_url,
-    };
 
   // A scheduled cron that stopped firing entirely is the highest-value catch.
   if (scheduleRuns.length > 0) {
@@ -199,51 +199,63 @@ function classify(wf, runs, {staleDays}) {
   };
 }
 
-/** The production lines: qariah-main plus every release/* and hotfix/* branch. */
-function productionBranches() {
-  const branches = ['qariah-main'];
-  for (const prefix of ['release/', 'hotfix/']) {
-    try {
-      const refs = ghJson(`repos/${REPO}/git/matching-refs/heads/${prefix}`);
-      for (const r of refs) branches.push(r.ref.replace('refs/heads/', ''));
-    } catch {
-      /* no branch with this prefix */
-    }
-  }
-  return branches;
+// The gate workflows trigger on pushes to qariah-main and release/** only, so
+// those are the lines a gate can report on.
+const RELEASE_LINE = /^release\/.+$/;
+// A failed run on a release line counts only while the line is in use.
+const RELEASE_LINE_WINDOW_DAYS = 14;
+// The trunk gate is stale when its newest run is this much older than the
+// newest commit on qariah-main: the gate stopped firing on new pushes.
+const TRUNK_STALE_HOURS = 24;
+
+function gateRuns(wf, query) {
+  return (
+    ghJson(`repos/${REPO}/actions/workflows/${wf.id}/runs?event=push&${query}`)
+      .workflow_runs || []
+  );
 }
 
+const meaningful = runs =>
+  runs.find(r => r.status === 'completed' && !NON_SIGNAL.has(r.conclusion));
+
 /**
- * Classify a required gate from the push runs on each production line. A
- * fixed window of the newest runs is not enough: most runs are draft-PR runs,
- * so a red qariah-main run can drop out of the window in a busy day.
+ * Classify a required gate from push runs only: one query for qariah-main and
+ * one for the release lines. A window of the newest runs of all events is not
+ * enough: most runs are draft-PR runs, so a red trunk run drops out of it.
  */
-function classifyGate(wf, branches) {
-  const summarize = r =>
-    r && {
-      conclusion: r.conclusion,
-      event: r.event,
-      headBranch: r.head_branch,
-      createdAt: r.created_at,
-      url: r.html_url,
+function classifyGate(wf, trunkHeadDate) {
+  let trunkRuns;
+  try {
+    trunkRuns = gateRuns(wf, 'branch=qariah-main&per_page=10');
+  } catch (e) {
+    // A failed read is not evidence that the gate is silent.
+    return {
+      status: 'no-signal',
+      advisory: false,
+      note: `read failed: ${String(e.message || e).split('\n')[0]}`,
     };
-  const latest = {};
-  for (const b of branches) {
-    let runs = [];
-    try {
-      runs =
-        ghJson(
-          `repos/${REPO}/actions/workflows/${wf.id}/runs?event=push&branch=${encodeURIComponent(b)}&per_page=10`,
-        ).workflow_runs || [];
-    } catch {
-      /* no runs readable for this branch */
-    }
-    const r = runs.find(
-      x => x.status === 'completed' && !NON_SIGNAL.has(x.conclusion),
-    );
-    if (r) latest[b] = r;
   }
-  const failed = Object.values(latest).filter(r => r.conclusion !== 'success');
+  let releaseRuns = [];
+  try {
+    releaseRuns = gateRuns(wf, 'per_page=50').filter(r =>
+      RELEASE_LINE.test(r.head_branch || ''),
+    );
+  } catch {
+    /* the release lines are optional; the trunk result still stands */
+  }
+
+  const trunk = meaningful(trunkRuns);
+  const releaseLatest = new Map();
+  for (const r of releaseRuns) {
+    if (daysAgo(r.created_at) > RELEASE_LINE_WINDOW_DAYS) continue;
+    if (releaseLatest.has(r.head_branch)) continue;
+    if (r.status === 'completed' && !NON_SIGNAL.has(r.conclusion))
+      releaseLatest.set(r.head_branch, r);
+  }
+
+  const failed = [trunk, ...releaseLatest.values()].filter(
+    r => r && r.conclusion !== 'success',
+  );
   if (failed.length) {
     return {
       status: 'failing',
@@ -252,19 +264,26 @@ function classifyGate(wf, branches) {
       note: `GATE failed on ${failed.map(r => r.head_branch).join(', ')}`,
     };
   }
-  if (!latest['qariah-main']) {
+  if (!trunk) {
     return {
       status: 'gate-silent',
       advisory: false,
-      latest: undefined,
       note: 'no completed push run on qariah-main — the gate does not fire on the trunk',
     };
   }
-  return {
-    status: 'ok',
-    advisory: false,
-    latest: summarize(latest['qariah-main']),
-  };
+  if (
+    trunkHeadDate &&
+    new Date(trunkHeadDate).getTime() - new Date(trunk.created_at).getTime() >
+      TRUNK_STALE_HOURS * 3_600_000
+  ) {
+    return {
+      status: 'gate-silent',
+      advisory: false,
+      latest: summarize(trunk),
+      note: `the newest qariah-main run is older than the newest qariah-main commit by more than ${TRUNK_STALE_HOURS} h — the gate stopped firing`,
+    };
+  }
+  return {status: 'ok', advisory: false, latest: summarize(trunk)};
 }
 
 function main() {
@@ -318,14 +337,20 @@ function main() {
       };
     });
 
-  const branches = productionBranches();
+  let trunkHeadDate;
+  try {
+    trunkHeadDate = ghJson(`repos/${REPO}/commits/qariah-main`).commit
+      ?.committer?.date;
+  } catch {
+    /* without it, the staleness check is skipped */
+  }
   const results = [];
   for (const wf of active) {
     if (REQUIRED_GATES.has(wf.name)) {
       results.push({
         name: wf.name,
         state: wf.state,
-        ...classifyGate(wf, branches),
+        ...classifyGate(wf, trunkHeadDate),
       });
       continue;
     }
@@ -361,9 +386,8 @@ function main() {
       ok: okCount,
       gateFailing: alerts.filter(r => r.status === 'failing').length,
       cronStalled: alerts.filter(r => r.status === 'cron-stalled').length,
-      gateDisabled: alerts.filter(
-        r => r.status === 'gate-disabled' || r.status === 'gate-silent',
-      ).length,
+      gateDisabled: alerts.filter(r => r.status === 'gate-disabled').length,
+      gateSilent: alerts.filter(r => r.status === 'gate-silent').length,
       advisoryFailing: warnings.length,
       idle: results.filter(r => r.status === 'idle' || r.status === 'no-signal')
         .length,
@@ -389,7 +413,7 @@ function main() {
           ? ` · ${s.advisoryFailing} advisory-fail (non-blocking)`
           : '') +
         (s.idle ? ` · ${s.idle} idle` : '')
-      : `🩺 CI health: ⚠️ ${s.gateFailing} gate-fail · ${s.gateDisabled} gate-off · ${s.cronStalled} cron-stalled · ${s.ok} ok`;
+      : `🩺 CI health: ⚠️ ${s.gateFailing} gate-fail · ${s.gateDisabled} gate-disabled · ${s.gateSilent} gate-silent · ${s.cronStalled} cron-stalled · ${s.ok} ok`;
   console.log(headline);
 
   for (const a of alerts) {
