@@ -574,8 +574,12 @@ the PR, so the label alone misses drafts.
 ```bash
 gh pr list -R omar-zarka/qariah-v2 --state open --draft \
   --json number,headRefName,labels,statusCheckRollup,mergeable \
-  -q '.[] | select((.labels|map(.name)|index("remediation-drafted")) or (.headRefName|test("^qariah/(fix|triage)-")) or (.headRefName|test("^ops/triage-ledger-")))'
+  -q '.[] | select((.labels|map(.name)|index("remediation-drafted")) or (.headRefName|test("^qariah/(fix|triage)-")) or (.headRefName|test("^ops/triage-ledger-"))) | select(.headRefName as $b | (($b|test("^ops/")) and ($b|test("^ops/triage-ledger-")|not)) or ($b|test("^qariah/repro-")) | not)'
 ```
+
+First run `node scripts/check-ci-health.mjs --json`. If a required gate is `gate-disabled`,
+a missing run of that gate on a draft is **infrastructure**, not the draft's problem: do not
+push to the drafts for it, and report it under `CI`.
 
 For each draft with a `FAILURE`/`ERROR` check, `mergeable: CONFLICTING`, or **no check run
 for a required gate** (`adopt.requiredWorkflows` in `docs/operations/auto-sprint-policy.json`;
@@ -724,7 +728,7 @@ QUEUE
   digest         <url>
 
 CI
-  <status>       <n> gate-fail · <n> gate-off · <n> cron-stalled · <n> ok
+  <status>       <n> gate-fail · <n> gate-disabled · <n> gate-silent · <n> cron-stalled · <n> ok
   <detail line per failure: workflow — cause — run url>
 
 OWNER-OWED
@@ -774,8 +778,10 @@ review-agent usage-limit / oversized diff) without CI being broken, so those are
 WARN, not an ALERT. A required gate (`adopt.requiredWorkflows`: `Branding Conformance`,
 `Lint & Typecheck`, `Test`) gets its own query of push runs on each production line.
 It is an ALERT when it is disabled or not found (`gate-disabled`), when it has no push
-run on `qariah-main` (`gate-silent`), or when its newest push run on any production line
-failed. Other disabled workflows are listed, not flagged.
+run on `qariah-main`, or its newest trunk run is more than 24 h older than the newest
+`qariah-main` commit (`gate-silent`), or when its newest push run on any production line
+failed. A gate whose runs could not be read is "not checked", and the headline then never
+says healthy. Other disabled workflows are listed, not flagged.
 
 Fold the one-line 🩺 verdict into the Step 4 report. For any **ALERT** — a hard
 gate like Branding Conformance failing, or a cron that stopped — name the workflow

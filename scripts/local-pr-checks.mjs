@@ -87,8 +87,10 @@ export function judgePr(pr, policy) {
   if (pr.mergeable !== 'MERGEABLE') reasons.push(`mergeable=${pr.mergeable}`);
   // @ai A gate that never started is not a pass. A draft whose last push came
   // before a gate existed has no run of that gate, and an empty rollup would
-  // read as green. The gates run only on PRs into qariah-main, so a PR into a
-  // release branch is not held to them.
+  // read as green. Branding Conformance runs only on PRs into qariah-main, so
+  // only those PRs are held to the list. In the seconds after a push, a gate
+  // with no run yet also reads "did not start"; the verdict is NOT GREEN
+  // either way.
   const required =
     !pr.baseRefName || pr.baseRefName === 'qariah-main'
       ? policy?.adopt?.requiredWorkflows || []

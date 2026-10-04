@@ -143,6 +143,9 @@ function cronStaleThresholdDays(scheduleRuns, floorDays) {
   return floorDays;
 }
 
+const meaningful = runs =>
+  runs.find(r => r.status === 'completed' && !NON_SIGNAL.has(r.conclusion));
+
 const summarize = r =>
   r && {
     conclusion: r.conclusion,
@@ -154,9 +157,7 @@ const summarize = r =>
 
 function classify(wf, runs, {staleDays}) {
   const advisory = ADVISORY.has(wf.name);
-  const latestMeaningful = runs.find(
-    r => r.status === 'completed' && !NON_SIGNAL.has(r.conclusion),
-  );
+  const latestMeaningful = meaningful(runs);
   const scheduleRuns = runs.filter(r => r.event === 'schedule');
 
   // A scheduled cron that stopped firing entirely is the highest-value catch.
@@ -201,7 +202,6 @@ function classify(wf, runs, {staleDays}) {
 
 // The gate workflows trigger on pushes to qariah-main and release/** only, so
 // those are the lines a gate can report on.
-const RELEASE_LINE = /^release\/.+$/;
 // A failed run on a release line counts only while the line is in use.
 const RELEASE_LINE_WINDOW_DAYS = 14;
 // The trunk gate is stale when its newest run is this much older than the
@@ -215,45 +215,50 @@ function gateRuns(wf, query) {
   );
 }
 
-const meaningful = runs =>
-  runs.find(r => r.status === 'completed' && !NON_SIGNAL.has(r.conclusion));
+/** The release/* branches on origin. A failed read gives none. */
+function releaseBranches() {
+  try {
+    return ghJson(`repos/${REPO}/git/matching-refs/heads/release/`).map(r =>
+      r.ref.replace('refs/heads/', ''),
+    );
+  } catch {
+    return [];
+  }
+}
 
 /**
  * Classify a required gate from push runs only: one query for qariah-main and
- * one for the release lines. A window of the newest runs of all events is not
- * enough: most runs are draft-PR runs, so a red trunk run drops out of it.
+ * one for each release branch. A window of the newest runs of all events or
+ * branches is not enough: draft-PR runs and trunk runs push a red run out.
  */
-function classifyGate(wf, trunkHeadDate) {
+function classifyGate(wf, trunkHeadDate, releases) {
   let trunkRuns;
   try {
     trunkRuns = gateRuns(wf, 'branch=qariah-main&per_page=10');
   } catch (e) {
-    // A failed read is not evidence that the gate is silent.
+    // A failed read is not evidence that the gate is silent. It is also not
+    // a pass: the report shows it as "not checked".
     return {
-      status: 'no-signal',
+      status: 'unchecked',
       advisory: false,
-      note: `read failed: ${String(e.message || e).split('\n')[0]}`,
+      note: `not checked — read failed: ${String(e.message || e).split('\n')[0]}`,
     };
   }
-  let releaseRuns = [];
-  try {
-    releaseRuns = gateRuns(wf, 'per_page=50').filter(r =>
-      RELEASE_LINE.test(r.head_branch || ''),
-    );
-  } catch {
-    /* the release lines are optional; the trunk result still stands */
+  const releaseLatest = [];
+  for (const b of releases) {
+    try {
+      const r = meaningful(
+        gateRuns(wf, `branch=${encodeURIComponent(b)}&per_page=5`),
+      );
+      if (r && daysAgo(r.created_at) <= RELEASE_LINE_WINDOW_DAYS)
+        releaseLatest.push(r);
+    } catch {
+      /* the release lines are optional; the trunk result still stands */
+    }
   }
 
   const trunk = meaningful(trunkRuns);
-  const releaseLatest = new Map();
-  for (const r of releaseRuns) {
-    if (daysAgo(r.created_at) > RELEASE_LINE_WINDOW_DAYS) continue;
-    if (releaseLatest.has(r.head_branch)) continue;
-    if (r.status === 'completed' && !NON_SIGNAL.has(r.conclusion))
-      releaseLatest.set(r.head_branch, r);
-  }
-
-  const failed = [trunk, ...releaseLatest.values()].filter(
+  const failed = [trunk, ...releaseLatest].filter(
     r => r && r.conclusion !== 'success',
   );
   if (failed.length) {
@@ -271,9 +276,12 @@ function classifyGate(wf, trunkHeadDate) {
       note: 'no completed push run on qariah-main — the gate does not fire on the trunk',
     };
   }
+  // Staleness uses the newest run of ANY status: a run that is still in
+  // progress for the newest commit is not silence.
+  const newest = trunkRuns[0];
   if (
     trunkHeadDate &&
-    new Date(trunkHeadDate).getTime() - new Date(trunk.created_at).getTime() >
+    new Date(trunkHeadDate).getTime() - new Date(newest.created_at).getTime() >
       TRUNK_STALE_HOURS * 3_600_000
   ) {
     return {
@@ -344,13 +352,14 @@ function main() {
   } catch {
     /* without it, the staleness check is skipped */
   }
+  const releases = releaseBranches();
   const results = [];
   for (const wf of active) {
     if (REQUIRED_GATES.has(wf.name)) {
       results.push({
         name: wf.name,
         state: wf.state,
-        ...classifyGate(wf, trunkHeadDate),
+        ...classifyGate(wf, trunkHeadDate, releases),
       });
       continue;
     }
@@ -376,6 +385,8 @@ function main() {
     ...gateProblems,
   ];
   const warnings = results.filter(r => r.status === 'failing' && r.advisory);
+  // A required gate whose runs could not be read: not a pass, not an alert.
+  const unchecked = results.filter(r => r.status === 'unchecked');
   const okCount = results.filter(r => r.status === 'ok').length;
 
   const partition = {
@@ -389,12 +400,14 @@ function main() {
       gateDisabled: alerts.filter(r => r.status === 'gate-disabled').length,
       gateSilent: alerts.filter(r => r.status === 'gate-silent').length,
       advisoryFailing: warnings.length,
+      unchecked: unchecked.length,
       idle: results.filter(r => r.status === 'idle' || r.status === 'no-signal')
         .length,
       disabled: disabled.length,
     },
     alerts,
     warnings,
+    unchecked,
     workflows: results,
     disabled,
   };
@@ -407,13 +420,15 @@ function main() {
   // Human summary — a one-line verdict + per-problem detail.
   const s = partition.summary;
   const headline =
-    alerts.length === 0
-      ? `🩺 CI health: healthy — ${s.ok} ok` +
-        (s.advisoryFailing
-          ? ` · ${s.advisoryFailing} advisory-fail (non-blocking)`
-          : '') +
-        (s.idle ? ` · ${s.idle} idle` : '')
-      : `🩺 CI health: ⚠️ ${s.gateFailing} gate-fail · ${s.gateDisabled} gate-disabled · ${s.gateSilent} gate-silent · ${s.cronStalled} cron-stalled · ${s.ok} ok`;
+    alerts.length === 0 && unchecked.length > 0
+      ? `🩺 CI health: NOT CHECKED — ${unchecked.length} required gate(s) could not be read · ${s.ok} ok`
+      : alerts.length === 0
+        ? `🩺 CI health: healthy — ${s.ok} ok` +
+          (s.advisoryFailing
+            ? ` · ${s.advisoryFailing} advisory-fail (non-blocking)`
+            : '') +
+          (s.idle ? ` · ${s.idle} idle` : '')
+        : `🩺 CI health: ⚠️ ${s.gateFailing} gate-fail · ${s.gateDisabled} gate-disabled · ${s.gateSilent} gate-silent · ${s.cronStalled} cron-stalled · ${s.ok} ok`;
   console.log(headline);
 
   for (const a of alerts) {
@@ -423,6 +438,9 @@ function main() {
   }
   for (const w of warnings) {
     console.log(`  ⚠️  ${w.name}: ${w.note}\n     ${w.latest?.url || ''}`);
+  }
+  for (const u of unchecked) {
+    console.log(`  ❔ ${u.name}: ${u.note}`);
   }
   const otherDisabled = disabled.filter(d => !REQUIRED_GATES.has(d.name));
   if (otherDisabled.length) {

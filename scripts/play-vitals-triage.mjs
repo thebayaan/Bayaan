@@ -68,7 +68,7 @@
 
 import crypto from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {readFileSync, writeFileSync, mkdtempSync} from 'node:fs';
+import {readFileSync, writeFileSync, mkdtempSync, realpathSync} from 'node:fs';
 import {tmpdir, homedir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -1325,7 +1325,8 @@ async function main() {
 // file; without this guard the import started the live collector, which can
 // file GitHub issues when a Play service account is on the machine.
 const isMain =
-  process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
 if (isMain)
   main().catch(e => {
     // A transient upstream outage is not a CI failure: exiting 1 here paints the
