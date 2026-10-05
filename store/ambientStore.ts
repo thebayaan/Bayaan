@@ -11,11 +11,11 @@
  */
 
 import {create} from 'zustand';
-import {createJSONStorage, persist} from 'zustand/middleware';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import {persist} from 'zustand/middleware';
 import {AmbientSoundType, DEFAULT_AMBIENT_VOLUME} from '@/types/ambient';
 import {ambientAudioService} from '@/services/audio/AmbientAudioService';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
 
 const STORAGE_KEY = 'ambient-store';
 
@@ -94,7 +94,7 @@ export const useAmbientStore = create<AmbientStoreState>()(
     }),
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => AsyncStorage),
+      storage: guardedJSONStorage(STORAGE_KEY),
       partialize: state => ({
         // Only persist preferences, not runtime state
         currentSound: state.currentSound,

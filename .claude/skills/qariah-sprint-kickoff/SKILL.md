@@ -19,7 +19,7 @@ Before doing anything else, read these in full:
 2. `~/claude/qariah-v2/HANDOFF.md` — stable pointer to the most recent per-sprint handoff (under `planning/handoffs/handoff-sprint-{N}.md`). Follow the pointer and read that handoff too — its "Deferred to Sprint N+1" section is the primary input to scope.
 3. **`~/claude/qariah-v2/planning/ACTIVE_SPRINTS.md`** — live manifest of in-flight sprints. The collision-detection step (Step 0.5 below) reads from here.
 
-Also surface from memory: `~/.claude/projects/-Users-agents-claude-qariah-v2/memory/MEMORY.md` is auto-loaded; skim the **Current state** section for the latest sprint-state entry.
+Also surface from memory: `~/.claude/projects/-$(printf %s "${HOME#/}" | tr / -)-claude-qariah-v2/memory/MEMORY.md` is auto-loaded; skim the **Current state** section for the latest sprint-state entry.
 
 Run `git worktree list` to corroborate what the manifest says — if a worktree appears on disk but isn't in the manifest (or vice versa), surface the drift to the user before proceeding.
 
@@ -131,6 +131,7 @@ the loop won't or can't finish; never re-scope what it already drafted):
 | 🚨 **incident** (umbrellas, esp. high member-count) | **Strong candidate** for a root-cause story. The loop drafts at most one symptom-level fix per incident and skips pinned ones; a deep fix (e.g. `cold-start-hang`, `memory-oom`) is sprint-sized. |
 | 🐛 **actionable** that is **pinned-open** or too big for one loop PR | Candidate. Pinned = under active work that a sprint may be the right home to finish; cross-cutting bugs exceed the loop's one-PR remit. |
 | 💥 **native-crash** at `critical`, recurring | Candidate for a hardening/investigation story (device/OEM work the loop can't do from a stack alone). |
+| 📦 **awaiting-release** (`fixed-in:<build>`) | **Not stories.** A build already carries the fix; `prod-close.mjs` closes these at production. Re-scope one only when it recurs on a build ≥ its `fixed-in`. |
 | 📝 feedback · ⭐ reviews · 📉 release-health | **Not stories** — signals. Fold into *prioritization rationale* (e.g. a ★1 "won't open" cluster argues for prioritizing the cold-start incident), and flag release-health/owner-action items to the user. |
 | 📋 **awaiting-merge** (`remediation-drafted`) | **Adopt — do NOT re-implement.** The loop already opened a twice-reviewed, gate-passed draft PR; re-scoping it as a story double-works it. Instead surface each (**#ref + PR link**) as an **adoption candidate** — `post-sprint` Step 0.6 merges the sound ones into the sprint branch so they ride the sprint's Tier-2 boot-gate (the device gate they're waiting on) + beta. List them so GATE 1 can confirm which to adopt. |
 
@@ -150,12 +151,16 @@ gh pr list -R omar-zarka/qariah-v2 --state open \
 ```
 
 - A PR is a **loop draft** when it carries the `remediation-drafted` label **or** its
-  `headRefName` matches one of `adopt.branchPatterns` (`qariah/fix-*`, `qariah/triage-*`),
-  and does not match `adopt.excludeBranchPatterns` (`ops/*`, `qariah/repro-*`). Either
+  `headRefName` matches one of `adopt.branchPatterns` (`qariah/fix-*`, `qariah/triage-*`,
+  `ops/triage-ledger-*`), and does not match `adopt.excludeBranchPatterns`
+  (`ops/` other than `ops/triage-ledger-*`, and `qariah/repro-*`). `ops/triage-ledger-*`
+  was added 2026-09-24 on owner decision — the blanket `^ops/` exclude left ledger PRs with
+  no route to merge at all, and four accumulated. A ledger PR touches
+  `docs/operations/triage-state.md` and nothing else; check the file list. Either
   signal alone is enough — the 2026-09-07 dry run found the label on the issues but not
   on the PRs, which made every draft invisible to a label-only query.
-- **Adopt** every loop draft whose `statusCheckRollup` has no `FAILURE` and whose
-  `mergeable` is `MERGEABLE`, up to `adopt.max`. A draft with a red check is left for the loop's Step 3.5
+- **Adopt** every loop draft that `node scripts/local-pr-checks.mjs --pr=<n>` reports
+  GREEN (mergeable, no failed check, and a run of each required gate), up to `adopt.max`. A draft with a red check is left for the loop's Step 3.5
   (CI follow-up), not adopted.
 - **Pick up** `loopQueue` entries (bucket `actionable`, not pinned, not an incident umbrella)
   that have **no** open draft PR and whose body + comments pass
@@ -225,7 +230,7 @@ Do NOT inline `npm run ios` / `npm run android` here. The single-source-of-truth
 
 ## Step 7 — Update memory
 
-Add or update the sprint-state entry in `~/.claude/projects/-Users-agents-claude-qariah-v2/memory/project_sprint_state.md`:
+Add or update the sprint-state entry in `~/.claude/projects/-$(printf %s "${HOME#/}" | tr / -)-claude-qariah-v2/memory/project_sprint_state.md` (derive the folder name from `$HOME`; never write it as a literal):
 - Sprint N goal
 - Stories scoped (including TECH_DEBT rows bundled)
 - Worktree path

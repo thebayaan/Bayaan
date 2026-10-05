@@ -2,7 +2,9 @@ import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
 import {Stack, useRouter, usePathname} from 'expo-router';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import * as Font from 'expo-font';
-import * as SplashScreen from 'expo-splash-screen';
+// Qariah (ANR WS-C): same API as expo-splash-screen; hideAsync() also removes
+// the Android non-blocking boot overlay. See utils/bootSplash.ts.
+import * as SplashScreen from '@/utils/bootSplash';
 import * as SystemUI from 'expo-system-ui';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useDownloadStore} from '@/services/player/store/downloadStore';
@@ -41,8 +43,14 @@ import {useNetworkMonitor} from '@/hooks/useNetworkMonitor';
 import {
   PostHogProvider,
   usePostHog,
+  useFeatureFlag,
   useFeatureFlagWithPayload,
 } from 'posthog-react-native';
+import {setPlaybackHealthEnabled} from '@/services/diagnostics/playbackHealth';
+import {
+  getBootSplashMode,
+  setNonBlockingSplashForNextLaunch,
+} from '@/modules/qariah-boot-splash';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {AuthTelemetry} from '@/services/analytics/AuthTelemetry';
 import {ExpoAudioProvider} from '@/services/audio';
@@ -65,6 +73,8 @@ import {
   diagNav,
 } from '@/services/diagnostics/diagnostics';
 import {startMemoryWatch} from '@/services/diagnostics/memoryWatch';
+import {applyPerProcessEventBudget} from '@/services/diagnostics/sentryEventBudget';
+import {takePreviousProcessStallRecord} from '@/services/diagnostics/mainThreadStallCount';
 import {getDebugId, DEBUG_ID_UNKNOWN} from '@/services/diagnostics/debugId';
 import {
   markBootStarted,
@@ -276,7 +286,14 @@ if (analyticsEnabled) {
         }
         if (isBestEffortSync) event.fingerprint = ['qf-best-effort-sync'];
       }
-      return event;
+      // LAST. Everything above decides whether a class is worth reporting AT
+      // ALL; this decides how many copies of an already-reported condition this
+      // process may spend quota on. It runs last so an explicit fingerprint set
+      // above is the key it budgets against, and so a class dropped outright
+      // never consumes budget. `fatal` passes straight through — the six-day
+      // error blackout this guards against (see the module header) is precisely
+      // a loss of crash visibility, so crashes are never the thing limited.
+      return applyPerProcessEventBudget(event);
     },
   });
 
@@ -312,15 +329,51 @@ function AnalyticsConnector(): null {
   // Once-per-process guard for the cold_start_began funnel marker.
   const coldStartBeganRef = useRef(false);
 
+  // @ai Qariah (ANR WS-C, H1) — non-blocking boot splash (Android only).
+  // 1. Tag every event with the mode THIS process booted in, so a field A/B can
+  //    split splash_hidden / ANR data by arm. Declared before the effect that
+  //    connects analyticsService, so the first events already carry it.
+  //    Skipped where the native module is absent (iOS), so iOS is unchanged.
+  // 2. Store the PostHog boolean flag `nonblocking_splash` for the NEXT cold
+  //    start (MainActivity reads it before JS runs). Fails closed: `undefined`
+  //    (flags not loaded) writes nothing; `false` or a missing flag writes
+  //    false. The build flag `nonBlockingSplash` is the hard-off.
+  useEffect(() => {
+    if (!posthog) return;
+    const mode = getBootSplashMode();
+    if (mode !== 'unavailable') posthog.register({boot_splash_mode: mode});
+  }, [posthog]);
+  const nonBlockingSplashFlag = useFeatureFlag('nonblocking_splash');
+  useEffect(() => {
+    if (!isFeatureEnabled('nonBlockingSplash')) {
+      setNonBlockingSplashForNextLaunch(false);
+      return;
+    }
+    if (nonBlockingSplashFlag === undefined) return;
+    setNonBlockingSplashForNextLaunch(nonBlockingSplashFlag === true);
+  }, [nonBlockingSplashFlag]);
+
   // Remote-flag activation. Once PostHog flags resolve, a truthy
   // `diagnostics_mode` enables diagnostics with the flag's JSON payload as the
-  // live config (sampleRate / thresholds). enableDiagnostics is idempotent, so
-  // a re-render or a flag refresh is harmless. The build flag (one-off APK) has
-  // already enabled it at init; this is the no-rebuild population control.
+  // config (sampleRate / thresholds). enableDiagnostics is first-call-wins, so
+  // once diagnostics are enabled, a re-render or a flag refresh is IGNORED: a
+  // later payload change is not applied in this process; it applies at a later
+  // cold start. The build flag (one-off
+  // APK) has already enabled it at init; this is the no-rebuild population
+  // control.
   const [diagFlag, diagPayload] = useFeatureFlagWithPayload('diagnostics_mode');
   useEffect(() => {
     if (diagFlag) enableDiagnostics(diagPayload);
   }, [diagFlag, diagPayload]);
+
+  // @ai REPORT-ONLY playback-health telemetry (Qariah-only). PostHog boolean
+  // flag, no payload. Fails closed: `undefined` (flags not loaded) and `false`
+  // both mean off. Every change applies at once, in both directions — never
+  // latch the first value (the #407 bug).
+  const playbackHealthFlag = useFeatureFlag('playback_health');
+  useEffect(() => {
+    setPlaybackHealthEnabled(playbackHealthFlag === true);
+  }, [playbackHealthFlag]);
 
   // Navigation breadcrumbs — any captured freeze/crash event then shows the
   // exact screen path that led there. No-op until diagnostics are enabled.
@@ -367,7 +420,18 @@ function AnalyticsConnector(): null {
     // (app_opened also fires on warm resume, inflating any hang ratio ~20x).
     if (!coldStartBeganRef.current) {
       coldStartBeganRef.current = true;
-      analyticsService.trackColdStartBegan({platform: Platform.OS});
+      // @ai #217 — the previous watchdog process's record rides on this event.
+      const prevStalls = takePreviousProcessStallRecord();
+      analyticsService.trackColdStartBegan({
+        platform: Platform.OS,
+        ...(prevStalls !== null
+          ? {
+              prev_process_watchdog_ran: true,
+              prev_process_build: prevStalls.build,
+              prev_process_main_thread_stalls: prevStalls.stalls,
+            }
+          : {}),
+      });
     }
     const prev = consumePreviousIncompleteBoot();
     if (!prev) return;

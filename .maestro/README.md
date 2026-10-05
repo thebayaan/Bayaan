@@ -13,6 +13,19 @@ scripts/with-device-lock.sh --label="smoke" -- maestro test .maestro/flows/smoke
 scripts/with-device-lock.sh --label="smoke" -- maestro test .maestro/flows/smoke/00-launch.yaml
 ```
 
+### iOS simulator — exclude the `android-only` tag
+
+`04-mini-player-close` is Android-only: iOS merges the mini-player bar into one composed a11y
+label, so the ✕ cannot be tapped individually and a loosened selector passes for the WRONG
+reason (it expands the player sheet instead of closing it). See #401. Run the iOS gate as:
+
+```bash
+maestro --device <sim-udid> test --exclude-tags=android-only .maestro/flows/smoke/
+```
+
+Expected: **5/5 on Android, 4/4 on iOS.** `platform:` in the flow config is not honoured by
+Maestro 2.10.0 — the tag is the mechanism.
+
 Install the build under test first if needed: `scripts/android-device-smoke.sh --apk=<release.apk>` (it self-locks — see below).
 
 ## Device contention (there is ONE Pixel)
@@ -46,7 +59,7 @@ scripts/browserstack/run-maestro.sh --set=smoke               # or --set=regress
 3. **Don't assert a specific surah** in the reciter-profile flow — the grid is shuffled and many reciters have partial catalogs (no Al-Fatihah). Assert structural signals: the `".*recitation.*"` header + a `".*JUZ.*"` divider (proves the surah list rendered, not the skeleton).
 4. **Mushaf ayah text is Skia (canvas, no a11y nodes)** — but the surah-header chrome (e.g. `"Al-Fatihah"`) IS a real text node, so `03-mushaf-open` can assert it.
 5. **Every flow — smoke AND regression — uses `launchApp: { clearState: true }`.** Qariah's `restoreSession` reopens the last-viewed screen on launch — including the tab-less Mushaf reader. So a plain launch *after* a flow that ended deep can't find the tab bar → the next flow fails at its first tab tap. `clearState` gives every flow a deterministic onboarding → Listen start. (Smoke used plain `launchApp` until 2026-08-02 to model a returning user; the restore-into-Mushaf failure mode made that unreliable, so it was changed — `00-launch.yaml` carries the dated comment.)
-6. **Onboarding (shown after `clearState`) is THREE steps + a prompt, exact casing:** intro carousel `"Skip"` → final `"Get started"` → sign-in `"Skip for now"` → then the S33 `"NOT NOW"` prompt. `subflows/skip-onboarding.yaml` handles all four and is a no-op when already onboarded (the sequence is guarded on `"Skip"` being visible).
+6. **First-run surfaces (shown after `clearState`) arrive in NO fixed order — never write them as a sequence.** Welcome `"Get started"`, sign-in `"Skip( sign-in)? for now"`, the root-mounted What's New card `"Skip"` (opens 800 ms after an async version check, so it lands over the welcome screen OR over the sign-in screen), the Android 13+ `"Allow"` notification dialog (seen ~10 s after launch, over the splash), and the S33 `"NOT NOW"` prompt. A chain of one-shot `when:` guards (they check once, never wait) failed 4/4 on iOS 18 and 3/5 on a fresh API-34 emulator on 2026-09-20. `subflows/skip-onboarding.yaml` is therefore a bounded `repeat … while: notVisible: "Mushaf"` loop: each pass waits for any known surface, dismisses overlays first, then advances the screen that is showing. It is a no-op when already onboarded. Note that the card's last-page `"Get Started"` also matches `"Get started"` (Maestro regex is case-insensitive), so dismiss the card before you look for the welcome button.
 7. **Killing a Maestro run mid-flight wedges the host app** (stale `dev.mobile.maestro` gRPC instrumentation on port 50054 → the app hangs on the loading spinner, and later runs fail at 0s with `Command failed (tcp:50054): closed`). Recover with: `adb shell am force-stop dev.mobile.maestro && adb shell pm clear com.qariah.app` (then relaunch). Let runs finish rather than killing them.
 
 ## `testID` prerequisites (Phase-1 follow-up)
@@ -55,7 +68,7 @@ The flows fall back to text / point selectors today. Add stable `testID`s to mak
 
 - **reciter card** (browse grid) → replaces the `point: 50%,32%` tap in `02`.
 - **surah row** → a precise #114 "rows rendered" assertion.
-- **mini-player play/pause** → assert playback actually started; unlocks the player G-series (G1/G2/G3). Today the mini-player may already show a prior session's track, so it can't be asserted blindly.
+- **mini-player play/pause** → ~~assert playback actually started~~ **testIDs added in source 2026-09-10 (#401), not yet in any build**, together with the rest of the bar: `mini-player-bar`, `mini-player-expand`, `mini-player-play-pause`, `mini-player-close` on both `MiniPlayer` (iOS 26+) and `FloatingPlayer` (Android, iOS < 26). The bar is also demoted from a grouping `Pressable` to a plain `View`, so iOS no longer composes its controls into one label. **Not yet exercised by any run** — `04-mini-player-close` still selects by text and stays `android-only` until an iOS run proves the new `id` selectors (see that flow's header). Unlocks the player G-series (G1/G2/G3); the mini-player may still show a prior session's track, so assert the control, not blind playback.
 - **rewaya card + country card** (Listen "Browse by" rows) → C2/C3. A rewaya-card tap *starts playback*, so a filtered-list vs play target must be disambiguated.
 - **system-playlist card + its destination** → unblocks the `wip` J4 flow (tap currently lands on the Mushaf grid, no titled detail to assert).
 </content>

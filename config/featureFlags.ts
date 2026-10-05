@@ -217,14 +217,19 @@ export const featureFlags = {
    * it misbehaves" requirement):
    *   1. This build flag — the hard local on/off. Off → the probe never activates;
    *      the native module stays inert (it does nothing until JS calls setEnabled).
-   *   2. Remote kill-switch — the PostHog `diagnostics_mode` payload's `memoryProbe`
-   *      field: `false` force-disables it live (no rebuild); `true` force-enables;
-   *      absent → this build flag decides. See `services/diagnostics/diagnostics.ts`.
+   *   2. Remote opt-in — the PostHog `diagnostics_mode` payload's `memoryProbe`
+   *      field: only `true` turns it on; `false` or a missing key keeps it off
+   *      (#407, fail closed). `true` cannot override this build flag. A change
+   *      normally applies at the next cold start whose flag request succeeds,
+   *      not live. Builds without #407 (the release line, and `qariah-main`
+   *      builds before 1930) treat a missing key as ON. The one-off diagnostic
+   *      APK defaults it on.
+   *      See `services/diagnostics/diagnostics.ts`.
    *   3. Native inert-until-enabled — `qariah-memory` only reads stats / emits the
    *      trim event after JS (gated by 1+2) calls `setEnabled(true)`.
    * See planning/s35.2-memory-probe-test-plan.md.
    */
-  memoryPressureProbe: true, // v2 — S35.2 report-only field probe; remote-killable
+  memoryPressureProbe: true, // v2 — S35.2 report-only field probe; remote opt-in (applies on a later cold start)
 
   // ───────── Sprint 35 — cold-start performance (Qariah-only) ─────────
 
@@ -297,9 +302,37 @@ export const featureFlags = {
    * remote flag) + a remote kill-switch (`{"mainThreadWatchdog": false}` in the
    * diagnostics payload). Catches the native main-thread block class (e.g. an
    * expo-audio runBlocking deadlock during playback) that the JS-thread heartbeat
-   * is structurally blind to. Flip to false to hard-disable in the next build.
+   * is structurally blind to. Since #217 a stall sends no Sentry event of its
+   * own: the last 5 stalls ride on other Sentry events as the
+   * `main_thread_stalls` context, and the count rides on the next
+   * `cold_start_began` (see recordMainThreadStall). Flip to false to
+   * hard-disable in the next build.
    */
   mainThreadWatchdog: true, // v2 — report-only; gated further by the diagnostics cohort
+
+  // ───────── Playback-health telemetry (Qariah-only, report-only) ─────────
+
+  /**
+   * @ai REPORT-ONLY playback-health events (`playback_health_attempt`,
+   * `playback_health_first_audio`, `playback_health_no_audio`) from
+   * services/diagnostics/playbackHealth.ts. No UI, no player-state change.
+   * Local hard-off: the runtime activation is ALSO gated by the PostHog
+   * boolean flag `playback_health` (fails closed until it resolves to true).
+   * Flip to false to hard-disable in the next build.
+   */
+  playbackHealthTelemetry: true, // v2 — report-only; gated further by `playback_health`
+
+  /**
+   * @ai Qariah (ANR investigation WS-C, hypothesis H1) — Android non-blocking
+   * boot splash. When active, the app window draws at once and a native
+   * overlay keeps the splash look until the app is ready, so a BACK/VOLUME key
+   * during a long boot no longer ANRs with "No focused window". Local
+   * hard-off: the runtime activation is ALSO gated by the PostHog boolean flag
+   * `nonblocking_splash` (fails closed; applies at the NEXT cold start because
+   * MainActivity reads it before JS runs). iOS is unaffected. Flip to false to
+   * hard-disable in the next build. See modules/qariah-boot-splash.
+   */
+  nonBlockingSplash: true, // v2 — experiment; gated further by `nonblocking_splash`
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

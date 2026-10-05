@@ -1,0 +1,159 @@
+#!/usr/bin/env bash
+# test-guards.sh — feed crafted PreToolUse inputs to both committed hooks and check the verdicts.
+#
+#   bash .claude/hooks/test-guards.sh      exit 0 = every case passed
+#
+# Hooks under test:
+#   .claude/hooks/qariah-publish-guard.sh  (hard rules #6/#7/#8 + the autonomous publish ceiling)
+#   .claude/hooks/qariah-run-limits.sh     (limits for scheduled runs)
+#
+# Nothing here touches the real run state or the real marker: the run-limits cases use a
+# temporary state directory and a temporary policy (QARIAH_RUN_STATE_DIR,
+# QARIAH_POLICY_FILE), and the marker cases use a temporary CLAUDE_PROJECT_DIR.
+set -uo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+top="$(git -C "$here" rev-parse --show-toplevel)"
+GUARD="$here/qariah-publish-guard.sh"
+LIMITS="$here/qariah-run-limits.sh"
+work="$(mktemp -d "${TMPDIR:-/tmp}/qariah-test-guards.XXXXXX")"
+trap 'rm -rf "$work"' EXIT
+
+pass=0
+failn=0
+ok() { pass=$((pass + 1)); printf '  ok    %s\n' "$1"; }
+bad() { failn=$((failn + 1)); printf '  FAIL  %s\n        %s\n' "$1" "$2"; }
+
+# json <session> <tool> <command-or-json-input> [agent_id]
+json() {
+  S="$1" T="$2" C="$3" A="${4:-}" CWD="$top" node -e '
+    const e = process.env;
+    const ti = e.T === "Bash" ? {command: e.C} : JSON.parse(e.C);
+    const o = {session_id: e.S, cwd: e.CWD, hook_event_name: "PreToolUse", tool_name: e.T, tool_input: ti};
+    if (e.A) o.agent_id = e.A;
+    process.stdout.write(JSON.stringify(o));'
+}
+
+# expect <allow|deny> <name> <hook> <session> <tool> <input> [agent] [grep-for-in-stderr]
+expect() {
+  local want="$1" name="$2" hook="$3" sid="$4" tool="$5" in="$6" agent="${7:-}" pat="${8:-}"
+  local err rc
+  err="$(json "$sid" "$tool" "$in" "$agent" | bash "$hook" 2>&1 >/dev/null)"
+  rc=$?
+  if [ "$want" = allow ] && [ "$rc" -eq 0 ]; then
+    ok "$name"
+  elif [ "$want" = deny ] && [ "$rc" -eq 2 ]; then
+    if [ -n "$pat" ] && ! printf '%s' "$err" | grep -q -- "$pat"; then
+      bad "$name" "denied, but the reason lacks '$pat': $err"
+    else
+      ok "$name"
+    fi
+  else
+    bad "$name" "wanted $want, got exit $rc: $err"
+  fi
+}
+
+# ---------------------------------------------------------------------------------------
+echo "publish guard — always"
+export CLAUDE_PROJECT_DIR="$work/proj"
+mkdir -p "$CLAUDE_PROJECT_DIR/.claude"
+expect deny "force-push" "$GUARD" s0 Bash "git push --force origin x" "" "force-push"
+expect deny "force-push -f" "$GUARD" s0 Bash "git push -f origin x" "" "force-push"
+expect deny "force-with-lease" "$GUARD" s0 Bash "git push --force-with-lease" "" "force-push"
+expect deny "--no-verify" "$GUARD" s0 Bash "git commit --no-verify -m x" "" "no-verify"
+expect deny "amend" "$GUARD" s0 Bash "git commit --amend -m x" "" "amend"
+expect allow "git status" "$GUARD" s0 Bash "git status"
+expect allow "--prod with no marker" "$GUARD" s0 Bash "node scripts/x.mjs --prod"
+
+echo "publish guard — autonomous marker present"
+touch "$CLAUDE_PROJECT_DIR/.claude/.autonomous-run"
+expect deny "--prod" "$GUARD" s0 Bash "node scripts/release.mjs --prod" "" "AUTONOMOUS"
+expect deny "--public-beta" "$GUARD" s0 Bash "bash scripts/x.sh --public-beta" "" "AUTONOMOUS"
+expect allow "git status" "$GUARD" s0 Bash "git status"
+branch="$(git -C "$top" rev-parse --abbrev-ref HEAD)"
+if [ "$branch" != qariah-main ] && [ "$branch" != HEAD ]; then
+  expect allow "archive, plain shape (branch $branch)" "$GUARD" s0 Bash "bash scripts/ios-archive.sh --upload -y"
+  expect allow "archive inside bounded.sh (branch $branch)" "$GUARD" s0 Bash "bash scripts/bounded.sh 60 -- bash scripts/ios-archive.sh --upload -y"
+  expect allow "archive inside bounded.sh with VAR= (branch $branch)" "$GUARD" s0 Bash "VERIFY_FIX=1 bash scripts/bounded.sh 60 -- bash scripts/ios-archive.sh --upload -y"
+else
+  echo "  skip  archive allow cases: this checkout is on $branch"
+fi
+expect deny "bounded.sh from another directory" "$GUARD" s0 Bash "bash $work/bounded.sh 60 -- bash scripts/ios-archive.sh --upload -y" "" "same directory"
+expect deny "bounded.sh with a pipe" "$GUARD" s0 Bash "bash scripts/bounded.sh 60 -- bash scripts/ios-archive.sh --upload -y | tail" "" "pipe"
+expect deny "a wrapper that is not bounded.sh" "$GUARD" s0 Bash "bash scripts/unbounded.sh 60 -- bash scripts/ios-archive.sh" "" "is not scripts/bounded.sh"
+rm -f "$CLAUDE_PROJECT_DIR/.claude/.autonomous-run"
+
+# ---------------------------------------------------------------------------------------
+echo "run limits"
+export QARIAH_RUN_STATE_DIR="$work/state"
+export QARIAH_POLICY_FILE="$work/policy.json"
+cat >"$QARIAH_POLICY_FILE" <<'JSON'
+{ "runLimits": {
+  "triage": { "maxToolCalls": 150, "maxWallMinutes": 90 },
+  "drafts": { "maxToolCalls": 6, "maxWallMinutes": 180 },
+  "autoSprint": { "maxToolCalls": 350, "maxWallMinutes": 360 },
+  "commandMinutes": { "default": 15, "build": 45, "upload": 60 },
+  "boundedCommands": "xcodebuild|gradlew|maestro|eslint|jest|npm (run|test)|pod install|expo export",
+  "repeatStop": { "sameCallInARow": 3, "sameAgentResultInARow": 3 },
+  "diskFloorGB": { "build": 28, "other": 5 },
+  "staleMarkerHours": 8 } }
+JSON
+S=test-sched-1
+expect allow "interactive: no state, git status" "$LIMITS" "$S" Bash "git status"
+expect allow "interactive: long command is not policed" "$LIMITS" "$S" Bash "npx eslint ."
+expect allow "reading run-start.sh does not start a run" "$LIMITS" "$S" Bash "cat scripts/run-start.sh | head -5"
+[ ! -f "$QARIAH_RUN_STATE_DIR/$S.json" ] && ok "no state file after a read" || bad "no state file after a read" "state file exists"
+expect deny "run-start with a bad task" "$LIMITS" "$S" Bash "bash scripts/run-start.sh nightly" "" "needs a task"
+expect allow "run-start drafts" "$LIMITS" "$S" Bash "bash scripts/run-start.sh drafts"
+[ -f "$QARIAH_RUN_STATE_DIR/$S.json" ] && ok "state file created" || bad "state file created" "missing"
+expect allow "call 1" "$LIMITS" "$S" Bash "git status"
+expect allow "call 2 (same)" "$LIMITS" "$S" Bash "git status"
+expect deny "call 3 (same) → repeat stop" "$LIMITS" "$S" Bash "git status" "" "REPEAT STOP"
+expect deny "unbounded eslint" "$LIMITS" "$S" Bash "npx eslint ." "" "bounded.sh 15 -- npx eslint ."
+expect allow "bounded eslint" "$LIMITS" "$S" Bash "bash scripts/bounded.sh 15 -- npx eslint ."
+expect allow "subagent call does not count to the cap" "$LIMITS" "$S" Read '{"file_path":"/x"}' agent-1
+expect allow "other session is not limited" "$LIMITS" other-session Bash "npx eslint ."
+expect allow "call 6 = the cap, still allowed" "$LIMITS" "$S" Read '{"file_path":"/y"}'
+expect deny "call 7 > cap 6 → run limit" "$LIMITS" "$S" Read '{"file_path":"/w"}' "" "RUN LIMIT: the tool-call cap"
+expect deny "at the cap, other tools denied too" "$LIMITS" "$S" Grep '{"pattern":"z"}' "" "STOPPED-LIMIT"
+expect allow "at the cap, run-end.sh allowed" "$LIMITS" "$S" Bash "bash scripts/run-end.sh drafts STOPPED-LIMIT"
+[ ! -f "$QARIAH_RUN_STATE_DIR/$S.json" ] && ok "state file removed at run-end" || bad "state file removed at run-end" "still there"
+[ -f "$QARIAH_RUN_STATE_DIR/$S.last.json" ] && ok ".last.json written" || bad ".last.json written" "missing"
+expect allow "after run-end: no limits" "$LIMITS" "$S" Bash "npx eslint ."
+
+S=test-sched-2
+expect allow "run-start autoSprint" "$LIMITS" "$S" Bash "bash scripts/run-start.sh autoSprint"
+node -e 'const f=process.argv[1],j=JSON.parse(require("fs").readFileSync(f));j.startedAt-=361*60000;require("fs").writeFileSync(f,JSON.stringify(j))' "$QARIAH_RUN_STATE_DIR/$S.json"
+expect deny "wall clock over 360 min" "$LIMITS" "$S" Bash "git log -1" "" "the wall clock"
+expect allow "wall clock: run-end.sh allowed" "$LIMITS" "$S" Bash "bash scripts/run-end.sh autoSprint STOPPED-LIMIT"
+
+S=test-sched-3
+expect allow "run-start triage" "$LIMITS" "$S" Bash "bash scripts/run-start.sh triage"
+echo 'not json' >"$QARIAH_RUN_STATE_DIR/$S.json"
+expect deny "unreadable state → fail closed" "$LIMITS" "$S" Bash "git status" "" "RUN STATE unreadable"
+expect allow "unreadable state: run-end.sh allowed" "$LIMITS" "$S" Bash "bash scripts/run-end.sh triage FAILED"
+
+S=test-sched-4
+expect allow "run-start drafts (second run)" "$LIMITS" "$S" Bash "bash scripts/run-start.sh drafts"
+expect deny "gradlew needs the build bound (45)" "$LIMITS" "$S" Bash "cd android && ./gradlew assembleRelease" "" "bounded.sh 45"
+expect allow "archive script is exempt" "$LIMITS" "$S" Bash "bash scripts/android-archive.sh --bundle"
+expect allow "heredoc body is not a command" "$LIMITS" "$S" Bash "git commit -F - <<'EOF'
+jest passes
+EOF"
+expect allow "run-end drafts" "$LIMITS" "$S" Bash "bash scripts/run-end.sh drafts DONE"
+
+S=test-sched-5
+QARIAH_POLICY_FILE="$work/missing.json" expect deny "no policy → run-start denied (fail closed)" "$LIMITS" "$S" Bash "bash scripts/run-start.sh drafts" "" "cannot read runLimits"
+
+# ---------------------------------------------------------------------------------------
+echo "publish guard — the full build-tree suite (qariah-publish-guard.test.sh)"
+unset QARIAH_RUN_STATE_DIR QARIAH_POLICY_FILE CLAUDE_PROJECT_DIR
+if out="$(bash "$here/qariah-publish-guard.test.sh" 2>&1)"; then
+  ok "qariah-publish-guard.test.sh ($(printf '%s' "$out" | tail -1))"
+else
+  bad "qariah-publish-guard.test.sh" "$(printf '%s' "$out" | grep -E '^(FAIL|not ok)|failed' | head -5)"
+fi
+
+echo
+echo "test-guards: $pass passed, $failn failed"
+[ "$failn" -eq 0 ]

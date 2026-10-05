@@ -1,0 +1,462 @@
+#!/usr/bin/env node
+// qariah-run-limits — the logic of the PreToolUse hook .claude/hooks/qariah-run-limits.sh.
+// The .sh file is the entry point. It exits early for interactive sessions, then runs this.
+//
+// WHAT IT DOES
+//   It puts hard limits on a SCHEDULED run (planning/claude-cloud-migration-plan.md §9).
+//   It does nothing in a session that did not run scripts/run-start.sh.
+//
+// THE HANDSHAKE (one state file for each session, so the 1pm loop and the 3pm sprint can
+// overlap in the same project directory)
+//   1. The run calls `bash scripts/run-start.sh <task>` (task = triage | drafts | autoSprint).
+//      This hook sees that Bash call BEFORE it runs. It reads runLimits.<task> and writes
+//      <root>/.claude/.run-state/<session_id>.json = {task, startedAt, calls, limits, ...}.
+//      If it cannot read the limits, it denies run-start.sh (fail closed), so the run stops.
+//   2. For each later tool call in that session, the hook adds one to the count and checks:
+//        - the tool-call cap and the wall clock (deny all but run-end.sh at a cap),
+//        - the repeat stop (the same tool + the same input N times in a row),
+//        - a long command (runLimits.boundedCommands) that scripts/bounded.sh does not wrap.
+//   3. The run calls `bash scripts/run-end.sh <task> <status> [build]`. The hook sees that
+//      call first. It writes the final counts to <session_id>.last.json and deletes
+//      <session_id>.json. run-end.sh cannot know the session_id, so it reads the newest
+//      <*.last.json> for its task and posts the run-health line.
+//   <root> is the MAIN checkout (the parent of the git common dir). A run that works in
+//   a worktree and a hook that starts in the project directory then find the same files.
+//
+// FAIL OPEN OR FAIL CLOSED
+//   - No state file for this session (an interactive session): allow. Also allow on an
+//     input that does not parse, because the hook cannot then know the session.
+//   - A state file exists but cannot be read: DENY every call except run-end.sh. An
+//     unattended run with unknown limits is the failure that this hook exists to stop
+//     (a 7-hour hang on 2026-09-22). run-end.sh stays allowed, so the run can always end.
+//
+// SUBAGENTS
+//   The cap counts main-thread calls only (hook input with no agent_id); the calibration
+//   in the plan counts main-thread calls. Subagent calls are recorded as subCalls. The
+//   wall clock, the repeat stop and the bounded-command rule apply to every call.
+//
+// CLI (for scripts/run-start.sh and the tests):
+//   node qariah-run-limits.cjs --limits <task>   print {source, limits} as JSON, exit 1 if absent
+//   node qariah-run-limits.cjs --state-dir       print the state directory
+//
+// Test overrides (the hook's own environment only; a Bash command cannot set them):
+//   QARIAH_POLICY_FILE      read runLimits from this file instead of origin/qariah-main
+//   QARIAH_RUN_STATE_DIR    keep the state files here instead of <root>/.claude/.run-state
+'use strict';
+/* global Atomics, SharedArrayBuffer */
+
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const {execFileSync} = require('child_process');
+
+const TASKS = ['triage', 'drafts', 'autoSprint'];
+const POLICY_REL = 'docs/operations/auto-sprint-policy.json';
+const ARCHIVE_SCRIPTS =
+  /^(ios-archive\.sh|android-archive\.sh|android-upload-play\.sh)$/;
+const BUILD_CLASS =
+  /^(xcodebuild|gradlew|maestro|pod install|expo export)(\s|$)/;
+// Words that run the rest of the line as a command. The bounded-command check looks past them.
+const WRAPPERS = new Set([
+  'npx',
+  'bash',
+  'sh',
+  'zsh',
+  'time',
+  'env',
+  'exec',
+  'nice',
+  'caffeinate',
+  'command',
+  'with-device-lock.sh',
+  'qariah-run',
+]);
+
+function git(dir, args) {
+  return execFileSync('git', ['-C', dir, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+    timeout: 5000,
+  }).trim();
+}
+
+// The main checkout: the parent of the git common dir. Same answer from every worktree.
+function mainRoot(startDir) {
+  try {
+    const common = git(startDir, [
+      'rev-parse',
+      '--path-format=absolute',
+      '--git-common-dir',
+    ]);
+    return path.dirname(common);
+  } catch {
+    return null;
+  }
+}
+
+function stateDir(root) {
+  return (
+    process.env.QARIAH_RUN_STATE_DIR ||
+    (root && path.join(root, '.claude', '.run-state'))
+  );
+}
+
+// Read runLimits from trunk, not from whatever branch a checkout sits on. The main
+// checkout is sometimes parked on a release branch that has no runLimits block.
+// Order: QARIAH_POLICY_FILE (tests) → origin/qariah-main → the main checkout's file.
+// The first source with a valid block for the task wins. None → null (the caller fails closed).
+function parseLimits(text, task) {
+  let rl;
+  try {
+    rl = JSON.parse(text).runLimits;
+  } catch {
+    return null;
+  }
+  const t = rl && rl[task];
+  if (
+    !t ||
+    !(t.maxToolCalls > 0) ||
+    !(t.maxWallMinutes > 0) ||
+    !rl.commandMinutes ||
+    !rl.boundedCommands
+  ) {
+    return null;
+  }
+  return {
+    maxToolCalls: t.maxToolCalls,
+    maxWallMinutes: t.maxWallMinutes,
+    commandMinutes: rl.commandMinutes,
+    boundedCommands: rl.boundedCommands,
+    sameCallInARow: (rl.repeatStop && rl.repeatStop.sameCallInARow) || 3,
+    diskFloorGB: rl.diskFloorGB || null,
+    staleMarkerHours: rl.staleMarkerHours || 8,
+  };
+}
+
+function loadLimits(root, task) {
+  const sources = [];
+  if (process.env.QARIAH_POLICY_FILE) {
+    sources.push([
+      process.env.QARIAH_POLICY_FILE,
+      () => fs.readFileSync(process.env.QARIAH_POLICY_FILE, 'utf8'),
+    ]);
+  } else if (root) {
+    sources.push([
+      `origin/qariah-main:${POLICY_REL}`,
+      () => git(root, ['show', `origin/qariah-main:${POLICY_REL}`]),
+    ]);
+    sources.push([
+      path.join(root, POLICY_REL),
+      () => fs.readFileSync(path.join(root, POLICY_REL), 'utf8'),
+    ]);
+  }
+  for (const [source, read] of sources) {
+    let text;
+    try {
+      text = read();
+    } catch {
+      continue;
+    }
+    const limits = parseLimits(text, task);
+    if (limits) return {source, limits};
+  }
+  return {source: sources.map(x => x[0]).join(' or ') || null, limits: null};
+}
+
+// ---- command text analysis ------------------------------------------------------------
+
+// Remove heredoc bodies and quoted strings, so the text of a commit message or a
+// `cat <<EOF` body cannot look like a command.
+function stripData(cmd) {
+  let out = '';
+  const lines = cmd.replace(/\\\n/g, ' ').split('\n'); // join `\`-continued lines first
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    out += line + '\n';
+    const m = line.match(/<<-?\s*(['"]?)([A-Za-z_][A-Za-z_0-9]*)\1/);
+    if (m) {
+      const end = m[2];
+      i++;
+      while (i < lines.length && lines[i].trim() !== end) i++;
+    }
+  }
+  return out
+    .replace(/'[^']*'/g, 'Q')
+    .replace(/"(?:\\[\s\S]|[^"\\])*"/g, 'Q')
+    .replace(/<<-?\s*Q/g, '<<Q');
+}
+
+function segments(cmd) {
+  return stripData(cmd)
+    .split(/&&|\|\||;|\||\n/)
+    .map(s => s.trim())
+    .filter(Boolean);
+}
+
+// The script that a segment runs, when the segment runs one of ours directly:
+// `[VAR=x] [bash|sh|zsh] <path>/run-start.sh <task>`. A segment that only reads the
+// file (`cat scripts/run-start.sh`) does not count.
+function scriptCall(cmd, name) {
+  for (const seg of segments(cmd)) {
+    const toks = seg.split(/\s+/);
+    let i = 0;
+    while (i < toks.length && /^[A-Za-z_][A-Za-z_0-9]*=/.test(toks[i])) i++;
+    if (/^(bash|sh|zsh)$/.test(toks[i] || '')) i++;
+    if (path.basename(toks[i] || '') === name) return {args: toks.slice(i + 1)};
+  }
+  return null;
+}
+
+// For each segment: find the command word past env assignments and wrapper words.
+// Returns {needs: [segment...], minutes} for segments that must be bounded.
+function unboundedLongCommands(cmd, limits) {
+  const re = new RegExp(`^(?:${limits.boundedCommands})(?:\\s|$)`);
+  const needs = [];
+  let build = false;
+  for (const seg of segments(cmd)) {
+    const toks = seg.split(/\s+/);
+    let i = 0;
+    for (;;) {
+      if (i >= toks.length) break;
+      const tok = toks[i];
+      if (/^[A-Za-z_][A-Za-z_0-9]*=/.test(tok)) {
+        i++;
+        continue;
+      }
+      const base = path.basename(tok);
+      if (base === 'bounded.sh' || ARCHIVE_SCRIPTS.test(base)) {
+        i = -1; // wrapped, or an archive script that the publish guard polices
+        break;
+      }
+      if (WRAPPERS.has(base)) {
+        i++;
+        while (i < toks.length && /^-/.test(toks[i])) {
+          if (toks[i] === '-C' || toks[i] === '-c') i++; // `qariah-run -C <dir>`
+          i++;
+        }
+        continue;
+      }
+      break;
+    }
+    if (i < 0 || i >= toks.length) continue;
+    const rest = [path.basename(toks[i]), ...toks.slice(i + 1)].join(' ');
+    if (re.test(rest)) {
+      needs.push(seg);
+      if (BUILD_CLASS.test(rest)) build = true;
+    }
+  }
+  const minutes = build
+    ? limits.commandMinutes.build
+    : limits.commandMinutes.default;
+  return {needs, minutes};
+}
+
+// ---- state file I/O with a lock (parallel tool calls fire parallel hooks) --------------
+
+function sleepMs(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function withLock(file, fn) {
+  const lock = file + '.lock';
+  const deadline = Date.now() + 3000;
+  for (;;) {
+    try {
+      fs.mkdirSync(lock);
+      break;
+    } catch {
+      try {
+        if (Date.now() - fs.statSync(lock).mtimeMs > 10000) fs.rmdirSync(lock);
+      } catch {
+        /* gone already */
+      }
+      if (Date.now() > deadline) break; // continue without the lock rather than hang a tool call
+      sleepMs(20);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    try {
+      fs.rmdirSync(lock);
+    } catch {
+      /* not ours */
+    }
+  }
+}
+
+function writeJson(file, obj) {
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(obj, null, 1));
+  fs.renameSync(tmp, file);
+}
+
+// ---- decisions ---------------------------------------------------------------------------
+
+function deny(reason) {
+  process.stderr.write(`BLOCKED by qariah-run-limits: ${reason}\n`);
+  process.exit(2);
+}
+
+function allow() {
+  process.exit(0);
+}
+
+function hookMain(raw) {
+  let input;
+  try {
+    input = JSON.parse(raw);
+  } catch {
+    allow(); // cannot know the session; see FAIL OPEN OR FAIL CLOSED above
+  }
+  const sid = String(input.session_id || '');
+  if (!/^[A-Za-z0-9._-]{1,128}$/.test(sid)) allow();
+  const cwd = input.cwd || process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const root = mainRoot(process.env.CLAUDE_PROJECT_DIR || cwd) || mainRoot(cwd);
+  const dir = stateDir(root);
+  if (!dir) allow();
+  const file = path.join(dir, `${sid}.json`);
+  const tool = String(input.tool_name || '');
+  const ti = input.tool_input || {};
+  const cmd = tool === 'Bash' ? String(ti.command || '') : '';
+  const startCall = cmd ? scriptCall(cmd, 'run-start.sh') : null;
+  const isEnd = Boolean(cmd && scriptCall(cmd, 'run-end.sh'));
+
+  if (startCall && !fs.existsSync(file)) {
+    const task = startCall.args[0] || '';
+    if (!TASKS.includes(task)) {
+      deny(`run-start.sh needs a task: ${TASKS.join(' | ')}. Got "${task}".`);
+    }
+    const {source, limits} = loadLimits(root, task);
+    if (!limits) {
+      deny(
+        `RUN LIMIT: cannot read runLimits.${task} from ${source || 'the policy'}. The run cannot start without limits. Stop and report this.`,
+      );
+    }
+    fs.mkdirSync(dir, {recursive: true});
+    writeJson(file, {
+      task,
+      sessionId: sid,
+      startedAt: Date.now(),
+      calls: 0,
+      subCalls: 0,
+      limitsSource: source,
+      limits,
+      last: {},
+    });
+    allow();
+  }
+
+  if (!fs.existsSync(file)) allow();
+
+  const d = withLock(file, () =>
+    decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd),
+  );
+  if (d.deny) deny(d.deny);
+  allow();
+}
+
+function decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd) {
+  let st;
+  try {
+    st = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!st || !st.limits || !st.task) throw new Error('bad state');
+  } catch {
+    if (isEnd) {
+      try {
+        fs.unlinkSync(file);
+      } catch {
+        /* gone */
+      }
+      return {};
+    }
+    return {
+      deny: `RUN STATE unreadable (${file}). The limits of this run are unknown. Run scripts/run-end.sh <task> FAILED, then write the report.`,
+    };
+  }
+  const L = st.limits;
+  const minutes = Math.floor((Date.now() - st.startedAt) / 60000);
+
+  if (isEnd) {
+    writeJson(path.join(dir, `${sid}.last.json`), {
+      task: st.task,
+      sessionId: sid,
+      startedAt: st.startedAt,
+      endedAt: Date.now(),
+      toolCalls: st.calls,
+      subagentCalls: st.subCalls,
+      minutes,
+    });
+    fs.unlinkSync(file);
+    return {};
+  }
+
+  const agent = input.agent_id ? String(input.agent_id) : 'main';
+  if (agent === 'main') st.calls++;
+  else st.subCalls++;
+  const key = crypto
+    .createHash('sha1')
+    .update(tool + '\0' + JSON.stringify(ti))
+    .digest('hex');
+  const hist = (st.last[agent] || []).concat(key).slice(-L.sameCallInARow);
+  st.last[agent] = hist;
+  writeJson(file, st);
+
+  const stop = which => ({
+    deny: `RUN LIMIT: ${which} reached. Run scripts/run-end.sh ${st.task} STOPPED-LIMIT, then write the report.`,
+  });
+  if (st.calls > L.maxToolCalls)
+    return stop(`the tool-call cap (${L.maxToolCalls})`);
+  if (minutes >= L.maxWallMinutes)
+    return stop(`the wall clock (${L.maxWallMinutes} min)`);
+
+  if (hist.length >= L.sameCallInARow && hist.every(h => h === hist[0])) {
+    return {
+      deny: `REPEAT STOP: the same call ran ${L.sameCallInARow} times in a row. Change the approach or end the run.`,
+    };
+  }
+
+  if (cmd) {
+    const {needs, minutes: m} = unboundedLongCommands(cmd, L);
+    if (needs.length) {
+      // One segment: show the real command. Several: show the segment (quotes shown as Q).
+      const one = segments(cmd).length === 1 ? cmd.trim() : needs[0];
+      const eg = one.length > 160 ? one.slice(0, 160) + ' ...' : one;
+      return {
+        deny: `a long command in a scheduled run needs a wall clock. Wrap it: bash scripts/bounded.sh ${m} -- ${eg}   (run it from the repository root, or give the path to scripts/bounded.sh; wrap each long command in the line).`,
+      };
+    }
+  }
+  return {};
+}
+
+// ---- entry ---------------------------------------------------------------------------
+
+const argv = process.argv.slice(2);
+if (argv[0] === '--limits') {
+  const root = mainRoot(process.cwd());
+  const r = loadLimits(root, argv[1]);
+  process.stdout.write(JSON.stringify(r) + '\n');
+  process.exit(r.limits ? 0 : 1);
+} else if (argv[0] === '--state-dir') {
+  const d = stateDir(mainRoot(process.cwd()));
+  if (!d) process.exit(1);
+  process.stdout.write(d + '\n');
+} else if (argv[0] === '--check-command') {
+  // Test helper: print the segments that need scripts/bounded.sh.
+  const L = {
+    boundedCommands: argv[2],
+    commandMinutes: {default: 15, build: 45},
+  };
+  process.stdout.write(
+    JSON.stringify(unboundedLongCommands(argv[1], L)) + '\n',
+  );
+} else {
+  let raw = '';
+  try {
+    raw = fs.readFileSync(0, 'utf8');
+  } catch {
+    allow();
+  }
+  hookMain(raw);
+}

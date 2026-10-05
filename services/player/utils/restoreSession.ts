@@ -29,15 +29,12 @@ function waitForPlayerStoreHydration(timeoutMs = 3000): Promise<void> {
     const settle = () => {
       if (settled) return;
       settled = true;
+      // @ai Clear the timer, so a fast hydration leaves no 3 s timer behind.
+      clearTimeout(timer);
       resolve();
     };
 
-    const unsub = usePlayerStore.persist.onFinishHydration(() => {
-      unsub();
-      settle();
-    });
-
-    setTimeout(() => {
+    const timer = setTimeout(() => {
       if (__DEV__ && !settled) {
         console.warn(
           `[RestoreSession] playerStore hydration timed out after ${timeoutMs}ms, continuing`,
@@ -45,6 +42,11 @@ function waitForPlayerStoreHydration(timeoutMs = 3000): Promise<void> {
       }
       settle();
     }, timeoutMs);
+
+    const unsub = usePlayerStore.persist.onFinishHydration(() => {
+      unsub();
+      settle();
+    });
   });
 }
 
@@ -204,12 +206,45 @@ export async function restoreSession(): Promise<void> {
   }
 }
 
+/**
+ * @ai True while the restore still owns the player. Two conditions:
+ * - the queue's current track is still the restored track, and
+ * - the ExpoAudioService load generation is still `expectedGeneration`.
+ *
+ * loadTrack() can wait for the player on a cold start
+ * (planning/boot-restore-player-order-plan.md). A user pick in that window
+ * starts a newer load, and Settings -> Clear cache runs cleanup(). Both move
+ * the generation. The generation check is necessary because the user can
+ * pick the SAME surah: the URL check alone then stays true, and the restore
+ * would seek the user's track. The check uses the generation, not the store
+ * playback state, because the provider can set 'buffering' during a normal
+ * restore load, and a state check would then skip a real resume.
+ */
+function restoreStillOwnsPlayer(
+  url: string,
+  expectedGeneration: number,
+): boolean {
+  const {queue} = usePlayerStore.getState();
+  return (
+    queue.tracks[queue.currentIndex]?.url === url &&
+    expoAudioService.getLoadGeneration() === expectedGeneration
+  );
+}
+
 /** Loads the audio source and seeks to position. Runs after store is populated. */
 function loadAudioInBackground(url: string, startPosition: number) {
+  // @ai The load generation when the restore scheduled its load. A load or a
+  // cleanup() after this point belongs to newer work.
+  const scheduledGeneration = expoAudioService.getLoadGeneration();
   // Use setTimeout to defer off the critical startup path
   setTimeout(async () => {
     try {
+      // Newer work started before the timer fired: do not start a load.
+      if (!restoreStillOwnsPlayer(url, scheduledGeneration)) return;
       await expoAudioService.loadTrack(url);
+      // loadTrack() increments the generation once. Any other change means
+      // newer work started during the load: do not seek over it.
+      if (!restoreStillOwnsPlayer(url, scheduledGeneration + 1)) return;
       if (startPosition > 0) {
         await expoAudioService.seekTo(startPosition);
       }

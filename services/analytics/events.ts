@@ -49,17 +49,6 @@ export const ANALYTICS_EVENTS = {
   BOOT_NOT_COMPLETED: 'boot_not_completed',
   SPLASH_HIDDEN: 'splash_hidden',
   SPLASH_STALLED: 'splash_stalled',
-  // @ai The no-audio class (2026-08). The transport shows the pause glyph and
-  // a duration, and the position sits at 0:00. Same discrete fault + companion
-  // success shape as the *_STALLED pair above, so the posthog-triage tripwire
-  // files on any occurrence. `playback_stalled` carries the iOS fields that
-  // DISCRIMINATE the causes, not just count them: AVPlayer reports
-  // `reasonForWaitingToPlay=toMinimizeStalls` when it holds a ready item back
-  // because its throughput estimate says playback would stall again. That was
-  // reproduced against the live CDN; see
-  // planning/playback-no-audio-investigation-2026-08.md section 12.
-  PLAYBACK_STALLED: 'playback_stalled',
-  PLAYBACK_FIRST_AUDIO: 'playback_first_audio',
   PLAYBACK_KILLED_IN_BACKGROUND: 'playback_killed_in_background',
   PLAYBACK_STOPPED_IN_BACKGROUND: 'playback_stopped_in_background',
   DEEPLINK_DROPPED: 'deeplink_dropped',
@@ -134,36 +123,6 @@ export interface PlaybackSkippedProps {
   position_ms: number;
   listened_ms: number;
   direction: 'next' | 'prev';
-}
-
-export interface PlaybackStalledProps {
-  platform: string;
-  surah_id: number | null;
-  reciter_id: string | null;
-  /** How long the position had not moved when the notice tripped. */
-  elapsed_ms: number;
-  /** 'slow' at the first threshold, 'stalled' at the higher one. */
-  severity: 'slow' | 'stalled';
-  /** What the app's own store believed at that moment. */
-  store_state: string;
-  /** Whether loadTrack() gave up waiting for the player to confirm the load. */
-  load_timed_out: boolean;
-  /**
-   * iOS only. Null on Android, where expo-audio hardcodes
-   * `reasonForWaitingToPlay` to null and derives `timeControlStatus` from
-   * `playing` alone, so neither field can carry this information.
-   */
-  time_control_status: string | null;
-  reason_for_waiting: string | null;
-  player_is_loaded: boolean | null;
-}
-
-export interface PlaybackFirstAudioProps {
-  platform: string;
-  surah_id: number | null;
-  reciter_id: string | null;
-  /** Wall time from the load starting to the position first advancing. */
-  time_to_first_audio_ms: number;
 }
 
 export interface PlaybackSeekedProps {
@@ -350,6 +309,18 @@ export interface BootNotCompletedProps {
  *  `cold_start_began` is the true cold-start completion rate. */
 export interface ColdStartBeganProps {
   platform: string;
+  /** @ai #217 — present only when the previous process that ran the native
+   *  main-thread watchdog (Android, diagnostics cohort) left a readable record.
+   *  RATE (platform = android) = events with `prev_process_main_thread_stalls`
+   *  > 0 ÷ events with `prev_process_watchdog_ran`, grouped by
+   *  `prev_process_build` (not by this
+   *  event's own build: after an update they differ).
+   *  See services/diagnostics/mainThreadStallCount.ts. */
+  prev_process_watchdog_ran?: boolean;
+  /** The build of that previous process. */
+  prev_process_build?: string;
+  /** Its stall count, 0 included. */
+  prev_process_main_thread_stalls?: number;
 }
 
 /** A screen mounted but its content never became ready within the budget — the
@@ -473,9 +444,12 @@ export interface V1RestoreCheckedProps {
 }
 
 /** The user tapped Restore and the merge completed. `restored_total` is the
- *  headline (the number the user was promised); the 8 skip/add counters are the
- *  breakdown that explains a disappointing total. All 9 already existed on
- *  `RestoreMergeResult` and were thrown away after building a toast string. */
+ *  headline (the number the user was promised); the 11 add/skip/already-present
+ *  counters are the breakdown that explains a disappointing total. All 12 come
+ *  off `RestoreMergeResult` — the 11 counters are its fields verbatim,
+ *  `restored_total` is the sum of the three `*_added` ones — and every one of
+ *  them was thrown away after building a toast string before this event
+ *  existed. */
 export interface V1RestoreMergedProps {
   platform: string;
   restored_total: number;
@@ -489,6 +463,27 @@ export interface V1RestoreMergedProps {
   recitations_skipped_no_rewayat: number;
   /** Items the candidate offered — the denominator for restored_total. */
   candidate_total: number;
+  /** Items that resolved to a v2 target the user already had locally. Neither
+   *  added nor skipped, so before #388 they were invisible here — which made a
+   *  benign re-run (restored 0, every skip 0) unreadable in the funnel and
+   *  indistinguishable from a real merge failure. `added + skipped +
+   *  already_present + surahs_lost_to_write_error` reconciles to
+   *  `candidate_total`.
+   *
+   *  The last term used to be the honest exception: the plain-surah branch
+   *  writes through a single try/catch, so an AsyncStorage failure aborted the
+   *  whole surah loop and the sum fell short. #394 gave that abort its own
+   *  counter, so the ledger reconciles on every class. */
+  reciters_already_present: number;
+  recitations_already_present: number;
+  surahs_already_present: number;
+  /** #394 — plain-surah rows an AsyncStorage failure lost (QARIAHV2-20: a full
+   *  device throws in `setItem`). Non-zero means the user restored less than
+   *  the app told them, so it is the one counter here that is a fault report
+   *  rather than a breakdown. `surahs_added` deliberately excludes these:
+   *  before #394 they were counted as added, which put the loss behind
+   *  `restored_total > 0` where the zero-merge alarm could never see it. */
+  surahs_lost_to_write_error: number;
 }
 
 /** The user declined the restore (Skip, backdrop dismiss, or the zero-item

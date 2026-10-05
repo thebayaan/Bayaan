@@ -21,8 +21,9 @@ and load-bearing:
   **necessary but not sufficient** — hard-rule #5 exists because "typecheck-
   passing is not enough," and the 2026-06-04 hotfix proved a release build can
   reproduce a whole-catalog hang that every static gate missed.
-- So this routine **opens DRAFT PRs only.** `claude-code-review.yml` auto-reviews
-  them. The human merges after the device/OEM check that one Pixel 3 cannot give.
+- So this routine **opens DRAFT PRs only.** The auto-sprint runs `/code-review` on
+  what it adopts (`claude-code-review.yml` runs only on the `claude-review` label).
+  The human merges after the device/OEM check that one Pixel 3 cannot give.
 - **Never** `gh pr merge`, force-push, `--no-verify`, `git commit --amend`, or
   any external-state write (R2 / TestFlight / Play). Those are hard rules #6–#8,
   #12, #14.
@@ -54,7 +55,7 @@ Pick the **single highest-severity** entry from `loopQueue`. If you must classif
 - **NOT** any of: `user-review` (a star review), `release-health` (a promote gate),
   `investigate`/`posthog` (no stack — human call), a `play-store`+`crash`/`anr` native crash
   (no JS stack), a `testflight`/`app-store` tester submission (content/UX judgment), an
-  `incident` umbrella parent, or already `remediation-drafted`/`investigating`/`blocked`/`wontfix`.
+  `incident` umbrella parent, or already `remediation-drafted`/`investigate`/`blocked`/`wontfix`.
 - **NOT** pinned-open or fixed-in-build per `docs/operations/triage-state.md` (under active
   work / already merged — re-fixing it wastes a PR).
 
@@ -81,7 +82,7 @@ reviewable PRs beat a batch.
   Exit 0 → proceed; the block's `Signature:` is your `--signature` for Step 5 and
   `Bug class:` routes the verification (A → Jest · B → device). Exit 1 → the label
   was applied without a valid block: **remove `loop-actionable`, add
-  `investigating`, comment with the `missing` list, and skip.** Never draft from
+  `investigate`, comment with the `missing` list, and skip.** Never draft from
   the prose. The label alone never earns a PR — the parser does (belt and
   suspenders with `scripts/lib/triage-taxonomy.mjs` rule 4b).
 - Re-read the Sentry breakdown in the issue body: is it on a build **older than
@@ -190,7 +191,8 @@ branch pattern `qariah/fix-*` is now a second discovery key, but label the PR an
 
 ## Step 7 — Stop. Do not merge.
 
-`claude-code-review.yml` reviews the draft automatically. Report to the user:
+The draft gets `/code-review` when the auto-sprint adopts it (or add the label
+`claude-review` for `claude-code-review.yml`). Report to the user:
 the issue picked, the fix, the gate table, and exactly what device check is owed
 before merge. If multiple issues are in the queue, mention how many remain and
 let the user decide whether to run again — one PR per run.

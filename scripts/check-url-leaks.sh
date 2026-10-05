@@ -44,6 +44,7 @@ STATIC_EXCLUDES=(
   'assets/data/timestampManifest.json' 'data/timestampManifest.json'
   'scripts/oss-placeholders/'
   'scripts/publish-to-public.sh' 'scripts/check-url-leaks.sh'
+  'scripts/rfc-leak-check.sh' 'scripts/__tests__/rfc-leak-check.test.mjs'
 )
 
 # Dynamically discover ops scripts (any scripts/ file touching a storage/infra token) so the

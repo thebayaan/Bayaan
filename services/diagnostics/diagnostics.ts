@@ -8,16 +8,21 @@
 //      flags load). The escape hatch that doesn't need a network round-trip.
 //   2. Remote flag — a PostHog `diagnostics_mode` boolean (read in
 //      AnalyticsConnector once flags load) calls enableDiagnostics(payload).
-//      The payload is the live, no-rebuild control surface:
+//      The payload is the no-rebuild control surface, applied once per process
+//      (first call wins; a change applies at a later cold start):
 //        { "sampleRate": 0.2, "heartbeatOverrunMs": 3000,
 //          "heartbeat": true, "network": true, "nav": true }
+//      The memory probe is opt-in on this path: it runs only when the payload
+//      says `"memoryProbe": true`. A payload without the key leaves it OFF.
 //      Toggle the flag / edit the payload / change its rollout % from the
 //      PostHog dashboard to dial diagnostics across the beta population.
 //
 // Coverage, all global (no screen/nav call sites touched beyond one root hook):
 //   - stuck-on-logo / cold-start hang -> boot watchdog in app/_layout.tsx
 //   - JS-thread stall -> heartbeat -> `diagnostic-js-stall`
-//   - native main-thread freeze -> Sentry Android ANR (already on)
+//   - native main-thread freeze -> Sentry Android ANR (already on), plus the
+//     Qariah watchdog's stall buffer, which rides on other Sentry events
+//     (recordMainThreadStall; it sends no event of its own)
 //   - "responsive but spinning forever" (hung request) -> network breadcrumbs
 //     (a `net:start` with no `net:end` names the stuck request)
 //   - what-led-here -> nav breadcrumbs + (when EXPO_PUBLIC_SENTRY_REPLAY) a
@@ -29,7 +34,7 @@
 // events + background. tracesSampleRate is untouched.
 
 import * as Sentry from '@sentry/react-native';
-import {AppState} from 'react-native';
+import {AppState, Platform} from 'react-native';
 import {isFeatureEnabled} from '@/config/featureFlags';
 // S-PR2 — native main-thread (UI-thread) freeze watchdog (Android-only; iOS/web
 // no-op). Catches the native main-thread block class the JS heartbeat is blind to.
@@ -37,6 +42,10 @@ import {
   setMainThreadWatchdogEnabled,
   addMainThreadStallListener,
 } from '../../modules/qariah-anr-watchdog';
+import {
+  persistMainThreadStallCount,
+  startMainThreadStallRecord,
+} from './mainThreadStallCount';
 
 /** Build-time flag — available at Sentry.init, forces diagnostics on for a
  *  one-off diagnostic APK regardless of the remote flag. */
@@ -56,22 +65,27 @@ export interface DiagnosticsConfig {
   nav: boolean;
   /** Per-session gate [0..1] for the heavy probes (heartbeat + network). */
   sampleRate: number;
-  /** S35.2 memory-pressure field probe (the media3/Glide OOM). When diagnostics
-   *  are enabled, the probe also runs unless this is set false — the live remote
-   *  kill-switch (payload `memoryProbe:false`) for "in case it misbehaves". The
-   *  build flag `memoryPressureProbe` is the hard local off; see isMemoryProbeEnabled. */
+  /** S35.2 memory-pressure field probe (the media3/Glide OOM). FAIL-CLOSED on the
+   *  remote path: it runs only when the `diagnostics_mode` payload says
+   *  `memoryProbe:true`. A payload without the key (a stale cached payload that
+   *  predates the 2026-08-31 kill) leaves it OFF (#407). The one-off diagnostic
+   *  APK turns it on by default (see DEFAULT_CONFIG). The build flag
+   *  `memoryPressureProbe` is the hard local off; see isMemoryProbeEnabled. */
   memoryProbe: boolean;
   /** Max memory-pressure events emitted per source, per device, per UTC day.
    *  Remote-tunable because the original had NO cap at all and that exhausted
    *  the whole Sentry error quota for six days (see memoryWatch.ts).
-   *  `memoryProbe:false` is the all-or-nothing kill; this is the dial between
+   *  `memoryProbe:false` is the all-or-nothing off (on a later cold start); this is the dial between
    *  "full signal" and "off", so the next incident does not force that choice. */
   memoryProbeDailyCap: number;
   /** Native main-thread (UI-thread) freeze watchdog. Runs for the WHOLE enabled
    *  (diagnostics-cohort) session, NOT the heavy-probe sample — the freeze it
    *  catches is rare, so we want full-cohort coverage; its cost is one trivial
-   *  main-Handler post + a daemon-thread sleep per interval. Remote kill-switch:
-   *  `{"mainThreadWatchdog": false}` in the diagnostics_mode payload. */
+   *  main-Handler post + a daemon-thread sleep per interval. A stall sends no
+   *  Sentry event of its own (recordMainThreadStall), so a payload with no key
+   *  costs no quota. Remote off switch: `{"mainThreadWatchdog": false}` in the
+   *  diagnostics_mode payload; like all of the config it applies at a later cold
+   *  start, not live. */
   mainThreadWatchdog: boolean;
 }
 
@@ -81,7 +95,11 @@ const DEFAULT_CONFIG: DiagnosticsConfig = {
   network: true,
   nav: true,
   sampleRate: 1,
-  memoryProbe: true,
+  // @ai #407 — fail closed. A remote payload must say `memoryProbe:true` to run
+  // the probe; a missing key must never turn it on. The one-off diagnostic APK is
+  // a deliberate local build, so there the probe defaults ON. Keyed on the build
+  // flag, not on "no payload", so a remote flag with an empty payload stays off.
+  memoryProbe: DIAGNOSTIC_BUILD_FLAG,
   memoryProbeDailyCap: 2,
   mainThreadWatchdog: true,
 };
@@ -115,13 +133,15 @@ export function areDiagnosticsEnabled(): boolean {
 
 // S35.2 — memory-pressure probe gating. The probe rides the diagnostics framework
 // (reuses the same remote-control surface), so it runs for sessions where
-// diagnostics are enabled AND the build flag is on AND the remote payload hasn't
-// killed it (`memoryProbe:false`). Three tiers: build flag (hard local off) →
-// remote payload (live kill-switch) → native inert-until-enabled (in memoryWatch).
+// diagnostics are enabled AND the build flag is on AND the config opts in
+// (`memoryProbe:true` in the remote payload, or the diagnostic-APK default).
+// Three tiers: build flag (hard local off) → remote payload (explicit opt-in; a
+// missing key is off) → native inert-until-enabled (in memoryWatch).
 let configListener: (() => void) | null = null;
 
-/** memoryWatch registers a sync fn here; called whenever the diagnostics config
- *  is (re)applied so the probe activates the moment the remote flag resolves. */
+/** memoryWatch registers a sync fn here; called when the diagnostics config is
+ *  applied (once per process), so the probe activates as soon as the first
+ *  remote config resolves. A later payload change is not applied. */
 export function setDiagnosticsConfigListener(fn: (() => void) | null): void {
   configListener = fn;
 }
@@ -131,7 +151,8 @@ export function isMemoryProbeEnabled(): boolean {
   return enabled && cfg.memoryProbe && isFeatureEnabled('memoryPressureProbe');
 }
 
-/** Live per-source, per-UTC-day emit budget for the memory probe. */
+/** Per-source, per-UTC-day emit budget for the memory probe. Applied once per
+ *  process, like the rest of the config. */
 export function memoryProbeDailyCap(): number {
   return cfg.memoryProbeDailyCap;
 }
@@ -163,10 +184,10 @@ async function captureAndFlush(
     tags: {scope: 'diagnostic', ...tags},
     extra,
     // Group by the message so distinct signals are distinct Sentry issues.
-    // Without this, every captureAndFlush message (diagnostic-js-stall AND the
-    // new main-thread-stall) collapses into one issue by call-site, burying the
-    // native-freeze signal inside the js-stall bucket — they must be separately
-    // triageable / auto-fileable.
+    // Without this, every captureAndFlush message collapses into one issue by
+    // call-site, so distinct signals could not be triaged or auto-filed apart.
+    // (`main-thread-stall` used this path until #217; it now rides on other
+    // events through recordMainThreadStall.)
     fingerprint: [message],
   });
   try {
@@ -332,8 +353,10 @@ function coerceConfig(raw: unknown): Partial<DiagnosticsConfig> {
   ) {
     out.sampleRate = r.sampleRate;
   }
-  // S35.2 remote kill-switch: `{"memoryProbe": false}` disables the memory probe
-  // live (no rebuild) for every session running diagnostics.
+  // S35.2 remote switch: `{"memoryProbe": true}` opts in; `false` keeps it off.
+  // A missing key keeps the default (off on a normal build). No rebuild, but not
+  // live: enableDiagnostics() is first-call-wins, so a change normally applies
+  // at the next cold start whose flag request succeeds (see syncMemoryProbe).
   if (typeof r.memoryProbe === 'boolean') out.memoryProbe = r.memoryProbe;
   // Dial the per-day emit budget without a rebuild. A cap of 0 means "never
   // emit"; the upper bound keeps a fat-fingered payload from re-opening the
@@ -369,6 +392,11 @@ function startMainThreadWatchdog(): void {
   if (watchdogStarted) return;
   watchdogStarted = true;
   setMainThreadWatchdogEnabled(true, MAIN_THREAD_PING_MS, MAIN_THREAD_STALL_MS);
+  // #217 — record that the watchdog ran in this process (0 stalls so far), so
+  // the next cold start can report the rate's denominator. Android only: the
+  // iOS module is a no-op stub, and an iOS record with 0 stalls would dilute
+  // the rate (one build number ships to both stores). Never throws.
+  if (Platform.OS === 'android') startMainThreadStallRecord();
   watchdogSub = addMainThreadStallListener(e => {
     // Foreground gate (mirrors the heartbeat guard). While the app is
     // backgrounded/dozing the OS throttles the main Looper, so the native
@@ -385,16 +413,108 @@ function startMainThreadWatchdog(): void {
     // at flush time, so the AppState gate above can miss these. Drop them: these
     // multi-minute "stalls" were the bulk of the QARIAHV2-1C noise (S38.6).
     if (e.blockedMs > 30_000) return;
-    void captureAndFlush(
-      'main-thread-stall',
-      {scope: 'anr', stall_bucket: bucketMs(e.blockedMs)},
-      {
-        blocked_ms: e.blockedMs,
-        threshold_ms: e.thresholdMs,
-        main_stack: e.mainStack,
-      },
-    );
+    recordMainThreadStall(e);
   });
+}
+
+// --- Main-thread stall buffer (#217) ----------------------------------------
+// @ai A stall does NOT send a Sentry event of its own. Two things replace it,
+// and neither adds an event:
+//
+// 1. EVIDENCE — a small in-memory buffer of the most recent stalls, set on the
+//    Sentry scope, so it rides on whatever Sentry sends anyway:
+//    - a JS error or warning in this process (the JS scope);
+//    - a Java crash, or an ANR that kills the process, on Android: the RN SDK
+//      syncs scope to the native scope, and sentry-android persists that scope
+//      and attaches it to the ANR it reports at the next launch;
+//    - an NDK (C/C++) crash gets the tag and the breadcrumb, but not the
+//      contexts (the NDK scope observer does not sync contexts).
+// 2. RATE — a record of the build and the stall count of each process that
+//    ran the watchdog, persisted and sent once with the next
+//    `cold_start_began` PostHog event (mainThreadStallCount.ts).
+//
+// Why: a standalone event per stall had no daily ceiling (TECH_DEBT #217, the
+// shape that spent the whole quota for the memory probe in 2026-08), and the
+// remote payload fails open for this probe.
+//
+// Limits: on API 30+ sentry-android reports only ANRs that killed the process
+// (ApplicationExitInfo). A stall that recovers — the user taps "Wait", or no
+// input was pending — produces no Sentry ANR. It is then visible only in the
+// rate, and in the buffer if another Sentry event follows in the process.
+// Number values in the next-launch ANR arrive as doubles (5200.0) through the
+// native bridge.
+const STALL_BUFFER_MAX = 5;
+// Per entry. Sentry's server keeps 8192 bytes per custom context and cuts the
+// rest; 5 entries at 1200 characters stay under that with room for the keys.
+const STALL_STACK_MAX_CHARS = 1200;
+
+interface BufferedStall {
+  at: string;
+  blockedMs: number;
+  bucket: string;
+  stack: string;
+}
+
+let stallBuffer: BufferedStall[] = [];
+let stallsInProcess = 0;
+
+/** Add one stall to the buffer and re-attach the buffer to the Sentry scope.
+ *  Never throws. Sends no event. */
+export function recordMainThreadStall(
+  e: {blockedMs: number; thresholdMs: number; mainStack: string},
+  now: number = Date.now(),
+): void {
+  try {
+    stallsInProcess += 1;
+    const stack =
+      typeof e.mainStack === 'string'
+        ? e.mainStack.slice(0, STALL_STACK_MAX_CHARS)
+        : '';
+    stallBuffer = [
+      ...stallBuffer,
+      {
+        at: new Date(now).toISOString(),
+        blockedMs: e.blockedMs,
+        bucket: bucketMs(e.blockedMs),
+        stack,
+      },
+    ].slice(-STALL_BUFFER_MAX);
+    // The count lives in its own small context, so the server's 8 KB trim of
+    // the stack context can never drop it.
+    Sentry.setContext('main_thread_stall_count', {
+      stalls_in_process: stallsInProcess,
+      threshold_ms: e.thresholdMs,
+    });
+    persistMainThreadStallCount(stallsInProcess);
+    // Flat keys, newest first: an array of objects is harder to read in Sentry
+    // and costs more bytes of the context budget.
+    const context: Record<string, string | number> = {};
+    [...stallBuffer].reverse().forEach((s, i) => {
+      const n = i + 1;
+      context[`stall_${n}_at`] = s.at;
+      context[`stall_${n}_blocked_ms`] = s.blockedMs;
+      context[`stall_${n}_bucket`] = s.bucket;
+      context[`stall_${n}_stack`] = s.stack;
+    });
+    Sentry.setContext('main_thread_stalls', context);
+    // Searchable: `main_thread_stall_seen:true` finds every event that carries
+    // the buffer.
+    Sentry.setTag('main_thread_stall_seen', 'true');
+    Sentry.addBreadcrumb({
+      category: 'diag.main-thread-stall',
+      level: 'warning',
+      message: `main thread blocked ${e.blockedMs} ms`,
+      data: {blocked_ms: e.blockedMs, stall_bucket: bucketMs(e.blockedMs)},
+    });
+  } catch {
+    // report-only — must never throw into the watchdog listener
+  }
+}
+
+/** Test seam — empties the stall buffer, standing in for a fresh process. */
+export function __resetMainThreadStallsForTests(): void {
+  stallBuffer = [];
+  stallsInProcess = 0;
 }
 
 /**
@@ -427,7 +547,8 @@ export function enableDiagnostics(rawConfig?: unknown): void {
     sample_rate: cfg.sampleRate,
   });
 
-  // S35.2 — let memoryWatch (re)evaluate the probe now the remote config is live.
+  // S35.2 — let memoryWatch (re)evaluate the probe now the config is applied.
+  // This runs once per process (first call wins).
   try {
     configListener?.();
   } catch {

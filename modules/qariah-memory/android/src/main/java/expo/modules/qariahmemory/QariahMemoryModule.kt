@@ -24,7 +24,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
  *
  * INERT BY DEFAULT. Does nothing until JS calls setEnabled(true) AND a listener is
  * attached (OnStartObserving). JS gates that on the build flag `memoryPressureProbe`
- * + the remote `diagnostics_mode` payload `memoryProbe` kill-switch. Every read is
+ * + the remote `diagnostics_mode` payload `memoryProbe` opt-in (it applies on a later
+ * cold start, not live). Every read is
  * defensive (best-effort); a stats read must never throw into the app.
  */
 class QariahMemoryModule : Module() {
@@ -66,7 +67,7 @@ class QariahMemoryModule : Module() {
     Events("onMemoryPressure")
 
     // Idempotent activation toggle — the single point JS uses to honor the build
-    // flag + the remote kill-switch. setEnabled(false) makes the module fully inert.
+    // flag + the remote opt-in. setEnabled(false) makes the module fully inert.
     Function("setEnabled") { value: Boolean ->
       enabled = value
     }

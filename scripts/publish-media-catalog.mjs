@@ -144,7 +144,8 @@ console.log(`PUT ${historyKey}`);
 const mediaVersionDoc = {
   version,
   updated_at: sharedVersionDoc.updated_at ?? new Date().toISOString(),
-  actor_email: sharedVersionDoc.actor_email,
+  // No actor field: this doc is public. The actor goes only to the private
+  // audit log in qariah-backups.
   url: `${mediaPrefix}${historyKey}`, // media host — beta reads this, no legacy fetch
   mirror_of: 'catalog/catalog-v1.json',
   note: 'Sprint 28 media-native mirror for asset-proxy beta soak. Derived; not authoritative.',

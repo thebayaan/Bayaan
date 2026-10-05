@@ -92,10 +92,13 @@ android {
         applicationId 'com.qariah.app'
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1769
+        versionCode 2025
         versionName "3.2.2"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
+        // @generated begin qariah-lab-buildconfig - expo prebuild (DO NOT MODIFY) sync-2229dd32c259bc5d51e1bd6f1f4d2fe97d4962f7
+        buildConfigField "boolean", "QARIAH_LAB", "${(findProperty('qariahLab') ?: 'false').toBoolean()}"
+        // @generated end qariah-lab-buildconfig
 
         // Native Sentry release/dist fallback (REPORT-ONLY telemetry attribution).
         // Android production events were landing with `release: None` because

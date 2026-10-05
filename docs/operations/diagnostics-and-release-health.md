@@ -93,6 +93,9 @@ A cliff between two steps on a specific device tier / OS version is a "stuck" UX
 | Low-RAM devices | `ram_tier:low` |
 | Stuck-on-logo hangs | `message:slow-cold-start` (+ `boot_step` tag) |
 | JS-thread freezes | `message:diagnostic-js-stall` (+ `stall_bucket`) |
+| Native main-thread freezes, builds after #217 (evidence, not a rate) | `main_thread_stall_seen:true`; read the `main_thread_stalls` and `main_thread_stall_count` contexts and the `diag.main-thread-stall` breadcrumbs. In a next-launch ANR, numbers show as doubles (`5200.0`) |
+| Native main-thread freeze RATE, builds after #217 | PostHog, not Sentry: Android `cold_start_began` with `prev_process_main_thread_stalls` > 0 ÷ Android `cold_start_began` with `prev_process_watchdog_ran`, grouped by `prev_process_build` (not by the event's own build: after an update, the first cold start reports the old build's process) |
+| Native main-thread freezes, builds before #217 | `message:main-thread-stall` (+ `stall_bucket`) |
 | Hung request | breadcrumb `net:start` with no `net:end` on the event |
 
 ---
@@ -172,7 +175,7 @@ Skill `qariah-triage-remediate` (`/qariah-triage-remediate`) works the
 `sentry`/`bug` queue: picks the highest-severity actionable issue, drafts a
 minimal fix on `qariah/fix-*`, runs the static gates **plus a Pixel-3 release
 smoke**, and opens a **DRAFT PR** with an explicit "device verification still
-needed" checklist. `claude-code-review.yml` auto-reviews. **A human merges** —
+needed" checklist. The auto-sprint runs `/code-review` when it adopts the draft (`claude-code-review.yml` runs only on the `claude-review` label). **A human merges** —
 the routine never merges, never force-pushes, never writes external state, and
 never code-fixes a PostHog `investigate` issue.
 
@@ -199,6 +202,7 @@ need their own check).
 | `loop-actionable` | a human-lane issue PROMOTED into the fix loop with a validated `### Evidence` block (`scripts/lib/evidence-block.mjs`); applied by the owner, kickoff, or the loop's investigate step — never a collector |
 | `needs-decision` | the fix needs an owner call (design / copy / product) → bucket `decision`; listed under HELD on the daily card; never auto-drafted |
 | `investigating` | reviewed, real, no evidence yet; micro-questions posted; stays open |
-| `fixed-in:<build>` | the build number that carries the fix (post-sprint Step 14b); lifecycle closes on quiet ≥ build, `prod-close.mjs` closes at production |
+| `fixed-in:<build>` | the build number that carries the fix (`scripts/stamp-fixed-in.mjs` — post-sprint Step 14b, and by hand after every hotfix or manual publish); the issue moves to bucket `awaiting-release` and is not counted as open work; the taxonomy drops the issue out of the loop queue (label OR the `triage-state.md` ledger row — the higher build wins), lifecycle closes on quiet ≥ build, `prod-close.mjs` closes at production |
+| `behind-flag:<key>` | the fix in the `fixed-in:` build ships OFF behind the PostHog flag `<key>`. `prod-close.mjs` closes the issue only when production reaches the build AND the flag is on for the production build (active, and one group at 100% with no property filter, or with only an `$app_build` filter that includes that build); lifecycle never closes it. Written by `scripts/stamp-fixed-in.mjs --flag=<key>` |
 | `reply-draft` → `replied` | a store-review reply is drafted / has been posted (`scripts/review-reply.mjs`) |
 | `user-feedback` | **deprecated** — orphaned label the taxonomy ignores; use `feedback` |

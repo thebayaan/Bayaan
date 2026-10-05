@@ -29,10 +29,46 @@
 // fail here by construction.
 //
 // CLI (used by qariah-triage-remediate Step 2 and by the investigate step):
-//   node scripts/lib/evidence-block.mjs --file body.md      # or stdin
+//   node scripts/lib/evidence-block.mjs --file=body.md    # or --file body.md
+//   gh issue view <n> --json body,comments -q '.body, (.comments[].body)' \
+//     | node scripts/lib/evidence-block.mjs                 # or stdin
 //   → prints JSON {ok, missing, pointers, fields}; exit 0 when ok, 1 when not.
+//
+// EXIT 2 IS NOT A VERDICT. An empty read — a `gh` call that failed, a typo'd
+// path, `--file` with no value, or a terminal with nothing piped in — exits 2
+// with {ok:false, error:...} and NEVER the ordinary
+// {ok:false, missing:["evidence block"]} shape. Those two used to be
+// indistinguishable, so a broken fetch read as "this issue has no evidence"
+// and would silently hold a bug that was properly documented.
 
-import {readFileSync} from 'node:fs';
+import {readFileSync, readSync} from 'node:fs';
+import {Buffer} from 'node:buffer';
+/* global SharedArrayBuffer, Atomics -- Node globals; the shared ESLint env is the RN app's */
+
+// Read all of stdin. `readFileSync(0)` throws EAGAIN when stdin is a pipe whose
+// writer is still slow (a network call such as `node scripts/gh-issue.mjs view`).
+// This waits 50 ms and tries again until the writer closes the pipe.
+function readStdin() {
+  const chunks = [];
+  const buf = Buffer.alloc(65536);
+  const nap = new Int32Array(new SharedArrayBuffer(4));
+  for (;;) {
+    let n;
+    try {
+      n = readSync(0, buf, 0, buf.length, null);
+    } catch (err) {
+      if (err.code === 'EAGAIN') {
+        Atomics.wait(nap, 0, 0, 50);
+        continue;
+      }
+      if (err.code === 'EOF') break;
+      throw err;
+    }
+    if (n === 0) break;
+    chunks.push(Buffer.from(buf.subarray(0, n)));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
 
 export const HEADING_RE = /^#{2,4}\s*evidence\s*$/im;
 export const MARKER_RE = /<!--\s*evidence:v1\s*-->/i;
@@ -152,10 +188,56 @@ export function renderSkeleton(fields = {}) {
 // ---------------------------------------------------------------------------
 // CLI
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const fileArg = process.argv.find(a => a.startsWith('--file='));
-  const text = fileArg
-    ? readFileSync(fileArg.slice(7), 'utf8')
-    : readFileSync(0, 'utf8');
+  const argv = process.argv.slice(2);
+  const fail = (error, hint) => {
+    console.error(`evidence-block: ${error}${hint ? ` — ${hint}` : ''}`);
+    console.log(JSON.stringify({ok: false, error}, null, 2));
+    process.exit(2);
+  };
+
+  // Accept BOTH `--file=path` and `--file path`. The docstring showed the
+  // space form while only the `=` form parsed, so the space form fell through
+  // to stdin and read nothing.
+  let file = null;
+  const eq = argv.find(a => a.startsWith('--file='));
+  if (eq) file = eq.slice(7);
+  else {
+    const i = argv.indexOf('--file');
+    if (i !== -1) {
+      if (i + 1 >= argv.length || argv[i + 1].startsWith('-')) {
+        fail('--file given with no path');
+      }
+      file = argv[i + 1];
+    }
+  }
+
+  let text;
+  if (file) {
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch (err) {
+      fail(`cannot read ${file}`, err.code || String(err));
+    }
+  } else {
+    // A TTY means nobody piped anything in; reading would just block or
+    // return empty and be mistaken for a real "no evidence" verdict.
+    if (process.stdin.isTTY) {
+      fail('no input', 'pass --file=<path> or pipe the issue text on stdin');
+    }
+    try {
+      text = readStdin();
+    } catch (err) {
+      fail('cannot read stdin', err.code || String(err));
+    }
+  }
+
+  if (!String(text || '').trim()) {
+    fail(
+      'empty input',
+      file ? `${file} is empty` : 'stdin was empty — did the `gh` call fail?',
+    );
+  }
+
   const res = validate(text);
   console.log(
     JSON.stringify(

@@ -118,6 +118,30 @@ STRIP_SCRIPTS_STATIC=(
   # but it carries storage tokens in HISTORY (its own gate-token definitions) — strip statically
   # so filter-repo removes it from ALL commits, not just the tip. (Gate 4 caught this otherwise.)
   "scripts/publish-reviewer-build.sh"
+  # Fork-to-upstream leak check: it reads check-url-leaks.sh, which the mirror
+  # strips, so it cannot run there.
+  "scripts/rfc-leak-check.sh"
+  "scripts/__tests__/rfc-leak-check.test.mjs"
+  # One-off migration and audit scripts deleted from the tip on 2026-10-04 (repo audit).
+  # Each one carries storage tokens in HISTORY, and the tip-based discovery can no
+  # longer see a deleted file, so strip each one statically from ALL commits.
+  "scripts/add-missing-reciters.mjs"
+  "scripts/backfill-catalog-slugs.ts"
+  "scripts/cache-bust-reciter-photos.mjs"
+  "scripts/fix-codec-mismatches.mjs"
+  "scripts/fix-safa-formats.mjs"
+  "scripts/migrate-reciter-images-to-r2.ts"
+  "scripts/migrate-translation-reciters-to-r2.ts"
+  "scripts/migrate-wasabi-photos-to-r2.mjs"
+  "scripts/r2-binding-test.mjs"
+  "scripts/sprint11-concierge-query.ts"
+  "scripts/transcode-elizaveta-114.ts"
+  "scripts/v1-recitation-audit.mjs"
+  "scripts/v1-recitation-joinability.mjs"
+  "scripts/v1-recitation-stats.mjs"
+  "scripts/v1-recitations-backfill-audit.mjs"
+  "scripts/v1-recitations-backfill-bundle.mjs"
+  "scripts/verify-v1-migration.ts"
 )
 
 # Tokens that mark a scripts/ file as "ops/infra" (→ strip it). Broader than GATE_TOKENS

@@ -37,6 +37,68 @@ import * as Sentry from '@sentry/react-native';
  *  2026-06-17, same reason `captureAndFlush` fingerprints by message). */
 const ZERO_MERGE_MESSAGE = 'v1-restore-zero-merge';
 
+/** #394 — the partial-loss sibling of ZERO_MERGE_MESSAGE. Its own message (and
+ *  so its own fingerprint) because it is a different failure with a different
+ *  cause: the device could not write, rather than the merge finding nothing to
+ *  do. Grouping the two would bury a storage fault inside an issue whose title
+ *  says the merge was empty. */
+const WRITE_LOSS_MESSAGE = 'v1-restore-write-loss';
+
+/**
+ * Should the zero-merge alarm fire for this merge outcome?
+ *
+ * The silent catastrophic failure: we showed the user a real list of their v1
+ * favorites, they tapped Restore, nothing threw — and nothing landed. Loud on
+ * purpose.
+ *
+ * Two outcomes look identical on the surface and are deliberately NOT that:
+ *
+ *   - `candidateTotal === 0` — the empty-state, not a failure. Nothing was
+ *     offered, so nothing landing is correct.
+ *   - `alreadyPresent === candidateTotal` — #388. Every offered item was
+ *     already in the local stores, so the merge had nothing left to do. This
+ *     is the benign re-run (Settings → Your Data on a device that already
+ *     merged), and before the already-present counters existed it reached the
+ *     alarm with the exact all-zero ledger of a real failure.
+ *
+ * Every other `restored === 0` still fires — including a merge whose items
+ * were eaten by the skip filters, which is why the suppression is
+ * `alreadyPresent < candidateTotal` and not merely `alreadyPresent > 0`.
+ *
+ * Exported as a pure predicate so the boundary is testable on its own. The
+ * thing being repaired here is trust in an alarm, so a regression in this line
+ * is otherwise invisible.
+ */
+export function shouldReportZeroMerge(
+  candidateTotal: number,
+  restored: number,
+  alreadyPresent: number,
+): boolean {
+  return (
+    candidateTotal > 0 && restored === 0 && alreadyPresent < candidateTotal
+  );
+}
+
+/**
+ * Should the write-loss alarm fire for this merge outcome?
+ *
+ * #394 — the failure `shouldReportZeroMerge` is structurally blind to. A full
+ * device (QARIAHV2-20) throws inside the plain-surah write, so those rows never
+ * reach disk. The reciter and recitation merges still succeeded, which leaves
+ * `restored > 0` — and every condition in the zero-merge predicate is gated on
+ * `restored === 0`. A partial loss could therefore never report, no matter how
+ * many rows it ate.
+ *
+ * So the trigger here is the loss itself, independent of how much else landed.
+ * This is a data-loss report, not a merge-quality one.
+ *
+ * Exported as a pure predicate for the same reason as its sibling: the thing
+ * being repaired is an alarm, and an alarm that stops alarming is silent.
+ */
+export function shouldReportWriteLoss(lostTotal: number): boolean {
+  return lostTotal > 0;
+}
+
 interface V1RestoreModalProps {
   isVisible: boolean;
   candidate: RestoreCandidate | null;
@@ -98,34 +160,57 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
         recitations_skipped_no_reciter: result.recitationsSkippedNoReciter,
         recitations_skipped_no_rewayat: result.recitationsSkippedNoRewayat,
         candidate_total: candidateTotal,
+        reciters_already_present: result.recitersAlreadyPresent,
+        recitations_already_present: result.recitationsAlreadyPresent,
+        surahs_already_present: result.surahsAlreadyPresent,
+        surahs_lost_to_write_error: result.surahsLostToWriteError,
       });
 
-      // The silent catastrophic failure: we showed the user a real list of
-      // their v1 favorites, they tapped Restore, nothing threw — and nothing
-      // landed. Loud on purpose. Deliberately NOT fired when the candidate
-      // legitimately had zero items (that is the empty-state, not a failure).
-      // The skip counters ride along as `extra` so the issue explains ITSELF:
-      // all-zero skips means the items were already present locally (a benign
-      // re-run via Settings → Your Data), any non-zero skip names the filter
-      // that ate them.
-      if (candidateTotal > 0 && restored === 0) {
+      // See `shouldReportZeroMerge` above for why this fires and when it
+      // deliberately does not. The counters ride along as `extra` so the issue
+      // explains ITSELF: a non-zero skip names the filter that ate the items.
+      const alreadyPresent =
+        result.recitersAlreadyPresent +
+        result.recitationsAlreadyPresent +
+        result.surahsAlreadyPresent;
+      const mergeExtra = {
+        candidate_total: candidateTotal,
+        candidate_reciters: candidate.counts.reciters,
+        candidate_surahs: candidate.counts.surahs,
+        candidate_recitations: candidate.counts.recitations,
+        candidate_recitations_without_slug:
+          candidate.counts.recitationsWithoutSlug,
+        reciters_skipped_no_slug: result.recitersSkippedNoSlug,
+        recitations_skipped_no_slug: result.recitationsSkippedNoSlug,
+        recitations_skipped_no_surah: result.recitationsSkippedNoSurah,
+        recitations_skipped_no_reciter: result.recitationsSkippedNoReciter,
+        recitations_skipped_no_rewayat: result.recitationsSkippedNoRewayat,
+        reciters_already_present: result.recitersAlreadyPresent,
+        recitations_already_present: result.recitationsAlreadyPresent,
+        surahs_already_present: result.surahsAlreadyPresent,
+        already_present_total: alreadyPresent,
+        restored_total: restored,
+        surahs_added: result.surahsAdded,
+        surahs_lost_to_write_error: result.surahsLostToWriteError,
+      };
+      if (shouldReportZeroMerge(candidateTotal, restored, alreadyPresent)) {
         Sentry.captureMessage(ZERO_MERGE_MESSAGE, {
           level: 'error',
           tags: {scope: 'v1-restore-zero-merge'},
           fingerprint: [ZERO_MERGE_MESSAGE],
-          extra: {
-            candidate_total: candidateTotal,
-            candidate_reciters: candidate.counts.reciters,
-            candidate_surahs: candidate.counts.surahs,
-            candidate_recitations: candidate.counts.recitations,
-            candidate_recitations_without_slug:
-              candidate.counts.recitationsWithoutSlug,
-            reciters_skipped_no_slug: result.recitersSkippedNoSlug,
-            recitations_skipped_no_slug: result.recitationsSkippedNoSlug,
-            recitations_skipped_no_surah: result.recitationsSkippedNoSurah,
-            recitations_skipped_no_reciter: result.recitationsSkippedNoReciter,
-            recitations_skipped_no_rewayat: result.recitationsSkippedNoRewayat,
-          },
+          extra: mergeExtra,
+        });
+      }
+      // #394 — reported independently of the zero-merge arm, and on the same
+      // counters, because a storage failure can eat the surah rows while the
+      // other two classes merge fine. That outcome carries `restored > 0`,
+      // which every zero-merge condition excludes.
+      if (shouldReportWriteLoss(result.surahsLostToWriteError)) {
+        Sentry.captureMessage(WRITE_LOSS_MESSAGE, {
+          level: 'error',
+          tags: {scope: 'v1-restore-write-loss'},
+          fingerprint: [WRITE_LOSS_MESSAGE],
+          extra: mergeExtra,
         });
       }
       if (restored > 0 || restoredAnyNotes) {
@@ -143,6 +228,16 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
           restored > 0 ? 'Favorites restored' : 'Personal notes restored',
           parts.join(', '),
           'done',
+        );
+      } else if (result.surahsLostToWriteError > 0) {
+        // #394 — nothing landed BECAUSE the device could not store it. The
+        // "nothing matched" copy below would be a false explanation here, and
+        // it is the one the user can act on: this failure is retryable once
+        // there is room.
+        showToast(
+          "Couldn't save your surah favorites",
+          'Your device may be out of storage. Free up space, then retry from Settings → Your Data',
+          'error',
         );
       } else {
         // Everything filtered out — most likely a slug-only mismatch set.
