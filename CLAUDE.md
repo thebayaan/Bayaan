@@ -150,6 +150,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - Android 13+ background playback needs POST_NOTIFICATIONS (expo-audio's plugin omits it for playback-only): config plugin + runtime request. Vanilla emulators tolerate the omission; Samsung/OnePlus/Xiaomi kill the foreground service within seconds (S24).
 - No `--` inside an XML/HTML comment — a `expo prebuild --clean` reference made the AndroidManifest not-well-formed (S41).
 - A stuck-on-spinner after churned `install -r` cycles is stale-LOCAL-state until a clean uninstall+install says otherwise — but a real hang must ALSO be reproduced on a RELEASE build before blaming the build variant (the inverse trap): debug slowness masks real bugs, real bugs get dismissed as debug slowness (2026-06-07, 2026-06-04, hard-rules #11/#15). And `adb install -r` of an OLDER versionCode prints `Success` WITHOUT installing — read `dumpsys package` for the truth, never the installer output (2026-07-18).
+- An incremental Android build keeps stale assets in `android/app/build/generated/res/react`. A change that removes bundled assets (a Metro resolver swap, a deleted asset) is invisible in the next APK until you delete that directory or build clean. Check the APK size or `unzip -l` before you trust the change (PR #382, 2026-09-07).
 - ONE physical Pixel exists — serialize all device access through `scripts/with-device-lock.sh` (details: `.maestro/README.md`).
 
 ### Versioning & publishing
