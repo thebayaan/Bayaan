@@ -17,7 +17,7 @@
     "conditions": [
       {
         "id": "crash-free-gate",
-        "check": "Sentry release health for com.qariah.app@3.2.1+2027, environment production: crash-free sessions and crash-free users against watch.thresholds (sessions >= 0.995, users >= 0.99).",
+        "check": "Sentry release health for com.qariah.app@3.2.1+2027, environment production: crash-free sessions and crash-free users against watch.thresholds (sessions >= 0.995, users >= 0.99). Count ORGANIC sessions only: Sentry release health includes lab devices, and on 2026-10-05 it showed 101 sessions for 2027 when only 32 came from real users (the 09-27/28 traffic was all lab devices; check by day against PostHog with scripts/lib/lab-exclusion.mjs). Report the organic count as the denominator.",
         "tooFew": "fewer than watch.thresholds.minSessionsToTrust (50) sessions",
         "fail": "either rate below its threshold"
       },
@@ -60,7 +60,23 @@
       "ramp 2027 to 100": "A session (never the loop) re-reads the Play production track, re-runs the stop-condition check, sets the vc2027 release to status completed with the Play API, reads the track back, and updates this file (currentFraction 1, and a line in ownerDecision2026_09_27_androidRamp).",
       "hold 2027": "A session records the hold and the review date here. The loop then reports a DELIBERATE HOLD, not an open question."
     },
-    "never": "The loop never changes userFraction, never halts, never completes, and never touches iOS for this rollout."
+    "never": "The loop never changes userFraction, never halts, never completes, and never touches iOS for this rollout.",
+    "hold": {
+      "status": "HOLDING",
+      "since": "2026-10-05",
+      "reviewWhen": {
+        "organicUsersMin": 30,
+        "organicSessionsMin": 50
+      },
+      "reportAs": "While status is HOLDING and either minimum is not met, do NOT print the NEEDS YOU ramp question. Print instead: `DELIBERATE HOLD · Android 3.2.1 (2027) at 20% (owner, 2026-10-05) · waiting for sample: <n>/30 organic users, <n>/50 organic sessions`, then one line per stop condition with its denominator. When BOTH minimums are met, go back to the atOrAfterDue NEEDS YOU question. A FAIL on any stop condition still goes to the top of the report at once, hold or not.",
+      "decision": "ownerDecision2026_10_05_hold2027"
+    }
+  },
+  "ownerDecision2026_10_05_hold2027": {
+    "instruction": "Owner reply \"hold 2027\" (in chat, 2026-10-05): no ramp. Keep vc2027 at 20% until the sample is big enough to judge.",
+    "reason": "On 2026-10-05, 2027 had 7 organic users, all first seen on 2026-10-04. Every 2027 user on 09-27 and 09-28 was a lab device, and no one used 2027 from 09-29 to 10-03. Sentry showed 101 sessions, but only 32 came from real users. Stop conditions: crash-free TOO FEW (32 of 50 organic sessions), new crash class PASS (none), fallback launches PASS (0 devices), past-splash vs 1717 TOO FEW (7 of 30 users).",
+    "action": "None on Play: a staged Android release holds by itself. No Play API write was made.",
+    "reviewWhen": "rampCheck.hold.reviewWhen: at least 30 organic 2027 users and 50 organic 2027 sessions, or when the owner asks."
   },
   "ownerDecision2026_09_27_androidRamp": {
     "instruction": "Promote vc2027 to Play production at 20% (staged, inProgress). Check the stop conditions every day. After 48 h, report them and ask the owner before 100%.",

@@ -327,6 +327,12 @@ failure here (the v1→v2 data migration) never files an issue at all.
    - Before `rampCheck.decisionDueAtUtc`: report the soak hours and the checks. Ask nothing.
    - At or after `rampCheck.decisionDueAtUtc`: open the report with the `NEEDS YOU` line of
      `rampCheck.atOrAfterDue`, filled in. Repeat it on every run until the owner answers.
+   - When `rampCheck.hold.status` is `HOLDING`, the owner has answered: report the hold as
+     `rampCheck.hold.reportAs` says (a DELIBERATE HOLD with the sample so far) instead of the
+     `NEEDS YOU` question, until both `rampCheck.hold.reviewWhen` minimums are met. A `FAIL`
+     still goes to the top of the report at once.
+   - Count lab devices out of every denominator, the Sentry session count too: Sentry release
+     health includes them (2026-10-05: 101 sessions for 2027, 32 of them real).
    - Never change the rollout. The owner's replies go to a session (`rampCheck.ownerReplies`).
 
 ### The pause gate

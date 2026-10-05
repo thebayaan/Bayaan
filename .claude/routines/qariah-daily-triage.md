@@ -85,7 +85,10 @@ lines of the report are the ramp lines from Step 1.5 item 9: a stop condition th
 at or after `rampCheck.decisionDueAtUtc`, the `NEEDS YOU` ramp question. Then one line per stop
 condition, with its denominator. Also put the ramp state in the card's `--android` value, for
 example `--android='vc2027 20% staged, 30 h of 48, stop conditions 3 pass 1 too few'`, and
-after the due time add `, DECISION DUE (see report)`. Never change the rollout.
+after the due time add `, DECISION DUE (see report)`. When `rampCheck.hold.status` is
+`HOLDING`, print the `DELIBERATE HOLD` line of `rampCheck.hold.reportAs` instead of the
+question, and add `, HOLDING (owner)` to `--android` instead of `DECISION DUE`. Never change
+the rollout.
 
 The card has a `NEEDS YOU` section (the owner's next steps, `docs/operations/owner-actions.json`,
 checked against live state every day). Copy each numbered `NEEDS YOU` line to the next lines of
