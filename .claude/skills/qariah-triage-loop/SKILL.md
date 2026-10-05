@@ -423,9 +423,10 @@ that halting is the owner's call — the loop must not do it):
 - restore/migration errors materially above the baseline
 - a Play-vitals ANR or crash rate for this versionCode meaningfully above trend
 
-Halt commands, for the owner to run — never the loop:
-`scripts/android-upload-play.sh --track=production --status=halted …` ·
-`node scripts/asc-phased-release.mjs pause`
+Halt actions, for the owner to take — never the loop:
+Android: Play Console → Release → Production → Halt rollout (no script can halt a live
+release; `android-upload-play.sh` only uploads a new build) ·
+iOS: `node scripts/asc-phased-release.mjs pause`
 
 ## Step 1.6 — Record what each shipped build fixes (Mac loop only; never ask Omar)
 

@@ -93,6 +93,8 @@ For each new divergence introduced this sprint:
 - For "Upstream-able? = ⚠️ Partial" rows: separate the upstream-able piece from the Qariah-specific piece. PR the upstream piece; document the Qariah-specific piece for future revisit.
 - For "Upstream-able? = ❌" rows: confirm with maintainer alignment that the divergence is genuinely Qariah-only-forever.
 
+**When an upstream PR is an RFC PR**, use the `qariah-rfc-author` skill to write it. The rules are in `CONTRIBUTING-QARIAH.md` § "Write upstream RFCs".
+
 For divergences *removed* this sprint (because Bayaan upstreamed equivalent functionality, or because the divergence is no longer needed):
 - Update the row's status to "Resolved" with a one-line note on what closed it.
 - Or remove the row entirely if it's no longer informative.
@@ -184,7 +186,7 @@ Both platform archive scripts pick their variant from the **current git branch**
 - applicationId is **always `com.qariah.app`** — there is no `.beta` bundle-id variant on Android. Google Play's **internal testing track** is the beta channel (same app listing, separate track), not a separate app.
 - `--prod` / `--prelive` override the auto-detection.
 - Produces a signed AAB at `android/app/build/outputs/bundle/release/app-release.aab` (signed with the upload keystore) plus the APK.
-- **Upload is automated.** `--upload=<internal|alpha|beta|production>` implies `--bundle` and hands the AAB to `scripts/android-upload-play.sh --track=<track>` (Play Developer API v3: edit → upload → track → commit, with the `changesNotSentForReview` retry). It needs the service-account JSON at `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (default `~/.android/play-service-account.json`, Release-manager role). The script appends `build/last-play-upload.ndjson`. **The internal track needs no Play review**; a `beta`/`production` track upload still leaves the owner the Console "Send for review" click (S29 rule #6 — the script's "live on track" line is optimistic). *(This paragraph replaced the stale "upload is manual" note on 2026-09-07 — the API path had existed since #50.)*
+- **Upload is automated.** `--upload=<internal|alpha|beta>` implies `--bundle` and hands the AAB to `scripts/android-upload-play.sh --track=<track>` (Play Developer API v3: edit → upload → track → commit, with the `changesNotSentForReview` retry). It needs the service-account JSON at `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (default `~/.android/play-service-account.json`, Release-manager role). The script appends `build/last-play-upload.ndjson`. An `alpha`/`beta`/`production` release goes out only after Play review; a draft goes out only when a person rolls it out. On any track, internal included, a non-draft API commit can land without a review submission (handoffs S38–S42). The script then prints a red "NOT in review" warning, and the owner must click "Send for review" in the Console (S29 rule #6). *(This paragraph replaced the stale "upload is manual" note on 2026-09-07 — the API path had existed since #50.)*
 
 ### The cadence runs Step 14 in two moments
 

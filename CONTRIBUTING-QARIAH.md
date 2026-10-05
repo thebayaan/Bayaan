@@ -32,9 +32,35 @@ This file documents the **Qariah-specific** rules layered on top.
 When a divergence is identified as upstream-able:
 
 1. Run the `upstream-first-refactor-check` skill to design the multi-tenant refactor.
-2. Create a feature branch in `~/claude/Bayaan` (the Bayaan working tree, not qariah-v2). Push to `omar-zarka/Bayaan`. Open PR to `thebayaan/Bayaan develop`.
+2. Create the upstream branch in a separate worktree, off `upstream/develop` (not off `qariah-main`):
+   - If you do not have the `upstream` remote, add it: `git remote add upstream https://github.com/thebayaan/Bayaan.git`.
+   - Run `git fetch upstream`.
+   - Run `git worktree add --no-track -b <branch> <worktree> upstream/develop`. Do not switch your own checkout to the upstream branch.
+   - Use upstream's branch prefixes: `feature/`, `fix/`, `chore/`, `docs/`, or `rfc/NNN-short-title` (see upstream `CONTRIBUTING.md`).
+   - Write the PR title on the first line of a file outside the worktree (for example `<worktree>.pr.md`), and the body below it. Past upstream PR bodies leaked sprint labels and ledger row numbers.
+   - Run `bash scripts/rfc-leak-check.sh <worktree> upstream/develop <worktree>.pr.md`. It must exit 0.
+   - Get the owner's sign-off on the code and the PR text. The fork is public, and a push sends every commit.
+   - Push the branch to your fork of Bayaan (the owner's fork is the `fork` remote, `omar-zarka/Bayaan`). Gate the push on a fresh check: `bash scripts/rfc-leak-check.sh <worktree> upstream/develop <worktree>.pr.md && git -C <worktree> push -u fork <branch>`.
+   - Open the PR with an explicit target, because `gh` in a qariah-v2 worktree uses the qariah-v2 repo: `gh pr create --repo thebayaan/Bayaan --base develop --head <your-github-handle>:<branch> --title "$(head -1 <worktree>.pr.md)" --body "$(tail -n +2 <worktree>.pr.md)"`.
 3. Once that PR merges, the next weekly upstream-sync into Qariah picks it up automatically. Qariah's `config/branding.ts` (or equivalent) just sets a different value.
 4. Update `DIVERGENCE_LEDGER.md` row from "Local-only" to "Upstream PR merged."
+
+### Write upstream RFCs
+
+When the upstream-able change is a *design* (a new config seam or a behavior contract), send it upstream as an **RFC PR** in `docs/rfcs/`. Send it before the code PR. The `qariah-rfc-author` skill gives the steps: number, worktree, template, commit, leak check, owner sign-off, RFC PR.
+
+Write the RFC **for the Bayaan maintainer, not for us**. The RFC must obey these five rules. This section is the only full copy of them. The skill points here.
+
+1. **Self-contained.** Do not link anything that the maintainer cannot open:
+   - fork `planning/` docs and prototypes
+   - sprint labels (`S21.U1`, "Sprint 23") and TECH_DEBT ids
+   - internal scripts, and the private `omar-zarka/qariah-v2` repo
+
+   Refer only to the shared `docs/rfcs/` tree and to real shared code paths (`file.ts:line`).
+2. **One recommendation.** Choose the shape and give the reasons. Put the rejected designs under "Alternatives considered". Do not ask the maintainer to choose between options.
+3. **No fork-internal context.** Qariah data prerequisites, rollout gates, fork-only component work, and the history of how we reached the decision stay in the fork's planning docs. The RFC states the decision. *(These rules are fork discipline, so they live here, not in the shared `docs/rfcs/` tree that goes upstream.)*
+4. **Build on merged RFCs.** If upstream merged a prior RFC, write a new numbered RFC that builds on it (`Builds on: RFC-NNN`). Change a merged RFC in place only for errata or for its Status table.
+5. **A visual for each UX change.** Commit a self-contained, tenant-neutral wireframe (no Qariah branding) at `docs/rfcs/assets/NNN-*.svg`, with the RFC's number. Embed it in the RFC with a relative path.
 
 ## Sprint discipline
 
