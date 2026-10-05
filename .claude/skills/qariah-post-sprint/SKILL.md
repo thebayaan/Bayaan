@@ -20,7 +20,7 @@ Before doing anything else, read these in full:
 3. `planning/sprint-{N}-plan.md` for the closing sprint — the acceptance criteria you're closing against.
 4. **`planning/ACTIVE_SPRINTS.md`** — live manifest. Confirm this sprint's row is in `Closing` (you'll move it to `Closed` in Step 15) and note any other sprints still `Active` (informs the external-state HEAD-check in Step 14).
 
-Also surface: `~/.claude/projects/-Users-agents-claude-qariah-v2/memory/MEMORY.md` (auto-loaded; skim the **Current state** section).
+Also surface: `~/.claude/projects/-$(printf %s "${HOME#/}" | tr / -)-claude-qariah-v2/memory/MEMORY.md` (auto-loaded; skim the **Current state** section).
 
 After this step, state in one sentence: which sprint is being closed, what landed vs. what didn't, any known blockers, and whether any other sprints are still in flight (those drive the external-state HEAD-check).
 
@@ -28,18 +28,20 @@ After this step, state in one sentence: which sprint is being closed, what lande
 
 The daily triage fix-loop (`qariah-triage-loop`) opens **DRAFT PRs** for small stack-traced bugs — each already twice-reviewed (implementer + adversarial reviewer) and gate-passed (`tsc` · eslint · branding · URL-leak · one Pixel-3 release smoke), but **never merged by design**: they wait on the device/OEM verification a single loop run can't give (hard-rule #5 / #15). **A sprint's Tier-2 boot-gate IS that verification** — so a sprint is the natural place these land. This is the **only sanctioned path to merge the loop's work**; the loop never merges itself.
 
-Convention to find them (all off `qariah-main`): label `remediation-drafted` **or** branch `qariah/fix-<slug>` / `qariah/triage-<slug>`, title `fix: … (refs #N)`. Match on either — the label historically landed on the ISSUE and not the PR, so a label-only query returned nothing (2026-09-07 dry run). Skip `ops/*` and `qariah/repro-*` branches (not loop fixes).
+Convention to find them (all off `qariah-main`): label `remediation-drafted` **or** branch `qariah/fix-<slug>` / `qariah/triage-<slug>`, title `fix: … (refs #N)`. Match on either — the label historically landed on the ISSUE and not the PR, so a label-only query returned nothing (2026-09-07 dry run). Skip `qariah/repro-*` and every `ops/*` branch EXCEPT **`ops/triage-ledger-*`**.
+
+> **Why ledger branches are adopted (owner decision, 2026-09-24).** `^ops/` used to exclude them wholesale, and this step is the ONLY sanctioned path for the loop's work to merge — the loop never merges, by hard rule. So a ledger PR was stranded by construction: four piled up between 09-13 and 09-24 (#419, #441, #454, #483), and #454 drifted into a conflict purely from waiting. They were consolidated into #487 and the exclude is now a negative lookahead. **Guard:** a ledger PR touches `docs/operations/triage-state.md` and nothing else (`adopt.ledgerOnlyPaths`). Check the file list before adopting on this pattern — an `ops/triage-ledger-*` branch carrying anything else is not a ledger PR and is not adopted here. A ledger PR is doc-only, but the required gates (`adopt.requiredWorkflows`) still run on it: `node scripts/local-pr-checks.mjs --pr=<n>` must be green, as for any draft.
 
 ```bash
 gh pr list -R omar-zarka/qariah-v2 --state open \
   --json number,title,headRefName,url,labels,isDraft,mergeable,statusCheckRollup \
-  -q '.[] | select((.labels|map(.name)|index("remediation-drafted")) or (.headRefName|test("^qariah/(fix|triage)-")))'
+  -q '.[] | select((.labels|map(.name)|index("remediation-drafted")) or (.headRefName|test("^qariah/(fix|triage)-")) or (.headRefName|test("^ops/triage-ledger-")))'
 ```
 
 - **Offline / none open / `gh` unauthenticated** → note "no loop-drafted PRs to adopt" and skip.
 - **Kicked off via `/qariah-sprint-run`** → GATE 1 already surfaced these (kickoff Step 3.5) and the user approved which to adopt; adopt that set. Run standalone → default to adopting every draft that passes the confirm-review below, surfacing any judgment call.
 
-**Precondition (all modes): the draft's checks are green and it is mergeable.** Run `node scripts/local-pr-checks.mjs --pr=<n>`; exit 0 means green and mergeable. It reads `gh pr view <n> --json mergeable,statusCheckRollup`. **Temporary, until 2026-10-01 (`adopt.localChecksFallback` in `docs/operations/auto-sprint-policy.json`):** GitHub Actions cannot start jobs because of a billing failure. A check that failed ONLY with the billing message counts as green when the script's local equivalent passes on the PR head (gate workflows), or is ignored (advisory workflows). Any other failure still blocks. Record `mode=local` for each draft adopted this way in the sprint plan. A draft with a failing check or a conflict is NOT adopted — the loop's Step 3.5 (CI follow-up) owns it. In policy mode this is mechanical; standalone, say which drafts were skipped and why.
+**Precondition (all modes): the draft's checks are green and it is mergeable.** Run `node scripts/local-pr-checks.mjs --pr=<n>`; exit 0 means green and mergeable. It reads `gh pr view <n> --json mergeable,statusCheckRollup`. A failed check of a workflow in `adopt.advisoryWorkflows` (`docs/operations/auto-sprint-policy.json`) does not block. A draft with a failing check or a conflict is NOT adopted — the loop's Step 3.5 (CI follow-up) owns it. In policy mode this is mechanical; standalone, say which drafts were skipped and why.
 
 For **each** open draft PR, a fast **confirm-and-adopt** pass (NOT a re-review from scratch — the loop already did root-cause + adversarial review):
 - Does the fix still apply to current `qariah-main`, and is it **not superseded** by this sprint's own changes? (A sprint that touched the same file may have already fixed or conflicted with it.)
@@ -90,6 +92,8 @@ For each new divergence introduced this sprint:
 - For "Upstream-able? = ✅" rows: queue the upstream PR. If the multi-tenant refactor is straightforward, draft the PR before closing the sprint.
 - For "Upstream-able? = ⚠️ Partial" rows: separate the upstream-able piece from the Qariah-specific piece. PR the upstream piece; document the Qariah-specific piece for future revisit.
 - For "Upstream-able? = ❌" rows: confirm with maintainer alignment that the divergence is genuinely Qariah-only-forever.
+
+**When an upstream PR is an RFC PR**, use the `qariah-rfc-author` skill to write it. The rules are in `CONTRIBUTING-QARIAH.md` § "Write upstream RFCs".
 
 For divergences *removed* this sprint (because Bayaan upstreamed equivalent functionality, or because the divergence is no longer needed):
 - Update the row's status to "Resolved" with a one-line note on what closed it.
@@ -182,7 +186,7 @@ Both platform archive scripts pick their variant from the **current git branch**
 - applicationId is **always `com.qariah.app`** — there is no `.beta` bundle-id variant on Android. Google Play's **internal testing track** is the beta channel (same app listing, separate track), not a separate app.
 - `--prod` / `--prelive` override the auto-detection.
 - Produces a signed AAB at `android/app/build/outputs/bundle/release/app-release.aab` (signed with the upload keystore) plus the APK.
-- **Upload is automated.** `--upload=<internal|alpha|beta|production>` implies `--bundle` and hands the AAB to `scripts/android-upload-play.sh --track=<track>` (Play Developer API v3: edit → upload → track → commit, with the `changesNotSentForReview` retry). It needs the service-account JSON at `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (default `~/.android/play-service-account.json`, Release-manager role). The script appends `build/last-play-upload.ndjson`. **The internal track needs no Play review**; a `beta`/`production` track upload still leaves the owner the Console "Send for review" click (S29 rule #6 — the script's "live on track" line is optimistic). *(This paragraph replaced the stale "upload is manual" note on 2026-09-07 — the API path had existed since #50.)*
+- **Upload is automated.** `--upload=<internal|alpha|beta>` implies `--bundle` and hands the AAB to `scripts/android-upload-play.sh --track=<track>` (Play Developer API v3: edit → upload → track → commit, with the `changesNotSentForReview` retry). It needs the service-account JSON at `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` (default `~/.android/play-service-account.json`, Release-manager role). The script appends `build/last-play-upload.ndjson`. An `alpha`/`beta`/`production` release goes out only after Play review; a draft goes out only when a person rolls it out. On any track, internal included, a non-draft API commit can land without a review submission (handoffs S38–S42). The script then prints a red "NOT in review" warning, and the owner must click "Send for review" in the Console (S29 rule #6). *(This paragraph replaced the stale "upload is manual" note on 2026-09-07 — the API path had existed since #50.)*
 
 ### The cadence runs Step 14 in two moments
 
@@ -236,16 +240,23 @@ nothing downstream knows which build carries which fix: `triage-lifecycle.mjs` c
 `close-on-fix`, `prod-close.mjs` cannot close issues at production, and the rollout watch
 measures the wrong build (the 1718 omission on 2026-08-16).
 
-1. **Collect the fixed issues.** Every `Refs #n` / `refs #n` in the adopted draft PRs' bodies
-   (Step 0.6) plus every pickup story's `#ref` from the sprint plan.
+1. **Stamp the issues.** One command reads every `Refs #n` / `Fixes #n` / `Closes #n` in
+   the adopted draft PRs (Step 0.6) and the sprint PR, bodies and commit messages. It adds
+   `fixed-in:<build>` (the lower build wins when one exists), creates the label when absent,
+   and posts one comment per issue. Add each pickup story's `#ref` with `--issues`. An
+   incident group issue (for example #187) expands to its open members; `--match=<regex>`
+   narrows them. Add `--flag=<posthog-key>` when the fix ships off behind a flag.
    ```bash
-   gh pr view <draft-n> -R omar-zarka/qariah-v2 --json body -q .body | grep -oiE 'refs? #[0-9]+'
+   node scripts/stamp-fixed-in.mjs --build=<build> --pr=<sprint-pr> --pr=<draft-n>... --issues=<refs>        # dry run first
+   node scripts/stamp-fixed-in.mjs --build=<build> --pr=<sprint-pr> --pr=<draft-n>... --issues=<refs> --apply
    ```
+   `prod-close.mjs` keys on the label at production time.
 2. **Ledger.** Append one line per issue under `## Fixed in build` in
    `docs/operations/triage-state.md`: `` - #n — fixed-in:<build> — <one-line what> (PR #<sprint-pr>) ``.
-   The lifecycle pass closes the issue once its signal is quiet on builds ≥ that number.
-3. **Label.** `gh issue edit <n> --add-label "fixed-in:<build>"` (create the label if absent).
-   `prod-close.mjs` keys on it at production time.
+   The lifecycle pass closes the issue once its signal is quiet on builds ≥ that number
+   (not a `behind-flag:` issue — only `prod-close.mjs` closes those).
+3. **Check.** `node scripts/daily-card.mjs --release-watch` must not name this build as
+   "no issue says it fixes anything". When the build truly fixes nothing, say so in the handoff.
 4. **Rollout watch.** Add `<build>` to `engagement.buildsToWatch` in
    `docs/operations/active-rollout.json` (a JSON edit; keep the array sorted). Standing rule:
    a new build joins `buildsToWatch` the day it ships.

@@ -12,8 +12,8 @@
 // nothing. This lane reads crash-free SESSIONS + crash-free USERS per release
 // from the Sentry Sessions API, files a `release-health` issue when a release
 // with real traffic falls below the documented thresholds, and emits a
-// `GITHUB_OUTPUT health_ok=true/false` so `promote-beta-to-prod.yml` can BLOCK
-// a promotion on a regression.
+// `GITHUB_OUTPUT health_ok=true/false`. No workflow has ever read it; PR #529
+// deleted `promote-beta-to-prod.yml`, which never used it either.
 //
 // Documented thresholds (§3):
 //   crash-free sessions >= 99.5%
@@ -38,10 +38,8 @@
 // Env:  SENTRY_READ_TOKEN (org:read + project:read), SENTRY_ORG, SENTRY_PROJECT,
 //       SENTRY_REGION_HOST, GH_REPO, GH_TOKEN
 
-import {execFileSync} from 'node:child_process';
-import {writeFileSync, mkdtempSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {writeFileSync} from 'node:fs';
+import {createIssue, listIssues, upsertLabel} from './lib/triage-common.mjs';
 
 const argv = process.argv.slice(2);
 const flag = n => argv.includes(`--${n}`);
@@ -72,7 +70,6 @@ const HOST = (process.env.SENTRY_REGION_HOST || 'https://de.sentry.io').replace(
   /\/$/,
   '',
 );
-const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 
 const DRY_RUN = flag('dry-run');
 const SENTRY_WINDOWS = ['', '24h', '14d', '90d'];
@@ -94,20 +91,6 @@ if (!TOKEN) {
 
 const MARKER_PREFIX = 'release-health-id:';
 const LABEL = 'release-health';
-
-function gh(args, {input} = {}) {
-  try {
-    return execFileSync('gh', args, {
-      encoding: 'utf8',
-      input,
-      env: process.env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }).trim();
-  } catch (e) {
-    const msg = (e.stderr || e.stdout || e.message || '').toString();
-    throw new Error(`gh ${args.join(' ')} failed: ${msg.slice(0, 400)}`);
-  }
-}
 
 async function sentry(path) {
   const res = await fetch(`${HOST}/api/0${path}`, {
@@ -139,16 +122,7 @@ function ensureLabels(labels) {
   };
   for (const l of labels) {
     try {
-      gh([
-        'label',
-        'create',
-        l,
-        '--repo',
-        GH_REPO,
-        '--color',
-        palette[l] || 'ededed',
-        '--force',
-      ]);
+      upsertLabel(l, palette[l] || 'ededed');
     } catch {
       /* exists / race — fine */
     }
@@ -265,22 +239,7 @@ async function main() {
   if (!DRY_RUN) ensureLabels([LABEL]);
   let alreadyFiled = new Set();
   try {
-    const existing = JSON.parse(
-      gh([
-        'issue',
-        'list',
-        '--repo',
-        GH_REPO,
-        '--label',
-        LABEL,
-        '--state',
-        'open',
-        '--limit',
-        '200',
-        '--json',
-        'body',
-      ]),
-    );
+    const existing = listIssues({state: 'open', labels: LABEL, limit: 200});
     for (const e of existing) {
       const m = (e.body || '').match(
         new RegExp(`${MARKER_PREFIX}([^\\s>]+)`, 'g'),
@@ -300,7 +259,6 @@ async function main() {
   );
 
   let filed = 0;
-  const tmp = DRY_RUN ? null : mkdtempSync(join(tmpdir(), 'release-health-'));
   for (const r of fresh) {
     const userOk = r.cfUser == null || r.cfUser >= USER_THRESHOLD;
     const severity = !userOk && r.cfUser < 0.95 ? 'critical' : 'high';
@@ -321,19 +279,7 @@ async function main() {
       continue;
     }
     ensureLabels(labels);
-    const bodyFile = join(tmp, `${r.release.replace(/[^\w.+-]/g, '_')}.md`);
-    writeFileSync(bodyFile, body);
-    const url = gh([
-      'issue',
-      'create',
-      '--repo',
-      GH_REPO,
-      '--title',
-      title.slice(0, 140),
-      '--body-file',
-      bodyFile,
-      ...labels.flatMap(l => ['--label', l]),
-    ]);
+    const {url} = createIssue({title: title.slice(0, 140), body, labels});
     console.log(`  ✅ filed ${r.release} → ${url}`);
     filed++;
   }

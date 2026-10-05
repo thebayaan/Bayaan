@@ -40,7 +40,7 @@ Invoke the project skill `qariah-hygiene-sweep` (in `.claude/skills/`) and follo
 
 Two items the script deliberately leaves to a human read:
 
-1. **Memory single-home rule:** in `~/.claude/projects/-Users-agents-claude-qariah-v2/memory/` (the path changed with the 2026-08-30 account migration; the old `-Users-omarzarka-` directory does not exist for this account), `project_sprint_state.md` must contain ONLY sprints whose PRs are still unmerged — check each with `gh pr view N --json state`. Merged sprints' sections and their MEMORY.md index lines should be deleted (CLAUDE.md owns merged history). Verify every `[...](file.md)` link in MEMORY.md resolves. Memory-file fixes may be applied directly (memory is not the repo); repo fixes stay proposal-only.
+1. **Memory single-home rule:** in the qariah-v2 memory folder `~/.claude/projects/-$(printf %s "${HOME#/}" | tr / -)-claude-qariah-v2/memory/` (derive it each run: the folder name follows the macOS user, and it changed with each account move), `project_sprint_state.md` must contain ONLY sprints whose PRs are still unmerged — check each with `gh pr view N --json state`. Merged sprints' sections and their MEMORY.md index lines should be deleted (CLAUDE.md owns merged history). Verify every `[...](file.md)` link in MEMORY.md resolves. Memory-file fixes may be applied directly (memory is not the repo); repo fixes stay proposal-only.
 
 2. **Forward-port debt between `qariah-main` and the release branch.** Run
    `bash ~/.claude/bin/qariah-forward-port-debt.sh`. It is read-only. It lists every

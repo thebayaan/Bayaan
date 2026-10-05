@@ -47,6 +47,10 @@ cmd="$(printf '%s' "$_parsed" | sed '1d')"
 #
 #     [ cd <existing dir> (&& | ; | newline) ] [bash|sh|zsh] <path>/<policed script> [args]
 #
+# or the same with a wall clock in front (2026-09-27, see step 4a):
+#
+#     ... [bash] <path>/bounded.sh <minutes> -- [bash|sh|zsh] <path>/<policed script> [args]
+#
 # with no substitution, pipe, redirection, subshell or background operator anywhere, and
 # the policed script named exactly once. Both candidate trees — the resolved cwd AND the
 # script's own directory — are then handed back, and the caller denies if EITHER is
@@ -146,6 +150,21 @@ if len(segs) == 2:
 #    `VERIFY_FIX=1 ./scripts/ios-archive.sh --upload -y` is the documented recovery
 #    incantation for a version-drift abort.
 inv = segs[-1]
+# 4a) One wrapper is accepted: scripts/bounded.sh (a wall clock, added 2026-09-27 for the
+#     run-limits hook). Shape: [VAR=x ...] [bash|sh|zsh] <dir>/bounded.sh <minutes> -- <archive>.
+#     bounded.sh runs its command in the same directory, so the trees do not change. It must
+#     sit in the SAME directory as the archive script, so the wrapper that runs is the
+#     committed one next to the script under judgement, not a file at some other path.
+bm = re.match(
+    r'^((?:[A-Za-z_][A-Za-z_0-9]*=(?:"[^"]*"|\'[^\']*\'|[^\s]*)\s+)*)'
+    r'(?:(?:bash|sh|zsh)\s+)?("[^"]*"|\'[^\']*\'|[^\s]*bounded\.sh)\s+\d+\s+--\s+(.*)$', inv)
+bounded_dir = None
+if bm:
+    bpath = bm.group(2).strip('"\'')
+    if os.path.basename(bpath) != 'bounded.sh':
+        deny('the wrapper %r is not scripts/bounded.sh' % bpath[:60])
+    bounded_dir = resolve(tree, os.path.dirname(bpath) or '.')
+    inv = bm.group(1) + bm.group(3)
 m = re.match(
     r'^(?:[A-Za-z_][A-Za-z_0-9]*=(?:"[^"]*"|\'[^\']*\'|[^\s]*)\s+)*'
     r'(?:(?:bash|sh|zsh)\s+)?("[^"]*"|\'[^\']*\'|[^\s]+)(?:\s.*)?$', inv)
@@ -157,10 +176,12 @@ if not any(s in tok for s in SCRIPTS):
 # 5) Both candidate trees. ios-archive.sh reads the process cwd; android-archive.sh reads
 #    its own directory. Hand back both and let the caller deny on either.
 cands = [tree]
-if '/' in tok:
-    d = resolve(tree, os.path.dirname(tok))
-    if d != tree:
-        cands.append(d)
+script_dir = resolve(tree, os.path.dirname(tok)) if '/' in tok else tree
+if script_dir != tree:
+    cands.append(script_dir)
+if bounded_dir is not None and bounded_dir != script_dir:
+    deny('scripts/bounded.sh (%s) and the archive script (%s) are not in the same directory'
+         % (bounded_dir, script_dir))
 emit(*['TREE|' + c for c in cands])
 PY
 }
@@ -221,7 +242,7 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
 
     case "$verdict" in
       DENY\|*)
-        deny "AUTONOMOUS MODE: refusing an archive/publish command whose build tree cannot be read unambiguously -- ${verdict#DENY|}. Send it as: [cd <sprint worktree> &&] bash scripts/<archive script> <flags>, with no pipe, redirection, substitution or extra command. (issue #397)"
+        deny "AUTONOMOUS MODE: refusing an archive/publish command whose build tree cannot be read unambiguously -- ${verdict#DENY|}. Send it as: [cd <sprint worktree> &&] [bash scripts/bounded.sh <minutes> --] bash scripts/<archive script> <flags>, with no pipe, redirection, substitution or extra command. (issue #397)"
         ;;
     esac
 

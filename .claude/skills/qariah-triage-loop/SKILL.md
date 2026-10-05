@@ -37,8 +37,9 @@ meant to be **unattended on a daily schedule**.
 
 This loop **drafts and verifies; a human merges.** Restating the load-bearing rails:
 
-- **DRAFT PRs only.** Never `gh pr merge`, never mark ready-to-merge. `claude-code-review.yml`
-  auto-reviews each draft; a human merges after the device/OEM check one Pixel 3 can't give
+- **DRAFT PRs only.** Never `gh pr merge`, never mark ready-to-merge. The auto-sprint runs
+  `/code-review` on each draft it adopts (`claude-code-review.yml` runs only on the
+  `claude-review` label); a human merges after the device/OEM check one Pixel 3 can't give
   (hard-rule #5 / #15 — a green tsc + one-device smoke is necessary, not sufficient). **The
   sanctioned merge path is a sprint's `qariah-post-sprint` Step 0.6 adoption** — kickoff Step 3.5
   surfaces these `remediation-drafted` drafts, and post-sprint merges the sound ones into the
@@ -67,6 +68,7 @@ when not pinned / not already-fixed) is loop-eligible.** The rest are surfaced, 
 |---|---|---|---|
 | 🐛 **actionable** | `[Sentry QARIAHV2-J] diagnostic-js-stall` | **YES** | real stack / reproducible shape |
 | 🚨 incident umbrella | `[incident] cold-start-hang` | no | grouping thread, not a fix target |
+| 📦 awaiting-release | `fixed-in:<build>` (label or ledger row) | no | fix already built; `prod-close.mjs` closes it at production — not open work |
 | 📋 awaiting-merge | `remediation-drafted` | no | draft PR already open |
 | 💥 native-crash | `[Play Crash] … OutOfMemoryError` | no | no JS stack → human/device investigation |
 | 🔍 investigation | `[PostHog] funnel dropped`, any `investigate` | no | no stack — human call (real vs noise) |
@@ -79,6 +81,71 @@ when not pinned / not already-fixed) is loop-eligible.** The rest are surfaced, 
 De-dup is baked in: `loopQueue` collapses to **at most one draft per `incident:<key>`**
 (the 24-issue `cold-start-hang` umbrella never becomes 24 drafts), and skips an **entire
 incident** if any member is pinned-open in `triage-state.md` (under active human work).
+
+## Cloud mode (the routine `qariah-daily-triage`) and the cutover switch
+
+**How to tell.** `CLAUDE_CODE_REMOTE=true` means a Claude Cloud session. The routine
+prompt `.claude/routines/qariah-daily-triage.md` starts it, with `bash scripts/run-start.sh
+triage [--shadow]` and `bash scripts/cloud/setup-triage-env.sh` first. Setup, keys and hosts:
+`docs/operations/cloud-triage.md`.
+
+**What runs in the cloud:**
+
+| Step | In the cloud |
+|---|---|
+| 0 | Replaced by `setup-triage-env.sh` (it checks `gh api repos/...`; `gh api user` can fail through the proxy). It also probes each key once. Copy every `probe FAIL <service>` line into the report; that service gives no data this run, and the run goes on. |
+| 1 | Read the files only. The checkout is a fresh clone of `qariah-main`; do not `git pull`. |
+| 1.5 | Yes: `asc-phased-release.mjs status`, `release-health.mjs --dry-run`, `rollout-engagement.mjs`, the primary signal, prod-close. Call `node` directly (no `~/.claude/bin/qariah-run`: the variables are already in the environment). There is no `build/prod-close.ndjson`: run `prod-close.mjs --from-rollout --dry-run`, then without `--dry-run` (it is idempotent). **Never pause iOS** — the cloud key is read-only; report the gate to the owner. **The Android fraction in the cloud** comes from the `Android:` line of `asc-phased-release.mjs status`. The cloud Play key is view-only, so it cannot open the edit that reads the track. The line then says `Android: rollout not readable with this key ...` and, when `docs/operations/active-rollout.json` has `active:false`, the production build and state that the file records. Pass that recorded state to the card (for example `--android='complete, vc1717 (from active-rollout.json)'`). When the file has `active:true`, pass `platforms.android.current` instead (for example `--android='vc2027 20% staged since 2026-09-28 (from active-rollout.json)'`). Do item 9 (stop conditions and the ramp decision) in the cloud too. Never ask for more Play permissions. |
+| 2 | Yes, read only: `node scripts/triage-digest.mjs --json --dry-run`. |
+| 2.5 | Yes, without a device: Debug ID pivot, correlation, the `### Evidence` comment and the routing label. Write `Repro: not run (cloud session, no device)`. Use `node scripts/gh-issue.mjs view|label|comment` (REST), never `gh issue view/edit`. |
+| 3, 3.5 | **No.** Drafts and CI follow-up stay on the Mac. |
+| 4 | Yes: `review-reply.mjs list` + `draft`; the card with `node scripts/daily-card.mjs --sections=triage --post-issue='<Daily card or Daily card (shadow)>'`; the clinical block. Do not refresh the digest issue (the Diagnostics Watch digest job and the Mac own it). No PushNotification: the card comment is the notification. |
+| 4b | Yes: `node scripts/check-ci-health.mjs` (REST). |
+| — | Mac-only, never in the cloud: device repro and smoke, `review-reply.mjs post`, `asc-phased-release.mjs pause`, `link-scheduled-tasks.sh --check`, anything under `~/.claude`. |
+
+**GitHub in the cloud.** The GitHub proxy refuses GraphQL, so `gh issue list|view|edit|comment`,
+`gh pr list|view` and `gh repo view` fail. The scripts use REST (`scripts/lib/triage-common.mjs`
+→ `ghApi`). By hand, use `gh api repos/omar-zarka/qariah-v2/...` only. Do not use
+`gh api --paginate`: it follows `repositories/{id}/...` links, which the proxy refuses. Add
+`-f per_page=100 -f page=<n>` and read the pages one at a time. The proxy also refuses every
+path that does not start with `repos/` (for example `search/issues` or `user`).
+
+**The shallow clone.** The cloud clone has no git history, so the card's RELEASE WATCH cannot
+date builds. It then lists only builds in `engagement.buildsToWatch` that are above the
+production build of both platforms (`scripts/lib/release-watch.mjs`). If the rollout file
+cannot give both production builds, it lists no builds.
+
+**Shadow mode** (the first week): the routine runs `run-start.sh triage --shadow` and adds
+`--dry-run` to every command that can write. It posts only to the issue `Daily card (shadow)`.
+The marker `.claude/.shadow-run` makes the REST write helpers refuse everything else.
+
+**The cutover switch** — `triageRunsInCloud` in `docs/operations/auto-sprint-policy.json`:
+- `false` (now): the local task `qariah-daily-triage-fix-loop` runs every step, as before.
+- `true` (cutover, after the shadow week): the local task skips Part A and Steps 1.5, 2.5 and
+  4 (and 4b). It runs Steps 0–2 to read the queue, then only Steps 3 and 3.5, and reports the
+  drafts. The cloud routine posts the card to `Daily card`. `scripts/run-health.mjs` reads the
+  same switch to know where the triage lines are.
+
+## Owner actions — NEEDS YOU (every run, Mac and cloud)
+
+The owner's next steps of the cloud migration are in `docs/operations/owner-actions.json`.
+Every day, the card runs them (`daily-card.mjs` prints a `NEEDS YOU` section under the
+headline). A run that prints no card runs `node scripts/owner-actions.mjs` instead (after the
+cutover, the Mac task runs `--only=mac`). Copy each `NEEDS YOU` line to the top of the report,
+word for word. Put `WAITING` and `NOT CHECKED` lines under `OWNER-OWED`. Each check reads live
+state, so a step is done only when its check says so. The loop never marks an owner step done
+by hand. Its only edit to `owner-actions.json` is the `noFixBuilds` record of Step 1.6.
+
+When Omar replies with one of these phrases, a session (not the loop) does what the
+`replies` table in `owner-actions.json` says, in a small PR:
+
+| Reply | Item | The session |
+|---|---|---|
+| `play fixed` | `play-vitals-permission` | sets `status: "owner-acted"` + `statusDate` |
+| `switch triage to cloud` | `shadow-week` | `SHADOW=0` in the routine, `triageRunsInCloud: true`, `cutoverDate` on `phase2-decision` |
+| `billing fixed` | `github-billing` | sets `status: "done"` + `statusDate` |
+| `merge 502` | `ci-back-to-hosted` | checks the hosted dry run ended `success`, then merges PR #502 |
+| `phase 2 yes` / `phase 2 no` | `phase2-decision` | sets `status: "done"`, `statusDate`, `answer` |
 
 ## Step 0 — Connectivity guard (skip cleanly when offline)
 
@@ -120,6 +187,13 @@ It closes every open issue whose `fixed-in:<build>` (label or `triage-state.md` 
 the production build, comments the build/version/date, and resolves the matching Sentry
 issues when `SENTRY_WRITE_TOKEN` is present (say so in the report when it is not). Issues
 fixed in a newer beta stay open and are listed as waiting.
+
+A lower number is not enough (2026-09-28): the commit of the fixed-in build must also be an
+ancestor of the production commit (`scripts/lib/build-lines.mjs`). A fix on another line
+(for example a `qariah-main` beta while production ships a hotfix line) is listed as `on another
+line` and waits. An issue whose line is not certain is `held`, with the reason. Copy the
+counts into the report. A shallow clone (Claude Cloud) holds every issue: say so, and do not
+close by hand.
 
 **Then DO NOT skip the rest of this step.** Skip only the ladder-specific parts — items 1
 and 2 below, and the pause gate — because there is no ladder to report a position on. Items
@@ -242,6 +316,25 @@ failure here (the v1→v2 data migration) never files an issue at all.
    omission of this release line — note it and move on. Conversely, an entry listed there
    as *fixed* recurring IS a real regression: escalate it.
 
+9. **Stop conditions and the ramp decision** — only when the JSON has `stopConditions` and
+   `rampCheck` (added 2026-09-28 for the Android 3.2.1 (2027) ramp). Do this on every run,
+   on the Mac and in the cloud:
+   - Check each entry of `stopConditions.conditions`. Report `PASS`, `FAIL` or `TOO FEW`,
+     with the denominator. Exclude lab devices. Read `stopConditions.notAStopCondition`
+     first: a `splash_stalled` rise on 2027 is expected, not a failure.
+   - A `FAIL` goes to the first line of the report the same day, with the question "halt
+     2027?". Do not wait for the decision date.
+   - Before `rampCheck.decisionDueAtUtc`: report the soak hours and the checks. Ask nothing.
+   - At or after `rampCheck.decisionDueAtUtc`: open the report with the `NEEDS YOU` line of
+     `rampCheck.atOrAfterDue`, filled in. Repeat it on every run until the owner answers.
+   - When `rampCheck.hold.status` is `HOLDING`, the owner has answered: report the hold as
+     `rampCheck.hold.reportAs` says (a DELIBERATE HOLD with the sample so far) instead of the
+     `NEEDS YOU` question, until both `rampCheck.hold.reviewWhen` minimums are met. A `FAIL`
+     still goes to the top of the report at once.
+   - Count lab devices out of every denominator, the Sentry session count too: Sentry release
+     health includes them (2026-10-05: 101 sessions for 2027, 32 of them real).
+   - Never change the rollout. The owner's replies go to a session (`rampCheck.ownerReplies`).
+
 ### The pause gate
 
 **Read the threshold from `pauseGate.atPercent` in the JSON — never from this file.** This
@@ -336,9 +429,30 @@ that halting is the owner's call — the loop must not do it):
 - restore/migration errors materially above the baseline
 - a Play-vitals ANR or crash rate for this versionCode meaningfully above trend
 
-Halt commands, for the owner to run — never the loop:
-`scripts/android-upload-play.sh --track=production --status=halted …` ·
-`node scripts/asc-phased-release.mjs pause`
+Halt actions, for the owner to take — never the loop:
+Android: Play Console → Release → Production → Halt rollout (no script can halt a live
+release; `android-upload-play.sh` only uploads a new build) ·
+iOS: `node scripts/asc-phased-release.mjs pause`
+
+## Step 1.6 — Record what each shipped build fixes (Mac loop only; never ask Omar)
+
+`owner-actions.mjs` prints `WAITING · Build <N> has no fix record yet` for a shipped build
+that no issue claims. This is the loop's job, not Omar's. On 2026-09-27 the loop asked Omar
+about build 1726, and he could not answer it — the answer was in git. The cloud routine
+skips this step (its clone is shallow); the Mac loop does it:
+
+1. Find the build's commit: the `sha` recorded for it in `docs/operations/active-rollout.json`
+   (search the file for the build number), or `build/*.ndjson`. If neither names it, derive it
+   from `node scripts/generate-version.js` math on the branch that shipped it.
+2. List the commits since the previous shipped build on the same branch, and read their
+   `Refs|Fixes|Closes #n` lines (`git log --format=%B <prev>..<sha>`).
+3. If they name issues: `node scripts/stamp-fixed-in.mjs --build=<N> --issues=<a>,<b>`,
+   check the dry run, then run it again with `--apply`.
+4. If they name none: add `"<N>"` to `noFixBuilds` and a one-line reason to `noFixNotes` on
+   the `unclaimed-builds` item in `docs/operations/owner-actions.json`, in the loop's ledger PR
+   (`ops/triage-ledger-*`, which the auto-sprint adopts).
+5. Only if the commit cannot be found at all: put one plain line under `OWNER-OWED` that
+   names the build and says what is missing. Do not ask Omar to supply issue numbers.
 
 ## Step 2 — Enumerate the LOOP QUEUE (the taxonomy decides, not you)
 
@@ -388,24 +502,26 @@ For each candidate (from `.buckets.feedback` + `.buckets.investigation` in the S
 4. **Write the `### Evidence` block as a comment** (shape in `scripts/lib/evidence-block.mjs`
    header) and validate it:
    ```bash
-   gh issue view <n> -R omar-zarka/qariah-v2 --json body,comments -q '.body, (.comments[].body)' | node scripts/lib/evidence-block.mjs
+   node scripts/gh-issue.mjs view <n> | node scripts/lib/evidence-block.mjs
    ```
+   (`gh-issue.mjs` uses REST, so the same line works on the Mac and in the cloud. Post the
+   block with `node scripts/gh-issue.mjs comment <n> --body-file=<file>`.)
 5. **Route by the result:**
-   - **valid** → `gh issue edit <n> --add-label loop-actionable`. It enters the queue on the
+   - **valid** → `node scripts/gh-issue.mjs label <n> loop-actionable`. It enters the queue on the
      next Step 2 read (this run if you re-read; otherwise tomorrow). The remediate step
      re-validates the block before it drafts — the label alone is never enough.
    - **the fix needs a design / copy / product call** (a UX complaint, a wording change, a
-     content judgment like #110/#115) → `--add-label needs-decision` + a ONE-LINE question
+     content judgment like #110/#115) → label `needs-decision` + a ONE-LINE question
      for the owner as a comment. The daily card lists it under `HELD`. Never draft.
-   - **no evidence and no repro** → `--add-label investigate` + the matching micro-questions
+   - **no evidence and no repro** → label `investigate` + the matching micro-questions
      from `planning/bug-report-form.md` §C as a comment (the reporter, or the owner relaying
      to the reporter, answers on the issue). Never close.
    - **provable non-issue** (v1 Flutter, simulator, already fixed in a merged build) → the
      existing not-planned path with a `triage-state.md` line.
 
 > **The label is `investigate`, not `investigating`.** That is the name that exists in
-> the repo; `gh issue edit --add-label investigating` fails with `'investigating' not
-> found` and the edit is silently lost unless you read the exit line. This file said
+> the repo; adding `investigating` fails (`gh-issue.mjs label` exits 1 with a 422) and the
+> edit is silently lost unless you read the exit line. This file said
 > `investigating` in five places until 2026-09-09.
 
 Never add `bug`, `crash`, or `sentry` to a human-lane issue — those are fix orders and the
@@ -458,25 +574,46 @@ of colliding (which otherwise wedges the Maestro instrumentation — `.maestro/R
 The daily auto-sprint adopts only drafts whose checks are green, so a red check parks a fix
 indefinitely. Owner decision 2026-09-07: the loop may fix its own PRs.
 
+Select the same drafts that post-sprint Step 0.6 adopts: the `remediation-drafted` label
+OR a branch that matches `adopt.branchPatterns`. The label sits on the issue, not always on
+the PR, so the label alone misses drafts.
+
 ```bash
-gh pr list -R omar-zarka/qariah-v2 --state open --draft --label remediation-drafted \
-  --json number,headRefName,statusCheckRollup,mergeable
+gh pr list -R omar-zarka/qariah-v2 --state open --draft \
+  --json number,headRefName,labels,statusCheckRollup,mergeable \
+  -q '.[] | select((.labels|map(.name)|index("remediation-drafted")) or (.headRefName|test("^qariah/(fix|triage)-")) or (.headRefName|test("^ops/triage-ledger-"))) | select(.headRefName as $b | (($b|test("^ops/")) and ($b|test("^ops/triage-ledger-")|not)) or ($b|test("^qariah/repro-")) | not)'
 ```
 
-For each draft with a `FAILURE`/`ERROR` check or `mergeable: CONFLICTING` (cap 4 per run):
-1. `gh run view <run-id> --log-failed` (the run id is in `statusCheckRollup[].detailsUrl`).
-   Classify: **our code** (lint, tsc, a Jest assertion, branding grep, URL-leak) · **stale
+For an `ops/triage-ledger-*` branch, also check the guard in `adopt.ledgerOnlyPaths`: it
+must touch `docs/operations/triage-state.md` and nothing else, or post-sprint does not adopt
+it, so do not push to it.
+
+First run `node scripts/check-ci-health.mjs --json`. If a required gate is `gate-disabled`,
+a missing run of that gate on a draft is **infrastructure**, not the draft's problem: do not
+push to the drafts for it, and report it under `CI`.
+
+For each draft with a `FAILURE`/`ERROR` check, `mergeable: CONFLICTING`, or **no check run
+for a required gate** (`adopt.requiredWorkflows` in `docs/operations/auto-sprint-policy.json`;
+`node scripts/local-pr-checks.mjs --pr=<n>` names it) (cap 4 per run):
+1. For a failed check, read `gh run view <run-id> --log-failed` (the run id is in
+   `statusCheckRollup[].detailsUrl`). A gate that never ran has no run: classify it from the
+   `local-pr-checks.mjs` output and skip the log. Classify: **our code** (lint, tsc, a Jest assertion, branding grep, URL-leak) · **stale
    base** (conflict with `qariah-main`) · **infrastructure** (org billing "job was not
-   started", runner outage — the S26 class).
+   started", runner outage — the S26 class) · **gate never ran** (the draft's last push came
+   before the gate existed, for example a draft from before 2026-10-04).
 2. **our code** → check out the PR's own worktree, fix, run the same gate locally, commit,
    `git push` (a NEW commit — never amend). The push re-triggers the workflow; that is the
    only sanctioned way to get a new run. **stale base** → `git merge origin/qariah-main`
-   in the PR worktree, resolve, push. **infrastructure** → do nothing; report it under `CI`.
+   in the PR worktree, resolve, push. **gate never ran** → the same `git merge
+   origin/qariah-main` and push; the new push starts the gate. If the merge says "Already
+   up to date", push an empty commit instead (`git commit --allow-empty -m "ci: start the
+   required gates"`), because a push with no new commit starts nothing. **infrastructure** → do
+   nothing; report it under `CI`.
 3. Comment on the PR what changed. If the second attempt is still red, label `blocked`,
    comment, and leave it for the owner — do not loop.
 
 Never edit `.github/workflows/*`, never `gh run rerun` a scheduled workflow, never touch a PR
-that is not `remediation-drafted` (a sprint PR or a human's PR is not yours).
+outside the selection above (a sprint PR or a human's PR is not yours).
 
 ## Step 4 — Refresh the digest. Report. Never merge.
 
@@ -602,11 +739,12 @@ QUEUE
   digest         <url>
 
 CI
-  <status>       <n> gate-fail · <n> cron-stalled · <n> ok
+  <status>       <n> gate-fail · <n> gate-disabled · <n> gate-silent · <n> cron-stalled · <n> ok
   <detail line per failure: workflow — cause — run url>
 
 OWNER-OWED
   1. <action> — <deadline or trigger>
+  <each WAITING / NOT CHECKED line from the owner actions, word for word>
 ```
 
 Rules for the block:
@@ -648,8 +786,13 @@ grace) / `idle` (event-gated, e.g. the `@claude` workflow) — separating **gate
 failures + stalled crons (ALERT)** from **advisory failures (WARN)**. The advisory
 set (`Claude Code Review`, `EAS Update Preview`) can error transiently (a
 review-agent usage-limit / oversized diff) without CI being broken, so those are a
-WARN, not an ALERT. Disabled workflows (`Promote beta → prod`, `Test`) are listed
-as expected, never flagged.
+WARN, not an ALERT. A required gate (`adopt.requiredWorkflows`: `Branding Conformance`,
+`Lint & Typecheck`, `Test`) gets its own query of push runs on each production line.
+It is an ALERT when it is disabled or not found (`gate-disabled`), when it has no push
+run on `qariah-main`, or its newest trunk run is more than 24 h older than the newest
+`qariah-main` commit (`gate-silent`), or when its newest push run on any production line
+failed. A gate whose runs could not be read is "not checked", and the headline then never
+says healthy. Other disabled workflows are listed, not flagged.
 
 Fold the one-line 🩺 verdict into the Step 4 report. For any **ALERT** — a hard
 gate like Branding Conformance failing, or a cron that stopped — name the workflow

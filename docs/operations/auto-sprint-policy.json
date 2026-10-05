@@ -2,27 +2,48 @@
   "_comment": "Scope policy for the DAILY AUTO-SPRINT (scheduled task qariah-daily-auto-sprint → qariah-sprint-run in policy mode). This file REPLACES GATE 1 (owner approves scope) for bug-fix sprints: the runner computes the scope from the triage digest + this file and logs it instead of asking. Owner decision 2026-09-07: bug fixes ship to internal beta by themselves; only feature requests, UX/copy judgments, and fixes without a device repro or crash pointer wait for the owner. Edit this file to change what the auto-sprint may touch; never hardcode the same values in a skill.",
   "version": 1,
   "mode": "policy",
+  "runLimits": {
+    "_comment": "Hard limits for every scheduled run (planning/claude-cloud-migration-plan.md §9). ONE block holds every value; do not copy a value into a skill or a prompt. Readers: .claude/hooks/qariah-run-limits.sh (tool-call cap, wall clock, repeat stop, unbounded long commands), scripts/run-start.sh (disk floor, stale markers), scripts/bounded.sh users (commandMinutes). The hook and run-start.sh read this block from origin/qariah-main, so a change takes effect when it merges. The tool-call cap counts main-thread calls only; subagent calls are recorded but not capped. Calibration: loop days with no output used 33-95 calls; the clean ships on 09-10 and 09-24 used 126-188 main-thread calls and up to ~5 h 10 min.",
+    "triage": { "maxToolCalls": 150, "maxWallMinutes": 90 },
+    "drafts": { "maxToolCalls": 200, "maxWallMinutes": 180 },
+    "autoSprint": { "maxToolCalls": 350, "maxWallMinutes": 360 },
+    "commandMinutes": { "default": 15, "build": 45, "upload": 60 },
+    "boundedCommands": "xcodebuild|gradlew|maestro|eslint|jest|npm (run|test)|pod install|expo export",
+    "repeatStop": { "sameCallInARow": 3, "sameAgentResultInARow": 3 },
+    "diskFloorGB": { "build": 28, "other": 5 },
+    "staleMarkerHours": 8
+  },
+  "_triageRunsInCloud": "The cutover switch of the cloud triage routine (planning/claude-cloud-migration-plan.md §12 Phase 1, docs/operations/cloud-triage.md). false (before the cutover, and during the shadow week 2026-09-28 to 2026-10-02): the local 1pm task qariah-daily-triage-fix-loop runs every step, and the cloud routine runs in shadow mode and posts to the issue 'Daily card (shadow)'. true (now, since the cutover on 2026-10-03, PR #526): the local task drops Part A and Steps 1.5, 2.5 and 4 and keeps Steps 3 and 3.5 only; the routine posts the card to 'Daily card'. To roll back, set it to false and pause the routine (docs/operations/cloud-triage.md §3). scripts/run-health.mjs reads it to know where the triage lines are.",
+  "triageRunsInCloud": true,
   "adopt": {
     "_comment": "Draft PRs the daily fix loop already opened, reviewed twice, and smoke-tested. Adopt = merge into the sprint branch so they ride Tier 1 + /code-review + the Tier-2 release boot gate + beta. DISCOVERY (fixed 2026-09-07 after the e2e dry run found the label on the ISSUES only): a PR is a loop draft when it carries the label OR its branch matches a loop pattern; either alone is enough.",
     "label": "remediation-drafted",
     "branchPatterns": [
       "^qariah/fix-",
-      "^qariah/triage-"
+      "^qariah/triage-",
+      "^ops/triage-ledger-"
     ],
     "excludeBranchPatterns": [
-      "^ops/",
+      "^ops/(?!triage-ledger-)",
       "^qariah/repro-"
+    ],
+    "_ledgerComment": "`ops/triage-ledger-*` was added to branchPatterns on 2026-09-24, owner decision. It had been caught by the blanket `^ops/` exclude, which meant a ledger PR the loop opens had NO route to merge at all \u2014 the loop never merges (hard rule) and this adoption step is the only sanctioned path. Four accumulated between 09-13 and 09-24 (#419, #441, #454, #483) and #454 drifted into a conflict purely from waiting; all four were consolidated into #487. The exclude is now a negative lookahead, so every OTHER `ops/` branch stays excluded exactly as before. GUARD: a ledger PR touches `docs/operations/triage-state.md` and NOTHING else. Check the file list before adopting on this pattern \u2014 an `ops/triage-ledger-*` branch carrying anything else is not a ledger PR.",
+    "ledgerOnlyPaths": [
+      "docs/operations/triage-state.md"
     ],
     "requireChecksGreen": true,
     "checksGreenScript": "node scripts/local-pr-checks.mjs --pr=<n>",
-    "localChecksFallback": {
-      "_comment": "TEMPORARY — owner decision 2026-09-21. GitHub Actions cannot start jobs (account billing) since 2026-09-14, so no PR can have green checks. Until `until`, a check that failed ONLY with the billing message counts as green when its local equivalent passes on the PR head (gate workflows) or is ignored (advisory workflows). Any other failure still blocks. The fallback turns itself off after `until`; delete this block when Actions runs green again.",
-      "until": "2026-10-01",
-      "advisoryWorkflows": [
-        "Claude Code Review",
-        "EAS Update Preview"
-      ]
-    },
+    "advisoryWorkflows": [
+      "Claude Code Review",
+      "EAS Update Preview"
+    ],
+    "requiredWorkflows": [
+      "Branding Conformance",
+      "Lint & Typecheck",
+      "Test"
+    ],
+    "_requiredComment": "A PR is green only when each of these gates has a check run on it. A draft whose last push came before a gate existed has no run of that gate. scripts/local-pr-checks.mjs then reports NOT GREEN. Triage-loop Step 3.5 merges qariah-main into the draft and pushes, and that push starts the gate. scripts/check-ci-health.mjs reads the same list.",
+    "_advisoryComment": "A failed check of an advisory workflow does not block adoption (the same set check-ci-health.mjs reports as WARN, not ALERT). Both run only on demand since 2026-09-27.",
     "requireMergeableAgainstBase": true,
     "max": 8
   },

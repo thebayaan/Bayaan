@@ -77,8 +77,27 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # is a perfectly ordinary way to call it. That call read the OTHER tree's branch
 # to choose prod-vs-beta and then patched THIS tree's files. `git -C "$REPO_ROOT"`
 # below closes the same gap for the branch read, and mirrors what
-# android-archive.sh:117 and android-upload-play.sh:311 have always done.
+# the `git -C "$REPO_ROOT"` calls in android-archive.sh and
+# android-upload-play.sh have always done.
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
+# Refuse to run from a shell whose cwd is inside a DIFFERENT git checkout
+# (2026-09-27). An Android AAB build for one worktree, started from the main
+# checkout, derived the main checkout's commit count and wrote versionCode
+# 2428 / versionName 3.2.2 where 2027 / 3.2.1 was correct. generate-version.js
+# now runs git with `-C <its own repo>`, so the number no longer depends on
+# cwd; this guard stops the operator confusion that caused the mix-up. A cwd
+# outside any git checkout is allowed, because no other tree can be meant.
+SCRIPT_REPO_TOP="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
+CWD_REPO_TOP="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+if [ -n "$CWD_REPO_TOP" ] && [ "$CWD_REPO_TOP" != "$SCRIPT_REPO_TOP" ]; then
+    echo "FATAL: the shell is in a different checkout from this script." >&2
+    echo "  cwd checkout:    $CWD_REPO_TOP" >&2
+    echo "  script checkout: $SCRIPT_REPO_TOP" >&2
+    echo "  Run it from the checkout you want to build:" >&2
+    echo "    cd \"$SCRIPT_REPO_TOP\" && bash scripts/$(basename "${BASH_SOURCE[0]}") ..." >&2
+    exit 1
+fi
 cd "$REPO_ROOT"
 
 # Force UTF-8 locale for CocoaPods. Ruby 3.3 + CocoaPods 1.16.x raise

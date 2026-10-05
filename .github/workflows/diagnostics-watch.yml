@@ -43,7 +43,8 @@
 #                  recurs on a newer build.
 #   9. release-health      — scripts/release-health.mjs: Sentry crash-free
 #                  sessions/users per release; files a `release-health` issue below
-#                  the §3 gates and emits health_ok for the promote gate.
+#                  the §3 gates. It also emits health_ok, which no workflow
+#                  has ever read.
 #
 # FINAL: digest — scripts/triage-digest.mjs upserts ONE pinned "📊 Daily Triage
 #   Digest" issue (loop queue / native crashes / reviews / release-health / feature
@@ -121,7 +122,7 @@ permissions:
 jobs:
   sentry:
     name: Sentry → issues
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       filed: ${{ steps.run.outputs.filed }}
@@ -149,7 +150,7 @@ jobs:
 
   posthog:
     name: PostHog → issues
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       filed: ${{ steps.run.outputs.filed }}
@@ -178,7 +179,7 @@ jobs:
 
   playstore:
     name: Play vitals → issues
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       filed: ${{ steps.run.outputs.filed }}
@@ -204,7 +205,7 @@ jobs:
 
   play-reviews:
     name: Play reviews → issues
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       filed: ${{ steps.run.outputs.filed }}
@@ -230,7 +231,7 @@ jobs:
 
   appstore-reviews:
     name: App Store reviews → issues
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       filed: ${{ steps.run.outputs.filed }}
@@ -261,7 +262,7 @@ jobs:
 
   testflight-feedback:
     name: TestFlight feedback → issues
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       filed: ${{ steps.run.outputs.filed }}
@@ -302,7 +303,7 @@ jobs:
     # that it refreshes server-side every day regardless of the laptop — silently did
     # not update. `!cancelled()` still stops the job on a real workflow cancellation.
     if: ${{ !cancelled() }}
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -332,7 +333,7 @@ jobs:
     # that it refreshes server-side every day regardless of the laptop — silently did
     # not update. `!cancelled()` still stops the job on a real workflow cancellation.
     if: ${{ !cancelled() }}
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -373,7 +374,7 @@ jobs:
     # that it refreshes server-side every day regardless of the laptop — silently did
     # not update. `!cancelled()` still stops the job on a real workflow cancellation.
     if: ${{ !cancelled() }}
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       health_ok: ${{ steps.run.outputs.health_ok }}
@@ -412,7 +413,7 @@ jobs:
     # Same reasoning as above, one level down: the digest must publish even if an
     # upstream pass failed, because a stale pinned digest is worse than a partial one.
     if: ${{ !cancelled() }}
-    runs-on: [self-hosted, qariah-mac] # TEMP-SELFHOSTED until 2026-10-01 — revert to ubuntu-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5

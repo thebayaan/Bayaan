@@ -12,24 +12,48 @@ retired, or changes status — it exists so automation status is never ambiguous
 
 ## GitHub Actions (`.github/workflows/`)
 
-**Billing/firing state (2026-06-05):** healthy — runs are executing and billing
-is NOT blocked. (Sprint 25 saw an org-level Actions billing block that failed
-all checks identically; that has since cleared. If you see a uniform
-"FAILURE / The job was not started because recent account payments have failed",
-it's billing infra, not code — CLAUDE.md Sprint 26 learning #1.)
+**Billing/firing state (2026-09-27):** GitHub Actions stopped on 2026-09-14 22:10 UTC
+because a payment failed ("recent account payments have failed or your spending limit
+needs to be increased"). From 2026-09-23 the workflows ran on the owner's Mac as the
+self-hosted runner `qariah-mac` (PR #467). **They run on GitHub-hosted `ubuntu-latest`
+runners again** once the payment works. Set the Actions spending limit above $0 (GitHub →
+Settings → Billing and plans), so an overage slows the bill instead of stopping CI. A
+uniform "The job was not started because recent account payments have failed" on every
+check is billing, not code (CLAUDE.md Sprint 26 learning #1).
+
+### Runners
+
+| Runner | Used by | Status |
+|---|---|---|
+| GitHub-hosted `ubuntu-latest` | every workflow in the table below | ✅ **current** |
+| Self-hosted `qariah-mac` (the owner's Mac, `~/actions-runner`, launchd agent `actions.runner.omar-zarka-qariah-v2.qariah-mac`) | none since this change | 🗑️ **retired** — remove it (steps below) |
+
+**Remove the self-hosted runner** (after the first green hosted run of Diagnostics Watch):
+
+```bash
+cd ~/actions-runner
+./svc.sh stop        # stop the launchd agent
+./svc.sh uninstall   # remove ~/Library/LaunchAgents/actions.runner.omar-zarka-qariah-v2.qariah-mac.plist
+./config.sh remove --token "$(gh api -X POST repos/omar-zarka/qariah-v2/actions/runners/remove-token --jq .token)"
+```
+
+Then open GitHub → the repository → Settings → Actions → Runners and check that
+`qariah-mac` is gone (if it is still there, select it → Remove). After that you can delete
+`~/actions-runner`.
 
 | Workflow | Trigger | Does | Secrets | Status | Disposition |
 |---|---|---|---|---|---|
 | `diagnostics-watch.yml` | cron `13 8 * * *` (**once daily** ~08:13 UTC; was twice-daily, changed S37.2) + dispatch | **6 FILE-ONLY lanes → GitHub issues**, deduped + capped: `sentry` · `posthog` · `play-vitals` (ANR/crash) · `play-reviews` · `appstore-reviews` · `testflight-feedback`; **+ 3 cross-source passes** (`incident-correlate` umbrellas · `triage-lifecycle` resolve/reopen · `release-health` gate); **+ a `digest` job** — `scripts/triage-digest.mjs` upserts the pinned "📊 Daily Triage Digest" using the canonical `scripts/lib/triage-taxonomy.mjs`, so the bucketed summary stays current **server-side daily even when the laptop fix-loop never runs**. Root-causing is the local daily fix-loop (`qariah-daily-triage-fix-loop` task → `qariah-triage-loop` skill), sequenced LATER the same day; it consumes the digest's `loopQueue`. Play-vitals filters legacy-v1 (Flutter, versionCode < 500) noise. | `SENTRY_READ_TOKEN`, `POSTHOG_PERSONAL_API_TOKEN`, `POSTHOG_PROJECT_ID`, `GOOGLE_PLAY_SA_JSON` (vitals + reviews), `APP_STORE_CONNECT_API_KEY_ID` / `_ISSUER_ID` / `_API_KEY_P8_B64` (reviews + TestFlight); optional `DIGEST_WEBHOOK_URL` (digest push) | ✅ green | **keep** — primary user-issue intake + daily summary |
 | `branding-conformance.yml` | push + PR | lints for hardcoded `Bayaan` / `thebayaan.com` outside `config/branding.*` | none | ✅ green | **keep** (hard CI gate) |
-| `lint.yml` | push + PR | ESLint (`no-dupe-keys: error` since S29) | none | ✅ green | **keep** |
-| `test.yml` | push + PR | unit tests (`verify-version-sync` etc.) | none | ✅ green | **keep** |
-| `claude-code-review.yml` | pull_request | runs `/code-review` on the PR | `CLAUDE_CODE_OAUTH_TOKEN` | ✅ green (2–12 min) | **keep** — this is our PR-review automation |
+| `lint.yml` | push + PR to `qariah-main` and `release/**` (since 2026-10-03; before that it targeted upstream's `main`/`develop` and never ran here). A push or PR to a release branch uses THAT branch's copy of the file: `release/3.2.0-pre-sdk56` and `hotfix/3.2.0-anr-splash` still target `main`/`develop`, so no typecheck runs there. A release branch cut from `qariah-main` after 2026-10-03 gets the gate. | TypeScript and a JS duplicate-key check (blocking); Prettier + full ESLint (advisory, `continue-on-error`) | none | 🆕 first runs from 2026-10-03 | **keep** |
+| `test.yml` | push + PR to `qariah-main` / `release/**` (each branch uses its own copy; `release/3.2.0-pre-sdk56` lists `release/**` too) | Jest (`npm run test:ci`), then the `node --test` script tests (`scripts/__tests__/*.test.mjs`) | none | 🆕 re-enabled 2026-10-03 (it was `disabled_manually` with zero runs, so the earlier ✅ was wrong). `scripts/check-ci-health.mjs` raises an ALERT when a required gate is not active, or has no push run on `qariah-main`. | **keep** |
+| `claude-code-review.yml` | **on demand only:** the `claude-review` label on a PR (since 2026-09-27; it used 645 min in 30 days) | runs `/code-review` on the PR | `CLAUDE_CODE_OAUTH_TOKEN` | ✅ when started by the label | **keep** — the daily auto-sprint runs `/code-review` itself on what it ships |
 | `claude.yml` | `@claude` mention on PR comment / review | on-demand Claude assist | `CLAUDE_CODE_OAUTH_TOKEN` | ✅ (on-demand) | **keep** |
-| `eas-update-preview.yml` | push (non-main) + `pull_request_target` (author-gated) + dispatch | EAS OTA preview build | `EXPO_TOKEN` | ✅ on push; **skipped** on fork PRs (author allowlist — security model in file header) | **keep** — note the author gate is intentional |
+| `eas-update-preview.yml` | **manual only:** dispatch (Actions tab → Run workflow → pick the branch) or the `eas-preview` label on a PR (fork PRs also need the author allowlist). No push trigger since 2026-09-27. | EAS OTA preview build | `EXPO_TOKEN` | ✅ when started by hand; a push does not start it (security model in file header) | **keep** — note the author gate is intentional |
 | `publish-trending.yml` | cron `0 0,12 * * *` (twice daily) + dispatch | regenerates `top-reciters.json` in R2 from PostHog | `POSTHOG_PERSONAL_API_TOKEN`, `POSTHOG_PROJECT_ID`, `POSTHOG_HOST`, `CF_ACCT_ID`, `CF_ACCESS_ID`, `CF_SECRET_KEY`, `CF_BUCKET` | ✅ green — **fired successfully 2026-06-06 03:52** (TECH_DEBT #40 secrets confirmed set) | **keep** |
-| `promote-beta-to-prod.yml` | cron `0 12 */2 * *` (every 2 days) + dispatch (`force`) | promotes a soaked beta → prod after a 7-day timer | `GOOGLE_PLAY_SA_JSON_B64` (+ ASC API key) | ⚠️ recently **fixed in #50** (was failing fast); not yet observed green on its cron | **monitor** — confirm the next 2-day cron fire is green; if not, dispatch manually to debug |
+| ~~`promote-beta-to-prod.yml`~~ | — | PR #529 **deleted** it on 2026-10-03, with `scripts/release-cadence.sh`. It never ran a job: all 77 push runs (2026-05-25 to 2026-06-06) failed YAML validation, and then the owner set it to `disabled_manually`. It also read `build/release-soak.json`, which `.gitignore` ignores. It would also have set every production release to `completed` (100%) and reported success on a failed `curl`. Production stays an owner action. Android upload: `scripts/android-archive.sh --bundle --prod`, then `scripts/android-upload-play.sh --track=production --status=draft` (or `inProgress` with a fraction). Android ramp, halt or complete of a live release: the Play Console (no script does this). iOS: `scripts/asc-phased-release.mjs`. | — | — | **gone** |
 | `upstream-sync.yml` | cron `0 16 * * 1` (Mondays) + dispatch | merges `upstream/develop` on a dated branch → clean opens a PR into `qariah-main`, conflicts open a tracking issue; dedup-guarded; **never auto-merges** | `GITHUB_TOKEN` (optional `UPSTREAM_SYNC_PAT` so the PR triggers CI) | ✅ **conflict path verified green** (filed issue #229, 2026-06-23 via `actions/github-script`). **S37.1: clean-path `gh pr create` also migrated to `github.rest.pulls.create`** — both write paths now use `github.token` directly, immune to the checkout-persisted-credential failure. Scheduled "19:27" runs are just GitHub delaying the 16:00 cron. | **keep** — replaces the dead declarative cron below |
+| `run-health.yml` | cron `30 23 * * *` (23:30 UTC) + dispatch (`dry_run`) | `scripts/run-health.mjs`: checks the pinned issues "Daily card" / "Daily card (shadow)" for today's triage card (by 22:00 UTC) and one `run-health` line per scheduled run (triage, drafts, autoSprint) with status DONE or SKIPPED; else opens or updates ONE `run-health` issue assigned to the owner | `GITHUB_TOKEN` | 🆕 2026-09-27 (Phase 1) | **keep** — the only check that a scheduled run left its output (plan §11) |
 
 ## Claude scheduled-tasks (the `scheduled-tasks` MCP runtime — what actually fires)
 
@@ -40,11 +64,31 @@ repo, which have **no runtime** (see the dead-cron note below).
 
 | Task id | Schedule | Does | Status | Disposition |
 |---|---|---|---|---|
-| `qariah-daily-triage-fix-loop` | daily `0 13 * * *` (1pm PT — local; **after** the 08:13 UTC diagnostics-watch run) | invokes the `qariah-triage-loop` skill: connectivity-guard → enumerate the **loop queue** via `scripts/triage-digest.mjs --json` (canonical taxonomy — de-duped by incident; excludes reviews / native-OOM / release-health / investigations / feedback / pinned / fixed) → per-issue isolated fix + two-stage review + Pixel-3 release smoke → **DRAFT PR each**; closes provable non-issues as not-planned; refreshes the pinned digest; **probes CI health via `scripts/check-ci-health.mjs`** (failing workflows + stalled crons → reported, never fixed — Step 4b); never merges, skips offline, never writes external state. The remediation half of the pipeline. | 🆕 added Sprint 37 (S37.3); **ACTIVE since 2026-06-27** — `qariah-triage-loop` is now on `qariah-main` (#236 merged), so the step-2 guard passes and the loop runs for real on online days. **Taxonomy overhaul 2026-06-29** (`scripts/lib/triage-taxonomy.mjs` + digest). | ✅ **keep (owner-confirmed 2026-06-27)** — enabled, next run daily 1:05 PM PT; disable via `list_scheduled_tasks` + `update_scheduled_task` if ever undesired |
-| `qariah-daily-auto-sprint` | daily `0 15 * * *` (3pm PT — two hours **after** the 1pm fix loop) | invokes `qariah-sprint-run` in **policy mode** (`docs/operations/auto-sprint-policy.json` replaces GATE 1): adopts the loop's green `remediation-drafted` drafts + evidence-backed loop-actionable pickups → Tier 1 → `/code-review` (+ `/security-review` when flagged) → Tier-2 **release boot-gate both platforms** → **internal** beta on both stores → Step 14b `fixed-in:<build>` ledger + `buildsToWatch` → **Step 16 `gh pr merge --merge`** when every gate is green. Holds feature / `needs-decision` / no-evidence items for the owner (card `HELD`). Skips with `nothing to ship` when the scope is empty; skips when a platform device is unavailable. Never public-beta / prod / rollout changes (hook-enforced). | ✅ **REGISTERED 2026-09-07 15:04 PT** after the supervised first run PASSED: adopted 5 drafts (#372 #371 #369 #368 #363), `/code-review` caught a merge regression (#358 on QCF) and it was fixed in-run, Tier-2 8/8 smoke on iPhone 16 Pro sim + `qariah-anr` emulator, **3.2.2 (1769)** on TestFlight beta (UUID `07f2ae5e-…`) + Play internal, PR #386 merged `9427dac3`. Lessons folded into the task prompt: disk ≥12 GB before the archive, boot the sim/emulator itself, a11y-bridge recovery, version reconciliation against the last uploads. | **keep** — owner decision 2026-09-07: bug fixes ship daily by themselves |
+| `qariah-daily-triage-fix-loop` | daily `0 13 * * *` (1pm PT — local; **after** the 08:13 UTC diagnostics-watch run) | **Since the 2026-10-03 cutover (PR #526, `triageRunsInCloud: true`) this task runs Steps 3 and 3.5 only (draft PRs and their CI follow-up); the cloud routine `qariah-daily-triage` does the rest.** invokes the `qariah-triage-loop` skill: connectivity-guard → enumerate the **loop queue** via `scripts/triage-digest.mjs --json` (canonical taxonomy — de-duped by incident; excludes reviews / native-OOM / release-health / investigations / feedback / pinned / fixed) → per-issue isolated fix + two-stage review + Pixel-3 release smoke → **DRAFT PR each**; closes provable non-issues as not-planned; refreshes the pinned digest; **probes CI health via `scripts/check-ci-health.mjs`** (failing workflows + stalled crons → reported, never fixed — Step 4b); never merges, skips offline, never writes external state. The remediation half of the pipeline. | 🆕 added Sprint 37 (S37.3); **ACTIVE since 2026-06-27** — `qariah-triage-loop` is now on `qariah-main` (#236 merged), so the step-2 guard passes and the loop runs for real on online days. **Taxonomy overhaul 2026-06-29** (`scripts/lib/triage-taxonomy.mjs` + digest). | ✅ **keep (owner-confirmed 2026-06-27)** — enabled, next run daily 1:05 PM PT; disable via `list_scheduled_tasks` + `update_scheduled_task` if ever undesired |
+| `qariah-daily-auto-sprint` | daily `0 15 * * *` (3pm PT — two hours **after** the 1pm fix loop) | **DISABLED during the Android 3.2.1 (vc2027) soak** (owner decision 2026-09-27, `docs/operations/active-rollout.json` → `ownerDecision2026_09_27_androidRamp.autoSprint`); only the owner turns it back on. invokes `qariah-sprint-run` in **policy mode** (`docs/operations/auto-sprint-policy.json` replaces GATE 1): adopts the loop's green `remediation-drafted` drafts + evidence-backed loop-actionable pickups → Tier 1 → `/code-review` (+ `/security-review` when flagged) → Tier-2 **release boot-gate both platforms** → **internal** beta on both stores → Step 14b `fixed-in:<build>` ledger + `buildsToWatch` → **Step 16 `gh pr merge --merge`** when every gate is green. Holds feature / `needs-decision` / no-evidence items for the owner (card `HELD`). Skips with `nothing to ship` when the scope is empty; skips when a platform device is unavailable. Never public-beta / prod / rollout changes (hook-enforced). | ✅ **REGISTERED 2026-09-07 15:04 PT** after the supervised first run PASSED: adopted 5 drafts (#372 #371 #369 #368 #363), `/code-review` caught a merge regression (#358 on QCF) and it was fixed in-run, Tier-2 8/8 smoke on iPhone 16 Pro sim + `qariah-anr` emulator, **3.2.2 (1769)** on TestFlight beta (UUID `07f2ae5e-…`) + Play internal, PR #386 merged `9427dac3`. Lessons folded into the task prompt: disk ≥12 GB before the archive, boot the sim/emulator itself, a11y-bridge recovery, version reconciliation against the last uploads. | **keep** — owner decision 2026-09-07: bug fixes ship daily by themselves |
 | `daily-claude-backup` | daily | `~/.claude` memory/config backup (disaster recovery) | ✅ enabled | **keep** |
 | `bi-weekly-claude-self-improvement` | Wed (`0 23 * * 3`) | reflective self-improvement pass | ✅ enabled, fired 2026-06-04 | **keep** |
 | `bayaan-extraction-poll` | (disabled) | legacy audio/mushaf extraction poll | ⏸ permanently disabled 2026-05-10 | **keep disabled** (audio/mushaf extraction is paused — `bayaan-platform/archive`) |
+
+### Run safety for scheduled runs (added 2026-09-27, `planning/claude-cloud-migration-plan.md` Phase 0)
+
+| Part | Where | Does |
+|---|---|---|
+| `runLimits` | `docs/operations/auto-sprint-policy.json` | ONE block with every limit: tool-call cap and wall clock for each task (`triage`, `drafts`, `autoSprint`), minutes for long commands, the repeat stop, the disk floors, the stale-marker age. |
+| Run-limits hook | `.claude/hooks/qariah-run-limits.sh` (+ `.cjs`), wired in `.claude/settings.json` (matcher `*`) | In a session that ran `run-start.sh`: counts tool calls, stops the run at the cap or the wall clock, stops the same call 3 times in a row, denies a long command without `bounded.sh`. Does nothing in an interactive session. |
+| `scripts/bounded.sh <min> -- <cmd>` | repo | Kills the whole process group of a command at its limit (exit 124). |
+| `scripts/run-start.sh <task>` | repo | First action of each scheduled run: prints the limits, removes stale markers, runs preflight, checks the small disk floor (5 GB). |
+| `scripts/disk-floor.sh build` | repo | The auto-sprint runs it before the first build, only when the scope is not empty: 28 GB free on `$HOME`, one DerivedData purge, else stop with FAILED. |
+| `scripts/run-end.sh <task> <status> [build]` | repo | Last action of each scheduled run: ends the limits, removes `.claude/.autonomous-run` (autoSprint), posts `run-health ...` on the pinned **"Daily card"** issue (label `ops`; created on the first run). |
+| Guard tests | `.claude/hooks/test-guards.sh` | Feeds crafted inputs to both hooks. Exit 0 = all pass. |
+
+The 1pm loop runs as task `drafts` (it can draft code). The 3pm auto-sprint runs as task `autoSprint`. `triage` is for the Phase 1 cloud routine.
+
+### Cloud routine (Phase 1, added 2026-09-27)
+
+| Routine | Schedule | Does | Status |
+|---|---|---|---|
+| `qariah-daily-triage` (Claude Cloud, environment `qariah-triage`) | daily 13:07 PT | `.claude/routines/qariah-daily-triage.md`: the triage loop in Cloud mode (rollout watch, prod-close, investigate, review-reply drafts, CI health, the card with an INTAKE line) → posts the card on the pinned issue. Read-only keys; writes no code. | ✅ live since the 2026-10-03 cutover (PR #526: `SHADOW=0`, `triageRunsInCloud: true`); posts the card on "Daily card". Routine `trig_018UMSSoSwR8W1C3GQLCpKMe`. Setup and rollback: `docs/operations/cloud-triage.md`. |
 
 > Upstream-sync is NOT a scheduled-task — it's the `upstream-sync.yml` GitHub
 > Action (above). The scheduled-task option was considered + declined in favor of
@@ -90,8 +134,8 @@ variables → Actions, or `gh secret set UPSTREAM_SYNC_PAT`). Set the value via 
 
 ## PR review / merge policy
 
-- **Review:** `claude-code-review.yml` runs `/code-review` on every PR
-  (human-in-loop). Keep.
+- **Review:** the daily auto-sprint runs `/code-review` on every PR it ships.
+  `claude-code-review.yml` runs only when someone adds the `claude-review` label.
 - **Merge:** **human-in-loop by default.** Even a fully-green, zero-conflict
   weekly upstream-sync PR awaits a human merge — the upstream-absorption surface
   is exactly where silent regressions hide (S29 rule #5: an upstream sync always
@@ -101,8 +145,7 @@ variables → Actions, or `gh secret set UPSTREAM_SYNC_PAT`). Set the value via 
   `/code-review` with no High, the Tier-2 release boot-gate on both platforms,
   and both internal uploads succeeded. Everything else — upstream syncs, the
   loop's draft PRs, human sprints — still waits for a person.
-- **Publish-guard hook:** wired at the USER level in `~/.claude/settings.json`
-  (`PreToolUse` → `Bash`) so every worktree gets it; the command runs
-  `.claude/hooks/qariah-publish-guard.sh` only when the current project has one
-  and exits 0 elsewhere. Re-wire after a settings reset; `qariah-sprint-run`
-  "One-time setup" has the block.
+- **Publish-guard hook:** wired in the COMMITTED `.claude/settings.json`
+  (`PreToolUse` → `Bash`) since 2026-09-27, so every checkout of `qariah-main`
+  and every cloud session gets it. Until then it was wired only at the USER level
+  in `~/.claude/settings.json` on the Mac. Test: `bash .claude/hooks/test-guards.sh`.

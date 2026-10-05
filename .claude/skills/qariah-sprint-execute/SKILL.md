@@ -38,7 +38,7 @@ Each task gets a checkbox and this shape — **no placeholders, no "TBD", no "ad
 - [ ] Task N
 ```
 
-**Before writing a task that requires diverging from upstream Bayaan, run the `upstream-first-refactor-check` skill** and record the verdict in the task's fork-discipline flags. Default to upstreaming (operating principle #1).
+**Before writing a task that requires diverging from upstream Bayaan, run the `upstream-first-refactor-check` skill** and record the verdict in the task's fork-discipline flags. Default to upstreaming (operating principle #1). If that check calls for an upstream RFC PR, use the `qariah-rfc-author` skill to write it.
 
 Create a TodoWrite tracker mirroring the task list so progress is visible in-session. Then **present the task plan to the user in one short summary and proceed unless they object in the same turn** (soft gate — same posture as kickoff Step 4).
 
