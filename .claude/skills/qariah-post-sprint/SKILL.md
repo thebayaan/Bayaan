@@ -78,8 +78,11 @@ The regression harness (`.maestro/flows/` + the `docs/operations/regression-test
 - **No user-facing surface changed** (infra / upstream-absorption / doc / ops-only sprint) → state "no regression-suite change owed" in the retro. Don't invent flows for a binary-identical tree.
 
 This is what makes the suite cover "all features over time" without anyone re-auditing the whole app each sprint — coverage accretes one sprint at a time at the moment the feature ships.
-8. **Update CLAUDE.md** — latest-sprint summary + any new standing rules.
-9. **Update memory + compact session.**
+8. **Update CLAUDE.md — rotation discipline (2026-07-19).** Prepend the new dated entry under `## Last updated`, then:
+   - Fold the sprint's new standing rules into the themed **"Standing rules (consolidated)"** section — dedupe against what's already there (extend an existing rule rather than adding a near-duplicate). The themed section is the canonical home; the dated entry may still narrate them.
+   - Keep only the **2–3 newest** dated entries in full: collapse the now-oldest full entry into a one-liner in **"Dated history (collapsed)"** (date — title + PR — outcome clause — pointer to retro/handoff), after verifying its rules made it into the themed section.
+   CLAUDE.md loads into every session and every subagent — narrative belongs in `planning/retro-*` + `planning/handoffs/*`, not here.
+9. **Update memory + compact session — single-home rule (2026-07-19).** Memory (`~/.claude/projects/-$(printf %s "${HOME#/}" | tr / -)-claude-qariah-v2/memory/` — derive the folder from `$HOME`, never write it as a literal) holds a sprint's close record ONLY while its PR is unmerged: ONE line in `MEMORY.md` "Current state" + the verbatim record in `project_sprint_state.md`. When any sprint PR merges to `qariah-main`, DELETE its memory section + index line (CLAUDE.md's entry takes over) — prune any previously-merged sprints you notice while here. Never mirror CLAUDE.md-owned content (hard rules, fork/branding discipline, upstream posture, strategy) into memory.
 
 ---
 
