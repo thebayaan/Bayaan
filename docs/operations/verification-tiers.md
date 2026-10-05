@@ -43,7 +43,7 @@ Skip it only if **ALL** of these hold:
 
 Write it into the sprint handoff / retro the same way boot-gate evidence is recorded — including the skip rationale when you skip Tier 2.
 
-- ✅ Auditable: *"Tier 2 — release boot-gate both platforms PASS @ `<sha>`, screenshots at /tmp/…"*
+- ✅ Auditable: *"Tier 2 — release boot-gate both platforms PASS @ `<sha>`, screenshots at `planning/boot-gate-evidence/<id>/…`"* (a committed path; a scratch path such as `"${TMPDIR:-/tmp}"/…` does not survive a reboot, so it is not auditable)
 - ✅ Auditable skip: *"Skipped Tier 2 — doc-only; diff touches `planning/` + `docs/` only; no publish this close-out."*
 - ❌ Banned (hard-rule #5 / `qariah-boot-gate-verify` "When NOT to use"): *"deferred to next-build window"*, *"real-device verification pending"*, *"matches Sprint N pattern."* These are the bug, not the precedent.
 

@@ -9,20 +9,21 @@ This file documents the **Qariah-specific** rules layered on top.
 1. **Multi-tenant first.** Before adding any divergent change, ask: *"can this be a multi-tenant config in Bayaan?"* If yes, refactor in Bayaan and PR upstream; Qariah's config differs.
 2. **Feature flags, not deletions.** Hide features Qariah doesn't want via `config/featureFlags.ts`; never delete the upstream code. Deletions are merge-conflict nightmares.
 3. **DIVERGENCE_LEDGER.md is the single source of truth** for fork debt. Every divergence gets a row.
-4. **Branding-conformance lint is a hard CI gate** — hardcoded "Bayaan" or "thebayaan.com" outside `config/branding.ts` fails the build.
+4. **Branding-conformance lint is a hard CI gate** — hardcoded "Bayaan" or "thebayaan.com" outside `config/branding.js` (and its `config/branding.d.ts` types) fails the build.
 
 ## Branch model
 
 - `qariah-main` — primary working branch. Tracks `origin/qariah-main`. Periodically merges from `upstream/develop` (Bayaan's main feature branch).
 - `chore/upstream-sync-{date}` — created weekly by the upstream-sync cron; reviewed manually before merging into `qariah-main`.
 - `qariah/{feature}` — feature branches off `qariah-main`. PR'd into `qariah-main`.
-- Sprint worktrees per the inherited Sprint discipline from `~/claude/quran-core` (see `~/.claude/skills/qariah-sprint-kickoff/SKILL.md`).
+- `release/{version}` and `hotfix/{name}` — cut only when a release must ship off a base that is not current `qariah-main`. A fix that lands on one of these branches also lands on `qariah-main` in the same sprint. See CLAUDE.md hard-rule #16.
+- Sprint worktrees — see "Sprint discipline" below and `.claude/skills/qariah-sprint-kickoff/SKILL.md`.
 
 ## Pull request discipline
 
 - **PR target is `qariah-main`**, not `main`.
 - Before opening a Qariah PR: run `npx prettier --write` and `npx tsc --noEmit` (same as Bayaan).
-- **Branding check:** if your PR adds any hardcoded brand string, the `branding-conformance.yml` CI workflow will fail. Move the string to `config/branding.ts` or, if it's genuinely allowed (a docs file, a comment, etc.), add the file path to the allowlist in `.github/workflows/branding-conformance.yml`.
+- **Branding check:** if your PR adds any hardcoded brand string, the `branding-conformance.yml` CI workflow will fail. Move the string to `config/branding.js` or, if it's genuinely allowed (a docs file, a comment, etc.), add the file path to the allowlist in `.github/workflows/branding-conformance.yml`.
 - **Divergence-ledger update:** if your PR introduces or removes a divergence from upstream Bayaan, update `DIVERGENCE_LEDGER.md` in the same PR.
 - **Boot-gate verification:** PR description must include confirmation that you ran `npm run ios` and `npm run android`, the app launched past splash, and the changed surface works end-to-end. Typecheck-passing alone is not sufficient.
 - **Multi-tenant discipline:** if your PR is the *implementation* side of a multi-tenant refactor that should be upstreamed, link the upstream Bayaan PR in your description.
@@ -42,7 +43,7 @@ When a divergence is identified as upstream-able:
    - Get the owner's sign-off on the code and the PR text. The fork is public, and a push sends every commit.
    - Push the branch to your fork of Bayaan (the owner's fork is the `fork` remote, `omar-zarka/Bayaan`). Gate the push on a fresh check: `bash scripts/rfc-leak-check.sh <worktree> upstream/develop <worktree>.pr.md && git -C <worktree> push -u fork <branch>`.
    - Open the PR with an explicit target, because `gh` in a qariah-v2 worktree uses the qariah-v2 repo: `gh pr create --repo thebayaan/Bayaan --base develop --head <your-github-handle>:<branch> --title "$(head -1 <worktree>.pr.md)" --body "$(tail -n +2 <worktree>.pr.md)"`.
-3. Once that PR merges, the next weekly upstream-sync into Qariah picks it up automatically. Qariah's `config/branding.ts` (or equivalent) just sets a different value.
+3. Once that PR merges, the next weekly upstream-sync into Qariah picks it up automatically. Qariah's `config/branding.js` (or equivalent) just sets a different value.
 4. Update `DIVERGENCE_LEDGER.md` row from "Local-only" to "Upstream PR merged."
 
 ### Write upstream RFCs
@@ -67,7 +68,7 @@ Write the RFC **for the Bayaan maintainer, not for us**. The RFC must obey these
 Sprints run in worktrees. Each sprint:
 
 1. Kickoff: `qariah-sprint-kickoff` skill (reviews divergence ledger, checks for pending upstream merges).
-2. Work in worktree branch.
+2. Work in worktree branch: `qariah-sprint-execute` skill. `qariah-sprint-run` chains all three steps.
 3. Post-sprint: `qariah-post-sprint` skill (boot-gate verification on iOS + Android, retro, update divergence ledger and TECH_DEBT.md).
 
 ### New-worktree bootstrap
@@ -136,12 +137,12 @@ If you specifically need to ship the exact byte-for-byte build that testers vali
 
 ### Open caveats
 
-- **OAuth callback scheme collision.** The OAuth redirect uri `com.qariah.app:/quranoauth2redirect` is registered with the QF dev client. If both prod and beta are installed and request OAuth, iOS picks one nondeterministically. Real fix: register a beta-specific redirect uri with QF (`com.qariah.app.beta:/quranoauth2redirect`) and add `com.qariah.app.beta` to the beta build's `scheme` array — currently the scheme is inherited from `app.config.ts` and patching it requires either env-driven config or a prebuild step. Workaround for now: testers sign out of one before exercising OAuth in the other.
+- **OAuth callback scheme (resolved 2026-06-17).** The OAuth callback scheme `com.qariah.app` is an Android URL scheme only. The iOS `CFBundleURLTypes` must not contain it, because it breaks `ASWebAuthenticationSession`. After a change to iOS auth or to the `scheme` array, check that the shipped IPA has only the `qariah` and `exp+qariah` URL schemes.
 - **Shared app group.** Beta and prod read the same `group.com.qariah.app` container, so share-extension drops land in both. Splitting requires a separate registered app group + entitlement patch.
 
 ## Where things live
 
-- `config/branding.ts` — every brand string, link, color, asset path.
+- `config/branding.js` + `config/branding.d.ts` — every brand string, link, color, asset path. The file is CommonJS so that `app.config.ts` can `require()` it; the `.d.ts` gives the types.
 - `config/featureFlags.ts` — every feature gate.
 - `services/auth/` — Qariah-only (Bayaan has no auth).
 - `services/userState/` — Qariah-only (QF user-store sync layer).
