@@ -93,6 +93,8 @@ For each new divergence introduced this sprint:
 - For "Upstream-able? = ⚠️ Partial" rows: separate the upstream-able piece from the Qariah-specific piece. PR the upstream piece; document the Qariah-specific piece for future revisit.
 - For "Upstream-able? = ❌" rows: confirm with maintainer alignment that the divergence is genuinely Qariah-only-forever.
 
+**When an upstream PR is an RFC PR**, use the `qariah-rfc-author` skill to write it. The rules are in `CONTRIBUTING-QARIAH.md` § "Write upstream RFCs".
+
 For divergences *removed* this sprint (because Bayaan upstreamed equivalent functionality, or because the divergence is no longer needed):
 - Update the row's status to "Resolved" with a one-line note on what closed it.
 - Or remove the row entirely if it's no longer informative.
