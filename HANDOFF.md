@@ -23,13 +23,14 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 - **#233** — retire `release/3.2.0-pre-sdk56` — **only after** a `qariah-main` build is in production on both stores. If that condition has not fired, carry #233 forward and say so.
 - **#234** — one Google Play token helper for the nine scripts that mint their own, and a review date for each diagnostic probe.
 
-**Player fixes — land these three together (owner, 2026-10-05).** They touch the same player code:
+**Player fixes — land these together (owner, 2026-10-05; #237 added the same day).** They touch the same player code:
 
 - **TECH_DEBT #227** — remove the mini-player ✕ from `qariah-main`: port `d27aa0b2` + `67741e1f` from PR #284. Bayaan has no ✕ and no `playerStore.stop()`.
 - **PR #424** (draft) — Settings → Clear cache stops the audio first. Rewrite it so `cleanup()` pauses the player itself instead of calling `playerStore.stop()`. That shape survives the ✕ removal and is the one Bayaan can take (TECH_DEBT #235).
 - **PR #425** (draft) — a play tap in the first ~0.4 s of a cold start waits for the player instead of being lost behind a false "Pause". It is part 5 of the boot-order upstream port, TECH_DEBT #218. Its test E3 calls `stop()`: adjust it with #227. It is not the readiness-wait work reverted under TECH_DEBT #207; it extends #422.
+- **TECH_DEBT #237** — `removeFromQueue` superseding an in-flight load leaves `trackLoading` / `'loading'` set, so the full-player controls go dead. Osman flagged it on Bayaan #315 (merged 2026-10-05). Qariah has the same code. Fix it with a Jest regression, then send the same fix to Bayaan and reply on #315.
 
-Each one changes the player, so each needs the Tier-2 boot gate on both platforms. After they land, open the Bayaan PRs (#235, #218).
+Each one changes the player, so each needs the Tier-2 boot gate on both platforms. After they land, open the Bayaan PRs (#235, #218, #237).
 
 **Sprint 42 close (2026-07-14):** [`planning/handoffs/handoff-sprint-42.md`](./planning/handoffs/handoff-sprint-42.md) — **Launch-candidate hardening** (mini-player ✕ close + three ghost-playback races fixed with a monotonic `playOpId` guard, #270 spacing, #173 SurahCard scalar selectors, #172 build-aware Sentry reopen; carries the #276 Mushaf bookmark-highlight hotfix). Internal beta `3.1.8 (1651)`, then `(1657)`, on both platforms. PR [#274](https://github.com/omar-zarka/qariah-v2/pull/274) MERGED 2026-09-09.
 
