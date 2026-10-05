@@ -51,9 +51,11 @@
   "rampCheck": {
     "_comment": "Owner instruction 2026-09-27: check every day; after 48 h, report the stop-condition check and ask the owner before 100%. Read by qariah-triage-loop Step 1.5 item 9 and by the cloud routine .claude/routines/qariah-daily-triage.md.",
     "currentFraction": 0.2,
-    "startedAtUtc": "2026-09-28T03:05Z",
-    "decisionDueAtUtc": "2026-09-30T03:05Z",
-    "firstRunAtOrAfterDue": "The loop runs of 2026-09-30 (cloud 20:07 UTC; Mac 13:00 PT).",
+    "promotedAtUtc": "2026-09-28T03:05Z",
+    "startedAtUtc": "2026-10-04T05:34Z",
+    "soakStartBasis": "The soak starts at the first organic (lab-excluded) vc2027 event in PostHog, not at the promotion. Play held the release in review from 2026-09-28 until its approval on 2026-10-04, so no user had the build before then. First organic event: 2026-10-04T05:34:16Z (7 users that day), read by a session on 2026-10-05. An earlier value (2026-09-28T03:05Z / due 2026-09-30) counted the review days as soak time.",
+    "decisionDueAtUtc": "2026-10-06T05:34Z",
+    "firstRunAtOrAfterDue": "The loop runs of 2026-10-06 (cloud 20:07 UTC; Mac 13:00 PT).",
     "beforeDue": "Report each stop condition (PASS / FAIL / TOO FEW + denominator) and the soak hours (<h> of 48). Ask nothing, unless a condition FAILS: a FAIL goes to the top of the report at once.",
     "atOrAfterDue": "Open the report with this line, filled in: `NEEDS YOU · Android 3.2.1 (2027) has been at 20% for <h> h. Stop conditions: <n> pass, <n> fail, <n> too few. Go to 100%? Reply \"ramp 2027 to 100\" or \"hold 2027\".` Then one line per condition with its denominator. Repeat it on every run until the owner answers.",
     "ownerReplies": {
