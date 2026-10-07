@@ -160,11 +160,33 @@ describe('evaluateOwnerActions — gating', () => {
     assert.equal(rs[0].state, 'needs-you');
     assert.equal(rs[1].state, 'blocked');
   });
-  it('skips a Mac-only check in the cloud, and reads no fact', () => {
+  it('marks a Mac-only check in the cloud, and reads no fact', () => {
     assert.equal(
       one(item('disk-for-shipping'), {}, {cloud: true}).state,
-      'skip',
+      'mac-only',
     );
+  });
+  it('names the unread Mac-only items in one line, never silently', () => {
+    const rs = run(
+      [item('disk-for-shipping'), item('user-level-guard-block')],
+      {},
+      {cloud: true},
+    );
+    assert.deepEqual(
+      renderLines(rs).filter(l => l.startsWith('MAC ONLY')),
+      [
+        'MAC ONLY · disk-for-shipping, user-level-guard-block: not checked: only a run on the Mac can read these (the Mac task qariah-daily-triage-fix-loop)',
+      ],
+    );
+    assert.deepEqual(cardSection(rs), [
+      'none',
+      'Mac only, not checked: disk-for-shipping, user-level-guard-block',
+    ]);
+  });
+  it('closedOn: done without a fact read, in the cloud too', () => {
+    const closed = {...item('disk-for-shipping'), closedOn: '2026-10-06'};
+    assert.equal(one(closed, {}, {cloud: true}).state, 'done');
+    assert.equal(one(closed, {}).state, 'done');
   });
   it('--only=mac keeps only the Mac-only items', () => {
     const rs = run(
@@ -344,11 +366,29 @@ describe('shadow-week', () => {
 
 describe('github-billing → ci-back-to-hosted → remove-runner', () => {
   const ctx = {today: '2026-10-01'};
+  // Without closedOn, so the runner check itself stays tested.
+  const openRunner = () => {
+    const i = item('remove-runner');
+    delete i.closedOn;
+    return i;
+  };
   const chain = () => [
     item('github-billing'),
     item('ci-back-to-hosted'),
-    item('remove-runner'),
+    openRunner(),
   ];
+  it('is closed by hand (closedOn): done in the cloud, no runner read', () => {
+    const rs = run(
+      [
+        item('github-billing'),
+        item('ci-back-to-hosted'),
+        item('remove-runner'),
+      ],
+      {pr: {state: 'closed', merged: true}, runners: new Error('HTTP 403')},
+      {...ctx, cloud: true},
+    );
+    assert.equal(rs[2].state, 'done');
+  });
   it('while PR #502 is open: billing needs Omar, the rest wait', () => {
     const rs = run(
       chain(),
@@ -400,7 +440,7 @@ describe('github-billing → ci-back-to-hosted → remove-runner', () => {
       ['done', 'done', 'done'],
     );
   });
-  it('in the cloud: the runner check is skipped, not NOT CHECKED', () => {
+  it('in the cloud: an open runner check is mac-only, not NOT CHECKED', () => {
     const rs = run(
       chain(),
       {pr: {state: 'closed', merged: true}, runners: new Error('HTTP 403')},
@@ -408,7 +448,7 @@ describe('github-billing → ci-back-to-hosted → remove-runner', () => {
     );
     assert.deepEqual(
       rs.map(r => r.state),
-      ['done', 'done', 'skip'],
+      ['done', 'done', 'mac-only'],
     );
   });
   it('--only=mac: evaluates the PR it waits on, and asks to remove the runner', () => {
@@ -574,6 +614,14 @@ describe('rendering', () => {
 });
 
 describe('share-redirect', () => {
+  it('runs in the cloud (a plain HTTPS request, not Mac-only)', () => {
+    const r = one(
+      item('share-redirect'),
+      {shareRedirect: {code: 0, location: ''}},
+      {cloud: true},
+    );
+    assert.equal(r.state, 'needs-you');
+  });
   it('is done when the old host redirects to qariah.org', () => {
     const r = one(item('share-redirect'), {
       shareRedirect: {

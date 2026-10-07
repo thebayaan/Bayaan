@@ -12,8 +12,11 @@
 // Each item gets exactly one state:
 //   not-due      notBefore is in the future              → prints nothing
 //   blocked      an item in `after` is not done yet       → prints nothing
-//   skip         a Mac-only check in a cloud session      → prints nothing
-//   done         the check found the step done            → prints nothing
+//   skip         not in this run (--only=mac)             → prints nothing
+//   mac-only     a due Mac-only check in a cloud session  → one `MAC ONLY · ...`
+//                line that names every such item: the cloud cannot read them
+//   done         the check found the step done, or the
+//                item has `closedOn` (finished for good)  → prints nothing
 //   needs-you    Omar must act; `lines` holds the prompts → `NEEDS YOU · ...`
 //   waiting      due, but the next move is not Omar's     → `WAITING · ...`
 //   not-checked  a fact could not be read                 → `NOT CHECKED · ...`
@@ -27,6 +30,7 @@ export const STATES = [
   'not-due',
   'blocked',
   'skip',
+  'mac-only',
   'done',
   'needs-you',
   'waiting',
@@ -205,8 +209,8 @@ export const CHECKS = {
     },
   },
 
+  // A plain HTTPS request (curl), so the cloud reads it too.
   'share-redirect': {
-    macOnly: true,
     facts: ['shareRedirect'],
     decide(item, f) {
       const {code, location} = f.shareRedirect;
@@ -297,6 +301,10 @@ export function evaluateOwnerActions(list, ctx) {
     const set = (state, lines = []) => Object.assign(r, {state, lines});
     if (!check) {
       set('not-checked', [`${r.title}: unknown check "${item.check}"`]);
+    } else if (item.closedOn) {
+      // Finished for good (a session set closedOn by hand): read no fact. A
+      // Mac-only item is then done in the cloud too.
+      set('done');
     } else if (ctx.only === 'mac' && !neededOnMac.has(item.id)) {
       set('skip');
     } else if (item.notBefore && ctx.today < item.notBefore) {
@@ -306,7 +314,7 @@ export function evaluateOwnerActions(list, ctx) {
     ) {
       set('blocked');
     } else if (check.macOnly && ctx.cloud) {
-      set('skip');
+      set('mac-only');
     } else {
       try {
         const f = {};
@@ -338,10 +346,22 @@ const LABEL = {
   'not-checked': 'NOT CHECKED',
 };
 
+/**
+ * The ids of the due Mac-only items that a cloud run could not read. No Mac
+ * task runs on the owner's account since the 2026-10-03 move, so nothing else
+ * reads them either: say so, never stay silent.
+ */
+export function macOnlyIds(results) {
+  return results.filter(r => r.state === 'mac-only').map(r => r.id);
+}
+
+export const MAC_ONLY_TEXT =
+  'not checked: only a run on the Mac can read these (the Mac task qariah-daily-triage-fix-loop)';
+
 /** The printable lines, NEEDS YOU first. Empty array = nothing to say. */
 export function renderLines(
   results,
-  {states = ['needs-you', 'waiting', 'not-checked']} = {},
+  {states = ['needs-you', 'waiting', 'not-checked', 'mac-only']} = {},
 ) {
   const out = [];
   for (const state of ['needs-you', 'waiting', 'not-checked']) {
@@ -350,6 +370,9 @@ export function renderLines(
       if (r.state === state)
         for (const l of r.lines) out.push(`${LABEL[state]} · ${l}`);
   }
+  const mac = macOnlyIds(results);
+  if (states.includes('mac-only') && mac.length)
+    out.push(`MAC ONLY · ${mac.join(', ')}: ${MAC_ONLY_TEXT}`);
   return out;
 }
 
@@ -389,5 +412,7 @@ export function cardSection(results, width = 58) {
   const unchecked = results.filter(r => r.state === 'not-checked');
   if (unchecked.length)
     L.push(`could not check: ${unchecked.map(r => r.id).join(', ')}`);
+  const mac = macOnlyIds(results);
+  if (mac.length) L.push(`Mac only, not checked: ${mac.join(', ')}`);
   return L;
 }

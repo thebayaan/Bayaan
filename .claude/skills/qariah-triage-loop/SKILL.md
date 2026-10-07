@@ -132,7 +132,11 @@ The owner's next steps of the cloud migration are in `docs/operations/owner-acti
 Every day, the card runs them (`daily-card.mjs` prints a `NEEDS YOU` section under the
 headline). A run that prints no card runs `node scripts/owner-actions.mjs` instead (after the
 cutover, the Mac task runs `--only=mac`). Copy each `NEEDS YOU` line to the top of the report,
-word for word. Put `WAITING` and `NOT CHECKED` lines under `OWNER-OWED`. Each check reads live
+word for word. Put `WAITING`, `NOT CHECKED` and `MAC ONLY` lines under `OWNER-OWED`. A cloud run
+cannot read a Mac-only check; it names those items on one `MAC ONLY` line (card:
+`Mac only, not checked:`). The Mac task is off on the owner's account since the 2026-10-03
+move, so that line means nobody checked them. An item with `closedOn` is finished and reads
+nothing. Each check reads live
 state, so a step is done only when its check says so. The loop never marks an owner step done
 by hand. Its only edit to `owner-actions.json` is the `noFixBuilds` record of Step 1.6.
 

@@ -93,7 +93,9 @@ the rollout.
 The card has a `NEEDS YOU` section (the owner's next steps, `docs/operations/owner-actions.json`,
 checked against live state every day). Copy each numbered `NEEDS YOU` line to the next lines of
 the report, word for word. Never edit `owner-actions.json` and never mark a step done: a step is
-done only when its check says so. The Mac-only steps (disk, `~/.claude`) are not checked here.
+done only when its check says so. The Mac-only steps (disk, `~/.claude`, the runner list) are not
+checked here. The card names them on one `Mac only, not checked:` line. Copy that line under
+`OWNER-OWED`: no Mac task runs since the 2026-10-03 account move, so nothing else checks them.
 
 Then the card, then the clinical block from the skill's Step 4 (every section, `none` or `0`
 when empty, a denominator with every percentage). Then one line: the mode (`SHADOW=1` or
