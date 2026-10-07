@@ -242,6 +242,10 @@ failure here (the v1→v2 data migration) never files an issue at all.
    ```bash
    node scripts/rollout-engagement.mjs --fraction=<the Android fraction step 1 just printed>
    ```
+   The default window is 30 days. When PostHog answers that the query hit its max execution
+   time, the script retries once with half the days. Report the window from the
+   `window=` field of the first output line, not "30 days".
+
    Run this BEFORE the signal hunt, because it is what makes step 2 interpretable. On
    2026-08-08 the ramp read "100% crash-free" — off 24 people, 6 of whom ever reached a
    listen, with a 12-user day-cohort that had ZERO playback of any kind. A percentage
@@ -333,6 +337,11 @@ failure here (the v1→v2 data migration) never files an issue at all.
      still goes to the top of the report at once.
    - Count lab devices out of every denominator, the Sentry session count too: Sentry release
      health includes them (2026-10-05: 101 sessions for 2027, 32 of them real).
+   - Count the A/B arms only over devices with a `boot_risk_enrolled` event (flag
+     `nonblocking_splash_v2`), and report the non-enrolled devices on a separate line.
+     `boot_splash_mode = 'control'` is also the default for every device that is not
+     enrolled. On 2026-10-06 a run reported "56 control, 1 treatment"; the truth was 5
+     enrolled devices (1 treatment, 4 control) and about 60 non-enrolled devices.
    - Never change the rollout. The owner's replies go to a session (`rampCheck.ownerReplies`).
 
 ### The pause gate

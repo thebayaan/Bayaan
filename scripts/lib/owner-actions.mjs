@@ -111,7 +111,8 @@ const DONE = {state: 'done', lines: []};
 /**
  * One entry for each `check` name.
  *   facts   — the fact names the check reads (in order)
- *   macOnly — the check reads the Mac (disk, ~/.claude); skip in the cloud
+ *   macOnly — the check reads the Mac (disk, ~/.claude), or a GitHub path the
+ *             cloud proxy refuses; skip in the cloud
  *   decide(item, f, ctx) → {state, lines}
  */
 export const CHECKS = {
@@ -192,7 +193,10 @@ export const CHECKS = {
     },
   },
 
+  // macOnly: the Claude Cloud GitHub proxy refuses `actions/runners` (HTTP 403),
+  // so only the Mac task can read the runner list.
   'runner-present': {
+    macOnly: true,
     facts: ['runners'],
     decide(item, f) {
       return (f.runners || []).includes(item.runnerName)
@@ -271,13 +275,29 @@ export const CHECKS = {
 export function evaluateOwnerActions(list, ctx) {
   const results = [];
   const byId = new Map();
-  for (const item of (list && list.items) || []) {
+  const items = (list && list.items) || [];
+  // With only='mac', an item that is not Mac-only is still evaluated when a
+  // Mac-only item waits on it (`after`), else that item stays blocked for
+  // ever. It is then reported as `skip`.
+  const neededOnMac = new Set();
+  if (ctx.only === 'mac') {
+    const want = items
+      .filter(i => (CHECKS[i.check] || {}).macOnly)
+      .map(i => i.id);
+    while (want.length) {
+      const id = want.pop();
+      if (neededOnMac.has(id)) continue;
+      neededOnMac.add(id);
+      want.push(...((items.find(i => i.id === id) || {}).after || []));
+    }
+  }
+  for (const item of items) {
     const r = {id: item.id, title: item.title || item.id, state: '', lines: []};
     const check = CHECKS[item.check];
     const set = (state, lines = []) => Object.assign(r, {state, lines});
     if (!check) {
       set('not-checked', [`${r.title}: unknown check "${item.check}"`]);
-    } else if (ctx.only === 'mac' && !check.macOnly) {
+    } else if (ctx.only === 'mac' && !neededOnMac.has(item.id)) {
       set('skip');
     } else if (item.notBefore && ctx.today < item.notBefore) {
       set('not-due');
@@ -302,8 +322,12 @@ export function evaluateOwnerActions(list, ctx) {
         ]);
       }
     }
-    results.push(r);
     byId.set(item.id, r);
+    results.push(
+      ctx.only === 'mac' && check && !check.macOnly
+        ? {...r, state: 'skip', lines: []}
+        : r,
+    );
   }
   return results;
 }

@@ -400,6 +400,40 @@ describe('github-billing → ci-back-to-hosted → remove-runner', () => {
       ['done', 'done', 'done'],
     );
   });
+  it('in the cloud: the runner check is skipped, not NOT CHECKED', () => {
+    const rs = run(
+      chain(),
+      {pr: {state: 'closed', merged: true}, runners: new Error('HTTP 403')},
+      {...ctx, cloud: true},
+    );
+    assert.deepEqual(
+      rs.map(r => r.state),
+      ['done', 'done', 'skip'],
+    );
+  });
+  it('--only=mac: evaluates the PR it waits on, and asks to remove the runner', () => {
+    const rs = run(
+      chain(),
+      {pr: {state: 'closed', merged: true}, runners: ['qariah-mac']},
+      {...ctx, only: 'mac'},
+    );
+    assert.deepEqual(
+      rs.map(r => r.state),
+      ['skip', 'skip', 'needs-you'],
+    );
+    assert.match(rs[2].lines[0], /\.\/config\.sh remove --token/);
+  });
+  it('--only=mac: still blocked while PR #502 is open', () => {
+    const rs = run(
+      chain(),
+      {pr: {state: 'open', merged: false}, runners: ['qariah-mac']},
+      {...ctx, only: 'mac'},
+    );
+    assert.deepEqual(
+      rs.map(r => r.state),
+      ['skip', 'skip', 'blocked'],
+    );
+  });
   it('#502 closed without merge: say so, and do not ask to remove the runner', () => {
     const rs = run(
       chain(),

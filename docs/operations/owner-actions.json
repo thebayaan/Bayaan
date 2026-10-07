@@ -120,6 +120,7 @@
         "ci-back-to-hosted"
       ],
       "check": "runner-present",
+      "macOnly": true,
       "runnerName": "qariah-mac",
       "promptWhenDue": "PR #502 is merged. Remove the Mac runner with this command: cd ~/actions-runner && ./svc.sh stop && ./svc.sh uninstall && ./config.sh remove --token \"$(gh api -X POST repos/omar-zarka/qariah-v2/actions/runners/remove-token --jq .token)\"",
       "doneWhen": "GET repos/omar-zarka/qariah-v2/actions/runners lists no runner named qariah-mac."

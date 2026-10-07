@@ -34,8 +34,8 @@
 //
 // The script judges REQUIRED gates (`adopt.requiredWorkflows` in
 // docs/operations/auto-sprint-policy.json) on push runs only: one query for
-// qariah-main and one for each release/* branch (the gates trigger on no other
-// branch). A gate fails when its newest push run on qariah-main failed, or
+// qariah-main and one for each release/* and hotfix/* branch (the gates
+// trigger on no other branch). A gate fails when its newest push run on qariah-main failed, or
 // when its newest run on a release branch used in the last 14 days failed. It
 // is silent when it has no push run on qariah-main, or when its newest trunk
 // run is more than 24 h older than the newest qariah-main commit. It is "not
@@ -202,8 +202,9 @@ function classify(wf, runs, {staleDays}) {
   };
 }
 
-// The gate workflows trigger on pushes to qariah-main and release/** only, so
-// those are the lines a gate can report on.
+// The gate workflows trigger on pushes to qariah-main, release/** and
+// hotfix/** only, so those are the lines a gate can report on. A branch cut
+// before the trigger existed has no gate runs; it then adds nothing.
 // A failed run on a release line counts only while the line is in use.
 const RELEASE_LINE_WINDOW_DAYS = 14;
 // The trunk gate is stale when its newest run is this much older than the
@@ -217,11 +218,32 @@ function gateRuns(wf, query) {
   );
 }
 
-/** The release/* branches on origin, or null when the read fails. */
+// Both production lines: release/* ships iOS, hotfix/* ships Android (see
+// CLAUDE.md "Branch model").
+export const LINE_PREFIXES = ['release', 'hotfix'];
+
+/**
+ * The branch names under `prefix/` in a `git/matching-refs` answer. The query
+ * has no trailing slash (the Claude Cloud GitHub proxy rejects one with HTTP
+ * 400 "Request path could not be canonicalized"), so it is a plain prefix
+ * match: `heads/release` also returns `releases-foo`. Keep only `prefix/...`.
+ */
+export function lineBranchesFromRefs(refs, prefix) {
+  const head = `refs/heads/${prefix}/`;
+  return (refs || [])
+    .map(r => r && r.ref)
+    .filter(ref => typeof ref === 'string' && ref.startsWith(head))
+    .map(ref => ref.slice('refs/heads/'.length));
+}
+
+/** The release/* and hotfix/* branches on origin, or null when a read fails. */
 function releaseBranches() {
   try {
-    return ghJson(`repos/${REPO}/git/matching-refs/heads/release/`).map(r =>
-      r.ref.replace('refs/heads/', ''),
+    return LINE_PREFIXES.flatMap(p =>
+      lineBranchesFromRefs(
+        ghJson(`repos/${REPO}/git/matching-refs/heads/${p}`),
+        p,
+      ),
     );
   } catch {
     return null;
@@ -249,7 +271,7 @@ function classifyGate(wf, trunkHeadDate, releases) {
     return notChecked(`read failed: ${String(e.message || e).split('\n')[0]}`);
   }
   if (releases === null)
-    return notChecked('the release branch list could not be read');
+    return notChecked('the release and hotfix branch list could not be read');
   const releaseLatest = [];
   for (const b of releases) {
     let r;
@@ -473,4 +495,4 @@ function main() {
   }
 }
 
-main();
+if (import.meta.url === `file://${process.argv[1]}`) main();

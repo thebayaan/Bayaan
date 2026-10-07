@@ -6,9 +6,9 @@ name: Lint & Typecheck
 # Prettier and the full ESLint run stay advisory below.
 on:
   push:
-    branches: [qariah-main, 'release/**']
+    branches: [qariah-main, 'release/**', 'hotfix/**']
   pull_request:
-    branches: [qariah-main, 'release/**']
+    branches: [qariah-main, 'release/**', 'hotfix/**']
 
 permissions:
   contents: read
