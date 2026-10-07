@@ -74,7 +74,10 @@
 //
 //   node scripts/rollout-engagement.mjs             # human summary
 //   node scripts/rollout-engagement.mjs --json      # machine-readable
-//   node scripts/rollout-engagement.mjs --days=30   # lookback (default 30)
+//   node scripts/rollout-engagement.mjs --days=30   # lookback (default 30).
+//        When PostHog answers that the query hit its max execution time, the
+//        script retries ONCE with half the days and prints the window it used
+//        (`window=15d (asked 30d; PostHog timed out)`).
 //   node scripts/rollout-engagement.mjs --builds=1712,1713   # override config
 //   node scripts/rollout-engagement.mjs --fraction=0.15      # live Android
 //        rollout fraction, for the volume sanity note. Pass what
@@ -101,6 +104,7 @@ import {fileURLToPath} from 'node:url';
 // card excluded correctly, so the two disagreed about who counted as a person
 // for the whole of the 3.2.0 rollout. See that file's header for the incidents.
 import {isLabDevice, sqlList} from './lib/lab-exclusion.mjs';
+import {withWindowFallback} from './lib/posthog-window.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG_PATH = resolve(ROOT, 'docs/operations/active-rollout.json');
@@ -224,11 +228,11 @@ function loadConfig() {
 
 // --- checks ------------------------------------------------------------------
 
-async function collect(cfg) {
+async function collect(cfg, days) {
   const eng = cfg.engagement;
   const builds = ARGS.builds || eng.buildsToWatch || [];
   const B = `properties.$app_build IN (${sqlList(builds)})`;
-  const WINDOW = `timestamp > now() - INTERVAL ${ARGS.days} DAY`;
+  const WINDOW = `timestamp > now() - INTERVAL ${days} DAY`;
 
   // Every event we care about, in one pass: per-user reach is derivable from
   // this, and one query beats seven round-trips.
@@ -627,7 +631,11 @@ function render(cfg, res) {
     `▶ rollout-engagement  release=${cfg.release} builds=[${res.builds
       .map(b => b.build)
       .join(', ')}] ` +
-      `window=${ARGS.days}d  rollout=${
+      `window=${res.window.days}d${
+        res.window.retried
+          ? ` (asked ${res.window.requestedDays}d; PostHog timed out)`
+          : ''
+      }  rollout=${
         res.rolloutActive ? 'IN FLIGHT' : 'not in flight'
       }  verdict=${res.verdict}`,
   );
@@ -815,7 +823,15 @@ async function main() {
 
   let res;
   try {
-    res = analyse(cfg, await collect(cfg));
+    const run = await withWindowFallback(ARGS.days, d => collect(cfg, d));
+    res = {
+      ...analyse(cfg, run.result),
+      window: {
+        days: run.days,
+        requestedDays: run.requestedDays,
+        retried: run.retried,
+      },
+    };
   } catch (err) {
     // Advisory tool: a PostHog hiccup must never fail the loop that calls it.
     const msg = `rollout-engagement: query failed — ${err.message}`;

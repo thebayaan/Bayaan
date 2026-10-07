@@ -5,9 +5,9 @@ name: Test
 # which is how a test importing an undeclared dependency sat unnoticed.
 on:
   push:
-    branches: [qariah-main, 'release/**']
+    branches: [qariah-main, 'release/**', 'hotfix/**']
   pull_request:
-    branches: [qariah-main, 'release/**']
+    branches: [qariah-main, 'release/**', 'hotfix/**']
 
 permissions:
   contents: read

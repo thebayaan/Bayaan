@@ -1,5 +1,5 @@
 {
-  "_comment": "The owner's next steps for the Claude Cloud migration (planning/claude-cloud-migration-plan.md §12). scripts/owner-actions.mjs reads this file every day, runs the named check of each item, and prints `NEEDS YOU · <prompt>` only when Omar must act. The daily card prints the same lines under NEEDS YOU. The loop NEVER edits this file. A check computes done-ness from live state (GitHub, the policy file, the card comments, the disk). Only the fields `status`, `statusDate`, `answer`, `cutoverDate` and `noFixBuilds` are written by hand: a session writes them in a small PR when Omar sends one of the reply phrases below. The script fills the placeholders in braces ({build}, {need}, ...).",
+  "_comment": "The owner's next steps for the Claude Cloud migration (planning/claude-cloud-migration-plan.md §12). scripts/owner-actions.mjs reads this file every day, runs the named check of each item, and prints `NEEDS YOU · <prompt>` only when Omar must act. The daily card prints the same lines under NEEDS YOU. The loop NEVER edits this file. A check computes done-ness from live state (GitHub, the policy file, the card comments, the disk). An item with `closedOn` (a date) and `closedNote` is finished for good: the script reads no fact for it and counts it done, in the cloud too. Only the fields `status`, `statusDate`, `answer`, `cutoverDate`, `closedOn`, `closedNote` and `noFixBuilds` are written by hand: a session writes them in a small PR when Omar sends one of the reply phrases below. The script fills the placeholders in braces ({build}, {need}, ...).",
   "version": 1,
   "replies": [
     {
@@ -120,6 +120,9 @@
         "ci-back-to-hosted"
       ],
       "check": "runner-present",
+      "macOnly": true,
+      "closedOn": "2026-10-06",
+      "closedNote": "A Mac run of owner-actions.mjs on 2026-10-06 read no runner named qariah-mac, and PR #502 is merged. The cloud proxy refuses actions/runners (HTTP 403), and no Mac task runs since the 2026-10-03 account move, so the item is closed by hand instead of checked every day.",
       "runnerName": "qariah-mac",
       "promptWhenDue": "PR #502 is merged. Remove the Mac runner with this command: cd ~/actions-runner && ./svc.sh stop && ./svc.sh uninstall && ./config.sh remove --token \"$(gh api -X POST repos/omar-zarka/qariah-v2/actions/runners/remove-token --jq .token)\"",
       "doneWhen": "GET repos/omar-zarka/qariah-v2/actions/runners lists no runner named qariah-mac."
@@ -130,7 +133,6 @@
       "phase": "ops",
       "notBefore": null,
       "check": "share-redirect",
-      "macOnly": true,
       "promptWhenDue": "Old share links are dead (app.qariah.app answers {code}). In Cloudflare: open the qariah.app site, then Rules, then Page Rules, then Create Page Rule. URL: app.qariah.app/*. Setting: Forwarding URL, 301 Permanent Redirect. Destination: https://qariah.org/$1. Save and Deploy. Then reply 'share fixed'.",
       "doneWhen": "https://app.qariah.app/reciter/maryam-amir answers a 301/302/307/308 to https://qariah.org/..."
     },

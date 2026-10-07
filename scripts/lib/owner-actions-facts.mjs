@@ -8,8 +8,9 @@
 // GitHub is read over REST only (`ghApi`, manual pages): the Claude Cloud
 // GitHub proxy refuses GraphQL, `--paginate` and every path outside `repos/`.
 // So this works on the Mac and in a cloud session (CLAUDE_CODE_REMOTE=true).
-// The Mac-only facts (disk, ~/.claude/settings.json) are never asked for in
-// the cloud: the evaluator skips a `macOnly` check there.
+// The Mac-only facts (disk, ~/.claude/settings.json, and `actions/runners`,
+// which the proxy refuses with HTTP 403) are never asked for in the cloud:
+// the evaluator skips a `macOnly` check there.
 
 import {execFileSync, spawnSync} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';

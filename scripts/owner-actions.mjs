@@ -10,8 +10,8 @@
 //   NEEDS YOU · <the exact instruction for Omar>
 //   WAITING · <what the loop waits for; Omar has nothing to do>
 //   NOT CHECKED · <an item whose live state could not be read today>
-// It prints nothing for an item that is not due yet, done, or Mac-only in a
-// cloud session. The daily card (scripts/daily-card.mjs) prints the NEEDS YOU
+//   MAC ONLY · <the due Mac-only items a cloud run cannot read, in one line>
+// It prints nothing for an item that is not due yet or done. The daily card (scripts/daily-card.mjs) prints the NEEDS YOU
 // lines in its NEEDS YOU section.
 //
 //   node scripts/owner-actions.mjs              # the lines above
@@ -69,5 +69,7 @@ if (ARGS.json) {
   );
 } else {
   const lines = renderLines(results);
-  console.log(lines.length ? lines.join('\n') : 'NEEDS YOU · none');
+  if (!lines.some(l => l.startsWith('NEEDS YOU')))
+    lines.unshift('NEEDS YOU · none');
+  console.log(lines.join('\n'));
 }
