@@ -23,8 +23,10 @@ The automated remediation half of the monitoring pipeline, run as a daily loop:
    │          Steps 2–6) → a SECOND reviewer subagent adversarially reviews → open ONE
    │          DRAFT PR per surviving fix; close provable non-issues as not-planned
    ├─ Step 4  refresh the digest + report: N drafted / K skipped / F failed-gate. Never merge.
-   └─ Step 4b CI-health surface: probe every active workflow/cron → report any
-              failing gate or stalled cron (surfaced for a human, never fixed).
+   ├─ Step 4b CI-health surface: probe every active workflow/cron → report any
+   │          failing gate or stalled cron (surfaced for a human, never fixed).
+   └─ Step 4c catalog-audio surface: probe both audio keys for every partial row →
+              report any row the app cannot play (surfaced for a human, never fixed).
 ```
 
 It does NOT reimplement `qariah-triage-remediate` — it **loops** it over the loop
@@ -101,6 +103,7 @@ triage [--shadow]` and `bash scripts/cloud/setup-triage-env.sh` first. Setup, ke
 | 3, 3.5 | **No.** Drafts and CI follow-up stay on the Mac. |
 | 4 | Yes: `review-reply.mjs list` + `draft`; the card with `node scripts/daily-card.mjs --sections=triage --post-issue='<Daily card or Daily card (shadow)>'`; the clinical block. Do not refresh the digest issue (the Diagnostics Watch digest job and the Mac own it). No PushNotification: the card comment is the notification. |
 | 4b | Yes: `node scripts/check-ci-health.mjs` (REST). |
+| 4c | Yes: `node scripts/audit-partial-audio-paths.mjs` (read only, public CDN). It needs `new.qariah-storage.xyz` on the network allowlist; without it the script exits 2 and the report says `not checked`. |
 | — | Mac-only, never in the cloud: device repro and smoke, `review-reply.mjs post`, `asc-phased-release.mjs pause`, `link-scheduled-tasks.sh --check`, anything under `~/.claude`. |
 
 **GitHub in the cloud.** The GitHub proxy refuses GraphQL, so `gh issue list|view|edit|comment`,
@@ -122,7 +125,7 @@ The marker `.claude/.shadow-run` makes the REST write helpers refuse everything 
 **The cutover switch** — `triageRunsInCloud` in `docs/operations/auto-sprint-policy.json`:
 - `false` (now): the local task `qariah-daily-triage-fix-loop` runs every step, as before.
 - `true` (cutover, after the shadow week): the local task skips Part A and Steps 1.5, 2.5 and
-  4 (and 4b). It runs Steps 0–2 to read the queue, then only Steps 3 and 3.5, and reports the
+  4 (and 4b, 4c). It runs Steps 0–2 to read the queue, then only Steps 3 and 3.5, and reports the
   drafts. The cloud routine posts the card to `Daily card`. `scripts/run-health.mjs` reads the
   same switch to know where the triage lines are.
 
@@ -816,6 +819,55 @@ it is NOT in the loop queue. Never edit `.github/workflows/*`, re-run a run, or
 disable/enable a workflow from the loop — CI repair is a human/sprint action. The
 loop only reports it (a lone transient advisory failure is just noted, not escalated).
 
+## Step 4c — catalog-audio surface (the bytes the app plays)
+
+An ops-console upload can land at a key the app does not read. The catalog row
+appears, the reciter appears, and the surah plays no sound. Nothing files an
+issue about it, because no crash and no log line happens. The owner or the ops
+team finds it, and that took two reports in two days:
+
+- 2026-09-23 — PR #469 published two partial uploads at the unsuffixed key.
+- 2026-09-24 — Sabaha Salik 2 (1-48) and Samia Mubarak 2 (1-16) needed an R2
+  copy after the owner reported that Baqarah played no sound.
+
+Run the deterministic probe every loop day:
+
+```bash
+node scripts/audit-partial-audio-paths.mjs          # human summary
+node scripts/audit-partial-audio-paths.mjs --json   # machine-readable, for the report
+```
+
+It probes both keys for every partial row in the live catalog and puts each row
+in one bucket:
+
+| Bucket | Meaning | Report as |
+|---|---|---|
+| `neither` | The file is missing at both keys. | **ALERT** — name each row |
+| `suffixedOnly` | A net-new ops-console upload the app cannot read. | **ALERT** — name each row |
+| `indeterminate` | The CDN answered 429 or 5xx on every try. | note the count, never an alert |
+| `bothExist` / `unsuffixedOnly` | The app plays it. | the count only |
+| `notOffered` | A stray catalog row: its surah is not in `surah_list`, so the app never asks for it. Not probed. | one line naming each row, never an alert |
+
+The script exits 1 when one row or more is broken. An `indeterminate` or a
+`notOffered` row does not change the exit code, so do not read it as a fault.
+Re-run the audit to resolve an `indeterminate` row. A `notOffered` row needs a
+catalog fix in the ops console, not an R2 copy.
+
+The script exits 2 when it cannot read the catalog. Report
+`🔊 catalog audio: not checked (<the error line>)`. Never report that as clean.
+In the cloud, the usual cause is that `new.qariah-storage.xyz` is not on the
+environment's network allowlist (`docs/operations/cloud-triage.md` §1).
+
+Fold a one-line 🔊 verdict into the Step 4 report. Name the reciter, the rewaya
+and the surah for each ALERT row.
+
+**Surface, never fix.** The repair is an R2 copy, which is an external-state
+write. Hard rule #6-#8 forbid it here. Report the rows and let the owner run the
+copy.
+
+**A limit to state.** The audit covers partial rows only (`is_full === false`
+with a `range`). A full-surah upload at a wrong key is not covered.
+
 ## Hard nevers (restating the rails)
 
 - Never `gh pr merge` / ready-and-merge. Draft PRs only. (The **daily auto-sprint** —
@@ -828,6 +880,7 @@ loop only reports it (a lone transient advisory failure is just noted, not escal
   scheduled workflow. The loop MAY push a new commit to its OWN `remediation-drafted` draft
   to fix a red check (Step 3.5) — the push is what re-triggers CI. CI health of the
   workflows themselves is surfaced for a human (Step 4b).
+- Never run an R2 copy or any other repair for a Step 4c catalog-audio row. Report it.
 - Never `post` a store-review reply. Draft (Step 4) yes; posting waits for the owner's
   numbers from the card.
 - Never close an issue because a beta carries its fix. Closing on fix happens at

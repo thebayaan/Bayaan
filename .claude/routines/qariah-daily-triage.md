@@ -56,7 +56,8 @@ put each of those lines in the report. That service gives no data this run.
 Read `.claude/skills/qariah-triage-loop/SKILL.md`, section **Cloud mode**, and do the steps it
 lists for the cloud, in order: Step 1.5 (rollout watch, standing measurements, prod-close),
 Step 2 (read the queue), Step 2.5 (investigate, no device), Step 4 (review-reply drafts, the
-clinical block) and Step 4b (CI health). Skip every step it lists as Mac-only.
+clinical block), Step 4b (CI health) and Step 4c (catalog audio). Skip every step it lists as
+Mac-only.
 
 Add `<DRY>` to each command that can write:
 - `node scripts/prod-close.mjs --from-rollout <DRY>`
