@@ -23,6 +23,9 @@
 //   node scripts/daily-card.mjs --json
 //   node scripts/daily-card.mjs --anr                # the ANR section only
 //   node scripts/daily-card.mjs --no-anr             # the card without it
+//   node scripts/daily-card.mjs --ab                 # the A/B section only
+//   node scripts/daily-card.mjs --no-ab              # the card without it
+//                                                    # (scripts/lib/ab-card.mjs)
 //   node scripts/daily-card.mjs --release-watch      # the RELEASE WATCH section only
 //   node scripts/daily-card.mjs --no-owner           # the card without NEEDS YOU
 //                                                    # (scripts/owner-actions.mjs)
@@ -71,6 +74,7 @@ import {
   renderAnrCard,
 } from './lib/anr-card.mjs';
 import {labExclusionSQL, sqlList} from './lib/lab-exclusion.mjs';
+import {abConfig, collectAbModel, renderAbCard} from './lib/ab-card.mjs';
 import {
   fixedInLabelOf,
   parseTriageState,
@@ -494,6 +498,19 @@ async function collectAnr() {
   return {play, sentry, appStore};
 }
 
+// --- A/B -----------------------------------------------------------------------
+//
+// The staged build's A/B (active-rollout.json → abTest). Null — and no section —
+// when no rollout is active or the JSON does not name the flag.
+function collectAb(cfg) {
+  const ab = abConfig(cfg);
+  if (!ab) return null;
+  return collectAbModel(ab, {
+    hogql,
+    sentry: {token: SENTRY_TOKEN, org: SENTRY_ORG, host: SENTRY_HOST},
+  });
+}
+
 // --- ops sections (feedback graph) -------------------------------------------
 //
 // Five sections the daily auto-sprint and the fix loop hand the owner. Each
@@ -864,6 +881,7 @@ function render(
   cfg,
   anr,
   owner,
+  ab,
 ) {
   const L = [];
   const platforms = byPlatform.map(r => ({
@@ -960,6 +978,7 @@ function render(
     if (android) L.push(`Android ${android}`);
   }
   if (anr) L.push('', ...renderAnrCard(anr, today));
+  if (ab) L.push('', ...renderAbCard(ab));
   if (!ARGS['no-ops']) L.push(...opsBlock(cfg));
   return L.join('\n');
 }
@@ -995,9 +1014,17 @@ async function main() {
     return;
   }
 
-  const [data, anr] = await Promise.all([
+  if (ARGS.ab) {
+    const ab = await collectAb(cfg);
+    if (ARGS.json) console.log(JSON.stringify(ab, null, 2));
+    else emit(ab ? renderAbCard(ab).join('\n') : 'A/B · no active A/B');
+    return;
+  }
+
+  const [data, anr, ab] = await Promise.all([
     collect(cfg),
     ARGS['no-anr'] ? null : collectAnr(),
+    ARGS['no-ab'] ? null : collectAb(cfg),
   ]);
   const owner = ARGS['no-owner'] ? null : ownerActions();
 
@@ -1013,11 +1040,11 @@ async function main() {
 
   if (ARGS.json) {
     console.log(
-      JSON.stringify({...data, failures, crashes, anr, owner}, null, 2),
+      JSON.stringify({...data, failures, crashes, anr, owner, ab}, null, 2),
     );
     return;
   }
-  emit(render(data, idx, failures, crashes, cfg, anr, owner));
+  emit(render(data, idx, failures, crashes, cfg, anr, owner, ab));
 }
 
 main().catch(e => {
