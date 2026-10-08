@@ -9,7 +9,9 @@
     "_comment": "Read by scripts/daily-card.mjs (scripts/lib/ab-card.mjs) for its A/B section. The section prints only while `active` is true and this block names the flag; the build comes from `build`. Arms count only devices with a boot_risk_enrolled event. Remove this block when the A/B ends.",
     "flag": "nonblocking_splash_v2",
     "posthogFlagId": 914347,
-    "minEnrolledToJudge": 30
+    "minEnrolledToJudge": 30,
+    "baseSha": "beb35bb3",
+    "baseShaNote": "The production base that 2027 was cut from (1717/1718). The card's A/B section reads the files changed between baseSha and `sha` (GitHub compare) to judge the stop condition new-crash-class-on-2027."
   },
   "buildNote": "ANDROID-ONLY STAGED ROLLOUT, STARTED 2026-09-28T03:05Z. Play production = vc2027 (3.2.1) status=inProgress userFraction=0.2, with vc1717 (3.2.0) status=completed serving the other 80%. Owner-authorised in chat 2026-09-27. Read back by an independent Play API track read at 2026-09-28T03:05:58Z. Android holds at 20% by itself; 100% needs the owner (see rampCheck). iOS is NOT part of this rollout: it stays on 3.2.1 (1718), phased release COMPLETE since 2026-09-04 (sentryReleaseIos). `release` is 3.2.1, so the daily card now counts iOS 1718 users and Android 2027 users, and no longer counts Android 1717 users. Compare 2027 with 1717 per build (engagement.buildsToWatch), not on the card total.",
   "startedAt": "2026-09-28",
@@ -29,8 +31,9 @@
       },
       {
         "id": "new-crash-class-on-2027",
-        "check": "Sentry issues whose first-seen release is com.qariah.app@3.2.1+2027 (production, a real device model, not lab), and that 1717 did not have. Apply `attribution` first (frame lineage, simulator, virtualized models).",
-        "fail": "any such issue that is a crash (fatal) or an ANR. Name the issue, the device model and the Android API level."
+        "check": "Sentry fatal issues whose first-seen release is com.qariah.app@3.2.1+2027 (production, a real device model, not lab). Apply `attribution` first (frame lineage, simulator, virtualized models). Then judge CAUSE, not timing: the daily card's A/B section (scripts/lib/ab-card.mjs judgeFirstSeen) prints a verdict for each issue and a `new crash class: PASS|FAIL` line. Use that line.",
+        "fail": "any such issue that 2027 caused: (a) an in-app frame is in a file that changed between abTest.baseSha and `sha`, (b) the device ran the treatment arm (Sentry cannot show this; the crash-guard-fallback condition covers it), or (c) an ANR the user saw (not a background ANR). An issue the rules cannot place (no in-app frame, or the diff is unreadable) also FAILS: unknown is never a pass. Name the issue, the device model and the Android API level.",
+        "notCausedBy2027": "An issue first seen on 2027 in code that 1717 also runs, or a background ANR, is PASS (not 2027-caused). Report it on its own line with the reason. It is timing: 2027 users hit an old bug first. Origin: 2026-10-08, QARIAHV2-58 (BrowseReciters.tsx, unchanged in 2027) and QARIAHV2-52 (background ANR) were reported as a FAIL."
       },
       {
         "id": "crash-guard-fallback-launches",

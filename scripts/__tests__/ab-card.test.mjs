@@ -15,7 +15,13 @@ import {
   abConfig,
   abQueries,
   buildAbModel,
+  collectAbModel,
+  eventFacts,
+  isPostHogBusy,
+  judgeFirstSeen,
   renderAbCard,
+  retryBusy,
+  stopVerdict,
 } from '../lib/ab-card.mjs';
 
 const CFG = {
@@ -50,6 +56,8 @@ describe('abConfig', () => {
       flag: 'nonblocking_splash_v2',
       flagId: 914347,
       sentryRelease: 'com.qariah.app@3.2.1+2027',
+      baseSha: null,
+      buildSha: null,
       minEnrolled: MIN_ENROLLED_TO_JUDGE,
     });
   });
@@ -184,5 +192,172 @@ describe('renderAbCard', () => {
       'A/B · nonblocking_splash_v2 · Android 2027',
       '  unavailable (PostHog 500)',
     ]);
+  });
+});
+
+// The 2027 diff (beb35bb3...b5b032f9), abridged.
+const CHANGED = [
+  'app/_layout.tsx',
+  'modules/qariah-boot-splash/android/src/main/java/expo/modules/qariahbootsplash/QariahBootSplashModule.kt',
+  'services/bootSplash/bootSplashExperiment.ts',
+  'utils/bootSplash.ts',
+];
+
+describe('judgeFirstSeen (stop condition new-crash-class-on-2027)', () => {
+  it('passes a crash in a file 2027 did not change (QARIAHV2-58)', () => {
+    const v = judgeFirstSeen(
+      {inAppFiles: ['/components/browse/BrowseReciters.tsx']},
+      CHANGED,
+    );
+    assert.equal(v.fromBuild, false);
+    assert.match(v.reason, /unchanged BrowseReciters\.tsx/);
+  });
+  it('passes a background ANR (QARIAHV2-52)', () => {
+    const v = judgeFirstSeen({anr: true, background: true}, CHANGED);
+    assert.equal(v.fromBuild, false);
+  });
+  it('fails a crash in a file 2027 changed, JS path or Kotlin file name', () => {
+    assert.equal(
+      judgeFirstSeen({inAppFiles: ['app:///utils/bootSplash.ts']}, CHANGED)
+        .fromBuild,
+      true,
+    );
+    assert.equal(
+      judgeFirstSeen({inAppFiles: ['QariahBootSplashModule.kt']}, CHANGED)
+        .fromBuild,
+      true,
+    );
+  });
+  it('fails an ANR the user saw, even in unchanged code', () => {
+    const v = judgeFirstSeen(
+      {anr: true, background: false, inAppFiles: ['/app/old.tsx']},
+      CHANGED,
+    );
+    assert.equal(v.fromBuild, true);
+  });
+  it('a background ANR in changed code still fails', () => {
+    const v = judgeFirstSeen(
+      {anr: true, background: true, inAppFiles: ['/app/_layout.tsx']},
+      CHANGED,
+    );
+    assert.equal(v.fromBuild, true);
+  });
+  it('unknown is never a pass: no app frame, or no diff', () => {
+    assert.equal(judgeFirstSeen({inAppFiles: []}, CHANGED).fromBuild, null);
+    assert.equal(
+      judgeFirstSeen({inAppFiles: ['/components/x.tsx']}, null).fromBuild,
+      null,
+    );
+    const v = stopVerdict([
+      {verdict: {fromBuild: false}},
+      {verdict: {fromBuild: null}},
+    ]);
+    assert.deepEqual(v, {pass: false, against: 1, total: 2});
+  });
+});
+
+describe('eventFacts', () => {
+  it('reads the ANR kind and the in-app frame files', () => {
+    const f = eventFacts({
+      entries: [
+        {
+          type: 'exception',
+          data: {
+            values: [
+              {
+                type: 'ApplicationNotResponding',
+                value: 'Background ANR',
+                stacktrace: {
+                  frames: [
+                    {inApp: false, filename: 'Looper.java'},
+                    {inApp: true, filename: 'MainActivity.kt'},
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      ],
+    });
+    assert.deepEqual(f, {
+      anr: true,
+      background: true,
+      inAppFiles: ['MainActivity.kt'],
+    });
+  });
+});
+
+describe('renderAbCard with verdicts', () => {
+  const ab = abConfig(CFG);
+  const base = {ab, ...buildAbModel(ROWS, PROC)};
+  it('prints each verdict and PASS when none is from the build', () => {
+    const t = renderAbCard({
+      ...base,
+      sentry: {
+        onBuild: [],
+        firstSeen: [
+          {
+            id: 'QARIAHV2-58',
+            users: 1,
+            verdict: {fromBuild: false, reason: 'unchanged BrowseReciters.tsx'},
+          },
+        ],
+      },
+    });
+    for (const l of t) assert.ok(l.length <= 44, l);
+    const text = t.join('\n');
+    assert.match(text, /not 2027 · unchanged BrowseReciters\.tsx/);
+    assert.match(text, /new crash class: PASS \(0 of 1 from 2027\)/);
+  });
+  it('prints FAIL when one is from the build or unknown', () => {
+    const text = renderAbCard({
+      ...base,
+      sentry: {
+        onBuild: [],
+        firstSeen: [
+          {id: 'A', users: 1, verdict: {fromBuild: true, reason: 'x'}},
+          {id: 'B', users: 1, verdict: {fromBuild: null, reason: 'y'}},
+        ],
+      },
+    }).join('\n');
+    assert.match(text, /new crash class: FAIL \(2 of 2 from 2027\)/);
+  });
+});
+
+describe('PostHog busy retry', () => {
+  it('knows 503 and 504 as busy, and nothing else', () => {
+    assert.ok(isPostHogBusy(new Error('PostHog 503: too busy')));
+    assert.ok(isPostHogBusy(new Error('PostHog 504: max execution time')));
+    assert.ok(!isPostHogBusy(new Error('PostHog 500')));
+  });
+  it('retries a busy query once, after the pause', async () => {
+    let calls = 0;
+    let slept = 0;
+    const out = await retryBusy(
+      async () => {
+        calls++;
+        if (calls === 1) throw new Error('PostHog 504: busy');
+        return 'ok';
+      },
+      {waitMs: 5, sleep: async ms => (slept = ms)},
+    );
+    assert.equal(out, 'ok');
+    assert.equal(calls, 2);
+    assert.equal(slept, 5);
+  });
+  it('collectAbModel survives one busy answer and judges the issues', async () => {
+    let n = 0;
+    const m = await collectAbModel(abConfig({...CFG, sha: 'b5b032f9'}), {
+      hogql: async () => {
+        n++;
+        if (n === 1) throw new Error('PostHog 504: busy');
+        return [];
+      },
+      sentry: {},
+      changedFiles: () => CHANGED,
+      retry: {waitMs: 0, sleep: async () => {}},
+    });
+    assert.equal(m.error, undefined);
+    assert.equal(m.users, 0);
   });
 });

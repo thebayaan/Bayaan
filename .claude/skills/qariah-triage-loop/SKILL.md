@@ -335,6 +335,12 @@ failure here (the v1→v2 data migration) never files an issue at all.
      first: a `splash_stalled` rise on 2027 is expected, not a failure.
    - A `FAIL` goes to the first line of the report the same day, with the question "halt
      2027?". Do not wait for the decision date.
+   - `new-crash-class-on-2027` judges cause, not timing. Take its result from the card's
+     `new crash class: PASS|FAIL` line (A/B section). That line comes from
+     `scripts/lib/ab-card.mjs` `judgeFirstSeen`. An issue first seen on 2027 in code that 1717
+     also runs, or a background ANR, is `PASS (not 2027-caused)`. Name it on its own line, never
+     as a FAIL. On 2026-10-08 a run reported QARIAHV2-58 and -52 as a FAIL. Both were old code on
+     devices that were not enrolled.
    - Before `rampCheck.decisionDueAtUtc`: report the soak hours and the checks. Ask nothing.
    - At or after `rampCheck.decisionDueAtUtc`: open the report with the `NEEDS YOU` line of
      `rampCheck.atOrAfterDue`, filled in. Repeat it on every run until the owner answers.

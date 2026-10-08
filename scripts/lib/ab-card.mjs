@@ -21,6 +21,7 @@
 // scripts/__tests__/ab-card.test.mjs.
 
 import {labExclusionSQL, sqlList} from './lab-exclusion.mjs';
+import {isQueryTimeout} from './posthog-window.mjs';
 
 // PostHog returns 100 rows when a query has no LIMIT, with no warning. The
 // per-device query has one row per device, so it needs an explicit cap.
@@ -48,6 +49,11 @@ export function abConfig(cfg) {
     flag: String(ab.flag),
     flagId: ab.posthogFlagId ?? null,
     sentryRelease: cfg.sentryRelease || null,
+    // The commits that the build's diff runs between: the production base the
+    // hotfix was cut from, and the build itself. judgeFirstSeen() reads the
+    // files that changed between them.
+    baseSha: ab.baseSha || null,
+    buildSha: cfg.sha || null,
     minEnrolled: Number(ab.minEnrolledToJudge) || MIN_ENROLLED_TO_JUDGE,
   };
 }
@@ -219,6 +225,63 @@ export function renderAbCard(model) {
   return L;
 }
 
+// --- the stop condition `new-crash-class-on-2027` -----------------------------
+//
+// "First seen on 2027" is timing, not cause. On 2026-10-08 the condition failed
+// on QARIAHV2-58, a JS crash in components/browse/BrowseReciters.tsx (a file
+// that is the same on 1717 and 2027), and on QARIAHV2-52, a background ANR.
+// Neither device was enrolled in the A/B. Both booted the way 1717 does.
+// An issue now counts against 2027 only when:
+//   (a) an in-app frame is in a file that changed between abTest.baseSha and
+//       the build's sha, or
+//   (c) it is an ANR the user saw (not a background ANR).
+// (b), a crash on the treatment arm, cannot be read from Sentry (its events
+// carry no splash-mode tag); the crash-guard fallback condition covers it.
+// An issue the rules cannot place (no in-app frame, or no diff) counts
+// against 2027 too: unknown is never a pass.
+
+const norm = f =>
+  String(f || '')
+    .replace(/^app:\/\/\//, '')
+    .replace(/^[~.]?\//, '');
+const base = f => norm(f).split('/').pop();
+
+/**
+ * The verdict for one issue first seen on the build.
+ * issue: {anr, background, inAppFiles: string[]}
+ * changedFiles: repo paths changed between baseSha and the build, or null.
+ * → {fromBuild: true | false | null, reason}
+ */
+export function judgeFirstSeen(issue, changedFiles) {
+  if (!Array.isArray(changedFiles))
+    return {fromBuild: null, reason: 'build diff unavailable'};
+  const files = (issue.inAppFiles || []).map(norm).filter(Boolean);
+  const hit = files.find(f =>
+    f.includes('/')
+      ? changedFiles.some(c => c === f || c.endsWith(`/${f}`))
+      : changedFiles.some(c => base(c) === f),
+  );
+  if (hit) return {fromBuild: true, reason: `changed ${base(hit)}`};
+  if (issue.anr && !issue.background)
+    return {fromBuild: true, reason: 'ANR the user saw'};
+  if (issue.background) return {fromBuild: false, reason: 'background ANR'};
+  if (files.length)
+    return {fromBuild: false, reason: `unchanged ${base(files[0])}`};
+  return {fromBuild: null, reason: 'no app frame, check'};
+}
+
+/** PASS or FAIL for the stop condition, from the judged first-seen issues. */
+export function stopVerdict(firstSeen) {
+  const against = firstSeen.filter(
+    i => i.verdict && i.verdict.fromBuild !== false,
+  );
+  return {
+    pass: against.length === 0,
+    against: against.length,
+    total: firstSeen.length,
+  };
+}
+
 function renderAbSentry(sentry, ab) {
   const head = `SENTRY fatal+ANR · ${ab.build} · per build`;
   if (!sentry) return [head, '  unavailable (no SENTRY_READ_TOKEN)'];
@@ -231,6 +294,23 @@ function renderAbSentry(sentry, ab) {
   for (const i of sentry.firstSeen) {
     L.push(
       `    ${i.id} · ${i.users} user${i.users === 1 ? '' : 's'}`.slice(0, W),
+    );
+    if (i.verdict) {
+      const tag =
+        i.verdict.fromBuild === false
+          ? 'not 2027'
+          : i.verdict.fromBuild
+            ? '2027'
+            : 'unknown';
+      L.push(`     ${tag} · ${i.verdict.reason}`.slice(0, W));
+    }
+  }
+  if (sentry.firstSeen.some(i => i.verdict)) {
+    const v = stopVerdict(sentry.firstSeen);
+    L.push(
+      v.pass
+        ? `  new crash class: PASS (0 of ${v.total} from ${ab.build})`
+        : `  new crash class: FAIL (${v.against} of ${v.total} from ${ab.build})`,
     );
   }
   L.push('  events carry no splash-mode tag, so');
@@ -262,28 +342,95 @@ export async function fetchAbSentry({token, org, host, release}) {
     if (!res.ok) throw new Error(`Sentry ${res.status}`);
     const body = await res.json();
     if (!Array.isArray(body)) throw new Error('Sentry: not a list');
-    return body.map(i => ({id: i.shortId, users: Number(i.userCount) || 0}));
+    return body.map(i => ({
+      id: i.shortId,
+      groupId: i.id,
+      title: i.title || '',
+      users: Number(i.userCount) || 0,
+    }));
+  };
+  // The newest event of an issue: whether it is an ANR (and a background
+  // one), and the files of its in-app frames.
+  const details = async issue => {
+    const url = `${host}/api/0/organizations/${org}/issues/${issue.groupId}/events/latest/`;
+    const res = await fetch(url, {
+      headers: {Authorization: `Bearer ${token}`},
+      // eslint-disable-next-line no-undef -- Node 18+ global; the shared ESLint env is the RN app's
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) throw new Error(`Sentry ${res.status}`);
+    return eventFacts(await res.json(), issue.title);
   };
   try {
     const [onBuild, firstSeen] = await Promise.all([
       list(`release:${release}`),
       list(`firstRelease:${release}`),
     ]);
+    for (const i of firstSeen) Object.assign(i, await details(i));
     return {onBuild, firstSeen};
   } catch (e) {
     return {error: String(e.message || e).slice(0, 60)};
   }
 }
 
+/**
+ * The facts judgeFirstSeen() needs, from one Sentry event.
+ * → {anr, background, inAppFiles}
+ */
+export function eventFacts(event, title = '') {
+  const values =
+    ((event.entries || []).find(e => e.type === 'exception') || {}).data
+      ?.values || [];
+  const text = [title, ...values.map(v => `${v.type} ${v.value}`)].join(' ');
+  const inAppFiles = [];
+  for (const v of values)
+    for (const f of (v.stacktrace && v.stacktrace.frames) || [])
+      if (f.inApp && (f.filename || f.absPath))
+        inAppFiles.push(f.filename || f.absPath);
+  return {
+    anr: /ApplicationNotResponding|\bANR\b/i.test(text),
+    background: /background ANR/i.test(text),
+    inAppFiles: [...new Set(inAppFiles)],
+  };
+}
+
+// PostHog answers 504 (max execution time) or 503 (too busy) under load. On
+// 2026-10-08 the 20:10 UTC cloud run printed `unavailable (PostHog 504…)` and a
+// rerun a few minutes later worked, so each query gets one retry after a pause.
+export const isPostHogBusy = err =>
+  isQueryTimeout(err) ||
+  /\bPostHog 503\b/.test(String(err && (err.message || err)));
+
+export async function retryBusy(run, {waitMs = 30_000, sleep} = {}) {
+  try {
+    return await run();
+  } catch (e) {
+    if (!isPostHogBusy(e)) throw e;
+    await (sleep || (ms => new Promise(r => setTimeout(r, ms))))(waitMs);
+    return run();
+  }
+}
+
 /** Run both HogQL queries and Sentry; never throws. */
-export async function collectAbModel(ab, {hogql, sentry}) {
+export async function collectAbModel(
+  ab,
+  {hogql, sentry, changedFiles, retry = {}},
+) {
   try {
     const q = abQueries(ab);
-    const [rows, processRows, s] = await Promise.all([
-      hogql(q.perDevice),
-      hogql(q.perProcessArm),
+    const [rows, processRows, s, changed] = await Promise.all([
+      retryBusy(() => hogql(q.perDevice), retry),
+      retryBusy(() => hogql(q.perProcessArm), retry),
       fetchAbSentry({...sentry, release: ab.sentryRelease}),
+      changedFiles
+        ? Promise.resolve()
+            .then(() => changedFiles(ab))
+            .catch(() => null)
+        : null,
     ]);
+    if (s && s.firstSeen)
+      for (const i of s.firstSeen)
+        i.verdict = judgeFirstSeen(i, Array.isArray(changed) ? changed : null);
     return {ab, ...buildAbModel(rows, processRows), sentry: s};
   } catch (e) {
     return {ab, error: String(e.message || e).slice(0, 60)};
