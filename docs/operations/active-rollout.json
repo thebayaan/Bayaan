@@ -5,6 +5,12 @@
   "build": 2027,
   "sentryRelease": "com.qariah.app@3.2.1+2027",
   "sentryReleaseIos": "com.qariah.app@3.2.1+1718",
+  "abTest": {
+    "_comment": "Read by scripts/daily-card.mjs (scripts/lib/ab-card.mjs) for its A/B section. The section prints only while `active` is true and this block names the flag; the build comes from `build`. Arms count only devices with a boot_risk_enrolled event. Remove this block when the A/B ends.",
+    "flag": "nonblocking_splash_v2",
+    "posthogFlagId": 914347,
+    "minEnrolledToJudge": 30
+  },
   "buildNote": "ANDROID-ONLY STAGED ROLLOUT, STARTED 2026-09-28T03:05Z. Play production = vc2027 (3.2.1) status=inProgress userFraction=0.2, with vc1717 (3.2.0) status=completed serving the other 80%. Owner-authorised in chat 2026-09-27. Read back by an independent Play API track read at 2026-09-28T03:05:58Z. Android holds at 20% by itself; 100% needs the owner (see rampCheck). iOS is NOT part of this rollout: it stays on 3.2.1 (1718), phased release COMPLETE since 2026-09-04 (sentryReleaseIos). `release` is 3.2.1, so the daily card now counts iOS 1718 users and Android 2027 users, and no longer counts Android 1717 users. Compare 2027 with 1717 per build (engagement.buildsToWatch), not on the card total.",
   "startedAt": "2026-09-28",
   "buildVerifiedAt": "2026-09-27",
