@@ -30,6 +30,7 @@ Add these hosts:
 | `sentry.io` | Sentry API, when `SENTRY_REGION_HOST` is not set (it forwards to `de.sentry.io`) |
 | `us.posthog.com` | PostHog queries and feature flags (`POSTHOG_HOST`) |
 | `api.appstoreconnect.apple.com` | App Store Connect: phased release, reviews, hang metrics |
+| The catalog CDN host (the host of the `url` constant in `scripts/audit-partial-audio-paths.mjs`) | The live catalog and the audio files: triage Step 4c. Added 2026-10-08. |
 
 Already in the default list (`*.googleapis.com`): `oauth2.googleapis.com` (Google token),
 `androidpublisher.googleapis.com` (Play tracks, reviews), `playdeveloperreporting.googleapis.com`
