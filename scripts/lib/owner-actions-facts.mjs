@@ -17,6 +17,11 @@ import {existsSync, readFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {
+  applyOwnerReplies,
+  ownerOf,
+  parseOwnerReplies,
+} from './owner-replies.mjs';
 import {shallowWatchBuilds} from './release-watch.mjs';
 import {
   DAILY_CARD_TITLE,
@@ -38,6 +43,53 @@ const readJson = p => JSON.parse(readFileSync(p, 'utf8'));
 /** docs/operations/owner-actions.json, or null when it is missing. */
 export function loadOwnerActions() {
   return existsSync(LIST_PATH) ? readJson(LIST_PATH) : null;
+}
+
+/** The open `Daily card` issue (label `ops`), or null. */
+export function dailyCardIssue() {
+  return (
+    listIssues({state: 'open', labels: 'ops'}).find(
+      i => i.title === DAILY_CARD_TITLE,
+    ) || null
+  );
+}
+
+/**
+ * The open `Daily card` issue and Omar's `owner-reply:` comments on it, oldest
+ * first (scripts/lib/owner-replies.mjs). Every comment is read: a reply
+ * effect lasts until a session writes it into the JSON file.
+ */
+export function readOwnerReplies() {
+  const issue = dailyCardIssue();
+  if (!issue) return {issue: null, replies: []};
+  const comments = ghApi(`repos/${GH_REPO}/issues/${issue.number}/comments`, {
+    query: {per_page: 100},
+    paginate: true,
+  });
+  return {
+    issue,
+    replies: parseOwnerReplies(comments, {owner: ownerOf(GH_REPO)}),
+  };
+}
+
+/**
+ * docs/operations/owner-actions.json with the effects of Omar's reply phrases
+ * applied (scripts/lib/owner-replies.mjs). A failed read keeps the file as it
+ * is and returns `repliesError`, so the caller can say so.
+ * → {list, applied, repliesError?}; list is null when the file is missing.
+ */
+export function loadOwnerActionsWithReplies({read = readOwnerReplies} = {}) {
+  const list = loadOwnerActions();
+  if (!list) return {list: null, applied: []};
+  try {
+    return applyOwnerReplies(list, read().replies);
+  } catch (e) {
+    return {
+      list,
+      applied: [],
+      repliesError: String(e.message || e).slice(0, 100),
+    };
+  }
 }
 
 /** The builds the owner said fix nothing (the unclaimed-builds item). */

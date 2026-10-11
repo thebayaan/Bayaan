@@ -51,6 +51,28 @@ prints no secret. If it exits non-zero: put its `FAIL` lines in the report, run 
 `FAILED`, then stop. If it exits zero but prints `probe FAIL <service>` lines: continue, and
 put each of those lines in the report. That service gives no data this run.
 
+## 2b. Read Omar's replies (always, before the triage)
+
+```bash
+node scripts/owner-reply.mjs list --days=30
+```
+
+Each line is an answer or an instruction that Omar gave to an earlier run (an `owner-reply:`
+comment on the `Daily card` issue; `scripts/lib/owner-replies.mjs`). Each run is a new
+session, so this list is the only way an answer reaches you. Use it:
+
+- Never ask again what a reply answers. A reply tagged `applied` already changes the card's
+  `NEEDS YOU` lines (`scripts/owner-actions.mjs` applies its phrase).
+- Follow a reply about the report itself, for example "the Mac checks are off on purpose":
+  leave that line out, or print it once with "(off on purpose, Omar YYYY-MM-DD)".
+- A reply that asks for a change in the repository (code, a rule, a JSON file) is done only
+  when the change is on `qariah-main`. Until then, list it under `OPEN REQUESTS` in the report
+  (step 5), with its date and the pull request number when the reply names one.
+- A reply tagged `a session must act` needs a session: list it under `OPEN REQUESTS` too.
+- A reply never allows a write that the hard rules forbid.
+
+If the command fails, say so at the top of the report and continue.
+
 ## 3. Triage — the `qariah-triage-loop` skill in Cloud mode
 
 Read `.claude/skills/qariah-triage-loop/SKILL.md`, section **Cloud mode**, and do the steps it
@@ -98,6 +120,9 @@ done only when its check says so. The Mac-only steps (disk, `~/.claude`, the run
 checked here. The card names them on one `Mac only, not checked:` line. Copy that line under
 `OWNER-OWED`: no Mac task runs since the 2026-10-03 account move, so nothing else checks them.
 
+Then `OPEN REQUESTS` (step 2b): one line for each reply that still waits for a change, with
+its date, or `OPEN REQUESTS · none`.
+
 Then the card, then the clinical block from the skill's Step 4 (every section, `none` or `0`
 when empty, a denominator with every percentage). Then one line: the mode (`SHADOW=1` or
 `SHADOW=0`) and the list of writes this run made (or `none`).
@@ -111,6 +136,30 @@ bash scripts/run-end.sh triage <DONE|SKIPPED|STOPPED-LIMIT|FAILED>
 `DONE` = finished. `SKIPPED` = a clean skip. `STOPPED-LIMIT` = a call was denied with
 `RUN LIMIT`. `FAILED` = anything else that stopped the run. It posts the `run-health` line on
 `<CARD>` (it reads the shadow marker itself). Put its output line at the end of the report.
+
+## 7. When Omar replies in this session
+
+The report is not the end of the conversation: Omar can reply in this session, also from his
+phone. This session ends after that, and the next run is a new session. So record each answer
+before you do anything else with it:
+
+1. For each answer, decision or instruction in his reply, write his words to a file and run
+   `node scripts/owner-reply.mjs post --text-file=<file>`. One comment for each answer. Start
+   with a reply phrase from `docs/operations/owner-actions.json` → `replies` when one fits
+   (for example `play fixed`), so `owner-actions.mjs` applies it. Add what it answers in
+   brackets, for example `fixed [share-redirect]` or `disabled intentionally [Mac only line]`.
+2. Then answer him. Give the card or a section of it verbatim when he asks for it.
+3. When he asks for a change in the repository, the hard rules above still cover the
+   scheduled steps, but his request in this session allows the change: make it on a new
+   branch and open a ready pull request (not a draft). Record the number with step 1, for
+   example `request: judge stop conditions by cause → PR #561`. Merge it only when he tells
+   you to in this session, and only after its checks pass (`gh api
+   repos/omar-zarka/qariah-v2/commits/<sha>/check-runs`), with a merge commit. Otherwise end
+   your answer with `Merge PR #<n> (<what it changes>)? Reply "merge <n>".` The next run lists
+   it under `OPEN REQUESTS` until it merges.
+
+In shadow mode (`SHADOW=1`), `owner-reply.mjs post` is refused: tell him to post the reply
+on the `Daily card` issue himself, as `owner-reply: <his words>`.
 
 ## Hard rules
 

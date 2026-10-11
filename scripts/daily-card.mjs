@@ -53,6 +53,7 @@ import {cardSection, evaluateOwnerActions} from './lib/owner-actions.mjs';
 import {
   fixedInLabelled,
   loadOwnerActions,
+  loadOwnerActionsWithReplies,
   makeFacts,
   noFixBuildsOf,
 } from './lib/owner-actions-facts.mjs';
@@ -848,7 +849,9 @@ function postCard(text) {
 // it goes away by itself when the step is done. REST reads only.
 function ownerActions() {
   try {
-    const list = loadOwnerActions();
+    // Omar's `owner-reply:` comments on the card issue apply first
+    // (scripts/lib/owner-replies.mjs), so an answered step does not come back.
+    const {list, repliesError} = loadOwnerActionsWithReplies();
     if (!list) return {error: 'docs/operations/owner-actions.json is missing'};
     return {
       results: evaluateOwnerActions(list, {
@@ -856,6 +859,7 @@ function ownerActions() {
         cloud: isCloudSession(),
         facts: makeFacts(list),
       }),
+      repliesError,
     };
   } catch (e) {
     return {error: String(e.message || e).slice(0, 120)};
@@ -865,7 +869,10 @@ function ownerActions() {
 function ownerLines(owner) {
   if (!owner) return [];
   if (owner.error) return [`unavailable (${owner.error})`];
-  return cardSection(owner.results, 58);
+  const lines = cardSection(owner.results, 58);
+  if (owner.repliesError)
+    lines.push(`owner replies not read (${owner.repliesError})`.slice(0, 58));
+  return lines;
 }
 
 // --- render ------------------------------------------------------------------
