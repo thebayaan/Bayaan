@@ -196,6 +196,10 @@ export function makeFacts(list) {
         }).filter(p => isLoopDraft(p, adopt)).length;
       }),
     // The old share host. A timeout or a refused connection is code 0.
+    // `proxy` is the HTTP status of the CONNECT answer (0 without a proxy).
+    // A non-200 there means a proxy refused the tunnel (the Claude Cloud
+    // egress proxy answers 403 for hosts off its allowlist), so the request
+    // never reached the host and says nothing about it.
     shareRedirect: () =>
       once('share', () => {
         const r = spawnSync(
@@ -208,13 +212,15 @@ export function makeFacts(list) {
             '-o',
             '/dev/null',
             '-w',
-            '%{http_code} %{redirect_url}',
+            '%{http_code} %{http_connect} %{redirect_url}',
             SHARE_PROBE_URL,
           ],
           {encoding: 'utf8'},
         );
-        const [code = '0', location = ''] = (r.stdout || '').trim().split(' ');
-        return {code: Number(code) || 0, location};
+        const [code = '0', proxy = '0', location = ''] = (r.stdout || '')
+          .trim()
+          .split(' ');
+        return {code: Number(code) || 0, proxy: Number(proxy) || 0, location};
       }),
     userGuardBlock: () => once('guard', userGuardBlock),
   };

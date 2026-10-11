@@ -641,6 +641,21 @@ describe('share-redirect', () => {
       /answers nothing\).*Page Rules.*app\.qariah\.app\/\*.*'share fixed'/,
     );
   });
+  it('is not checked when a proxy refuses the tunnel (cloud egress 403)', () => {
+    const r = one(
+      item('share-redirect'),
+      {shareRedirect: {code: 0, proxy: 403, location: ''}},
+      {cloud: true},
+    );
+    assert.equal(r.state, 'not-checked');
+    assert.match(r.lines[0], /proxy refused the connection, HTTP 403/);
+  });
+  it('still asks when the proxy connected but the host answered nothing', () => {
+    const r = one(item('share-redirect'), {
+      shareRedirect: {code: 0, proxy: 200, location: ''},
+    });
+    assert.equal(r.state, 'needs-you');
+  });
   it('asks when it redirects somewhere else', () => {
     const r = one(item('share-redirect'), {
       shareRedirect: {code: 301, location: 'https://example.com/'},

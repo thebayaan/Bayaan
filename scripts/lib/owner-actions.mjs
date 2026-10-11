@@ -209,11 +209,21 @@ export const CHECKS = {
     },
   },
 
-  // A plain HTTPS request (curl), so the cloud reads it too.
+  // A plain HTTPS request (curl), so the cloud reads it too — unless a proxy
+  // refuses the tunnel. The Claude Cloud egress proxy answers 403 for
+  // app.qariah.app, and reading that as "the host answers nothing" asked Omar
+  // to redo a redirect he had already made (2026-10-08).
   'share-redirect': {
     facts: ['shareRedirect'],
     decide(item, f) {
-      const {code, location} = f.shareRedirect;
+      const {code, proxy = 0, location} = f.shareRedirect;
+      if (!code && proxy && proxy !== 200)
+        return {
+          state: 'not-checked',
+          lines: [
+            `${item.title}: could not check (a proxy refused the connection, HTTP ${proxy}; the request never reached app.qariah.app)`,
+          ],
+        };
       const redirects = [301, 302, 307, 308].includes(code);
       if (redirects && /^https:\/\/qariah\.org\//.test(location)) return DONE;
       return needs([fill(item.promptWhenDue, {code: code || 'nothing'})]);
