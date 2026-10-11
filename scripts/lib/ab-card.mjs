@@ -198,10 +198,16 @@ export function renderAbCard(model) {
 
   const {groups: g} = model;
   L.push('CONTROL vs TREATMENT · lab excluded');
+  // Arms count enrolled devices only: `control` is also the default of
+  // every device that never enrolled (the 2026-10-06 "56 control" mistake).
   L.push(
-    `  ${model.users} on ${ab.build} · ${model.enrolled} enrolled` +
-      (model.enrolled < ab.minEnrolled ? `, need ${ab.minEnrolled}` : ''),
+    `  ${model.users} on ${ab.build} · ${model.enrolled} enrolled · ${g.notEnrolled.devices} not`,
   );
+  L.push(
+    `  enrolled arms: treatment ${g.treatment.devices} · control ${g.control.devices}`,
+  );
+  if (model.enrolled < ab.minEnrolled)
+    L.push(`  too few to judge: need ${ab.minEnrolled} enrolled`);
   L.push(
     `${''.padEnd(13)}${'ANR devices'.padStart(13)}${'launches'.padStart(10)}`,
   );

@@ -922,10 +922,13 @@ function ownerActions() {
 
 function ownerLines(owner) {
   if (!owner) return [];
-  if (owner.error) return [`unavailable (${owner.error})`];
-  const lines = cardSection(owner.results, 58);
+  // 42 + the 2-space indent the caller adds = the card's 44.
+  if (owner.error) return wrap(`unavailable (${owner.error})`, 42);
+  const lines = cardSection(owner.results, 42).flatMap(l =>
+    l.length > 42 ? wrap(l, 42, '   ') : [l],
+  );
   if (owner.repliesError)
-    lines.push(`owner replies not read (${owner.repliesError})`.slice(0, 58));
+    lines.push(...wrap(`owner replies not read (${owner.repliesError})`, 42));
   return lines;
 }
 
@@ -999,9 +1002,12 @@ function render(
       );
     }
     for (const c of crashes || []) {
-      L.push(
-        `${String(c.users).padStart(3)} ${c.title} (b${c.builds.join('/')})`,
-      );
+      // The title gives way, so the builds always fit the phone width.
+      const tail = ` (b${c.builds.join('/')})`;
+      const room = 44 - 4 - tail.length;
+      const title =
+        c.title.length > room ? `${c.title.slice(0, room - 1)}…` : c.title;
+      L.push(`${String(c.users).padStart(3)} ${title}${tail}`);
     }
   }
 

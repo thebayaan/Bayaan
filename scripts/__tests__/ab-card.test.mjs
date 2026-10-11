@@ -188,10 +188,12 @@ describe('renderAbCard', () => {
     assert.equal(lines[0], '⚠️ ANRs 2027 · until 2027 is at 100%');
     assert.match(lines[1], /^BLOCKING · \d pass · \d fail · \d not judged$/);
   });
-  it('prints the A/B size, and the need while too few are enrolled', () => {
-    assert.match(text, /^ {2}7 on 2027 · 4 enrolled, need 30$/m);
+  it('prints the A/B size, the arms, and the need while too few enrolled', () => {
+    assert.match(text, /^ {2}7 on 2027 · 4 enrolled · 3 not$/m);
+    assert.match(text, /^ {2}enrolled arms: treatment 2 · control 1$/m);
+    assert.match(text, /^ {2}too few to judge: need 30 enrolled$/m);
     const big = renderAbCard({...model, enrolled: 30}).join('\n');
-    assert.match(big, /^ {2}7 on 2027 · 30 enrolled$/m);
+    assert.doesNotMatch(big, /too few/);
   });
   it('prints Q1 with its Q2 denominator, and 0 rather than nothing', () => {
     assert.match(text, /treatment\s+0 of 1\s+4/);

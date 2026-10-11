@@ -132,8 +132,8 @@ The marker `.claude/.shadow-run` makes the REST write helpers refuse everything 
 ## Owner actions — NEEDS YOU (every run, Mac and cloud)
 
 The owner's next steps of the cloud migration are in `docs/operations/owner-actions.json`.
-Every day, the card runs them (`daily-card.mjs` prints a `NEEDS YOU` section under the
-headline). A run that prints no card runs `node scripts/owner-actions.mjs` instead (after the
+Every day, the card runs them (`daily-card.mjs` prints a `NEEDS YOU` section as the last
+section of the card, since 2026-10-11). A run that prints no card runs `node scripts/owner-actions.mjs` instead (after the
 cutover, the Mac task runs `--only=mac`). Copy each `NEEDS YOU` line to the top of the report,
 word for word. Put `WAITING`, `NOT CHECKED` and `MAC ONLY` lines under `OWNER-OWED`. A cloud run
 cannot read a Mac-only check; it names those items on one `MAC ONLY` line (card:
@@ -705,7 +705,7 @@ node scripts/daily-card.mjs \
 ```
 
 Paste its output verbatim as the first thing in the report. It renders the since-launch
-population, the per-user journey (installed → opened → past loading → set up → started →
+population, the per-user journey (installed → opened → past loading → logged in → started →
 really used), and any real failure lines, with lab/simulator traffic already excluded.
 
 > ⚠️ **This step is the one that has actually failed, twice, in the same way.** The card was
