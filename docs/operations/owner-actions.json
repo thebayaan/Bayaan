@@ -133,6 +133,8 @@
       "phase": "ops",
       "notBefore": null,
       "check": "share-redirect",
+      "closedOn": "2026-10-11",
+      "closedNote": "Omar made the Cloudflare redirect and replied 'fixed' on 2026-10-08 and on 2026-10-11. A Mac curl on 2026-10-11 read 301 to https://qariah.org/reciter/maryam-amir. The cloud proxy refuses app.qariah.app (CONNECT 403), so the cloud check could not confirm it. Remove closedOn to check it again.",
       "promptWhenDue": "Old share links are dead (app.qariah.app answers {code}). In Cloudflare: open the qariah.app site, then Rules, then Page Rules, then Create Page Rule. URL: app.qariah.app/*. Setting: Forwarding URL, 301 Permanent Redirect. Destination: https://qariah.org/$1. Save and Deploy. Then reply 'share fixed'.",
       "doneWhen": "https://app.qariah.app/reciter/maryam-amir answers a 301/302/307/308 to https://qariah.org/..."
     },
@@ -143,6 +145,8 @@
       "notBefore": null,
       "check": "disk-for-shipping",
       "macOnly": true,
+      "closedOn": "2026-10-11",
+      "closedNote": "Omar, 2026-10-11: the Mac checks are off on purpose ('disabled intentionally'). No Mac task runs since the 2026-10-03 account move, and the 3pm ship run (the daily auto-sprint) is disabled. Remove closedOn to check it again.",
       "promptWhenDue": "Free {need} GB before the next 3pm ship run ({free} GB free, a build needs {floor} GB, {drafts} loop drafts wait to ship). Run ~/.claude/bin/qariah-disk-report.sh to see what is large.",
       "doneWhen": "Free disk on $HOME is at or above runLimits.diskFloorGB.build, or no loop draft waits to ship."
     },
@@ -171,6 +175,8 @@
       "notBefore": null,
       "check": "user-level-guard-block",
       "macOnly": true,
+      "closedOn": "2026-10-11",
+      "closedNote": "Omar, 2026-10-11: the Mac checks are off on purpose ('disabled intentionally'). No Mac task runs since the 2026-10-03 account move. Remove closedOn to check it again.",
       "branch": "release/3.2.0-pre-sdk56",
       "promptWhenDue": "The release branch is gone, so the old publish-guard block in ~/.claude/settings.json is not needed. Run this command (it keeps a backup first): cp ~/.claude/settings.json ~/.claude/settings.json.bak-guard && jq 'del(.hooks.PreToolUse[]? | select(.matcher == \"Bash\" and ([.hooks[]?.command // \"\"] | join(\" \") | contains(\"qariah-publish-guard\")))) | if .hooks.PreToolUse == [] then del(.hooks.PreToolUse) else . end | if .hooks == {} then del(.hooks) else . end' ~/.claude/settings.json.bak-guard > ~/.claude/settings.json",
       "doneWhen": "~/.claude/settings.json has no hook that runs qariah-publish-guard."
