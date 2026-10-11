@@ -13,6 +13,11 @@
 // that actually matter during a ramp: how many people, and did it work for them.
 // This prints those first and everything else only when it is not fine.
 //
+// THE LAYOUT (owner, 2026-10-11): header (date, what is counted, rollout),
+// people and the journey, ACTIVE, USE, FAILURES, ANRs 2027 (while the build is
+// staged), ANRs Android / iOS / Sentry, the ops sections, NEEDS YOU last.
+// scripts/lib/card-layout.mjs explains what each block counts.
+//
 // WHAT IT IS NOT. `rollout-engagement.mjs` stays the diagnostic instrument —
 // cohorts, activation, retention, per-OS splits, threshold alerts. This is the
 // headline. When they disagree, engagement is the one to debug.
@@ -76,6 +81,14 @@ import {
 } from './lib/anr-card.mjs';
 import {labExclusionSQL, sqlList} from './lib/lab-exclusion.mjs';
 import {abConfig, collectAbModel, renderAbCard} from './lib/ab-card.mjs';
+import {
+  cardBuilds,
+  renderActive,
+  renderHeader,
+  renderJourney,
+  renderUse,
+  wrap,
+} from './lib/card-layout.mjs';
 import {
   fixedInLabelOf,
   parseTriageState,
@@ -149,18 +162,25 @@ async function hogql(query) {
 // who downloaded and never opened the app is invisible here. True downloads need
 // App Store Connect (Sales & Trends, needs a vendor number) or the Play reports
 // bucket. The Installed→Opened gap below is real and IS worth watching.
+//
+// "Logged in" counts the people who signed in on a counted build. PostHog does
+// not know who is ALREADY signed in: the app never calls identify() and sends
+// no signed-in property, so a person who signed in on an older build and
+// stayed signed in does not count. The number is a floor until the app reports
+// its signed-in state on each launch.
 const STEPS = [
   {
     key: 'installed',
     label: 'Installed',
     events: ['Application Installed', 'Application Updated'],
   },
-  {key: 'opened', label: 'Opened it', events: ['cold_start_began']},
+  {key: 'opened', label: 'Opened', events: ['cold_start_began']},
   {key: 'past_loading', label: 'Past loading', events: ['splash_hidden']},
   {
-    key: 'set_up',
-    label: 'Set up',
-    events: ['onboarding_completed', 'onboarding_skipped'],
+    key: 'logged_in',
+    label: 'Logged in',
+    events: ['sign_in_succeeded'],
+    or: "(event = 'onboarding_completed' AND properties.signed_in = true)",
   },
   {
     key: 'started',
@@ -173,6 +193,8 @@ const STEPS = [
     events: ['meaningful_listen', 'mushaf_page_read', 'playback_completed'],
   },
 ];
+const stepCond = s =>
+  [`event IN (${sqlList(s.events)})`, s.or].filter(Boolean).join(' OR ');
 
 // --- how much it is being used -----------------------------------------------
 //
@@ -233,72 +255,75 @@ function windowClause(cfg) {
   };
 }
 
+// The three trailing windows of ACTIVE and USE, ending now, one day ago and
+// two days ago. Trailing windows, not calendar days: "Today" is the last 24 h
+// before the run, so it is a full day at any hour.
+const ACTIVE_ROWS = [
+  {label: 'Today', shift: 0},
+  {label: 'Yesterday', shift: 1},
+  {label: 'Day before', shift: 2},
+];
+const trailing = (days, shift = 0) =>
+  `timestamp > now() - INTERVAL ${days + shift} DAY` +
+  (shift ? ` AND timestamp <= now() - INTERVAL ${shift} DAY` : '');
+
 async function collect(cfg) {
-  const release = (cfg && cfg.release) || '3.2.0';
+  const builds = cardBuilds(cfg);
+  if (!builds.length)
+    throw new Error(
+      'active-rollout.json names no production build (card.builds, sentryRelease)',
+    );
   const win = windowClause(cfg);
-  const scope = `properties.$app_version = '${release}' AND ${labExclusionSQL()}`;
+  const scope = `properties.$app_build IN (${sqlList(builds.map(b => b.build))}) AND ${labExclusionSQL()}`;
 
   // EVERY number here is derived from a PER-USER subquery, never from grouping
   // raw events. Bucketing per event double-counts anyone whose events disagree:
   // $os_name is not set on every event, so the same person lands in both the
-  // iPhone and Android groups and the platform columns sum to MORE than the
+  // iOS and Android groups and the platform columns sum to MORE than the
   // population. That is how a 329-person release first printed as "340 people ·
-  // iPhone 219 · Android 121". Resolve identity once per person (any() for
-  // platform, the LATEST build they were seen on), then aggregate.
+  // iPhone 219 · Android 121". Resolve identity once per person, then
+  // aggregate. iPadOS is iOS: before 2026-10-11 an iPad counted as Android.
   const perUserCols = STEPS.map(
-    s => `countIf(event IN (${sqlList(s.events)})) AS ${s.key}`,
+    s => `countIf(${stepCond(s)}) AS ${s.key}`,
   ).join(',\n         ');
   const reachCols = STEPS.map(s => `countIf(${s.key} > 0) AS ${s.key}`).join(
     ',\n       ',
   );
-
   const PER_USER = `SELECT person_id,
-         multiIf(any(properties.$os_name) = 'iOS', 'iPhone', 'Android') AS platform,
-         argMax(properties.$app_build, timestamp) AS build,
+         multiIf(any(properties.$os_name) IN ('iOS', 'iPadOS'), 'iOS', 'Android') AS platform,
          ${perUserCols}
        FROM events WHERE ${win.sql} AND ${scope}
        GROUP BY person_id`;
 
-  // Volume, unlike the journey, is a straight event count — grouping raw events
-  // is CORRECT here (we want every occurrence) and the $os_name double-count that
-  // ruins the per-user aggregates cannot bite, because we never split by platform.
-  const usageQuery = `SELECT event, count() AS n, uniq(person_id) AS people
+  // ACTIVE and USE count EVERY version, unlike the rest of the card. Scoping
+  // them to the counted builds would measure rollout ADOPTION, not activity: a
+  // person active every day on an older build is a real active user, and the
+  // numbers would dip whenever a new build starts rolling. Lab traffic is still
+  // excluded. Safe only because this PostHog project receives v2 traffic only
+  // (verified 2026-08-30: 3.2.0, 3.2.1, 3.1.8 and nothing else; v1 Flutter
+  // never shipped PostHog). IF ANOTHER APP EVER REPORTS HERE, a version filter
+  // becomes mandatory. One 32-day scan answers all nine ACTIVE numbers, and
+  // one 30-day scan all twelve USE numbers.
+  const activeCols = ACTIVE_ROWS.flatMap(({shift}) =>
+    [1, 7, 30].map(d => `uniqIf(person_id, ${trailing(d, shift)})`),
+  ).join(',\n       ');
+  const activeQuery = `SELECT ${activeCols}
      FROM events
-     WHERE ${win.sql} AND ${scope}
+     WHERE timestamp > now() - INTERVAL 32 DAY AND ${labExclusionSQL()}`;
+
+  // USE is a straight event count, so grouping raw events is CORRECT here (we
+  // want every occurrence).
+  const usageQuery = `SELECT event,
+       countIf(${trailing(1)}), countIf(${trailing(7)}), count()
+     FROM events
+     WHERE timestamp > now() - INTERVAL 30 DAY AND ${labExclusionSQL()}
        AND event IN (${sqlList(USAGE.flatMap(u => u.events))})
      GROUP BY event LIMIT ${ROW_CAP}`;
 
-  // Active users. DELIBERATELY NOT scoped to `release`, unlike everything else on
-  // this card. Scoping DAU to one $app_version measures rollout ADOPTION, not
-  // activity: a user who is active every day but still on 3.1.8 is a real active
-  // user and would vanish, and DAU would then dip whenever a new version starts
-  // rolling rather than when people stop showing up. Lab/simulator traffic is
-  // still excluded, so this stays comparable with the rest of the card.
-  //
-  // Unfiltered by version is only SAFE because this PostHog project receives v2
-  // traffic exclusively — verified 2026-08-30, where a 7-day scan of every
-  // $app_version returned 3.2.0, 3.2.1 and 3.1.8 and nothing else. v1 Flutter
-  // (3.0.1 / vc35) never shipped PostHog, so it cannot land here. IF v1 OR ANY
-  // OTHER APP EVER REPORTS TO THIS PROJECT, these two numbers silently stop
-  // meaning "v2 active users" and a version filter becomes mandatory.
-  //
-  // Trailing windows, not calendar days — "DAU" here is the last 24h and "WAU"
-  // the last 7x24h, both relative to run time. Read from the same 7-day scan so
-  // it costs one query, and so DAU is always a strict subset of WAU. Counting is
-  // per person, so someone who upgrades mid-week is one user, not two.
-  const activeQuery = `SELECT
-       uniqIf(person_id, timestamp > now() - INTERVAL 1 DAY) AS dau,
-       uniq(person_id) AS wau
-     FROM events
-     WHERE timestamp > now() - INTERVAL 7 DAY AND ${labExclusionSQL()}`;
-
-  const [byPlatform, byBuild, usageRows, activeRows] = await Promise.all([
+  const [byPlatform, usageRows, activeRows] = await Promise.all([
     hogql(`SELECT platform, count() AS total,
        ${reachCols}
      FROM (${PER_USER}) GROUP BY platform ORDER BY total DESC LIMIT ${ROW_CAP}`),
-    hogql(`SELECT build, platform, count() AS total,
-       ${reachCols}
-     FROM (${PER_USER}) GROUP BY build, platform ORDER BY total DESC LIMIT ${ROW_CAP}`),
     hogql(usageQuery),
     hogql(activeQuery),
   ]);
@@ -307,21 +332,29 @@ async function collect(cfg) {
   // are different claims, and the renderer prints them differently.
   let active = null;
   if (activeRows && activeRows.length) {
-    active = {dau: Number(activeRows[0][0]), wau: Number(activeRows[0][1])};
+    const v = activeRows[0].map(Number);
+    active = ACTIVE_ROWS.map(({label}, i) => ({
+      label,
+      dau: v[i * 3],
+      wau: v[i * 3 + 1],
+      mau: v[i * 3 + 2],
+    }));
   }
 
   // Absent event ⇒ 0, never undefined: a metric that never fired must print as a
   // real zero, not vanish from the block (an absent line reads as "not checked").
   const usageByEvent = Object.fromEntries(
-    usageRows.map(r => [String(r[0]), {n: Number(r[1]), people: Number(r[2])}]),
+    usageRows.map(r => [String(r[0]), r.slice(1).map(Number)]),
   );
   const usage = USAGE.map(u => {
     const hits = u.events.map(e => usageByEvent[e]).filter(Boolean);
+    const sum = i => hits.reduce((a, h) => a + h[i], 0);
     return {
       label: u.label,
       key: u.key,
-      n: hits.reduce((a, h) => a + h.n, 0),
-      people: Math.max(0, ...hits.map(h => h.people), 0),
+      day: sum(0),
+      week: sum(1),
+      month: sum(2),
     };
   });
 
@@ -340,7 +373,7 @@ async function collect(cfg) {
   const MIN_HUMAN_SESSION_MS = 2000;
   const stuck = await hogql(`SELECT build, platform, kind, count() AS n FROM (
        SELECT any(properties.$app_build) AS build,
-         multiIf(any(properties.$os_name) = 'iOS', 'iPhone', 'Android') AS platform,
+         multiIf(any(properties.$os_name) IN ('iOS', 'iPadOS'), 'iOS', 'Android') AS platform,
          person_id,
          countIf(event IN ('Application Installed','Application Updated')) AS installed,
          countIf(event = 'cold_start_began') AS opened,
@@ -358,7 +391,7 @@ async function collect(cfg) {
           AND (opened = 0 OR past = 0)
      ) GROUP BY build, platform, kind ORDER BY n DESC LIMIT ${ROW_CAP}`);
 
-  return {release, win, byPlatform, byBuild, stuck, usage, active};
+  return {builds, win, byPlatform, stuck, usage, active};
 }
 
 // --- failures ----------------------------------------------------------------
@@ -392,6 +425,9 @@ const CRASH_PHRASES = [
   [/Network request failed/i, 'network request failed'],
   [/WatchdogTermination/i, 'app froze, OS killed it'],
   [/OutOfMemoryError/i, 'ran out of memory'],
+  // QF API errors carry the URL and the server's JSON in the title.
+  [/^QF \S+ failed: 5\d\d/, 'QF server error'],
+  [/^QF \S+ failed/, 'QF request failed'],
 ];
 
 function humanizeCrash(raw) {
@@ -399,10 +435,12 @@ function humanizeCrash(raw) {
   for (const [re, phrase] of CRASH_PHRASES) if (re.test(s)) return phrase;
   const head = s.split(/(?<=[.!?])\s|:\s/)[0];
   if (head.length <= 30) return head;
-  return `${head.slice(0, 29).replace(/\s+\S*$/, '')}…`;
+  // Cut on a word boundary, unless that leaves only a stub ("QF…").
+  const cut = head.slice(0, 29).replace(/\s+\S*$/, '');
+  return `${cut.length >= 15 ? cut : head.slice(0, 29)}…`;
 }
 
-async function sentryFailures(release, builds, cfg) {
+async function sentryFailures(builds, cfg) {
   if (!SENTRY_TOKEN) return null;
 
   // Sentry releases carry the BUILD suffix (com.qariah.app@3.2.0+1713), so a
@@ -420,7 +458,7 @@ async function sentryFailures(release, builds, cfg) {
     );
     url.searchParams.set(
       'query',
-      `release:com.qariah.app@${release}+${b} is:unresolved`,
+      `release:com.qariah.app@${b.version}+${b.build} is:unresolved`,
     );
     url.searchParams.set('statsPeriod', '14d');
     url.searchParams.set('limit', '25');
@@ -452,10 +490,10 @@ async function sentryFailures(release, builds, cfg) {
           title: humanizeCrash(
             (i.metadata && i.metadata.value) || i.title || '',
           ),
-          builds: [b],
+          builds: [b.build],
         });
       } else {
-        seen.get(i.shortId).builds.push(b);
+        seen.get(i.shortId).builds.push(b.build);
       }
     }
   }
@@ -793,16 +831,25 @@ if (ARGS['post-issue'] === true || ARGS['post-issue'] === '') {
   process.exit(2);
 }
 
+// Every line fits the phone width (44): a prose line wraps, and a HELD issue
+// title is cut, because its number is what Omar acts on.
+const cutTo = (l, w = 44) => (l.length > w ? `${l.slice(0, w - 1)}…` : l);
+
 function opsBlock(cfg) {
   const L = [];
-  const section = (title, lines) => {
+  const section = (title, lines, {cut = false} = {}) => {
     L.push('');
     L.push(title);
-    for (const l of lines) L.push(`  ${l}`);
+    for (const l of lines)
+      L.push(...(cut ? [cutTo(`  ${l}`)] : wrap(`  ${l}`, 44, '    ')));
   };
   if (SECTIONS === 'all') section('SHIPPED', shippedLines());
-  section('INTAKE', intakeLines());
-  section('HELD (needs your decision)', heldLines());
+  // The lines start with "Intake:", which the title already says.
+  section(
+    'INTAKE',
+    intakeLines().map(l => l.replace(/^Intake: /, '')),
+  );
+  section('HELD (needs your decision)', heldLines(), {cut: true});
   section('REPLY DRAFTS', replyDraftLines());
   section('CI FOLLOW-UP', ciFollowUpLines());
   section('RELEASE WATCH', releaseWatchLines(cfg));
@@ -884,12 +931,11 @@ function ownerLines(owner) {
 
 // --- render ------------------------------------------------------------------
 
-const bar = (v, width = 8) =>
-  '▓'.repeat(Math.round(v * width)).padEnd(width, ' ');
-
+// The owner's layout (2026-10-11), top to bottom: the header, people and the
+// journey, ACTIVE, USE, FAILURES, the staged build's ANR section (only while
+// it is staged), the three ANR sections, the ops sections, NEEDS YOU.
 function render(
-  {release, win, byPlatform, usage, active},
-  idx,
+  {builds, win, byPlatform, usage, active},
   failures,
   crashes,
   cfg,
@@ -899,69 +945,44 @@ function render(
 ) {
   const L = [];
   const platforms = byPlatform.map(r => ({
-    name: r[0],
+    name: String(r[0]),
     total: Number(r[1]),
-    steps: Object.fromEntries(STEPS.map(s => [s.key, Number(r[idx[s.key]])])),
+    steps: Object.fromEntries(STEPS.map((s, i) => [s.key, Number(r[i + 2])])),
   }));
 
-  const grand = STEPS.map(s => ({
-    label: s.label,
-    n: platforms.reduce((a, p) => a + p.steps[s.key], 0),
-  }));
-  const people = platforms.reduce((a, p) => a + p.total, 0);
-  const top = grand[0].n || 1;
+  // The owner's date, not toISOString(): the loop runs in the evening Pacific,
+  // which is already tomorrow in UTC, and a card stamped with tomorrow's date
+  // reads as stale data from the future.
+  const now = new Date();
+  const today = now.toLocaleDateString('en-CA', {timeZone: OWNER_TZ});
+  const weekday = now.toLocaleDateString('en-US', {
+    weekday: 'short',
+    timeZone: OWNER_TZ,
+  });
+  L.push(
+    ...renderHeader({
+      date: today,
+      weekday,
+      windowLabel: win.label,
+      builds,
+      ios: ARGS.ios || (cfg && cfg._cardIos),
+      android: ARGS.android || (cfg && cfg._cardAndroid),
+    }),
+  );
 
-  // Local date, not toISOString() — the loop runs in the evening Pacific, which
-  // is already tomorrow in UTC, and a card stamped with tomorrow's date reads as
-  // stale data from the future.
-  const today = new Date().toLocaleDateString('en-CA');
-  L.push(`QARIAH ${release} · ${today}`);
-  L.push(win.label);
   L.push('');
   L.push(
-    `${people} people · ${platforms.map(p => `${p.name} ${p.total}`).join(' · ')}`,
+    ...renderJourney({
+      total: platforms.reduce((a, p) => a + p.total, 0),
+      byPlatform: Object.fromEntries(platforms.map(p => [p.name, p.total])),
+      steps: STEPS.map(s => ({
+        label: s.label,
+        n: platforms.reduce((a, p) => a + p.steps[s.key], 0),
+      })),
+    }),
   );
-  L.push('');
-  // The owner's own actions come right under the headline: the one part of
-  // the card that asks Omar to do something.
-  if (owner) {
-    L.push('NEEDS YOU');
-    for (const l of ownerLines(owner)) L.push(`  ${l}`);
-    L.push('');
-  }
-  for (const s of grand) {
-    L.push(
-      `${s.label.padEnd(13)}${String(s.n).padStart(4)}  ${bar(s.n / top)}${String(Math.round((s.n / top) * 100)).padStart(4)}%`,
-    );
-  }
-
-  // Volume. The funnel above says how many people got in; this says how hard they
-  // are using it, which no reach percentage can show. Per-day is over calendar
-  // days in the window, so it is a plain average and dips on the day it is read.
-  if (usage && usage.length) {
-    const days = win.days || 1;
-    L.push('');
-    L.push(
-      `${'HOW MUCH'.padEnd(15)}${'total'.padStart(6)}${'/day'.padStart(7)}`,
-    );
-    for (const u of usage) {
-      L.push(
-        `${u.label.padEnd(15)}${String(u.n).padStart(6)}${String(Math.round(u.n / days)).padStart(7)}`,
-      );
-    }
-  }
-
-  // Active users. Sits apart from the two blocks above on purpose: the journey is
-  // cumulative since launch and the volume block is an average over that window,
-  // so neither says whether anyone came back THIS WEEK. These are the only two
-  // numbers on the card that move down when people leave.
-  if (active) {
-    L.push('');
-    L.push(`${'ACTIVE'.padEnd(15)}${'people'.padStart(6)}`);
-    L.push(`${'Today (24h)'.padEnd(15)}${String(active.dau).padStart(6)}`);
-    L.push(`${'This week (7d)'.padEnd(15)}${String(active.wau).padStart(6)}`);
-    L.push('all versions, lab excluded');
-  }
+  L.push('', ...renderActive(active));
+  L.push('', ...renderUse(usage));
 
   // Failures: enumerated when present, one clean line when not. The shape of this
   // block is deliberately allowed to change day to day — a fixed empty table is
@@ -984,16 +1005,14 @@ function render(
     }
   }
 
-  const ios = ARGS.ios || (cfg && cfg._cardIos);
-  const android = ARGS.android || (cfg && cfg._cardAndroid);
-  if (ios || android) {
-    L.push('');
-    if (ios) L.push(`iPhone  ${ios}`);
-    if (android) L.push(`Android ${android}`);
-  }
-  if (anr) L.push('', ...renderAnrCard(anr, today));
   if (ab) L.push('', ...renderAbCard(ab));
+  if (anr) L.push('', ...renderAnrCard(anr));
   if (!ARGS['no-ops']) L.push(...opsBlock(cfg));
+  // NEEDS YOU comes last (owner, 2026-10-11).
+  if (owner) {
+    L.push('', 'NEEDS YOU');
+    for (const l of ownerLines(owner)) L.push(`  ${l}`);
+  }
   return L.join('\n');
 }
 
@@ -1021,9 +1040,7 @@ async function main() {
     const anr = await collectAnr();
     if (ARGS.json) console.log(JSON.stringify(anr, null, 2));
     else {
-      emit(
-        renderAnrCard(anr, new Date().toLocaleDateString('en-CA')).join('\n'),
-      );
+      emit(renderAnrCard(anr).join('\n'));
     }
     return;
   }
@@ -1042,15 +1059,8 @@ async function main() {
   ]);
   const owner = ARGS['no-owner'] ? null : ownerActions();
 
-  // Column offsets: byPlatform is [platform, total, ...steps];
-  // byBuild is [build, platform, total, ...steps].
-  const idx = Object.fromEntries(STEPS.map((s, i) => [s.key, i + 2]));
-
   const failures = journeyFailures(data.stuck);
-  const builds = [...new Set(data.byBuild.map(r => String(r[0])))].filter(
-    Boolean,
-  );
-  const crashes = await sentryFailures(data.release, builds, cfg);
+  const crashes = await sentryFailures(data.builds, cfg);
 
   if (ARGS.json) {
     console.log(
@@ -1058,7 +1068,7 @@ async function main() {
     );
     return;
   }
-  emit(render(data, idx, failures, crashes, cfg, anr, owner, ab));
+  emit(render(data, failures, crashes, cfg, anr, owner, ab));
 }
 
 main().catch(e => {

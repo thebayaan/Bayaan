@@ -140,116 +140,60 @@ const row = (label, a, b, c) =>
   `${label.padEnd(17)}${pct(a).padStart(5)}${pct(b).padStart(7)}${pct(c).padStart(7)}`;
 const head = label =>
   `${label.padEnd(17)}${'day'.padStart(5)}${'7d'.padStart(7)}${'28d'.padStart(7)}`;
-const blocks = r =>
-  r > 0 ? '▓'.repeat(Math.min(16, Math.max(1, Math.round(r / 0.005)))) : '';
+// The rate printed with one decimal, for the 7-day line.
+const pct1 = v => (v == null ? '—' : (v * 100).toFixed(1));
 
 // model: see collectAnr(). Every source may be null (not configured) or carry
-// `error`; either prints as a line of its own, never as a zero.
-export function renderAnrCard(model, today) {
+// `error`; either prints as a line of its own, never as a zero. Three
+// sections, one for each source: Play (Android), App Store (iOS), Sentry.
+export function renderAnrCard(model) {
   const {play, sentry, appStore} = model;
   const L = [];
-  L.push(`ANR · ${today}`);
-  L.push('people who hit a freeze, % of daily users');
+  const fail = (src, x) =>
+    `  ${src}${x ? `error: ${x.error}` : 'unavailable'}`.slice(0, 44);
 
-  L.push('');
-  L.push(head('ANDROID · v2 only'));
+  L.push('⚠️ ANRs Android · Play');
   if (play && !play.error) {
-    L.push(row('Play · seen', play.day, play.d7, play.d28));
-  } else {
-    L.push(
-      `${'Play · seen'.padEnd(17)}${play ? `error: ${play.error}` : 'unavailable'}`.slice(
-        0,
-        44,
-      ),
-    );
-  }
-  if (sentry && !sentry.error) {
-    const a = sentry.android;
-    L.push(row('Sentry', a.day, a.d7, a.d28));
-  } else {
-    L.push(
-      `${'Sentry'.padEnd(17)}${sentry ? `error: ${sentry.error}` : 'unavailable'}`.slice(
-        0,
-        44,
-      ),
-    );
-  }
-  if (play && !play.error && play.d7 != null) {
-    const over = play.d7 / PLAY_BAD_BAR;
-    L.push(
-      `${'Play bad bar'.padEnd(17)}${pct(PLAY_BAD_BAR).padStart(5)}   ${
-        over > 1 ? `⛔ 7d is ${over.toFixed(1)}× over` : '✅ 7d under'
-      }`,
-    );
-  }
-
-  L.push('');
-  L.push(head('IPHONE'));
-  if (sentry && !sentry.error) {
-    L.push(
-      row(
-        'Sentry · hangs',
-        sentry.hangs.day,
-        sentry.hangs.d7,
-        sentry.hangs.d28,
-      ),
-    );
-    L.push(
-      row(
-        'Sentry · killed',
-        sentry.killed.day,
-        sentry.killed.d7,
-        sentry.killed.d28,
-      ),
-    );
-  } else {
-    L.push(
-      `${'Sentry'.padEnd(17)}${sentry ? `error: ${sentry.error}` : 'unavailable'}`.slice(
-        0,
-        44,
-      ),
-    );
-  }
-  L.push(`${'App Store'.padEnd(17)}per version only`);
-  if (!appStore) {
-    L.push(`${''.padEnd(17)}unavailable`);
-  } else if (appStore.error) {
-    L.push(`${''.padEnd(17)}error: ${appStore.error}`.slice(0, 44));
-  } else if (appStore.none) {
-    L.push(`${''.padEnd(17)}v2: no data yet`);
-  } else {
-    // p90, not p50: the median user of a healthy app hangs for 0 s, so p50
-    // stays at 0 and says nothing.
-    L.push(
-      `${''.padEnd(17)}${appStore.version} hangs ${appStore.p90 ?? '—'} s/h p90`,
-    );
-  }
-
-  if (play && !play.error && play.series.length) {
-    L.push('');
-    L.push('LAST 7 DAYS · Android v2, Play · seen');
-    for (const s of play.series) {
-      L.push(`${mmdd(s.date)}  ${pct(s.rate).padStart(5)}  ${blocks(s.rate)}`);
+    L.push(head('% of daily users'));
+    L.push(row('  seen', play.day, play.d7, play.d28));
+    if (play.d7 != null) {
+      const over = play.d7 / PLAY_BAD_BAR;
+      L.push(
+        `  bad bar ${pct(PLAY_BAD_BAR)} · ${
+          over > 1 ? `⛔ 7d is ${over.toFixed(1)}× over` : '✅ 7d under'
+        }`,
+      );
     }
-    L.push(`       ${pct(PLAY_BAD_BAR).padStart(5)}  ┆ bad bar`);
+    if (play.series.length)
+      L.push(`  last 7 days ${play.series.map(d => pct1(d.rate)).join(' ')}`);
+    L.push(`  data to ${mmdd(play.date)} · ~${play.users} users/day`);
+  } else {
+    L.push(fail('', play));
   }
 
   L.push('');
-  const users = [];
-  if (play && !play.error) users.push(`Play ~${play.users}`);
+  L.push('⚠️ ANRs iOS · App Store hangs');
+  if (!appStore) L.push('  unavailable');
+  else if (appStore.error) L.push(`  error: ${appStore.error}`.slice(0, 44));
+  else if (appStore.none) L.push('  per version only · v2: no data yet');
+  // p90, not p50: the median user of a healthy app hangs for 0 s, so p50
+  // stays at 0 and says nothing.
+  else L.push(`  ${appStore.version}: ${appStore.p90 ?? '—'} s/h p90`);
+
+  L.push('');
+  L.push('⚠️ ANRs Sentry');
   if (sentry && !sentry.error) {
-    users.push(
-      `Android ${sentry.android.active}`,
-      `iPhone ${sentry.hangs.active}`,
-    );
-  }
-  L.push(`${'users/day'.padEnd(11)}${users.join(' · ') || 'unavailable'}`);
-  const upTo = [];
-  if (play && !play.error) upTo.push(`Play ${mmdd(play.date)}`);
-  if (sentry && !sentry.error) upTo.push(`Sentry ${mmdd(sentry.date)}`);
-  if (upTo.length) L.push(`${'data to'.padEnd(11)}${upTo.join(' · ')}`);
-  if (sentry && !sentry.error && sentry.observed28 < 28) {
-    L.push(`${''.padEnd(11)}Sentry saw ${sentry.observed28} of 28 days`);
+    const {android: a, hangs: h, killed: k} = sentry;
+    L.push(head('% of daily users'));
+    L.push(row('  Android', a.day, a.d7, a.d28));
+    L.push(row('  iOS hangs', h.day, h.d7, h.d28));
+    L.push(row('  iOS killed', k.day, k.d7, k.d28));
+    L.push(`  data to ${mmdd(sentry.date)}`);
+    L.push(`  users/day: Android ${a.active} · iOS ${h.active}`);
+    if (sentry.observed28 < 28)
+      L.push(`  Sentry saw ${sentry.observed28} of 28 days`);
+  } else {
+    L.push(fail('', sentry));
   }
   return L;
 }
