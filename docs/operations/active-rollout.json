@@ -9,7 +9,9 @@
     "_comment": "Read by scripts/daily-card.mjs (scripts/lib/ab-card.mjs) for its A/B section. The section prints only while `active` is true and this block names the flag; the build comes from `build`. Arms count only devices with a boot_risk_enrolled event. Remove this block when the A/B ends.",
     "flag": "nonblocking_splash_v2",
     "posthogFlagId": 914347,
-    "minEnrolledToJudge": 30
+    "minEnrolledToJudge": 30,
+    "baseSha": "beb35bb3",
+    "baseShaNote": "The production base that 2027 was cut from (1717/1718). The card's A/B section reads the files changed between baseSha and `sha` (GitHub compare) to judge the stop condition new-crash-class-on-2027."
   },
   "buildNote": "UPDATE 2026-10-11: the owner raised vc2027 to 40% (ownerDecision2026_10_11_ramp40); vc1717 completed serves the other 60%. ANDROID-ONLY STAGED ROLLOUT, STARTED 2026-09-28T03:05Z. Play production = vc2027 (3.2.1) status=inProgress userFraction=0.2, with vc1717 (3.2.0) status=completed serving the other 80%. Owner-authorised in chat 2026-09-27. Read back by an independent Play API track read at 2026-09-28T03:05:58Z. Android holds at 20% by itself; 100% needs the owner (see rampCheck). iOS is NOT part of this rollout: it stays on 3.2.1 (1718), phased release COMPLETE since 2026-09-04 (sentryReleaseIos). `release` is 3.2.1, so the daily card now counts iOS 1718 users and Android 2027 users, and no longer counts Android 1717 users. Compare 2027 with 1717 per build (engagement.buildsToWatch), not on the card total.",
   "startedAt": "2026-09-28",
@@ -19,30 +21,44 @@
   "why": "Android ANR hotfix. vc1717's Play ANR rate (7 d) is about 1.30% against the 0.47% bar, and 74 of 82 vc1717 ANRs are \"No focused window\" while the boot splash holds. 2027 (commit b5b032f9) runs the non-blocking boot splash as a 50/50 A/B (flag nonblocking_splash_v2, PostHog id 914347) on boot-risk devices only: a device enrols after a stalled boot, an unfinished boot, or an ANR exit. Every other device boots exactly as 1717 does. Crash-free cannot see a hang, so the ANR arm comparison (plan section 5, Q1/Q2) is the outcome, and the stop conditions below are the safety net.",
   "sha": "b5b032f9",
   "stopConditions": {
-    "_comment": "Checked every loop run while `active` is true (qariah-triage-loop Step 1.5 item 9, Mac and cloud). Each condition reports PASS, FAIL or TOO FEW, with its denominator. A FAIL means: put it at the TOP of the report the same day and ask the owner whether to halt 2027. The loop never halts, advances or completes a rollout itself. Lab devices (Pixel 3, OnePlus8Pro, emulators: scripts/lib labExclusionSQL) never count.",
+    "_comment": "Checked every loop run while `active` is true (qariah-triage-loop Step 1.5 item 9, Mac and cloud). Owner decision 2026-10-11 (ownerDecision2026_10_11_blocking): only a condition with `blocking: true` can FAIL the ramp, and only those count in the ramp question. They are (1) an ANR on the treatment arm while the treatment splash runs (before the reveal), and (2) a new defect from 2027: a crash that 2027 caused, or a crash-guard fallback launch. The card's A/B section prints their verdicts in the `BLOCKING · Android 2027 ramp` block (scripts/lib/ab-card.mjs blockingStopConditions): copy the states and the totals line from there, never count by hand. A blocking FAIL means: put it at the TOP of the report the same day and ask the owner whether to halt 2027. A condition with `blocking: false` is report only: print it with its denominator under the blocking lines, as OK, BELOW or TOO FEW; it never FAILS the ramp. The loop never halts, advances or completes a rollout itself. Lab devices (Pixel 3, OnePlus8Pro, emulators: scripts/lib labExclusionSQL) never count.",
     "conditions": [
       {
-        "id": "crash-free-gate",
-        "check": "Sentry release health for com.qariah.app@3.2.1+2027, environment production: crash-free sessions and crash-free users against watch.thresholds (sessions >= 0.995, users >= 0.99). Count ORGANIC sessions only: Sentry release health includes lab devices, and on 2026-10-05 it showed 101 sessions for 2027 when only 32 came from real users (the 09-27/28 traffic was all lab devices; check by day against PostHog with scripts/lib/lab-exclusion.mjs). Report the organic count as the denominator.",
-        "tooFew": "fewer than watch.thresholds.minSessionsToTrust (50) sessions",
-        "fail": "either rate below its threshold"
+        "id": "treatment-anr",
+        "blocking": true,
+        "check": "PostHog, $app_build = '2027', organic, boot_risk devices: devices with a cold_start_began whose prev_exit_reason = 'anr', whose prev_process_boot_splash_mode = 'treatment', and whose prev_reached_reveal is not true: the process froze while the treatment (the non-blocking splash) was still running. Denominator: devices that ran a treatment process (prev_process_known). The card's BLOCKING block prints it; the `ANR EXIT · arm of the process that died` table counts every ANR of the arm.",
+        "tooFew": "no organic device ran a treatment process yet",
+        "fail": "one or more devices. Report the device model and the Android API level of each.",
+        "notThis": "Two kinds of ANR do not block. (1) An ANR in a treatment process after it reached the reveal: the card reports it under REPORT ONLY as `treatment ANR after splash`, and the report names it on its own line. Origin: QARIAHV2-3J on 2026-10-11, a background ANR on a 23129RN51X (Android 16) 35 min after the reveal (owner: only during the splash blocks, report the others separately). (2) An ANR in a control process (the blocking splash, the same boot as 1717), also on a device that later enrolled in treatment. Origin: QARIAHV2-52 on 2026-10-05 froze in a control process 24 s before its device enrolled."
       },
       {
         "id": "new-crash-class-on-2027",
-        "check": "Sentry issues whose first-seen release is com.qariah.app@3.2.1+2027 (production, a real device model, not lab), and that 1717 did not have. Apply `attribution` first (frame lineage, simulator, virtualized models).",
-        "fail": "any such issue that is a crash (fatal) or an ANR. Name the issue, the device model and the Android API level."
+        "blocking": true,
+        "check": "Sentry fatal issues (crashes and ANRs) whose first-seen release is com.qariah.app@3.2.1+2027 (production, a real device model, not lab). Apply `attribution` first (frame lineage, simulator, virtualized models). Then judge CAUSE, not timing: the card's A/B section (scripts/lib/ab-card.mjs judgeFirstSeen) tags each issue and prints the condition in the BLOCKING block.",
+        "fail": "an issue that shows 2027 has a new defect: (a) an in-app frame in a file that changed between abTest.baseSha and `sha` (one user is enough), or (b) an issue with no in-app frame that 2 or more users hit (a repeat; ab-card.mjs REPEAT_USERS). Name the issue, the device model and the Android API level.",
+        "notCausedBy2027": "Not a FAIL, name it on its own line with its tag: `not 2027` (an in-app frame only in code that 1717 also runs: an old bug that a 2027 user hit first), `ANR` (an ANR with no frame in a changed file: treatment-anr judges ANRs), `watch` (no in-app frame, one user). Origin: 2026-10-08, QARIAHV2-58 (BrowseReciters.tsx, unchanged in 2027) and QARIAHV2-52 (an ANR in a control process) were reported as a FAIL.",
+        "noData": "NO DATA (not judged, never a pass) when Sentry cannot be read, or when an issue needs the build diff (GitHub compare abTest.baseSha...sha) and it cannot be read. A frame in the JS bundle itself (no source map) cannot place an issue: it counts as no in-app frame."
       },
       {
         "id": "crash-guard-fallback-launches",
-        "check": "PostHog, $app_build = '2027', organic: distinct devices with any event where properties.boot_splash_mode = 'fallback' (a super property on every event), or cold_start_began with prev_process_boot_splash_mode = 'fallback'. A fallback launch means the crash guard saw the treatment boot fail on that device and switched it back to the blocking splash.",
+        "blocking": true,
+        "check": "PostHog, $app_build = '2027', organic: distinct devices with any event where properties.boot_splash_mode = 'fallback' (a super property on every event), or cold_start_began with prev_process_boot_splash_mode = 'fallback'. A fallback launch means the crash guard saw the treatment boot fail on that device and switched it back to the blocking splash, so it is a new defect from 2027.",
         "fail": "one or more organic devices. Report the device model and API level of each."
       },
       {
+        "id": "crash-free-gate",
+        "blocking": false,
+        "check": "Sentry release health for com.qariah.app@3.2.1+2027, environment production: crash-free sessions and crash-free users against watch.thresholds (sessions >= 0.995, users >= 0.99). Count ORGANIC sessions only: Sentry release health includes lab devices, and on 2026-10-05 it showed 101 sessions for 2027 when only 32 came from real users (the 09-27/28 traffic was all lab devices; check by day against PostHog with scripts/lib/lab-exclusion.mjs). Report the organic count as the denominator.",
+        "tooFew": "fewer than watch.thresholds.minSessionsToTrust (50) sessions",
+        "reportAs": "OK, or BELOW when either rate is below its threshold. Report only (owner 2026-10-11): a crash that 2027 caused is judged by new-crash-class-on-2027."
+      },
+      {
         "id": "past-splash-rate-vs-1717",
+        "blocking": false,
         "check": "Per-user past_splash reach (engagement funnel: launched = cold_start_began, past_splash = splash_hidden) for build 2027 against build 1717 in the same window (scripts/rollout-engagement.mjs per-build output).",
         "tooFew": "fewer than 30 organic 2027 users in the window",
-        "fail": "2027's rate is more than 5 percentage points below 1717's",
-        "bias": "2027 connects analytics at module load, so it counts users whose every launch stalled; 1717 dropped most of those events. A small shortfall on 2027 can therefore be measurement, not a worse boot. On a FAIL, also report how many of the missing users are boot_risk devices."
+        "reportAs": "OK, or BELOW when 2027's rate is more than 5 percentage points below 1717's. Report only (owner 2026-10-11). On BELOW, also report how many of the missing users are boot_risk devices.",
+        "bias": "2027 connects analytics at module load, so it counts users whose every launch stalled; 1717 dropped most of those events. A small shortfall on 2027 can therefore be measurement, not a worse boot."
       }
     ],
     "notAStopCondition": {
@@ -62,8 +78,8 @@
     "soakStartBasis": "The soak starts at the first organic (lab-excluded) vc2027 event in PostHog, not at the promotion. Play held the release in review from 2026-09-28 until its approval on 2026-10-04, so no user had the build before then. First organic event: 2026-10-04T05:34:16Z (7 users that day), read by a session on 2026-10-05. An earlier value (2026-09-28T03:05Z / due 2026-09-30) counted the review days as soak time.",
     "decisionDueAtUtc": "2026-10-06T05:34Z",
     "firstRunAtOrAfterDue": "The loop runs of 2026-10-06 (cloud 20:07 UTC; Mac 13:00 PT).",
-    "beforeDue": "Report each stop condition (PASS / FAIL / TOO FEW + denominator) and the soak hours (<h> of 48). Ask nothing, unless a condition FAILS: a FAIL goes to the top of the report at once.",
-    "atOrAfterDue": "Open the report with this line, filled in: `NEEDS YOU · Android 3.2.1 (2027) is at 40% (since 2026-10-11) and staged for <h> h. Stop conditions: <n> pass, <n> fail, <n> too few. Go to 100%? Reply \"ramp 2027 to 100\" or \"hold 2027\".` Then one line per condition with its denominator. Repeat it on every run until the owner answers.",
+    "beforeDue": "Report the BLOCKING lines of the card (PASS / FAIL / TOO FEW / NO DATA + denominator), then the report-only conditions, and the soak hours (<h> of 48). Ask nothing, unless a blocking condition FAILS: a FAIL goes to the top of the report at once.",
+    "atOrAfterDue": "Open the report with this line, filled in: `NEEDS YOU · Android 3.2.1 (2027) is at 40% (since 2026-10-11) and staged for <h> h. Blocking stop conditions: <n> pass, <n> fail, <n> not judged. Go to 100%? Reply \"ramp 2027 to 100\" or \"hold 2027\".` Take the three numbers from the totals line of the card's BLOCKING block. Then one line per blocking condition with its denominator, then the report-only conditions. Repeat it on every run until the owner answers.",
     "ownerReplies": {
       "ramp 2027 to 100": "A session (never the loop) re-reads the Play production track, re-runs the stop-condition check, sets the vc2027 release to status completed with the Play API, reads the track back, and updates this file (currentFraction 1, and a line in ownerDecision2026_09_27_androidRamp).",
       "hold 2027": "A session records the hold and the review date here. The loop then reports a DELIBERATE HOLD, not an open question."
@@ -78,9 +94,13 @@
         "organicUsersMin": 30,
         "organicSessionsMin": 50
       },
-      "reportAs": "While status is HOLDING and either minimum is not met, do NOT print the NEEDS YOU ramp question. Print instead: `DELIBERATE HOLD · Android 3.2.1 (2027) at 20% (owner, 2026-10-05) · waiting for sample: <n>/30 organic users, <n>/50 organic sessions`, then one line per stop condition with its denominator. When BOTH minimums are met, go back to the atOrAfterDue NEEDS YOU question. A FAIL on any stop condition still goes to the top of the report at once, hold or not.",
+      "reportAs": "While status is HOLDING and either minimum is not met, do NOT print the NEEDS YOU ramp question. Print instead: `DELIBERATE HOLD · Android 3.2.1 (2027) at 20% (owner, 2026-10-05) · waiting for sample: <n>/30 organic users, <n>/50 organic sessions`, then one line per blocking stop condition with its denominator, then the report-only conditions. When BOTH minimums are met, go back to the atOrAfterDue NEEDS YOU question. A FAIL on a blocking stop condition still goes to the top of the report at once, hold or not.",
       "decision": "ownerDecision2026_10_05_hold2027"
     }
+  },
+  "ownerDecision2026_10_11_blocking": {
+    "instruction": "Owner (in chat, 2026-10-11), on PR #561: what should be blocking are (1) ANRs on the treatment when the treatment is active, and (2) new defects / crashes that indicate 2027 has a new issue. Asked whether a treatment ANR after the splash blocks: only during the splash, but report the other issues separately.",
+    "effect": "stopConditions: treatment-anr added (blocking: an ANR of a treatment process before its reveal; a later one is report only). new-crash-class-on-2027 blocks only on an issue with a frame in a file 2027 changed, or a repeat issue (2+ users) that no frame can place; an ANR is left to treatment-anr. crash-guard-fallback-launches stays blocking (a failed treatment boot is a 2027 defect). crash-free-gate and past-splash-rate-vs-1717 became report only. The ramp question counts the blocking conditions only."
   },
   "ownerDecision2026_10_05_hold2027": {
     "instruction": "Owner reply \"hold 2027\" (in chat, 2026-10-05): no ramp. Keep vc2027 at 20% until the sample is big enough to judge.",

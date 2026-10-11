@@ -330,11 +330,31 @@ failure here (the v1→v2 data migration) never files an issue at all.
 9. **Stop conditions and the ramp decision** — only when the JSON has `stopConditions` and
    `rampCheck` (added 2026-09-28 for the Android 3.2.1 (2027) ramp). Do this on every run,
    on the Mac and in the cloud:
-   - Check each entry of `stopConditions.conditions`. Report `PASS`, `FAIL` or `TOO FEW`,
-     with the denominator. Exclude lab devices. Read `stopConditions.notAStopCondition`
-     first: a `splash_stalled` rise on 2027 is expected, not a failure.
-   - A `FAIL` goes to the first line of the report the same day, with the question "halt
-     2027?". Do not wait for the decision date.
+   - Only a condition with `blocking: true` can FAIL the ramp (owner, 2026-10-11:
+     `ownerDecision2026_10_11_blocking`). There are three: `treatment-anr` (an ANR in a
+     treatment process before it reached the reveal, while the non-blocking splash ran),
+     `new-crash-class-on-2027` (a crash that 2027 caused)
+     and `crash-guard-fallback-launches` (the treatment boot failed). The card's A/B section
+     prints them in the `BLOCKING · Android 2027 ramp` block, each with `PASS`, `FAIL`,
+     `TOO FEW` or `NO DATA` and its denominator, and a totals line
+     (`<n> pass · <n> fail · <n> not judged`). Copy that block. Never count the conditions by
+     hand: on 2026-10-10 a hand count put "2 pass 2 fail" on the card.
+   - Report every other finding separately, under the blocking lines: the card's
+     `REPORT ONLY` block (a treatment ANR after the reveal, for example QARIAHV2-3J on
+     2026-10-11), each Sentry issue that is not a FAIL with its tag, and the conditions with
+     `blocking: false` (`crash-free-gate`, `past-splash-rate-vs-1717`), as `OK`, `BELOW` or `TOO FEW` with
+     the denominator. They never FAIL the ramp and never count in the ramp question. Exclude
+     lab devices. Read `stopConditions.notAStopCondition` first: a `splash_stalled` rise on
+     2027 is expected, not a failure.
+   - A blocking `FAIL` goes to the first line of the report the same day, with the question
+     "halt 2027?". Do not wait for the decision date.
+   - `new-crash-class-on-2027` judges cause, not timing (`scripts/lib/ab-card.mjs`
+     `judgeFirstSeen`). The card tags each Sentry issue first seen on 2027: `2027` (a frame in a
+     file 2027 changed) and `repeat` (no in-app frame, 2 or more users) block; `not 2027` (old
+     code that 1717 also runs), `ANR` (an ANR: `treatment-anr` judges it) and `watch` (no
+     in-app frame, one user) do not. Name each one on its own line with its tag. On
+     2026-10-08 a run reported QARIAHV2-58 and -52 as a FAIL: the first was old code, and the
+     second froze in a control process before its device enrolled.
    - Before `rampCheck.decisionDueAtUtc`: report the soak hours and the checks. Ask nothing.
    - At or after `rampCheck.decisionDueAtUtc`: open the report with the `NEEDS YOU` line of
      `rampCheck.atOrAfterDue`, filled in. Repeat it on every run until the owner answers.

@@ -104,10 +104,12 @@ fails, say so at the top of the report and use status `FAILED` in step 6.
 ## 5. The report
 
 When `docs/operations/active-rollout.json` has `active: true` and a `rampCheck`, the first
-lines of the report are the ramp lines from Step 1.5 item 9: a stop condition that FAILED, and,
-at or after `rampCheck.decisionDueAtUtc`, the `NEEDS YOU` ramp question. Then one line per stop
-condition, with its denominator. Also put the ramp state in the card's `--android` value, for
-example `--android='vc2027 20% staged, 30 h of 48, stop conditions 3 pass 1 too few'`, and
+lines of the report are the ramp lines from Step 1.5 item 9: a blocking stop condition that
+FAILED, and, at or after `rampCheck.decisionDueAtUtc`, the `NEEDS YOU` ramp question. Then the
+card's `BLOCKING` block (the three blocking conditions and its totals line, copied, never
+counted by hand), then the report-only conditions, each with its denominator. Put the ramp
+state, without stop-condition counts, in the card's `--android` value, for example
+`--android='vc2027 40% staged, 30 h of 48'` (the card's `BLOCKING` block carries the counts), and
 after the due time add `, DECISION DUE (see report)`. When `rampCheck.hold.status` is
 `HOLDING`, print the `DELIBERATE HOLD` line of `rampCheck.hold.reportAs` instead of the
 question, and add `, HOLDING (owner)` to `--android` instead of `DECISION DUE`. Never change

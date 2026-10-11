@@ -509,6 +509,13 @@ function collectAb(cfg) {
   return collectAbModel(ab, {
     hogql,
     sentry: {token: SENTRY_TOKEN, org: SENTRY_ORG, host: SENTRY_HOST},
+    // The files the build changed (GitHub REST compare; the cloud clone is
+    // shallow, so git cannot answer). Null when the JSON names no base.
+    changedFiles: ({baseSha, buildSha}) => {
+      if (!baseSha || !buildSha) return null;
+      const r = ghApi(`repos/${GH_REPO}/compare/${baseSha}...${buildSha}`);
+      return r && Array.isArray(r.files) ? r.files.map(f => f.filename) : null;
+    },
   });
 }
 
