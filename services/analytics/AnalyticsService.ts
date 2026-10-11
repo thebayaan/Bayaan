@@ -93,6 +93,10 @@ class AnalyticsServiceImpl {
   private meaningfulListenTracker: MeaningfulListenTracker;
   private sessionStartTime: number = Date.now();
   private sessionListenMs = 0;
+  // @ai Qariah-only. The last signed-in state reported by setSignedIn(), or
+  // `null` before auth has resolved. Kept so the super property can be
+  // (re-)applied whenever PostHog connects or consent is granted later.
+  private signedIn: boolean | null = null;
 
   constructor() {
     this.meaningfulListenTracker = new MeaningfulListenTracker(
@@ -167,6 +171,41 @@ class AnalyticsServiceImpl {
     void applied.catch((error: unknown) => {
       console.warn('[Analytics] Failed to apply consent choice:', error);
     });
+    // @ai Qariah-only. setPostHogInstance() and the consent subscription both
+    // route through here, so this one line re-applies `signed_in` when PostHog
+    // connects, when consent hydrates, and when the user opts back in.
+    if (enabled) this.applySignedIn();
+  }
+
+  /**
+   * @ai Qariah-only. Report whether a QF account is signed in, as the
+   * `signed_in` SUPER PROPERTY — every later event carries it, so a signed-in
+   * person is countable on every launch, not only on the launch where they
+   * signed in.
+   *
+   * NOT identify(): identify() creates a server-side person profile, which this
+   * app deliberately avoids (see setPostHogInstance). A super property is a
+   * plain boolean on the event.
+   *
+   * Called by services/analytics/AuthTelemetry (an observer of AuthContext), so
+   * `services/auth/` carries no analytics coupling. Safe to call before PostHog
+   * connects or before consent hydrates: the value is kept and applied later.
+   */
+  setSignedIn(signedIn: boolean): void {
+    this.signedIn = signedIn;
+    this.applySignedIn();
+  }
+
+  private applySignedIn(): void {
+    if (!this.posthog || this.signedIn === null) return;
+    // Same fail-closed gate as capture() and identifyUser(): nothing is written
+    // to PostHog until the persisted consent choice is known and granted.
+    if (!isConsentGranted()) return;
+    void this.posthog
+      .register({signed_in: this.signedIn})
+      .catch((error: unknown) => {
+        console.warn('[Analytics] Failed to register signed_in:', error);
+      });
   }
 
   private capture(
