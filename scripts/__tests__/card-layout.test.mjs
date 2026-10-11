@@ -124,13 +124,15 @@ describe('renderJourney, renderActive, renderUse', () => {
     const l = renderJourney({
       total: 10,
       byPlatform: {iOS: 7, Android: 3},
+      installed: 4,
       steps: [
         {label: 'Opened', n: 10},
         {label: 'Logged in', n: 2},
       ],
     });
     assert.equal(l[0], '10 people · iOS 7 · Android 3');
-    assert.equal(l[2], 'Opened            10');
+    assert.equal(l[1], '  4 of them installed or updated it');
+    assert.equal(l[3], 'Opened            10');
     assert.doesNotMatch(l.join('\n'), /%|▓/);
   });
   it('prints the 3 x 3 tables, and unavailable when a query gave nothing', () => {

@@ -111,13 +111,22 @@ export function renderHeader({
 
 /**
  * People and the journey: counts only, no bar and no percentage.
- * total, byPlatform {iOS, Android}, steps [{label, n}]
+ * total, byPlatform {iOS, Android}, installed, steps [{label, n}]
+ *
+ * `installed` is NOT a journey step. The install event fires once, on the
+ * first launch after an install or an update, so a person who updated before
+ * the window opens the app every day and never sends one in it. On 2026-10-11
+ * "Installed" (2598) sat above "Opened" (4656) and read as a broken funnel.
+ * It prints as its own line under the people count; the journey starts at
+ * Opened.
  */
-export function renderJourney({total, byPlatform, steps}) {
+export function renderJourney({total, byPlatform, installed, steps}) {
   const L = [
     `${total} people · iOS ${byPlatform.iOS || 0} · Android ${byPlatform.Android || 0}`,
-    '',
   ];
+  if (installed != null)
+    L.push(`  ${installed} of them installed or updated it`);
+  L.push('');
   for (const s of steps)
     L.push(`${s.label.padEnd(14)}${String(s.n).padStart(6)}`);
   return L;

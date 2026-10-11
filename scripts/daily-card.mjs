@@ -157,11 +157,14 @@ async function hogql(query) {
 // plain English: this card gets forwarded to people who do not know what a
 // `meaningful_listen` is.
 //
-// "Installed" is the honest ceiling of what PostHog can see, and it is NOT the
-// store download count: `Application Installed` fires on FIRST LAUNCH, so anyone
-// who downloaded and never opened the app is invisible here. True downloads need
-// App Store Connect (Sales & Trends, needs a vendor number) or the Play reports
-// bucket. The Installed→Opened gap below is real and IS worth watching.
+// "Installed" is NOT the store download count, and it is NOT a journey step:
+// `Application Installed` / `Application Updated` fire once, on the first
+// launch after an install or an update. A person who updated before the window
+// opens the app every day and never sends one in it, so "installed" can be far
+// below "opened" (2598 vs 4656 on 2026-10-11). The card prints it as its own
+// line under the people count (card-layout.mjs renderJourney); the journey
+// starts at Opened. True downloads need App Store Connect (Sales & Trends) or
+// the Play reports bucket.
 //
 // "Logged in" counts the people who signed in on a counted build. PostHog does
 // not know who is ALREADY signed in: the app never calls identify() and sends
@@ -978,7 +981,8 @@ function render(
     ...renderJourney({
       total: platforms.reduce((a, p) => a + p.total, 0),
       byPlatform: Object.fromEntries(platforms.map(p => [p.name, p.total])),
-      steps: STEPS.map(s => ({
+      installed: platforms.reduce((a, p) => a + p.steps.installed, 0),
+      steps: STEPS.filter(s => s.key !== 'installed').map(s => ({
         label: s.label,
         n: platforms.reduce((a, p) => a + p.steps[s.key], 0),
       })),

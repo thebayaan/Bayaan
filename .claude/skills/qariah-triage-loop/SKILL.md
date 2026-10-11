@@ -705,8 +705,8 @@ node scripts/daily-card.mjs \
 ```
 
 Paste its output verbatim as the first thing in the report. It renders the since-launch
-population, the per-user journey (installed → opened → past loading → logged in → started →
-really used), and any real failure lines, with lab/simulator traffic already excluded.
+population, the per-user journey (opened → past loading → logged in → started →
+really used; installs on their own line), and any real failure lines, with lab/simulator traffic already excluded.
 
 > ⚠️ **This step is the one that has actually failed, twice, in the same way.** The card was
 > written on 2026-08-15 and this section was not updated to call it, so for days the loop kept
