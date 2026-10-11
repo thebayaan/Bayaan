@@ -13,6 +13,7 @@ keys, so it cannot publish.
 | Card and run-health lines | pinned issues `Daily card` and `Daily card (shadow)` (label `ops`) |
 | Watchdog | `.github/workflows/run-health.yml` → `scripts/run-health.mjs` (23:30 UTC) |
 | Omar's next steps (the card's `NEEDS YOU`) | `docs/operations/owner-actions.json` → `scripts/owner-actions.mjs` |
+| Omar's replies to a run (kept for the next run) | `owner-reply: <text>` comments on `Daily card` → `scripts/owner-reply.mjs` (`list`, `post`), `scripts/lib/owner-replies.mjs` |
 
 Cloud facts used here: [cloud environments](https://code.claude.com/docs/en/cloud-environments),
 [routines](https://code.claude.com/docs/en/routines).
@@ -113,7 +114,18 @@ Follow .claude/routines/qariah-daily-triage.md in the repository exactly.
 - The card's `INTAKE` line says `flowing`, `quiet` or `starved`. `starved` means the
   collectors (Diagnostics Watch) did not run: an empty queue then means nothing.
 
-## 5. Test it on the Mac (no cloud needed)
+## 5. How a reply reaches the next run
+
+Each run is a new session, so a reply that Omar types in a run's session is gone the next
+day. The routine therefore records each answer as a comment `owner-reply: <his words>` on the
+`Daily card` issue (`scripts/owner-reply.mjs post`, routine step 7). Omar can also post one
+himself, from the GitHub app. Every run reads them first (`scripts/owner-reply.mjs list`,
+routine step 2b). A reply that starts with a phrase from `owner-actions.json` → `replies`
+and has an `effect` changes the item at once (`scripts/owner-actions.mjs`). A reply that asks
+for a change in the repository stays under `OPEN REQUESTS` in the report until the change is
+on `qariah-main`. Only comments by the repository owner count.
+
+## 6. Test it on the Mac (no cloud needed)
 
 Run the triage scripts with `CLAUDE_CODE_REMOTE=true`, the variables of `.env.local` exported
 in a subshell, `HOME` set to a scratch directory, a shallow clone (`git clone --depth 1`), and a
