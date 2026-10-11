@@ -37,7 +37,7 @@
         "check": "Sentry fatal issues (crashes and ANRs) whose first-seen release is com.qariah.app@3.2.1+2027 (production, a real device model, not lab). Apply `attribution` first (frame lineage, simulator, virtualized models). Then judge CAUSE, not timing: the card's A/B section (scripts/lib/ab-card.mjs judgeFirstSeen) tags each issue and prints the condition in the BLOCKING block.",
         "fail": "an issue that shows 2027 has a new defect: (a) an in-app frame in a file that changed between abTest.baseSha and `sha` (one user is enough), or (b) an issue with no in-app frame that 2 or more users hit (a repeat; ab-card.mjs REPEAT_USERS). Name the issue, the device model and the Android API level.",
         "notCausedBy2027": "Not a FAIL, name it on its own line with its tag: `not 2027` (an in-app frame only in code that 1717 also runs: an old bug that a 2027 user hit first), `ANR` (an ANR with no frame in a changed file: treatment-anr judges ANRs), `watch` (no in-app frame, one user). Origin: 2026-10-08, QARIAHV2-58 (BrowseReciters.tsx, unchanged in 2027) and QARIAHV2-52 (an ANR in a control process) were reported as a FAIL.",
-        "noData": "NO DATA (not judged, never a pass) when Sentry or the build diff (GitHub compare abTest.baseSha...sha) cannot be read."
+        "noData": "NO DATA (not judged, never a pass) when Sentry cannot be read, or when an issue needs the build diff (GitHub compare abTest.baseSha...sha) and it cannot be read. A frame in the JS bundle itself (no source map) cannot place an issue: it counts as no in-app frame."
       },
       {
         "id": "crash-guard-fallback-launches",

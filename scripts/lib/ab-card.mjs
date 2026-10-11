@@ -282,6 +282,9 @@ const norm = f =>
     .replace(/^app:\/\/\//, '')
     .replace(/^[~.]?\//, '');
 const base = f => norm(f).split('/').pop();
+// A frame in the JS bundle itself (no source map) names no source file, so it
+// cannot place the issue: index.android.bundle, main.jsbundle.
+const BUNDLE = /\.(js)?bundle$/i;
 
 /**
  * The verdict for one issue first seen on the build.
@@ -294,7 +297,8 @@ const base = f => norm(f).split('/').pop();
 export function judgeFirstSeen(issue, changedFiles) {
   if (!Array.isArray(changedFiles))
     return {fromBuild: null, tag: 'unknown', reason: 'build diff unavailable'};
-  const files = (issue.inAppFiles || []).map(norm).filter(Boolean);
+  const named = (issue.inAppFiles || []).map(norm).filter(Boolean);
+  const files = named.filter(f => !BUNDLE.test(base(f)));
   const hit = files.find(f =>
     f.includes('/')
       ? changedFiles.some(c => c === f || c.endsWith(`/${f}`))
@@ -316,7 +320,11 @@ export function judgeFirstSeen(issue, changedFiles) {
       tag: 'not 2027',
       reason: `unchanged ${base(files[0])}`,
     };
-  return {fromBuild: null, tag: 'unknown', reason: 'no app frame'};
+  return {
+    fromBuild: null,
+    tag: 'unknown',
+    reason: named.length ? 'bundle frame only' : 'no app frame',
+  };
 }
 
 // Where one judged issue stands for new-crash-class-on-2027.
@@ -367,40 +375,40 @@ export function blockingStopConditions(model) {
   const out = [];
 
   let anr;
-  if (model.error) anr = noData('A/B data unavailable');
+  if (model.error) anr = noData('no A/B data');
   else {
     const p = treatmentRow(model);
     anr =
       p.anrInSplash > 0
         ? {state: 'FAIL', detail: `${p.anrInSplash} of ${p.ran} devices`}
         : p.ran === 0
-          ? {state: 'TOO FEW', detail: 'no device ran it yet'}
+          ? {state: 'TOO FEW', detail: 'none ran it yet'}
           : {state: 'PASS', detail: `0 of ${p.ran} devices`};
   }
   out.push({id: 'treatment-anr', label: 'treatment ANR', ...anr});
 
   const s = model.sentry;
   let crash;
-  if (model.error) crash = noData('A/B data unavailable');
+  if (model.error) crash = noData('no A/B data');
   else if (!s) crash = noData('no Sentry token');
-  else if (s.error) crash = noData('Sentry unavailable');
+  else if (s.error) crash = noData('Sentry error');
   else {
     const v = stopVerdict(s.firstSeen);
     crash = {state: v.state, detail: `${v.against} of ${v.total} issues`};
   }
   out.push({
     id: 'new-crash-class-on-2027',
-    label: `${ab.build}-caused crash`,
+    label: `crash from ${ab.build}`,
     ...crash,
   });
 
   let fb;
-  if (model.error) fb = noData('A/B data unavailable');
+  if (model.error) fb = noData('no A/B data');
   else {
     const n = Object.values(model.groups).reduce((a, g) => a + g.fallback, 0);
     fb =
       model.users === 0
-        ? {state: 'TOO FEW', detail: 'no device yet'}
+        ? {state: 'TOO FEW', detail: 'none yet'}
         : n > 0
           ? {state: 'FAIL', detail: `${n} of ${model.users} devices`}
           : {state: 'PASS', detail: `0 of ${model.users} devices`};
@@ -421,7 +429,7 @@ export function renderBlocking(conds, ab, model = {}) {
   const L = [`BLOCKING · Android ${ab.build} ramp`];
   for (const c of conds)
     L.push(
-      `  ${c.label.padEnd(17)} ${c.state.padEnd(7)} ${c.detail}`.slice(0, W),
+      `  ${c.label.padEnd(15)} ${c.state.padEnd(7)} ${c.detail}`.slice(0, W),
     );
   const n = st => conds.filter(c => c.state === st).length;
   const pass = n('PASS');
@@ -432,12 +440,8 @@ export function renderBlocking(conds, ab, model = {}) {
   L.push('REPORT ONLY · never blocks');
   if (!model.error) {
     const p = treatmentRow(model);
-    L.push(
-      `  treatment ANR after splash ${p.anrAfterSplash} of ${p.ran} devices`.slice(
-        0,
-        W,
-      ),
-    );
+    L.push('  treatment ANR after the splash');
+    L.push(`    ${p.anrAfterSplash} of ${p.ran} devices`.slice(0, W));
   }
   L.push('  crash-free rate, past-splash: see report');
   L.push('  Sentry tags below: not 2027, ANR, watch');

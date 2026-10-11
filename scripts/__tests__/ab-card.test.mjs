@@ -277,6 +277,21 @@ describe('judgeFirstSeen (stop condition new-crash-class-on-2027)', () => {
     );
     assert.equal(v.fromBuild, true);
   });
+  it('cannot place a frame in the JS bundle itself (no source map)', () => {
+    for (const f of ['app:///index.android.bundle', 'main.jsbundle']) {
+      const v = judgeFirstSeen({inAppFiles: [f]}, CHANGED);
+      assert.equal(v.fromBuild, null, f);
+      assert.equal(v.reason, 'bundle frame only');
+    }
+    // A named source frame next to a bundle frame still decides.
+    assert.equal(
+      judgeFirstSeen(
+        {inAppFiles: ['app:///index.android.bundle', '/utils/bootSplash.ts']},
+        CHANGED,
+      ).fromBuild,
+      true,
+    );
+  });
   it('cannot place an issue with no app frame, or with no diff', () => {
     assert.equal(judgeFirstSeen({inAppFiles: []}, CHANGED).fromBuild, null);
     assert.equal(
@@ -367,7 +382,7 @@ describe('blockingStopConditions', () => {
       m,
     ).join('\n');
     assert.match(text, /REPORT ONLY · never blocks/);
-    assert.match(text, /treatment ANR after splash 1 of 5 devices/);
+    assert.match(text, /treatment ANR after the splash\n {4}1 of 5 devices/);
   });
   it('is TOO FEW when no device ran the treatment yet', () => {
     const c = byId({...clean, byProcessArm: {}})['treatment-anr'];
@@ -403,6 +418,35 @@ describe('blockingStopConditions', () => {
       cs.map(c => c.state),
       ['NO DATA', 'NO DATA', 'NO DATA'],
     );
+  });
+  it('keeps whole words at four-digit counts', () => {
+    const big = {
+      ...clean,
+      users: 1000,
+      byProcessArm: {
+        treatment: {
+          anr: 1,
+          ran: 1234,
+          exits: 9,
+          anrInSplash: 0,
+          anrAfterSplash: 1,
+        },
+      },
+    };
+    const lines = renderBlocking(
+      blockingStopConditions({ab, sentry, ...big}),
+      ab,
+      big,
+    );
+    for (const l of lines) assert.ok(l.length <= 44, l);
+    const text = lines.join('\n');
+    assert.match(text, /0 of 1234 devices$/m);
+    assert.match(text, /0 of 1000 devices$/m);
+    assert.match(text, /1 of 1234 devices$/m);
+    const err = renderBlocking(blockingStopConditions({ab, error: 'x'}), ab, {
+      error: 'x',
+    });
+    assert.match(err.join('\n'), /NO DATA no A\/B data$/m);
   });
   it('renders within the phone width, with the totals line', () => {
     const lines = renderBlocking(
@@ -488,7 +532,7 @@ describe('renderAbCard with verdicts', () => {
     assert.match(text, /not 2027 · unchanged BrowseReciters\.tsx/);
     assert.match(text, /ANR · see treatment ANR/);
     assert.match(text, /watch · no app frame/);
-    assert.match(text, /2027-caused crash\s+PASS\s+0 of 3 issues/);
+    assert.match(text, /crash from 2027\s+PASS\s+0 of 3 issues/);
     assert.ok(text.indexOf('BLOCKING') < text.indexOf('ANR EXIT'));
   });
   it('marks a repeat unplaced issue, and fails the condition', () => {
@@ -512,7 +556,7 @@ describe('renderAbCard with verdicts', () => {
     }).join('\n');
     assert.match(text, /2027 · changed x\.ts/);
     assert.match(text, /repeat · no app frame/);
-    assert.match(text, /2027-caused crash\s+FAIL\s+2 of 2 issues/);
+    assert.match(text, /crash from 2027\s+FAIL\s+2 of 2 issues/);
   });
 });
 
