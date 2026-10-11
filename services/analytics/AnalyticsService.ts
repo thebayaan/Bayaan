@@ -187,6 +187,13 @@ class AnalyticsServiceImpl {
    * app deliberately avoids (see setPostHogInstance). A super property is a
    * plain boolean on the event.
    *
+   * registerForSession(), NOT register(): register() persists to disk, so the
+   * boot-window events of the NEXT launch (app_opened, cold_start_began) would
+   * carry this launch's value before auth resolves — a stale `true` after a
+   * session expired. registerForSession() lives in memory for this process
+   * only (only posthog.reset() clears it; a session rotation does not), so
+   * each launch starts without the property and gets it from auth.
+   *
    * Called by services/analytics/AuthTelemetry (an observer of AuthContext), so
    * `services/auth/` carries no analytics coupling. Safe to call before PostHog
    * connects or before consent hydrates: the value is kept and applied later.
@@ -198,14 +205,10 @@ class AnalyticsServiceImpl {
 
   private applySignedIn(): void {
     if (!this.posthog || this.signedIn === null) return;
-    // Same fail-closed gate as capture() and identifyUser(): nothing is written
+    // Same fail-closed gate as capture() and identifyUser(): nothing is given
     // to PostHog until the persisted consent choice is known and granted.
     if (!isConsentGranted()) return;
-    void this.posthog
-      .register({signed_in: this.signedIn})
-      .catch((error: unknown) => {
-        console.warn('[Analytics] Failed to register signed_in:', error);
-      });
+    this.posthog.registerForSession({signed_in: this.signedIn});
   }
 
   private capture(
