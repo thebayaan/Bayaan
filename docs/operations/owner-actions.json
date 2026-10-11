@@ -1,10 +1,11 @@
 {
-  "_comment": "The owner's next steps for the Claude Cloud migration (planning/claude-cloud-migration-plan.md §12). scripts/owner-actions.mjs reads this file every day, runs the named check of each item, and prints `NEEDS YOU · <prompt>` only when Omar must act. The daily card prints the same lines under NEEDS YOU. The loop NEVER edits this file. A check computes done-ness from live state (GitHub, the policy file, the card comments, the disk). An item with `closedOn` (a date) and `closedNote` is finished for good: the script reads no fact for it and counts it done, in the cloud too. Only the fields `status`, `statusDate`, `answer`, `cutoverDate`, `closedOn`, `closedNote` and `noFixBuilds` are written by hand: a session writes them in a small PR when Omar sends one of the reply phrases below. The script fills the placeholders in braces ({build}, {need}, ...).",
+  "_comment": "The owner's next steps for the Claude Cloud migration (planning/claude-cloud-migration-plan.md §12). scripts/owner-actions.mjs reads this file every day, runs the named check of each item, and prints `NEEDS YOU · <prompt>` only when Omar must act. The daily card prints the same lines under NEEDS YOU. The loop NEVER edits this file. A check computes done-ness from live state (GitHub, the policy file, the card comments, the disk). An item with `closedOn` (a date) and `closedNote` is finished for good: the script reads no fact for it and counts it done, in the cloud too. Only the fields `status`, `statusDate`, `answer`, `cutoverDate`, `closedOn`, `closedNote` and `noFixBuilds` are written by hand: a session writes them in a small PR when Omar sends one of the reply phrases below. A reply also counts with no PR: an `owner-reply: <phrase>` comment by Omar on the open `Daily card` issue (scripts/owner-reply.mjs; a run posts it when Omar replies in its session) applies the phrase's `effect` (status, answer; statusDate = the comment date) on every run, until a session writes it here (scripts/lib/owner-replies.mjs). A phrase with no `effect` needs a session. The script fills the placeholders in braces ({build}, {need}, ...).",
   "version": 1,
   "replies": [
     {
       "phrase": "play fixed",
       "item": "play-vitals-permission",
+      "effect": {"status": "owner-acted"},
       "session": "Set status \"owner-acted\" and statusDate (today) on the item. The check then waits graceDays for a clean cloud card."
     },
     {
@@ -15,6 +16,7 @@
     {
       "phrase": "billing fixed",
       "item": "github-billing",
+      "effect": {"status": "done"},
       "session": "Set status \"done\" and statusDate (today) on the item."
     },
     {
@@ -25,11 +27,13 @@
     {
       "phrase": "phase 2 yes",
       "item": "phase2-decision",
+      "effect": {"status": "done", "answer": "yes"},
       "session": "Set status \"done\", statusDate (today) and answer \"yes\" on the item. Then plan Phase 2 (plan §12) in a new PR."
     },
     {
       "phrase": "phase 2 no",
       "item": "phase2-decision",
+      "effect": {"status": "done", "answer": "no"},
       "session": "Set status \"done\", statusDate (today) and answer \"no\" on the item."
     },
     {
@@ -133,6 +137,8 @@
       "phase": "ops",
       "notBefore": null,
       "check": "share-redirect",
+      "closedOn": "2026-10-11",
+      "closedNote": "Omar made the Cloudflare redirect and replied 'fixed' on 2026-10-08 and on 2026-10-11. A Mac curl on 2026-10-11 read 301 to https://qariah.org/reciter/maryam-amir. The cloud proxy refuses app.qariah.app (CONNECT 403), so the cloud check could not confirm it. Remove closedOn to check it again.",
       "promptWhenDue": "Old share links are dead (app.qariah.app answers {code}). In Cloudflare: open the qariah.app site, then Rules, then Page Rules, then Create Page Rule. URL: app.qariah.app/*. Setting: Forwarding URL, 301 Permanent Redirect. Destination: https://qariah.org/$1. Save and Deploy. Then reply 'share fixed'.",
       "doneWhen": "https://app.qariah.app/reciter/maryam-amir answers a 301/302/307/308 to https://qariah.org/..."
     },
@@ -143,6 +149,8 @@
       "notBefore": null,
       "check": "disk-for-shipping",
       "macOnly": true,
+      "closedOn": "2026-10-11",
+      "closedNote": "Omar, 2026-10-11: the Mac checks are off on purpose ('disabled intentionally'). No Mac task runs since the 2026-10-03 account move, and the 3pm ship run (the daily auto-sprint) is disabled. Remove closedOn to check it again.",
       "promptWhenDue": "Free {need} GB before the next 3pm ship run ({free} GB free, a build needs {floor} GB, {drafts} loop drafts wait to ship). Run ~/.claude/bin/qariah-disk-report.sh to see what is large.",
       "doneWhen": "Free disk on $HOME is at or above runLimits.diskFloorGB.build, or no loop draft waits to ship."
     },
@@ -171,6 +179,8 @@
       "notBefore": null,
       "check": "user-level-guard-block",
       "macOnly": true,
+      "closedOn": "2026-10-11",
+      "closedNote": "Omar, 2026-10-11: the Mac checks are off on purpose ('disabled intentionally'). No Mac task runs since the 2026-10-03 account move. Remove closedOn to check it again.",
       "branch": "release/3.2.0-pre-sdk56",
       "promptWhenDue": "The release branch is gone, so the old publish-guard block in ~/.claude/settings.json is not needed. Run this command (it keeps a backup first): cp ~/.claude/settings.json ~/.claude/settings.json.bak-guard && jq 'del(.hooks.PreToolUse[]? | select(.matcher == \"Bash\" and ([.hooks[]?.command // \"\"] | join(\" \") | contains(\"qariah-publish-guard\")))) | if .hooks.PreToolUse == [] then del(.hooks.PreToolUse) else . end | if .hooks == {} then del(.hooks) else . end' ~/.claude/settings.json.bak-guard > ~/.claude/settings.json",
       "doneWhen": "~/.claude/settings.json has no hook that runs qariah-publish-guard."

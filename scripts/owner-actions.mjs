@@ -20,12 +20,18 @@
 //                                               # task after the cutover)
 //   node scripts/owner-actions.mjs --today=2026-10-01   # test a date
 //
-// It never writes. A session records Omar's reply in the JSON file (see its
-// `replies` table). Works on the Mac and in Claude Cloud (REST only).
+// It never writes. Omar's reply reaches it in one of two ways: a session
+// records it in the JSON file (see its `replies` table), or an `owner-reply:`
+// comment on the `Daily card` issue applies the phrase's `effect`
+// (scripts/lib/owner-replies.mjs, scripts/owner-reply.mjs). Works on the Mac
+// and in Claude Cloud (REST only).
 // Exit 0 always, unless the list file is missing or broken (exit 1).
 
 import {evaluateOwnerActions, renderLines} from './lib/owner-actions.mjs';
-import {loadOwnerActions, makeFacts} from './lib/owner-actions-facts.mjs';
+import {
+  loadOwnerActionsWithReplies,
+  makeFacts,
+} from './lib/owner-actions-facts.mjs';
 import {ownerDate} from './lib/run-health.mjs';
 import {isCloudSession} from './lib/triage-common.mjs';
 
@@ -37,8 +43,10 @@ const ARGS = Object.fromEntries(
 );
 
 let list;
+let replies;
 try {
-  list = loadOwnerActions();
+  replies = loadOwnerActionsWithReplies();
+  list = replies.list;
 } catch (e) {
   console.error(
     `❌ docs/operations/owner-actions.json does not parse: ${e.message}`,
@@ -65,11 +73,25 @@ const results = evaluateOwnerActions(list, {
 
 if (ARGS.json) {
   console.log(
-    JSON.stringify({today, cloud: isCloudSession(), results}, null, 2),
+    JSON.stringify(
+      {
+        today,
+        cloud: isCloudSession(),
+        results,
+        repliesApplied: replies.applied,
+        repliesError: replies.repliesError || null,
+      },
+      null,
+      2,
+    ),
   );
 } else {
   const lines = renderLines(results);
   if (!lines.some(l => l.startsWith('NEEDS YOU')))
     lines.unshift('NEEDS YOU · none');
+  if (replies.repliesError)
+    lines.push(
+      `NOT CHECKED · owner replies (Daily card comments): ${replies.repliesError}`,
+    );
   console.log(lines.join('\n'));
 }

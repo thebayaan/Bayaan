@@ -31,6 +31,13 @@ const LIST = JSON.parse(
 );
 const item = id =>
   JSON.parse(JSON.stringify(LIST.items.find(i => i.id === id)));
+// The item without closedOn/closedNote, so its check itself stays tested.
+const open = id => {
+  const i = item(id);
+  delete i.closedOn;
+  delete i.closedNote;
+  return i;
+};
 
 // The shadow card of 2026-09-27 (issue #504), cut to the lines that matter.
 const card = (play, host = 'cloud', date = '2026-09-27') =>
@@ -79,6 +86,20 @@ describe('docs/operations/owner-actions.json', () => {
       assert.ok(ids.includes(r.item), r.phrase);
       assert.ok(r.session, r.phrase);
     }
+  });
+  it('gives a closedNote to every item closed by hand', () => {
+    for (const i of LIST.items.filter(x => x.closedOn)) {
+      assert.match(i.closedOn, /^\d{4}-\d{2}-\d{2}$/, i.id);
+      assert.ok(i.closedNote, `${i.id}: closedOn without closedNote`);
+    }
+  });
+  it('closes the items Omar answered on 2026-10-11', () => {
+    for (const id of [
+      'share-redirect',
+      'disk-for-shipping',
+      'user-level-guard-block',
+    ])
+      assert.equal(item(id).closedOn, '2026-10-11', id);
   });
   it('lists an item in `after` before the item that waits for it', () => {
     const seen = new Set();
@@ -162,13 +183,13 @@ describe('evaluateOwnerActions — gating', () => {
   });
   it('marks a Mac-only check in the cloud, and reads no fact', () => {
     assert.equal(
-      one(item('disk-for-shipping'), {}, {cloud: true}).state,
+      one(open('disk-for-shipping'), {}, {cloud: true}).state,
       'mac-only',
     );
   });
   it('names the unread Mac-only items in one line, never silently', () => {
     const rs = run(
-      [item('disk-for-shipping'), item('user-level-guard-block')],
+      [open('disk-for-shipping'), open('user-level-guard-block')],
       {},
       {cloud: true},
     );
@@ -184,13 +205,13 @@ describe('evaluateOwnerActions — gating', () => {
     ]);
   });
   it('closedOn: done without a fact read, in the cloud too', () => {
-    const closed = {...item('disk-for-shipping'), closedOn: '2026-10-06'};
+    const closed = {...open('disk-for-shipping'), closedOn: '2026-10-06'};
     assert.equal(one(closed, {}, {cloud: true}).state, 'done');
     assert.equal(one(closed, {}).state, 'done');
   });
   it('--only=mac keeps only the Mac-only items', () => {
     const rs = run(
-      [item('unclaimed-builds'), item('disk-for-shipping')],
+      [item('unclaimed-builds'), open('disk-for-shipping')],
       {
         policy: {runLimits: {diskFloorGB: {build: 28}}},
         diskFreeGB: 40,
@@ -491,7 +512,7 @@ describe('github-billing → ci-back-to-hosted → remove-runner', () => {
 describe('disk-for-shipping', () => {
   const policy = {runLimits: {diskFloorGB: {build: 28}}};
   it('asks for space when the disk is low and a loop draft waits', () => {
-    const r = one(item('disk-for-shipping'), {
+    const r = one(open('disk-for-shipping'), {
       policy,
       diskFreeGB: 12,
       loopDrafts: 2,
@@ -504,12 +525,12 @@ describe('disk-for-shipping', () => {
   });
   it('says nothing when no draft waits, or when the disk is enough', () => {
     assert.equal(
-      one(item('disk-for-shipping'), {policy, diskFreeGB: 12, loopDrafts: 0})
+      one(open('disk-for-shipping'), {policy, diskFreeGB: 12, loopDrafts: 0})
         .state,
       'done',
     );
     assert.equal(
-      one(item('disk-for-shipping'), {policy, diskFreeGB: 30, loopDrafts: 3})
+      one(open('disk-for-shipping'), {policy, diskFreeGB: 30, loopDrafts: 3})
         .state,
       'done',
     );
@@ -555,7 +576,7 @@ describe('phase2-decision', () => {
 describe('user-level-guard-block', () => {
   it('says nothing while the release branch exists', () => {
     assert.equal(
-      one(item('user-level-guard-block'), {
+      one(open('user-level-guard-block'), {
         branchExists: true,
         userGuardBlock: true,
       }).state,
@@ -563,7 +584,7 @@ describe('user-level-guard-block', () => {
     );
   });
   it('gives the backup-first command when the branch is gone and the block is there', () => {
-    const r = one(item('user-level-guard-block'), {
+    const r = one(open('user-level-guard-block'), {
       branchExists: false,
       userGuardBlock: true,
     });
@@ -575,7 +596,7 @@ describe('user-level-guard-block', () => {
   });
   it('is done when the block is gone', () => {
     assert.equal(
-      one(item('user-level-guard-block'), {
+      one(open('user-level-guard-block'), {
         branchExists: false,
         userGuardBlock: false,
       }).state,
@@ -616,14 +637,14 @@ describe('rendering', () => {
 describe('share-redirect', () => {
   it('runs in the cloud (a plain HTTPS request, not Mac-only)', () => {
     const r = one(
-      item('share-redirect'),
+      open('share-redirect'),
       {shareRedirect: {code: 0, location: ''}},
       {cloud: true},
     );
     assert.equal(r.state, 'needs-you');
   });
   it('is done when the old host redirects to qariah.org', () => {
-    const r = one(item('share-redirect'), {
+    const r = one(open('share-redirect'), {
       shareRedirect: {
         code: 301,
         location: 'https://qariah.org/reciter/maryam-amir',
@@ -632,7 +653,7 @@ describe('share-redirect', () => {
     assert.equal(r.state, 'done');
   });
   it('asks Omar while the old host is dead, with the exact steps', () => {
-    const r = one(item('share-redirect'), {
+    const r = one(open('share-redirect'), {
       shareRedirect: {code: 0, location: ''},
     });
     assert.equal(r.state, 'needs-you');
@@ -643,7 +664,7 @@ describe('share-redirect', () => {
   });
   it('is not checked when a proxy refuses the tunnel (cloud egress 403)', () => {
     const r = one(
-      item('share-redirect'),
+      open('share-redirect'),
       {shareRedirect: {code: 0, proxy: 403, location: ''}},
       {cloud: true},
     );
@@ -651,13 +672,13 @@ describe('share-redirect', () => {
     assert.match(r.lines[0], /proxy refused the connection, HTTP 403/);
   });
   it('still asks when the proxy connected but the host answered nothing', () => {
-    const r = one(item('share-redirect'), {
+    const r = one(open('share-redirect'), {
       shareRedirect: {code: 0, proxy: 200, location: ''},
     });
     assert.equal(r.state, 'needs-you');
   });
   it('asks when it redirects somewhere else', () => {
-    const r = one(item('share-redirect'), {
+    const r = one(open('share-redirect'), {
       shareRedirect: {code: 301, location: 'https://example.com/'},
     });
     assert.equal(r.state, 'needs-you');

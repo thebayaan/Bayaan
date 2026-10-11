@@ -13,7 +13,7 @@
     "baseSha": "beb35bb3",
     "baseShaNote": "The production base that 2027 was cut from (1717/1718). The card's A/B section reads the files changed between baseSha and `sha` (GitHub compare) to judge the stop condition new-crash-class-on-2027."
   },
-  "buildNote": "ANDROID-ONLY STAGED ROLLOUT, STARTED 2026-09-28T03:05Z. Play production = vc2027 (3.2.1) status=inProgress userFraction=0.2, with vc1717 (3.2.0) status=completed serving the other 80%. Owner-authorised in chat 2026-09-27. Read back by an independent Play API track read at 2026-09-28T03:05:58Z. Android holds at 20% by itself; 100% needs the owner (see rampCheck). iOS is NOT part of this rollout: it stays on 3.2.1 (1718), phased release COMPLETE since 2026-09-04 (sentryReleaseIos). `release` is 3.2.1, so the daily card now counts iOS 1718 users and Android 2027 users, and no longer counts Android 1717 users. Compare 2027 with 1717 per build (engagement.buildsToWatch), not on the card total.",
+  "buildNote": "UPDATE 2026-10-11: the owner raised vc2027 to 40% (ownerDecision2026_10_11_ramp40); vc1717 completed serves the other 60%. ANDROID-ONLY STAGED ROLLOUT, STARTED 2026-09-28T03:05Z. Play production = vc2027 (3.2.1) status=inProgress userFraction=0.2, with vc1717 (3.2.0) status=completed serving the other 80%. Owner-authorised in chat 2026-09-27. Read back by an independent Play API track read at 2026-09-28T03:05:58Z. Android holds at 20% by itself; 100% needs the owner (see rampCheck). iOS is NOT part of this rollout: it stays on 3.2.1 (1718), phased release COMPLETE since 2026-09-04 (sentryReleaseIos). `release` is 3.2.1, so the daily card now counts iOS 1718 users and Android 2027 users, and no longer counts Android 1717 users. Compare 2027 with 1717 per build (engagement.buildsToWatch), not on the card total.",
   "startedAt": "2026-09-28",
   "buildVerifiedAt": "2026-09-27",
   "branch": "hotfix/3.2.0-anr-splash",
@@ -72,22 +72,24 @@
   },
   "rampCheck": {
     "_comment": "Owner instruction 2026-09-27: check every day; after 48 h, report the stop-condition check and ask the owner before 100%. Read by qariah-triage-loop Step 1.5 item 9 and by the cloud routine .claude/routines/qariah-daily-triage.md.",
-    "currentFraction": 0.2,
+    "currentFraction": 0.4,
     "promotedAtUtc": "2026-09-28T03:05Z",
     "startedAtUtc": "2026-10-04T05:34Z",
     "soakStartBasis": "The soak starts at the first organic (lab-excluded) vc2027 event in PostHog, not at the promotion. Play held the release in review from 2026-09-28 until its approval on 2026-10-04, so no user had the build before then. First organic event: 2026-10-04T05:34:16Z (7 users that day), read by a session on 2026-10-05. An earlier value (2026-09-28T03:05Z / due 2026-09-30) counted the review days as soak time.",
     "decisionDueAtUtc": "2026-10-06T05:34Z",
     "firstRunAtOrAfterDue": "The loop runs of 2026-10-06 (cloud 20:07 UTC; Mac 13:00 PT).",
     "beforeDue": "Report the BLOCKING lines of the card (PASS / FAIL / TOO FEW / NO DATA + denominator), then the report-only conditions, and the soak hours (<h> of 48). Ask nothing, unless a blocking condition FAILS: a FAIL goes to the top of the report at once.",
-    "atOrAfterDue": "Open the report with this line, filled in: `NEEDS YOU · Android 3.2.1 (2027) has been at 20% for <h> h. Blocking stop conditions: <n> pass, <n> fail, <n> not judged. Go to 100%? Reply \"ramp 2027 to 100\" or \"hold 2027\".` Take the three numbers from the totals line of the card's BLOCKING block. Then one line per blocking condition with its denominator, then the report-only conditions. Repeat it on every run until the owner answers.",
+    "atOrAfterDue": "Open the report with this line, filled in: `NEEDS YOU · Android 3.2.1 (2027) is at 40% (since 2026-10-11) and staged for <h> h. Blocking stop conditions: <n> pass, <n> fail, <n> not judged. Go to 100%? Reply \"ramp 2027 to 100\" or \"hold 2027\".` Take the three numbers from the totals line of the card's BLOCKING block. Then one line per blocking condition with its denominator, then the report-only conditions. Repeat it on every run until the owner answers.",
     "ownerReplies": {
       "ramp 2027 to 100": "A session (never the loop) re-reads the Play production track, re-runs the stop-condition check, sets the vc2027 release to status completed with the Play API, reads the track back, and updates this file (currentFraction 1, and a line in ownerDecision2026_09_27_androidRamp).",
       "hold 2027": "A session records the hold and the review date here. The loop then reports a DELIBERATE HOLD, not an open question."
     },
     "never": "The loop never changes userFraction, never halts, never completes, and never touches iOS for this rollout.",
     "hold": {
-      "status": "HOLDING",
+      "status": "ENDED",
       "since": "2026-10-05",
+      "endedOn": "2026-10-11",
+      "endedBy": "ownerDecision2026_10_11_ramp40: the owner raised vc2027 to 40%. Do not print the DELIBERATE HOLD line; use atOrAfterDue.",
       "reviewWhen": {
         "organicUsersMin": 30,
         "organicSessionsMin": 50
@@ -106,6 +108,11 @@
     "action": "None on Play: a staged Android release holds by itself. No Play API write was made.",
     "reviewWhen": "rampCheck.hold.reviewWhen: at least 30 organic 2027 users and 50 organic 2027 sessions, or when the owner asks."
   },
+  "ownerDecision2026_10_11_ramp40": {
+    "instruction": "The owner raised vc2027 from 20% to 40% in the Play Console and told a session in chat on 2026-10-11.",
+    "readBack": "Mac Play API track read (scripts/asc-phased-release.mjs status), 2026-10-11T16:19Z: production vc2027 status=inProgress rollout=40%, vc1717 status=completed 100%.",
+    "effect": "The 2026-10-05 hold ended. The ramp question is now 40% to 100%, and it stays an owner decision. The loop never changes the fraction."
+  },
   "ownerDecision2026_09_27_androidRamp": {
     "instruction": "Promote vc2027 to Play production at 20% (staged, inProgress). Check the stop conditions every day. After 48 h, report them and ask the owner before 100%.",
     "done": "2026-09-28T03:05Z: Play edit 16162357895654277554 committed without changesNotSentForReview (so Play sent the change for review itself). Production = vc2027 inProgress 0.2 + vc1717 completed. Independent track re-read at 2026-09-28T03:05:58Z. Log: ~/claude/.scratch/anr-hotfix-v2/play-promote-2027.log.",
@@ -120,9 +127,10 @@
       "mechanism": "userFraction, manual \u2014 HOLDS at whatever fraction is set; it never advances on its own",
       "ladder": [
         0.2,
+        0.4,
         1
       ],
-      "current": {"versionCode": 2027, "status": "inProgress", "userFraction": 0.2, "since": "2026-09-28T03:05Z", "alsoOnTrack": "vc1717 completed (serves the users outside the 20%)", "readBack": "independent Play API track read, 2026-09-28T03:05:58Z", "cloudNote": "The cloud Play key cannot read the track. The cloud loop passes this recorded state to the card: --android='vc2027 20% staged since 2026-09-28 (from active-rollout.json)'."}
+      "current": {"versionCode": 2027, "status": "inProgress", "userFraction": 0.4, "since": "2026-10-11", "previously": "0.2 from 2026-09-28T03:05Z", "alsoOnTrack": "vc1717 completed (serves the users outside the 40%)", "readBack": "Mac Play API track read, 2026-10-11T16:19Z", "cloudNote": "The cloud Play key cannot read the track. The cloud loop passes this recorded state to the card: --android='vc2027 40% staged since 2026-10-11 (from active-rollout.json)'."}
     },
     "ios": {
       "inThisRollout": "NO. iOS stays on 3.2.1 (1718), phased release COMPLETE since 2026-09-04. 2027 is an Android build. Take no iOS ramp action for this rollout, and do not read iOS at 100% as a gate.",
@@ -429,7 +437,7 @@
   },
   "productionPairIsLoadBearing": {
     "_comment": "Added 2026-09-07 after a near-miss while correcting this file. READ BEFORE EDITING THE TOP-LEVEL `build` / `release` / `active` / `completedAt` FIELDS.",
-    "rule": "Top-level `build` and `release` describe the CURRENT PRODUCTION rollout. Since 2026-09-28 that is Android 3.2.1 (2027), staged at 20% (active:true). Before it, 3.2.0 (1717), complete (previousRollout_3_2_0). Never point them at a beta or internal-track build such as 1769 or 2025.",
+    "rule": "Top-level `build` and `release` describe the CURRENT PRODUCTION rollout. Since 2026-09-28 that is Android 3.2.1 (2027), staged (20% from 2026-09-28, 40% since 2026-10-11; active:true). Before it, 3.2.0 (1717), complete (previousRollout_3_2_0). Never point them at a beta or internal-track build such as 1769 or 2025.",
     "why": "scripts/prod-close.mjs --from-rollout reads `active`, `completedAt`, `build` and `release` directly. It refuses to run unless `active` is false AND `completedAt` is set, then closes every open issue whose `fixed-in:<build>` is <= `build`, commenting that the fix is LIVE IN PRODUCTION. Pointing `build` at an internal-track build would close a batch of issues as shipped to users when they are only on TestFlight and Play internal \u2014 silently and in bulk, against the owner ruling that an issue is done when its fix is in PRODUCTION, not in a beta.",
     "alsoReads": "scripts/daily-card.mjs reads `release` (as its Sentry release filter, defaulting to 3.2.0), `startedAt`, and `card.suppressIssues`. scripts/rollout-engagement.mjs reads `engagement.*` and, since 2026-09-07, `active` ONLY to decide whether to run the ladder volume check \u2014 it no longer gates the whole measurement on it.",
     "iosNote": "The `build`/`release` pair is Android-shaped (a versionCode). iOS production is 3.2.1 (1718), COMPLETE, carried separately in `sentryReleaseIos`.",
