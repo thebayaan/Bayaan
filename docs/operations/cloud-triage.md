@@ -31,6 +31,7 @@ Add these hosts:
 | `us.posthog.com` | PostHog queries and feature flags (`POSTHOG_HOST`) |
 | `api.appstoreconnect.apple.com` | App Store Connect: phased release, reviews, hang metrics |
 | The catalog CDN host (the host of the `url` constant in `scripts/audit-partial-audio-paths.mjs`) | The live catalog and the audio files: triage Step 4c. Added 2026-10-08. |
+| `app.qariah.app` | The owner-actions check `share-redirect` (does the old share host redirect to qariah.org?). Without it the proxy refuses the request with a 403 and the card prints `could not check: share-redirect`, not a NEEDS YOU step. |
 
 Already in the default list (`*.googleapis.com`): `oauth2.googleapis.com` (Google token),
 `androidpublisher.googleapis.com` (Play tracks, reviews), `playdeveloperreporting.googleapis.com`
