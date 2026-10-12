@@ -178,22 +178,22 @@ describe('renderAbCard', () => {
       firstSeen: [{id: 'QARIAHV2-58', users: 1}],
     },
   };
-  const text = renderAbCard(model).join('\n');
+  const lines = renderAbCard(model);
+  const text = lines.join('\n');
 
   it('fits the phone width', () => {
-    for (const l of text.split('\n')) assert.ok(l.length <= 44, l);
+    for (const l of lines) assert.ok(l.length <= 44, l);
   });
-  it('prints the split with not-enrolled on its own line', () => {
-    assert.match(text, /Users on build\s+7/);
-    assert.match(text, /^ {2}enrolled\s+4$/m);
-    assert.match(text, /^ {4}treatment\s+2$/m);
-    assert.match(text, /^ {4}control\s+1$/m);
-    assert.match(text, /^ {2}not enrolled\s+3$/m);
+  it('opens with the section title, then the BLOCKING totals', () => {
+    assert.equal(lines[0], '⚠️ ANRs 2027 · until 2027 is at 100%');
+    assert.match(lines[1], /^BLOCKING · \d pass · \d fail · \d not judged$/);
   });
-  it('marks a small sample as too few to judge', () => {
-    assert.match(text, /TOO FEW to judge: 4 enrolled, need 30/);
+  it('prints the A/B size, the arms, and the need while too few enrolled', () => {
+    assert.match(text, /^ {2}7 on 2027 · 4 enrolled · 3 not$/m);
+    assert.match(text, /^ {2}enrolled arms: treatment 2 · control 1$/m);
+    assert.match(text, /^ {2}too few to judge: need 30 enrolled$/m);
     const big = renderAbCard({...model, enrolled: 30}).join('\n');
-    assert.doesNotMatch(big, /TOO FEW/);
+    assert.doesNotMatch(big, /too few/);
   });
   it('prints Q1 with its Q2 denominator, and 0 rather than nothing', () => {
     assert.match(text, /treatment\s+0 of 1\s+4/);
@@ -201,31 +201,29 @@ describe('renderAbCard', () => {
     const none = renderAbCard({...model, byProcessArm: {}}).join('\n');
     assert.match(none, /treatment\s+0 of 0\s+0/);
   });
-  it('never prints a percentage', () => {
-    assert.doesNotMatch(text, /%/);
+  it('prints no percentage after the title', () => {
+    assert.doesNotMatch(lines.slice(1).join('\n'), /%/);
   });
-  it('labels splash_stalled as measurement and Sentry as per build', () => {
-    assert.match(text, /measurement/);
-    assert.match(text, /cannot split them by arm/);
-    assert.match(text, /QARIAHV2-58 · 1 user$/m);
+  it('lists what does not block under OTHER', () => {
+    assert.match(text, /OTHER · does not block/);
+    assert.match(text, /treatment ANR after the splash: 0 of 1$/m);
+    assert.match(text, /never got past the splash: 2 devices/);
+    assert.match(text, /^ {2}QARIAHV2-58 · 1 user$/m);
+    assert.match(text, /crash-free rate, past-splash: see report/);
   });
   it('prints none when no fatal is first seen on the build', () => {
     const t = renderAbCard({
       ...model,
       sentry: {onBuild: [], firstSeen: []},
     }).join('\n');
-    assert.match(t, /issues on build\s+0/);
-    assert.match(t, /^ {4}none$/m);
+    assert.match(t, /new Sentry issues: none/);
   });
-  it('prints one unavailable line on an error, and no verdict', () => {
+  it('prints the unavailable line and judges nothing on an error', () => {
     const t = renderAbCard({ab, error: 'PostHog 500'});
-    assert.deepEqual(t.slice(0, 2), [
-      'A/B · nonblocking_splash_v2 · Android 2027',
-      '  unavailable (PostHog 500)',
-    ]);
-    const text = t.join('\n');
-    assert.doesNotMatch(text, /PASS|FAIL/);
-    assert.match(text, /0 pass · 0 fail · 3 not judged/);
+    assert.equal(t[1], '  A/B unavailable (PostHog 500)');
+    const joined = t.join('\n');
+    assert.match(joined, /BLOCKING · 0 pass · 0 fail · 3 not judged/);
+    assert.doesNotMatch(joined, /CONTROL vs TREATMENT|PASS|FAIL /);
   });
 });
 
@@ -376,13 +374,9 @@ describe('blockingStopConditions', () => {
     const c = byId(m)['treatment-anr'];
     assert.equal(c.state, 'PASS');
     assert.equal(c.detail, '0 of 5 devices');
-    const text = renderBlocking(
-      blockingStopConditions({ab, sentry, ...m}),
-      ab,
-      m,
-    ).join('\n');
-    assert.match(text, /REPORT ONLY · never blocks/);
-    assert.match(text, /treatment ANR after the splash\n {4}1 of 5 devices/);
+    const text = renderAbCard({ab, sentry, ...m}).join('\n');
+    assert.match(text, /OTHER · does not block/);
+    assert.match(text, /treatment ANR after the splash: 1 of 5$/m);
   });
   it('is TOO FEW when no device ran the treatment yet', () => {
     const c = byId({...clean, byProcessArm: {}})['treatment-anr'];
@@ -433,31 +427,22 @@ describe('blockingStopConditions', () => {
         },
       },
     };
-    const lines = renderBlocking(
-      blockingStopConditions({ab, sentry, ...big}),
-      ab,
-      big,
-    );
+    const lines = renderAbCard({ab, sentry, ...big});
     for (const l of lines) assert.ok(l.length <= 44, l);
     const text = lines.join('\n');
     assert.match(text, /0 of 1234 devices$/m);
     assert.match(text, /0 of 1000 devices$/m);
-    assert.match(text, /1 of 1234 devices$/m);
-    const err = renderBlocking(blockingStopConditions({ab, error: 'x'}), ab, {
-      error: 'x',
-    });
+    assert.match(text, /treatment ANR after the splash: 1 of 1234$/m);
+    const err = renderBlocking(blockingStopConditions({ab, error: 'x'}));
     assert.match(err.join('\n'), /NO DATA no A\/B data$/m);
   });
-  it('renders within the phone width, with the totals line', () => {
+  it('renders within the phone width, totals first', () => {
     const lines = renderBlocking(
       blockingStopConditions({ab, sentry, ...buildAbModel(ROWS, PROC)}),
-      ab,
     );
     for (const l of lines) assert.ok(l.length <= 44, l);
-    assert.equal(lines[0], 'BLOCKING · Android 2027 ramp');
+    assert.equal(lines[0], 'BLOCKING · 2 pass · 1 fail · 0 not judged');
     assert.match(lines.join('\n'), /fallback launch\s+FAIL\s+1 of 7 devices/);
-    assert.match(lines.join('\n'), /2 pass · 1 fail · 0 not judged/);
-    assert.match(lines.join('\n'), /crash-free rate, past-splash: see report/);
   });
 });
 
@@ -495,7 +480,7 @@ describe('eventFacts', () => {
 describe('renderAbCard with verdicts', () => {
   const ab = abConfig(CFG);
   const base = {ab, ...buildAbModel(ROWS, PROC)};
-  it('prints each verdict tag, and the BLOCKING block first', () => {
+  it('prints each issue with its tag, BLOCKING before the A/B table', () => {
     const t = renderAbCard({
       ...base,
       sentry: {
@@ -529,11 +514,14 @@ describe('renderAbCard with verdicts', () => {
     });
     for (const l of t) assert.ok(l.length <= 44, l);
     const text = t.join('\n');
-    assert.match(text, /not 2027 · unchanged BrowseReciters\.tsx/);
-    assert.match(text, /ANR · see treatment ANR/);
-    assert.match(text, /watch · no app frame/);
+    assert.match(
+      text,
+      /QARIAHV2-58 · 1 user · not 2027\n {4}unchanged BrowseReciters\.tsx/,
+    );
+    assert.match(text, /QARIAHV2-52 · 1 user · ANR\n {4}see treatment ANR/);
+    assert.match(text, /QARIAHV2-60 · 1 user · watch\n {4}no app frame/);
     assert.match(text, /crash from 2027\s+PASS\s+0 of 3 issues/);
-    assert.ok(text.indexOf('BLOCKING') < text.indexOf('ANR EXIT'));
+    assert.ok(text.indexOf('BLOCKING') < text.indexOf('CONTROL vs TREATMENT'));
   });
   it('marks a repeat unplaced issue, and fails the condition', () => {
     const text = renderAbCard({
@@ -554,8 +542,8 @@ describe('renderAbCard with verdicts', () => {
         ],
       },
     }).join('\n');
-    assert.match(text, /2027 · changed x\.ts/);
-    assert.match(text, /repeat · no app frame/);
+    assert.match(text, /A · 1 user · 2027\n {4}changed x\.ts/);
+    assert.match(text, /B · 3 users · repeat/);
     assert.match(text, /crash from 2027\s+FAIL\s+2 of 2 issues/);
   });
 });

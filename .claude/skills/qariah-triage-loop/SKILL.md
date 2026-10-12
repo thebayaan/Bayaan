@@ -132,8 +132,8 @@ The marker `.claude/.shadow-run` makes the REST write helpers refuse everything 
 ## Owner actions — NEEDS YOU (every run, Mac and cloud)
 
 The owner's next steps of the cloud migration are in `docs/operations/owner-actions.json`.
-Every day, the card runs them (`daily-card.mjs` prints a `NEEDS YOU` section under the
-headline). A run that prints no card runs `node scripts/owner-actions.mjs` instead (after the
+Every day, the card runs them (`daily-card.mjs` prints a `NEEDS YOU` section as the last
+section of the card, since 2026-10-11). A run that prints no card runs `node scripts/owner-actions.mjs` instead (after the
 cutover, the Mac task runs `--only=mac`). Copy each `NEEDS YOU` line to the top of the report,
 word for word. Put `WAITING`, `NOT CHECKED` and `MAC ONLY` lines under `OWNER-OWED`. A cloud run
 cannot read a Mac-only check; it names those items on one `MAC ONLY` line (card:
@@ -334,13 +334,13 @@ failure here (the v1→v2 data migration) never files an issue at all.
      `ownerDecision2026_10_11_blocking`). There are three: `treatment-anr` (an ANR in a
      treatment process before it reached the reveal, while the non-blocking splash ran),
      `new-crash-class-on-2027` (a crash that 2027 caused)
-     and `crash-guard-fallback-launches` (the treatment boot failed). The card's A/B section
-     prints them in the `BLOCKING · Android 2027 ramp` block, each with `PASS`, `FAIL`,
-     `TOO FEW` or `NO DATA` and its denominator, and a totals line
-     (`<n> pass · <n> fail · <n> not judged`). Copy that block. Never count the conditions by
+     and `crash-guard-fallback-launches` (the treatment boot failed). The card's `ANRs 2027`
+     section prints them in its `BLOCKING` lines: a totals line
+     (`BLOCKING · <n> pass · <n> fail · <n> not judged`), then each condition with `PASS`,
+     `FAIL`, `TOO FEW` or `NO DATA` and its denominator. Copy those lines. Never count the conditions by
      hand: on 2026-10-10 a hand count put "2 pass 2 fail" on the card.
-   - Report every other finding separately, under the blocking lines: the card's
-     `REPORT ONLY` block (a treatment ANR after the reveal, for example QARIAHV2-3J on
+   - Report every other finding separately, under the blocking lines: the `OTHER`
+     lines of the card's `ANRs 2027` section (a treatment ANR after the reveal, for example QARIAHV2-3J on
      2026-10-11), each Sentry issue that is not a FAIL with its tag, and the conditions with
      `blocking: false` (`crash-free-gate`, `past-splash-rate-vs-1717`), as `OK`, `BELOW` or `TOO FEW` with
      the denominator. They never FAIL the ramp and never count in the ramp question. Exclude
@@ -705,8 +705,8 @@ node scripts/daily-card.mjs \
 ```
 
 Paste its output verbatim as the first thing in the report. It renders the since-launch
-population, the per-user journey (installed → opened → past loading → set up → started →
-really used), and any real failure lines, with lab/simulator traffic already excluded.
+population, the per-user journey (opened → past loading → logged in → started →
+really used; installs on their own line), and any real failure lines, with lab/simulator traffic already excluded.
 
 > ⚠️ **This step is the one that has actually failed, twice, in the same way.** The card was
 > written on 2026-08-15 and this section was not updated to call it, so for days the loop kept

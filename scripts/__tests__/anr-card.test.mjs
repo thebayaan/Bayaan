@@ -152,23 +152,29 @@ describe('renderAnrCard', () => {
       {date: '2026-09-14', rate: 0.0428},
     ],
   };
-  const text = m => renderAnrCard(m, '2026-09-16').join('\n');
+  const text = m => renderAnrCard(m).join('\n');
 
+  it('prints one section for each source', () => {
+    const t = text({play, sentry, appStore: {none: true}});
+    assert.match(t, /^⚠️ ANRs Android · Play$/m);
+    assert.match(t, /^⚠️ ANRs iOS · App Store hangs$/m);
+    assert.match(t, /^⚠️ ANRs Sentry$/m);
+  });
   it('renders all three windows and the bad-bar verdict', () => {
     const t = text({play, sentry, appStore: {none: true}});
-    assert.match(t, /Play · seen {7}4\.28 {3}2\.17 {3}2\.14/);
-    assert.match(t, /7d is 4\.6× over/);
-    assert.match(t, /Sentry {12}1\.60 {3}1\.27 {6}—/);
+    assert.match(t, /seen {12}4\.28 {3}2\.17 {3}2\.14/);
+    assert.match(t, /bad bar 0\.47 · ⛔ 7d is 4\.6× over/);
+    assert.match(t, /last 7 days 1\.8 4\.3/);
+    assert.match(t, /Android {9}1\.60 {3}1\.27 {6}—/);
     assert.match(t, /Sentry saw 22 of 28 days/);
+    assert.match(t, /users\/day: Android 188 · iOS 242/);
     assert.match(t, /v2: no data yet/);
-    assert.match(t, /09-14 {3}4\.28 {2}▓{9}/);
-    assert.doesNotMatch(t, /Play · all/);
   });
   it('prints unavailable and errors, never a zero', () => {
     const t = text({play: null, sentry: {error: 'Sentry 401'}, appStore: null});
-    assert.match(t, /Play · seen {6}unavailable/);
+    assert.match(t, /Play\n {2}unavailable/);
     assert.match(t, /error: Sentry 401/);
-    assert.doesNotMatch(t, /LAST 7 DAYS/);
+    assert.doesNotMatch(t, /last 7 days/);
     assert.doesNotMatch(t, /0\.00/);
   });
   it('marks a 7d rate under the bar as under', () => {
@@ -178,7 +184,7 @@ describe('renderAnrCard', () => {
       appStore: {version: '3.2.1', p50: 0.1, p90: 1},
     });
     assert.match(t, /✅ 7d under/);
-    assert.match(t, /3\.2\.1 hangs 1 s\/h p90/);
+    assert.match(t, /3\.2\.1: 1 s\/h p90/);
   });
   it('keeps every line phone-narrow', () => {
     const t = text({
@@ -186,6 +192,6 @@ describe('renderAnrCard', () => {
       sentry,
       appStore: {version: '3.2.1', p50: 0.12, p90: 2.25},
     });
-    for (const line of t.split('\n')) assert.ok([...line].length <= 48, line);
+    for (const line of t.split('\n')) assert.ok([...line].length <= 44, line);
   });
 });

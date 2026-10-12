@@ -179,72 +179,58 @@ export function buildAbModel(rows, processRows = []) {
 const num = (n, w) => String(n).padStart(w);
 
 /**
- * The card lines. `model` is buildAbModel()'s output plus `ab` (abConfig) and
- * `sentry` (fetchAbSentry). `model.error` prints a single unavailable line.
- * No percentage appears anywhere: every count stands beside its denominator.
+ * The card's `ANRs 2027` section: printed only while the staged build's A/B
+ * runs (until the build is at 100%). Three parts, each count beside its
+ * denominator and no percentage:
+ *   BLOCKING             — the three stop conditions that can halt the ramp
+ *   CONTROL vs TREATMENT — plan Q1 over Q2, by the arm of the process that died
+ *   OTHER                — what is worth knowing but never blocks
+ * `model` is buildAbModel()'s output plus `ab` (abConfig) and `sentry`
+ * (fetchAbSentry). `model.error` prints one unavailable line and the BLOCKING
+ * block with every condition not judged.
  */
 export function renderAbCard(model) {
   const {ab} = model;
-  const L = [];
-  L.push(`A/B · ${ab.flag} · Android ${ab.build}`);
-  if (model.error) {
-    L.push(`  unavailable (${model.error})`.slice(0, W));
-    L.push('');
-    L.push(...renderBlocking(blockingStopConditions(model), ab, model));
-    return L;
-  }
-  const {groups: g} = model;
-  L.push(`organic, lab excluded, since ${ab.build} shipped`);
-  L.push('');
-  L.push(...renderBlocking(blockingStopConditions(model), ab, model));
-  L.push('');
-  L.push(`${'Users on build'.padEnd(17)}${num(model.users, 4)}`);
-  L.push(`${'  enrolled'.padEnd(17)}${num(model.enrolled, 4)}`);
-  L.push(`${'    treatment'.padEnd(17)}${num(g.treatment.devices, 4)}`);
-  L.push(`${'    control'.padEnd(17)}${num(g.control.devices, 4)}`);
-  L.push(`${'    no arm yet'.padEnd(17)}${num(g.noArm.devices, 4)}`);
-  L.push(`${'  not enrolled'.padEnd(17)}${num(g.notEnrolled.devices, 4)}`);
-  if (model.enrolled < ab.minEnrolled) {
-    L.push(
-      `TOO FEW to judge: ${model.enrolled} enrolled, need ${ab.minEnrolled}`,
-    );
-  }
+  const L = [`⚠️ ANRs ${ab.build} · until ${ab.build} is at 100%`];
+  if (model.error) L.push(`  A/B unavailable (${model.error})`.slice(0, W));
+  L.push(...renderBlocking(blockingStopConditions(model)));
+  if (model.error) return L;
 
-  // Plan Q1 over Q2: the primary metric.
-  L.push('');
-  L.push('ANR EXIT · arm of the process that died');
-  L.push(`${''.padEnd(13)}${'devices'.padStart(12)}${'exits'.padStart(7)}`);
+  const {groups: g} = model;
+  L.push('CONTROL vs TREATMENT · lab excluded');
+  // Arms count enrolled devices only: `control` is also the default of
+  // every device that never enrolled (the 2026-10-06 "56 control" mistake).
+  L.push(
+    `  ${model.users} on ${ab.build} · ${model.enrolled} enrolled · ${g.notEnrolled.devices} not`,
+  );
+  L.push(
+    `  enrolled arms: treatment ${g.treatment.devices} · control ${g.control.devices}`,
+  );
+  if (model.enrolled < ab.minEnrolled)
+    L.push(`  too few to judge: need ${ab.minEnrolled} enrolled`);
+  L.push(
+    `${''.padEnd(13)}${'ANR devices'.padStart(13)}${'launches'.padStart(10)}`,
+  );
   for (const arm of ARMS) {
     const p = model.byProcessArm[arm] || {anr: 0, ran: 0, exits: 0};
     L.push(
-      `${`  ${arm}`.padEnd(13)}${`${p.anr} of ${p.ran}`.padStart(12)}${num(p.exits, 7)}`,
+      `${`  ${arm}`.padEnd(13)}${`${p.anr} of ${p.ran}`.padStart(13)}${num(p.exits, 10)}`,
     );
   }
-  L.push('devices = with an ANR exit of those that');
-  L.push('  ran the arm (plan Q1 of Q2)');
+  L.push('  by the arm of the process that froze');
 
-  // Per device, by assigned arm (intention to treat) and not-enrolled.
-  L.push('');
-  L.push('DEVICES BY ASSIGNED ARM');
+  L.push('OTHER · does not block');
+  const t = treatmentRow(model);
   L.push(
-    `${''.padEnd(13)}${'of'.padStart(4)}${'anr'.padStart(5)}${'fallb'.padStart(6)}${'stall'.padStart(6)}${'noboot'.padStart(7)}`,
+    `  treatment ANR after the splash: ${t.anrAfterSplash} of ${t.ran}`.slice(
+      0,
+      W,
+    ),
   );
-  const row = (label, x) =>
-    `${`  ${label}`.padEnd(13)}${num(x.devices, 4)}${num(x.anr, 5)}${num(x.fallback, 6)}${num(x.stalled, 6)}${num(x.noBoot, 7)}`;
-  L.push(row('treatment', g.treatment));
-  L.push(row('control', g.control));
-  L.push(row('no arm yet', g.noArm));
-  L.push(row('not enrol', g.notEnrolled));
-  L.push('anr = an ANR exit on this build, in any');
-  L.push('  launch; ANR EXIT above splits by the arm');
-  L.push('  of the launch that died');
-  L.push('fallb = crash-guard fallback launch');
-  L.push('stall = splash_stalled: measurement, and');
-  L.push('  the A/B intake trigger, not a regression');
-  L.push('noboot = opened, never got past splash');
-
-  L.push('');
-  L.push(...renderAbSentry(model.sentry, ab));
+  const noBoot = Object.values(g).reduce((n, x) => n + x.noBoot, 0);
+  if (noBoot) L.push(`  never got past the splash: ${noBoot} devices`);
+  L.push(...renderAbSentry(model.sentry));
+  L.push('  crash-free rate, past-splash: see report');
   return L;
 }
 
@@ -421,61 +407,47 @@ export function blockingStopConditions(model) {
   return out;
 }
 
-/**
- * The card lines for the blocking stop conditions, then the findings that are
- * reported but never block. `model` gives the treatment ANRs after the reveal.
- */
-export function renderBlocking(conds, ab, model = {}) {
-  const L = [`BLOCKING · Android ${ab.build} ramp`];
+/** The BLOCKING lines: the totals, then one row for each condition. */
+export function renderBlocking(conds) {
+  const n = st => conds.filter(c => c.state === st).length;
+  const pass = n('PASS');
+  const fail = n('FAIL');
+  const L = [
+    `BLOCKING · ${pass} pass · ${fail} fail · ${conds.length - pass - fail} not judged`,
+  ];
   for (const c of conds)
     L.push(
       `  ${c.label.padEnd(15)} ${c.state.padEnd(7)} ${c.detail}`.slice(0, W),
     );
-  const n = st => conds.filter(c => c.state === st).length;
-  const pass = n('PASS');
-  const fail = n('FAIL');
-  L.push(
-    `  ${pass} pass · ${fail} fail · ${conds.length - pass - fail} not judged`,
-  );
-  L.push('REPORT ONLY · never blocks');
-  if (!model.error) {
-    const p = treatmentRow(model);
-    L.push('  treatment ANR after the splash');
-    L.push(`    ${p.anrAfterSplash} of ${p.ran} devices`.slice(0, W));
-  }
-  L.push('  crash-free rate, past-splash: see report');
-  L.push('  Sentry tags below: not 2027, ANR, watch');
   return L;
 }
 
-function renderAbSentry(sentry, ab) {
-  const head = `SENTRY fatal+ANR · ${ab.build} · per build`;
-  if (!sentry) return [head, '  unavailable (no SENTRY_READ_TOKEN)'];
+// The Sentry issues first seen on the build, each with its tag. An issue
+// tagged `2027` or `repeat` is also the reason for a crash FAIL above.
+function renderAbSentry(sentry) {
+  if (!sentry) return ['  Sentry: unavailable (no SENTRY_READ_TOKEN)'];
   if (sentry.error)
-    return [head, `  unavailable (${sentry.error})`.slice(0, W)];
-  const L = [head];
-  L.push(`${'  issues on build'.padEnd(17)}${num(sentry.onBuild.length, 4)}`);
-  L.push(`${'  first seen here'.padEnd(17)}${num(sentry.firstSeen.length, 4)}`);
-  if (sentry.firstSeen.length === 0) L.push('    none');
+    return [`  Sentry: unavailable (${sentry.error})`.slice(0, W)];
+  if (!sentry.firstSeen.length) return ['  new Sentry issues: none'];
+  const L = [];
   for (const i of sentry.firstSeen) {
-    L.push(
-      `    ${i.id} · ${i.users} user${i.users === 1 ? '' : 's'}`.slice(0, W),
-    );
-    if (i.verdict) {
-      // An unplaced issue shows whether it blocks: `repeat` (REPEAT_USERS+
-      // users) blocks, `watch` (one user) does not.
-      const k = issueKind(i);
-      const tag =
-        i.verdict.fromBuild === null && k !== 'nodata'
-          ? k === 'against'
-            ? 'repeat'
-            : 'watch'
-          : i.verdict.tag || 'unknown';
-      L.push(`     ${tag} · ${i.verdict.reason}`.slice(0, W));
+    const users = `${i.users} user${i.users === 1 ? '' : 's'}`;
+    if (!i.verdict) {
+      L.push(`  ${i.id} · ${users}`.slice(0, W));
+      continue;
     }
+    // An unplaced issue shows whether it blocks: `repeat` (REPEAT_USERS+
+    // users) blocks, `watch` (one user) does not.
+    const k = issueKind(i);
+    const tag =
+      i.verdict.fromBuild === null && k !== 'nodata'
+        ? k === 'against'
+          ? 'repeat'
+          : 'watch'
+        : i.verdict.tag || 'unknown';
+    L.push(`  ${i.id} · ${users} · ${tag}`.slice(0, W));
+    L.push(`    ${i.verdict.reason}`.slice(0, W));
   }
-  L.push('  events carry no splash-mode tag, so');
-  L.push('  Sentry cannot split them by arm');
   return L;
 }
 

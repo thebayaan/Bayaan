@@ -115,7 +115,7 @@ notification — a ramp anomaly buried under six draft PRs is a missed ramp anom
 ```
 
 Paste its output verbatim. It renders the since-launch population, the per-user journey
-(installed → opened → past loading → set up → started → really used) and real failure lines,
+(opened → past loading → logged in → started → really used; installs on their own line) and real failure lines,
 with lab and simulator traffic already excluded.
 
 ⚠️ **This is the instruction that has failed twice.** `daily-card.mjs` was written 2026-08-15
