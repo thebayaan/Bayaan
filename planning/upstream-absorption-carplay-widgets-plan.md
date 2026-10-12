@@ -94,7 +94,7 @@ Re-size at kickoff with a throwaway merge (S39/S40 rule); triage-bot counts unde
 |---|---|---|---|
 | P0 | Land PR #507 (ANR v2 port) | Run its Android + iOS release boot gates (≥ 15 GB free disk) | Sprint or session |
 | P1 | Pass A (TECH_DEBT #226) | — | Sprint |
-| P2 | Post the multi-tenant asks on Bayaan #334 (§8); open the upstream PRs if Osman prefers | — | Owner / session with write access to `thebayaan/Bayaan` |
+| P2 | Multi-tenant asks on Bayaan #334 (§8): **posted 2026-10-12**; open the upstream PRs if Osman prefers | Osman's answer | Owner / session with write access to `thebayaan/Bayaan` |
 | P3 | Pass B (TECH_DEBT #240) | #338 merged on `upstream/develop` **and** P0 + P1 done. Prefer: §8 asks merged upstream | Sprint |
 | O1 | Apple CarPlay audio entitlement | **Requested by the owner 2026-10-12.** Apple grants it; it is not self-serve. Until granted, pass `carPlayAudioEntitlement: false` | Owner |
 | O2 | Siri capability on the App ID (self-serve) | Decide: enable, or `siri: false` | Owner |
@@ -233,8 +233,8 @@ DIVERGENCE_LEDGER rows for every patch from B3/B5; TECH_DEBT rows for deferred i
 
 ## 8. Upstream asks (TECH_DEBT #241)
 
-The reply to post on Bayaan #334. **It was not posted on 2026-10-12:** that session had no write access
-to `thebayaan/Bayaan`. Whoever posts it: keep the Claude Code attribution footer.
+**Posted on Bayaan #334 by @omar-zarka on 2026-10-12.** Wait for Osman's answer (seams upstream, or
+PRs from Qariah) before Pass B; record it in TECH_DEBT #241. The text as posted:
 
 > Thanks for the heads-up, Osman. Qariah will absorb the stack once #338 lands. A few multi-tenant asks, happy to send PRs for any of them:
 > 1. **Deep-link scheme:** widgets hardcode `bayaan://` (Swift + Kotlin). A fork with its own scheme gets dead widget taps on Android. Could the scheme come from config (an Info.plist key like `BayaanAppGroup`, and a manifest placeholder on Android)?

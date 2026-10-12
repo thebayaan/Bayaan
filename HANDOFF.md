@@ -36,7 +36,7 @@ Each one changes the player, so each needs the Tier-2 boot gate on both platform
 
 - **PR #507** (ANR v2 port, hard-rule #16) lands first. It owes both boot gates, and it edits `app/_layout.tsx`, the file upstream rewrote.
 - **TECH_DEBT #226 = Pass A:** merge `8504298b` (develop just before CarPlay), 35 conflicting files. Already the first carryover story.
-- **TECH_DEBT #241:** post the four multi-tenant asks on Bayaan #334 (text in plan §8; not posted yet). Best before Pass B.
+- **TECH_DEBT #241:** the four multi-tenant asks were posted on Bayaan #334 on 2026-10-12 (text in plan §8). Check Osman's answer before Pass B.
 - **TECH_DEBT #240 = Pass B:** absorb the whole stack in one merge once #338 is merged upstream. It needs its own sprint, an internal verification beta and the Tier-2 boot gate on both platforms. Owner items first: the CarPlay entitlement (requested 2026-10-12), Siri, the widget App IDs, and which widgets Qariah ships.
 
 **Sprint 42 close (2026-07-14):** [`planning/handoffs/handoff-sprint-42.md`](./planning/handoffs/handoff-sprint-42.md) — **Launch-candidate hardening** (mini-player ✕ close + three ghost-playback races fixed with a monotonic `playOpId` guard, #270 spacing, #173 SurahCard scalar selectors, #172 build-aware Sentry reopen; carries the #276 Mushaf bookmark-highlight hotfix). Internal beta `3.1.8 (1651)`, then `(1657)`, on both platforms. PR [#274](https://github.com/omar-zarka/qariah-v2/pull/274) MERGED 2026-09-09.
