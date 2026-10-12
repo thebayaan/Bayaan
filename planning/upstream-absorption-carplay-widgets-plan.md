@@ -1,14 +1,17 @@
-# Upstream absorption plan: CarPlay, Android Auto and native widgets (Bayaan #334–#338)
+# Upstream absorption plan: CarPlay, Android Auto and native widgets (Bayaan #334–#338, #343)
 
-Written 2026-10-12 (ops session, not a sprint). For the next sprint that scopes an upstream absorption.
-TECH_DEBT **#226** (Pass A), **#240** (Pass B), **#241** (the upstream asks). Carryover pointer: `HANDOFF.md`.
+Written 2026-10-12 (ops session, not a sprint); updated the same day after the whole stack and the fork
+seams (Bayaan #343, RFC-021) merged on `upstream/develop`. For the next sprint that scopes an upstream absorption.
+TECH_DEBT **#226** (Pass A), **#240** (Pass B). The upstream asks (#241) are resolved. Carryover pointer: `HANDOFF.md`.
 
 ## 1. Summary
 
-On 2026-10-12 Osman (Bayaan maintainer) tagged @omar-zarka on Bayaan #334: a stack of native features is
-landing on `upstream/develop`. It is the largest upstream change since the SDK 56 absorption: about 61k
-added lines and 355 new files. Fork model (ADR-0001): Qariah inherits upstream features by default, so we
-plan to absorb it, on purpose, in its own sprint.
+On 2026-10-12 Osman (Bayaan maintainer) tagged @omar-zarka on Bayaan #334 about a stack of native
+features for `upstream/develop`. By the end of that day the whole stack was merged (`develop` tip
+`2ad8a5ee`): CarPlay + Android Auto, 18 widget surfaces, Live Activity, iOS 18 controls and Siri
+shortcuts. It also includes **#343**, which adds the four fork seams Qariah asked for (§8). From the
+pre-CarPlay point it is 412 files, +62.7k lines: the largest upstream change since the SDK 56 absorption.
+Fork model (ADR-0001): Qariah inherits upstream features by default, so we absorb it, on purpose, in its own sprint.
 
 **Recommendation:**
 
@@ -16,29 +19,27 @@ plan to absorb it, on purpose, in its own sprint.
    upstream rewrote. Its code merges cleanly; it still owes both boot gates.
 2. **Pass A = TECH_DEBT #226:** absorb `upstream/develop` up to `8504298b` (just before CarPlay). That is
    the existing drift; it has nothing to do with CarPlay.
-3. **Ask upstream for four multi-tenant seams (#241)**, before Pass B if possible, so that Qariah takes
-   seams instead of patching native code.
-4. **Pass B = TECH_DEBT #240:** absorb the whole CarPlay + widgets stack in ONE merge, after #338 merges
-   upstream. It needs its own sprint with an internal verification beta.
+3. **Pass B = TECH_DEBT #240:** absorb the rest of `develop` (the whole stack + #343) in ONE merge. It
+   needs its own sprint with an internal verification beta. Upstream is no longer a blocker: the gate is
+   steps 1 and 2. Qariah sets config for the seams; no native patches are expected.
 
 Do not merge a weekly `upstream-sync` PR (or act on an `upstream-sync needed` issue, #519 / #547 and the
-ones after them) that contains `c2ece1e2` or later without following this plan.
+ones after them) that contains `e2d17f94` or later without following this plan.
 
 ## 2. What upstream shipped
 
-| Bayaan PR | What | State (2026-10-12) | Head |
-|---|---|---|---|
-| [#337](https://github.com/thebayaan/Bayaan/pull/337) | CarPlay + Android Auto (system templates, Siri `INPlayMediaIntent`, headless Android Auto JS root) | **Merged** to `develop` (`e2d17f94`) | — |
-| [#334](https://github.com/thebayaan/Bayaan/pull/334) | Widgets phase 1a: Continue Listening widget, the `modules/bayaan-widgets` bridge, `@bacons/apple-targets` | **Merged** to `develop` (`c2ece1e2`) | — |
-| [#335](https://github.com/thebayaan/Bayaan/pull/335) | Widgets 1b: Quick Surah, Pinned Reciter, Ayah of the Day, Continue Reading, Tasbeeh, Lock Screen | Open (base `develop`) | `4104d2c6` |
-| [#336](https://github.com/thebayaan/Bayaan/pull/336) | Live Activity, Dynamic Island, iOS 18 controls, Siri/Shortcuts (`plugins/withAppShortcuts.js`) | Open (stacked on #335) | `1d45260e` |
-| [#338](https://github.com/thebayaan/Bayaan/pull/338) | Widgets 3: Recently Played, Library, Bedtime, Spotlight, Adhkar, Hijri, Occasion, Bayaan Now | Open (stacked on #336) | `b87bfa92` |
+| Bayaan PR | What | Merge commit on `develop` |
+|---|---|---|
+| [#337](https://github.com/thebayaan/Bayaan/pull/337) | CarPlay + Android Auto (system templates, Siri `INPlayMediaIntent`, headless Android Auto JS root) | `e2d17f94` |
+| [#334](https://github.com/thebayaan/Bayaan/pull/334) | Widgets 1a: Continue Listening, the `modules/bayaan-widgets` bridge, `@bacons/apple-targets` | `c2ece1e2` |
+| [#335](https://github.com/thebayaan/Bayaan/pull/335) | Widgets 1b: Quick Surah, Pinned Reciter, Ayah of the Day, Continue Reading, Tasbeeh, Lock Screen | `87551388` |
+| [#336](https://github.com/thebayaan/Bayaan/pull/336) | Live Activity, Dynamic Island, iOS 18 controls, Siri/Shortcuts (`plugins/withAppShortcuts.js`) | `f5577a10` |
+| [#338](https://github.com/thebayaan/Bayaan/pull/338) | Widgets 3: Recently Played, Library, Bedtime, Spotlight, Adhkar, Hijri, Occasion, Bayaan Now | `cd7b6f33` |
+| [#343](https://github.com/thebayaan/Bayaan/pull/343) | Fork seams (RFC-021, `docs/rfcs/021-native-widget-seams.md`): scheme, name + mark, per-widget list, artwork base (`plugins/withBayaanWidgets.js`, `config/nativeWidgets.config.js`) | `2ad8a5ee` |
 
-Size: #337 + #334 = 197 files, +27k lines. #335–#338 = 223 files, +34k lines.
-
-Quality signals (from the PR pages): **no reviews on any of the five PRs**. They were tested on simulators
-and emulators only. The authors' own checklists leave real phones, real car head units and Android Auto
-DHU unchecked. Android widget card rendering was not verified on a device.
+All merged 2026-10-12. Quality signals (from the PR pages): **no reviews on any of the six PRs**. They
+were tested on simulators and emulators only. The authors' own checklists leave real phones, real car
+head units and Android Auto DHU unchecked. Android widget card rendering was not verified on a device.
 
 Platform facts:
 
@@ -63,8 +64,7 @@ Platform facts:
 | Merge up to | Conflicted files |
 |---|---|
 | `8504298b` (develop just before CarPlay) | **35**: Pass A |
-| `c2ece1e2` (develop now: + #337 + #334) | **48** (+13) |
-| `b87bfa92` (#338 head = the whole stack) | **49** (+1) |
+| `2ad8a5ee` (develop tip: the whole stack + #343) | **49** (+14 for Pass B) |
 
 Pass A conflicts (35): `.github/workflows/test.yml`, `.gitignore`, `app/(tabs)/(c.collection)/collection/notes.tsx`,
 `app/mushaf.tsx`, `components/MushafSettingsContent.tsx`, `components/cards/SurahCard.tsx`,
@@ -78,13 +78,11 @@ Pass A conflicts (35): `.github/workflows/test.yml`, `.gitignore`, `app/(tabs)/(
 `store/__tests__/verseAnnotationsStore.test.ts`, `store/{mushafPlayerStore,mushafSettingsStore,timestampStore,verseAnnotationsStore}.ts`,
 `types/verse-annotations.ts`. Several are Qariah's own fixes that Bayaan merged (#314, #315, #316, #306, #292).
 
-Added by #337 + #334 (13): `app.config.js`, `app/_layout.tsx`, `components/hero/{ContinueReadingHero,RandomRecitationHero}.tsx`,
+Added by Pass B (14): `app.config.js`, `app/_layout.tsx`, `components/hero/{ContinueReadingHero,RandomRecitationHero}.tsx`,
 `ios/Bayaan/Info.plist`, `ios/Podfile.lock`, `ios/Qariah.xcodeproj/project.pbxproj`, `scripts/generate-surah-og-images.ts`,
 `services/AppInitializer.ts`, `services/audio/{ExpoAudioProvider.tsx,ExpoAudioService.ts,LockScreenService.ts}`,
-`services/player/utils/restoreSession.ts`.
-
-Added by #335–#338 (1): `ios/Qariah/BayaanAppShortcuts.swift` (directory-rename detection put upstream's
-`ios/Bayaan/BayaanAppShortcuts.swift` under `ios/Qariah/`).
+`services/player/utils/restoreSession.ts`, and `ios/Qariah/BayaanAppShortcuts.swift` (directory-rename
+detection put upstream's `ios/Bayaan/BayaanAppShortcuts.swift` under `ios/Qariah/`).
 
 Re-size at kickoff with a throwaway merge (S39/S40 rule); triage-bot counts under-report.
 
@@ -94,15 +92,17 @@ Re-size at kickoff with a throwaway merge (S39/S40 rule); triage-bot counts unde
 |---|---|---|---|
 | P0 | Land PR #507 (ANR v2 port) | Run its Android + iOS release boot gates (≥ 15 GB free disk) | Sprint or session |
 | P1 | Pass A (TECH_DEBT #226) | — | Sprint |
-| P2 | Multi-tenant asks on Bayaan #334 (§8): **posted 2026-10-12**; open the upstream PRs if Osman prefers | Osman's answer | Owner / session with write access to `thebayaan/Bayaan` |
-| P3 | Pass B (TECH_DEBT #240) | #338 merged on `upstream/develop` **and** P0 + P1 done. Prefer: §8 asks merged upstream | Sprint |
+| P2 | ~~Multi-tenant asks~~ **Done:** posted on Bayaan #334, delivered in Bayaan #343 (§8) | — | — |
+| P3 | Pass B (TECH_DEBT #240) | P0 + P1 done | Sprint |
 | O1 | Apple CarPlay audio entitlement | **Requested by the owner 2026-10-12.** Apple grants it; it is not self-serve. Until granted, pass `carPlayAudioEntitlement: false` | Owner |
 | O2 | Siri capability on the App ID (self-serve) | Decide: enable, or `siri: false` | Owner |
 | O3 | App IDs `com.qariah.app.widget` and `com.qariah.app.beta.widget` with App Group `group.com.qariah.app` | Before the first Pass B archive | Owner (automatic signing may create them) |
 | O4 | Android Auto Play Console opt-in | **Not during Pass B.** Opting in makes every production release go through a blocking car-quality review | Owner, later |
-| O5 | Product: which widgets Qariah ships (see §6 B5) | Before Pass B scope is final | Owner |
+| O5 | Product: which widget surfaces Qariah ships (`config/nativeWidgets.config.js`, §6 B5) | Before Pass B scope is final | Owner |
+| O6 | Qariah brand mark as a single-colour vector (PDF/SVG for iOS, a 600 × 500 vector drawable for Android) | Before B3 | Owner / design |
 
-How to check P3's trigger: `git fetch upstream develop && git log --first-parent --oneline upstream/develop | grep -E '#33[568]'`.
+Before Pass B, check whether `develop` moved past `2ad8a5ee`:
+`git fetch upstream develop && git log --first-parent --oneline 2ad8a5ee..upstream/develop`.
 
 ## 5. Pass A (TECH_DEBT #226)
 
@@ -115,19 +115,26 @@ MERGE commit, never squash (S41). Internal verification beta (S29). Close the du
 
 ### B1. The merge
 
-- Merge the stack in one merge commit (`upstream/develop` once #338 is in). Never squash (S41).
-- **iOS native: regenerate, don't hand-merge** (S40): `expo prebuild --platform ios` with `LANG=en_US.UTF-8`
-  (S40). `@bacons/apple-targets` generates the widget target from `targets/widgets/`. Then verify each
-  Qariah customization survived: the OAuth callback scheme strip (#207: the shipped IPA has only `qariah`
-  and `exp+qariah`), App Group, Sentry build phase, icons, ShareExtension, and the new items (widget
-  target, scene manifest, entitlements).
+- Merge `upstream/develop` (`2ad8a5ee` or later) in one merge commit. Never squash (S41).
+- **Native trees: regenerate, don't hand-merge** (S40): `expo prebuild --platform ios` with `LANG=en_US.UTF-8`
+  (S40). `@bacons/apple-targets` generates the widget target from `targets/widgets/`, and
+  `plugins/withBayaanWidgets.js` writes the seam values (below). Then verify each Qariah customization
+  survived: the OAuth callback scheme strip (#207: the shipped IPA has only `qariah` and `exp+qariah`),
+  App Group, Sentry build phase, icons, ShareExtension, and the new items (widget target, scene
+  manifest, entitlements). Android: the same prebuild pass for the plugin output. Where a native file is
+  kept by hand, mirror the RFC-021 values as #343 lists them: `BayaanURLScheme` in the app Info.plist,
+  `BAYAAN_URL_SCHEME` in both `BayaanWidgetsExtension` build configurations, `SWIFT_ACTIVE_COMPILATION_CONDITIONS`
+  on the widget target, and `bayaan_widgets_url_scheme` + the widget booleans in
+  `android/app/src/main/res/values/bayaan_widgets.xml`.
 - `ios/Bayaan/Info.plist`: Qariah uses `ios/Qariah/`; drop upstream's path. `BayaanAppShortcuts.swift`:
   `plugins/withAppShortcuts.js` places it; check it lands in the Qariah app target.
 - `app.config.js` (modify/delete conflict): Qariah owns `app.config.ts`; keep it. Port by hand:
   `ios.appleTeamId`, `infoPlist.BayaanAppGroup: group.<bundle id>`, `infoPlist.NSSupportsLiveActivities`,
   plugins `'@bacons/apple-targets'`, `['./plugins/withBayaanCar.js', {carPlayAudioEntitlement, siri}]`
-  (decisions O1/O2), `'./plugins/withAppShortcuts.js'`. Upstream's `IOS_BUNDLE_ID` env maps to
-  `branding.bundleId.ios`.
+  (decisions O1/O2), `'./plugins/withAppShortcuts.js'`, `'./plugins/withBayaanWidgets.js'`. Upstream's
+  `IOS_BUNDLE_ID` env maps to `branding.bundleId.ios`. `name` and `scheme` already come from branding;
+  the plugin takes the FIRST entry of `scheme`, which is `branding.urlScheme` (`qariah`), not the OAuth
+  callback scheme (checked in `resolveScheme`, 2026-10-12). Keep that order.
 - `package.json`: take `main: entry.ts`, the two deps and the widget scripts. Regenerate the lockfile
   with the repo tooling; never `--no-package-lock` (S42).
 - Boot path (`app/_layout.tsx`, `services/appBoot.ts`, `AppInitializer.ts`, `restoreSession.ts`,
@@ -147,65 +154,66 @@ MERGE commit, never squash (S41). Internal verification beta (S29). Close the du
 - `ios/ExportOptions*.plist` use automatic signing; confirm `-allowProvisioningUpdates` registers the
   new App ID, or create it by hand (O3).
 
-### B3. Branding (hard-rule #4)
+### B3. Branding through the RFC-021 seams (hard-rule #4)
 
-Swift, Kotlin and XML carry user-visible "Bayaan". If the §8 seams are merged upstream, wire Qariah's
-values through them. If not, these are the fallbacks:
+Set config; don't patch widget sources. Each item is a config-layer override (a DIVERGENCE_LEDGER row
+only where Qariah adds a file):
 
-| Item | Where | Fallback if no upstream seam |
-|---|---|---|
-| **Widget deep links `bayaan://…`** (29 sites) | `targets/widgets/**`, `modules/bayaan-widgets/android/**` (`ui/WidgetUi.kt` `deepLink()` sets the package) | **Blocker.** On Android the tap targets our own package with a scheme we don't handle, so it does nothing. iOS behaviour is unverified. Never add `bayaan` to Qariah's schemes (it collides with the real Bayaan app). Patch the scheme and record a DIVERGENCE_LEDGER row, or hold the widgets until the seam lands. |
-| Car empty state "Open Bayaan on your phone…", Android Auto root title "Bayaan", car notification title + channel "Bayaan car" | `modules/bayaan-car/ios/CarTemplateBuilder.swift`, `android/.../CarBrowseTree.kt`, `CarRequestGate.kt`, `BayaanLibraryService.kt` | Patch + ledger row |
-| Widget "Open Bayaan" text, Lock Screen "Bayaan", Hijri fallback "Bayaan", iOS gallery name "Bayaan Now" | `targets/widgets/**`, `modules/bayaan-widgets/android/**` | Android widget labels are string resources in `modules/bayaan-widgets/android/src/main/res/values/strings.xml`; override them in the app's own resources (the app wins). iOS: patch + ledger row |
-| Bayaan starburst mark | `targets/widgets/BayaanMark.swift`, `modules/bayaan-widgets/android/src/main/res/drawable/bayaan_mark.xml` | Replace with the Qariah mark (patch + ledger row) |
-| Surah artwork from Bayaan's CDN | CarPlay: `branding.surahArtworkCdnBase` (new optional field). Widgets: hardcoded in `services/widgets/artworkNames.ts` + native defaults | Mirror the tiles to Qariah's R2 and set `surahArtworkCdnBase`. Widgets keep hotlinking until upstream reads the same field. The upstream `.d.ts` comment's default (`og-images/surah/`) differs from the code (`assets/car/surah/`) |
+| Seam | Qariah action |
+|---|---|
+| Deep-link scheme | Nothing beyond B1: `scheme[0]` is `qariah`. Verify on device that a widget tap opens `qariah://…` (the old hardcoded `bayaan://` sites are gone on `develop`). |
+| App name | Nothing: widgets, CarPlay and Android Auto read the display name / app label at runtime, and the plugin regenerates the Android "Bayaan Now" picker label. The literal `"Bayaan"` remains only as a fallback when the name cannot be read (`AppIdentity.swift`, `AppBrand.kt`, `CarBrand.*`). |
+| App Intent strings | Four compile-time strings in `targets/widgets/_shared/PlaybackIntents.swift` still say "Bayaan" (Siri/Shortcuts descriptions, "Play or Pause Bayaan"). Add `Localizable.xcstrings` entries keyed by the English text with Qariah wording (new file, ledger row). |
+| Brand mark | iOS: `targets/widgets/Assets.xcassets/BrandMark.imageset/` with a single-colour PDF/SVG, Preserve Vector Data (drawn as a white template in a 6:5 frame). Android: `android/app/src/main/res/drawable/bayaan_mark.xml`, a vector with a 600 × 500 viewport (overrides the library drawable by name). Needs O6. |
+| Artwork | Copy the car surah tiles (`{id}.png`, `{id}-light.png`) to Qariah's R2 and set `branding.surahArtworkCdnBase` (https). Widgets and car both follow it now (`services/widgets/surahArtwork.ts`, `utils/surahArtworkBase.ts`). Until then they hotlink Bayaan's CDN. |
 
-Already fine, no action: App Group and extension bundle id derive from the bundle id; the Android Auto
+Still fine, no action: App Group and extension bundle id derive from the bundle id; the Android Auto
 artwork provider authority is `${applicationId}.bayaancar.artwork`; widget pickers and the spotlight
 read the live `RECITERS` catalog at runtime (`services/widgets/buildCatalog.ts`); Siri phrases use
-`.applicationName`. The car artwork generator (`scripts/generate-surah-og-images.ts --car`) hides the
-Bayaan wordmark (code read; the images themselves were not viewed).
+`.applicationName`. Known upstream limit: Bayaan's own Share Extension keeps the `bayaan` scheme;
+Qariah's `ios/ShareExtension/` has no `bayaan` reference (checked 2026-10-12), but re-check after prebuild.
 
 ### B4. Branding lint
 
 - `.github/workflows/branding-conformance.yml` scans only `.ts/.tsx/.js/.jsx`. On the stack it reports
   about 100 identifier hits (module names such as `BayaanWidgets`, `BayaanCar`). Allowlist
-  `modules/bayaan-`, `plugins/withBayaanCar.js`, `plugins/withAppShortcuts.js`, `services/car/`,
-  `services/widgets/`, `targets/widgets/expo-target.config.js`, the same way `packages/bayaan-` is.
+  `modules/bayaan-`, `plugins/withBayaanCar.js`, `plugins/withAppShortcuts.js`, `plugins/withBayaanWidgets.js`,
+  `services/car/`, `services/widgets/`, `targets/widgets/expo-target.config.js`, the same way `packages/bayaan-` is.
 - Add a check for user-visible string literals in `.swift`, `.kt` and `.xml` under `modules/` and
-  `targets/` (identifiers excluded), so the B3 strings cannot come back unnoticed.
+  `targets/` (identifiers and the documented fallbacks excluded), so new brand literals are caught.
 
-### B5. Feature flags vs widgets (owner decision O5)
+### B5. Which widgets ship (owner decision O5)
 
-Upstream widgets and car code do not read `config/featureFlags.ts`. Qariah hides `adhkar` and
-`ambientAudioOverlay`, yet the stack ships the Adhkar widget, Tasbeeh (adhkar list), Bayaan Now (picks
-adhkar by time of day, deep-links to `adhkar`) and Bedtime's ambient sound. Android declares its 16
-receivers (14 widget providers) in `modules/bayaan-widgets/android/src/main/AndroidManifest.xml`, so they
-ship once the module autolinks; `app.config.ts` cannot switch them off. On iOS all widgets ship in one bundle.
-
-Options: (a) wait for the upstream per-widget switch (§8 ask 3); (b) Android: disable the receivers of
-hidden features at runtime (`PackageManager.setComponentEnabledSetting`) or with a manifest
-`tools:node="remove"`; iOS: patch the widget bundle (ledger row); (c) ship them all. Recommend (a), with
-(b) as the fallback.
+`config/nativeWidgets.config.js` (`widgets: undefined` = ship all) lists the surfaces:
+`ContinueListening`, `ContinueReading`, `QuickSurah`, `PinnedReciter`, `AyahOfTheDay`, `Tasbeeh`,
+`RecentlyPlayed`, `LibraryShelf`, `Bedtime`, `ReciterSpotlight`, `Adhkar`, `HijriDate`, `Occasion`,
+`BayaanNow`, and iOS-only `ListeningAccessory`, `LiveActivity`, `PlaybackControl`, `PlaySurahControl`.
+Feature flags apply on top (`config/nativeWidgets.js`). With Qariah's flags today: `adhkar: false`
+removes Tasbeeh, Adhkar and Bayaan Now's adhkar cards; `ambientAudioOverlay: false` removes Bedtime's
+ambient sound; `sleepTimer: true` keeps Bedtime; `userUploads: false` hides the car Uploads row. The file
+is plain CommonJS with no imports; a change needs a native build. Setting a list = a fork-config
+divergence (ledger row).
 
 ### B6. Verification
 
-- Tier 1: `tsc`, Jest (upstream adds about 400 tests; keep the react single-instance `moduleNameMapper`
-  pin, S40), prettier with the pinned binary, branding (with B4), URL leaks.
+- Tier 1: `tsc`, Jest (upstream adds about 400 tests, plus plugin tests for #343; keep the react
+  single-instance `moduleNameMapper` pin, S40), prettier with the pinned binary, branding (with B4), URL leaks.
 - Upstream raised the CI tsc heap to 8 GB (`lint.yml`); check Qariah's `lint.yml` typecheck job.
 - **Tier-2 RELEASE boot gate on both platforms** (hard-rule #5). Plus this regression list:
   - deep links `qariah://…`, share intent, **QF sign-in on iOS and Android** (scene lifecycle change);
   - background audio, lock screen controls, cold-start TTI on a RELEASE build (hard-rule #15);
   - the ANR telemetry still fires after the re-home: `cold_start_began` with the #507 props,
     `boot_splash_flag_resolved`, `boot_risk_enrolled`, `splash_stalled`;
-  - add each widget on the Pixel 3 and on a TestFlight iPhone; tap each one (deep links, B3);
+  - add each shipped widget on the Pixel 3 and on a TestFlight iPhone; tap each one (opens Qariah, right
+    screen); check the name, the Qariah mark and the artwork; check that the hidden widgets are absent;
   - Live Activity starts and ends; iPad refuses a second phone scene;
   - CarPlay Simulator once O1 is granted; Android Auto DHU is optional (O4 is later).
 - Internal verification beta on both platforms (S29). Run `stamp-fixed-in.mjs` as usual.
 
 ### B7. Documentation
 
-DIVERGENCE_LEDGER rows for every patch from B3/B5; TECH_DEBT rows for deferred items; close the
+DIVERGENCE_LEDGER rows for the fork config (`config/nativeWidgets.config.js` list, `surahArtworkCdnBase`,
+the mark assets, `Localizable.xcstrings`); TECH_DEBT rows for deferred items; close the
 `upstream-sync needed` issues the merge covers.
 
 ## 7. ANR interaction (TECH_DEBT #223)
@@ -231,21 +239,17 @@ DIVERGENCE_LEDGER rows for every patch from B3/B5; TECH_DEBT rows for deferred i
 - New background entry point: the Android Auto library service. It boots JS (the headless car root) only
   for a car controller (`BayaanLibraryService.onConnect`), so it is not a general cold-start path.
 
-## 8. Upstream asks (TECH_DEBT #241)
+## 8. Upstream asks: resolved (TECH_DEBT #241, archived)
 
-**Posted on Bayaan #334 by @omar-zarka on 2026-10-12.** Wait for Osman's answer (seams upstream, or
-PRs from Qariah) before Pass B; record it in TECH_DEBT #241. The text as posted:
-
-> Thanks for the heads-up, Osman. Qariah will absorb the stack once #338 lands. A few multi-tenant asks, happy to send PRs for any of them:
-> 1. **Deep-link scheme:** widgets hardcode `bayaan://` (Swift + Kotlin). A fork with its own scheme gets dead widget taps on Android. Could the scheme come from config (an Info.plist key like `BayaanAppGroup`, and a manifest placeholder on Android)?
-> 2. **Brand in native code:** user-visible "Bayaan" literals (car empty state, Android Auto root title, car notification + channel name, widget "Open Bayaan", Lock Screen "Bayaan", "Bayaan Now", the Hijri fallback) could read the app display name. The starburst (`BayaanMark.swift`, `bayaan_mark.xml`) could become an asset a fork can replace.
-> 3. **Per-widget on/off:** widgets and car don't read feature flags. A per-widget list in config that both the iOS widget bundle and the Android receivers honour would let forks drop features they hide (we hide adhkar and ambient audio).
-> 4. **Artwork:** widgets could follow `branding.surahArtworkCdnBase` like CarPlay (`services/widgets/artworkNames.ts` hardcodes it). Small catch: the `.d.ts` says the default is `og-images/surah/`, the code uses `assets/car/surah/`.
-
-If Osman wants Qariah to send them: one small PR per ask, fork-first is not possible (the code is not
-on `qariah-main` yet), so build them on `upstream/develop`, with both-platform build evidence, and run
-`scripts/rfc-leak-check.sh` before each push. Ask 3 changes a shape forks depend on: doc-first RFC
-(S15 rule, `qariah-rfc-author` skill).
+@omar-zarka posted four asks on Bayaan #334 on 2026-10-12: (1) the widget deep-link scheme from config,
+(2) the app display name instead of "Bayaan" literals and a replaceable mark, (3) a per-widget on/off
+list honoured by both platforms, (4) widget artwork through `branding.surahArtworkCdnBase`. Osman
+answered the same day that "all four are in #343", and merged it (`2ad8a5ee`), with RFC-021
+(`docs/rfcs/021-native-widget-seams.md`, status Proposed). Checked on `develop`: no hardcoded
+`bayaan://` remains in the native widget code; the scheme comes from `scheme[0]`; widgets read
+`surahArtworkCdnBase`; `config/nativeWidgets.config.js` + `config/nativeWidgets.js` hold the list and the
+flag mapping. Leftovers that are fork config, not upstream asks: the four App Intent strings (B3) and
+the `"Bayaan"` fallback name.
 
 ## 9. Risks and open questions
 
@@ -254,17 +258,18 @@ on `qariah-main` yet), so build them on `upstream/develop`, with both-platform b
 | Scene lifecycle breaks deep links, share intent or OAuth on iOS | B6 regression list; verify on a TestFlight build |
 | Boot instrumentation lost in the `bootApp()` move | §7 checklist; assert the events in B6 |
 | Upstream code is unreviewed and only simulator-tested | Internal beta + device checks before any production release from `qariah-main` |
-| Android widgets dead (scheme) or off-brand | §8 asks 1–2, else B3 fallbacks; do not ship Android widgets with `bayaan://` |
+| A seam value does not reach a native tree (hand-kept file, stale prebuild) | B1 mirror list; B6 device check of every shipped widget |
 | Hotlinking Bayaan's CDN | R2 mirror + `surahArtworkCdnBase` |
 | Android Auto review blocks production | Do not opt in (O4) until the feature is device-tested |
 
-Not verified on 2026-10-12: what iOS does with a widget URL whose scheme the app does not register; the
-car artwork images themselves (the session's network blocked the CDN); whether Qariah's App ID already
-has Siri; Android Auto visibility without the opt-in (Google's docs imply it is hidden but don't say so).
+Not verified on 2026-10-12: the car artwork images themselves (the session's network blocked the CDN);
+whether Qariah's App ID already has Siri; Android Auto visibility without the opt-in (Google's docs
+imply it is hidden but don't say so); the #343 seams on a real device (upstream tested them in plugin
+unit tests and on simulators).
 
 ## 10. References
 
-- Bayaan PRs: [#334](https://github.com/thebayaan/Bayaan/pull/334), [#335](https://github.com/thebayaan/Bayaan/pull/335), [#336](https://github.com/thebayaan/Bayaan/pull/336), [#337](https://github.com/thebayaan/Bayaan/pull/337), [#338](https://github.com/thebayaan/Bayaan/pull/338)
-- Qariah: PR [#507](https://github.com/omar-zarka/qariah-v2/pull/507), PR [#471](https://github.com/omar-zarka/qariah-v2/pull/471), TECH_DEBT #223 / #226, `planning/anr-hotfix-v2-plan.md` (hotfix branch)
+- Bayaan PRs: [#334](https://github.com/thebayaan/Bayaan/pull/334), [#335](https://github.com/thebayaan/Bayaan/pull/335), [#336](https://github.com/thebayaan/Bayaan/pull/336), [#337](https://github.com/thebayaan/Bayaan/pull/337), [#338](https://github.com/thebayaan/Bayaan/pull/338), [#343](https://github.com/thebayaan/Bayaan/pull/343); RFC-021 at `docs/rfcs/021-native-widget-seams.md` on `upstream/develop`
+- Qariah: PR [#507](https://github.com/omar-zarka/qariah-v2/pull/507), PR [#471](https://github.com/omar-zarka/qariah-v2/pull/471), TECH_DEBT #223 / #226 / #240, `planning/anr-hotfix-v2-plan.md` (hotfix branch)
 - Apple: [Requesting CarPlay entitlements](https://developer.apple.com/documentation/carplay/requesting-carplay-entitlements); extension bundle-id prefix rule ([forum](https://developer.apple.com/forums/thread/700818))
 - Google: [Distribute to cars](https://developer.android.com/training/cars/distribute) (form-factor opt-in, review per track); [library resource priority](https://developer.android.com/studio/projects/android-library) (app resources override library resources)
