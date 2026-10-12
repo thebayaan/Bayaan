@@ -84,6 +84,9 @@ Added by Pass B (14): `app.config.js`, `app/_layout.tsx`, `components/hero/{Cont
 `services/player/utils/restoreSession.ts`, and `ios/Qariah/BayaanAppShortcuts.swift` (directory-rename
 detection put upstream's `ios/Bayaan/BayaanAppShortcuts.swift` under `ios/Qariah/`).
 
+Later the same day `develop` moved to `fca03eed`: Bayaan #331 (Mushaf line justification, 16 files in
+`services/mushaf/` and tests). Re-sized: still **49**, the same list, so #331 rides Pass B with no new conflict.
+
 Re-size at kickoff with a throwaway merge (S39/S40 rule); triage-bot counts under-report.
 
 ## 4. Prerequisites and order
@@ -101,8 +104,8 @@ Re-size at kickoff with a throwaway merge (S39/S40 rule); triage-bot counts unde
 | O5 | Product: which widget surfaces Qariah ships (`config/nativeWidgets.config.js`, §6 B5) | Before Pass B scope is final | Owner |
 | O6 | Qariah brand mark as a single-colour vector (PDF/SVG for iOS, a 600 × 500 vector drawable for Android) | Before B3 | Owner / design |
 
-Before Pass B, check whether `develop` moved past `2ad8a5ee`:
-`git fetch upstream develop && git log --first-parent --oneline 2ad8a5ee..upstream/develop`.
+Before Pass B, check whether `develop` moved past `fca03eed` (the tip on 2026-10-12, after #331):
+`git fetch upstream develop && git log --first-parent --oneline fca03eed..upstream/develop`.
 
 ## 5. Pass A (TECH_DEBT #226)
 
@@ -115,7 +118,7 @@ MERGE commit, never squash (S41). Internal verification beta (S29). Close the du
 
 ### B1. The merge
 
-- Merge `upstream/develop` (`2ad8a5ee` or later) in one merge commit. Never squash (S41).
+- Merge `upstream/develop` (`fca03eed` or later) in one merge commit. Never squash (S41).
 - **Native trees: regenerate, don't hand-merge** (S40): `expo prebuild --platform ios` with `LANG=en_US.UTF-8`
   (S40). `@bacons/apple-targets` generates the widget target from `targets/widgets/`, and
   `plugins/withBayaanWidgets.js` writes the seam values (below). Then verify each Qariah customization
