@@ -37,6 +37,7 @@ type FakePostHog = {
   capture: jest.Mock;
   identify: jest.Mock;
   register: jest.Mock;
+  registerForSession: jest.Mock;
   optIn: jest.Mock;
   optOut: jest.Mock;
 };
@@ -46,6 +47,7 @@ function makeFakePostHog(): FakePostHog {
     capture: jest.fn(),
     identify: jest.fn(),
     register: jest.fn(),
+    registerForSession: jest.fn(),
     // optIn()/optOut() return Promise<void> on the real SDK; mirror that so
     // applyConsent's rejection-guard (`.catch`) has a promise to attach to.
     optIn: jest.fn(() => Promise.resolve()),
@@ -303,6 +305,106 @@ describe('AnalyticsService', () => {
       const {analyticsService} = await loadService(undefined);
 
       expect(() => analyticsService.applyConsent(false)).not.toThrow();
+    });
+  });
+
+  describe('setSignedIn (signed_in super property)', () => {
+    type Service = Awaited<ReturnType<typeof loadService>>['analyticsService'];
+
+    function connect(service: Service): FakePostHog {
+      const posthog = makeFakePostHog();
+      service.setPostHogInstance(
+        posthog as unknown as Parameters<typeof service.setPostHogInstance>[0],
+      );
+      return posthog;
+    }
+
+    // Every value of `signed_in` given to PostHog, in order. It must arrive
+    // through registerForSession() only — never the persisted register().
+    function signedInCalls(posthog: FakePostHog): unknown[] {
+      const persisted = posthog.register.mock.calls.filter(
+        call => 'signed_in' in ((call as unknown[])[0] as object),
+      );
+      expect(persisted).toEqual([]);
+      return posthog.registerForSession.mock.calls
+        .map(call => (call as unknown[])[0] as Record<string, unknown>)
+        .filter(props => 'signed_in' in props)
+        .map(props => props.signed_in);
+    }
+
+    it('sets signed_in as an in-memory super property, never via identify()', async () => {
+      const {analyticsService} = await loadService(undefined);
+      const posthog = connect(analyticsService);
+
+      analyticsService.setSignedIn(true);
+      analyticsService.setSignedIn(false);
+
+      expect(posthog.registerForSession).toHaveBeenCalledWith({
+        signed_in: true,
+      });
+      expect(posthog.registerForSession).toHaveBeenCalledWith({
+        signed_in: false,
+      });
+      expect(signedInCalls(posthog)).toEqual([true, false]);
+      expect(posthog.identify).not.toHaveBeenCalled();
+    });
+
+    it('does not register anything before auth has reported a state', async () => {
+      const {analyticsService} = await loadService(undefined);
+      const posthog = connect(analyticsService);
+
+      expect(signedInCalls(posthog)).toEqual([]);
+    });
+
+    it('keeps a state reported before PostHog connects and applies it on connect', async () => {
+      // Session restore can resolve before the PostHog provider hands over
+      // its instance.
+      const {analyticsService} = await loadService(undefined);
+      analyticsService.setSignedIn(true);
+
+      const posthog = connect(analyticsService);
+
+      expect(signedInCalls(posthog)).toEqual([true]);
+    });
+
+    it('fails closed until consent hydrates, then applies the kept state', async () => {
+      const {analyticsService, consentStore} = await loadService(undefined);
+      const hydrated = jest
+        .spyOn(consentStore.persist, 'hasHydrated')
+        .mockReturnValue(false);
+
+      const posthog = connect(analyticsService);
+      analyticsService.setSignedIn(true);
+      expect(signedInCalls(posthog)).toEqual([]);
+
+      hydrated.mockRestore();
+      await consentStore.persist.rehydrate();
+
+      expect(signedInCalls(posthog)).toEqual([true]);
+    });
+
+    it('does not register while opted out, and applies the latest state on opt-in', async () => {
+      const {analyticsService, consentStore} = await loadService(undefined);
+      const posthog = connect(analyticsService);
+      analyticsService.setSignedIn(true);
+
+      consentStore.getState().setAnalyticsEnabled(false);
+      // A sign-out while opted out is kept, not sent.
+      analyticsService.setSignedIn(false);
+      expect(signedInCalls(posthog)).toEqual([true]);
+
+      consentStore.getState().setAnalyticsEnabled(true);
+      expect(signedInCalls(posthog)).toEqual([true, false]);
+    });
+
+    it('is a no-op when analytics is disabled via env flag', async () => {
+      const {analyticsService} = await loadService('false');
+      const posthog = connect(analyticsService);
+
+      analyticsService.setSignedIn(true);
+
+      expect(posthog.register).not.toHaveBeenCalled();
+      expect(posthog.registerForSession).not.toHaveBeenCalled();
     });
   });
 });
