@@ -66,7 +66,33 @@ export type AccountCheckResult =
       change: 'same' | 'switched' | 'first';
     }
   | {kind: 'no-auth'}
-  | {kind: 'error'; stage: 'userinfo' | 'cleanup'; detail: string};
+  | {
+      kind: 'error';
+      /** `superseded`: a new sign-in started a new check during this one. */
+      stage: 'userinfo' | 'cleanup' | 'superseded';
+      detail: string;
+    };
+
+// ── Check state (process memory) ──────────────────────────────────────────
+
+/** The account check that is running now. Parallel callers share it. */
+let checkInFlight: Promise<AccountCheckResult> | null = null;
+
+/**
+ * The number of the latest `markAccountCheckPending()` call in this process.
+ * A check remembers the number it started under. If a new sign-in changes the
+ * number while the check runs, the check is superseded: it writes nothing and
+ * leaves the open-check marker of the new sign-in in place.
+ */
+let checkGeneration = 0;
+
+/**
+ * True from `markAccountCheckPending()` until a check of the same generation
+ * completes. The fast path reads it together with the stored marker. Reason:
+ * the marker write can fail (a full device, QARIAHV2-20). Without this flag,
+ * the fast path would then treat the new account as the stored account.
+ */
+let checkRequired = false;
 
 /** True when the note is linked to the QF account (a QF note or a real post). */
 export function isAccountLinkedNote(
@@ -91,9 +117,35 @@ async function hashAccountIdentity(identity: string): Promise<string> {
  * for the new account completes.
  */
 export async function markAccountCheckPending(): Promise<void> {
-  await AsyncStorage.setItem(ACCOUNT_CHECK_PENDING_KEY, '1').catch(
+  // Process memory first, so a failed write below cannot skip the check.
+  checkGeneration += 1;
+  checkRequired = true;
+  // A check that started before this sign-in must not answer for it.
+  checkInFlight = null;
+  // The marker value names this sign-in, so an older check can tell that the
+  // marker is not its own (see `closeAccountCheck`).
+  const marker = `${Date.now().toString(36)}-${checkGeneration}`;
+  await AsyncStorage.setItem(ACCOUNT_CHECK_PENDING_KEY, marker).catch(
     () => undefined,
   );
+}
+
+/**
+ * Closes the check that started under `generation` with the stored marker
+ * `startMarker`. It removes the stored marker only when that marker is still
+ * the one the check started with, and it clears `checkRequired` only when no
+ * new sign-in happened. So a check for account A cannot close the check of
+ * account B.
+ */
+async function closeAccountCheck(
+  generation: number,
+  startMarker: string | null,
+): Promise<void> {
+  const current = await AsyncStorage.getItem(ACCOUNT_CHECK_PENDING_KEY);
+  if (current === startMarker) {
+    await AsyncStorage.removeItem(ACCOUNT_CHECK_PENDING_KEY);
+  }
+  if (generation === checkGeneration) checkRequired = false;
 }
 
 async function removeAccountLinkedNotes(): Promise<number> {
@@ -145,7 +197,19 @@ async function adoptLegacyFlags(accountHash: string): Promise<void> {
   }
 }
 
-async function runAccountCheck(): Promise<AccountCheckResult> {
+const SUPERSEDED: AccountCheckResult = {
+  kind: 'error',
+  stage: 'superseded',
+  detail: 'a new sign-in started a new account check',
+};
+
+async function runAccountCheck(
+  generation: number,
+): Promise<AccountCheckResult> {
+  const superseded = () => generation !== checkGeneration;
+  const startMarker = await AsyncStorage.getItem(
+    ACCOUNT_CHECK_PENDING_KEY,
+  ).catch(() => null);
   let info;
   try {
     info = await fetchQfUserInfo();
@@ -154,6 +218,7 @@ async function runAccountCheck(): Promise<AccountCheckResult> {
     if (__DEV__) console.warn('[accountCleanup] userinfo failed:', detail);
     return {kind: 'error', stage: 'userinfo', detail};
   }
+  if (superseded()) return SUPERSEDED;
   if (!info) return {kind: 'no-auth'};
 
   // `sub` is the stable QF account id. The email is a fallback only for a
@@ -172,8 +237,11 @@ async function runAccountCheck(): Promise<AccountCheckResult> {
     } else {
       change = 'same';
     }
+    // A new sign-in during the cleanup owns the result now; its own check
+    // stores its account.
+    if (superseded()) return SUPERSEDED;
     await AsyncStorage.setItem(ACCOUNT_HASH_KEY, accountHash);
-    await AsyncStorage.removeItem(ACCOUNT_CHECK_PENDING_KEY);
+    await closeAccountCheck(generation, startMarker);
     return {kind: 'ok', accountHash, change};
   } catch (e) {
     // The check stays open, so the next caller tries the cleanup again.
@@ -184,16 +252,22 @@ async function runAccountCheck(): Promise<AccountCheckResult> {
   }
 }
 
-let checkInFlight: Promise<AccountCheckResult> | null = null;
+/** Test-only: reset the process-memory check state. Not for app code. */
+export function _resetAccountCheckStateForTests(): void {
+  checkInFlight = null;
+  checkGeneration = 0;
+  checkRequired = false;
+}
 
 /**
  * Makes sure that the local QF-linked data belongs to the signed-in account.
  *
  * Fast path (no network): an account is stored and no check is open. A check
- * is open after `markAccountCheckPending()` (a sign-in), before the first
- * check on this build, and after a failed check. Then this function asks QF
- * for the account (`/userinfo`) and runs the comparison above. Parallel
- * callers share one check.
+ * is open after `markAccountCheckPending()` (a sign-in; in the stored marker
+ * and in process memory), before the first check on this build, and after a
+ * failed or superseded check. Then this function asks QF for the account
+ * (`/userinfo`) and runs the comparison above. Parallel callers share one
+ * check.
  *
  * Callers must not restore, pull or flush unless the result is `ok`.
  */
@@ -203,11 +277,11 @@ export async function ensureAccountVerified(): Promise<AccountCheckResult> {
     AsyncStorage.getItem(ACCOUNT_HASH_KEY).catch(() => null),
     AsyncStorage.getItem(ACCOUNT_CHECK_PENDING_KEY).catch(() => null),
   ]);
-  if (stored && !pending) {
+  if (stored && !pending && !checkRequired) {
     return {kind: 'ok', accountHash: stored, change: 'same'};
   }
   if (checkInFlight) return checkInFlight;
-  const flight = runAccountCheck().finally(() => {
+  const flight = runAccountCheck(checkGeneration).finally(() => {
     if (checkInFlight === flight) checkInFlight = null;
   });
   checkInFlight = flight;

@@ -60,6 +60,7 @@ jest.mock('@/services/auth/qfOAuth', () => ({isSignedIn: jest.fn()}));
 
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {
+  _resetAccountCheckStateForTests,
   ensureAccountVerified,
   isAccountLinkedNote,
   markAccountCheckPending,
@@ -87,13 +88,19 @@ function note(id: string, overrides: Partial<VerseNote>): VerseNote {
   };
 }
 
+function userInfo(sub: string) {
+  return {email: `${sub}@example.invalid`, first_name: '', last_name: '', sub};
+}
+
 function signedInAs(sub: string): void {
-  mockFetchQfUserInfo.mockResolvedValue({
-    email: `${sub}@example.invalid`,
-    first_name: '',
-    last_name: '',
-    sub,
-  });
+  mockFetchQfUserInfo.mockResolvedValue(userInfo(sub));
+}
+
+/** Lets pending promises run until `done()` is true (or 50 turns pass). */
+async function settleUntil(done: () => boolean): Promise<void> {
+  for (let i = 0; i < 50 && !done(); i++) {
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
 }
 
 /** Account A owns the device; account A's data is in local storage. */
@@ -108,6 +115,7 @@ async function seedAccountA(): Promise<void> {
 beforeEach(async () => {
   jest.clearAllMocks();
   mockFetchQfUserInfo.mockReset();
+  _resetAccountCheckStateForTests();
   await AsyncStorage.clear();
   mockNotes = [
     // Account A's QF-linked data: a private QF note, a pulled reflection,
@@ -213,7 +221,7 @@ describe('M4 — a different account signs in', () => {
     expect(failed).toMatchObject({kind: 'error', stage: 'cleanup'});
     expect(mockCaptureException).toHaveBeenCalledTimes(1);
     expect(await AsyncStorage.getItem(ACCOUNT_KEY)).toBe(HASH_A);
-    expect(await AsyncStorage.getItem(PENDING_KEY)).toBe('1');
+    expect(await AsyncStorage.getItem(PENDING_KEY)).not.toBeNull();
 
     const retried = await ensureAccountVerified();
 
@@ -254,7 +262,7 @@ describe('M4 — a check that cannot complete', () => {
 
     expect(result).toMatchObject({kind: 'error', stage: 'userinfo'});
     expect(mockNotes).toHaveLength(5);
-    expect(await AsyncStorage.getItem(PENDING_KEY)).toBe('1');
+    expect(await AsyncStorage.getItem(PENDING_KEY)).not.toBeNull();
   });
 
   it('reports no-auth when no session exists', async () => {
@@ -277,6 +285,81 @@ describe('M4 — a check that cannot complete', () => {
     expect(mockFetchQfUserInfo).toHaveBeenCalledTimes(1);
     expect(mockClearAccountSyncState).toHaveBeenCalledTimes(1);
     expect(results.every(r => r.kind === 'ok')).toBe(true);
+  });
+});
+
+describe('M4 — the open-check marker (re-review hardenings)', () => {
+  it('runs the check when the marker write fails (a full device)', async () => {
+    await seedAccountA();
+    (AsyncStorage.setItem as jest.Mock).mockImplementationOnce(() =>
+      Promise.reject(new Error('SQLITE_FULL')),
+    );
+    await markAccountCheckPending();
+    expect(await AsyncStorage.getItem(PENDING_KEY)).toBeNull();
+    signedInAs('sub-b');
+
+    const result = await ensureAccountVerified();
+
+    // Without the in-memory flag, the fast path returned account A here.
+    expect(mockFetchQfUserInfo).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({accountHash: HASH_B, change: 'switched'});
+    expect(mockNotes.map(n => n.id).sort()).toEqual(['local', 'pending']);
+  });
+
+  it('a check for A does not remove the marker of B', async () => {
+    await seedAccountA();
+    await markAccountCheckPending(); // A signs in
+    let resolveA!: (info: unknown) => void;
+    mockFetchQfUserInfo.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveA = resolve;
+        }),
+    );
+    const checkA = ensureAccountVerified();
+    await settleUntil(() => mockFetchQfUserInfo.mock.calls.length === 1);
+
+    // A signs out and B signs in while A's check waits for /userinfo.
+    await markAccountCheckPending();
+    const markerB = await AsyncStorage.getItem(PENDING_KEY);
+    resolveA(userInfo('sub-a'));
+
+    expect(await checkA).toMatchObject({kind: 'error', stage: 'superseded'});
+    expect(await AsyncStorage.getItem(PENDING_KEY)).toBe(markerB);
+    expect(await AsyncStorage.getItem(ACCOUNT_KEY)).toBe(HASH_A);
+
+    signedInAs('sub-b');
+    const checkB = await ensureAccountVerified();
+
+    expect(checkB).toMatchObject({accountHash: HASH_B, change: 'switched'});
+    expect(await AsyncStorage.getItem(PENDING_KEY)).toBeNull();
+  });
+
+  it('a sign-in does not join the check of the previous sign-in', async () => {
+    await seedAccountA();
+    await markAccountCheckPending(); // A signs in
+    let resolveA!: (info: unknown) => void;
+    mockFetchQfUserInfo.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          resolveA = resolve;
+        }),
+    );
+    const checkA = ensureAccountVerified();
+    await settleUntil(() => mockFetchQfUserInfo.mock.calls.length === 1);
+
+    await markAccountCheckPending(); // B signs in
+    mockFetchQfUserInfo.mockResolvedValueOnce(userInfo('sub-b'));
+    const checkB = await ensureAccountVerified();
+    resolveA(userInfo('sub-a'));
+    const resultA = await checkA;
+
+    expect(mockFetchQfUserInfo).toHaveBeenCalledTimes(2);
+    expect(checkB).toMatchObject({accountHash: HASH_B, change: 'switched'});
+    // The late check for A writes nothing.
+    expect(resultA).toMatchObject({kind: 'error', stage: 'superseded'});
+    expect(await AsyncStorage.getItem(ACCOUNT_KEY)).toBe(HASH_B);
+    expect(await AsyncStorage.getItem(PENDING_KEY)).toBeNull();
   });
 });
 
