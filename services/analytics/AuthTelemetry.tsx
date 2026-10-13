@@ -48,6 +48,7 @@ import {useEffect, useRef} from 'react';
 import {Platform} from 'react-native';
 import {useAuth} from '@/services/auth';
 import {analyticsService} from './AnalyticsService';
+import {qariahAnalytics} from './qariahEvents';
 import {deriveSignInEvent, signedInForStatus} from './signInFunnel';
 
 export function AuthTelemetry(): null {
@@ -97,14 +98,14 @@ export function AuthTelemetry(): null {
       switch (event.type) {
         case 'started':
           startedAt.current = Date.now();
-          analyticsService.trackSignInStarted({platform});
+          qariahAnalytics.trackSignInStarted({platform});
           break;
         case 'succeeded':
-          analyticsService.trackSignInSucceeded({platform, duration_ms});
+          qariahAnalytics.trackSignInSucceeded({platform, duration_ms});
           startedAt.current = null;
           break;
         case 'failed':
-          analyticsService.trackSignInFailed({
+          qariahAnalytics.trackSignInFailed({
             platform,
             duration_ms,
             reason: event.reason,
@@ -112,7 +113,7 @@ export function AuthTelemetry(): null {
           startedAt.current = null;
           break;
         case 'abandoned':
-          analyticsService.trackSignInAbandoned({platform, duration_ms});
+          qariahAnalytics.trackSignInAbandoned({platform, duration_ms});
           startedAt.current = null;
           break;
       }

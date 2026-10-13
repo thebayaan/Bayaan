@@ -23,7 +23,7 @@ import {useRouter} from 'expo-router';
 import {moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
 import {useAuth} from '@/services/auth';
-import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 
 export default function OnboardingSignIn() {
   const {theme} = useTheme();
@@ -33,7 +33,7 @@ export default function OnboardingSignIn() {
 
   // S35.3 — onboarding funnel: sign-in step viewed.
   React.useEffect(() => {
-    analyticsService.trackOnboardingStepViewed({
+    qariahAnalytics.trackOnboardingStepViewed({
       step: 'sign_in',
       step_index: 1,
     });
@@ -95,7 +95,7 @@ export default function OnboardingSignIn() {
         </Pressable>
         <Pressable
           onPress={() => {
-            analyticsService.trackOnboardingSkipped({step: 'sign_in'});
+            qariahAnalytics.trackOnboardingSkipped({step: 'sign_in'});
             router.replace('/onboarding/done');
           }}
           style={styles.skipButton}

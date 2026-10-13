@@ -28,6 +28,10 @@ const mockSetSignedIn = jest.fn((signedIn: boolean) => {
 jest.mock('../AnalyticsService', () => ({
   analyticsService: {
     setSignedIn: (signedIn: boolean) => mockSetSignedIn(signedIn),
+  },
+}));
+jest.mock('../qariahEvents', () => ({
+  qariahAnalytics: {
     trackSignInStarted: () => mockCalls.push('sign_in_started'),
     trackSignInSucceeded: () => mockCalls.push('sign_in_succeeded'),
     trackSignInFailed: () => mockCalls.push('sign_in_failed'),

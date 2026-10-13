@@ -31,7 +31,8 @@ export function showBackgroundPlaybackGuide(): void {
  * prompt. Shown only to users who actually hit an OEM background-audio kill:
  * the audio pipeline records kills in `backgroundPlaybackStore` from the
  * reliably-caught process-death path (`playback-killed-in-background`,
- * consumed in `app/_layout.tsx`) and the best-effort silent player-death path
+ * consumed in `components/QariahRootEffects.tsx`) and the best-effort silent
+ * player-death path
  * (`ExpoAudioProvider`). Root cause + repro:
  * planning/background-audio-kill-diagnosis-2026-06-10.md.
  *

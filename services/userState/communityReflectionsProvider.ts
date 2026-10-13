@@ -89,7 +89,8 @@ export const qariahCommunityReflectionsProvider: CommunityReflectionsProvider =
       (err: unknown) => {
         cache.delete(key);
         // The tag `source: 'communityReflectionsProvider'` is what the
-        // app/_layout.tsx beforeSend filter matches to drop transient
+        // beforeSend filter (services/diagnostics/qariahSentryOptions.ts)
+        // matches to drop transient
         // network failures.
         Sentry.captureException(err, {
           tags: {
