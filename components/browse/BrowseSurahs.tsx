@@ -366,6 +366,7 @@ export default function BrowseSurahs({
         id={item.id}
         name={item.name}
         translatedName={item.translated_name_english}
+        versesCount={item.verses_count}
         revelationPlace={item.revelation_place}
         color={getColorForSurah(item.id)}
         onPress={() => handleSurahPress(item)}

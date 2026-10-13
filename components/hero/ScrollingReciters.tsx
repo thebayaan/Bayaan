@@ -137,6 +137,7 @@ function useDistributedReciters(reciters: Reciter[]) {
 interface ColumnProps {
   config: ColumnConfig;
   styles: ReturnType<typeof createStyles>;
+  theme: Theme;
 }
 
 type StylesType = ReturnType<typeof createStyles>;
@@ -333,7 +334,9 @@ const Column = React.memo(
       </Animated.View>
     );
   },
-  (prevProps, nextProps) => prevProps.config === nextProps.config,
+  (prevProps, nextProps) =>
+    prevProps.config === nextProps.config &&
+    prevProps.theme === nextProps.theme,
 );
 
 Column.displayName = 'Column';
@@ -438,7 +441,7 @@ export const ScrollingHero = React.memo(
       <>
         <View style={styles.columnsContainer}>
           {columnConfigs.map((config, index) => (
-            <Column key={index} config={config} styles={styles} />
+            <Column key={index} config={config} styles={styles} theme={theme} />
           ))}
         </View>
         <Overlay isRevealed={false} theme={theme} styles={styles} />
