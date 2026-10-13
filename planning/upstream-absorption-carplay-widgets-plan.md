@@ -123,8 +123,10 @@ Re-size at kickoff with a throwaway merge (S39/S40 rule); triage-bot counts unde
 | P1 | Pass A (TECH_DEBT #226) | — | Sprint |
 | P2 | ~~Multi-tenant asks~~ **Done:** posted on Bayaan #334, delivered in Bayaan #343 (§8) | — | — |
 | P3 | Pass B (TECH_DEBT #240), merge `fca03eed` | P0 + P1 done | Sprint |
-| P4 | Pass C (TECH_DEBT #242), merge `develop` from `a681e623` on (SDK 57 + Arabic/RTL) | P3 done and its internal beta healthy; owner decision on Arabic UI (O7) | Sprint |
-| O7 | Product: does Qariah ship the Arabic UI and RTL from #349? If yes, Qariah-only screens and strings need `i18n` keys and Arabic text | Before Pass C scope is final | Owner |
+| P4 | Pass C (TECH_DEBT #242), merge `develop` from `a681e623` on (SDK 57 + Arabic/RTL) | P3 done and its internal beta healthy | Sprint |
+| O7 | ~~Ship the Arabic UI and RTL from #349?~~ **Decided 2026-10-13 (owner): yes.** Pass C includes the Qariah i18n work in §6b | — | — |
+| O8 | Arabic reciter names for the 67 catalog reciters (exact spelling), and a native-speaker review of the Qariah Arabic copy | Before the Pass C beta | Owner / curator |
+| O9 | Optional: localize the app's display name (home-screen label) and store listing in Arabic | Before an Arabic release | Owner |
 | O1 | Apple CarPlay audio entitlement | **Requested by the owner 2026-10-12.** Apple grants it; it is not self-serve. Until granted, pass `carPlayAudioEntitlement: false` | Owner |
 | O2 | Siri capability on the App ID (self-serve) | Decide: enable, or `siri: false` | Owner |
 | O3 | App IDs `com.qariah.app.widget` and `com.qariah.app.beta.widget` with App Group `group.com.qariah.app` | Before the first Pass B archive | Owner (automatic signing may create them) |
@@ -270,8 +272,31 @@ native customization, internal verification beta, Tier-2 release boot gate on bo
   Jest `setupFilesAfterEnv` (`test-utils/setupI18n.ts`), IBM Plex Sans Arabic aliased for Manrope
   (`i18n/fonts.ts`). It touches 34 more files that Qariah also changed (§3). Every Qariah-only
   divergence in those files must survive (diff against the sprint-commit log after the merge, S24 rule
-  #4), and Qariah-only strings need i18n keys if the Arabic UI ships (O7). The upstream locale files
+  #4). The Arabic UI ships (O7), so the Qariah strings need keys (next bullet). The upstream locale files
   carry no "Bayaan" brand string (only the tafsir name "Tafsir Ahsanul Bayaan").
+- **Qariah i18n work (owner decision 2026-10-13: ship the Arabic UI).** Upstream translates only
+  upstream screens; Qariah's own UI stays English until Qariah adds keys:
+  - *Qariah-only screens:* 21 `.tsx` files exist only in the fork; about 15 carry user-visible text
+    (sized 2026-10-13): the verse copy/share sheets (`components/sheets/{VerseCopySheet,VerseShareSheet,SimilarVersesSheet,VerseHighlightSheet}.tsx`,
+    `components/sheets/verse-actions/CopyContent.tsx`), `components/hero/{ListenTabTopGrid,RecentReadingCarousel}.tsx`,
+    Settings → Your data (`app/(tabs)/(d.settings)/data.tsx`), sign-in (`app/onboarding/{index,sign-in}.tsx`,
+    `app/(tabs)/(d.settings)/sign-in.tsx`), `components/auth/{SignOutConfirmModal,V1RestoreModal}.tsx`, and the
+    alerts in `services/auth/AuthContext.tsx` / `services/userState/UserStateContext.tsx`.
+  - *Qariah strings inside upstream files:* the divergences listed in DIVERGENCE_LEDGER that add copy
+    (curated home-row titles, the battery-unrestrict prompt, the background-playback guidance, About,
+    Credits, the analytics toggle, onboarding pages). Sweep them after the merge.
+  - *Where the keys go:* a Qariah namespace (`i18n/locales/{en,ar}/qariah.json`), not the upstream
+    locale files, so weekly syncs don't conflict on shared JSON. Ledger row for the namespace.
+  - *Reciter names:* `i18n/format.ts` `getReciterDisplayName` shows `reciter.name_arabic`, then
+    Bayaan's bundled `data/reciterNamesAr.json` (keyed by Bayaan reciter ids), then a name-key match,
+    then the English name. Qariah's catalog (67 reciters) has no `name_arabic`, and none of its UUIDs
+    match Bayaan's map (checked 2026-10-13), so Arabic mode would show every Qariah reciter in English.
+    Add `name_arabic` to the catalog: an R2 catalog write (four keys, hard-rule #14, ops-console),
+    the bundled `assets/data/catalog.json`, a `DATA_VERSION` bump, and ops-console support for the field
+    (separate `qariah-ops-console` repo). Names come from the owner (O8).
+  - *Country names:* Qariah's country cards (`components/cards/CountryCard.tsx`) need Arabic country names.
+  - Claude can draft the Arabic strings; a native speaker reviews them before the beta (O8), religious
+    terms especially.
 - **Known upstream gaps to verify on Qariah builds:** Android RTL visual validation was incomplete at
   merge; English reciter names in the Arabic mushaf reciter picker (reviewer on #349); the iOS 27
   search tab merging into the tab row (#345); the `BayaanNowWidget` WidgetKit assertion on the iOS 26.5
