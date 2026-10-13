@@ -20,10 +20,12 @@
 //
 // Env (from .env.local): APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_ISSUER_ID,
 //   and ~/.appstoreconnect/private_keys/AuthKey_<KID>.p8
-//   Optional for the Play half: GOOGLE_PLAY_SERVICE_ACCOUNT_JSON.
+//   Optional for the Play half: GOOGLE_PLAY_SA_JSON (JSON text) or
+//   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON (path); scripts/lib/google-play-auth.mjs reads both.
 
 import {readFileSync} from 'node:fs';
 import {createSign} from 'node:crypto';
+import {loadServiceAccount, mintPlayToken} from './lib/google-play-auth.mjs';
 
 const APP_ID = '1594917787'; // com.qariah.app
 const PKG = 'com.qariah.app';
@@ -197,28 +199,23 @@ function readRolloutFile() {
 }
 
 async function reportPlay() {
-  const saPath = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON || `${process.env.HOME}/.android/play-service-account.json`;
   let sa;
   try {
-    sa = JSON.parse(readFileSync(saPath, 'utf8'));
+    sa = loadServiceAccount();
   } catch {
     console.log('Play  (service account not readable — skipping)');
     return;
   }
-  const claim = {iss: sa.client_email, scope: 'https://www.googleapis.com/auth/androidpublisher', aud: 'https://oauth2.googleapis.com/token', exp: now + 3600, iat: now};
-  const u = `${b64({alg: 'RS256', typ: 'JWT'})}.${b64(claim)}`;
-  const s = createSign('RSA-SHA256').update(u).sign(sa.private_key, 'base64url');
-  const tok = await (await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: {'content-type': 'application/x-www-form-urlencoded'},
-    body: new URLSearchParams({grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${u}.${s}`}),
-  })).json();
-  if (!tok.access_token) {
+  let accessToken;
+  try {
+    accessToken = await mintPlayToken(sa, {scope: 'publisher'});
+  } catch (e) {
+    if (e.name !== 'PlayAuthError') throw e;
     console.log('Play  (auth failed — skipping)');
     return;
   }
   const API = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PKG}`;
-  const A = {authorization: `Bearer ${tok.access_token}`};
+  const A = {authorization: `Bearer ${accessToken}`};
   const editRes = await fetch(`${API}/edits`, {method: 'POST', headers: A});
   // The cloud's Play key is view-only by design (it must never be able to
   // publish), and Play reads a track only inside an edit. So opening the edit

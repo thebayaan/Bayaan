@@ -28,10 +28,10 @@
 //   GOOGLE_PLAY_SA_JSON                  full service-account JSON STRING (how CI passes it)
 //   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON     path to the JSON file (local override)
 //   ~/.android/play-service-account.json default local path
-// The SA needs Play Developer Reporting read access. A JWT is signed locally
-// with RS256 (Node `crypto`, no deps) and exchanged for an OAuth token scoped to
-// https://www.googleapis.com/auth/playdeveloperreporting. The private key and
-// the token are NEVER logged.
+// The SA needs Play Developer Reporting read access. scripts/lib/google-play-auth.mjs
+// signs a JWT locally with RS256 (Node `crypto`, no deps) and exchanges it for an
+// OAuth token scoped to https://www.googleapis.com/auth/playdeveloperreporting.
+// The private key and the token are NEVER logged.
 //
 // Optional env (sensible defaults for this repo):
 //   PLAY_PACKAGE        default "com.qariah.app"
@@ -68,10 +68,11 @@
 
 import crypto from 'node:crypto';
 import {execFileSync} from 'node:child_process';
-import {readFileSync, writeFileSync, mkdtempSync, realpathSync} from 'node:fs';
-import {tmpdir, homedir} from 'node:os';
+import {writeFileSync, mkdtempSync, realpathSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {getPlayAccessToken} from './lib/google-play-auth.mjs';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -267,34 +268,6 @@ export function classifyAppLineage(issue, reportHead) {
 }
 
 // ---------------------------------------------------------------------------
-// Service-account credentials — load WITHOUT logging any secret material.
-// ---------------------------------------------------------------------------
-function loadServiceAccount() {
-  const raw = process.env.GOOGLE_PLAY_SA_JSON;
-  if (raw && raw.trim()) {
-    try {
-      return JSON.parse(raw);
-    } catch (e) {
-      // Never echo the raw value (it contains the private key).
-      throw new Error(
-        `GOOGLE_PLAY_SA_JSON is set but is not valid JSON: ${e.message}`,
-      );
-    }
-  }
-  const path =
-    process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON ||
-    join(homedir(), '.android', 'play-service-account.json');
-  try {
-    return JSON.parse(readFileSync(path, 'utf8'));
-  } catch (e) {
-    throw new Error(
-      `No service account: set GOOGLE_PLAY_SA_JSON (JSON string) or ` +
-        `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON (path), or place the file at ${path}. (${e.message})`,
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Noise filter — substrings/regex marking an error issue as known noise.
 // Matched case-insensitively against cause + location + the reportText head.
 // Keep this list curated; everything here is excluded from filing.
@@ -440,54 +413,6 @@ const KNOWLEDGE = [
       'crash signal for the same fingerprint.',
   },
 ];
-
-// ---------------------------------------------------------------------------
-// OAuth — mint a token from the SA via RS256 JWT.
-// ---------------------------------------------------------------------------
-/* global Buffer */ // Buffer is a Node.js built-in; eslint env lacks node:true
-const b64u = o =>
-  Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString(
-    'base64url',
-  );
-
-async function mintToken(sa) {
-  const now = Math.floor(Date.now() / 1000);
-  const unsigned =
-    b64u({alg: 'RS256', typ: 'JWT'}) +
-    '.' +
-    b64u({
-      iss: sa.client_email,
-      scope: 'https://www.googleapis.com/auth/playdeveloperreporting',
-      aud: 'https://oauth2.googleapis.com/token',
-      exp: now + 3600,
-      iat: now,
-    });
-  const sig = crypto
-    .createSign('RSA-SHA256')
-    .update(unsigned)
-    .sign(sa.private_key)
-    .toString('base64url');
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: `${unsigned}.${sig}`,
-    }),
-  });
-  const tok = await res.json().catch(() => null);
-  if (!tok || !tok.access_token) {
-    // Surface ONLY the non-secret error fields — never the token payload.
-    const why =
-      tok && (tok.error_description || tok.error)
-        ? `${tok.error || ''} ${tok.error_description || ''}`.trim()
-        : `HTTP ${res.status}`;
-    throw new Error(
-      `Failed to mint Play Reporting token (${why}). Check the service-account permissions.`,
-    );
-  }
-  return tok.access_token;
-}
 
 // ---------------------------------------------------------------------------
 // Play Developer Reporting API
@@ -923,8 +848,16 @@ async function main() {
       `versionCodes=[${VERSION_CODES.join(',') || 'all'}] max=${MAX}${DRY_RUN ? '  (DRY RUN)' : ''}`,
   );
 
-  const sa = loadServiceAccount();
-  const token = await mintToken(sa);
+  let token;
+  try {
+    token = await getPlayAccessToken({scope: 'reporting'});
+  } catch (e) {
+    if (e.code !== 'token-mint-failed') throw e;
+    // Surface ONLY the non-secret error fields — never the token payload.
+    throw new Error(
+      `Failed to mint Play Reporting token (${e.detail}). Check the service-account permissions.`,
+    );
+  }
   console.log('  ✓ token acquired (scope=playdeveloperreporting)');
 
   // 0. Per-versionCode crash/ANR RATES (best-effort; skipped with --no-rates).

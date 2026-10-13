@@ -29,7 +29,7 @@
 #
 # Steps (Google Play Developer API v3):
 #   1. JWT-sign access token from the service-account JSON, scope
-#      androidpublisher.
+#      androidpublisher (scripts/lib/google-play-auth.mjs does the signing).
 #   2. POST /edits → returns edit id. On production: GET the track, and stop
 #      while a staged rollout is live (an upload can stop it).
 #   3. POST /upload bundles → uploads AAB.
@@ -217,8 +217,8 @@ MSG
     exit 1
 fi
 
-# Require: openssl, jq, curl, base64.
-for cmd in openssl jq curl base64; do
+# Require: node (token helper), jq, curl.
+for cmd in node jq curl; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         echo -e "${RED}❌ Required command not found: $cmd${NC}"
         exit 1
@@ -252,41 +252,17 @@ echo ""
 
 # ── Step 1: Mint OAuth2 access token via JWT grant ───────────────────────────
 
-CLIENT_EMAIL=$(jq -r '.client_email' "$SA_JSON")
-PRIVATE_KEY=$(jq -r '.private_key' "$SA_JSON")
-
-if [ -z "$CLIENT_EMAIL" ] || [ "$CLIENT_EMAIL" = "null" ]; then
-    echo -e "${RED}❌ Service-account JSON missing client_email${NC}"
-    exit 1
-fi
-
-NOW=$(date +%s)
-EXP=$((NOW + 3600))
-
-JWT_HEADER=$(printf '{"alg":"RS256","typ":"JWT"}' | openssl base64 -A | tr '+/' '-_' | tr -d '=')
-JWT_PAYLOAD=$(printf '{"iss":"%s","scope":"https://www.googleapis.com/auth/androidpublisher","aud":"https://oauth2.googleapis.com/token","exp":%d,"iat":%d}' \
-    "$CLIENT_EMAIL" "$EXP" "$NOW" | openssl base64 -A | tr '+/' '-_' | tr -d '=')
-
-JWT_UNSIGNED="${JWT_HEADER}.${JWT_PAYLOAD}"
-
-# Sign with the service-account private key (PEM in JSON's `private_key`).
-PEM_TMP=$(mktemp)
-trap 'rm -f "$PEM_TMP"' EXIT
-printf '%s' "$PRIVATE_KEY" > "$PEM_TMP"
-
-JWT_SIG=$(printf '%s' "$JWT_UNSIGNED" | openssl dgst -sha256 -sign "$PEM_TMP" | openssl base64 -A | tr '+/' '-_' | tr -d '=')
-JWT="${JWT_UNSIGNED}.${JWT_SIG}"
+# scripts/lib/google-play-auth.mjs signs the JWT and exchanges it for a token
+# (TECH_DEBT #234: one helper for every Google Play script). It prints only the
+# token on stdout. A failure goes to stderr with a non-zero exit.
 
 echo -e "${YELLOW}🔑 Requesting OAuth2 access token…${NC}"
-TOKEN_RESPONSE=$(curl -sS -X POST https://oauth2.googleapis.com/token \
-    -H "Content-Type: application/x-www-form-urlencoded" \
-    -d "grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer" \
-    --data-urlencode "assertion=${JWT}")
-
-ACCESS_TOKEN=$(echo "$TOKEN_RESPONSE" | jq -r '.access_token // empty')
+if ! ACCESS_TOKEN=$(node "$SCRIPT_DIR/lib/google-play-auth.mjs" --print-token --scope=publisher --sa-file="$SA_JSON"); then
+    echo -e "${RED}❌ Failed to obtain access token (the reason is in the message above)${NC}"
+    exit 1
+fi
 if [ -z "$ACCESS_TOKEN" ]; then
-    echo -e "${RED}❌ Failed to obtain access token. Response:${NC}"
-    echo "$TOKEN_RESPONSE" | jq .
+    echo -e "${RED}❌ Failed to obtain access token (the helper printed no token)${NC}"
     exit 1
 fi
 echo -e "${GREEN}✓ Access token acquired${NC}"
