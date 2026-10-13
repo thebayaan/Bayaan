@@ -1029,6 +1029,14 @@ does not change.
 |---|---|---|---|---|---|
 | `scripts/{cache-bust-reciter-photos,migrate-wasabi-photos-to-r2,v1-recitations-backfill-bundle}.mjs` + `scripts/publish-media-catalog.mjs` | The audit line goes to `AUDIT_BUCKET`/`AUDIT_KEY` (default `qariah-backups`/`audit/audit-log.ndjson`); no `actor_email` in `catalog-version.json` or `catalog/media/catalog-version.json`; `ACTOR_EMAIL` has no default; a read + write probe of the audit bucket runs before the first catalog write; `AUDIT_BUCKET` must not equal `CF_BUCKET`. | The public bucket leaked staff email addresses. The app reads only `version` and `url`, so no app change. | ❌ No — Qariah-only ops tooling. | Live (ops console) / scripts not re-run | off-sprint (2026-09) |
 
+### 2026-09-27 — ANR hotfix v2 port (TECH_DEBT #223, hard-rule #16)
+
+Port of the hotfix-line PR #506 (Expo 55) onto `qariah-main` (Expo 56). The native module files and `services/bootSplash/` are byte-identical to the hotfix line; `app/_layout.tsx`, `services/analytics/events.ts` and `AnalyticsService.ts` were ported by hand onto main's versions (main's own `cold_start_began` props are kept). `scripts/generate-version.js` is NOT ported (the offset is hotfix-only). Full detail: `planning/anr-hotfix-v2-main-port-report.md`, plan `planning/anr-hotfix-v2-plan.md`.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `modules/qariah-boot-splash/` + `services/bootSplash/` (NEW) + `app/_layout.tsx` + `services/analytics/{events,AnalyticsService}.ts` | Same as the hotfix-line section "2026-09-27 — ANR hotfix v2": v2 marker + boot-risk marker + previous-process record + transient off; fail-closed controller for `nonblocking_splash_v2`; module-scope PostHog client + analytics connect; enrolment; `cold_start_began` exit attribution; `boot_risk_enrolled`. | One experiment design on both lines. | Module: once field-proven. Telemetry: no. | Port PR #507, merged into Sprint 45 (S45.1, 2026-10-12); reaches `qariah-main` with the sprint PR | ANR hotfix v2 |
+
 ### 2026-10-02 — Q4 2026 quarterly audit (scheduled task)
 
 The first formal audit since Sprint 15 (2026-05-15). Full report:
