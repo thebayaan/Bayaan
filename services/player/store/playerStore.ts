@@ -97,6 +97,30 @@ function invalidatePlayOps(): void {
 }
 
 /**
+ * @ai Stop the audio before a write that leaves the queue with no current
+ * track: cleanup() (Settings -> Clear cache), the removal of the last tracks,
+ * or a queue with no track to load (TECH_DEBT #235). With no current track,
+ * the app shows no player, and LockScreenService clears the lock-screen and
+ * notification controls, so audio that kept playing had no control anywhere.
+ *
+ * It ends the in-flight loads first, so none of them can start audio after
+ * the pause, then pauses the native player. A pause failure must not block
+ * the caller's write. Returns the op id that it claimed: a caller compares it
+ * after the await to learn if a newer load started during the pause.
+ */
+async function pauseForEmptyQueue(): Promise<number> {
+  invalidatePlayOps();
+  const opId = playOpId;
+  try {
+    await expoAudioService.pause();
+  } catch (error) {
+    if (__DEV__)
+      console.warn('[PlayerStore] Pause before an empty queue failed:', error);
+  }
+  return opId;
+}
+
+/**
  * Helper to load and optionally play a track from the queue.
  *
  * Returns `false` when the operation was superseded mid-flight (a cleanup() or
@@ -213,19 +237,30 @@ export const usePlayerStore = create<PlayerStoreState>()(
       // Playback Actions
       play: async () => {
         diagBreadcrumb('playback', {action: 'play'});
+        // @ai The current op id. A cleanup() or a newer load during the play
+        // await moves it (see playOpId above).
+        const opId = playOpId;
         try {
           set(state => ({
             loading: {...state.loading, trackLoading: true},
           }));
 
           audioCoordinator.mainWillPlay();
-          await expoAudioService.play();
+          // @ai false when no player came in time, or the play was cancelled
+          // during the player wait (an early tap before setPlayer).
+          const played = await expoAudioService.play();
+
+          // @ai Superseded: the newer action owns the state. Do not write
+          // 'playing' over its state, and do not touch its loading flags.
+          if (opId !== playOpId) return;
 
           set(state => ({
-            playback: {
-              ...state.playback,
-              state: 'playing' as StorePlaybackState,
-            },
+            // @ai Write 'playing' only when the service called player.play().
+            // That call does not prove that audio is audible. Before this
+            // check, a tap before setPlayer showed Pause with no audio.
+            playback: played
+              ? {...state.playback, state: 'playing' as StorePlaybackState}
+              : state.playback,
             loading: {...state.loading, trackLoading: false},
           }));
         } catch (error) {
@@ -508,6 +543,44 @@ export const usePlayerStore = create<PlayerStoreState>()(
               targetTrack: tracks[currentIndex]?.title,
             });
 
+          // @ai No track to load at currentIndex (for example an empty list):
+          // the queue gets no current track, so stop the audio before the
+          // queue write (see pauseForEmptyQueue). The callers check for an
+          // empty list, so this is a guard.
+          if (
+            !(
+              tracks.length > 0 &&
+              currentIndex >= 0 &&
+              currentIndex < tracks.length
+            )
+          ) {
+            const opId = await pauseForEmptyQueue();
+            if (opId !== playOpId) return; // a newer load owns the state
+            set(state => ({
+              queue: {
+                ...state.queue,
+                tracks,
+                currentIndex,
+                total: tracks.length,
+                loading: false,
+                endReached: false,
+              },
+              loading: {
+                ...state.loading,
+                queueLoading: false,
+                trackLoading: false,
+                stateRestoring: false,
+              },
+              playback: {
+                ...state.playback,
+                state: 'paused' as StorePlaybackState,
+                position: startPosition,
+                buffering: false,
+              },
+            }));
+            return;
+          }
+
           // Optimistic update: set queue metadata immediately so UI updates instantly
           set(state => ({
             queue: {
@@ -630,6 +703,15 @@ export const usePlayerStore = create<PlayerStoreState>()(
           const state = get();
           const tracks = [...state.queue.tracks];
           let newCurrentIndex = state.queue.currentIndex;
+          // @ai Read the autoplay intent before the reload starts (#237).
+          // Only the autoplaying loads (updateQueue, skipToNext,
+          // skipToPrevious) write 'loading'. So 'loading' means that a load
+          // which plays is in flight, and this reload supersedes it. Before,
+          // only 'playing' counted, so the replacement track loaded paused.
+          const autoPlay =
+            state.playback.state === 'playing' ||
+            state.playback.state === 'loading';
+          let reloaded = false;
 
           for (const index of sortedIndices) {
             if (index >= 0 && index < tracks.length) {
@@ -648,16 +730,33 @@ export const usePlayerStore = create<PlayerStoreState>()(
                     tracks,
                     newCurrentIndex,
                     0,
-                    state.playback.state === 'playing',
+                    autoPlay,
                   );
                   // Superseded by cleanup()/a newer load — bail before the
                   // trailing set() below re-writes queue.tracks (that would
                   // resurrect the queue the superseding action replaced).
                   if (!stillCurrent) return;
+                  reloaded = true;
                 }
               }
             }
           }
+
+          // @ai The removal left no track: the only track, or the last
+          // tracks with the current one. Stop the audio before the
+          // empty-queue write (see pauseForEmptyQueue). Before, nothing
+          // paused, and the state stayed 'playing' with no player shown.
+          const emptied = tracks.length === 0 && state.queue.tracks.length > 0;
+          if (emptied) {
+            const opId = await pauseForEmptyQueue();
+            if (opId !== playOpId) return; // a newer load owns the queue
+          }
+
+          // @ai The state that this op settles, or null when it leaves the
+          // state to the op that owns it (no reload, nothing emptied).
+          let settled: StorePlaybackState | null = null;
+          if (emptied) settled = 'paused';
+          else if (reloaded) settled = autoPlay ? 'playing' : 'ready';
 
           set(state => ({
             queue: {
@@ -666,14 +765,32 @@ export const usePlayerStore = create<PlayerStoreState>()(
               total: tracks.length,
               currentIndex: Math.max(0, newCurrentIndex),
             },
-            loading: {...state.loading, queueLoading: false},
+            loading: {
+              ...state.loading,
+              queueLoading: false,
+              // @ai The winning op clears all loading state (#237). A skip
+              // that this reload superseded returned before its own clear,
+              // so without this, trackLoading stayed true (the player
+              // controls stayed disabled) and the state stayed 'loading'
+              // (ExpoAudioProvider skips its status sync in that state).
+              ...(settled ? {trackLoading: false} : {}),
+            },
+            ...(settled
+              ? {playback: {...state.playback, state: settled, position: 0}}
+              : {}),
           }));
         } catch (error) {
           console.error('[PlayerStore] Remove from queue failed:', error);
           if (error instanceof Error) {
             set(state => ({
               error: {...state.error, queue: error},
-              loading: {...state.loading, queueLoading: false},
+              // @ai A failed reload must not leave the controls disabled
+              // (#237), the same as the catch in the other load paths.
+              loading: {
+                ...state.loading,
+                queueLoading: false,
+                trackLoading: false,
+              },
             }));
           }
         }
@@ -875,7 +992,10 @@ export const usePlayerStore = create<PlayerStoreState>()(
       // Cleanup method
       cleanup: async () => {
         // In-flight loads must not play()/write state into a cleaned service.
-        invalidatePlayOps();
+        // @ai Then pause the native player before the reset (TECH_DEBT #235).
+        // Settings -> Clear cache calls this while audio can play, and the
+        // reset empties the queue (see pauseForEmptyQueue).
+        await pauseForEmptyQueue();
         const state = get();
         if (
           typeof state.settings.sleepTimerInterval === 'object' &&

@@ -196,6 +196,34 @@ describe('restoreSession vs setPlayer boot order', () => {
     expect(player.sources).toEqual([RESTORE_URL]);
   });
 
+  // @ai Early tap (third review of PR #422, 2026-09-13). This is the device
+  // scenario: the restore load waits for the player, and the user taps play
+  // before setPlayer. Before the fix, play() returned at once, the store
+  // showed Pause and no audio played.
+  it('R-d: a tap on play while the restore load waits -> the restored track loads, plays and seeks once the player arrives', async () => {
+    await restoreSession();
+    await sleep(150); // The restore load now waits for the player.
+    expect(expoAudioService.hasPlayer()).toBe(false);
+
+    const tap = usePlayerStore.getState().play();
+    await sleep(10);
+    expect(usePlayerStore.getState().playback.state).not.toBe('playing');
+
+    const player = new FakeAudioPlayer();
+    inject(player);
+    await tap;
+    await sleep(50);
+
+    expect(player.sources).toEqual([RESTORE_URL]);
+    expect(player.play).toHaveBeenCalledTimes(1);
+    expect(player.replace.mock.invocationCallOrder[0]).toBeLessThan(
+      player.play.mock.invocationCallOrder[0],
+    );
+    expect(player.seekTo).toHaveBeenCalledWith(RESTORE_POSITION);
+    expect(usePlayerStore.getState().playback.state).toBe('playing');
+    expect(expoAudioService.getPlaybackState()).toBe('playing');
+  });
+
   // Safety test (not a regression): it passes on the unfixed code too, where
   // the load throws at once. It proves the wait does not re-open the cleanup
   // path.

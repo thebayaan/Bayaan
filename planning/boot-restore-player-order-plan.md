@@ -76,7 +76,7 @@ All the in-app play buttons call `usePlayerStore.getState().play()` (`hooks/useP
 |---|---|---|
 | A. The restore load ran after `setPlayer` (`currentUrl` set, `'ready'`) | `player.play()` on the loaded source | Audio from the saved position. Correct. |
 | B. The restore load threw (`player` set now, `currentUrl` null, `'idle'`) | `notePlaybackPlayRequested` starts an attempt. `player.play()` runs on the `useAudioPlayer(null)` player, which has **no source**. | No audio. The store says `'playing'`, so the button shows **Pause**. The provider status effect never fires (no `isLoaded`), so nothing corrects it. A second tap pauses. After 6 s in the foreground, `playback_health_no_audio` fires with `player_state: 'idle'` (`playbackHealth.ts:30-31` already names this case). |
-| C. A tap before `setPlayer` (not reachable) | Early return at `:262` | The UI cannot render before the provider mounts, so this row is theoretical. |
+| C. A tap before `setPlayer` (not reachable) | Early return at `:262` | The UI cannot render before the provider mounts, so this row is theoretical. **⛔ CORRECTED (third review of PR #422, 2026-09-13):** this row is reachable. `ExpoAudioProvider` renders with the UI and calls `setPlayer` only after `await initialize()`. A tap in that window returned at once, and the store wrote `playing`: Pause with no audio. `play()` now waits for the player (branch `qariah/early-play-waits-for-player`). |
 
 In state B the user recovers only through an action that goes through `loadTrackAtIndex`: a tap on a surah or a reciter (`updateQueue`), skip next, or skip previous.
 The lock-screen and notification controls are native to expo-audio (`LockScreenService.ts:5`). They also act on the empty player.
