@@ -8,7 +8,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Platform} from 'react-native';
 import * as Sentry from '@sentry/react-native';
-import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 import {bootSplashModeProp, enrolBootRisk} from '@/services/bootSplash';
 
 /** The splash-hide gate flags of RootLayout, read live by the watchdog. */
@@ -60,7 +60,7 @@ export function useSplashRevealWatchdog({
   const recordSplashHidden = useCallback(() => {
     if (splashHiddenRef.current) return;
     splashHiddenRef.current = true;
-    analyticsService.trackSplashHidden({
+    qariahAnalytics.trackSplashHidden({
       tti_ms: Date.now() - jsStartRef.current,
       platform: Platform.OS,
     });
@@ -113,7 +113,7 @@ export function useSplashRevealWatchdog({
       });
       void Sentry.flush();
       const stalledMode = bootSplashModeProp();
-      analyticsService.trackSplashStalled({
+      qariahAnalytics.trackSplashStalled({
         elapsed_ms: elapsed,
         platform: Platform.OS,
         ...(stalledMode ? {boot_splash_mode: stalledMode} : {}),

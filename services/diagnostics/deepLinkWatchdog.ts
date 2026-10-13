@@ -15,7 +15,7 @@
 import {useEffect, useRef} from 'react';
 import * as ExpoLinking from 'expo-linking';
 import * as Sentry from '@sentry/react-native';
-import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 
 // Generous vs a slow-but-working cold start (#53's force-reveal fires at 12s);
 // only fires when navigation truly never happened.
@@ -156,7 +156,7 @@ export function useDeepLinkWatchdog(pathname: string): void {
             elapsed_ms: Date.now() - receivedAt,
           },
         });
-        analyticsService.trackDeepLinkDropped({
+        qariahAnalytics.trackDeepLinkDropped({
           target_path: targetPath,
           pathname_at_check: landedOn,
           cold,

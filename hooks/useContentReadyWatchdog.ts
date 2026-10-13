@@ -23,7 +23,7 @@
 import {useEffect, useRef} from 'react';
 import {Platform} from 'react-native';
 import * as Sentry from '@sentry/react-native';
-import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 import {markFirstContentReady} from '@/services/diagnostics/bootSentinel';
 
 interface ContentReadyWatchdogOptions {
@@ -85,7 +85,7 @@ export function useContentReadyWatchdog({
         extra: ctx,
       });
       // PostHog — discrete product-fault event (per-build/screen tripwire).
-      analyticsService.trackScreenContentStalled(ctx);
+      qariahAnalytics.trackScreenContentStalled(ctx);
     }, budgetMs);
     return () => clearTimeout(t);
   }, [ready, screen, awaiting, cold, budgetMs]);
@@ -95,7 +95,7 @@ export function useContentReadyWatchdog({
   useEffect(() => {
     if (!ready || renderedFiredRef.current) return;
     renderedFiredRef.current = true;
-    analyticsService.trackScreenContentRendered({
+    qariahAnalytics.trackScreenContentRendered({
       screen,
       awaiting,
       elapsed_ms: Date.now() - mountedAtRef.current,

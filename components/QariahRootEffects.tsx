@@ -32,7 +32,7 @@ import {
   NONBLOCKING_SPLASH_FLAG_V2,
   UNKNOWN_COLD_START_BOOT_PROPS,
 } from '@/services/bootSplash';
-import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 import {setPlaybackHealthEnabled} from '@/services/diagnostics/playbackHealth';
 import {enableDiagnostics, diagNav} from '@/services/diagnostics/diagnostics';
 import {takePreviousProcessStallRecord} from '@/services/diagnostics/mainThreadStallCount';
@@ -92,7 +92,7 @@ function QariahPreConnectEffects(): null {
       // did.
       if (splashFlagReportedRef.current) return;
       splashFlagReportedRef.current = true;
-      analyticsService.trackBootSplashFlagResolved({
+      qariahAnalytics.trackBootSplashFlagResolved({
         value: e.label,
         mode: getBootSplashMode(),
         armsNextLaunch: e.armsNextLaunch,
@@ -189,18 +189,18 @@ function QariahPostConnectEffects(): null {
         // The read waits for up to 2 s. The event fires once, also on error.
         let sent = false;
         const sendColdStartBegan = (
-          props: Parameters<typeof analyticsService.trackColdStartBegan>[0],
+          props: Parameters<typeof qariahAnalytics.trackColdStartBegan>[0],
         ): void => {
           if (sent) return;
           sent = true;
-          analyticsService.trackColdStartBegan(props);
+          qariahAnalytics.trackColdStartBegan(props);
         };
         void bootSplashExperiment
           .previousProcess()
           .then(r => {
             const props = r?.props ?? UNKNOWN_COLD_START_BOOT_PROPS;
             if (r?.newlyEnrolledByAnr) {
-              analyticsService.trackBootRiskEnrolled({
+              qariahAnalytics.trackBootRiskEnrolled({
                 reason: 'prev_anr',
                 boot_splash_mode: getBootSplashMode(),
               });
@@ -217,7 +217,7 @@ function QariahPostConnectEffects(): null {
             sendColdStartBegan({platform: Platform.OS, ...stallProps});
           });
       } else {
-        analyticsService.trackColdStartBegan({
+        qariahAnalytics.trackColdStartBegan({
           platform: Platform.OS,
           ...stallProps,
         });
@@ -239,7 +239,7 @@ function QariahPostConnectEffects(): null {
       },
       extra: {...prev, detected_at_ms: Date.now()},
     });
-    analyticsService.trackBootNotCompleted({
+    qariahAnalytics.trackBootNotCompleted({
       failed_version: prev.version,
       failed_build: prev.build,
       detected_at_ms: Date.now(),
@@ -264,7 +264,7 @@ function QariahPostConnectEffects(): null {
       tags: {scope: 'audio'},
       extra: {...killed, detected_at_ms: Date.now()},
     });
-    analyticsService.trackPlaybackKilledInBackground({
+    qariahAnalytics.trackPlaybackKilledInBackground({
       surah_id: killed.surahId,
       reciter_id: killed.reciterId,
       reciter_name: killed.reciterName,

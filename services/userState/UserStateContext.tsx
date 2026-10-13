@@ -49,7 +49,7 @@ import {checkForV1Restore, type RestoreCandidate} from './v1Restore';
 import {restoreQfNotesOnce} from './notesRestore';
 import {syncQfPostsToLocal} from './postsRestore';
 import {V1RestoreModal} from '@/components/auth/V1RestoreModal';
-import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 import * as Sentry from '@sentry/react-native';
 
 interface UserStateContextValue {
@@ -91,7 +91,7 @@ export function UserStateProvider({children}: {children: React.ReactNode}) {
         result.kind === 'candidate'
           ? result.candidate.counts
           : {reciters: 0, surahs: 0, recitations: 0, recitationsWithoutSlug: 0};
-      analyticsService.trackV1RestoreChecked({
+      qariahAnalytics.trackV1RestoreChecked({
         platform: Platform.OS,
         kind: result.kind,
         reciters: checkedCounts.reciters,

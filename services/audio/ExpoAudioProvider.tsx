@@ -34,6 +34,7 @@ import {
   type ActivePlayback,
 } from '@/services/diagnostics/playbackSentinel';
 import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 
 // Throttle interval for progress updates — wider on Android to reduce re-renders
 const PROGRESS_UPDATE_INTERVAL = Platform.OS === 'android' ? 2000 : 1000;
@@ -97,7 +98,7 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
       } catch {
         // best-effort; telemetry must never throw into the audio path
       }
-      analyticsService.trackPlaybackStoppedInBackground({
+      qariahAnalytics.trackPlaybackStoppedInBackground({
         surah_id: rec?.surahId ?? null,
         reciter_id: rec?.reciterId ?? null,
         reciter_name: rec?.reciterName ?? null,

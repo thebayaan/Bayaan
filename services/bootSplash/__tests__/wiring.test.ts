@@ -1,5 +1,5 @@
 // @ai ANR hotfix v2 — tests for the wiring module (services/bootSplash/index.ts).
-// The native module and analyticsService are mocks.
+// The native module and the Qariah analytics events are mocks.
 
 let mockMarkerSet = false;
 const mockNative = {
@@ -15,8 +15,8 @@ const mockNative = {
 jest.mock('@/modules/qariah-boot-splash', () => mockNative);
 
 const mockTrackBootRiskEnrolled = jest.fn();
-jest.mock('@/services/analytics/AnalyticsService', () => ({
-  analyticsService: {trackBootRiskEnrolled: mockTrackBootRiskEnrolled},
+jest.mock('@/services/analytics/qariahEvents', () => ({
+  qariahAnalytics: {trackBootRiskEnrolled: mockTrackBootRiskEnrolled},
 }));
 
 type WiringModule = typeof import('../index');

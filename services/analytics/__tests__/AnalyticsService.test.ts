@@ -105,6 +105,10 @@ describe('AnalyticsService', () => {
     // must still block every event until the stored consent is known.
     it('blocks a capture made before the consent store hydrates (module-scope connect)', async () => {
       const {analyticsService, consentStore} = await loadService(undefined);
+      // The Qariah events (TECH_DEBT #243) send through the same service
+      // instance: require them from the module registry that loadService reset.
+      const {qariahAnalytics} =
+        require('../qariahEvents') as typeof import('../qariahEvents');
       const hydrated = jest
         .spyOn(consentStore.persist, 'hasHydrated')
         .mockReturnValue(false);
@@ -115,18 +119,18 @@ describe('AnalyticsService', () => {
         >[0],
       );
 
-      analyticsService.trackSplashStalled({
+      qariahAnalytics.trackSplashStalled({
         elapsed_ms: 12000,
         platform: 'android',
       });
-      analyticsService.trackBootRiskEnrolled({reason: 'splash_stalled'});
+      qariahAnalytics.trackBootRiskEnrolled({reason: 'splash_stalled'});
 
       expect(posthog.capture).not.toHaveBeenCalled();
       // No consent choice is applied before the stored choice is known.
       expect(posthog.optIn).not.toHaveBeenCalled();
 
       hydrated.mockReturnValue(true);
-      analyticsService.trackBootRiskEnrolled({reason: 'splash_stalled'});
+      qariahAnalytics.trackBootRiskEnrolled({reason: 'splash_stalled'});
       expect(posthog.capture).toHaveBeenCalledWith('boot_risk_enrolled', {
         reason: 'splash_stalled',
       });

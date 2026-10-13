@@ -16,7 +16,7 @@ import {
   setNonBlockingSplashOffKeepGuard,
 } from '@/modules/qariah-boot-splash';
 import {isFeatureEnabled} from '@/config/featureFlags';
-import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 import {
   createBootSplashExperiment,
   type BootRiskReason,
@@ -55,7 +55,7 @@ export const UNKNOWN_COLD_START_BOOT_PROPS: ColdStartBootProps = {
 export function enrolBootRisk(reason: BootRiskReason): void {
   try {
     if (bootSplashExperiment.enrol(reason)) {
-      analyticsService.trackBootRiskEnrolled({
+      qariahAnalytics.trackBootRiskEnrolled({
         reason,
         boot_splash_mode: getBootSplashMode(),
       });

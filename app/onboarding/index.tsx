@@ -16,7 +16,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRouter} from 'expo-router';
 import {moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
-import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 
 export default function OnboardingWelcome() {
   const {theme} = useTheme();
@@ -24,8 +24,8 @@ export default function OnboardingWelcome() {
 
   // S35.3 — onboarding funnel: the welcome screen is the first-run entry point.
   React.useEffect(() => {
-    analyticsService.trackOnboardingStarted({platform: Platform.OS});
-    analyticsService.trackOnboardingStepViewed({
+    qariahAnalytics.trackOnboardingStarted({platform: Platform.OS});
+    qariahAnalytics.trackOnboardingStepViewed({
       step: 'welcome',
       step_index: 0,
     });

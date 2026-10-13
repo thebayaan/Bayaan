@@ -34,8 +34,8 @@ jest.mock('@/services/bootSplash', () => ({
   NONBLOCKING_SPLASH_FLAG_V2: 'nonblocking_splash_v2',
   UNKNOWN_COLD_START_BOOT_PROPS: {},
 }));
-jest.mock('@/services/analytics/AnalyticsService', () => ({
-  analyticsService: {
+jest.mock('@/services/analytics/qariahEvents', () => ({
+  qariahAnalytics: {
     trackColdStartBegan: () => mockLog.push('cold_start_began'),
     trackBootNotCompleted: () => mockLog.push('boot_not_completed'),
     trackPlaybackKilledInBackground: () =>

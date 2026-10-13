@@ -28,7 +28,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {showToast} from '@/utils/toastUtils';
 import {mergeV1IntoLocalStores, skipV1Restore, type RestoreCandidate} from '@/services/userState/v1Restore';
 import {restoreQfNotesOnce, getLastNotesRestoreCount} from '@/services/userState/notesRestore';
-import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 import * as Sentry from '@sentry/react-native';
 
 /** Sentry message for the pathological case. Also the explicit fingerprint —
@@ -148,7 +148,7 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
         candidate.counts.reciters +
         candidate.counts.surahs +
         candidate.counts.recitations;
-      analyticsService.trackV1RestoreMerged({
+      qariahAnalytics.trackV1RestoreMerged({
         platform: Platform.OS,
         restored_total: restored,
         reciters_added: result.recitersAdded,
@@ -257,7 +257,7 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
     // `pending_total` separates a real decline (items left on the table) from
     // the zero-item acknowledgement, so the two never blur together.
     if (candidate) {
-      analyticsService.trackV1RestoreSkipped({
+      qariahAnalytics.trackV1RestoreSkipped({
         platform: Platform.OS,
         pending_total:
           candidate.counts.reciters +

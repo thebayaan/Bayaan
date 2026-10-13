@@ -76,6 +76,7 @@ import branding from '@/config/branding';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
 import * as Sentry from '@sentry/react-native';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 
 interface ReciterProfileProps {
   id: string;
@@ -1092,7 +1093,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
         extra: ctx,
       });
       // PostHog — discrete product-fault event (drives the per-build tripwire).
-      analyticsService.trackReciterProfileSurahsStalled(ctx);
+      qariahAnalytics.trackReciterProfileSurahsStalled(ctx);
     }, RECITER_SURAHS_STALL_MS);
     return () => clearTimeout(t);
   }, [
@@ -1111,7 +1112,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   useEffect(() => {
     if (!neighborsReady || renderedFiredRef.current) return;
     renderedFiredRef.current = true;
-    analyticsService.trackReciterProfileSurahsRendered({
+    qariahAnalytics.trackReciterProfileSurahsRendered({
       reciter_id: currentReciterId,
       rewaya_id: selectedRewayatId ?? null,
       tabs_count: tabs.length,
