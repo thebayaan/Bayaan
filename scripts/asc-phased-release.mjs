@@ -25,10 +25,11 @@
 
 import {readFileSync} from 'node:fs';
 import {createSign} from 'node:crypto';
+import {ANDROID_PACKAGE_NAME, APP_STORE_ID} from './lib/app-ids.mjs';
 import {loadServiceAccount, mintPlayToken} from './lib/google-play-auth.mjs';
 
-const APP_ID = '1594917787'; // com.qariah.app
-const PKG = 'com.qariah.app';
+const APP_ID = APP_STORE_ID;
+const PKG = ANDROID_PACKAGE_NAME;
 
 const cmd = process.argv[2] || 'status';
 if (!['status', 'pause', 'resume', 'complete'].includes(cmd)) {

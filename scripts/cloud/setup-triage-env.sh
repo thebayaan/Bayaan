@@ -11,9 +11,10 @@
 # What it does:
 #   1. Checks Node. The triage scripts need Node 20 or later (global fetch, node:test).
 #      The cloud VM has Node 22 on PATH (docs/operations/cloud-triage.md).
-#   2. Does NOT run `npm ci`. The triage scripts import only Node built-in modules and
-#      files under scripts/, so they need no node_modules. (Checked 2026-09-27 for every
-#      script that docs/operations/cloud-triage.md lists.)
+#   2. Does NOT run `npm ci`. The triage scripts import only Node built-in modules, files
+#      under scripts/, and config/branding.js (through scripts/lib/app-ids.mjs; it has no
+#      top-level import), so they need no node_modules. (Checked 2026-09-27 for every
+#      script that docs/operations/cloud-triage.md lists; checked again 2026-10-12.)
 #   3. Writes the App Store Connect key file from APP_STORE_CONNECT_API_KEY_P8_B64
 #      (base64 of the .p8 file) to
 #        $HOME/.appstoreconnect/private_keys/AuthKey_<APP_STORE_CONNECT_API_KEY_ID>.p8
@@ -147,7 +148,7 @@ fi
 # the report names the service that has no data. Skipped when a value it needs is missing
 # (step 5 already printed a FAIL line for that).
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-probe_out="$(SA_FILE="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$sa}" PLAY_AUTH_LIB="$here/../lib/google-play-auth.mjs" node -e '
+probe_out="$(SA_FILE="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$sa}" LIB_DIR="$here/../lib" node -e '
   const {readFileSync} = require("fs");
   const env = process.env;
   const short = s => String(s || "").replace(/\s+/g, " ").slice(0, 100);
@@ -181,8 +182,11 @@ probe_out="$(SA_FILE="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$sa}" PLAY_AUTH_LIB="$
     let sa = null;
     try { sa = JSON.parse(readFileSync(env.SA_FILE, "utf8")); } catch {}
     if (!sa) return console.log("probe play-reporting: skipped (no service-account file)");
-    // The token comes from scripts/lib/google-play-auth.mjs, the same helper the triage scripts use.
-    const {mintPlayToken} = await import(require("url").pathToFileURL(env.PLAY_AUTH_LIB).href);
+    // The token comes from scripts/lib/google-play-auth.mjs and the package name from
+    // config/branding.js (through scripts/lib/app-ids.mjs): the same sources the triage scripts use.
+    const lib = f => import(require("url").pathToFileURL(require("path").join(env.LIB_DIR, f)).href);
+    const {mintPlayToken} = await lib("google-play-auth.mjs");
+    const {ANDROID_PACKAGE_NAME} = await lib("app-ids.mjs");
     await probe("play-reporting", [], async () => {
       let access_token;
       try {
@@ -192,7 +196,7 @@ probe_out="$(SA_FILE="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$sa}" PLAY_AUTH_LIB="$
         if (e.name === "PlayAuthError") return {ok: false, status: e.status, text: async () => e.bodyText};
         throw e;
       }
-      return fetch("https://playdeveloperreporting.googleapis.com/v1beta1/apps/com.qariah.app/crashRateMetricSet", {
+      return fetch(`https://playdeveloperreporting.googleapis.com/v1beta1/apps/${ANDROID_PACKAGE_NAME}/crashRateMetricSet`, {
         headers: {authorization: `Bearer ${access_token}`}, signal: t()});
     });
   })();

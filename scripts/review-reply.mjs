@@ -32,6 +32,7 @@
 // APP_STORE_CONNECT_API_KEY_ID / _ISSUER_ID / (_API_KEY_P8_B64 or the .p8 file).
 
 import {appendFileSync, mkdirSync, readFileSync} from 'node:fs';
+import {ANDROID_PACKAGE_NAME} from './lib/app-ids.mjs';
 import {ascJwt, ascPost} from './lib/asc-client.mjs';
 import {getPlayAccessToken} from './lib/google-play-auth.mjs';
 import {
@@ -51,7 +52,7 @@ const args = Object.fromEntries(
   }),
 );
 const cmd = process.argv.slice(2).find(a => !a.startsWith('--'));
-const PACKAGE = process.env.ANDROID_PACKAGE || 'com.qariah.app';
+const PACKAGE = process.env.ANDROID_PACKAGE || ANDROID_PACKAGE_NAME;
 // Shadow mode (scripts/run-start.sh triage --shadow) forces a dry run.
 const DRY = !!args['dry-run'] || isShadowRun();
 const MARK = '<!-- reply-draft -->';

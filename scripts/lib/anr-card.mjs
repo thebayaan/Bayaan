@@ -24,6 +24,7 @@
 //
 // Pure functions are exported for scripts/__tests__/anr-card.test.mjs.
 
+import {ANDROID_PACKAGE_NAME, APP_STORE_ID} from './app-ids.mjs';
 import {ascJwt} from './asc-client.mjs';
 import {getPlayAccessToken} from './google-play-auth.mjs';
 
@@ -209,7 +210,7 @@ const isoOf = t =>
 
 export async function fetchPlayAnr({
   saPath, // a file path; omit it to use the helper's default order
-  pkg = process.env.PLAY_PACKAGE || 'com.qariah.app',
+  pkg = process.env.PLAY_PACKAGE || ANDROID_PACKAGE_NAME,
 } = {}) {
   try {
     let tk;
@@ -412,7 +413,7 @@ export async function fetchSentryAnr({
 
 // --- App Store Connect -------------------------------------------------------
 
-export async function fetchAscHang({appId = '1594917787'} = {}) {
+export async function fetchAscHang({appId = APP_STORE_ID} = {}) {
   if (!process.env.APP_STORE_CONNECT_API_KEY_ID) return null;
   try {
     const r = await fetch(

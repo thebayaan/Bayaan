@@ -35,9 +35,10 @@
  *   - Play suppresses slices below a privacy threshold (~50-60 users/day):
  *     an absent row means "cohort too small to report", NOT "zero crashes".
  */
+import {ANDROID_PACKAGE_NAME} from './lib/app-ids.mjs';
 import {getPlayAccessToken} from './lib/google-play-auth.mjs';
 
-const PACKAGE = process.env.PLAY_PACKAGE || 'com.qariah.app';
+const PACKAGE = process.env.PLAY_PACKAGE || ANDROID_PACKAGE_NAME;
 const API = `https://playdeveloperreporting.googleapis.com/v1beta1/apps/${PACKAGE}`;
 
 const [, , cmd, ...rest] = process.argv;

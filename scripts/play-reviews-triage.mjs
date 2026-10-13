@@ -25,6 +25,7 @@
 //        GOOGLE_PLAY_SERVICE_ACCOUNT_JSON (path) OR ~/.android/play-service-account.json
 //        ANDROID_PACKAGE (default com.qariah.app)
 
+import {ANDROID_PACKAGE_NAME} from './lib/app-ids.mjs';
 import {getPlayAccessToken} from './lib/google-play-auth.mjs';
 import {
   existingMarkers,
@@ -45,7 +46,7 @@ if (args.help) {
   process.exit(0);
 }
 
-const PACKAGE = process.env.ANDROID_PACKAGE || 'com.qariah.app';
+const PACKAGE = process.env.ANDROID_PACKAGE || ANDROID_PACKAGE_NAME;
 const MARKER = 'play-review-id:';
 const LABEL = 'play-store';
 

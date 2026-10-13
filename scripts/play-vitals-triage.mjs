@@ -69,6 +69,7 @@
 import crypto from 'node:crypto';
 import {writeFileSync, realpathSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
+import {ANDROID_PACKAGE_NAME} from './lib/app-ids.mjs';
 import {getPlayAccessToken} from './lib/google-play-auth.mjs';
 import {
   createIssue,
@@ -102,7 +103,7 @@ if (flag('help')) {
   process.exit(0);
 }
 
-const PACKAGE = process.env.PLAY_PACKAGE || 'com.qariah.app';
+const PACKAGE = process.env.PLAY_PACKAGE || ANDROID_PACKAGE_NAME;
 
 const DRY_RUN = flag('dry-run');
 const DAYS = Math.max(1, parseInt(opt('days', '28'), 10) || 28);

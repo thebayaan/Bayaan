@@ -54,6 +54,7 @@
 //       GH_REPO, GH_TOKEN
 
 import {readFileSync, writeFileSync} from 'node:fs';
+import {ANDROID_PACKAGE_NAME} from './lib/app-ids.mjs';
 import {behindFlagsOf} from './lib/fixed-in.mjs';
 import {loadServiceAccount, mintPlayToken} from './lib/google-play-auth.mjs';
 import {GH_REPO, gh, loadIssueCorpus} from './lib/incident-knowledge.mjs';
@@ -170,7 +171,7 @@ async function playIndex() {
   }
   try {
     const token = await mintPlayToken(sa, {scope: 'reporting'});
-    const PKG = process.env.PLAY_PACKAGE || 'com.qariah.app';
+    const PKG = process.env.PLAY_PACKAGE || ANDROID_PACKAGE_NAME;
     // Pull a generous page; the lifecycle pass needs the recency, not the cap.
     const res = await fetch(
       `https://playdeveloperreporting.googleapis.com/v1beta1/apps/${PKG}/errorIssues:search?pageSize=100`,
