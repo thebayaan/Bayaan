@@ -212,7 +212,7 @@ on each branch.
 **Functional acceptance:** n/a (docs).
 **Fork-discipline flags:** third-party post → owner approval at GATE 2.
 
-- [ ] Task 13
+- [x] Task 13
 
 ### Task 14: Record the GATE 1 decisions (TECH_DEBT #245, #249)
 
