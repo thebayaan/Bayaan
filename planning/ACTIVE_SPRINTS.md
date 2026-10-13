@@ -33,7 +33,22 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-*(none)*
+### Sprint 45 — Pre-Pass-B foundation
+- **Status:** Active (kickoff 2026-10-12, autonomous run through `qariah-sprint-run`).
+- **Branch:** `sprint-45-qariah-pre-pass-b`, base `qariah-main @ 2cc50ea6`.
+- **Worktree:** `.claude/worktrees/loving-chatelet-dbeb8c` under the main checkout.
+- **Stories:** S45.1 (#507 + #471) · S45.2 Pass A (#226) · S45.3 player set (#227, #424, #425, #237) ·
+  S45.4 (#243) · S45.5 (#244) · S45.6 Phase 4 (#229–#232, #234, #246) · S45.7 upstream drafts (not posted) ·
+  S45.8 GATE 1 decisions (#245, #249). Adopt PR #518 at close. Plan: `planning/sprint-45-plan.md`.
+- **File footprint:** the 33 Pass A files (§3 of `planning/upstream-absorption-carplay-widgets-plan.md`),
+  `app/_layout.tsx`, `services/AppInitializer.ts`, `services/analytics/*`, `services/auth/*`,
+  `services/userState/*`, `services/player/*`, `components/player/v2/{MiniPlayer,FloatingPlayer}/*`,
+  `components/RecitersView.tsx`, `config/featureFlags.ts`, `package.json`, `package-lock.json`, `scripts/lib/*`,
+  `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`.
+- **External-state-write claims:** TestFlight `com.qariah.app.beta` + Play internal track (one build each).
+  No R2. No upstream post (owner reviews the drafts first). No production write.
+- **Reserved counters:** TECH_DEBT from #250. DATA_VERSION stays 9. VERSION_CODE_OFFSET stays 359.
+- **TestFlight beta:** pending.
 
 ---
 
