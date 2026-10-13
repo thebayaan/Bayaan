@@ -75,8 +75,7 @@ import {reciterShareUrl, shareUrl} from '@/utils/shareUtils';
 import branding from '@/config/branding';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
-import * as Sentry from '@sentry/react-native';
-import {qariahAnalytics} from '@/services/analytics/qariahEvents';
+import {useReciterProfileSurahsWatchdog} from '@/hooks/useContentReadyWatchdog';
 
 interface ReciterProfileProps {
   id: string;
@@ -1055,70 +1054,16 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     return () => clearTimeout(t);
   }, [neighborsReady, initialTabIndex, screenWidth, scrollX, pagerOpacity]);
 
-  // @ai REPORT-ONLY render/skeleton watchdog
-  // (planning/observability-gap-samsung-hang-2026-06-08.md §1). The surah list is
-  // gated behind `neighborsReady`, lifted by either handlePagerContentSizeChange
-  // (multi-tab) or the single-tab useEffect above. The 2026-06-04 hotfix bug was
-  // exactly that single-tab path being dropped → on Android single-tab reciters
-  // the gate never lifted → skeleton FOREVER (a silent hang: no throw, no crash,
-  // so both Sentry and PostHog were blind). This watchdog observes the OUTCOME
-  // (gate still false after the budget) regardless of WHICH lift path failed, and
-  // emits ONE discrete fault signal per mount. It does NOT touch the gate or
-  // change how it lifts (hard constraint) — purely making the hang queryable.
-  const RECITER_SURAHS_STALL_MS = 5000;
-  const stallFiredRef = useRef(false);
-  useEffect(() => {
-    if (neighborsReady) return; // already rendered — nothing to watch
-    const t = setTimeout(() => {
-      if (stallFiredRef.current) return;
-      stallFiredRef.current = true;
-      const ctx = {
-        reciter_id: currentReciterId,
-        reciter_name: reciter?.name ?? null,
-        rewaya_id: selectedRewayatId ?? null,
-        tabs_count: tabs.length,
-        neighbors_ready: neighborsReady, // expected false here
-        pager_scrolled: pagerScrolledRef.current,
-        platform: Platform.OS,
-      };
-      // Sentry — warning-level message (NOT an exception; nothing threw).
-      // release/dist come from Sentry.init; device_tier from diagnostics context.
-      Sentry.captureMessage('reciter-profile-surahs-stalled', {
-        level: 'warning',
-        tags: {
-          scope: 'reciter-profile',
-          tabs_count: String(tabs.length),
-          rp_platform: Platform.OS,
-        },
-        extra: ctx,
-      });
-      // PostHog — discrete product-fault event (drives the per-build tripwire).
-      qariahAnalytics.trackReciterProfileSurahsStalled(ctx);
-    }, RECITER_SURAHS_STALL_MS);
-    return () => clearTimeout(t);
-  }, [
+  // @ai REPORT-ONLY surah-list stall watchdog + its success event (Qariah;
+  // moved to hooks/useContentReadyWatchdog.ts, TECH_DEBT #243).
+  useReciterProfileSurahsWatchdog({
     neighborsReady,
-    currentReciterId,
+    reciterId: currentReciterId,
     reciter,
-    selectedRewayatId,
-    tabs.length,
-  ]);
-
-  // @ai REPORT-ONLY companion SUCCESS event — fire once when the gate DOES lift,
-  // so PostHog can compute a stall RATE (stalled / (stalled + rendered)) per
-  // build and the tripwire has a denominator proving the screen is reached at
-  // all (§1). Telemetry only.
-  const renderedFiredRef = useRef(false);
-  useEffect(() => {
-    if (!neighborsReady || renderedFiredRef.current) return;
-    renderedFiredRef.current = true;
-    qariahAnalytics.trackReciterProfileSurahsRendered({
-      reciter_id: currentReciterId,
-      rewaya_id: selectedRewayatId ?? null,
-      tabs_count: tabs.length,
-      platform: Platform.OS,
-    });
-  }, [neighborsReady, currentReciterId, selectedRewayatId, tabs.length]);
+    rewayaId: selectedRewayatId,
+    tabsCount: tabs.length,
+    pagerScrolledRef,
+  });
 
   // Sticky title bar opacity — fades in as the outer scroll collapses the header
   // With negative margin on header, the actual collapse point is reduced
