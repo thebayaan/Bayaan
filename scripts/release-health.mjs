@@ -39,6 +39,7 @@
 //       SENTRY_REGION_HOST, GH_REPO, GH_TOKEN
 
 import {writeFileSync} from 'node:fs';
+import {createSentryClient, sentryConfig} from './lib/sentry-client.mjs';
 import {createIssue, listIssues, upsertLabel} from './lib/triage-common.mjs';
 
 const argv = process.argv.slice(2);
@@ -63,13 +64,8 @@ if (flag('help')) {
   process.exit(0);
 }
 
-const TOKEN = process.env.SENTRY_READ_TOKEN;
-const ORG = process.env.SENTRY_ORG || 'qariah';
-const PROJECT = process.env.SENTRY_PROJECT || 'qariahv2';
-const HOST = (process.env.SENTRY_REGION_HOST || 'https://de.sentry.io').replace(
-  /\/$/,
-  '',
-);
+const SENTRY = sentryConfig();
+const {token: TOKEN, org: ORG, project: PROJECT} = SENTRY;
 
 const DRY_RUN = flag('dry-run');
 const SENTRY_WINDOWS = ['', '24h', '14d', '90d'];
@@ -92,18 +88,7 @@ if (!TOKEN) {
 const MARKER_PREFIX = 'release-health-id:';
 const LABEL = 'release-health';
 
-async function sentry(path) {
-  const res = await fetch(`${HOST}/api/0${path}`, {
-    headers: {Authorization: `Bearer ${TOKEN}`},
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(
-      `Sentry ${res.status} on ${path.split('?')[0]}: ${body.slice(0, 300)}`,
-    );
-  }
-  return res.json();
-}
+const sentry = createSentryClient(SENTRY);
 
 // Recover the versionCode from a release id "com.qariah.app@3.1.8+1318".
 function versionCodeOf(release) {

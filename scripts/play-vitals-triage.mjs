@@ -67,12 +67,15 @@
 // we've already filed is folded, not re-filed.
 
 import crypto from 'node:crypto';
-import {execFileSync} from 'node:child_process';
-import {writeFileSync, mkdtempSync, realpathSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {writeFileSync, realpathSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {getPlayAccessToken} from './lib/google-play-auth.mjs';
+import {
+  createIssue,
+  ensureLabels,
+  listLaneIssues,
+  markersIn,
+} from './lib/triage-common.mjs';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -100,7 +103,6 @@ if (flag('help')) {
 }
 
 const PACKAGE = process.env.PLAY_PACKAGE || 'com.qariah.app';
-const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
 
 const DRY_RUN = flag('dry-run');
 const DAYS = Math.max(1, parseInt(opt('days', '28'), 10) || 28);
@@ -597,20 +599,6 @@ function issuesFilter() {
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-function gh(args, {input} = {}) {
-  try {
-    return execFileSync('gh', args, {
-      encoding: 'utf8',
-      input,
-      env: process.env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }).trim();
-  } catch (e) {
-    const msg = (e.stderr || e.stdout || e.message || '').toString();
-    throw new Error(`gh ${args.join(' ')} failed: ${msg.slice(0, 400)}`);
-  }
-}
-
 const issueId = issue =>
   String(issue.name || '')
     .split('/')
@@ -809,36 +797,6 @@ ${insight ? `\n### Play insight\n${insight}\n` : ''}
 <!-- ${SIG_PREFIX}${sig} -->`;
 }
 
-function ensureLabels(labels) {
-  if (DRY_RUN) return;
-  const palette = {
-    'play-store': '34a853', // Google green
-    anr: 'd93f0b',
-    crash: 'b60205',
-    investigate: '0e8a16',
-    'severity:critical': 'b60205',
-    'severity:high': 'd93f0b',
-    'severity:medium': 'fbca04',
-    'severity:low': 'c2e0c6',
-  };
-  for (const l of labels) {
-    try {
-      gh([
-        'label',
-        'create',
-        l,
-        '--repo',
-        GH_REPO,
-        '--color',
-        palette[l] || 'ededed',
-        '--force',
-      ]);
-    } catch {
-      /* label exists / race — fine */
-    }
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -990,46 +948,11 @@ async function main() {
   //    rotates across windows (one OOM class carried 3 ids → the re-file flood),
   //    so the signature is the durable key: if a signature we've filed before
   //    shows up under a new id, fold it instead of re-filing.
-  if (!DRY_RUN) ensureLabels([LABEL]);
-  let alreadyFiledIds = new Set();
-  let alreadyFiledSigs = new Set();
-  try {
-    const existing = JSON.parse(
-      gh([
-        'issue',
-        'list',
-        '--repo',
-        GH_REPO,
-        '--label',
-        LABEL,
-        '--state',
-        'all',
-        '--limit',
-        '500',
-        '--json',
-        'body',
-      ]),
-    );
-    for (const e of existing) {
-      const mi = (e.body || '').match(
-        new RegExp(`${MARKER_PREFIX}([^\\s>]+)`, 'g'),
-      );
-      if (mi)
-        mi.forEach(s => alreadyFiledIds.add(s.slice(MARKER_PREFIX.length)));
-      const ms = (e.body || '').match(
-        new RegExp(`${SIG_PREFIX}([^\\s>]+)`, 'g'),
-      );
-      if (ms) ms.forEach(s => alreadyFiledSigs.add(s.slice(SIG_PREFIX.length)));
-    }
-  } catch (e) {
-    console.warn(
-      `  ⚠ could not list existing GitHub issues for dedup: ${e.message}`,
-    );
-    if (!DRY_RUN) {
-      console.error('  refusing to file without a working dedup check.');
-      process.exit(1);
-    }
-  }
+  // One listing serves both markers. In a real run listLaneIssues() exits when
+  // it cannot list, so a failed dedup check never files twice.
+  const existing = listLaneIssues(LABEL, {dryRun: DRY_RUN, limit: 500});
+  const alreadyFiledIds = markersIn(existing, MARKER_PREFIX);
+  const alreadyFiledSigs = markersIn(existing, SIG_PREFIX);
   // Collapse WITHIN this run, two levels:
   //   (1) identical signature → keep the highest-reach member (Play sometimes
   //       lists the same crash twice across windows with different ids).
@@ -1169,7 +1092,6 @@ async function main() {
 
   // 5. File.
   let filed = 0;
-  const tmp = mkdtempSync(join(tmpdir(), 'play-vitals-triage-'));
   for (const {
     issue,
     id,
@@ -1220,20 +1142,8 @@ async function main() {
       continue;
     }
 
-    ensureLabels(labels);
-    const bodyFile = join(tmp, `${id}.md`);
-    writeFileSync(bodyFile, body);
-    const url = gh([
-      'issue',
-      'create',
-      '--repo',
-      GH_REPO,
-      '--title',
-      title,
-      '--body-file',
-      bodyFile,
-      ...labels.flatMap(l => ['--label', l]),
-    ]);
+    ensureLabels(labels, false);
+    const {url} = createIssue({title, body, labels});
     console.log(`  ✅ filed ${id} → ${url}`);
     filed++;
   }

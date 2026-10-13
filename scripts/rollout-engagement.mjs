@@ -91,10 +91,6 @@
 // Env: POSTHOG_PROJECT_ID, POSTHOG_PERSONAL_API_TOKEN, POSTHOG_HOST
 //      (default https://us.posthog.com). Config: docs/operations/active-rollout.json.
 
-// The repo's eslint config is React-Native-oriented and declares no Node
-// globals; AbortSignal is a Node 18+ builtin used here for request timeouts.
-/* global AbortSignal */
-
 import {readFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -104,17 +100,14 @@ import {fileURLToPath} from 'node:url';
 // card excluded correctly, so the two disagreed about who counted as a person
 // for the whole of the 3.2.0 rollout. See that file's header for the incidents.
 import {isLabDevice, sqlList} from './lib/lab-exclusion.mjs';
+import {createPosthogClient, posthogConfig} from './lib/posthog-client.mjs';
 import {withWindowFallback} from './lib/posthog-window.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG_PATH = resolve(ROOT, 'docs/operations/active-rollout.json');
 
-const HOST = (process.env.POSTHOG_HOST || 'https://us.posthog.com').replace(
-  /\/$/,
-  '',
-);
-const PROJECT = process.env.POSTHOG_PROJECT_ID;
-const TOKEN = process.env.POSTHOG_PERSONAL_API_TOKEN;
+const POSTHOG = posthogConfig();
+const {token: TOKEN, project: PROJECT} = POSTHOG;
 
 function parseArgs(argv) {
   const args = {json: false, days: 30, builds: null, fraction: null};
@@ -166,42 +159,18 @@ const ARGS = parseArgs(process.argv);
 // instead of quietly under-counting.
 const ROW_LIMIT = 100_000;
 
-async function hogql(query, {limit = ROW_LIMIT} = {}) {
-  // Appending unconditionally is safe: every call site here builds its own query
-  // text and none of them set a LIMIT. If one ever does, this throws rather than
-  // producing a query with two LIMIT clauses.
-  if (/\blimit\s+\d/i.test(query)) {
-    throw new Error(
-      'hogql(): query already carries a LIMIT — pass {limit} instead so the ' +
-        'truncation guard can see it.',
-    );
-  }
-  const res = await fetch(`${HOST}/api/projects/${PROJECT}/query/`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${TOKEN}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      query: {kind: 'HogQLQuery', query: `${query}\nLIMIT ${limit}`},
-    }),
-    signal: AbortSignal.timeout(90_000),
+const posthog = createPosthogClient({...POSTHOG, timeoutMs: 90_000});
+
+// The client appends the LIMIT (it refuses a query that already has one) and
+// throws when the result fills it.
+const hogql = (query, {limit = ROW_LIMIT} = {}) =>
+  posthog.hogql(query, {
+    limit,
+    capMessage: (rows, cap) =>
+      `PostHog returned ${rows} rows at the ${cap}-row cap — the result ` +
+      'is truncated and every per-user figure derived from it would under-count. ' +
+      'Raise ROW_LIMIT or narrow the window; do NOT report these numbers.',
   });
-  if (!res.ok) {
-    throw new Error(
-      `PostHog ${res.status}: ${(await res.text()).slice(0, 300)}`,
-    );
-  }
-  const rows = (await res.json()).results || [];
-  if (rows.length >= limit) {
-    throw new Error(
-      `PostHog returned ${rows.length} rows at the ${limit}-row cap — the result ` +
-        'is truncated and every per-user figure derived from it would under-count. ' +
-        'Raise ROW_LIMIT or narrow the window; do NOT report these numbers.',
-    );
-  }
-  return rows;
-}
 
 // --- helpers -----------------------------------------------------------------
 

@@ -80,6 +80,7 @@ import {
   renderAnrCard,
 } from './lib/anr-card.mjs';
 import {labExclusionSQL, sqlList} from './lib/lab-exclusion.mjs';
+import {createPosthogClient, posthogConfig} from './lib/posthog-client.mjs';
 import {abConfig, collectAbModel, renderAbCard} from './lib/ab-card.mjs';
 import {
   cardBuilds,
@@ -115,12 +116,8 @@ const ARGS = Object.fromEntries(
   }),
 );
 
-const PH_TOKEN = process.env.POSTHOG_PERSONAL_API_TOKEN;
-const PH_PROJECT = process.env.POSTHOG_PROJECT_ID;
-const PH_HOST = (process.env.POSTHOG_HOST || 'https://us.posthog.com').replace(
-  /\/$/,
-  '',
-);
+const PH = posthogConfig();
+const {token: PH_TOKEN, project: PH_PROJECT} = PH;
 
 const SENTRY_TOKEN = process.env.SENTRY_READ_TOKEN;
 const SENTRY_ORG = process.env.SENTRY_ORG || 'qariah';
@@ -128,27 +125,15 @@ const SENTRY_HOST = (
   process.env.SENTRY_REGION_HOST || 'https://sentry.io'
 ).replace(/\/$/, '');
 
-async function hogql(query) {
-  const res = await fetch(`${PH_HOST}/api/projects/${PH_PROJECT}/query/`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${PH_TOKEN}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({query: {kind: 'HogQLQuery', query}}),
-    // eslint-disable-next-line no-undef -- Node 18+ global; the shared ESLint env is the RN app's
-    signal: AbortSignal.timeout(90_000),
+const posthog = createPosthogClient({...PH, timeoutMs: 90_000});
+
+// Every query here carries its own LIMIT ROW_CAP. A result that holds ROW_CAP
+// rows might be cut off, so it throws instead of returning a number.
+const hogql = query =>
+  posthog.hogql(query, {
+    cap: ROW_CAP,
+    capMessage: () => 'hit ROW_CAP — refusing to report truncated data',
   });
-  if (!res.ok) {
-    throw new Error(
-      `PostHog ${res.status}: ${(await res.text()).slice(0, 300)}`,
-    );
-  }
-  const rows = (await res.json()).results || [];
-  if (rows.length >= ROW_CAP)
-    throw new Error('hit ROW_CAP — refusing to report truncated data');
-  return rows;
-}
 
 // --- the journey -------------------------------------------------------------
 //
