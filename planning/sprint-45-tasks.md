@@ -84,7 +84,7 @@ shape Bayaan can take (TECH_DEBT #235): Bayaan's `clearPlayerCache()` is byte-id
 player hides, and the next play works.
 **Fork-discipline flags:** upstream candidate (#235 draft in Task 13).
 
-- [ ] Task 4
+- [x] Task 4
 
 ### Task 5: Adopt PR #425 — an early play tap waits for the player
 
@@ -97,7 +97,7 @@ a superseding op cancels the waiting play). This is NOT the readiness-wait work 
 Tier-2 device step: cold start, tap play within the first second → audio starts, the button shows Pause.
 **Fork-discipline flags:** part 5 of TECH_DEBT #218 (upstream draft in Task 13).
 
-- [ ] Task 5
+- [x] Task 5
 
 ### Task 6: `removeFromQueue` clears the loading state (TECH_DEBT #237)
 
@@ -111,7 +111,7 @@ state not `'loading'`, the replacement autoplays when the queue was playing.
 **Functional acceptance:** jest.
 **Fork-discipline flags:** same bug upstream (Bayaan #315 follow-up); upstream draft in Task 13.
 
-- [ ] Task 6
+- [x] Task 6
 
 ### Task 7: Move Qariah code out of the hot upstream files (TECH_DEBT #243)
 
@@ -130,7 +130,7 @@ name in `services/analytics/events.ts` before the change still exists after it (
 `cold_start_began` still fire (release build).
 **Fork-discipline flags:** new Qariah-only files → ledger note; shrinks upstream-file edits.
 
-- [ ] Task 7
+- [x] Task 7
 
 ### Task 8: QF sign-in fixes H1, H3, M1, M2, M4 (TECH_DEBT #244) [parallel]
 
