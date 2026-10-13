@@ -4,6 +4,7 @@ import {
   type SkTypeface,
 } from '@shopify/react-native-skia';
 import {Image} from 'react-native';
+import * as Sentry from '@sentry/react-native'; // @ai
 import {digitalKhattDataService} from './DigitalKhattDataService';
 import {quranTextService} from './QuranTextService';
 import {rewayahDiffService} from './RewayahDiffService';
@@ -301,13 +302,56 @@ class MushafPreloadService {
 
 export const mushafPreloadService = new MushafPreloadService();
 
+// @ai-start
+// A rejected `mushaf-settings` read (a full device, QARIAHV2-20) keeps
+// hasHydrated() false for the whole process, so an unbounded wait left the
+// preload at 'loading' and the screen on an endless spinner. After this long
+// the preload renders with the store's in-memory values. This writes nothing:
+// the hydration-guarded storage refuses every write after a failed read.
+export const SETTINGS_HYDRATION_TIMEOUT_MS = 5000;
+let reportedHydrationTimeout = false;
+
 function waitForSettingsHydration(): Promise<void> {
   const persist = useMushafSettingsStore.persist;
   if (persist.hasHydrated()) return Promise.resolve();
   return new Promise<void>(resolve => {
+    const timer = setTimeout(() => {
+      unsub();
+      reportHydrationTimeout();
+      // A read that was only slow can still finish. The text was loaded for
+      // the default rewayah, so follow the saved one when it arrives.
+      const unsubLate = persist.onFinishHydration(state => {
+        unsubLate();
+        if (digitalKhattDataService.rewayah === state.rewayah) return;
+        digitalKhattDataService.switchRewayah(state.rewayah).catch(error => {
+          if (__DEV__) {
+            console.warn('[MushafPreload] Late rewayah resync failed:', error);
+          }
+        });
+      });
+      resolve();
+    }, SETTINGS_HYDRATION_TIMEOUT_MS);
     const unsub = persist.onFinishHydration(() => {
       unsub();
+      clearTimeout(timer);
       resolve();
     });
   });
 }
+
+function reportHydrationTimeout(): void {
+  if (__DEV__) {
+    console.warn(
+      '[MushafPreload] Settings did not hydrate; rendering with defaults',
+    );
+  }
+  if (reportedHydrationTimeout) return;
+  reportedHydrationTimeout = true;
+  Sentry.captureMessage('mushaf-settings-hydration-timeout', {
+    level: 'warning',
+    tags: {scope: 'mushaf-preload'},
+    extra: {timeoutMs: SETTINGS_HYDRATION_TIMEOUT_MS},
+    fingerprint: ['mushaf-settings-hydration-timeout'],
+  });
+}
+// @ai-end

@@ -47,6 +47,8 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
     rewayah: 'warsh',
     getSurahStartPages: () => ({1: 1}),
     switchRewayah: jest.fn(() => Promise.resolve()),
+    subscribeCacheChanges: () => () => undefined,
+    getCacheVersion: () => 0,
   },
 }));
 

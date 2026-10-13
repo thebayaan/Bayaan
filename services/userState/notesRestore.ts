@@ -39,7 +39,9 @@ export const NOTES_RESTORED_AT_KEY = NOTES_RESTORED_AT_BASE_KEY;
 // @ai-end
 
 export type NotesRestoreResult =
-  | {kind: 'restored'; count: number}
+  // @ai `incomplete`: QF had more notes than the listing read. The restore
+  // merged what it read and did not set the done flag, so it runs again.
+  | {kind: 'restored'; count: number; incomplete?: true}
   | {kind: 'already-done'; count: number | null}
   | {kind: 'no-auth'}
   | {kind: 'empty'}
@@ -208,8 +210,11 @@ export async function restoreQfNotesOnce(): Promise<NotesRestoreResult> {
     if (done) return {kind: 'already-done', count: done.count} as const;
 
     try {
-      const list = await qfNotes.listNotes();
-      if (list.length === 0) {
+      // @ai A truncated listing must not set the done flag (it would never
+      // run again). It still merges what it read; the qf_note_id dedupe
+      // makes the next run safe.
+      const {notes: list, complete} = await qfNotes.listAllNotes();
+      if (list.length === 0 && complete) {
         await writeFlag(flagKey, 0);
         return {kind: 'empty'} as const;
       }
@@ -227,6 +232,11 @@ export async function restoreQfNotesOnce(): Promise<NotesRestoreResult> {
         }
       }
 
+      // @ai-start
+      if (!complete) {
+        return {kind: 'restored', count: inserted, incomplete: true} as const;
+      }
+      // @ai-end
       await writeFlag(flagKey, inserted);
       return {kind: 'restored', count: inserted} as const;
     } catch (err) {

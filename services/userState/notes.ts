@@ -31,6 +31,7 @@
  *   Reflection       — qfNoteId set,  qfPostId set    (visible on QuranReflect)
  */
 
+import * as Sentry from '@sentry/react-native'; // @ai
 import {getQfSdk} from '@/services/auth/sdkClient';
 import {withQfCall} from './qfErrors';
 
@@ -120,6 +121,38 @@ function readNextCursor(res: unknown): string | null {
   return typeof p.endCursor === 'string' && p.endCursor ? p.endCursor : null;
 }
 
+/** True when the page says that QF has more notes after it. */
+function hasMorePages(res: unknown): boolean {
+  if (!res || typeof res !== 'object') return false;
+  return (res as QfNotesListResponse).pagination?.hasNextPage === true;
+}
+
+/**
+ * The notes that one listing read. `complete` is false when QF said that more
+ * pages exist and the loop stopped anyway (no cursor, a cursor that does not
+ * move, or the page cap). A caller must not record such a listing as done.
+ */
+export interface QfNotesListing {
+  notes: QfNote[];
+  complete: boolean;
+}
+
+let reportedTruncation = false;
+
+function reportTruncation(reason: string, pages: number, notes: number): void {
+  if (__DEV__) {
+    console.warn(`[notes] listing stopped early (${reason}) after ${notes}`);
+  }
+  if (reportedTruncation) return;
+  reportedTruncation = true;
+  Sentry.captureMessage('qf-notes-list-truncated', {
+    level: 'warning',
+    tags: {scope: 'notes-restore', reason},
+    extra: {pages, notes},
+    fingerprint: ['qf-notes-list-truncated'],
+  });
+}
+
 /**
  * All the user's QF notes.
  *
@@ -142,6 +175,14 @@ function readNextCursor(res: unknown): string | null {
  * does not move).
  */
 export async function listNotes(): Promise<QfNote[]> {
+  return (await listAllNotes()).notes;
+}
+
+/**
+ * `listNotes()` plus a completeness signal (see `QfNotesListing`). The notes
+ * restore uses it, so a truncated listing does not set the done flag.
+ */
+export async function listAllNotes(): Promise<QfNotesListing> {
   const out: QfNote[] = [];
   const seen = new Set<string>();
   let cursor: string | null = null;
@@ -160,10 +201,19 @@ export async function listNotes(): Promise<QfNote[]> {
       added += 1;
     }
     const next = readNextCursor(res);
-    if (!next || added === 0 || next === cursor) break;
+    if (!next || added === 0 || next === cursor) {
+      if (hasMorePages(res)) {
+        const reason = !next ? 'no-cursor' : 'stuck-cursor';
+        reportTruncation(reason, page + 1, out.length);
+        return {notes: out, complete: false};
+      }
+      return {notes: out, complete: true};
+    }
     cursor = next;
   }
-  return out;
+  // The page cap: the last page still said that more pages exist.
+  reportTruncation('page-cap', NOTES_MAX_PAGES, out.length);
+  return {notes: out, complete: false};
 }
 // @ai-end
 
