@@ -38,7 +38,7 @@ player set — together with the QF sign-in fixes and the Phase 4 cleanup, on on
 ## Stories (in dependency order)
 
 ### S45.1 — Land PR #507 (ANR v2 port, hard-rule #16) and PR #471
-- [x] **Done:** `cde7a184` (#507) + `d4b1b381` (#471). One `boot_splash_flag_resolved` emission. Tier 2: TBD.
+- [x] **Done:** `cde7a184` (#507) + `d4b1b381` (#471). One `boot_splash_flag_resolved` emission. Tier 2: PASS at `c6f9e440` (release boot gate, both platforms).
 - Merge `origin/qariah/anr-hotfix-v2-main-port` into the sprint branch with a merge commit. Resolve the
   `DIVERGENCE_LEDGER.md` and `TECH_DEBT.md` conflicts by keeping both sides' rows.
 - Merge `origin/qariah/boot-splash-flag-telemetry` (#471). If #507 already emits `boot_splash_flag_resolved`
@@ -130,6 +130,23 @@ player set — together with the QF sign-in fixes and the Phase 4 cleanup, on on
   `versesCount`), the verse actions Share and Word-by-word screens, Browse → a country and a translation
   filter, Mushaf reflections (RFC-018), the mini player (no ✕), Settings → Clear cache during playback.
 
+### Close results (2026-10-13)
+
+- [x] Tier-2 release boot gate, Android: PASS at `c6f9e440`, version 3.2.2 (2562). Release APK on the emulator
+  `qariah_pixel_7` (Android 14; no physical Pixel was attached). Smoke 4/4. Regression suite 7/7.
+- [x] Tier-2 release boot gate, iOS: PASS at `c6f9e440`. Release simulator build on iPhone 16 Pro, iOS 18.2.
+  Smoke 4/4. Regression suite 2/7 as written; wildcard-selector copies pass 5/5 (TECH_DEBT #259).
+- [x] Stage 2: ran locally. BrowserStack still has no minutes.
+- [x] Device steps: Listen rows, the #114 reciter profile, the mini player without the ✕, Settings → Clear cache
+  during playback, Mushaf and rotation, verse actions, Browse filters, translations download and the theme
+  picker (PASS on both platforms).
+- [ ] Device step: remove the only queue track, and remove the current track while the next track loads.
+  **Not run.** The queue view shows no ✕ on any row (TECH_DEBT #258).
+- [ ] QF sign-in and the PostHog / Sentry telemetry. Not verifiable on a simulator or a release build with no
+  credentials. The owner checks them on the beta.
+- [x] Internal betas: TestFlight 3.2.2 (2562) and Play internal vc2562.
+
 ## Reserved counters
 
-- TECH_DEBT from `#250`. DATA_VERSION stays `9`. `VERSION_CODE_OFFSET` stays `359`.
+- TECH_DEBT from `#250`. Used: `#250`–`#262` (the Tier-2 gate added `#258`–`#262`). DATA_VERSION stays `9`.
+  `VERSION_CODE_OFFSET` stays `359`.

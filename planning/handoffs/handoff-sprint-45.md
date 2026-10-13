@@ -7,11 +7,14 @@ Companion docs: `planning/retro-sprint-45.md`, `planning/sprint-45-plan.md`, `pl
 
 ## Status
 
-1. **Status:** PARTIAL. All 14 tasks and the whole-branch review fixes are on the branch. The Tier-2 release
-   boot gate and the internal betas are TBD (controller fills after the run).
+1. **Status:** DONE. All 14 tasks and the whole-branch review fixes are on the branch. The Tier-2 release boot
+   gate passed on both platforms at `c6f9e440` (3.2.2 (2562)). Both internal betas are out. One device step did
+   not run: the removal of the only queue track (TECH_DEBT #258).
 2. **What Omar must do** (GATE 2):
-   - Merge PR [#583](https://github.com/omar-zarka/qariah-v2/pull/583) with a merge commit (never squash),
-     after the Tier-2 result below says PASS.
+   - Merge PR [#583](https://github.com/omar-zarka/qariah-v2/pull/583) with a merge commit (never squash).
+     The Tier-2 result below says PASS.
+   - Test a QF sign-in on the beta 3.2.2 (2562). The Tier-2 run entered no credentials. Also check the iOS lock
+     screen after Settings → Clear cache: the simulator cannot show it.
    - Decide the four items in "Owner decisions" below: (i), (j), (g) and (c).
    - Read the upstream drafts in `planning/upstream-drafts/sprint-45/` and say which to post. Decide the order
      of drafts A and B (merge order, or a stacked branch).
@@ -23,7 +26,11 @@ Companion docs: `planning/retro-sprint-45.md`, `planning/sprint-45-plan.md`, `pl
    - Upstream drafts: `planning/upstream-drafts/sprint-45/` and the local branches
      `upstream-draft/s45-237`, `upstream-draft/s45-235`, `upstream-draft/s45-218` (not pushed).
    - Kickoff boot-gate evidence: `~/claude/.scratch/sprint-45-kickoff-bootgate/`.
-   - Tier-2 evidence and beta numbers: TBD (controller fills after the run).
+   - Tier-2 evidence: `~/claude/.scratch/sprint-45-tier2/`. The release APK is
+     `~/qariah-releases/qariah-3.2.2-2562-c6f9e440.apk`.
+   - Internal betas: TestFlight `com.qariah.app.beta` 3.2.2 (2562), Delivery UUID
+     `4c2e96ae-54e3-4941-a839-bb0c9015f49d`; Play internal versionCode 2562, Edit `16760309419073615837`.
+     Section "TestFlight build" below has the detail.
 
 ## Headline
 
@@ -101,14 +108,21 @@ by the GATE 1 decision. Nothing went upstream from this run: every Bayaan post i
      `315-reply.md`.
    - Draft B depends on draft A. Without A, B clears the lock screen while the audio plays.
    - Rename each branch to a `fix/` name before the push (upstream `CONTRIBUTING.md`).
-   - Draft C does not have the `loadTrackAtIndex` part of the review fix `3885b659`. Add it before the post.
+   - Draft C is complete: `upstream-draft/s45-218` at `89603129` has the `loadTrackAtIndex` part of the review
+     fix `3885b659`. Its leak check is CLEAN, and it merges with drafts A and B with no conflict.
    - TECH_DEBT #218, #235, #238 and #257 track these posts.
 5. **#516 share links** — qariah.org must serve the two `.well-known` files. The beta App ID
    `com.qariah.app.beta` needs the Associated Domains capability (`-allowProvisioningUpdates` can add it at the
    archive).
-6. **New TECH_DEBT rows:** #250 (Bucket A), #251 (C, with #245), #252 (B, owner), #253 (B, at Pass B), #254 (A),
-   #255 (B, device check), #256 (B, owner), #257 (B, upstream).
-7. **Still open from earlier sprints:** #245 waits for upstream `feature/qf-integration`; #247 (Bucket B);
+6. **Queue view has no remove ✕ (TECH_DEBT #258, Bucket A).** Both platforms, 1 track or 114. Find the cause and
+   fix it. Then run the device steps that did not run in Sprint 45: remove the only queue track, and remove the
+   current track while the next track loads.
+7. **iOS regression flows (TECH_DEBT #259, Bucket A).** Five `.maestro/flows/regression/*` flows fail on iOS as
+   written. Make them platform-safe with testIDs or wildcard selectors.
+8. **New TECH_DEBT rows:** #250 (Bucket A), #251 (C, with #245), #252 (B, owner), #253 (B, at Pass B), #254 (A),
+   #255 (B, device check), #256 (B, owner), #257 (B, upstream). From the Tier-2 gate: #258 (A), #259 (A), #260
+   (B), #261 (B), #262 (B). Next id: #263.
+9. **Still open from earlier sprints:** #245 waits for upstream `feature/qf-integration`; #247 (Bucket B);
    #248 (hydration-guard draft and the RFC-007 questions wait for the owner); #249 (answer reviews on Bayaan
    [#362](https://github.com/thebayaan/Bayaan/pull/362) and [#363](https://github.com/thebayaan/Bayaan/pull/363)).
 
@@ -130,13 +144,37 @@ Folded into `CLAUDE.md` "Standing rules" (Process; QF; Verification):
   #219). It covered `8fe2e440`, `90aac5d9` and `fef54bf0` in debug.
 - **Environment notes:** `com.qariah.app.alpha` also claims `exp+qariah://` on the emulator, so start the app
   with `am start -p com.qariah.app`. The new simulator `iPhone 16 Pro (iOS 18.2) boot-gate` stays.
-- **Tier-2 release boot gate, both platforms:** TBD (controller fills after the run). The device steps to run
-  are in `planning/retro-sprint-45.md` "Regression suite".
+- **Tier-2 release boot gate, both platforms: PASS** at `c6f9e440`, version 3.2.2 (2562). Evidence:
+  `~/claude/.scratch/sprint-45-tier2/`. The retro (`planning/retro-sprint-45.md`, "Verification") has the 12
+  named device steps.
+  - **Android:** the release APK from `scripts/android-archive.sh` on the emulator `qariah_pixel_7` (Android
+    14). No physical Pixel was attached. `dumpsys` confirms versionCode 2562. Smoke 4/4. Stage-2 regression
+    suite 7/7. 0 FATAL and 0 ANR.
+  - **iOS:** a Release simulator build on iPhone 16 Pro, iOS 18.2. Smoke 4/4. Regression suite 2/7 as written.
+    The 5 failures are flow-selector faults (exact-label matches that iOS joins, and one Maestro `back`, which
+    works on Android only). Copies with wildcard selectors pass 5/5 (`ios-adapted-flows/` in the evidence
+    folder). The flow files did not change this sprint (TECH_DEBT #259).
+  - **Did not run:** the removal of the only queue track (TECH_DEBT #258). The remove-while-loading case is also
+    open.
+  - **Not verifiable here:** the PostHog and Sentry telemetry, and the QF sign-in. The owner checks them on the
+    beta.
+- **Stage 2:** ran locally, as above. BrowserStack still has no minutes.
 
 ## TestFlight build
 
-- **Version 3.2.2, build:** TBD (controller fills after the run). The build number derives from the commit
+- **Version 3.2.2, build 2562** (both platforms, commit `c6f9e440`). The build number derives from the commit
   count plus `VERSION_CODE_OFFSET` 359 (`node scripts/generate-version.js`).
-- **iOS:** `com.qariah.app.beta` TestFlight — build TBD, Delivery UUID TBD.
-- **Android:** Play internal track — versionCode TBD, Edit ID TBD.
+- **iOS:** `com.qariah.app.beta` TestFlight — build 2562, Delivery UUID
+  `4c2e96ae-54e3-4941-a839-bb0c9015f49d`, QF prelive. Archive:
+  `~/Library/Developer/Xcode/Archives/2026-10-13/Qariah-beta-3.2.2-2562.xcarchive`. The first archive try
+  stopped on the known version drift; `VERIFY_FIX=1` fixed it (the standing rule).
+- **Android:** Play internal track — versionCode 2562, Edit ID `16760309419073615837`, committed. An
+  independent track read shows internal = 2562 `completed`, and production unchanged (2027 `inProgress` 0.4
+  and 1717 `completed`). This was the first real run of `scripts/lib/google-play-auth.mjs`; it worked.
+- **Hotfix line:** Play's global versionCode floor is now 2562. A future `hotfix/3.2.0-anr-splash` build must
+  derive above 2562, so raise the `VERSION_CODE_OFFSET` of that branch.
+- **Fixed-in stamping (Step 14b):** `fixed-in:2562` on #282, #291, #296, #312, #317, #519 and #547. NOT stamped,
+  on purpose: #223 (the splash v2 fix is behind the PostHog flag `nonblocking_splash_v2`, which targets
+  `$app_build` 2027 only, so build 2562 runs it OFF) and #516 (share links work only after qariah.org serves the
+  `.well-known` files). Build 2562 is in `engagement.buildsToWatch`.
 - No R2 write. `DATA_VERSION` stays 9. `VERSION_CODE_OFFSET` stays 359.

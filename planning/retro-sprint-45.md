@@ -10,7 +10,9 @@ open. The owner merges it with a merge commit, never a squash. Detail: `planning
 
 Sprint 45 landed all the work that Pass B (TECH_DEBT #240) waits for, on one branch: the ANR v2 port, Pass A,
 the hot-file extraction, the player set, the QF sign-in fixes and the Phase 4 cleanup. The sprint finished all 14 tasks.
-The Tier-2 release boot gate and the two internal betas are **TBD (controller fills after the run)**.
+The Tier-2 release boot gate passed on both platforms at `c6f9e440` (version 3.2.2, build 2562). The two internal
+betas are out: TestFlight 3.2.2 (2562) and Play internal vc2562. One device step did not run: the removal of the
+only queue track (TECH_DEBT #258).
 
 ## What landed
 
@@ -62,10 +64,55 @@ The other 3 are new TECH_DEBT rows #250, #251 and #252. `/security-review`: no f
   `qariah_pixel_7`: 5/5 plus the #114 reciter-profile check. On iOS 26.5, `01-tabs` fails: that is the known
   TECH_DEBT #219. The run covered the merged commits `8fe2e440`, `90aac5d9` and `fef54bf0` in debug. Evidence:
   `~/claude/.scratch/sprint-45-kickoff-bootgate/`.
-- **Tier 2 (release boot gate, both platforms): TBD (controller fills after the run).** The device steps are in
-  "Regression suite" below.
-- **Stage 2 (regression suite):** TBD (controller decides). BrowserStack App Automate has had no minutes since
-  2026-09-07, so only a local run can happen.
+- **Tier 2 (release boot gate, both platforms): PASS** at `c6f9e440`, version 3.2.2 (2562). Evidence:
+  `~/claude/.scratch/sprint-45-tier2/`.
+  - **Android:** a release APK from `scripts/android-archive.sh`
+    (`~/qariah-releases/qariah-3.2.2-2562-c6f9e440.apk`) on the emulator `qariah_pixel_7` (Android 14). No
+    physical Pixel was attached. `dumpsys` confirms versionCode 2562. Smoke 4/4. Stage-2 regression suite 7/7.
+    0 FATAL and 0 ANR.
+  - **iOS:** a Release simulator build (`xcodebuild -sdk iphonesimulator`) on iPhone 16 Pro, iOS 18.2. Smoke
+    4/4. Regression suite 2/7 as written. The 5 failures are flow-selector faults, not app faults: the flows use
+    exact-label matches that iOS joins, and one flow uses the Maestro `back` command, which works on Android
+    only. Copies with wildcard selectors pass 5/5 (`ios-adapted-flows/` in the evidence folder). The flow files
+    did not change this sprint (TECH_DEBT #259).
+  - **Named device steps (Android / iOS):**
+    1. Listen rows; no translation row; no "Recitation Styles" row: PASS / PASS.
+    2. #114 single-rewayah reciter profile: PASS / PASS.
+    3. Mini player has no ✕; play and pause work: PASS / PASS.
+    4. Settings → Clear cache stops the audio, hides the mini player and the Android notification, and the
+       next play works: PASS / PASS. The simulator cannot show the iOS lock screen.
+    5. Remove the only queue track: **NOT RUN.** The queue view shows no ✕ on any row (TECH_DEBT #258).
+    6. Next works and the controls respond: PARTIAL. The "remove while the next track loads" case did not run
+       (the same finding).
+    7. Mushaf renders; a cold-start restore renders page 50 in 1.5 s; rotation renders: PASS / PASS.
+    8. Share, Copy, Bookmark (teal), Play from here and one reflections toggle: PASS / PASS. "Word-by-word" is
+       hidden because the flag `wordByWordTransliteration` is false, as on `qariah-main`.
+    9. Country filter, translation filter, and search with the keyboard open: PASS / PASS.
+    10. Translations download control: PASS / PASS.
+    11. Theme picker: PASS / PASS.
+    12. A `https://qariah.org/reciter/...` link opens the browser: as expected. `assetlinks.json` and
+        `apple-app-site-association` return HTML, and `pm get-app-links` shows `qariah.org: 1024`.
+  - **Not verifiable here:** the PostHog and Sentry telemetry (a release build and the simulator drop events
+    by design), and the QF sign-in (the run entered no credentials). The owner checks both on the beta.
+  - **New findings:** TECH_DEBT #258 to #262.
+- **Stage 2 (regression suite):** ran locally, as the Tier-2 lines above show. BrowserStack App Automate has had
+  no minutes since 2026-09-07.
+- **Internal betas (2026-10-13), both at `c6f9e440`:**
+  - **iOS:** TestFlight `com.qariah.app.beta` 3.2.2 (2562), QF prelive. Delivery UUID
+    `4c2e96ae-54e3-4941-a839-bb0c9015f49d`. Archive:
+    `~/Library/Developer/Xcode/Archives/2026-10-13/Qariah-beta-3.2.2-2562.xcarchive`. The first archive try
+    stopped on the known version drift; `VERIFY_FIX=1` fixed it (the standing rule).
+  - **Android:** Play internal track, versionCode 2562, Edit `16760309419073615837`, committed. An independent
+    track read shows internal = 2562 `completed`, and production unchanged (2027 `inProgress` 0.4 and 1717
+    `completed`). This was the first real run of the new `scripts/lib/google-play-auth.mjs` token helper. It
+    worked.
+  - **Play versionCode floor:** the floor is now 2562. A future `hotfix/3.2.0-anr-splash` build must derive
+    above 2562, so raise the `VERSION_CODE_OFFSET` of that branch.
+- **Fixed-in stamping (post-sprint Step 14b):** `fixed-in:2562` on #282, #291, #296, #312, #317, #519 and #547.
+  Two issues are NOT stamped, on purpose:
+  - #223: the splash v2 fix is behind the PostHog flag `nonblocking_splash_v2`. The flag targets `$app_build`
+    2027 only, so build 2562 runs it OFF.
+  - #516: the app side ships, but share links work only after qariah.org serves the `.well-known` files.
 - **CI on PR #583 (2026-10-13):** branding and TypeScript passed. Jest and the upstream `Gradle assembleDebug`
   job (`native-build.yml`) were still in progress when this retro was written.
 
@@ -76,7 +123,9 @@ The other 3 are new TECH_DEBT rows #250, #251 and #252. `/security-review`: no f
   empty. `.maestro/README.md` says so.
 - **Added:** no new flow. The sprint changed behaviour on surfaces that the smoke suite already opens. The new
   behaviour needs a device check, not a new standing flow.
-- **Device steps queued for the Tier-2 run** (manual or adb; the result goes in the handoff):
+- **Device steps queued for the Tier-2 run** (the run used the 12 named steps in "Verification" above. The queue
+  removal (item 4), the QF sign-in (item 8) and the telemetry check (item 9) did not run. Item 3 and the Notes
+  screen in item 6 have no recorded result):
   1. Mini player: no ✕; play and pause work on both platforms.
   2. Settings → Clear cache while audio plays: the audio stops, the mini player hides, the lock screen
      clears, and the next play works.
@@ -118,8 +167,11 @@ The other 3 are new TECH_DEBT rows #250, #251 and #252. `/security-review`: no f
 - **The PR #425 merge (`70cf5383`) lost the part-5 text of TECH_DEBT #218.** The PR #425 branch had extended
   the row to five parts. The `TECH_DEBT.md` conflict resolution kept the four-part text. This close puts part 5
   back.
-- **The sprint cut draft C 2 minutes before the review fix `3885b659`.** `upstream-draft/s45-218` has the `play()`
-  check but not the `loadTrackAtIndex` part of `3885b659`. Add that part before the owner posts draft C.
+- **The sprint cut draft C 2 minutes before the review fix `3885b659`.** `upstream-draft/s45-218` first had the
+  `play()` check but not the `loadTrackAtIndex` part of `3885b659`. The close added that part: the branch is now
+  at `89603129`, and the draft text says so.
+- **The queue view has no remove ✕, so the #237 fix has Jest coverage only.** The Tier-2 gate found this on both
+  platforms (TECH_DEBT #258).
 - **The T1 "byte-identical" claim did not survive T7.** `services/bootSplash/index.ts` now differs from the
   hotfix line in one import. This is correct code, but the ledger said otherwise until this close.
 
@@ -150,4 +202,8 @@ The other 3 are new TECH_DEBT rows #250, #251 and #252. `/security-review`: no f
   `AppInitializer` characterization test (B, at Pass B) · #254 local `tsc` runs out of heap with
   `ios/Pods` (A) · #255 QF notes paging is not proven live, and a truncated listing re-lists at each launch (B)
   · #256 an edit of a pulled reflection makes a new post (owner decision, B) · #257 upstream the three review
-  fixes in upstream files (B). Next id: #258.
+  fixes in upstream files (B).
+- **NEW from the Tier-2 gate:** #258 the queue view shows no remove ✕ (Medium, A) · #259 five regression flows
+  fail on iOS as written (A) · #260 Android `uiautomator` cannot see the full-player sheet (B) · #261 an iOS deep
+  link under an open Mushaf settings sheet (B) · #262 the mini player shows a placeholder image for some
+  reciters (B). Next id: #263.
