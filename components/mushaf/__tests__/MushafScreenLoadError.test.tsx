@@ -35,15 +35,32 @@ jest.mock('@/hooks/useGlassProps', () => ({USE_GLASS: false}));
 
 jest.mock('@/components/mushaf/main', () => ({
   __esModule: true,
-  default: () => null,
+  default: function MushafViewerStub() {
+    return null;
+  },
 }));
+
+const mockDk = {
+  initialized: false,
+  version: 0,
+  listeners: new Set<() => void>(),
+};
 
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
-    initialized: false,
+    get initialized() {
+      return mockDk.initialized;
+    },
     rewayah: 'hafs',
     getSurahStartPages: () => ({}),
     switchRewayah: jest.fn(() => Promise.resolve()),
+    subscribeCacheChanges: (listener: () => void) => {
+      mockDk.listeners.add(listener);
+      return () => {
+        mockDk.listeners.delete(listener);
+      };
+    },
+    getCacheVersion: () => mockDk.version,
   },
 }));
 
@@ -121,6 +138,9 @@ beforeEach(() => {
   mockPreload.state = 'failed';
   mockPreload.listeners.clear();
   mockPreload.initialize.mockClear();
+  mockDk.initialized = false;
+  mockDk.version = 0;
+  mockDk.listeners.clear();
   // react-test-renderer prints a deprecation notice under React 19.
   errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -164,4 +184,26 @@ it('shows the error once a load in progress fails', () => {
     mockPreload.listeners.forEach(listener => listener());
   });
   expect(texts()[0]).toBe("Couldn't load the mushaf");
+});
+
+// @ai The DK service can become ready with no preload-state change (the
+// preload settled first, or a DK init started elsewhere). The screen must
+// re-render on the DK cache signal, not wait for a preload notify.
+it('shows the mushaf when the text service becomes ready on its own', () => {
+  mockPreload.state = 'ready';
+  render();
+  expect(ofType(ActivityIndicator)).toHaveLength(1);
+  act(() => {
+    mockDk.initialized = true;
+    mockDk.version += 1;
+    mockDk.listeners.forEach(listener => listener());
+  });
+  expect(ofType(ActivityIndicator)).toHaveLength(0);
+  expect(
+    root().findAll(
+      node =>
+        typeof node.type === 'function' &&
+        node.type.name === 'MushafViewerStub',
+    ),
+  ).toHaveLength(1);
 });

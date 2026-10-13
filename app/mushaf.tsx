@@ -67,6 +67,10 @@ export default function MushafScreen() {
   // which awaits the DK init and always notifies, and shows a retry instead
   // of an endless spinner when the load fails. Qariah's deferred boot preload
   // (app/_layout.tsx, `deferMushafPreload`) runs through that same pipeline.
+  // @ai The preload can settle before the DK commit notifies, and a DK init
+  // started elsewhere never touches the preload state: re-render on the DK
+  // cache signal too, so `dkReady` below is never a stale read.
+  useSyncExternalStore(subscribeDkCache, getDkCacheVersion);
   const dkReady = digitalKhattDataService.initialized;
   const surahStartPages = dkReady
     ? digitalKhattDataService.getSurahStartPages()
@@ -289,6 +293,9 @@ export default function MushafScreen() {
 const subscribePreload = (listener: () => void): (() => void) =>
   mushafPreloadService.subscribe(listener);
 const getPreloadState = () => mushafPreloadService.state;
+const subscribeDkCache = (listener: () => void): (() => void) =>
+  digitalKhattDataService.subscribeCacheChanges(listener);
+const getDkCacheVersion = () => digitalKhattDataService.getCacheVersion();
 
 const surahNameOf = (surah: number): string =>
   surah >= 1 && surah <= 114 ? SURAHS[surah - 1].name : '';
