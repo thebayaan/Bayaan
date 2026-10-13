@@ -106,12 +106,12 @@ export function verseKeysToRange(verseKeys: string[]): string {
 
 // @ai-start
 /**
- * Notes per page (the `first` query param). The QF docs give no maximum for
- * `first`; 20 is the safe value (QF's other cursor lists cap at 20).
+ * Notes per page (the `limit` query param). The QF "Get all notes" page
+ * documents `limit` from 1 to 50 (default 20).
  */
-const NOTES_PAGE_SIZE = 20;
-/** Page cap: 250 pages x 20 = 5000 notes. It stops a loop on a bad cursor. */
-const NOTES_MAX_PAGES = 250;
+const NOTES_PAGE_LIMIT = 50;
+/** Page cap: 100 pages x 50 = 5000 notes. It stops a loop on a bad cursor. */
+const NOTES_MAX_PAGES = 100;
 
 function readNextCursor(res: unknown): string | null {
   if (!res || typeof res !== 'object') return null;
@@ -125,25 +125,30 @@ function readNextCursor(res: unknown): string | null {
  *
  * TECH_DEBT #244 (Stage-2 review): `GET /auth/v1/notes` is cursor-paginated.
  * The response carries `pagination.hasNextPage` / `endCursor`. The request
- * uses the params from the QF docs (user-related APIs, pagination section):
- * `first`, `after`, `before` and `last`, in the combinations `first + after`
- * or `last + before` only. `limit` and `cursor` are not valid params there,
- * and the NestJS API can reject an unknown param with a 400.
+ * params are `limit` and `cursor`:
+ *   - QF's own client, quran.com-frontend-next,
+ *     `src/utils/auth/types/Note/GetAllNotesQueryParams.ts`, types them as
+ *     `{cursor?, limit?, sortBy?, withAttachedEntities?}` for `GET notes`.
+ *   - The QF "Get all notes" page documents `limit` (1 to 50, default 20),
+ *     `cursor` and `sortBy`.
+ * The general `first` / `after` / `before` / `last` pagination section of the
+ * QF docs applies to other endpoints (for example bookmark collections), not
+ * to this one.
  *
  * Before this change one call read only the first page, so the notes
- * restore lost the rest. Now the function sends `{first}`, then
- * `{first, after: endCursor}` while `hasNextPage` is true. It stops at the
+ * restore lost the rest. Now the function sends `{limit}`, then
+ * `{limit, cursor: endCursor}` while `hasNextPage` is true. It stops at the
  * page cap, at an empty page, or when a page adds no new note (a cursor that
  * does not move).
  */
 export async function listNotes(): Promise<QfNote[]> {
   const out: QfNote[] = [];
   const seen = new Set<string>();
-  let after: string | null = null;
+  let cursor: string | null = null;
   for (let page = 0; page < NOTES_MAX_PAGES; page++) {
-    const query: {first: number; after?: string} = after
-      ? {first: NOTES_PAGE_SIZE, after}
-      : {first: NOTES_PAGE_SIZE};
+    const query: {limit: number; cursor?: string} = cursor
+      ? {limit: NOTES_PAGE_LIMIT, cursor}
+      : {limit: NOTES_PAGE_LIMIT};
     const res = await withQfCall('/notes', async () =>
       getQfSdk().auth.v1.notes.list(query),
     );
@@ -155,8 +160,8 @@ export async function listNotes(): Promise<QfNote[]> {
       added += 1;
     }
     const next = readNextCursor(res);
-    if (!next || added === 0 || next === after) break;
-    after = next;
+    if (!next || added === 0 || next === cursor) break;
+    cursor = next;
   }
   return out;
 }
