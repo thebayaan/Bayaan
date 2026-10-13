@@ -8,9 +8,8 @@
  *
  * Conforms to upstream's RFC-007 feature-flag layer (merge ebf37ea): same
  * `featureFlags as const` shape + `FeatureFlag` keyof type + `isFeatureEnabled`
- * reader. Qariah extends with extra fork-only keys (qfAuth, qfUserStateSync,
- * ayahFollowAlong) — these widen the `FeatureFlag` union automatically via
- * `keyof typeof`.
+ * reader. Qariah extends it with extra fork-only keys, which widen the
+ * `FeatureFlag` union automatically via `keyof typeof`.
  *
  * Status legend on each flag:
  *   - `// v2`        — final state for v2 launch
@@ -62,17 +61,6 @@ export const featureFlags = {
 
   /** Sleep timer. Standard Quran-app feature. */
   sleepTimer: true, // v2
-
-  // ───────── Qariah-only features ─────────
-
-  /** QF OAuth sign-in flow. Upstream has no auth. */
-  qfAuth: true, // v2
-
-  /** Sync user state to QF user-data API. Restore-on-reinstall. */
-  qfUserStateSync: true, // v2
-
-  /** Ayah follow-along highlight. Works for reciters with timing data. */
-  ayahFollowAlong: true, // v2 (degrades gracefully when timing data is missing)
 
   // ───────── Sprint 8 — feedback-driven home rows (Qariah-only) ─────────
 

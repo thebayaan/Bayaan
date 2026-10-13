@@ -67,7 +67,10 @@ export function getAllCountries(): CountryInfo[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Look up a country by slug; returns reciters whose `country` matches. */
-export function getRecitersByCountry(countrySlug: string): Reciter[] {
-  return RECITERS.filter(r => r.country && slugify(r.country) === countrySlug);
+/** True when the reciter's `country` has this slug. The Browse filter uses it. */
+export function reciterMatchesCountry(
+  reciter: Reciter,
+  countrySlug: string,
+): boolean {
+  return !!reciter.country && slugify(reciter.country) === countrySlug;
 }

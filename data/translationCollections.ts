@@ -51,6 +51,17 @@ function slugifyLanguage(name: string): string {
   return name.toLowerCase().trim().replace(/\s+/g, '-');
 }
 
+/** True when the reciter's `translation` has this slug. The Browse filter uses it. */
+export function reciterMatchesTranslation(
+  reciter: Reciter,
+  languageSlug: string,
+): boolean {
+  return (
+    !!reciter.translation &&
+    slugifyLanguage(reciter.translation) === languageSlug
+  );
+}
+
 /**
  * All translation languages present in the active catalog, with their
  * reciter counts. Empty when no reciter has `Reciter.translation` set.

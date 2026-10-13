@@ -44,6 +44,8 @@ import {resolveRewayahFromName} from '@/services/rewayah/RewayahIdentity';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useHeaderHeight} from 'expo-router/react-navigation';
 import branding from '@/config/branding';
+import {reciterMatchesCountry} from '@/data/countryCollections';
+import {reciterMatchesTranslation} from '@/data/translationCollections';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useBottomInset} from '@/hooks/useBottomInset'; // @ai B1: mini-player-aware bottom padding
@@ -269,30 +271,12 @@ export default function BrowseReciters({
       });
     }
 
-    // Sprint 14 — country filter. Slug-compares to `Reciter.country`
-    // (kebab-case via `slugify`) so the user feedback "tap country →
-    // show only reciters from that country" works the same way as the
-    // surahId / teacher / student filters above.
+    // Qariah: country and translation-language filters (S14, S15.5).
     if (country) {
-      const slugify = (s: string): string =>
-        s.trim().toLowerCase().replace(/\s+/g, '-').replace(/-+/g, '-');
-      result = result.filter(
-        reciter => reciter.country && slugify(reciter.country) === country,
-      );
+      result = result.filter(r => reciterMatchesCountry(r, country));
     }
-
-    // Sprint 15 (S15.5) — translation-language filter. Slug-compares to
-    // `Reciter.translation` lowercased and dash-separated, matching
-    // `slugifyLanguage` in `data/translationCollections.ts`. Empty-string
-    // and null translations don't match.
     if (translation) {
-      const slugifyLang = (s: string): string =>
-        s.toLowerCase().trim().replace(/\s+/g, '-');
-      result = result.filter(
-        reciter =>
-          reciter.translation &&
-          slugifyLang(reciter.translation) === translation,
-      );
+      result = result.filter(r => reciterMatchesTranslation(r, translation));
     }
 
     if (searchQuery.trim()) {

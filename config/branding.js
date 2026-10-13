@@ -10,8 +10,8 @@
  * upstream's flat fields (appName, appSlug, urlScheme, bundleId, supportUrl,
  * termsUrl, privacyUrl, shareBaseUrl, emailProductName, catalog) are present
  * verbatim so PR #237's call-site changes drop in cleanly once merged. Qariah
- * extension fields (urls.home, urls.github, theme, assets, analytics, auth,
- * storageKeyPrefix, associatedDomain) live alongside.
+ * extension fields (urls.github, assets, storageKeyPrefix, associatedDomain
+ * and others) live alongside.
  *
  * **Why CommonJS, not TypeScript?** This file is loaded directly by Expo CLI
  * (`@expo/config` → `@expo/require-utils`) when evaluating `app.config.ts`.
@@ -113,16 +113,11 @@ const branding = {
 
   /** Extra URLs beyond upstream's flat support/terms/privacy/share fields. */
   urls: {
-    home: 'https://qariah.org',
     github: 'https://github.com/Qariah',
   },
 
   /** AsyncStorage key prefix for user-data keys. */
   storageKeyPrefix: '@qariah',
-
-  theme: {
-    defaultPrimaryColor: 'Indigo',
-  },
 
   assets: {
     appIcon: {
@@ -152,10 +147,6 @@ const branding = {
       backgroundColor: '#a4bba9',
       backgroundColorDark: '#2f5059',
     },
-  },
-
-  analytics: {
-    posthogApiKeyEnvVar: 'EXPO_PUBLIC_POSTHOG_API_KEY',
   },
 
   /**
@@ -337,23 +328,6 @@ const branding = {
     return listCommunityReflectionsByAyah(chapterId, verseNumber, locale);
   },
 
-  auth: {
-    enabled: true,
-    provider: 'qf',
-    qfOAuthBaseUrl: 'https://oauth2.quran.foundation',
-    qfApiBaseUrl: 'https://apis.quran.foundation',
-    qfClientIdEnvVar: 'EXPO_PUBLIC_QF_CLIENT_ID',
-    qfClientSecretEnvVar: 'QF_CLIENT_SECRET',
-    scopes: [
-      'openid',
-      'offline_access',
-      'user',
-      'collection',
-      'content',
-      'post.read',
-      'comment.read',
-    ],
-  },
   // NOTE: A second `homeRowConfig` literal previously sat here (Bayaan's
   // hardcoded 12-row default, carried in from an upstream merge). JavaScript
   // object-literal duplicate-key semantics meant THIS later block silently
