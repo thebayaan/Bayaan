@@ -28,7 +28,7 @@ name and properties as the hotfix line (`git show origin/hotfix/3.2.0-anr-splash
 `cold_start_began` reach PostHog from the release build.
 **Fork-discipline flags:** new files under `services/bootSplash/` — #507 already carries its ledger note.
 
-- [ ] Task 1
+- [x] Task 1
 
 ### Task 2: Remove the mini-player ✕ (TECH_DEBT #227) before Pass A
 
@@ -46,7 +46,7 @@ TECH_DEBT #227 RESOLVED (it moves to the archive at close).
 plays/pauses on both platforms.
 **Fork-discipline flags:** retires a divergence (ledger note).
 
-- [ ] Task 2
+- [x] Task 2
 
 ### Task 3: Pass A — merge `upstream/develop` at `8504298b` (TECH_DEBT #226)
 
@@ -69,7 +69,7 @@ workflow's command) green; prettier check on the changed files clean; `git merge
 Translations download, verse actions Share + Word-by-word, notes screen, theme picker.
 **Fork-discipline flags:** absorption; ledger updates in the same merge or the next commit.
 
-- [ ] Task 3
+- [x] Task 3
 
 ### Task 4: Clear cache pauses the player first (rewrite of closed PR #424)
 
@@ -146,7 +146,7 @@ M4: sign-out clears the previous account's notes, queue and restore flags. Hold 
 **Functional acceptance:** jest. Tier-2 device step: QF sign-in, sign-out, sign-in on both platforms.
 **Fork-discipline flags:** Qariah-only code (`services/auth/`, `services/userState/`).
 
-- [ ] Task 8
+- [x] Task 8
 
 ### Task 9: Remove three dead flags (TECH_DEBT #229) and the dead `qariah*` flags (TECH_DEBT #230)
 
@@ -159,7 +159,7 @@ keep the rest and write the reason in the TECH_DEBT row. Keep the `RecitersView.
 **Functional acceptance:** jest. Tier-2 device step: the Listen tab rows are the same as before.
 **Fork-discipline flags:** Qariah-only flags; ledger note if `RecitersView.tsx` changes.
 
-- [ ] Task 9
+- [x] Task 9
 
 ### Task 10: Remove `expo-auth-session` (TECH_DEBT #231) and pin `react-native-mmkv` 4.2.0 (TECH_DEBT #232)
 
@@ -171,7 +171,7 @@ apply. `pod install` (UTF-8 locale) and an Android `expo prebuild --no-install` 
 **Functional acceptance:** native change → Tier 2 owed on both platforms.
 **Fork-discipline flags:** none.
 
-- [ ] Task 10
+- [x] Task 10
 
 ### Task 11: One Google Play token helper + probe review dates (TECH_DEBT #234) and shared script helpers (TECH_DEBT #246) [parallel]
 
@@ -187,7 +187,7 @@ without error; `bash ~/.claude/bin/check-portable-paths.sh` exit 0.
 **Functional acceptance:** node tests + dry runs.
 **Fork-discipline flags:** Qariah-only scripts.
 
-- [ ] Task 11
+- [x] Task 11
 
 ### Task 12: Adopt loop draft PR #518 (share links open the app)
 
@@ -199,7 +199,7 @@ and `android/app/src/main/AndroidManifest.xml` still match `npx expo config --ty
 capability on `com.qariah.app.beta`.
 **Fork-discipline flags:** branding field `associatedDomain`.
 
-- [ ] Task 12
+- [x] Task 12
 
 ### Task 13: Upstream drafts for the owner (not posted)
 
@@ -223,3 +223,23 @@ absorption after upstream merges `feature/qf-integration`." Status DECIDED, work
 **Acceptance:** the rows read correctly; no other row changes.
 
 - [x] Task 14
+
+---
+
+## Integration notes (controller)
+
+- Helper worktrees are blocked by a session hook; implementers run with Agent `isolation: worktree`. Branches:
+  Task 1 → `sprint-45-mainline` (d4b1b381) · Task 2 → `s45-task2-remove-x` (bcf5200a) · Task 3 → `s45-task3-pass-a`
+  (214c0933) · Task 8 → `s45-task8-qf-signin` (base 367a18c1) · Task 11 → `s45-task11-scripts` (df560079, base 367a18c1).
+- Follow-ups from the Pass A review (below threshold): (a) `services/userState/postsRestore.ts` matches
+  `n.verseKey === "S:A"`; split-verse reflections are stored at `"S:A:W"` → compare `hafsVerseOfAnchor()` (fix after
+  Task 8 integrates; Task 8 also edits this file). (b) `waitForSettingsHydration()` has no exit when the
+  `mushaf-settings` read rejects (QARIAHV2-20) → spinner, no retry view → TECH_DEBT row at close.
+- Owner items for GATE 2: Pass A visible changes (reflections toggle position/"Learn more" link, popup without Arabic
+  verse/footer, inline card position, bookmark tint teal), new upstream workflow `native-build.yml`; Task 8 H3 edit
+  recreates the post (likes/comments lost); sign-out dialog copy.
+- Integration fix-ups owed: restore `ios/Podfile.lock` to the base version (Task 10 committed checksum-only churn);
+  fix the stale comment `config/branding.js` ~L183 ("flags remain as deprecation telegraphs") and
+  `docs/operations/regression-test-plan.md` ~L365 (`qariahTranslationsRow`).
+- Task 12 owner prerequisites: qariah.org must serve `/.well-known/apple-app-site-association` and
+  `/.well-known/assetlinks.json` (today both return the HTML home page); the beta App ID needs Associated Domains.
