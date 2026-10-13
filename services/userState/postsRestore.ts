@@ -41,7 +41,11 @@ import * as Auth from '@/services/auth/qfOAuth';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {ensureAccountVerified} from './accountCleanup'; // @ai
-import {getPendingPostDeleteIds, retryPendingPostDeletes} from './notesSync'; // @ai
+import {
+  getPendingPostDeleteIds,
+  hafsVerseOfAnchor,
+  retryPendingPostDeletes,
+} from './notesSync'; // @ai
 
 interface QrPostReference {
   chapterId?: number | string;
@@ -222,7 +226,9 @@ export async function syncQfPostsToLocal(): Promise<SyncOutcome> {
         // reflections like "Subhanallah".
         const candidates = allNotes.filter(
           n =>
-            n.verseKey === verseKey &&
+            // A note on part of a split Hafs verse is anchored at a word
+            // ("S:A:W"); QF posts name the whole verse. // @ai
+            hafsVerseOfAnchor(n.verseKey) === verseKey &&
             !n.qfPostId &&
             (n.content ?? '').trim() === body,
         );

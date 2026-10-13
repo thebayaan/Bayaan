@@ -22,6 +22,8 @@ let mockPendingIds: string[] = [];
 jest.mock('../notesSync', () => ({
   retryPendingPostDeletes: (hash: string) => mockRetryPendingPostDeletes(hash),
   getPendingPostDeleteIds: () => Promise.resolve([...mockPendingIds]),
+  hafsVerseOfAnchor: (anchor: string) =>
+    anchor.split(':').slice(0, 2).join(':'),
 }));
 
 const mockMyPosts = jest.fn();
@@ -44,11 +46,14 @@ const mockAddNote = jest.fn(async (verseKey: string) => ({
   verseKey,
 }));
 
+const mockGetAllNotes = jest.fn(async (): Promise<unknown[]> => []);
+const mockPatchNoteQfIds = jest.fn(async (..._args: unknown[]) => undefined);
+
 jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
   verseAnnotationService: {
-    getAllNotes: jest.fn(async () => []),
+    getAllNotes: () => mockGetAllNotes(),
     addNote: (verseKey: string) => mockAddNote(verseKey),
-    patchNoteQfIds: jest.fn(async () => undefined),
+    patchNoteQfIds: (...args: unknown[]) => mockPatchNoteQfIds(...args),
   },
 }));
 
@@ -95,6 +100,22 @@ describe('posts pull', () => {
     });
     expect(mockAddNote).toHaveBeenCalledTimes(1);
     expect(mockAddNote).toHaveBeenCalledWith('2:1');
+  });
+
+  it('links a post to a local note on a split-verse anchor', async () => {
+    // A note on part of a split Hafs verse is stored at a word anchor
+    // ("S:A:W"); the QF post names the whole verse ("S:A").
+    mockGetAllNotes.mockResolvedValue([
+      {id: 'note-split', verseKey: '2:255:4', content: 'body post-42'},
+    ]);
+
+    const result = await syncQfPostsToLocal();
+
+    expect(mockPatchNoteQfIds).toHaveBeenCalledWith('note-split', {
+      qfPostId: 'post-42',
+    });
+    expect(result).toMatchObject({kind: 'ok', matched: 1, created: 1});
+    expect(mockAddNote).not.toHaveBeenCalledWith('2:255');
   });
 
   it('pulls nothing while the account check fails', async () => {
