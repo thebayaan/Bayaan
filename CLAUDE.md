@@ -36,12 +36,13 @@ For the full reasoning, see `planning/adr-qariah-0001-fork-and-rebrand.md` and `
 
 - `qariah-main` — primary working branch. Tracks `origin/qariah-main`. Periodically merges `upstream/develop`.
 - `release/{version}` and `hotfix/{version}-{topic}` — cut when a release must ship off a base that is NOT current `qariah-main`.
-  **Two production lines are live (2026-10-04), one for each store:**
+  **Two production lines are live (2026-10-13), one for each store:**
   - **`release/3.2.0-pre-sdk56`** — **iOS** production: 3.2.1 (1718), phased release COMPLETE (100%)
     since 2026-09-04. Built from `beb35bb3`, which is on this branch. The branch HEAD also carries the
     beta 1767 work that came after it.
   - **`hotfix/3.2.0-anr-splash`** — **Android** production: 3.2.1 (vc2027, commit `b5b032f9`), Play
-    production staged at 20% (vc1717 `completed` serves the other users). Cut from `beb35bb3`, not from
+    production staged at 40% since 2026-10-11 (20% from 2026-09-28; vc1717 `completed` serves the other
+    users). Cut from `beb35bb3`, not from
     the release branch HEAD. `VERSION_CODE_OFFSET` is 734 on this branch and 359 on `qariah-main`; never
     carry 734 to `qariah-main`. The hotfix plan is on this branch only: `planning/anr-hotfix-v2-plan.md`.
 
@@ -206,9 +207,10 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - Estimate perf wins from the parallel-batch MAX, not a single service's cost; a "defer X" lever is worthless if X is a first-install-only cost — check the work recurs for the cohort that actually hangs (S30, S34). Size perf/compat levers against the UN-suppressed population (PostHog HogQL) — Play vitals' ~50/day privacy floor hides the tail (S34). Ship a report-only decomposition probe before an opaque fix; prove the DETECTOR fires on-device, not just its emission machinery (S34, S35). A low-RAM device proves a memory-detector fires, not the OOM repro (S35).
 - Verify a proposed fix against the SHIPPING config before implementing — the #223 `{allowStale}` "fix" was a no-op; a boot-step name in telemetry is a symptom location, not necessarily a blocking op (S39). Probe live state before committing infrastructure on an unverified assumption — probe-then-revert moves the risk into the audit step (S20).
 - For any touch-dead/freeze signal require a PHYSICAL finger (mirror/inspection tools inject events and nearly got a real freeze dismissed); when a fix "doesn't work," measure the next binary with a discriminator probe (JS-alive heartbeat, capture-phase touch probe), don't guess the next layer (Redmi). A user-reporting device with ZERO telemetry: the gating action is getting the diagnostic build RUN on it, not more code archaeology (post-S33).
-- TS 6.0 (SDK 56) CLI compiles need `--ignoreConfig` when a `tsconfig.json` exists. TS5112 hard-errors with NO emit, so a `|| true`-guarded `tsc <file>` followed by `test -f out.js` fails silently. It bit `eas-update-preview.yml` + `scripts/eas-cloud.sh` (both compile `app.config.ts` for eas-cli) (S41).
-- Jest: a change adding a transitive native import (AsyncStorage/MMKV) needs an auto-applied `__mocks__` node-module mock (S32); `DROP_NON_PROD_INGESTION` no-ops capture in jest — capture-asserting tests mock `expo-device` (`isDevice:true`) + `__DEV__:false` (S36); RNTL-13.3 + react-test-renderer-19 + jest-expo-56 needs the `moduleNameMapper` react/react-test-renderer single-instance pin — cache clears don't fix it (S40).
+- TS 6.0 (SDK 56) CLI compiles need `--ignoreConfig` when a `tsconfig.json` exists. TS5112 hard-errors with NO emit, so a `|| true`-guarded `tsc <file>` followed by `test -f out.js` fails silently. It bit `eas-update-preview.yml` + `scripts/eas-cloud.sh` (both compile `app.config.ts` for eas-cli) (S41). Local `npx tsc --noEmit` runs out of heap while `ios/Pods` exists, because `tsconfig.json` includes `**/*.json`: run it with `NODE_OPTIONS=--max-old-space-size=8192` until the TECH_DEBT #254 fix lands (S42, S45).
+- Jest: a change adding a transitive native import (AsyncStorage/MMKV) needs an auto-applied `__mocks__` node-module mock (S32); `DROP_NON_PROD_INGESTION` no-ops capture in jest — capture-asserting tests mock `expo-device` (`isDevice:true`) + `__DEV__:false` (S36); RNTL-13.3 + react-test-renderer-19 + jest-expo-56 needs the `moduleNameMapper` react/react-test-renderer single-instance pin — cache clears don't fix it (S40). Run the full suite with `BAYAAN_OVERLAY_DB_DIR=bundled`, as CI does; without it, a local run skips the all-DB (`*.alldbs`) suites (S45).
 - NEVER install with `npm install --no-package-lock` (or `--no-save --no-package-lock`): it re-resolves ALL of `node_modules` off-lockfile with ZERO git diff, so every gate run before it is invalid. Recover with `npm ci`, then re-run the gates. A pod-install "differs from Pods/Local Podspecs" error means check `node_modules` against `package-lock.json` FIRST (S42).
+- A branch cut from an older base can merge with NO textual conflict and still break a seam that the newer base moved. After each integration merge, run tsc and the full Jest suite, and read each seam that the newer base changed. Sprint 45: Task 8 (cut before Pass A) still matched whole-verse keys in `postsRestore.ts`, and Pass A stores split-verse notes at word anchors (`e7bdfa16`) (S45).
 - Maestro runs flows in DIRECTORY order, which is NOT alphabetical — write each flow order-independent, `clearState` at entry (the restoreSession push yanks a mid-flow screen), and select rows by text regex rather than device-fragile point taps (S42).
 - `git reset --hard` only on a clean `git status` (S15). Absolute-path writes from a worktree can land in the wrong working tree — prefer paths under `git rev-parse --show-toplevel` (S37). Plan files are created INSIDE the sprint worktree so they version with the sprint (S17).
 
@@ -228,7 +230,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - SDK auto-derived method names are unreliable for placeholder-path shapes — default to `…v1.raw.<operationId>`; `OperationRequest.path` (not `pathParameters`) carries path params; HTTP delete maps to `remove` (S21, S23, S18).
 - Read-endpoints can be user-scoped at the resolver layer despite a scope-free URL — probe live before building UI on them; read the actual API surface (identity model) before writing client code (S21, S11).
 - Defensive-unwrap every SDK `unknown` response (Array | wrapper-object | record shapes + `Array.isArray` guard) — brand-new accounts return shapes the spec doesn't pin (S17). `expo-crypto.digestStringAsync` is async — watch when porting sync hash patterns (S11).
-- `@quranjs/api/public` cannot exchange tokens for confidential clients (`clientType !== "public"` reject) — keep the custom exchange/refresh until QF issues a public client (TECH_DEBT #53) (S17). When porting a "looks-correct" custom HTTP client to an SDK, probe one live round-trip — the `/collections` 404 was silent for 13 sprints (S17).
+- `@quranjs/api/public` cannot exchange tokens for confidential clients (`clientType !== "public"` reject) — keep the custom exchange/refresh until QF issues a public client (TECH_DEBT #53) (S17). When porting a "looks-correct" custom HTTP client to an SDK, probe one live round-trip — the `/collections` 404 was silent for 13 sprints (S17). Take a parameter contract from the vendor's OWN client code for that endpoint, not from a generic docs section: QF notes page with `limit` + `cursor` (`pagination.endCursor`), not the generic `first` / `after` — a reviewer caught the wrong pair (S45, TECH_DEBT #255).
 - An SPA marketing site returns 200 + the homepage for every path — probe with a content-hash compare, not a status code (S32). A `canOpenURL(scheme)`-gated link with a URL fallback is a dead-link trap — use `openURL()` directly + an Alert fallback + `LSApplicationQueriesSchemes` (S32). Committed native config (`Info.plist`, `AndroidManifest.xml`) drifts from `app.config.ts` — mirror plugin-driven values into the committed files AND set the plugin option that stops prebuild re-adding them (S32).
 
 ### Observability & triage
@@ -255,7 +257,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 
 ### Process, agents & docs
 
-- One worktree per concurrent agent (hard-rule #10); pre-commit shared-config seams inline BEFORE dispatching agents (S13); sub-agents branch off the sprint head and get cherry-picked back — expect one DIVERGENCE_LEDGER merge conflict when two add sections (S17, S26).
+- One worktree per concurrent agent (hard-rule #10); pre-commit shared-config seams inline BEFORE dispatching agents (S13); sub-agents branch off the sprint head and get cherry-picked back — expect one DIVERGENCE_LEDGER merge conflict when two add sections (S17, S26). Start each parallel implementer with the Agent tool's `isolation: worktree`: a session hook can block writes outside the session worktree, so a hand-made `git worktree add` path fails (S45). After a rate-limit stop, check each agent's worktree (`git status`, the last commit), then resume that agent with SendMessage; do not start a new agent on the same task (S45).
 - Mock-first for visual features — lock the frame with the user before code (S19). Mid-sprint scope expansion is fine when the user is foreground-steering; kickoff scope is a hypothesis (S26). Land safe subsets, defer the risky half with the prototype documented (2026-06-01).
 - "Make sure I have a weekly/daily job" usually means VERIFY run-health (`gh run list`), not build one (S37). `gh`-based GitHub writes inside Actions are unreliable with a persisted checkout credential — use `actions/github-script` (`github.rest.*`) (S37). GH Actions org-billing failures fail ALL checks identically ("job was not started…") — billing infra, not code; local equivalence = reviewer agent + branding grep + tsc (2026-05-25). Branch-protection API needs GitHub Pro on private repos (S26). The `iam.disableServiceAccountKeyCreation` org-policy workarounds live in TECH_DEBT #94 (2026-05-25).
 - **A scheduled run ends after its report. Owner follow-up starts a NEW session** (2026-09-27). A desktop scheduled task skips a firing while its previous run is still in progress, so a scheduled session that turns into owner work can silently cost the next day's run ([desktop scheduled tasks](https://code.claude.com/docs/en/desktop-scheduled-tasks)). In a scheduled session, answer only short questions; for real work, say "Start a new session for this, so tomorrow's run is not skipped." Every scheduled run starts with `scripts/run-start.sh <task>` and ends with `scripts/run-end.sh <task> <status>`, which posts a `run-health` line on the pinned "Daily card" issue.
@@ -275,6 +277,23 @@ The durable operational rules distilled + deduplicated from every dated entry th
 
 ## Last updated
 
+2026-10-13 — **Sprint 45 (Pre-Pass-B foundation) closed. PR [#583](https://github.com/omar-zarka/qariah-v2/pull/583) is open; the owner merges it with a merge commit, never a squash.** Retro: `planning/retro-sprint-45.md`. Handoff: `planning/handoffs/handoff-sprint-45.md`.
+
+Production did not change. Android 3.2.1 (vc2027, `hotfix/3.2.0-anr-splash`) is at 40% in Play production since 2026-10-11, and vc1717 serves the other users. iOS 3.2.1 (1718) is at 100%. Live state: `docs/operations/active-rollout.json`.
+
+1. **What landed on the sprint branch** (it is on `qariah-main` only after PR #583 merges):
+   - The ANR v2 port (PR #507 + PR #471, hard-rule #16).
+   - Pass A: a merge commit (`817bc20b`) of upstream `8504298b`, TECH_DEBT #226.
+   - The player set: #227 (the ✕ is gone), #235 (Clear cache pauses first), #218 part 5 (PR #425), #237 (`removeFromQueue`).
+   - #243: the Qariah code left the hot upstream files (about 2,410 → about 1,028 lines).
+   - #244: the QF sign-in fixes. Phase 4: #229–#232, #234, #246. Loop draft PR #518 (share links, refs #516).
+2. **Verification.** Tier 1 is green (PR #583 body). The kickoff debug boot gate passed on both platforms. **Tier-2 release boot gate and the internal betas (version 3.2.2, build TBD): TBD (controller fills after the run).**
+3. **Nothing went upstream.** The drafts for #237, #235, #218 and the Bayaan #315 reply wait for the owner in `planning/upstream-drafts/sprint-45/`. A parallel session posted Bayaan #362 and #363 (TECH_DEBT #249) on 2026-10-12.
+4. **Owner items (GATE 2):** the Pass A visible changes, the sign-out dialog copy, the H3 trade-off (#256) and the upstream `native-build.yml` workflow (#252). The handoff lists each one.
+5. **Next:** Pass B (#240) after PR #583 merges, then Pass C (#242). New TECH_DEBT rows #250–#257; the next id is #258.
+
+New standing rules (2026-10-13), folded into "Verification & testing", "QF / OAuth / SDK" and "Process, agents & docs" above: use the Agent tool's `isolation: worktree` for parallel implementers; take an API parameter contract from the vendor's own client code; run tsc and full Jest after each integration merge and read the moved seams; resume a rate-limited agent with SendMessage after a worktree check; run Jest with `BAYAAN_OVERLAY_DB_DIR=bundled`; give local `tsc` an 8 GB heap while `ios/Pods` exists.
+
 2026-10-04 — **The Mac moved back to the `omarzarka` account; the daily triage now runs in the cloud; a repo audit opened PRs #528–#530; Android 3.2.1 (vc2027) passed Play review at 20%.** Ops and docs session (2026-10-03/04), NOT a sprint. No app-runtime code changed on `qariah-main`.
 
 ⚠️ **Read this before you reason about "which build are we on".** Each store ships from a different branch, and neither branch is `qariah-main`.
@@ -291,7 +310,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
    - [#530](https://github.com/omar-zarka/qariah-v2/pull/530) (merged 2026-10-04) — `lint.yml` (TypeScript and a JS duplicate-key check, blocking) and `test.yml` (Jest and the `node --test` script tests) now run on `qariah-main`. Before it, no CI test gate and no CI typecheck gate ran there. `scripts/check-ci-health.mjs` raises an ALERT when a required gate is disabled, failing or silent. `scripts/local-pr-checks.mjs` needs a run of each required gate (`adopt.requiredWorkflows`).
    - [#529](https://github.com/omar-zarka/qariah-v2/pull/529) (merged 2026-10-04) — `scripts/android-upload-play.sh --track=production` needs an explicit `--status`, and it refuses while a staged rollout is live. It also deletes `.github/workflows/promote-beta-to-prod.yml` (it never ran a job) and `scripts/release-cadence.sh`.
    - [#528](https://github.com/omar-zarka/qariah-v2/pull/528) (merged 2026-10-04) — saves the `qariah-rfc-author` skill, the "Write upstream RFCs" rules and `scripts/rfc-leak-check.sh`, which scans an upstream branch for fork-internal text before the push.
-4. **The production ANR fix is NOT on `qariah-main` yet.** PRs #472 and #506 merged into `hotfix/3.2.0-anr-splash` only. Draft PR [#507](https://github.com/omar-zarka/qariah-v2/pull/507) and PR [#471](https://github.com/omar-zarka/qariah-v2/pull/471) carry the port (hard-rule #16). #507 still owes both boot gates.
+4. **The production ANR fix is NOT on `qariah-main` yet.** PRs #472 and #506 merged into `hotfix/3.2.0-anr-splash` only. Draft PR [#507](https://github.com/omar-zarka/qariah-v2/pull/507) and PR [#471](https://github.com/omar-zarka/qariah-v2/pull/471) carry the port (hard-rule #16). #507 still owes both boot gates. **(2026-10-13: Sprint 45 merged #507 and #471 into its branch; they reach `qariah-main` with PR [#583](https://github.com/omar-zarka/qariah-v2/pull/583). See the entry above.)**
 5. **The daily auto-sprint stays DISABLED** until the Android soak ends (owner decision 2026-09-27). Only the owner re-enables it.
 
 **New standing rule (2026-10-04):** Play does not serve a production release until Google's review approves it. It is in "Versioning & publishing" above.

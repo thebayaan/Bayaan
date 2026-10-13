@@ -13,7 +13,9 @@ Sprint 44 was the exploratory alpha on `qariah/one-player-alpha`, which never me
 - **TECH_DEBT #245:** adopt Bayaan's sync engine with a Qariah-run BFF, at a Pass D absorption after upstream
   merges `feature/qf-integration`. No sync work in this sprint beyond #244.
 - **TECH_DEBT #249:** hold both drafts (`feat/qf-bff-base`, RFC-022). Post `feat/qf-bff-base` when the #245
-  work starts.
+  work starts. **Superseded the same day:** a parallel session posted both on 2026-10-12, as Bayaan
+  [#362](https://github.com/thebayaan/Bayaan/pull/362) (`qfBffBase`) and [#363](https://github.com/thebayaan/Bayaan/pull/363)
+  (RFC-022). The #249 row on `qariah-main` says POSTED. This sprint posted nothing.
 - **Publish:** internal TestFlight beta + Play internal track. Android 2027 is in Play production at 40%, so
   the internal track no longer carries the soak.
 
@@ -36,6 +38,7 @@ player set — together with the QF sign-in fixes and the Phase 4 cleanup, on on
 ## Stories (in dependency order)
 
 ### S45.1 — Land PR #507 (ANR v2 port, hard-rule #16) and PR #471
+- [x] **Done:** `cde7a184` (#507) + `d4b1b381` (#471). One `boot_splash_flag_resolved` emission. Tier 2: TBD.
 - Merge `origin/qariah/anr-hotfix-v2-main-port` into the sprint branch with a merge commit. Resolve the
   `DIVERGENCE_LEDGER.md` and `TECH_DEBT.md` conflicts by keeping both sides' rows.
 - Merge `origin/qariah/boot-splash-flag-telemetry` (#471). If #507 already emits `boot_splash_flag_resolved`
@@ -44,6 +47,7 @@ player set — together with the QF sign-in fixes and the Phase 4 cleanup, on on
   and the same `$app_build` targeting as the hotfix line. The Tier-2 boot gate at close covers both PRs.
 
 ### S45.2 — Pass A: absorb `upstream/develop` up to `8504298b` (TECH_DEBT #226)
+- [x] **Done:** merge commit `817bc20b` (34 files conflicted); ledger + TECH_DEBT `214c0933`. `8504298b` is an ancestor of HEAD.
 - `git merge 8504298b` (a merge commit, never squash, S41). Resolve the 33 conflicts. Follow
   `planning/upstream-absorption-carplay-widgets-plan.md` §5 and the absorption policy in
   `planning/simplify-divergence-review-2026-10-12.md` §3b: take upstream for format-only hunks,
@@ -57,6 +61,7 @@ player set — together with the QF sign-in fixes and the Phase 4 cleanup, on on
   `git merge-base --is-ancestor 8504298b HEAD`. Ledger rows for RFC-018 + #292/#298 marked "Upstream merged".
 
 ### S45.3 — Player set: #227, #424 rewrite, #425, #237
+- [x] **Done:** #227 `55405337` + `bcf5200a`; #424 rewrite `0daa40d1`; #425 `70cf5383`; #237 `ef9c53ff`; plus `8c13a7a2`, `4a2f2a9d`. `04-mini-player-close` deleted.
 - **#227:** remove the mini-player ✕ and `playerStore.stop()` from `MiniPlayer` + `FloatingPlayer` (port
   `d27aa0b2` + `67741e1f` from PR #284; Pass A may already resolve part of it toward upstream).
 - **#424 (rewrite, TECH_DEBT #235):** Settings → Clear cache stops audio first. `cleanup()` pauses the player
@@ -68,6 +73,7 @@ player set — together with the QF sign-in fixes and the Phase 4 cleanup, on on
   #425 green; the Maestro flow `04-mini-player-close` is retired or rewritten.
 
 ### S45.4 — Move Qariah code out of the hot upstream files (TECH_DEBT #243)
+- [x] **Done:** `a324f979`, `fba10d0b`, `c7c1b437`, `3c6b217a`. About 2,410 → about 1,028 Qariah lines; event names unchanged. The `appBoot.ts` item moves to #240.
 - `app/_layout.tsx` → `services/diagnostics/qariahSentryOptions.ts` + `<QariahRootEffects/>`.
 - `services/analytics/{events,AnalyticsService}.ts` → `services/analytics/qariahEvents.ts` through
   `captureDiagnosticEvent`.
@@ -78,12 +84,14 @@ player set — together with the QF sign-in fixes and the Phase 4 cleanup, on on
   PostHog and boot event name is unchanged (or the matchers change with it); tsc 0, Jest green.
 
 ### S45.5 — QF sign-in fixes H1, H3, M1, M2, M4 (TECH_DEBT #244)
+- [x] **Done:** merge `a4404a3e` (+ `e7bdfa16`, `c8282180`). First `qfOAuth` and `syncQueue` tests. Follow-ups #250, #251, #255, #256.
 - H1 single-flight `refreshAccessToken`; H3 reflection without `qfNoteId`; M1 clear tokens only on 400/401;
   M2 a 401 after a refresh does not mark queued writes permanent; M4 sign-out clears the previous account's
   notes, queue and restore flags. Source: `planning/audit-qf-signin-userdata-2026-10-12.md` §5.
 - **Acceptance:** first `qfOAuth` and `syncQueue` Jest tests cover each fix; tsc 0.
 
 ### S45.6 — Phase 4 cleanup (TECH_DEBT #229, #230, #231, #232, #234, #246)
+- [x] **Done:** #229 (already `fef54bf0`), #230 `3a11aac4` (7 of 8 flags), #231 + #232 `75e4c326`, #234 `b15fbae8` + `9e123087`, #246 `0f5729de` + `9de9a3f2`. #233 carries.
 - #229 remove `qfAuth`, `qfUserStateSync`, `ayahFollowAlong`. #230 remove each `qariah*Row` flag that does
   nothing (`RecitersView.tsx` stays a small diff). #231 remove `expo-auth-session`. #232 pin
   `react-native-mmkv` to `4.2.0`. #234 one Google Play token helper + a review date per probe.
@@ -92,13 +100,17 @@ player set — together with the QF sign-in fixes and the Phase 4 cleanup, on on
 - **Acceptance:** tsc 0, Jest green, `node --test` script tests green, `npm ci` clean, the patch applies.
 
 ### S45.7 — Upstream drafts (owner reviews at GATE 2; nothing is posted)
+- [x] **Done:** `planning/upstream-drafts/sprint-45/` + local branches `upstream-draft/s45-{237,235,218}`. Not pushed.
 - Draft Bayaan PRs for #237 (+ the reply on Bayaan #315), #235 (Clear cache) and #218 (boot order). Write each
   PR text to `planning/upstream-drafts/` and prepare the branch locally. Do not push to `thebayaan/Bayaan`.
 
 ### S45.8 — Record the GATE 1 decisions
+- [x] **Done:** #245 DECIDED; #249 superseded (posted by a parallel session, see GATE 1).
 - TECH_DEBT #245: owner decision 2026-10-12 (Bayaan engine + Qariah BFF). #249: hold.
 
 ## Loop-drafted PRs to adopt at close (post-sprint Step 0.6)
+
+- [x] **Adopted:** PR #518 merged into the sprint branch by `c1c4e592` (Task 12).
 
 - PR [#518](https://github.com/omar-zarka/qariah-v2/pull/518) (refs #516) — share links open the app.
   Harmless until `qariah.org` serves the `.well-known` files. The iOS archive may need the Associated
