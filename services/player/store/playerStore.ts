@@ -641,6 +641,15 @@ export const usePlayerStore = create<PlayerStoreState>()(
           const state = get();
           const tracks = [...state.queue.tracks];
           let newCurrentIndex = state.queue.currentIndex;
+          // @ai Read the autoplay intent before the reload starts (#237).
+          // Only the autoplaying loads (updateQueue, skipToNext,
+          // skipToPrevious) write 'loading'. So 'loading' means that a load
+          // which plays is in flight, and this reload supersedes it. Before,
+          // only 'playing' counted, so the replacement track loaded paused.
+          const autoPlay =
+            state.playback.state === 'playing' ||
+            state.playback.state === 'loading';
+          let reloaded = false;
 
           for (const index of sortedIndices) {
             if (index >= 0 && index < tracks.length) {
@@ -659,12 +668,13 @@ export const usePlayerStore = create<PlayerStoreState>()(
                     tracks,
                     newCurrentIndex,
                     0,
-                    state.playback.state === 'playing',
+                    autoPlay,
                   );
                   // Superseded by cleanup()/a newer load — bail before the
                   // trailing set() below re-writes queue.tracks (that would
                   // resurrect the queue the superseding action replaced).
                   if (!stillCurrent) return;
+                  reloaded = true;
                 }
               }
             }
@@ -677,14 +687,40 @@ export const usePlayerStore = create<PlayerStoreState>()(
               total: tracks.length,
               currentIndex: Math.max(0, newCurrentIndex),
             },
-            loading: {...state.loading, queueLoading: false},
+            loading: {
+              ...state.loading,
+              queueLoading: false,
+              // @ai The winning op clears all loading state (#237). A skip
+              // that this reload superseded returned before its own clear,
+              // so without this, trackLoading stayed true (the player
+              // controls stayed disabled) and the state stayed 'loading'
+              // (ExpoAudioProvider skips its status sync in that state).
+              ...(reloaded ? {trackLoading: false} : {}),
+            },
+            ...(reloaded
+              ? {
+                  playback: {
+                    ...state.playback,
+                    state: (autoPlay
+                      ? 'playing'
+                      : 'ready') as StorePlaybackState,
+                    position: 0,
+                  },
+                }
+              : {}),
           }));
         } catch (error) {
           console.error('[PlayerStore] Remove from queue failed:', error);
           if (error instanceof Error) {
             set(state => ({
               error: {...state.error, queue: error},
-              loading: {...state.loading, queueLoading: false},
+              // @ai A failed reload must not leave the controls disabled
+              // (#237), the same as the catch in the other load paths.
+              loading: {
+                ...state.loading,
+                queueLoading: false,
+                trackLoading: false,
+              },
             }));
           }
         }
