@@ -40,6 +40,7 @@ import {withQfCall} from './qfErrors';
 import * as Auth from '@/services/auth/qfOAuth';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
+import {ensureAccountVerified} from './accountCleanup'; // @ai
 
 interface QrPostReference {
   chapterId?: number | string;
@@ -166,6 +167,15 @@ export type SyncOutcome =
  */
 export async function syncQfPostsToLocal(): Promise<SyncOutcome> {
   if (!(await Auth.isSignedIn())) return {kind: 'no-auth'};
+  // @ai-start
+  // M4 (TECH_DEBT #244) — a different account's QF-linked notes must leave
+  // the device before this account's posts arrive.
+  const account = await ensureAccountVerified();
+  if (account.kind === 'no-auth') return {kind: 'no-auth'};
+  if (account.kind === 'error') {
+    return {kind: 'error', detail: `account check: ${account.detail}`};
+  }
+  // @ai-end
 
   try {
     const posts = await fetchAllMyPosts();

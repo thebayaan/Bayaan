@@ -1,10 +1,12 @@
 // @ai
-// TECH_DEBT #244 (M4) — sign-out removes the account's data from the device.
+// TECH_DEBT #244 (M4, redesigned after the Stage-2 review) — the account check.
 //
-// Before M4, sign-out cleared only the tokens. The next account on the device
-// saw the previous account's private notes, sent its queued writes, and got no
-// notes restore or v1 restore (the done flags were per device). The notes DB,
-// the sync DB and Sentry are mocks; AsyncStorage is the package's jest mock.
+// Sign-out deletes nothing. At sign-in, `ensureAccountVerified()` compares the
+// new QF account with the stored one: the same account keeps everything; a
+// different account removes the previous account's QF-linked notes, the sync
+// queue and the QF caches; the first account on this build takes over the old
+// device-wide restore flags. The notes DB, the sync DB, `/userinfo`, the hash
+// and Sentry are mocks; AsyncStorage is the package's jest mock.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {VerseNote} from '@/types/verse-annotations';
@@ -29,7 +31,21 @@ jest.mock('@/services/verse-annotations/VerseAnnotationService', () => ({
 const mockClearAccountSyncState = jest.fn(() => Promise.resolve());
 
 jest.mock('../db', () => ({
+  initUserStateDb: () => Promise.resolve(),
   clearAccountSyncState: () => mockClearAccountSyncState(),
+}));
+
+const mockFetchQfUserInfo = jest.fn();
+
+jest.mock('../qfUserInfo', () => ({
+  fetchQfUserInfo: () => mockFetchQfUserInfo(),
+}));
+
+// A readable stand-in for SHA-256: h(<input>).
+jest.mock('expo-crypto', () => ({
+  CryptoDigestAlgorithm: {SHA256: 'SHA-256'},
+  CryptoEncoding: {HEX: 'hex'},
+  digestStringAsync: async (_algorithm: string, input: string) => `h(${input})`,
 }));
 
 const mockCaptureException = jest.fn();
@@ -38,24 +54,23 @@ jest.mock('@sentry/react-native', () => ({
   captureException: (...args: unknown[]) => mockCaptureException(...args),
 }));
 
-// notesSync.ts (for `isPendingPostId`) imports these; the tests do not call QF.
+// notesSync.ts (for `isPendingPostId`) imports these; no test calls QF.
 jest.mock('../notes', () => ({}));
 jest.mock('@/services/auth/qfOAuth', () => ({isSignedIn: jest.fn()}));
 
-// The real modules pull in the QF SDK and the player stores. Only the keys
-// matter here.
-jest.mock('../notesRestore', () => ({
-  NOTES_RESTORED_AT_KEY: '@qariah:notesRestoredAt',
-}));
-jest.mock('../v1Restore', () => ({
-  V1_RESTORE_FLAG_KEY: '@qariah:v1RestoreDone',
-}));
-
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {
-  clearAccountDataOnSignOut,
+  ensureAccountVerified,
   isAccountLinkedNote,
+  markAccountCheckPending,
 } from '../accountCleanup';
+
+const HASH_A = 'h(qf-account:sub-a)';
+const HASH_B = 'h(qf-account:sub-b)';
+const ACCOUNT_KEY = '@qariah:qfAccountHash';
+const PENDING_KEY = '@qariah:qfAccountCheckPending';
+const NOTES_FLAG = '@qariah:notesRestoredAt';
+const V1_FLAG = '@qariah:v1RestoreDone';
 
 function note(id: string, overrides: Partial<VerseNote>): VerseNote {
   return {
@@ -72,12 +87,31 @@ function note(id: string, overrides: Partial<VerseNote>): VerseNote {
   };
 }
 
+function signedInAs(sub: string): void {
+  mockFetchQfUserInfo.mockResolvedValue({
+    email: `${sub}@example.invalid`,
+    first_name: '',
+    last_name: '',
+    sub,
+  });
+}
+
+/** Account A owns the device; account A's data is in local storage. */
+async function seedAccountA(): Promise<void> {
+  await AsyncStorage.multiSet([
+    [ACCOUNT_KEY, HASH_A],
+    [`${NOTES_FLAG}:${HASH_A}`, JSON.stringify({at: 1, count: 3})],
+    [`${V1_FLAG}:${HASH_A}`, '1'],
+  ]);
+}
+
 beforeEach(async () => {
   jest.clearAllMocks();
+  mockFetchQfUserInfo.mockReset();
   await AsyncStorage.clear();
   mockNotes = [
-    // Account A's data: a synced private note, a pulled reflection, and a
-    // synced range note.
+    // Account A's QF-linked data: a private QF note, a pulled reflection,
+    // and a QF range note.
     note('qf-private', {verseKey: '2:255', qfNoteId: 'note-1'}),
     note('pulled', {verseKey: '3:7', qfPostId: 'post-9'}),
     note('qf-range', {
@@ -85,7 +119,7 @@ beforeEach(async () => {
       verseKeys: ['4:1', '4:2'],
       qfNoteId: 'note-2',
     }),
-    // Device data: a local note on 2:255, and an unfinished publish.
+    // Device data: a local-only note on 2:255, and an unfinished publish.
     note('local', {verseKey: '2:255'}),
     note('pending', {verseKey: '5:5', qfPostId: 'pending:pending'}),
   ];
@@ -94,53 +128,155 @@ beforeEach(async () => {
   });
 });
 
-describe('M4 — sign-out cleanup', () => {
-  it('removes the QF-linked notes and keeps the device notes', async () => {
-    const result = await clearAccountDataOnSignOut();
+describe('M4 — the same account signs in again', () => {
+  it('keeps every note, the queue and the restore flags', async () => {
+    await seedAccountA();
+    // Sign-out deletes nothing; the sign-in opens the check.
+    await markAccountCheckPending();
+    signedInAs('sub-a');
 
-    expect(result).toEqual({notesRemoved: 3, failedSteps: []});
-    expect(mockNotes.map(n => n.id).sort()).toEqual(['local', 'pending']);
+    const result = await ensureAccountVerified();
+
+    expect(result).toEqual({kind: 'ok', accountHash: HASH_A, change: 'same'});
+    expect(mockNotes).toHaveLength(5);
+    expect(mockClearAccountSyncState).not.toHaveBeenCalled();
+    expect(
+      await AsyncStorage.getItem(`${NOTES_FLAG}:${HASH_A}`),
+    ).not.toBeNull();
+    expect(await AsyncStorage.getItem(`${V1_FLAG}:${HASH_A}`)).toBe('1');
+    expect(await AsyncStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
-  it('removes a verse marker only when no note is left on the verse', async () => {
-    await clearAccountDataOnSignOut();
+  it('needs no network when the check is not open', async () => {
+    await seedAccountA();
 
+    const result = await ensureAccountVerified();
+
+    expect(result).toMatchObject({kind: 'ok', accountHash: HASH_A});
+    expect(mockFetchQfUserInfo).not.toHaveBeenCalled();
+  });
+});
+
+describe('M4 — a different account signs in', () => {
+  it('removes the QF-linked notes and keeps the device notes', async () => {
+    await seedAccountA();
+    await markAccountCheckPending();
+    signedInAs('sub-b');
+
+    const result = await ensureAccountVerified();
+
+    expect(result).toEqual({
+      kind: 'ok',
+      accountHash: HASH_B,
+      change: 'switched',
+    });
+    expect(mockNotes.map(n => n.id).sort()).toEqual(['local', 'pending']);
     const keys = useVerseAnnotationsStore.getState().notedVerseKeys;
     expect([...keys].sort()).toEqual(['2:255', '5:5']);
   });
 
-  it('clears the queued writes and the cached QF state', async () => {
-    await clearAccountDataOnSignOut();
+  it('clears the queue and the caches, and the old notes-restore flag', async () => {
+    await seedAccountA();
+    await markAccountCheckPending();
+    signedInAs('sub-b');
+
+    await ensureAccountVerified();
 
     expect(mockClearAccountSyncState).toHaveBeenCalledTimes(1);
+    // A's notes left the device, so A's next sign-in must restore them.
+    expect(await AsyncStorage.getItem(`${NOTES_FLAG}:${HASH_A}`)).toBeNull();
+    // A's v1 data went into the player stores, which stay.
+    expect(await AsyncStorage.getItem(`${V1_FLAG}:${HASH_A}`)).toBe('1');
+    expect(await AsyncStorage.getItem(ACCOUNT_KEY)).toBe(HASH_B);
+    expect(await AsyncStorage.getItem(PENDING_KEY)).toBeNull();
   });
 
-  it('removes both restore flags and keeps other keys', async () => {
+  it('also cleans up after an expired session (no sign-out)', async () => {
+    // A's session expired; the tokens went away, but nothing else changed.
+    await seedAccountA();
+    await markAccountCheckPending();
+    signedInAs('sub-b');
+
+    await ensureAccountVerified();
+
+    expect(mockNotes.map(n => n.id).sort()).toEqual(['local', 'pending']);
+  });
+
+  it('keeps the check open and retries when the cleanup fails', async () => {
+    await seedAccountA();
+    await markAccountCheckPending();
+    signedInAs('sub-b');
+    mockClearAccountSyncState.mockRejectedValueOnce(new Error('SQLITE_FULL'));
+
+    const failed = await ensureAccountVerified();
+
+    expect(failed).toMatchObject({kind: 'error', stage: 'cleanup'});
+    expect(mockCaptureException).toHaveBeenCalledTimes(1);
+    expect(await AsyncStorage.getItem(ACCOUNT_KEY)).toBe(HASH_A);
+    expect(await AsyncStorage.getItem(PENDING_KEY)).toBe('1');
+
+    const retried = await ensureAccountVerified();
+
+    expect(retried).toMatchObject({kind: 'ok', change: 'switched'});
+    expect(mockNotes.map(n => n.id).sort()).toEqual(['local', 'pending']);
+  });
+});
+
+describe('M4 — the first account on this build', () => {
+  it('takes over the device-wide flags and keeps all notes', async () => {
     await AsyncStorage.multiSet([
-      ['@qariah:notesRestoredAt', JSON.stringify({at: 1, count: 3})],
-      ['@qariah:v1RestoreDone', '1'],
-      ['@qariah:unrelated', 'keep'],
+      [NOTES_FLAG, JSON.stringify({at: 1, count: 2})],
+      [V1_FLAG, '1'],
+    ]);
+    signedInAs('sub-a');
+
+    const result = await ensureAccountVerified();
+
+    expect(result).toEqual({kind: 'ok', accountHash: HASH_A, change: 'first'});
+    expect(await AsyncStorage.getItem(`${V1_FLAG}:${HASH_A}`)).toBe('1');
+    expect(await AsyncStorage.getItem(`${NOTES_FLAG}:${HASH_A}`)).toBe(
+      JSON.stringify({at: 1, count: 2}),
+    );
+    expect(await AsyncStorage.getItem(V1_FLAG)).toBeNull();
+    expect(await AsyncStorage.getItem(NOTES_FLAG)).toBeNull();
+    expect(mockNotes).toHaveLength(5);
+    expect(mockClearAccountSyncState).not.toHaveBeenCalled();
+  });
+});
+
+describe('M4 — a check that cannot complete', () => {
+  it('reports a userinfo failure, deletes nothing and stays open', async () => {
+    await seedAccountA();
+    await markAccountCheckPending();
+    mockFetchQfUserInfo.mockRejectedValue(new Error('network'));
+
+    const result = await ensureAccountVerified();
+
+    expect(result).toMatchObject({kind: 'error', stage: 'userinfo'});
+    expect(mockNotes).toHaveLength(5);
+    expect(await AsyncStorage.getItem(PENDING_KEY)).toBe('1');
+  });
+
+  it('reports no-auth when no session exists', async () => {
+    mockFetchQfUserInfo.mockResolvedValue(null);
+
+    expect(await ensureAccountVerified()).toEqual({kind: 'no-auth'});
+  });
+
+  it('shares one check between parallel callers', async () => {
+    await seedAccountA();
+    await markAccountCheckPending();
+    signedInAs('sub-b');
+
+    const results = await Promise.all([
+      ensureAccountVerified(),
+      ensureAccountVerified(),
+      ensureAccountVerified(),
     ]);
 
-    await clearAccountDataOnSignOut();
-
-    expect(await AsyncStorage.getItem('@qariah:notesRestoredAt')).toBeNull();
-    expect(await AsyncStorage.getItem('@qariah:v1RestoreDone')).toBeNull();
-    expect(await AsyncStorage.getItem('@qariah:unrelated')).toBe('keep');
-  });
-
-  it('runs every step and does not throw when one step fails', async () => {
-    mockClearAccountSyncState.mockRejectedValueOnce(
-      new Error('userState DB not initialized'),
-    );
-    await AsyncStorage.setItem('@qariah:v1RestoreDone', '1');
-
-    const result = await clearAccountDataOnSignOut();
-
-    expect(result.failedSteps).toEqual(['sync-state']);
-    expect(result.notesRemoved).toBe(3);
-    expect(await AsyncStorage.getItem('@qariah:v1RestoreDone')).toBeNull();
-    expect(mockCaptureException).toHaveBeenCalledTimes(1);
+    expect(mockFetchQfUserInfo).toHaveBeenCalledTimes(1);
+    expect(mockClearAccountSyncState).toHaveBeenCalledTimes(1);
+    expect(results.every(r => r.kind === 'ok')).toBe(true);
   });
 });
 

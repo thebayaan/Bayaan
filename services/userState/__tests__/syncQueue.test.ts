@@ -51,6 +51,13 @@ jest.mock('@/services/auth/qfOAuth', () => ({
   refreshAfterUnauthorized: () => mockRefreshAfterUnauthorized(),
 }));
 
+const mockEnsureAccountVerified = jest.fn();
+
+jest.mock('../accountCleanup', () => ({
+  ensureAccountVerified: () => mockEnsureAccountVerified(),
+}));
+
+import {dequeueWrites} from '../db';
 import {flushSyncQueue} from '../syncQueue';
 
 function queuePreferenceWrite(): void {
@@ -71,6 +78,12 @@ beforeEach(() => {
   mockMarkWriteFailed.mockClear();
   mockSdkCall.mockReset();
   mockRefreshAfterUnauthorized.mockReset();
+  mockEnsureAccountVerified.mockResolvedValue({
+    kind: 'ok',
+    accountHash: 'hash-a',
+    change: 'same',
+  });
+  (dequeueWrites as jest.Mock).mockClear();
 });
 
 describe('M2 — a 401 does not make a queued write permanent', () => {
@@ -122,5 +135,22 @@ describe('M2 — a 401 does not make a queued write permanent', () => {
     expect(result).toMatchObject({permanent: 1});
     expect(mockMarkWriteFailed).toHaveBeenCalledTimes(3);
     expect(mockRefreshAfterUnauthorized).not.toHaveBeenCalled();
+  });
+});
+
+describe('M4 — the queue waits for the account check', () => {
+  it('sends nothing until the check passes', async () => {
+    queuePreferenceWrite();
+    mockEnsureAccountVerified.mockResolvedValue({
+      kind: 'error',
+      stage: 'userinfo',
+      detail: 'network',
+    });
+
+    const result = await flushSyncQueue('test');
+
+    expect(result).toMatchObject({authPaused: true, attempted: 0});
+    expect(dequeueWrites).not.toHaveBeenCalled();
+    expect(mockSdkCall).not.toHaveBeenCalled();
   });
 });

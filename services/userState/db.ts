@@ -401,10 +401,11 @@ export async function deleteCachedBookmark(id: string): Promise<void> {
 
 // @ai-start
 /**
- * M4 (TECH_DEBT #244) — sign-out cleanup. Deletes the queued writes and the
- * cached QF state of the account that signs out. Without this, the next
- * account on the device sent the previous account's queued reading sessions
- * and preferences with its own token.
+ * M4 (TECH_DEBT #244) — account-switch cleanup (`accountCleanup.ts`). Deletes
+ * the queued writes and the cached QF state of the previous account when a
+ * different account signs in. Without this, the next account on the device
+ * sent the previous account's queued reading sessions and preferences with
+ * its own token.
  */
 export async function clearAccountSyncState(): Promise<void> {
   const database = requireDb();
