@@ -47,6 +47,7 @@ jest.mock('../config', () => ({
 import {
   getValidAccessToken,
   refreshAccessToken,
+  refreshAfterUnauthorized,
   subscribeAuthEvents,
   type AuthEvent,
 } from '../qfOAuth';
@@ -221,5 +222,47 @@ describe('M1 — only 400 and 401 from the token endpoint clear the tokens', () 
       {type: 'refresh-failed', status: 503},
       {type: 'refreshed'},
     ]);
+  });
+});
+
+describe('M2 — refresh after a 401 from the QF API', () => {
+  it('refreshes a token that has not expired by the local clock', async () => {
+    // QF revoked the access token on the server; locally it is still valid.
+    await saveTokens({
+      accessToken: 'revoked-access',
+      refreshToken: 'rt-1',
+      idToken: null,
+      expiresAt: Date.now() + 60_000,
+    });
+    fetchMock.mockResolvedValue(tokenResponse('access-2', 'rt-2'));
+
+    // Before M2, the 401 retry got 'revoked-access' again from here.
+    expect(await getValidAccessToken()).toBe('revoked-access');
+    expect(await refreshAfterUnauthorized()).toBe('access-2');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one refresh between parallel 401s', async () => {
+    await saveTokens({
+      accessToken: 'revoked-access',
+      refreshToken: 'rt-1',
+      idToken: null,
+      expiresAt: Date.now() + 60_000,
+    });
+    fetchMock.mockResolvedValue(tokenResponse('access-2', 'rt-2'));
+
+    const results = await Promise.all([
+      refreshAfterUnauthorized(),
+      refreshAfterUnauthorized(),
+      refreshAfterUnauthorized(),
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(results).toEqual(['access-2', 'access-2', 'access-2']);
+  });
+
+  it('returns null without a request when no session exists', async () => {
+    expect(await refreshAfterUnauthorized()).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

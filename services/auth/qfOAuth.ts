@@ -413,6 +413,29 @@ async function runTokenRefresh(
   }
 }
 
+// @ai-start
+/**
+ * M2 (TECH_DEBT #244) — the QF API rejected the access token with a 401.
+ *
+ * Refresh the token even when it has not expired by the local clock, for
+ * example after a server-side revoke. Before M2, the 401 retry got the same
+ * token again from getValidAccessToken(), got a second 401, and the sync queue
+ * marked the write permanent. Parallel callers share one refresh (H1).
+ *
+ * Returns the new access token, or null when no session can be refreshed.
+ */
+export async function refreshAfterUnauthorized(): Promise<string | null> {
+  if (refreshInFlight) {
+    const shared = await refreshInFlight;
+    return shared?.accessToken ?? null;
+  }
+  const tokens = await loadTokens();
+  if (!tokens?.refreshToken) return null;
+  const refreshed = await refreshAccessToken(tokens.refreshToken);
+  return refreshed?.accessToken ?? null;
+}
+// @ai-end
+
 export async function isSignedIn(): Promise<boolean> {
   const tokens = await loadTokens();
   if (!tokens) return false;

@@ -16,6 +16,7 @@ export {
   getValidAccessToken,
   isSignedIn,
   refreshAccessToken,
+  refreshAfterUnauthorized,
   signIn,
   signOut,
   subscribeAuthEvents,
