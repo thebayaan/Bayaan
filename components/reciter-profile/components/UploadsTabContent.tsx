@@ -322,7 +322,6 @@ export const UploadsTabContent = React.forwardRef<
     );
 
     const renderListItem = useCallback(
-      // eslint-disable-next-line react/no-unused-prop-types -- inline `{item, index}` destructure is mis-flagged; called manually with partial shape from `uploads.map` below
       ({item, index}: {item: UploadedRecitation; index: number}) => (
         <ReciterUploadListItem
           item={item}

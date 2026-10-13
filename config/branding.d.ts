@@ -3,9 +3,8 @@
  *
  * Extends upstream's `Branding` interface (RFC-007 onward) with Qariah-specific
  * fields. Upstream's shape is preserved verbatim so call-site changes drop in
- * cleanly on weekly sync. Everything else (urls.home, urls.github, theme,
- * assets, analytics, auth, storageKeyPrefix, associatedDomain)
- * is a Qariah-only extension.
+ * cleanly on weekly sync. Everything else (urls.github, assets,
+ * storageKeyPrefix, associatedDomain and others) is a Qariah-only extension.
  *
  * Values live in `branding.js` (CJS, runtime-loadable from app.config.ts).
  * This file gives TypeScript callers literal-narrow types.
@@ -359,16 +358,11 @@ export interface QariahBranding extends Branding {
 
   /** Extra URLs beyond upstream's flat support/terms/privacy/share fields. */
   urls: {
-    readonly home: string;
     readonly github: string;
   };
 
   /** AsyncStorage key prefix for user-data keys. */
   storageKeyPrefix: string;
-
-  theme: {
-    readonly defaultPrimaryColor: string;
-  };
 
   assets: {
     readonly appIcon: {
@@ -390,10 +384,6 @@ export interface QariahBranding extends Branding {
       readonly backgroundColor: string;
       readonly backgroundColorDark: string;
     };
-  };
-
-  analytics: {
-    readonly posthogApiKeyEnvVar: string;
   };
 
   /** Sprint 8 — pre-aggregated stats served as static JSON from R2. */
@@ -456,16 +446,6 @@ export interface QariahBranding extends Branding {
     verseNumber: number,
     locale?: string,
   ) => Promise<AyahReflection[]>;
-
-  auth: {
-    readonly enabled: boolean;
-    readonly provider: 'qf';
-    readonly qfOAuthBaseUrl: string;
-    readonly qfApiBaseUrl: string;
-    readonly qfClientIdEnvVar: string;
-    readonly qfClientSecretEnvVar: string;
-    readonly scopes: readonly string[];
-  };
 }
 
 declare const branding: QariahBranding;

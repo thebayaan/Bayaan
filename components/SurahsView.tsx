@@ -168,6 +168,7 @@ export default function SurahsView({
                 id={surah.id}
                 name={surah.name}
                 translatedName={surah.translated_name_english}
+                versesCount={surah.verses_count}
                 revelationPlace={surah.revelation_place}
                 color={getColorForSurah(surah.id)}
                 onPress={() => onSurahPress(surah)}

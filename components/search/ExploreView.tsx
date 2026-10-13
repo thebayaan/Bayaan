@@ -270,19 +270,15 @@ export const ExploreView = React.memo(
     // visible area and tiles don't overlap. On phones we keep the original
     // `useWindowDimensions` behavior untouched.
     const [measuredWidth, setMeasuredWidth] = useState<number | null>(null);
-    const onContentLayout = useCallback(
-      (e: LayoutChangeEvent) => {
-        if (!isTablet) return;
-        const w = e.nativeEvent.layout.width;
-        if (w > 0) {
-          setMeasuredWidth(prev => (prev === w ? prev : w));
-        }
-      },
-      [isTablet],
-    );
+    const onContentLayout = useCallback((e: LayoutChangeEvent) => {
+      if (!isTablet) return;
+      const w = e.nativeEvent.layout.width;
+      if (w > 0) {
+        setMeasuredWidth(prev => (prev === w ? prev : w));
+      }
+    }, [isTablet]);
 
-    const width =
-      isTablet && measuredWidth != null ? measuredWidth : windowWidth;
+    const width = isTablet && measuredWidth != null ? measuredWidth : windowWidth;
 
     // Calculate tile dimensions based on screen width - strict two-column grid
     const tileDimensions = useMemo(() => {
