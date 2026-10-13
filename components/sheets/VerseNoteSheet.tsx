@@ -19,6 +19,7 @@ import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotati
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {useAuthStatus} from '@/services/auth/AuthContext';
 import {
+  pushEditOfUnlinkedNoteToQf,
   pushLocalNoteToQf,
   setNotePublishState,
   syncDeleteToQf,
@@ -242,14 +243,18 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
                 );
             }
           })();
-        } else if (signedIn && !loadedNote?.qfNoteId) {
-          // Note pre-dates QF sync; push it up on first edit.
+        } else if (signedIn && loadedNote && !loadedNote.qfNoteId) {
+          // A note made before sign-in, or a reflection from the posts
+          // pull (H3, TECH_DEBT #244). The helper edits the existing
+          // public post instead of making a second one. // @ai
           (async () => {
             try {
               const refreshed =
                 await verseAnnotationService.getNoteById(noteId);
               if (refreshed) {
-                await pushLocalNoteToQf(refreshed, {publish});
+                await pushEditOfUnlinkedNoteToQf(loadedNote, refreshed, {
+                  publish,
+                }); // @ai
               }
             } catch (err) {
               if (__DEV__)
