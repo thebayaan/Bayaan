@@ -2,7 +2,8 @@
 
 Written 2026-10-12 (ops session, not a sprint); updated the same day after the whole stack and the fork
 seams (Bayaan #343, RFC-021) merged on `upstream/develop`. For the next sprint that scopes an upstream absorption.
-TECH_DEBT **#226** (Pass A), **#240** (Pass B). The upstream asks (#241) are resolved. Carryover pointer: `HANDOFF.md`.
+TECH_DEBT **#226** (Pass A), **#240** (Pass B), **#242** (Pass C: Expo SDK 57 + Arabic/RTL, which landed
+upstream on 2026-10-13). The upstream asks (#241) are resolved. Carryover pointer: `HANDOFF.md`.
 
 ## 1. Summary
 
@@ -19,9 +20,12 @@ Fork model (ADR-0001): Qariah inherits upstream features by default, so we absor
    upstream rewrote. Its code merges cleanly; it still owes both boot gates.
 2. **Pass A = TECH_DEBT #226:** absorb `upstream/develop` up to `8504298b` (just before CarPlay). That is
    the existing drift; it has nothing to do with CarPlay.
-3. **Pass B = TECH_DEBT #240:** absorb the rest of `develop` (the whole stack + #343) in ONE merge. It
-   needs its own sprint with an internal verification beta. Upstream is no longer a blocker: the gate is
-   steps 1 and 2. Qariah sets config for the seams; no native patches are expected.
+3. **Pass B = TECH_DEBT #240:** absorb `develop` up to **`fca03eed`** (the whole stack + #343 + #331,
+   still Expo SDK 56) in ONE merge. It needs its own sprint with an internal verification beta. Upstream
+   is no longer a blocker: the gate is steps 1 and 2. Qariah sets config for the seams; the only native
+   patch expected is the Xcode 26.5 CarPlay compile fix (§6 B1).
+4. **Pass C = TECH_DEBT #242:** absorb the rest of `develop`: Expo SDK 57 (Bayaan #345) and Arabic
+   localization + RTL (Bayaan #349). Separate sprint after Pass B; do not fold it into Pass B (§6b).
 
 Do not merge a weekly `upstream-sync` PR (or act on an `upstream-sync needed` issue, #519 / #547 and the
 ones after them) that contains `e2d17f94` or later without following this plan.
@@ -37,13 +41,22 @@ ones after them) that contains `e2d17f94` or later without following this plan.
 | [#338](https://github.com/thebayaan/Bayaan/pull/338) | Widgets 3: Recently Played, Library, Bedtime, Spotlight, Adhkar, Hijri, Occasion, Bayaan Now | `cd7b6f33` |
 | [#343](https://github.com/thebayaan/Bayaan/pull/343) | Fork seams (RFC-021, `docs/rfcs/021-native-widget-seams.md`): scheme, name + mark, per-widget list, artwork base (`plugins/withBayaanWidgets.js`, `config/nativeWidgets.config.js`) | `2ad8a5ee` |
 
-All merged 2026-10-12. Quality signals (from the PR pages): **no reviews on any of the six PRs**. They
+All merged 2026-10-12. Then, on top of the stack:
+
+| Bayaan PR | What | Merge commit | Pass |
+|---|---|---|---|
+| [#331](https://github.com/thebayaan/Bayaan/pull/331) | Mushaf line justification (16 files, `services/mushaf/`) | `fca03eed` (2026-10-12) | B |
+| [#345](https://github.com/thebayaan/Bayaan/pull/345) | **Expo SDK 56 → 57**: `expo ^57.0.28`, RN `0.86.3`, reanimated 4.5.1, Expo Router 57; native folders regenerated with prebuild; removes `patches/expo-modules-autolinking+56.0.13.patch`; six new no-op config plugins; drops the direct `@react-navigation/*` deps. Reviewed and approved by osmansaeday; iOS archive + Android debug build checked. Audio, deep links, QF OAuth, share intent, CarPlay and widgets **not exercised**. | `a681e623` (2026-10-13) | C |
+| [#349](https://github.com/thebayaan/Bayaan/pull/349) | **Arabic localization + RTL** (266 files, +12k): `i18n/` with en/ar locales, `expo-localization`, `intl-pluralrules`, IBM Plex Sans Arabic, mirrored navigation, Arabic reciter names and search. Also carries the CarPlay Xcode 26.5 compile fix (`CarTemplateBuilder.swift`). Android visual validation was incomplete at merge; a reviewer found English reciter names in the Arabic mushaf picker. | `6d0e9807` (2026-10-13) | C |
+
+Quality signals (from the PR pages): **no reviews on any of the six PRs**. They
 were tested on simulators and emulators only. The authors' own checklists leave real phones, real car
 head units and Android Auto DHU unchecked. Android widget card rendering was not verified on a device.
 
 Platform facts:
 
-- Same Expo `^56.0.5` / RN `0.85.3` as `qariah-main`: no SDK bump.
+- Up to `fca03eed` (Pass B): same Expo `^56.0.5` / RN `0.85.3` as `qariah-main`, so no SDK bump. The
+  SDK 57 bump arrives with Pass C.
 - New deps: `@bacons/apple-targets` `5.0.0`; `bayaan-widgets` (`file:./modules/bayaan-widgets`).
   `modules/bayaan-car` autolinks as a local module.
 - `package.json` `main` changes from `expo-router/entry` to `entry.ts` (registers the Android Auto
@@ -87,6 +100,19 @@ detection put upstream's `ios/Bayaan/BayaanAppShortcuts.swift` under `ios/Qariah
 Later the same day `develop` moved to `fca03eed`: Bayaan #331 (Mushaf line justification, 16 files in
 `services/mushaf/` and tests). Re-sized: still **49**, the same list, so #331 rides Pass B with no new conflict.
 
+On 2026-10-13 `develop` moved to `6d0e9807` (#345 SDK 57 + #349 Arabic/RTL). Merging the tip into
+`qariah-main` `aff16bee` gives **83** conflicting files (+34 for Pass C): `app/(tabs)/_layout.tsx`,
+`app/(tabs)/(a.home)/_layout.tsx`, `app/(tabs)/(a.home)/reciter/browse.tsx`, `app/(tabs)/(b.search)/_layout.tsx`,
+`app/(tabs)/(c.collection)/{index,collection/uploads}.tsx`, `app/(tabs)/(d.settings)/{_layout,about,credits,default-reciter,index}.tsx`,
+`components/{ErrorBoundary,RecitersView,SurahItem,SurahsView}.tsx`, `components/browse/{BrowseReciters,BrowseSurahs,FilterModal}.tsx`,
+`components/cards/RewayatCard.tsx`, `components/collection/SectionHeader.tsx`, `components/hero/BrowseAllHero.tsx`,
+`components/modals/{WhatsNewModal,WhatsNewOnboarding/index}.tsx`, `components/player/v2/PlayerContent/{QueueList,TrackInfo,QuranView/WBWVerseView}.tsx`,
+`components/reciter-profile/{ReciterProfile,components/ReciterHeader/index}.tsx`, `components/system-playlist/SystemPlaylistHeader.tsx`,
+`components/tablet/TabletSidebar.tsx`, `data/onboardingPages.ts`, `ios/ShareExtension/PrivacyInfo.xcprivacy`,
+`services/dataService.ts`, `store/adhkarSettingsStore.ts`. Many are Qariah hot files: `RecitersView.tsx`,
+`ReciterProfile.tsx` (S24 rule #4 recurrence site, the "DO NOT DROP" single-tab gate), the tab layout,
+Settings/About/Credits and `dataService.ts` (`DATA_VERSION`). That is why Pass C is its own sprint.
+
 Re-size at kickoff with a throwaway merge (S39/S40 rule); triage-bot counts under-report.
 
 ## 4. Prerequisites and order
@@ -96,7 +122,9 @@ Re-size at kickoff with a throwaway merge (S39/S40 rule); triage-bot counts unde
 | P0 | Land PR #507 (ANR v2 port) | Run its Android + iOS release boot gates (≥ 15 GB free disk) | Sprint or session |
 | P1 | Pass A (TECH_DEBT #226) | — | Sprint |
 | P2 | ~~Multi-tenant asks~~ **Done:** posted on Bayaan #334, delivered in Bayaan #343 (§8) | — | — |
-| P3 | Pass B (TECH_DEBT #240) | P0 + P1 done | Sprint |
+| P3 | Pass B (TECH_DEBT #240), merge `fca03eed` | P0 + P1 done | Sprint |
+| P4 | Pass C (TECH_DEBT #242), merge `develop` from `a681e623` on (SDK 57 + Arabic/RTL) | P3 done and its internal beta healthy; owner decision on Arabic UI (O7) | Sprint |
+| O7 | Product: does Qariah ship the Arabic UI and RTL from #349? If yes, Qariah-only screens and strings need `i18n` keys and Arabic text | Before Pass C scope is final | Owner |
 | O1 | Apple CarPlay audio entitlement | **Requested by the owner 2026-10-12.** Apple grants it; it is not self-serve. Until granted, pass `carPlayAudioEntitlement: false` | Owner |
 | O2 | Siri capability on the App ID (self-serve) | Decide: enable, or `siri: false` | Owner |
 | O3 | App IDs `com.qariah.app.widget` and `com.qariah.app.beta.widget` with App Group `group.com.qariah.app` | Before the first Pass B archive | Owner (automatic signing may create them) |
@@ -104,8 +132,9 @@ Re-size at kickoff with a throwaway merge (S39/S40 rule); triage-bot counts unde
 | O5 | Product: which widget surfaces Qariah ships (`config/nativeWidgets.config.js`, §6 B5) | Before Pass B scope is final | Owner |
 | O6 | Qariah brand mark as a single-colour vector (PDF/SVG for iOS, a 600 × 500 vector drawable for Android) | Before B3 | Owner / design |
 
-Before Pass B, check whether `develop` moved past `fca03eed` (the tip on 2026-10-12, after #331):
-`git fetch upstream develop && git log --first-parent --oneline fca03eed..upstream/develop`.
+Pass B merges exactly `fca03eed`. Before Pass C, list what landed after the last absorbed point:
+`git fetch upstream develop && git log --first-parent --oneline fca03eed..upstream/develop`
+(on 2026-10-13: `a681e623` #345, `6d0e9807` #349).
 
 ## 5. Pass A (TECH_DEBT #226)
 
@@ -118,7 +147,13 @@ MERGE commit, never squash (S41). Internal verification beta (S29). Close the du
 
 ### B1. The merge
 
-- Merge `upstream/develop` (`fca03eed` or later) in one merge commit. Never squash (S41).
+- Merge exactly `fca03eed` in one merge commit, not the `develop` tip (the tip carries SDK 57: Pass C).
+  Never squash (S41).
+- **Xcode 26.5 compile fix:** at `fca03eed`, `modules/bayaan-car/ios/CarTemplateBuilder.swift` (~L473)
+  calls `CPThumbnailImage.maximumImageSize`, which exists only in the iOS 27 SDK, so the app does not
+  compile with Xcode 26.5 (Bayaan #345 "known issues"). Check `xcodebuild -version` on the Mac. On Xcode
+  26.x, port the 13-line fix from Bayaan #349 (`6d0e9807`, uses `CPListImageRowItemCardElement.maximumImageSize`
+  only) and record it in DIVERGENCE_LEDGER as temporary; Pass C absorbs the same change and retires it.
 - **Native trees: regenerate, don't hand-merge** (S40): `expo prebuild --platform ios` with `LANG=en_US.UTF-8`
   (S40). `@bacons/apple-targets` generates the widget target from `targets/widgets/`, and
   `plugins/withBayaanWidgets.js` writes the seam values (below). Then verify each Qariah customization
@@ -219,6 +254,31 @@ DIVERGENCE_LEDGER rows for the fork config (`config/nativeWidgets.config.js` lis
 the mark assets, `Localizable.xcstrings`); TECH_DEBT rows for deferred items; close the
 `upstream-sync needed` issues the merge covers.
 
+## 6b. Pass C (TECH_DEBT #242): Expo SDK 57 + Arabic/RTL (outline)
+
+Scope: merge `upstream/develop` from `a681e623` on (Bayaan #345 + #349, and whatever lands after). The
+S40 SDK-absorption pattern applies: merge commit, regenerate native with prebuild, verify every Qariah
+native customization, internal verification beta, Tier-2 release boot gate on both platforms.
+
+- **SDK 57 (#345):** `expo ^57.0.28` (the upgrade guide warns against ≤ 57.0.8), RN `0.86.3`,
+  reanimated 4.5.1, worklets 0.10.1, react-native-screens 4.26.2, Expo Router 57, `expo-share-intent ^8.0.1`.
+  The autolinking patch goes away; the direct `@react-navigation/*` deps go (imports come via
+  `expo-router`); six config plugins are added with no options. Re-check the RN-version rules in
+  CLAUDE.md "iOS build & toolchain" / "Verification" (timer handle types, jest single-instance pin,
+  TS CLI flags) against RN 0.86. Regenerate the lockfile with the repo tooling (S42).
+- **Arabic + RTL (#349):** new `i18n/` with en/ar locales, `expo-localization`, `intl-pluralrules`, a
+  Jest `setupFilesAfterEnv` (`test-utils/setupI18n.ts`), IBM Plex Sans Arabic aliased for Manrope
+  (`i18n/fonts.ts`). It touches 34 more files that Qariah also changed (§3). Every Qariah-only
+  divergence in those files must survive (diff against the sprint-commit log after the merge, S24 rule
+  #4), and Qariah-only strings need i18n keys if the Arabic UI ships (O7). The upstream locale files
+  carry no "Bayaan" brand string (only the tafsir name "Tafsir Ahsanul Bayaan").
+- **Known upstream gaps to verify on Qariah builds:** Android RTL visual validation was incomplete at
+  merge; English reciter names in the Arabic mushaf reciter picker (reviewer on #349); the iOS 27
+  search tab merging into the tab row (#345); the `BayaanNowWidget` WidgetKit assertion on the iOS 26.5
+  simulator (#345; check it on Pass B already).
+- Device checks beyond the B6 list: switch the language to Arabic and back (reload), RTL layout on the
+  Pixel 3 and an iPhone, Mushaf rendering in Arabic mode, Arabic search with Arabic/Persian digits.
+
 ## 7. ANR interaction (TECH_DEBT #223)
 
 - **The fix is already on `qariah-main`.** `modules/qariah-boot-splash` (the non-blocking boot splash)
@@ -264,6 +324,9 @@ the `"Bayaan"` fallback name.
 | A seam value does not reach a native tree (hand-kept file, stale prebuild) | B1 mirror list; B6 device check of every shipped widget |
 | Hotlinking Bayaan's CDN | R2 mirror + `surahArtworkCdnBase` |
 | Android Auto review blocks production | Do not opt in (O4) until the feature is device-tested |
+| Pass B iOS build fails on Xcode 26.5 (`CPThumbnailImage.maximumImageSize`, iOS 27 SDK only) | B1: check `xcodebuild -version`; port the #349 fix if on 26.x |
+| `BayaanNowWidget` WidgetKit assertion on iOS 26.5 (seen upstream on the simulator) | B6: add Bayaan Now on a real iPhone; drop it from `config/nativeWidgets.config.js` if it crashes |
+| Pass C combined with Pass B (SDK bump + ~75k lines + i18n in one merge) | Keep them separate (§1); Pass B merges exactly `fca03eed` |
 
 Not verified on 2026-10-12: the car artwork images themselves (the session's network blocked the CDN);
 whether Qariah's App ID already has Siri; Android Auto visibility without the opt-in (Google's docs
@@ -272,7 +335,7 @@ unit tests and on simulators).
 
 ## 10. References
 
-- Bayaan PRs: [#334](https://github.com/thebayaan/Bayaan/pull/334), [#335](https://github.com/thebayaan/Bayaan/pull/335), [#336](https://github.com/thebayaan/Bayaan/pull/336), [#337](https://github.com/thebayaan/Bayaan/pull/337), [#338](https://github.com/thebayaan/Bayaan/pull/338), [#343](https://github.com/thebayaan/Bayaan/pull/343); RFC-021 at `docs/rfcs/021-native-widget-seams.md` on `upstream/develop`
+- Bayaan PRs: [#334](https://github.com/thebayaan/Bayaan/pull/334), [#335](https://github.com/thebayaan/Bayaan/pull/335), [#336](https://github.com/thebayaan/Bayaan/pull/336), [#337](https://github.com/thebayaan/Bayaan/pull/337), [#338](https://github.com/thebayaan/Bayaan/pull/338), [#343](https://github.com/thebayaan/Bayaan/pull/343), [#331](https://github.com/thebayaan/Bayaan/pull/331), [#345](https://github.com/thebayaan/Bayaan/pull/345), [#349](https://github.com/thebayaan/Bayaan/pull/349); RFC-021 at `docs/rfcs/021-native-widget-seams.md` on `upstream/develop`
 - Qariah: PR [#507](https://github.com/omar-zarka/qariah-v2/pull/507), PR [#471](https://github.com/omar-zarka/qariah-v2/pull/471), TECH_DEBT #223 / #226 / #240, `planning/anr-hotfix-v2-plan.md` (hotfix branch)
 - Apple: [Requesting CarPlay entitlements](https://developer.apple.com/documentation/carplay/requesting-carplay-entitlements); extension bundle-id prefix rule ([forum](https://developer.apple.com/forums/thread/700818))
 - Google: [Distribute to cars](https://developer.android.com/training/cars/distribute) (form-factor opt-in, review per track); [library resource priority](https://developer.android.com/studio/projects/android-library) (app resources override library resources)
