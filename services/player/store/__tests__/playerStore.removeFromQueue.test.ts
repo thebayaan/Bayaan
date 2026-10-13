@@ -26,6 +26,7 @@ jest.mock('@/services/audio/ExpoAudioService', () => ({
     getDuration: jest.fn(() => 120),
     getIsLoaded: jest.fn(() => true),
     getCurrentTime: jest.fn(() => 0),
+    getPosition: jest.fn(() => 0),
     getIsPlaying: jest.fn(() => false),
     setRate: jest.fn(),
     cleanup: jest.fn(),
@@ -61,6 +62,7 @@ import type {Track} from '@/types/audio';
 const mockedAudio = expoAudioService as unknown as {
   loadTrack: jest.Mock;
   play: jest.Mock;
+  pause: jest.Mock;
 };
 
 function deferred(): {promise: Promise<void>; resolve: () => void} {
@@ -276,5 +278,125 @@ describe('removeFromQueue() clears the loading state (#237)', () => {
     expect(state.queue.tracks.map(t => t.id)).toEqual(['x']);
     expect(state.queue.currentIndex).toBe(0);
     expect(state.loading.trackLoading).toBe(false);
+  });
+});
+
+/**
+ * @ai A write that leaves the queue with no current track pauses first
+ * (TECH_DEBT #235 rule; stage-2 review of #237). The queue view shows a
+ * remove control on every row, the current one too. Before, a removal of the
+ * only track loaded nothing and paused nothing, and the state stayed
+ * 'playing'. The app then showed no player, and LockScreenService cleared
+ * the lock-screen controls, so the audio had no control anywhere.
+ */
+describe('removeFromQueue() / updateQueue() that leave no current track', () => {
+  /** The queue length at each pause() call. */
+  let queueLengthAtPause: number[];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    usePlayerStore.getState().reset();
+    mockedAudio.loadTrack.mockImplementation(() => Promise.resolve());
+    queueLengthAtPause = [];
+    mockedAudio.pause.mockImplementation(() => {
+      queueLengthAtPause.push(usePlayerStore.getState().queue.tracks.length);
+      return Promise.resolve();
+    });
+  });
+
+  async function playOnly(ids: string[], currentIndex = 0): Promise<void> {
+    await usePlayerStore
+      .getState()
+      .updateQueue(ids.map(makeTrack), currentIndex);
+    await flush();
+    usePlayerStore.getState().updatePlaybackState({state: 'playing'});
+    jest.clearAllMocks();
+    queueLengthAtPause = [];
+  }
+
+  it('remove the only track while it plays: pause() runs before the queue is empty; the state is paused', async () => {
+    await playOnly(['a']);
+
+    await usePlayerStore.getState().removeFromQueue([0]);
+
+    expect(mockedAudio.pause).toHaveBeenCalledTimes(1);
+    expect(queueLengthAtPause).toEqual([1]);
+    expect(mockedAudio.loadTrack).not.toHaveBeenCalled();
+    expect(mockedAudio.play).not.toHaveBeenCalled();
+    const state = usePlayerStore.getState();
+    expect(state.queue.tracks).toHaveLength(0);
+    expect(state.playback.state).toBe('paused');
+    expect(state.loading.trackLoading).toBe(false);
+    expect(state.loading.queueLoading).toBe(false);
+  });
+
+  it('remove the last tracks together while they play: pause() runs before the queue is empty', async () => {
+    await playOnly(['a', 'b']);
+
+    await usePlayerStore.getState().removeFromQueue([0, 1]);
+
+    expect(queueLengthAtPause).toEqual([2]);
+    expect(mockedAudio.play).not.toHaveBeenCalled();
+    const state = usePlayerStore.getState();
+    expect(state.queue.tracks).toHaveLength(0);
+    expect(state.playback.state).toBe('paused');
+    expect(state.loading.trackLoading).toBe(false);
+  });
+
+  it('a skip in flight, then remove every track: the skip starts no audio, the state is paused', async () => {
+    await playOnly(['a', 'b'], 1);
+    const skipLoad = deferred();
+    mockedAudio.loadTrack.mockImplementationOnce(() => skipLoad.promise);
+
+    // skipToPrevious parks on the network: index 0, state 'loading'.
+    const skip = usePlayerStore.getState().skipToPrevious();
+    await flush();
+    expect(usePlayerStore.getState().playback.state).toBe('loading');
+
+    await usePlayerStore.getState().removeFromQueue([0, 1]);
+    skipLoad.resolve();
+    await skip;
+    await flush();
+
+    expect(mockedAudio.pause).toHaveBeenCalledTimes(1);
+    expect(mockedAudio.play).not.toHaveBeenCalled();
+    const state = usePlayerStore.getState();
+    expect(state.queue.tracks).toHaveLength(0);
+    expect(state.playback.state).toBe('paused');
+    expect(state.loading.trackLoading).toBe(false);
+  });
+
+  it('(safety) a newer queue during the pause wins: the removal writes nothing after the pause', async () => {
+    await playOnly(['a']);
+    const pause = deferred();
+    mockedAudio.pause.mockImplementationOnce(() => pause.promise);
+
+    const remove = usePlayerStore.getState().removeFromQueue([0]);
+    await flush();
+    await usePlayerStore.getState().updateQueue([makeTrack('x')], 0);
+    await flush();
+    pause.resolve();
+    await remove;
+    await flush();
+
+    expect(mockedAudio.play).toHaveBeenCalledTimes(1);
+    const state = usePlayerStore.getState();
+    expect(state.queue.tracks.map(t => t.id)).toEqual(['x']);
+    expect(state.playback.state).toBe('ready');
+  });
+
+  it('updateQueue() with an empty list while audio plays: pause() runs before the queue is empty', async () => {
+    await playOnly(['a']);
+
+    await usePlayerStore.getState().updateQueue([], 0);
+
+    expect(queueLengthAtPause).toEqual([1]);
+    expect(mockedAudio.loadTrack).not.toHaveBeenCalled();
+    expect(mockedAudio.play).not.toHaveBeenCalled();
+    const state = usePlayerStore.getState();
+    expect(state.queue.tracks).toHaveLength(0);
+    expect(state.playback.state).toBe('paused');
+    expect(state.loading.trackLoading).toBe(false);
+    expect(state.loading.queueLoading).toBe(false);
   });
 });

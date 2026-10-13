@@ -81,6 +81,7 @@ jest.mock('@/services/diagnostics/playbackHealth', () => ({
 }));
 
 import {lockScreenService} from '../LockScreenService';
+import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import type {Track} from '@/types/audio';
@@ -171,6 +172,34 @@ describe('LockScreenService: the main queue has no current track (#235)', () => 
     await flush();
     expect(activatedTitles()).toEqual(['Track a', 'Track a']);
     expect(mockMainPlayer.clearLockScreenControls).toHaveBeenCalledTimes(1);
+  });
+
+  // @ai Stage-2 review of #237: the queue view can remove the only track
+  // while it plays. The player pauses first, then the queue empties, then
+  // the controls clear. A stopped player loses its controls, never a
+  // playing one.
+  it('remove the only track while it plays: pause() runs before the queue is empty, then the controls clear', async () => {
+    await usePlayerStore.getState().updateQueue([makeTrack('a')], 0);
+    await flush();
+    usePlayerStore.getState().updatePlaybackState({state: 'playing'});
+    const pause = expoAudioService.pause as jest.Mock;
+    pause.mockClear();
+    const queueLengthAtPause: number[] = [];
+    pause.mockImplementationOnce(() => {
+      queueLengthAtPause.push(usePlayerStore.getState().queue.tracks.length);
+      return Promise.resolve();
+    });
+
+    await usePlayerStore.getState().removeFromQueue([0]);
+
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(queueLengthAtPause).toEqual([1]);
+    expect(mockMainPlayer.clearLockScreenControls).toHaveBeenCalledTimes(1);
+    expect(pause.mock.invocationCallOrder[0]).toBeLessThan(
+      mockMainPlayer.clearLockScreenControls.mock.invocationCallOrder[0],
+    );
+    expect(usePlayerStore.getState().playback.state).not.toBe('playing');
+    expect(mockMushafPlayer.clearLockScreenControls).not.toHaveBeenCalled();
   });
 
   it('(safety) an empty queue at the start clears nothing', () => {

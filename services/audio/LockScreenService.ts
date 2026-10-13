@@ -201,8 +201,10 @@ class LockScreenService {
         this.activateMainPlayer(currentTrack);
       }
 
-      // @ai The queue has no current track any more (playerStore.cleanup(),
-      // for example Settings -> Clear cache). Clear the main player's lock
+      // @ai The queue has no current track any more: playerStore.cleanup()
+      // (Settings -> Clear cache), a removeFromQueue() of the last tracks,
+      // or an updateQueue() with no track to load. Each of those pauses the
+      // main player before it writes the queue. Clear the main player's lock
       // screen and notification controls once. Without this, a remote Play
       // there resumed the old source while the app showed no player. A
       // track change cannot get here: every queue write sets the tracks and
