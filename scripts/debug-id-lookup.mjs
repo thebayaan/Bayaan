@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 // The app prints an anonymous Debug ID in every Help & Support email
 // (services/diagnostics/debugId.ts). The SAME id is the Sentry `debug_id` tag
-// (app/_layout.tsx) and the PostHog distinct_id (services/analytics/
+// (services/diagnostics/qariahSentryOptions.ts) and the PostHog distinct_id (services/analytics/
 // AnalyticsService.ts). Until now nothing read it back. This script does: it
 // asks Sentry and PostHog what that device did, and prints an `### Evidence`
 // skeleton (scripts/lib/evidence-block.mjs) the investigate step can paste into

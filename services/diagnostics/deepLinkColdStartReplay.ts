@@ -70,7 +70,8 @@ export function hasColdStartDeepLink(): boolean {
 
 // How long to wait for the navigator to become ready before giving up. A slow
 // cold boot (the #105 case) can take >6s; 20s comfortably outlasts the splash
-// force-reveal (12s, app/_layout.tsx) with headroom, and a 250ms poll is cheap.
+// force-reveal (12s, hooks/useSplashRevealWatchdog.ts) with headroom, and a
+// 250ms poll is cheap.
 const NAV_READY_POLL_MS = 250;
 const NAV_READY_TIMEOUT_MS = 20000;
 
@@ -80,7 +81,7 @@ function normalizeFirstSegment(p: string | null | undefined): string {
 }
 
 /**
- * Mount-once hook (lives in AnalyticsConnector, inside the router context).
+ * Mount-once hook (lives in QariahRootEffects, inside the router context).
  * `pathname` is the live expo-router pathname; read at replay time to detect
  * whether expo-router already navigated to the cold-start target (no double-nav).
  */

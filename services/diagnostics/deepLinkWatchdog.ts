@@ -69,7 +69,7 @@ export function deepLinkTargetPath(url: string): string | null {
 }
 
 /**
- * Mount-once hook (lives in AnalyticsConnector, inside the router context).
+ * Mount-once hook (lives in QariahRootEffects, inside the router context).
  * `pathname` must be the live expo-router pathname.
  */
 export function useDeepLinkWatchdog(pathname: string): void {
