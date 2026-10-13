@@ -182,8 +182,7 @@ const branding = {
    * Single source of truth for which rows render and in what order. The
    * legacy `qariah*Row` feature flags are SUPERSEDED by this array as of
    * Sprint 15: each row's `enabled: true|false` reproduces the prior flag
-   * value verbatim. The flags themselves remain in `config/featureFlags.ts`
-   * as deprecation telegraphs for one observation sprint, then removed.
+   * value verbatim. Sprint 45 removed the row flags (TECH_DEBT #230).
    *
    * Order matches the Sprint 13 product call (Continue → Rewaya → Country
    * → Translations → Honored → Paradise → Newly Added → Full Recording →

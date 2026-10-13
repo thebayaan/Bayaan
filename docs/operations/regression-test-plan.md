@@ -362,7 +362,7 @@ Every **enabled** feature (disabled flags excluded — see [out of scope](#expli
 
 ## Explicitly out of scope (disabled flags)
 
-OFF in `config/featureFlags.ts` — testing them is a false signal: `adhkar` · `ambientAudioOverlay` · `userUploads` (+ share-intent upload) · `wordByWordTransliteration` · `pushNotifications` · `coloredHighlights` · `qariahTranslationsRow` · `qariahRecitationStyleFilter`.
+OFF in `config/featureFlags.ts` — testing them is a false signal: `adhkar` · `ambientAudioOverlay` · `userUploads` (+ share-intent upload) · `wordByWordTransliteration` · `pushNotifications` · `coloredHighlights` · `qariahRecitationStyleFilter`. (The Browse-by-Translation row is hidden by `homeRowConfig` `enabled: false`, not by a flag.)
 
 **Maintenance hook:** a flag flipping ON owes its Maestro flow + matrix row in the same PR; flipping OFF deletes its flow. Keep the matrix and the flags in lockstep (the [`config/__tests__/branding-invariants.test.ts`](../../config/__tests__/branding-invariants.test.ts) "one assertion per invariant" model).
 
