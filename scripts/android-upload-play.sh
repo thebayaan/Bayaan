@@ -255,9 +255,11 @@ echo ""
 # scripts/lib/google-play-auth.mjs signs the JWT and exchanges it for a token
 # (TECH_DEBT #234: one helper for every Google Play script). It prints only the
 # token on stdout. A failure goes to stderr with a non-zero exit.
+# Node fetch (undici) tries only the IPv6 address on a hung IPv6 route, where
+# curl works. --dns-result-order=ipv4first avoids that (CLAUDE.md, 2026-08-15).
 
 echo -e "${YELLOW}🔑 Requesting OAuth2 access token…${NC}"
-if ! ACCESS_TOKEN=$(node "$SCRIPT_DIR/lib/google-play-auth.mjs" --print-token --scope=publisher --sa-file="$SA_JSON"); then
+if ! ACCESS_TOKEN=$(node --dns-result-order=ipv4first "$SCRIPT_DIR/lib/google-play-auth.mjs" --print-token --scope=publisher --sa-file="$SA_JSON"); then
     echo -e "${RED}❌ Failed to obtain access token (the reason is in the message above)${NC}"
     exit 1
 fi

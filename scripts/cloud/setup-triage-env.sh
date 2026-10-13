@@ -147,8 +147,10 @@ fi
 # does not stop the other probes and does not change the exit code: the run continues, and
 # the report names the service that has no data. Skipped when a value it needs is missing
 # (step 5 already printed a FAIL line for that).
+# Node fetch (undici) tries only the IPv6 address on a hung IPv6 route, where curl works,
+# so the probe runs with --dns-result-order=ipv4first (CLAUDE.md, 2026-08-15).
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-probe_out="$(SA_FILE="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$sa}" LIB_DIR="$here/../lib" node -e '
+probe_out="$(SA_FILE="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$sa}" LIB_DIR="$here/../lib" node --dns-result-order=ipv4first -e '
   const {readFileSync} = require("fs");
   const env = process.env;
   const short = s => String(s || "").replace(/\s+/g, " ").slice(0, 100);
