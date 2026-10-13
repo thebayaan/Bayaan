@@ -100,6 +100,39 @@ async function waitForConsentHydration(store: ConsentStore): Promise<void> {
 
 describe('AnalyticsService', () => {
   describe('when analytics is enabled (default)', () => {
+    // @ai ANR hotfix v2: app/_layout.tsx now connects the PostHog client at
+    // module scope, before the consent store hydrates. The capture chokepoint
+    // must still block every event until the stored consent is known.
+    it('blocks a capture made before the consent store hydrates (module-scope connect)', async () => {
+      const {analyticsService, consentStore} = await loadService(undefined);
+      const hydrated = jest
+        .spyOn(consentStore.persist, 'hasHydrated')
+        .mockReturnValue(false);
+      const posthog = makeFakePostHog();
+      analyticsService.setPostHogInstance(
+        posthog as unknown as Parameters<
+          typeof analyticsService.setPostHogInstance
+        >[0],
+      );
+
+      analyticsService.trackSplashStalled({
+        elapsed_ms: 12000,
+        platform: 'android',
+      });
+      analyticsService.trackBootRiskEnrolled({reason: 'splash_stalled'});
+
+      expect(posthog.capture).not.toHaveBeenCalled();
+      // No consent choice is applied before the stored choice is known.
+      expect(posthog.optIn).not.toHaveBeenCalled();
+
+      hydrated.mockReturnValue(true);
+      analyticsService.trackBootRiskEnrolled({reason: 'splash_stalled'});
+      expect(posthog.capture).toHaveBeenCalledWith('boot_risk_enrolled', {
+        reason: 'splash_stalled',
+      });
+      hydrated.mockRestore();
+    });
+
     it('registers the platform super property on setPostHogInstance without identifying the device', async () => {
       const {analyticsService} = await loadService(undefined);
 

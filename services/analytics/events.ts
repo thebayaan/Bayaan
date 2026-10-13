@@ -1,3 +1,8 @@
+import type {
+  BootRiskReason,
+  ColdStartBootProps,
+} from '@/services/bootSplash/bootSplashExperiment';
+
 export const ANALYTICS_EVENTS = {
   // Listening
   PLAYBACK_STARTED: 'playback_started',
@@ -60,6 +65,16 @@ export const ANALYTICS_EVENTS = {
   COLD_START_BEGAN: 'cold_start_began',
   SCREEN_CONTENT_STALLED: 'screen_content_stalled',
   SCREEN_CONTENT_RENDERED: 'screen_content_rendered',
+  // @ai ANR hotfix v2 (TECH_DEBT #223) — the `nonblocking_splash_v2` remote
+  // flag RESOLVED in this process (Android only). Must be an EVENT, not a
+  // super property: the flag lands ~1.8 s into a cold start (measured on build
+  // 1981) while every boot event fires in the first ~1.2 s, so a late
+  // `register()` cannot tag them. The event fires AT resolution and carries
+  // the value.
+  BOOT_SPLASH_FLAG_RESOLVED: 'boot_splash_flag_resolved',
+  // @ai ANR hotfix v2 — the device became a boot risk (enrolled in the
+  // `nonblocking_splash_v2` experiment). Fires once, when a device enrols.
+  BOOT_RISK_ENROLLED: 'boot_risk_enrolled',
   // @ai v1 → v2 favorites restore funnel. The 3.2.0 rollout's declared PRIMARY
   // risk signal (~1,573 v1 users get their favorites back only on QF sign-in)
   // was effectively UNINSTRUMENTED: the sole instrument was a Sentry
@@ -321,6 +336,42 @@ export interface ColdStartBeganProps {
   prev_process_build?: string;
   /** Its stall count, 0 included. */
   prev_process_main_thread_stalls?: number;
+  // @ai ANR hotfix v2 — outcome props. Android only, when the boot-splash
+  // module is present. iOS does not send them.
+  /** How the previous main-activity process ended. */
+  prev_exit_reason?: ColdStartBootProps['prev_exit_reason'];
+  /** The boot-splash mode of the previous process, or 'unknown'. */
+  prev_process_boot_splash_mode?: ColdStartBootProps['prev_process_boot_splash_mode'];
+  /** The previous process hid the splash. */
+  prev_reached_reveal?: ColdStartBootProps['prev_reached_reveal'];
+  /** False when no previous process was recorded. */
+  prev_process_known?: ColdStartBootProps['prev_process_known'];
+  /** The device is enrolled as a boot risk at this start. */
+  boot_risk?: boolean;
+}
+
+/** @ai The `nonblocking_splash_v2` flag resolved in this process (Android only).
+ *  `value` is the label of the result: 'treatment' | 'control' | 'false' |
+ *  'missing' (the flag is not in a good response) | 'error' (the request failed
+ *  or was quota-limited) | 'other'. `mode` is the boot-splash mode THIS process
+ *  already booted with, so one event gives the current flag value and what this
+ *  launch did. `armsNextLaunch` is the marker value written for the next cold
+ *  start (true only for 'treatment'). `flag_key` is the flag that the app read.
+ *  `boot_risk` is true when the device is enrolled. */
+export interface BootSplashFlagResolvedProps {
+  value: string;
+  mode: string;
+  armsNextLaunch: boolean;
+  flag_key: string;
+  boot_risk: boolean;
+}
+
+/** @ai The device became a boot risk (ANR hotfix v2). `reason` is the trigger. */
+export interface BootRiskEnrolledProps {
+  reason: BootRiskReason;
+  /** The boot-splash mode of THIS process (Android). Explicit, because the
+   *  persisted super property can still hold the previous launch's value. */
+  boot_splash_mode?: string;
 }
 
 /** A screen mounted but its content never became ready within the budget — the
@@ -362,6 +413,9 @@ export interface SplashHiddenProps {
 export interface SplashStalledProps {
   elapsed_ms: number;
   platform: string;
+  /** The boot-splash mode of THIS process (Android only; see
+   *  BootRiskEnrolledProps.boot_splash_mode). */
+  boot_splash_mode?: string;
 }
 
 /** A *previous* process died while audio was playing (playback sentinel never

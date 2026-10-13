@@ -19,13 +19,24 @@ import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotati
 import * as qfNotes from './notes';
 import * as Auth from '@/services/auth/qfOAuth';
 
-function buildRanges(
+/**
+ * The Hafs verse ("S:A") of a stored note anchor. Since upstream's rewayah
+ * verse units (Bayaan #329, absorbed Sprint 45 Pass A), a note on part of a
+ * split Hafs verse is anchored at a word ("1:7:5" for Warsh 1:7). QF ranges
+ * name whole verses, so the note syncs on the Hafs verse that holds it.
+ */
+export function hafsVerseOfAnchor(anchor: string): string {
+  const [surah, ayah] = anchor.split(':');
+  return `${surah}:${ayah}`;
+}
+
+export function buildRanges(
   note: Pick<VerseNote, 'verseKey' | 'verseKeys'>,
 ): string[] {
   if (note.verseKeys && note.verseKeys.length > 0) {
-    return [qfNotes.verseKeysToRange(note.verseKeys)];
+    return [qfNotes.verseKeysToRange(note.verseKeys.map(hafsVerseOfAnchor))];
   }
-  return [qfNotes.verseKeyToRange(note.verseKey)];
+  return [qfNotes.verseKeyToRange(hafsVerseOfAnchor(note.verseKey))];
 }
 
 /**

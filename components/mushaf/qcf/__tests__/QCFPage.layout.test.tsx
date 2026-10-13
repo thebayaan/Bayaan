@@ -153,6 +153,8 @@ jest.mock('@/store/mushafSettingsStore', () => ({
 jest.mock('@/store/mushafPlayerStore', () => ({
   useMushafPlayerStore: (sel: any) =>
     sel({currentVerseKey: null, playbackState: 'idle'}),
+  // Upstream #329: QCFPage reads the playing verses through this hook.
+  usePlaybackVerseKeys: () => [],
 }));
 const mockSelectionState = {
   selectedVerseKeys: [],

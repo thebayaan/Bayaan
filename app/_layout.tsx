@@ -41,16 +41,21 @@ import {isFeatureEnabled} from '@/config/featureFlags';
 import {NetworkStatusMonitor} from '@/components/NetworkStatusMonitor';
 import {useNetworkMonitor} from '@/hooks/useNetworkMonitor';
 import {
+  PostHog,
   PostHogProvider,
   usePostHog,
   useFeatureFlag,
   useFeatureFlagWithPayload,
 } from 'posthog-react-native';
 import {setPlaybackHealthEnabled} from '@/services/diagnostics/playbackHealth';
+import {getBootSplashMode} from '@/modules/qariah-boot-splash';
 import {
-  getBootSplashMode,
-  setNonBlockingSplashForNextLaunch,
-} from '@/modules/qariah-boot-splash';
+  bootSplashExperiment,
+  bootSplashModeProp,
+  enrolBootRisk,
+  NONBLOCKING_SPLASH_FLAG_V2,
+  UNKNOWN_COLD_START_BOOT_PROPS,
+} from '@/services/bootSplash';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {AuthTelemetry} from '@/services/analytics/AuthTelemetry';
 import {ExpoAudioProvider} from '@/services/audio';
@@ -323,35 +328,100 @@ if (analyticsEnabled) {
   startMemoryWatch();
 }
 
+// @ai Qariah (ANR hotfix v2) — create the PostHog client at module scope, not
+// in PostHogProvider. Reason: the boot-splash experiment must attach to the
+// client before the first flag request, so that the request carries the
+// `boot_risk` person property. The options are the options that the provider
+// used before. The provider set `captureAppLifecycleEvents: true` itself
+// (autocapture is not `false`), so this code sets it explicitly.
+// Plan: planning/anr-hotfix-v2-plan.md, section 2.2.
+const posthogClient = new PostHog(
+  process.env.EXPO_PUBLIC_POSTHOG_API_KEY || 'phc_disabled_placeholder',
+  {
+    host: 'https://us.i.posthog.com',
+    flushAt: 20,
+    flushInterval: 30000,
+    disabled: !process.env.EXPO_PUBLIC_POSTHOG_API_KEY,
+    captureAppLifecycleEvents: true,
+  },
+);
+// Attach in the same synchronous module code, before any await. The
+// controller does nothing on iOS and never throws.
+bootSplashExperiment.attach(posthogClient);
+// @ai Super properties persist across launches. Set this process's mode now,
+// so events sent before AnalyticsConnector mounts (a stalled boot) do not
+// carry the previous launch's mode. Clear the previous launch's flag label;
+// the controller sets it again when the flag resolves in this process.
+{
+  const bootMode = getBootSplashMode();
+  if (bootMode !== 'unavailable') {
+    posthogClient.register({boot_splash_mode: bootMode});
+    posthogClient.unregister('boot_splash_flag');
+  }
+}
+// @ai Connect analytics now, not when the provider mounts. RootLayout renders
+// nothing until the app is ready, so a hard stall used to drop splash_stalled
+// and boot_risk_enrolled (no instance). Safe before consent is known: every
+// AnalyticsService capture checks the consent gate, which fails closed until
+// the stored choice hydrates (Sprint 36). AnalyticsConnector sets the same
+// instance again later; that is harmless. The env kill switch
+// (EXPO_PUBLIC_ANALYTICS_ENABLED=false) is checked here too, because
+// analyticsService.initialize() has not run yet at module load.
+if (analyticsEnabled) analyticsService.setPostHogInstance(posthogClient);
+
 /** Connects PostHog SDK to our analytics service and tracks app lifecycle. */
 function AnalyticsConnector(): null {
   const posthog = usePostHog();
   // Once-per-process guard for the cold_start_began funnel marker.
   const coldStartBeganRef = useRef(false);
+  // Once-per-process guard for the boot-splash flag-resolution event.
+  const splashFlagReportedRef = useRef(false);
 
-  // @ai Qariah (ANR WS-C, H1) — non-blocking boot splash (Android only).
+  // @ai Qariah (ANR WS-C, H1 + ANR hotfix v2) — non-blocking boot splash
+  // (Android only).
   // 1. Tag every event with the mode THIS process booted in, so a field A/B can
   //    split splash_hidden / ANR data by arm. Declared before the effect that
   //    connects analyticsService, so the first events already carry it.
   //    Skipped where the native module is absent (iOS), so iOS is unchanged.
-  // 2. Store the PostHog boolean flag `nonblocking_splash` for the NEXT cold
-  //    start (MainActivity reads it before JS runs). Fails closed: `undefined`
-  //    (flags not loaded) writes nothing; `false` or a missing flag writes
-  //    false. The build flag `nonBlockingSplash` is the hard-off.
+  // 2. The experiment controller (services/bootSplash) reads the flag
+  //    `nonblocking_splash_v2` and writes the marker for the NEXT cold start.
+  //    This component only reports what the flag RESOLVED to. The build flag
+  //    `nonBlockingSplash` is the hard-off; the controller writes OFF for it.
   useEffect(() => {
     if (!posthog) return;
     const mode = getBootSplashMode();
     if (mode !== 'unavailable') posthog.register({boot_splash_mode: mode});
   }, [posthog]);
-  const nonBlockingSplashFlag = useFeatureFlag('nonblocking_splash');
   useEffect(() => {
+    // iOS (or no native module): the experiment is inactive. Emit nothing.
+    if (!posthog || !bootSplashExperiment.active) return;
     if (!isFeatureEnabled('nonBlockingSplash')) {
-      setNonBlockingSplashForNextLaunch(false);
+      // `off` (not `false`) so the build hard-off is distinguishable from a
+      // remote flag that resolved false. The controller does not notify
+      // listeners in this case.
+      posthog.register({boot_splash_flag: 'off'});
       return;
     }
-    if (nonBlockingSplashFlag === undefined) return;
-    setNonBlockingSplashForNextLaunch(nonBlockingSplashFlag === true);
-  }, [nonBlockingSplashFlag]);
+    // The listener fires at once with the last resolution (if one occurred
+    // before this effect ran), then at each flag response in this process.
+    return bootSplashExperiment.onResolved(e => {
+      // Tag later events in this session. The boot burst usually fires before
+      // the flag resolves, so the EVENT below is the load-bearing instrument.
+      posthog.register({boot_splash_flag: e.label});
+      // Fire ONCE per process, at the first resolution. `mode` is this
+      // launch's arm, so one event carries the flag value and what this launch
+      // did.
+      if (splashFlagReportedRef.current) return;
+      splashFlagReportedRef.current = true;
+      analyticsService.trackBootSplashFlagResolved({
+        value: e.label,
+        mode: getBootSplashMode(),
+        armsNextLaunch: e.armsNextLaunch,
+        flag_key: NONBLOCKING_SPLASH_FLAG_V2,
+        boot_risk: bootSplashExperiment.isEnrolled(),
+      });
+    });
+  }, [posthog]);
 
   // Remote-flag activation. Once PostHog flags resolve, a truthy
   // `diagnostics_mode` enables diagnostics with the flag's JSON payload as the
@@ -421,17 +491,54 @@ function AnalyticsConnector(): null {
     if (!coldStartBeganRef.current) {
       coldStartBeganRef.current = true;
       // @ai #217 — the previous watchdog process's record rides on this event.
+      // Read it synchronously here, before any await, on both platforms.
       const prevStalls = takePreviousProcessStallRecord();
-      analyticsService.trackColdStartBegan({
-        platform: Platform.OS,
-        ...(prevStalls !== null
+      const stallProps =
+        prevStalls !== null
           ? {
               prev_process_watchdog_ran: true,
               prev_process_build: prevStalls.build,
               prev_process_main_thread_stalls: prevStalls.stalls,
             }
-          : {}),
-      });
+          : {};
+      if (bootSplashExperiment.active) {
+        // @ai ANR hotfix v2 (Android): add how the previous process ended.
+        // The read waits for up to 2 s. The event fires once, also on error.
+        let sent = false;
+        const sendColdStartBegan = (
+          props: Parameters<typeof analyticsService.trackColdStartBegan>[0],
+        ): void => {
+          if (sent) return;
+          sent = true;
+          analyticsService.trackColdStartBegan(props);
+        };
+        void bootSplashExperiment
+          .previousProcess()
+          .then(r => {
+            const props = r?.props ?? UNKNOWN_COLD_START_BOOT_PROPS;
+            if (r?.newlyEnrolledByAnr) {
+              analyticsService.trackBootRiskEnrolled({
+                reason: 'prev_anr',
+                boot_splash_mode: getBootSplashMode(),
+              });
+            }
+            // boot_risk includes an enrolment that this start made meanwhile.
+            sendColdStartBegan({
+              platform: Platform.OS,
+              ...stallProps,
+              ...props,
+              boot_risk: bootSplashExperiment.isEnrolled(),
+            });
+          })
+          .catch(() => {
+            sendColdStartBegan({platform: Platform.OS, ...stallProps});
+          });
+      } else {
+        analyticsService.trackColdStartBegan({
+          platform: Platform.OS,
+          ...stallProps,
+        });
+      }
     }
     const prev = consumePreviousIncompleteBoot();
     if (!prev) return;
@@ -455,6 +562,8 @@ function AnalyticsConnector(): null {
       detected_at_ms: Date.now(),
       furthest_step: prev.furthestStep,
     });
+    // @ai ANR hotfix v2 — the previous launch never reached ready: enrol.
+    enrolBootRisk('boot_not_completed');
   }, [posthog]);
 
   // @ai REPORT-ONLY playback-kill sentinel report (#54's user symptom / #104).
@@ -659,10 +768,14 @@ function RootLayout() {
         },
       });
       void Sentry.flush();
+      const stalledMode = bootSplashModeProp();
       analyticsService.trackSplashStalled({
         elapsed_ms: elapsed,
         platform: Platform.OS,
+        ...(stalledMode ? {boot_splash_mode: stalledMode} : {}),
       });
+      // @ai ANR hotfix v2 — JS was not ready within the budget: enrol.
+      enrolBootRisk('splash_stalled');
       // Qariah (#53): after reporting, force-reveal. A degraded-but-usable
       // app beats an infinite splash — services that finish late still hydrate
       // their stores, and a wedged one costs its feature, not the whole app.
@@ -1095,15 +1208,7 @@ function RootLayout() {
   return (
     <ErrorBoundary>
       <PostHogProvider
-        apiKey={
-          process.env.EXPO_PUBLIC_POSTHOG_API_KEY || 'phc_disabled_placeholder'
-        }
-        options={{
-          host: 'https://us.i.posthog.com',
-          flushAt: 20,
-          flushInterval: 30000,
-          disabled: !process.env.EXPO_PUBLIC_POSTHOG_API_KEY,
-        }}
+        client={posthogClient}
         autocapture={{
           captureScreens: true,
         }}>
