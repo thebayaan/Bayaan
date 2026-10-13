@@ -14,9 +14,13 @@ jest.mock('../accountCleanup', () => ({
 }));
 
 const mockListNotes = jest.fn();
+let mockListComplete = true;
 
 jest.mock('../notes', () => ({
-  listNotes: () => mockListNotes(),
+  listAllNotes: async () => ({
+    notes: await mockListNotes(),
+    complete: mockListComplete,
+  }),
 }));
 
 jest.mock('@/services/auth/qfOAuth', () => ({
@@ -53,6 +57,7 @@ async function asAccount(hash: string): Promise<void> {
 beforeEach(async () => {
   jest.clearAllMocks();
   mockNextId = 0;
+  mockListComplete = true;
   await AsyncStorage.clear();
   mockListNotes.mockResolvedValue([
     {id: 'qf-1', body: 'one', ranges: ['2:255-2:255']},
@@ -104,5 +109,36 @@ describe('M4 — per-account notes-restore flag', () => {
 
     expect(result).toMatchObject({kind: 'error'});
     expect(mockListNotes).not.toHaveBeenCalled();
+  });
+});
+
+// @ai A listing that QF says is incomplete (hasNextPage with no cursor, or
+// the page cap) must not set the done flag, or the rest is never restored.
+describe('a truncated QF notes listing', () => {
+  it('merges what it read and leaves the flag unset', async () => {
+    await asAccount('hash-a');
+    mockListComplete = false;
+
+    const result = await restoreQfNotesOnce();
+
+    expect(result).toEqual({kind: 'restored', count: 2, incomplete: true});
+    expect(await AsyncStorage.getItem(`${FLAG}:hash-a`)).toBeNull();
+
+    // The next run lists again (and the dedupe skips the merged notes).
+    mockListComplete = true;
+    await restoreQfNotesOnce();
+    expect(mockListNotes).toHaveBeenCalledTimes(2);
+    expect(await AsyncStorage.getItem(`${FLAG}:hash-a`)).not.toBeNull();
+  });
+
+  it('does not record an empty truncated listing as empty', async () => {
+    await asAccount('hash-a');
+    mockListComplete = false;
+    mockListNotes.mockResolvedValue([]);
+
+    const result = await restoreQfNotesOnce();
+
+    expect(result).toEqual({kind: 'restored', count: 0, incomplete: true});
+    expect(await AsyncStorage.getItem(`${FLAG}:hash-a`)).toBeNull();
   });
 });
