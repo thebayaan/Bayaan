@@ -10,7 +10,7 @@
  *
  * Token refresh: refreshAccessToken() exchanges the refresh_token for a new
  * access_token. Hydra rotates refresh tokens — we save whatever the response
- * contains.
+ * contains. Parallel callers share one refresh request (H1, TECH_DEBT #244).
  *
  * QF parses the redirect URL with Hydra's quirks; non-hierarchical schemes
  * (single colon-slash, reverse-DNS) require defensive query parsing — see
@@ -264,10 +264,50 @@ export async function getValidAccessToken(): Promise<string | null> {
   return refreshed?.accessToken ?? null;
 }
 
-export async function refreshAccessToken(
+// @ai-start
+/**
+ * H1 (TECH_DEBT #244) — the one token refresh that is in flight.
+ *
+ * QF rotates the refresh token on each refresh. Before this lock, parallel
+ * 401s each started a refresh with the same refresh token. The first refresh
+ * won. The other refreshes got a 4xx and deleted the new tokens, so the user
+ * was signed out with no message. Now all parallel callers share one request.
+ */
+let refreshInFlight: Promise<AuthTokens | null> | null = null;
+
+/**
+ * Exchanges the refresh token for new tokens. Parallel callers share one
+ * request to the token endpoint (single flight).
+ */
+export function refreshAccessToken(
   refreshToken: string,
 ): Promise<AuthTokens | null> {
+  if (refreshInFlight) return refreshInFlight;
+  const flight = runTokenRefresh(refreshToken).finally(() => {
+    if (refreshInFlight === flight) refreshInFlight = null;
+  });
+  refreshInFlight = flight;
+  return flight;
+}
+
+async function runTokenRefresh(
+  callerRefreshToken: string,
+): Promise<AuthTokens | null> {
   try {
+    // A refresh that ended just before this call can have rotated the token
+    // already. The caller then holds an old refresh token, and QF rejects it.
+    // Read the stored tokens again and use them.
+    const stored = await loadTokens();
+    if (!stored) return null; // Signed out: do not make a new session.
+    if (
+      stored.refreshToken &&
+      stored.refreshToken !== callerRefreshToken &&
+      Date.now() < stored.expiresAt
+    ) {
+      return stored;
+    }
+    const refreshToken = stored.refreshToken ?? callerRefreshToken;
+    // @ai-end
     const config = getQfOAuthConfig();
     const body = new URLSearchParams({
       grant_type: 'refresh_token',

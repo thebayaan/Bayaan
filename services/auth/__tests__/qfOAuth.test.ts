@@ -1,0 +1,152 @@
+// @ai
+// TECH_DEBT #244 — the first tests for services/auth/qfOAuth.ts.
+//
+// The token store is an in-memory map behind the expo-secure-store API, and
+// `fetch` is a jest mock. No test calls a live QF endpoint.
+
+const mockSecureStore = new Map<string, string>();
+
+jest.mock('expo-secure-store', () => ({
+  AFTER_FIRST_UNLOCK: 'AFTER_FIRST_UNLOCK',
+  setItemAsync: jest.fn(async (key: string, value: string) => {
+    mockSecureStore.set(key, value);
+  }),
+  getItemAsync: jest.fn(
+    async (key: string) => mockSecureStore.get(key) ?? null,
+  ),
+  deleteItemAsync: jest.fn(async (key: string) => {
+    mockSecureStore.delete(key);
+  }),
+}));
+
+jest.mock('expo-web-browser', () => ({
+  maybeCompleteAuthSession: jest.fn(),
+  openAuthSessionAsync: jest.fn(),
+}));
+
+jest.mock('../pkce', () => ({
+  generateCodeVerifier: () => 'test-verifier',
+  generateCodeChallenge: async () => 'test-challenge',
+  generateRandomHex: () => 'test-state',
+}));
+
+jest.mock('../config', () => ({
+  getQfOAuthConfig: () => ({
+    env: 'prelive',
+    clientId: 'test-client',
+    clientSecret: null,
+    redirectUri: 'test-scheme://callback',
+    scopes: ['openid'],
+    endpoints: {
+      authorize: 'https://auth.example.invalid/oauth2/auth',
+      token: 'https://auth.example.invalid/oauth2/token',
+    },
+  }),
+}));
+
+import {getValidAccessToken, refreshAccessToken} from '../qfOAuth';
+import {loadTokens, saveTokens} from '../tokenStore';
+
+const fetchMock = jest.fn();
+
+function jsonResponse(status: number, body: unknown) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    text: async () => JSON.stringify(body),
+  };
+}
+
+function tokenResponse(access: string, refresh: string) {
+  return jsonResponse(200, {
+    access_token: access,
+    refresh_token: refresh,
+    expires_in: 3600,
+    token_type: 'bearer',
+  });
+}
+
+async function seedExpiredSession(refreshToken = 'rt-1'): Promise<void> {
+  await saveTokens({
+    accessToken: 'expired-access',
+    refreshToken,
+    idToken: null,
+    expiresAt: Date.now() - 1_000,
+  });
+}
+
+beforeEach(() => {
+  mockSecureStore.clear();
+  fetchMock.mockReset();
+  (globalThis as {fetch: unknown}).fetch = fetchMock;
+});
+
+describe('H1 — single-flight token refresh', () => {
+  it('sends one refresh request for four parallel callers', async () => {
+    await seedExpiredSession();
+    fetchMock.mockResolvedValue(tokenResponse('new-access', 'rt-2'));
+
+    const results = await Promise.all([
+      getValidAccessToken(),
+      getValidAccessToken(),
+      getValidAccessToken(),
+      getValidAccessToken(),
+    ]);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(results).toEqual([
+      'new-access',
+      'new-access',
+      'new-access',
+      'new-access',
+    ]);
+    const stored = await loadTokens();
+    expect(stored?.accessToken).toBe('new-access');
+    expect(stored?.refreshToken).toBe('rt-2');
+  });
+
+  it('sends the stored refresh token, not an old copy that a caller holds', async () => {
+    await seedExpiredSession('rt-2');
+    fetchMock.mockResolvedValue(tokenResponse('access-3', 'rt-3'));
+
+    await refreshAccessToken('rt-1');
+
+    const body = String(fetchMock.mock.calls[0][1].body);
+    expect(body).toContain('refresh_token=rt-2');
+    expect(body).not.toContain('rt-1');
+  });
+
+  it('returns the stored tokens when a refresh ended just before the call', async () => {
+    // A caller read rt-1, then another refresh rotated it to rt-2.
+    await saveTokens({
+      accessToken: 'fresh-access',
+      refreshToken: 'rt-2',
+      idToken: null,
+      expiresAt: Date.now() + 60_000,
+    });
+
+    const result = await refreshAccessToken('rt-1');
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result?.accessToken).toBe('fresh-access');
+  });
+
+  it('starts a new refresh after the previous one ends', async () => {
+    await seedExpiredSession();
+    fetchMock.mockResolvedValueOnce(tokenResponse('access-2', 'rt-2'));
+    await getValidAccessToken();
+
+    await saveTokens({
+      accessToken: 'access-2',
+      refreshToken: 'rt-2',
+      idToken: null,
+      expiresAt: Date.now() - 1_000,
+    });
+    fetchMock.mockResolvedValueOnce(tokenResponse('access-3', 'rt-3'));
+    const token = await getValidAccessToken();
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(token).toBe('access-3');
+  });
+});
