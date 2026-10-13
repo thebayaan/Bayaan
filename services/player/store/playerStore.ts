@@ -120,6 +120,30 @@ async function pauseForEmptyQueue(): Promise<number> {
   return opId;
 }
 
+// @ai-start
+/**
+ * The result of loadTrackAtIndex. `false`: superseded. 'played': the service
+ * called player.play(). 'loaded': the track loaded and did not play (no
+ * autoplay, or play() returned false: no player came in time, or a pause
+ * cancelled the player wait).
+ */
+type LoadOutcome = false | 'loaded' | 'played';
+
+/**
+ * The state that an autoplaying load settles. A load that did not play must
+ * not write 'playing' (the same rule as play()). It settles 'ready' over its
+ * own 'loading' (or the 'playing' it replaced), and keeps a state that a
+ * newer action wrote, for example the 'paused' of a pause() during the wait.
+ */
+function settledAfterAutoPlay(
+  outcome: 'loaded' | 'played',
+  current: StorePlaybackState,
+): StorePlaybackState {
+  if (outcome === 'played') return 'playing';
+  return current === 'loading' || current === 'playing' ? 'ready' : current;
+}
+// @ai-end
+
 /**
  * Helper to load and optionally play a track from the queue.
  *
@@ -132,13 +156,13 @@ async function loadTrackAtIndex(
   index: number,
   startPosition = 0,
   autoPlay = false,
-): Promise<boolean> {
+): Promise<LoadOutcome> {
   const track = tracks[index];
   if (!track?.url) {
     if (__DEV__) console.warn('[PlayerStore] No track at index:', index);
     // Not superseded — nothing was loaded, but the caller's op is still the
     // current one, so let it finalize its loading flags as before.
-    return true;
+    return 'loaded'; // @ai
   }
 
   // Claim the op: any older load still awaiting the network is now stale
@@ -192,14 +216,22 @@ async function loadTrackAtIndex(
       diagBreadcrumb('play:load-superseded', {index});
       return false;
     }
-    await expoAudioService.play();
+    // @ai play() can wait up to 10 s for setPlayer (PR #425). A cleanup(),
+    // a newer load or the removal of the last track during that wait moves
+    // the op id: the caller must not write 'playing' over the newer state.
+    const played = await expoAudioService.play();
     diagBreadcrumb('play:load-play-done', {index});
+    if (opId !== playOpId) {
+      diagBreadcrumb('play:load-superseded', {index}); // @ai
+      return false; // @ai
+    }
     if (__DEV__ && startPosition > 0)
       console.log('[PlayerStore] POST-PLAY state:', {
         currentTime: expoAudioService.getCurrentTime(),
       });
+    return played ? 'played' : 'loaded'; // @ai
   }
-  return true;
+  return 'loaded'; // @ai
 }
 
 export const usePlayerStore = create<PlayerStoreState>()(
@@ -364,7 +396,8 @@ export const usePlayerStore = create<PlayerStoreState>()(
           set(state => ({
             playback: {
               ...state.playback,
-              state: 'playing' as StorePlaybackState,
+              // @ai 'playing' only when play() played (see settledAfterAutoPlay).
+              state: settledAfterAutoPlay(stillCurrent, state.playback.state),
               position: 0,
             },
             loading: {...state.loading, trackLoading: false},
@@ -458,7 +491,8 @@ export const usePlayerStore = create<PlayerStoreState>()(
           set(state => ({
             playback: {
               ...state.playback,
-              state: 'playing' as StorePlaybackState,
+              // @ai 'playing' only when play() played (see settledAfterAutoPlay).
+              state: settledAfterAutoPlay(stillCurrent, state.playback.state),
               position: 0,
             },
             loading: {...state.loading, trackLoading: false},
@@ -711,7 +745,8 @@ export const usePlayerStore = create<PlayerStoreState>()(
           const autoPlay =
             state.playback.state === 'playing' ||
             state.playback.state === 'loading';
-          let reloaded = false;
+          // @ai The outcome of the reload, or null when nothing reloaded.
+          let reloaded: 'loaded' | 'played' | null = null;
 
           for (const index of sortedIndices) {
             if (index >= 0 && index < tracks.length) {
@@ -736,7 +771,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
                   // trailing set() below re-writes queue.tracks (that would
                   // resurrect the queue the superseding action replaced).
                   if (!stillCurrent) return;
-                  reloaded = true;
+                  reloaded = stillCurrent; // @ai
                 }
               }
             }
@@ -753,10 +788,14 @@ export const usePlayerStore = create<PlayerStoreState>()(
           }
 
           // @ai The state that this op settles, or null when it leaves the
-          // state to the op that owns it (no reload, nothing emptied).
+          // state to the op that owns it (no reload, nothing emptied). An
+          // autoplaying reload writes 'playing' only when play() played.
           let settled: StorePlaybackState | null = null;
           if (emptied) settled = 'paused';
-          else if (reloaded) settled = autoPlay ? 'playing' : 'ready';
+          else if (reloaded)
+            settled = autoPlay
+              ? settledAfterAutoPlay(reloaded, get().playback.state)
+              : 'ready';
 
           set(state => ({
             queue: {
