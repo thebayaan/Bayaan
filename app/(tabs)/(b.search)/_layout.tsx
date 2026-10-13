@@ -13,98 +13,98 @@ export default function SearchLayout() {
   return (
     <MaxWidthContainer>
       <Stack
-        screenOptions={{
-          headerShown: false,
-          freezeOnBlur: true,
-        }}>
-        <Stack.Screen
-          name="index"
-          options={
-            USE_GLASS
-              ? {
-                  headerShown: true,
-                  headerTransparent: true,
-                  headerStyle: {backgroundColor: 'transparent'},
-                  headerShadowVisible: false,
-                  title: '',
-                  headerBackTitle: ' ',
-                }
-              : undefined
-          }
-        />
-        <Stack.Screen
-          name="browse-all"
-          options={{
-            ...(USE_GLASS
-              ? {
-                  headerShown: true,
-                  headerLargeTitle: false,
-                  headerTransparent: true,
-                  headerBlurEffect: undefined,
-                  headerStyle: {backgroundColor: 'transparent'},
-                  headerShadowVisible: false,
-                  headerTitle: 'Browse All',
-                  headerBackTitle: '',
-                  headerBackground: EmptyHeaderBackground,
-                  fullScreenGestureEnabled: false,
-                }
-              : {headerShown: false}),
-          }}
-        />
-        <Stack.Screen
-          name="browse-all-surahs"
-          options={{
-            ...(USE_GLASS
-              ? {
-                  headerShown: true,
-                  headerTransparent: true,
-                  headerBlurEffect: undefined,
-                  headerStyle: {backgroundColor: 'transparent'},
-                  headerShadowVisible: false,
-                  headerTitle: 'All Surahs',
-                  headerBackTitle: ' ',
-                  headerBackButtonDisplayMode: 'minimal',
-                  fullScreenGestureEnabled: false,
-                }
-              : {headerShown: false}),
-          }}
-        />
-        <Stack.Screen
-          name="system-playlist/[id]"
-          options={{
-            ...(USE_GLASS
-              ? {
-                  headerShown: true,
-                  headerTransparent: true,
-                  headerBlurEffect: undefined,
-                  headerStyle: {backgroundColor: 'transparent'},
-                  headerShadowVisible: false,
-                  headerTitle: '',
-                  headerBackTitle: ' ',
-                  headerBackButtonDisplayMode: 'minimal',
-                  fullScreenGestureEnabled: false,
-                }
-              : {headerShown: false}),
-          }}
-        />
-        <Stack.Screen
-          name="reciter/[id]"
-          options={{
-            ...(USE_GLASS
-              ? {
-                  headerShown: true,
-                  headerTransparent: true,
-                  headerBlurEffect: undefined,
-                  headerStyle: {backgroundColor: 'transparent'},
-                  headerShadowVisible: false,
-                  headerTitle: '',
-                  headerBackTitle: ' ',
-                  headerBackButtonDisplayMode: 'minimal',
-                }
-              : {headerShown: false}),
-          }}
-        />
-        <Stack.Screen name="reciter/browse" />
+      screenOptions={{
+        headerShown: false,
+        freezeOnBlur: true,
+      }}>
+      <Stack.Screen
+        name="index"
+        options={
+          USE_GLASS
+            ? {
+                headerShown: true,
+                headerTransparent: true,
+                headerStyle: {backgroundColor: 'transparent'},
+                headerShadowVisible: false,
+                title: '',
+                headerBackTitle: ' ',
+              }
+            : undefined
+        }
+      />
+      <Stack.Screen
+        name="browse-all"
+        options={{
+          ...(USE_GLASS
+            ? {
+                headerShown: true,
+                headerLargeTitle: false,
+                headerTransparent: true,
+                headerBlurEffect: undefined,
+                headerStyle: {backgroundColor: 'transparent'},
+                headerShadowVisible: false,
+                headerTitle: 'Browse All',
+                headerBackTitle: '',
+                headerBackground: EmptyHeaderBackground,
+                fullScreenGestureEnabled: false,
+              }
+            : {headerShown: false}),
+        }}
+      />
+      <Stack.Screen
+        name="browse-all-surahs"
+        options={{
+          ...(USE_GLASS
+            ? {
+                headerShown: true,
+                headerTransparent: true,
+                headerBlurEffect: undefined,
+                headerStyle: {backgroundColor: 'transparent'},
+                headerShadowVisible: false,
+                headerTitle: 'All Surahs',
+                headerBackTitle: ' ',
+                headerBackButtonDisplayMode: 'minimal',
+                fullScreenGestureEnabled: false,
+              }
+            : {headerShown: false}),
+        }}
+      />
+      <Stack.Screen
+        name="system-playlist/[id]"
+        options={{
+          ...(USE_GLASS
+            ? {
+                headerShown: true,
+                headerTransparent: true,
+                headerBlurEffect: undefined,
+                headerStyle: {backgroundColor: 'transparent'},
+                headerShadowVisible: false,
+                headerTitle: '',
+                headerBackTitle: ' ',
+                headerBackButtonDisplayMode: 'minimal',
+                fullScreenGestureEnabled: false,
+              }
+            : {headerShown: false}),
+        }}
+      />
+      <Stack.Screen
+        name="reciter/[id]"
+        options={{
+          ...(USE_GLASS
+            ? {
+                headerShown: true,
+                headerTransparent: true,
+                headerBlurEffect: undefined,
+                headerStyle: {backgroundColor: 'transparent'},
+                headerShadowVisible: false,
+                headerTitle: '',
+                headerBackTitle: ' ',
+                headerBackButtonDisplayMode: 'minimal',
+              }
+            : {headerShown: false}),
+        }}
+      />
+      <Stack.Screen name="reciter/browse" />
       </Stack>
     </MaxWidthContainer>
   );

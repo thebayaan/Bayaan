@@ -69,9 +69,7 @@ const R2_SECRET_ACCESS_KEY =
 const R2_API_TOKEN =
   process.env.R2_API_TOKEN ??
   process.env.CLOUDFLARE_API_TOKEN ??
-  (R2_SECRET_ACCESS_KEY?.startsWith('cfat_')
-    ? R2_SECRET_ACCESS_KEY
-    : undefined);
+  (R2_SECRET_ACCESS_KEY?.startsWith('cfat_') ? R2_SECRET_ACCESS_KEY : undefined);
 
 const DRY_RUN = process.argv.includes('--dry-run');
 const VERIFY_ONLY = process.argv.includes('--verify-only');
@@ -268,9 +266,7 @@ async function main(): Promise<void> {
   const authMode = validateEnv();
   console.log(`Auth mode: ${authMode}`);
   console.log(`Target bucket: ${R2_BUCKET}`);
-  console.log(
-    `Target prefix: ${R2_KEY_PREFIX}/ (never overwrites existing objects)\n`,
-  );
+  console.log(`Target prefix: ${R2_KEY_PREFIX}/ (never overwrites existing objects)\n`);
 
   const filenames = listAudioFiles();
   console.log(`Found ${filenames.length} adhkar audio files.\n`);
@@ -307,9 +303,7 @@ async function main(): Promise<void> {
       : await existsOnCdn(filename);
 
     if (alreadyExists) {
-      console.log(
-        `${prefix} Already exists at ${r2Key} — skipping (no overwrite)`,
-      );
+      console.log(`${prefix} Already exists at ${r2Key} — skipping (no overwrite)`);
       stats.skipped++;
       continue;
     }
@@ -334,9 +328,7 @@ async function main(): Promise<void> {
 
       // Stop early on auth errors
       if (msg.includes('401') || msg.includes('403')) {
-        console.error(
-          '\nAuth failed — check token permissions (R2 Object Write).',
-        );
+        console.error('\nAuth failed — check token permissions (R2 Object Write).');
         process.exit(1);
       }
     }
