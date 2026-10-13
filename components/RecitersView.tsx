@@ -594,26 +594,15 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   // Recording is algorithmic (catalog flag) — both return non-empty data
   // today and render whenever data exists.
   const honoredReciters = useMemo(
-    () =>
-      isFeatureEnabled('qariahHonoredRecitersRow')
-        ? seededShuffle(getHonoredReciters(), sessionSeed + 10)
-        : [],
+    () => seededShuffle(getHonoredReciters(), sessionSeed + 10),
     [sessionSeed],
   );
   const paradiseReciters = useMemo(
-    () =>
-      isFeatureEnabled('qariahParadiseRecitersRow')
-        ? seededShuffle(getParadiseReciters(), sessionSeed + 11)
-        : [],
+    () => seededShuffle(getParadiseReciters(), sessionSeed + 11),
     [sessionSeed],
   );
-  const newlyAddedReciters = useMemo(
-    () =>
-      isFeatureEnabled('qariahNewlyAddedRow') ? getNewlyAddedReciters(30) : [],
-    [],
-  );
+  const newlyAddedReciters = useMemo(() => getNewlyAddedReciters(30), []);
   const fullRecordingReciters = useMemo(() => {
-    if (!isFeatureEnabled('qariahFullRecordingRow')) return [];
     // Sprint 26 user-feedback — Translation reciters (e.g. Maryam from
     // Elgo Academy, Spanish) satisfy the 114-surah `getFullRecordingReciters`
     // filter because their translation tracks span the whole Quran. Anchor
@@ -634,18 +623,11 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   // point.
 
   // Sprint 8 — feedback-driven home rows.
-  // Country + translation rows live behind feature flags; their data is
-  // computed once per session (cheap, no network). Most-played is hooked
-  // from MMKV daily aggregates and recomputes on listening events.
-  const countries = useMemo(
-    () => (isFeatureEnabled('qariahCountryRow') ? getAllCountries() : []),
-    [],
-  );
-  const translations = useMemo(
-    () =>
-      isFeatureEnabled('qariahTranslationsRow') ? getAllTranslations() : [],
-    [],
-  );
+  // Country + translation row data is computed once per session (cheap, no
+  // network); `branding.homeRowConfig` decides if each row shows. Most-played
+  // is hooked from MMKV daily aggregates and recomputes on listening events.
+  const countries = useMemo(() => getAllCountries(), []);
+  const translations = useMemo(() => getAllTranslations(), []);
   const mostPlayedReciters = useMostPlayedReciters({windowDays: 30, limit: 10});
   const {reciters: trendingReciters} = useTrendingReciters({limit: 10});
 
@@ -742,10 +724,8 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
    * Sprint 15 — Row order + visibility driven entirely by
    * `branding.homeRowConfig` (XF-NNN RFC, upstream PR #260). Each row's
    * data-empty check stays inline; `enabled: false` rows are registered
-   * but skipped at the `.filter()` step below. The legacy `qariah*Row`
-   * flag-gates were superseded by `enabled` and removed from this file
-   * (the flags themselves stay in featureFlags.ts as deprecation
-   * telegraphs for one sprint).
+   * but skipped at the `.filter()` step below. `enabled` is the only
+   * switch: Sprint 45 (TECH_DEBT #230) removed the last `qariah*Row` flags.
    */
   const rowNodes: Record<HomeRowId, React.ReactNode> = {
     'continue-listening':
