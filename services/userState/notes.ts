@@ -52,6 +52,8 @@ export interface QfNote {
 interface QfNotesListResponse {
   notes?: QfNote[];
   data?: QfNote[];
+  /** Cursor pagination. The SDK camelizes the response keys. // @ai */
+  pagination?: {endCursor?: string | null; hasNextPage?: boolean};
 }
 
 function unwrapList(res: unknown): QfNote[] {
@@ -102,12 +104,54 @@ export function verseKeysToRange(verseKeys: string[]): string {
   return `${verseKeys[0]}-${verseKeys[verseKeys.length - 1]}`;
 }
 
-export async function listNotes(): Promise<QfNote[]> {
-  return withQfCall('/notes', async () => {
-    const res = await getQfSdk().auth.v1.notes.list();
-    return unwrapList(res);
-  });
+// @ai-start
+/** Notes per page. QF allows at most 50. */
+const NOTES_PAGE_LIMIT = 50;
+/** Page cap: 100 pages x 50 = 5000 notes. It stops a loop on a bad cursor. */
+const NOTES_MAX_PAGES = 100;
+
+function readNextCursor(res: unknown): string | null {
+  if (!res || typeof res !== 'object') return null;
+  const p = (res as QfNotesListResponse).pagination;
+  if (!p?.hasNextPage) return null;
+  return typeof p.endCursor === 'string' && p.endCursor ? p.endCursor : null;
 }
+
+/**
+ * All the user's QF notes.
+ *
+ * TECH_DEBT #244 (Stage-2 review): `GET /auth/v1/notes` is cursor-paginated
+ * (`pagination.hasNextPage` / `endCursor`). Before this change one call read
+ * only the first page (about 20 notes), so the notes restore lost the rest.
+ * Now the function follows `endCursor` while `hasNextPage` is true. It stops
+ * at the page cap, at an empty page, or when a page adds no new note (a
+ * cursor that does not move).
+ */
+export async function listNotes(): Promise<QfNote[]> {
+  const out: QfNote[] = [];
+  const seen = new Set<string>();
+  let cursor: string | null = null;
+  for (let page = 0; page < NOTES_MAX_PAGES; page++) {
+    const query: {limit: number; cursor?: string} = cursor
+      ? {limit: NOTES_PAGE_LIMIT, cursor}
+      : {limit: NOTES_PAGE_LIMIT};
+    const res = await withQfCall('/notes', async () =>
+      getQfSdk().auth.v1.notes.list(query),
+    );
+    let added = 0;
+    for (const note of unwrapList(res)) {
+      if (seen.has(note.id)) continue;
+      seen.add(note.id);
+      out.push(note);
+      added += 1;
+    }
+    const next = readNextCursor(res);
+    if (!next || added === 0 || next === cursor) break;
+    cursor = next;
+  }
+  return out;
+}
+// @ai-end
 
 export async function listNotesByVerseKey(verseKey: string): Promise<QfNote[]> {
   return withQfCall(`/notes/by-verse/${verseKey}`, async () => {
