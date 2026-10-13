@@ -322,7 +322,7 @@ export function getFullRecordingReciters(count?: number): Reciter[] {
  * reciters; the column is a placeholder for a future curation pass.
  *
  * When populated, drives `getRecitersByTranslation(tag)` and a future
- * Listen-tab row gated by `qariahTranslationsRow`.
+ * Listen-tab row (the `translations` entry in `branding.homeRowConfig`).
  */
 const TRANSLATION_RECITER_SLUGS: Record<string, string> = {};
 

@@ -39,8 +39,8 @@ const branding = {
   // shareBaseUrl moved to qariah.org on 2026-09-27 (TECH_DEBT #95). The old
   // host app.qariah.app fell under a *.qariah.app DNS wildcard that points at
   // a retired server, so every shared link was dead. No shipped build
-  // registers a link domain (associatedDomain is unset), so share links always
-  // opened a browser — the move breaks no deep link. qariah.org renders its
+  // registered a link domain before associatedDomain was set (#516), so the
+  // move broke no deep link. qariah.org renders its
   // home page (store buttons) for the four share paths /reciter, /quran,
   // /mushaf and /adhkar (Qariah/qariah-landingpage#4); any other path is its
   // 404 page. Old links on app.qariah.app need the Cloudflare Page Rule in
@@ -88,8 +88,14 @@ const branding = {
 
   // ───────── Qariah extension fields ─────────
 
-  /** Universal-link host. Set when DNS + apple-app-site-association are wired up. */
-  associatedDomain: undefined,
+  /**
+   * Universal-link / App Links host (#516). The same host as shareBaseUrl, so a
+   * shared link opens the app when it is installed. qariah.org must serve
+   * /.well-known/apple-app-site-association and /.well-known/assetlinks.json
+   * (Qariah/qariah-landingpage) BEFORE a build with this value ships, or
+   * Android's one-time autoVerify fails for that install.
+   */
+  associatedDomain: 'qariah.org',
 
   /**
    * User-facing support contact email. Used by Settings → Support /

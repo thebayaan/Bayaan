@@ -24,7 +24,6 @@ import {SESSION_SEED, pickHeroTheme} from '@/components/hero/heroThemes';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
 import {RECITERS} from '@/data/reciterData';
-import {isFeatureEnabled} from '@/config/featureFlags';
 
 const TILE_COLORS = [
   '#fbbf24',
@@ -271,18 +270,16 @@ export function BrowseAllHero({style}: BrowseAllHeroProps) {
   // and let flexbox + overflow handle the rest
   const columnCount = COLUMN_CONFIGS.length;
 
-  // Sprint 13 — when the face-collage flag is on, pull reciter image URLs
-  // from RECITERS. RECITERS is populated in-place by dataService on app
+  // Sprint 13 — pull reciter image URLs from RECITERS for the face
+  // collage. RECITERS is populated in-place by dataService on app
   // boot; if it's still empty (cold start before fetch), fall back to the
   // colored-tile mosaic for this render.
-  const faceCollageEnabled = isFeatureEnabled('qariahReciterFaceCollage');
   const imageUrls = useMemo(() => {
-    if (!faceCollageEnabled) return undefined;
     const urls = RECITERS.map(r => r.image_url).filter(
       (u): u is string => typeof u === 'string' && u.length > 0,
     );
     return urls.length > 0 ? urls : undefined;
-  }, [faceCollageEnabled]);
+  }, []);
 
   const scale = useSharedValue(1);
   const pressAnimStyle = useAnimatedStyle(() => ({

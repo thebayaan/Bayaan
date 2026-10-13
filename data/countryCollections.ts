@@ -18,9 +18,7 @@ export interface CountryInfo {
  * appear here will pick up flags + display names; uncurated slugs render
  * as the raw country string with no flag (still functional).
  *
- * Flip the `qariahCountryRow` feature flag once enough reciters have
- * country values (suggested: at least 5 distinct countries with ≥2
- * reciters each, so the row doesn't look thin).
+ * The `country` entry in `branding.homeRowConfig` shows or hides the row.
  */
 const CURATED_COUNTRIES: Record<string, {name: string; flag?: string}> = {
   // Populate as country values land in the catalog. Examples below — keep

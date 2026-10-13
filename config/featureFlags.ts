@@ -62,30 +62,16 @@ export const featureFlags = {
   /** Sleep timer. Standard Quran-app feature. */
   sleepTimer: true, // v2
 
-  // ───────── Sprint 8 — feedback-driven home rows (Qariah-only) ─────────
+  // ───────── Home rows (Qariah-only) ─────────
 
-  /**
-   * Home-row: "Browse by Country/Region". Surfaces reciters grouped by
-   * `Reciter.country`. Hidden until the catalog has country values populated
-   * (planning/reciter-bios-template.csv is the source-of-truth; data ships
-   * via the catalog regen pipeline).
-   */
-  qariahCountryRow: true, // v2.x — Sprint 14: catalog now has country for all 63 reciters
-
-  /**
-   * Home-row: "Browse by Translation". Surfaces translations available in
-   * the app, keyed off the multi-translation feature. Hidden until
-   * translation metadata is curated for the home surface.
-   */
-  qariahTranslationsRow: false, // v2.x — flip to true once translation metadata is curated
-
-  // (Sprint 17 S17.7 — 11 dead qariah*Row flags removed after Sprint 15
-  // S15.1's `branding.homeRowConfig.enabled` became the sole driver for
-  // which home rows appear. Removed: qariahMostPlayedRow, qariahTrendingRow,
-  // qariahFollowAlongRow, qariahExclusivesRow, qariahExploreBySurahRow,
-  // qariahNewToQuranRow, qariahFeaturedRecitersRow, qariahYourPlaylistsRow,
-  // qariahBestForTajweedRow, qariahBestForMemorizationRow,
-  // qariahFromCollectionRow. Live row flags retained below.)
+  // Sprint 17 (S17.7) removed 11 qariah*Row flags and Sprint 45 (TECH_DEBT
+  // #230) removed the last 6: qariahCountryRow, qariahTranslationsRow,
+  // qariahHonoredRecitersRow, qariahParadiseRecitersRow, qariahNewlyAddedRow
+  // and qariahFullRecordingRow. `branding.homeRowConfig` (S15.1) is the only
+  // switch for a home row. Each flag only repeated its row's `enabled` value.
+  // Sprint 45 also removed qariahReciterFaceCollage: its only reader,
+  // `BrowseAllHero`, does not mount while `branding.listenTabTopComponent`
+  // is set, so the photo mosaic is now unconditional there.
 
   // ───────── Sprint 11 — Browse filter overrides (Qariah-only) ─────────
 
@@ -106,44 +92,6 @@ export const featureFlags = {
   // seam from upstream PR thebayaan/Bayaan#266). RecitersView.tsx consumes
   // the component slot; rollback by setting branding's getter to return
   // `undefined`.
-
-  /**
-   * Home-row: "Honored Reciters". Curated collection of reciters in
-   * `HONORED_RECITER_NAMES` (data/reciterCollections.ts). Empty until
-   * the Sprint 13 curation CSV is filled and applied. Auto-hides when
-   * the resolved list is empty.
-   */
-  qariahHonoredRecitersRow: true, // v2 (auto-hides when empty)
-
-  /**
-   * Home-row: "Paradise Reciters". Curated collection — same pattern as
-   * Honored. Empty until curation lands.
-   */
-  qariahParadiseRecitersRow: true, // v2 (auto-hides when empty)
-
-  /**
-   * Home-row: "Newly Added". Filters `RECITERS` by `Reciter.date` within
-   * the last 30 days. Today's catalog has no reciters in that window;
-   * the row auto-hides when empty and populates as new reciters land via
-   * `scripts/generate-catalog.mjs`.
-   */
-  qariahNewlyAddedRow: true, // v2 (auto-hides when empty)
-
-  /**
-   * Home-row: "Full Recording". Reciters who have at least one rewayat
-   * covering all 114 surahs. Today the catalog has 2 (Hajjah Maria Ulfah
-   * and Zaynab Talha) — populates as catalog grows.
-   */
-  qariahFullRecordingRow: true, // v2 (auto-hides when empty)
-
-  /**
-   * `BrowseAllHero` background: when true, renders an animated mosaic of
-   * reciter photos pulled from `catalog.json` `image_url`; when false,
-   * falls back to the Sprint 0 colored-tile mosaic. Flag is the perf-
-   * degradation safety valve — flip to false if ~280 `<Image>` tiles
-   * drop frames on low-end devices.
-   */
-  qariahReciterFaceCollage: true, // v2 (fallback to colored tiles when false)
 
   // ───────── Sprint 30 — cold-start performance (Qariah-only) ─────────
 

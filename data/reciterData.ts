@@ -24,8 +24,7 @@ export interface Reciter {
    * snapshots predating Sprint 8. Source-of-truth lives in
    * `planning/reciter-bios-template.csv`; gets baked into `catalog.json`
    * via `scripts/generate-catalog.mjs`. Drives the "Browse by Country" home
-   * row when populated for enough reciters (gated on the
-   * `qariahCountryRow` feature flag).
+   * row (the `country` entry in `branding.homeRowConfig`).
    */
   country?: string | null;
   /**
