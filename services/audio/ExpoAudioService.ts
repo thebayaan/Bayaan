@@ -35,11 +35,12 @@ interface ExpoAudioServiceState {
 type StateListener = (state: ExpoAudioServiceState) => void;
 
 /**
- * @ai How long loadTrack() waits for setPlayer() before it gives up. On a cold
- * start, restoreSession can reach loadTrack() before ExpoAudioProvider mounts
- * and injects the player (planning/boot-restore-player-order-plan.md). The
- * mount takes well under a second on a Pixel 3. The limit only stops a hang
- * when the provider never mounts.
+ * @ai How long loadTrack() and play() wait for setPlayer() before they give
+ * up. On a cold start, restoreSession can reach loadTrack() before
+ * ExpoAudioProvider mounts and injects the player
+ * (planning/boot-restore-player-order-plan.md), and a tap on play can reach
+ * play() in the same window. The mount takes well under a second on a Pixel 3.
+ * The limit only stops a hang when the provider never injects the player.
  */
 export const PLAYER_WAIT_MS = 10000;
 
@@ -51,6 +52,10 @@ class ExpoAudioService {
   // @ai Increments on each loadTrack() and each cleanup(). A load that waited
   // for the player compares it after the wait, to learn if it is stale.
   private loadGeneration = 0;
+  // @ai Increments on each pause(). A play() that waited for the player
+  // compares it after the wait: playerStore.pause() and playerStore.cleanup()
+  // both call pause(), so either one during the wait makes that play stale.
+  private pauseGeneration = 0;
   private isInitialized = false;
   private currentUrl: string | null = null;
   private stateListeners: Set<StateListener> = new Set();
@@ -325,16 +330,40 @@ class ExpoAudioService {
   // ========== PLAYBACK CONTROLS ==========
 
   /**
-   * Start playback
+   * Start playback.
+   * @ai Returns true when it called player.play(), and false when no player
+   * came within PLAYER_WAIT_MS or a pause(), cleanup() or newer loadTrack()
+   * cancelled the play during that wait. Callers that write a 'playing' state
+   * must check the result.
    */
-  async play(): Promise<void> {
+  async play(): Promise<boolean> {
     if (!this.player) {
-      if (__DEV__) console.warn('[ExpoAudioService] Cannot play: no player');
-      return;
+      // @ai Early tap: ExpoAudioProvider renders the UI before it calls
+      // setPlayer(), so a tap can reach play() first (third review of PR
+      // #422). Wait for the player, as loadTrack() does, instead of returning
+      // with no audio.
+      const loadGeneration = this.loadGeneration;
+      const pauseGeneration = this.pauseGeneration;
+      await this.waitForPlayer(PLAYER_WAIT_MS);
+      // @ai A newer work cancelled this play during the wait: a stop or pause,
+      // a cleanup(), or a newer loadTrack() that owns the source. Do not start
+      // audio for it.
+      if (
+        loadGeneration !== this.loadGeneration ||
+        pauseGeneration !== this.pauseGeneration
+      ) {
+        return false;
+      }
+      if (!this.player) {
+        if (__DEV__) console.warn('[ExpoAudioService] Cannot play: no player');
+        return false;
+      }
     }
 
     // @ai REPORT-ONLY playback-health: the first play after a load is an
     // attempt. The reader returns a field, never a native player property.
+    // It runs after the player wait, so a play that never reaches a player
+    // starts no attempt.
     notePlaybackPlayRequested(() => this.playbackState);
 
     try {
@@ -342,6 +371,7 @@ class ExpoAudioService {
       this.playbackState = 'playing';
       this.notifyListeners();
       if (__DEV__) console.log('[ExpoAudioService] Playing');
+      return true;
     } catch (error) {
       console.error('[ExpoAudioService] Play failed:', error);
       this.playbackState = 'error';
@@ -356,6 +386,9 @@ class ExpoAudioService {
    * Pause playback
    */
   async pause(): Promise<void> {
+    // @ai Before the player check: a pause with no player must still cancel a
+    // play() that waits for the player.
+    this.pauseGeneration++;
     if (!this.player) {
       if (__DEV__) console.warn('[ExpoAudioService] Cannot pause: no player');
       return;

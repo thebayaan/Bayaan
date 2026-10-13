@@ -213,19 +213,30 @@ export const usePlayerStore = create<PlayerStoreState>()(
       // Playback Actions
       play: async () => {
         diagBreadcrumb('playback', {action: 'play'});
+        // @ai The current op id. A cleanup() or a newer load during the play
+        // await moves it (see playOpId above).
+        const opId = playOpId;
         try {
           set(state => ({
             loading: {...state.loading, trackLoading: true},
           }));
 
           audioCoordinator.mainWillPlay();
-          await expoAudioService.play();
+          // @ai false when no player came in time, or the play was cancelled
+          // during the player wait (an early tap before setPlayer).
+          const played = await expoAudioService.play();
+
+          // @ai Superseded: the newer action owns the state. Do not write
+          // 'playing' over its state, and do not touch its loading flags.
+          if (opId !== playOpId) return;
 
           set(state => ({
-            playback: {
-              ...state.playback,
-              state: 'playing' as StorePlaybackState,
-            },
+            // @ai Write 'playing' only when the service called player.play().
+            // That call does not prove that audio is audible. Before this
+            // check, a tap before setPlayer showed Pause with no audio.
+            playback: played
+              ? {...state.playback, state: 'playing' as StorePlaybackState}
+              : state.playback,
             loading: {...state.loading, trackLoading: false},
           }));
         } catch (error) {
