@@ -876,6 +876,18 @@ export const usePlayerStore = create<PlayerStoreState>()(
       cleanup: async () => {
         // In-flight loads must not play()/write state into a cleaned service.
         invalidatePlayOps();
+        // @ai Pause the native player before the reset (TECH_DEBT #235).
+        // Settings -> Clear cache calls this while audio can play. The reset
+        // empties the queue, so the player UI goes away. Without the pause,
+        // the audio kept playing with no control to stop it. The pause comes
+        // after invalidatePlayOps(), so a load in flight cannot start audio
+        // after it. A pause failure must not block the reset.
+        try {
+          await expoAudioService.pause();
+        } catch (error) {
+          if (__DEV__)
+            console.warn('[PlayerStore] Pause before cleanup failed:', error);
+        }
         const state = get();
         if (
           typeof state.settings.sleepTimerInterval === 'object' &&
