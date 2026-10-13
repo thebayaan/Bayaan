@@ -44,7 +44,12 @@ jest.mock('../config', () => ({
   }),
 }));
 
-import {getValidAccessToken, refreshAccessToken} from '../qfOAuth';
+import {
+  getValidAccessToken,
+  refreshAccessToken,
+  subscribeAuthEvents,
+  type AuthEvent,
+} from '../qfOAuth';
 import {loadTokens, saveTokens} from '../tokenStore';
 
 const fetchMock = jest.fn();
@@ -148,5 +153,73 @@ describe('H1 — single-flight token refresh', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(token).toBe('access-3');
+  });
+});
+
+describe('M1 — only 400 and 401 from the token endpoint clear the tokens', () => {
+  let events: AuthEvent[];
+  let unsubscribe: () => void;
+
+  beforeEach(() => {
+    events = [];
+    unsubscribe = subscribeAuthEvents(e => events.push(e));
+  });
+
+  afterEach(() => unsubscribe());
+
+  it.each([500, 503, 429])(
+    'keeps the tokens on a %i and reports a transient failure',
+    async status => {
+      await seedExpiredSession();
+      fetchMock.mockResolvedValue(jsonResponse(status, {error: 'busy'}));
+
+      const token = await getValidAccessToken();
+
+      expect(token).toBeNull();
+      const stored = await loadTokens();
+      expect(stored?.refreshToken).toBe('rt-1');
+      expect(events).toEqual([{type: 'refresh-failed', status}]);
+    },
+  );
+
+  it('keeps the tokens on a network error', async () => {
+    await seedExpiredSession();
+    fetchMock.mockRejectedValue(new TypeError('Network request failed'));
+
+    const token = await getValidAccessToken();
+
+    expect(token).toBeNull();
+    expect((await loadTokens())?.refreshToken).toBe('rt-1');
+    expect(events).toEqual([{type: 'refresh-failed', status: 0}]);
+  });
+
+  it.each([400, 401])(
+    'clears the tokens on a %i and reports an expired session',
+    async status => {
+      await seedExpiredSession();
+      fetchMock.mockResolvedValue(
+        jsonResponse(status, {error: 'invalid_grant'}),
+      );
+
+      const token = await getValidAccessToken();
+
+      expect(token).toBeNull();
+      expect(await loadTokens()).toBeNull();
+      expect(events).toEqual([{type: 'session-expired'}]);
+    },
+  );
+
+  it('refreshes again after a transient failure', async () => {
+    await seedExpiredSession();
+    fetchMock.mockResolvedValueOnce(jsonResponse(503, {}));
+    fetchMock.mockResolvedValueOnce(tokenResponse('access-2', 'rt-2'));
+
+    expect(await getValidAccessToken()).toBeNull();
+    expect(await getValidAccessToken()).toBe('access-2');
+
+    expect(events).toEqual([
+      {type: 'refresh-failed', status: 503},
+      {type: 'refreshed'},
+    ]);
   });
 });

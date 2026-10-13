@@ -237,6 +237,47 @@ export async function signOut(): Promise<void> {
   await clearTokens();
 }
 
+// @ai-start
+/**
+ * M1 (TECH_DEBT #244) — events from the token refresh, for AuthContext.
+ *
+ * Before M1, AuthContext read the sign-in state only at mount. A refresh that
+ * cleared the tokens left Settings at "Signed in".
+ *   - `session-expired`: the token endpoint rejected the refresh token (400 or
+ *     401), or no refresh token exists. The tokens are cleared.
+ *   - `refresh-failed`: a 5xx, a 429, another status or a network error
+ *     (`status: 0`). The tokens are kept. This is a transient state, not a
+ *     sign-out.
+ *   - `refreshed`: a refresh succeeded.
+ */
+export type AuthEvent =
+  | {type: 'session-expired'}
+  | {type: 'refresh-failed'; status: number}
+  | {type: 'refreshed'};
+
+type AuthEventListener = (event: AuthEvent) => void;
+
+const authEventListeners = new Set<AuthEventListener>();
+
+/** Adds a listener for refresh events. Returns the unsubscribe function. */
+export function subscribeAuthEvents(listener: AuthEventListener): () => void {
+  authEventListeners.add(listener);
+  return () => {
+    authEventListeners.delete(listener);
+  };
+}
+
+function emitAuthEvent(event: AuthEvent): void {
+  for (const listener of authEventListeners) {
+    try {
+      listener(event);
+    } catch (e) {
+      if (__DEV__) console.warn('[auth-trace] auth event listener threw', e);
+    }
+  }
+}
+// @ai-end
+
 /**
  * Get a valid access token, refreshing if expired. Returns null when the user
  * isn't signed in or the refresh failed.
@@ -258,6 +299,7 @@ export async function getValidAccessToken(): Promise<string | null> {
     if (__DEV__)
       console.warn('[auth-trace] getValidAccessToken:clearTokens:no-refresh');
     await clearTokens();
+    emitAuthEvent({type: 'session-expired'}); // @ai
     return null;
   }
   const refreshed = await refreshAccessToken(tokens.refreshToken);
@@ -331,23 +373,42 @@ async function runTokenRefresh(
       body: body.toString(),
     });
     if (!res.ok) {
-      const body = await res.text().catch(() => '');
+      const errorBody = await res.text().catch(() => '');
+      // @ai-start
+      // M1 (TECH_DEBT #244) — only 400 and 401 mean that the token endpoint
+      // rejected the refresh token (OAuth `invalid_grant` / `invalid_client`).
+      // Then the session is dead: clear the tokens and tell AuthContext.
+      // A 5xx, a 429 or another status is a server problem, not a sign-out:
+      // keep the tokens, so that the next call can refresh again.
+      if (res.status === 400 || res.status === 401) {
+        if (__DEV__)
+          console.warn('[auth-trace] refreshAccessToken:rejected-clearing', {
+            status: res.status,
+            body: errorBody.slice(0, 200),
+          });
+        await clearTokens();
+        emitAuthEvent({type: 'session-expired'});
+        return null;
+      }
       if (__DEV__)
-        console.warn('[auth-trace] refreshAccessToken:non-ok-clearing', {
+        console.warn('[auth-trace] refreshAccessToken:transient-keeping', {
           status: res.status,
-          body: body.slice(0, 200),
+          body: errorBody.slice(0, 200),
         });
-      // Refresh failed (probably expired/revoked) — wipe and force re-login.
-      await clearTokens();
+      emitAuthEvent({type: 'refresh-failed', status: res.status});
       return null;
+      // @ai-end
     }
     const data = (await res.json()) as TokenResponse;
     const next = tokensFromResponse(data);
     // Hydra MAY rotate refresh_token. If the response omits it, keep the old.
     if (!data.refresh_token) next.refreshToken = refreshToken;
     await saveTokens(next);
+    emitAuthEvent({type: 'refreshed'}); // @ai
     return next;
   } catch {
+    // A network error or a bad response: keep the tokens (M1). // @ai
+    emitAuthEvent({type: 'refresh-failed', status: 0}); // @ai
     return null;
   }
 }

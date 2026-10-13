@@ -7,7 +7,8 @@
  *   - signOut(): clears stored tokens
  *
  * On mount, hydrates from SecureStore so a returning user is logged in
- * silently (without re-entering credentials).
+ * silently (without re-entering credentials). After mount, it follows the
+ * token-refresh events from qfOAuth.ts (M1, TECH_DEBT #244). // @ai
  *
  * Components consume via the useAuth() hook.
  */
@@ -28,6 +29,12 @@ export interface AuthContextValue {
   status: AuthStatus;
   /** Last error from signIn(), cleared on next attempt. Null when no error. */
   lastError: string | null;
+  /**
+   * M1 (TECH_DEBT #244) — true when the last token refresh failed with a
+   * server error, a 429 or a network error. The tokens are kept and `status`
+   * stays 'authenticated'; the next QF call tries the refresh again. // @ai
+   */
+  tokenRefreshFailed: boolean;
   signIn: () => Promise<void>;
   signOut: () => Promise<void>;
 }
@@ -37,6 +44,7 @@ const Ctx = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({children}: {children: React.ReactNode}) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [lastError, setLastError] = useState<string | null>(null);
+  const [tokenRefreshFailed, setTokenRefreshFailed] = useState(false); // @ai
 
   // Hydrate on mount.
   useEffect(() => {
@@ -50,9 +58,31 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     };
   }, []);
 
+  // @ai-start
+  // M1 (TECH_DEBT #244) — follow the token refresh after mount. Before this,
+  // a refresh that cleared the tokens left the status at 'authenticated'.
+  useEffect(
+    () =>
+      Auth.subscribeAuthEvents(event => {
+        if (event.type === 'session-expired') {
+          setTokenRefreshFailed(false);
+          // While a sign-in or the mount check runs ('loading'), that flow
+          // sets the status.
+          setStatus(prev => (prev === 'loading' ? prev : 'unauthenticated'));
+        } else if (event.type === 'refresh-failed') {
+          setTokenRefreshFailed(true);
+        } else {
+          setTokenRefreshFailed(false);
+        }
+      }),
+    [],
+  );
+  // @ai-end
+
   const signIn = useCallback(async () => {
     if (__DEV__) console.log('[auth-trace] signIn:start');
     setLastError(null);
+    setTokenRefreshFailed(false); // @ai
     setStatus('loading');
     const result = await Auth.signIn();
     if (__DEV__)
@@ -79,13 +109,14 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     const {clearQfUserInfoCache} =
       await import('@/services/userState/qfUserInfo');
     clearQfUserInfoCache();
+    setTokenRefreshFailed(false); // @ai
     setStatus('unauthenticated');
     setLastError(null);
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({status, lastError, signIn, signOut}),
-    [status, lastError, signIn, signOut],
+    () => ({status, lastError, tokenRefreshFailed, signIn, signOut}),
+    [status, lastError, tokenRefreshFailed, signIn, signOut],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
