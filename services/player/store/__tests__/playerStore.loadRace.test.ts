@@ -16,6 +16,23 @@
  * trailing state writes when the load reports it was superseded.
  */
 
+// Self-contained in-memory AsyncStorage so the persisted store rehydrates
+// cleanly under jest, independent of any global setup.
+jest.mock('@react-native-async-storage/async-storage', () => {
+  const mem = new Map<string, string>();
+  return {
+    getItem: jest.fn((k: string) => Promise.resolve(mem.get(k) ?? null)),
+    setItem: jest.fn((k: string, v: string) => {
+      mem.set(k, v);
+      return Promise.resolve();
+    }),
+    removeItem: jest.fn((k: string) => {
+      mem.delete(k);
+      return Promise.resolve();
+    }),
+  };
+});
+
 jest.mock('@/services/audio/ExpoAudioService', () => ({
   expoAudioService: {
     loadTrack: jest.fn(),

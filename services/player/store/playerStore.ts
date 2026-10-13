@@ -80,16 +80,15 @@ export interface PlayerStoreState extends Omit<UnifiedPlayerState, 'ui'> {
   cleanup: () => Promise<void>;
 }
 
-// @ai #266 review fix — monotonic id for the in-flight play operation.
-// Every loadTrackAtIndex() claims a fresh id at entry; cleanup() bumps it via
-// invalidatePlayOps(). Without this, two overlapping loads both run to
-// completion: a second tap (a rapid skip, or re-queueing while the first load
-// is still awaiting the network) starts its own load, then the OLDER one's
-// play() lands after the newer one's and its caller's trailing set() clobbers
-// the newer track's state — audible track A over a queue that says track B.
-// loadTrackAtIndex re-checks the id after each await and returns false when
-// superseded, so callers skip their trailing state writes and the last
-// legitimate operation wins.
+// Monotonic id for the in-flight play operation. Every loadTrackAtIndex()
+// claims a fresh id at entry; cleanup() bumps it via invalidatePlayOps().
+// Without this, two overlapping loads both run to completion: a second tap (a
+// rapid skip, or re-queueing while the first load is still awaiting the
+// network) starts its own load, then the OLDER one's play() lands after the
+// newer one's and its caller's trailing set() clobbers the newer track's state
+// — audible track A over a queue that says track B. loadTrackAtIndex re-checks
+// the id after each await and returns false when superseded, so callers skip
+// their trailing state writes and the last legitimate operation wins.
 let playOpId = 0;
 
 /** Invalidate any in-flight loadTrackAtIndex (see playOpId above). */

@@ -96,3 +96,15 @@ export function useAuth(): AuthContextValue {
   if (!ctx) throw new Error('useAuth() must be used inside <AuthProvider>');
   return ctx;
 }
+
+/**
+ * The sign-in status, or `'unauthenticated'` outside an `<AuthProvider>`.
+ *
+ * For the inherited verse sheets that add Qariah's QF note sync on top of
+ * upstream screens. The app always mounts them inside the provider; upstream's
+ * own tests render them without one, and there "signed out" is the correct
+ * reading (the sheets then behave exactly as upstream's).
+ */
+export function useAuthStatus(): AuthStatus {
+  return useContext(Ctx)?.status ?? 'unauthenticated';
+}
