@@ -217,6 +217,7 @@ export const featureFlags = {
    *      trim event after JS (gated by 1+2) calls `setEnabled(true)`.
    * See planning/s35.2-memory-probe-test-plan.md.
    */
+  // review-by: 2027-01-15 (TECH_DEBT #234) — remove if nobody reads the `memory-pressure` Sentry message
   memoryPressureProbe: true, // v2 — S35.2 report-only field probe; remote opt-in (applies on a later cold start)
 
   // ───────── Sprint 35 — cold-start performance (Qariah-only) ─────────
@@ -296,6 +297,7 @@ export const featureFlags = {
    * `cold_start_began` (see recordMainThreadStall). Flip to false to
    * hard-disable in the next build.
    */
+  // review-by: 2027-01-15 (TECH_DEBT #234) — remove if nobody reads the `main_thread_stalls` context or `prev_process_main_thread_stalls` on `cold_start_began`
   mainThreadWatchdog: true, // v2 — report-only; gated further by the diagnostics cohort
 
   // ───────── Playback-health telemetry (Qariah-only, report-only) ─────────
@@ -308,6 +310,7 @@ export const featureFlags = {
    * boolean flag `playback_health` (fails closed until it resolves to true).
    * Flip to false to hard-disable in the next build.
    */
+  // review-by: 2027-01-15 (TECH_DEBT #234) — remove if nobody reads the `playback_health_attempt`, `playback_health_first_audio` or `playback_health_no_audio` events
   playbackHealthTelemetry: true, // v2 — report-only; gated further by `playback_health`
 
   /**

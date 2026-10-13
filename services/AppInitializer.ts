@@ -85,6 +85,7 @@ class AppInitializer {
   // closes that gap so a future sprint builds the right lever (likely lazy-open
   // the off-Listen-path feature DBs) with data. NO behavior change.
   // See planning/v1-v2-fleet-compatibility-analysis-2026-06-12.md.
+  // review-by: 2027-01-15 (TECH_DEBT #234) — remove if nobody reads the `slow_init_service` tag
   private completedTimings: Array<{name: string; ms: number}> = [];
   private inFlight = new Set<string>();
 
