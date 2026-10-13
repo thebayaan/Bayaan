@@ -24,8 +24,10 @@
  * default; a condition nobody can measure is not a condition.
  *
  * Env:
+ *   GOOGLE_PLAY_SA_JSON               the SA key as JSON text (wins over the path)
  *   GOOGLE_PLAY_SERVICE_ACCOUNT_JSON  path to the SA key JSON
  *                                     (default ~/.android/play-service-account.json)
+ *   (scripts/lib/google-play-auth.mjs reads both)
  *   PLAY_PACKAGE                      app package (default com.qariah.app)
  *
  * Notes:
@@ -33,14 +35,10 @@
  *   - Play suppresses slices below a privacy threshold (~50-60 users/day):
  *     an absent row means "cohort too small to report", NOT "zero crashes".
  */
-import {readFileSync} from 'fs';
-import {createSign} from 'crypto';
-import {homedir} from 'os';
+import {ANDROID_PACKAGE_NAME} from './lib/app-ids.mjs';
+import {getPlayAccessToken} from './lib/google-play-auth.mjs';
 
-const SA_PATH =
-  process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON ||
-  `${homedir()}/.android/play-service-account.json`;
-const PACKAGE = process.env.PLAY_PACKAGE || 'com.qariah.app';
+const PACKAGE = process.env.PLAY_PACKAGE || ANDROID_PACKAGE_NAME;
 const API = `https://playdeveloperreporting.googleapis.com/v1beta1/apps/${PACKAGE}`;
 
 const [, , cmd, ...rest] = process.argv;
@@ -95,35 +93,13 @@ async function queryWindow(run) {
 }
 
 async function token() {
-  const sa = JSON.parse(readFileSync(SA_PATH, 'utf8'));
-  const now = Math.floor(Date.now() / 1000);
-  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const unsigned =
-    b64({alg: 'RS256', typ: 'JWT'}) +
-    '.' +
-    b64({
-      iss: sa.client_email,
-      scope: 'https://www.googleapis.com/auth/playdeveloperreporting',
-      aud: 'https://oauth2.googleapis.com/token',
-      exp: now + 3600,
-      iat: now,
-    });
-  const sign = createSign('RSA-SHA256');
-  sign.update(unsigned);
-  const jwt = unsigned + '.' + sign.sign(sa.private_key).toString('base64url');
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-    body:
-      'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' +
-      encodeURIComponent(jwt),
-  });
-  const tok = await res.json();
-  if (!tok.access_token) {
-    console.error('token mint failed:', JSON.stringify(tok).slice(0, 300));
+  try {
+    return await getPlayAccessToken({scope: 'reporting'});
+  } catch (e) {
+    if (e.code !== 'token-mint-failed') throw e;
+    console.error('token mint failed:', (e.bodyText || e.detail).slice(0, 300));
     process.exit(1);
   }
-  return tok.access_token;
 }
 
 const tk = await token();

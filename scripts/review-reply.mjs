@@ -32,10 +32,9 @@
 // APP_STORE_CONNECT_API_KEY_ID / _ISSUER_ID / (_API_KEY_P8_B64 or the .p8 file).
 
 import {appendFileSync, mkdirSync, readFileSync} from 'node:fs';
-import {homedir} from 'node:os';
-import crypto from 'node:crypto';
-import {Buffer} from 'node:buffer';
+import {ANDROID_PACKAGE_NAME} from './lib/app-ids.mjs';
 import {ascJwt, ascPost} from './lib/asc-client.mjs';
+import {getPlayAccessToken} from './lib/google-play-auth.mjs';
 import {
   addIssueLabels,
   commentOnIssue,
@@ -53,7 +52,7 @@ const args = Object.fromEntries(
   }),
 );
 const cmd = process.argv.slice(2).find(a => !a.startsWith('--'));
-const PACKAGE = process.env.ANDROID_PACKAGE || 'com.qariah.app';
+const PACKAGE = process.env.ANDROID_PACKAGE || ANDROID_PACKAGE_NAME;
 // Shadow mode (scripts/run-start.sh triage --shadow) forces a dry run.
 const DRY = !!args['dry-run'] || isShadowRun();
 const MARK = '<!-- reply-draft -->';
@@ -154,46 +153,8 @@ function draft() {
 }
 
 // ---------------------------------------------------------------- post
-function loadPlaySA() {
-  const raw = process.env.GOOGLE_PLAY_SA_JSON;
-  if (raw) return JSON.parse(raw);
-  const path =
-    process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON?.replace(/^~/, homedir()) ||
-    `${homedir()}/.android/play-service-account.json`;
-  return JSON.parse(readFileSync(path, 'utf8'));
-}
-const b64u = o =>
-  Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString(
-    'base64url',
-  );
-async function playToken(sa) {
-  // Same JWT-bearer mint as scripts/play-reviews-triage.mjs; androidpublisher
-  // scope covers reviews.reply. Duplicated because the lane runs main() on import.
-  const now = Math.floor(Date.now() / 1000);
-  const unsigned = `${b64u({alg: 'RS256', typ: 'JWT'})}.${b64u({iss: sa.client_email, scope: 'https://www.googleapis.com/auth/androidpublisher', aud: 'https://oauth2.googleapis.com/token', exp: now + 3600, iat: now})}`;
-  const sig = crypto
-    .createSign('RSA-SHA256')
-    .update(unsigned)
-    .sign(sa.private_key)
-    .toString('base64url');
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-    body: new URLSearchParams({
-      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
-      assertion: `${unsigned}.${sig}`,
-    }),
-  });
-  const tok = await res.json().catch(() => null);
-  if (!tok?.access_token)
-    throw new Error(
-      `Play token mint failed (${tok?.error_description || tok?.error || res.status})`,
-    );
-  return tok.access_token;
-}
-
 async function postPlay(reviewId, text) {
-  const token = await playToken(loadPlaySA());
+  const token = await getPlayAccessToken({scope: 'publisher'});
   const res = await fetch(
     `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PACKAGE}/reviews/${encodeURIComponent(reviewId)}:reply`,
     {

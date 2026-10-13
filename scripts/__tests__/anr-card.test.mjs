@@ -7,12 +7,17 @@
 //
 // Run:  node --test scripts/__tests__/anr-card.test.mjs
 
-import {describe, it} from 'node:test';
+import {describe, it, after, before} from 'node:test';
 import assert from 'node:assert/strict';
+import {generateKeyPairSync} from 'node:crypto';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {
   PLAY_BAD_BAR,
   buildOfRelease,
   compareVersions,
+  fetchPlayAnr,
   latestV2Hang,
   markObserved,
   pooledRate,
@@ -193,5 +198,84 @@ describe('renderAnrCard', () => {
       appStore: {version: '3.2.1', p50: 0.12, p90: 2.25},
     });
     for (const line of t.split('\n')) assert.ok([...line].length <= 44, line);
+  });
+});
+
+describe('fetchPlayAnr (Google token step)', () => {
+  // The token comes from scripts/lib/google-play-auth.mjs (TECH_DEBT #234).
+  // Both Google calls go to a stub fetch; the key is a throwaway RSA key.
+  let dir;
+  let saFile;
+  const realFetch = globalThis.fetch;
+  before(() => {
+    dir = mkdtempSync(join(process.env.TMPDIR || tmpdir(), 'anr-card-test-'));
+    const {privateKey} = generateKeyPairSync('rsa', {
+      modulusLength: 2048,
+      privateKeyEncoding: {type: 'pkcs8', format: 'pem'},
+      publicKeyEncoding: {type: 'spki', format: 'pem'},
+    });
+    saFile = join(dir, 'sa.json');
+    writeFileSync(
+      saFile,
+      JSON.stringify({
+        client_email: 'bot@example.com',
+        private_key: privateKey,
+      }),
+    );
+  });
+  after(() => {
+    globalThis.fetch = realFetch;
+    rmSync(dir, {recursive: true, force: true});
+  });
+
+  it('returns null, and calls no API, when no service-account file exists', async () => {
+    let calls = 0;
+    globalThis.fetch = async () => {
+      calls++;
+      throw new Error('must not be called');
+    };
+    assert.equal(await fetchPlayAnr({saPath: join(dir, 'absent.json')}), null);
+    assert.equal(calls, 0);
+  });
+
+  it('reports a plain error, with no secret, when Google refuses the token', async () => {
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({error: 'invalid_grant'}), {status: 400});
+    assert.deepEqual(await fetchPlayAnr({saPath: saFile}), {
+      error: 'Play token mint failed',
+    });
+  });
+
+  it('mints a reporting-scope token and sends it to the ANR query', async () => {
+    const seen = [];
+    globalThis.fetch = async (url, init) => {
+      seen.push({url: String(url), init});
+      if (String(url).includes('oauth2.googleapis.com'))
+        return new Response(JSON.stringify({access_token: 'tok-anr'}), {
+          status: 200,
+        });
+      // No rows: the card gets {error: 'no v2 versionCode in Play data'}.
+      return new Response(JSON.stringify({rows: []}), {status: 200});
+    };
+    const out = await fetchPlayAnr({saPath: saFile, pkg: 'com.example.app'});
+    assert.deepEqual(out, {error: 'no v2 versionCode in Play data'});
+
+    const claim = JSON.parse(
+      Buffer.from(
+        new URLSearchParams(String(seen[0].init.body))
+          .get('assertion')
+          .split('.')[1],
+        'base64url',
+      ).toString('utf8'),
+    );
+    assert.equal(
+      claim.scope,
+      'https://www.googleapis.com/auth/playdeveloperreporting',
+    );
+    assert.match(
+      seen[1].url,
+      /apps\/com\.example\.app\/anrRateMetricSet:query$/,
+    );
+    assert.equal(seen[1].init.headers.Authorization, 'Bearer tok-anr');
   });
 });
