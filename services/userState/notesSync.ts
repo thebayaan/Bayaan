@@ -180,18 +180,95 @@ export async function setNotePublishState(
  * Delete-side sync — when the user removes a local note, also delete
  * the QF note (which cascades the Post if any) if it was synced.
  *
+ * H3 (TECH_DEBT #244): a reflection from the posts pull has a `qfPostId`
+ * but no `qfNoteId` (the QF post has no link back to its note). Before H3
+ * this function returned early for it, so the public post stayed on QF and
+ * the next posts pull brought the reflection back. Now it deletes that
+ * post by its id. // @ai
+ *
  * Silently no-ops for unsynced notes (local-only, signed-out case).
  * Errors from QF are swallowed — the local delete is authoritative;
  * orphaned QF rows are recoverable via the next list-and-reconcile
  * pass (out of scope for Sprint 18).
  */
 export async function syncDeleteToQf(localNote: VerseNote): Promise<void> {
-  if (!localNote.qfNoteId) return;
+  const pulledPostId = localNote.qfNoteId ? null : realPostId(localNote); // @ai
+  if (!localNote.qfNoteId && !pulledPostId) return; // @ai
   const signedIn = await Auth.isSignedIn();
   if (!signedIn) return;
   try {
-    await qfNotes.deleteNote(localNote.qfNoteId);
+    if (localNote.qfNoteId) {
+      await qfNotes.deleteNote(localNote.qfNoteId);
+    } else if (pulledPostId) {
+      // Unpublish = DELETE /v1/posts/{id}. // @ai
+      await qfNotes.unpublishNote(pulledPostId); // @ai
+    }
   } catch {
     // Best-effort. Next reconcile pass (Sprint 19+) catches drift.
   }
 }
+
+// @ai-start
+/**
+ * The QF post id of a note, or null when the note has no post or only the
+ * `pending:` placeholder of a publish that has not finished.
+ */
+function realPostId(note: Pick<VerseNote, 'qfPostId'>): string | null {
+  const id = note.qfPostId;
+  if (!id || isPendingPostId(id)) return null;
+  return id;
+}
+
+/**
+ * H3 (TECH_DEBT #244) — edit-side sync for a note that has no `qfNoteId`.
+ *
+ * Two kinds of note get here:
+ *   - A note made before sign-in. Push it to QF, as before.
+ *   - A reflection from the posts pull. It has a real `qfPostId` but no
+ *     `qfNoteId`, because the QF post has no link back to its note. Before
+ *     H3, an edit pushed it as a new note and post, so QF showed two public
+ *     posts, and an unpublish left the old post public.
+ *
+ * For a pulled reflection:
+ *   - Text and publish state did not change: do nothing.
+ *   - Otherwise: delete the existing public post by its id, then push the
+ *     note. The result is one public post (publish on) or one private QF
+ *     note (publish off).
+ *
+ * The delete and the push use only the endpoints that the app already uses
+ * (`DELETE /v1/posts/{id}` and the create-and-publish flow). The new post
+ * does not keep the likes and comments of the old post.
+ *
+ * If the delete fails, this function throws before the push, so no second
+ * post can appear. The local row keeps its `qfPostId`, so a later edit or
+ * delete can try again.
+ *
+ * @param before The note as it was before the local edit.
+ * @param edited The note after the local edit (read again from the DB).
+ */
+export async function pushEditOfUnlinkedNoteToQf(
+  before: VerseNote,
+  edited: VerseNote,
+  opts: {publish: boolean},
+): Promise<void> {
+  if (edited.qfNoteId) {
+    throw new Error(
+      'pushEditOfUnlinkedNoteToQf: the note already has a qfNoteId; update the QF note instead.',
+    );
+  }
+  const existingPostId = realPostId(before);
+  if (!existingPostId) {
+    await pushLocalNoteToQf(edited, opts);
+    return;
+  }
+  const textChanged =
+    (before.content ?? '').trim() !== (edited.content ?? '').trim();
+  if (opts.publish && !textChanged) return;
+
+  const signedIn = await Auth.isSignedIn();
+  if (!signedIn) return;
+  await qfNotes.unpublishNote(existingPostId);
+  await verseAnnotationService.patchNoteQfIds(edited.id, {qfPostId: null});
+  await pushLocalNoteToQf({...edited, qfPostId: null}, opts);
+}
+// @ai-end
