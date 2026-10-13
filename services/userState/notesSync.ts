@@ -14,10 +14,14 @@
  * vs server-first decision in one place.
  */
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Sentry from '@sentry/react-native';
 import type {VerseNote} from '@/types/verse-annotations';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import * as qfNotes from './notes';
 import * as Auth from '@/services/auth/qfOAuth';
+import {getStoredAccountHash} from './accountKeys'; // @ai
+import {isQfErrorRetryable} from './qfErrors'; // @ai
 
 function buildRanges(
   note: Pick<VerseNote, 'verseKey' | 'verseKeys'>,
@@ -203,8 +207,16 @@ export async function syncDeleteToQf(localNote: VerseNote): Promise<void> {
       // Unpublish = DELETE /v1/posts/{id}. // @ai
       await qfNotes.unpublishNote(pulledPostId); // @ai
     }
-  } catch {
+  } catch (e) {
     // Best-effort. Next reconcile pass (Sprint 19+) catches drift.
+    // @ai-start
+    // A pulled post that stays on QF would come back at the next posts pull,
+    // so the pull deletes it again first (`retryPendingPostDeletes`).
+    if (pulledPostId) {
+      if (__DEV__) console.warn('[notesSync] post delete failed', e);
+      await queuePostDelete(pulledPostId);
+    }
+    // @ai-end
   }
 }
 
@@ -231,17 +243,21 @@ function realPostId(note: Pick<VerseNote, 'qfPostId'>): string | null {
  *
  * For a pulled reflection:
  *   - Text and publish state did not change: do nothing.
- *   - Otherwise: delete the existing public post by its id, then push the
- *     note. The result is one public post (publish on) or one private QF
- *     note (publish off).
+ *   - Publish turned off: the user asked to take the post down. Delete the
+ *     post, then keep the text as a private QF note. If the delete fails,
+ *     this function throws and changes nothing.
+ *   - Text changed, publish on: create and publish the new post FIRST. The
+ *     row stays linked to the old post until the new post exists, so a
+ *     failed create or publish (a network drop, an iOS suspend) leaves the
+ *     old reflection public and linked (Stage-2 review: the first H3 fix
+ *     deleted the old post first and could unpublish it with no message).
+ *     Then link the row to the new post and delete the old post. If that
+ *     delete fails, the old post id goes to the pending-delete list, the next
+ *     posts pull deletes it again, and Sentry gets a warning.
  *
- * The delete and the push use only the endpoints that the app already uses
- * (`DELETE /v1/posts/{id}` and the create-and-publish flow). The new post
- * does not keep the likes and comments of the old post.
- *
- * If the delete fails, this function throws before the push, so no second
- * post can appear. The local row keeps its `qfPostId`, so a later edit or
- * delete can try again.
+ * The flow uses only the endpoints that the app already uses
+ * (`DELETE /v1/posts/{id}` and create-and-publish). The new post does not
+ * keep the likes and comments of the old post.
  *
  * @param before The note as it was before the local edit.
  * @param edited The note after the local edit (read again from the DB).
@@ -267,8 +283,141 @@ export async function pushEditOfUnlinkedNoteToQf(
 
   const signedIn = await Auth.isSignedIn();
   if (!signedIn) return;
-  await qfNotes.unpublishNote(existingPostId);
-  await verseAnnotationService.patchNoteQfIds(edited.id, {qfPostId: null});
-  await pushLocalNoteToQf({...edited, qfPostId: null}, opts);
+
+  if (!opts.publish) {
+    await qfNotes.unpublishNote(existingPostId);
+    await verseAnnotationService.patchNoteQfIds(edited.id, {qfPostId: null});
+    await pushLocalNoteToQf({...edited, qfPostId: null}, {publish: false});
+    return;
+  }
+
+  const qf = await qfNotes.createNote({
+    body: edited.content,
+    ranges: buildRanges(edited),
+  });
+  let newPostId: string;
+  try {
+    newPostId = await qfNotes.publishNote(qf.id, edited.content);
+  } catch (e) {
+    // Remove the new private note, so that a retry does not add a second one.
+    await qfNotes.deleteNote(qf.id).catch(() => undefined);
+    throw e;
+  }
+  await verseAnnotationService.patchNoteQfIds(edited.id, {
+    qfNoteId: qf.id,
+    qfPostId: newPostId,
+  });
+  try {
+    await qfNotes.unpublishNote(existingPostId);
+  } catch (e) {
+    await queuePostDelete(existingPostId);
+    if (__DEV__) console.warn('[notesSync] old post delete failed', e);
+    Sentry.captureException(e, {
+      level: 'warning',
+      tags: {scope: 'notes-sync', step: 'old-post-delete'},
+    });
+  }
+}
+
+/**
+ * H3 — QF posts that the app must delete, but whose delete failed. The posts
+ * pull retries them first and does not bring them back as reflections.
+ * Each entry keeps the account hash, so another account never tries it.
+ */
+export const PENDING_POST_DELETES_KEY = '@qariah:qfPostDeletesPending';
+
+interface PendingPostDelete {
+  postId: string;
+  accountHash: string | null;
+  queuedAt: number;
+}
+
+let pendingDeletesLock: Promise<unknown> = Promise.resolve();
+
+/** Runs read-modify-write steps on the list one at a time. */
+function withPendingDeletesLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = pendingDeletesLock.then(fn, fn);
+  pendingDeletesLock = run.catch(() => undefined);
+  return run;
+}
+
+async function readPendingPostDeletes(): Promise<PendingPostDelete[]> {
+  const raw = await AsyncStorage.getItem(PENDING_POST_DELETES_KEY).catch(
+    () => null,
+  );
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (e): e is PendingPostDelete =>
+            !!e && typeof e === 'object' && typeof e.postId === 'string',
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writePendingPostDeletes(
+  entries: PendingPostDelete[],
+): Promise<void> {
+  if (entries.length === 0) {
+    await AsyncStorage.removeItem(PENDING_POST_DELETES_KEY);
+  } else {
+    await AsyncStorage.setItem(
+      PENDING_POST_DELETES_KEY,
+      JSON.stringify(entries),
+    );
+  }
+}
+
+/** Adds a post id to the pending-delete list. Never throws. */
+export function queuePostDelete(postId: string): Promise<void> {
+  return withPendingDeletesLock(async () => {
+    const entries = await readPendingPostDeletes();
+    if (entries.some(e => e.postId === postId)) return;
+    entries.push({
+      postId,
+      accountHash: await getStoredAccountHash(),
+      queuedAt: Date.now(),
+    });
+    await writePendingPostDeletes(entries);
+  }).catch(e => {
+    if (__DEV__) console.warn('[notesSync] queuePostDelete failed', e);
+  });
+}
+
+/** The post ids in the pending-delete list (all accounts). */
+export async function getPendingPostDeleteIds(): Promise<string[]> {
+  return (await readPendingPostDeletes()).map(e => e.postId);
+}
+
+/**
+ * Tries the pending deletes of one account again. A delete that succeeds, or
+ * that fails with a permanent error (for example a 404: the post is already
+ * gone), leaves the list. A retryable error (network, 401, 429, 5xx) keeps
+ * the entry for the next pull. Never throws.
+ */
+export function retryPendingPostDeletes(accountHash: string): Promise<void> {
+  return withPendingDeletesLock(async () => {
+    const entries = await readPendingPostDeletes();
+    if (entries.length === 0) return;
+    const keep: PendingPostDelete[] = [];
+    for (const entry of entries) {
+      if (entry.accountHash && entry.accountHash !== accountHash) {
+        keep.push(entry);
+        continue;
+      }
+      try {
+        await qfNotes.unpublishNote(entry.postId);
+      } catch (e) {
+        if (isQfErrorRetryable(e)) keep.push(entry);
+      }
+    }
+    await writePendingPostDeletes(keep);
+  }).catch(e => {
+    if (__DEV__) console.warn('[notesSync] retryPendingPostDeletes failed', e);
+  });
 }
 // @ai-end
