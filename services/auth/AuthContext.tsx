@@ -4,7 +4,7 @@
  * Wraps the imperative qfOAuth.ts functions in a React Context that exposes:
  *   - status: 'loading' | 'unauthenticated' | 'authenticated'
  *   - signIn(): triggers the QF OAuth flow, updates status on success
- *   - signOut(): clears stored tokens
+ *   - signOut(): clears stored tokens and the account's local data (M4)
  *
  * On mount, hydrates from SecureStore so a returning user is logged in
  * silently (without re-entering credentials). After mount, it follows the
@@ -109,6 +109,19 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     const {clearQfUserInfoCache} =
       await import('@/services/userState/qfUserInfo');
     clearQfUserInfoCache();
+    // @ai-start
+    // M4 (TECH_DEBT #244) — remove the account's queued writes, QF-linked
+    // notes and restore flags, so the next account on the device does not
+    // get them. The cleanup reports its own failures to Sentry; the catch
+    // keeps the sign-out going if the module cannot load.
+    try {
+      const {clearAccountDataOnSignOut} =
+        await import('@/services/userState/accountCleanup');
+      await clearAccountDataOnSignOut();
+    } catch (e) {
+      if (__DEV__) console.warn('[auth-trace] signOut:cleanup-failed', e);
+    }
+    // @ai-end
     setTokenRefreshFailed(false); // @ai
     setStatus('unauthenticated');
     setLastError(null);

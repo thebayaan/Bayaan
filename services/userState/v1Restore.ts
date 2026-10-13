@@ -14,9 +14,10 @@
  *      plain-surah favorites that have no v2 UI surface yet).
  *
  * Flag `@qariah:v1RestoreDone` is set on success, on skip, on empty-state,
- * and on 404 — so the flow runs exactly once per device. Network errors and
- * schema-validation failures do NOT set the flag, enabling retry from
- * Settings → Your Data.
+ * and on 404 — so the flow runs once per sign-in. Sign-out removes the flag
+ * (`accountCleanup.ts`, TECH_DEBT #244 M4), so the next account gets its own
+ * check. Network errors and schema-validation failures do NOT set the flag,
+ * enabling retry from Settings → Your Data. // @ai
  *
  * Pure functions (with side effects scoped to AsyncStorage + zustand) — no
  * React. UI lives in `components/auth/V1RestoreModal.tsx`.

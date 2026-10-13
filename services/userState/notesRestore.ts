@@ -7,11 +7,11 @@
  * re-create them.
  *
  * Idempotent — gated by AsyncStorage key `@qariah:notesRestoredAt`.
- * Re-running the same user on the same device is a no-op. Different
- * users on the same device: the flag is preserved (we don't want a
- * sign-in-sign-out cycle to re-pull and duplicate). For the
- * cross-user case the per-note `qf_note_id` dedupe protects against
- * duplicate inserts regardless.
+ * Re-running the same user on the same device is a no-op. Sign-out
+ * removes the flag and the QF-linked local notes
+ * (`accountCleanup.ts`, TECH_DEBT #244 M4), so the next sign-in, by the
+ * same or another account, restores that account's notes. The per-note
+ * `qf_note_id` dedupe still protects against duplicate inserts. // @ai
  *
  * Pattern parallels Sprint 11's `v1Restore.ts` — pure functions, side
  * effects scoped to the DB + AsyncStorage. UI hook lives in

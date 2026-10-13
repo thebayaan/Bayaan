@@ -48,6 +48,7 @@ import {
   getValidAccessToken,
   refreshAccessToken,
   refreshAfterUnauthorized,
+  signOut,
   subscribeAuthEvents,
   type AuthEvent,
 } from '../qfOAuth';
@@ -264,5 +265,51 @@ describe('M2 — refresh after a 401 from the QF API', () => {
   it('returns null without a request when no session exists', async () => {
     expect(await refreshAfterUnauthorized()).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('M4 — a refresh from an earlier session does not write', () => {
+  function deferredFetch() {
+    let resolve!: (value: unknown) => void;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise(r => {
+          resolve = r;
+        }),
+    );
+    return (value: unknown) => resolve(value);
+  }
+
+  it('does not sign back in when a sign-out happens during a refresh', async () => {
+    await seedExpiredSession();
+    const respond = deferredFetch();
+
+    const pending = getValidAccessToken();
+    await new Promise(r => setTimeout(r, 0)); // the request is in flight
+    await signOut();
+    respond(tokenResponse('late-access', 'late-rt'));
+
+    expect(await pending).toBeNull();
+    expect(await loadTokens()).toBeNull();
+  });
+
+  it('does not delete the tokens of a new session after a late 400', async () => {
+    await seedExpiredSession();
+    const respond = deferredFetch();
+
+    const pending = getValidAccessToken();
+    await new Promise(r => setTimeout(r, 0));
+    // A sign-out and a new sign-in happen while the old refresh is open.
+    await signOut();
+    await saveTokens({
+      accessToken: 'account-b-access',
+      refreshToken: 'account-b-rt',
+      idToken: null,
+      expiresAt: Date.now() + 60_000,
+    });
+    respond(jsonResponse(400, {error: 'invalid_grant'}));
+
+    expect(await pending).toBeNull();
+    expect((await loadTokens())?.accessToken).toBe('account-b-access');
   });
 });

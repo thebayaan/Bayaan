@@ -223,6 +223,7 @@ export async function signIn(): Promise<SignInResult> {
         expiresIn: tokens.expires_in,
         scope: tokens.scope,
       });
+    beginNewSession(); // @ai — M4: a refresh from the old session must not write.
     await saveTokens(tokensFromResponse(tokens));
     if (__DEV__) console.log('[auth-trace] saveTokens:done');
     return {ok: true};
@@ -234,8 +235,27 @@ export async function signIn(): Promise<SignInResult> {
 }
 
 export async function signOut(): Promise<void> {
+  beginNewSession(); // @ai — M4: a refresh in flight must not sign back in.
   await clearTokens();
 }
+
+// @ai-start
+/**
+ * M4 (TECH_DEBT #244) — the session number. Sign-in and sign-out change it.
+ *
+ * A refresh that started in an earlier session must not write its result.
+ * After a sign-out, a late refresh saved new tokens and made the old session
+ * live again. After a new sign-in, a late rejected refresh deleted the new
+ * tokens.
+ */
+let sessionGeneration = 0;
+
+function beginNewSession(): void {
+  sessionGeneration += 1;
+  // New callers must not join a refresh from the earlier session.
+  refreshInFlight = null;
+}
+// @ai-end
 
 // @ai-start
 /**
@@ -335,6 +355,8 @@ export function refreshAccessToken(
 async function runTokenRefresh(
   callerRefreshToken: string,
 ): Promise<AuthTokens | null> {
+  const generation = sessionGeneration; // @ai
+  const sessionChanged = () => generation !== sessionGeneration; // @ai
   try {
     // A refresh that ended just before this call can have rotated the token
     // already. The caller then holds an old refresh token, and QF rejects it.
@@ -374,6 +396,7 @@ async function runTokenRefresh(
     });
     if (!res.ok) {
       const errorBody = await res.text().catch(() => '');
+      if (sessionChanged()) return null; // @ai — M4
       // @ai-start
       // M1 (TECH_DEBT #244) — only 400 and 401 mean that the token endpoint
       // rejected the refresh token (OAuth `invalid_grant` / `invalid_client`).
@@ -400,6 +423,7 @@ async function runTokenRefresh(
       // @ai-end
     }
     const data = (await res.json()) as TokenResponse;
+    if (sessionChanged()) return null; // @ai — M4
     const next = tokensFromResponse(data);
     // Hydra MAY rotate refresh_token. If the response omits it, keep the old.
     if (!data.refresh_token) next.refreshToken = refreshToken;
@@ -408,7 +432,7 @@ async function runTokenRefresh(
     return next;
   } catch {
     // A network error or a bad response: keep the tokens (M1). // @ai
-    emitAuthEvent({type: 'refresh-failed', status: 0}); // @ai
+    if (!sessionChanged()) emitAuthEvent({type: 'refresh-failed', status: 0}); // @ai
     return null;
   }
 }
