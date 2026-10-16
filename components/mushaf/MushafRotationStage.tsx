@@ -2,37 +2,40 @@
 //
 // On iOS, UIKit animates the screen bounds from the old size to the new size
 // over about 300 ms. The reader sizes its pages in JS from the window size,
-// and Skia draws them asynchronously, so without help the final page sits in
-// a frame that is still changing size: a cropped page, a page beside empty
-// space, or two pages side by side (and a blank frame while the list
-// remounts for #258). The native stage (modules/rotation-stage)
-// covers the reader with the old frame and moves both the old frame and the
-// new content in step with the UIKit animation. This component tells the
-// stage where the page text sits before and after the turn, and when the new
-// layout has painted. On Android and web the stage is a plain View.
+// Skia draws them asynchronously, and the list remounts for #258 and needs a
+// few frames to reach its start page. Without help the screen shows a
+// cropped page, a page beside empty space, two pages side by side, a
+// neighbour page, or a blank page. The native stage (modules/rotation-stage)
+// covers the reader with the old frame, moves that frame with the UIKit
+// animation, and lifts the cover when the new layout is ready. This component
+// tells the stage where the page text sits before and after the turn, and
+// when the page to show has painted. On Android and web the stage is a plain
+// View.
 import React, {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
 } from 'react';
 import {View, type ColorValue} from 'react-native';
 import {
-  isRotationStageAvailable,
   RotationStage,
   type RotationStageHandle,
 } from '@/modules/rotation-stage';
 import {runAfterPendingDraws} from '@/utils/skiaDeferredDispose';
 import type {MushafLayoutMetrics} from './constants';
 import {stageMapping, type StageGeometry} from './rotationStageGeometry';
+import {
+  isTurnReady,
+  notePainted,
+  startTurn,
+  targetPageFor,
+  type TurnProgress,
+} from './rotationTurnState';
 
 export type RotationStageNotes = {
-  /**
-   * True while a turn waits for its first paint. A page that the turn
-   * remounts can skip its reveal gate: the stage covers it until it paints.
-   */
-  isTurning: () => boolean;
   /** A page has drawn its text (SkiaPage or QCFPage `onReady`). */
   notePagePainted: (page: number) => void;
   /** The phone-landscape page scroller of `page` scrolled to `y`. */
@@ -41,7 +44,6 @@ export type RotationStageNotes = {
 
 // Outside a stage (tests, other screens) the notes do nothing.
 const NO_NOTES: RotationStageNotes = {
-  isTurning: () => false,
   notePagePainted: () => undefined,
   noteScrollY: () => undefined,
 };
@@ -52,16 +54,20 @@ export function useMushafRotationStage(): RotationStageNotes {
   return useContext(StageNotesContext);
 }
 
-type Turn = {token: number; from: StageGeometry};
-type ActiveTurn = {token: number; orientation: 'portrait' | 'landscape'};
+/** The `testID` of the `DKPageView` of `page` (main.tsx). */
+export function mushafPageTestID(page: number): string {
+  return `mushaf-page-${page}`;
+}
 
-/** A turn that never paints stops waiting after this time (the native cover has its own timeout). */
+type Turn = {token: number; from: StageGeometry};
+
+/** A turn that never becomes ready stops waiting after this time (the native cover has its own timeout). */
 const TURN_WAIT_MS = 1500;
 /**
  * List and continuous modes report no per-page paint. Their rows draw their
  * Arabic with Skia, over the frames after the remount. Wait at least this
  * long, then for an idle JS thread (no row left to render), then for the
- * draws already queued (the barrier in `markPainted`).
+ * draws already queued (the barrier in `report`).
  */
 const UNPAGED_SETTLE_MS = 150;
 const UNPAGED_IDLE_TIMEOUT_MS = 600;
@@ -80,14 +86,16 @@ type Props = {
   orientation: 'portrait' | 'landscape';
   metrics: MushafLayoutMetrics;
   currentPage: number;
-  /** The horizontal paged reader with one page per item. */
+  /**
+   * The horizontal Mushaf pager (one page or two facing pages per item). Its
+   * pages report their paint, and the stage checks that the page to show is
+   * on screen.
+   */
   paged: boolean;
   isBookLayout: boolean;
   backdropColor: ColorValue;
   children: React.ReactNode;
 };
-
-let turnCounter = 0;
 
 export function MushafRotationStage({
   orientation,
@@ -115,56 +123,77 @@ export function MushafRotationStage({
     committedRef.current = geometry;
   });
 
+  // The number of turns that started. Read in render, written only in the
+  // layout effect below, so that a render React discards cannot use up a
+  // token.
+  const startedTurnsRef = useRef(0);
   const turn = useMemo<Turn | null>(() => {
     const from = committedRef.current;
     if (!from || from.orientation === orientation) return null;
-    turnCounter += 1;
-    return {token: turnCounter, from};
+    return {token: startedTurnsRef.current + 1, from};
     // A turn is a change of orientation; the committed geometry only feeds it.
   }, [orientation]);
 
-  // The turn that waits for its first paint. Set during render, because the
-  // pages that this render remounts read `isTurning()` as they mount.
-  const activeRef = useRef<ActiveTurn | null>(null);
-  const startedTokenRef = useRef(0);
-  if (turn && turn.token !== startedTokenRef.current) {
-    startedTokenRef.current = turn.token;
-    activeRef.current = {token: turn.token, orientation};
-  }
-  const currentPageRef = useRef(currentPage);
-  currentPageRef.current = currentPage;
+  // The page to keep (#258): the page of the commit before the turn, as the
+  // new layout shows it.
+  const target = turn
+    ? targetPageFor(turn.from.page, metrics.facingPages)
+    : currentPage;
+
+  // The turn that waits to be ready. It starts in the layout effect of the
+  // commit that remounts the list, before any page of the new list can
+  // report: paints of the old list never count.
+  const progressRef = useRef<TurnProgress | null>(null);
+  useLayoutEffect(() => {
+    if (!turn) return;
+    startedTurnsRef.current = turn.token;
+    progressRef.current = startTurn(turn.token, orientation, target);
+    // `orientation` and `target` change only together with `turn`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [turn]);
 
   // The new page scroller starts at the top.
   const mapping = turn
     ? stageMapping(turn.token, turn.from, {...geometry, scrollY: 0})
     : null;
 
-  const notes = useMemo<RotationStageNotes>(() => {
-    const markPainted = () => {
-      const active = activeRef.current;
-      if (!active) return;
-      activeRef.current = null;
+  const pagedRef = useRef(paged);
+  pagedRef.current = paged;
+
+  const api = useMemo(() => {
+    const report = () => {
+      const done = progressRef.current;
+      if (!done) return;
+      progressRef.current = null;
+      // In the pager the stage also waits until the target page's view is
+      // on screen: the remounted list can show a neighbour page first.
+      const testID = pagedRef.current ? mushafPageTestID(done.target) : null;
       // The page text has registered, but Skia queues its draw only after
       // this report. A macrotask lets Skia queue the draw; the UI queue
-      // barrier then waits until the draw has run. The native stage waits
-      // two more frames before it uncovers the page.
+      // barrier then waits until the draw has run.
       setTimeout(() => {
         runAfterPendingDraws(() => {
-          stageRef.current?.markPainted(active.token, active.orientation);
+          stageRef.current?.markReady(done.token, done.orientation, testID);
         });
       }, 0);
     };
-    return {
-      // Only the native stage covers the remounted pages. Without it
-      // (Android, web) a page keeps its reveal gate, as before.
-      isTurning: () => isRotationStageAvailable && activeRef.current !== null,
+    const notes: RotationStageNotes = {
       notePagePainted: page => {
-        if (page === currentPageRef.current) markPainted();
+        const current = progressRef.current;
+        if (!current) return;
+        progressRef.current = notePainted(current, page);
+        if (isTurnReady(progressRef.current)) report();
       },
       noteScrollY: (page, y) => {
         scrollRef.current = {page, y};
       },
     };
+    // A touch ends the turn: the user now drives the list. The native stage
+    // lifts its cover on the same touch.
+    const cancel = () => {
+      progressRef.current = null;
+    };
+    return {notes, report, cancel};
   }, []);
 
   useEffect(() => {
@@ -173,31 +202,31 @@ export function MushafRotationStage({
     const settle = paged
       ? undefined
       : setTimeout(() => {
-          cancelIdle = whenIdle(
-            () => notes.notePagePainted(currentPageRef.current),
-            UNPAGED_IDLE_TIMEOUT_MS,
-          );
+          cancelIdle = whenIdle(api.report, UNPAGED_IDLE_TIMEOUT_MS);
         }, UNPAGED_SETTLE_MS);
     const timer = setTimeout(() => {
-      if (activeRef.current?.token === turn.token) activeRef.current = null;
+      if (progressRef.current?.token === turn.token) {
+        progressRef.current = null;
+      }
     }, TURN_WAIT_MS);
     return () => {
       clearTimeout(settle);
       cancelIdle?.();
       clearTimeout(timer);
     };
-  }, [turn, paged, notes]);
+  }, [turn, paged, api]);
 
   return (
-    <StageNotesContext.Provider value={notes}>
+    <StageNotesContext.Provider value={api.notes}>
       <RotationStage
         ref={stageRef}
-        style={{flex: 1}}
+        style={{flex: 1, overflow: 'hidden'}}
         mapping={mapping}
         backdropColor={backdropColor}>
-        {/* The stage transforms its direct child. A plain wrapper keeps the
-            transform off the list, whose `inverted` prop owns its own. */}
-        <View style={{flex: 1}} collapsable={false}>
+        {/* The stage moves its content during a turn. A plain wrapper keeps
+            the list one child of the native view, and its transform off the
+            list, whose `inverted` prop owns one. */}
+        <View style={{flex: 1}} collapsable={false} onTouchStart={api.cancel}>
           {children}
         </View>
       </RotationStage>

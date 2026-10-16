@@ -40,6 +40,7 @@ import {
   getPageEdgeLayout,
   getPageLabelOffsets,
   useMushafLayout,
+  usesSymmetricPageEdges, // @ai
   type MushafLayoutMetrics,
 } from './constants';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
@@ -77,6 +78,7 @@ import {useHeaderHeight} from 'expo-router/react-navigation'; // @ai
 import {RewayahFallbackBanner} from '@/components/MushafSettingsContent'; // @ai
 import {
   MushafRotationStage,
+  mushafPageTestID,
   useMushafRotationStage,
 } from './MushafRotationStage'; // @ai
 
@@ -161,11 +163,10 @@ const DKPageView: React.FC<{
   metrics,
   onTap,
 }) => {
+  const [pageReady, setPageReady] = useState(false);
   // @ai-start
-  // A page that a rotation remounts starts visible: the rotation stage
-  // covers it until it has painted. Its text then reports to the stage.
+  // The page reports its paint to the rotation stage (iOS rotation cover).
   const rotationStage = useMushafRotationStage();
-  const [pageReady, setPageReady] = useState(rotationStage.isTurning);
   const handleReady = useCallback(() => {
     setPageReady(true);
     rotationStage.notePagePainted(pageNumber);
@@ -194,11 +195,7 @@ const DKPageView: React.FC<{
   // and `effectiveMarginLeft` going undefined so `SkiaPage` drops its
   // page-parity margin alternation). None of that is what #349 asks for, so
   // keep phone landscape on the book-edge look it already had.
-  const useSymmetricEdges =
-    isBookLayout &&
-    !metrics.facingPages &&
-    !metrics.scrollContainerHeight &&
-    metrics.pageWidth < metrics.screenWidth;
+  const useSymmetricEdges = usesSymmetricPageEdges(metrics, isBookLayout); // @ai
 
   // In fullscreen mode, use symmetric padding; in book mode the content sits
   // against the spine. When we force symmetric edges on tablet single-page
@@ -224,6 +221,7 @@ const DKPageView: React.FC<{
 
   return (
     <View
+      testID={mushafPageTestID(pageNumber)} // @ai — the rotation stage finds it
       style={{
         width: metrics.pageWidth,
         height: metrics.screenHeight,
@@ -1221,7 +1219,7 @@ export default function MushafViewer({
         orientation={orientationKey}
         metrics={metrics}
         currentPage={currentPage}
-        paged={!isVertical && viewMode === 'mushaf' && !metrics.facingPages}
+        paged={!isVertical && viewMode === 'mushaf'}
         isBookLayout={isBookLayout}
         backdropColor={
           isVertical

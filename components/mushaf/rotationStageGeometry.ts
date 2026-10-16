@@ -4,8 +4,15 @@
 // font size follows the content width, and the 15 lines keep their order.
 // So one uniform scale plus a translation maps the text block of the old page
 // onto the text block of the new page. The stage uses this map to move the
-// old frame and the new content in step with the UIKit rotation.
-import {getPageEdgeLayout, type MushafLayoutMetrics} from './constants';
+// snapshot of the old frame in step with the UIKit rotation, so that it lands
+// where the new page draws its text.
+import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {
+  calculateLineYPositions,
+  getPageEdgeLayout,
+  usesSymmetricPageEdges,
+  type MushafLayoutMetrics,
+} from './constants';
 
 export type StageRect = {x: number; y: number; width: number};
 
@@ -13,7 +20,7 @@ export type StageGeometry = {
   orientation: 'portrait' | 'landscape';
   metrics: MushafLayoutMetrics;
   page: number;
-  /** True when the stage shows the paged single-page reader. */
+  /** True when the stage shows the horizontal Mushaf pager. */
   paged: boolean;
   isBookLayout: boolean;
   /** Vertical offset of the phone-landscape page scroller. */
@@ -21,31 +28,40 @@ export type StageGeometry = {
 };
 
 /**
- * Where the text block of `page` sits in the stage, or `null` when the layout
- * has no single text block to follow (two facing pages, list and continuous
- * modes). Mirrors DKSpreadView, DKPageView and SkiaPage in main.tsx:
+ * Where the FIRST LINE of the text block of `page` sits in the stage, or
+ * `null` when the layout has no single text block to follow (two facing
+ * pages, list and continuous modes). It reads the same functions and inputs
+ * as the renderers in main.tsx:
  *   - DKSpreadView puts the page at `pageOffsetX` (centred iPad page, or the
  *     cutout inset in phone landscape; 0 in phone portrait);
- *   - DKPageView gives the canvas `contentMarginLeft` in the book layout, and
- *     `paddingHorizontal` otherwise;
- *   - SkiaPage puts the canvas `paddingTop` below the page top.
+ *   - DKPageView gives the canvas `contentMarginLeft` in the book layout
+ *     (`usesSymmetricPageEdges`), and `paddingHorizontal` otherwise;
+ *   - SkiaPage and QCFPage put the canvas `paddingTop` below the page top and
+ *     the lines at `calculateLineYPositions` (pages 1-2 are centred when the
+ *     page is not in a scroller: `centerShortPages`).
  */
 export function pageTextRect(geometry: StageGeometry): StageRect | null {
   const {metrics: m, page, paged, isBookLayout, scrollY} = geometry;
   if (!paged || m.facingPages || m.contentWidth <= 0) return null;
-  // Same rule as DKPageView `useSymmetricEdges`.
-  const useSymmetricEdges =
-    isBookLayout &&
-    !m.facingPages &&
-    !m.scrollContainerHeight &&
-    m.pageWidth < m.screenWidth;
   const marginLeft =
-    isBookLayout && !useSymmetricEdges
+    isBookLayout && !usesSymmetricPageEdges(m, isBookLayout)
       ? getPageEdgeLayout(page).contentMarginLeft
       : m.paddingHorizontal;
+  const lines = digitalKhattDataService.getPageLines(page);
+  const firstLineY =
+    lines.length > 0
+      ? calculateLineYPositions(
+          lines,
+          page,
+          m.contentHeight,
+          m.baseLineHeight,
+          // As main.tsx passes `centerShortPages` to both renderers.
+          !m.scrollContainerHeight,
+        )[0]
+      : 0;
   return {
     x: m.pageOffsetX + marginLeft,
-    y: m.paddingTop - (m.scrollContainerHeight ? scrollY : 0),
+    y: m.paddingTop + firstLineY - (m.scrollContainerHeight ? scrollY : 0),
     width: m.contentWidth,
   };
 }

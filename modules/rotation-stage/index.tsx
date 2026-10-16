@@ -1,17 +1,19 @@
 // @ai — rotation-stage public API.
 //
-// iOS: a native container that keeps its content in step with the UIKit
-// rotation morph (see ios/RotationStageModule.swift). Android and web:
-// a plain View, because the Android window manager already freezes the
-// screen during a rotation and shows the first frame of the new layout.
+// iOS: a native container that covers its content during a rotation with a
+// snapshot of the old frame, moves the snapshot with the UIKit rotation morph,
+// and lifts the cover when JS reports that the new layout is ready (see
+// ios/RotationStageModule.swift). Android and web: a plain View; the Android
+// window manager runs its own rotation animation from a screenshot.
 import React, {forwardRef, useImperativeHandle, useRef} from 'react';
 import {Platform, View, type ColorValue, type ViewProps} from 'react-native';
 import {requireNativeView, requireOptionalNativeModule} from 'expo';
 
 /**
  * Where the page text sits in the old layout (`from*`) and in the new layout
- * (`to*`), in the coordinates of the stage. The stage animates the old frame
- * from `from` to `to`, and the new content from `from` to its own place.
+ * (`to*`), in the coordinates of the stage. The stage animates the snapshot
+ * of the old frame so that `from` lands on `to`, and its content from `from`
+ * to its own place, so that both match when the cover lifts.
  */
 export type RotationStageMapping = {
   /** Increases with each turn, so that the native view never applies an old mapping. */
@@ -34,15 +36,25 @@ export type RotationStageProps = ViewProps & {
 
 export type RotationStageHandle = {
   /**
-   * The new layout of the turn `token` (towards `orientation`) has painted.
-   * The stage removes its cover two frames later, or at the end of the morph
-   * for a turn to landscape.
+   * The new layout of the turn `token` (towards `orientation`) has painted
+   * the page to show. When `testID` is given, the stage also waits until the
+   * view with that `testID` sits inside it (the list is at that page). It
+   * then lifts its cover two display frames later; a turn to landscape also
+   * waits for the end of the UIKit animation.
    */
-  markPainted: (token: number, orientation: 'portrait' | 'landscape') => void;
+  markReady: (
+    token: number,
+    orientation: 'portrait' | 'landscape',
+    testID: string | null,
+  ) => void;
 };
 
 type NativeHandle = {
-  markPainted: (token: number, orientation: string) => Promise<void>;
+  markReady: (
+    token: number,
+    orientation: string,
+    testID: string | null,
+  ) => Promise<void>;
 };
 
 let NativeStage: React.ComponentType<
@@ -69,8 +81,8 @@ export const RotationStage = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
-      markPainted: (token, orientation) => {
-        nativeRef.current?.markPainted(token, orientation)?.catch(() => {
+      markReady: (token, orientation, testID) => {
+        nativeRef.current?.markReady(token, orientation, testID)?.catch(() => {
           // The view left the screen; there is nothing to uncover.
         });
       },

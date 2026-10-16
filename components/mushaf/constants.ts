@@ -98,6 +98,30 @@ export function getPageEdgeLayout(pageNumber: number) {
   };
 }
 
+// @ai-start
+/**
+ * True when a book-layout page draws all four corners rounded and centres its
+ * text (tablet single page), instead of the book-edge look with the text
+ * against the spine. `DKPageView` in main.tsx explains each condition; the
+ * rotation stage (`rotationStageGeometry.ts`) reads the same rule to know
+ * where the page text sits.
+ */
+export function usesSymmetricPageEdges(
+  metrics: Pick<
+    MushafLayoutMetrics,
+    'facingPages' | 'scrollContainerHeight' | 'pageWidth' | 'screenWidth'
+  >,
+  isBookLayout: boolean,
+): boolean {
+  return (
+    isBookLayout &&
+    !metrics.facingPages &&
+    !metrics.scrollContainerHeight &&
+    metrics.pageWidth < metrics.screenWidth
+  );
+}
+// @ai-end
+
 export const LINES_PER_PAGE = 15;
 
 export const CONTENT_WIDTH = SCREEN_WIDTH - PAGE_PADDING_HORIZONTAL * 2;

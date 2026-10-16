@@ -1,34 +1,40 @@
 import ExpoModulesCore
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 // @ai — RotationStage: keeps the Mushaf page coherent while iOS rotates
 // the interface.
 //
 // WHY THIS IS NATIVE. On a rotation, UIKit animates the bounds of the window
 // and of every view that the synchronous Fabric layout pass resizes, from the
-// old size to the new size, over about 300 ms (the "morph"). The app cannot
-// turn this animation off: `UIView.setAnimationsEnabled(false)` does not stop
-// it, and when the app removes it, the first frame of the turn breaks. React
-// Native sizes the page in JS from the window dimensions, and Skia draws it
-// asynchronously, so the page content is at its final geometry while the
-// frame around it morphs. The results are a cropped page, a page beside empty
-// space, or two pages side by side. Only an animation in the same Core
-// Animation timeline can keep the content in step with the morph.
+// old size to the new size (the "morph", about 300 ms). The app cannot turn
+// this animation off. React Native lays out the new page at once, Skia paints
+// it asynchronously, and the remounted page list needs a few frames to reach
+// its start page, so without help the screen shows a cropped page, a page
+// beside empty space, two pages side by side, a neighbour page, or a blank
+// page. Only animations in the same Core Animation timeline as the morph can
+// keep the picture coherent.
 //
-// WHAT IT DOES. When the stage's bounds flip between portrait and landscape
-// inside a UIKit animation, the stage:
-//   1. Covers itself with a snapshot of the old frame (the last rendered
-//      content), on a backdrop of the page edge colour.
+// WHAT IT DOES. When the stage's bounds flip between portrait and landscape:
+//   1. It covers itself with a snapshot of the old frame, on a backdrop of
+//      the page colour.
 //   2. When JS sends a mapping (the page text block in the old layout and in
-//      the new layout), animates the snapshot from the old place to the new
-//      place, and the live content from the old place to its own place. Both
-//      animations copy the timing of the stage's own bounds animation, so
-//      they stay in step with the UIKit morph on every frame.
-//   3. Removes the cover two frames after JS reports that the new page has
-//      painted. A turn to portrait removes it at once (the portrait page
-//      shows the whole page). A turn to landscape removes it at the end of
-//      the morph, because the landscape page shows only the top of the page.
-// A timeout removes the cover if JS never reports.
+//      the new layout), it animates the snapshot from the old place to the
+//      new place, and the live content (the one wrapper view) from the old
+//      place to its own place, with the timing of the stage's own bounds
+//      animation. Both follow the morph on every frame and match each other.
+//      Until the morph ends, it removes the animations that UIKit gives the
+//      React views inside it (`stripUIKitAnimations`), before every commit.
+//   3. It lifts the cover in ONE place (`liftCoverIfReady`), with a short
+//      fade, when the new layout is ready: JS reports that the page to show
+//      has painted, the view with the `testID` that JS names sits inside the
+//      stage (the page list is at that page), and two more display frames
+//      have passed. A turn to landscape also waits for the morph to end: the
+//      landscape page shows only the top of the page, while the snapshot (the
+//      whole portrait page, scaled up) fills the screen. A turn to portrait
+//      lifts as soon as it is ready: the landscape snapshot shows only the top
+//      of the page, and the live portrait page follows the morph.
+//      A touch on the stage, or a timeout, lifts it at once.
 
 struct RotationStageMapping: Record {
   @Field var token: Int = 0
@@ -54,35 +60,10 @@ public class RotationStageModule: Module {
       }
       // A direct call, not a prop: a prop would wait for a React commit, and
       // during a turn the JS thread is busy mounting the neighbour pages.
-      AsyncFunction("markPainted") { (view: RotationStageView, token: Int, orientation: String) in
-        view.markPainted(token: token, orientation: orientation)
+      AsyncFunction("markReady") { (view: RotationStageView, token: Int, orientation: String, testID: String?) in
+        view.markReady(token: token, orientation: orientation, testID: testID)
       }.runOnQueue(.main)
     }
-  }
-}
-
-/// A uniform scale and a translation in stage coordinates: `p' = s * p + t`.
-private struct Affine: Equatable {
-  var s: CGFloat
-  var tx: CGFloat
-  var ty: CGFloat
-
-  static let identity = Affine(s: 1, tx: 0, ty: 0)
-
-  var inverse: Affine {
-    Affine(s: 1 / s, tx: -tx / s, ty: -ty / s)
-  }
-
-  /// The layer transform that moves `layer` by this affine. A layer
-  /// transform applies about the anchor point, so remove that offset.
-  func transform(for layer: CALayer) -> CATransform3D {
-    let anchor = layer.position
-    let dx = tx - (1 - s) * anchor.x
-    let dy = ty - (1 - s) * anchor.y
-    return CATransform3DConcat(
-      CATransform3DMakeScale(s, s, 1),
-      CATransform3DMakeTranslation(dx, dy, 0)
-    )
   }
 }
 
@@ -90,41 +71,62 @@ private func orientation(of size: CGSize) -> String {
   size.width > size.height ? "landscape" : "portrait"
 }
 
-/// The keys of the frame animations that UIKit adds in a transition.
-private let frameAnimationKeys = ["position", "bounds", "bounds.size", "bounds.origin"]
+/// The animation key of the stage's own animations.
 private let stageAnimationKey = "rotationStage"
-/// The longest time that the cover stays when JS does not report a paint.
+/// The longest time that the cover stays when the new layout is not ready.
 private let coverTimeout: TimeInterval = 1.5
-/// Frames to wait after the paint report, so that the Skia draw that the
-/// report follows is on screen.
-private let framesAfterPaint = 2
+/// Frames to wait once ready, so that the draw that JS reported is on screen.
+private let framesAfterReady = 2
+/// The cover fades out over this time.
+private let fadeDuration: TimeInterval = 0.12
+/// The key paths of the animations that UIKit adds to views it changes.
+private let uikitKeyPaths: Set<String> = [
+  "position", "bounds", "bounds.size", "bounds.origin", "transform",
+  "opacity", "backgroundColor", "borderColor", "borderWidth", "cornerRadius",
+  "anchorPoint", "zPosition", "shadowOpacity", "shadowOffset", "shadowRadius",
+]
 
 private struct Turn {
-  let from: CGSize
   let to: CGSize
+  /// When the turn started, in `CACurrentMediaTime()`.
+  let start: CFTimeInterval
   /// The JS token of this turn, known once a mapping for it arrives.
   var token: Int?
   var ready = false
   var morphDone = false
-  var liveAffine: Affine?
 }
 
-final class RotationStageView: ExpoView {
+final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   var backdropColor: UIColor?
 
   private var mapping: RotationStageMapping?
   private var turn: Turn?
-  /// The highest JS token that a turn has used. A mapping or a paint report
-  /// with this token or a lower one belongs to an earlier turn.
+  /// The highest JS token that a turn has used. A mapping or a report with
+  /// this token or a lower one belongs to an earlier turn.
   private var usedToken = 0
   private var generation = 0
   private var cover: UIView?
   private var snapshot: UIView?
-  private var frameWaiter: FrameWaiter?
+  private var readyCheck: FrameTicker?
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
-    clipsToBounds = true
+    // A touch ends the turn: the user then sees what the finger moves. The
+    // recognizer never claims the touch.
+    let touch = TouchBeganRecognizer(target: nil, action: nil)
+    touch.onBegan = { [weak self] in self?.touchBegan() }
+    touch.cancelsTouchesInView = false
+    touch.delaysTouchesBegan = false
+    touch.delaysTouchesEnded = false
+    touch.delegate = self
+    addGestureRecognizer(touch)
+  }
+
+  func gestureRecognizer(
+    _ gestureRecognizer: UIGestureRecognizer,
+    shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+  ) -> Bool {
+    true
   }
 
   // MARK: - Turn detection
@@ -133,7 +135,8 @@ final class RotationStageView: ExpoView {
   // observers compare with the last size seen, so one change starts one turn.
   private var lastSize: CGSize = .zero
   // Taken in `willSet`: `snapshotView` sizes itself to the current bounds, so
-  // it must run while the bounds are still the old ones.
+  // it must run while the bounds are still the old ones. The render server
+  // still shows the old frame then (during a turn back, the earlier cover).
   private var pendingSnapshot: UIView?
 
   override var bounds: CGRect {
@@ -150,15 +153,11 @@ final class RotationStageView: ExpoView {
     old != new
       && old.width > 0 && old.height > 0 && new.width > 0 && new.height > 0
       && orientation(of: old) != orientation(of: new)
-      // Only a UIKit transition animates. A resize outside an animation
-      // (split view, first layout) needs no cover.
-      && UIView.inheritedAnimationDuration > 0
+      && window != nil
   }
 
   private func sizeWillChange(to new: CGSize) {
     guard pendingSnapshot == nil, isTurn(from: bounds.size, to: new) else { return }
-    // The render server still holds the old frame: this captures it. During a
-    // turn back, it captures the cover of the earlier turn as shown.
     pendingSnapshot = snapshotView(afterScreenUpdates: false)
   }
 
@@ -175,23 +174,21 @@ final class RotationStageView: ExpoView {
   private func beginTurn(from old: CGSize, to new: CGSize, snapshot snap: UIView) {
     generation += 1
     let gen = generation
-
     // A turn back that starts before this one ended replaces it.
     endTurnState()
+    resetLiveContent()
+    startAnimationGuard()
 
-    // Set the new state before the cover enters the view tree, so that the
-    // child hooks below know it is the cover. This runs inside the UIKit
-    // transition animation: build the cover with animations off, or UIKit
-    // fades its background in from clear and the live content shows through.
+    // This can run inside the UIKit transition animation: build the cover
+    // with animations off, or UIKit fades its background in from clear.
     let oldCover = cover
     let newCover = UIView()
     cover = newCover
     snapshot = snap
-    turn = Turn(from: old, to: new)
+    turn = Turn(to: new, start: CACurrentMediaTime())
     UIView.performWithoutAnimation {
-      // The stage's model bounds are already the new size, but on screen they
-      // morph from the old size. Cover the union of both, so no part of the
-      // morphing stage shows the live content. The stage clips the rest.
+      // On screen the stage morphs from the old size to the new size. Cover
+      // the larger of both, so no part of it shows the live content.
       newCover.frame = CGRect(
         x: 0, y: 0,
         width: max(old.width, new.width),
@@ -199,6 +196,7 @@ final class RotationStageView: ExpoView {
       )
       newCover.backgroundColor = backdropColor ?? .clear
       newCover.isUserInteractionEnabled = false
+      newCover.clipsToBounds = true
       snap.frame = CGRect(origin: .zero, size: old)
       newCover.addSubview(snap)
       oldCover?.removeFromSuperview()
@@ -210,27 +208,47 @@ final class RotationStageView: ExpoView {
     DispatchQueue.main.async { [weak self] in
       self?.scheduleMorphEnd(generation: gen)
     }
-    // JS can render the new layout before UIKit resizes the stage.
-    applyMapping()
     DispatchQueue.main.asyncAfter(deadline: .now() + coverTimeout) { [weak self] in
       guard let self, self.generation == gen, self.turn != nil else { return }
-      self.finishTurn()
+      self.stopAnimationGuard()
+      self.liftCover(fade: false)
     }
+    // JS can render the new layout before UIKit resizes the stage.
+    applySnapshotMapping()
+    scheduleLiveMapping()
+  }
+
+  /// The bounds animation that UIKit added to the stage for this turn, if any.
+  private func morphAnimation() -> CAAnimation? {
+    for key in ["bounds.size", "bounds", "position"] {
+      if let animation = layer.animation(forKey: key) {
+        return animation
+      }
+    }
+    return nil
   }
 
   private func scheduleMorphEnd(generation gen: Int) {
-    guard generation == gen, turn != nil else { return }
-    var remaining: CFTimeInterval = 0.35
-    if let base = layer.animation(forKey: "bounds.size") {
-      let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+    guard generation == gen, let current = turn else { return }
+    var remaining: CFTimeInterval = 0
+    if let base = morphAnimation() {
       let speed = base.speed == 0 ? 1 : CFTimeInterval(base.speed)
-      let begin = base.beginTime > 0 ? base.beginTime : now
-      remaining = max(0, begin + base.duration / speed - now)
+      if base.beginTime > 0 {
+        let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+        remaining = max(0, base.beginTime + base.duration / speed - now)
+      } else {
+        // Not committed yet: it starts with the transaction of this turn.
+        remaining = max(0, current.start + base.duration / speed - CACurrentMediaTime())
+      }
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + remaining + 0.02) { [weak self] in
-      guard let self, self.generation == gen, self.turn != nil else { return }
+      guard let self, self.generation == gen else { return }
+      // The stage animation has run its course: drop the model transform.
+      self.stopAnimationGuard()
+      self.resetLiveContent()
+      guard self.turn != nil else { return }
       self.turn?.morphDone = true
-      self.updateCover()
+      self.liftCoverIfReady()
     }
   }
 
@@ -238,27 +256,68 @@ final class RotationStageView: ExpoView {
 
   func setMapping(_ newMapping: RotationStageMapping?) {
     mapping = newMapping
-    applyMapping()
+    applySnapshotMapping()
+    scheduleLiveMapping()
   }
 
-  func markPainted(token: Int, orientation newOrientation: String) {
+  private var liveMappingScheduled = false
+
+  /// Applies the live mapping after the current mount transaction: the stage
+  /// can resize before Fabric sets the new frame of its content, and the
+  /// content animation needs that frame (its anchor) and must remove the
+  /// frame animations that UIKit adds to it in this transaction.
+  private func scheduleLiveMapping() {
+    guard !liveMappingScheduled else { return }
+    liveMappingScheduled = true
+    DispatchQueue.main.async { [weak self] in
+      guard let self else { return }
+      self.liveMappingScheduled = false
+      self.applyLiveMapping()
+    }
+  }
+
+  /// JS reports that the new layout of turn `token` has painted the page to
+  /// show. `testID` names that page's view: the cover waits until it sits
+  /// inside the stage (the remounted list can show a neighbour page for a
+  /// few frames). With no `testID`, two display frames are enough.
+  func markReady(token: Int, orientation newOrientation: String, testID: String?) {
     guard let current = turn,
           isCurrent(token: token, orientation: newOrientation, turn: current)
     else { return }
     let gen = generation
-    frameWaiter?.cancel()
-    frameWaiter = FrameWaiter(frames: framesAfterPaint) { [weak self] in
-      guard let self, self.generation == gen, self.turn != nil else { return }
-      self.frameWaiter = nil
+    var framesInPlace = 0
+    readyCheck?.cancel()
+    readyCheck = FrameTicker { [weak self] in
+      guard let self, self.generation == gen, self.turn != nil else { return false }
+      let inPlace = testID.map { self.isShown(testID: $0) } ?? true
+      framesInPlace = inPlace ? framesInPlace + 1 : 0
+      // The first frame in place is the one being drawn; wait for it and one
+      // more to be on screen.
+      guard framesInPlace > framesAfterReady else { return true }
+      self.readyCheck = nil
       self.turn?.ready = true
-      self.updateCover()
+      self.liftCoverIfReady()
+      return false
     }
   }
 
-  // MARK: - Animation
+  /// True when the view with `testID` is laid out inside the stage. The
+  /// conversion runs through the page list's mirror transforms (`inverted`),
+  /// which keep a page that is shown inside the stage and move the others
+  /// far outside it.
+  private func isShown(testID: String) -> Bool {
+    guard let view = findView(testID: testID, in: self) else { return false }
+    let frame = view.convert(view.bounds, to: self)
+    return frame.width > 0
+      && frame.minX >= -1 && frame.maxX <= bounds.width + 1
+  }
 
-  private var liveViews: [UIView] {
-    subviews.filter { $0 !== cover }
+  private func findView(testID: String, in view: UIView) -> UIView? {
+    for child in view.subviews where child !== cover {
+      if child.accessibilityIdentifier == testID { return child }
+      if let found = findView(testID: testID, in: child) { return found }
+    }
+    return nil
   }
 
   /// True when `token` and `orientation` belong to the turn in progress:
@@ -269,165 +328,240 @@ final class RotationStageView: ExpoView {
     return token > usedToken && token >= (current.token ?? 0)
   }
 
-  private func applyMapping() {
+  // MARK: - Animation
+
+  /// The live content: every direct child but the cover. The Mushaf reader
+  /// mounts exactly one, a plain wrapper view.
+  private var liveViews: [UIView] {
+    subviews.filter { $0 !== cover }
+  }
+
+  /// The map of the mapping for the turn in progress (p' = s * p + t: the
+  /// text block of the old page onto the text block of the new page), or nil.
+  private func currentAffine() -> (CGFloat, CGFloat, CGFloat)? {
     guard let current = turn,
           let mapping,
           isCurrent(token: mapping.token, orientation: mapping.orientation, turn: current),
           mapping.fromWidth > 0, mapping.toWidth > 0
-    else { return }
+    else { return nil }
     turn?.token = mapping.token
-
-    // Old layout -> new layout: the text block of the old page lands on the
-    // text block of the new page.
     let s = CGFloat(mapping.toWidth / mapping.fromWidth)
-    let forward = Affine(
-      s: s,
-      tx: CGFloat(mapping.toX) - s * CGFloat(mapping.fromX),
-      ty: CGFloat(mapping.toY) - s * CGFloat(mapping.fromY)
+    return (
+      s,
+      CGFloat(mapping.toX) - s * CGFloat(mapping.fromX),
+      CGFloat(mapping.toY) - s * CGFloat(mapping.fromY)
     )
-    turn?.liveAffine = forward.inverse
+  }
 
-    if let snapshot {
-      animate(snapshot.layer, from: .identity, to: forward)
-    }
+  /// The snapshot moves from the old place to the new place. Applied at once,
+  /// in the transaction that adds the cover, so that the first frame of the
+  /// turn already shows the snapshot on its path.
+  private func applySnapshotMapping() {
+    guard let snapshot, let (s, tx, ty) = currentAffine() else { return }
+    animate(snapshot.layer, from: (1, 0, 0), to: (s, tx, ty))
+  }
+
+  /// The live content moves from the old place to its own place, so that it
+  /// matches the snapshot on every frame when the cover lifts mid-morph.
+  private func applyLiveMapping() {
+    guard cover != nil, let (s, tx, ty) = currentAffine() else { return }
     for view in liveViews {
-      stripFrameAnimations(view)
-      animate(view.layer, from: forward.inverse, to: .identity)
+      stripUIKitAnimations(view)
+      animate(view.layer, from: (1 / s, -tx / s, -ty / s), to: (1, 0, 0))
     }
   }
 
-  /// Sets the model transform to `to`, and animates from `from` with the
-  /// timing of the stage's own bounds animation, so that both progress on
-  /// the same curve as the UIKit morph.
-  private func animate(_ target: CALayer, from: Affine, to: Affine) {
-    let toTransform = to.transform(for: target)
+  /// Sets the layer transform to the affine `to` (p' = s * p + t, in stage
+  /// coordinates) and animates it from `from`, with the timing of the stage's
+  /// own bounds animation, so it follows the UIKit morph on every frame.
+  private func animate(
+    _ target: CALayer,
+    from: (CGFloat, CGFloat, CGFloat),
+    to: (CGFloat, CGFloat, CGFloat)
+  ) {
+    // A layer transform applies about the anchor point (the layer position).
+    let anchor = target.position
+    func transform(_ a: (CGFloat, CGFloat, CGFloat)) -> CATransform3D {
+      CATransform3DConcat(
+        CATransform3DMakeScale(a.0, a.0, 1),
+        CATransform3DMakeTranslation(a.1 - (1 - a.0) * anchor.x, a.2 - (1 - a.0) * anchor.y, 0)
+      )
+    }
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     target.removeAnimation(forKey: stageAnimationKey)
-    target.transform = toTransform
+    target.transform = transform(to)
     CATransaction.commit()
 
-    guard let base = layer.animation(forKey: "bounds.size"),
-          let anim = base.copy() as? CABasicAnimation
-    else { return }
-    anim.keyPath = "transform"
-    anim.fromValue = NSValue(caTransform3D: from.transform(for: target))
-    anim.toValue = NSValue(caTransform3D: toTransform)
-    anim.byValue = nil
-    anim.isAdditive = false
-    anim.delegate = nil
-    anim.isRemovedOnCompletion = true
-    target.add(anim, forKey: stageAnimationKey)
+    // With no morph (a resize outside an animation), the layer jumps.
+    guard let base = morphAnimation() else { return }
+    // A copy keeps the curve; only the property and the values change.
+    let animation: CABasicAnimation
+    if let copy = base.copy() as? CABasicAnimation {
+      animation = copy
+    } else {
+      animation = CABasicAnimation()
+      animation.beginTime = base.beginTime
+      animation.duration = base.duration
+      animation.speed = base.speed
+      animation.timeOffset = base.timeOffset
+      animation.timingFunction = base.timingFunction
+    }
+    animation.keyPath = "transform"
+    animation.fromValue = NSValue(caTransform3D: transform(from))
+    animation.toValue = NSValue(caTransform3D: transform(to))
+    animation.byValue = nil
+    animation.isAdditive = false
+    animation.delegate = nil
+    animation.fillMode = .backwards
+    animation.isRemovedOnCompletion = true
+    target.add(animation, forKey: stageAnimationKey)
   }
 
-  /// A view that Fabric re-used from the old layout can keep the frame
-  /// animation of the old layout. The live content must sit at its final
-  /// frame, and the stage animation moves it, so remove those animations.
-  private func stripFrameAnimations(_ view: UIView) {
-    for key in frameAnimationKeys {
-      view.layer.removeAnimation(forKey: key)
+  /// UIKit animates the React views inside the stage from their old values,
+  /// because Fabric changes them while a rotation animation is running: the
+  /// old views' frames, and on iOS 26 also the views that Fabric mounts during
+  /// the morph (from a zero frame), the `inverted` list's mirror transform
+  /// (through zero width) and a page's reveal opacity. The keys vary
+  /// (`position`, `position-2`, `bounds.size-3`...), so match the key path.
+  /// The stage's own animation (`stageAnimationKey`) moves the content.
+  private func stripUIKitAnimations(_ view: UIView) {
+    let layer = view.layer
+    for key in layer.animationKeys() ?? [] where key != stageAnimationKey {
+      if let path = (layer.animation(forKey: key) as? CAPropertyAnimation)?.keyPath,
+         uikitKeyPaths.contains(path) {
+        layer.removeAnimation(forKey: key)
+      }
     }
-    for child in view.subviews {
-      stripFrameAnimations(child)
-    }
+    view.subviews.forEach(stripUIKitAnimations)
   }
 
-  private func updateCover() {
-    guard let current = turn, current.ready else { return }
-    // A portrait page shows the whole page, so it can replace the cover at
-    // once. A landscape page shows only its top, so wait for the morph end.
-    let canUncover = current.morphDone || orientation(of: current.to) == "portrait"
-    guard canUncover else { return }
-    removeCover()
-    if current.morphDone {
-      finishTurn()
+  /// While the morph runs, strips those animations before every Core
+  /// Animation commit, so that none of them reaches the screen.
+  private var animationGuard: CFRunLoopObserver?
+
+  private func startAnimationGuard() {
+    stopAnimationGuard()
+    // Core Animation commits in an observer of order 2000000.
+    let observer = CFRunLoopObserverCreateWithHandler(
+      kCFAllocatorDefault,
+      CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue,
+      true,
+      1_999_000
+    ) { [weak self] _, _ in
+      guard let self else { return }
+      self.liveViews.forEach(self.stripUIKitAnimations)
     }
+    CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
+    animationGuard = observer
   }
 
-  private func removeCover() {
-    guard let oldCover = cover else { return }
+  private func stopAnimationGuard() {
+    if let animationGuard {
+      CFRunLoopObserverInvalidate(animationGuard)
+    }
+    animationGuard = nil
+  }
+
+  /// Gives the live content back without the stage transform.
+  private func resetLiveContent() {
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
     for view in liveViews {
-      stripFrameAnimations(view)
+      view.layer.removeAnimation(forKey: stageAnimationKey)
+      view.layer.transform = CATransform3DIdentity
     }
+    CATransaction.commit()
+  }
+
+  // MARK: - Cover
+
+  /// The ONE rule that lifts the cover for a ready turn (see the header).
+  private func liftCoverIfReady() {
+    guard let current = turn, current.ready else { return }
+    guard current.morphDone || orientation(of: current.to) == "portrait" else { return }
+    liftCover(fade: true)
+  }
+
+  private func touchBegan() {
+    guard turn != nil else { return }
+    liftCover(fade: false)
+  }
+
+  /// Ends the turn and removes the cover.
+  private func liftCover(fade: Bool) {
+    let morphDone = turn?.morphDone ?? true
+    endTurnState()
+    guard let oldCover = cover else { return }
     cover = nil
     snapshot = nil
-    UIView.performWithoutAnimation {
-      oldCover.removeFromSuperview()
+    // Views mounted during the turn sit at their final frames already.
+    liveViews.forEach(stripUIKitAnimations)
+    if morphDone {
+      resetLiveContent()
     }
+    guard fade else {
+      UIView.performWithoutAnimation { oldCover.removeFromSuperview() }
+      return
+    }
+    UIView.animate(
+      withDuration: fadeDuration,
+      delay: 0,
+      options: [.beginFromCurrentState, .allowUserInteraction],
+      animations: { oldCover.alpha = 0 },
+      completion: { _ in oldCover.removeFromSuperview() }
+    )
   }
 
-  private func finishTurn() {
-    removeCover()
-    endTurnState()
-  }
-
-  /// Ends the turn in progress, if any, and puts the live content back at
-  /// its own place. Leaves the cover to the caller.
   private func endTurnState() {
-    frameWaiter?.cancel()
-    frameWaiter = nil
+    readyCheck?.cancel()
+    readyCheck = nil
     if let token = turn?.token {
       usedToken = max(usedToken, token)
     }
     turn = nil
-    for view in liveViews {
-      resetTransform(view)
-    }
-  }
-
-  private func resetTransform(_ view: UIView) {
-    CATransaction.begin()
-    CATransaction.setDisableActions(true)
-    view.layer.removeAnimation(forKey: stageAnimationKey)
-    view.layer.transform = CATransform3DIdentity
-    CATransaction.commit()
   }
 
   // MARK: - Children
 
   override func didAddSubview(_ subview: UIView) {
     super.didAddSubview(subview)
-    guard subview !== cover else { return }
-    // Keep the cover on top of content that Fabric mounts during a turn, and
-    // give that content the same animation as the rest of the live content.
-    if let cover {
+    // Keep the cover above content that Fabric mounts during a turn.
+    if let cover, subview !== cover {
       bringSubviewToFront(cover)
-    }
-    if let affine = turn?.liveAffine {
-      stripFrameAnimations(subview)
-      animate(subview.layer, from: affine, to: .identity)
-    }
-  }
-
-  override func willRemoveSubview(_ subview: UIView) {
-    super.willRemoveSubview(subview)
-    // Fabric can re-use this view elsewhere: give it back without a transform.
-    if subview !== cover {
-      resetTransform(subview)
     }
   }
 }
 
-/// Calls `action` after `frames` display frames, on the main thread.
-private final class FrameWaiter: NSObject {
-  private var link: CADisplayLink?
-  private var remaining: Int
-  private let action: () -> Void
+/// Reports the start of a touch and never recognizes, so it never takes a
+/// touch from the views below.
+private final class TouchBeganRecognizer: UIGestureRecognizer {
+  var onBegan: (() -> Void)?
 
-  init(frames: Int, action: @escaping () -> Void) {
-    remaining = frames
-    self.action = action
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    onBegan?()
+    state = .failed
+  }
+}
+
+/// Calls `tick` on every display frame, on the main thread, while it returns
+/// true.
+private final class FrameTicker: NSObject {
+  private var link: CADisplayLink?
+  private let tick: () -> Bool
+
+  init(tick: @escaping () -> Bool) {
+    self.tick = tick
     super.init()
-    let link = CADisplayLink(target: self, selector: #selector(tick))
+    let link = CADisplayLink(target: self, selector: #selector(step))
     link.add(to: .main, forMode: .common)
     self.link = link
   }
 
-  @objc private func tick() {
-    remaining -= 1
-    guard remaining <= 0 else { return }
-    cancel()
-    action()
+  @objc private func step() {
+    if !tick() {
+      cancel()
+    }
   }
 
   func cancel() {
