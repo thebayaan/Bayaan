@@ -55,12 +55,28 @@ export function abConfig(cfg) {
     baseSha: ab.baseSha || null,
     buildSha: cfg.sha || null,
     minEnrolled: Number(ab.minEnrolledToJudge) || MIN_ENROLLED_TO_JUDGE,
+    // The launch date the card's other sections count from (`startedAt`, the
+    // same value daily-card.mjs's windowClause() reads). The A/B queries start
+    // there; see abQueries().
+    since: cfg.startedAt || null,
   };
 }
 
+// An ISO calendar date, YYYY-MM-DD: the only shape abQueries() puts into SQL.
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
  * HogQL for the section. Both queries are organic only (lab-exclusion.mjs) and
- * scoped to the build, over the build's whole life.
+ * scoped to the build, over the build's whole life: from `since` (the rollout's
+ * `startedAt`, an ISO date) onward.
+ *
+ * THE TIME BOUND IS LOAD-BEARING. Without it PostHog scans the project's whole
+ * event history for the build filter and hits its max execution time: on
+ * 2026-10-16 perDevice answered HTTP 504 after 19.5 s, and the three BLOCKING
+ * conditions printed NO DATA. With `timestamp >= 2026-09-28` the same query ran
+ * in about 7 s. It loses no data: build 2027's only events before 2026-09-29
+ * are lab traffic (checked 2026-10-16), which the lab exclusion drops anyway.
+ * A missing or malformed `since` leaves the query unbounded rather than guess.
  *
  *  perDevice — one row for each device: enrolled?, last assigned arm, and the
  *    problem flags. The arm is the newest `treatment`/`control` value from
@@ -73,8 +89,12 @@ export function abConfig(cfg) {
  *    splash of that arm was still running; after it, the boot was done. A
  *    missing value counts as before the reveal (it cannot clear the arm).
  */
-export function abQueries({build, flag}) {
-  const scope = `properties.$app_build = ${sqlList([build])} AND ${labExclusionSQL()}`;
+export function abQueries({build, flag, since}) {
+  const bound =
+    since && ISO_DATE.test(String(since))
+      ? ` AND timestamp >= toDateTime('${since} 00:00:00')`
+      : '';
+  const scope = `properties.$app_build = ${sqlList([build])}${bound} AND ${labExclusionSQL()}`;
   const assigned = `multiIf(
       event = 'boot_splash_flag_resolved', JSONExtractString(properties, 'value'),
       event = '$feature_flag_called' AND properties.$feature_flag = ${sqlList([flag])},

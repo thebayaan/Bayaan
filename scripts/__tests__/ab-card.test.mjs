@@ -63,7 +63,14 @@ describe('abConfig', () => {
       baseSha: null,
       buildSha: null,
       minEnrolled: MIN_ENROLLED_TO_JUDGE,
+      since: null,
     });
+  });
+  it('carries the launch date (startedAt) as the query lower bound', () => {
+    assert.equal(
+      abConfig({...CFG, startedAt: '2026-09-28'}).since,
+      '2026-09-28',
+    );
   });
   it('returns null when the rollout is not active', () => {
     assert.equal(abConfig({...CFG, active: false}), null);
@@ -107,6 +114,26 @@ describe('abQueries', () => {
       q.perProcessArm,
       /AND ifNull\(properties\.prev_reached_reveal = true, false\)\) AS anr_after_splash/,
     );
+  });
+  it('bounds BOTH queries from the launch date (the PostHog 504 fix)', () => {
+    const b = abQueries(abConfig({...CFG, startedAt: '2026-09-28'}));
+    for (const sql of [b.perDevice, b.perProcessArm])
+      assert.match(sql, /timestamp >= toDateTime\('2026-09-28 00:00:00'\)/);
+  });
+  it('leaves the queries unbounded without a valid ISO date', () => {
+    for (const since of [
+      undefined,
+      null,
+      '',
+      "2026-09-28') OR 1=1 --",
+      '28/09/2026',
+    ]) {
+      const b = abQueries({build: '2027', flag: 'f', since});
+      for (const sql of [b.perDevice, b.perProcessArm]) {
+        assert.doesNotMatch(sql, /timestamp >=/);
+        assert.doesNotMatch(sql, /OR 1=1/);
+      }
+    }
   });
   it('quotes a hostile flag key', () => {
     const sql = abQueries({build: '2027', flag: "x' OR 1=1 --"}).perDevice;
