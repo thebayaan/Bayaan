@@ -1,37 +1,47 @@
 // @ai
 // MushafRotationStage tells the native rotation stage (iOS) where the page
-// text sits before and after a turn, and when the new layout has painted.
-// The native side is mocked here; these tests hold the JS state machine:
-//   - a turn starts only when the orientation changes;
-//   - pages that the turn remounts see `isTurning()` as they mount, so they
-//     skip their reveal gate (the stage covers them);
-//   - the first paint of the current page reports the turn once;
-//   - list and continuous modes report on their own;
-//   - a turn that never paints stops waiting.
-import React, {useState} from 'react';
-import {render, act} from '@testing-library/react-native';
+// text sits before and after a turn, and when the new layout is ready. The
+// native side is mocked here; these tests hold the JS state machine:
+//   - a turn starts only when the orientation changes, with a new token;
+//   - the turn reports ready only when the page the reader was on (the
+//     target) paints, after the pending Skia draws, and names that page's
+//     view so the native side can check it is on screen;
+//   - a page the user moves to during the turn does not count; a touch ends
+//     the turn (the native stage lifts its cover on the same touch);
+//   - list and continuous modes report after a settle;
+//   - a turn that never becomes ready stops waiting.
+// The native cover's own rule (ready + morph ended or portrait, a touch, a
+// timeout) lives in modules/rotation-stage/ios/RotationStageModule.swift.
+import React from 'react';
+import {fireEvent, render, act} from '@testing-library/react-native';
 import {getMushafLayout} from '../constants';
 import {
   MushafRotationStage,
+  mushafPageTestID,
   useMushafRotationStage,
   type RotationStageNotes,
 } from '../MushafRotationStage';
 
-const mockMarkPainted = jest.fn();
-let mockStageAvailable = true;
+// The real service pulls in Sentry (a module-level interval); the geometry
+// needs only the page lines: 8 on pages 1-2 (centred), 15 elsewhere.
+jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
+  digitalKhattDataService: {
+    getPageLines: (page: number) =>
+      Array.from({length: page <= 2 ? 8 : 15}, () => ({line_type: 'ayah'})),
+  },
+}));
+
+const mockMarkReady = jest.fn();
 const mockStageProps: Array<Record<string, unknown>> = [];
 
 jest.mock('@/modules/rotation-stage', () => {
   const ReactActual = jest.requireActual('react');
   const {View} = jest.requireActual('react-native');
   return {
-    get isRotationStageAvailable() {
-      return mockStageAvailable;
-    },
     RotationStage: ReactActual.forwardRef(
       (props: Record<string, unknown>, ref: unknown) => {
         ReactActual.useImperativeHandle(ref, () => ({
-          markPainted: mockMarkPainted,
+          markReady: mockMarkReady,
         }));
         mockStageProps.push(props);
         return ReactActual.createElement(
@@ -49,7 +59,7 @@ jest.mock('@/utils/skiaDeferredDispose', () => ({
   runAfterPendingDraws: (fn: () => void) => fn(),
 }));
 
-/** The stage reports after a macrotask (see `markPainted`). */
+/** The stage reports after a macrotask (see `report`). */
 function flushReport() {
   act(() => {
     jest.advanceTimersByTime(0);
@@ -73,16 +83,10 @@ const LANDSCAPE = getMushafLayout({
   isTablet: false,
 });
 
-/** Stands in for a page: records what it saw as it mounted. */
-let probeNotes: RotationStageNotes | null = null;
-const mountedTurning: boolean[] = [];
+/** Stands in for a page: exposes the notes. */
+let notes: RotationStageNotes | null = null;
 function Probe() {
-  const notes = useMushafRotationStage();
-  probeNotes = notes;
-  useState(() => {
-    mountedTurning.push(notes.isTurning());
-    return null;
-  });
+  notes = useMushafRotationStage();
   return null;
 }
 
@@ -111,13 +115,16 @@ function lastMapping() {
   } | null;
 }
 
+function paint(page: number) {
+  act(() => notes?.notePagePainted(page));
+  flushReport();
+}
+
 beforeEach(() => {
   jest.useFakeTimers();
-  mockStageAvailable = true;
-  mockMarkPainted.mockClear();
+  mockMarkReady.mockClear();
   mockStageProps.length = 0;
-  mountedTurning.length = 0;
-  probeNotes = null;
+  notes = null;
 });
 
 afterEach(() => {
@@ -128,59 +135,116 @@ it('sends no mapping until the orientation changes', () => {
   const view = render(stage('portrait'));
   view.rerender(stage('portrait', {currentPage: 51}));
   expect(lastMapping()).toBeNull();
-  expect(mountedTurning).toEqual([false]);
-});
-
-it('starts a turn on an orientation change, and the remounted page sees it', () => {
-  const view = render(stage('portrait'));
-  view.rerender(stage('landscape'));
-
-  const mapping = lastMapping();
-  expect(mapping).not.toBeNull();
-  expect(mapping?.orientation).toBe('landscape');
-  // The first page mounted outside a turn; the remounted one inside it.
-  expect(mountedTurning).toEqual([false, true]);
-  expect(mockMarkPainted).not.toHaveBeenCalled();
-});
-
-it('reports the first paint of the current page once, then ends the turn', () => {
-  const view = render(stage('portrait'));
-  view.rerender(stage('landscape'));
-  const token = lastMapping()?.token;
-
-  act(() => probeNotes?.notePagePainted(51)); // a neighbour page
-  flushReport();
-  expect(mockMarkPainted).not.toHaveBeenCalled();
-
-  act(() => probeNotes?.notePagePainted(50));
-  // Nothing goes to the native stage before the pending draws have run.
-  expect(mockMarkPainted).not.toHaveBeenCalled();
-  flushReport();
-  expect(mockMarkPainted).toHaveBeenCalledTimes(1);
-  expect(mockMarkPainted).toHaveBeenCalledWith(token, 'landscape');
-  expect(probeNotes?.isTurning()).toBe(false);
-
-  act(() => probeNotes?.notePagePainted(50));
-  flushReport();
-  expect(mockMarkPainted).toHaveBeenCalledTimes(1);
 });
 
 it('gives every turn a new token, also for a turn back', () => {
   const view = render(stage('portrait'));
   view.rerender(stage('landscape'));
-  const first = lastMapping()?.token ?? 0;
+  const first = lastMapping();
+  expect(first?.orientation).toBe('landscape');
   view.rerender(stage('portrait'));
   const second = lastMapping();
   expect(second?.orientation).toBe('portrait');
-  expect(second?.token).toBeGreaterThan(first);
+  expect(second?.token).toBeGreaterThan(first?.token ?? 0);
 });
 
-it('reports list and continuous modes after a settle, without a page report', () => {
+it('reports ready when the target page paints, and names its view', () => {
+  const view = render(stage('portrait'));
+  view.rerender(stage('landscape'));
+  const token = lastMapping()?.token;
+
+  paint(51); // a neighbour page
+  paint(49);
+  expect(mockMarkReady).not.toHaveBeenCalled();
+
+  act(() => notes?.notePagePainted(50));
+  // Nothing goes to the native stage before the pending draws have run.
+  expect(mockMarkReady).not.toHaveBeenCalled();
+  flushReport();
+  expect(mockMarkReady).toHaveBeenCalledTimes(1);
+  expect(mockMarkReady).toHaveBeenCalledWith(
+    token,
+    'landscape',
+    mushafPageTestID(50),
+  );
+
+  // The turn is over: a later paint does not report again.
+  paint(50);
+  expect(mockMarkReady).toHaveBeenCalledTimes(1);
+});
+
+it('ignores paints of the old layout', () => {
+  render(stage('portrait'));
+  // Before any turn, paints never report.
+  paint(50);
+  expect(mockMarkReady).not.toHaveBeenCalled();
+});
+
+it('keeps the target page when the visible page changes during the turn', () => {
+  // The list reports page 51 (the user swiped, or the remounted list shows a
+  // neighbour first); the cover still waits for page 50, the page the reader
+  // was on, which the list starts at (#258).
+  const view = render(stage('portrait'));
+  view.rerender(stage('landscape'));
+  view.rerender(stage('landscape', {currentPage: 51}));
+  paint(51);
+  expect(mockMarkReady).not.toHaveBeenCalled();
+  paint(50);
+  expect(mockMarkReady).toHaveBeenCalledWith(
+    expect.any(Number),
+    'landscape',
+    mushafPageTestID(50),
+  );
+});
+
+it('ends the turn on a touch: the user drives the list', () => {
+  const view = render(stage('portrait'));
+  view.rerender(stage('landscape'));
+  // The wrapper inside the stage sees the touch first.
+  const wrapper = view.getByTestId('stage').children[0] as never;
+  fireEvent(wrapper, 'touchStart');
+  paint(50);
+  expect(mockMarkReady).not.toHaveBeenCalled();
+});
+
+it('names the right page of a spread in a facing-pages layout', () => {
+  const facing = {...LANDSCAPE, facingPages: true};
+  const view = render(
+    <MushafRotationStage
+      orientation="portrait"
+      metrics={PORTRAIT}
+      currentPage={50}
+      paged
+      isBookLayout
+      backdropColor="#eee">
+      <Probe key="p" />
+    </MushafRotationStage>,
+  );
+  view.rerender(
+    <MushafRotationStage
+      orientation="landscape"
+      metrics={facing}
+      currentPage={49}
+      paged
+      isBookLayout
+      backdropColor="#eee">
+      <Probe key="l" />
+    </MushafRotationStage>,
+  );
+  paint(49);
+  expect(mockMarkReady).toHaveBeenCalledWith(
+    expect.any(Number),
+    'landscape',
+    mushafPageTestID(49),
+  );
+});
+
+it('reports list and continuous modes after a settle, without a page view', () => {
   const view = render(stage('portrait', {paged: false}));
   view.rerender(stage('landscape', {paged: false}));
   flushReport();
   // Their Skia rows draw over the frames after the remount: not yet.
-  expect(mockMarkPainted).not.toHaveBeenCalled();
+  expect(mockMarkReady).not.toHaveBeenCalled();
   act(() => {
     jest.advanceTimersByTime(150);
   });
@@ -190,31 +254,21 @@ it('reports list and continuous modes after a settle, without a page report', ()
     jest.advanceTimersByTime(600);
   });
   flushReport();
-  expect(mockMarkPainted).toHaveBeenCalledTimes(1);
-  expect(mockMarkPainted).toHaveBeenCalledWith(
+  expect(mockMarkReady).toHaveBeenCalledTimes(1);
+  expect(mockMarkReady).toHaveBeenCalledWith(
     lastMapping()?.token,
     'landscape',
+    null,
   );
 });
 
-it('stops waiting when a turn never paints', () => {
+it('stops waiting when a turn never becomes ready', () => {
   const view = render(stage('portrait'));
   view.rerender(stage('landscape'));
-  expect(probeNotes?.isTurning()).toBe(true);
   act(() => {
     jest.advanceTimersByTime(1500);
   });
-  expect(probeNotes?.isTurning()).toBe(false);
   // A late paint no longer reports.
-  act(() => probeNotes?.notePagePainted(50));
-  flushReport();
-  expect(mockMarkPainted).not.toHaveBeenCalled();
-});
-
-it('keeps the reveal gate where no native stage exists (Android, web)', () => {
-  mockStageAvailable = false;
-  const view = render(stage('portrait'));
-  view.rerender(stage('landscape'));
-  // Nothing covers the remounted page, so it must wait for its own paint.
-  expect(mountedTurning).toEqual([false, false]);
+  paint(50);
+  expect(mockMarkReady).not.toHaveBeenCalled();
 });

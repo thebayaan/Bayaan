@@ -45,7 +45,14 @@ describe('main.tsx wires the rotation stage', () => {
     expect(SOURCE).toMatch(/rotationStage\.notePagePainted\(pageNumber\)/);
   });
 
-  it('lets a page that a turn remounts skip its reveal gate', () => {
-    expect(SOURCE).toMatch(/useState\(rotationStage\.isTurning\)/);
+  it('gives each page view the testID that the stage looks for', () => {
+    // The stage lifts its cover only when this view is on screen.
+    expect(SOURCE).toMatch(/testID=\{mushafPageTestID\(pageNumber\)\}/);
+  });
+
+  it('keeps the page reveal gate (opacity 0 until the text paints)', () => {
+    expect(SOURCE).toMatch(
+      /const \[pageReady, setPageReady\] = useState\(false\)/,
+    );
   });
 });

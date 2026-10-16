@@ -3,6 +3,15 @@
 // the new page so that the page text stays in one place while iOS rotates.
 // These tests hold the geometry that feeds it: where the text block of a page
 // sits in each layout, and the map from the old text block to the new one.
+// The real service pulls in Sentry (a module-level interval); the geometry
+// needs only the page lines: 8 on pages 1-2 (centred), 15 elsewhere.
+jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
+  digitalKhattDataService: {
+    getPageLines: (page: number) =>
+      Array.from({length: page <= 2 ? 8 : 15}, () => ({line_type: 'ayah'})),
+  },
+}));
+
 import {getMushafLayout, getPageEdgeLayout} from '../constants';
 import {
   pageTextRect,
