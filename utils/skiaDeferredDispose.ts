@@ -124,3 +124,22 @@ export function disposeAfterPendingDraws(
     disposeAll();
   }
 }
+
+/**
+ * @ai — Calls `fn` on the JS thread after the UI thread runs every Skia draw
+ * that is already in the worklets UI queue. The rotation stage
+ * (components/mushaf/MushafRotationStage.tsx) uses it to report a page as
+ * painted only after its draw has run. Same barrier, and the same stated
+ * limit, as `disposeAfterPendingDraws` above.
+ */
+export function runAfterPendingDraws(fn: () => void): void {
+  try {
+    // Required here for the reason given in `disposeAfterPendingDraws`.
+    const {runOnUIAsync} =
+      require('react-native-worklets') as typeof import('react-native-worklets');
+    runOnUIAsync(uiQueueBarrier).then(fn);
+  } catch {
+    // No worklets runtime, so no UI-thread draw is in flight.
+    fn();
+  }
+}
