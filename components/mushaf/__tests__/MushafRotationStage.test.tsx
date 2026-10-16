@@ -18,12 +18,16 @@ import {
 } from '../MushafRotationStage';
 
 const mockMarkPainted = jest.fn();
+let mockStageAvailable = true;
 const mockStageProps: Array<Record<string, unknown>> = [];
 
 jest.mock('@/modules/rotation-stage', () => {
   const ReactActual = jest.requireActual('react');
   const {View} = jest.requireActual('react-native');
   return {
+    get isRotationStageAvailable() {
+      return mockStageAvailable;
+    },
     RotationStage: ReactActual.forwardRef(
       (props: Record<string, unknown>, ref: unknown) => {
         ReactActual.useImperativeHandle(ref, () => ({
@@ -109,6 +113,7 @@ function lastMapping() {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  mockStageAvailable = true;
   mockMarkPainted.mockClear();
   mockStageProps.length = 0;
   mountedTurning.length = 0;
@@ -204,4 +209,12 @@ it('stops waiting when a turn never paints', () => {
   act(() => probeNotes?.notePagePainted(50));
   flushReport();
   expect(mockMarkPainted).not.toHaveBeenCalled();
+});
+
+it('keeps the reveal gate where no native stage exists (Android, web)', () => {
+  mockStageAvailable = false;
+  const view = render(stage('portrait'));
+  view.rerender(stage('landscape'));
+  // Nothing covers the remounted page, so it must wait for its own paint.
+  expect(mountedTurning).toEqual([false, false]);
 });

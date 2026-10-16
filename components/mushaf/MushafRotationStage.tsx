@@ -19,6 +19,7 @@ import React, {
 } from 'react';
 import {View, type ColorValue} from 'react-native';
 import {
+  isRotationStageAvailable,
   RotationStage,
   type RotationStageHandle,
 } from '@/modules/rotation-stage';
@@ -154,7 +155,9 @@ export function MushafRotationStage({
       }, 0);
     };
     return {
-      isTurning: () => activeRef.current !== null,
+      // Only the native stage covers the remounted pages. Without it
+      // (Android, web) a page keeps its reveal gate, as before.
+      isTurning: () => isRotationStageAvailable && activeRef.current !== null,
       notePagePainted: page => {
         if (page === currentPageRef.current) markPainted();
       },
