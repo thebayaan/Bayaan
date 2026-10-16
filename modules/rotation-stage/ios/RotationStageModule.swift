@@ -26,14 +26,15 @@ import UIKit.UIGestureRecognizerSubclass
 //      Until the morph ends, it removes the animations that UIKit gives the
 //      React views inside it (`stripUIKitAnimations`), before every commit.
 //   3. It lifts the cover in ONE place (`liftCoverIfReady`), with a short
-//      fade, when the new layout is ready: JS reports that the page to show
-//      has painted, the view with the `testID` that JS names sits inside the
-//      stage (the page list is at that page), and two more display frames
-//      have passed. A turn to landscape also waits for the morph to end: the
-//      landscape page shows only the top of the page, while the snapshot (the
-//      whole portrait page, scaled up) fills the screen. A turn to portrait
-//      lifts as soon as it is ready: the landscape snapshot shows only the top
-//      of the page, and the live portrait page follows the morph.
+//      fade (or a cut, when JS says the new layout re-flows its text, so the
+//      snapshot cannot land on it), when the new layout is ready: JS reports
+//      that the page to show has painted, the view with the `testID` that
+//      JS names sits inside the stage (the page list is at that page), and
+//      two more display frames have passed. When JS asks (`waitForMorph`: a
+//      phone-landscape page, which shows only the top of the page in its
+//      scroller, while the snapshot, the whole portrait page scaled up,
+//      fills the screen), it also waits for the morph to end. Otherwise it
+//      lifts as soon as it is ready, and the live content follows the morph.
 //      A touch on the stage, or a timeout, lifts it at once.
 
 struct RotationStageMapping: Record {
@@ -45,6 +46,17 @@ struct RotationStageMapping: Record {
   @Field var toX: Double = 0
   @Field var toY: Double = 0
   @Field var toWidth: Double = 0
+}
+
+/// How the stage lifts its cover once the new layout is ready.
+struct RotationStageReady: Record {
+  /// The view that must sit inside the stage first (the page to show).
+  @Field var testID: String?
+  /// Fade the cover out (the snapshot lands on the new content), or cut.
+  @Field var crossfade: Bool = true
+  /// Keep the cover until the morph ends: the new layout shows only part of
+  /// what the snapshot shows (a phone-landscape page in its scroller).
+  @Field var waitForMorph: Bool = false
 }
 
 public class RotationStageModule: Module {
@@ -60,8 +72,8 @@ public class RotationStageModule: Module {
       }
       // A direct call, not a prop: a prop would wait for a React commit, and
       // during a turn the JS thread is busy mounting the neighbour pages.
-      AsyncFunction("markReady") { (view: RotationStageView, token: Int, orientation: String, testID: String?) in
-        view.markReady(token: token, orientation: orientation, testID: testID)
+      AsyncFunction("markReady") { (view: RotationStageView, token: Int, orientation: String, options: RotationStageReady) in
+        view.markReady(token: token, orientation: orientation, options: options)
       }.runOnQueue(.main)
     }
   }
@@ -93,6 +105,8 @@ private struct Turn {
   /// The JS token of this turn, known once a mapping for it arrives.
   var token: Int?
   var ready = false
+  var crossfade = true
+  var waitForMorph = false
   var morphDone = false
 }
 
@@ -280,7 +294,8 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   /// show. `testID` names that page's view: the cover waits until it sits
   /// inside the stage (the remounted list can show a neighbour page for a
   /// few frames). With no `testID`, two display frames are enough.
-  func markReady(token: Int, orientation newOrientation: String, testID: String?) {
+  func markReady(token: Int, orientation newOrientation: String, options: RotationStageReady) {
+    let testID = options.testID
     guard let current = turn,
           isCurrent(token: token, orientation: newOrientation, turn: current)
     else { return }
@@ -296,6 +311,8 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
       guard framesInPlace > framesAfterReady else { return true }
       self.readyCheck = nil
       self.turn?.ready = true
+      self.turn?.crossfade = options.crossfade
+      self.turn?.waitForMorph = options.waitForMorph
       self.liftCoverIfReady()
       return false
     }
@@ -479,8 +496,8 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   /// The ONE rule that lifts the cover for a ready turn (see the header).
   private func liftCoverIfReady() {
     guard let current = turn, current.ready else { return }
-    guard current.morphDone || orientation(of: current.to) == "portrait" else { return }
-    liftCover(fade: true)
+    guard current.morphDone || !current.waitForMorph else { return }
+    liftCover(fade: current.crossfade)
   }
 
   private func touchBegan() {

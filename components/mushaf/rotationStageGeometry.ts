@@ -29,11 +29,13 @@ export type StageGeometry = {
 
 /**
  * Where the FIRST LINE of the text block of `page` sits in the stage, or
- * `null` when the layout has no single text block to follow (two facing
- * pages, list and continuous modes). It reads the same functions and inputs
- * as the renderers in main.tsx:
+ * `null` when the layout has no page text block to follow (list and
+ * continuous modes). It reads the same functions and inputs as the
+ * renderers in main.tsx:
  *   - DKSpreadView puts the page at `pageOffsetX` (centred iPad page, or the
- *     cutout inset in phone landscape; 0 in phone portrait);
+ *     cutout inset in phone landscape; 0 in phone portrait). With facing
+ *     pages (iPad landscape) it centres [even page | gap | odd page], so the
+ *     odd page sits one page and one gap to the right;
  *   - DKPageView gives the canvas `contentMarginLeft` in the book layout
  *     (`usesSymmetricPageEdges`), and `paddingHorizontal` otherwise;
  *   - SkiaPage and QCFPage put the canvas `paddingTop` below the page top and
@@ -42,7 +44,10 @@ export type StageGeometry = {
  */
 export function pageTextRect(geometry: StageGeometry): StageRect | null {
   const {metrics: m, page, paged, isBookLayout, scrollY} = geometry;
-  if (!paged || m.facingPages || m.contentWidth <= 0) return null;
+  if (!paged || m.contentWidth <= 0) return null;
+  const pageX =
+    m.pageOffsetX +
+    (m.facingPages && page % 2 === 1 ? m.pageWidth + m.facingGap : 0);
   const marginLeft =
     isBookLayout && !usesSymmetricPageEdges(m, isBookLayout)
       ? getPageEdgeLayout(page).contentMarginLeft
@@ -60,7 +65,7 @@ export function pageTextRect(geometry: StageGeometry): StageRect | null {
         )[0]
       : 0;
   return {
-    x: m.pageOffsetX + marginLeft,
+    x: pageX + marginLeft,
     y: m.paddingTop + firstLineY - (m.scrollContainerHeight ? scrollY : 0),
     width: m.contentWidth,
   };

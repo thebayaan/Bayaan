@@ -84,11 +84,34 @@ describe('pageTextRect', () => {
     });
   });
 
-  it('has no text block for list, continuous and facing-page layouts', () => {
+  it('has no text block for list and continuous layouts', () => {
     expect(pageTextRect(geometry({paged: false}))).toBeNull();
-    expect(
-      pageTextRect(geometry({metrics: {...PORTRAIT, facingPages: true}})),
-    ).toBeNull();
+  });
+
+  it('puts the odd page on the right of an iPad spread', () => {
+    // iPad landscape (DKSpreadView): [even page | gap | odd page], centred.
+    const spread = getMushafLayout({
+      width: 1210,
+      height: 834,
+      insets: {top: 24, bottom: 20, left: 0, right: 0},
+      toolbarHeight: 0,
+      headerHeight: 0,
+      isTablet: true,
+    });
+    expect(spread.facingPages).toBe(true);
+    const left = pageTextRect(geometry({metrics: spread, page: 50}));
+    const right = pageTextRect(geometry({metrics: spread, page: 49}));
+    expect(left?.x).toBeCloseTo(
+      spread.pageOffsetX + getPageEdgeLayout(50).contentMarginLeft,
+      5,
+    );
+    expect(right?.x).toBeCloseTo(
+      spread.pageOffsetX +
+        spread.pageWidth +
+        spread.facingGap +
+        getPageEdgeLayout(49).contentMarginLeft,
+      5,
+    );
   });
 });
 

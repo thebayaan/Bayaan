@@ -162,11 +162,12 @@ it('reports ready when the target page paints, and names its view', () => {
   expect(mockMarkReady).not.toHaveBeenCalled();
   flushReport();
   expect(mockMarkReady).toHaveBeenCalledTimes(1);
-  expect(mockMarkReady).toHaveBeenCalledWith(
-    token,
-    'landscape',
-    mushafPageTestID(50),
-  );
+  expect(mockMarkReady).toHaveBeenCalledWith(token, 'landscape', {
+    testID: mushafPageTestID(50),
+    crossfade: true,
+    // Phone landscape: the page sits in a scroller.
+    waitForMorph: true,
+  });
 
   // The turn is over: a later paint does not report again.
   paint(50);
@@ -193,7 +194,7 @@ it('keeps the target page when the visible page changes during the turn', () => 
   expect(mockMarkReady).toHaveBeenCalledWith(
     expect.any(Number),
     'landscape',
-    mushafPageTestID(50),
+    expect.objectContaining({testID: mushafPageTestID(50)}),
   );
 });
 
@@ -208,35 +209,39 @@ it('ends the turn on a touch: the user drives the list', () => {
 });
 
 it('names the right page of a spread in a facing-pages layout', () => {
-  const facing = {...LANDSCAPE, facingPages: true};
-  const view = render(
+  // iPad: a single portrait page turns into a landscape spread.
+  const ipad = (width: number, height: number) =>
+    getMushafLayout({
+      width,
+      height,
+      insets: {top: 24, bottom: 20, left: 0, right: 0},
+      toolbarHeight: 0,
+      headerHeight: 0,
+      isTablet: true,
+    });
+  const ipadStage = (orientation: 'portrait' | 'landscape', page: number) => (
     <MushafRotationStage
-      orientation="portrait"
-      metrics={PORTRAIT}
-      currentPage={50}
+      orientation={orientation}
+      metrics={orientation === 'portrait' ? ipad(834, 1210) : ipad(1210, 834)}
+      currentPage={page}
       paged
       isBookLayout
       backdropColor="#eee">
-      <Probe key="p" />
-    </MushafRotationStage>,
+      <Probe key={orientation} />
+    </MushafRotationStage>
   );
-  view.rerender(
-    <MushafRotationStage
-      orientation="landscape"
-      metrics={facing}
-      currentPage={49}
-      paged
-      isBookLayout
-      backdropColor="#eee">
-      <Probe key="l" />
-    </MushafRotationStage>,
-  );
+  const view = render(ipadStage('portrait', 50));
+  view.rerender(ipadStage('landscape', 50));
+  paint(50); // the left page of the spread: not the one the list reports
+  expect(mockMarkReady).not.toHaveBeenCalled();
   paint(49);
-  expect(mockMarkReady).toHaveBeenCalledWith(
-    expect.any(Number),
-    'landscape',
-    mushafPageTestID(49),
-  );
+  expect(mockMarkReady).toHaveBeenCalledWith(expect.any(Number), 'landscape', {
+    testID: mushafPageTestID(49),
+    crossfade: true,
+    // Whole pages, no scroller: the live spread follows the morph, so the
+    // cover lifts as soon as it is ready.
+    waitForMorph: false,
+  });
 });
 
 it('reports list and continuous modes after a settle, without a page view', () => {
@@ -255,10 +260,16 @@ it('reports list and continuous modes after a settle, without a page view', () =
   });
   flushReport();
   expect(mockMarkReady).toHaveBeenCalledTimes(1);
+  // No page view to check, and a cut instead of a crossfade: the text
+  // re-flows, so the snapshot cannot land on it.
   expect(mockMarkReady).toHaveBeenCalledWith(
     lastMapping()?.token,
     'landscape',
-    null,
+    {
+      testID: null,
+      crossfade: false,
+      waitForMorph: true,
+    },
   );
 });
 

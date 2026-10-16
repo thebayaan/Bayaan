@@ -159,6 +159,8 @@ export function MushafRotationStage({
 
   const pagedRef = useRef(paged);
   pagedRef.current = paged;
+  const metricsRef = useRef(metrics);
+  metricsRef.current = metrics;
 
   const api = useMemo(() => {
     const report = () => {
@@ -166,14 +168,26 @@ export function MushafRotationStage({
       if (!done) return;
       progressRef.current = null;
       // In the pager the stage also waits until the target page's view is
-      // on screen: the remounted list can show a neighbour page first.
-      const testID = pagedRef.current ? mushafPageTestID(done.target) : null;
+      // on screen (the remounted list can show a neighbour page first), and
+      // fades: the snapshot lands on that page. List and continuous modes
+      // re-flow their text, so the stage cuts instead of a crossfade.
+      const isPaged = pagedRef.current;
+      const options = {
+        testID: isPaged ? mushafPageTestID(done.target) : null,
+        crossfade: isPaged,
+        // A phone-landscape page (in its scroller) shows only the top of the
+        // page; the scaled-up snapshot of the whole page is the better
+        // picture until the morph ends. A reflow layout in landscape too.
+        waitForMorph:
+          done.orientation === 'landscape' &&
+          (!isPaged || !!metricsRef.current.scrollContainerHeight),
+      };
       // The page text has registered, but Skia queues its draw only after
       // this report. A macrotask lets Skia queue the draw; the UI queue
       // barrier then waits until the draw has run.
       setTimeout(() => {
         runAfterPendingDraws(() => {
-          stageRef.current?.markReady(done.token, done.orientation, testID);
+          stageRef.current?.markReady(done.token, done.orientation, options);
         });
       }, 0);
     };

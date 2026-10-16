@@ -34,18 +34,32 @@ export type RotationStageProps = ViewProps & {
   backdropColor?: ColorValue;
 };
 
+export type RotationStageReady = {
+  /** The view that must sit inside the stage first (the page to show). */
+  testID: string | null;
+  /**
+   * Fade the cover out (the snapshot lands on the new content); false cuts,
+   * for a layout that re-flows its text, so two layouts never show at once.
+   */
+  crossfade: boolean;
+  /**
+   * Keep the cover until the UIKit animation ends: the new layout shows only
+   * part of what the snapshot shows (a phone-landscape page in its scroller).
+   */
+  waitForMorph: boolean;
+};
+
 export type RotationStageHandle = {
   /**
    * The new layout of the turn `token` (towards `orientation`) has painted
    * the page to show. When `testID` is given, the stage also waits until the
    * view with that `testID` sits inside it (the list is at that page). It
-   * then lifts its cover two display frames later; a turn to landscape also
-   * waits for the end of the UIKit animation.
+   * then lifts its cover two display frames later.
    */
   markReady: (
     token: number,
     orientation: 'portrait' | 'landscape',
-    testID: string | null,
+    options: RotationStageReady,
   ) => void;
 };
 
@@ -53,7 +67,7 @@ type NativeHandle = {
   markReady: (
     token: number,
     orientation: string,
-    testID: string | null,
+    options: RotationStageReady,
   ) => Promise<void>;
 };
 
@@ -81,8 +95,8 @@ export const RotationStage = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
-      markReady: (token, orientation, testID) => {
-        nativeRef.current?.markReady(token, orientation, testID)?.catch(() => {
+      markReady: (token, orientation, options) => {
+        nativeRef.current?.markReady(token, orientation, options)?.catch(() => {
           // The view left the screen; there is nothing to uncover.
         });
       },
