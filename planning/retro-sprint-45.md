@@ -207,3 +207,69 @@ The other 3 are new TECH_DEBT rows #250, #251 and #252. `/security-review`: no f
   fail on iOS as written (A) · #260 Android `uiautomator` cannot see the full-player sheet (B) · #261 an iOS deep
   link under an open Mushaf settings sheet (B) · #262 the mini player shows a placeholder image for some
   reciters (B). Next id: #263.
+
+## Addendum 2026-10-16/17: iOS Mushaf rotation fix
+
+**Status:** DONE. Merge `f6f8df93` (fix branch tip `a9522cd7`) fixed the iOS Mushaf rotation artifacts. The
+Tier-2 release gate passed again at 3.2.2 (2579). The newest betas are TestFlight 3.2.2 (2579) and Play internal
+vc2579. A physical-device check waits for the owner (TECH_DEBT #269). Handoff:
+`planning/handoffs/handoff-sprint-45.md`, section "Follow-up 2026-10-16/17".
+
+**What happened.**
+
+- The owner reported on 2026-10-16 that the Mushaf reader showed artifacts when it turned between portrait and
+  landscape on iOS. The defect was in every build. It reproduced on the iOS 18.2 simulator.
+- Root cause, proved with native logs and frame captures: UIKit animates the reader's view frames over about
+  300 ms, while React Native lays out and draws the page at the final size at once. The #258 orientation-key
+  remount in `components/mushaf/main.tsx` adds a blank frame. On iOS 26, UIKit also adds property animations with
+  suffixed keys. A JS-only fix cannot keep the page in step with the UIKit animation, and a mask treats the
+  symptom.
+- Fix: the new local Expo module `modules/rotation-stage/` (a Swift view on iOS; a plain `View` on Android and
+  web), `components/mushaf/MushafRotationStage.tsx` and `components/mushaf/rotationStageGeometry.ts`. The stage
+  covers the reader with a snapshot that moves with the UIKit frame animation. It lifts the snapshot in one
+  place: the reader's page painted in the new layout, it is on screen and opaque for 3 frames, and (only where
+  the new layout shows less than the snapshot) the morph ended. A touch lifts it at once. A native timeout of
+  1.5 s always removes it. A run-loop guard strips only the animations that UIKit adds for the rotation, so an app
+  animation inside the reader survives a turn. `pageForSpread` in `main.tsx` keeps the reader's page in an iPad
+  (and Android tablet) two-page spread.
+- Review: an iOS graphics engineer diagnosed and fixed it. An adversarial reviewer ran three rounds on the iOS 18.2
+  iPhone, iOS 26.5 iPhone and iOS 26.5 iPad simulators:
+  1. Approve with changes: the iOS 26 and iPad portrait turn was still broken, the geometry of pages 1–2 was
+     wrong, touches passed through the cover, and the iPad cover was missing.
+  2. Approve with changes: the animation guard stripped app animations.
+  3. APPROVE, with one Low finding (an early touch left the guard running), fixed in `e983403c`.
+- Gate: Tier-2 release gate at `f6f8df93` (3.2.2 (2579)) passed on both platforms. Android: smoke 4/4,
+  regression 8/8. iOS 18.2: smoke 4/4, regression 3/8 as written and 5/5 with wildcard copies (#259). iOS 26.5:
+  smoke 3/4 (`01-tabs`, #219). Rotation: 11 turn windows on iOS 18.2 and 13 on iOS 26.5, with 0 blank, cropped or
+  overlapping frames, the same page before and after, and a working tap. Evidence:
+  `~/claude/.scratch/sprint-45-tier2-r2/`, `~/claude/.scratch/rotation-fix/RESULTS.md` and
+  `~/claude/.scratch/rotation-fix/adversarial/`.
+- Betas: TestFlight `com.qariah.app.beta` 3.2.2 (2579), Delivery UUID `8e3aad40-25b3-41f3-9a18-0ea4dbdd6718`.
+  Play internal versionCode 2579, Edit `07633876016555814423`. An independent read shows internal = 2579
+  `completed`, and production unchanged (2027 `inProgress` 0.8, and 1717 `completed`). Play's global floor is now
+  2579. `engagement.buildsToWatch` includes 2579 (`1e9ce354`).
+- Not tested: a physical iPhone (120 Hz ProMotion), a physical iPad, Stage Manager and other resizes with no
+  animation, and iOS 16.4–17.
+
+**What went well.**
+
+- The first fix came from frame evidence, not from a guess. The owner report named a symptom; frame captures and
+  native logs named the cause. Then the fix could keep the page in step with UIKit.
+- The adversarial reviewer found three real defects that the first fix missed: the iOS 26 and iPad turn, the
+  pages 1–2 geometry, and an animation guard that stripped app animations.
+
+**Process lesson.** A cross-platform visual bug that only a device shows needs frame-level evidence before and
+after the fix: `simctl recordVideo` plus `ffmpeg` frames, in the same turn windows each time. A screenshot or a
+single frame cannot show a 300 ms artifact. Also, an adversarial reviewer who drives the edge cases on iOS 18, iOS
+26 and iPad finds defects that the author's own run does not find. All three review rounds found a real defect, and
+the fix needed all three.
+
+**TECH_DEBT delta.**
+
+- **RESOLVED and moved to `TECH_DEBT_ARCHIVE.md`:** #263 (the rotation artifacts).
+- **NEW:** #264 List and Vertical modes show the shrinking snapshot over an empty page for 3–5 frames at a
+  landscape → portrait turn (B) · #265 List view + Horizontal mode in landscape shows an empty grey page all the
+  time (A) · #266 Android shows a blank frame of about 0.4 s at a portrait → landscape turn (B) · #267 Android
+  shows the closed sign-out sheet's title under the tab bar (A) · #268 upstream the rotation stage and
+  `pageForSpread` (B, owner sign-off) · #269 the fix is not proven on a physical iPhone or iPad, Stage Manager or
+  iOS 16.4–17 (B, owner device check). Next id: #270.
