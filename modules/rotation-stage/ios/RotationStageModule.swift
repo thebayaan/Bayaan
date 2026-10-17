@@ -26,16 +26,23 @@ import UIKit.UIGestureRecognizerSubclass
 //      Until the morph ends, it removes the animations that UIKit gives the
 //      React views inside it (`stripUIKitAnimations`), before every commit.
 //   3. It lifts the cover in ONE place (`liftCoverIfReady`), with a short
-//      fade (or a cut, when JS says the new layout re-flows its text, so the
-//      snapshot cannot land on it), when the new layout is ready: JS reports
+//      fade (or a cut, when JS says that the snapshot cannot land on the new
+//      layout: re-flowed text, or an iPad spread page, which has another
+//      shape than the portrait page), when the new layout is ready: JS reports
 //      that the page to show has painted, the view with the `testID` that
 //      JS names sits inside the stage (the page list is at that page), and
-//      two more display frames have passed. When JS asks (`waitForMorph`: a
-//      phone-landscape page, which shows only the top of the page in its
-//      scroller, while the snapshot, the whole portrait page scaled up,
-//      fills the screen), it also waits for the morph to end. Otherwise it
-//      lifts as soon as it is ready, and the live content follows the morph.
+//      two more display frames have passed. When JS asks (`waitForMorph`:
+//      the new layout shows less than the snapshot, such as a phone-landscape
+//      page, which shows only the top of the page in its scroller, or one
+//      portrait page after an iPad spread), it also waits for the morph to
+//      end. Otherwise it lifts as soon as it is ready, and the live content
+//      follows the morph.
 //      A touch on the stage, or a timeout, lifts it at once.
+
+/// The cover: the backdrop and the snapshot of the old frame. A cover that
+/// fades out is still a subview for 0.12 s, so the stage tells covers from
+/// live content by this class, not by its `cover` reference.
+private final class StageCover: UIView {}
 
 struct RotationStageMapping: Record {
   @Field var token: Int = 0
@@ -196,7 +203,7 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
     // This can run inside the UIKit transition animation: build the cover
     // with animations off, or UIKit fades its background in from clear.
     let oldCover = cover
-    let newCover = UIView()
+    let newCover = StageCover()
     cover = newCover
     snapshot = snap
     turn = Turn(to: new, start: CACurrentMediaTime())
@@ -330,7 +337,7 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   }
 
   private func findView(testID: String, in view: UIView) -> UIView? {
-    for child in view.subviews where child !== cover {
+    for child in view.subviews where !(child is StageCover) {
       if child.accessibilityIdentifier == testID { return child }
       if let found = findView(testID: testID, in: child) { return found }
     }
@@ -347,10 +354,11 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
 
   // MARK: - Animation
 
-  /// The live content: every direct child but the cover. The Mushaf reader
-  /// mounts exactly one, a plain wrapper view.
+  /// The live content: every direct child but the covers (also one that
+  /// fades out: the animation guard must not remove its fade). The Mushaf
+  /// reader mounts exactly one, a plain wrapper view.
   private var liveViews: [UIView] {
-    subviews.filter { $0 !== cover }
+    subviews.filter { !($0 is StageCover) }
   }
 
   /// The map of the mapping for the turn in progress (p' = s * p + t: the

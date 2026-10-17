@@ -10,8 +10,9 @@
 //     the turn (the native stage lifts its cover on the same touch);
 //   - list and continuous modes report after a settle;
 //   - a turn that never becomes ready stops waiting.
-// The native cover's own rule (ready + morph ended or portrait, a touch, a
-// timeout) lives in modules/rotation-stage/ios/RotationStageModule.swift.
+// The native cover's own rule (ready, plus the end of the morph when JS
+// asks, a touch, a timeout) lives in
+// modules/rotation-stage/ios/RotationStageModule.swift.
 import React from 'react';
 import {fireEvent, render, act} from '@testing-library/react-native';
 import {getMushafLayout} from '../constants';
@@ -208,39 +209,71 @@ it('ends the turn on a touch: the user drives the list', () => {
   expect(mockMarkReady).not.toHaveBeenCalled();
 });
 
-it('names the right page of a spread in a facing-pages layout', () => {
-  // iPad: a single portrait page turns into a landscape spread.
-  const ipad = (width: number, height: number) =>
-    getMushafLayout({
-      width,
-      height,
-      insets: {top: 24, bottom: 20, left: 0, right: 0},
-      toolbarHeight: 0,
-      headerHeight: 0,
-      isTablet: true,
-    });
-  const ipadStage = (orientation: 'portrait' | 'landscape', page: number) => (
+it("waits for the reader's page in an iPad spread, also with stale metrics", () => {
+  // iPad: a single portrait page turns into a landscape spread and back. The
+  // first render of each turn still has the OLD layout's metrics: main.tsx
+  // measures the container with onLayout, one render after the window.
+  const PORT = getMushafLayout({
+    width: 834,
+    height: 1210,
+    insets: {top: 24, bottom: 20, left: 0, right: 0},
+    toolbarHeight: 0,
+    headerHeight: 0,
+    isTablet: true,
+  });
+  const LAND = getMushafLayout({
+    width: 1210,
+    height: 834,
+    insets: {top: 24, bottom: 20, left: 0, right: 0},
+    toolbarHeight: 0,
+    headerHeight: 0,
+    isTablet: true,
+  });
+  expect(LAND.facingPages).toBe(true);
+  const ipadStage = (
+    orientation: 'portrait' | 'landscape',
+    metrics: typeof PORT,
+  ) => (
     <MushafRotationStage
       orientation={orientation}
-      metrics={orientation === 'portrait' ? ipad(834, 1210) : ipad(1210, 834)}
-      currentPage={page}
+      metrics={metrics}
+      currentPage={50}
       paged
       isBookLayout
       backdropColor="#eee">
       <Probe key={orientation} />
     </MushafRotationStage>
   );
-  const view = render(ipadStage('portrait', 50));
-  view.rerender(ipadStage('landscape', 50));
-  paint(50); // the left page of the spread: not the one the list reports
+  const view = render(ipadStage('portrait', PORT));
+  view.rerender(ipadStage('landscape', PORT)); // stale first render
+  view.rerender(ipadStage('landscape', LAND));
+  paint(49); // the other page of the spread 49|50
   expect(mockMarkReady).not.toHaveBeenCalled();
-  paint(49);
+  paint(50);
   expect(mockMarkReady).toHaveBeenCalledWith(expect.any(Number), 'landscape', {
-    testID: mushafPageTestID(49),
-    crossfade: true,
+    // The spread shows page 50 on the left (main.tsx `pageForSpread`).
+    testID: mushafPageTestID(50),
+    // A spread page has another shape than the portrait page: cut.
+    crossfade: false,
     // Whole pages, no scroller: the live spread follows the morph, so the
     // cover lifts as soon as it is ready.
     waitForMorph: false,
+  });
+
+  // And back. With the stale metrics a spread-based target would be page 49,
+  // which the portrait list does not show, and the cover would wait for its
+  // timeout. One portrait page shows less than the spread, so the cover
+  // stays until the morph ends (the live page would sit beside empty space).
+  mockMarkReady.mockClear();
+  view.rerender(ipadStage('portrait', LAND)); // stale first render
+  view.rerender(ipadStage('portrait', PORT));
+  paint(49);
+  expect(mockMarkReady).not.toHaveBeenCalled();
+  paint(50);
+  expect(mockMarkReady).toHaveBeenCalledWith(expect.any(Number), 'portrait', {
+    testID: mushafPageTestID(50),
+    crossfade: false,
+    waitForMorph: true,
   });
 });
 

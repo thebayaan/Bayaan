@@ -28,10 +28,11 @@ import {runAfterPendingDraws} from '@/utils/skiaDeferredDispose';
 import type {MushafLayoutMetrics} from './constants';
 import {stageMapping, type StageGeometry} from './rotationStageGeometry';
 import {
+  crossfades,
   isTurnReady,
   notePainted,
   startTurn,
-  targetPageFor,
+  waitsForMorph,
   type TurnProgress,
 } from './rotationTurnState';
 
@@ -134,21 +135,24 @@ export function MushafRotationStage({
     // A turn is a change of orientation; the committed geometry only feeds it.
   }, [orientation]);
 
-  // The page to keep (#258): the page of the commit before the turn, as the
-  // new layout shows it.
-  const target = turn
-    ? targetPageFor(turn.from.page, metrics.facingPages)
-    : currentPage;
-
   // The turn that waits to be ready. It starts in the layout effect of the
   // commit that remounts the list, before any page of the new list can
   // report: paints of the old list never count.
+  //
+  // The page to show is the page of the commit before the turn (#258). Every
+  // new layout shows that page: the single-page list starts at it, and a
+  // spread keeps it (main.tsx `pageForSpread`), on the left or the right. Do
+  // not derive it from `metrics`: on iPad the first render of a turn still
+  // has the old layout's metrics (the measured container catches up one
+  // render later), so `metrics.facingPages` names the old layout there.
   const progressRef = useRef<TurnProgress | null>(null);
+  const fromFacingPagesRef = useRef(false);
   useLayoutEffect(() => {
     if (!turn) return;
     startedTurnsRef.current = turn.token;
-    progressRef.current = startTurn(turn.token, orientation, target);
-    // `orientation` and `target` change only together with `turn`.
+    progressRef.current = startTurn(turn.token, orientation, turn.from.page);
+    fromFacingPagesRef.current = turn.from.metrics.facingPages;
+    // `orientation` changes only together with `turn`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [turn]);
 
@@ -168,19 +172,20 @@ export function MushafRotationStage({
       if (!done) return;
       progressRef.current = null;
       // In the pager the stage also waits until the target page's view is
-      // on screen (the remounted list can show a neighbour page first), and
-      // fades: the snapshot lands on that page. List and continuous modes
-      // re-flow their text, so the stage cuts instead of a crossfade.
+      // on screen (the remounted list can show a neighbour page first).
+      // The metrics are the new layout's by now: its page has painted.
       const isPaged = pagedRef.current;
+      const layouts = {
+        orientation: done.orientation,
+        paged: isPaged,
+        inScroller: !!metricsRef.current.scrollContainerHeight,
+        fromFacingPages: fromFacingPagesRef.current,
+        toFacingPages: metricsRef.current.facingPages,
+      };
       const options = {
         testID: isPaged ? mushafPageTestID(done.target) : null,
-        crossfade: isPaged,
-        // A phone-landscape page (in its scroller) shows only the top of the
-        // page; the scaled-up snapshot of the whole page is the better
-        // picture until the morph ends. A reflow layout in landscape too.
-        waitForMorph:
-          done.orientation === 'landscape' &&
-          (!isPaged || !!metricsRef.current.scrollContainerHeight),
+        crossfade: crossfades(layouts),
+        waitForMorph: waitsForMorph(layouts),
       };
       // The page text has registered, but Skia queues its draw only after
       // this report. A macrotask lets Skia queue the draw; the UI queue

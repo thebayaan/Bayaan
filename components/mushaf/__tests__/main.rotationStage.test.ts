@@ -50,6 +50,13 @@ describe('main.tsx wires the rotation stage', () => {
     expect(SOURCE).toMatch(/testID=\{mushafPageTestID\(pageNumber\)\}/);
   });
 
+  it("keeps the reader's page when a spread shows it", () => {
+    // Without this, an iPad turn to landscape and back moved an even page to
+    // the odd page beside it (#258 keeps the page across a turn).
+    expect(SOURCE).toMatch(/pageForSpread\(\s*currentPageRef\.current,/);
+    expect(SOURCE).toMatch(/currentPageRef\.current = currentPage;/);
+  });
+
   it('keeps the page reveal gate (opacity 0 until the text paints)', () => {
     expect(SOURCE).toMatch(
       /const \[pageReady, setPageReady\] = useState\(false\)/,

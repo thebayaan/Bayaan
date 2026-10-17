@@ -81,6 +81,7 @@ import {
   mushafPageTestID,
   useMushafRotationStage,
 } from './MushafRotationStage'; // @ai
+import {pageForSpread} from './rotationTurnState'; // @ai
 
 const TOTAL_PAGES = 604;
 const ANIMATION_DURATION = 300;
@@ -583,6 +584,9 @@ export default function MushafViewer({
   // turning the benign cleanup-on-a-dead-Activity rejection into a no-op.
   useKeepAwake(undefined, {suppressDeactivateWarnings: true});
   const [currentPage, setCurrentPage] = useState(initialPage);
+  // @ai — read by onViewableItemsChanged, which must not change identity.
+  const currentPageRef = useRef(currentPage);
+  currentPageRef.current = currentPage;
   // @ai-start
   // Twelve pages open one surah and start another (591 has At-Tariq and
   // Al-A'la; 601-604 start three apiece). `pageToSurah` can only name one
@@ -960,8 +964,14 @@ export default function MushafViewer({
       if (first == null) return;
       // Page number depends on data shape: `number` for single-page data,
       // `Spread` object for facing-pages data.
+      // @ai — a spread keeps the reader's page when it shows that page.
       const page: number =
-        typeof first === 'number' ? first : spreadPrimaryPage(first as Spread);
+        typeof first === 'number'
+          ? first
+          : pageForSpread(
+              currentPageRef.current,
+              spreadPrimaryPage(first as Spread),
+            );
       setCurrentPage(page);
       useMushafPlayerStore.setState({currentPage: page});
       mushafSessionStore.setLastReadPage(page);
