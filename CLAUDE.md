@@ -41,7 +41,7 @@ For the full reasoning, see `planning/adr-qariah-0001-fork-and-rebrand.md` and `
     since 2026-09-04. Built from `beb35bb3`, which is on this branch. The branch HEAD also carries the
     beta 1767 work that came after it.
   - **`hotfix/3.2.0-anr-splash`** — **Android** production: 3.2.1 (vc2027, commit `b5b032f9`), Play
-    production staged at 40% since 2026-10-11 (20% from 2026-09-28; vc1717 `completed` serves the other
+    production staged at 80% (20% from 2026-09-28, 40% from 2026-10-11, 80% recorded by PR #598; vc1717 `completed` serves the other
     users). Cut from `beb35bb3`, not from
     the release branch HEAD. `VERSION_CODE_OFFSET` is 734 on this branch and 359 on `qariah-main`; never
     carry 734 to `qariah-main`. The hotfix plan is on this branch only: `planning/anr-hotfix-v2-plan.md`.
@@ -279,7 +279,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 
 2026-10-13 — **Sprint 45 (Pre-Pass-B foundation) closed. PR [#583](https://github.com/omar-zarka/qariah-v2/pull/583) is open; the owner merges it with a merge commit, never a squash.** Retro: `planning/retro-sprint-45.md`. Handoff: `planning/handoffs/handoff-sprint-45.md`.
 
-Production did not change. Android 3.2.1 (vc2027, `hotfix/3.2.0-anr-splash`) is at 40% in Play production since 2026-10-11, and vc1717 serves the other users. iOS 3.2.1 (1718) is at 100%. Live state: `docs/operations/active-rollout.json`.
+Production did not change. Android 3.2.1 (vc2027, `hotfix/3.2.0-anr-splash`) is at 80% in Play production (40% from 2026-10-11; 80% recorded by PR #598), and vc1717 serves the other users. iOS 3.2.1 (1718) is at 100%. Live state: `docs/operations/active-rollout.json`.
 
 1. **What landed on the sprint branch** (it is on `qariah-main` only after PR #583 merges):
    - The ANR v2 port (PR #507 + PR #471, hard-rule #16).
