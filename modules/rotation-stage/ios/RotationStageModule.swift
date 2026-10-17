@@ -253,8 +253,10 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
       self?.scheduleMorphEnd(generation: gen)
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + coverTimeout) { [weak self] in
-      guard let self, self.generation == gen, self.turn != nil else { return }
+      guard let self, self.generation == gen else { return }
+      // Also when a touch has ended the turn: the guard must not outlive it.
       self.stopAnimationGuard()
+      guard self.turn != nil else { return }
       self.liftCover()
     }
     // JS can render the new layout before UIKit resizes the stage.
@@ -277,8 +279,13 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
     return nil
   }
 
+  /// Schedules the end of the morph: the guard stops, the live content drops
+  /// the stage transform, and a waiting cover can lift. A touch can end the
+  /// turn before this runs (`turn` is nil then); the morph still runs, so the
+  /// guard still stops at its end.
   private func scheduleMorphEnd(generation gen: Int) {
-    guard generation == gen, let current = turn else { return }
+    guard generation == gen else { return }
+    let start = turn?.start ?? CACurrentMediaTime()
     guard let base = morphAnimation() else {
       // A resize with no animation (a free window resize on iPadOS): nothing
       // moves, so the cover would only hide the new layout. Show it at once.
@@ -293,7 +300,7 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
       remaining = max(0, base.beginTime + base.duration / speed - now)
     } else {
       // Not committed yet: it starts with the transaction of this turn.
-      remaining = max(0, current.start + base.duration / speed - CACurrentMediaTime())
+      remaining = max(0, start + base.duration / speed - CACurrentMediaTime())
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + remaining + 0.02) { [weak self] in
       guard let self, self.generation == gen else { return }
