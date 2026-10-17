@@ -2695,6 +2695,8 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - RotationStage (1.0.0):
+    - ExpoModulesCore
   - Sentry/HybridSDK (8.58.0)
   - SPAlert (4.2.0)
   - SPIndicator (1.6.4)
@@ -2844,6 +2846,7 @@ DEPENDENCIES:
   - "RNSentry (from `../node_modules/@sentry/react-native`)"
   - RNSVG (from `../node_modules/react-native-svg`)
   - RNWorklets (from `../node_modules/react-native-worklets`)
+  - RotationStage (from `../modules/rotation-stage/ios`)
   - Yoga (from `../node_modules/react-native/ReactCommon/yoga`)
 
 SPEC REPOS:
@@ -3140,6 +3143,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-svg"
   RNWorklets:
     :path: "../node_modules/react-native-worklets"
+  RotationStage:
+    :path: "../modules/rotation-stage/ios"
   Yoga:
     :path: "../node_modules/react-native/ReactCommon/yoga"
 
@@ -3288,6 +3293,7 @@ SPEC CHECKSUMS:
   RNSentry: c2b739c5dbdd77f439fbd197d1d45724b22a0437
   RNSVG: 04044c3abcf177fd674a1a3d13097efa1adebcbe
   RNWorklets: 4931990f73bc8f347586918b2e13f11dfadf3b75
+  RotationStage: bbeef3b7fb0843bd7b59fdbc6a788c2c4c0d9b42
   Sentry: d587a8fe91ca13503ecd69a1905f3e8a0fcf61be
   SPAlert: 735da1f16a887e294719217572ce1f936d8c8782
   SPIndicator: 93e0a4fb23de51294ac48e874c0f081a5e293e4f

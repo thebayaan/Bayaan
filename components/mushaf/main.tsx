@@ -40,6 +40,7 @@ import {
   getPageEdgeLayout,
   getPageLabelOffsets,
   useMushafLayout,
+  usesSymmetricPageEdges, // @ai
   type MushafLayoutMetrics,
 } from './constants';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
@@ -75,6 +76,12 @@ import {qcfFontLoader} from '@/services/mushaf/QCFFontLoader';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {useHeaderHeight} from 'expo-router/react-navigation'; // @ai
 import {RewayahFallbackBanner} from '@/components/MushafSettingsContent'; // @ai
+import {
+  MushafRotationStage,
+  mushafPageTestID,
+  useMushafRotationStage,
+} from './MushafRotationStage'; // @ai
+import {pageForSpread} from './rotationTurnState'; // @ai
 
 const TOTAL_PAGES = 604;
 const ANIMATION_DURATION = 300;
@@ -158,6 +165,14 @@ const DKPageView: React.FC<{
   onTap,
 }) => {
   const [pageReady, setPageReady] = useState(false);
+  // @ai-start
+  // The page reports its paint to the rotation stage (iOS rotation cover).
+  const rotationStage = useMushafRotationStage();
+  const handleReady = useCallback(() => {
+    setPageReady(true);
+    rotationStage.notePagePainted(pageNumber);
+  }, [rotationStage, pageNumber]);
+  // @ai-end
   const insets = useSafeAreaInsets();
   const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
   const isQCF = mushafRenderer === 'qcf_v2';
@@ -181,11 +196,7 @@ const DKPageView: React.FC<{
   // and `effectiveMarginLeft` going undefined so `SkiaPage` drops its
   // page-parity margin alternation). None of that is what #349 asks for, so
   // keep phone landscape on the book-edge look it already had.
-  const useSymmetricEdges =
-    isBookLayout &&
-    !metrics.facingPages &&
-    !metrics.scrollContainerHeight &&
-    metrics.pageWidth < metrics.screenWidth;
+  const useSymmetricEdges = usesSymmetricPageEdges(metrics, isBookLayout); // @ai
 
   // In fullscreen mode, use symmetric padding; in book mode the content sits
   // against the spine. When we force symmetric edges on tablet single-page
@@ -211,6 +222,7 @@ const DKPageView: React.FC<{
 
   return (
     <View
+      testID={mushafPageTestID(pageNumber)} // @ai — the rotation stage finds it
       style={{
         width: metrics.pageWidth,
         height: metrics.screenHeight,
@@ -269,7 +281,7 @@ const DKPageView: React.FC<{
           textColor={textColor}
           dividerColor={labelColor}
           contentMarginLeft={effectiveMarginLeft}
-          onReady={() => setPageReady(true)}
+          onReady={handleReady} // @ai
           onTap={onTap}
           screenWidth={metrics.pageWidth}
           screenHeight={metrics.screenHeight}
@@ -288,7 +300,7 @@ const DKPageView: React.FC<{
           textColor={textColor}
           dividerColor={labelColor}
           contentMarginLeft={effectiveMarginLeft}
-          onReady={() => setPageReady(true)}
+          onReady={handleReady} // @ai
           onTap={onTap}
           screenWidth={metrics.pageWidth}
           screenHeight={metrics.screenHeight}
@@ -393,6 +405,7 @@ const DKSpreadView: React.FC<{
   onTap,
 }) => {
   const spreadBg = isBookLayout ? edgeBg : cardColor;
+  const rotationStage = useMushafRotationStage(); // @ai
 
   // Phone landscape: scrollable page, offset past the cutout (#349).
   //
@@ -424,6 +437,11 @@ const DKSpreadView: React.FC<{
           paddingLeft: metrics.pageOffsetX,
         }}
         showsVerticalScrollIndicator={false}
+        // @ai — the rotation stage maps the page text from where it shows.
+        onScroll={e =>
+          rotationStage.noteScrollY(pageNumber, e.nativeEvent.contentOffset.y)
+        }
+        scrollEventThrottle={16}
         bounces={false}>
         <DKPageView
           pageNumber={pageNumber}
@@ -566,6 +584,9 @@ export default function MushafViewer({
   // turning the benign cleanup-on-a-dead-Activity rejection into a no-op.
   useKeepAwake(undefined, {suppressDeactivateWarnings: true});
   const [currentPage, setCurrentPage] = useState(initialPage);
+  // @ai — read by onViewableItemsChanged, which must not change identity.
+  const currentPageRef = useRef(currentPage);
+  currentPageRef.current = currentPage;
   // @ai-start
   // Twelve pages open one surah and start another (591 has At-Tariq and
   // Al-A'la; 601-604 start three apiece). `pageToSurah` can only name one
@@ -943,8 +964,14 @@ export default function MushafViewer({
       if (first == null) return;
       // Page number depends on data shape: `number` for single-page data,
       // `Spread` object for facing-pages data.
+      // @ai — a spread keeps the reader's page when it shows that page.
       const page: number =
-        typeof first === 'number' ? first : spreadPrimaryPage(first as Spread);
+        typeof first === 'number'
+          ? first
+          : pageForSpread(
+              currentPageRef.current,
+              spreadPrimaryPage(first as Spread),
+            );
       setCurrentPage(page);
       useMushafPlayerStore.setState({currentPage: page});
       mushafSessionStore.setLastReadPage(page);
@@ -1197,95 +1224,51 @@ export default function MushafViewer({
         },
       ]}>
       {/* Content area: horizontal FlatList or vertical continuous view */}
-      {isVertical && viewMode === 'mushaf' ? (
-        <ContinuousMushafView
-          key={orientationKey}
-          ref={continuousListRef}
-          textColor={readingColors.text}
-          dividerColor={readingColors.textSecondary}
-          onTap={toggleImmersive}
-          initialPage={currentPage}
-          onCurrentPageChange={handleContinuousPageChange}
-          metrics={metrics}
-        />
-      ) : isVertical && viewMode === 'list' ? (
-        <ContinuousListView
-          key={orientationKey}
-          ref={continuousListRef}
-          textColor={readingColors.text}
-          labelColor={readingColors.textSecondary}
-          borderColor={edgeBorderColor}
-          onTap={toggleImmersive}
-          initialPage={currentPage}
-          onCurrentPageChange={handleContinuousPageChange}
-        />
-      ) : metrics.facingPages && viewMode === 'mushaf' ? (
-        <FlatList
-          key={orientationKey}
-          ref={flatListRef}
-          data={spreads}
-          renderItem={({item}) => (
-            <DKSpreadView
-              pageNumber={item.right}
-              leftPageNumber={item.left}
-              textColor={readingColors.text}
-              labelColor={readingColors.textSecondary}
-              borderColor={edgeBorderColor}
-              cardColor={pageBg}
-              bgColor={edgeBg}
-              edgeBg={edgeBg}
-              isBookLayout={isBookLayout}
-              metrics={metrics}
-              onTap={toggleImmersive}
-            />
-          )}
-          keyExtractor={item => `spread-${item.right}`}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          initialScrollIndex={Math.min(
-            pageToSpreadIndex(currentPage),
-            SPREAD_COUNT - 1,
-          )}
-          getItemLayout={(_, index) => ({
-            length: metrics.screenWidth,
-            offset: metrics.screenWidth * index,
-            index,
-          })}
-          inverted
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          windowSize={7}
-          maxToRenderPerBatch={3}
-          initialNumToRender={1}
-          decelerationRate="fast"
-        />
-      ) : (
-        <FlatList
-          key={orientationKey}
-          ref={flatListRef}
-          data={pages}
-          renderItem={({item}) => {
-            if (viewMode === 'list') {
-              return (
-                <ReadingPageView
-                  pageNumber={item}
-                  textColor={readingColors.text}
-                  surahLabel={getSurahNamesForPage(item)}
-                  juzLabel={`Juz ${getJuzForPage(item)}`}
-                  pageLabel={String(item)}
-                  labelColor={readingColors.textSecondary}
-                  borderColor={edgeBorderColor}
-                  cardColor={pageBg}
-                  bgColor={edgeBg}
-                  isBookLayout={isBookLayout}
-                  onTap={toggleImmersive}
-                />
-              );
-            }
-            return (
+      {/* @ai — the stage keeps the page coherent during an iOS rotation. */}
+      <MushafRotationStage
+        orientation={orientationKey}
+        metrics={metrics}
+        currentPage={currentPage}
+        paged={!isVertical && viewMode === 'mushaf'}
+        isBookLayout={isBookLayout}
+        backdropColor={
+          isVertical
+            ? readingColors.background
+            : isBookLayout
+              ? edgeBg
+              : readingColors.card
+        }>
+        {isVertical && viewMode === 'mushaf' ? (
+          <ContinuousMushafView
+            key={orientationKey}
+            ref={continuousListRef}
+            textColor={readingColors.text}
+            dividerColor={readingColors.textSecondary}
+            onTap={toggleImmersive}
+            initialPage={currentPage}
+            onCurrentPageChange={handleContinuousPageChange}
+            metrics={metrics}
+          />
+        ) : isVertical && viewMode === 'list' ? (
+          <ContinuousListView
+            key={orientationKey}
+            ref={continuousListRef}
+            textColor={readingColors.text}
+            labelColor={readingColors.textSecondary}
+            borderColor={edgeBorderColor}
+            onTap={toggleImmersive}
+            initialPage={currentPage}
+            onCurrentPageChange={handleContinuousPageChange}
+          />
+        ) : metrics.facingPages && viewMode === 'mushaf' ? (
+          <FlatList
+            key={orientationKey}
+            ref={flatListRef}
+            data={spreads}
+            renderItem={({item}) => (
               <DKSpreadView
-                pageNumber={item}
+                pageNumber={item.right}
+                leftPageNumber={item.left}
                 textColor={readingColors.text}
                 labelColor={readingColors.textSecondary}
                 borderColor={edgeBorderColor}
@@ -1296,27 +1279,86 @@ export default function MushafViewer({
                 metrics={metrics}
                 onTap={toggleImmersive}
               />
-            );
-          }}
-          keyExtractor={item => item.toString()}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          initialScrollIndex={Math.min(currentPage - 1, TOTAL_PAGES - 1)}
-          getItemLayout={(_, index) => ({
-            length: metrics.screenWidth,
-            offset: metrics.screenWidth * index,
-            index,
-          })}
-          inverted
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          windowSize={7}
-          maxToRenderPerBatch={3}
-          initialNumToRender={1}
-          decelerationRate="fast"
-        />
-      )}
+            )}
+            keyExtractor={item => `spread-${item.right}`}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            initialScrollIndex={Math.min(
+              pageToSpreadIndex(currentPage),
+              SPREAD_COUNT - 1,
+            )}
+            getItemLayout={(_, index) => ({
+              length: metrics.screenWidth,
+              offset: metrics.screenWidth * index,
+              index,
+            })}
+            inverted
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfig}
+            windowSize={7}
+            maxToRenderPerBatch={3}
+            initialNumToRender={1}
+            decelerationRate="fast"
+          />
+        ) : (
+          <FlatList
+            key={orientationKey}
+            ref={flatListRef}
+            data={pages}
+            renderItem={({item}) => {
+              if (viewMode === 'list') {
+                return (
+                  <ReadingPageView
+                    pageNumber={item}
+                    textColor={readingColors.text}
+                    surahLabel={getSurahNamesForPage(item)}
+                    juzLabel={`Juz ${getJuzForPage(item)}`}
+                    pageLabel={String(item)}
+                    labelColor={readingColors.textSecondary}
+                    borderColor={edgeBorderColor}
+                    cardColor={pageBg}
+                    bgColor={edgeBg}
+                    isBookLayout={isBookLayout}
+                    onTap={toggleImmersive}
+                  />
+                );
+              }
+              return (
+                <DKSpreadView
+                  pageNumber={item}
+                  textColor={readingColors.text}
+                  labelColor={readingColors.textSecondary}
+                  borderColor={edgeBorderColor}
+                  cardColor={pageBg}
+                  bgColor={edgeBg}
+                  edgeBg={edgeBg}
+                  isBookLayout={isBookLayout}
+                  metrics={metrics}
+                  onTap={toggleImmersive}
+                />
+              );
+            }}
+            keyExtractor={item => item.toString()}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            initialScrollIndex={Math.min(currentPage - 1, TOTAL_PAGES - 1)}
+            getItemLayout={(_, index) => ({
+              length: metrics.screenWidth,
+              offset: metrics.screenWidth * index,
+              index,
+            })}
+            inverted
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfig}
+            windowSize={7}
+            maxToRenderPerBatch={3}
+            initialNumToRender={1}
+            decelerationRate="fast"
+          />
+        )}
+      </MushafRotationStage>
 
       {/* ================================================================ */}
       {/* Normal mode header — fades out when immersive                    */}
