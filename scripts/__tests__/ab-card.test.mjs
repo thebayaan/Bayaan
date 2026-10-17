@@ -16,6 +16,7 @@ import {
   REPEAT_USERS,
   abQueries,
   blockingStopConditions,
+  clearByOwner,
   buildAbModel,
   collectAbModel,
   eventFacts,
@@ -64,6 +65,7 @@ describe('abConfig', () => {
       buildSha: null,
       minEnrolled: MIN_ENROLLED_TO_JUDGE,
       since: null,
+      cleared: [],
     });
   });
   it('carries the launch date (startedAt) as the query lower bound', () => {
@@ -357,6 +359,44 @@ describe('stopVerdict / issueKind (new-crash-class-on-2027)', () => {
     );
     assert.equal(stopVerdict([{users: 1}]).state, 'NO DATA');
     assert.equal(stopVerdict([]).state, 'PASS');
+  });
+});
+
+describe('clearByOwner (abTest.ownerCleared)', () => {
+  const CLEARED = [
+    {id: 'QARIAHV2-5K', users: 2, date: '2026-10-17', reason: 'hwui abort'},
+  ];
+  const repeat = users => ({
+    id: 'QARIAHV2-5K',
+    users,
+    verdict: {fromBuild: null, tag: 'unknown', reason: 'no app frame'},
+  });
+  it('clears a ruled issue while it stays within the ruled users', () => {
+    const i = repeat(2);
+    i.verdict = clearByOwner(i, CLEARED);
+    assert.equal(i.verdict.tag, 'cleared');
+    assert.match(i.verdict.reason, /owner 2026-10-17: hwui abort/);
+    assert.equal(issueKind(i), 'clear');
+    assert.equal(stopVerdict([i]).state, 'PASS');
+  });
+  it('judges it again when it spreads past the ruled users', () => {
+    const i = repeat(3);
+    i.verdict = clearByOwner(i, CLEARED);
+    assert.equal(issueKind(i), 'against');
+    assert.match(i.verdict.reason, /cleared at 2 users, now 3/);
+  });
+  it('leaves other issues and missing verdicts alone', () => {
+    const other = {...repeat(5), id: 'QARIAHV2-99'};
+    assert.equal(clearByOwner(other, CLEARED), other.verdict);
+    assert.equal(
+      clearByOwner({id: 'QARIAHV2-5K', users: 1}, CLEARED),
+      undefined,
+    );
+    assert.equal(clearByOwner(repeat(2), undefined).tag, 'unknown');
+  });
+  it('abConfig carries the list', () => {
+    const c = {...CFG, abTest: {...CFG.abTest, ownerCleared: CLEARED}};
+    assert.deepEqual(abConfig(c).cleared, CLEARED);
   });
 });
 

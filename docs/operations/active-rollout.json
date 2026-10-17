@@ -11,7 +11,17 @@
     "posthogFlagId": 914347,
     "minEnrolledToJudge": 30,
     "baseSha": "beb35bb3",
-    "baseShaNote": "The production base that 2027 was cut from (1717/1718). The card's A/B section reads the files changed between baseSha and `sha` (GitHub compare) to judge the stop condition new-crash-class-on-2027."
+    "baseShaNote": "The production base that 2027 was cut from (1717/1718). The card's A/B section reads the files changed between baseSha and `sha` (GitHub compare) to judge the stop condition new-crash-class-on-2027.",
+    "ownerCleared": [
+      {
+        "id": "QARIAHV2-5K",
+        "issue": 585,
+        "users": 2,
+        "date": "2026-10-17",
+        "reason": "OS hwui abort, 1 device",
+        "note": "Owner 2026-10-17: do not block 2027 on it. 4 events 2026-10-14 05:15-05:18 UTC, all on 23043RP34G (Android 14, UKQ1.240624.001), two Sentry user ids alternating within 3 min: most likely one device whose Sentry user changed. Never seen on 1717. It blocks again if more than `users` users hit it (scripts/lib/ab-card.mjs clearByOwner)."
+      }
+    ]
   },
   "buildNote": "UPDATE 2026-10-16: the owner raised vc2027 to 80% (ownerDecision2026_10_16_ramp80); vc1717 completed serves the other 20%. Earlier, on 2026-10-11, the owner raised it to 40% (ownerDecision2026_10_11_ramp40). ANDROID-ONLY STAGED ROLLOUT, STARTED 2026-09-28T03:05Z. Play production = vc2027 (3.2.1) status=inProgress userFraction=0.2, with vc1717 (3.2.0) status=completed serving the other 80%. Owner-authorised in chat 2026-09-27. Read back by an independent Play API track read at 2026-09-28T03:05:58Z. Android holds at 20% by itself; 100% needs the owner (see rampCheck). iOS is NOT part of this rollout: it stays on 3.2.1 (1718), phased release COMPLETE since 2026-09-04 (sentryReleaseIos). `release` is 3.2.1, so the daily card now counts iOS 1718 users and Android 2027 users, and no longer counts Android 1717 users. Compare 2027 with 1717 per build (engagement.buildsToWatch), not on the card total.",
   "startedAt": "2026-09-28",
@@ -37,7 +47,8 @@
         "check": "Sentry fatal issues (crashes and ANRs) whose first-seen release is com.qariah.app@3.2.1+2027 (production, a real device model, not lab). Apply `attribution` first (frame lineage, simulator, virtualized models). Then judge CAUSE, not timing: the card's A/B section (scripts/lib/ab-card.mjs judgeFirstSeen) tags each issue and prints the condition in the BLOCKING block.",
         "fail": "an issue that shows 2027 has a new defect: (a) an in-app frame in a file that changed between abTest.baseSha and `sha` (one user is enough), or (b) an issue with no in-app frame that 2 or more users hit (a repeat; ab-card.mjs REPEAT_USERS). Name the issue, the device model and the Android API level.",
         "notCausedBy2027": "Not a FAIL, name it on its own line with its tag: `not 2027` (an in-app frame only in code that 1717 also runs: an old bug that a 2027 user hit first), `ANR` (an ANR with no frame in a changed file: treatment-anr judges ANRs), `watch` (no in-app frame, one user). Origin: 2026-10-08, QARIAHV2-58 (BrowseReciters.tsx, unchanged in 2027) and QARIAHV2-52 (an ANR in a control process) were reported as a FAIL.",
-        "noData": "NO DATA (not judged, never a pass) when Sentry cannot be read, or when an issue needs the build diff (GitHub compare abTest.baseSha...sha) and it cannot be read. A frame in the JS bundle itself (no source map) cannot place an issue: it counts as no in-app frame."
+        "noData": "NO DATA (not judged, never a pass) when Sentry cannot be read, or when an issue needs the build diff (GitHub compare abTest.baseSha...sha) and it cannot be read. A frame in the JS bundle itself (no source map) cannot place an issue: it counts as no in-app frame.",
+        "ownerCleared": "An issue in abTest.ownerCleared is tagged `cleared` and does not block while its user count stays at or below the ruled `users`; past that, the rules judge it again. Only a session adds an entry, on the owner's ruling. Origin: QARIAHV2-5K, 2026-10-17."
       },
       {
         "id": "crash-guard-fallback-launches",
