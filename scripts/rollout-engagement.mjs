@@ -109,6 +109,14 @@ const CONFIG_PATH = resolve(ROOT, 'docs/operations/active-rollout.json');
 const POSTHOG = posthogConfig();
 const {token: TOKEN, project: PROJECT} = POSTHOG;
 
+// The lower bound of the "has this event EVER appeared on this build" query in
+// collect(). Its result is read only as present / absent (count > 0), so the
+// bound changes nothing while it predates every watched build's first event.
+// Checked 2026-10-16: no event of any build in `buildsToWatch` (1712 and later)
+// exists before 2026-07-20. Build numbers only rise, so a build added later is
+// newer still. Move this date back only if an OLDER build is ever watched.
+const INSTRUMENTED_SINCE = '2026-07-01';
+
 function parseArgs(argv) {
   const args = {json: false, days: 30, builds: null, fraction: null};
   for (const a of argv.slice(2)) {
@@ -254,9 +262,16 @@ async function collect(cfg, days) {
     // this binary", and a boot-gate run firing it answers that as well as a
     // person does — better, on an internal build no person ever ran. Filtering
     // here would relabel shipped instrumentation as missing.
+    //
+    // "All time" starts at INSTRUMENTED_SINCE: without a time bound this query
+    // scanned the project's whole history and hit PostHog's max execution time
+    // (HTTP 504 on 2026-10-16), and halving the window could not help because
+    // this query ignores the window. The bound changes no result; see the
+    // constant.
     hogql(
       `SELECT properties.$app_build AS build, event, count() AS n
        FROM events WHERE ${B} AND event IN (${sqlList(allEvents)})
+         AND timestamp >= toDateTime('${INSTRUMENTED_SINCE} 00:00:00')
        GROUP BY build, event`,
     ),
   ]);
