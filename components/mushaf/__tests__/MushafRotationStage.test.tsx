@@ -165,7 +165,6 @@ it('reports ready when the target page paints, and names its view', () => {
   expect(mockMarkReady).toHaveBeenCalledTimes(1);
   expect(mockMarkReady).toHaveBeenCalledWith(token, 'landscape', {
     testID: mushafPageTestID(50),
-    crossfade: true,
     // Phone landscape: the page sits in a scroller.
     waitForMorph: true,
   });
@@ -257,8 +256,6 @@ it("waits for the reader's page in an iPad spread, also with stale metrics", () 
   expect(mockMarkReady).toHaveBeenCalledWith(expect.any(Number), 'landscape', {
     // The spread shows page 50 on the left (main.tsx `pageForSpread`).
     testID: mushafPageTestID(50),
-    // A spread page has another shape than the portrait page: cut.
-    crossfade: false,
     // Whole pages, no scroller: the live spread follows the morph, so the
     // cover lifts as soon as it is ready.
     waitForMorph: false,
@@ -278,7 +275,6 @@ it("waits for the reader's page in an iPad spread, also with stale metrics", () 
   paint(50);
   expect(mockMarkReady).toHaveBeenCalledWith(expect.any(Number), 'portrait', {
     testID: mushafPageTestID(50),
-    crossfade: false,
     waitForMorph: true,
   });
 });
@@ -299,14 +295,12 @@ it('reports list and continuous modes after a settle, without a page view', () =
   });
   flushReport();
   expect(mockMarkReady).toHaveBeenCalledTimes(1);
-  // No page view to check, and a cut instead of a crossfade: the text
-  // re-flows, so the snapshot cannot land on it.
+  // No page view to check: the text re-flows.
   expect(mockMarkReady).toHaveBeenCalledWith(
     lastMapping()?.token,
     'landscape',
     {
       testID: null,
-      crossfade: false,
       waitForMorph: true,
     },
   );

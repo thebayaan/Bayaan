@@ -78,8 +78,6 @@ export type TurnLayouts = {
   inScroller: boolean;
   /** The old layout showed two facing pages (iPad landscape). */
   fromFacingPages: boolean;
-  /** The new layout shows two facing pages (iPad landscape). */
-  toFacingPages: boolean;
 };
 
 /**
@@ -96,19 +94,6 @@ export function waitsForMorph(turn: TurnLayouts): boolean {
     return !turn.paged || turn.inScroller;
   }
   return turn.paged && turn.fromFacingPages;
-}
-
-/**
- * True when the cover fades out; false when it cuts. A fade shows the
- * snapshot and the new page at once, so it needs the same page shape on both
- * sides: one scale then maps every line of the old page onto the new page
- * (a phone page, also in its landscape scroller). An iPad spread page is
- * wider for its height than the portrait page, so only the first line meets
- * and a fade shows two sets of lines. List and continuous layouts re-flow
- * their text. Those cut.
- */
-export function crossfades(turn: TurnLayouts): boolean {
-  return turn.paged && !turn.fromFacingPages && !turn.toFacingPages;
 }
 
 /**

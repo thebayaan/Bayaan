@@ -28,7 +28,6 @@ import {runAfterPendingDraws} from '@/utils/skiaDeferredDispose';
 import type {MushafLayoutMetrics} from './constants';
 import {stageMapping, type StageGeometry} from './rotationStageGeometry';
 import {
-  crossfades,
   isTurnReady,
   layoutOrientation,
   notePainted,
@@ -181,11 +180,10 @@ export function MushafRotationStage({
         paged: isPaged,
         inScroller: !!metricsRef.current.scrollContainerHeight,
         fromFacingPages: fromFacingPagesRef.current,
-        toFacingPages: metricsRef.current.facingPages,
       };
+      // The native stage removes its cover with a cut.
       const options = {
         testID: isPaged ? mushafPageTestID(done.target) : null,
-        crossfade: crossfades(layouts),
         waitForMorph: waitsForMorph(layouts),
       };
       // The page text has registered, but Skia queues its draw only after

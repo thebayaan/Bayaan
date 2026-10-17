@@ -2,7 +2,6 @@
 // When a rotation turn of the Mushaf reader is ready: only the paint of the
 // page the reader was on (the target) counts, whatever paints first.
 import {
-  crossfades,
   isTurnReady,
   layoutOrientation,
   notePainted,
@@ -87,7 +86,6 @@ describe('rotationTurnState', () => {
       paged: true,
       inScroller: false,
       fromFacingPages: false,
-      toFacingPages: false,
     };
     // Phone: landscape page in its scroller waits; portrait page does not.
     expect(
@@ -106,23 +104,6 @@ describe('rotationTurnState', () => {
     expect(
       waitsForMorph({...turn, orientation: 'portrait', fromFacingPages: true}),
     ).toBe(true);
-  });
-
-  it('fades only between pages of the same shape', () => {
-    const turn = {
-      orientation: 'portrait' as const,
-      paged: true,
-      inScroller: false,
-      fromFacingPages: false,
-      toFacingPages: false,
-    };
-    // Phone pages: one scale maps every line.
-    expect(crossfades(turn)).toBe(true);
-    expect(crossfades({...turn, inScroller: true})).toBe(true);
-    // iPad spreads: only the first line meets; reflow layouts: cut.
-    expect(crossfades({...turn, toFacingPages: true})).toBe(false);
-    expect(crossfades({...turn, fromFacingPages: true})).toBe(false);
-    expect(crossfades({...turn, paged: false})).toBe(false);
   });
 
   it('names the right page of a spread the reader moves to', () => {

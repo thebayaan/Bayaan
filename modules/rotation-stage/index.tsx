@@ -38,12 +38,6 @@ export type RotationStageReady = {
   /** The view that must sit inside the stage first (the page to show). */
   testID: string | null;
   /**
-   * Fade the cover out (the snapshot lands on the new content); false cuts,
-   * where the snapshot cannot land on the new layout (re-flowed text, or a
-   * page of another shape), so two sets of lines never show at once.
-   */
-  crossfade: boolean;
-  /**
    * Keep the cover until the UIKit animation ends: the new layout shows only
    * part of what the snapshot shows (a phone-landscape page in its scroller,
    * or one portrait page after an iPad spread).

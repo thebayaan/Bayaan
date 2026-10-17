@@ -24,25 +24,20 @@ import UIKit.UIGestureRecognizerSubclass
 //      place to its own place, with the timing of the stage's own bounds
 //      animation. Both follow the morph on every frame and match each other.
 //      Until the morph ends, it removes the animations that UIKit gives the
-//      React views inside it (`stripUIKitAnimations`), before every commit.
-//   3. It lifts the cover in ONE place (`liftCoverIfReady`), with a short
-//      fade (or a cut, when JS says that the snapshot cannot land on the new
-//      layout: re-flowed text, or an iPad spread page, which has another
-//      shape than the portrait page), when the new layout is ready: JS reports
-//      that the page to show has painted, the view with the `testID` that
-//      JS names sits inside the stage (the page list is at that page), and
-//      two more display frames have passed. When JS asks (`waitForMorph`:
-//      the new layout shows less than the snapshot, such as a phone-landscape
-//      page, which shows only the top of the page in its scroller, or one
-//      portrait page after an iPad spread), it also waits for the morph to
-//      end. Otherwise it lifts as soon as it is ready, and the live content
-//      follows the morph.
-//      A touch on the stage, or a timeout, lifts it at once.
-
-/// The cover: the backdrop and the snapshot of the old frame. A cover that
-/// fades out is still a subview for 0.12 s, so the stage tells covers from
-/// live content by this class, not by its `cover` reference.
-private final class StageCover: UIView {}
+//      React views inside it for the rotation (`stripRotationAnimations`),
+//      before every commit. It removes only animations with the morph's
+//      duration and curve that run once; the app's own animations stay.
+//   3. It removes the cover (a cut) in ONE place (`liftCoverIfReady`) when
+//      the new layout is ready: JS reports that the page to show has painted,
+//      the view with the `testID` that JS names sits inside the stage and is
+//      opaque (the page list is at that page), and two more display frames
+//      have passed. When JS asks (`waitForMorph`: the new layout shows less
+//      than the snapshot, such as a phone-landscape page, which shows only
+//      the top of the page in its scroller, or one portrait page after an
+//      iPad spread), it also waits for the morph to end. Otherwise it lifts
+//      as soon as it is ready, and the live content follows the morph.
+//      A touch on the stage, or a timeout, lifts it at once. A resize with no
+//      animation (a free window resize) lifts it at once: nothing moves.
 
 struct RotationStageMapping: Record {
   @Field var token: Int = 0
@@ -59,8 +54,6 @@ struct RotationStageMapping: Record {
 struct RotationStageReady: Record {
   /// The view that must sit inside the stage first (the page to show).
   @Field var testID: String?
-  /// Fade the cover out (the snapshot lands on the new content), or cut.
-  @Field var crossfade: Bool = true
   /// Keep the cover until the morph ends: the new layout shows only part of
   /// what the snapshot shows (a phone-landscape page in its scroller).
   @Field var waitForMorph: Bool = false
@@ -96,14 +89,44 @@ private let stageAnimationKey = "rotationStage"
 private let coverTimeout: TimeInterval = 1.5
 /// Frames to wait once ready, so that the draw that JS reported is on screen.
 private let framesAfterReady = 2
-/// The cover fades out over this time.
-private let fadeDuration: TimeInterval = 0.12
 /// The key paths of the animations that UIKit adds to views it changes.
 private let uikitKeyPaths: Set<String> = [
   "position", "bounds", "bounds.size", "bounds.origin", "transform",
   "opacity", "backgroundColor", "borderColor", "borderWidth", "cornerRadius",
   "anchorPoint", "zPosition", "shadowOpacity", "shadowOffset", "shadowRadius",
 ]
+
+/// The begin time, duration and curve of the stage's morph. UIKit gives
+/// every animation that it adds for the rotation the same three (measured on
+/// iOS 26.5 iPhone and iPad: 120-145 animations a turn, none different).
+private struct MorphTiming {
+  /// 0 until the transaction commits; then the commit time, as for the
+  /// animations that UIKit adds with it.
+  let beginTime: CFTimeInterval
+  let duration: CFTimeInterval
+  /// The control points of the timing function (empty when there is none).
+  let curve: [Float]
+
+  init(_ animation: CAAnimation) {
+    beginTime = animation.beginTime
+    duration = animation.duration
+    var points: [Float] = []
+    if let function = animation.timingFunction {
+      for index in 1...2 {
+        var point: [Float] = [0, 0]
+        function.getControlPoint(at: index, values: &point)
+        points += point
+      }
+    }
+    curve = points
+  }
+
+  func matches(_ animation: CAAnimation) -> Bool {
+    abs(animation.beginTime - beginTime) < 0.001
+      && abs(animation.duration - duration) < 0.001
+      && MorphTiming(animation).curve == curve
+  }
+}
 
 private struct Turn {
   let to: CGSize
@@ -112,7 +135,6 @@ private struct Turn {
   /// The JS token of this turn, known once a mapping for it arrives.
   var token: Int?
   var ready = false
-  var crossfade = true
   var waitForMorph = false
   var morphDone = false
 }
@@ -198,12 +220,13 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
     // A turn back that starts before this one ended replaces it.
     endTurnState()
     resetLiveContent()
+    morphTiming = morphAnimation().map(MorphTiming.init)
     startAnimationGuard()
 
     // This can run inside the UIKit transition animation: build the cover
     // with animations off, or UIKit fades its background in from clear.
     let oldCover = cover
-    let newCover = StageCover()
+    let newCover = UIView()
     cover = newCover
     snapshot = snap
     turn = Turn(to: new, start: CACurrentMediaTime())
@@ -232,17 +255,22 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
     DispatchQueue.main.asyncAfter(deadline: .now() + coverTimeout) { [weak self] in
       guard let self, self.generation == gen, self.turn != nil else { return }
       self.stopAnimationGuard()
-      self.liftCover(fade: false)
+      self.liftCover()
     }
     // JS can render the new layout before UIKit resizes the stage.
     applySnapshotMapping()
     scheduleLiveMapping()
   }
 
-  /// The bounds animation that UIKit added to the stage for this turn, if any.
-  private func morphAnimation() -> CAAnimation? {
-    for key in ["bounds.size", "bounds", "position"] {
-      if let animation = layer.animation(forKey: key) {
+  /// The bounds animation that UIKit added to the stage for this turn, if
+  /// any. UIKit can add a suffix to the key (`bounds.size-2`), so match the
+  /// key path, not the key.
+  private func morphAnimation() -> CAPropertyAnimation? {
+    let animations = (layer.animationKeys() ?? []).compactMap {
+      layer.animation(forKey: $0) as? CAPropertyAnimation
+    }
+    for path in ["bounds.size", "bounds", "position"] {
+      if let animation = animations.first(where: { $0.keyPath == path }) {
         return animation
       }
     }
@@ -251,16 +279,21 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
 
   private func scheduleMorphEnd(generation gen: Int) {
     guard generation == gen, let current = turn else { return }
+    guard let base = morphAnimation() else {
+      // A resize with no animation (a free window resize on iPadOS): nothing
+      // moves, so the cover would only hide the new layout. Show it at once.
+      endTurnNow()
+      return
+    }
+    morphTiming = MorphTiming(base)
     var remaining: CFTimeInterval = 0
-    if let base = morphAnimation() {
-      let speed = base.speed == 0 ? 1 : CFTimeInterval(base.speed)
-      if base.beginTime > 0 {
-        let now = layer.convertTime(CACurrentMediaTime(), from: nil)
-        remaining = max(0, base.beginTime + base.duration / speed - now)
-      } else {
-        // Not committed yet: it starts with the transaction of this turn.
-        remaining = max(0, current.start + base.duration / speed - CACurrentMediaTime())
-      }
+    let speed = base.speed == 0 ? 1 : CFTimeInterval(base.speed)
+    if base.beginTime > 0 {
+      let now = layer.convertTime(CACurrentMediaTime(), from: nil)
+      remaining = max(0, base.beginTime + base.duration / speed - now)
+    } else {
+      // Not committed yet: it starts with the transaction of this turn.
+      remaining = max(0, current.start + base.duration / speed - CACurrentMediaTime())
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + remaining + 0.02) { [weak self] in
       guard let self, self.generation == gen else { return }
@@ -318,7 +351,6 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
       guard framesInPlace > framesAfterReady else { return true }
       self.readyCheck = nil
       self.turn?.ready = true
-      self.turn?.crossfade = options.crossfade
       self.turn?.waitForMorph = options.waitForMorph
       self.liftCoverIfReady()
       return false
@@ -341,7 +373,7 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   }
 
   private func findView(testID: String, in view: UIView) -> UIView? {
-    for child in view.subviews where !(child is StageCover) {
+    for child in view.subviews where child !== cover {
       if child.accessibilityIdentifier == testID { return child }
       if let found = findView(testID: testID, in: child) { return found }
     }
@@ -358,11 +390,10 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
 
   // MARK: - Animation
 
-  /// The live content: every direct child but the covers (also one that
-  /// fades out: the animation guard must not remove its fade). The Mushaf
-  /// reader mounts exactly one, a plain wrapper view.
+  /// The live content: every direct child but the cover. The Mushaf reader
+  /// mounts exactly one, a plain wrapper view.
   private var liveViews: [UIView] {
-    subviews.filter { !($0 is StageCover) }
+    subviews.filter { $0 !== cover }
   }
 
   /// The map of the mapping for the turn in progress (p' = s * p + t: the
@@ -395,7 +426,7 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   private func applyLiveMapping() {
     guard cover != nil, let (s, tx, ty) = currentAffine() else { return }
     for view in liveViews {
-      stripUIKitAnimations(view)
+      stripRotationAnimations(view)
       animate(view.layer, from: (1 / s, -tx / s, -ty / s), to: (1, 0, 0))
     }
   }
@@ -454,15 +485,33 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   /// (through zero width) and a page's reveal opacity. The keys vary
   /// (`position`, `position-2`, `bounds.size-3`...), so match the key path.
   /// The stage's own animation (`stageAnimationKey`) moves the content.
-  private func stripUIKitAnimations(_ view: UIView) {
+  private func stripRotationAnimations(_ view: UIView) {
     let layer = view.layer
     for key in layer.animationKeys() ?? [] where key != stageAnimationKey {
-      if let path = (layer.animation(forKey: key) as? CAPropertyAnimation)?.keyPath,
-         uikitKeyPaths.contains(path) {
+      if let animation = layer.animation(forKey: key), isRotationAnimation(animation) {
         layer.removeAnimation(forKey: key)
       }
     }
-    view.subviews.forEach(stripUIKitAnimations)
+    view.subviews.forEach(stripRotationAnimations)
+  }
+
+  /// The timing of the stage's morph, read when the turn starts and again
+  /// before each commit while the morph runs.
+  private var morphTiming: MorphTiming?
+
+  /// True when UIKit added `animation` for this rotation: a UIKit key path,
+  /// the morph's begin time, duration and curve, and it runs once and is
+  /// removed on completion. An animation of the app's own (a looping
+  /// indicator, an end state that stays) does not match, so it survives the
+  /// turn.
+  private func isRotationAnimation(_ animation: CAAnimation) -> Bool {
+    guard let path = (animation as? CAPropertyAnimation)?.keyPath,
+          uikitKeyPaths.contains(path),
+          animation.repeatCount == 0, animation.repeatDuration == 0,
+          !animation.autoreverses, animation.isRemovedOnCompletion,
+          let morphTiming
+    else { return false }
+    return morphTiming.matches(animation)
   }
 
   /// While the morph runs, strips those animations before every Core
@@ -471,15 +520,20 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
 
   private func startAnimationGuard() {
     stopAnimationGuard()
-    // Core Animation commits in an observer of order 2000000.
+    // Core Animation commits in an observer of order 2000000; UIKit's own
+    // before-commit handler runs at 1999000. Run between the two.
     let observer = CFRunLoopObserverCreateWithHandler(
       kCFAllocatorDefault,
       CFRunLoopActivity.beforeWaiting.rawValue | CFRunLoopActivity.exit.rawValue,
       true,
-      1_999_000
+      1_999_500
     ) { [weak self] _, _ in
       guard let self else { return }
-      self.liveViews.forEach(self.stripUIKitAnimations)
+      // The morph's begin time is set when its transaction commits.
+      if let morph = self.morphAnimation() {
+        self.morphTiming = MorphTiming(morph)
+      }
+      self.liveViews.forEach(self.stripRotationAnimations)
     }
     CFRunLoopAddObserver(CFRunLoopGetMain(), observer, .commonModes)
     animationGuard = observer
@@ -509,37 +563,38 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   private func liftCoverIfReady() {
     guard let current = turn, current.ready else { return }
     guard current.morphDone || !current.waitForMorph else { return }
-    liftCover(fade: current.crossfade)
+    liftCover()
   }
 
   private func touchBegan() {
     guard turn != nil else { return }
-    liftCover(fade: false)
+    liftCover()
   }
 
-  /// Ends the turn and removes the cover.
-  private func liftCover(fade: Bool) {
+  /// Ends the turn and removes the cover (a cut: the snapshot sits on the
+  /// new content, or the new layout re-flows, and a fade would show two
+  /// pictures at once).
+  private func liftCover() {
     let morphDone = turn?.morphDone ?? true
     endTurnState()
     guard let oldCover = cover else { return }
     cover = nil
     snapshot = nil
     // Views mounted during the turn sit at their final frames already.
-    liveViews.forEach(stripUIKitAnimations)
+    liveViews.forEach(stripRotationAnimations)
     if morphDone {
       resetLiveContent()
     }
-    guard fade else {
-      UIView.performWithoutAnimation { oldCover.removeFromSuperview() }
-      return
-    }
-    UIView.animate(
-      withDuration: fadeDuration,
-      delay: 0,
-      options: [.beginFromCurrentState, .allowUserInteraction],
-      animations: { oldCover.alpha = 0 },
-      completion: { _ in oldCover.removeFromSuperview() }
-    )
+    UIView.performWithoutAnimation { oldCover.removeFromSuperview() }
+  }
+
+  /// Ends a turn at once and gives the content back: the stage left its
+  /// window, or UIKit resized it without an animation.
+  private func endTurnNow() {
+    generation += 1
+    stopAnimationGuard()
+    liftCover()
+    resetLiveContent()
   }
 
   private func endTurnState() {
@@ -549,6 +604,21 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
       usedToken = max(usedToken, token)
     }
     turn = nil
+  }
+
+  // MARK: - Lifecycle
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    // The reader left the screen during a turn: end it.
+    if window == nil, turn != nil || cover != nil {
+      endTurnNow()
+    }
+  }
+
+  deinit {
+    stopAnimationGuard()
+    readyCheck?.cancel()
   }
 
   // MARK: - Children
