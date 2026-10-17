@@ -325,12 +325,16 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
     }
   }
 
-  /// True when the view with `testID` is laid out inside the stage. The
-  /// conversion runs through the page list's mirror transforms (`inverted`),
-  /// which keep a page that is shown inside the stage and move the others
-  /// far outside it.
+  /// True when the view with `testID` is laid out inside the stage and is
+  /// opaque. The conversion runs through the page list's mirror transforms
+  /// (`inverted`), which keep a page that is shown inside the stage and move
+  /// the others far outside it. A page that has not painted yet keeps
+  /// opacity 0 (its reveal gate), also when it is the second view of that
+  /// page in one turn.
   private func isShown(testID: String) -> Bool {
-    guard let view = findView(testID: testID, in: self) else { return false }
+    guard let view = findView(testID: testID, in: self),
+          !view.isHidden, view.alpha > 0.99
+    else { return false }
     let frame = view.convert(view.bounds, to: self)
     return frame.width > 0
       && frame.minX >= -1 && frame.maxX <= bounds.width + 1

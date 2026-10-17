@@ -29,8 +29,33 @@ export function startTurn(
   return {token, orientation, target, painted: false};
 }
 
-export function notePainted(turn: TurnProgress, page: number): TurnProgress {
-  return page === turn.target && !turn.painted
+/**
+ * The orientation of the layout that `metrics` describe: the visible area,
+ * which is the scroller in phone landscape (the page in it is taller).
+ */
+export function layoutOrientation(metrics: {
+  screenWidth: number;
+  screenHeight: number;
+  scrollContainerHeight?: number;
+}): 'portrait' | 'landscape' {
+  const visibleHeight = metrics.scrollContainerHeight ?? metrics.screenHeight;
+  return metrics.screenWidth > visibleHeight ? 'landscape' : 'portrait';
+}
+
+/**
+ * Notes that `page` has painted in a layout of orientation `paintedIn` (the
+ * orientation of the metrics it was drawn with). Only the target page counts,
+ * and only in a layout of the new orientation: on iPad the first render of a
+ * turn still has the old layout's metrics (main.tsx measures the container
+ * one render later), and the list mounts and paints the page in that layout
+ * too, just before it mounts it again in the new one.
+ */
+export function notePainted(
+  turn: TurnProgress,
+  page: number,
+  paintedIn: 'portrait' | 'landscape',
+): TurnProgress {
+  return page === turn.target && paintedIn === turn.orientation && !turn.painted
     ? {...turn, painted: true}
     : turn;
 }

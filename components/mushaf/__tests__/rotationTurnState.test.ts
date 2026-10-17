@@ -4,6 +4,7 @@
 import {
   crossfades,
   isTurnReady,
+  layoutOrientation,
   notePainted,
   pageForSpread,
   spreadRightPage,
@@ -20,22 +21,49 @@ describe('rotationTurnState', () => {
     // The remounted list mounts and paints the neighbours too, and on iOS 26
     // can show one of them before it reaches its start page.
     let turn = startTurn(1, 'portrait', 50);
-    turn = notePainted(turn, 49);
-    turn = notePainted(turn, 51);
+    turn = notePainted(turn, 49, 'portrait');
+    turn = notePainted(turn, 51, 'portrait');
     expect(isTurnReady(turn)).toBe(false);
   });
 
   it('is ready when the target page paints, in any order', () => {
     let turn = startTurn(1, 'landscape', 50);
-    turn = notePainted(turn, 51);
-    turn = notePainted(turn, 50);
+    turn = notePainted(turn, 51, 'landscape');
+    turn = notePainted(turn, 50, 'landscape');
     expect(isTurnReady(turn)).toBe(true);
   });
 
+  it('ignores a paint in a layout of the old orientation', () => {
+    // iPad: the first render of a turn still has the old layout's metrics,
+    // and the list paints the page in that layout before it mounts it again.
+    let turn = startTurn(1, 'landscape', 50);
+    turn = notePainted(turn, 50, 'portrait');
+    expect(isTurnReady(turn)).toBe(false);
+    turn = notePainted(turn, 50, 'landscape');
+    expect(isTurnReady(turn)).toBe(true);
+  });
+
+  it('names the orientation of the visible area of a layout', () => {
+    expect(layoutOrientation({screenWidth: 402, screenHeight: 874})).toBe(
+      'portrait',
+    );
+    // Phone landscape: the page in its scroller is taller than the screen.
+    expect(
+      layoutOrientation({
+        screenWidth: 874,
+        screenHeight: 1500,
+        scrollContainerHeight: 402,
+      }),
+    ).toBe('landscape');
+    expect(layoutOrientation({screenWidth: 1210, screenHeight: 834})).toBe(
+      'landscape',
+    );
+  });
+
   it('keeps the same object when nothing changes', () => {
-    const turn = notePainted(startTurn(1, 'portrait', 50), 50);
-    expect(notePainted(turn, 50)).toBe(turn);
-    expect(notePainted(turn, 49)).toBe(turn);
+    const turn = notePainted(startTurn(1, 'portrait', 50), 50, 'portrait');
+    expect(notePainted(turn, 50, 'portrait')).toBe(turn);
+    expect(notePainted(turn, 49, 'portrait')).toBe(turn);
   });
 
   it('names the right page of the spread that holds a page', () => {

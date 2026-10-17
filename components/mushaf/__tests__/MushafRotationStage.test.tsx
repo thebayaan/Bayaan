@@ -246,6 +246,10 @@ it("waits for the reader's page in an iPad spread, also with stale metrics", () 
   );
   const view = render(ipadStage('portrait', PORT));
   view.rerender(ipadStage('landscape', PORT)); // stale first render
+  // The list paints page 50 in the stale (portrait) layout too, then mounts
+  // it again in the spread: the stale paint does not count.
+  paint(50);
+  expect(mockMarkReady).not.toHaveBeenCalled();
   view.rerender(ipadStage('landscape', LAND));
   paint(49); // the other page of the spread 49|50
   expect(mockMarkReady).not.toHaveBeenCalled();
@@ -266,6 +270,8 @@ it("waits for the reader's page in an iPad spread, also with stale metrics", () 
   // stays until the morph ends (the live page would sit beside empty space).
   mockMarkReady.mockClear();
   view.rerender(ipadStage('portrait', LAND)); // stale first render
+  paint(50); // in the stale spread
+  expect(mockMarkReady).not.toHaveBeenCalled();
   view.rerender(ipadStage('portrait', PORT));
   paint(49);
   expect(mockMarkReady).not.toHaveBeenCalled();

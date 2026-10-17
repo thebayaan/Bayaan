@@ -30,6 +30,7 @@ import {stageMapping, type StageGeometry} from './rotationStageGeometry';
 import {
   crossfades,
   isTurnReady,
+  layoutOrientation,
   notePainted,
   startTurn,
   waitsForMorph,
@@ -200,7 +201,11 @@ export function MushafRotationStage({
       notePagePainted: page => {
         const current = progressRef.current;
         if (!current) return;
-        progressRef.current = notePainted(current, page);
+        progressRef.current = notePainted(
+          current,
+          page,
+          layoutOrientation(metricsRef.current),
+        );
         if (isTurnReady(progressRef.current)) report();
       },
       noteScrollY: (page, y) => {
