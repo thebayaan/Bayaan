@@ -14,6 +14,7 @@
 // asks, a touch, a timeout) lives in
 // modules/rotation-stage/ios/RotationStageModule.swift.
 import React from 'react';
+import {Dimensions} from 'react-native';
 import {fireEvent, render, act} from '@testing-library/react-native';
 import {getMushafLayout} from '../constants';
 import {
@@ -33,6 +34,7 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
 }));
 
 const mockMarkReady = jest.fn();
+const mockPageDrew = jest.fn();
 const mockStageProps: Array<Record<string, unknown>> = [];
 
 jest.mock('@/modules/rotation-stage', () => {
@@ -43,6 +45,7 @@ jest.mock('@/modules/rotation-stage', () => {
       (props: Record<string, unknown>, ref: unknown) => {
         ReactActual.useImperativeHandle(ref, () => ({
           markReady: mockMarkReady,
+          pageDrew: mockPageDrew,
         }));
         mockStageProps.push(props);
         return ReactActual.createElement(
@@ -93,7 +96,7 @@ function Probe() {
 
 function stage(
   orientation: 'portrait' | 'landscape',
-  over: {paged?: boolean; currentPage?: number} = {},
+  over: {paged?: boolean; currentPage?: number; statusBarHidden?: boolean} = {},
 ) {
   return (
     <MushafRotationStage
@@ -102,7 +105,8 @@ function stage(
       currentPage={over.currentPage ?? 50}
       paged={over.paged ?? true}
       isBookLayout
-      backdropColor="#eee">
+      backdropColor="#eee"
+      statusBarHidden={over.statusBarHidden ?? false}>
       {/* Keyed on orientation, as main.tsx keys the list (#258). */}
       <Probe key={orientation} />
     </MushafRotationStage>
@@ -124,6 +128,7 @@ function paint(page: number) {
 beforeEach(() => {
   jest.useFakeTimers();
   mockMarkReady.mockClear();
+  mockPageDrew.mockClear();
   mockStageProps.length = 0;
   notes = null;
 });
@@ -315,4 +320,76 @@ it('stops waiting when a turn never becomes ready', () => {
   // A late paint no longer reports.
   paint(50);
   expect(mockMarkReady).not.toHaveBeenCalled();
+});
+
+// @ai — TECH_DEBT #272: the native stage keeps a portrait snapshot of the
+// reader's page only when JS names that page (`pictureTestID`: in the pager,
+// once it has painted), and drops it when the page draws again.
+describe('portrait picture', () => {
+  function lastPictureTestID() {
+    return mockStageProps[mockStageProps.length - 1].pictureTestID;
+  }
+
+  it("names the reader's page only once it has painted", () => {
+    render(stage('portrait'));
+    expect(lastPictureTestID()).toBeNull();
+    paint(51); // a neighbour page
+    expect(lastPictureTestID()).toBeNull();
+    paint(50);
+    expect(lastPictureTestID()).toBe(mushafPageTestID(50));
+  });
+
+  it('forgets the paint at a turn: the remounted list paints again', () => {
+    const view = render(stage('portrait'));
+    paint(50);
+    view.rerender(stage('landscape'));
+    expect(lastPictureTestID()).toBeNull();
+    paint(50);
+    expect(lastPictureTestID()).toBe(mushafPageTestID(50));
+  });
+
+  it('names no page in the reflow modes', () => {
+    render(stage('portrait', {paged: false}));
+    paint(50);
+    expect(lastPictureTestID()).toBeNull();
+  });
+
+  it("tells the native stage when the reader's page draws again", () => {
+    render(stage('portrait'));
+    act(() => notes?.notePageDrawn(51, false)); // a neighbour page
+    expect(mockPageDrew).not.toHaveBeenCalled();
+    act(() => notes?.notePageDrawn(50, false));
+    expect(mockPageDrew.mock.calls).toEqual([[false]]);
+    // A new frame goes on as such: the native stage ignores it during a
+    // turn only.
+    act(() => notes?.notePageDrawn(50, true));
+    expect(mockPageDrew.mock.calls).toEqual([[false], [true]]);
+  });
+
+  it('drops the snapshot when the status bar shows or hides (immersive mode)', () => {
+    // On a Home-button iPhone in landscape the page does not commit at all,
+    // yet the turn back shows it with the labels 20 pt lower.
+    const view = render(stage('landscape'));
+    expect(mockPageDrew).not.toHaveBeenCalled();
+    view.rerender(stage('landscape', {statusBarHidden: true}));
+    expect(mockPageDrew.mock.calls).toEqual([[false]]);
+    view.rerender(stage('landscape', {statusBarHidden: true}));
+    expect(mockPageDrew).toHaveBeenCalledTimes(1);
+    view.rerender(stage('landscape', {statusBarHidden: false}));
+    expect(mockPageDrew.mock.calls).toEqual([[false], [false]]);
+  });
+
+  it('drops the snapshot when the system text size changes (Dynamic Type)', () => {
+    // The page labels scale natively, with no commit of the page.
+    const window = Dimensions.get('window');
+    const screen = Dimensions.get('screen');
+    render(stage('portrait'));
+    expect(mockPageDrew).not.toHaveBeenCalled();
+    try {
+      act(() => Dimensions.set({window: {...window, fontScale: 1.5}, screen}));
+      expect(mockPageDrew.mock.calls).toEqual([[false]]);
+    } finally {
+      act(() => Dimensions.set({window, screen}));
+    }
+  });
 });

@@ -57,6 +57,32 @@ describe('main.tsx wires the rotation stage', () => {
     expect(SOURCE).toMatch(/currentPageRef\.current = currentPage;/);
   });
 
+  it('reports each later draw of a page to the stage (TECH_DEBT #272)', () => {
+    // Without it the stage could show a portrait snapshot of a page that has
+    // drawn again (a highlight, the player's verse, the theme...).
+    expect(SOURCE).toMatch(
+      /const handleDraw = usePageDrawReport\(\s*pageNumber,\s*pageReady,\s*pageFrameKey\(metrics, insets\),\s*\);/,
+    );
+    expect(element('SkiaPage')).toMatch(/onDraw=\{handleDraw\}/);
+    expect(element('QCFPage')).toMatch(/onDraw=\{handleDraw\}/);
+  });
+
+  it('gives the stage the status bar state of <StatusBar hidden> (TECH_DEBT #272)', () => {
+    // Immersive mode hides the status bar and moves the page labels; on a
+    // Home-button iPhone in landscape the page does not commit at all.
+    const bar = SOURCE.match(/<StatusBar hidden=\{([^}]+)\}/);
+    expect(bar).not.toBeNull();
+    const open = SOURCE.indexOf('<MushafRotationStage');
+    const end = SOURCE.indexOf('>', SOURCE.indexOf('backdropColor', open));
+    expect(SOURCE.slice(open, end)).toContain(`statusBarHidden={${bar![1]}}`);
+  });
+
+  it('memoizes the page view, so a render of the list alone is no draw (TECH_DEBT #272)', () => {
+    // Without React.memo every render of the list commits each page view
+    // again, and the stage drops its portrait snapshot at every turn.
+    expect(SOURCE).toMatch(/const DKPageView = React\.memo\(DKPageViewBase\);/);
+  });
+
   it('keeps the page reveal gate (opacity 0 until the text paints)', () => {
     expect(SOURCE).toMatch(
       /const \[pageReady, setPageReady\] = useState\(false\)/,

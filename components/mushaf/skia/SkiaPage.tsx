@@ -7,6 +7,7 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import {View, Platform} from 'react-native';
+import {useCommitReport} from '../useCommitReport'; // @ai
 import {
   Canvas,
   Skia,
@@ -131,6 +132,11 @@ interface SkiaPageProps {
   dividerColor: string;
   contentMarginLeft?: number;
   onReady?: () => void;
+  /**
+   * @ai — called after each commit but the first: the page drew again
+   * (TECH_DEBT #272, components/mushaf/pageDrawReport.ts).
+   */
+  onDraw?: () => void;
   onTap?: () => void;
   /**
    * Optional layout metrics overrides. When omitted, the component falls
@@ -159,6 +165,7 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   dividerColor,
   contentMarginLeft,
   onReady,
+  onDraw, // @ai
   onTap,
   screenWidth: propScreenWidth,
   screenHeight: propScreenHeight,
@@ -179,6 +186,7 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   const PAGE_PADDING_TOP = propPaddingTop ?? DEFAULT_PAGE_PADDING_TOP;
 
   const {theme} = useTheme();
+  useCommitReport(onDraw); // @ai — each later commit is a new draw (#272)
   // Subscribe to the preloaded fontMgr instead of running a parallel
   // useFonts() fallback that races at first-mount and surfaces as
   // "Couldn't create typeface for SurahNameV4" Sentry exceptions.
