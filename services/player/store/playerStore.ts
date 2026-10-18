@@ -154,7 +154,9 @@ function settledAfterAutoPlay(
 async function loadTrackAtIndex(
   tracks: Track[],
   index: number,
-  startPosition = 0,
+  // @ai A function is read after the load ends, so a seek during the load
+  // wins over the position from before it (TECH_DEBT #271).
+  startAt: number | (() => number) = 0,
   autoPlay = false,
 ): Promise<LoadOutcome> {
   const track = tracks[index];
@@ -179,7 +181,7 @@ async function loadTrackAtIndex(
       index,
       title: track.title,
       url: track.url.substring(0, 50) + '...',
-      startPosition,
+      startPosition: typeof startAt === 'number' ? startAt : 'after the load', // @ai
       autoPlay,
     });
 
@@ -194,6 +196,11 @@ async function loadTrackAtIndex(
     diagBreadcrumb('play:load-superseded', {index});
     return false;
   }
+  // @ai The player reported a load error (TECH_DEBT #271): it holds no
+  // source. Do not seek or play; the caller settles 'ready', so Play shows,
+  // and the next play() in the app loads the track again.
+  if (!expoAudioService.holdsSource(track.url)) return 'loaded';
+  const startPosition = typeof startAt === 'function' ? startAt() : startAt; // @ai
 
   if (startPosition > 0) {
     if (__DEV__)
@@ -269,6 +276,75 @@ export const usePlayerStore = create<PlayerStoreState>()(
       // Playback Actions
       play: async () => {
         diagBreadcrumb('playback', {action: 'play'});
+        // @ai-start TECH_DEBT #271: the player does not hold the shown track.
+        // Examples: a restore that loaded nothing, a load that failed, a
+        // queue that hydrated after the restore ran, or a load that still
+        // runs (the boot restore, or the load of an earlier tap).
+        // player.play() would then show Pause with no audio. So first wait
+        // for the running load of that track, or load it at the saved
+        // position (no autoplay), and play below only when the player holds
+        // it. The play below keeps the early-tap rules (#218 part 5). This
+        // never re-loads a source that the player holds (TECH_DEBT #207).
+        const {queue} = get();
+        const shown = queue.tracks[queue.currentIndex];
+        if (shown?.url && !expoAudioService.holdsSource(shown.url)) {
+          // A 'loading' state that is gone after the wait means a pause (or
+          // another action) during the wait: no play.
+          const settleNoPlay = () =>
+            set(state => ({
+              loading: {...state.loading, trackLoading: false},
+              playback:
+                state.playback.state === 'loading'
+                  ? {...state.playback, state: 'paused' as StorePlaybackState}
+                  : state.playback,
+            }));
+          try {
+            set(state => ({
+              loading: {...state.loading, trackLoading: true},
+              playback: {
+                ...state.playback,
+                state: 'loading' as StorePlaybackState,
+              },
+            }));
+            const running = expoAudioService.runningLoad(shown.url);
+            if (running) {
+              const waitOpId = playOpId;
+              await running;
+              // A newer load or a cleanup() owns the state now.
+              if (waitOpId !== playOpId) return;
+            } else {
+              const loaded = await loadTrackAtIndex(
+                queue.tracks,
+                queue.currentIndex,
+                () => get().playback.position, // @ai read after the load
+                false,
+              );
+              if (!loaded) return; // superseded by cleanup()/a newer load
+            }
+            if (
+              get().playback.state !== 'loading' ||
+              !expoAudioService.holdsSource(shown.url)
+            ) {
+              // A pause during the wait, or the load failed: no play.
+              settleNoPlay();
+              return;
+            }
+            set(state => ({
+              playback: {
+                ...state.playback,
+                state: 'paused' as StorePlaybackState,
+              },
+            }));
+          } catch (error) {
+            console.error('[PlayerStore] Play (load) failed:', error);
+            if (error instanceof Error) {
+              set(state => ({error: {...state.error, playback: error}}));
+            }
+            settleNoPlay();
+            return;
+          }
+        }
+        // @ai-end
         // @ai The current op id. A cleanup() or a newer load during the play
         // await moves it (see playOpId above).
         const opId = playOpId;
@@ -739,7 +815,8 @@ export const usePlayerStore = create<PlayerStoreState>()(
           let newCurrentIndex = state.queue.currentIndex;
           // @ai Read the autoplay intent before the reload starts (#237).
           // Only the autoplaying loads (updateQueue, skipToNext,
-          // skipToPrevious) write 'loading'. So 'loading' means that a load
+          // skipToPrevious, and play() when it loads first, #271) write
+          // 'loading'. So 'loading' means that a load
           // which plays is in flight, and this reload supersedes it. Before,
           // only 'playing' counted, so the replacement track loaded paused.
           const autoPlay =
@@ -1089,6 +1166,20 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
 // Export singleton instance for use in service worker
 export const playerStore = usePlayerStore;
+
+// @ai TECH_DEBT #271: a load that timed out counts as held, so Play can start
+// it; when the player then reports an error, it holds no source. If the store
+// shows that track as playing, show Play again, so the next Play in the app
+// loads it. No reload here (TECH_DEBT #207). Test mocks of the service may
+// not have the method.
+expoAudioService.setSourceLostHandler?.(url => {
+  const {queue, playback} = usePlayerStore.getState();
+  if (queue.tracks[queue.currentIndex]?.url !== url) return;
+  if (playback.state !== 'playing' && playback.state !== 'buffering') return;
+  usePlayerStore.setState(state => ({
+    playback: {...state.playback, state: 'paused', buffering: false},
+  }));
+});
 
 export const updateQueue = async (tracks: Track[], targetIndex: number) => {
   const store = usePlayerStore.getState();
