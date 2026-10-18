@@ -34,6 +34,7 @@ import {
   type ActivePlayback,
 } from '@/services/diagnostics/playbackSentinel';
 import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 
 // Throttle interval for progress updates — wider on Android to reduce re-renders
 const PROGRESS_UPDATE_INTERVAL = Platform.OS === 'android' ? 2000 : 1000;
@@ -97,7 +98,7 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
       } catch {
         // best-effort; telemetry must never throw into the audio path
       }
-      analyticsService.trackPlaybackStoppedInBackground({
+      qariahAnalytics.trackPlaybackStoppedInBackground({
         surah_id: rec?.surahId ?? null,
         reciter_id: rec?.reciterId ?? null,
         reciter_name: rec?.reciterName ?? null,
@@ -183,7 +184,14 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
     const initializePlayer = async () => {
       try {
         // Initialize the audio service
-        await expoAudioService.initialize();
+        // @ai A failed initialize() (audio mode) must not block setPlayer().
+        // Without the player, every play() and loadTrack() waits
+        // PLAYER_WAIT_MS and then plays nothing. Report the error and go on.
+        try {
+          await expoAudioService.initialize();
+        } catch (error) {
+          console.error('[ExpoAudioProvider] Failed to initialize:', error);
+        }
 
         // Connect the player instance to the service
         expoAudioService.setPlayer(player);
@@ -355,18 +363,7 @@ export function ExpoAudioProvider({children}: ExpoAudioProviderProps) {
     }
 
     const currentState = usePlayerStore.getState().playback.state;
-    // 'stopped' is a deliberate terminal state set by playerStore.stop() when
-    // the user dismisses the mini-player (#266). The native player is only
-    // paused there (not removed — it's the persistent useAudioPlayer instance),
-    // so status ticks keep arriving and would otherwise map 'paused' and clobber
-    // the reset back to a live position/duration. Treat 'stopped' like 'loading'
-    // and don't let a status tick overwrite it; the next updateQueue()/play()
-    // moves state off 'stopped' via a direct set(), so this can't wedge.
-    if (
-      currentState !== state &&
-      currentState !== 'loading' &&
-      currentState !== 'stopped'
-    ) {
+    if (currentState !== state && currentState !== 'loading') {
       // When main player starts playing, coordinate with mushaf player
       if (state === 'playing' && currentState !== 'playing') {
         audioCoordinator.mainWillPlay();

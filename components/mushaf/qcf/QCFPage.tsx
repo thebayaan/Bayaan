@@ -62,7 +62,7 @@ import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {getTextAllahNameCharMap} from '@/services/mushaf/AllahNameHighlightService';
 import {themeDataService} from '@/services/mushaf/ThemeDataService';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
-import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
+import {usePlaybackVerseKeys} from '@/store/mushafPlayerStore'; // @ai
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
 import {
   createTextStrokePaint,
@@ -71,6 +71,7 @@ import {
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
 import {useTheme} from '@/hooks/useTheme';
 import SkiaSurahHeader from '../skia/SkiaSurahHeader';
+import {useCommitReport} from '../useCommitReport'; // @ai
 import {
   SCREEN_WIDTH as DEFAULT_SCREEN_WIDTH,
   SCREEN_HEIGHT as DEFAULT_SCREEN_HEIGHT,
@@ -88,6 +89,11 @@ interface QCFPageProps {
   dividerColor: string;
   contentMarginLeft?: number;
   onReady?: () => void;
+  /**
+   * @ai — called after each commit but the first: the page drew again
+   * (TECH_DEBT #272, components/mushaf/pageDrawReport.ts).
+   */
+  onDraw?: () => void;
   onTap?: () => void;
   /**
    * Optional layout metrics overrides. When omitted, the component falls
@@ -152,6 +158,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
   dividerColor,
   contentMarginLeft,
   onReady,
+  onDraw, // @ai
   onTap,
   screenWidth: propScreenWidth,
   screenHeight: propScreenHeight,
@@ -173,6 +180,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
   const DK_FONT_SIZE = (CONTENT_WIDTH / PAGE_WIDTH) * FONTSIZE * 0.9;
 
   const {theme} = useTheme();
+  useCommitReport(onDraw); // @ai — each later commit is a new draw (#272)
   const fontMgr = useMushafFontMgr();
   const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
   const showThemes = useMushafSettingsStore(s => s.showThemes);
@@ -192,10 +200,9 @@ const QCFPage: React.FC<QCFPageProps> = ({
   const selectVerseRange = useMushafVerseSelectionStore(
     s => s.selectVerseRange,
   );
-  const playbackVerseKey = useMushafPlayerStore(s => {
-    if (!s.currentVerseKey || s.playbackState === 'idle') return null;
-    return s.currentVerseKey;
-  });
+  // @ai — every Hafs verse the reciter is reciting (a rewayah recitation's
+  // verse can cover several Hafs verses); empty when idle.
+  const playbackVerseKeys = usePlaybackVerseKeys();
 
   const surahHeaderFonts = useMemo(() => {
     const qcTypeface = mushafPreloadService.quranCommonTypeface;
@@ -350,7 +357,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
       const ranges: Array<{start: number; end: number; color: string}> = [];
       for (const segment of model.verseSegments) {
         if (
-          playbackVerseKey === segment.verseKey &&
+          playbackVerseKeys.includes(segment.verseKey) && // @ai
           !selectedSet?.has(segment.verseKey)
         ) {
           ranges.push({
@@ -389,7 +396,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
     pageNumber,
     selectedPageNumber,
     selectedVerseKeys,
-    playbackVerseKey,
+    playbackVerseKeys, // @ai
     playbackBgColor,
     selectionBgColor,
     showThemes,
@@ -402,12 +409,16 @@ const QCFPage: React.FC<QCFPageProps> = ({
     if (!fontMgr) return;
     let cancelled = false;
     setError(null);
-    setFontReady(qcfFontLoader.isReady(pageNumber));
+    const wasReady = qcfFontLoader.isReady(pageNumber); // @ai
+    setFontReady(wasReady); // @ai
 
     (async () => {
       try {
         await qcfFontLoader.ensure(pageNumber, fontMgr);
-        if (!cancelled) setFontReady(true);
+        // @ai — #272: a page whose font was ready is ready already. A second
+        // `setFontReady(true)` renders the page again for nothing, and the
+        // rotation stage counts each commit of the page as a draw.
+        if (!cancelled && !wasReady) setFontReady(true);
       } catch (e: unknown) {
         if (!cancelled) {
           setError(e instanceof Error ? e.message : 'QCF font load failed');

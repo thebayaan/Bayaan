@@ -24,11 +24,9 @@
 //
 // Pure functions are exported for scripts/__tests__/anr-card.test.mjs.
 
-import {Buffer} from 'node:buffer';
-import {createSign} from 'node:crypto';
-import {existsSync, readFileSync} from 'node:fs';
-import {homedir} from 'node:os';
+import {ANDROID_PACKAGE_NAME, APP_STORE_ID} from './app-ids.mjs';
 import {ascJwt} from './asc-client.mjs';
+import {getPlayAccessToken} from './google-play-auth.mjs';
 
 // Google's "bad behavior" threshold for user-perceived ANR rate.
 export const PLAY_BAD_BAR = 0.0047;
@@ -210,39 +208,21 @@ const ymd = d => ({
 const isoOf = t =>
   `${t.year}-${String(t.month).padStart(2, '0')}-${String(t.day).padStart(2, '0')}`;
 
-async function playToken(saPath) {
-  const sa = JSON.parse(readFileSync(saPath, 'utf8'));
-  const now = Math.floor(Date.now() / 1000);
-  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
-  const unsigned = `${b64({alg: 'RS256', typ: 'JWT'})}.${b64({
-    iss: sa.client_email,
-    scope: 'https://www.googleapis.com/auth/playdeveloperreporting',
-    aud: 'https://oauth2.googleapis.com/token',
-    exp: now + 3600,
-    iat: now,
-  })}`;
-  const sig = createSign('RSA-SHA256')
-    .update(unsigned)
-    .sign(sa.private_key)
-    .toString('base64url');
-  const res = await fetch('https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: {'Content-Type': 'application/x-www-form-urlencoded'},
-    body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${encodeURIComponent(`${unsigned}.${sig}`)}`,
-  });
-  const tok = await res.json();
-  if (!tok.access_token) throw new Error('Play token mint failed');
-  return tok.access_token;
-}
-
 export async function fetchPlayAnr({
-  saPath = process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON ||
-    `${homedir()}/.android/play-service-account.json`,
-  pkg = process.env.PLAY_PACKAGE || 'com.qariah.app',
+  saPath, // a file path; omit it to use the helper's default order
+  pkg = process.env.PLAY_PACKAGE || ANDROID_PACKAGE_NAME,
 } = {}) {
-  if (!existsSync(saPath)) return null;
   try {
-    const tk = await playToken(saPath);
+    let tk;
+    try {
+      tk = await getPlayAccessToken({scope: 'reporting', saFile: saPath});
+    } catch (e) {
+      // No service account configured: no Play line on the card, not an error.
+      if (e.code === 'no-service-account') return null;
+      if (e.code === 'token-mint-failed')
+        throw new Error('Play token mint failed');
+      throw e;
+    }
     let end = new Date();
     // Play publishes on a lag and rejects a window that ends past its freshness
     // date; the error names that date, so clamp to it once and retry.
@@ -433,7 +413,7 @@ export async function fetchSentryAnr({
 
 // --- App Store Connect -------------------------------------------------------
 
-export async function fetchAscHang({appId = '1594917787'} = {}) {
+export async function fetchAscHang({appId = APP_STORE_ID} = {}) {
   if (!process.env.APP_STORE_CONNECT_API_KEY_ID) return null;
   try {
     const r = await fetch(

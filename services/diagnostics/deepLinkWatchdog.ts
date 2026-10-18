@@ -15,7 +15,8 @@
 import {useEffect, useRef} from 'react';
 import * as ExpoLinking from 'expo-linking';
 import * as Sentry from '@sentry/react-native';
-import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {qariahAnalytics} from '@/services/analytics/qariahEvents';
+import {stripQueryAndFragment} from '@/services/analytics/scrubEventUrls';
 
 // Generous vs a slow-but-working cold start (#53's force-reveal fires at 12s);
 // only fires when navigation truly never happened.
@@ -69,7 +70,7 @@ export function deepLinkTargetPath(url: string): string | null {
 }
 
 /**
- * Mount-once hook (lives in AnalyticsConnector, inside the router context).
+ * Mount-once hook (lives in QariahRootEffects, inside the router context).
  * `pathname` must be the live expo-router pathname.
  */
 export function useDeepLinkWatchdog(pathname: string): void {
@@ -150,13 +151,15 @@ export function useDeepLinkWatchdog(pathname: string): void {
           level: 'warning',
           tags: {scope: 'navigation', link_cold: String(cold)},
           extra: {
-            url,
+            // @ai No query string and no fragment: a link can carry a secret
+            // (the QF OAuth code, issue #609). The target path stays.
+            url: stripQueryAndFragment(url),
             target_path: targetPath,
             pathname_at_check: landedOn,
             elapsed_ms: Date.now() - receivedAt,
           },
         });
-        analyticsService.trackDeepLinkDropped({
+        qariahAnalytics.trackDeepLinkDropped({
           target_path: targetPath,
           pathname_at_check: landedOn,
           cold,

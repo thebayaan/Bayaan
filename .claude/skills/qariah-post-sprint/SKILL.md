@@ -64,20 +64,48 @@ These nine steps are the spine of every close-out, defined in full here (no exte
    - **Security pass (conditional).** If the branch touches `services/auth/`, secrets/tokens, signing/keystore config, external-state writes (R2 / TestFlight / Play / QF), the `qariah-media-proxy` Worker, or anything that lands in the public OSS mirror, ALSO run **`/security-review`** on the pending changes and treat its High findings as merge-blockers. Qariah handles QF OAuth (Hydra), R2 credentials, and signing keys with no other security gate — this conditional step *is* that gate.
 3. **Implement review fixes.** Address every High/Medium finding from Step 2 (or justify a deliberate skip in the retro). Re-run the relevant Tier-0/Tier-1 checks after fixing. **Do not merge with an unaddressed High finding.**
 4. **Mark sprint COMPLETE.** Tick the acceptance criteria in `planning/sprint-{N}-plan.md`; move this sprint's row to `Closing` in `planning/ACTIVE_SPRINTS.md`.
-5. **Boot-gate verification — invoke `qariah-boot-gate-verify`** (the single source of truth for hard-rule #5). Pass `variant: debug` for the in-development check; pass **`variant: release, platforms: both`** again before publish — that release/both-platform run is the **Tier 2** gate in `docs/operations/verification-tiers.md`. The skill runs the `.maestro/flows/smoke/` suite (= regression-plan **Stage 1**) as its codified pass. For a **large / risky / RC** sprint (a native-dep change, an upstream-absorption merge, or a broad user-facing feature surface), **also run the Stage-2 `flows/regression/*` suite** — locally or across the BrowserStack fleet — per `docs/operations/regression-test-plan.md`. Do NOT inline your own boot-gate procedure here. An `Overall: FAIL` from the sub-skill is a stop condition — fix the failure before any subsequent step.
+5. **Boot-gate verification — invoke `qariah-boot-gate-verify`** (the single source of truth for hard-rule #5). Pass `variant: debug` for the in-development check; pass **`variant: release, platforms: both`** again before publish — that release/both-platform run is the **Tier 2** gate in `docs/operations/verification-tiers.md`. The skill runs the `.maestro/flows/smoke/` suite (= regression-plan **Stage 1**) as its codified pass. Do NOT inline your own boot-gate procedure here. An `Overall: FAIL` from the sub-skill is a stop condition — fix the failure before any subsequent step. After the release/both run passes, run the other agent cases on the release build. The case steps are in `docs/operations/regression-test-plan.md` → "Case catalog".
+
+   **The case source** (Step 6.6 uses the same one): the `**Test cases:**` lines in `planning/sprint-{N}-tasks.md`, and the Test cases section of `planning/sprint-{N}-plan.md` (it holds the adopted drafts). In policy mode, the source is the Test cases section of `planning/auto-sprints/<date>-plan.md`, plus the tasks file of the run when one exists.
+
+   **Commands.** Android: get the serial from `adb devices`, then run `scripts/with-device-lock.sh --serial=<serial> --label="<what>" -- maestro test <flow or dir>`. iOS: get the udid from `xcrun simctl list devices booted`, then run `maestro --device <udid> test <flow or dir>`. A case with no flow runs by its steps (`adb`, `simctl`).
+   - **Stage 1 agent cases that the smoke suite does not automate:** QP-05 on both platforms, and QP-08 on Android. Android QP-05: read `adb shell dumpsys media_session`. iOS QP-05: drive the steps on the simulator with `maestro --device <udid>`, and assert the mini player (`mini-player-play-pause`, the surah, the reciter).
+   - **The mapped agent cases:** each `agent` or `both` id in the case source that says `queued for Tier 2`, or that has no PASS on the release build yet. For `both`, run the agent part.
+   - **Stage 2, when a risk trigger fires:** read the fired triggers in the plan's Test cases section. Check them again against the diff (`docs/operations/verification-tiers.md` → "When to run the full regression (Stage 2)"). Interactive sprint: run the `agent` cases, and the agent part of the `both` cases, of each area that a fired trigger adds. Start with the regression suite (`maestro test --include-tags=regression .maestro/`, both platforms), then run the cases with no flow by their steps. **Policy mode: do not run this.** Write the trigger's Stage 2 case list for Step 6.6; the PR is held (Step 16). BrowserStack App Automate has no minutes, so write "BrowserStack: not run (no minutes)".
+
+   Write each result (id, platform, PASS, FAIL, `KNOWN` or `NOT RUN — <reason>`) into the retro (Step 7).
+   - A known flow fault (#219, #259; catalog rule R6) is `KNOWN`, not a FAIL. Then run the case by its steps, and record that result.
+   - An agent P0 FAIL is a stop condition, like `Overall: FAIL`.
+   - An agent P0 case whose device is absent (for example the Pixel 3 for PERF-01) is `NOT RUN — no device`. Name it in GATE 2. In policy mode, it also holds the PR (Step 16).
+   - For an agent P1 or P2 FAIL, add a TECH_DEBT row (Step 11) and name it in GATE 2. It does not block the beta.
 6. **Device acceptance-criteria verification.** **Use a RELEASE build for any responsiveness / UX / "does this feel good" check on a physical device (hard-rule #15)** — a debug-over-Metro build runs 5–10× slower + thrashes memory and reads as "unusable" on older low-RAM devices even when the code is fine, so it is only a valid signal for *functional* acceptance (the thing works), never for performance. If you leave a build on a real device for the user to try, leave a release build (standalone, no Metro) unless they're actively iterating on uncommitted JS.
-7. **Retrospective** at `planning/retro-sprint-{N}.md`. **Record which verification tier ran** (and the skip rationale if Tier 2 was skipped) per `docs/operations/verification-tiers.md`. **Also record whether the regression suite was extended** (Step 6.5) — which flows/matrix rows/probes were added or updated, or an explicit "no regression-suite change owed."
+7. **Retrospective** at `planning/retro-sprint-{N}.md`. **Record which verification tier ran** (and the skip rationale if Tier 2 was skipped) per `docs/operations/verification-tiers.md`, with the case results from Step 5. **Also record whether the regression suite was extended** (Step 6.5) — which flows/catalog cases/probes were added or updated, or an explicit "no regression-suite change owed." Also record which owner case became an automated case, or why none could.
 
 ### Step 6.5 — Regression-suite maintenance (keep the harness in step with the app)
 
-The regression harness (`.maestro/flows/` + the `docs/operations/regression-test-plan.md` coverage matrix) only stays a real safety net if it grows with the app. **After each sprint, ask: did this sprint add, change, or remove a user-facing feature / screen / flow, or flip a feature-flag that exposes a surface?**
+The regression harness (`.maestro/flows/` + the case catalog in `docs/operations/regression-test-plan.md`) only stays a real safety net if it grows with the app. **After each sprint, ask: did this sprint add, change, or remove a user-facing feature / screen / flow, or flip a feature-flag that exposes a surface?**
 
-- **Added / changed a surface** → add or update the matching Maestro flow. A **core happy-path** (launch/tab/browse/play/mushaf class) belongs in `flows/smoke/` (it runs every build in Stage 1); a **deeper or feature-specific** path belongs in a `flows/regression/*` suite (Stage 2). Add the corresponding **row to the coverage matrix** (section A–N, with its `Stage` + `How` = M/✋/📈), and — if the feature warrants field observability — a **telemetry probe** row (the instrument-don't-gate posture: a watchdog/analytics event over a brittle gate). **Verify the new/updated flow green** as part of the Step 5 boot-gate run on the local device.
-- **Removed / disabled a feature** → prune or move its flow + matrix row to the "out of scope (disabled flags)" section, so a red flow for a gone feature never blocks a build.
+- **Added / changed a surface** → add or update its **catalog case** in the area table (steps, pass result, Pri, Who, Maestro, When). Use the next free id of the area; never reuse a dropped id. Then add or update the matching Maestro flow when an agent can run the case. A **core happy-path** (launch/tab/browse/play/mushaf class) belongs in `flows/smoke/` and a `Stage 1` case (it runs every build); a **deeper or feature-specific** path belongs in a `flows/regression/*` suite and a `Stage 2` case. If the feature warrants field observability, add a **telemetry probe** too (the instrument-don't-gate posture: a watchdog/analytics event over a brittle gate) and a `Stage 3` case or a 3c exit criterion that reads it. If a new path does not match a row of the catalog's path table, add a row. **Verify the new/updated flow green now**, on the release build that Step 5 installed: `scripts/with-device-lock.sh --serial=<serial> --label="step-6.5" -- maestro test <flow>` on Android, and `maestro --device <udid> test <flow>` on iOS.
+- **Removed / disabled a feature** → prune or move its flow + catalog case to the "out of scope (disabled flags)" section, so a red flow for a gone feature never blocks a build.
 - **testID debt** → if a new flow had to fall back to point-taps / text selectors (see `.maestro/README.md`), file/append the `testID` follow-up so the flow can be made deterministic.
-- **No user-facing surface changed** (infra / upstream-absorption / doc / ops-only sprint) → state "no regression-suite change owed" in the retro. Don't invent flows for a binary-identical tree.
+- **Shrink the owner time — every interactive sprint.** Skip this item in policy mode (the daily auto-sprint). Convert at least one `owner` case to an automated case when one can be converted. Pick a case whose steps need no physical touch, audio, lock screen or real account. Most often it is a check that an agent can drive with Maestro on the emulator or a simulator. (XCUITest on a physical iPhone comes later; it does not exist yet.) Write the flow and run it green as in the first item. Then change the case's Who to `agent` (or `both`), and fill its Maestro column. Record the case id and the flow path in the retro. When no owner case can be converted, write the reason in the retro.
+- **No user-facing surface changed** (infra / upstream-absorption / doc / ops-only sprint) → state "no regression-suite change owed" in the retro. Don't invent flows for a binary-identical tree. The owner-case conversion above still applies when an interactive sprint runs Tier 2.
 
 This is what makes the suite cover "all features over time" without anyone re-auditing the whole app each sprint — coverage accretes one sprint at a time at the moment the feature ships.
+
+### Step 6.6 — The owner case list (GATE 2)
+
+The owner runs the owner cases on the published beta. Give the owner only the cases for this sprint's changes — never the whole catalog. Make the list after Step 6.5, so that it uses the updated catalog:
+
+1. Collect the case ids from the case source (Step 5).
+2. Add the Stage 1 path, QP-00 to QP-12: about 25 min on the Android test phone, plus about 15 min on the iPhone (about 40 min in all). On the iPhone, skip QP-00 and QP-02: the iOS beta (`com.qariah.app.beta`) is a separate app, so it installs fresh.
+3. For each risk trigger that fired (Step 5), add the `owner` and `both` cases of the areas it adds.
+4. Keep only the cases whose Who is `owner`, `both`, or a split value with an owner part. Remove duplicates.
+5. Find the build's QF environment. A build that is not from `qariah-main` uses QF prelive, and it is not the production candidate. For such a build, move each **RC only** case to a deferred list, "Run on the RC". Also move each case that the release test plan marks RC only. Do not put these cases in this build's owner list or in its time estimate, so the owner does not run them twice.
+6. Policy mode, when a trigger fired: add a third list, "Stage 2 held (<triggers>)", with the agent and owner case ids that the trigger adds.
+7. Estimate the owner time with the catalog rule ("Owner time estimate").
+
+Write the lists into the handoff (Step 13, "Owner test cases") in this form: `Owner test cases for <build>: QP-00 to QP-12, AUTH-01 (iOS), … — about <N> min. Run on the RC: UPG-05, …`. In policy mode, also write the ids to `ownerCases` in `build/auto-sprint-last.json` (Step 14b, item 5). Owner cases never block the beta upload. A production promotion needs them, and the "Run on the RC" lists too (`regression-test-plan.md` → "Production promotion gate").
 8. **Update CLAUDE.md — rotation discipline (2026-07-19).** Prepend the new dated entry under `## Last updated`, then:
    - Fold the sprint's new standing rules into the themed **"Standing rules (consolidated)"** section — dedupe against what's already there (extend an existing rule rather than adding a near-duplicate). The themed section is the canonical home; the dated entry may still narrate them.
    - Keep only the **2–3 newest** dated entries in full: collapse the now-oldest full entry into a one-liner in **"Dated history (collapsed)"** (date — title + PR — outcome clause — pointer to retro/handoff), after verifying its rules made it into the themed section.
@@ -167,7 +195,8 @@ Required sections:
 - **What didn't land** — partial scope + why (blocker, deferred, deprioritized).
 - **Deferred to Sprint N+1** — the explicit pickup list. Bullet per item with enough context to act cold. **This is the primary input to the next kickoff.** Cross-ref TECH_DEBT row #s + the rationale.
 - **New standing rules** — anything worth promoting into CLAUDE.md hard-rules.
-- **Boot-gate result** — iOS + Android verification record.
+- **Boot-gate result** — iOS + Android verification record, with the Step 5 case results.
+- **Owner test cases** — the Step 6.6 lists: the owner case ids with the time estimate, the "Run on the RC" list, and (policy mode) the "Stage 2 held" list.
 - **TestFlight build** — if applicable, build number + delivery UUID + bundle ID variant (prod vs `.beta`).
 
 Then update `HANDOFF.md` to point at the new per-sprint file (one-line edit).
@@ -194,7 +223,7 @@ Both platform archive scripts pick their variant from the **current git branch**
 ### The cadence runs Step 14 in two moments
 
 1. **Before merging the sprint PR — beta on both platforms.** Sprint branch is checked out. `ios-archive.sh --upload` ships an iOS beta to TestFlight; `android-archive.sh --bundle` builds the AAB → upload to Play internal testing. The beta is what shakes out P0 issues the boot-gate + emulator pass missed.
-2. **Sometime after the sprint PR merges — prod publish.** When the previous sprint's beta has been tester-validated (typically the next sprint's close, timing at user discretion), checkout `qariah-main` and run both scripts again — `ios-archive.sh --upload` (prod TestFlight) and `android-archive.sh --bundle` (QF-prod AAB for the Play production track). The two builds usually share the same SHA (Qariah's 1-day sprint cadence means main HEAD = beta SHA at most promote moments); if main has advanced since the beta shipped, prod will include commits that did not go through a beta cycle — call that out before confirming.
+2. **Sometime after the sprint PR merges — prod publish.** Follow `docs/operations/regression-test-plan.md` → "Production promotion gate" for the test steps: Stage 1 and the Stage 2 P0/P1 cases on the candidate, the RC-only cases, the "Run on the RC" lists of the sprint handoffs, the soak, then the Stage 3 exit criteria. The promotion is the owner's decision. When the previous sprint's beta has been tester-validated (typically the next sprint's close, timing at user discretion), checkout `qariah-main` and run both scripts again — `ios-archive.sh --upload` (prod TestFlight) and `android-archive.sh --bundle` (QF-prod AAB for the Play production track). The two builds usually share the same SHA (Qariah's 1-day sprint cadence means main HEAD = beta SHA at most promote moments); if main has advanced since the beta shipped, prod will include commits that did not go through a beta cycle — call that out before confirming.
 
 Pre-checks (apply to both beta and prod runs, both platforms):
 - Step 5 boot-gate (iOS + Android) is GREEN — confirm by re-invoking `qariah-boot-gate-verify` with `variant: release` against the publish-target SHA. **Do not proceed if `Overall: FAIL`.**
@@ -254,18 +283,24 @@ measures the wrong build (the 1718 omission on 2026-08-16).
    node scripts/stamp-fixed-in.mjs --build=<build> --pr=<sprint-pr> --pr=<draft-n>... --issues=<refs> --apply
    ```
    `prod-close.mjs` keys on the label at production time.
+
+   **Policy mode: run the dry run only.** Do not run `--apply` here. Write the exact `--apply`
+   command to `stampCommand` in `build/auto-sprint-last.json` (item 5). Step 16 runs it after the
+   merge. Reason: Step 16 can hold the PR, and a stamped issue leaves the loop's open work while
+   `qariah-main` does not have the fix yet.
 2. **Ledger.** Append one line per issue under `## Fixed in build` in
    `docs/operations/triage-state.md`: `` - #n — fixed-in:<build> — <one-line what> (PR #<sprint-pr>) ``.
    The lifecycle pass closes the issue once its signal is quiet on builds ≥ that number
    (not a `behind-flag:` issue — only `prod-close.mjs` closes those).
 3. **Check.** `node scripts/daily-card.mjs --release-watch` must not name this build as
-   "no issue says it fixes anything". When the build truly fixes nothing, say so in the handoff.
+   "no issue says it fixes anything". In policy mode, run this check after Step 16 applies the
+   stamp; a held PR has no stamp yet, so the check names the build until the merge. When the build truly fixes nothing, say so in the handoff.
 4. **Rollout watch.** Add `<build>` to `engagement.buildsToWatch` in
    `docs/operations/active-rollout.json` (a JSON edit; keep the array sorted). Standing rule:
    a new build joins `buildsToWatch` the day it ships.
 5. **Audit.** Write `build/auto-sprint-last.json` (gitignored):
-   `{date, branch, sprintPr, builds:{ios,android}, deliveryUuid, playTrack, fixed:[n…], adopted:[pr…], held:[{n,question}], merged:false}`.
-   The daily card's `SHIPPED` section reads it; Step 16 flips `merged`.
+   `{date, branch, sprintPr, builds:{ios,android}, deliveryUuid, playTrack, fixed:[n…], adopted:[pr…], held:[{n,question}], ownerCases:{owner:[id…], runOnRc:[id…], stage2Held:[id…]}, stampCommand, merged:false, mergeBlockedBy}`.
+   The daily card's `SHIPPED` section reads it; Step 16 flips `merged` or sets `mergeBlockedBy`. `ownerCases` holds the Step 6.6 lists. `scripts/daily-card.mjs` does not print them yet, so the run prints them under the card (`qariah-sprint-run`, policy mode).
 6. Commit the ledger + rollout JSON on the sprint branch (they ride the sprint PR).
 
 ## Step 15 — Close the sprint in `ACTIVE_SPRINTS.md`
@@ -284,16 +319,24 @@ checklist; every item must be true, in this order, before the merge:
 
 1. Tier 1 green (Step 1) · 2. `/code-review` with no High (Step 2–3) · 3. Tier-2 release
 boot-gate `Overall: PASS` on both platforms (Step 5) · 4. iOS upload succeeded · 5. Android
-upload succeeded (Step 14) · 6. no hard-stop fired during the run.
+upload succeeded (Step 14) · 6. no hard-stop fired during the run · 7. no Stage 2 risk
+trigger fired (Step 5) · 8. no agent P0 case is `NOT RUN — no device` (Step 5).
+
+Items 7 and 8 hold the PR for the owner; they are not failures. Set `mergeBlockedBy` in
+`build/auto-sprint-last.json` to `Stage 2 held (<triggers>)` or `P0 not run — no device
+(<ids>)`, so the card's `SHIPPED` line names the reason. The Step 6.6 lists go to the owner.
 
 ```bash
 gh pr merge <sprint-pr> -R omar-zarka/qariah-v2 --merge --delete-branch   # NEVER --squash: the build number is the commit count
 git -C ~/claude/qariah-v2 worktree remove ../qariah-v2-auto-<date>
 ```
 
-Then set `merged: true` in `build/auto-sprint-last.json`, remove `.claude/.autonomous-run`,
-and print the card. **Any unmet item → do not merge.** Leave the PR open, keep the marker off,
-and write the unmet item into the card's `SHIPPED` section (`merged: no — <reason>`). The
+Then run the Step 14b stamp: the `stampCommand` from `build/auto-sprint-last.json` (it ends in
+`--apply`). A second run is safe: the script keeps the lower build, and it finds its comment
+marker and posts nothing. Then set `merged: true` in `build/auto-sprint-last.json`, remove
+`.claude/.autonomous-run`, and print the card. **Any unmet item → do not merge.** Leave the PR open, keep the marker off,
+and write the unmet item into the card's `SHIPPED` section (`merged: no — <reason>`). Do not
+run `stampCommand`: print it under the card, so the owner runs it after a hand merge. The
 owner merges by hand or the next day's run re-adopts nothing (the sprint PR is not a draft, so
 it is not re-adopted) — say so.
 

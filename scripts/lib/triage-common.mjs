@@ -392,7 +392,10 @@ export function listOpenPulls(o = {}) {
   return kept;
 }
 
-const PALETTE = {
+// The colour of each label a triage lane creates. A label that is not here gets
+// grey (`ededed`). The telemetry lanes (sentry-triage, posthog-triage,
+// play-vitals-triage) kept their own copy of this table until TECH_DEBT #246.
+export const PALETTE = {
   'app-store': '999999',
   'play-store': '3ddc84',
   testflight: '0d96f2',
@@ -401,6 +404,12 @@ const PALETTE = {
   enhancement: 'a2eeef',
   bug: 'd73a4a',
   crash: 'b60205',
+  anr: 'd93f0b',
+  sentry: '5319e7',
+  posthog: '1d4aff',
+  investigate: '0e8a16',
+  regression: 'b60205',
+  'user-impacting': 'e11d21',
   'severity:critical': 'b60205',
   'severity:high': 'd93f0b',
   'severity:medium': 'fbca04',
@@ -420,17 +429,15 @@ export function ensureLabels(labels, dryRun) {
   }
 }
 
-// Return a Set of already-filed marker IDs for a lane.
-//   label        — the lane's primary GitHub label (scopes the listing)
-//   markerPrefix — e.g. 'play-review-id:' (matched exactly inside the body)
-// In --dry-run a listing failure is non-fatal (we file nothing anyway); in a
-// real run we refuse to file without a working dedup check (never double-file).
-export function existingMarkers(label, markerPrefix, {dryRun} = {}) {
+// The issues a lane has filed so far (every state, newest first, up to `limit`),
+// for dedup. The lane's primary label scopes the listing.
+// In --dry-run a listing failure is non-fatal (we file nothing anyway) and the
+// result is []; in a real run we refuse to file without a working dedup check
+// (never double-file).
+export function listLaneIssues(label, {dryRun, limit = 800} = {}) {
   ensureLabels([label], dryRun);
-  const set = new Set();
-  let existing;
   try {
-    existing = listIssues({state: 'all', labels: label, limit: 800});
+    return listIssues({state: 'all', labels: label, limit});
   } catch (e) {
     console.warn(
       `  ⚠ could not list existing GitHub issues for dedup: ${e.message}`,
@@ -439,18 +446,33 @@ export function existingMarkers(label, markerPrefix, {dryRun} = {}) {
       console.error('  refusing to file without a working dedup check.');
       process.exit(1);
     }
-    return set;
+    return [];
   }
+}
+
+// Every ID that follows `markerPrefix` (e.g. 'play-review-id:') in the title or
+// body of these issues. The prefix is matched exactly. Returns a Set.
+export function markersIn(issues, markerPrefix) {
+  const set = new Set();
   const re = new RegExp(
     markerPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^\\s>]+)',
     'g',
   );
-  for (const e of existing) {
+  for (const e of issues) {
     const blob = `${e.title}\n${e.body || ''}`;
     let m;
     while ((m = re.exec(blob))) set.add(m[1]);
   }
   return set;
+}
+
+// Return a Set of already-filed marker IDs for a lane.
+//   label        — the lane's primary GitHub label (scopes the listing)
+//   markerPrefix — e.g. 'play-review-id:' (matched exactly inside the body)
+// A lane that reads two markers lists the issues once with listLaneIssues()
+// and calls markersIn() for each prefix.
+export function existingMarkers(label, markerPrefix, {dryRun} = {}) {
+  return markersIn(listLaneIssues(label, {dryRun}), markerPrefix);
 }
 
 // One-line-safe GitHub issue title (no newlines, capped at 140 chars).

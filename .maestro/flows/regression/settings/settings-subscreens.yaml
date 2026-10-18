@@ -1,4 +1,4 @@
-# K1/K2 — Settings index renders + a sub-screen navigates and back returns.
+# SET-01 (matrix K1/K2) — Settings index renders + a sub-screen navigates and back returns.
 # Grounded on-device: index sections ACCOUNT / APPEARANCE / AUDIO & PLAYBACK / QURAN /
 # APP & DATA / FEEDBACK; the Mushaf Settings sub-screen shows "Arabic Font Size" + "PAGE DESIGN".
 appId: com.qariah.app

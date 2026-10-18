@@ -133,7 +133,7 @@ flowchart TB
     T1["Tier 1<br/>tsc · test:ci · lint · branding · url-leak"]:::gate
     CR["/code-review<br/>+ /security-review when auth / secrets / external state"]:::gate
     T2["Tier 2 = boot-gate release BOTH<br/>Stage 1 smoke · A→Jest · B→Maestro/ADB"]:::gate
-    S2["Stage 2 BrowserStack regression<br/>BLOCKED: App Live, not App Automate"]:::blocked
+    S2["Stage 2 full regression<br/>local runner; BrowserStack: no minutes<br/>policy mode: a trigger holds the PR"]:::blocked
     S65["Step 6.5 regression flow"]:::exists
   end
 
@@ -144,7 +144,7 @@ flowchart TB
     IOS["ios-archive.sh --upload<br/>TestFlight internal"]:::exists
     AND["android-archive.sh --upload=internal<br/>Play internal"]:::exists
     S14B["Step 14b fixed-in:&lt;build&gt;<br/>ledger + label + buildsToWatch"]:::new
-    S16["Step 16 gh pr merge --merge<br/>all six conditions"]:::new
+    S16["Step 16 gh pr merge --merge<br/>every merge.requiresAll condition"]:::new
     CARD["Daily card = GATE 2<br/>SHIPPED · HELD · REPLY DRAFTS · CI FOLLOW-UP"]:::new
   end
 

@@ -64,6 +64,7 @@ import {
   isShadowRun,
   listIssues,
 } from './lib/triage-common.mjs';
+import {createSentryClient, sentryConfig} from './lib/sentry-client.mjs';
 import {parseTriageState} from './lib/triage-taxonomy.mjs';
 
 const args = Object.fromEntries(
@@ -75,15 +76,8 @@ const args = Object.fromEntries(
 // Shadow mode (scripts/run-start.sh triage --shadow) forces a dry run: no
 // GitHub close and no Sentry resolve.
 const DRY = !!args['dry-run'] || isShadowRun();
-const S = {
-  token: process.env.SENTRY_WRITE_TOKEN,
-  org: process.env.SENTRY_ORG || 'qariah',
-  project: process.env.SENTRY_PROJECT || 'qariahv2',
-  host: (process.env.SENTRY_REGION_HOST || 'https://de.sentry.io').replace(
-    /\/$/,
-    '',
-  ),
-};
+// The write token: the read token cannot PUT.
+const S = sentryConfig({tokenVars: ['SENTRY_WRITE_TOKEN']});
 
 function resolveTarget() {
   if (args['from-rollout']) {
@@ -152,21 +146,7 @@ async function flagState(key, build) {
   return out;
 }
 
-async function sentry(path, init) {
-  const res = await fetch(`${S.host}/api/0${path}`, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${S.token}`,
-      'Content-Type': 'application/json',
-      ...(init?.headers || {}),
-    },
-  });
-  if (!res.ok)
-    throw new Error(
-      `Sentry ${res.status} ${init?.method || 'GET'} ${path}: ${(await res.text()).slice(0, 200)}`,
-    );
-  return res.status === 204 ? null : res.json();
-}
+const sentry = createSentryClient(S);
 
 async function resolveSentry(shortId) {
   if (!S.token) return {status: 'skipped', why: 'SENTRY_WRITE_TOKEN not set'};

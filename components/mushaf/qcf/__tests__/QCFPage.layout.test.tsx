@@ -153,6 +153,8 @@ jest.mock('@/store/mushafSettingsStore', () => ({
 jest.mock('@/store/mushafPlayerStore', () => ({
   useMushafPlayerStore: (sel: any) =>
     sel({currentVerseKey: null, playbackState: 'idle'}),
+  // Upstream #329: QCFPage reads the playing verses through this hook.
+  usePlaybackVerseKeys: () => [],
 }));
 const mockSelectionState = {
   selectedVerseKeys: [],
@@ -256,5 +258,27 @@ describe('QCFPage geometry follows the metrics it is given (GH #364)', () => {
     expect(canvas.width).toBeCloseTo(DEFAULT_CONTENT_WIDTH, 5);
     expect(canvas.height).toBeCloseTo(DEFAULT_CONTENT_HEIGHT, 5);
     expect(canvas.marginTop).toBeCloseTo(DEFAULT_PAGE_PADDING_TOP, 5);
+  });
+});
+
+// @ai — TECH_DEBT #272: the rotation stage counts each commit of a page as a
+// draw and drops its portrait snapshot. A page whose font is ready must not
+// set `fontReady` again when the font load ends: on the 2026-10-18 device
+// run that one empty commit after each mount dropped the snapshot at the
+// Mushaf 1440 turns. React skips such a render in this test renderer (and
+// not on the device), so the guard reads the source.
+describe('QCFPage commits (TECH_DEBT #272)', () => {
+  it('sets fontReady after the font load only for a page that was not ready', () => {
+    const source = require('fs').readFileSync(
+      require('path').join(__dirname, '..', 'QCFPage.tsx'),
+      'utf8',
+    );
+    expect(source).toMatch(
+      /const wasReady = qcfFontLoader\.isReady\(pageNumber\);/,
+    );
+    expect(source).toMatch(
+      /if \(!cancelled && !wasReady\) setFontReady\(true\);/,
+    );
+    expect(source).not.toMatch(/if \(!cancelled\) setFontReady\(true\);/);
   });
 });

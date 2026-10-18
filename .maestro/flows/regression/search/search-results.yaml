@@ -1,4 +1,4 @@
-# J1/J2 — Search: type a query → real-time surah + reciter results → tap a result → destination.
+# SRC-01 (matrix J1/J2) — Search: type a query → real-time surah + reciter results → tap a result → destination.
 # Grounded: placeholder "Search surahs or reciters"; query "baqara" yields "2. Al-Baqarah"
 # (+ "The Cow" translation) and reciter rows (Hafs / Warsh).
 appId: com.qariah.app

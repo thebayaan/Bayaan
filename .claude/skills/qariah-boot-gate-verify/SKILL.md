@@ -53,7 +53,7 @@ Skip steps that don't apply, but explicitly note each skip with one-line reason.
 
 ### Automated flows (Maestro) — the codified Stage-1 pass
 
-The `.maestro/flows/smoke/` suite encodes exactly the assertions below (launch past splash · all 5 tabs render · browse → single-rewaya reciter → **surah rows render, not skeleton (#114)** · Mushaf opens past the DigitalKhatt spinner) as portable YAML that runs **identically on a local attached device and on BrowserStack** — this is Stage 1 of `docs/operations/regression-test-plan.md`. Prefer it as the mechanical pass:
+The `.maestro/flows/smoke/` suite encodes exactly the assertions below (launch past splash · all 5 tabs render · browse → single-rewaya reciter → **surah rows render, not skeleton (#114)** · Mushaf opens past the DigitalKhatt spinner) as portable YAML that runs **identically on a local attached device and on BrowserStack** — this is Stage 1 of `docs/operations/regression-test-plan.md`. The four flows automate the Stage 1 agent cases QP-01, QP-03, QP-04 and QP-09 of that doc's case catalog. The other Stage 1 agent cases (QP-05, QP-08) are not part of this gate: `qariah-post-sprint` Step 5 runs them after this skill passes. Prefer it as the mechanical pass:
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 21)

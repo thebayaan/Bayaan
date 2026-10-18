@@ -11,9 +11,10 @@
 # What it does:
 #   1. Checks Node. The triage scripts need Node 20 or later (global fetch, node:test).
 #      The cloud VM has Node 22 on PATH (docs/operations/cloud-triage.md).
-#   2. Does NOT run `npm ci`. The triage scripts import only Node built-in modules and
-#      files under scripts/, so they need no node_modules. (Checked 2026-09-27 for every
-#      script that docs/operations/cloud-triage.md lists.)
+#   2. Does NOT run `npm ci`. The triage scripts import only Node built-in modules, files
+#      under scripts/, and config/branding.js (through scripts/lib/app-ids.mjs; it has no
+#      top-level import), so they need no node_modules. (Checked 2026-09-27 for every
+#      script that docs/operations/cloud-triage.md lists; checked again 2026-10-12.)
 #   3. Writes the App Store Connect key file from APP_STORE_CONNECT_API_KEY_P8_B64
 #      (base64 of the .p8 file) to
 #        $HOME/.appstoreconnect/private_keys/AuthKey_<APP_STORE_CONNECT_API_KEY_ID>.p8
@@ -21,7 +22,8 @@
 #      also reads the variable directly.
 #   4. Writes the Google Play service-account key from GOOGLE_PLAY_SA_JSON_B64 (base64 of
 #      the JSON file) to $HOME/.android/play-service-account.json, the default path of
-#      play-vitals.mjs, asc-phased-release.mjs and lib/anr-card.mjs.
+#      scripts/lib/google-play-auth.mjs (play-vitals.mjs, asc-phased-release.mjs and
+#      lib/anr-card.mjs use it).
 #   5. Installs the GitHub CLI when it is missing (the cloud VM has no `gh`; found by the
 #      first shadow run on 2026-09-27). It uses the Ubuntu package (`apt-get install gh`).
 #      Then it checks that `gh api` reaches the repository over REST.
@@ -145,9 +147,11 @@ fi
 # does not stop the other probes and does not change the exit code: the run continues, and
 # the report names the service that has no data. Skipped when a value it needs is missing
 # (step 5 already printed a FAIL line for that).
-probe_out="$(SA_FILE="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$sa}" node -e '
+# Node fetch (undici) tries only the IPv6 address on a hung IPv6 route, where curl works,
+# so the probe runs with --dns-result-order=ipv4first (CLAUDE.md, 2026-08-15).
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+probe_out="$(SA_FILE="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$sa}" LIB_DIR="$here/../lib" node --dns-result-order=ipv4first -e '
   const {readFileSync} = require("fs");
-  const {createSign} = require("crypto");
   const env = process.env;
   const short = s => String(s || "").replace(/\s+/g, " ").slice(0, 100);
   const reason = async r => {
@@ -180,19 +184,21 @@ probe_out="$(SA_FILE="${GOOGLE_PLAY_SERVICE_ACCOUNT_JSON:-$sa}" node -e '
     let sa = null;
     try { sa = JSON.parse(readFileSync(env.SA_FILE, "utf8")); } catch {}
     if (!sa) return console.log("probe play-reporting: skipped (no service-account file)");
+    // The token comes from scripts/lib/google-play-auth.mjs and the package name from
+    // config/branding.js (through scripts/lib/app-ids.mjs): the same sources the triage scripts use.
+    const lib = f => import(require("url").pathToFileURL(require("path").join(env.LIB_DIR, f)).href);
+    const {mintPlayToken} = await lib("google-play-auth.mjs");
+    const {ANDROID_PACKAGE_NAME} = await lib("app-ids.mjs");
     await probe("play-reporting", [], async () => {
-      const b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url");
-      const now = Math.floor(Date.now() / 1000);
-      const u = `${b64({alg: "RS256", typ: "JWT"})}.${b64({iss: sa.client_email,
-        scope: "https://www.googleapis.com/auth/playdeveloperreporting",
-        aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 600})}`;
-      const sig = createSign("RSA-SHA256").update(u).sign(sa.private_key, "base64url");
-      const tok = await fetch("https://oauth2.googleapis.com/token", {method: "POST", signal: t(),
-        headers: {"content-type": "application/x-www-form-urlencoded"},
-        body: new URLSearchParams({grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${u}.${sig}`})});
-      if (!tok.ok) return tok;
-      const {access_token} = await tok.json();
-      return fetch("https://playdeveloperreporting.googleapis.com/v1beta1/apps/com.qariah.app/crashRateMetricSet", {
+      let access_token;
+      try {
+        access_token = await mintPlayToken(sa, {scope: "reporting", ttlSeconds: 600, signal: t()});
+      } catch (e) {
+        // The token endpoint refused the key: report it like any other failed GET.
+        if (e.name === "PlayAuthError") return {ok: false, status: e.status, text: async () => e.bodyText};
+        throw e;
+      }
+      return fetch(`https://playdeveloperreporting.googleapis.com/v1beta1/apps/${ANDROID_PACKAGE_NAME}/crashRateMetricSet`, {
         headers: {authorization: `Bearer ${access_token}`}, signal: t()});
     });
   })();

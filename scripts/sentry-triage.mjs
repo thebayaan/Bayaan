@@ -58,11 +58,15 @@
 // cold-start / init / OOM categories, so the cold-start answer (Tafseer DB) and
 // the OOM memory state aren't buried.
 
-import {execFileSync} from 'node:child_process';
 import crypto from 'node:crypto';
-import {writeFileSync, mkdtempSync} from 'node:fs';
-import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {writeFileSync} from 'node:fs';
+import {createSentryClient, sentryConfig} from './lib/sentry-client.mjs';
+import {
+  createIssue,
+  ensureLabels,
+  listLaneIssues,
+  markersIn,
+} from './lib/triage-common.mjs';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -87,14 +91,8 @@ if (flag('help')) {
   process.exit(0);
 }
 
-const TOKEN = process.env.SENTRY_READ_TOKEN;
-const ORG = process.env.SENTRY_ORG || 'qariah';
-const PROJECT = process.env.SENTRY_PROJECT || 'qariahv2';
-const HOST = (process.env.SENTRY_REGION_HOST || 'https://de.sentry.io').replace(
-  /\/$/,
-  '',
-);
-const GH_REPO = process.env.GH_REPO || 'omar-zarka/qariah-v2';
+const SENTRY = sentryConfig();
+const {token: TOKEN, org: ORG, project: PROJECT} = SENTRY;
 
 const DRY_RUN = flag('dry-run');
 // Sentry's free plan only accepts these stats periods. Clamp anything else
@@ -300,29 +298,7 @@ const KNOWLEDGE = [
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-async function sentry(path) {
-  const url = `${HOST}/api/0${path}`;
-  const res = await fetch(url, {headers: {Authorization: `Bearer ${TOKEN}`}});
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Sentry ${res.status} on ${path}: ${body.slice(0, 300)}`);
-  }
-  return res.json();
-}
-
-function gh(args, {input} = {}) {
-  try {
-    return execFileSync('gh', args, {
-      encoding: 'utf8',
-      input,
-      env: process.env,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }).trim();
-  } catch (e) {
-    const msg = (e.stderr || e.stdout || e.message || '').toString();
-    throw new Error(`gh ${args.join(' ')} failed: ${msg.slice(0, 400)}`);
-  }
-}
+const sentry = createSentryClient(SENTRY);
 
 const haystack = i =>
   [i.title, i.culprit, i?.metadata?.value, i?.metadata?.type]
@@ -490,37 +466,6 @@ function signature(i) {
     .slice(0, 16);
 }
 
-function ensureLabels(labels) {
-  if (DRY_RUN) return;
-  const palette = {
-    sentry: '5319e7',
-    bug: 'd73a4a',
-    'severity:critical': 'b60205',
-    'severity:high': 'd93f0b',
-    'severity:medium': 'fbca04',
-    'severity:low': 'c2e0c6',
-    android: '3ddc84',
-    ios: 'a2d2ff',
-    'user-impacting': 'e11d21',
-  };
-  for (const l of labels) {
-    try {
-      gh([
-        'label',
-        'create',
-        l,
-        '--repo',
-        GH_REPO,
-        '--color',
-        palette[l] || 'ededed',
-        '--force',
-      ]);
-    } catch {
-      /* label exists / race — fine */
-    }
-  }
-}
-
 // ---------------------------------------------------------------------------
 // Main
 // ---------------------------------------------------------------------------
@@ -557,9 +502,11 @@ async function main() {
   // 3. Dedup against already-filed GitHub issues (by embedded marker / shortId).
   // Ensure the `sentry` label exists first, so the `--label` filter below
   // works on the very first run (when no issue has created it yet).
-  if (!DRY_RUN)
-    ensureLabels([
-      LABEL,
+  // Make the labels first. listLaneIssues() makes the `sentry` label itself, so
+  // its label filter works on the very first run. In a real run it exits when
+  // it cannot list.
+  ensureLabels(
+    [
       'bug',
       'severity:critical',
       'severity:high',
@@ -568,42 +515,16 @@ async function main() {
       'android',
       'ios',
       'user-impacting',
-    ]);
-  let alreadyFiled = new Set(); // shortIds
-  let alreadyFiledSigs = new Set(); // signal signatures
-  let alreadyFiledTokens = new Set(); // signal tokens (from filed-issue bodies)
-  try {
-    const existing = JSON.parse(
-      gh([
-        'issue',
-        'list',
-        '--repo',
-        GH_REPO,
-        '--label',
-        LABEL,
-        '--state',
-        'all',
-        '--limit',
-        '500',
-        '--json',
-        'title,body',
-      ]),
-    );
-    for (const e of existing) {
-      const blob = `${e.title}\n${e.body || ''}`;
-      const m = blob.match(/QARIAHV2-[A-Z0-9]+/g);
-      if (m) m.forEach(id => alreadyFiled.add(id));
-      const ms = blob.match(new RegExp(`${SIG_PREFIX}([^\\s>]+)`, 'g'));
-      if (ms) ms.forEach(s => alreadyFiledSigs.add(s.slice(SIG_PREFIX.length)));
-    }
-  } catch (e) {
-    console.warn(
-      `  ⚠ could not list existing GitHub issues for dedup: ${e.message}`,
-    );
-    if (!DRY_RUN) {
-      console.error('  refusing to file without a working dedup check.');
-      process.exit(1);
-    }
+    ],
+    DRY_RUN,
+  );
+  const existing = listLaneIssues(LABEL, {dryRun: DRY_RUN, limit: 500});
+  const alreadyFiled = new Set(); // shortIds
+  const alreadyFiledSigs = markersIn(existing, SIG_PREFIX); // signal signatures
+  const alreadyFiledTokens = new Set(); // signal tokens (from filed-issue bodies)
+  for (const e of existing) {
+    const m = `${e.title}\n${e.body || ''}`.match(/QARIAHV2-[A-Z0-9]+/g);
+    if (m) m.forEach(id => alreadyFiled.add(id));
   }
   // A filed issue's signature covers any not-yet-seen shortId of the same signal.
   for (const sig of alreadyFiledSigs) alreadyFiledTokens.add(sig);
@@ -735,7 +656,6 @@ async function main() {
 
   // 6. File.
   let filed = 0;
-  const tmp = mkdtempSync(join(tmpdir(), 'sentry-triage-'));
   for (const {issue: i, tags, triage, group} of candidates) {
     // A collapsed signal can span platforms — union them across members.
     const memberPlat = new Set(triage.platforms);
@@ -776,20 +696,8 @@ async function main() {
       continue;
     }
 
-    ensureLabels(labels);
-    const bodyFile = join(tmp, `${i.shortId}.md`);
-    writeFileSync(bodyFile, body);
-    const url = gh([
-      'issue',
-      'create',
-      '--repo',
-      GH_REPO,
-      '--title',
-      title,
-      '--body-file',
-      bodyFile,
-      ...labels.flatMap(l => ['--label', l]),
-    ]);
+    ensureLabels(labels, false);
+    const {url} = createIssue({title, body, labels});
     console.log(`  ✅ filed ${i.shortId} → ${url}`);
     filed++;
   }

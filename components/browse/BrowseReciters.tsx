@@ -824,14 +824,11 @@ export default function BrowseReciters({
               onScrollBeginDrag={() => Keyboard.dismiss()}
             />
           ) : (
-            // TECH_DEBT #81 — BrowseGrid hardcodes
-            // keyboardShouldPersistTaps="handled" on its inner LegendList
-            // and doesn't expose the prop on its interface, so passing it
-            // here would be a silent no-op. Upstream chore PR pending.
             <BrowseGrid
               reciters={filteredReciters}
               onReciterPress={handleReciterPress}
               theme={theme}
+              keyboardShouldPersistTaps="handled"
               onScrollBeginDrag={() => Keyboard.dismiss()}
               getRewayatIdForReciter={getRewayatIdForReciter}
               bottomInset={bottomInset}

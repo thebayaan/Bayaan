@@ -1,6 +1,5 @@
 import React, {useCallback, useMemo, useRef} from 'react';
 import {View, Text, Pressable, StyleSheet} from 'react-native';
-import {Feather} from '@expo/vector-icons';
 import {useTheme} from '@/hooks/useTheme';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {usePlayerStore} from '@/services/player/store/playerStore';
@@ -12,7 +11,7 @@ import Color from 'color';
 
 function MiniPlayerInner() {
   const {theme} = useTheme();
-  const {play, pause, stop} = usePlayerActions();
+  const {play, pause} = usePlayerActions();
   const playbackState = usePlayerStore(state => state.playback.state);
   const queueTracks = usePlayerStore(state => state.queue.tracks);
   const currentIndex = usePlayerStore(state => state.queue.currentIndex);
@@ -45,21 +44,17 @@ function MiniPlayerInner() {
     expandPlayerSheet();
   }, []);
 
-  const handleDismiss = useCallback(() => {
-    stop();
-  }, [stop]);
-
   if (stateRestoring || !currentTrack) return null;
 
   const textColor = theme.colors.text;
 
   return (
     // #179 / #401 a11y -- plain View row (not a grouping Pressable) so the
-    // play/pause control and the x are INDIVIDUALLY focusable. A Pressable is
+    // play/pause control is INDIVIDUALLY focusable. A Pressable is
     // `accessible` by default, and on iOS an accessible container ABSORBS its
-    // children into one composed label ("Ad-Dukhan, <reciter>, Close player")
-    // -- which is why neither VoiceOver nor Maestro could reach the x on its
-    // own. The expand action lives on the inner body only.
+    // children into one composed label -- which is why neither VoiceOver nor
+    // Maestro could reach a control on its own. The expand action lives on
+    // the inner body only.
     <View style={styles.row} testID="mini-player-bar">
       <Pressable
         onPress={handlePress}
@@ -104,20 +99,6 @@ function MiniPlayerInner() {
           <PlayIcon color={textColor} size={22} />
         )}
       </Pressable>
-
-      <Pressable
-        onPress={handleDismiss}
-        style={styles.closeButton}
-        hitSlop={10}
-        accessibilityRole="button"
-        accessibilityLabel="Close player"
-        testID="mini-player-close">
-        <Feather
-          name="x"
-          size={18}
-          color={Color(textColor).alpha(0.5).toString()}
-        />
-      </Pressable>
     </View>
   );
 }
@@ -126,9 +107,9 @@ export const MiniPlayer: React.FC = React.memo(MiniPlayerInner);
 
 const styles = StyleSheet.create({
   row: {
-    // #270 — symmetric horizontal insets (was 14) so the artwork and the
-    // play/close cluster sit the same distance from each pill edge (the play
-    // control read cramped against the right edge), even 12px rhythm between
+    // #270 — symmetric horizontal insets (was 14) so the artwork and the play
+    // control sit the same distance from each pill edge (the play control read
+    // cramped against the right edge), even 12px rhythm between
     // every element, and balanced top/bottom padding (was 8/20) so the content
     // is vertically centred in the native BottomAccessory (see #421 below for
     // why the row must fill the accessory frame).
@@ -182,13 +163,6 @@ const styles = StyleSheet.create({
   },
   playButton: {
     width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
-  closeButton: {
-    width: 32,
     height: 36,
     alignItems: 'center',
     justifyContent: 'center',

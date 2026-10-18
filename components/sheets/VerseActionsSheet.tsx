@@ -9,9 +9,12 @@ import {
   Platform,
   LayoutAnimation,
   UIManager,
+  ActivityIndicator, // @ai
+  type StyleProp, // @ai
+  type ViewStyle, // @ai
   Alert,
 } from 'react-native';
-import {useAuth} from '@/services/auth/AuthContext';
+import {useAuthStatus} from '@/services/auth/AuthContext';
 import {ScaledSheet, moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
@@ -21,11 +24,12 @@ import ActionSheet, {
   ScrollView,
 } from 'react-native-actions-sheet';
 import {Feather, MaterialCommunityIcons} from '@expo/vector-icons';
-import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
+import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {syncDeleteToQf} from '@/services/userState/notesSync';
+import type {VerseNote} from '@/types/verse-annotations';
 import {qulDataService} from '@/services/mushaf/QulDataService';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
@@ -46,12 +50,46 @@ import {
 import Color from 'color';
 import {router} from 'expo-router';
 import {usePlayerStore} from '@/services/player/store/playerStore';
-import {useTimestampStore} from '@/store/timestampStore';
-import {findAyahTimestamp} from '@/utils/timestampUtils';
+import {
+  resolvePlayFromHere, // @ai
+  useTimestampStore,
+} from '@/store/timestampStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {getTranslationTextRaw} from '@/utils/translationLookup';
 import * as Clipboard from 'expo-clipboard';
 import {getRewayahShortLabel} from '@/utils/rewayahLabels';
+// @ai-start
+import {showToast} from '@/utils/toastUtils';
+import {
+  formatQuranCitation,
+  hasNoOwnText,
+  joinVerseTexts,
+  noOwnTextMessage,
+} from '@/components/share/rewayahVerseText';
+import {
+  formatVerseCopyText,
+  joinTranslationParts,
+  qulVerseKey,
+  resolveSelectionTexts,
+  selectionPlaybackKeys,
+  selectionTranslationParts,
+  type PendingVerseSelection,
+  type ReadyVerseSelection,
+  type VerseSelectionRequest,
+} from '@/components/share/rewayahVerseSelection';
+import {
+  useRequireSelection,
+  useSelectionVerseTexts,
+  useVerseSelection,
+} from '@/components/share/useVerseSelection';
+import {
+  setSelectionBookmarked,
+  setSelectionHighlight,
+  useSelectionBookmarked,
+  useSelectionHighlightColor,
+} from './verse-actions/selectionAnnotations';
+// @ai-end
+import branding from '@/config/branding';
 import {HighlightContent} from './verse-actions/HighlightContent';
 import {NoteContent} from './verse-actions/NoteContent';
 import {ShareContent} from './verse-actions/ShareContent';
@@ -59,14 +97,11 @@ import {SimilarVersesContent} from './verse-actions/SimilarVersesContent';
 import {TranslationContent} from './verse-actions/TranslationContent';
 import {TafseerContent} from './verse-actions/TafseerContent';
 import {ThemeContent} from './verse-actions/ThemeContent';
-import {CommunityReflectionsContent} from './verse-actions/CommunityReflectionsContent';
-import branding from '@/config/branding';
 import {WBWContent} from './verse-actions/WBWContent';
+import {CommunityReflectionsContent} from './verse-actions/CommunityReflectionsContent';
 import {isFeatureEnabled} from '@/config/featureFlags';
 
 const surahData = require('@/data/surahData.json');
-const quranVerses = require('@/data/quran.json');
-const transliterationData = require('@/data/transliteration.json');
 
 type ActiveScreen =
   | 'highlight'
@@ -78,8 +113,8 @@ type ActiveScreen =
   | 'translation'
   | 'tafseer'
   | 'theme'
-  | 'community-reflections'
   | 'wbw'
+  | 'community-reflections'
   | null;
 
 const SCREEN_TITLES: Record<string, string> = {
@@ -92,8 +127,8 @@ const SCREEN_TITLES: Record<string, string> = {
   translation: 'Translation',
   tafseer: 'Tafseer',
   theme: 'Theme',
-  'community-reflections': 'Community Reflections',
   wbw: 'Word by Word',
+  'community-reflections': 'Community Reflections',
 };
 
 const SHEET_HEIGHT = Dimensions.get('window').height * 0.85;
@@ -105,6 +140,57 @@ if (
 ) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
+
+// @ai-start
+/**
+ * In place of a screen while the selected verses of another rewayah cannot
+ * be named: its verse units are loading or were refused, or the payload
+ * names no verse of it (the unnumbered Fatiha basmala of the Madani and
+ * Basri counts).
+ */
+function SelectionPendingView({
+  selection,
+  theme,
+  style,
+}: {
+  selection: PendingVerseSelection;
+  theme: Theme;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const label = getRewayahShortLabel(selection.rewayah);
+  return (
+    <View style={[pendingStyles.container, style]}>
+      {selection.status === 'loading' ? (
+        <ActivityIndicator size="small" color={theme.colors.textSecondary} />
+      ) : (
+        <Text
+          style={[
+            pendingStyles.text,
+            {color: Color(theme.colors.text).alpha(0.6).toString()},
+          ]}>
+          {selection.status === 'invalid'
+            ? `Not a numbered verse in ${label}.`
+            : `Couldn't load the ${label} text.`}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+const pendingStyles = StyleSheet.create({
+  container: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: moderateScale(40),
+    paddingHorizontal: moderateScale(16),
+  },
+  text: {
+    fontSize: moderateScale(13),
+    fontFamily: 'Manrope-Medium',
+    textAlign: 'center',
+  },
+});
+// @ai-end
 
 export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const {theme} = useTheme();
@@ -129,7 +215,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const surahNumber = payload?.surahNumber ?? 0;
   const ayahNumber = payload?.ayahNumber ?? 0;
   const verseKeys = payload?.verseKeys;
-  const isRange = verseKeys && verseKeys.length > 1;
+  const unitKeys = payload?.unitKeys; // @ai
   const source = payload?.source;
 
   const selectedTranslationId = useMushafSettingsStore(
@@ -139,218 +225,240 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const mushafRewayah = useMushafSettingsStore(s => s.rewayah);
   const resolvedRewayah = payload?.rewayah ?? mushafRewayah;
 
-  const {arabicText, translation, transliteration} = useMemo(() => {
-    // Prefer the rewayah-specific DK text so copy/share matches what the
-    // user is actually reading (or listening to, if player passed its own
-    // rewayah). Fall back to the static Hafs JSON only if DK has no entry.
-    const resolveArabic = (vk: string): string => {
-      const dk = digitalKhattDataService.getVerseText(vk, resolvedRewayah);
-      if (dk) return dk;
-      const legacy = (
-        Object.values(quranVerses) as Array<{verse_key: string; text: string}>
-      ).find(v => v.verse_key === vk)?.text;
-      return legacy ?? '';
-    };
+  // @ai-start
+  // The verses this sheet acts on, in the shown rewayah's OWN numbering
+  // (decision 3): the payload's unit keys, or the rewayah verses holding its
+  // Hafs verses. Header, copy, share, bookmark / highlight / note rows and
+  // playback all read this selection. Hafs: the payload's Hafs keys, as
+  // before (see components/share/rewayahVerseSelection.ts).
+  const selectionRequest = useMemo<VerseSelectionRequest>(
+    () => ({
+      rewayah: resolvedRewayah,
+      verseKey,
+      surahNumber,
+      ayahNumber,
+      verseKeys,
+      unitKeys,
+    }),
+    [resolvedRewayah, verseKey, surahNumber, ayahNumber, verseKeys, unitKeys],
+  );
+  const selection = useVerseSelection(selectionRequest);
+  const readySelection = selection.status === 'ready' ? selection : null;
+  const isRange = readySelection
+    ? readySelection.isRange
+    : (unitKeys ?? verseKeys ?? []).length > 1;
 
-    if (isRange) {
-      const arabicParts: string[] = [];
-      const translationParts: string[] = [];
-      const transliterationParts: string[] = [];
-      for (const vk of verseKeys) {
-        const arabic = resolveArabic(vk);
-        if (arabic) arabicParts.push(arabic);
-        const trans = getTranslationTextRaw(vk, selectedTranslationId);
-        if (trans) translationParts.push(trans);
-        const translit = transliterationData[vk]?.t;
-        if (translit) transliterationParts.push(translit);
-      }
-      return {
-        arabicText: arabicParts.join('\n'),
-        translation: translationParts.join('\n'),
-        transliteration: transliterationParts.join('\n'),
-      };
-    }
+  // Arabic text always comes from the resolved rewayah's words DB (loaded on
+  // demand when it is not the active one), never from the static Hafs JSON
+  // and never from a caller-supplied string of unknown rewayah. Another
+  // rewayah's verses are its verse units: exactly their slots.
+  const arabicTexts = useSelectionVerseTexts(selection);
+  const [isCopying, setIsCopying] = useState(false);
 
-    const resolvedArabic = payload?.arabicText || resolveArabic(verseKey);
-    const resolvedTranslation =
-      payload?.translation ||
-      getTranslationTextRaw(verseKey, selectedTranslationId) ||
-      '';
-    const resolvedTransliteration =
-      payload?.transliteration || transliterationData[verseKey]?.t || '';
-    return {
-      arabicText: resolvedArabic as string,
-      translation: resolvedTranslation as string,
-      transliteration: resolvedTransliteration as string,
-    };
-  }, [
-    verseKey,
-    verseKeys,
-    isRange,
-    payload?.arabicText,
-    payload?.translation,
-    payload?.transliteration,
-    selectedTranslationId,
-    resolvedRewayah,
-  ]);
+  // Translations are Hafs-aligned: every Hafs verse the selection reads,
+  // once, with a note under a Hafs verse the rewayah divides (contract 4.6).
+  // The caller's translation (the player passes the one it shows) is its
+  // verse's: used, as before, when the selection reads exactly that one
+  // Hafs verse; any other selection uses the selected translation for every
+  // Hafs verse, so one copy never mixes two translations.
+  const translationFor = useCallback(
+    (ready: ReadyVerseSelection) => {
+      const parts = selectionTranslationParts(ready);
+      const callerTranslation =
+        parts.length === 1 && parts[0].hafsKey === verseKey
+          ? payload?.translation
+          : undefined;
+      return joinTranslationParts(
+        parts,
+        hafsKey =>
+          callerTranslation ||
+          getTranslationTextRaw(hafsKey, selectedTranslationId) ||
+          '',
+      );
+    },
+    [verseKey, payload?.translation, selectedTranslationId],
+  );
+
+  // The selection for an action, waiting (bounded) for another rewayah's
+  // verse units while they load; null after telling the user why nothing
+  // could be done.
+  const requireSelection = useRequireSelection(selection, selectionRequest);
+  // @ai-end
 
   const surah = surahData.find(
-    (s: {id: number; name: string}) => s.id === surahNumber,
+    (s: {id: number; name: string}) => s.id === selection.surahNumber, // @ai
   );
   const surahName = surah?.name ?? '';
 
-  const verseRefText = useMemo(() => {
-    if (!isRange) return `${surahNumber}:${ayahNumber}`;
-    const firstKey = verseKeys[0];
-    const lastKey = verseKeys[verseKeys.length - 1];
-    const [firstSurah, firstAyah] = firstKey.split(':');
-    const [lastSurah, lastAyah] = lastKey.split(':');
-    if (firstSurah === lastSurah) {
-      return `${firstSurah}:${firstAyah}-${lastAyah}`;
-    }
-    return `${firstSurah}:${firstAyah} - ${lastSurah}:${lastAyah}`;
-  }, [isRange, verseKeys, surahNumber, ayahNumber]);
+  // @ai-start
+  // "2:1", "2:1-3" or "2:286 - 3:2" in the shown rewayah's numbering; no
+  // number until its verses can be named (never a Hafs number under a
+  // rewayah's name).
+  const verseRefText = readySelection ? readySelection.label : '';
 
-  const isBookmarked = useVerseAnnotationsStore(state => {
-    const keys = isRange ? verseKeys : [verseKey];
-    return keys.every(vk => state.isBookmarked(vk));
-  });
-  const isHighlighted = useVerseAnnotationsStore(
-    state => !!state.highlights[verseKey],
+  // Rows are stored by each verse's Hafs anchor, and a verse is marked by
+  // any row that names it (a bare "S:A" names every verse holding words of
+  // that Hafs verse), legacy rows included (contract section 3; see
+  // verse-actions/selectionAnnotations.ts). Hafs: the Hafs keys themselves,
+  // as before.
+  const isBookmarked = useSelectionBookmarked(readySelection);
+  const isHighlighted = useSelectionHighlightColor(readySelection) !== null;
+
+  const pendingSelection: PendingVerseSelection | null =
+    selection.status === 'ready' ? null : selection;
+  // Where the pagers (translation, tafsir) and the Hafs-part screens (theme,
+  // word by word) start in another rewayah; undefined for Hafs, whose
+  // screens page Hafs verses as before.
+  const unitStart = useMemo(
+    () =>
+      readySelection?.model && readySelection.units
+        ? {model: readySelection.model, unit: readySelection.units[0]}
+        : undefined,
+    [readySelection],
   );
-  const hasNote = useVerseAnnotationsStore(state => state.hasNote(verseKey));
+  // @ai-end
 
-  // Sprint 21 round-3 split — distinguish Personal Notes (private) from
-  // Reflections (published to QuranReflect). The store's `hasNote(vk)` is
-  // type-agnostic; we partition by `qf_post_id` at sheet open via a
-  // one-shot async fetch. Refresh isn't wired to mid-sheet writes — the
-  // sheet dismisses on save and the next open re-fetches.
+  // Qariah (Sprint 21 round-3) — Personal Notes (private) and Reflections
+  // (published to QuranReflect) are two entry points on the same note rows,
+  // partitioned by qf_post_id. A single verse's notes are stored at its
+  // anchor (upstream verse units: "S:A", or "S:A:W" for part of a split Hafs
+  // verse) or, for a row saved before verse units, at the payload's Hafs
+  // key. Hafs: both are the verse key.
+  const noteKeys = useMemo(() => {
+    if (isRange || !verseKey) return [];
+    const anchor = readySelection?.anchors[0]?.key;
+    return [...new Set(anchor ? [anchor, verseKey] : [verseKey])];
+  }, [isRange, verseKey, readySelection]);
+  const getVerseNotes = useCallback(async (): Promise<VerseNote[]> => {
+    const lists = await Promise.all(
+      noteKeys.map(key => verseAnnotationService.getNotesForVerse(key)),
+    );
+    const byId = new Map<string, VerseNote>();
+    for (const list of lists) for (const note of list) byId.set(note.id, note);
+    return [...byId.values()];
+  }, [noteKeys]);
+
+  // One-shot fetch at sheet open; the sheet dismisses on save and the next
+  // open re-fetches.
   const [personalNoteId, setPersonalNoteId] = useState<string | null>(null);
   const [reflectionNoteId, setReflectionNoteId] = useState<string | null>(null);
   useEffect(() => {
-    if (!verseKey || isRange) {
+    if (noteKeys.length === 0) {
       setPersonalNoteId(null);
       setReflectionNoteId(null);
       return;
     }
     let cancelled = false;
-    verseAnnotationService.getNotesForVerse(verseKey).then(list => {
-      if (cancelled) return;
-      const reflection = list.find(n => n.qfPostId) ?? null;
-      const personal = list.find(n => !n.qfPostId) ?? null;
-      setReflectionNoteId(reflection?.id ?? null);
-      setPersonalNoteId(personal?.id ?? null);
-    });
+    getVerseNotes()
+      .then(list => {
+        if (cancelled) return;
+        const reflection = list.find(n => n.qfPostId) ?? null;
+        const personal = list.find(n => !n.qfPostId) ?? null;
+        setReflectionNoteId(reflection?.id ?? null);
+        setPersonalNoteId(personal?.id ?? null);
+      })
+      .catch(() => {
+        // A failed read leaves the Add rows; the handlers read again on tap.
+      });
     return () => {
       cancelled = true;
     };
-  }, [verseKey, isRange]);
+  }, [noteKeys, getVerseNotes]);
   const hasPersonalNote = !!personalNoteId;
   const hasReflection = !!reflectionNoteId;
 
-  const {status: authStatus} = useAuth();
+  const authStatus = useAuthStatus();
   const signedIn = authStatus === 'authenticated';
-  // `authStatus` can be `'loading'` during cold-start token refresh; only
-  // treat the explicit `'unauthenticated'` state as the trigger for the
-  // sign-in Alert. A `'loading'` tap is a no-op so the user doesn't get a
-  // false "please sign in" prompt while their token is still being
-  // restored from SecureStore. Caught in the Sprint 26 PR #42 code review
-  // (post-close, replacing the GHA claude-review check that couldn't run).
+  // `authStatus` is `'loading'` during the cold-start token refresh; only
+  // the explicit `'unauthenticated'` state triggers the sign-in Alert, so a
+  // `'loading'` tap is a no-op (Sprint 26 PR #42 code review).
   const authUnsettled = authStatus === 'loading';
 
   const handleToggleBookmark = useCallback(async () => {
     lightHaptics();
-    const keys = isRange ? verseKeys : [verseKey];
-    const store = useVerseAnnotationsStore.getState();
-    if (isBookmarked) {
-      for (const vk of keys) {
-        await verseAnnotationService.removeBookmark(vk);
-        store.removeBookmark(vk);
-      }
-    } else {
-      for (const vk of keys) {
-        const [s, a] = vk.split(':');
-        await verseAnnotationService.addBookmark(
-          vk,
-          parseInt(s, 10),
-          parseInt(a, 10),
-          resolvedRewayah,
-        );
-        store.addBookmark(vk);
-      }
+    // @ai-start
+    const ready = readySelection ?? (await requireSelection('saved'));
+    if (!ready) return;
+    // @ai-end
+    // A persistence failure must never strand the sheet open: without this
+    // guard a rejected write skipped both the optimistic store update and
+    // SheetManager.hide, freezing the sheet with no feedback. The DB write is
+    // now idempotent (INSERT OR IGNORE) so the duplicate case can't reject at
+    // all; this is the belt-and-braces for anything else (disk, migration).
+    // @ai
+    try {
+      // Removing deletes every row that marks a selected verse; adding
+      // writes one row per verse at its anchor. @ai
+      await setSelectionBookmarked(ready, !isBookmarked); // @ai
+    } catch (error) {
+      console.error('[VerseActionsSheet] Bookmark toggle failed:', error);
     }
     await SheetManager.hide(props.sheetId);
   }, [
-    verseKey,
-    verseKeys,
-    isRange,
+    readySelection, // @ai
+    requireSelection, // @ai
     isBookmarked,
-    resolvedRewayah,
     props.sheetId,
   ]);
 
   const handleHighlight = useCallback(async () => {
-    if (isHighlighted) {
+    // @ai-start
+    // Highlighted implies a ready selection (its rows were looked up).
+    // Removing deletes every row that marks a selected verse.
+    if (isHighlighted && readySelection) {
       lightHaptics();
-      const keys = isRange ? verseKeys : [verseKey];
-      const store = useVerseAnnotationsStore.getState();
-      for (const vk of keys) {
-        await verseAnnotationService.removeHighlight(vk);
-        store.removeHighlight(vk);
+      // A failed write (one transaction: nothing changed) must not strand
+      // the sheet open, as in handleToggleBookmark.
+      try {
+        await setSelectionHighlight(readySelection, null);
+      } catch (error) {
+        console.error('[VerseActionsSheet] Highlight removal failed:', error);
       }
       hideCurrentSheet();
     } else {
       setActiveScreen('highlight');
     }
-  }, [verseKey, verseKeys, isRange, isHighlighted, hideCurrentSheet]);
+    // @ai-end
+  }, [readySelection, isHighlighted, hideCurrentSheet]);
+
+  // Qariah: open a saved note in the note sheet, named by its own stored
+  // anchors and rewayah (as the Notes collection opens it).
+  const openSavedNote = useCallback(
+    async (note: VerseNote) => {
+      await SheetManager.hide(props.sheetId);
+      SheetManager.show('verse-note', {
+        payload: {
+          verseKey: note.verseKey,
+          surahNumber: note.surahNumber,
+          ayahNumber: note.ayahNumber,
+          verseKeys: note.verseKeys,
+          noteId: note.id,
+          rewayah: note.rewayahId ?? 'hafs',
+        },
+      });
+    },
+    [props.sheetId],
+  );
 
   /**
-   * Re-fetch existing notes inside the click handler (rather than relying
-   * on the useEffect-populated `personalNoteId` / `reflectionNoteId`
-   * state) so we never race the async fetch. Without this, tapping
-   * "Edit X" before the lookup resolved would fall through to the
-   * inline Add path and create a duplicate local row + duplicate QF
-   * post (see sprint-20 round-2 bug A).
+   * Qariah: re-fetch the notes inside the handler (not the effect's state)
+   * so a tap before the lookup resolves never falls through to the Add path
+   * and creates a duplicate local row + QF post (sprint-20 round-2 bug A).
    */
   const handlePersonalNote = useCallback(async () => {
-    if (!isRange && verseKey) {
-      const existing = await verseAnnotationService.getNotesForVerse(verseKey);
-      const personal = existing.find(n => !n.qfPostId);
-      if (personal?.id) {
-        await SheetManager.hide(props.sheetId);
-        SheetManager.show('verse-note', {
-          payload: {
-            verseKey,
-            surahNumber,
-            ayahNumber,
-            noteId: personal.id,
-            rewayah: resolvedRewayah,
-          },
-        });
-        return;
-      }
+    const personal = (await getVerseNotes()).find(n => !n.qfPostId);
+    if (personal?.id) {
+      await openSavedNote(personal);
+      return;
     }
     setActiveScreen('note');
-  }, [
-    isRange,
-    verseKey,
-    surahNumber,
-    ayahNumber,
-    resolvedRewayah,
-    props.sheetId,
-    setActiveScreen,
-  ]);
+  }, [getVerseNotes, openSavedNote, setActiveScreen]);
 
   const handleReflection = useCallback(async () => {
-    // Reflections publish to QuranReflect under the signed-in user's name —
-    // require a Quran Foundation sign-in before opening the editor. Without
-    // this gate, signed-out users land in the editor and silently degrade
-    // to a personal-note save (the publish path is `if (signedIn)`-gated in
-    // NoteContent), creating a "I thought I published" surprise. Surfaced
-    // by the user during Sprint 26 sim smoke (2026-05-25).
+    // Reflections publish to QuranReflect under the reader's name, so they
+    // need a Quran Foundation sign-in before the editor opens (Sprint 26).
     if (authUnsettled) {
-      // Auth still loading — don't fire the sign-in Alert; user likely IS
-      // signed in and the token is still being restored. Bail silently.
+      // Auth still loading — the reader is likely signed in. Bail silently.
       return;
     }
     if (!signedIn) {
@@ -368,98 +476,106 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       );
       return;
     }
-    if (!isRange && verseKey) {
-      const existing = await verseAnnotationService.getNotesForVerse(verseKey);
-      const reflection = existing.find(n => n.qfPostId);
-      if (reflection?.id) {
-        await SheetManager.hide(props.sheetId);
-        SheetManager.show('verse-note', {
-          payload: {
-            verseKey,
-            surahNumber,
-            ayahNumber,
-            noteId: reflection.id,
-            rewayah: resolvedRewayah,
-          },
-        });
-        return;
-      }
+    const reflection = (await getVerseNotes()).find(n => n.qfPostId);
+    if (reflection?.id) {
+      await openSavedNote(reflection);
+      return;
     }
     setActiveScreen('reflection');
   }, [
     authUnsettled,
     signedIn,
-    isRange,
-    verseKey,
-    surahNumber,
-    ayahNumber,
-    resolvedRewayah,
+    getVerseNotes,
+    openSavedNote,
     props.sheetId,
     setActiveScreen,
   ]);
 
   /**
-   * Remove only the Personal Note row for this verse, leaving any
-   * Reflection in place. Sync the QF delete first so a fresh-install
-   * restore doesn't pull the deleted note back (sprint-20 round-2 bug B).
+   * Qariah: delete this verse's Personal Notes (or Reflections), keeping the
+   * other kind. The QF delete goes first so a fresh-install restore does not
+   * pull the note back (sprint-20 round-2 bug B). The store's note mark goes
+   * only when no row remains at a key.
    */
-  const handleRemovePersonalNote = useCallback(async () => {
-    if (!verseKey || isRange) return;
-    lightHaptics();
-    const store = useVerseAnnotationsStore.getState();
-    const notes = await verseAnnotationService.getNotesForVerse(verseKey);
-    const personals = notes.filter(n => !n.qfPostId);
-    for (const n of personals) {
-      await syncDeleteToQf(n);
-      await verseAnnotationService.deleteNoteById(n.id);
-    }
-    // Only fire the verse-level `removeNote` if no Reflection row remains;
-    // otherwise the store's `hasNote(vk)` would lie and the verse-anchor
-    // pin / list visibility would flip off prematurely.
-    const remaining = notes.length - personals.length;
-    if (remaining === 0) {
-      store.removeNote(verseKey);
-    }
-    await SheetManager.hide(props.sheetId);
-  }, [verseKey, isRange, props.sheetId]);
+  const removeVerseNotes = useCallback(
+    async (published: boolean) => {
+      if (noteKeys.length === 0) return;
+      lightHaptics();
+      const notes = await getVerseNotes();
+      for (const n of notes.filter(note => !!note.qfPostId === published)) {
+        // syncDeleteToQf deletes the QF note, and its QuranReflect post.
+        await syncDeleteToQf(n);
+        await verseAnnotationService.deleteNoteById(n.id);
+      }
+      const store = useVerseAnnotationsStore.getState();
+      for (const key of noteKeys) {
+        if ((await verseAnnotationService.getNotesCountForVerse(key)) === 0) {
+          store.removeNote(key);
+        }
+      }
+      await SheetManager.hide(props.sheetId);
+    },
+    [noteKeys, getVerseNotes, props.sheetId],
+  );
+  const handleRemovePersonalNote = useCallback(
+    () => removeVerseNotes(false),
+    [removeVerseNotes],
+  );
+  const handleRemoveReflection = useCallback(
+    () => removeVerseNotes(true),
+    [removeVerseNotes],
+  );
 
-  /**
-   * Remove a Reflection (unpublish from QuranReflect + delete the local
-   * note row). Mirrors `handleRemovePersonalNote` but partitions on the
-   * `qf_post_id` side.
-   */
-  const handleRemoveReflection = useCallback(async () => {
-    if (!verseKey || isRange) return;
-    lightHaptics();
-    const store = useVerseAnnotationsStore.getState();
-    const notes = await verseAnnotationService.getNotesForVerse(verseKey);
-    const reflections = notes.filter(n => n.qfPostId);
-    for (const n of reflections) {
-      // syncDeleteToQf handles BOTH the QR post deletion AND the
-      // auth-service Note deletion in the right order.
-      await syncDeleteToQf(n);
-      await verseAnnotationService.deleteNoteById(n.id);
-    }
-    const remaining = notes.length - reflections.length;
-    if (remaining === 0) {
-      store.removeNote(verseKey);
-    }
-    await SheetManager.hide(props.sheetId);
-  }, [verseKey, isRange, props.sheetId]);
-
+  // @ai-start
   const handleCopy = useCallback(async () => {
+    if (isCopying) return;
     lightHaptics();
-    const parts: string[] = [];
-    if (arabicText) parts.push(arabicText);
-    if (translation) parts.push(translation);
-    const ref =
-      resolvedRewayah === 'hafs'
-        ? `Quran ${verseRefText}`
-        : `Quran ${verseRefText} · ${getRewayahShortLabel(resolvedRewayah)}`;
-    parts.push(ref);
-    await Clipboard.setStringAsync(parts.join('\n\n'));
-    await SheetManager.hide(props.sheetId);
-  }, [arabicText, translation, verseRefText, resolvedRewayah, props.sheetId]);
+    setIsCopying(true);
+    try {
+      // Waits (bounded) for the rewayah's verses and words when they are
+      // still loading.
+      const ready = readySelection ?? (await requireSelection('copied'));
+      if (!ready) return;
+      const result =
+        ready === selection && arabicTexts.status === 'ready'
+          ? arabicTexts
+          : await resolveSelectionTexts(ready);
+      if (result.status !== 'ready') {
+        showToast(
+          `Couldn't load the ${getRewayahShortLabel(resolvedRewayah)} text`,
+          'Nothing was copied. Please try again.',
+          'error',
+        );
+        return;
+      }
+      if (hasNoOwnText(result.texts)) {
+        showToast('Nothing to copy', noOwnTextMessage(result.rewayah), 'error');
+        return;
+      }
+      // Each verse exactly as the mushaf shows it, with its own marker; the
+      // citation in the rewayah's numbering ("Quran 2:1 · Warsh").
+      await Clipboard.setStringAsync(
+        formatVerseCopyText(
+          joinVerseTexts(result.texts),
+          translationFor(ready),
+          formatQuranCitation(ready.label, result.rewayah),
+        ),
+      );
+      await SheetManager.hide(props.sheetId);
+    } finally {
+      setIsCopying(false);
+    }
+  }, [
+    isCopying,
+    readySelection,
+    requireSelection,
+    selection,
+    arabicTexts,
+    resolvedRewayah,
+    translationFor,
+    props.sheetId,
+  ]);
+  // @ai-end
 
   const handleShare = useCallback(() => {
     lightHaptics();
@@ -478,22 +594,30 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     setActiveScreen('theme');
   }, []);
 
-  const handleCommunityReflections = useCallback(() => {
-    setActiveScreen('community-reflections');
-  }, []);
-
   const handleWBW = useCallback(() => {
     setActiveScreen('wbw');
+  }, []);
+
+  // RFC-018 — open the community-reflections popup. Only reachable when a
+  // fork wires branding.communityReflectionsProvider (the row is gated).
+  const handleCommunityReflections = useCallback(() => {
+    setActiveScreen('community-reflections');
   }, []);
 
   // QUL data: theme label and per-feature availability
   const [hasSimilarVerses, setHasSimilarVerses] = useState(false);
   const [hasSharedPhrases, setHasSharedPhrases] = useState(false);
 
+  // @ai-start
+  // QUL data is per Hafs verse: offered for a single verse that is exactly
+  // one whole Hafs verse (Hafs: the payload's verse, as before).
+  const qulKey = qulVerseKey(selection, {surahNumber, ayahNumber});
+
   useEffect(() => {
-    if (!surahNumber || !ayahNumber || isRange) return;
+    if (!qulKey) return;
     let cancelled = false;
-    const vk = `${surahNumber}:${ayahNumber}`;
+    const vk = qulKey;
+    // @ai-end
 
     (async () => {
       const [similar, phrases] = await Promise.all([
@@ -508,7 +632,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     return () => {
       cancelled = true;
     };
-  }, [surahNumber, ayahNumber, isRange]);
+  }, [qulKey]); // @ai
 
   const handleSimilarVerses = useCallback(() => {
     setActiveScreen('similar');
@@ -521,11 +645,21 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const startPlaybackForSelection = useCallback(
     async (loop: boolean) => {
       lightHaptics();
+      // @ai-start
+      const ready = readySelection ?? (await requireSelection('played'));
+      if (!ready) return;
+      // The selected verses of a non-Hafs rewayah play as its own verses
+      // (verse-units contract 4.2): exactly them when the reciter's timings
+      // are numbered by that rewayah, else the whole Hafs verses holding
+      // them. `firstKey` / `lastKey` are the Hafs verses holding the
+      // selection (page lookups); a Hafs selection plays them as before.
+      const units = ready.units;
+      const {firstHafsKey: firstKey, lastHafsKey: lastKey} =
+        selectionPlaybackKeys(ready);
+      // @ai-end
       const store = useMushafPlayerStore.getState();
 
       if (!store.rewayatId) {
-        const keys = isRange ? verseKeys! : [verseKey];
-        const firstKey = keys[0];
         const page =
           digitalKhattDataService.getPageForVerse(firstKey) ||
           store.currentPage ||
@@ -534,6 +668,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
           currentPage: page,
           pendingStartVerseKey: firstKey,
         });
+        if (units) store.setPendingStart(units[0]); // @ai
         await SheetManager.hide(props.sheetId);
         SheetManager.show('mushaf-player-options', {
           payload: {currentPage: page},
@@ -541,9 +676,6 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
         return;
       }
 
-      const keys = isRange ? verseKeys! : [verseKey];
-      const firstKey = keys[0];
-      const lastKey = keys[keys.length - 1];
       const [startS, startA] = firstKey.split(':').map(Number);
       const [endS, endA] = lastKey.split(':').map(Number);
 
@@ -554,12 +686,28 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
 
       store.stop();
 
-      if (loop) {
+      // @ai-start
+      if (loop && units) {
+        // One verse repeats as a verse (Repeat of Warsh 1:6 loops Warsh
+        // 1:6 only), several loop as a range.
+        store.setUnitRange(units[0], units[units.length - 1]);
+        store.setVerseRepeatCount(units.length > 1 ? 1 : 0);
+        store.setRangeRepeatCount(0);
+      } else if (units && ready.model) {
+        // From the first verse to the end of its surah, in its rewayah.
+        const surahUnits = ready.model.unitsOfSurah(units[0].surah);
+        store.setUnitRange(units[0], surahUnits[surahUnits.length - 1]);
+        store.setVerseRepeatCount(1);
+        store.setRangeRepeatCount(1);
+      } else if (loop) {
+        // @ai-end
         store.setRange(
           {surah: startS, ayah: startA},
           {surah: endS, ayah: endA},
         );
-        store.setVerseRepeatCount(isRange ? 1 : 0);
+        // One Hafs verse repeats as a verse; several (a range, or one
+        // rewayah verse spanning Hafs verses) loop as a range. @ai
+        store.setVerseRepeatCount(firstKey !== lastKey ? 1 : 0);
         store.setRangeRepeatCount(0);
       } else {
         const surahInfo = surahData.find((s: {id: number}) => s.id === startS);
@@ -573,9 +721,9 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       }
 
       hideCurrentSheet();
-      store.startPlayback(page, firstKey);
+      store.startPlayback(page, units ? units[0] : firstKey); // @ai
     },
-    [verseKey, verseKeys, isRange, props.sheetId, hideCurrentSheet],
+    [readySelection, requireSelection, props.sheetId, hideCurrentSheet], // @ai
   );
 
   const handlePlaySelection = useCallback(
@@ -603,39 +751,55 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     SheetManager.show('follow-along');
   }, [props.sheetId]);
 
-  const handlePlayerPlayFromHere = useCallback(() => {
+  const handlePlayerPlayFromHere = useCallback(async () => {
     lightHaptics();
-    const keys = isRange ? verseKeys! : [verseKey];
-    const firstKey = keys[0];
-    const [, ayahStr] = firstKey.split(':');
-    const ayahNumber = parseInt(ayahStr, 10);
+    // @ai-start
+    const ready = readySelection ?? (await requireSelection('played'));
+    if (!ready) return;
+    const firstKey = selectionPlaybackKeys(ready).firstHafsKey;
 
-    const timestamps = useTimestampStore.getState().currentSurahTimestamps;
-    if (!timestamps) return;
-
-    const ts = findAyahTimestamp(timestamps, ayahNumber);
-    if (!ts) return;
+    // While the surah's timings or the reciter's verse numbering are still
+    // loading, or when the surah has no timing, it failed to load (retried
+    // by this request), the numbering cannot be established or the player
+    // has moved on to another surah, say so instead of silently keeping the
+    // sheet open. A verse of a non-Hafs rewayah starts exactly at itself
+    // when the timings are numbered by that rewayah (Warsh 1:7 inside Hafs
+    // 1:7); a Hafs selection resolves its first Hafs verse as before.
+    const target = resolvePlayFromHere(ready.units ? ready.units[0] : firstKey);
+    if (target.status !== 'ready') {
+      showToast(
+        target.title,
+        target.message,
+        target.status === 'pending' ? 'none' : 'error',
+      );
+      return;
+    }
 
     const playerState = usePlayerStore.getState();
-    playerState.seekTo(ts.timestampFrom / 1000);
+    playerState.seekTo(target.entry.timestampFrom / 1000);
     if (playerState.playback.state !== 'playing') {
       playerState.play();
     }
-    useTimestampStore.getState().setCurrentAyah({
-      surahNumber: ts.surahNumber,
-      ayahNumber: ts.ayahNumber,
-      verseKey: firstKey,
-      timestampFrom: ts.timestampFrom,
-      timestampTo: ts.timestampTo,
-    });
+    // Every Hafs verse the reciter verse recites (Warsh 2:1 = Hafs 2:1 + 2:2)
+    useTimestampStore.getState().setCurrentAyah(target.tracking);
+    // @ai-end
 
     hideCurrentSheet();
-  }, [verseKey, verseKeys, isRange, hideCurrentSheet]);
+  }, [readySelection, requireSelection, hideCurrentSheet]); // @ai
 
   const handlePlayerRepeat = useCallback(async () => {
     lightHaptics();
-    const keys = isRange ? verseKeys! : [verseKey];
-    const firstKey = keys[0];
+    // @ai-start
+    const ready = readySelection ?? (await requireSelection('played'));
+    if (!ready) return;
+    const firstKey = selectionPlaybackKeys(ready).firstHafsKey;
+    // Another rewayah's verse also passes its storage anchor (verse-units
+    // contract 4.4: "1:7:1" for Warsh 1:6, "1:7:5" for Warsh 1:7), so the
+    // mushaf selects exactly that verse rather than every verse holding Hafs
+    // surah:ayah (both Warsh 1:6 and 1:7). surah / ayah stay Hafs; Hafs
+    // passes no anchor, as before.
+    const anchorKey = ready.units ? ready.anchors[0].key : null;
+    // @ai-end
     const [sStr, aStr] = firstKey.split(':');
     const sNum = parseInt(sStr, 10);
     const aNum = parseInt(aStr, 10);
@@ -668,6 +832,8 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       currentPage: page,
       pendingStartVerseKey: firstKey,
     });
+    // Start at the selected verse itself, in its own rewayah. @ai
+    if (ready.units) mushafStore.setPendingStart(ready.units[0]);
 
     router.push({
       pathname: '/mushaf',
@@ -675,13 +841,14 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
         page: String(page),
         surah: String(sNum),
         ayah: String(aNum),
+        ...(anchorKey !== null ? {anchor: anchorKey} : {}), // @ai
       },
     });
 
     SheetManager.show('mushaf-player-options', {
       payload: {currentPage: page},
     });
-  }, [verseKey, verseKeys, isRange, props.sheetId]);
+  }, [readySelection, requireSelection, props.sheetId]); // @ai
 
   useEffect(() => {
     if (Platform.OS !== 'android' || !activeScreen) return;
@@ -713,8 +880,8 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     activeScreen === 'translation' ||
     activeScreen === 'tafseer' ||
     activeScreen === 'theme' ||
-    activeScreen === 'community-reflections' ||
-    activeScreen === 'wbw';
+    activeScreen === 'wbw' ||
+    activeScreen === 'community-reflections';
 
   return (
     <ActionSheet
@@ -777,13 +944,25 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                 </Pressable>
               )}
             </View>
-            {isFullScreen ? (
+            {/* @ai-start */}
+            {/* Every screen acts on the selected verses; until another
+                rewayah's verses can be named, a screen shows why instead
+                (never Hafs numbers under that rewayah's name). Hafs is
+                always ready. */}
+            {pendingSelection ? (
+              <SelectionPendingView
+                selection={pendingSelection}
+                theme={theme}
+                style={isFullScreen ? {flex: 1} : undefined}
+              />
+            ) : isFullScreen ? (
               <View style={{flex: 1}}>
                 {activeScreen === 'translation' && (
                   <TranslationContent
                     surahNumber={surahNumber}
                     ayahNumber={ayahNumber}
                     rewayah={resolvedRewayah}
+                    unitStart={unitStart}
                     onBack={handleBack}
                   />
                 )}
@@ -792,6 +971,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     surahNumber={surahNumber}
                     ayahNumber={ayahNumber}
                     rewayah={resolvedRewayah}
+                    unitStart={unitStart}
                     onBack={handleBack}
                   />
                 )}
@@ -799,14 +979,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   <ThemeContent
                     surahNumber={surahNumber}
                     ayahNumber={ayahNumber}
-                    onBack={handleBack}
-                  />
-                )}
-                {activeScreen === 'community-reflections' && (
-                  <CommunityReflectionsContent
-                    surahNumber={surahNumber}
-                    ayahNumber={ayahNumber}
-                    rewayah={resolvedRewayah}
+                    unitStart={unitStart}
                     onBack={handleBack}
                   />
                 )}
@@ -815,20 +988,29 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     <WBWContent
                       surahNumber={surahNumber}
                       ayahNumber={ayahNumber}
+                      rewayah={resolvedRewayah}
+                      unitStart={unitStart}
                       onBack={handleBack}
                     />
                   )}
+                {activeScreen === 'community-reflections' && readySelection && (
+                  // Reflections are per Hafs verse: the one holding the
+                  // verse's first word; the badge is the verse's own label.
+                  <CommunityReflectionsContent
+                    surahNumber={readySelection.linkVerse.surah}
+                    ayahNumber={readySelection.linkVerse.ayah}
+                    label={
+                      readySelection.units ? readySelection.label : undefined
+                    }
+                  />
+                )}
               </View>
-            ) : (
+            ) : readySelection ? (
               <>
                 {isFeatureEnabled('coloredHighlights') &&
                   activeScreen === 'highlight' && (
                     <HighlightContent
-                      verseKey={verseKey}
-                      surahNumber={surahNumber}
-                      ayahNumber={ayahNumber}
-                      verseKeys={verseKeys}
-                      rewayah={resolvedRewayah}
+                      selection={readySelection}
                       onDone={handleDismiss}
                     />
                   )}
@@ -836,11 +1018,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   (activeScreen === 'note' ||
                     activeScreen === 'reflection') && (
                     <NoteContent
-                      verseKey={verseKey}
-                      surahNumber={surahNumber}
-                      ayahNumber={ayahNumber}
-                      verseKeys={verseKeys}
-                      rewayah={resolvedRewayah}
+                      selection={readySelection}
                       defaultPublish={activeScreen === 'reflection'}
                       onDone={handleDismiss}
                     />
@@ -851,23 +1029,27 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     surahNumber={surahNumber}
                     ayahNumber={ayahNumber}
                     verseKeys={verseKeys}
-                    arabicText={arabicText}
-                    translation={translation}
+                    unitKeys={
+                      readySelection.units ? readySelection.keys : undefined
+                    }
                     rewayah={resolvedRewayah}
                     onDone={handleDismiss}
                   />
                 )}
-                {isSimilar && (
+                {isSimilar && qulKey && (
                   <SimilarVersesContent
-                    verseKey={verseKey}
+                    verseKey={qulKey}
                     surahNumber={surahNumber}
                     ayahNumber={ayahNumber}
                     section={activeScreen === 'similar' ? 'similar' : 'phrases'}
+                    rewayah={resolvedRewayah} // @ai
                     onDone={handleDismiss}
+                    hafsReferences={resolvedRewayah !== 'hafs'}
                   />
                 )}
               </>
-            )}
+            ) : null}
+            {/* @ai-end */}
           </>
         ) : (
           <ScrollView
@@ -958,11 +1140,10 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   </Pressable>
                 </>
               )}
-              {/* Sprint 21 round-3 — Personal Notes (private, not synced
-                  to QuranReflect) and Reflections (published to QF /
-                  QuranReflect) are now two distinct entry points. Same
-                  underlying VerseNote row schema, partitioned by
-                  qf_post_id at click time. */}
+              {/* Qariah (Sprint 21 round-3) — Personal Notes (private, not
+                  synced to QuranReflect) and Reflections (published to QF /
+                  QuranReflect) are two entry points on the same note rows,
+                  partitioned by qf_post_id. */}
               {isFeatureEnabled('verseNotes') && (
                 <>
                   <View style={styles.divider} />
@@ -1095,24 +1276,6 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   </Pressable>
                 </>
               ) : null}
-              {branding.communityReflectionsProvider && !isRange ? (
-                <>
-                  <View style={styles.divider} />
-                  <Pressable
-                    style={({pressed}) => [
-                      styles.option,
-                      pressed && styles.optionPressed,
-                    ]}
-                    onPress={handleCommunityReflections}>
-                    <Feather
-                      name="users"
-                      size={moderateScale(18)}
-                      color={theme.colors.text}
-                    />
-                    <Text style={styles.optionText}>Community Reflections</Text>
-                  </Pressable>
-                </>
-              ) : null}
               {isFeatureEnabled('wordByWordTransliteration') && !isRange ? (
                 <>
                   <View style={styles.divider} />
@@ -1127,6 +1290,28 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       color={theme.colors.text}
                     />
                     <Text style={styles.optionText}>Word by Word</Text>
+                  </Pressable>
+                </>
+              ) : null}
+              {/* RFC-018 — Community Reflections row. Gated on a fork wiring
+               * branding.communityReflectionsProvider (so Bayaan never shows
+               * it) and single-ayah selection. Same predicate as the inline
+               * slot + settings toggle; no new seam. */}
+              {branding.communityReflectionsProvider && !isRange ? (
+                <>
+                  <View style={styles.divider} />
+                  <Pressable
+                    style={({pressed}) => [
+                      styles.option,
+                      pressed && styles.optionPressed,
+                    ]}
+                    onPress={handleCommunityReflections}>
+                    <MaterialCommunityIcons
+                      name="comment-quote-outline"
+                      size={moderateScale(19)}
+                      color={theme.colors.text}
+                    />
+                    <Text style={styles.optionText}>Community Reflections</Text>
                   </Pressable>
                 </>
               ) : null}
@@ -1173,8 +1358,23 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   styles.option,
                   pressed && styles.optionPressed,
                 ]}
-                onPress={handleCopy}>
-                <CopyIcon size={moderateScale(18)} color={theme.colors.text} />
+                onPress={handleCopy}
+                // @ai-start
+                disabled={isCopying}
+                accessibilityState={{busy: isCopying}}>
+                {isCopying ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={theme.colors.text}
+                    style={{width: moderateScale(18)}}
+                  />
+                ) : (
+                  <CopyIcon
+                    size={moderateScale(18)}
+                    color={theme.colors.text}
+                  />
+                )}
+                {/* @ai-end */}
                 <Text style={styles.optionText}>Copy</Text>
               </Pressable>
               <View style={styles.divider} />

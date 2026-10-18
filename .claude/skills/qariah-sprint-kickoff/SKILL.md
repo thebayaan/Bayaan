@@ -169,7 +169,7 @@ gh pr list -R omar-zarka/qariah-v2 --state open \
   section; do not scope them.
 - Write the result to `planning/auto-sprints/<YYYY-MM-DD>-plan.md` (goal: "daily bug-fix
   sprint <date>", the adoption list, the pickup stories with their Evidence pointers, the held
-  list). **Do not present it with `AskUserQuestion`** — the policy file is the approval.
+  list, and the **Test cases** section of Step 4 for each adopted draft and pickup). **Do not present it with `AskUserQuestion`** — the policy file is the approval.
 - **Empty adopt + empty pickup → stop the whole run** with the one line `nothing to ship`
   (`skipWhenEmpty`). No worktree, no boot-gate, no beta.
 
@@ -189,8 +189,14 @@ Combine the carryover stories (from handoff) + Bucket A picks (from step 3) + se
 - Upstream PRs planned (with target PR titles)
 - **Loop-drafted PRs to adopt at close** (from Step 3.5) — each `#ref` + PR link. These are *landed* via `post-sprint` Step 0.6, not re-implemented as stories; list them separately so they're not confused with new build work.
 - Boot-gate verification plan (iOS + Android, both)
+- **Test cases** — map each story (and each adopted draft PR) to the device test cases it touches. Follow `docs/operations/regression-test-plan.md` → "Case catalog" → "Choose the cases for a change":
+  1. List the files the story will change (from the story, the TECH_DEBT row or the issue; for an adopted draft, `gh pr diff <n> --name-only`).
+  2. Find each path in the catalog's path table. Under the story, write the areas of its row and **every** case id of those areas, at any stage, plus the row's extra cases. Mark each id `agent`, `owner` or `both` from its Who column. A split value such as "agent (Android), owner (iOS)" counts as `both`. Do not list QP-00 to QP-12: Stage 1 always runs.
+  3. Check the risk triggers in `docs/operations/verification-tiers.md` → "When to run the full regression (Stage 2)". Write each trigger that the scope fires, with the areas it adds. Write "none" when no trigger fires. In policy mode, a fired trigger holds the PR for the owner (`auto-sprint-policy.json` → `verify.stage2`).
 
-**Verify scope back to the user** (skip in policy mode — the policy file is the approval; log the scope into the plan file instead). Present the scope as a short summary — goal, story list (max 1-line each), divergences, upstream-PR targets, TECH_DEBT rows being bundled, **and the loop-drafted PRs to adopt (with #refs)**. **Proceed unless the user objects in the same turn.** This is a soft gate, not a hard one — for a cold-start `/qariah-sprint-kickoff` the goal is to move into worktree setup without a second prompt unless the user pushes back.
+  `qariah-sprint-execute` Step 1 copies these ids onto each task's `**Test cases:**` line. In policy mode, write the same section into `planning/auto-sprints/<date>-plan.md`.
+
+**Verify scope back to the user** (skip in policy mode — the policy file is the approval; log the scope into the plan file instead). Present the scope as a short summary — goal, story list (max 1-line each), divergences, upstream-PR targets, TECH_DEBT rows being bundled, **the loop-drafted PRs to adopt (with #refs)**, and the fired risk triggers (from the Test cases section). **Proceed unless the user objects in the same turn.** This is a soft gate, not a hard one — for a cold-start `/qariah-sprint-kickoff` the goal is to move into worktree setup without a second prompt unless the user pushes back.
 
 ## Step 5 — Set up the sprint worktree + register in manifest
 

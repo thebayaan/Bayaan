@@ -1,5 +1,5 @@
 import React, {useCallback, useMemo, useState} from 'react';
-import {Dimensions, FlatList, View, ViewStyle} from 'react-native';
+import {FlatList, View, ViewStyle, useWindowDimensions} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import {useFocusEffect} from 'expo-router';
 import {SURAHS, Surah} from '@/data/surahData';
@@ -11,8 +11,23 @@ import {HeroSection} from './HeroSection';
 import {SurahHeroSection} from './SurahsHero';
 
 const SECTION_HEIGHT = moderateScale(150);
-const SCREEN_WIDTH = Dimensions.get('window').width;
 const CARD_GAP = moderateScale(10);
+
+// @ai — the card width follows the live window width. A width read once at
+// import time keeps the width of the window at the first render: Metro
+// inline requires load this module when the carousel first renders, and
+// that can be on the way back from the Mushaf reader while the window is
+// still in landscape. The card then kept a landscape width in portrait
+// (TECH_DEBT #273).
+export function carouselCardWidth(
+  windowWidth: number,
+  entryCount: number,
+): number {
+  if (entryCount <= 1) {
+    return windowWidth - moderateScale(32);
+  }
+  return Math.round(windowWidth * 0.78);
+}
 
 function getSurahForPage(page: number): Surah | undefined {
   return SURAHS.find(s => {
@@ -96,12 +111,8 @@ export function RecentReadingCarousel({
     return deduped;
   }, [recent, historySize]);
 
-  const cardWidth = useMemo(() => {
-    if (entries.length <= 1) {
-      return SCREEN_WIDTH - moderateScale(32);
-    }
-    return Math.round(SCREEN_WIDTH * 0.78);
-  }, [entries.length]);
+  const {width: windowWidth} = useWindowDimensions(); // @ai
+  const cardWidth = carouselCardWidth(windowWidth, entries.length); // @ai
 
   const cardStyle: ViewStyle = useMemo(
     () => ({width: cardWidth, height: SECTION_HEIGHT}),
@@ -157,6 +168,9 @@ export function RecentReadingCarousel({
     <HeroSection
       mainHero={
         <FlatList
+          // @ai — a new card width remounts the list at its start: with the
+          // old scroll offset, snapToInterval would stop between two cards.
+          key={`cards-${cardWidth}`}
           data={entries}
           keyExtractor={keyExtractor}
           renderItem={renderItem}

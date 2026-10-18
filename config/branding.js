@@ -39,8 +39,8 @@ const branding = {
   // shareBaseUrl moved to qariah.org on 2026-09-27 (TECH_DEBT #95). The old
   // host app.qariah.app fell under a *.qariah.app DNS wildcard that points at
   // a retired server, so every shared link was dead. No shipped build
-  // registers a link domain (associatedDomain is unset), so share links always
-  // opened a browser — the move breaks no deep link. qariah.org renders its
+  // registered a link domain before associatedDomain was set (#516), so the
+  // move broke no deep link. qariah.org renders its
   // home page (store buttons) for the four share paths /reciter, /quran,
   // /mushaf and /adhkar (Qariah/qariah-landingpage#4); any other path is its
   // 404 page. Old links on app.qariah.app need the Cloudflare Page Rule in
@@ -88,8 +88,14 @@ const branding = {
 
   // ───────── Qariah extension fields ─────────
 
-  /** Universal-link host. Set when DNS + apple-app-site-association are wired up. */
-  associatedDomain: undefined,
+  /**
+   * Universal-link / App Links host (#516). The same host as shareBaseUrl, so a
+   * shared link opens the app when it is installed. qariah.org must serve
+   * /.well-known/apple-app-site-association and /.well-known/assetlinks.json
+   * (Qariah/qariah-landingpage) BEFORE a build with this value ships, or
+   * Android's one-time autoVerify fails for that install.
+   */
+  associatedDomain: 'qariah.org',
 
   /**
    * User-facing support contact email. Used by Settings → Support /
@@ -176,8 +182,7 @@ const branding = {
    * Single source of truth for which rows render and in what order. The
    * legacy `qariah*Row` feature flags are SUPERSEDED by this array as of
    * Sprint 15: each row's `enabled: true|false` reproduces the prior flag
-   * value verbatim. The flags themselves remain in `config/featureFlags.ts`
-   * as deprecation telegraphs for one observation sprint, then removed.
+   * value verbatim. Sprint 45 removed the row flags (TECH_DEBT #230).
    *
    * Order matches the Sprint 13 product call (Continue → Rewaya → Country
    * → Translations → Honored → Paradise → Newly Added → Full Recording →
@@ -307,25 +312,23 @@ const branding = {
   },
 
   /**
-   * Sprint 27 (S27.1) — Mushaf-tab inline "Community Reflections" fetcher.
+   * RFC-018 — community-reflections provider (upstream Bayaan #306, absorbed
+   * Sprint 45 Pass A). Sprint 27 (S27.1) added this field as a Qariah-only
+   * seam; upstream merged it into `Branding` with the `CommunityReflection`
+   * shape. `qariahCommunityReflectionsProvider` maps the QuranReflect feed
+   * (`listCommunityReflectionsByAyah`) onto that shape and caches one
+   * request per ayah for the inline card and the action-sheet popup.
    *
    * Lazy `require` keeps `app.config.ts`'s config-time `require` of this
-   * file from pulling in `services/userState/communityReflections`'s SDK
-   * dependency chain (which transitively imports RN-only modules and
-   * would crash Expo CLI at Node config-time). Pattern matches
-   * `initialPlayerVerseKey` above and `listenTabTopComponent` below
-   * (Sprint 24 standing rule #2). Runtime callers
-   * (`<AyahCommunityReflections />`) hit the field after the bundler
-   * has loaded the full RN module graph, so the require resolves cleanly.
-   *
-   * See `services/userState/communityReflections.ts` for the bracket-array
-   * filter shape the underlying call uses.
+   * file from pulling in the QF SDK chain (RN-only modules crash Expo CLI
+   * at Node config-time). Pattern matches `initialPlayerVerseKey` above and
+   * `listenTabTopComponent` below (Sprint 24 standing rule #2).
    */
-  communityReflectionsProvider: (chapterId, verseNumber, locale) => {
+  communityReflectionsProvider: (surahNumber, ayahNumber, locale) => {
     const {
-      listCommunityReflectionsByAyah,
-    } = require('../services/userState/communityReflections');
-    return listCommunityReflectionsByAyah(chapterId, verseNumber, locale);
+      qariahCommunityReflectionsProvider,
+    } = require('../services/userState/communityReflectionsProvider');
+    return qariahCommunityReflectionsProvider(surahNumber, ayahNumber, locale);
   },
 
   // NOTE: A second `homeRowConfig` literal previously sat here (Bayaan's
@@ -362,6 +365,26 @@ Object.defineProperty(branding, 'listenTabTopComponent', {
   configurable: true,
   get() {
     return require('../components/hero/ListenTabTopGrid').ListenTabTopGrid;
+  },
+});
+
+/**
+ * RFC-018 — inline community-reflections render slot (upstream Bayaan #306,
+ * absorbed Sprint 45 Pass A). Upstream's `<AyahCommunityReflections />`
+ * wrapper mounts this under the Arabic line in `VerseItem` when the provider
+ * is wired and the reader's `showCommunityReflections` toggle is on. Qariah's
+ * card shows the top QuranReflect reflection plus a "View N more" link.
+ *
+ * A getter for the same reason as `listenTabTopComponent` above: the
+ * component imports React-Native modules, so the `require()` must run on
+ * field access at runtime, never at `app.config.ts` config time.
+ */
+Object.defineProperty(branding, 'ayahCommunityReflectionsComponent', {
+  enumerable: true,
+  configurable: true,
+  get() {
+    return require('../components/mushaf/QuranReflectAyahReflections')
+      .QuranReflectAyahReflections;
   },
 });
 

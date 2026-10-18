@@ -100,14 +100,14 @@ export const SurahCard: React.FC<SurahCardProps> = ({
       : isDownloadedBase
     : isDownloaded; // Fallback to prop if no reciterId
 
-  // #173 — mirror the S41.2 SurahItem fix (b1e3b3f2): derive this card's
-  // current/playing state with NARROW scalar-boolean selectors instead of
-  // subscribing to the whole `queue.tracks` array + `currentIndex` and
-  // recomputing in a useMemo. `updateQueue(...)` assigns a NEW tracks array on
-  // every play, so an array-reference subscription re-renders every mounted
-  // card on each play (the QARIAHV2-J freeze class if a card-mode list ever
-  // grows large/unvirtualized). With boolean selectors, zustand's Object.is
-  // equality only re-renders a card when ITS OWN current/playing state flips.
+  // Derive this card's current/playing state with NARROW scalar-boolean
+  // selectors instead of subscribing to the whole `queue.tracks` array +
+  // `currentIndex` and recomputing in a useMemo. `updateQueue(...)` assigns a
+  // NEW tracks array on every play, so an array-reference subscription
+  // re-renders every mounted card on each play (a jank/freeze risk if a
+  // card-mode list ever grows large/unvirtualized). With boolean selectors,
+  // zustand's Object.is equality only re-renders a card when ITS OWN
+  // current/playing state flips.
   const isCurrentTrack = usePlayerStore(state => {
     const idx = state.queue.currentIndex;
     const currentTrack =

@@ -9,10 +9,47 @@
 
 import type {AudioPlayer, AudioMetadata} from 'expo-audio';
 import {usePlayerStore} from '@/services/player/store/playerStore';
-import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
+import {
+  useMushafPlayerStore,
+  type MushafPlayerStoreState, // @ai
+} from '@/store/mushafPlayerStore';
 import {expoAudioService} from './ExpoAudioService';
 import {mushafAudioService} from './MushafAudioService';
 import {audioCoordinator} from './AudioCoordinator';
+
+// @ai-start
+function surahNameOf(surah: number): string | null {
+  const surahData = require('@/data/surahData.json') as Array<{
+    id: number;
+    name: string;
+  }>;
+  return surahData.find(s => s.id === surah)?.name ?? null;
+}
+
+/**
+ * Lock screen title for mushaf playback: "Al-Baqarah · 2:4", with the verse
+ * in the numbering of the mushaf on screen (the player bar's label). The
+ * surah name alone when the surah plays without verse tracking, or when what
+ * is recited has no verse number in that mushaf. Null until the first verse
+ * of a tracked surah is known (the title is left as it is meanwhile).
+ */
+export function mushafLockScreenTitle(
+  state: Pick<
+    MushafPlayerStoreState,
+    'currentSurah' | 'currentVerseKey' | 'currentVerseLabel' | 'numberingMode'
+  >,
+  surahName: (surah: number) => string | null = surahNameOf,
+): string | null {
+  const {currentSurah, currentVerseKey, currentVerseLabel, numberingMode} =
+    state;
+  if (currentSurah <= 0) return null;
+  const name = surahName(currentSurah);
+  if (numberingMode === 'disabled') return name;
+  if (!currentVerseKey) return null;
+  if (!currentVerseLabel) return name;
+  return name ? `${name} · ${currentVerseLabel}` : currentVerseLabel;
+}
+// @ai-end
 
 class LockScreenService {
   private static instance: LockScreenService;
@@ -20,7 +57,7 @@ class LockScreenService {
   private mushafStoreUnsubscribe: (() => void) | null = null;
   private lastTrackId: string | null = null;
   private isMushafActive = false;
-  private lastMushafVerseKey: string | null = null;
+  private lastMushafTitle: string | null = null; // @ai
 
   private constructor() {}
 
@@ -62,7 +99,7 @@ class LockScreenService {
 
     this.lastTrackId = null;
     this.isMushafActive = false;
-    this.lastMushafVerseKey = null;
+    this.lastMushafTitle = null; // @ai
 
     if (__DEV__) console.log('[LockScreenService] Sync stopped');
   }
@@ -73,23 +110,6 @@ class LockScreenService {
   async cleanup(): Promise<void> {
     this.stopSync();
     if (__DEV__) console.log('[LockScreenService] Cleaned up');
-  }
-
-  /**
-   * Deactivate the MAIN player's lock-screen / media session immediately and
-   * reset track tracking, so the next play — even of the SAME track —
-   * re-activates it. Called by playerStore.stop() when the user dismisses the
-   * mini-player (#266). Without this, subscribeToStore never reacts to the
-   * populated->empty queue transition (its guard requires a truthy
-   * currentTrack), so the session activated earlier via setActiveForLockScreen
-   * would linger and let a remote Play/Seek command resume audio with no
-   * in-app control ("ghost playback"). Leaves mushaf state untouched.
-   */
-  clearMainPlayer(): void {
-    this.clearPlayer(expoAudioService.getPlayer());
-    this.lastTrackId = null;
-    if (__DEV__)
-      console.log('[LockScreenService] Main player lock screen cleared');
   }
 
   // ========== PRIVATE ==========
@@ -180,12 +200,26 @@ class LockScreenService {
         this.lastTrackId = currentTrack.id;
         this.activateMainPlayer(currentTrack);
       }
+
+      // @ai The queue has no current track any more: playerStore.cleanup()
+      // (Settings -> Clear cache), a removeFromQueue() of the last tracks,
+      // or an updateQueue() with no track to load. Each of those pauses the
+      // main player before it writes the queue. Clear the main player's lock
+      // screen and notification controls once. Without this, a remote Play
+      // there resumed the old source while the app showed no player. A
+      // track change cannot get here: every queue write sets the tracks and
+      // the index together. The Mushaf player is not touched (see the
+      // isMushafActive return above).
+      if (!currentTrack && this.lastTrackId !== null) {
+        this.clearPlayer(expoAudioService.getPlayer());
+        this.lastTrackId = null;
+      }
     });
   }
 
   private subscribeToMushafStore(): void {
     this.mushafStoreUnsubscribe = useMushafPlayerStore.subscribe(state => {
-      const {playbackState, currentVerseKey, reciterName, currentSurah} = state;
+      const {playbackState, reciterName} = state; // @ai
 
       // Detect mushaf becoming active
       if (playbackState === 'playing' || playbackState === 'loading') {
@@ -196,42 +230,43 @@ class LockScreenService {
         }
       }
 
-      // Update metadata when verse changes
-      if (this.isMushafActive && currentVerseKey !== this.lastMushafVerseKey) {
-        this.lastMushafVerseKey = currentVerseKey;
-
-        if (currentVerseKey && currentSurah > 0) {
-          try {
-            const surahData = require('@/data/surahData.json');
-            const surah = surahData.find(
-              (s: {id: number; name: string}) => s.id === currentSurah,
-            );
-            const title = surah
-              ? `${surah.name} · ${currentVerseKey}`
-              : currentVerseKey;
-
-            const player = mushafAudioService.getPlayer();
-            if (player) {
-              player.updateLockScreenMetadata({
-                title,
-                artist: reciterName || 'Quran',
-              });
-            }
-          } catch {
-            // Silently ignore metadata update failures
+      // @ai-start
+      // Update metadata when the title changes: a new verse, or a new surah
+      // even when it has no verse tracking (it must not keep the previous
+      // surah's title).
+      const title = this.isMushafActive ? mushafLockScreenTitle(state) : null;
+      if (title && title !== this.lastMushafTitle) {
+        this.lastMushafTitle = title;
+        try {
+          const player = mushafAudioService.getPlayer();
+          if (player) {
+            player.updateLockScreenMetadata({
+              title,
+              artist: reciterName || 'Quran',
+            });
           }
+        } catch {
+          // Silently ignore metadata update failures
         }
       }
+      // @ai-end
 
       // Detect mushaf becoming idle — revert to main player
       if (this.isMushafActive && playbackState === 'idle') {
         this.isMushafActive = false;
-        this.lastMushafVerseKey = null;
+        this.lastMushafTitle = null; // @ai
 
         // Clear mushaf lock screen and restore main player
         this.clearPlayer(mushafAudioService.getPlayer());
+        const hadMainTrack = this.lastTrackId !== null; // @ai
         this.lastTrackId = null;
         this.syncCurrentState();
+        // @ai The main queue lost its current track while the Mushaf played
+        // (the main-store subscription skips that time). Clear the main
+        // player's controls now, as the subscription does.
+        if (hadMainTrack && this.lastTrackId === null) {
+          this.clearPlayer(expoAudioService.getPlayer());
+        }
 
         if (__DEV__) console.log('[LockScreenService] Mushaf override cleared');
       }
