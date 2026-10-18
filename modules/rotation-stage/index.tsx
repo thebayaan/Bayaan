@@ -33,13 +33,14 @@ export type RotationStageProps = ViewProps & {
   /** The colour behind the old frame while it moves. */
   backdropColor?: ColorValue;
   /**
-   * What the content shows; equal keys mean the same picture. When a turn
-   * leaves portrait, the stage keeps a snapshot of the whole portrait content
-   * with this key. A turn back to portrait with the same key shows it under
-   * the turn's snapshot until the new layout is ready. Null: no snapshot is
-   * kept.
+   * The `testID` of the view that the content shows, painted (the reader's
+   * page). When a turn leaves portrait and that view is at rest and opaque
+   * inside the stage, the stage keeps a snapshot of the portrait content. A
+   * turn back to portrait with the same `testID` shows it under the turn's
+   * snapshot until the new layout is ready, unless `pageDrew` came first.
+   * Null: no snapshot is kept.
    */
-  pictureKey?: string | null;
+  pictureTestID?: string | null;
 };
 
 export type RotationStageReady = {
@@ -65,6 +66,11 @@ export type RotationStageHandle = {
     orientation: 'portrait' | 'landscape',
     options: RotationStageReady,
   ) => void;
+  /**
+   * The shown view drew again: the stage drops its portrait snapshot, which
+   * may no longer show what the view shows.
+   */
+  pageDrew: () => void;
 };
 
 type NativeHandle = {
@@ -73,6 +79,7 @@ type NativeHandle = {
     orientation: string,
     options: RotationStageReady,
   ) => Promise<void>;
+  pageDrew: () => Promise<void>;
 };
 
 let NativeStage: React.ComponentType<
@@ -94,7 +101,10 @@ export const isRotationStageAvailable = NativeStage !== null;
 export const RotationStage = forwardRef<
   RotationStageHandle,
   RotationStageProps
->(function RotationStage({mapping, backdropColor, pictureKey, ...rest}, ref) {
+>(function RotationStage(
+  {mapping, backdropColor, pictureTestID, ...rest},
+  ref,
+) {
   const nativeRef = useRef<NativeHandle>(null);
   useImperativeHandle(
     ref,
@@ -102,6 +112,11 @@ export const RotationStage = forwardRef<
       markReady: (token, orientation, options) => {
         nativeRef.current?.markReady(token, orientation, options)?.catch(() => {
           // The view left the screen; there is nothing to uncover.
+        });
+      },
+      pageDrew: () => {
+        nativeRef.current?.pageDrew()?.catch(() => {
+          // The view left the screen; it keeps no snapshot then.
         });
       },
     }),
@@ -113,7 +128,7 @@ export const RotationStage = forwardRef<
         ref={nativeRef}
         mapping={mapping ?? null}
         backdropColor={backdropColor}
-        pictureKey={pictureKey ?? null}
+        pictureTestID={pictureTestID ?? null}
         {...rest}
       />
     );

@@ -57,14 +57,20 @@ describe('main.tsx wires the rotation stage', () => {
     expect(SOURCE).toMatch(/currentPageRef\.current = currentPage;/);
   });
 
-  it('gives the stage the picture sources (TECH_DEBT #272)', () => {
-    // Without them the portrait snapshot of a turn could come back after a
-    // setting, a highlight or the theme changed in landscape.
-    const open = SOURCE.indexOf('<MushafRotationStage');
-    const end = SOURCE.indexOf('>', SOURCE.indexOf('backdropColor', open));
-    expect(SOURCE.slice(open, end)).toMatch(
-      /pictureSources=\{PICTURE_SOURCES\}/,
+  it('reports each later draw of a page to the stage (TECH_DEBT #272)', () => {
+    // Without it the stage could show a portrait snapshot of a page that has
+    // drawn again (a highlight, the player's verse, the theme...).
+    expect(SOURCE).toMatch(
+      /const handleDraw = usePageDrawReport\(\s*pageNumber,\s*pageReady,\s*pageFrameKey\(metrics, insets\),\s*\);/,
     );
+    expect(element('SkiaPage')).toMatch(/onDraw=\{handleDraw\}/);
+    expect(element('QCFPage')).toMatch(/onDraw=\{handleDraw\}/);
+  });
+
+  it('memoizes the page view, so a render of the list alone is no draw (TECH_DEBT #272)', () => {
+    // Without React.memo every render of the list commits each page view
+    // again, and the stage drops its portrait snapshot at every turn.
+    expect(SOURCE).toMatch(/const DKPageView = React\.memo\(DKPageViewBase\);/);
   });
 
   it('keeps the page reveal gate (opacity 0 until the text paints)', () => {

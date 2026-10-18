@@ -18,6 +18,7 @@ import React, {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from 'react';
 import {View, type ColorValue} from 'react-native';
 import {
@@ -27,11 +28,6 @@ import {
 import {runAfterPendingDraws} from '@/utils/skiaDeferredDispose';
 import type {MushafLayoutMetrics} from './constants';
 import {stageMapping, type StageGeometry} from './rotationStageGeometry';
-import {
-  stagePictureKey,
-  usePictureRevision,
-  type PictureSource,
-} from './stagePictureKey';
 import {
   isTurnReady,
   layoutOrientation,
@@ -44,6 +40,13 @@ import {
 export type RotationStageNotes = {
   /** A page has drawn its text (SkiaPage or QCFPage `onReady`). */
   notePagePainted: (page: number) => void;
+  /**
+   * A page has drawn again, for any reason: a commit after its mount, but
+   * the reveal and a turn's new frame (pageDrawReport.ts). The stage then
+   * drops its portrait snapshot of that page: the snapshot may no longer
+   * show what the page shows (#272).
+   */
+  notePageDrawn: (page: number) => void;
   /** The phone-landscape page scroller of `page` scrolled to `y`. */
   noteScrollY: (page: number, y: number) => void;
 };
@@ -51,6 +54,7 @@ export type RotationStageNotes = {
 // Outside a stage (tests, other screens) the notes do nothing.
 const NO_NOTES: RotationStageNotes = {
   notePagePainted: () => undefined,
+  notePageDrawn: () => undefined,
   noteScrollY: () => undefined,
 };
 
@@ -100,15 +104,8 @@ type Props = {
   paged: boolean;
   isBookLayout: boolean;
   backdropColor: ColorValue;
-  /**
-   * The stores whose changes change the page picture (stagePictureSources.ts).
-   * With none, the picture key changes only with the page.
-   */
-  pictureSources?: readonly PictureSource[];
   children: React.ReactNode;
 };
-
-const NO_PICTURE_SOURCES: readonly PictureSource[] = [];
 
 export function MushafRotationStage({
   orientation,
@@ -117,7 +114,6 @@ export function MushafRotationStage({
   paged,
   isBookLayout,
   backdropColor,
-  pictureSources = NO_PICTURE_SOURCES,
   children,
 }: Props) {
   const stageRef = useRef<RotationStageHandle>(null);
@@ -174,10 +170,25 @@ export function MushafRotationStage({
     ? stageMapping(turn.token, turn.from, {...geometry, scrollY: 0})
     : null;
 
-  // What the pager shows (TECH_DEBT #272): the native stage keeps a portrait
-  // snapshot with this key, for a turn back with the same picture.
-  const pictureRevision = usePictureRevision(pictureSources);
-  const pictureKey = stagePictureKey(paged, currentPage, pictureRevision);
+  // The page that the native stage may keep a portrait snapshot of
+  // (TECH_DEBT #272): the reader's page in the pager, once it has painted
+  // (QCF pages have no reveal gate, so the native opacity check alone cannot
+  // tell). The native stage also checks that the page is at rest and opaque,
+  // and drops the snapshot when the page draws again (`notePageDrawn`).
+  const paintedPagesRef = useRef(new Set<number>());
+  const [, setPaintedCurrent] = useState(0);
+  useLayoutEffect(() => {
+    // A turn remounts the list: its pages paint again.
+    if (!turn) return;
+    paintedPagesRef.current.clear();
+    setPaintedCurrent(n => n + 1);
+  }, [turn]);
+  const pictureTestID =
+    paged && paintedPagesRef.current.has(currentPage)
+      ? mushafPageTestID(currentPage)
+      : null;
+  const currentPageRef = useRef(currentPage);
+  currentPageRef.current = currentPage;
 
   const pagedRef = useRef(paged);
   pagedRef.current = paged;
@@ -215,6 +226,8 @@ export function MushafRotationStage({
     };
     const notes: RotationStageNotes = {
       notePagePainted: page => {
+        paintedPagesRef.current.add(page);
+        if (page === currentPageRef.current) setPaintedCurrent(n => n + 1);
         const current = progressRef.current;
         if (!current) return;
         progressRef.current = notePainted(
@@ -223,6 +236,9 @@ export function MushafRotationStage({
           layoutOrientation(metricsRef.current),
         );
         if (isTurnReady(progressRef.current)) report();
+      },
+      notePageDrawn: page => {
+        if (page === currentPageRef.current) stageRef.current?.pageDrew();
       },
       noteScrollY: (page, y) => {
         scrollRef.current = {page, y};
@@ -263,7 +279,7 @@ export function MushafRotationStage({
         style={{flex: 1, overflow: 'hidden'}}
         mapping={mapping}
         backdropColor={backdropColor}
-        pictureKey={pictureKey}>
+        pictureTestID={pictureTestID}>
         {/* The stage moves its content during a turn. A plain wrapper keeps
             the list one child of the native view, and its transform off the
             list, whose `inverted` prop owns one. */}

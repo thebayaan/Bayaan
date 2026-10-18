@@ -83,7 +83,7 @@ import {
 } from './MushafRotationStage'; // @ai
 import {pageForSpread} from './rotationTurnState'; // @ai
 import {readerListKey} from './readerListKey'; // @ai
-import {PICTURE_SOURCES} from './stagePictureSources'; // @ai
+import {pageFrameKey, usePageDrawReport} from './pageDrawReport'; // @ai
 
 const TOTAL_PAGES = 604;
 const ANIMATION_DURATION = 300;
@@ -139,7 +139,8 @@ function getSurahNamesForPage(pageNumber: number): string {
 // ============================================================================
 // Digital Khatt PageView (Skia-based with DK V1/V2 fonts)
 // ============================================================================
-const DKPageView: React.FC<{
+// @ai — memoized below as DKPageView (#272)
+const DKPageViewBase: React.FC<{
   pageNumber: number;
   textColor: string;
   surahLabel: string;
@@ -174,8 +175,14 @@ const DKPageView: React.FC<{
     setPageReady(true);
     rotationStage.notePagePainted(pageNumber);
   }, [rotationStage, pageNumber]);
-  // @ai-end
   const insets = useSafeAreaInsets();
+  // Each later draw of the page drops the stage's portrait snapshot (#272).
+  const handleDraw = usePageDrawReport(
+    pageNumber,
+    pageReady,
+    pageFrameKey(metrics, insets),
+  );
+  // @ai-end
   const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
   const isQCF = mushafRenderer === 'qcf_v2';
 
@@ -284,6 +291,7 @@ const DKPageView: React.FC<{
           dividerColor={labelColor}
           contentMarginLeft={effectiveMarginLeft}
           onReady={handleReady} // @ai
+          onDraw={handleDraw} // @ai
           onTap={onTap}
           screenWidth={metrics.pageWidth}
           screenHeight={metrics.screenHeight}
@@ -303,6 +311,7 @@ const DKPageView: React.FC<{
           dividerColor={labelColor}
           contentMarginLeft={effectiveMarginLeft}
           onReady={handleReady} // @ai
+          onDraw={handleDraw} // @ai
           onTap={onTap}
           screenWidth={metrics.pageWidth}
           screenHeight={metrics.screenHeight}
@@ -370,6 +379,12 @@ const DKPageView: React.FC<{
     </View>
   );
 };
+// @ai-start — #272: the page view renders again only when a prop, its state,
+// or a store or context that it reads changes. So each commit of it is a
+// possible new picture, and the rotation stage counts it as a draw
+// (pageDrawReport.ts). A render of the list alone does not redraw the page.
+const DKPageView = React.memo(DKPageViewBase);
+// @ai-end
 
 // ============================================================================
 // DKSpreadView: FlatList item that hosts either a single centered page
@@ -1238,7 +1253,6 @@ export default function MushafViewer({
         currentPage={currentPage}
         paged={!isVertical && viewMode === 'mushaf'}
         isBookLayout={isBookLayout}
-        pictureSources={PICTURE_SOURCES}
         backdropColor={
           isVertical
             ? readingColors.background

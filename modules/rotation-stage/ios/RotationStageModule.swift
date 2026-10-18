@@ -40,12 +40,23 @@ import UIKit.UIGestureRecognizerSubclass
 //      animation (a free window resize) lifts it at once: nothing moves.
 //   4. A turn back to portrait waits for the new page to paint, and a phone-
 //      landscape snapshot holds only the top lines of the page. So when a turn
-//      leaves portrait, the stage also keeps a snapshot of the whole portrait
-//      page (`portraitPicture`), with the picture key that JS gives. When the
-//      next turn goes back to portrait with the same key and size (the same
-//      page, nothing else changed), that snapshot goes under the turn's
-//      snapshot and moves like the live content. The cover then shows a whole
-//      page also when the paint is slow (TECH_DEBT #272).
+//      leaves portrait, the stage can also keep a snapshot of the whole
+//      portrait page (`portraitPicture`), and a turn back to portrait puts it
+//      under the turn's snapshot, on the live content's path: the cover then
+//      shows a whole page also when the paint is slow (TECH_DEBT #272). A
+//      stale picture is worse than an empty area, so the rule reads the
+//      output, not a list of inputs:
+//      - it keeps the snapshot only when the page (`pictureTestID`) is at rest
+//        and opaque inside the stage, and has not drawn in the last
+//        `pictureQuietTime` (a draw that JS has reported may not be on screen
+//        yet);
+//      - JS reports each later draw of that page (`pageDrew`): each commit of
+//        its page view or its renderer, for any reason, but for the mount, the
+//        reveal and a commit with a new frame (the turn itself). The stage
+//        drops the snapshot at once, also from the cover of a turn in
+//        progress;
+//      - a turn back uses it only for the same page and size, and only after
+//        the turn's mapping has placed it.
 
 struct RotationStageMapping: Record {
   @Field var token: Int = 0
@@ -78,13 +89,16 @@ public class RotationStageModule: Module {
       Prop("backdropColor") { (view: RotationStageView, color: UIColor?) in
         view.backdropColor = color
       }
-      Prop("pictureKey") { (view: RotationStageView, key: String?) in
-        view.pictureKey = key
+      Prop("pictureTestID") { (view: RotationStageView, testID: String?) in
+        view.setPictureTestID(testID)
       }
       // A direct call, not a prop: a prop would wait for a React commit, and
       // during a turn the JS thread is busy mounting the neighbour pages.
       AsyncFunction("markReady") { (view: RotationStageView, token: Int, orientation: String, options: RotationStageReady) in
         view.markReady(token: token, orientation: orientation, options: options)
+      }.runOnQueue(.main)
+      AsyncFunction("pageDrew") { (view: RotationStageView) in
+        view.pageDrew()
       }.runOnQueue(.main)
     }
   }
@@ -100,6 +114,9 @@ private let stageAnimationKey = "rotationStage"
 private let coverTimeout: TimeInterval = 1.5
 /// Frames to wait once ready, so that the draw that JS reported is on screen.
 private let framesAfterReady = 2
+/// A page that drew less than this long ago may not show that draw yet: the
+/// stage keeps no snapshot of it.
+private let pictureQuietTime: CFTimeInterval = 0.5
 /// The key paths of the animations that UIKit adds to views it changes.
 private let uikitKeyPaths: Set<String> = [
   "position", "bounds", "bounds.size", "bounds.origin", "transform",
@@ -152,15 +169,17 @@ private struct Turn {
 
 final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   var backdropColor: UIColor?
-  /// What the content shows, as JS names it. Equal keys mean the same
-  /// picture. Nil: the stage keeps no portrait picture.
-  var pictureKey: String?
+  /// The `testID` of the painted page that the content shows, or nil.
+  private var pictureTestID: String?
 
   /// The snapshot of the whole stage in portrait, taken when a turn left
-  /// portrait, with its size and picture key (see the header, step 4).
-  private var portraitPicture: (view: UIView, size: CGSize, key: String)?
-  /// The portrait picture in the cover of the turn in progress.
+  /// portrait, with its size and its page (see the header, step 4).
+  private var portraitPicture: (view: UIView, size: CGSize, testID: String)?
+  /// The portrait picture in the cover of the turn in progress. Hidden until
+  /// the turn's mapping places it.
   private var turnPicture: UIView?
+  /// When JS last reported a draw of the page, in `CACurrentMediaTime()`.
+  private var lastPageDraw: CFTimeInterval = 0
 
   private var mapping: RotationStageMapping?
   private var turn: Turn?
@@ -222,10 +241,38 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   private func sizeWillChange(to new: CGSize) {
     guard pendingSnapshot == nil, isTurn(from: bounds.size, to: new) else { return }
     pendingSnapshot = snapshotView(afterScreenUpdates: false)
-    // Only a stage with no cover shows the page itself.
-    if orientation(of: bounds.size) == "portrait", cover == nil, let key = pictureKey,
-       let picture = snapshotView(afterScreenUpdates: false) {
-      portraitPicture = (picture, bounds.size, key)
+    keepPortraitPicture()
+  }
+
+  /// Takes the portrait snapshot for a turn back (see the header, step 4):
+  /// only of a stage with no cover, in portrait, whose page is at rest and
+  /// opaque, and has not drawn in the last `pictureQuietTime`.
+  private func keepPortraitPicture() {
+    guard orientation(of: bounds.size) == "portrait" else { return }
+    portraitPicture = nil
+    guard cover == nil, let testID = pictureTestID, isShown(testID: testID),
+          CACurrentMediaTime() - lastPageDraw > pictureQuietTime,
+          let picture = snapshotView(afterScreenUpdates: false)
+    else { return }
+    portraitPicture = (picture, bounds.size, testID)
+  }
+
+  /// JS: the page drew again. Any snapshot of it may be stale now.
+  func pageDrew() {
+    lastPageDraw = CACurrentMediaTime()
+    portraitPicture = nil
+    if let picture = turnPicture {
+      turnPicture = nil
+      UIView.performWithoutAnimation { picture.removeFromSuperview() }
+    }
+  }
+
+  /// JS: the page that the content shows. Another page makes the snapshot
+  /// useless: drop it (it holds about 13 MB on an iPhone, 23 MB on an iPad).
+  func setPictureTestID(_ testID: String?) {
+    pictureTestID = testID
+    if let testID, let picture = portraitPicture, picture.testID != testID {
+      portraitPicture = nil
     }
   }
 
@@ -271,10 +318,13 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
       // snapshot, if it still shows what the content will show.
       turnPicture = nil
       if orientation(of: new) == "portrait" {
-        if let picture = portraitPicture, picture.size == new, picture.key == pictureKey {
+        if let picture = portraitPicture, picture.size == new,
+           picture.testID == pictureTestID {
           picture.view.layer.removeAllAnimations()
           picture.view.layer.transform = CATransform3DIdentity
           picture.view.frame = CGRect(origin: .zero, size: new)
+          // Shown only once the turn's mapping places it (applyLiveMapping).
+          picture.view.isHidden = true
           newCover.addSubview(picture.view)
           turnPicture = picture.view
         }
@@ -475,8 +525,10 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
       animate(view.layer, from: (1 / s, -tx / s, -ty / s), to: (1, 0, 0))
     }
     // The portrait picture stands in for the live content: the same path.
+    // It shows from here on; a draw of the page removes it (`pageDrew`).
     if let turnPicture {
       animate(turnPicture.layer, from: (1 / s, -tx / s, -ty / s), to: (1, 0, 0))
+      turnPicture.isHidden = false
     }
   }
 

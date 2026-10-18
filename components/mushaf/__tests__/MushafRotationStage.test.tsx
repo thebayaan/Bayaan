@@ -33,6 +33,7 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
 }));
 
 const mockMarkReady = jest.fn();
+const mockPageDrew = jest.fn();
 const mockStageProps: Array<Record<string, unknown>> = [];
 
 jest.mock('@/modules/rotation-stage', () => {
@@ -43,6 +44,7 @@ jest.mock('@/modules/rotation-stage', () => {
       (props: Record<string, unknown>, ref: unknown) => {
         ReactActual.useImperativeHandle(ref, () => ({
           markReady: mockMarkReady,
+          pageDrew: mockPageDrew,
         }));
         mockStageProps.push(props);
         return ReactActual.createElement(
@@ -124,6 +126,7 @@ function paint(page: number) {
 beforeEach(() => {
   jest.useFakeTimers();
   mockMarkReady.mockClear();
+  mockPageDrew.mockClear();
   mockStageProps.length = 0;
   notes = null;
 });
@@ -317,53 +320,43 @@ it('stops waiting when a turn never becomes ready', () => {
   expect(mockMarkReady).not.toHaveBeenCalled();
 });
 
-// @ai — TECH_DEBT #272: the native stage keeps a portrait snapshot with the
-// picture key, and reuses it on the turn back only when the key is the same.
-describe('picture key', () => {
-  function lastPictureKey() {
-    return mockStageProps[mockStageProps.length - 1].pictureKey;
+// @ai — TECH_DEBT #272: the native stage keeps a portrait snapshot of the
+// reader's page only when JS names that page (`pictureTestID`: in the pager,
+// once it has painted), and drops it when the page draws again.
+describe('portrait picture', () => {
+  function lastPictureTestID() {
+    return mockStageProps[mockStageProps.length - 1].pictureTestID;
   }
 
-  it('stays the same across a turn when nothing changes', () => {
+  it("names the reader's page only once it has painted", () => {
+    render(stage('portrait'));
+    expect(lastPictureTestID()).toBeNull();
+    paint(51); // a neighbour page
+    expect(lastPictureTestID()).toBeNull();
+    paint(50);
+    expect(lastPictureTestID()).toBe(mushafPageTestID(50));
+  });
+
+  it('forgets the paint at a turn: the remounted list paints again', () => {
     const view = render(stage('portrait'));
-    const before = lastPictureKey();
+    paint(50);
     view.rerender(stage('landscape'));
-    expect(lastPictureKey()).toBe(before);
-    view.rerender(stage('portrait'));
-    expect(lastPictureKey()).toBe(before);
+    expect(lastPictureTestID()).toBeNull();
+    paint(50);
+    expect(lastPictureTestID()).toBe(mushafPageTestID(50));
   });
 
-  it('changes with the page and with a picture source', () => {
-    let change: () => void = () => undefined;
-    const sources = [
-      (onChange: () => void) => {
-        change = onChange;
-        return () => undefined;
-      },
-    ];
-    const withSources = (page: number) => (
-      <MushafRotationStage
-        orientation="landscape"
-        metrics={LANDSCAPE}
-        currentPage={page}
-        paged
-        isBookLayout
-        backdropColor="#eee"
-        pictureSources={sources}>
-        <Probe />
-      </MushafRotationStage>
-    );
-    const view = render(withSources(50));
-    const first = lastPictureKey();
-    view.rerender(withSources(51));
-    const second = lastPictureKey();
-    expect(second).not.toBe(first);
-    act(() => change());
-    expect(lastPictureKey()).not.toBe(second);
-  });
-
-  it('is null in the reflow modes', () => {
+  it('names no page in the reflow modes', () => {
     render(stage('portrait', {paged: false}));
-    expect(lastPictureKey()).toBeNull();
+    paint(50);
+    expect(lastPictureTestID()).toBeNull();
+  });
+
+  it("tells the native stage when the reader's page draws again", () => {
+    render(stage('portrait'));
+    act(() => notes?.notePageDrawn(51)); // a neighbour page
+    expect(mockPageDrew).not.toHaveBeenCalled();
+    act(() => notes?.notePageDrawn(50));
+    expect(mockPageDrew).toHaveBeenCalledTimes(1);
   });
 });
