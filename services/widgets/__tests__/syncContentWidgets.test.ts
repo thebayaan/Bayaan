@@ -102,6 +102,12 @@ import {
 jest.mock('@/config/featureFlags', () =>
   jest.requireActual('@/test-utils/upstreamFeatureFlags'),
 );
+// @ai Qariah: this upstream suite pins Bayaan's full widget list. Qariah ships
+// a core set (owner decision O5, 2026-10-18). Run it with upstream's list (see
+// test-utils/upstreamNativeWidgetsConfig.ts).
+jest.mock('@/config/nativeWidgets.config', () =>
+  jest.requireActual('@/test-utils/upstreamNativeWidgetsConfig'),
+);
 
 function download(surahId: string, date: number): DownloadedSurah {
   return {

@@ -75,7 +75,10 @@ const config: ExpoConfig = {
       NSAppleMusicUsageDescription: 'This app uses Apple Music to play audio.',
       UILaunchStoryboardName: 'SplashScreen',
       LSRequiresIPhoneOS: true,
-      UIRequiresFullScreen: true,
+      // @ai Qariah (TECH_DEBT #270): false matches what ships. The committed
+      // ios/Qariah/Info.plist and every shipped build have false, so iPad
+      // Split View and Stage Manager stay on. Change it only with an iPad test.
+      UIRequiresFullScreen: false,
       ITSAppUsesNonExemptEncryption: false,
       NSCameraUsageDescription: 'This app does not use the camera.',
       // So Linking.canOpenURL('mailto:') returns true on iOS 9+ (schemes must
