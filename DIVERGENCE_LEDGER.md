@@ -1137,3 +1137,18 @@ every persisted store, and the mini-player a11y / testIDs (#179 / #401) and spac
 (#270 / #421). `.github/workflows/native-build.yml` (new upstream, runs on pull
 requests that touch `package.json` or `android/`) and `quran-data.yml` (upstream
 branches only) arrived unchanged.
+
+### 2026-10-18 — Restore of a playlist session (TECH_DEBT #271)
+
+A fix, not a sprint (found by the 3.2.2 (2579) release test run, UPG-04). A play
+from a playlist, from Collection → Downloads or from a surah link writes no recent
+track. After a force-stop, `restoreSession()` returned early, so no source loaded,
+but the hydrated queue still showed the track in the mini player: Play showed Pause
+and no audio played (Android and iOS; production vc2027 too). `upstream/develop`
+(`6d7b3899`) has the same early return. Evidence: `~/claude/.scratch/s45-restore-playlist-play/`.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/player/utils/restoreSession.ts` — `restorePersistedQueue()` + `withCurrentUrl()` | When the recent tracks cannot rebuild the queue (no recent track, or a recent upload that was deleted), the restore keeps the persisted queue and loads its current track at the saved position through `loadAudioInBackground()`. The persisted-upload path uses the same function. Each persisted track URL is built again from its identity (`generateSmartAudioUrl`, or the upload recitation), so a moved iOS container or a deleted download does not load a dead path; a track whose identity does not resolve keeps its URL. The recent-track path is unchanged. | The mini player must not offer a track that has no source. The fix keeps the user's queue (a playlist stays a playlist). | ✅ Yes — the same defect upstream. A `git merge-file` of the change onto upstream's file merges the `restoreSession()` call sites cleanly (after the `hasCarReplacedQueue()` gate); the two helpers conflict only on their placement next to upstream's different `loadAudioInBackground()`. Port with `restoreSession.persistedQueue.test.ts` (drop the Qariah-only mocks). | Local (this PR) | fix |
+| `services/player/utils/__tests__/restoreSession.persistedQueue.test.ts` (NEW) | 15 cases: the playlist repro, the other entry points (surah link, multi-surah queue, downloads, a deleted download, profile, a playlist play next to another reciter's recent track, cleared recent tracks, a deleted recent upload, a persisted upload, a reciter that left the catalog, nothing played) and the Sprint 45 guarantees on the new path (user pick, Clear cache, early tap). | Regression cover; 10 cases fail on the code before the fix. | ✅ Yes — with the fix. | Local (this PR) | fix |
+| `.maestro/flows/regression/player/playlist-session-restore.yaml` (NEW) | Playlist play → pause → `stopApp` → relaunch → Play; on Android it waits for the full-player time to pass 0:15. iOS exposes the full player sheet as one a11y element, so the time check runs on Android only. | Device regression guard: it fails on the defective build and passes on the fixed one. | ❌ No — Qariah's Maestro suite. | Local-only | fix |
