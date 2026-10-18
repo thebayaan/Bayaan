@@ -28,6 +28,11 @@ import {runAfterPendingDraws} from '@/utils/skiaDeferredDispose';
 import type {MushafLayoutMetrics} from './constants';
 import {stageMapping, type StageGeometry} from './rotationStageGeometry';
 import {
+  stagePictureKey,
+  usePictureRevision,
+  type PictureSource,
+} from './stagePictureKey';
+import {
   isTurnReady,
   layoutOrientation,
   notePainted,
@@ -95,8 +100,15 @@ type Props = {
   paged: boolean;
   isBookLayout: boolean;
   backdropColor: ColorValue;
+  /**
+   * The stores whose changes change the page picture (stagePictureSources.ts).
+   * With none, the picture key changes only with the page.
+   */
+  pictureSources?: readonly PictureSource[];
   children: React.ReactNode;
 };
+
+const NO_PICTURE_SOURCES: readonly PictureSource[] = [];
 
 export function MushafRotationStage({
   orientation,
@@ -105,6 +117,7 @@ export function MushafRotationStage({
   paged,
   isBookLayout,
   backdropColor,
+  pictureSources = NO_PICTURE_SOURCES,
   children,
 }: Props) {
   const stageRef = useRef<RotationStageHandle>(null);
@@ -160,6 +173,11 @@ export function MushafRotationStage({
   const mapping = turn
     ? stageMapping(turn.token, turn.from, {...geometry, scrollY: 0})
     : null;
+
+  // What the pager shows (TECH_DEBT #272): the native stage keeps a portrait
+  // snapshot with this key, for a turn back with the same picture.
+  const pictureRevision = usePictureRevision(pictureSources);
+  const pictureKey = stagePictureKey(paged, currentPage, pictureRevision);
 
   const pagedRef = useRef(paged);
   pagedRef.current = paged;
@@ -244,7 +262,8 @@ export function MushafRotationStage({
         ref={stageRef}
         style={{flex: 1, overflow: 'hidden'}}
         mapping={mapping}
-        backdropColor={backdropColor}>
+        backdropColor={backdropColor}
+        pictureKey={pictureKey}>
         {/* The stage moves its content during a turn. A plain wrapper keeps
             the list one child of the native view, and its transform off the
             list, whose `inverted` prop owns one. */}

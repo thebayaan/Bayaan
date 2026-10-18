@@ -38,6 +38,14 @@ import UIKit.UIGestureRecognizerSubclass
 //      as soon as it is ready, and the live content follows the morph.
 //      A touch on the stage, or a timeout, lifts it at once. A resize with no
 //      animation (a free window resize) lifts it at once: nothing moves.
+//   4. A turn back to portrait waits for the new page to paint, and a phone-
+//      landscape snapshot holds only the top lines of the page. So when a turn
+//      leaves portrait, the stage also keeps a snapshot of the whole portrait
+//      page (`portraitPicture`), with the picture key that JS gives. When the
+//      next turn goes back to portrait with the same key and size (the same
+//      page, nothing else changed), that snapshot goes under the turn's
+//      snapshot and moves like the live content. The cover then shows a whole
+//      page also when the paint is slow (TECH_DEBT #272).
 
 struct RotationStageMapping: Record {
   @Field var token: Int = 0
@@ -69,6 +77,9 @@ public class RotationStageModule: Module {
       }
       Prop("backdropColor") { (view: RotationStageView, color: UIColor?) in
         view.backdropColor = color
+      }
+      Prop("pictureKey") { (view: RotationStageView, key: String?) in
+        view.pictureKey = key
       }
       // A direct call, not a prop: a prop would wait for a React commit, and
       // during a turn the JS thread is busy mounting the neighbour pages.
@@ -141,6 +152,15 @@ private struct Turn {
 
 final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   var backdropColor: UIColor?
+  /// What the content shows, as JS names it. Equal keys mean the same
+  /// picture. Nil: the stage keeps no portrait picture.
+  var pictureKey: String?
+
+  /// The snapshot of the whole stage in portrait, taken when a turn left
+  /// portrait, with its size and picture key (see the header, step 4).
+  private var portraitPicture: (view: UIView, size: CGSize, key: String)?
+  /// The portrait picture in the cover of the turn in progress.
+  private var turnPicture: UIView?
 
   private var mapping: RotationStageMapping?
   private var turn: Turn?
@@ -202,6 +222,11 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
   private func sizeWillChange(to new: CGSize) {
     guard pendingSnapshot == nil, isTurn(from: bounds.size, to: new) else { return }
     pendingSnapshot = snapshotView(afterScreenUpdates: false)
+    // Only a stage with no cover shows the page itself.
+    if orientation(of: bounds.size) == "portrait", cover == nil, let key = pictureKey,
+       let picture = snapshotView(afterScreenUpdates: false) {
+      portraitPicture = (picture, bounds.size, key)
+    }
   }
 
   private func sizeDidChange() {
@@ -242,6 +267,19 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
       newCover.isUserInteractionEnabled = false
       newCover.clipsToBounds = true
       snap.frame = CGRect(origin: .zero, size: old)
+      // A turn back to portrait: the whole portrait page goes under the
+      // snapshot, if it still shows what the content will show.
+      turnPicture = nil
+      if orientation(of: new) == "portrait" {
+        if let picture = portraitPicture, picture.size == new, picture.key == pictureKey {
+          picture.view.layer.removeAllAnimations()
+          picture.view.layer.transform = CATransform3DIdentity
+          picture.view.frame = CGRect(origin: .zero, size: new)
+          newCover.addSubview(picture.view)
+          turnPicture = picture.view
+        }
+        portraitPicture = nil
+      }
       newCover.addSubview(snap)
       oldCover?.removeFromSuperview()
       addSubview(newCover)
@@ -436,6 +474,10 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
       stripRotationAnimations(view)
       animate(view.layer, from: (1 / s, -tx / s, -ty / s), to: (1, 0, 0))
     }
+    // The portrait picture stands in for the live content: the same path.
+    if let turnPicture {
+      animate(turnPicture.layer, from: (1 / s, -tx / s, -ty / s), to: (1, 0, 0))
+    }
   }
 
   /// Sets the layer transform to the affine `to` (p' = s * p + t, in stage
@@ -587,6 +629,7 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
     guard let oldCover = cover else { return }
     cover = nil
     snapshot = nil
+    turnPicture = nil
     // Views mounted during the turn sit at their final frames already.
     liveViews.forEach(stripRotationAnimations)
     if morphDone {
@@ -620,6 +663,9 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
     // The reader left the screen during a turn: end it.
     if window == nil, turn != nil || cover != nil {
       endTurnNow()
+    }
+    if window == nil {
+      portraitPicture = nil
     }
   }
 

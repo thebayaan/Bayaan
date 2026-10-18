@@ -83,6 +83,7 @@ import {
 } from './MushafRotationStage'; // @ai
 import {pageForSpread} from './rotationTurnState'; // @ai
 import {readerListKey} from './readerListKey'; // @ai
+import {PICTURE_SOURCES} from './stagePictureSources'; // @ai
 
 const TOTAL_PAGES = 604;
 const ANIMATION_DURATION = 300;
@@ -1237,6 +1238,7 @@ export default function MushafViewer({
         currentPage={currentPage}
         paged={!isVertical && viewMode === 'mushaf'}
         isBookLayout={isBookLayout}
+        pictureSources={PICTURE_SOURCES}
         backdropColor={
           isVertical
             ? readingColors.background

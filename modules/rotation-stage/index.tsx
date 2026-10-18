@@ -32,6 +32,14 @@ export type RotationStageProps = ViewProps & {
   mapping?: RotationStageMapping | null;
   /** The colour behind the old frame while it moves. */
   backdropColor?: ColorValue;
+  /**
+   * What the content shows; equal keys mean the same picture. When a turn
+   * leaves portrait, the stage keeps a snapshot of the whole portrait content
+   * with this key. A turn back to portrait with the same key shows it under
+   * the turn's snapshot until the new layout is ready. Null: no snapshot is
+   * kept.
+   */
+  pictureKey?: string | null;
 };
 
 export type RotationStageReady = {
@@ -86,7 +94,7 @@ export const isRotationStageAvailable = NativeStage !== null;
 export const RotationStage = forwardRef<
   RotationStageHandle,
   RotationStageProps
->(function RotationStage({mapping, backdropColor, ...rest}, ref) {
+>(function RotationStage({mapping, backdropColor, pictureKey, ...rest}, ref) {
   const nativeRef = useRef<NativeHandle>(null);
   useImperativeHandle(
     ref,
@@ -105,6 +113,7 @@ export const RotationStage = forwardRef<
         ref={nativeRef}
         mapping={mapping ?? null}
         backdropColor={backdropColor}
+        pictureKey={pictureKey ?? null}
         {...rest}
       />
     );

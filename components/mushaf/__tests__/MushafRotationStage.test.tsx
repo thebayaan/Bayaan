@@ -316,3 +316,54 @@ it('stops waiting when a turn never becomes ready', () => {
   paint(50);
   expect(mockMarkReady).not.toHaveBeenCalled();
 });
+
+// @ai — TECH_DEBT #272: the native stage keeps a portrait snapshot with the
+// picture key, and reuses it on the turn back only when the key is the same.
+describe('picture key', () => {
+  function lastPictureKey() {
+    return mockStageProps[mockStageProps.length - 1].pictureKey;
+  }
+
+  it('stays the same across a turn when nothing changes', () => {
+    const view = render(stage('portrait'));
+    const before = lastPictureKey();
+    view.rerender(stage('landscape'));
+    expect(lastPictureKey()).toBe(before);
+    view.rerender(stage('portrait'));
+    expect(lastPictureKey()).toBe(before);
+  });
+
+  it('changes with the page and with a picture source', () => {
+    let change: () => void = () => undefined;
+    const sources = [
+      (onChange: () => void) => {
+        change = onChange;
+        return () => undefined;
+      },
+    ];
+    const withSources = (page: number) => (
+      <MushafRotationStage
+        orientation="landscape"
+        metrics={LANDSCAPE}
+        currentPage={page}
+        paged
+        isBookLayout
+        backdropColor="#eee"
+        pictureSources={sources}>
+        <Probe />
+      </MushafRotationStage>
+    );
+    const view = render(withSources(50));
+    const first = lastPictureKey();
+    view.rerender(withSources(51));
+    const second = lastPictureKey();
+    expect(second).not.toBe(first);
+    act(() => change());
+    expect(lastPictureKey()).not.toBe(second);
+  });
+
+  it('is null in the reflow modes', () => {
+    render(stage('portrait', {paged: false}));
+    expect(lastPictureKey()).toBeNull();
+  });
+});

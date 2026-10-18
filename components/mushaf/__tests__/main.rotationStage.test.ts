@@ -57,6 +57,16 @@ describe('main.tsx wires the rotation stage', () => {
     expect(SOURCE).toMatch(/currentPageRef\.current = currentPage;/);
   });
 
+  it('gives the stage the picture sources (TECH_DEBT #272)', () => {
+    // Without them the portrait snapshot of a turn could come back after a
+    // setting, a highlight or the theme changed in landscape.
+    const open = SOURCE.indexOf('<MushafRotationStage');
+    const end = SOURCE.indexOf('>', SOURCE.indexOf('backdropColor', open));
+    expect(SOURCE.slice(open, end)).toMatch(
+      /pictureSources=\{PICTURE_SOURCES\}/,
+    );
+  });
+
   it('keeps the page reveal gate (opacity 0 until the text paints)', () => {
     expect(SOURCE).toMatch(
       /const \[pageReady, setPageReady\] = useState\(false\)/,
