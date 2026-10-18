@@ -21,7 +21,12 @@ const ROOT = path.join(__dirname, '..', '..');
 // deleted in the fork), and its app project is ios/Qariah.xcodeproj.
 const APP_CONFIG_MODULE = require('../../app.config.ts');
 const APP_CONFIG = (APP_CONFIG_MODULE.default ?? APP_CONFIG_MODULE).expo;
-const COMMITTED = {name: APP_CONFIG.name, scheme: APP_CONFIG.scheme};
+// @ai Qariah (Sprint 46): `ios` carries the App Group (BAYAAN_APP_GROUP).
+const COMMITTED = {
+  name: APP_CONFIG.name,
+  scheme: APP_CONFIG.scheme,
+  ios: APP_CONFIG.ios,
+};
 
 const PBXPROJ = fs.readFileSync(
   path.join(ROOT, 'ios', 'Qariah.xcodeproj', 'project.pbxproj'),
@@ -88,6 +93,57 @@ describe('applyWidgetBuildSettings', () => {
     expect(out).toBe(PBXPROJ);
   });
 
+  // @ai Qariah (Sprint 46): the widget reads the app's App Group, so a
+  // `.beta` extension bundle id (scripts/ios-archive.sh --beta) does not
+  // derive a group that its entitlement does not allow.
+  it("writes the app's App Group into both widget configurations", () => {
+    const out = applyWidgetBuildSettings(
+      PBXPROJ,
+      resolveWidgetConfig(COMMITTED, loadForkSources(ROOT)),
+    );
+    const blocks = widgetConfigs(out);
+    expect(blocks).toHaveLength(2);
+    for (const block of blocks) {
+      expect(block.body).toContain(
+        `\t\t\t\tBAYAAN_APP_GROUP = ${APP_CONFIG.ios.infoPlist.BayaanAppGroup};`,
+      );
+    }
+    expect(out.match(/BAYAAN_APP_GROUP/g)).toHaveLength(2);
+    const entitlements = fs.readFileSync(
+      path.join(
+        ROOT,
+        'ios/.targets/BayaanWidgetsExtension/generated.entitlements',
+      ),
+      'utf8',
+    );
+    expect(entitlements).toContain(
+      `<string>${APP_CONFIG.ios.infoPlist.BayaanAppGroup}</string>`,
+    );
+    const plist = fs.readFileSync(
+      path.join(ROOT, 'targets/widgets/Info.plist'),
+      'utf8',
+    );
+    expect(plist).toMatch(
+      /<key>BayaanAppGroup<\/key>\s*<string>\$\(BAYAAN_APP_GROUP\)<\/string>/,
+    );
+  });
+
+  it('derives group.<bundle id> without the key, and removes the setting with neither', () => {
+    expect(
+      resolveWidgetConfig({ios: {bundleIdentifier: 'org.fork.app'}}).appGroup,
+    ).toBe('group.org.fork.app');
+    expect(
+      resolveWidgetConfig({
+        ios: {
+          bundleIdentifier: 'org.fork.app',
+          infoPlist: {BayaanAppGroup: 'group.org.fork.shared'},
+        },
+      }).appGroup,
+    ).toBe('group.org.fork.shared');
+    const out = applyWidgetBuildSettings(PBXPROJ, resolveWidgetConfig({}));
+    expect(out).not.toContain('BAYAAN_APP_GROUP');
+  });
+
   it('fails loudly when the widget target is missing', () => {
     expect(() =>
       applyWidgetBuildSettings('// empty', resolveWidgetConfig({})),
@@ -95,7 +151,9 @@ describe('applyWidgetBuildSettings', () => {
   });
 });
 
-const QARIAH = {
+// Qariah's flag values with upstream's widget list (every widget). Qariah's
+// own list is config/nativeWidgets.config.js (loadForkSources above).
+const QARIAH_FLAGS = {
   widgets: undefined,
   flags: {adhkar: false, ambientAudioOverlay: false, sleepTimer: true},
 };
@@ -136,7 +194,7 @@ describe('enabled widgets', () => {
   });
 
   it('defines a condition per disabled widget and feature', () => {
-    const config = resolveWidgetConfig({}, {...QARIAH, widgets: undefined});
+    const config = resolveWidgetConfig({}, QARIAH_FLAGS);
     expect(compilationConditions(config)).toEqual([
       'BAYAAN_NO_WIDGET_TASBEEH',
       'BAYAAN_NO_WIDGET_ADHKAR',
@@ -164,7 +222,7 @@ describe('enabled widgets', () => {
   it('adds conditions to both widget configurations and removes them again', () => {
     const fork = resolveWidgetConfig(
       {scheme: 'qariah'},
-      {widgets: ['ContinueListening', 'QuickSurah'], flags: QARIAH.flags},
+      {widgets: ['ContinueListening', 'QuickSurah'], flags: QARIAH_FLAGS.flags},
     );
     const out = applyWidgetBuildSettings(PBXPROJ, fork);
     const blocks = widgetConfigs(out);
@@ -246,7 +304,7 @@ export const featureFlags = {adhkar: extra, ambientAudioOverlay: false} as const
 
 describe('renderAndroidValues', () => {
   it('turns off disabled widgets and features', () => {
-    const xml = renderAndroidValues(resolveWidgetConfig({}, QARIAH));
+    const xml = renderAndroidValues(resolveWidgetConfig({}, QARIAH_FLAGS));
     expect(xml).toContain(
       '<bool name="bayaan_widget_enabled_adhkar">false</bool>',
     );

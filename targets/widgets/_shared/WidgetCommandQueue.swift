@@ -6,7 +6,11 @@ enum BayaanAppGroup {
   static let extensionSuffix = ".widget"
 
   static var id: String {
-    if let v = Bundle.main.object(forInfoDictionaryKey: "BayaanAppGroup") as? String { return v }
+    // @ai Qariah (Sprint 46): the key expands the BAYAAN_APP_GROUP build
+    // setting (plugins/withBayaanWidgets.js). A project without the setting
+    // expands it to "", so an empty or unexpanded value falls back here.
+    if let v = Bundle.main.object(forInfoDictionaryKey: "BayaanAppGroup") as? String,
+       !v.isEmpty, !v.contains("$(") { return v }
     var bundle = Bundle.main.bundleIdentifier ?? "com.bayaan.app"
     if bundle.hasSuffix(extensionSuffix) { bundle = String(bundle.dropLast(extensionSuffix.count)) }
     return "group.\(bundle)"
