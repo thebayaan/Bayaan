@@ -538,11 +538,18 @@ describe('disk-for-shipping', () => {
 });
 
 describe('phase2-decision', () => {
+  // Unanswered: the live file records the real answer.
+  const unanswered = () => ({
+    ...item('phase2-decision'),
+    status: null,
+    statusDate: null,
+    answer: null,
+  });
   const inCloud = {policy: {triageRunsInCloud: true}, shadowComments: []};
   const withShadow = p2 =>
     run([item('shadow-week'), p2], inCloud, {today: '2026-10-20'})[1];
   it('is blocked before the cutover', () => {
-    const rs = run([item('shadow-week'), item('phase2-decision')], {
+    const rs = run([item('shadow-week'), unanswered()], {
       policy: {triageRunsInCloud: false},
       shadowComments: [],
     });
@@ -550,11 +557,11 @@ describe('phase2-decision', () => {
   });
   it('waits for a session when cutoverDate is missing', () => {
     // Set cutoverDate here: the live file records the real date after the cutover.
-    const p2 = {...item('phase2-decision'), cutoverDate: null};
+    const p2 = {...unanswered(), cutoverDate: null};
     assert.equal(withShadow(p2).state, 'waiting');
   });
   it('says nothing until 14 days after the cutover, then asks', () => {
-    const p2 = {...item('phase2-decision'), cutoverDate: '2026-10-07'};
+    const p2 = {...unanswered(), cutoverDate: '2026-10-07'};
     assert.equal(withShadow(p2).state, 'not-due'); // due 2026-10-21
     const due = run([item('shadow-week'), p2], inCloud, {
       today: '2026-10-21',
@@ -564,7 +571,7 @@ describe('phase2-decision', () => {
   });
   it('is done after the answer is recorded', () => {
     const p2 = {
-      ...item('phase2-decision'),
+      ...unanswered(),
       cutoverDate: '2026-10-01',
       status: 'done',
       answer: 'no',

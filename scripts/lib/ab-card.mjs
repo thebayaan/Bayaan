@@ -59,6 +59,9 @@ export function abConfig(cfg) {
     // same value daily-card.mjs's windowClause() reads). The A/B queries start
     // there; see abQueries().
     since: cfg.startedAt || null,
+    // Issues the owner ruled are not 2027's (abTest.ownerCleared); see
+    // clearByOwner().
+    cleared: Array.isArray(ab.ownerCleared) ? ab.ownerCleared : [],
   };
 }
 
@@ -333,6 +336,32 @@ export function judgeFirstSeen(issue, changedFiles) {
   };
 }
 
+/**
+ * The owner's ruling on one judged issue (active-rollout.json →
+ * abTest.ownerCleared: [{id, users, date, reason}]). A cleared issue is
+ * `clear` while no more than `users` users hit it; when it spreads past that,
+ * the rules judge it again and the reason says so.
+ * Origin: 2026-10-17, QARIAHV2-5K (a libhwui render-thread abort with no app
+ * frame, one device model, two Sentry user ids within 3 min) read as a
+ * `repeat` FAIL every day; the owner ruled it does not block.
+ */
+export function clearByOwner(issue, cleared) {
+  const c = (cleared || []).find(x => x && x.id === issue.id);
+  if (!c || !issue.verdict) return issue.verdict;
+  const users = Number(issue.users) || 0;
+  const cap = Number(c.users) || 0;
+  if (users <= cap)
+    return {
+      fromBuild: false,
+      tag: 'cleared',
+      reason: `owner ${c.date || ''}: ${c.reason || 'does not block'}`.trim(),
+    };
+  return {
+    ...issue.verdict,
+    reason: `${issue.verdict.reason} (cleared at ${cap} users, now ${users})`,
+  };
+}
+
 // Where one judged issue stands for new-crash-class-on-2027.
 //   against — 2027 caused it, or it is unplaced and REPEAT_USERS+ users hit it
 //   watch   — unplaced, fewer than REPEAT_USERS users: name it, do not block
@@ -582,8 +611,10 @@ export async function collectAbModel(
         : null,
     ]);
     if (s && s.firstSeen)
-      for (const i of s.firstSeen)
+      for (const i of s.firstSeen) {
         i.verdict = judgeFirstSeen(i, Array.isArray(changed) ? changed : null);
+        i.verdict = clearByOwner(i, ab.cleared);
+      }
     return {ab, ...buildAbModel(rows, processRows), sentry: s};
   } catch (e) {
     return {ab, error: String(e.message || e).slice(0, 60)};
