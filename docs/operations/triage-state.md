@@ -44,6 +44,7 @@ delete it) once its fix lands + verifies.
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
+- #609 — fixed-in:2620 — the PostHog `before_send` URL scrub in `qariahPostHogClient.ts` (PR #610, adopted into PR #583)
 - #547 — fixed-in:2562 — upstream-sync duplicate covered by the Pass A absorption of `8504298b` (PR #583)
 - #519 — fixed-in:2562 — upstream-sync duplicate covered by the Pass A absorption of `8504298b` (PR #583)
 - #317 — fixed-in:2562 — upstream-sync duplicate covered by the Pass A absorption of `8504298b` (PR #583)

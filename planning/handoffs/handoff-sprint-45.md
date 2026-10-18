@@ -1,6 +1,6 @@
 # Handoff — Sprint 45 (Pre-Pass-B foundation)
 
-**Closed 2026-10-13.** Follow-up 2026-10-16/17: the iOS rotation fix (section "Follow-up 2026-10-16/17" below).
+**Closed 2026-10-13.** Follow-ups: the iOS rotation fix (section "Follow-up 2026-10-16/17") and the release test plan, five fixes and PR #610 (section "Follow-up 2026-10-17/18"). The newest betas are 3.2.2 (2620).
 Branch `sprint-45-qariah-pre-pass-b` (worktree
 `.claude/worktrees/loving-chatelet-dbeb8c` under the main checkout), base `qariah-main @ 2cc50ea6`, with
 `367a18c1` (PR #582) merged in. Sprint PR [#583](https://github.com/omar-zarka/qariah-v2/pull/583) is open.
@@ -237,6 +237,40 @@ animation, and iOS 16.4–17. The owner checks these on the 2579 build (TECH_DEB
 **TECH_DEBT:** #263 RESOLVED (in `TECH_DEBT_ARCHIVE.md`). New open rows: #264–#269 (see "Deferred to Sprint 46",
 item 10). Next id: #270.
 
+## Follow-up 2026-10-17/18: release test plan, device run, five fixes, PR #610
+
+1. **Status:** DONE. The betas 3.2.2 (2620) are out on both stores. They carry five fixes from a device test
+   run and the PostHog URL scrub (PR #610). The Tier-2 release gate passed on both platforms at `4c5c774b`.
+2. **Test plan and catalog.** `planning/test-plan-3.2.2.md` is the release plan for this build. The 135
+   cases live in `docs/operations/regression-test-plan.md`, and each case names its stage (Stage 1, 2 or 3).
+   The kickoff, execute, post-sprint and sprint-run skills now select cases by risk (`2779b2a3`).
+3. **Device run on 2579** (`~/claude/.scratch/test-run-2579/`): about 90 agent cases passed on the
+   Android emulator, the iPhone simulators and the iPad simulator. It found five defects. All five are
+   older than 2579.
+4. **The five fixes** (each passed three adversarial review rounds; rows in `TECH_DEBT_ARCHIVE.md`):
+   - #271 (`1f666fd7`): a restored playlist track plays after a force-stop. The saved queue comes first,
+     and `playerStore.play()` loads the shown track when the player holds no source. The owner confirmed
+     on 2026-10-18 that this is allowed under #207.
+   - #272 (`cc4e9c15`): the rotation stage keeps a whole-page portrait snapshot, and drops it on any page
+     draw. On a slowed app, the turn back showed an empty area for 25–263 ms on 2579, and 0–17 ms on 2620.
+   - #273: the Continue Reading card follows the window width.
+   - #274: the back arrow in the reader is not covered in landscape.
+   - #275: a window resize on an iPad (and on Android) keeps the reader's page.
+5. **PR #610 / issue #609** (merge `f8cc555f`, fix `4c5c774b`): the PostHog `before_send` URL scrub is in
+   `services/analytics/qariahPostHogClient.ts`. The provider ignores its `options` when it gets a `client`,
+   so the PR's original place did nothing on this branch. A test builds the real client and fails without
+   the hook. A read-only search found 3 PostHog events with a code (Android 1717) and no Sentry event.
+6. **Gate r3** (`~/claude/.scratch/sprint-45-tier2-r3/`): PASS on both platforms. Known items only: #259,
+   #219, #266, #267, and the iPad spread strip that 2579 also shows.
+7. **Betas:**
+   - iOS: TestFlight `com.qariah.app.beta` 3.2.2 (2620), Delivery UUID `36d91e12-f976-4345-b9c8-dbdf94877d24`.
+   - Android: Play internal vc2620, edit `00196879312236174475`. Play's global versionCode floor is now 2620.
+   - #609 is stamped `fixed-in:2620`.
+8. **Owner items:**
+   - #609: delete the 3 stored PostHog events (support request), or not.
+   - #269: turn the reader on a physical iPhone and iPad with 2620. The rotation stage changed again.
+9. **New open rows:** #276, #277, #278, #279, #280 (`TECH_DEBT.md`).
+
 ## New standing rules
 
 Folded into `CLAUDE.md` "Standing rules" (Process; QF; Verification):
@@ -275,7 +309,7 @@ Folded into `CLAUDE.md` "Standing rules" (Process; QF; Verification):
 
 ## TestFlight build
 
-The newest betas are 3.2.2 (2579): see "Follow-up 2026-10-16/17" above. The record below is the first beta, 3.2.2
+The newest betas are 3.2.2 (2620): see "Follow-up 2026-10-17/18" above. The record below is the first beta, 3.2.2
 (2562).
 
 - **Version 3.2.2, build 2562** (both platforms, commit `c6f9e440`). The build number derives from the commit
