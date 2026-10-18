@@ -194,6 +194,10 @@ async function loadTrackAtIndex(
     diagBreadcrumb('play:load-superseded', {index});
     return false;
   }
+  // @ai The player reported a load error (TECH_DEBT #271): the track has no
+  // source. Do not seek or play it; the caller settles 'ready', so Play shows,
+  // and the next play() loads the track again.
+  if (!expoAudioService.hasSourceFor(track.url)) return 'loaded';
 
   if (startPosition > 0) {
     if (__DEV__)
@@ -269,6 +273,65 @@ export const usePlayerStore = create<PlayerStoreState>()(
       // Playback Actions
       play: async () => {
         diagBreadcrumb('playback', {action: 'play'});
+        // @ai-start TECH_DEBT #271: the shown track has no source, and no load
+        // runs for it. Examples: a restore that loaded nothing, a load that
+        // failed, or a queue that hydrated after the restore ran.
+        // player.play() would then show Pause with no audio. So load the
+        // track at the saved position first, then play it below. The load
+        // does not autoplay: the play below keeps the early-tap rules
+        // (#218 part 5), and a pause during the load cancels the play.
+        const {queue} = get();
+        const shown = queue.tracks[queue.currentIndex];
+        if (shown?.url && !expoAudioService.hasSourceFor(shown.url)) {
+          // A 'loading' state that is gone after the load means a pause
+          // (or another action) during the load.
+          const settleNoPlay = () =>
+            set(state => ({
+              loading: {...state.loading, trackLoading: false},
+              playback:
+                state.playback.state === 'loading'
+                  ? {...state.playback, state: 'paused' as StorePlaybackState}
+                  : state.playback,
+            }));
+          try {
+            set(state => ({
+              loading: {...state.loading, trackLoading: true},
+              playback: {
+                ...state.playback,
+                state: 'loading' as StorePlaybackState,
+              },
+            }));
+            const loaded = await loadTrackAtIndex(
+              queue.tracks,
+              queue.currentIndex,
+              get().playback.position,
+              false,
+            );
+            if (!loaded) return; // superseded by cleanup()/a newer load
+            if (
+              get().playback.state !== 'loading' ||
+              !expoAudioService.hasSourceFor(shown.url)
+            ) {
+              // A pause during the load, or the load failed: no play.
+              settleNoPlay();
+              return;
+            }
+            set(state => ({
+              playback: {
+                ...state.playback,
+                state: 'paused' as StorePlaybackState,
+              },
+            }));
+          } catch (error) {
+            console.error('[PlayerStore] Play (load) failed:', error);
+            if (error instanceof Error) {
+              set(state => ({error: {...state.error, playback: error}}));
+            }
+            settleNoPlay();
+            return;
+          }
+        }
+        // @ai-end
         // @ai The current op id. A cleanup() or a newer load during the play
         // await moves it (see playOpId above).
         const opId = playOpId;
@@ -739,7 +802,8 @@ export const usePlayerStore = create<PlayerStoreState>()(
           let newCurrentIndex = state.queue.currentIndex;
           // @ai Read the autoplay intent before the reload starts (#237).
           // Only the autoplaying loads (updateQueue, skipToNext,
-          // skipToPrevious) write 'loading'. So 'loading' means that a load
+          // skipToPrevious, and play() when it loads first, #271) write
+          // 'loading'. So 'loading' means that a load
           // which plays is in flight, and this reload supersedes it. Before,
           // only 'playing' counted, so the replacement track loaded paused.
           const autoPlay =

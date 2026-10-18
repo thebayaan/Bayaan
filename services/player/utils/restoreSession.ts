@@ -12,6 +12,8 @@ import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {Track} from '@/types/audio';
 import {useUploadsStore} from '@/store/uploadsStore';
 import {createUserUploadTrack} from '@/utils/track';
+import * as FileSystem from 'expo-file-system/legacy';
+import {resolveFilePath} from '@/services/downloadService';
 
 /**
  * Waits for playerStore to finish hydrating from AsyncStorage.
@@ -55,8 +57,9 @@ function waitForPlayerStoreHydration(timeoutMs = 3000): Promise<void> {
  * Phase 1: Populates the player store queue and playback state from
  * persisted recentTracks[0]. This makes the floating player render
  * immediately showing the last track. Does NOT load audio.
- * @ai When recentTracks cannot rebuild the queue, the restore keeps the
- * persisted queue instead (restorePersistedQueue, TECH_DEBT #271).
+ * @ai The persisted playerStore queue comes first (restorePersistedQueue,
+ * TECH_DEBT #271). recentTracks[0] rebuilds the queue only when no queue
+ * was saved.
  *
  * Phase 2: Loads the audio source and seeks to the saved position
  * so that tapping play works. Run this after app is ready.
@@ -71,22 +74,21 @@ export async function restoreSession(): Promise<void> {
     const persistedTrack =
       persistedState.queue.tracks[persistedState.queue.currentIndex];
 
-    // Upload tracks aren't tracked in recentlyPlayedStore, so restore from
-    // the persisted playerStore queue directly.
-    if (persistedTrack?.isUserUpload) {
-      restorePersistedQueue(); // @ai
+    // @ai The saved queue is the session (TECH_DEBT #271). The mini player
+    // already shows its current track, and every play writes it: a playlist,
+    // the downloads list, a surah link, a reciter profile, an upload. The
+    // recent tracks miss some of these plays, and they keep one card for
+    // each reciter, so a rebuild from them can show another track or turn a
+    // playlist into a reciter's full surah list.
+    if (persistedTrack?.url) {
+      await restorePersistedQueue();
       return;
     }
 
+    // @ai No saved queue (a new device, an import, Settings -> Clear cache):
+    // rebuild the queue from the most recent track.
     const recentTracks = useRecentlyPlayedStore.getState().recentTracks;
-    // @ai No recent track to rebuild the queue from (TECH_DEBT #271). A play
-    // from a playlist, from the downloads list or from a surah link writes no
-    // recent track, and the user can clear the recent tracks. The persisted
-    // queue can still hold a track, and the mini player shows it.
-    if (recentTracks.length === 0) {
-      restorePersistedQueue(); // @ai
-      return;
-    }
+    if (recentTracks.length === 0) return;
 
     const recent = recentTracks[0];
 
@@ -117,9 +119,9 @@ export async function restoreSession(): Promise<void> {
         loadAudioInBackground(uploadTrack.url, startPosition);
         return;
       }
-      // @ai The upload file was deleted, so the recent track cannot rebuild
-      // the queue. Restore the persisted queue instead (TECH_DEBT #271).
-      restorePersistedQueue();
+      // Upload file was deleted — fall through to next recent track or bail
+      if (recentTracks.length <= 1) return;
+      // Could try recentTracks[1] but keep it simple for now
       return;
     }
 
@@ -201,50 +203,71 @@ export async function restoreSession(): Promise<void> {
  *
  * The store hydrates this queue before the restore runs, and the mini player
  * shows its current track at once. The restore must load a source for that
- * track. If it does not, a tap on Play shows Pause and no audio plays. So
- * each restore path that does not replace the queue calls this function.
+ * track. If it does not, a tap on Play shows Pause and no audio plays.
  *
- * It keeps the user's queue (for example a playlist) and its current track,
- * and loads that track at the saved position. With no current track it does
- * nothing, and the app shows no player.
+ * It keeps the queue, its order and its current track, and loads that track
+ * at the saved position (at 0 when the saved position is at the end).
  */
-function restorePersistedQueue(): void {
-  const playerStore = usePlayerStore.getState();
-  const {tracks, currentIndex} = playerStore.queue;
-  if (!tracks[currentIndex]) return;
+async function restorePersistedQueue(): Promise<void> {
+  const {tracks, currentIndex} = usePlayerStore.getState().queue;
+  const saved = tracks[currentIndex];
+  if (!saved) return;
 
-  const freshTracks = tracks.map(withCurrentUrl);
-  const track = freshTracks[currentIndex];
-  const startPosition =
-    playerStore.playback.position > 0 ? playerStore.playback.position : 0;
+  const current = withCurrentLabels(await withPlayableUrl(saved));
+
+  // The await above is a file check. Write only if the queue did not change.
+  const playerStore = usePlayerStore.getState();
+  if (
+    playerStore.queue.tracks !== tracks ||
+    playerStore.queue.currentIndex !== currentIndex
+  ) {
+    return;
+  }
+
+  const freshTracks = tracks.map((t, i) =>
+    i === currentIndex ? current : withCurrentContainer(t),
+  );
+  const {position, duration} = playerStore.playback;
+  const atEnd = duration > 0 && position >= duration - END_MARGIN_SEC;
+  const startPosition = position > 0 && !atEnd ? position : 0;
 
   playerStore.updateQueueState({tracks: freshTracks});
   playerStore.updatePlaybackState({
     state: 'paused',
     position: startPosition,
-    duration: playerStore.playback.duration,
+    duration,
   });
 
   if (__DEV__) {
     console.log('[RestoreSession] Restored the persisted queue', {
-      title: track.title,
+      title: current.title,
       position: Math.round(startPosition),
       queueSize: freshTracks.length,
     });
   }
 
-  loadAudioInBackground(track.url, startPosition);
+  loadAudioInBackground(current.url, startPosition);
+}
+
+/** A saved position this close to the end starts the track at 0. */
+const END_MARGIN_SEC = 2;
+
+function isLocalFile(url: string): boolean {
+  return url.startsWith('file://') || url.startsWith('/');
 }
 
 /**
- * Builds the URL of a persisted track again from its identity, as the play
- * paths do. A persisted URL can be out of date: iOS can move the app
- * container on an update (see createDownloadedTrack), and the user can add
- * or delete a download. When the identity does not resolve (the reciter or
- * the rewayah left the catalog, or the upload was deleted), the track keeps
- * its persisted URL.
+ * A playable URL for the restored current track.
+ * - An upload: the file of its recitation, when the recitation still exists.
+ * - A local file (a download): the same file in the current app container
+ *   (iOS can move the container on an update), when the file exists. The
+ *   download record is not used: it can be missing (the download store has
+ *   not hydrated) or keyed by another rewayah ('' for some download paths).
+ * - Otherwise, or when the file is gone: the URL that the play paths build
+ *   (generateSmartAudioUrl). When the reciter or the rewayah is not in the
+ *   catalog, the track keeps its URL.
  */
-function withCurrentUrl(track: Track): Track {
+async function withPlayableUrl(track: Track): Promise<Track> {
   try {
     if (track.isUserUpload) {
       const recitation = useUploadsStore
@@ -253,6 +276,12 @@ function withCurrentUrl(track: Track): Track {
       return recitation
         ? {...track, url: createUserUploadTrack(recitation).url}
         : track;
+    }
+    if (isLocalFile(track.url)) {
+      const local = resolveFilePath(track.url);
+      if ((await FileSystem.getInfoAsync(local)).exists) {
+        return {...track, url: local};
+      }
     }
     const reciter = getReciterByIdSync(track.reciterId);
     if (!reciter || !track.surahId) return track;
@@ -264,6 +293,37 @@ function withCurrentUrl(track: Track): Track {
     // generateAudioUrl() throws when the rewayah is not in the catalog.
     return track;
   }
+}
+
+/**
+ * The other queue tracks keep their URLs. Only a download path moves to the
+ * current app container. A file check for each track would slow the splash.
+ */
+function withCurrentContainer(track: Track): Track {
+  return !track.isUserUpload && isLocalFile(track.url)
+    ? {...track, url: resolveFilePath(track.url)}
+    : track;
+}
+
+/**
+ * The title, artist and artwork in the current language and catalog, as the
+ * recent-track path builds them. An upload keeps its own labels.
+ */
+function withCurrentLabels(track: Track): Track {
+  if (track.isUserUpload) return track;
+  const reciter = getReciterByIdSync(track.reciterId);
+  const surah = track.surahId ? getSurahById(Number(track.surahId)) : undefined;
+  return {
+    ...track,
+    ...(surah ? {title: surah.name} : {}),
+    ...(reciter
+      ? {
+          artist: reciter.name,
+          reciterName: reciter.name,
+          artwork: getReciterArtwork(reciter),
+        }
+      : {}),
+  };
 }
 // @ai-end
 

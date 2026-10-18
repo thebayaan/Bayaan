@@ -4,18 +4,23 @@
  *
  * Device defect (3.2.2 (2579) and 3.2.1 (vc2027), Android): play a surah from
  * a playlist, pause, force-stop, open the app, tap Play in the mini player.
- * The button showed Pause and no audio played. A play from a playlist writes
+ * The button showed Pause and no audio played. A play from a playlist wrote
  * no recent track, so restoreSession() returned early and loaded no source,
  * but the hydrated player queue still showed the track.
+ *
+ * The fix: the saved queue is the session (restorePersistedQueue), and
+ * playerStore.play() loads the shown track when it has no source.
  *
  * Each test runs the writes that one entry point makes, a progress tick and a
  * pause, then a "restart": the stores hydrate again from storage, and the audio
  * service starts with no player and no source. Then restoreSession() runs, the
  * player arrives, and the user taps Play.
  *
- * These tests use the REAL ExpoAudioService, the REAL playerStore, the REAL
- * recentlyPlayedStore and the REAL restoreSession. The catalog, the URL
- * builder, the native player and the side-effect services are fakes.
+ * These tests use the REAL ExpoAudioService, playerStore, recentlyPlayedStore,
+ * downloadStore, URL builder (utils/audioUtils) and restoreSession. The
+ * catalog, the app container path, the file check, the native player and the
+ * side-effect services are fakes. The L1, L2 and R1-R10 cases come from the
+ * adversarial review of the first fix (2026-10-18).
  */
 
 jest.mock('expo-audio', () => ({
@@ -49,6 +54,7 @@ jest.mock('@/services/analytics/AnalyticsService', () => ({
     trackPlaybackSkipped: jest.fn(),
     trackPlaybackSeeked: jest.fn(),
     trackRateChanged: jest.fn(),
+    trackDownloadDeleted: jest.fn(),
   },
 }));
 
@@ -57,20 +63,32 @@ jest.mock('@/services/userState', () => ({
   enqueueReadingSessionSync: jest.fn(),
 }));
 
-// A two-reciter catalog. Reciter B has one rewayah with surahs 1-114.
-type FakeRewayat = {id: string; surah_list: number[]};
+// Two reciters with one rewayah each, surahs 1-114.
+type FakeRewayat = {id: string; server: string; surah_list: number[]};
 type FakeReciter = {id: string; name: string; rewayat: FakeRewayat[]};
 const ALL_SURAHS = Array.from({length: 114}, (_, i) => i + 1);
 const mockCatalog: FakeReciter[] = [
   {
     id: 'reciter-a',
     name: 'Reciter A',
-    rewayat: [{id: 'rw-a', surah_list: ALL_SURAHS}],
+    rewayat: [
+      {
+        id: 'rw-a',
+        server: 'https://cdn.example.test/rw-a',
+        surah_list: ALL_SURAHS,
+      },
+    ],
   },
   {
     id: 'reciter-b',
     name: 'Reciter B',
-    rewayat: [{id: 'rw-b', surah_list: ALL_SURAHS}],
+    rewayat: [
+      {
+        id: 'rw-b',
+        server: 'https://cdn.example.test/rw-b',
+        surah_list: ALL_SURAHS,
+      },
+    ],
   },
 ];
 
@@ -86,31 +104,17 @@ jest.mock('@/services/dataService', () => ({
   getReciterByIdSync: (id: string) => mockCatalog.find(r => r.id === id),
 }));
 
-// The downloads that exist now: `${reciterId}:${surahId}:${rewayatId}`.
-const mockDownloaded = new Set<string>();
-
-// Same contract as utils/audioUtils: a downloaded surah resolves to a file in
-// the CURRENT app container, otherwise to the rewayah server. It throws when
-// the rewayah is not in the catalog, as generateAudioUrl() does.
-jest.mock('@/utils/audioUtils', () => ({
-  generateSmartAudioUrl: (
-    reciter: {id: string; rewayat: {id: string}[]},
-    surahId: string,
-    rewayatId?: string,
-  ) => {
-    const rw = rewayatId
-      ? reciter.rewayat.find(r => r.id === rewayatId)
-      : reciter.rewayat[0];
-    if (!rw) throw new Error('No rewayat found for reciter');
-    if (mockDownloaded.has(`${reciter.id}:${surahId}:${rw.id}`)) {
-      return `file:///container-new/Documents/${reciter.id}-${surahId}.mp3`;
-    }
-    return `https://cdn.example.test/${rw.id}/${surahId.padStart(3, '0')}.mp3`;
-  },
+// The app container moved: every download resolves into "container-new".
+jest.mock('@/services/downloadService', () => ({
+  resolveFilePath: (p: string) =>
+    `file:///container-new/Documents/${p.split('/').pop()}`,
+  extractFilename: (p: string) => p.split('/').pop(),
+  clearAllDownloads: jest.fn(),
+  removeDownload: jest.fn(),
 }));
 
 jest.mock('@/utils/artworkUtils', () => ({
-  getReciterArtwork: () => undefined,
+  getReciterArtwork: (r: {id: string}) => `artwork:${r.id}`,
 }));
 
 type FakeRecitation = {id: string; filePath: string};
@@ -132,13 +136,21 @@ jest.mock('@/utils/track', () => ({
   }),
 }));
 
+import * as FileSystem from 'expo-file-system/legacy';
 import {restoreSession} from '../restoreSession';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
+import {
+  useDownloadStore,
+  type DownloadedSurah,
+} from '@/services/player/store/downloadStore';
 import {RECITERS, type Reciter} from '@/data/reciterData';
 import {SURAHS} from '@/data/surahData';
 import type {Track} from '@/types/audio';
+
+/** How the next replace() of the fake player ends. */
+type LoadFailure = 'throw' | 'error-status' | 'silent';
 
 /** The slice of expo-audio's AudioPlayer that ExpoAudioService uses. */
 class FakeAudioPlayer {
@@ -151,23 +163,29 @@ class FakeAudioPlayer {
   volume = 1;
   muted = false;
   sources: string[] = [];
-  private listeners = new Set<(s: {isLoaded: boolean}) => void>();
+  failures: LoadFailure[] = [];
+  private listeners = new Set<(s: Record<string, unknown>) => void>();
 
   replace = jest.fn(async (source: {uri: string}) => {
     this.sources.push(source.uri);
     this.isLoaded = false;
     this.currentTime = 0;
-    // The new source loads a moment later, as on a device.
+    const failure = this.failures.shift();
+    if (failure === 'throw') throw new Error('network unreachable');
+    // The new source loads (or fails) a moment later, as on a device.
     setTimeout(() => {
+      this.emit({isLoaded: false});
+      if (failure === 'silent') return;
+      if (failure === 'error-status') {
+        this.emit({error: 'Source error'});
+        return;
+      }
       this.isLoaded = true;
       this.duration = 300;
-      this.emit(false);
-      this.emit(true);
+      this.emit({isLoaded: true});
     }, 5);
   });
 
-  // No source: play() changes nothing that the user can hear. That is the
-  // device defect, so the tests check the loaded source, not this flag.
   play = jest.fn(async () => {
     this.playing = true;
   });
@@ -182,7 +200,7 @@ class FakeAudioPlayer {
 
   setPlaybackRate = jest.fn();
 
-  addListener(event: string, cb: (s: {isLoaded: boolean}) => void) {
+  addListener(event: string, cb: (s: Record<string, unknown>) => void) {
     if (event === 'playbackStatusUpdate') this.listeners.add(cb);
     return {
       remove: () => {
@@ -191,8 +209,8 @@ class FakeAudioPlayer {
     };
   }
 
-  private emit(isLoaded: boolean) {
-    for (const cb of [...this.listeners]) cb({isLoaded});
+  emit(status: Record<string, unknown>) {
+    for (const cb of [...this.listeners]) cb(status);
   }
 }
 
@@ -216,7 +234,7 @@ function surah(id: number) {
   return s;
 }
 
-/** A remote catalog URL, as the fake URL builder returns it. */
+/** The remote URL that utils/audioUtils builds from the rewayah server. */
 function cdnUrl(rewayatId: string, surahId: number): string {
   return `https://cdn.example.test/${rewayatId}/${String(surahId).padStart(3, '0')}.mp3`;
 }
@@ -236,6 +254,24 @@ function catalogTrack(reciterId: string, surahId: number, url?: string): Track {
     surahId: String(surahId),
     rewayatId,
     duration: 0,
+  };
+}
+
+/** A completed download record, as downloadService saves it. */
+function download(
+  reciterId: string,
+  surahId: number,
+  rewayatId: string,
+  filePath: string,
+): DownloadedSurah {
+  return {
+    reciterId,
+    surahId: String(surahId),
+    rewayatId,
+    filePath,
+    status: 'completed',
+    downloadDate: 1,
+    fileSize: 1,
   };
 }
 
@@ -268,21 +304,35 @@ function progressTick(position: number, duration = 300): void {
   store.updatePlaybackState({position, duration});
 }
 
-/**
- * Force-stop and open the app. The stores hydrate again from storage, and the
- * audio service has no player and no source. Then the boot runs
- * restoreSession(), and ExpoAudioProvider injects a new player.
- */
-async function restartAndRestore(): Promise<FakeAudioPlayer> {
+/** Force-stop: the stores hydrate again, the service has no source. */
+async function restart(): Promise<void> {
   await sleep(10); // Let the persist writes reach storage.
   expoAudioService.reset();
   await usePlayerStore.persist.rehydrate();
   await useRecentlyPlayedStore.persist.rehydrate();
+}
+
+/**
+ * Force-stop and open the app. The boot runs restoreSession(), and
+ * ExpoAudioProvider injects a new player before the 100 ms restore timer.
+ */
+async function restartAndRestore(
+  failures: LoadFailure[] = [],
+): Promise<FakeAudioPlayer> {
+  await restart();
   await restoreSession();
   const next = new FakeAudioPlayer();
-  inject(next); // The natural order: setPlayer before the 100 ms restore timer.
+  next.failures = failures;
+  inject(next);
   await sleep(150);
   return next;
+}
+
+/** The restore load runs before setPlayer and waits for the player. */
+async function restartWithoutPlayer(): Promise<void> {
+  await restart();
+  await restoreSession();
+  await sleep(150);
 }
 
 /** The track that the mini player shows (FloatingPlayer / MiniPlayer). */
@@ -313,6 +363,18 @@ async function expectTapOnPlayPlaysShownTrack(
   expect(usePlayerStore.getState().playback.state).toBe('playing');
 }
 
+/** A playlist play of B:11, a progress tick at 18 s and a pause. */
+async function playlistSessionPaused(): Promise<void> {
+  startFirstSession();
+  await usePlayerStore
+    .getState()
+    .updateQueue([catalogTrack('reciter-b', 11)], 0);
+  progressTick(18);
+  await usePlayerStore.getState().pause();
+}
+
+const queueIds = () => usePlayerStore.getState().queue.tracks.map(t => t.id);
+
 beforeAll(() => {
   // The in-memory catalog that the app loads before restoreSession().
   RECITERS.splice(0, RECITERS.length, ...(mockCatalog as unknown as Reciter[]));
@@ -320,11 +382,16 @@ beforeAll(() => {
 
 beforeEach(async () => {
   jest.clearAllMocks();
-  mockDownloaded.clear();
+  // The file of a download exists unless a test says otherwise.
+  jest.mocked(FileSystem.getInfoAsync).mockReset();
+  jest
+    .mocked(FileSystem.getInfoAsync)
+    .mockResolvedValue({exists: true, isDirectory: false} as never);
   mockRecitations.splice(0);
   expoAudioService.reset();
   usePlayerStore.getState().reset();
   useRecentlyPlayedStore.getState().reset();
+  useDownloadStore.setState({downloads: []});
   await sleep(5);
 });
 
@@ -341,7 +408,7 @@ describe('restoreSession — TECH_DEBT #271 (the device repro)', () => {
     progressTick(18);
     await usePlayerStore.getState().pause();
 
-    // The cause: a playlist play writes no recent track.
+    // The cause: a playlist play wrote no recent track.
     expect(useRecentlyPlayedStore.getState().recentTracks).toEqual([]);
 
     const p = await restartAndRestore();
@@ -349,22 +416,18 @@ describe('restoreSession — TECH_DEBT #271 (the device repro)', () => {
     expect(shownTrack()?.id).toBe('reciter-b-11');
     await expectTapOnPlayPlaysShownTrack(p, 18);
     // The restore keeps the user's session: the playlist queue and its order.
-    expect(usePlayerStore.getState().queue.tracks.map(t => t.id)).toEqual([
-      'reciter-b-11',
-      'reciter-a-2',
-    ]);
+    expect(queueIds()).toEqual(['reciter-b-11', 'reciter-a-2']);
   });
 });
 
-describe('restoreSession — the other entry points', () => {
-  it('E1: a surah link (app/reciter/[slug]/[surah]) writes no recent track -> the shown track plays', async () => {
+describe('restoreSession — the saved queue is the session (each entry point)', () => {
+  it('E1: a surah link (app/reciter/[slug]/[surah]) -> the shown track plays', async () => {
     startFirstSession();
     await usePlayerStore
       .getState()
       .updateQueue([catalogTrack('reciter-a', 36)], 0);
     progressTick(42);
     await usePlayerStore.getState().pause();
-    expect(useRecentlyPlayedStore.getState().recentTracks).toEqual([]);
 
     const p = await restartAndRestore();
 
@@ -372,14 +435,18 @@ describe('restoreSession — the other entry points', () => {
     await expectTapOnPlayPlaysShownTrack(p, 42);
   });
 
-  it('E2: a queue of several surahs (playlist Play all) after an auto-advance -> the current track plays and the queue stays', async () => {
+  it('E2: a queue of several surahs after an auto-advance -> the current track plays and the queue stays', async () => {
     startFirstSession();
-    const queue = [
-      catalogTrack('reciter-a', 1),
-      catalogTrack('reciter-b', 112),
-      catalogTrack('reciter-a', 113),
-    ];
-    await usePlayerStore.getState().updateQueue(queue, 0);
+    await usePlayerStore
+      .getState()
+      .updateQueue(
+        [
+          catalogTrack('reciter-a', 1),
+          catalogTrack('reciter-b', 112),
+          catalogTrack('reciter-a', 113),
+        ],
+        0,
+      );
     await usePlayerStore.getState().skipToNext();
     progressTick(7);
     await usePlayerStore.getState().pause();
@@ -389,16 +456,18 @@ describe('restoreSession — the other entry points', () => {
     expect(usePlayerStore.getState().queue.currentIndex).toBe(1);
     expect(shownTrack()?.id).toBe('reciter-b-112');
     await expectTapOnPlayPlaysShownTrack(p, 7);
-    expect(usePlayerStore.getState().queue.tracks.map(t => t.id)).toEqual([
+    expect(queueIds()).toEqual([
       'reciter-a-1',
       'reciter-b-112',
       'reciter-a-113',
     ]);
   });
 
-  it('E3: a play from Collection > Downloads with a file path from an old app container -> the restore loads the file in the current container', async () => {
+  it('E3: Collection > Downloads with a file path from an old app container -> the same file in the current container', async () => {
     startFirstSession();
-    mockDownloaded.add('reciter-a:18:rw-a');
+    useDownloadStore.setState({
+      downloads: [download('reciter-a', 18, 'rw-a', 'reciter-a-18.mp3')],
+    });
     const oldPath = 'file:///container-old/Documents/reciter-a-18.mp3';
     await usePlayerStore
       .getState()
@@ -408,13 +477,14 @@ describe('restoreSession — the other entry points', () => {
 
     const p = await restartAndRestore();
 
-    const shown = shownTrack();
-    expect(shown?.url).toBe('file:///container-new/Documents/reciter-a-18.mp3');
+    expect(shownTrack()?.url).toBe(
+      'file:///container-new/Documents/reciter-a-18.mp3',
+    );
     expect(p.sources).not.toContain(oldPath);
     await expectTapOnPlayPlaysShownTrack(p, 60);
   });
 
-  it('E4: a play whose download was deleted after the play -> the restore loads the remote URL', async () => {
+  it('E4: the download was deleted after the play (no file) -> the restore loads the stream', async () => {
     startFirstSession();
     const deletedFile = 'file:///container-new/Documents/reciter-b-55.mp3';
     await usePlayerStore
@@ -422,6 +492,9 @@ describe('restoreSession — the other entry points', () => {
       .updateQueue([catalogTrack('reciter-b', 55, deletedFile)], 0);
     progressTick(5);
     await usePlayerStore.getState().pause();
+    jest
+      .mocked(FileSystem.getInfoAsync)
+      .mockResolvedValue({exists: false, isDirectory: false} as never);
 
     const p = await restartAndRestore();
 
@@ -429,7 +502,7 @@ describe('restoreSession — the other entry points', () => {
     await expectTapOnPlayPlaysShownTrack(p, 5);
   });
 
-  it('E5: a reciter profile play (startNewChain) -> the recent track rebuilds the queue as before', async () => {
+  it('E5: a reciter profile play (startNewChain) -> the saved queue, not a rebuilt 114-surah list', async () => {
     startFirstSession();
     // ReciterProfile.handleSurahPress: the queue, then startNewChain.
     await usePlayerStore
@@ -446,31 +519,27 @@ describe('restoreSession — the other entry points', () => {
 
     const p = await restartAndRestore();
 
-    // The recent-track path: the full rewayah list, from the played surah.
-    const {queue} = usePlayerStore.getState();
-    expect(queue.tracks).toHaveLength(114);
-    expect(shownTrack()?.id).toBe('reciter-a:67');
+    expect(queueIds()).toEqual(['reciter-a-67', 'reciter-a-68']);
     await expectTapOnPlayPlaysShownTrack(p, 30);
   });
 
-  it('E6: a playlist play while a recent track of another reciter exists -> the progress tick adds the reciter, and the shown track plays', async () => {
+  it('E6: a playlist play while a recent track of another reciter exists -> the shown track plays and the playlist stays', async () => {
     startFirstSession();
     useRecentlyPlayedStore
       .getState()
       .startNewChain(catalogReciter('reciter-a'), surah(2), 0.1, 300, 'rw-a');
     await usePlayerStore
       .getState()
-      .updateQueue([catalogTrack('reciter-b', 11)], 0);
+      .updateQueue(
+        [catalogTrack('reciter-b', 11), catalogTrack('reciter-a', 7)],
+        0,
+      );
     progressTick(18);
     await usePlayerStore.getState().pause();
-    expect(useRecentlyPlayedStore.getState().recentTracks[0].reciter.id).toBe(
-      'reciter-b',
-    );
 
     const p = await restartAndRestore();
 
-    expect(shownTrack()?.surahId).toBe('11');
-    expect(shownTrack()?.reciterId).toBe('reciter-b');
+    expect(queueIds()).toEqual(['reciter-b-11', 'reciter-a-7']);
     await expectTapOnPlayPlaysShownTrack(p, 18);
   });
 
@@ -492,7 +561,7 @@ describe('restoreSession — the other entry points', () => {
     await expectTapOnPlayPlaysShownTrack(p, 90);
   });
 
-  it('E8: the head recent track is an upload that the user deleted -> the persisted queue plays', async () => {
+  it('E8: the head recent track is an upload that the user deleted -> the saved queue plays', async () => {
     startFirstSession();
     await usePlayerStore
       .getState()
@@ -515,7 +584,7 @@ describe('restoreSession — the other entry points', () => {
     await expectTapOnPlayPlaysShownTrack(p, 12);
   });
 
-  it('E9: a persisted upload track -> it plays from the file of its recitation', async () => {
+  it('E9: a saved upload track -> it plays from the file of its recitation', async () => {
     startFirstSession();
     mockRecitations.push({id: 'u1', filePath: 'u1.m4a'});
     const upload: Track = {
@@ -537,10 +606,11 @@ describe('restoreSession — the other entry points', () => {
     expect(shownTrack()?.url).toBe(
       'file:///container-new/Documents/uploads/u1.m4a',
     );
+    expect(shownTrack()?.title).toBe('My upload');
     await expectTapOnPlayPlaysShownTrack(p, 25);
   });
 
-  it('E10: the reciter is no longer in the catalog -> the track keeps its persisted URL and plays', async () => {
+  it('E10: the reciter is no longer in the catalog -> the track keeps its URL and plays', async () => {
     startFirstSession();
     const gone: Track = {
       ...catalogTrack('reciter-a', 3),
@@ -563,9 +633,322 @@ describe('restoreSession — the other entry points', () => {
     expect(shownTrack()).toBeUndefined();
     expect(p.replace).not.toHaveBeenCalled();
   });
+
+  it('E12: no saved queue (Settings > Clear cache, a new device) but a recent track -> the recent track rebuilds the queue and plays', async () => {
+    startFirstSession();
+    useRecentlyPlayedStore
+      .getState()
+      .startNewChain(catalogReciter('reciter-a'), surah(67), 0.1, 300, 'rw-a');
+    await usePlayerStore.getState().cleanup(); // empties the saved queue
+
+    const p = await restartAndRestore();
+
+    expect(usePlayerStore.getState().queue.tracks).toHaveLength(114);
+    expect(shownTrack()?.id).toBe('reciter-a:67');
+    await expectTapOnPlayPlaysShownTrack(p, 30);
+  });
+
+  it('E13: the restored current track gets its title, artist and artwork from the current catalog and language', async () => {
+    startFirstSession();
+    const stale: Track = {
+      ...catalogTrack('reciter-b', 11),
+      title: 'Old title',
+      artist: 'Old name',
+      reciterName: 'Old name',
+      artwork: 'old-art',
+    };
+    await usePlayerStore.getState().updateQueue([stale], 0);
+    progressTick(18);
+    await usePlayerStore.getState().pause();
+
+    await restartAndRestore();
+
+    expect(shownTrack()).toMatchObject({
+      title: 'Surah 11',
+      artist: 'Reciter B',
+      reciterName: 'Reciter B',
+      artwork: 'artwork:reciter-b',
+    });
+  });
+
+  it('R1: a playlist track whose reciter is BELOW the head recent track -> the restore resumes that track (not the head reciter)', async () => {
+    startFirstSession();
+    const rs = useRecentlyPlayedStore.getState();
+    rs.startNewChain(catalogReciter('reciter-b'), surah(5), 0.5, 300, 'rw-b');
+    rs.startNewChain(catalogReciter('reciter-a'), surah(2), 0.1, 300, 'rw-a');
+    await usePlayerStore
+      .getState()
+      .updateQueue(
+        [catalogTrack('reciter-b', 11), catalogTrack('reciter-a', 7)],
+        0,
+      );
+    progressTick(18);
+    await usePlayerStore.getState().pause();
+    expect(useRecentlyPlayedStore.getState().recentTracks[0].reciter.id).toBe(
+      'reciter-a',
+    );
+
+    const p = await restartAndRestore();
+
+    expect(shownTrack()?.id).toBe('reciter-b-11');
+    expect(p.sources).toEqual([cdnUrl('rw-b', 11)]);
+    await expectTapOnPlayPlaysShownTrack(p, 18);
+  });
+
+  it('R5: the saved position is at the end of the track -> the restore starts it at 0', async () => {
+    startFirstSession();
+    await usePlayerStore
+      .getState()
+      .updateQueue([catalogTrack('reciter-b', 11)], 0);
+    progressTick(299.5);
+    usePlayerStore.getState().updatePlaybackState({state: 'ended'});
+
+    const p = await restartAndRestore();
+
+    expect(p.seekTo).not.toHaveBeenCalled();
+    expect(usePlayerStore.getState().playback.position).toBe(0);
+  });
+
+  it('R8: a corrupt saved index (out of range) -> no throw, no load, no player shown', async () => {
+    startFirstSession();
+    await usePlayerStore
+      .getState()
+      .updateQueue([catalogTrack('reciter-b', 11)], 0);
+    usePlayerStore.getState().updateQueueState({currentIndex: 7});
+
+    const p = await restartAndRestore();
+
+    expect(p.replace).not.toHaveBeenCalled();
+    expect(shownTrack()).toBeUndefined();
+  });
+
+  it('R10: a mixed-rewayah queue keeps each track on its own rewayah', async () => {
+    mockCatalog[0].rewayat.push({
+      id: 'rw-a2',
+      server: 'https://cdn.example.test/rw-a2',
+      surah_list: ALL_SURAHS,
+    });
+    try {
+      startFirstSession();
+      const a2: Track = {
+        ...catalogTrack('reciter-a', 5),
+        rewayatId: 'rw-a2',
+        url: cdnUrl('rw-a2', 5),
+      };
+      await usePlayerStore
+        .getState()
+        .updateQueue([a2, catalogTrack('reciter-b', 7)], 0);
+      progressTick(9);
+      await usePlayerStore.getState().pause();
+
+      const p = await restartAndRestore();
+
+      expect(usePlayerStore.getState().queue.tracks.map(t => t.url)).toEqual([
+        cdnUrl('rw-a2', 5),
+        cdnUrl('rw-b', 7),
+      ]);
+      await expectTapOnPlayPlaysShownTrack(p, 9);
+    } finally {
+      mockCatalog[0].rewayat.pop();
+    }
+  });
 });
 
-describe('restoreSession — the Sprint 45 guarantees on the persisted-queue path', () => {
+describe('restoreSession — local files (the real URL builder and download store)', () => {
+  /** The track that utils/track createDownloadedTrack() builds. */
+  function downloadedTrack(
+    surahId: number,
+    filePath: string,
+    rewayatId?: string,
+  ): Track {
+    return {
+      ...catalogTrack('reciter-a', surahId),
+      url: `file:///container-new/Documents/${filePath}`,
+      rewayatId: rewayatId || 'rw-a',
+    };
+  }
+
+  async function playFromCollectionDownloads(track: Track): Promise<void> {
+    startFirstSession();
+    await usePlayerStore.getState().updateQueue([track], 0);
+    usePlayerStore
+      .getState()
+      .updatePlaybackState({position: 40, duration: 300});
+    await usePlayerStore.getState().pause();
+  }
+
+  it('L1: a download saved with rewayatId "" (SurahOptionsSheet, Loved, PlaylistContextSheet, bulk download) -> the restore keeps the local file', async () => {
+    useDownloadStore.setState({
+      downloads: [download('reciter-a', 18, '', 'a-18.mp3')],
+    });
+    await playFromCollectionDownloads(downloadedTrack(18, 'a-18.mp3', ''));
+
+    const p = await restartAndRestore();
+
+    expect(p.sources).toEqual(['file:///container-new/Documents/a-18.mp3']);
+  });
+
+  it('L2: the download store has not hydrated when the restore runs -> the restore keeps the local file', async () => {
+    useDownloadStore.setState({
+      downloads: [download('reciter-a', 18, 'rw-a', 'a-18.mp3')],
+    });
+    await playFromCollectionDownloads(downloadedTrack(18, 'a-18.mp3', 'rw-a'));
+    const saved = useDownloadStore.getState().downloads;
+
+    await restart();
+    useDownloadStore.setState({downloads: []}); // not hydrated yet
+    await restoreSession();
+    useDownloadStore.setState({downloads: saved}); // the hydration lands
+    const p = new FakeAudioPlayer();
+    inject(p);
+    await sleep(150);
+
+    expect(p.sources).toEqual(['file:///container-new/Documents/a-18.mp3']);
+  });
+
+  it('L3: the other tracks of a downloads queue keep their local files (Next is not a stream)', async () => {
+    useDownloadStore.setState({
+      downloads: [
+        download('reciter-a', 18, '', 'a-18.mp3'),
+        download('reciter-a', 19, '', 'a-19.mp3'),
+      ],
+    });
+    startFirstSession();
+    await usePlayerStore.getState().updateQueue(
+      [
+        downloadedTrack(18, 'a-18.mp3', ''),
+        {
+          ...downloadedTrack(19, 'a-19.mp3', ''),
+          url: 'file:///container-old/Documents/a-19.mp3',
+        },
+      ],
+      0,
+    );
+    await usePlayerStore.getState().pause();
+
+    const p = await restartAndRestore();
+    await usePlayerStore.getState().skipToNext();
+
+    expect(usePlayerStore.getState().queue.tracks.map(t => t.url)).toEqual([
+      'file:///container-new/Documents/a-18.mp3',
+      'file:///container-new/Documents/a-19.mp3',
+    ]);
+    expect(p.sources).toEqual([
+      'file:///container-new/Documents/a-18.mp3',
+      'file:///container-new/Documents/a-19.mp3',
+    ]);
+    // The file check runs for the current track only.
+    expect(FileSystem.getInfoAsync).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('playerStore.play() — the shown track has no source (TECH_DEBT #271)', () => {
+  it('R3: the restore load throws (offline, a CDN error) -> a tap on Play loads the track and plays it from the saved position', async () => {
+    await playlistSessionPaused();
+    const p = await restartAndRestore(['throw']);
+    expect(expoAudioService.getCurrentUrl()).toBeNull();
+
+    await usePlayerStore.getState().play();
+
+    expect(p.sources).toEqual([cdnUrl('rw-b', 11), cdnUrl('rw-b', 11)]);
+    expect(expoAudioService.getCurrentUrl()).toBe(cdnUrl('rw-b', 11));
+    expect(p.seekTo).toHaveBeenLastCalledWith(18);
+    expect(p.play).toHaveBeenCalledTimes(1);
+    expect(usePlayerStore.getState().playback.state).toBe('playing');
+  });
+
+  it('R3b: the player reports a load error (a failed stream) -> no source is recorded, and a tap on Play loads it again', async () => {
+    await playlistSessionPaused();
+    const p = await restartAndRestore(['error-status']);
+    expect(expoAudioService.hasSourceFor(cdnUrl('rw-b', 11))).toBe(false);
+
+    await usePlayerStore.getState().play();
+
+    expect(p.sources).toEqual([cdnUrl('rw-b', 11), cdnUrl('rw-b', 11)]);
+    expect(p.play).toHaveBeenCalledTimes(1);
+    expect(usePlayerStore.getState().playback.state).toBe('playing');
+  });
+
+  it('R3c: a load that times out and reports an error later -> a later tap loads it again', async () => {
+    await playlistSessionPaused();
+    await restart();
+    jest.useFakeTimers();
+    try {
+      await restoreSession();
+      const p = new FakeAudioPlayer();
+      p.failures = ['silent'];
+      inject(p);
+      await jest.advanceTimersByTimeAsync(100 + 5000 + 10);
+      // The 5 s wait ended with no answer: the source counts as loaded.
+      expect(expoAudioService.getCurrentUrl()).toBe(cdnUrl('rw-b', 11));
+      p.emit({error: 'Source error'});
+      expect(expoAudioService.getCurrentUrl()).toBeNull();
+
+      const tap = usePlayerStore.getState().play();
+      await jest.advanceTimersByTimeAsync(50);
+      await tap;
+
+      expect(p.sources).toEqual([cdnUrl('rw-b', 11), cdnUrl('rw-b', 11)]);
+      expect(usePlayerStore.getState().playback.state).toBe('playing');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('R3d: the load at the tap fails too (still offline) -> no play, Play shows, the loading state ends', async () => {
+    await playlistSessionPaused();
+    const p = await restartAndRestore(['error-status', 'error-status']);
+
+    await usePlayerStore.getState().play();
+
+    expect(p.play).not.toHaveBeenCalled();
+    const state = usePlayerStore.getState();
+    expect(state.playback.state).toBe('paused');
+    expect(state.loading.trackLoading).toBe(false);
+  });
+
+  it('R4: the player store hydrates after the 3 s wait (the #218 gap) -> a tap on Play loads and plays the shown track', async () => {
+    await playlistSessionPaused();
+    await sleep(10);
+    const persistedQueue = usePlayerStore.getState().queue;
+    const persistedPlayback = usePlayerStore.getState().playback;
+    expoAudioService.reset();
+    usePlayerStore.getState().reset();
+    const hasHydrated = jest
+      .spyOn(usePlayerStore.persist, 'hasHydrated')
+      .mockReturnValue(false);
+    const onFinish = jest
+      .spyOn(usePlayerStore.persist, 'onFinishHydration')
+      .mockImplementation(() => () => undefined);
+    jest.useFakeTimers();
+    try {
+      const restore = restoreSession(); // waits 3 s, sees an empty queue
+      await jest.advanceTimersByTimeAsync(3000);
+      await restore;
+    } finally {
+      jest.useRealTimers();
+      hasHydrated.mockRestore();
+      onFinish.mockRestore();
+    }
+    // The late hydration lands.
+    usePlayerStore.setState({
+      queue: persistedQueue,
+      playback: persistedPlayback,
+    });
+    const p = new FakeAudioPlayer();
+    inject(p);
+    expect(shownTrack()?.id).toBe('reciter-b-11');
+
+    await usePlayerStore.getState().play();
+
+    expect(p.sources).toEqual([cdnUrl('rw-b', 11)]);
+    expect(p.seekTo).toHaveBeenCalledWith(18);
+    expect(p.play).toHaveBeenCalledTimes(1);
+    expect(usePlayerStore.getState().playback.state).toBe('playing');
+  });
+});
+
+describe('restoreSession — the Sprint 45 guarantees on the saved-queue path', () => {
   async function playlistSessionThenRestartWithoutPlayer(): Promise<void> {
     startFirstSession();
     await usePlayerStore
@@ -573,12 +956,7 @@ describe('restoreSession — the Sprint 45 guarantees on the persisted-queue pat
       .updateQueue([catalogTrack('reciter-b', 11)], 0);
     progressTick(18);
     await usePlayerStore.getState().pause();
-    await sleep(10);
-    expoAudioService.reset();
-    await usePlayerStore.persist.rehydrate();
-    await useRecentlyPlayedStore.persist.rehydrate();
-    await restoreSession();
-    await sleep(150); // The restore load now waits for the player.
+    await restartWithoutPlayer();
   }
 
   it('G1: a user pick while the restore load waits -> only the user track loads, no restore seek', async () => {
@@ -610,7 +988,7 @@ describe('restoreSession — the Sprint 45 guarantees on the persisted-queue pat
     expect(shownTrack()).toBeUndefined();
   });
 
-  it('G3: an early tap on Play while the restore load waits -> the restored track loads, then plays from the saved position', async () => {
+  it('G3: an early tap on Play while the restore load waits -> one load, then play from the saved position', async () => {
     await playlistSessionThenRestartWithoutPlayer();
     const tap = usePlayerStore.getState().play();
     await sleep(10);
@@ -628,5 +1006,94 @@ describe('restoreSession — the Sprint 45 guarantees on the persisted-queue pat
     );
     expect(p.seekTo).toHaveBeenCalledWith(18);
     expect(usePlayerStore.getState().playback.state).toBe('playing');
+  });
+
+  it('G4: a pause during the load that play() starts -> no play when the load ends', async () => {
+    await playlistSessionPaused();
+    const p = await restartAndRestore(['throw']); // the restore load failed
+    p.replace.mockImplementationOnce(async (source: {uri: string}) => {
+      p.sources.push(source.uri);
+      setTimeout(() => {
+        p.emit({isLoaded: false});
+        p.emit({isLoaded: true});
+      }, 30);
+    });
+
+    const tap = usePlayerStore.getState().play();
+    await sleep(5);
+    await usePlayerStore.getState().pause();
+    await tap;
+
+    expect(p.play).not.toHaveBeenCalled();
+    expect(usePlayerStore.getState().playback.state).toBe('paused');
+    expect(usePlayerStore.getState().loading.trackLoading).toBe(false);
+  });
+
+  it('R6: removeFromQueue of the CURRENT track while the restore load waits -> only the next track loads, no restore seek', async () => {
+    startFirstSession();
+    await usePlayerStore
+      .getState()
+      .updateQueue(
+        [
+          catalogTrack('reciter-b', 11),
+          catalogTrack('reciter-a', 2),
+          catalogTrack('reciter-b', 3),
+        ],
+        0,
+      );
+    progressTick(18);
+    await usePlayerStore.getState().pause();
+    await restartWithoutPlayer();
+    const removal = usePlayerStore.getState().removeFromQueue([0]);
+    await sleep(10);
+    const p = new FakeAudioPlayer();
+    inject(p);
+    await removal;
+    await sleep(50);
+
+    expect(p.sources).toEqual([cdnUrl('rw-a', 2)]);
+    expect(p.seekTo).not.toHaveBeenCalledWith(18);
+    expect(shownTrack()?.id).toBe('reciter-a-2');
+    await usePlayerStore.getState().play();
+    expect(p.sources).toEqual([cdnUrl('rw-a', 2)]);
+  });
+
+  it('R7: removeFromQueue of a track BEFORE the current one while the restore load waits -> the restore still loads and seeks the current track', async () => {
+    startFirstSession();
+    await usePlayerStore
+      .getState()
+      .updateQueue(
+        [
+          catalogTrack('reciter-a', 2),
+          catalogTrack('reciter-b', 11),
+          catalogTrack('reciter-b', 3),
+        ],
+        1,
+      );
+    progressTick(18);
+    await usePlayerStore.getState().pause();
+    await restartWithoutPlayer();
+    await usePlayerStore.getState().removeFromQueue([0]);
+    const p = new FakeAudioPlayer();
+    inject(p);
+    await sleep(80);
+
+    expect(shownTrack()?.id).toBe('reciter-b-11');
+    expect(p.sources).toEqual([cdnUrl('rw-b', 11)]);
+    expect(p.seekTo).toHaveBeenCalledWith(18);
+  });
+
+  it('R9: the app is killed after Phase 1 of the restore -> the next restore still loads the shown track', async () => {
+    startFirstSession();
+    await usePlayerStore
+      .getState()
+      .updateQueue([catalogTrack('reciter-b', 11)], 0);
+    progressTick(18);
+    await usePlayerStore.getState().pause();
+    await restartWithoutPlayer(); // killed before setPlayer: no load
+
+    const p = await restartAndRestore();
+
+    await expectTapOnPlayPlaysShownTrack(p, 18);
   });
 });
