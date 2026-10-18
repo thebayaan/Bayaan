@@ -29,6 +29,20 @@ jobs:
     env:
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'
     steps:
+      # Qariah (TECH_DEBT #252, Sprint 46): the runner ran out of disk in the
+      # Gradle step ("No space left on device") once the CarPlay and widget
+      # modules came in. Remove large preinstalled toolchains that this job
+      # does not use. Keep the Android SDK (/usr/local/lib/android): Gradle
+      # needs it.
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup \
+            /usr/local/share/boost /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/powershell /usr/share/swift
+          sudo docker image prune --all --force > /dev/null || true
+          df -h /
+
       - name: Checkout
         uses: actions/checkout@v4
 
