@@ -203,6 +203,11 @@ export interface CarSnapshotService {
  * before loading, load them here; the store subscription rebuilds after.
  */
 function ensureUploadsLoaded(): void {
+  // @ai Qariah (Sprint 46, Pass B review M1): with user uploads off, the
+  // snapshot hides the Uploads row (`uploadsEnabled`), so a load here only
+  // opens the uploads DB at every cold start. That undoes the S38.2 boot skip
+  // (`deferNonCriticalBootServices`, services/qariahInitConfig.ts).
+  if (!isFeatureEnabled('userUploads')) return;
   const uploads = useUploadsStore.getState();
   if (!uploads.loading || uploads.isLoading) return;
   uploads
