@@ -53,9 +53,21 @@ let coldStartHandled = false;
 // Lets the boot sequence query "is a cold-start deep link pending?" SYNCHRONOUSLY
 // (the mushaf-restore redirect in app/_layout.tsx uses it to yield to the link).
 let coldStartTargetPath: string | null | undefined;
-initialUrlPromise.then(url => {
+const coldStartClassified: Promise<boolean> = initialUrlPromise.then(url => {
   coldStartTargetPath = deepLinkTargetPath(url ?? '');
+  return typeof coldStartTargetPath === 'string';
 });
+
+/**
+ * Resolves once getInitialURL() has settled and the launch URL is classified:
+ * true for a navigational deep link (a share link, a widget tap). Never
+ * rejects. The mushaf-restore redirect in app/_layout.tsx awaits it, so a
+ * slow getInitialURL() cannot let the restore push land over the link target
+ * (upstream fca03eed awaits the launch URL at the same point).
+ */
+export function whenColdStartDeepLinkKnown(): Promise<boolean> {
+  return coldStartClassified;
+}
 
 /**
  * True once the launch URL is known to be a navigational deep link (cold start).

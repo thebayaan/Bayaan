@@ -6,6 +6,10 @@
  * fails the build if hardcoded "Bayaan" or "thebayaan.com" reappears anywhere
  * outside this file (or the explicit allowlist).
  *
+ * Config plugins must not load this file (upstream RFC-021 note, fca03eed):
+ * Qariah supplies runtime values here (components, providers) that Node
+ * cannot run. `app.config.ts` passes plain values to the plugins instead.
+ *
  * Shape conforms to upstream's `Branding` interface from RFC-007 (merge ebf37ea):
  * upstream's flat fields (appName, appSlug, urlScheme, bundleId, supportUrl,
  * termsUrl, privacyUrl, shareBaseUrl, emailProductName, catalog) are present

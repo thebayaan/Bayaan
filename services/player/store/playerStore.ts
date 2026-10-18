@@ -97,6 +97,15 @@ function invalidatePlayOps(): void {
 }
 
 /**
+ * Current play op id. Loads outside the store (restoreSession's background
+ * load) snapshot it and bail when it moves, so they never replace a source a
+ * newer play started.
+ */
+export function currentPlayOpId(): number {
+  return playOpId;
+}
+
+/**
  * @ai Stop the audio before a write that leaves the queue with no current
  * track: cleanup() (Settings -> Clear cache), the removal of the last tracks,
  * or a queue with no track to load (TECH_DEBT #235). With no current track,

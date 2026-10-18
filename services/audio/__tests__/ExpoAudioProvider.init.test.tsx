@@ -23,6 +23,8 @@ const mockLockScreen = {
 
 jest.mock('expo-audio', () => ({
   useAudioPlayer: () => mockPlayer,
+  // Upstream Pass B: the provider owns one shared player (createAudioPlayer).
+  createAudioPlayer: () => mockPlayer,
   useAudioPlayerStatus: () => ({
     isLoaded: false,
     playing: false,
