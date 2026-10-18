@@ -39,7 +39,7 @@ The catalog rules R1–R6 apply too.
    - Reason 1: Play does not install a lower versionCode. A return to production needs an uninstall.
    - Reason 2: the account check compares the stored account with the new one. A prelive sign-in on 2579, then a production sign-in on the RC on the same device, gives `switched`. The app then removes the QF-linked notes from the device. The next pull restores the production-linked notes from the server.
    - Use a dedicated test device, or reinstall the app between the two environments.
-5. **iOS regression flows.** Since `2779b2a3`'s follow-up commit, `browse-all`, `collection-grid`, `mushaf-open-reader` and `mushaf-session-restore` use selectors that pass on both platforms. `settings-subscreens` still fails on iOS as written (TECH_DEBT #259). Use a Release simulator build of `f6f8df93`.
+5. **iOS regression flows.** Since `a872d997`, `browse-all`, `collection-grid`, `mushaf-open-reader` and `mushaf-session-restore` use selectors that pass on both platforms. `settings-subscreens` still fails on iOS as written (TECH_DEBT #259). Use a Release simulator build of `f6f8df93`.
 
 ### 1.2 Risk order
 
