@@ -1209,6 +1209,7 @@ Bayaan's CDN for the internal beta.
 | `components/mushaf/reading/ReadingPageView.tsx` + `components/mushaf/main.tsx` | Optional `metrics`; the page is `screenWidth` wide and `scrollContainerHeight ?? screenHeight` high | #265: the page used the module-load portrait size while the list placed items at the live width | ✅ Yes — the same code is upstream | Local-only | 46 |
 | `services/userState/accountCleanup.ts` | `closeAccountCheck()` compares the sign-in generation again in the same step as the marker remove | #250: a late check removed the marker of a newer sign-in | ❌ No (Qariah sync) | Local-only | 46 |
 | `.github/workflows/lint.yml` | Upstream's 8192 MB tsc heap taken | — | — | Upstream-aligned | 46 |
+| `.github/workflows/native-build.yml` | A "Free disk space" step before the checkout (removes .NET, GHC, Boost, CodeQL, PowerShell, Swift, Docker images; keeps the Android SDK) | The hosted runner ran out of disk in `assembleDebug` after Pass B (PR #617). Whether Qariah keeps this upstream workflow is still TECH_DEBT #252 (owner) | ✅ Yes — upstream's runner has the same limit | Local-only | 46 |
 
 Not changed by this merge and checked (merge review, 2026-10-18): `ReciterProfile.tsx`
 "DO NOT DROP" gate, the `skiaDeferredDispose` call sites, `components/mushaf/readerListKey.ts`
