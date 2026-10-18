@@ -81,6 +81,15 @@ tags:
           notVisible:
             id: 'queue-remove-0'
           timeout: 5000
+      # The full player closes (its queue button goes away), and then no
+      # mini player shows. The playlist row text alone proves nothing: on
+      # Android it stays in the hierarchy behind an open sheet.
+      - extendedWaitUntil:
+          notVisible:
+            id: 'player-queue-button'
+          timeout: 5000
+      - assertNotVisible:
+          id: 'mini-player-bar'
       - assertNotVisible:
           id: 'mini-player-play-pause'
       - assertVisible: '.*11. Hud.*'

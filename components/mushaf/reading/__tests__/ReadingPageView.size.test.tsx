@@ -149,6 +149,13 @@ const LANDSCAPE = getMushafLayout({
   isTablet: false,
 });
 
+const LANDSCAPE_NO_CUTOUT = getMushafLayout({
+  width: 874,
+  height: 402,
+  insets: {top: 0, bottom: 0, left: 0, right: 0},
+  isTablet: false,
+});
+
 function renderPage(metrics?: MushafLayoutMetrics, isBookLayout = false) {
   mockDividerWidths.length = 0;
   const screen = render(
@@ -194,13 +201,30 @@ describe('ReadingPageView page size (TECH_DEBT #265)', () => {
   });
 
   it('sizes the content from the page width (list and book layout)', () => {
-    renderPage(LANDSCAPE);
+    // No cutout (Android, or an iPhone with no notch): the full width.
+    renderPage(LANDSCAPE_NO_CUTOUT);
     expect(mockDividerWidths[0]).toBe(874 - (PAGE_PADDING_HORIZONTAL + 8) * 2);
 
     // Book layout: the card is the page minus the edge inset (4 here), and
     // the content has 12 on each side.
-    renderPage(LANDSCAPE, true);
+    renderPage(LANDSCAPE_NO_CUTOUT, true);
     expect(mockDividerWidths[0]).toBe(874 - 4 - 12 * 2);
+  });
+
+  it('keeps the text out of the landscape cutouts (notch, Dynamic Island)', () => {
+    // The page stays one window wide (the pager needs it); the safe span is
+    // [pageOffsetX, pageOffsetX + pageWidth] = [62, 812].
+    expect(LANDSCAPE.pageOffsetX).toBe(62);
+    expect(LANDSCAPE.pageWidth).toBe(874 - 62 - 62);
+
+    const style = renderPage(LANDSCAPE);
+    expect(style.width).toBe(874);
+    expect(mockDividerWidths[0]).toBe(
+      874 - 62 - 62 - (PAGE_PADDING_HORIZONTAL + 8) * 2,
+    );
+
+    renderPage(LANDSCAPE, true);
+    expect(mockDividerWidths[0]).toBe(874 - 62 - 62 - 4 - 12 * 2);
   });
 
   it('keeps the module-load size without metrics (the old behaviour)', () => {

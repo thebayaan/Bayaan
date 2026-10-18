@@ -82,7 +82,11 @@ interface ReadingPageViewProps {
    */
   metrics?: Pick<
     MushafLayoutMetrics,
-    'screenWidth' | 'screenHeight' | 'scrollContainerHeight'
+    | 'screenWidth'
+    | 'screenHeight'
+    | 'scrollContainerHeight'
+    | 'pageWidth'
+    | 'pageOffsetX'
   >;
 }
 
@@ -223,13 +227,23 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
   const pageHeight = metrics
     ? (metrics.scrollContainerHeight ?? metrics.screenHeight)
     : SCREEN_HEIGHT;
+  // Phone landscape (`scrollContainerHeight` is set): on a notched or Dynamic
+  // Island iPhone the safe span is `[pageOffsetX, pageOffsetX + pageWidth]`
+  // (see `getMushafLayout`). The page stays one window wide, because the
+  // pager's `getItemLayout` needs that width; only the text moves out of the
+  // cutouts. Elsewhere both insets are 0.
+  const cutoutLeft = metrics?.scrollContainerHeight ? metrics.pageOffsetX : 0;
+  const cutoutRight = metrics?.scrollContainerHeight
+    ? Math.max(0, metrics.screenWidth - metrics.pageOffsetX - metrics.pageWidth)
+    : 0;
+  const safeWidth = pageWidth - cutoutLeft - cutoutRight;
   // @ai-end
 
   // Width available for SurahDivider / content items
-  const cardWidth = pageWidth - EDGE_HORIZONTAL_INSET; // @ai TECH_DEBT #265
+  const cardWidth = safeWidth - EDGE_HORIZONTAL_INSET; // @ai TECH_DEBT #265
   const contentItemWidth = isBookLayout
     ? cardWidth - bookContentPadding * 2
-    : pageWidth - contentHorizontalPadding * 2; // @ai TECH_DEBT #265
+    : safeWidth - contentHorizontalPadding * 2; // @ai TECH_DEBT #265
 
   // Load annotations for the first surah on this page so
   // bookmark icons and highlights render correctly
@@ -432,16 +446,17 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
                 bottom: insets.top,
                 backgroundColor: cardColor,
               },
+              // @ai TECH_DEBT #265 — the cutout insets (0 outside phone landscape).
               isRightPage
                 ? {
-                    left: 0,
-                    right: EDGE_HORIZONTAL_INSET,
+                    left: cutoutLeft,
+                    right: EDGE_HORIZONTAL_INSET + cutoutRight,
                     borderTopRightRadius: EDGE_BORDER_RADIUS,
                     borderBottomRightRadius: EDGE_BORDER_RADIUS,
                   }
                 : {
-                    left: EDGE_HORIZONTAL_INSET,
-                    right: 0,
+                    left: EDGE_HORIZONTAL_INSET + cutoutLeft,
+                    right: cutoutRight,
                     borderTopLeftRadius: EDGE_BORDER_RADIUS,
                     borderBottomLeftRadius: EDGE_BORDER_RADIUS,
                   },
@@ -459,11 +474,20 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
               {scrollContent}
             </ScrollView>
           </View>
-          <PageEdgeDecoration
-            isRightPage={isRightPage}
-            borderColor={borderColor}
-            pageColor={cardColor}
-          />
+          {/* @ai TECH_DEBT #265 — the edge strips follow the card out of the
+           * landscape cutouts (a no-op when both insets are 0). */}
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {left: cutoutLeft, right: cutoutRight},
+            ]}>
+            <PageEdgeDecoration
+              isRightPage={isRightPage}
+              borderColor={borderColor}
+              pageColor={cardColor}
+            />
+          </View>
         </>
       ) : (
         <ScrollView
@@ -472,7 +496,9 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
           contentContainerStyle={{
             paddingTop: PAGE_PADDING_TOP - METADATA_OFFSET,
             paddingBottom: PAGE_PADDING_BOTTOM,
-            paddingHorizontal: contentHorizontalPadding,
+            // @ai TECH_DEBT #265 — keep the text out of the landscape cutouts.
+            paddingLeft: contentHorizontalPadding + cutoutLeft,
+            paddingRight: contentHorizontalPadding + cutoutRight,
           }}
           showsVerticalScrollIndicator={false}
           nestedScrollEnabled>
