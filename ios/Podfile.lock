@@ -395,8 +395,6 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - QariahAnrWatchdog (1.0.0):
-    - ExpoModulesCore
   - QariahMemory (1.0.0):
     - ExpoModulesCore
   - RCTDeprecation (0.85.3)
@@ -2764,7 +2762,6 @@ DEPENDENCIES:
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
   - NitroMmkv (from `../node_modules/react-native-mmkv`)
   - NitroModules (from `../node_modules/react-native-nitro-modules`)
-  - QariahAnrWatchdog (from `../modules/qariah-anr-watchdog/ios`)
   - QariahMemory (from `../modules/qariah-memory/ios`)
   - RCTDeprecation (from `../node_modules/react-native/ReactApple/Libraries/RCTFoundation/RCTDeprecation`)
   - RCTRequired (from `../node_modules/react-native/Libraries/Required`)
@@ -2978,8 +2975,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-mmkv"
   NitroModules:
     :path: "../node_modules/react-native-nitro-modules"
-  QariahAnrWatchdog:
-    :path: "../modules/qariah-anr-watchdog/ios"
   QariahMemory:
     :path: "../modules/qariah-memory/ios"
   RCTDeprecation:
@@ -3220,7 +3215,6 @@ SPEC CHECKSUMS:
   MMKVCore: d078dce7d6586a888b2c2ef5343b6242678e3ee8
   NitroMmkv: a55e7b6ae9b08c405f44084f8a0bbad7441f4c7f
   NitroModules: 2000a6daa4947b4d79a1f036dadddb95847bfae0
-  QariahAnrWatchdog: 3e4e1109987a8c14eaf9a17da49874ef03f851c8
   QariahMemory: c6b9abcb90e1208a076aee2ed97c989371625a56
   RCTDeprecation: a4c521821fab57cbb125b36effe84d897d0dfa12
   RCTRequired: 9f3a7e5645d4bc3f551593de7550bb66ab6e42bc
@@ -3317,6 +3311,6 @@ SPEC CHECKSUMS:
   SPIndicator: 93e0a4fb23de51294ac48e874c0f081a5e293e4f
   Yoga: 77dfa8673de2874e1855002ae59c68b8be9b007b
 
-PODFILE CHECKSUM: 2a93386f5db61f814f0409f2f8eaa8c61f92717f
+PODFILE CHECKSUM: f191acc80de3f2862824fc2358a2df555d3bf8f2
 
 COCOAPODS: 1.16.2

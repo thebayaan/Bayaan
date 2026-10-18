@@ -92,15 +92,6 @@
       <true/>
       <key>UISceneConfigurations</key>
       <dict>
-        <key>CPTemplateApplicationSceneSessionRoleApplication</key>
-        <array>
-          <dict>
-            <key>UISceneConfigurationName</key>
-            <string>CarPlay</string>
-            <key>UISceneDelegateClassName</key>
-            <string>CarPlaySceneDelegate</string>
-          </dict>
-        </array>
         <key>UIWindowSceneSessionRoleApplication</key>
         <array>
           <dict>
@@ -108,6 +99,15 @@
             <string>Phone</string>
             <key>UISceneDelegateClassName</key>
             <string>PhoneSceneDelegate</string>
+          </dict>
+        </array>
+        <key>CPTemplateApplicationSceneSessionRoleApplication</key>
+        <array>
+          <dict>
+            <key>UISceneConfigurationName</key>
+            <string>CarPlay</string>
+            <key>UISceneDelegateClassName</key>
+            <string>CarPlaySceneDelegate</string>
           </dict>
         </array>
       </dict>

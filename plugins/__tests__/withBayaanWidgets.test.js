@@ -27,13 +27,6 @@ const PBXPROJ = fs.readFileSync(
   path.join(ROOT, 'ios', 'Qariah.xcodeproj', 'project.pbxproj'),
   'utf8',
 );
-// @ai Qariah: the committed project gets the widget target only when ios/ is
-// regenerated with prebuild after the Pass B merge (TECH_DEBT #240). Until
-// then, the cases that read the committed project skip.
-const HAS_WIDGET_TARGET = PBXPROJ.includes(
-  'Build configuration list for PBXNativeTarget "BayaanWidgetsExtension"',
-);
-const describeProject = HAS_WIDGET_TARGET ? describe : describe.skip;
 
 function widgetConfigs(pbxproj) {
   const blocks = [];
@@ -67,7 +60,7 @@ describe('resolveWidgetConfig', () => {
   });
 });
 
-describeProject('applyWidgetBuildSettings', () => {
+describe('applyWidgetBuildSettings', () => {
   it('leaves the committed project unchanged for the default config', () => {
     const config = resolveWidgetConfig(COMMITTED, loadForkSources(ROOT));
     expect(applyWidgetBuildSettings(PBXPROJ, config)).toBe(PBXPROJ);
@@ -94,9 +87,7 @@ describeProject('applyWidgetBuildSettings', () => {
     );
     expect(out).toBe(PBXPROJ);
   });
-});
 
-describe('applyWidgetBuildSettings without a widget target', () => {
   it('fails loudly when the widget target is missing', () => {
     expect(() =>
       applyWidgetBuildSettings('// empty', resolveWidgetConfig({})),
@@ -170,36 +161,32 @@ describe('enabled widgets', () => {
     }
   });
 
-  // @ai Qariah: reads the committed project (see describeProject above).
-  (HAS_WIDGET_TARGET ? it : it.skip)(
-    'adds conditions to both widget configurations and removes them again',
-    () => {
-      const fork = resolveWidgetConfig(
-        {scheme: 'qariah'},
-        {widgets: ['ContinueListening', 'QuickSurah'], flags: QARIAH.flags},
-      );
-      const out = applyWidgetBuildSettings(PBXPROJ, fork);
-      const blocks = widgetConfigs(out);
-      const debug = blocks.find(b => b.name === 'Debug').body;
-      const release = blocks.find(b => b.name === 'Release').body;
-      expect(debug).toMatch(
-        /SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG BAYAAN_NO_WIDGET_CONTINUE_READING .*BAYAAN_NO_FEATURE_AMBIENT";/,
-      );
-      expect(release).toMatch(
-        /SWIFT_ACTIVE_COMPILATION_CONDITIONS = "\$\(inherited\) BAYAAN_NO_WIDGET_CONTINUE_READING /,
-      );
-      expect(release).not.toContain('BAYAAN_NO_WIDGET_QUICK_SURAH');
-      // The app target is untouched.
-      expect(out.match(/BAYAAN_NO_WIDGET_CONTINUE_READING/g)).toHaveLength(2);
-      expect(applyWidgetBuildSettings(out, fork)).toBe(out);
+  it('adds conditions to both widget configurations and removes them again', () => {
+    const fork = resolveWidgetConfig(
+      {scheme: 'qariah'},
+      {widgets: ['ContinueListening', 'QuickSurah'], flags: QARIAH.flags},
+    );
+    const out = applyWidgetBuildSettings(PBXPROJ, fork);
+    const blocks = widgetConfigs(out);
+    const debug = blocks.find(b => b.name === 'Debug').body;
+    const release = blocks.find(b => b.name === 'Release').body;
+    expect(debug).toMatch(
+      /SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG BAYAAN_NO_WIDGET_CONTINUE_READING .*BAYAAN_NO_FEATURE_AMBIENT";/,
+    );
+    expect(release).toMatch(
+      /SWIFT_ACTIVE_COMPILATION_CONDITIONS = "\$\(inherited\) BAYAAN_NO_WIDGET_CONTINUE_READING /,
+    );
+    expect(release).not.toContain('BAYAAN_NO_WIDGET_QUICK_SURAH');
+    // The app target is untouched.
+    expect(out.match(/BAYAAN_NO_WIDGET_CONTINUE_READING/g)).toHaveLength(2);
+    expect(applyWidgetBuildSettings(out, fork)).toBe(out);
 
-      const restored = applyWidgetBuildSettings(
-        out,
-        resolveWidgetConfig(COMMITTED, loadForkSources(ROOT)),
-      );
-      expect(restored).toBe(PBXPROJ);
-    },
-  );
+    const restored = applyWidgetBuildSettings(
+      out,
+      resolveWidgetConfig(COMMITTED, loadForkSources(ROOT)),
+    );
+    expect(restored).toBe(PBXPROJ);
+  });
 });
 
 function forkProject(files) {
