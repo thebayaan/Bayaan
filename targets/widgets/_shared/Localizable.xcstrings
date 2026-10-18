@@ -1,0 +1,54 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Pauses the recitation playing in Bayaan." : {
+      "comment" : "Qariah (RFC-021 seam): PausePlaybackIntent description in Shortcuts. The key is the upstream English text in PlaybackIntents.swift.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pauses the recitation playing in Qariah."
+          }
+        }
+      }
+    },
+    "Play or Pause Bayaan" : {
+      "comment" : "Qariah (RFC-021 seam): SetPlayingControlIntent title (the Control Center play/pause control). The key is the upstream English text in PlaybackIntents.swift.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play or Pause Qariah"
+          }
+        }
+      }
+    },
+    "Plays a surah in Bayaan with your default reciter." : {
+      "comment" : "Qariah (RFC-021 seam): PlaySurahIntent description in Shortcuts. The key is the upstream English text in PlaybackIntents.swift.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plays a surah in Qariah with your default reciter."
+          }
+        }
+      }
+    },
+    "Resumes your recitation in Bayaan, or plays your most recent surah." : {
+      "comment" : "Qariah (RFC-021 seam): ResumePlaybackIntent description in Shortcuts. The key is the upstream English text in PlaybackIntents.swift.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resumes your recitation in Qariah, or plays your most recent surah."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
