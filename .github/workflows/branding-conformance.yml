@@ -20,59 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Node is on the runner image; the native check uses Node built-ins only.
       - name: Scan for hardcoded brand strings
-        run: |
-          set -e
-          # Look for hardcoded "Bayaan" or "thebayaan" / "thebayaan.com" in TypeScript / TSX source.
-          # Allowed in:
-          #   - branding config (canonical home)
-          #   - allowlisted file paths (markdown docs, package metadata, i18n keys, etc.)
-          #   - test files under scripts/__tests__/ — Sprint 23 (S23.1):
-          #     verify-version-sync.test.js uses upstream-canonical fixture
-          #     paths (ios/Bayaan/Info.plist, BayaanTests/, …) because the
-          #     function under test discovers ios/*/Info.plist by upstream
-          #     naming; keeping the upstream fixtures keeps the test mergeable.
-          #   - source-code COMMENT lines (// or /* … */ or *) — Sprint 6 (S6.2):
-          #     comments referencing "Bayaan" as a code identifier (`BayaanError`,
-          #     "upstream Bayaan convention", etc.) are legitimate; the comment
-          #     filter prevents false positives that tripped Sprint 4 + 5.
-          #   - services/timestamps/TimestampFetchService.ts — Sprint 26 RFC-015:
-          #     after the RFC-015 adoption, the URL is read from
-          #     `branding.timestampCdnBase` (Qariah sets its own R2 base),
-          #     with the upstream CDN URL kept as an inline `??` fallback
-          #     to preserve byte-equivalent behavior when the field is
-          #     absent (Bayaan default). The single literal `thebayaan`
-          #     occurrence is that fallback string — deliberate per the
-          #     RFC-015 contract. File stays allowlisted so the fallback
-          #     can stay inline (the alternative — hoisting the fallback
-          #     into a comment-only constant — defeats the seam's intent
-          #     of mirroring upstream byte-for-byte until the upstream
-          #     code-PR merges, at which point this file becomes pure
-          #     upstream code with no Qariah delta).
-          #   - scripts/upload-adhkar-audio.ts — Sprint 40 (SDK-56 absorption):
-          #     inherited upstream ops script (uploads adhkar audio to Bayaan's
-          #     CDN). Qariah ships adhkar:false and never runs it; the
-          #     `cdn.thebayaan.com` literal is Bayaan's adhkar CDN, not a Qariah
-          #     brand string. Allowlisted like the other inherited scripts so the
-          #     upstream file stays mergeable (don't-delete-upstream-code rule).
-          ALLOWED='config/branding\.(ts|js|d\.ts)|DIVERGENCE_LEDGER\.md|TECH_DEBT\.md|planning/|docs/|README|CHANGELOG|LICENSE|CONTRIBUTING|CODE_OF_CONDUCT|GOVERNANCE|TRADEMARKS|THIRD_PARTY|SECURITY|package\.json|package-lock\.json|pnpm-lock\.yaml|\.github/PULL_REQUEST_TEMPLATE|\.github/ISSUE_TEMPLATE|\.github/workflows/branding-conformance\.yml|packages/bayaan-|data/availableTafaseer\.ts|data/reciterCollections\.ts|data/reciterData\.ts|data/changelog\.json|config/featureFlags\.ts|services/dataService\.ts|services/timestamps/TimestampFetchService\.ts|scripts/__tests__/|scripts/toggle-killswitch\.ts|scripts/generate-fallback-reciters\.ts|scripts/resize-splash-images\.js|scripts/generate-icons\.js|scripts/verify-catalog-urls\.ts|scripts/upload-adhkar-audio\.ts|components/share/shareCardConstants\.ts|app/\(tabs\)/\(d\.settings\)/credits\.tsx'
-
-          # Comment-line filter — drop lines whose first non-whitespace token is
-          # //, /*, *, or */. Anchored on `path:line:` prefix from `grep -n`.
-          COMMENT_LINE='^[^:]+:[0-9]+:[[:space:]]*(//|/\*|\*/|\*([[:space:]]|$))'
-
-          MATCHES=$(grep -rEn 'Bayaan|thebayaan' \
-            --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' \
-            --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=ios --exclude-dir=android \
-            . 2>/dev/null | grep -vE "$ALLOWED" | grep -vE "$COMMENT_LINE" || true)
-
-          if [ -n "$MATCHES" ]; then
-            echo "::error::Hardcoded Bayaan brand strings detected outside config/branding.ts."
-            echo "Each match below must either be moved to config/branding.ts or have its file path added to the allowlist in this workflow."
-            echo "Comments are exempt — if your line is a // or /* … */ comment, prefix it accordingly."
-            echo ""
-            echo "$MATCHES"
-            exit 1
-          fi
-
-          echo "✓ No hardcoded Bayaan brand strings found in source files."
+        # The allowlists and the comment filter live in the script, so a
+        # local run gives the same result: bash scripts/check-branding.sh
+        run: bash scripts/check-branding.sh

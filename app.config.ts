@@ -60,14 +60,25 @@ const config: ExpoConfig = {
     // runtime; teamId is consumed by withIOSTeam.js + xcodebuild). Inherited
     // bug #19, closed in qariah-v2 Sprint 6 (S6.7).
     teamId: APPLE_TEAM_ID,
+    // Upstream Pass B (fca03eed): @bacons/apple-targets signs the widget
+    // extension with this team.
+    appleTeamId: APPLE_TEAM_ID,
     ...(ASSOCIATED_DOMAIN
       ? {associatedDomains: [`applinks:${ASSOCIATED_DOMAIN}`]}
       : {}),
     infoPlist: {
+      // Upstream Pass B (fca03eed, RFC-021): the App Group the widgets and the
+      // Live Activity share with the app. Upstream reads IOS_BUNDLE_ID; Qariah
+      // derives it from branding (group.com.qariah.app).
+      BayaanAppGroup: `group.${branding.bundleId.ios}`,
+      NSSupportsLiveActivities: true,
       NSAppleMusicUsageDescription: 'This app uses Apple Music to play audio.',
       UILaunchStoryboardName: 'SplashScreen',
       LSRequiresIPhoneOS: true,
-      UIRequiresFullScreen: true,
+      // @ai Qariah (TECH_DEBT #270): false matches what ships. The committed
+      // ios/Qariah/Info.plist and every shipped build have false, so iPad
+      // Split View and Stage Manager stay on. Change it only with an iPad test.
+      UIRequiresFullScreen: false,
       ITSAppUsesNonExemptEncryption: false,
       NSCameraUsageDescription: 'This app does not use the camera.',
       // So Linking.canOpenURL('mailto:') returns true on iOS 9+ (schemes must
@@ -201,6 +212,9 @@ const config: ExpoConfig = {
   runtimeVersion: versionInfo.semanticVersion,
   plugins: [
     'expo-router',
+    // Upstream Pass B (fca03eed): generates the widget extension target from
+    // targets/widgets/.
+    '@bacons/apple-targets',
     // microphonePermission:false — Qariah is playback-only; this stops expo-audio
     // from injecting NSMicrophoneUsageDescription (iOS) + RECORD_AUDIO (Android),
     // which the app never uses. (Sprint 32 — privacy hygiene.)
@@ -271,6 +285,17 @@ const config: ExpoConfig = {
     './withIosRemoveOAuthCallbackScheme.js',
     // Qariah (ANR WS-C, H1): Android non-blocking boot splash + lab BuildConfig.
     './withNonBlockingSplash.js',
+    // Upstream Pass B (fca03eed): CarPlay, Android Auto, Siri, App Shortcuts
+    // and the native widgets. Owner decisions 2026-10-18 (Sprint 46): no
+    // CarPlay audio entitlement until Apple grants it (O1), and Siri off (O2).
+    // withBayaanWidgets reads scheme[0], so `scheme` must keep
+    // branding.urlScheme first (the OAuth callback scheme second).
+    [
+      './plugins/withBayaanCar.js',
+      {carPlayAudioEntitlement: false, siri: false},
+    ],
+    './plugins/withAppShortcuts.js',
+    './plugins/withBayaanWidgets.js',
   ],
 };
 

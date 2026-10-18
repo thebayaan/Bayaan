@@ -142,10 +142,13 @@ class ExpoAudioService {
   }
 
   /**
-   * @ai Resolve when a player exists, or after `timeoutMs`. Never rejects.
-   * The caller re-checks `this.player`. A resolved wait leaves no timer.
+   * Resolves once a player is set, or after timeoutMs at the latest.
+   * @ai Never rejects. The caller re-checks `this.player`. A resolved wait
+   * leaves no timer. Qariah's Set-based version (TECH_DEBT #218) replaces
+   * upstream's array-based one (fca03eed, used by services/car); same
+   * contract, so it is public for the car bridge.
    */
-  private waitForPlayer(timeoutMs: number): Promise<void> {
+  waitForPlayer(timeoutMs: number): Promise<void> {
     if (this.player) return Promise.resolve();
     return new Promise<void>(resolve => {
       const release = (): void => {

@@ -1,4 +1,8 @@
 PODS:
+  - BayaanCar (1.0.0):
+    - ExpoModulesCore
+  - BayaanWidgets (0.1.0):
+    - ExpoModulesCore
   - Burnt (0.13.0):
     - ExpoModulesCore
     - SPAlert (~> 4.2)
@@ -306,6 +310,8 @@ PODS:
   - ExpoWebBrowser (56.0.5):
     - ExpoModulesCore
   - EXStructuredHeaders (56.0.0)
+  - ExtensionStorage (1.0.0):
+    - ExpoModulesCore
   - EXUpdates (56.0.17):
     - EASClient
     - EXManifests
@@ -389,8 +395,6 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - QariahAnrWatchdog (1.0.0):
-    - ExpoModulesCore
   - QariahMemory (1.0.0):
     - ExpoModulesCore
   - RCTDeprecation (0.85.3)
@@ -2703,6 +2707,8 @@ PODS:
   - Yoga (0.0.0)
 
 DEPENDENCIES:
+  - BayaanCar (from `../modules/bayaan-car/ios`)
+  - BayaanWidgets (from `../modules/bayaan-widgets/ios`)
   - Burnt (from `../node_modules/burnt/ios`)
   - EASClient (from `../node_modules/expo-eas-client/ios`)
   - EXApplication (from `../node_modules/expo-application/ios`)
@@ -2749,13 +2755,13 @@ DEPENDENCIES:
   - "ExpoUI (from `../node_modules/@expo/ui/ios`)"
   - ExpoWebBrowser (from `../node_modules/expo-web-browser/ios`)
   - EXStructuredHeaders (from `../node_modules/expo-structured-headers/ios`)
+  - "ExtensionStorage (from `../node_modules/@bacons/apple-targets/ios`)"
   - EXUpdates (from `../node_modules/expo-updates/ios`)
   - EXUpdatesInterface (from `../node_modules/expo-updates-interface/ios`)
   - FBLazyVector (from `../node_modules/react-native/Libraries/FBLazyVector`)
   - hermes-engine (from `../node_modules/react-native/sdks/hermes-engine/hermes-engine.podspec`)
   - NitroMmkv (from `../node_modules/react-native-mmkv`)
   - NitroModules (from `../node_modules/react-native-nitro-modules`)
-  - QariahAnrWatchdog (from `../modules/qariah-anr-watchdog/ios`)
   - QariahMemory (from `../modules/qariah-memory/ios`)
   - RCTDeprecation (from `../node_modules/react-native/ReactApple/Libraries/RCTFoundation/RCTDeprecation`)
   - RCTRequired (from `../node_modules/react-native/Libraries/Required`)
@@ -2858,6 +2864,10 @@ SPEC REPOS:
     - SPIndicator
 
 EXTERNAL SOURCES:
+  BayaanCar:
+    :path: "../modules/bayaan-car/ios"
+  BayaanWidgets:
+    :path: "../modules/bayaan-widgets/ios"
   Burnt:
     :path: "../node_modules/burnt/ios"
   EASClient:
@@ -2950,6 +2960,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-web-browser/ios"
   EXStructuredHeaders:
     :path: "../node_modules/expo-structured-headers/ios"
+  ExtensionStorage:
+    :path: "../node_modules/@bacons/apple-targets/ios"
   EXUpdates:
     :path: "../node_modules/expo-updates/ios"
   EXUpdatesInterface:
@@ -2963,8 +2975,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-mmkv"
   NitroModules:
     :path: "../node_modules/react-native-nitro-modules"
-  QariahAnrWatchdog:
-    :path: "../modules/qariah-anr-watchdog/ios"
   QariahMemory:
     :path: "../modules/qariah-memory/ios"
   RCTDeprecation:
@@ -3149,6 +3159,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon/yoga"
 
 SPEC CHECKSUMS:
+  BayaanCar: 61579859b861a8460d5edaf3a962d43efdba4e13
+  BayaanWidgets: 393454ec6630b0903957462f90e8bd6e42df19f6
   Burnt: 0616363a206ed96ba9af3e2eb0e184dc97be1458
   EASClient: 2321f8d99fa86c710a6f68e017f3b54366baed9f
   EXApplication: e6040c92edc5522accd62852342e6b14742d42c0
@@ -3195,6 +3207,7 @@ SPEC CHECKSUMS:
   ExpoUI: 649b8cbcccd23277afa83bf0d065bc40906b7e3a
   ExpoWebBrowser: 6e3d90e3fe1952d21a8494872b1e1a485cd50e2f
   EXStructuredHeaders: 9e89bcdd636ae2ecb59995cfba3230f5d7547c08
+  ExtensionStorage: b1b89518395d9d556e00a1b1f299172e49be3dbe
   EXUpdates: c6488f0bebe92d6decb5f9b685d33ee91feeccf0
   EXUpdatesInterface: 25408a97d682355eb9fb37e5aa6e22caece1881f
   FBLazyVector: 24e62c765683b8d89006a88a2c8f5cf019f0074d
@@ -3202,7 +3215,6 @@ SPEC CHECKSUMS:
   MMKVCore: d078dce7d6586a888b2c2ef5343b6242678e3ee8
   NitroMmkv: a55e7b6ae9b08c405f44084f8a0bbad7441f4c7f
   NitroModules: 2000a6daa4947b4d79a1f036dadddb95847bfae0
-  QariahAnrWatchdog: 3e4e1109987a8c14eaf9a17da49874ef03f851c8
   QariahMemory: c6b9abcb90e1208a076aee2ed97c989371625a56
   RCTDeprecation: a4c521821fab57cbb125b36effe84d897d0dfa12
   RCTRequired: 9f3a7e5645d4bc3f551593de7550bb66ab6e42bc
@@ -3299,6 +3311,6 @@ SPEC CHECKSUMS:
   SPIndicator: 93e0a4fb23de51294ac48e874c0f081a5e293e4f
   Yoga: 77dfa8673de2874e1855002ae59c68b8be9b007b
 
-PODFILE CHECKSUM: 2a93386f5db61f814f0409f2f8eaa8c61f92717f
+PODFILE CHECKSUM: f191acc80de3f2862824fc2358a2df555d3bf8f2
 
 COCOAPODS: 1.16.2

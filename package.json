@@ -1,6 +1,6 @@
 {
   "name": "qariah",
-  "main": "expo-router/entry",
+  "main": "entry.ts",
   "version": "3.1.6",
   "license": "AGPL-3.0-or-later",
   "expo": {
@@ -22,6 +22,9 @@
     "web": "expo start --web",
     "test": "jest --watchAll",
     "test:ci": "jest --watchAll=false --ci --reporters=default",
+    "test:widget-fixtures": "bash scripts/check-widget-fixtures.sh && bash scripts/check-widget-system-surfaces.sh && bash scripts/check-widget-content.sh",
+    "generate:widget-data": "tsx scripts/generate-widget-data.ts",
+    "generate:widget-vectors": "swift scripts/generate-hijri-table.swift > modules/bayaan-widgets/src/__fixtures__/hijri.table.json && tsx scripts/generate-context-vectors.ts",
     "check:rewayah-manifest": "node scripts/rewayah/gen-manifest.mjs --check",
     "eas-build-pre-install": "node scripts/rewayah/gen-manifest.mjs --check",
     "lint": "eslint .",
@@ -36,7 +39,8 @@
     "fetch-reciters": "tsx scripts/fetchReciterData.ts",
     "verify-catalog-urls": "tsx scripts/verify-catalog-urls.ts",
     "resize-splash-images": "node scripts/resize-splash-images.js",
-    "prebuild": "LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 expo prebuild --clean",
+    "sync:widget-fonts": "node scripts/sync-widget-fonts.js",
+    "prebuild": "node scripts/sync-widget-fonts.js && LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 expo prebuild --clean",
     "version:patch": "node scripts/version-bump.js patch",
     "version:minor": "node scripts/version-bump.js minor",
     "version:major": "node scripts/version-bump.js major",
@@ -55,10 +59,6 @@
     "preset": "jest-expo",
     "modulePathIgnorePatterns": [
       "<rootDir>/.claude/worktrees/"
-    ],
-    "testPathIgnorePatterns": [
-      "/node_modules/",
-      "<rootDir>/services/__tests__/AppInitializer\\.characterization\\.test\\.ts"
     ],
     "moduleNameMapper": {
       "^react$": "<rootDir>/node_modules/react",
@@ -88,6 +88,7 @@
     "@shopify/flash-list": "2.0.2",
     "@shopify/react-native-skia": "2.6.2",
     "@supabase/supabase-js": "^2.91.0",
+    "bayaan-widgets": "file:./modules/bayaan-widgets",
     "burnt": "^0.13.0",
     "colorthief": "^2.4.0",
     "deno": "^0.1.1",
@@ -161,6 +162,7 @@
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1053.0",
     "@babel/eslint-parser": "^7.25.1",
+    "@bacons/apple-targets": "5.0.0",
     "@react-native-community/eslint-config": "^3.2.0",
     "@react-native/jest-preset": "0.85.3",
     "@resvg/resvg-js": "^2.6.2",

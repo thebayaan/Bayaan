@@ -135,6 +135,9 @@ jest.mock('expo-font', () => ({
     mockFontKeys.push(Object.keys(fonts));
   },
 }));
+// @ai Upstream Pass B: AppInitializer starts the car integration after the
+// services (the same mock as upstream's AppInitializer suites).
+jest.mock('@/services/car', () => ({startCarIntegration: jest.fn()}));
 
 type Initializer = typeof import('../AppInitializer').appInitializer;
 

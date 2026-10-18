@@ -98,7 +98,7 @@ export const featureFlags = {
   /**
    * Defer the Mushaf preload (DigitalKhatt SQLite + Skia typefaces + the RN-side
    * DigitalKhatt OTFs) OFF the splash-blocking init set. When true, the preload
-   * is fired non-awaited early in `app/_layout.tsx` `prepare()` so the Listen
+   * is fired non-awaited early in `bootApp()` (services/qariahBoot.ts) so the Listen
    * landing tab (which never touches the Mushaf font stack) is interactive
    * ~0.6s sooner on low-RAM devices (measured Pixel 3 A/B, flag on vs off; the
    * ceiling is set by the next-slowest non-critical init service, not Mushaf

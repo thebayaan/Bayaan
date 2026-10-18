@@ -22,7 +22,7 @@ export interface SplashGateFlags {
 
 // @ai REPORT-ONLY TTI watchdog budget (§3). 12s is past the worst measured
 // Pixel-3 release cold start (~4.2-5.8s, Sprint 30) with headroom, and looser
-// than the inner prepare() 8s watchdog so the two don't double-fire on the same
+// than the inner bootApp() 8s watchdog so the two don't double-fire on the same
 // slow-but-fine boot.
 const SPLASH_TTI_BUDGET_MS = 12000;
 
@@ -47,13 +47,13 @@ export function useSplashRevealWatchdog({
 
   // @ai REPORT-ONLY TTI / splash-hide watchdog
   // (planning/observability-gap-samsung-hang-2026-06-08.md §3). The existing
-  // `slow-cold-start` watchdog only measures prepare()'s duration; the splash is
+  // `slow-cold-start` watchdog only measures bootApp()'s duration; the splash is
   // hidden in a SEPARATE gate (onLayoutRootView, which also requires fontsLoaded
-  // / isPlayerReady / !hasShareIntent / mushafRestoreHandled). If prepare()
+  // / isPlayerReady / !hasShareIntent / mushafRestoreHandled). If bootApp()
   // FINISHES but one of those other flags never flips, the user is stuck on the
   // splash and the existing watchdog has already cleared in its finally{} — that
   // hang is invisible today. This watchdog is anchored to "JS start -> splash
-  // actually hidden", independent of prepare(). It OBSERVES and REPORTS, then
+  // actually hidden", independent of bootApp(). It OBSERVES and REPORTS, then
   // force-reveals (#53, below).
   const jsStartRef = useRef(Date.now());
   const splashHiddenRef = useRef(false);

@@ -49,7 +49,8 @@ export function qariahSkippedServices(): string[] {
   // Mushaf Preload (Priority 5) — Sprint 30 (B1), gated on
   // `!isFeatureEnabled('deferMushafPreload')`. When the defer flag is on
   // (Qariah default), the service is SKIPPED so the ~2s preload no longer
-  // blocks the splash; instead `app/_layout.tsx` `prepare()` fires
+  // blocks the splash; instead `qariahAfterAudioReady()` (services/qariahBoot.ts,
+  // called by `bootApp()` in services/appBoot.ts) fires
   // `mushafPreloadService.initialize()` non-awaited. The landing Listen tab
   // never touches the Mushaf font stack, so this is off its critical path.
   // Flip the flag off to restore the legacy splash-blocking behavior.
@@ -110,7 +111,8 @@ export function applyQariahInitConfig(target: QariahInitTarget): void {
   // each) are used by the RN `DigitalKhattV1`/`V2` font family ONLY on
   // Mushaf-tab surfaces (reading views + mushaf sheets). When
   // `deferMushafPreload` is on they ride with the deferred preload in
-  // `app/_layout.tsx` `prepare()` instead of blocking the splash, so this
+  // `qariahAfterAudioReady()` (services/qariahBoot.ts) instead of blocking the
+  // splash, so this
   // service loads upstream's font set WITHOUT them. When the flag is off,
   // upstream's initializer (which loads them here) stays as it is.
   // ScheherazadeNew is used on landing surfaces (RewayatCard renders the

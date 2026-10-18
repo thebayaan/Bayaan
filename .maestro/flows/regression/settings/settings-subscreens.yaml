@@ -1,6 +1,15 @@
 # SET-01 (matrix K1/K2) — Settings index renders + a sub-screen navigates and back returns.
 # Grounded on-device: index sections ACCOUNT / APPEARANCE / AUDIO & PLAYBACK / QURAN /
 # APP & DATA / FEEDBACK; the Mushaf Settings sub-screen shows "Arabic Font Size" + "PAGE DESIGN".
+#
+# Platform-safe (TECH_DEBT #259): the same file runs on Android and iOS.
+#   - Row selectors are wildcards. iOS joins the labels of a row into one string
+#     ("Default Reciter, Choose your preferred reciter, ") and prefixes the selected
+#     tab (", Settings"); Maestro text is a full-match regex (README gotcha #8).
+#   - No Maestro `back` (Android only). The flow taps the Settings header back
+#     control, which has accessibilityLabel "Back" on both platforms
+#     (app/(tabs)/(d.settings)/_layout.tsx, `headerLeft`). A point tap (7%,7%)
+#     missed on Android.
 appId: com.qariah.app
 tags:
   - regression
@@ -9,14 +18,17 @@ tags:
 - launchApp:
     clearState: true
 - runFlow: ../../../subflows/skip-onboarding.yaml
-- tapOn: 'Settings'
-- assertVisible: 'Default Reciter'
+- tapOn: '.*Settings'
+- assertVisible: 'Default Reciter.*'
 - assertVisible: 'QURAN'
 # Mushaf Settings sub-screen mounts (a control unique to it)
-- tapOn: 'Mushaf Settings'
+- tapOn: 'Mushaf Settings.*'
 - extendedWaitUntil:
-    visible: 'Arabic Font Size'
+    visible: '.*Arabic Font Size.*'
     timeout: 6000
-# back returns to the Settings index
-- back
-- assertVisible: 'Default Reciter'
+# The header back control returns to the Settings index
+- tapOn: 'Back'
+- extendedWaitUntil:
+    visible: 'Default Reciter.*'
+    timeout: 6000
+- assertNotVisible: '.*Arabic Font Size.*'

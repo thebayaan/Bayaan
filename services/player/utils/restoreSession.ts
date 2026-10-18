@@ -1,5 +1,8 @@
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
-import {usePlayerStore} from '@/services/player/store/playerStore';
+import {
+  usePlayerStore,
+  currentPlayOpId,
+} from '@/services/player/store/playerStore';
 import {
   getAvailableSurahsForRewayat,
   getReciterByIdSync,
@@ -14,6 +17,7 @@ import {useUploadsStore} from '@/store/uploadsStore';
 import {createUserUploadTrack} from '@/utils/track';
 import * as FileSystem from 'expo-file-system/legacy';
 import {resolveFilePath} from '@/services/downloadService';
+import {hasCarReplacedQueue} from '@/services/car/sessionGate';
 
 /**
  * Waits for playerStore to finish hydrating from AsyncStorage.
@@ -73,6 +77,9 @@ export async function restoreSession(): Promise<void> {
     const persistedState = usePlayerStore.getState();
     const persistedTrack =
       persistedState.queue.tracks[persistedState.queue.currentIndex];
+
+    // A car request (CarPlay / Android Auto) already replaced the queue.
+    if (hasCarReplacedQueue()) return;
 
     // @ai The saved queue is the session (TECH_DEBT #271). The mini player
     // already shows its current track, and every play writes it: a playlist,
@@ -172,6 +179,9 @@ export async function restoreSession(): Promise<void> {
       ];
     }
 
+    // The await above gave a car request time to take over the queue.
+    if (hasCarReplacedQueue()) return;
+
     // Phase 1: Populate store state (floating player renders immediately)
     const playerStore = usePlayerStore.getState();
     playerStore.updateQueueState({tracks, currentIndex: 0});
@@ -214,6 +224,9 @@ async function restorePersistedQueue(): Promise<void> {
   if (!saved) return;
 
   const current = withCurrentLabels(await withPlayableUrl(saved));
+
+  // The await above gave a car request time to take over the queue.
+  if (hasCarReplacedQueue()) return;
 
   // The await above is a file check. Write only if the queue did not change.
   const playerStore = usePlayerStore.getState();
@@ -352,21 +365,49 @@ function restoreStillOwnsPlayer(
   );
 }
 
-/** Loads the audio source and seeks to position. Runs after store is populated. */
-function loadAudioInBackground(url: string, startPosition: number) {
+// The in-flight phase 2 load, if any.
+let restoreLoad: Promise<void> | null = null;
+
+/** Resolves once restoreSession's background load (if any) has settled. */
+export function pendingRestoreLoad(): Promise<void> {
+  return restoreLoad ?? Promise.resolve();
+}
+
+/**
+ * Loads the audio source and seeks to position. Runs after store is populated.
+ * Skips the load and seek once a newer play claimed a playOpId, so it cannot
+ * replace or rewind a source that play started. Exported for tests.
+ * @ai Qariah also skips them when the restore no longer owns the player
+ * (restoreStillOwnsPlayer above, TECH_DEBT #218).
+ */
+export function loadAudioInBackground(
+  url: string,
+  startPosition: number,
+): void {
+  const opId = currentPlayOpId();
   // @ai The load generation when the restore scheduled its load. A load or a
   // cleanup() after this point belongs to newer work.
   const scheduledGeneration = expoAudioService.getLoadGeneration();
+  let settle: () => void = () => undefined;
+  const load = new Promise<void>(resolve => {
+    settle = resolve;
+  });
+  restoreLoad = load;
   // Use setTimeout to defer off the critical startup path
   setTimeout(async () => {
     try {
+      // @ai Inside the try, so the finally below settles pendingRestoreLoad()
+      // (upstream returned before the try, and left it pending).
+      if (hasCarReplacedQueue()) return;
       // Newer work started before the timer fired: do not start a load.
+      if (currentPlayOpId() !== opId) return;
       if (!restoreStillOwnsPlayer(url, scheduledGeneration)) return;
       await expoAudioService.loadTrack(url);
-      // loadTrack() increments the generation once. Any other change means
+      if (currentPlayOpId() !== opId) return;
+      // @ai loadTrack() increments the generation once. Any other change means
       // newer work started during the load: do not seek over it.
       if (!restoreStillOwnsPlayer(url, scheduledGeneration + 1)) return;
-      if (startPosition > 0) {
+      if (startPosition > 0 && !hasCarReplacedQueue()) {
         await expoAudioService.seekTo(startPosition);
       }
       if (__DEV__) {
@@ -377,6 +418,9 @@ function loadAudioInBackground(url: string, startPosition: number) {
       if (__DEV__) {
         console.debug('[RestoreSession] Background audio load failed:', error);
       }
+    } finally {
+      if (restoreLoad === load) restoreLoad = null;
+      settle();
     }
   }, 100);
 }

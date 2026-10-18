@@ -26,6 +26,7 @@ import {usePlayCountStore} from '@/store/playCountStore';
 import {useLovedStore} from '@/services/player/store/lovedStore';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
+import {startCarIntegration} from '@/services/car';
 import * as Font from 'expo-font';
 // Qariah: the Qariah-only imports (TECH_DEBT #243).
 import * as Sentry from '@sentry/react-native';
@@ -79,7 +80,7 @@ class AppInitializer {
   private services: ServiceInitializer[] = [];
   // Sprint 34 (S34.1) — REPORT-ONLY cold-start init timing. Records each
   // service's completion ms + the set still in-flight, so the slow-cold-start
-  // watchdog (app/_layout.tsx) and the batch-timeout capture can name the slow
+  // watchdog (services/qariahBoot.ts) and the batch-timeout capture can name the slow
   // service(s) in the field instead of an opaque `non-critical-batch`. Field
   // evidence (Sentry boot_step=catalog-ready 95%) localized the cold-start
   // hangs to this method but couldn't decompose the parallel batch; this probe
@@ -244,6 +245,20 @@ class AppInitializer {
         }
 
         this.initialized = true;
+        // @ai Qariah (Sprint 46, Pass B review): the car integration is
+        // optional. A synchronous throw from its setup must not fail the boot
+        // of a phone that never connects a car.
+        try {
+          startCarIntegration();
+        } catch (error) {
+          console.warn(
+            '[AppInitializer] Car integration failed to start:',
+            error,
+          );
+          Sentry.captureException(error, {
+            tags: {scope: 'cold-start', boot_hook: 'startCarIntegration'},
+          });
+        }
         const totalTime = Date.now() - startTime;
         console.log(
           `[AppInitializer] All services initialized successfully (${totalTime}ms total)`,
@@ -284,7 +299,7 @@ class AppInitializer {
 
   /**
    * Sprint 34 (S34.1) — REPORT-ONLY snapshot of cold-start init progress, read
-   * by the slow-cold-start watchdog (app/_layout.tsx) when it fires so the
+   * by the slow-cold-start watchdog (services/qariahBoot.ts) when it fires so the
    * field event names the slow service(s). `completed` = finished services +
    * their ms (slowest-first); `inFlight` = started-but-not-done at read time
    * (the likely culprits when the watchdog trips mid-batch). No behavior change.

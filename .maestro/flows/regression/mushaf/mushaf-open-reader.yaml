@@ -15,5 +15,6 @@ tags:
 - tapOn: '.*Al-Baqarah.*'
 # reader mounted + DigitalKhatt/Skia resolved — the surah-header chrome text is present
 - extendedWaitUntil:
-    visible: 'Mushaf settings'
+    visible:
+      id: 'mushaf-settings-button'
     timeout: 10000

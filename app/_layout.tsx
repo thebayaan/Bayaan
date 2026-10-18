@@ -7,7 +7,6 @@ import {useFonts} from 'expo-font';
 import * as SplashScreen from '@/utils/bootSplash';
 import * as SystemUI from 'expo-system-ui';
 import {usePlayerStore} from '@/services/player/store/playerStore';
-import {useDownloadStore} from '@/services/player/store/downloadStore';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {
@@ -35,15 +34,16 @@ import {
   ReanimatedLogLevel,
 } from 'react-native-reanimated';
 import {preloadTajweedData} from '@/utils/tajweedLoader';
-import {appInitializer} from '@/services/AppInitializer';
+import {bootApp} from '@/services/appBoot';
 import {NetworkStatusMonitor} from '@/components/NetworkStatusMonitor';
 import {useNetworkMonitor} from '@/hooks/useNetworkMonitor';
 import {PostHogProvider, usePostHog} from 'posthog-react-native';
+import {startWidgetSync} from '@/services/widgets/syncWidgets';
+import {startContentWidgetSync} from '@/services/widgets/syncContentWidgets';
+import {startConfiguredWidgetSync} from '@/services/widgets/syncConfiguredWidgets';
+import {startLiveActivitySync} from '@/services/widgets/live-activity/syncLiveActivity';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {ExpoAudioProvider} from '@/services/audio';
-import {expoAudioService} from '@/services/audio/ExpoAudioService';
-import {restoreSession} from '@/services/player/utils/restoreSession';
-import {getAllReciters} from '@/services/dataService';
 import {useShareIntent} from 'expo-share-intent';
 import {useUploadsStore} from '@/store/uploadsStore';
 import {SheetManager} from 'react-native-actions-sheet';
@@ -54,24 +54,13 @@ import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
 // Qariah: the Qariah-only imports sit in this one block (TECH_DEBT #243).
-import * as Font from 'expo-font';
-import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
-import {isFeatureEnabled} from '@/config/featureFlags';
-import {refetchCatalogToVersion} from '@/services/dataService';
-import {initCatalogVersionPolling} from '@/services/catalogVersionPoll';
 import {AuthTelemetry} from '@/services/analytics/AuthTelemetry';
 import {createQariahPostHogClient} from '@/services/analytics/qariahPostHogClient';
-import {DIAGNOSTIC_BUILD_FLAG} from '@/services/diagnostics/diagnostics';
 import {
   qariahSentryOptions,
   initQariahSentryScope,
 } from '@/services/diagnostics/qariahSentryOptions';
-import {
-  markBootStarted,
-  markBootStep,
-  markBootCompleted,
-} from '@/services/diagnostics/bootSentinel';
-import {hasColdStartDeepLink} from '@/services/diagnostics/deepLinkColdStartReplay';
+import {whenColdStartDeepLinkKnown} from '@/services/diagnostics/deepLinkColdStartReplay';
 import {QariahRootEffects} from '@/components/QariahRootEffects';
 import {useSplashRevealWatchdog} from '@/hooks/useSplashRevealWatchdog';
 import {AuthProvider} from '@/services/auth';
@@ -86,11 +75,6 @@ configureReanimatedLogger({
 
 // Cache for expo-navigation-bar module (Android only)
 let NavigationBarModule: any = null;
-
-// Cold-start budget: if prepare() blows past this, fire a one-shot
-// 'slow-cold-start' Sentry message naming the phase it stalled in. prepare()
-// is gated by initializationRef, so this fires at most once per process.
-const SLOW_BOOT_THRESHOLD_MS = 8000;
 
 // Prevent the splash screen from auto-hiding
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -261,6 +245,22 @@ function RootLayout() {
     });
   }, []);
 
+  // Start after init so the first snapshot sees the restored session and
+  // stores instead of overwriting the widgets with an empty state.
+  useEffect(() => {
+    if (!appIsReady) return;
+    const stopLiveActivity = startLiveActivitySync();
+    const stopSnapshot = startWidgetSync();
+    const stopConfigured = startConfiguredWidgetSync();
+    const stopContent = startContentWidgetSync();
+    return () => {
+      stopSnapshot();
+      stopConfigured();
+      stopContent();
+      stopLiveActivity();
+    };
+  }, [appIsReady]);
+
   // Tajweed data — defer until after first frame + interactions complete
   useEffect(() => {
     InteractionManager.runAfterInteractions(() => {
@@ -312,145 +312,17 @@ function RootLayout() {
     }
 
     async function prepare() {
-      // @ai REPORT-ONLY boot-not-completed sentinel (§2). Write the sentinel as
-      // the FIRST thing, before any await — a synchronous MMKV write that
-      // survives even a hard native freeze of everything after it. Cleared once
-      // boot reaches 'ready' (markBootCompleted, below). On the NEXT launch, an
-      // uncleared sentinel means THIS launch hung. Observe only — no boot change.
-      const rawBootVersion: unknown = Constants.expoConfig?.extra?.version;
-      const bootVersion = isVersionInfo(rawBootVersion)
-        ? rawBootVersion
-        : undefined;
-      const bootVer = bootVersion?.semanticVersion;
-      const bootBuild = bootVersion?.buildNumber;
-      markBootStarted(bootVer ?? 'unknown', String(bootBuild ?? 'unknown'));
-
-      // Cold-start observability. Breadcrumb each boot phase so any later
-      // crash/ANR carries the boot trail (e.g. the QARIAHV2-F "stuck on logo"
-      // ANR), and fire a one-shot 'slow-cold-start' Sentry message if we blow
-      // past the budget — turning the otherwise-invisible boot hang into a
-      // queryable signal that names the phase it stalled in.
-      let lastBootStep = 'start';
-      const markBoot = (step: string): void => {
-        lastBootStep = step;
-        // Persist the furthest milestone synchronously so a hard wedge HERE is
-        // named in the NEXT launch's boot-not-completed report (cheap MMKV set).
-        markBootStep(step);
-        Sentry.addBreadcrumb({category: 'boot', message: step, level: 'info'});
-      };
-      const slowBootWatchdog = setTimeout(
-        () => {
-          // Sprint 34 (S34.1) — REPORT-ONLY. 95% of field slow-cold-start
-          // events stall at boot_step='catalog-ready' = inside
-          // appInitializer.initialize(), but the 10s batch timeout only ever
-          // named 'non-critical-batch'. Read the per-service snapshot here so
-          // the event names the slow service: `slow_init_service` (a queryable
-          // tag) = the first still-in-flight service at the 8s mark; the full
-          // completed/in-flight lists ride in extra. Lets a future sprint build
-          // the right cold-start lever with data instead of guessing.
-          const initSnap = appInitializer.getInitSnapshot();
-          Sentry.captureMessage('slow-cold-start', {
-            level: 'warning',
-            tags: {
-              scope: 'cold-start',
-              boot_step: lastBootStep,
-              slow_init_service: initSnap.inFlight[0] ?? 'none',
-            },
-            extra: {
-              init_in_flight: initSnap.inFlight,
-              init_completed: initSnap.completed,
-            },
-          });
-          // Diagnostic build: a stuck-on-logo hang may have the OS kill us
-          // before the next natural flush, so push the event out immediately.
-          if (DIAGNOSTIC_BUILD_FLAG) void Sentry.flush();
-        },
-        // Upstream (#303 review) names the default budget SLOW_BOOT_THRESHOLD_MS;
-        // diagnostic builds tighten it to 5s so a wedged boot reports sooner.
-        DIAGNOSTIC_BUILD_FLAG ? 5000 : SLOW_BOOT_THRESHOLD_MS,
-      );
+      // @ai Qariah (Pass B): the Qariah boot steps and boot instrumentation
+      // (sentinel, furthest step, slow-cold-start, deferred Mushaf preload,
+      // catalog-version polling) run inside bootApp() through
+      // services/qariahBoot.ts.
       try {
-        markBoot('start');
-        if (__DEV__)
-          console.log('[App] Starting initialization with expo-audio...');
-
-        // Initialize expo-audio service
-        await expoAudioService.initialize();
-        markBoot('expo-audio-ready');
-        if (__DEV__) console.log('[App] expo-audio service initialized');
-
-        // Sprint 30 (B1/B7) — defer the Mushaf font stack OFF the splash-blocking
-        // path. Fire the Skia/SQLite preload AND the RN-side DigitalKhatt OTFs
-        // non-awaited so the Listen landing tab (which never touches the Mushaf
-        // font stack) is interactive ~2s sooner. Mushaf surfaces subscribe via
-        // useMushafFontMgr and re-render when ready; worst case is a brief
-        // fallback-glyph flash if the Mushaf tab is opened within ~2s of cold
-        // launch (no crash — null fontMgr is guarded; initialize() is idempotent).
-        // When the flag is off, the preload stays a blocking AppInitializer step
-        // and the OTFs load in its 'Arabic Fonts' service (legacy behavior).
-        if (isFeatureEnabled('deferMushafPreload')) {
-          void (async () => {
-            try {
-              await Promise.all([
-                mushafPreloadService.initialize(),
-                Font.loadAsync({
-                  DigitalKhattV1: require('@/data/mushaf/legacy/DigitalKhattQuranicV1.otf'),
-                  DigitalKhattV2: require('@/data/mushaf/digitalkhatt/DigitalKhattFont.otf'),
-                }),
-              ]);
-              if (__DEV__)
-                console.log('[App] Deferred Mushaf preload complete');
-            } catch (err) {
-              if (__DEV__)
-                console.warn('[App] Deferred Mushaf preload failed:', err);
-            }
-          })();
-        }
-
-        // Fetch reciter data from backend API (or fallback if killswitch active)
-        markBoot('catalog-fetch-start');
-        await getAllReciters();
-        markBoot('catalog-ready');
-        if (__DEV__) console.log('[App] Reciter data loaded');
-
-        // Sprint 17 (S17.6) — RFC-010 catalog-version polling. No-ops when
-        // branding.catalogVersionEndpoint is unset (e.g. on Bayaan upstream).
-        initCatalogVersionPolling(refetchCatalogToVersion);
-
-        // Initialize all SQLite services, adhkar, playlists, mushaf, fonts, stores, etc.
-        // This blocks splash screen so everything is ready when the user sees the app
-        await appInitializer.initialize();
-        markBoot('app-initializer-ready');
-        if (__DEV__) console.log('[App] AppInitializer complete');
-
-        // PRE-WARM: Initialize stores BEFORE first play to prevent cold start lag
-        try {
-          useDownloadStore.getState();
-          if (__DEV__) console.log('[App] Download store pre-warmed');
-
-          usePlayerStore.getState();
-          if (__DEV__) console.log('[App] Player store pre-warmed');
-        } catch (error) {
-          console.debug('[App] Failed to pre-warm stores:', error);
-        }
-
-        // Restore last session so floating player + lock screen show last track
-        try {
-          await restoreSession();
-          markBoot('session-restored');
-          if (__DEV__) console.log('[App] Session restored');
-        } catch (error) {
-          console.debug('[App] Failed to restore session:', error);
-        }
+        await bootApp();
 
         // Mark app as ready
         setIsPlayerReady(true);
         setAppIsReady(true);
         initializationRef.current = true;
-        markBoot('ready');
-        // @ai REPORT-ONLY — boot reached interactive-ready; clear the sentinel so
-        // it isn't reported as incomplete on the next launch (§2).
-        markBootCompleted();
         if (__DEV__) console.log('[App] Initialization complete');
       } catch (error) {
         console.error('[App] Preparation error:', error);
@@ -468,8 +340,6 @@ function RootLayout() {
         setIsPlayerReady(false);
         setAppIsReady(false);
         initializationRef.current = false;
-      } finally {
-        clearTimeout(slowBootWatchdog);
       }
     }
 
@@ -610,15 +480,21 @@ function RootLayout() {
         return;
       }
 
+      // #105: a cold-start deep link wins over last-session mushaf restore. If
+      // the app was launched from a share link or a widget tap, the user wants
+      // the link target, not their previous mushaf page — pushing /mushaf here
+      // would land on top of the replayed route and eject them from it. Skip
+      // the restore push and let the deep-link replay own navigation; still
+      // settle the splash gate. Upstream (fca03eed) waits for the launch URL
+      // here; Qariah waits for it too, classified, so an OAuth or share-intent
+      // launch still restores. The gate deadline above bounds the wait.
+      const hasColdStartDeepLink = await whenColdStartDeepLinkKnown();
+      if (cancelled) return;
+
       const lastScreenWasMushaf = mushafSessionStore.getLastScreenWasMushaf();
       const lastReadPage = mushafSessionStore.getLastReadPage();
 
-      // #105: a cold-start deep link wins over last-session mushaf restore. If
-      // the app was launched from a share link, the user wants the link target,
-      // not their previous mushaf page — pushing /mushaf here would land on top
-      // of the replayed route and eject them from it. Skip the restore push and
-      // let the deep-link replay own navigation; still settle the splash gate.
-      if (lastScreenWasMushaf && !hasColdStartDeepLink()) {
+      if (lastScreenWasMushaf && !hasColdStartDeepLink) {
         router.push({
           pathname: '/mushaf',
           // restored:'1' marks this as the cold-start restore destination so the

@@ -152,16 +152,18 @@ The Bucket field is what the next sprint's kickoff Step 3 reads to triage. Keepi
 Run the branding-conformance check locally before the merge:
 
 ```bash
-cd ~/claude/qariah-v2
-grep -rEn 'Bayaan|thebayaan' \
-  --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' \
-  --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=ios --exclude-dir=android \
-  . 2>/dev/null | grep -vE 'config/branding\.(ts|js|d\.ts)|DIVERGENCE_LEDGER|planning/|docs/|README|CHANGELOG|LICENSE|CONTRIBUTING|CODE_OF_CONDUCT|GOVERNANCE|TRADEMARKS|THIRD_PARTY|SECURITY|package\.json|package-lock\.json|pnpm-lock\.yaml|\.github/PULL_REQUEST_TEMPLATE|\.github/ISSUE_TEMPLATE|\.github/workflows/branding-conformance\.yml' || echo "✓ No hardcoded brand strings"
+# Run it in the sprint worktree. CI runs the same script (Sprint 46).
+bash scripts/check-branding.sh
 ```
+
+It runs two checks: the JS/TS brand-string scan, and the native check
+(`scripts/check-native-branding.mjs`) for user-visible "Bayaan" text in
+Swift, Kotlin, XML and String Catalogs under `modules/` and `targets/`.
 
 If matches appear:
 - Move the string to `config/branding.{js,d.ts}` and read from there at the call site.
-- If the call site can't reasonably read from config (e.g., it's an i18n key, a translation, or a comment referencing a fact about Bayaan): add the file path to the allowlist in `.github/workflows/branding-conformance.yml` and document the exception in the divergence ledger.
+- If the call site can't reasonably read from config (e.g., it's an i18n key, a translation, or a comment referencing a fact about Bayaan): add the file path (or the path and the line pattern) to the allowlist in `scripts/check-branding.sh` and document the exception in the divergence ledger.
+- For a native hit: read the name at runtime, override the text through an RFC-021 seam (a String Catalog entry, an app resource of the same name), or add a documented runtime fallback to `scripts/check-native-branding.mjs`.
 
 CI catches this on the PR but running it locally avoids a retry.
 

@@ -81,13 +81,10 @@ jobs:
       - name: TypeScript
         if: success() || failure()
         # The full-project typecheck needs >2GB heap; bump from the default
-        # ~1.7GB to avoid OOM on GitHub-hosted runners.
-        # Qariah: 6144, not 4096. The upstream absorption at 8504298b (Sprint
-        # 45 Pass A) added about 59k lines of TypeScript, and tsc then ran out
-        # of heap at 4096 (2026-10-12: about 4.4 GB used before the merge,
-        # 4.6 GB after). tsconfig.json now excludes the vendored rewayah
-        # sources (Python input, about 24 MB of JSON), which brings it back
-        # under 4096, but with little headroom; Pass B adds more code.
+        # ~1.7GB to avoid OOM on GitHub-hosted runners (4GB stopped being enough once CarPlay landed).
+        # Qariah: upstream raised it to 8192 in Pass B (fca03eed). Pass A had
+        # raised it to 6144 (Sprint 45: tsc used about 4.6 GB after 8504298b);
+        # tsconfig.json also excludes the vendored rewayah sources.
         env:
-          NODE_OPTIONS: --max-old-space-size=6144
+          NODE_OPTIONS: --max-old-space-size=8192
         run: npx tsc --noEmit
