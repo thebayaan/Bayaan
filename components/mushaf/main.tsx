@@ -82,6 +82,7 @@ import {
   useMushafRotationStage,
 } from './MushafRotationStage'; // @ai
 import {pageForSpread} from './rotationTurnState'; // @ai
+import {readerListKey} from './readerListKey'; // @ai
 
 const TOTAL_PAGES = 604;
 const ANIMATION_DURATION = 300;
@@ -661,6 +662,10 @@ export default function MushafViewer({
   // fresh at `initialScrollIndex = currentPage` and never inherits the stale
   // offset. Keyed on orientation (not raw dimensions) so the on-screen keyboard
   // shrinking the height never remounts the reader.
+  // @ai — the lists now remount on `listKey` (below, readerListKey.ts): the
+  // item width and shape. A window resize that keeps the orientation (iPad
+  // Split View and Stage Manager, Android free-form) then re-anchors too
+  // (#275). `orientationKey` still starts a turn of the rotation stage.
   const orientationKey = windowWidth > windowHeight ? 'landscape' : 'portrait';
 
   // Measured size of the FlatList container. Using `useWindowDimensions()`
@@ -700,6 +705,7 @@ export default function MushafViewer({
     containerWidth: isTablet ? containerSize?.width : undefined,
     containerHeight: isTablet ? containerSize?.height : undefined,
   });
+  const listKey = readerListKey(metrics); // @ai — #258, #275
 
   // Reanimated overlay animation (same pattern as PlayerContent)
   const overlayOpacity = useSharedValue(1);
@@ -1240,7 +1246,7 @@ export default function MushafViewer({
         }>
         {isVertical && viewMode === 'mushaf' ? (
           <ContinuousMushafView
-            key={orientationKey}
+            key={listKey}
             ref={continuousListRef}
             textColor={readingColors.text}
             dividerColor={readingColors.textSecondary}
@@ -1251,7 +1257,7 @@ export default function MushafViewer({
           />
         ) : isVertical && viewMode === 'list' ? (
           <ContinuousListView
-            key={orientationKey}
+            key={listKey}
             ref={continuousListRef}
             textColor={readingColors.text}
             labelColor={readingColors.textSecondary}
@@ -1262,7 +1268,7 @@ export default function MushafViewer({
           />
         ) : metrics.facingPages && viewMode === 'mushaf' ? (
           <FlatList
-            key={orientationKey}
+            key={listKey}
             ref={flatListRef}
             data={spreads}
             renderItem={({item}) => (
@@ -1303,7 +1309,7 @@ export default function MushafViewer({
           />
         ) : (
           <FlatList
-            key={orientationKey}
+            key={listKey}
             ref={flatListRef}
             data={pages}
             renderItem={({item}) => {
