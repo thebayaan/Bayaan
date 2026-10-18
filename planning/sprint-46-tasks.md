@@ -26,7 +26,7 @@ skip stays until Task 3); branding grep clean apart from the B4 identifiers.
 STB-07, STB-08, PERF-01, AUTH-01.
 **Fork-discipline flags:** upstream absorption (merge commit, never squash); ledger entry at close.
 
-- [ ] Task 1
+- [x] Task 1
 
 ### Task 2: Regenerate the native trees; #270; #153 (B1)
 
@@ -41,7 +41,7 @@ manifest, entitlements, `BayaanURLScheme`). `UIRequiresFullScreen: false` in `ap
 **Test cases:** STB, PERF (Tier 2); EDG-20, DEV-03, ROT-04, ROT-06, UPG-07 (iPad, queued for Tier 2 / owner).
 **Fork-discipline flags:** native config; Tier 2 owed.
 
-- [ ] Task 2
+- [x] Task 2
 
 ### Task 3: Boot instrumentation in `services/appBoot.ts`; Qariah characterization test (#243, #253)
 
@@ -54,7 +54,7 @@ the instrumentation events.
 **Test cases:** UPG-06, EDG-04, STB-07, STB-08, PERF-01.
 **Fork-discipline flags:** ledger update (the Pass A row "revisit in Pass B").
 
-- [ ] Task 3
+- [x] Task 3
 
 ### Task 4: Widget core set, Siri off, App Intent strings, the Qariah mark (B3, B5)
 
@@ -67,7 +67,7 @@ App Intent strings in Qariah wording; trace the mark from the icon art into a PD
 **Test cases:** FLG, LNK.
 **Fork-discipline flags:** fork config, ledger rows.
 
-- [ ] Task 4
+- [x] Task 4
 
 ### Task 5: Branding lint for the new modules (B4)
 
@@ -77,7 +77,7 @@ App Intent strings in Qariah wording; trace the mark from the icon art into a PD
 **Acceptance:** the check runs locally and is green; a planted literal makes it fail.
 **Test cases:** none.
 
-- [ ] Task 5
+- [x] Task 5
 
 ### Task 6: iOS release tooling for the widget extension (B2, #178)
 
@@ -87,7 +87,7 @@ restore (#178 a, b); version sync checks the extension plists.
 **Acceptance:** `bash -n`; the archive pre-flight passes; the trap leaves a clean tree (proved at the Tier-2 beta).
 **Test cases:** none.
 
-- [ ] Task 6
+- [x] Task 6
 
 ### Task 7: Local tsc heap (#254)
 
@@ -95,7 +95,7 @@ restore (#178 a, b); version sync checks the extension plists.
 **Acceptance:** `npx tsc --noEmit` passes with the default heap while `ios/Pods` exists.
 **Test cases:** none.
 
-- [ ] Task 7
+- [x] Task 7
 
 ### Task 8: `settings-subscreens` flow on both platforms (#259)
 
@@ -103,7 +103,7 @@ restore (#178 a, b); version sync checks the extension plists.
 **Acceptance:** the flow passes on the Android emulator and the iOS simulator.
 **Test cases:** SET (agent).
 
-- [ ] Task 8
+- [x] Task 8
 
 ### Task 9: Queue view remove ✕ (#258)
 
@@ -111,7 +111,7 @@ restore (#178 a, b); version sync checks the extension plists.
 **Acceptance:** RNTL test; device: remove a track, the only track, and the current track while the next one loads.
 **Test cases:** PLY (agent at Tier 2).
 
-- [ ] Task 9
+- [x] Task 9
 
 ### Task 10: List + Horizontal mode in landscape (#265)
 
@@ -119,7 +119,7 @@ restore (#178 a, b); version sync checks the extension plists.
 **Acceptance:** test; device check both orientations, both platforms.
 **Test cases:** MSH, ROT.
 
-- [ ] Task 10
+- [x] Task 10
 
 ### Task 11: Android sign-out sheet title under the tab bar (#267)
 
@@ -127,7 +127,7 @@ restore (#178 a, b); version sync checks the extension plists.
 **Acceptance:** test or screencap; the closed sheet draws nothing.
 **Test cases:** AUTH, UPG-05.
 
-- [ ] Task 11
+- [x] Task 11
 
 ### Task 12: `closeAccountCheck()` race (#250)
 
@@ -135,7 +135,7 @@ restore (#178 a, b); version sync checks the extension plists.
 **Acceptance:** a Jest race test.
 **Test cases:** AUTH, UPG-05, EDG-06, EDG-08, EDG-10.
 
-- [ ] Task 12
+- [x] Task 12
 
 ### Task 13: Reproduce the second Mushaf reader (#280)
 
