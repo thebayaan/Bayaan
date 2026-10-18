@@ -2,6 +2,7 @@ import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStor
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {
   getAvailableSurahsForRewayat,
+  getReciterByIdSync,
   getSurahById,
 } from '@/services/dataService';
 import {Surah} from '@/data/surahData';
@@ -54,6 +55,8 @@ function waitForPlayerStoreHydration(timeoutMs = 3000): Promise<void> {
  * Phase 1: Populates the player store queue and playback state from
  * persisted recentTracks[0]. This makes the floating player render
  * immediately showing the last track. Does NOT load audio.
+ * @ai When recentTracks cannot rebuild the queue, the restore keeps the
+ * persisted queue instead (restorePersistedQueue, TECH_DEBT #271).
  *
  * Phase 2: Loads the audio source and seeks to the saved position
  * so that tapping play works. Run this after app is ready.
@@ -71,33 +74,19 @@ export async function restoreSession(): Promise<void> {
     // Upload tracks aren't tracked in recentlyPlayedStore, so restore from
     // the persisted playerStore queue directly.
     if (persistedTrack?.isUserUpload) {
-      const startPosition =
-        persistedState.playback.position > 0
-          ? persistedState.playback.position
-          : 0;
-
-      persistedState.updatePlaybackState({
-        state: 'paused',
-        position: startPosition,
-        duration: persistedState.playback.duration,
-      });
-
-      if (__DEV__) {
-        console.log(
-          '[RestoreSession] Restored upload track from persisted queue',
-          {
-            title: persistedTrack.title,
-            position: Math.round(startPosition),
-          },
-        );
-      }
-
-      loadAudioInBackground(persistedTrack.url, startPosition);
+      restorePersistedQueue(); // @ai
       return;
     }
 
     const recentTracks = useRecentlyPlayedStore.getState().recentTracks;
-    if (recentTracks.length === 0) return;
+    // @ai No recent track to rebuild the queue from (TECH_DEBT #271). A play
+    // from a playlist, from the downloads list or from a surah link writes no
+    // recent track, and the user can clear the recent tracks. The persisted
+    // queue can still hold a track, and the mini player shows it.
+    if (recentTracks.length === 0) {
+      restorePersistedQueue(); // @ai
+      return;
+    }
 
     const recent = recentTracks[0];
 
@@ -128,9 +117,9 @@ export async function restoreSession(): Promise<void> {
         loadAudioInBackground(uploadTrack.url, startPosition);
         return;
       }
-      // Upload file was deleted — fall through to next recent track or bail
-      if (recentTracks.length <= 1) return;
-      // Could try recentTracks[1] but keep it simple for now
+      // @ai The upload file was deleted, so the recent track cannot rebuild
+      // the queue. Restore the persisted queue instead (TECH_DEBT #271).
+      restorePersistedQueue();
       return;
     }
 
@@ -205,6 +194,78 @@ export async function restoreSession(): Promise<void> {
     console.error('[RestoreSession] Error restoring session:', error);
   }
 }
+
+// @ai-start
+/**
+ * Restores the persisted playerStore queue as the session (TECH_DEBT #271).
+ *
+ * The store hydrates this queue before the restore runs, and the mini player
+ * shows its current track at once. The restore must load a source for that
+ * track. If it does not, a tap on Play shows Pause and no audio plays. So
+ * each restore path that does not replace the queue calls this function.
+ *
+ * It keeps the user's queue (for example a playlist) and its current track,
+ * and loads that track at the saved position. With no current track it does
+ * nothing, and the app shows no player.
+ */
+function restorePersistedQueue(): void {
+  const playerStore = usePlayerStore.getState();
+  const {tracks, currentIndex} = playerStore.queue;
+  if (!tracks[currentIndex]) return;
+
+  const freshTracks = tracks.map(withCurrentUrl);
+  const track = freshTracks[currentIndex];
+  const startPosition =
+    playerStore.playback.position > 0 ? playerStore.playback.position : 0;
+
+  playerStore.updateQueueState({tracks: freshTracks});
+  playerStore.updatePlaybackState({
+    state: 'paused',
+    position: startPosition,
+    duration: playerStore.playback.duration,
+  });
+
+  if (__DEV__) {
+    console.log('[RestoreSession] Restored the persisted queue', {
+      title: track.title,
+      position: Math.round(startPosition),
+      queueSize: freshTracks.length,
+    });
+  }
+
+  loadAudioInBackground(track.url, startPosition);
+}
+
+/**
+ * Builds the URL of a persisted track again from its identity, as the play
+ * paths do. A persisted URL can be out of date: iOS can move the app
+ * container on an update (see createDownloadedTrack), and the user can add
+ * or delete a download. When the identity does not resolve (the reciter or
+ * the rewayah left the catalog, or the upload was deleted), the track keeps
+ * its persisted URL.
+ */
+function withCurrentUrl(track: Track): Track {
+  try {
+    if (track.isUserUpload) {
+      const recitation = useUploadsStore
+        .getState()
+        .recitations.find(r => r.id === track.userRecitationId);
+      return recitation
+        ? {...track, url: createUserUploadTrack(recitation).url}
+        : track;
+    }
+    const reciter = getReciterByIdSync(track.reciterId);
+    if (!reciter || !track.surahId) return track;
+    return {
+      ...track,
+      url: generateSmartAudioUrl(reciter, track.surahId, track.rewayatId),
+    };
+  } catch {
+    // generateAudioUrl() throws when the rewayah is not in the catalog.
+    return track;
+  }
+}
+// @ai-end
 
 /**
  * @ai True while the restore still owns the player. Two conditions:
