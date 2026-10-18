@@ -7,8 +7,8 @@ tags:
 - launchApp:
     clearState: true
 - runFlow: ../../../subflows/skip-onboarding.yaml
-- tapOn: 'Search'
-- tapOn: 'Browse All'
+- tapOn: '.*Search'
+- tapOn: 'Browse All.*'
 # grid mounted — a "N reciters" count header (full-match regex → wildcard)
 - extendedWaitUntil:
     visible: '.*reciters.*'

@@ -8,12 +8,12 @@ tags:
 - launchApp:
     clearState: true
 - runFlow: ../../../subflows/skip-onboarding.yaml
-- tapOn: 'Mushaf'
-- extendedWaitUntil:
-    visible: 'Al-Baqarah'
-    timeout: 6000
-- tapOn: 'Al-Baqarah'
-# reader mounted + DigitalKhatt/Skia resolved — the surah-header chrome text is present
+- tapOn: '.*Mushaf'
 - extendedWaitUntil:
     visible: '.*Al-Baqarah.*'
+    timeout: 6000
+- tapOn: '.*Al-Baqarah.*'
+# reader mounted + DigitalKhatt/Skia resolved — the surah-header chrome text is present
+- extendedWaitUntil:
+    visible: 'Mushaf settings'
     timeout: 10000

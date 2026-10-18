@@ -28,13 +28,13 @@ tags:
 - launchApp:
     clearState: true
 - runFlow: ../../../subflows/skip-onboarding.yaml
-- tapOn: "Mushaf"
+- tapOn: '.*Mushaf'
 - extendedWaitUntil:
-    visible: "Al-Baqarah"
+    visible: '.*Al-Baqarah.*'
     timeout: 8000
-- tapOn: "Al-Baqarah"
+- tapOn: '.*Al-Baqarah.*'
 - extendedWaitUntil:
-    visible: ".*Al-Baqarah.*"
+    visible: 'Mushaf settings'
     timeout: 10000
 
 # 2. Kill the process. Session state is persisted; DK service state is not.
@@ -47,6 +47,9 @@ tags:
 
 # 4. The reader must render past the DK spinner. If this times out, the
 #    non-reactive dkReady regression is back.
+#    "Mushaf settings" is a reader-only control (components/mushaf/main.tsx).
+#    app/mushaf.tsx renders only a spinner until dkReady, so the label proves
+#    the reader rendered. A text match on the surah name fails on iOS (#259).
 - extendedWaitUntil:
-    visible: ".*Al-Baqarah.*"
+    visible: 'Mushaf settings'
     timeout: 20000
