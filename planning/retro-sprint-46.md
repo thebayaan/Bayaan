@@ -78,11 +78,20 @@ the App Store Connect API key.
 
 ## Regression suite (Step 6.5)
 
-See the handoff for the case ids. New areas WID (widgets and the Live Activity) and CAR (CarPlay and Android Auto,
-after O1/O4) in `docs/operations/regression-test-plan.md`, with path-table rows. PLY-06 is now an agent case on
-Android (`regression/player/queue-remove.yaml`): this sprint's owner-case conversion. LNK-02 and MSH-07 say the
-`/quran/*` and `/mushaf/N` links are real routes now, and name #281–#283. Both Mushaf flows assert
-`id: mushaf-settings-button`.
+- **New areas** in `docs/operations/regression-test-plan.md`: WID-01 to WID-09 (widgets, the Live Activity, App
+  Shortcuts; WID-01 is `agent`, the rest `both` or `owner`) and CAR-01 to CAR-03 (CarPlay and Android Auto; they do
+  not run until O1 / O4). New path-table rows for the widget, car and link-route paths; the boot row names
+  `services/appBoot.ts`, `services/qariahBoot.ts` and `entry.ts`.
+- **New flow:** `regression/player/queue-remove.yaml` gives PLY-06 a flow on Android (iOS stays an owner part).
+- **Changed cases:** PLY-06, LNK-02, MSH-07, QP-10, ROT-02, ROT-05, EDG-20, SET-01, rule R6 (#259 is no longer a
+  known flow fault: all 9 regression flows pass on iOS 26.5). Both Mushaf flows assert `id: mushaf-settings-button`.
+  `.maestro/README.md` has the Sprint 46 status.
+- **Owner-case conversion: none this sprint.** PLY-06 already had Who = agent (it had no flow). The remaining owner
+  cases need a QF password, a lock screen, a physical device or a seeded production data set; the new widget cases
+  need the home screen and the lock screen of a real phone.
+- **Open point:** LNK-02 now matches the code: `qariah://quran/2/255` (the ayah in the path) still opens Home,
+  because `app/quran/[surah]/[ayah].tsx` is the upstream stub. One Tier-2 result line says that link opens the
+  reader, with no evidence file; recheck it with the #281/#282 work.
 
 ## What went well
 
