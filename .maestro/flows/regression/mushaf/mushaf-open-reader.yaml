@@ -1,4 +1,4 @@
-# E1 — Mushaf reader: open a surah from the Mushaf tab → the page renders past the spinner.
+# MSH-01 (matrix E1) — Mushaf reader: open a surah from the Mushaf tab → the page renders past the spinner.
 # Page glyphs are Skia (canvas, no a11y nodes) — assert the RN surah-header chrome instead.
 appId: com.qariah.app
 tags:

@@ -1,4 +1,4 @@
-# I1 — Collection grid: every category renders (empty-state text is fine — it proves the
+# FLG-01 (matrix I1) — Collection grid: every category renders (empty-state text is fine — it proves the
 # category mounted). Grounded from the on-device Collection tab.
 appId: com.qariah.app
 tags:

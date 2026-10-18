@@ -1,4 +1,4 @@
-# E2 — Mushaf SESSION RESTORE across a cold start.
+# UPG-04, step 4 (older comments said matrix E2; the matrix row was A8) — Mushaf SESSION RESTORE across a cold start.
 #
 # Guards the bug that shipped in 3.2.0 (1705): on a cold start, app/_layout.tsx
 # prepare() restores the last session and pushes straight to /mushaf. Since

@@ -1,19 +1,20 @@
 # Qariah v2 — Regression Test Plan (3-stage)
 
-The **device + feature-coverage** companion to [`verification-tiers.md`](./verification-tiers.md). The tier doc is the *automated-gate* axis (tsc / Jest / lint / `/code-review`) that runs **pre-merge**. This is the *device-validation* axis that runs **per build / per publish**, structured as three stages:
+The **device + feature-coverage** companion to [`verification-tiers.md`](./verification-tiers.md). The tier doc is the *automated-gate* axis (tsc / Jest / lint / `/code-review`) that runs **pre-merge**. This is the *device-validation* axis that runs **per build / per publish**, structured as three stages. It also holds the [case catalog](#case-catalog): every device test case, with the stage where it runs.
 
 ```
    Tier 0/1 gates  (tsc · Jest · lint · /code-review)     pre-merge, unchanged
         │
    build RELEASE (signed APK + IPA)                       compile = the build gate, preserved
         │
-   ▼ STAGE 1 — BOOT GATE        every build     LOCAL attached device preferred → else BrowserStack;
-                                                launches past splash + renders + no crash, both platforms (= hard-rule #5)
-   ▼ STAGE 2 — FULL REGRESSION  every publish   BrowserStack matrix — every enabled feature across the fleet
-                                                + app-profiling (CPU / memory / FPS) trend
+   ▼ STAGE 1 — BOOT GATE        every publish   agent cases on BOTH platforms: LOCAL attached device preferred →
+                                                else BrowserStack (= hard-rule #5); owner cases run on the published beta
+   ▼ STAGE 2 — FULL REGRESSION  by change      the cases of the areas that the changed paths map to;
+                                + risk trigger  a risk trigger adds whole areas; every P0/P1 case on a production
+                                + RC build      candidate (local first, BrowserStack for breadth)
    ▼ STAGE 3 — INTERNAL BETA    every publish   real humans on real OEM devices + diagnostics telemetry
-       Qariah Beta (TestFlight) + Play Internal   (freeze / leak / stall) + soak + sign-off
-   ▼ promote → public beta / prod
+       Qariah Beta (TestFlight) + Play Internal   (freeze / leak / stall) + soak; its exit criteria gate production
+   ▼ promote → public beta / prod                 owner decision — see "Production promotion gate"
 ```
 
 **Design principle:** BrowserStack does **breadth** (does it work across the OEM/OS fleet you can't own — the Samsung One UI / Xiaomi MIUI bug class). Internal beta does **depth** (audio, background survival, perf, the things a cloud session structurally can't do) **+ observability** (we *instrument* for perf/freeze/leaks rather than gate on a brittle reproduction). This matches how Qariah has *always* found real bugs: testers + Sentry/PostHog/Play-vitals.
@@ -26,99 +27,46 @@ The **device + feature-coverage** companion to [`verification-tiers.md`](./verif
 
 | | |
 |---|---|
-| **Runs** | every build — each release APK/IPA, before it goes anywhere downstream |
+| **Runs** | every build that goes to a beta or to production — inside verification Tier 2, at every beta publish, whatever the change |
 | **Where** | **local attached device/emulator preferred** (fast, free — the Pixel 3 via `qariah-boot-gate-verify` / `android-device-smoke.sh` + a local `maestro test`); **BrowserStack** smoke set as fallback when no device is attached |
 | **Devices (BS fallback)** | 3 Android (clean Pixel · Samsung One UI · Xiaomi MIUI) + 2 iOS (current iPhone Pro · iPhone SE) |
-| **Flows** | the `flows/smoke/` Maestro suite — runs identically local or on BS: launch past splash · all 5 tabs render · browse → single-rewaya reciter → **surah rows render (not skeleton)** · open Mushaf (real glyphs) · one deep link · no crash |
-| **Pass** | both platforms launch past splash, no crash marker, all smoke flows green |
+| **Cases** | the `Stage 1` cases of the [case catalog](#case-catalog) (QP-00 to QP-12). The `flows/smoke/` Maestro suite automates QP-01, QP-03, QP-04 and QP-09 — launch past splash · all 5 tabs render · browse → single-rewaya reciter → **surah rows render (not skeleton)** · open Mushaf (real glyphs) · no crash. The agent runs QP-05 and QP-08 by their steps. |
+| **Who** | The agent runs the agent cases on both platforms before the beta upload. The owner runs the owner part on the published beta, on test phones. |
+| **Pass** | both platforms launch past splash, no crash marker, all smoke flows green, every Stage 1 agent case passes. Owner: every Stage 1 owner case passes. |
 | **#114** | verified *functionally* (warm) — the cold-pressure repro is **gone**; the field watchdog catches a real-world hang (see [Instrumentation](#instrumentation--observability--the-114--perf-answer)). Fleet breadth for device-specific launch failures is Stage 2, not here |
 
 This is the hard-rule #5 gate, now matrix-wide. If Stage 1 fails on any device the build does not advance — same stop-condition the boot-gate skill always had.
 
+The agent cases gate the beta upload. The owner cases do not block the beta, because the owner runs them on the beta. They gate a production promotion.
+
 ---
 
-## Stage 2 — BrowserStack full regression
+## Stage 2 — Full regression (local first · BrowserStack for breadth)
 
-> ### ⚠️ BLOCKED: App Automate is on the account, but its minutes are spent (re-verified 2026-09-07)
+> ### ⚠️ BrowserStack App Automate: on the account, but no minutes (re-verified 2026-09-07)
 >
-> **This whole stage is currently unavailable, and no amount of harness fixing changes that.**
-> Read this before re-diagnosing a BrowserStack failure.
+> The BrowserStack runner of this stage cannot run, and a harness fix does not change that. The local runner works: the emulator, the simulators and the Pixel 3.
 >
-> The two BrowserStack products are not interchangeable:
->
-> | | What it is | API |
-> |---|---|---|
-> | **App Automate** | automated test execution (Appium / Espresso / XCUITest / **Maestro**) | full REST API — upload app, upload suite, run on a device matrix, poll results. **This is what `scripts/browserstack/run-maestro.sh` needs.** |
-> | **App Live** | a human interactively driving one real device streamed in a browser | **upload only** — there is NO API to start a session, tap, swipe, or run a flow |
->
-> **The account HAS App Automate, and the Maestro runner is available on it.** It sits on the
-> **Free** plan (`automate_plan: "Free"`, 5 parallel sessions). The trial minutes are spent, so
-> `POST /app-automate/upload` returns **HTTP 403
-> `BROWSERSTACK_TESTING_TIME_LIMIT_EXHAUSTED`** — and it returns that before it reads the file,
-> so an empty POST reproduces it. The credentials are valid, and every read-only endpoint
-> returns 200, so the block looks like a config bug when it is an entitlement one.
->
-> Do **not** read this section as *"we do not have App Automate"*. We do. It has no minutes.
-> The earlier version of this note said the subscription was App Live only; that was wrong.
-> Endpoint reality (re-probed 2026-09-07):
->
-> - `POST /app-automate/upload` → **403** `BROWSERSTACK_TESTING_TIME_LIMIT_EXHAUSTED` ← the block
-> - `GET  /app-automate/plan.json`, `devices.json`, `maestro/v2/builds` → **200**
-> - `POST /app-live/upload` → **200** (works)
-> - `GET  /app-live/recent_apps` → **200** (works)
-> - `GET  /app-live/plan.json`, `GET /app-live/devices.json` → **404** (do not exist)
->
-> **Consequence:** automated Stage-2 regression across the OEM fleet requires buying an
-> **App Automate** plan. Until then Stage 2 is *manual*: upload the release build to App Live
-> and drive the Samsung One UI / Xiaomi MIUI devices by hand. That still covers the breadth
-> Stage 2 exists for (the device-specific bug class), just without automation or a pass/fail gate.
->
-> ### What the fleet cannot reach (device catalogue read 2026-09-07)
->
-> Buy the plan for **breadth on the functional surface** — launch, render, navigate, start
-> playback, across many OEMs and OS versions. Three limits are structural. They do not change
-> when you pay:
->
-> - **No Galaxy A-series, no itel, no TECNO, no Infinix.** Of 49 Android devices, Samsung
->   coverage is the S20–S26 flagships, the Tab range, one **Galaxy M32** and a Note 9. The
->   `vc1717` ANR cluster sits on itel and TECNO hardware, so this fleet cannot reproduce it.
->   A flagship pass there is a false all-clear, which is worse than no test.
-> - **No audio, and no device lock.** A cloud session gives no audio output, and Maestro
->   cannot lock the screen or read the OS Now Playing card. The lock-screen ownership class
->   (TECH_DEBT #213) and any dual-audio defect stay out of reach at every stage.
-> - **The low-end proxies are weak.** The closest are `Xiaomi Redmi Note 11`,
->   `Samsung Galaxy M32`, `Vivo Y21` and `Motorola Moto G71 5G`. Prefer the Redmi Note 11: it
->   is `2201117TG`, the largest single contributor to the memory-probe population. Below
->   Android 11 the fleet keeps only flagships, so low-end Android 10 coverage is gone.
->
-> An ~$80 physical itel or TECNO buys more of the ANR signal than a plan does, because it is
-> the hardware class that reproduces. Treat the plan as a standing breadth gate, not as an
-> answer to a live audio defect.
+> - **App Automate** runs automated suites (Appium, Espresso, XCUITest, **Maestro**) through a REST API. `scripts/browserstack/run-maestro.sh` needs it. The account has it on the **Free** plan (`automate_plan: "Free"`, 5 parallel sessions). The trial minutes are spent.
+> - `POST /app-automate/upload` returns **HTTP 403 `BROWSERSTACK_TESTING_TIME_LIMIT_EXHAUSTED`** before it reads the file, so an empty POST reproduces it. The read-only endpoints (`plan.json`, `devices.json`, `maestro/v2/builds`) return 200. The block looks like a config fault, but it is an entitlement fault.
+> - **App Live** is one person who drives one cloud device in a browser. Its API can only upload (`POST /app-live/upload` → 200). No API starts a session, taps or runs a flow. Until App Automate has minutes, the fleet part of Stage 2 is manual in App Live:
 >
 > ```bash
-> # stage a build for a manual App Live session (both platforms accepted)
 > curl -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
 >   -X POST https://api-cloud.browserstack.com/app-live/upload \
 >   -F "file=@$HOME/qariah-releases/<build>.apk" -F 'data={"custom_id":"qariah-<version>"}'
 > ```
 >
-> **What App Live still cannot do:** the v1→v2 user-data migration (needs a real QF account
-> and persisted session state; App Live sessions are wiped between runs, and signing into a
-> real account on a shared cloud device is not advisable). That signal only comes from field
-> telemetry — which is why the daily triage loop's rollout watch
-> ([`active-rollout.json`](./active-rollout.json)) treats it as the primary signal.
->
-> The `scripts/browserstack/` harness was nonetheless repaired on first real use (5 devices
-> that do not exist, an android+ios build split, a vacuous-pass guard, plus
-> `validate-device-sets.mjs`). It is correct and ready the day App Automate is purchased.
+> The `scripts/browserstack/` harness was repaired on first use (devices that do not exist, an Android/iOS build split, a vacuous-pass guard, `validate-device-sets.mjs`). It is ready when App Automate has minutes. What the fleet cannot reach is in [Device inventory and limits](#device-inventory-and-limits).
 
 | | |
 |---|---|
-| **Runs** | every publish (the functional content of Tier 2) — and the *full* device set on release candidates / after an upstream-absorption merge |
-| **Devices** | The authority is [`scripts/browserstack/device-sets.json`](../../scripts/browserstack/device-sets.json), not this row — validate it with `validate-device-sets.mjs` before a run. Regression set: 7 Android (Smoke 3 + Redmi Note 11 + Vivo Y21 + OnePlus 11R + Galaxy Tab S9) + 5 iOS. **Full set** (RC/quarterly): 15–20 incl. S25 Ultra, Galaxy M32, Android 11→16 spread. **Until 2026-09-07 this row named an A55 and an A16; BrowserStack carries no Galaxy A-series at all** — see the fleet note above. |
-| **Flows** | the `flows/regression/*` Maestro suites — **all enabled features** ([coverage matrix](#feature-coverage-matrix), Stage-2 rows) |
+| **Runs** | at every publish, for the areas that the changed paths map to ([choose the cases](#choose-the-cases-for-a-change)). A risk trigger ([`verification-tiers.md`](./verification-tiers.md) → "When to run the full regression (Stage 2)") adds whole areas: that is the full regression. A production candidate runs every Stage 2 case with P0 or P1 ([Production promotion gate](#production-promotion-gate)). In policy mode, a fired trigger holds the PR for the owner instead (`auto-sprint-policy.json` → `verify.stage2`). |
+| **Where** | local first: the emulator `qariah_pixel_7`, the iOS simulators, and the Pixel 3 when it is attached. BrowserStack App Automate for fleet breadth when it has minutes. Owner cases on physical test phones ([device inventory](#device-inventory-and-limits)). |
+| **Devices (BS)** | The authority is [`scripts/browserstack/device-sets.json`](../../scripts/browserstack/device-sets.json) — validate it with `validate-device-sets.mjs` before a run. The sets are listed under [Device inventory and limits](#device-inventory-and-limits). |
+| **Cases** | the `Stage 2` cases of the [case catalog](#case-catalog). The `flows/regression/*` Maestro suites automate the cases that name a flow in the Maestro column. |
 | **Instrumentation** | enable `appProfiling` → CPU / memory / FPS / app-size per session + **build-over-build trend comparison** (auto-flags a gross perf or memory regression). *Caveat: BrowserStack documents profiling for Appium/Espresso/XCUITest; confirm it captures for the Maestro runner — if not, rely on Stage-2 device logs + the Stage-3 field probes for the perf signal.* |
-| **Pass** | all flows green across the set · no crash · profiling within trend (no CPU/memory/FPS cliff vs the last build) |
+| **Pass** | Every P0 case passes. An agent P0 FAIL stops the beta upload (a Tier-2 hard stop). An agent P0 case whose device is absent is `NOT RUN — no device`: report it in GATE 2 (in policy mode, it holds the PR). A P1 or P2 FAIL gets a TECH_DEBT row. On a production candidate, each P1 fail needs a written owner decision. No crash. Profiling within trend. |
 
 ---
 
@@ -128,16 +76,21 @@ The physical-depth layer + the perf/leak observability net + the soak. **Channel
 
 ### 3a — Tester checklist (the depth rows BrowserStack can't do)
 
-Run on real OEM hardware ([roster](#device-matrix)). Each tester records **device + OS version**. These are the 🔴 rows — a cloud session structurally can't do them (sessions are short-lived & wiped per run; audio output is limited to select devices/browsers; no dev-settings; no OEM battery manager; no cross-app; real-account auth risk):
+The tester checklist is the set of `owner` cases in the [case catalog](#case-catalog):
 
-- **Audio** — output plays, no stutter at onset, gapless across tracks, speed/scrub sound correct
-- **Background** — continues backgrounded + screen-locked (minutes); **OEM battery-kill survival + prompt** (Samsung "Sleeping apps" / MIUI) — the *signature* bug class
-- **Media controls** — notification + lock-screen transport (play/pause/skip), persists across backgrounding
-- **Follow-along** — highlight tracks audio (rewaya with timing); sleep-timer countdown fires
-- **Downloads/offline** — download → play with network off
-- **User-state** — v1 restore on first sign-in; sync round-trip; export → import; **persists across reinstall/update** (no deleted-note resurrect)
-- **iOS sign-in persistence (#207)** — consent → stays signed-in → Settings reachable
-- **Perf feel** — no jank/freeze on a real low-RAM device (Pixel 3), release build (hard-rule #15)
+- For a beta: the Stage 1 path (QP-00 to QP-12), plus the owner cases of the sprint's mapped and triggered areas (`qariah-post-sprint` Step 6.6 lists them).
+- For a production candidate: every owner case with P0 or P1 in Stage 1 and Stage 2, the deferred "Run on the RC" cases, and the Stage 3 cases.
+
+Run them on real OEM hardware ([device inventory](#device-inventory-and-limits)). Each tester records **device + OS version**. A cloud session structurally can't do them (sessions are short-lived & wiped per run; audio output is limited to select devices/browsers; no dev-settings; no OEM battery manager; no cross-app; real-account auth risk). The checklist themes and their cases:
+
+- **Audio** — PLY-01, PLY-12 (onset, gapless)
+- **Background** — BGA-01; **OEM battery-kill survival + prompt** (Samsung "Sleeping apps" / MIUI) — EDG-13, the *signature* bug class
+- **Media controls** — BGA-02, BGA-04, BGA-05, BGA-06
+- **Follow-along** — PLY-08, MSH-08; sleep timer — PLY-02
+- **Downloads/offline** — DLD-01
+- **User-state** — AUTH-04, AUTH-06, AUTH-10, AUTH-11; persists across update — UPG-01, UPG-02
+- **iOS sign-in persistence (#207)** — AUTH-01, AUTH-02
+- **Perf feel** — PERF-03, PERF-05, STB-03 on a release build (hard-rule #15)
 
 ### 3b — Observability (the instrument-don't-gate answer)
 
@@ -154,13 +107,47 @@ The beta build runs with **diagnostics enabled** (dial `diagnostics_mode` rollou
 
 ### 3c — Exit criteria (promote to public-beta/prod only if ALL hold)
 
-- soak ≥ **3–7 days** on internal beta
-- tester checklist signed off (or each gap explicitly accepted in writing by the owner)
-- **no new crash-class** in Sentry; crash-free sessions ≥ the release-health threshold
-- **no leak signal** — no monotonic memory climb / OOM cluster from the memory probe
-- no `screen-content-stalled` spike vs the prior build
-- no rise in the main-thread stall RATE vs the prior build: Android `cold_start_began` with `prev_process_main_thread_stalls` > 0 ÷ Android `cold_start_began` with `prev_process_watchdog_ran`, grouped by `prev_process_build` (not by the event's own build: after an update, the first cold start reports the old build's process) (or `main-thread-stall` events on builds before #217). The first build with #217 has no baseline, because the build before it sent events and no record. Do not use the count of Sentry events tagged `main_thread_stall_seen:true` as a rate: the tag stays on for the whole process, so it counts other events, and zero tagged events does not mean zero stalls
-- Play vitals not regressed (crash-rate / ANR-rate under Google's bar)
+These are the go/no-go criteria for a production promotion. They merge the earlier Stage 3 list with the exit criteria of the 3.2.2 release test plan (after its adversarial review). A release test plan adds only the criteria that are specific to its release.
+
+1. The candidate is a `qariah-main` build with QF production and the bundle id `com.qariah.app`. Its build log says `QF env: production`. Its build number is above the Play versionCode floor.
+2. The verification Tier 2 release boot gate passes on the candidate on both platforms (hard-rule #5). The Android smoke suite and the iOS 18 smoke suite pass in full.
+3. Every Stage 1 case passes on the candidate, on one iPhone and one Android test phone.
+4. Every Stage 2 P0 case passes on both platforms. Each P1 fail has a written owner decision.
+5. UPG-01 to UPG-05 pass on the candidate with real production data on both platforms. Any data loss is a no-go.
+6. Soak and crash-free rates, in two parts:
+   - Internal beta: a soak of 3 days or more with no new fatal issue (STB-01). An internal beta cannot give 50 organic sessions. So the crash-free rates do not gate here.
+   - Production ramp: check the first Play step and the first days of the iOS phased release. Crash-free sessions must be 99.5% or more, and crash-free users 99.0% or more, from 50 or more organic sessions (`node scripts/release-health.mjs --release=<version>+<build>`). Do not go to the next step before this is true.
+7. No new fatal Sentry issue (crash or ANR) first seen in the beta or the candidate on a real device, unless it has a known cause.
+8. No rise against production, per 1,000 sessions, in these Sentry messages:
+   - `slow-cold-start`, `splash-hide-timeout` and `reciter-profile-surahs-stalled`: `scripts/sentry-triage.mjs` reads them.
+   - `screen-content-stalled`, `mushaf-settings-hydration-timeout`, `persist-read-failed` and `persist-write-suppressed`: no script reads them. In Sentry Issues, search `message:"<name>" release:com.qariah.app@<version>+<build>` for each name. Divide the event count by the release's session count from Release Health. Do the same for the production release.
+9. **No leak signal** — no monotonic memory climb / OOM cluster from the memory probe.
+10. No rise in the main-thread stall RATE vs the prior build: Android `cold_start_began` with `prev_process_main_thread_stalls` > 0 ÷ Android `cold_start_began` with `prev_process_watchdog_ran`, grouped by `prev_process_build` (not by the event's own build: after an update, the first cold start reports the old build's process) (or `main-thread-stall` events on builds before #217). The first build with #217 has no baseline, because the build before it sent events and no record. Do not use the count of Sentry events tagged `main_thread_stall_seen:true` as a rate: the tag stays on for the whole process, so it counts other events, and zero tagged events does not mean zero stalls
+11. Play vitals at each staged-rollout step: the user-perceived ANR rate stays below 0.47%, and the crash rate below 1.09%, for the candidate versionCode. Neither is above the current production versionCode in the same window. Otherwise, stop the ramp.
+12. PERF-01 to PERF-05, PERF-07 and the ROT-01 time bar pass on the Pixel 3 and on one iPhone.
+13. `node scripts/asc-phased-release.mjs status` does not say NOT CONFIGURED for the new iOS version (TECH_DEBT #188).
+14. When the minimum OS changed: the owner recorded a decision on DEV-02.
+15. The tester checklist (3a) passed, or the owner accepted each gap in writing.
+16. The owner closed the GATE 2 items that the release test plan lists.
+
+**No-go** at once for any of these: data loss after an upgrade; a crash at launch on any matrix device; audio that stops in the background on the Pixel 3 or the iPhone; a failed QF sign-in on the candidate; a Mushaf font that does not show text.
+
+---
+
+## Production promotion gate
+
+The production candidate ("RC") is a `qariah-main` build. On `qariah-main`, `scripts/ios-archive.sh` and `scripts/android-archive.sh` select QF production and the bundle id `com.qariah.app`. A sprint-branch beta uses QF prelive, so it cannot be the candidate. The **RC only** cases give a false result on such a beta.
+
+Do these steps in this order:
+
+1. Build the candidate from `qariah-main` after the sprint PR merges. Check that its build log says `QF env: production`.
+2. Run Stage 1 on the candidate: every case, on both platforms.
+3. Run every Stage 2 case with P0 or P1 on the candidate. Run each P0 case on iOS and on Android. Run each P1 case on the platform that the case names. If the case names none, use Android for an `agent` case and iOS for an `owner` case.
+4. Run the **RC only** cases. Also run each "Run on the RC" list in the handoffs of the sprints since the last production release (`qariah-post-sprint` Step 6.6).
+5. Soak the candidate on internal testers. Then check the Stage 3 exit criteria (3c).
+6. Give the result to the owner. The promotion is an owner decision. A sprint run never promotes: `qariah-sprint-run` stops at the internal beta.
+
+Write the result in the release test plan (`planning/test-plan-<version>.md`, see the [template](#release-test-plan-template)): a verdict for each case id and one go/no-go line.
 
 ---
 
@@ -179,192 +166,397 @@ So the freeze / hang / leak / perf class is handled by **continuous instrumentat
 
 ---
 
-## Device matrix
+## Device inventory and limits
 
 Grounded in the live fleet (CLAUDE.md S34: Android 11 ≈40%, 14 ≈33%; OnePlus/Samsung/Xiaomi ≈87%; 3 GB+ RAM; nobody < Android 10; minSdk 24).
 
-**BrowserStack — Android** (as the fleet actually stood on 2026-09-07): Smoke (3) Pixel 8 · Galaxy S23 · Redmi Note 11 · Regression (7) + Vivo Y21 + OnePlus 11R + Pixel 6 + Galaxy Tab S9 · Full (10) + S25 Ultra + Galaxy S24 + Galaxy M32 + Android 11→16 spread. No Galaxy A-series exists on the fleet; the A55/A16 this line named before are a physical-device task.
+**What the team has (2026-10-17):**
+
+| Device | Status | Catalog cases that need it |
+|---|---|---|
+| Android emulator `qariah_pixel_7` (API 34, Google APIs image, no Play Store) | Yes, on the Mac. The default agent device, and the only AVD. | Most Android `agent` cases; BGA-03 (the Android 13+ dialog); EDG-01, EDG-11, EDG-12, STB-05, STB-06 |
+| Android tablet emulator | Not made yet. An agent can make a `pixel_tablet` AVD on the installed android-34 image. | ROT-06, DEV-03 |
+| Pixel 3 (Android 12, 4 GB RAM, `8BNX1CU9Z`) | Yes, when it is attached by USB. The low-RAM reference, and the Android test phone for owner cases. | PERF-01, PERF-02, PERF-04, PERF-05, PERF-07, STB-03, STB-07 |
+| iOS simulators | Yes: iPhone on iOS 18.2, 18.4, 18.6 and 26.5; iPad Pro 11/13 M5, iPad mini, iPad Air. No runtime below 18.2. | All iOS `agent` cases; PLY-01 (`FloatingPlayer` on iOS 18, `MiniPlayer` on iOS 26); UPG-07, ROT-02, ROT-04, DEV-01, DEV-03 |
+| Test iPhone | Being prepared (2026-10-17). Until it is ready, the owner's iPhone runs owner cases, but not the UPG cases (rule R3). | All iOS `owner` cases; the iOS UPG cases (RC only) |
+| Physical iPad | Not confirmed (#269) | EDG-20; ROT-04 on hardware |
+| iPhone on the minimum iOS (16.4) | No physical device and no simulator runtime | DEV-01, DEV-02 |
+| Android 15 or 16 phone | No. The Mac has only the android-34 image. | EDG-15, EDG-16 on the OS where Play reports most ANRs |
+| Samsung One UI (A-series) | No. Beta testers on the roster have an A55 and an A35. | EDG-13, BGA-01, EDG-17 (RTL #140) |
+| Xiaomi / Redmi | No. A tester on the roster has a Redmi Note 9. | EDG-13, STB-03 |
+| itel / TECNO | No (the `vc1717` ANR cluster hardware) | STB-07 |
+
+**What BrowserStack App Automate covers** (no minutes since 2026-09-07): breadth on a real-device matrix — old iOS versions, many OEMs, and OEM launch and layout faults (launch, render, navigate, start playback). It can run the Stage 1 smoke flows, the Stage 2 cases that have a Maestro flow, DEV-01 on an old iOS, and the layout checks of EDG-16 and EDG-17 on OEM skins.
+
+**What BrowserStack cannot cover reliably.** These limits stay when you pay for a plan:
+
+- **OEM background-audio kill** (EDG-13, and BGA-01 on Samsung or Xiaomi). Use a real phone on battery power, with the screen off, for a long idle. Cloud devices stay on USB power, and Android Doze does not start while a device charges. Cloud sessions are also short.
+- **Audio output and the lock screen** (QP-06, BGA-01 to BGA-06, PLY-12). A cloud session gives no audio output. Maestro cannot lock the screen or read the OS Now Playing card. So the lock-screen ownership class (TECH_DEBT #213) and dual-audio defects stay out of reach.
+- **Real QF accounts and persisted state** (AUTH, UPG). Sessions are wiped between runs, and a real account on a shared device is not advisable. The v1→v2 migration signal comes from field telemetry ([`active-rollout.json`](./active-rollout.json)).
+- **No Galaxy A-series, itel, TECNO or Infinix.** Of 49 Android devices, Samsung coverage is the S20–S26 flagships, the Tab range, one Galaxy M32 and a Note 9. The `vc1717` ANR cluster is on itel and TECNO hardware. A flagship pass there is a false all-clear. A physical itel or TECNO (about $80) gives more ANR signal than a plan.
+- **Weak low-end proxies.** The closest are `Xiaomi Redmi Note 11`, `Samsung Galaxy M32`, `Vivo Y21` and `Motorola Moto G71 5G`. Prefer the Redmi Note 11 (`2201117TG`): it is the largest single contributor to the memory-probe population. Below Android 11, the fleet has flagships only.
+
+**BrowserStack — Android** (as the fleet actually stood on 2026-09-07): Smoke (3) Pixel 8 · Galaxy S23 · Redmi Note 11 · Regression (7) + Vivo Y21 + OnePlus 11R + Pixel 6 + Galaxy Tab S9 · Full (10, RC/quarterly) + S25 Ultra + Galaxy S24 + Galaxy M32 + Android 11→16 spread.
 **BrowserStack — iOS:** Smoke (2) iPhone 15/16 Pro · iPhone SE · Regression (4) + iPhone 12/13 + iPad · Full (6+) + iOS 16→latest + iPad Pro.
 **Beta tester roster (physical, Stage 3):** Pixel 3 (`8BNX1CU9Z`, low-RAM reference) · Samsung A55/A35 (OEM battery-kill, RTL #140) · Xiaomi Redmi Note 9 (slow-SoC freeze) · **an itel or TECNO handset — the `vc1717` ANR cluster hardware, absent from BrowserStack and from the lab** · an iPhone (+ older SE/12) for iOS background/auth/perf. Every device on this line is one BrowserStack cannot supply; that is why the roster exists.
 
 ---
 
-## Feature coverage matrix
+## Case catalog
 
-Every **enabled** feature (disabled flags excluded — see [out of scope](#explicitly-out-of-scope-disabled-flags)). **Stage**: 1 = BS boot · 2 = BS regression · 3 = internal beta · 2+3 = BS functional + beta depth. **How**: M = Maestro flow · ✋ = tester checklist · 📈 = telemetry probe. † = needs the *Full* device set (RC/quarterly).
+This is the one catalog of device test cases. The cases came from the 3.2.2 release test plan (after its adversarial review). A release test plan names cases by id; it does not copy them.
 
-### A. Launch, navigation & deep links
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| A1 | Cold launch → past splash → Listen renders (across matrix) | 1 | M |
-| A2 | Switch all 5 tabs; each renders | 1 | M |
-| A3 | Single-rewaya reciter surah rows render <6s (#114) — functional across matrix | 1 | M |
-| A3b | #114 in the field: skeleton-never-renders self-reports | 3 | 📈 (content-watchdog) |
-| A4 | Deep link `/quran/[surah]` → Mushaf at surah | 1 | M |
-| A5 | Deep link `/quran/[surah]/[ayah]` highlights verse | 2 | M |
-| A6 | Deep link `/reciter/[slug]/[surah]` pre-selects rewaya+surah | 2 | M |
-| A7 | Deep link **from another app** / universal link | 3 | ✋ |
-| A8 | Session restore on cold start (tab, player pos, page, verse) | 3 | ✋ |
+It replaced the feature coverage matrix (sections A–N) on 2026-10-17. Each matrix row became a case or merged into one. The header comment of each regression flow names its case id and its old matrix id. Three matrix rows have no case: C6 (the reciter-face collage is gone), the pinch-zoom of E9 (there is no zoom code), and F9 (word by word is off).
 
-### B. Onboarding & auth
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| B1 | Welcome → Skip → Listen (no sign-in required) | 1 | M |
-| B2 | Onboarding funnel events fire | 2 | M + Jest |
-| B3 | What's New on version bump; re-viewable in Settings | 2 | M |
-| B4 | QF sign-in round-trip (throwaway account) | 2 | M |
-| B5 | **iOS** sign-in persists + Settings reachable (#207) | 3 | ✋ |
-| B6 | Sign-out modal → token cleared, local state kept | 2 | M |
+### Legend
 
-### C. Listen / browse / catalog
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| C1 | Home rows render + auto-hide when empty | 2 | M |
-| C2 | Browse-by-Rewaya → plays rewaya set | 2 | M |
-| C3 | Browse-by-Country → filtered list | 2 | M |
-| C4 | Browse All grid renders + scrolls | 2 | M |
-| C5 | Browse All Surahs → search → open Mushaf | 2 | M |
-| C6 | Reciter-face collage renders | 2 | M (+ 3 ✋ perf) |
-| C7 | Continue-Listening row + resume | 3 | ✋ |
+| Field | Values |
+|---|---|
+| Pri | **P0** — a fail blocks the production promotion. **P1** — must pass, or the owner accepts the gap in a written decision. **P2** — record it; it does not block. |
+| Who | **agent** — simulator, emulator, Maestro, `adb`, `simctl`; no physical touch. **owner** — needs a physical device, a real account, a store install or a physical action. **both** — the agent runs it on a simulator or the emulator, and the owner runs it on a physical device. A split value, for example "agent (Android), owner (iOS)", names the runner for each platform. |
+| Maestro | The flow file that automates the case, or "—". Smoke: `.maestro/flows/smoke/`. Regression: `.maestro/flows/regression/`. |
+| When | **Stage 1** — every publish, whatever the change. It runs inside verification Tier 2. The agent cases gate the beta upload. The owner cases run on the published beta. **Stage 2** — the case runs when the changed paths map to its area, or when a risk trigger adds its area (`verification-tiers.md`). Every P0/P1 case runs on a production candidate. **Stage 3** — the beta soak and the production gate: telemetry and soak cases. They gate a production promotion, never a beta. |
+| RC only | The case needs the production candidate (a `qariah-main` build with QF production). On a sprint-branch beta (QF prelive), it gives a false result. |
 
-### D. Reciter profile
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| D1 | Single-rewaya: hero + chips + surah list | 1 | M |
-| D2 | Multi-rewaya: tabs switch, each list renders | 2 | M |
-| D3 | Info chips (country/translations/specialization) | 2 | M |
-| D4 | Favorite (star) toggles + persists | 2 | M |
-| D5 | Share reciter → share sheet + deep link | 3 | ✋ |
+A "bad frame" (ROT, EDG-20) is a blank, cropped, squeezed or doubled page in a screen video. Step through the video frame by frame.
 
-### E. Mushaf reader
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| E1 | Open Mushaf → DigitalKhatt/Skia page renders (real glyphs) | 1 | M |
-| E2 | Page nav: slider, next/prev, swipe | 2 | M |
-| E3 | Jump-to-page (clamps [1,604]) | 2 | M |
-| E4 | Jump-to-surah | 2 | M |
-| E5 | List ↔ Page view toggle | 2 | M |
-| E6 | Inline translations show/hide + reorder | 2 | M |
-| E7 | Inline tafseer show/hide + picker | 2 | M |
-| E8 | Mushaf settings (font/line/style/theme) | 2 | M |
-| E9 | Immersive: hide chrome, pinch-zoom, swipe | 2+3 | M (+ ✋ zoom) |
-| E10 | Follow-along highlight during playback | 3 | ✋ |
-| E11 | Mushaf renders across sizes / RTL † | 2 | M |
+**Retired ids — never reuse them.** Merged into other cases: LST-01, RCP-01, PLY-05, MSH-06, STB-04, PERF-06. Dropped in review: EDG-19, EDG-21, LNK-03, FLG-03. Give a new case the next free number of its area.
 
-### F. Verse actions / notes / reflections / community
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| F1 | Long-press → VerseActionsSheet (all rows) | 2 | M |
-| F2 | Copy ayah / copy+translation / share verse | 2 | M |
-| F3 | Bookmark → Collection › Bookmarks | 2 | M |
-| F4 | Personal note add/edit/remove → Collection › Notes | 2 | M |
-| F5 | Publish reflection (signed-in) → Collection › Reflections | 2 | M |
-| F6 | Community reflections inline + "view all" modal | 2 | M |
-| F7 | Tafseer overlay renders | 2 | M |
-| F8 | Translation overlay renders | 2 | M |
-| F9 | Word-by-word overlay (rewaya with timing) | 2 | M |
-| F10 | Similar verses sheet | 2 | M |
-| F11 | Note/reflection delete propagates to QF (no resurrect) | 3 | ✋ |
+### Rules for every run
 
-### G. Audio player
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| G1 | Browse → tap surah → playback starts (state=playing) | 2+3 | M (state) + ✋ (audio out) |
-| G2 | Mini-player → full player sheet expands | 1 | M |
-| G3 | Play / pause / resume (3→2→3) | 2+3 | M + ✋ |
-| G4 | Skip prev / next | 2 | M |
-| G5 | Progress scrub / seek | 2+3 | M + ✋ |
-| G6 | Playback speed 0.5×–2.0× | 3 | ✋ (audible) |
-| G7 | Repeat off/one/all | 2 | M |
-| G8 | Shuffle (playlist mode) | 2 | M |
-| G9 | Queue view / reorder / swipe-remove | 2 | M |
-| G10 | Love / download / add-to-playlist from player | 2 | M |
-| G11 | In-player Quran text + follow-along + tap-to-Mushaf | 3 | ✋ |
-| G12 | Sleep timer (presets + custom + countdown) | 3 | ✋ |
-| G13 | Audio-onset: no underrun cluster | 3 | ✋ 📈 |
-| G14 | Gapless / no stutter across track boundary | 3 | ✋ |
+- **R1.** Judge performance on release builds only (hard-rule #15). Compare against the production build on the same device.
+- **R2.** Read telemetry from physical devices only. Sentry drops simulator and emulator events (`contexts.device.simulator`). PostHog drops events when `!Device.isDevice`.
+- **R3.** Run the UPG cases on a test device, not on a daily phone. Play does not install a lower versionCode, so a return to production needs an uninstall. A beta uses QF prelive. A prelive sign-in and then a production sign-in on one device gives the account check result `switched`. The app then removes the QF-linked notes from the device.
+- **R4.** Before a session, copy the debug ID: Settings → PRIVACY → "Copy debug ID". Put it in each defect report with the device, the OS version, the steps and a screen video.
+- **R5.** Use one Android install channel for both builds of an upgrade case: Play for both, or local APKs from one signer for both. The local APKs carry the upload key, and Play installs carry Play's app-signing key. A mixed upgrade fails with `INSTALL_FAILED_UPDATE_INCOMPATIBLE`.
+- **R6.** Record a known flow fault as `KNOWN`, not as a case FAIL. Today there are two: `01-tabs.yaml` on iOS 26 (#219, QP-03), and the iOS regression flows (#259). Then run the case by its steps, and record that result.
 
-### H. Background audio & media controls — Stage 3 entirely
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| H1 | Audio continues backgrounded | 3 | ✋ |
-| H2 | Audio continues screen-locked (minutes) | 3 | ✋ |
-| H3 | Media notification transport | 3 | ✋ |
-| H4 | Lock-screen media controls | 3 | ✋ |
-| H5 | OEM battery-kill survival + prompt (Samsung/Xiaomi) | 3 | ✋ |
-| H6 | Process-death → `playback-killed` sentinel + prompt | 3 | ✋ 📈 |
-| H7 | No main-thread freeze on play (Redmi class) | 3 | 📈 (anr-watchdog) |
+> **WARNING:** Do not run a Maestro flow on a device that holds data set D. Every flow starts with `launchApp: {clearState: true}` (`.maestro/README.md`, gotcha 5). It erases the app data, and so data set D. Run Maestro on the emulator, or before you make data set D.
 
-### I. Collection / favorites / downloads / playlists
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| I1 | Collection grid renders all categories | 2 | M |
-| I2 | Favorite reciters (add/remove) | 2 | M |
-| I3 | Download → appears → play offline | 3 | ✋ |
-| I4 | Downloads by reciter sub-view | 2 | M |
-| I5 | Loved recitations | 2 | M |
-| I6 | Playlist CRUD (create/add/reorder/rename/delete/share) | 2 | M |
-| I7 | Download management (remove, priority) | 2 | M |
+### Agent tools
 
-### J. Search & filters
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| J1 | Search → real-time surah + reciter results | 2 | M |
-| J2 | Tap result → correct destination | 2 | M |
-| J3 | Filters: Country, Rewaya (Style hidden in Qariah) | 2 | M |
-| J4 | System-playlist detail | 2 | M |
+Android checks (the emulator `qariah_pixel_7` or the Pixel 3):
 
-### K. Settings & sub-screens
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| K1 | Settings index renders all sections | 1 | M |
-| K2 | Mushaf Settings sub-screen | 2 | M |
-| K3 | Translations & Tafaseer (reorder/enable/select) | 2 | M |
-| K4 | Default Reciter / Reciter Choice | 2 | M |
-| K5 | Background Playback row + guide (Android) | 3 | ✋ |
-| K6 | Storage (sizes, clear cache) | 2 | M |
-| K7 | Write a Review → store flow | 3 | ✋ |
-| K8 | Help & Support / Feature Requests → mail composer | 2+3 | M (open) + ✋ (mail) |
-| K9 | What's New / About / Credits | 2 | M |
-| K10 | Theme picker (light/dark/sepia/system) | 2 | M |
-| K11 | Analytics opt-out toggle flips + persists | 2 | M + Jest |
+- Playback state and speed: `adb shell dumpsys media_session`.
+- Media notification: `adb shell dumpsys notification`.
+- Network: `adb shell cmd connectivity airplane-mode enable` and `… disable`.
+- Media keys: `adb shell input keyevent KEYCODE_MEDIA_PAUSE` (also `KEYCODE_MEDIA_PLAY`, `KEYCODE_MEDIA_NEXT`).
 
-### L. User-state sync / v1 restore / export-import — Stage 3
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| L1 | Sign-in → v1 restore modal → merge | 3 | ✋ |
-| L2 | Retry restore (Settings › Your Data) | 3 | ✋ |
-| L3 | QF user-state sync round-trip | 3 | ✋ |
-| L4 | Export → JSON share sheet | 3 | ✋ |
-| L5 | Import JSON → preview → merge | 3 | ✋ |
-| L6 | State persists across reinstall / update | 3 | ✋ |
+Maestro commands. Get the Android serial from `adb devices` (for example `emulator-5554`). Always pass it: with two devices attached, `with-device-lock.sh` locks a device called `default`.
 
-### M. Responsive / tablet / RTL / theming
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| M1 | Tablet sidebar nav + mini-player footer † | 2 | M |
-| M2 | Max-width container on all tab routes † | 2 | M |
-| M3 | Portrait lock except Mushaf; re-lock on exit | 3 | ✋ |
-| M4 | RTL / Arabic rendering across devices (#140) † | 2 | M |
-| M5 | System font-scaling doesn't break layout † | 2 | M |
-| M6 | Dark/sepia themes across screens † | 2 | M |
+- Android smoke: `scripts/with-device-lock.sh --serial=<serial> --label="smoke" -- maestro test .maestro/flows/smoke/`.
+- Android regression: `scripts/with-device-lock.sh --serial=<serial> --label="regression" -- maestro test --include-tags=regression .maestro/`.
+- iOS simulator: `maestro --device <sim-udid> test .maestro/flows/smoke/`. Get the udid from `xcrun simctl list devices booted`. Use a Release simulator build of the commit under test.
+- iOS regression: `maestro --device <sim-udid> test --include-tags=regression .maestro/`. Some flows fail as written on iOS (#259, rule R6).
 
-### N. Cross-cutting non-functional
-| # | Flow / check | Stage | How |
-|---|---|---|---|
-| N1 | Cold-start TTI within budget (release) | 2+3 | 📈 (appProfiling + Play vitals) |
-| N2 | Scroll smoothness / no jank on low-RAM | 3 | ✋ 📈 |
-| N3 | No OOM / **leak** under pressure | 2+3 | 📈 (appProfiling + memory probe) |
-| N4 | No crash-on-launch across the matrix | 1 | M |
-| N5 | Telemetry sanity (no dev-env noise, diagnostics gated) | — | Jest + Sentry |
+### Choose the cases for a change
+
+`qariah-sprint-kickoff` (Step 4) and `qariah-sprint-execute` (Step 1) use this procedure. It gives each task a list of case ids.
+
+1. List the changed files: `git diff --name-only <base>..HEAD`, or the files that the task will change.
+2. Find each path in the table below. Add **every** case of each area that its row names, at any stage. Also add the extra cases of the row.
+3. Check the risk triggers in `verification-tiers.md` → "When to run the full regression (Stage 2)". Each fired trigger adds its areas, with the same rule.
+4. Do not list Stage 1 per task: QP-00 to QP-12 always run.
+5. Write the ids on the task (`**Test cases:**`). Mark each id `agent`, `owner` or `both` from its Who column. A split value counts as `both`. The agent runs the agent cases and the agent part of each `both` case. The owner list (`qariah-post-sprint` Step 6.6) gets the owner cases and the owner part of each `both` case.
+6. Order the cases by risk: upgrade, player and audio, Mushaf and rotation, sign-in, verse actions, hidden features, then the other areas.
+7. Run each P0 case on iOS and on Android. Run each P1 and P2 case on the platform that the case names. If the case names none, use Android for an `agent` case and iOS for an `owner` case.
+
+A path that is not in the table: find the screen that the code draws, and use the area of that screen. Docs, scripts, tests and CI map to no case.
+
+| Changed path | Areas (every case) | Extra cases |
+|---|---|---|
+| `app/(tabs)/(a.home)/` (not `reciter/`), `components/browse/`, `components/cards/`, `components/hero/`, `components/RecitersView.tsx`, `homeRowConfig` | LST | — |
+| `components/reciter-profile/`, `app/(tabs)/(a.home)/reciter/`, `app/(tabs)/(c.collection)/reciter/` | RCP | — |
+| `components/player/` | PLY | — |
+| `services/player/` (not the download files below), `services/audio/` | PLY, BGA | — |
+| `hooks/usePlayer*.ts`, `hooks/useUnifiedPlayer.ts`, `components/sheets/PlaybackSpeedSheet.tsx`, `components/sheets/SleepTimerSheet.tsx`, `components/sheets/PlayerOptionsSheet.tsx` | PLY | — |
+| `hooks/useBackgroundPlaybackPrompt.ts`, `store/backgroundPlaybackStore.ts` | BGA | EDG-13 |
+| `services/downloadService.ts`, `services/player/store/downloadStore.ts`, `services/player/bulkDownloadSurahs.ts`, `components/reciter-downloads/`, `components/sheets/DownloadOptionsSheet.tsx` | DLD | RCP-04, EDG-05, EDG-09 |
+| `components/mushaf/` (not the rotation files), `app/mushaf.tsx`, `app/mushaf/` — these draw the page, so a layout change can break a turn | MSH, ROT | — |
+| `services/mushaf/`, `services/rewayah/`, `store/mushaf*.ts`, `components/sheets/Mushaf*.tsx` | MSH | — |
+| `modules/rotation-stage/`, `components/mushaf/MushafRotationStage.tsx`, `components/mushaf/rotation*.ts` | ROT | EDG-20 |
+| `components/sheets/VerseActionsSheet.tsx`, `components/sheets/VerseNoteSheet.tsx`, `hooks/useVerseActions.ts`, `hooks/useVerseAnnotations.ts`, `services/verse-annotations/`, `store/verseAnnotationsStore.ts` | VRS | UPG-02 |
+| `components/share/` | — | VRS-04, LNK-01 |
+| `components/mushaf/AyahCommunityReflections.tsx`, `components/mushaf/QuranReflectAyahReflections.tsx` | RFL | AUTH-07 |
+| another `components/sheets/` file | the area of the screen that opens the sheet | — |
+| `services/auth/`, `services/userState/`, `components/auth/`, `app/(tabs)/(d.settings)/sign-in.tsx`, `app/(tabs)/(d.settings)/data.tsx` | AUTH | UPG-05 |
+| `services/storage/`, a persisted store (`persist(`), a SQLite schema, an MMKV key, a bundled DB file | UPG | EDG-01, EDG-02 |
+| `app/(tabs)/(d.settings)/` (the other files), `components/settings/` | SET | — |
+| `components/screens/TranslationsContent.tsx`, `services/translation/`, `services/tafseer/`, `store/translationStore.ts`, `store/tafseerStore.ts` | — | SET-06, DLD-03, VRS-05, MSH-10 |
+| `store/themeStore.ts`, `hooks/useTheme.ts`, `hooks/useReadingThemeColors.ts` | — | SET-02, EDG-15 |
+| `app/(tabs)/(b.search)/`, `components/search/`, `components/system-playlist/` | SRC | LST-04 |
+| `app/(tabs)/(c.collection)/` (not `reciter/`), `components/collection/`, `components/playlist-detail/` | — | PLY-09, PLY-11, VRS-02, VRS-03, DLD-04, FLG-01 |
+| `config/featureFlags.ts`, `config/branding.*` | FLG | — |
+| `app/_layout.tsx`, `app/onboarding/`, `components/QariahRootEffects.tsx`, `components/ErrorBoundary.tsx`, `services/AppInitializer.ts`, `services/bootSplash/` | — | UPG-06, EDG-04, STB-07, STB-08, PERF-01 |
+| `services/diagnostics/` | — | STB-08 |
+| `modules/` (a native module) | the native-module trigger names the areas | — |
+| `app/quran/`, `app/reciter/`, the scheme or associated domains in `app.config.ts`, the Android intent filters | LNK | AUTH-01 |
+| `components/tablet/`, `hooks/useResponsive.ts` | — | DEV-03, ROT-04, ROT-06, UPG-07 |
+
+**Owner time estimate.** Count 3 min for a short owner case. Count 10 min for a case that needs a data set, two devices, a clock change or a reinstall. Count the stated time for a soak (STB-02: 2 h). The Stage 1 path takes about 25 min on the Android test phone, and QP-00 takes about 8 min of it. The iPhone pass (all steps except QP-00 and QP-02) takes about 15 min more, so the path takes about 40 min on the two phones.
+
+### QP — Stage 1 path
+
+The agent runs the agent cases first, on the emulator and a simulator, with the smoke flows. Stop if one fails.
+
+The owner then runs every step on an Android test phone that holds data set D from the production build (rule R5). On an iPhone, the owner runs the steps again, except QP-00 and QP-02. The iOS beta (`com.qariah.app.beta`) is a separate app, so it installs fresh. The owner part of QP-08 is on iOS only.
+
+An arrow (→) names the full Stage 2 case that the step shortens. Stage 2 does not repeat these steps.
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| QP-00 → UPG-01 | On the production build: make data set D1–D7 (UPG area). Write down the counts on the Collection cards. Sign out of QF. | You have the counts of Reciters, Downloads, Loved, Bookmarks and Personal Notes on paper. ACCOUNT shows "Sign in to Qariah". | P0 | owner | — | Stage 1 |
+| QP-01 → UPG-01, UPG-06 | Install the build under test over production. Open the app. | The splash ends and the Listen tab shows content in 10 s or less. Settings → About Qariah shows the version and the build number under test. | P0 | both | `smoke/00-launch.yaml` | Stage 1 |
+| QP-02 → UPG-01, UPG-02 | Open Collection. | Each card shows the QP-00 count. The app does not show the first-run screens again. | P0 | owner | — | Stage 1 |
+| QP-03 | Visit each of the 5 tabs. Then scroll the Listen tab to the end. | Each tab shows content. Under the "Browse by" card: "Continue Listening" first (after a play), then Browse by Rewaya, Browse by Country, Full Quran, Trending This Week (it hides when its data is empty), Newly Added, Honored Reciters, Paradise Reciters. No "Browse by Translation", "Your Favorites", "Most Played by You", "Featured Reciters" or "Your Playlists" row. The rows match production. | P0 | both | `smoke/01-tabs.yaml` | Stage 1 |
+| QP-04 | "Browse by" → Reciters. Open a reciter with one rewayah (for example Zaynab Talha). | The header shows the recitation count. Surah rows and JUZ dividers show in 6 s or less. No skeleton stays on screen (#114). | P0 | both | `smoke/02-browse-to-play.yaml` | Stage 1 |
+| QP-05 → PLY-01 | Tap a surah. Pause. Play. Agent (Android): read `dumpsys media_session`. Agent (iOS simulator): run the steps with `maestro --device <udid>`, and assert the mini player. | Audio starts in 3 s or less on Wi-Fi (agent: state `PLAYING`). The mini player shows the surah and the reciter. It has no ✕. | P0 | both | — | Stage 1 |
+| QP-06 → BGA-01, BGA-02 | Lock the phone for 60 s. Pause and play from the notification. | The audio continues while locked. The controls pause and resume it. | P0 | owner | — | Stage 1 |
+| QP-07 → PLY-04 | Force-quit the app. Open it. Tap play in the mini player in the first second. | The audio starts. The button shows Pause. | P0 | owner | — | Stage 1 |
+| QP-08 | While audio plays, go to Settings → Storage → "Clear cache" → "Clear". Agent: read `dumpsys media_session` and `dumpsys notification`. iOS: lock the phone and look at the lock screen. Then play a surah again. | Audio stops in 1 s or less. The mini player goes away. Android: no Qariah media notification. iOS: no Qariah lock-screen card. "Cache has been cleared." shows. The new play works (#235). | P0 | agent (Android), owner (iOS) | — | Stage 1 |
+| QP-09 → MSH-01, VRS-02 | Mushaf tab → Al-Baqarah. Swipe 5 pages. Long-press a verse → "Bookmark". | The page shows Arabic text, not boxes. The verse gets a teal tint. Collection → Bookmarks lists the verse. | P0 | both | `smoke/03-mushaf-open.yaml`, `regression/mushaf/mushaf-open-reader.yaml` | Stage 1 |
+| QP-10 → ROT-01 | In the reader, turn the phone to landscape, then back to portrait. | iOS: 0 bad frames in a screen video. Android: a blank of 0.4 s or less is known (#266). The page number is the same after the turn. | P0 | owner | — | Stage 1 |
+| QP-11 → AUTH-01, AUTH-03 | Settings → "Sign in to Qariah" → "Sign in with Quran Foundation". Sign in with a QF account of the build's environment (a beta: prelive; the RC: production). Then "Sign out" → "Sign out". | After sign-in, ACCOUNT shows "Signed in" and the email. After sign-out, it shows "Sign in to Qariah". Your favorites stay. | P0 | owner | — | Stage 1 |
+| QP-12 → MSH-04, MSH-05 | Settings → Mushaf Settings → REWAYAH → "Warsh 'an Nafi'". Open Al-Fatihah. Long-press verse 7. Then set Hafs again. | The page shows Warsh text with no box glyphs. The sheet names the Warsh verse. Hafs text comes back. | P0 | owner | — | Stage 1 |
+
+Stage 1 fails if one step fails. Stop and report it with the debug ID (rule R4).
+
+### UPG — upgrade and first install
+
+**Seed data set D.** Make it on the production build (iOS from the App Store; Android from the same channel as the new build, rule R5):
+
+| # | Item to make |
+|---|---|
+| D1 | 3 favorite reciters (star). 2 loved surahs. 1 playlist with 2 surahs. |
+| D2 | 2 downloaded surahs (surah ⋯ → "Download"). |
+| D3 | 1 bookmark in Hafs. 1 personal note. If production allows a Warsh bookmark, add 1. |
+| D4 | Settings → Mushaf Settings: List, Vertical, font Madani 1405, "Community Reflections" ON. Settings → APPEARANCE → Dark. |
+| D5 | Settings → Translations & Tafaseer: download 1 more translation. |
+| D6 | Play a surah, seek to 2:00, pause. Open the Mushaf at page 50 and leave it there. |
+| D7 | Settings → PRIVACY: "Share anonymous usage data" OFF. |
+| D8 | RC only: sign in to QF with a production account. Do the v1 restore if the account has v1 data. On a beta, sign out before the upgrade (QP-00). |
+
+**Persisted data that an upgrade must keep.** A release test plan lists what its build changes in this data.
+
+| Storage | Keys or files |
+|---|---|
+| AsyncStorage (zustand) | `mushaf-settings`, `player-store`, `player-favorite-reciters-storage`, `loved-tracks-store`, `downloads-store`, `player-recently-played-storage`, `play-count-storage`, `reciter-storage`, `settings-storage`, `theme-storage`, `tafseer-store`, `analytics-consent-store`, `background-playback`, `mushaf-player-store` |
+| AsyncStorage flags | `@qariah:onboarded`, the last-seen version, `@qariah:v1RestoreDone`, `@qariah:notesRestoredAt`, `@qariah:qfAccountHash` |
+| SQLite | `verse-annotations.db` (bookmarks, notes, highlights), `userState.db` (sync queue, QF caches), `playlists.db`, `translations.db`, `tafaseer.db` |
+| SQLite (bundled) | DigitalKhatt DBs (`digital-khatt-v2.db`, `dk_words_warsh.db`, …), copied to `<base>.<sha8>.db` on the first launch |
+| MMKV | `mushaf-session` (last screen and page), `mushaf-layouts`, `qcf-layouts`, `analytics` (device id = debug ID) |
+| SecureStore | `qariah.auth.v2.access_token`, `…refresh_token`, `…id_token`, `…expires_at_ms` |
+| Files | Downloaded audio |
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| UPG-01 | 1. Make data set D on production. 2. Install the build under test over it (Android: one channel, rule R5; iOS: the RC only, because the beta app `com.qariah.app.beta` is a separate app). 3. Open the app. 4. Open the Mushaf. | No first-run screens and no "What's New" card. Collection shows the D1 counts. Downloads lists the 2 surahs, and both play in airplane mode. The playlist has 2 surahs. The theme and the extra translation stay. The analytics switch stays OFF. The first Mushaf open after the upgrade shows text in 10 s or less. Record the Pixel 3 time. | P0 | both | — | Stage 2 |
+| UPG-02 | 1. After UPG-01, open Collection → Bookmarks and Personal Notes. 2. Open each item. 3. Open Settings → Mushaf Settings. | The same bookmarks and notes, with the same verse labels. The reader shows each bookmark tint on its verse. Mushaf Settings shows the D4 values. | P0 | both | — | Stage 2 |
+| UPG-03 | Only for an upgrade from a build before `mushaf-settings` v18. 1. On production, choose IndoPak and Warsh (skip if production does not allow it). 2. Upgrade. 3. Open Mushaf Settings and the reader. | FONT shows Madani 1421. REWAYAH stays Warsh. The page shows Warsh text with no box glyphs (v18 migration). | P1 | both | — | Stage 2 |
+| UPG-04 | 1. After UPG-01, force-quit. 2. Open the app. 3. Tap play in the mini player. 4. Later, without an upgrade: open the reader at page 50, force-quit, open the app. | The app opens the Mushaf at page 50. No spinner stays on screen (`e68eeec7`). The reader shows the page in 3 s or less. The mini player shows the D6 surah. Play starts within 10 s of 2:00. | P0 | both | `regression/mushaf/mushaf-session-restore.yaml` (step 4 only) | Stage 2 |
+| UPG-05 | **RC only.** 1. Upgrade with data set D8. 2. Open Settings. 3. Open "Your data". 4. Edit the D3 note. | ACCOUNT shows "Signed in" and the same email. No "Restore favorites" card shows. "Your data" shows "Re-check Qariah v1 account" if D8 did the restore. The edit reaches QF (check on a second device or after a reinstall). | P0 | owner | — | Stage 2 |
+| UPG-06 | 1. Delete the app. 2. Install the build. 3. Open it on Wi-Fi. | The intro card shows (it can show over the welcome or the sign-in screen). "Welcome to Qariah" → "Get started" → "Sign in to sync your reading" → "Skip for now" → Listen. Android 13+ shows the notification permission dialog. Listen shows content in 10 s or less. | P0 | both | `smoke/00-launch.yaml` | Stage 2 |
+| UPG-07 | iPad, fresh install. Step through the intro card. | The "Next" / "Get Started" button sits inside the card, above the dots. It does not cover the welcome screen's "Get started" (PR #360, #351). | P1 | agent | — | Stage 2 |
+
+### PLY — player
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| PLY-01 | 1. Open a reciter. 2. Tap a surah. 3. Pause and play from the mini player 3 times. Check iOS 18 (`FloatingPlayer`), iOS 26 (`MiniPlayer` in the tab-bar accessory) and Android. | Audio starts in 3 s or less on Wi-Fi. The button follows each tap. The mini player shows the title and the reciter. It has no ✕. No "Still loading…" text shows (PR #417 removed it). | P0 | both | — | Stage 2 |
+| PLY-02 | 1. Tap the mini player. 2. Drag the seek bar to the middle. 3. Tap next, then previous. 4. Set "Playback Speed" to 1.5×. 5. Set "Sleep Timer" to 5 min. Read `dumpsys media_session` after each step. | The full player opens. The position jumps. Next and previous change the track. The session shows speed 1.5. After 5 min the state is paused or stopped. "Turn Off Timer" cancels a timer. | P1 | agent | — | Stage 2 |
+| PLY-03 | Tap 3 different surahs in 2 s (`adb shell input tap`). Read `dumpsys media_session`. | Only the last surah plays. One media session only. The button shows Pause. The full player shows the last surah. | P0 | agent (Android), owner (iOS) | — | Stage 2 |
+| PLY-04 | 1. Play a surah. Pause it. 2. Force-quit. 3. Open the app. 4. Tap play in the mini player in the first second. | Audio starts in 3 s or less. The button shows Pause. The button never shows Pause with no sound (PR #425, PR #422, #218). | P0 | owner | — | Stage 2 |
+| PLY-06 | 1. Queue 3 or more surahs (surah ⋯ → "Add to Queue"). 2. Open the full player → the queue. 3. Tap the third row. | The queue lists the surahs in order. The queue marks the current row. The third surah plays. No row shows a ✕ (known #258). If a ✕ shows (for example on a tablet), remove the current track while the next loads: the controls stay live. | P1 | agent | — | Stage 2 |
+| PLY-07 | 1. Play a surah in Listen. 2. In the Mushaf, long-press a verse → "Play from Here". 3. Go back to Listen and play. | You hear one stream at a time. Each new play stops the other player. | P1 | owner | — | Stage 2 |
+| PLY-08 | 1. Play a Zaynab Talha surah. 2. Open the full player's Quran text. 3. Do the same with another reciter. | Zaynab Talha: the verse highlight moves with the audio (RFC-019 local timings, PR #264). Other reciters: the text shows "Verse tracking unavailable" or no highlight, and the audio plays. | P1 | owner | — | Stage 2 |
+| PLY-09 | 1. Collection → Playlists → make a playlist. 2. Add 2 surahs. 3. Play it. 4. Delete it. | The playlist plays both surahs in order. After the delete, Playlists does not list it. | P2 | agent | — | Stage 2 |
+| PLY-10 | Full player: tap the repeat control until it shows each mode. Let a short surah end in each mode. | Repeat off: the next track plays. Repeat one: the same surah starts again. Repeat all: the queue starts again after the last track. | P2 | agent | — | Stage 2 |
+| PLY-11 | From the full player's options: love the track, download it, and add it to a playlist. | Collection → Loved lists the track. Collection → Downloads lists it after the download ends. The playlist lists it. | P2 | agent | — | Stage 2 |
+| PLY-12 | Agent (Android): read the audio-onset result of the boot gate (`qariah-boot-gate-verify`, Android step 7). Owner: play a surah on Wi-Fi, listen to the first 5 s, and let it play into the next surah. | Agent: no underrun cluster at the start. Owner: no stutter at the start, and no gap or stutter at the track change. | P2 | agent (Android), owner (Android and iOS) | — | Stage 2 |
+
+### BGA — background audio and media controls
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| BGA-01 | 1. Play a surah. 2. Go to the home screen for 2 min. 3. Lock the phone for 5 min. | The audio continues the whole time. | P0 | owner | — | Stage 2 |
+| BGA-02 | 1. Play a surah. 2. Lock the phone. 3. Pause, play and skip from the lock screen (iOS) or with `KEYCODE_MEDIA_PAUSE`, `KEYCODE_MEDIA_PLAY` and `KEYCODE_MEDIA_NEXT` (Android). 4. Open the app. | The card (Android: `dumpsys notification`) shows the surah, the reciter and the artwork. Each control acts on the audio. The in-app button shows the same state in 2 s or less. | P0 | agent (Android), owner (iOS) | — | Stage 2 |
+| BGA-03 | Android 13+ emulator (`qariah_pixel_7`, API 34). 1. Fresh install. 2. Deny the notification dialog. 3. Play, then go to the home screen. | The dialog shows at first launch. After the deny, the prompt "Allow notifications to play in the background" can show, with "Open Settings". The app does not crash. | P1 | agent | — | Stage 2 |
+| BGA-04 | 1. Play with wired headphones or Bluetooth. 2. Pull the plug or turn off Bluetooth. 3. Press the headset play button. | The audio does not move to the loudspeaker without a pause. The result matches production on the same phone. The headset button toggles play and pause. | P1 | owner | — | Stage 2 |
+| BGA-05 | 1. Set speed to 1.5×. 2. Play. 3. Get a phone call, then end it. 4. Use Siri or the Google Assistant. 5. Let an alarm ring. | The audio pauses for each interruption. After each one, the button shows the true state. A tap on play continues from the same point at 1.5×. | P1 | owner | — | Stage 2 |
+| BGA-06 | 1. Play in Qariah. 2. Play audio in another app. 3. Play Qariah again. | The other app stops Qariah. Qariah then stops the other app. You never hear two streams (`interruptionMode: 'doNotMix'`). | P1 | owner | — | Stage 2 |
+
+### MSH — Mushaf reader
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| MSH-01 | 1. Mushaf tab → Al-Baqarah. 2. Swipe 10 pages forward and 10 back. | The page shows Arabic glyphs in 3 s or less. Each page shows its page number and its surah and juz labels. No label is cut off. | P0 | both | `smoke/03-mushaf-open.yaml`, `regression/mushaf/mushaf-open-reader.yaml` | Stage 2 |
+| MSH-02 | Settings → Mushaf Settings. Try each mode: Mushaf + Horizontal, Mushaf + Vertical, List + Horizontal, List + Vertical. In Mushaf view, try PAGE DESIGN Fullscreen and Book. | Each mode shows text and scrolls. The reader keeps the page when you change the mode. | P0 | both | — | Stage 2 |
+| MSH-03 | For each FONT (Madani 1405, Madani 1421, IndoPak, Mushaf 1440), open pages 1, 2, 50 and 604. | Each page shows full text with no box glyphs. Pages 1 and 2 use their special layout. | P1 | agent | — | Stage 2 |
+| MSH-04 | 1. Settings → Mushaf Settings → REWAYAH → "Warsh 'an Nafi'". 2. Turn on "Show Differences". 3. Open Al-Fatihah and page 50. 4. Go back to Hafs. | The page shows Warsh text with tinted words and a legend. The verse numbers follow Warsh. Hafs text comes back. With IndoPak, the helper text says "IndoPak shows Hafs only. …" and Warsh moves the font to Madani 1421. | P0 | both | — | Stage 2 |
+| MSH-05 | In Warsh: 1. Long-press Al-Fatihah verse 7. 2. "Bookmark". 3. Share → "Share Link". 4. "Play from Here". | The sheet names the Warsh verse. Collection → Bookmarks shows the Warsh number. In dark mode, the link is `https://qariah.org/quran/1/7?rewayah=warsh&word=5`. In light mode, it starts with `?theme=light&` before `rewayah`. Play starts at that verse, or the app says why it cannot ("Can't start at this verse" or "Verse tracking unavailable"). | P1 | owner | — | Stage 2 |
+| MSH-07 | 1. In the reader, tap the search button ("Search surahs"). Type 604 in "Search surahs, pages, or juz...". Then type 1. 2. Search a surah name. 3. Run `xcrun simctl openurl booted qariah://mushaf/300` or `adb shell am start -a android.intent.action.VIEW -d qariah://mushaf/300`. | Each search opens the right page or surah. The link opens page 300. | P1 | agent | — | Stage 2 |
+| MSH-08 | Hafs. 1. Long-press a verse → "Play from Here". 2. Use "Repeat". 3. Open the Mushaf player options and look at the reciter list. | The verse highlight follows the audio. The repeat plays the verse again. The list shows Zaynab Talha only, the one reciter with verse timings (known #36). | P1 | owner | — | Stage 2 |
+| MSH-09 | In the reader, tap the page once. Then tap it again. Do it in Mushaf + Horizontal and in List + Vertical. | The first tap hides the reader controls and the status bar. The second tap shows them again. While the controls are hidden, the page still swipes or scrolls. | P2 | agent | — | Stage 2 |
+| MSH-10 | Settings → Mushaf Settings → VIEW TYPE List. Turn "Translation" on. Open Al-Baqarah. Then turn "Translation" off. | On: list view shows a translation under each verse. Off: list view shows the Arabic only. | P2 | agent | — | Stage 2 |
+
+### ROT — rotation
+
+Record a screen video for each turn. Count the bad frames (see the legend).
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| ROT-01 | iPhone. Mushaf + Horizontal, page 50. Turn portrait → landscape → portrait 3 times. Wait 2 s between turns. Tap the page after each turn. Count the frames from the turn start to a stable live page in a 60 fps video. | 0 bad frames. The page number is 50 after each turn. The tap works at once. The live page is stable in 1.5 s or less (the native timeout), usually in 0.5 s or less. | P0 | both | — | Stage 2 |
+| ROT-02 | iPhone. Do ROT-01 in the other 3 modes and with each font. Use iOS 18.2 and iOS 26.5 simulators. | 0 bad frames, except known #264 (List and Vertical, landscape → portrait, 3–5 frames) and #265 (List + Horizontal in landscape, grey page). | P1 | agent | — | Stage 2 |
+| ROT-03 | 1. Turn the phone 5 times fast. Touch the page during a turn. 2. Turn the reader 20 times fast (Maestro `setOrientation` loop, or by hand). | The touch removes the cover at once. The live page shows in 1.5 s or less. No crash (QARIAHV2-3X, PR #468). After step 2, the page is the start page. | P1 | both | — | Stage 2 |
+| ROT-04 | iPad. Portrait page 50 → landscape → portrait. Then do it on page 2 and on page 51. | Landscape shows the spread with page 50. Back in portrait, the page is 50, not 49 (`pageForSpread`). Pages 2 and 51 also come back to the same page. 0 bad frames. | P0 | both | — | Stage 2 |
+| ROT-05 | Android phone. Do ROT-01. | The page is the same after each turn. Known: a blank of about 0.4 s (#266). No crash. | P1 | both | — | Stage 2 |
+| ROT-06 | Android tablet emulator (make a `pixel_tablet` AVD on the installed android-34 image). Do ROT-04. | The page stays the same after each turn. | P2 | agent | — | Stage 2 |
+| ROT-07 | Turn the device on Listen, Settings, the full player and the first-run screens. Leave the reader in landscape. | These screens stay in portrait. The app goes back to portrait when you leave the reader. | P1 | both | — | Stage 2 |
+
+### AUTH — QF sign-in and sync
+
+Use QF accounts of the build's environment: prelive on a sprint-branch beta, production on the RC. Accounts A and B are two different accounts.
+
+> **WARNING:** On Android, sign out before you install a beta over a signed-in production install. Otherwise AUTH-01 gives a false pass: Settings shows "Signed in" with the old production tokens. Every QF call then fails, and the app signs out when the token expires (`services/auth/qfOAuth.ts`).
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| AUTH-01 | Settings → "Sign in to Qariah" → "Sign in with Quran Foundation". Sign in with account A. | The browser sheet closes and the app opens again. ACCOUNT shows "Signed in" and the email. "Your data" shows. On iOS, the sheet goes back to the app and the sign-in completes (the #207 defect class). | P0 | owner | — | Stage 2 |
+| AUTH-02 | Force-quit. Open the app. Wait 1 min. | ACCOUNT still shows "Signed in". | P0 | owner | — | Stage 2 |
+| AUTH-03 | "Sign out" → "Sign out of Qariah?" → "Sign out". | ACCOUNT shows "Sign in to Qariah". Favorites, downloads, bookmarks and notes stay. (Android: the closed sheet title under the tab bar is known #267.) | P0 | owner | — | Stage 2 |
+| AUTH-04 | Sign in with account A again. Wait 1 min. On the RC, use an account with 51 or more QF notes (the notes list pages at 50, #255). | QF notes and reflections come back with no duplicate. On the RC, all notes come back (the count matches QF). No "Restore favorites" card shows when the restore was done before. | P0 | owner | — | Stage 2 |
+| AUTH-05 | 1. Signed in as A, add a note (it syncs). 2. Sign out. 3. Sign in as B. 4. Sign out. 5. Sign in as A. | After step 3: A's QF-linked notes and their Mushaf markers are gone. Local-only notes, bookmarks and the player data stay. B's QF notes, if any, come back. After step 5: A's notes come back (the local rewayah and creation time can differ, by design). | P0 | owner | — | Stage 2 |
+| AUTH-06 | Two devices, account A. 1. Add a note on device 1. 2. Open the app on device 2. 3. Edit on device 1. 4. Delete on device 1. 5. Force-quit and open both. | Device 2 shows the note, then the edit. After the delete, neither device shows the note. It does not come back after the relaunch. | P1 | owner | — | Stage 2 |
+| AUTH-07 | **RC only** (on a beta the post goes to prelive, but the links point to quranreflect.com). 1. Long-press a verse → "Publish Reflection". 2. Open Collection → Reflections. 3. Edit it. 4. "Remove Reflection". 5. Repeat in Warsh on a split verse. | The reflection shows in Reflections and on QuranReflect. The edit replaces it (a new post; likes go, known #256). After the remove, QuranReflect does not show it. After a relaunch, the Warsh verse sheet shows "Edit Reflection" and no duplicate note shows (`e7bdfa16`). | P1 | owner | — | Stage 2 |
+| AUTH-08 | Signed in. Set the clock 2 h ahead (or wait 1 h). Add a note. | ACCOUNT still shows "Signed in". The note reaches QF. | P1 | owner | — | Stage 2 |
+| AUTH-09 | Signed in. 1. Turn on airplane mode. 2. Set the clock 2 h ahead. 3. Open the app and add a note. 4. Turn off airplane mode and open the app again. | ACCOUNT stays "Signed in" offline (M1). The note syncs in 1 min or less after the network comes back. | P1 | owner | — | Stage 2 |
+| AUTH-10 | **RC only** (the v1 restore keys on sha256(email); on a beta it passes only when the prelive account email is the v1 email). Account with v1 data, first sign-in on the device. Tap "Restore favorites". | The restore completes ("Restore complete"). Favorites show. "Your data" shows "Re-check Qariah v1 account". | P1 | owner | — | Stage 2 |
+| AUTH-11 | "Your data" → "Export my data". Then "Import from file" with that file. | "Export ready" shows and the share sheet has the file. "Import complete" shows. No item shows two times. | P2 | owner | — | Stage 2 |
+| AUTH-12 | 1. Start a sign-in and cancel the browser sheet. 2. On a fresh install, sign in from the first-run sign-in screen. | Step 1: the app shows the sign-in screen again, with no error loop. Step 2: the first-run screens end on Listen, signed in. | P1 | owner | — | Stage 2 |
+
+### VRS, RFL — verse actions and reflections
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| VRS-01 | Long-press a verse, signed in. Then long-press a verse that has similar verses (for example Al-Baqarah 2:2). | The sheet shows "Play from Here", "Repeat", "Bookmark", "Add Personal Note", "Publish Reflection", "Translation", "Tafseer", "Theme", "Community Reflections", Copy and Share. The second verse also shows "Similar Verses". The sheet does NOT show "Highlight" or "Word by Word" (flags off). | P0 | both | — | Stage 2 |
+| VRS-02 | 1. "Bookmark" a verse. 2. Open Collection → Bookmarks → the item. 3. "Remove Bookmark". | The verse gets a teal tint. Bookmarks lists it. The tap opens the reader at that verse. After the remove, the tint and the list item go. | P0 | both | — | Stage 2 |
+| VRS-03 | "Add Personal Note" → save. Then "Edit Personal Note". Then remove it. | Collection → Personal Notes shows the note, then the edit. After the remove, the note is gone. | P1 | owner | — | Stage 2 |
+| VRS-04 | Share → "Share as Text", "Share as Image", "Share Link". Also Copy. | Each opens the share sheet with the verse. The text has the Arabic, the translation and the verse reference. Copy puts the same text on the clipboard. | P1 | owner | — | Stage 2 |
+| VRS-05 | Open "Translation", "Tafseer", "Similar Verses" and "Shared Phrases". Drag-select 3 verses → "Play Selection". | Each screen shows content (Saheeh International by default). The selection plays the 3 verses. | P2 | both | — | Stage 2 |
+| RFL-01 | Settings → Mushaf Settings. Find "Community Reflections". | The switch sits after "Thematic Highlighting". The help text is "Show community reflections under each ayah in list view". No "Learn more about QuranReflect" link. | P1 | agent | — | Stage 2 |
+| RFL-02 | **RC only** (a beta reads reflections from apis-prelive, so an absent card is a false fail). List view, switch ON. Scroll Al-Baqarah. Tap "View N more". Turn the switch OFF. | A reflection card shows under the Arabic line of verses that have reflections. The link opens QuranReflect in the browser (home feed, known #99). OFF hides every card. | P1 | owner | — | Stage 2 |
+| RFL-03 | **RC only** (on a beta, "No reflections yet" is a false pass). Long-press a verse → "Community Reflections". Then do it for a verse with none. Then do it offline. | The popup lists reflections, with no Arabic verse and no "View all" footer. An empty verse shows "No reflections yet". Offline: no crash. | P1 | owner | — | Stage 2 |
+
+### FLG — hidden features
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| FLG-01 | Visit each tab, a reciter profile, the full player, the verse sheet and Search → Browse All → filter. | No Adhkar row or screen. No "Uploads" card in Collection and no Uploads tab on a profile. No ambient-sounds control in the full player. The filter sheet "Filter Reciters" shows "Rewayat Types" and no "Recitation Styles". No DEVELOPER section in Settings. iOS shows no notification prompt (push is off). Android 13+ shows one prompt, for the media notification only. | P0 | agent | `regression/collection/collection-grid.yaml` (Collection cards) | Stage 2 |
+| FLG-02 | Take screenshots of the same screens on production and on the build under test: Listen, Collection, Settings, Mushaf Settings, verse sheet, full player, reciter profile. Compare them. | Each difference is an expected visible change. A release test plan lists them. A sprint has no release test plan: then each difference must trace to a story or an adopted PR in the sprint plan. Any other new control is an upstream leak: report it. | P0 | agent (Android), owner (iOS: the production build is only in the App Store) | — | Stage 2 |
+
+### LST, RCP, SRC, DLD — Listen, reciter profile, search and downloads
+
+QP-03 covers the Listen rows. QP-04 covers the single-rewayah profile.
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| LST-02 | "Browse by" → Reciters, then Surahs, then Shuffle. | Reciters opens the reciter grid. Surahs opens the surah list. Shuffle plays a recitation in 5 s or less. Android shows a toast. iOS shows nothing (known #220). | P1 | both | — | Stage 2 |
+| LST-03 | Tap a "Browse by Rewaya" card (for example Warsh). Go back. Tap a "Browse by Country" card (for example Algeria). | Each card opens a reciter list. The list length matches the count on its card. | P1 | agent | — | Stage 2 |
+| LST-04 | Search → Browse All → filter → Warsh → Apply. Then Reset. | Browse All lists reciters. After Apply, only Warsh reciters show. Reset shows all again. | P1 | agent | `regression/search/browse-all.yaml` | Stage 2 |
+| LST-05 | "Browse by" → Surahs. Tap "Asc", "Desc" and "Rev". Tap the view button. Force-quit, then open the screen again. Tap a surah. | Asc lists Al-Fatihah first. Desc lists An-Nas first. Rev lists Al-Alaq first (revelation order). The view changes between cards and a list. The sort and the view stay after the relaunch. The surah tap follows Settings → "Reciter Choice": a reciter sheet, the reciter list, or a play. | P2 | agent | — | Stage 2 |
+| RCP-02 | Open a reciter with 2 or more rewayat (for example Saima Yaqoob, 5). Change tabs. | Each tab shows its surah list. | P1 | agent | — | Stage 2 |
+| RCP-03 | Tap the star. Force-quit and open the app. | The star turns gold. Collection → Reciters counts it, after the relaunch too. | P1 | both | — | Stage 2 |
+| RCP-04 | 1. Tap the download button ("Download all surahs") on a reciter with few surahs. 2. On a second reciter, start it and tap again. 3. Start it on a third reciter and go back. 4. Turn on airplane mode and play the step 1 surahs. | Step 1: a percent shows, then "Download Complete" and a check mark. Step 2: "Download Stopped" with the count. Step 3: the batch stops with no alert. Step 4: all finished surahs play offline. | P1 | agent | — | Stage 2 |
+| RCP-05 | Open a reciter profile that shows a country and translations. | The info chips show the country and each translation. A tap on a chip does not crash the app. | P2 | agent | — | Stage 2 |
+| SRC-01 | Search tab → "Search surahs or reciters" → type `baqara`. With the keyboard still open, tap the result. | Al-Baqarah shows with "Hafs". One tap opens it (Bayaan #298). | P1 | agent | `regression/search/search-results.yaml` | Stage 2 |
+| SRC-02 | Search a reciter name (for example `Zaynab`). Tap the result. | The reciter profile opens. | P2 | agent | — | Stage 2 |
+| SRC-03 | Tap a curated playlist card (for example "Stories of the Prophets"). | The tap opens or plays the playlist. No crash. The flow stays `wip` until a `testID` and a confirmed target exist (`.maestro/README.md`). | P2 | agent | `regression/search/system-playlist.yaml` (`wip`) | Stage 2 |
+| DLD-01 | 1. Surah ⋯ → "Download". 2. Open Collection → Downloads. 3. Turn on airplane mode (Android: `cmd connectivity airplane-mode enable`). Play the surah and seek. | The surah options show "Downloading N%", then "Downloaded". Downloads lists it. It plays and seeks offline. | P0 | agent (Android), owner (iOS) | — | Stage 2 |
+| DLD-02 | Remove one download. Then Settings → Storage → "Remove all downloads". | Each removal deletes the item. The Storage numbers go down. "All downloads have been removed." shows. | P1 | agent | — | Stage 2 |
+| DLD-03 | Settings → Translations & Tafaseer. Start a translation download. Start a second one at once. | The second shows "Please wait until the current download completes before starting another." The first completes. | P1 | agent | — | Stage 2 |
+| DLD-04 | Collection → Downloads. Open one reciter's downloads. | The list shows only that reciter's downloaded surahs. Each one plays. | P2 | agent | — | Stage 2 |
+
+### LNK, SET — links and Settings
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| LNK-01 | Share a reciter, a surah and a verse. Open each link from Notes or Messages. | Links start with `https://qariah.org/` (PR #515), for example `https://qariah.org/reciter/<slug>`. Each opens the browser at qariah.org until the `.well-known` files are live (#516). | P1 | owner | — | Stage 2 |
+| LNK-02 | With the app closed, then open: `qariah://quran/2/255`, `qariah://mushaf/50`, `qariah://reciter/zaynab-talha/1` (use `xcrun simctl openurl booted <url>` or `adb shell am start -a android.intent.action.VIEW -d <url>`). | Each opens the right screen. The reciter link plays Al-Fatihah by Zaynab Talha and opens her profile. Cold and warm opens both work. | P1 | agent | — | Stage 2 |
+| SET-01 | Open Settings. Scroll to the end. | Sections: ACCOUNT, APPEARANCE, QURAN, AUDIO & PLAYBACK (Android also shows "Background Playback"), APP & DATA, FEEDBACK, ABOUT QARIAH, PRIVACY. No DEVELOPER section. Mushaf Settings opens. | P0 | agent | `regression/settings/settings-subscreens.yaml` (Android) | Stage 2 |
+| SET-02 | APPEARANCE → Dark, then Light, then Auto. Change the system theme. | Dark makes the app dark. Light makes it light (upstream fix `21cdef93`). Auto follows the system. | P1 | agent | `regression/settings/theme.yaml` | Stage 2 |
+| SET-03 | Turn "Share anonymous usage data" OFF. Force-quit and open the app. | The switch is still OFF. | P1 | both | — | Stage 2 |
+| SET-04 | Tap "Copy debug ID". Then "Help & Support". | "Debug ID copied" shows. The mail draft has the debug ID block in the body. | P2 | owner | — | Stage 2 |
+| SET-05 | Open About Qariah, Credits, What's New, Terms of Service, Privacy Policy, Write a Review, Feature Requests. | About shows the version and the build number under test. Each page or link opens. No crash. | P2 | both | — | Stage 2 |
+| SET-06 | Settings → Translations & Tafaseer. Under Translations, make a second downloaded translation the active one. Under Tafaseer, download a tafseer and make it the active one. Then delete one translation ("Delete Translation" → "Delete"). | ACTIVE TRANSLATION and ACTIVE TAFSEER show the new choices. The verse "Translation" and "Tafseer" screens use them. The deleted translation is no longer downloaded. | P2 | agent | — | Stage 2 |
+| SET-07 | Settings → "Default Reciter". Choose a reciter. Then open "Reciter Choice". Force-quit and open the app. | The "Default Reciter" row shows the chosen reciter after the relaunch. "Reciter Choice" opens with no crash. | P2 | agent | — | Stage 2 |
+
+### EDG — edge cases
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| EDG-01 | Device storage full (QARIAHV2-20). Android emulator: fill the disk with `adb shell dd if=/dev/zero of=/sdcard/fill.bin bs=1048576 count=<N>` until 30 MB or less is free. Change the theme, add a favorite and a bookmark. Free the space. Relaunch. | The toast "Your device is out of storage" / "Changes aren't being saved. Free up space." shows one time only. No crash. Data from before the fill is still there after the relaunch (no reset to defaults). | P0 | agent | — | Stage 2 |
+| EDG-02 | Upgrade from the production build with 300 MB or less free. Open the Mushaf in Hafs, then in Warsh. | The page shows, or "Couldn't load the mushaf" with "Try again" (no spinner that never ends). After you free space, "Try again" shows the page. A Warsh failure shows "Couldn't load Warsh" / "Showing Hafs instead." | P1 | agent | — | Stage 2 |
+| EDG-03 | Airplane mode on, app used before. Cold start. Open a reciter. Tap a surah that you did not download. Play a downloaded surah. | Listen shows the cached catalog in 10 s or less. The stream does not play, with no crash; the result matches production. The downloaded surah plays. | P1 | both | — | Stage 2 |
+| EDG-04 | Fresh install with no network. Go through the first-run screens. | Listen shows the bundled catalog (`bundleFirstCatalog`). Sign-in fails with a message or a cancel. No crash. | P1 | agent | — | Stage 2 |
+| EDG-05 | Turn on airplane mode (`cmd connectivity airplane-mode enable`) during a single download, then during "Download all surahs". Turn the network on and try again. | The single download stops with no crash and no false "Downloaded". The batch shows "Download Finished" with the failed count. The second try completes. | P1 | agent | — | Stage 2 |
+| EDG-06 | Airplane mode on while the QF sign-in page is open. Close it. Turn the network on. Sign in. | The app stays signed out with no spinner that stays. The second sign-in works. | P1 | owner | — | Stage 2 |
+| EDG-07 | Slow network: `adb emu network delay gprs` and `adb emu network speed edge`; on iOS, the Network Link Conditioner "Very Bad Network". Play a stream, open a profile, open reflections. | Each screen shows a load state, then content or a message. No crash. No freeze longer than 1 s. | P2 | both | — | Stage 2 |
+| EDG-08 | QF 401, 5xx and 429 (no device trigger without a proxy). Run `BAYAAN_OVERLAY_DB_DIR=bundled npx jest services/auth services/userState`. | All suites pass. They hold the H1, M1, M2, M4 and notes page-size rules (`qfOAuth.test.ts`, `AuthContext.test.tsx`, `syncQueue.test.ts`, `accountCleanup.test.ts`, `notes.listNotes.test.ts`). | P1 | agent | — | Stage 2 |
+| EDG-09 | Start "Download all surahs". Force-stop the app in the middle (`adb shell am force-stop com.qariah.app`, or swipe it away on iOS). Relaunch. | No crash. A surah marked "Downloaded" plays offline. A new "Download all surahs" completes the rest. | P1 | both | — | Stage 2 |
+| EDG-10 | Signed in. Add a note. Force-quit in 1 s or less. Relaunch. | The note is on the device. It syncs in 1 min or less, with no duplicate. | P1 | owner | — | Stage 2 |
+| EDG-11 | Android: `adb shell settings put global always_finish_activities 1`. Open a profile, the full player and the reader at page 50. Go home and back each time. Set it back to 0 after. | No crash. The app shows the same screen or Listen. Audio that played continues. | P1 | agent | — | Stage 2 |
+| EDG-12 | Android: pause, go home, run `adb shell am kill com.qariah.app`. Open the app. | A cold start shows the last screen and the mini-player track. | P1 | agent | — | Stage 2 |
+| EDG-13 | OEM kill (Samsung One UI, Xiaomi). On battery power, play, then lock for 30 min. | The audio continues, or the prompt "Keep audio playing in the background" shows at the next open, with "Open Settings". | P1 | owner | — | Stage 3 |
+| EDG-14 | Low Power Mode (iOS) or Battery Saver (Android). Play 10 min in the background. Turn 20 Mushaf pages. | The audio continues. The pages turn with no freeze. | P2 | owner | — | Stage 2 |
+| EDG-15 | System dark mode, theme Auto. Visit each tab, the reader, the full player and the sheets. Relaunch. | Every screen is dark. No white flash between screens. The splash uses the dark style. | P1 | both | — | Stage 2 |
+| EDG-16 | Largest text: iOS Larger Text at the maximum, Android `adb shell settings put system font_scale 1.3`. Visit Listen, Settings, the full player, the sign-out sheet and the verse sheet. | No key text is cut off. You can tap every button. | P1 | both | — | Stage 2 |
+| EDG-17 | Device language Arabic. Visit each tab and the reader. Compare with production on the same device. | The layout direction is the same as production. Mushaf pages turn in the same direction. No crash. | P2 | both | — | Stage 2 |
+| EDG-18 | VoiceOver (iOS) and TalkBack (Android). Move through the mini player, the full player and the verse sheet. | iOS: each mini-player control is its own element with a label (#404). Android: record whether TalkBack reaches the full-player controls (open check #260). | P1 | owner | — | Stage 2 |
+| EDG-20 | iPad. The committed `ios/Qariah/Info.plist` sets `UIRequiresFullScreen` to false, so Split View and Stage Manager work. (The committed plist wins over `app.config.ts`.) 1. Open the reader in Split View. 2. Drag the divider to 3 widths. 3. In a Stage Manager window, resize the window 3 times. | Each live resize shows 0 bad frames and keeps the page. The page fits the new width in 1.5 s or less. No crash (open check #269). | P1 | owner | — | Stage 2 |
+
+### STB — stability
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| STB-01 | Each day of the soak, read Sentry release `com.qariah.app@<version>+<build>` (or filter `dist:<build>`). Run `node scripts/release-health.mjs --release=<version>+<build> --dry-run`. Run `node scripts/play-vitals.mjs rates --dims=versionCode --days=7`. | No new fatal issue first seen in the build on a real device without a known cause. Record the crash-free rates and the session count (an internal beta rarely reaches 50 sessions; see 3c criterion 6). Play: an absent row means "too few users", not a pass. | P0 | owner | — | Stage 3 |
+| STB-02 | Soak: play Full Quran (Zaynab Talha) or a playlist of 10 or more surahs, screen off, for 2 h. On Android, run `adb shell dumpsys meminfo com.qariah.app` at the start and at the end. | The audio still plays after 2 h, and the track moved on. No crash. The PSS grew 20% or less. Record the battery drop next to production on the same device. | P0 | owner | — | Stage 3 |
+| STB-03 | Pixel 3 (low RAM). Tap play on 10 surah rows fast. Open and close the full player 20 times. Change tabs 30 times fast. Open and close the verse sheet 20 times. | No freeze: a tap gets a response in 1 s or less. One stream only. No crash. | P1 | both | — | Stage 2 |
+| STB-05 | Android release build. Swipe 100 Mushaf pages in 10 min. Read `dumpsys meminfo` TOTAL PSS at pages 20, 50 and 100. | PSS at page 100 is 15% or less above page 20. No low-memory kill. | P1 | agent | — | Stage 2 |
+| STB-06 | Android: `adb shell am crash com.qariah.app`. Open the app 3 times. | Each launch reaches Listen. Data stays. No crash loop. | P1 | agent | — | Stage 2 |
+| STB-07 | Pixel 3: cold start 10 times. Press BACK or VOLUME while the splash shows. | No "isn't responding" dialog. No `ANR in com.qariah.app` in `adb logcat`. A physical device sends one `boot_splash_flag_resolved` per process. Its variant matches the targeting of the PostHog flag `nonblocking_splash_v2` for this build. | P1 | both | — | Stage 2 |
+| STB-08 | Physical device, release build, analytics ON. Launch, play, open the Mushaf. Do it once on a fresh install. | PostHog gets `cold_start_began` and `splash_hidden` with the `$app_build` under test. A fresh install also sends the onboarding funnel events. Sentry events carry the boot breadcrumbs, and no event of this build has `environment: development`. With analytics OFF, no new PostHog events arrive. | P1 | owner | — | Stage 3 |
+
+### PERF — performance
+
+Release builds only (rule R1). Same device, same data, production first. Do one warm-up launch after each install. On Android, run `scripts/perf-measure-android.sh --label prod-<build>`. Then install the build under test with `adb install -r`, and run it with `--label beta-<build>`. ROT-01 holds the rotation-time bar.
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| PERF-01 | Pixel 3 cold start: section 1 of the script (`am start -W -S`, 5 runs). Read the TTI from the screenshot set (the first frame with content). Before the production run, record the device's `nonblocking_splash_v2` variant (PostHog `boot_splash_flag_resolved` for that device, or `cold_start_began` property `prev_process_boot_splash_mode`). | The median TotalTime of the build under test is 10% or less above production. TTI is 300 ms or less above production. If production ran `treatment`, record it next to the result: the two splash paths differ. | P0 | agent | — | Stage 2 |
+| PERF-02 | Warm start: home, then `adb shell am start -W -n com.qariah.app/.MainActivity`, 5 runs. | The median is 10% or less above production. | P1 | agent | — | Stage 2 |
+| PERF-03 | iPhone cold start: screen video from the icon tap to Listen content, 5 runs, production and then the build under test on the same phone. | The median is 10% or less above production. | P1 | owner | — | Stage 2 |
+| PERF-04 | Listen scroll: section 4 of the script (`dumpsys gfxinfo`, 4 swipe cycles). | Janky frames are 5 points or less above production. The 90th percentile is 4 ms or less above production. | P1 | agent | — | Stage 2 |
+| PERF-05 | Mushaf page turn: reader page 50, reset `gfxinfo`, 20 swipes, read `gfxinfo`. iOS: screen video. | Android janky frames are 5 points or less above production. iOS shows no visible stall. | P1 | both | — | Stage 2 |
+| PERF-07 | Memory: the script with `--mushaf` (PSS on a page in the reader), then 10 min in the reader. | PSS is 15% or less above production on the same page. | P1 | agent | — | Stage 2 |
+| PERF-08 | Cold start, then open the Mushaf in the first 5 s. Record the install size on each build. | The page shows in 3 s or less (`deferMushafPreload`). Record the size; it does not gate. | P2 | both | — | Stage 2 |
+
+### DEV — device matrix
+
+The [device inventory](#device-inventory-and-limits) names the devices that each case needs.
+
+| ID | Steps | Pass when | Pri | Who | Maestro | When |
+|---|---|---|---|---|---|---|
+| DEV-01 | Install the oldest iOS simulator runtime that the installed Xcode accepts (Xcode → Settings → Components, or `xcodebuild -downloadPlatform iOS -buildVersion <version>`). Run the smoke flows and ROT-01 on a Release simulator build. | The smoke flows pass (except #219 on iOS 26). ROT-01 passes. Record the runtime version. If it is above the minimum deployment target (iOS 16.4 since SDK 56), record the gap. | P1 | agent | `smoke/` | Stage 2 |
+| DEV-02 | When the minimum OS changes: in PostHog, query the share of distinct iOS devices on the production build in the last 30 days with `$os_version` below the new minimum. | Record the share. These users cannot get the new build and stay on the production build. Above 2%: the owner decides before the release. | P1 | agent | — | Stage 3 |
+| DEV-03 | iPad simulator and the Android tablet emulator. Visit each tab. Open the full player. | The tablet sidebar shows. The docked player shows. The content keeps its maximum width on each tab. | P2 | agent | — | Stage 2 |
 
 ---
 
 ## Explicitly out of scope (disabled flags)
 
-OFF in `config/featureFlags.ts` — testing them is a false signal: `adhkar` · `ambientAudioOverlay` · `userUploads` (+ share-intent upload) · `wordByWordTransliteration` · `pushNotifications` · `coloredHighlights` · `qariahRecitationStyleFilter`. (The Browse-by-Translation row is hidden by `homeRowConfig` `enabled: false`, not by a flag.)
+OFF in `config/featureFlags.ts` — testing them is a false signal: `adhkar` · `ambientAudioOverlay` · `userUploads` (+ share-intent upload) · `wordByWordTransliteration` · `pushNotifications` · `coloredHighlights` · `qariahRecitationStyleFilter`. (The Browse-by-Translation row is hidden by `homeRowConfig` `enabled: false`, not by a flag.) FLG-01 checks only that these stay hidden.
 
-**Maintenance hook:** a flag flipping ON owes its Maestro flow + matrix row in the same PR; flipping OFF deletes its flow. Keep the matrix and the flags in lockstep (the [`config/__tests__/branding-invariants.test.ts`](../../config/__tests__/branding-invariants.test.ts) "one assertion per invariant" model).
+**Maintenance hook:** a flag flipping ON owes its catalog case in the same PR — and its Maestro flow when an agent can run the case; flipping OFF deletes its flow and moves its case here. Keep the catalog and the flags in lockstep (the [`config/__tests__/branding-invariants.test.ts`](../../config/__tests__/branding-invariants.test.ts) "one assertion per invariant" model).
 
 ---
 
@@ -406,19 +598,20 @@ tags: [regression, collection]
 - assertVisible: "Downloads"
 - assertVisible: "Playlists"
 ```
-> Flows lean on text/structural selectors today. Stable `testID`s on cards/rows/player controls are the next step to unlock the backlog flows (browse-by, player G-series, J4) — see `.maestro/README.md` § testID prerequisites. Maestro text is **full-match regex** (wildcard partials: `".*JUZ.*"`).
+> Flows lean on text/structural selectors today. Stable `testID`s on cards/rows/player controls are the next step to unlock the backlog flows (LST-03, the PLY cases, SRC-03) — see `.maestro/README.md` § testID prerequisites. Maestro text is **full-match regex** (wildcard partials: `".*JUZ.*"`).
 
 ---
 
 ## Reporting & sign-off
 
 Record each stage like boot-gate evidence (verification-tiers.md §"Record the tier you ran"), in the handoff / retro / `ACTIVE_SPRINTS` row:
-- **Stage 1:** *"BS boot gate PASS @ `<sha>` — 5/5 devices launch past splash, 0 crash."*
-- **Stage 2:** *"BS regression PASS — 12/12 devices, all flows green, appProfiling within trend (mem +2%, FPS flat)."*
+- **Stage 1:** *"Stage 1 PASS @ `<sha>` — smoke 4/4 on Android and iOS, QP-05 and QP-08 PASS, 0 crash."*
+- **Mapped areas:** *"`components/player/` → PLY; `services/audio/` → PLY, BGA. Agent: PLY-01, PLY-02, PLY-03, PLY-06, PLY-09, PLY-10, PLY-11, PLY-12, BGA-02, BGA-03 — 9/10 PASS, PLY-10 FAIL (P2, TECH_DEBT #N). Triggers: none. Owner list: QP-00 to QP-12, PLY-01, PLY-03 (iOS), PLY-04, PLY-07, PLY-08, PLY-12, BGA-01, BGA-02 (iOS), BGA-04, BGA-05, BGA-06 (about 60 min)."*
+- **Trigger:** *"Trigger: auth change → AUTH, UPG-05, EDG-06, EDG-08, EDG-10. Agent: EDG-08 PASS. Owner list adds AUTH-01 to AUTH-12 (not the RC-only ones), EDG-06, EDG-10. Run on the RC: AUTH-07, AUTH-10, UPG-05."*
 - **Stage 3:** *"Internal beta `<vc>` — tester checklist PASS (Pixel 3 + A55 + iPhone), 4-day soak, crash-free 99.7%, no leak/stall signal → cleared for prod."*
-- ❌ Banned (hard-rule #5): *"deferred to next-build window"*, *"BrowserStack green so beta skipped."* Every Stage-3 ✋ row is run on real hardware or its gap is owner-accepted in writing.
+- ❌ Banned (hard-rule #5): *"deferred to next-build window"*, *"BrowserStack green so beta skipped."* Every Stage-3 owner case is run on real hardware or its gap is owner-accepted in writing.
 
-**Gate:** publish (push to internal beta) requires Stages 1 + 2 green. **Promote** (beta → public/prod) requires Stage 3 exit criteria met.
+**Gate:** a beta upload needs the Stage 1 agent cases green on both platforms, and no agent P0 FAIL in the mapped or triggered areas. Owner cases never block a beta. In policy mode, a fired trigger or a P0 `NOT RUN — no device` holds the PR for the owner (no auto-merge). **Promote** (beta → public/prod) needs the [production promotion gate](#production-promotion-gate).
 
 ---
 
@@ -426,17 +619,35 @@ Record each stage like boot-gate evidence (verification-tiers.md §"Record the t
 
 1. **Stage 1 + runner scripts (week 1).** The smoke flows + `scripts/browserstack/{upload-app,run-maestro}.sh` + `device-sets.json` + `testID`s on the smoke-path components. Make it the boot-gate of record; update hard-rule #5 + the skill to match.
 2. **Instrumentation (week 1–2).** Wire `useContentReadyWatchdog` to the reciter profile + Listen (#154); ship beta with diagnostics on / `diagnostics_mode` up (#152). This is the perf/freeze/#114 net — highest leverage, mostly already-built probes.
-3. **Stage 2 flows (incremental).** **Initial set landed + verified on the Pixel 3 (6/6, 2026-06-30):** search-results (J1/J2), browse-all (C4), collection-grid (I1), settings-subscreens (K1/K2), theme (K10), mushaf-open-reader (E1); system-playlist (J4) is `wip` pending a testID (see `.maestro/README.md` Status). Add the remaining `flows/regression/*` as each area is touched in a sprint (same PR — `qariah-post-sprint` Step 6.5). The matrix is the backlog; until a row's flow exists, run it in App Live manually.
-4. **Stage 3 formalization (before next prod-promote).** Tester checklist as a shared doc, soak window + exit criteria enforced, appProfiling trend wired.
+3. **Stage 2 flows (incremental).** **Initial set landed + verified on the Pixel 3 (6/6, 2026-06-30):** search-results (SRC-01), browse-all (LST-04), collection-grid (FLG-01), settings-subscreens (SET-01), theme (SET-02), mushaf-open-reader (MSH-01); system-playlist (SRC-03) is `wip` pending a testID (see `.maestro/README.md` Status). Add the remaining flows as each area is touched in a sprint (same PR — `qariah-post-sprint` Step 6.5). The catalog is the backlog: an `agent` case with "—" in its Maestro column is a flow to write. Until it has a flow, run it by its steps.
+4. **Stage 3 formalization (before next prod-promote).** Tester checklist = the catalog's owner cases (3a), soak window + exit criteria (3c) enforced through the [production promotion gate](#production-promotion-gate), appProfiling trend wired.
+
+---
+
+## Release test plan template
+
+Write one release test plan for each production candidate, at `planning/test-plan-<version>.md`. Keep it thin. It names the build and points to the catalog by case id. Do not copy a case into it: change the case in the catalog instead. Use these sections:
+
+1. **Header** — the build under test (version, build number, commit, branch, PR). The production builds it is compared against, for each store. The delta (`<base>..HEAD`: commits, files, the main changes, and what is NOT in the build). The install channel for each platform, and how to check the version on the device.
+2. **Stages and time for this build** — a table: stage, the cases that run, the owner time, the agent time, the devices.
+3. **Rules for this build** — only what differs from the catalog rules R1–R6. Examples: the QF environment of the build, the **RC only** cases, a warning about a test device.
+4. **Risk order** — the changes of this delta, highest risk first. Run the cases of each stage in this order.
+5. **Fired risk triggers** — each trigger from `verification-tiers.md` that this delta fires, and the catalog areas it adds.
+6. **Notes on catalog cases** — a value or an expectation that is true for this build only (for example a label, a flag variant, a migration).
+7. **Expected visible changes** — the list that FLG-02 compares against.
+8. **Exit criteria for this release** — only the criteria that 3c does not hold (for example the owner's open GATE 2 items).
+9. **Known issues** — id, what you see, platform. Put beta-only behaviour in a second table.
+10. **Coverage appendix** — each change in the delta → the case ids that cover it. Then the changes not tested on a device, with the reason.
+11. **Verdicts** — the result of each claim that the plan checked, and of each case: pass, fail (with the defect link), or not run (with the reason). End with one go/no-go line.
 
 ---
 
 ## Cross-references
-- [`docs/operations/verification-tiers.md`](./verification-tiers.md) — the pre-merge automated-gate axis this composes with
+- [`docs/operations/verification-tiers.md`](./verification-tiers.md) — the pre-merge automated-gate axis this composes with, and the Stage 2 risk triggers
 - [`.claude/skills/qariah-boot-gate-verify/SKILL.md`](../../.claude/skills/qariah-boot-gate-verify/SKILL.md) — the Stage-1 runner: local attached device first, BrowserStack smoke set as the fallback (its text says so since 2026-09-07)
-- [`feedback-graph.md`](./feedback-graph.md) — where Stage 1–3 sit in the end-to-end feedback → fix → publish → close graph (Tier 2 = Stage 1; Stage 2 drawn as blocked; Stage 3 → owner promote → `prod-close.mjs`)
+- `qariah-sprint-kickoff` Step 4, `qariah-sprint-execute` Steps 1 and 4, `qariah-post-sprint` Steps 5, 6.5 and 6.6 — where the sprint process chooses, runs and reports the catalog cases
+- [`feedback-graph.md`](./feedback-graph.md) — where Stage 1–3 sit in the end-to-end feedback → fix → publish → close graph (Tier 2 = Stage 1 + the mapped agent cases; the BrowserStack runner of Stage 2 is blocked, and a policy-mode run holds its PR when a trigger fires; Stage 3 → owner promote → `prod-close.mjs`)
 - `hooks/useContentReadyWatchdog.ts` · `modules/qariah-anr-watchdog` · `services/diagnostics/memoryWatch.ts` — the Stage-3 field probes
 - `config/featureFlags.ts` — source of truth for what's in scope
 - TECH_DEBT #152 (dial diagnostics up — load-bearing for Stage 3) · #154 (content-watchdog → Listen/reciter)
 - BrowserStack: [App Automate Maestro](https://www.browserstack.com/docs/app-automate/maestro) · [App Performance profiling](https://www.browserstack.com/docs/app-performance/getting-started/app-perf-app-automate)
-</content>

@@ -190,8 +190,8 @@ scripts/browserstack/run-maestro.sh --set=smoke        # uploads the latest ~/qa
 Green across the fleet = your functional gate is met. If your change **adds or
 changes a user-facing feature**, add or update its Maestro flow too — see
 [`.maestro/README.md`](./.maestro/README.md) (selector gotchas) and the
-[`regression-test-plan.md`](./docs/operations/regression-test-plan.md) coverage
-matrix. A flow your change makes stale is a coverage gap, not a green suite. For a
+[`regression-test-plan.md`](./docs/operations/regression-test-plan.md) case
+catalog. A flow your change makes stale is a coverage gap, not a green suite. For a
 touched area with an existing flow, also run `--set=regression`.
 
 > You own **Stage 1** (Android smoke). **Stage 2** (full-fleet regression) and

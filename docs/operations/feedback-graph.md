@@ -56,14 +56,15 @@ L4 FIX  (loop Step 3 → qariah-triage-remediate Steps 2–6)                   
 L5 VERIFY  (auto-sprint: qariah-sprint-run policy mode)                                  new
   auto-sprint-policy.json = GATE 1 · adopt green drafts (≤8) · pick up evidence-backed issues (≤3)
   · Tier 1 → /code-review (+ /security-review when auth/secrets/external state) → Tier 2 = boot-gate release BOTH
-  · bucket-routed checks (A → Jest · B → Maestro/ADB) · Step 6.5 regression flow · Stage 2 BrowserStack   blocked
+  · bucket-routed checks (A → Jest · B → Maestro/ADB; the agent cases of the mapped areas) · Step 6.5
+  · a fired Stage 2 risk trigger → no full regression, no merge: PR held for the owner       new
         │
         ▼  L5→L6  sprint branch @ SHA, Tier-2 PASS evidence, list of fixed issue numbers
 L6 PUBLISH  (post-sprint Step 14 → 14b → 15 → 16)                                        exists + new steps
   verify-version-sync · hard-rule #14 HEAD-check · ios-archive.sh --upload (beta) · android-archive.sh --upload=internal
   · publish-guard hook (wired at user level; 4 gaps closed)                              new
   Step 14b: `fixed-in:<build>` ledger + label · buildsToWatch += build · build/auto-sprint-last.json   new
-  Step 16: gh pr merge --merge when all six conditions true                              new
+  Step 16: gh pr merge --merge when every merge.requiresAll condition is true             new
   → daily card SHIPPED / HELD / REPLY DRAFTS / CI FOLLOW-UP = GATE 2
         │
         ▼  L6→L7  build number, fixed issues, reporters + install source
@@ -171,9 +172,9 @@ Guards: Sentry `beforeSend` drops `environment === 'development'` and simulator 
 - **Owner:** scheduled task `qariah-daily-auto-sprint` (3pm PT) → `qariah-sprint-run` policy mode → kickoff Step 3.5 → execute → post-sprint. `docs/operations/auto-sprint-policy.json` is GATE 1.
 - **Policy:** adopt ≤ 8 · pick up ≤ 3 · hold `feature-request`, `decision`, `investigation`, `feedback`, `review`, `native-crash`, `release-health`, `incident`, `wontfix`, `other` and labels `needs-decision`, `blocked`, `deferred` · `skipWhenEmpty` → `nothing to ship` before any build.
 - **Gates in order:** Tier 1 (`tsc`, `test:ci`, `lint`, branding grep, `check-url-leaks.sh`) → `/code-review` (ultra for native deps or auth) → `/security-review` when `services/auth/`, secrets, signing, external-state writes, `qariah-media-proxy`, or OSS-mirror files change; High = stop → **Tier 2** = `qariah-boot-gate-verify variant: release, platforms: both` (= Stage 1 `.maestro/flows/smoke/`) → bucket-routed checks (A: `data/__tests__/catalog-contract.test.ts`, `config/__tests__/branding-invariants.test.ts`; B: `.maestro/flows/regression/*`, ADB device steps, RNTL) → Step 6.5 regression-suite update.
-- **Blocked:** Stage 2 (BrowserStack regression matrix). The subscription is App Live, not App Automate (`regression-test-plan.md` § Stage 2). Recorded as skipped, not as passed.
+- **Stage 2:** the run executes Stage 1 and the agent cases of the mapped areas (`regression-test-plan.md` → "Choose the cases for a change"). When a Stage 2 risk trigger fires, the run does not run the full regression and does not merge. It publishes the internal beta, opens the PR, and holds it for the owner with the Stage 2 case list (`auto-sprint-policy.json` → `verify.stage2`). An agent P0 case with no device also holds the PR. The BrowserStack runner has no minutes (`regression-test-plan.md` § Stage 2).
 - **Hard stops (unchanged):** boot-gate FAIL · external-state collision · security/code-review High · Tier-2 red · hook denial · unanticipated divergence. A BLOCKED product decision → `needs-decision`, drop the task, continue.
-- **Device:** both platforms must be reachable at 3pm PT; the task boots the `qariah-anr` emulator and an iPhone simulator itself when nothing is attached, and skips when it cannot. Every device command under `scripts/with-device-lock.sh`. **Teardown:** the run shuts down the emulator and simulator it booted (never one the owner had running) and removes its worktree after the merge.
+- **Device:** both platforms must be reachable at 3pm PT; the task boots the `qariah_pixel_7` emulator and an iPhone simulator itself when nothing is attached, and skips when it cannot. Every device command under `scripts/with-device-lock.sh`. **Teardown:** the run shuts down the emulator and simulator it booted (never one the owner had running) and removes its worktree after the merge.
 
 ### L6 — Publish
 
@@ -242,11 +243,11 @@ Who performs each transition: `classify()` (machine) · Step 2.5 (loop, read-onl
 | 4 | Reply templates file `docs/operations/feedback-reply-templates.md` | reviewable wording for review replies and, later, email |
 | 5 | Digest aging for `awaiting-merge` and `investigating` (days since) | the card should show what is stuck |
 | 6 | `qariah-boot-gate-verify` text: local-first, BrowserStack fallback (flagged in `regression-test-plan.md`) | doc drift |
-| 7 | Stage 2 automation when App Automate is purchased | the only blocked gate |
+| 7 | Stage 2 fleet automation when App Automate has minutes | the BrowserStack runner is the only blocked gate; a fired trigger holds a policy-mode PR for the owner |
 
 ### Negative constraints
 
-The graph will not: publish beyond internal TestFlight + Play internal · promote or change a production rollout · merge anything except a policy-mode auto-sprint PR with every gate green · draft code from an issue without a valid Evidence block · let a collector or template add `bug`/`crash`/`sentry` · post a review reply without the owner's numbers · close an issue or resolve a Sentry issue before the fix is in production (lifecycle close-on-fix on quiet machine lanes excepted) · use an LLM in the filing path · edit or re-run CI workflows (a new commit on its own draft is the only re-trigger) · automate Stage 2 or Stage 3 sign-off · send email or read a mailbox until the lane is built.
+The graph will not: publish beyond internal TestFlight + Play internal · promote or change a production rollout · merge anything except a policy-mode auto-sprint PR with every gate green, no fired Stage 2 trigger and no P0 case `NOT RUN — no device` · draft code from an issue without a valid Evidence block · let a collector or template add `bug`/`crash`/`sentry` · post a review reply without the owner's numbers · close an issue or resolve a Sentry issue before the fix is in production (lifecycle close-on-fix on quiet machine lanes excepted) · use an LLM in the filing path · edit or re-run CI workflows (a new commit on its own draft is the only re-trigger) · automate Stage 2 or Stage 3 sign-off · send email or read a mailbox until the lane is built.
 
 ### Open questions
 
