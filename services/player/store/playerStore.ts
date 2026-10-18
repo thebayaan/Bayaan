@@ -154,7 +154,9 @@ function settledAfterAutoPlay(
 async function loadTrackAtIndex(
   tracks: Track[],
   index: number,
-  startPosition = 0,
+  // @ai A function is read after the load ends, so a seek during the load
+  // wins over the position from before it (TECH_DEBT #271).
+  startAt: number | (() => number) = 0,
   autoPlay = false,
 ): Promise<LoadOutcome> {
   const track = tracks[index];
@@ -179,7 +181,7 @@ async function loadTrackAtIndex(
       index,
       title: track.title,
       url: track.url.substring(0, 50) + '...',
-      startPosition,
+      startPosition: typeof startAt === 'number' ? startAt : 'after the load', // @ai
       autoPlay,
     });
 
@@ -198,6 +200,7 @@ async function loadTrackAtIndex(
   // source. Do not seek or play; the caller settles 'ready', so Play shows,
   // and the next play() in the app loads the track again.
   if (!expoAudioService.holdsSource(track.url)) return 'loaded';
+  const startPosition = typeof startAt === 'function' ? startAt() : startAt; // @ai
 
   if (startPosition > 0) {
     if (__DEV__)
@@ -313,7 +316,7 @@ export const usePlayerStore = create<PlayerStoreState>()(
               const loaded = await loadTrackAtIndex(
                 queue.tracks,
                 queue.currentIndex,
-                get().playback.position,
+                () => get().playback.position, // @ai read after the load
                 false,
               );
               if (!loaded) return; // superseded by cleanup()/a newer load
@@ -1163,6 +1166,20 @@ export const usePlayerStore = create<PlayerStoreState>()(
 
 // Export singleton instance for use in service worker
 export const playerStore = usePlayerStore;
+
+// @ai TECH_DEBT #271: a load that timed out counts as held, so Play can start
+// it; when the player then reports an error, it holds no source. If the store
+// shows that track as playing, show Play again, so the next Play in the app
+// loads it. No reload here (TECH_DEBT #207). Test mocks of the service may
+// not have the method.
+expoAudioService.setSourceLostHandler?.(url => {
+  const {queue, playback} = usePlayerStore.getState();
+  if (queue.tracks[queue.currentIndex]?.url !== url) return;
+  if (playback.state !== 'playing' && playback.state !== 'buffering') return;
+  usePlayerStore.setState(state => ({
+    playback: {...state.playback, state: 'paused', buffering: false},
+  }));
+});
 
 export const updateQueue = async (tracks: Track[], targetIndex: number) => {
   const store = usePlayerStore.getState();

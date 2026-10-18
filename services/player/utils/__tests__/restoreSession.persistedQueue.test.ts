@@ -1203,4 +1203,42 @@ describe('playerStore.play() — a load of the shown track still runs (second re
       jest.useRealTimers();
     }
   });
+
+  it('M1: the load that play() starts times out, plays, then reports an error -> Play shows again, and the next Play loads the track', async () => {
+    await playlistSessionPaused();
+    const p = await restartNoSource(['silent']);
+    jest.useFakeTimers();
+    try {
+      const tap = usePlayerStore.getState().play();
+      await jest.advanceTimersByTimeAsync(5000 + 20);
+      await tap;
+      // The 5 s wait ended with no answer: the source counts as held.
+      expect(usePlayerStore.getState().playback.state).toBe('playing');
+
+      p.emit({error: 'Source error'}); // the late error
+
+      expect(expoAudioService.getCurrentUrl()).toBeNull();
+      expect(usePlayerStore.getState().playback.state).toBe('paused');
+      const next = usePlayerStore.getState().play();
+      await jest.advanceTimersByTimeAsync(50);
+      await next;
+      expect(p.sources).toEqual([cdnUrl('rw-b', 11), cdnUrl('rw-b', 11)]);
+      expect(usePlayerStore.getState().playback.state).toBe('playing');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('M4: a seek during the load that play() starts -> the user seek wins over the saved position', async () => {
+    await playlistSessionPaused();
+    const p = await restartNoSource();
+    const tap = usePlayerStore.getState().play();
+    await usePlayerStore.getState().seekTo(100);
+    await tap;
+    await sleep(20);
+
+    expect(p.currentTime).toBe(100);
+    expect(p.seekTo).not.toHaveBeenLastCalledWith(18);
+    expect(usePlayerStore.getState().playback.state).toBe('playing');
+  });
 });

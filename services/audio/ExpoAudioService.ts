@@ -71,6 +71,9 @@ class ExpoAudioService {
   // returns it, so playerStore.play() waits for the load before it plays.
   private loadingUrl: string | null = null;
   private loadingDone: Promise<void> | null = null;
+  // @ai Called with the URL when a load that timed out reports an error
+  // later (setSourceLostHandler). cleanup() keeps it.
+  private sourceLostHandler: ((url: string) => void) | null = null;
   private stateListeners: Set<StateListener> = new Set();
   private playbackState: PlaybackState = 'idle';
   private lastError: Error | null = null;
@@ -243,6 +246,7 @@ class ExpoAudioService {
       const ready = this.waitForLoaded(5000, () => {
         if (generation === this.loadGeneration && this.currentUrl === url) {
           this.currentUrl = null;
+          this.sourceLostHandler?.(url);
         }
       });
 
@@ -414,6 +418,16 @@ class ExpoAudioService {
    */
   getCurrentUrl(): string | null {
     return this.currentUrl;
+  }
+
+  /**
+   * @ai Set the function that hears of a source lost after its load timed
+   * out: the player reported an error after the 5 s wait (TECH_DEBT #271).
+   * playerStore uses it to show Play again. It must not reload the source
+   * (TECH_DEBT #207).
+   */
+  setSourceLostHandler(handler: ((url: string) => void) | null): void {
+    this.sourceLostHandler = handler;
   }
 
   /**
