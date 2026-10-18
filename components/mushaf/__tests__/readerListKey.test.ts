@@ -67,8 +67,10 @@ describe('readerListKey', () => {
     expect(readerListKey(open)).toBe(readerListKey(keyboard));
   });
 
-  it('ignores a width change below half a point', () => {
-    expect(readerListKey({screenWidth: 1032.2, facingPages: false})).toBe(
+  it('changes on a width change of a fraction of a point', () => {
+    // A paged list at page 600 moves by 600 x 0.3 pt = 180 pt for a 0.3 pt
+    // change: a rounded key would keep that list mounted.
+    expect(readerListKey({screenWidth: 1032.2, facingPages: false})).not.toBe(
       readerListKey({screenWidth: 1031.9, facingPages: false}),
     );
   });

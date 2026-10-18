@@ -8,7 +8,8 @@
 //
 // The key names the geometry that the pixel offset depends on:
 //   - the item width (`metrics.screenWidth`, which `getItemLayout` uses),
-//     rounded to whole points;
+//     exactly: a change of a fraction of a point under a mounted list moves
+//     the page by index x the change (page 600 x 0.4 pt = 240 pt);
 //   - the item shape: one page, or a spread of two facing pages.
 // A rotation changes the width, so it remounts the list as before (#258).
 // A window resize that keeps the orientation (iPad Split View, Stage Manager
@@ -27,5 +28,5 @@ export function readerListKey(
   metrics: Pick<MushafLayoutMetrics, 'screenWidth' | 'facingPages'>,
 ): string {
   const shape = metrics.facingPages ? 'spreads' : 'pages';
-  return `${shape}-${Math.round(metrics.screenWidth)}`;
+  return `${shape}-${metrics.screenWidth}`;
 }
