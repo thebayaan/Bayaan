@@ -168,6 +168,9 @@ export function RecentReadingCarousel({
     <HeroSection
       mainHero={
         <FlatList
+          // @ai — a new card width remounts the list at its start: with the
+          // old scroll offset, snapToInterval would stop between two cards.
+          key={`cards-${cardWidth}`}
           data={entries}
           keyExtractor={keyExtractor}
           renderItem={renderItem}

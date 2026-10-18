@@ -6,7 +6,7 @@
 // while the window is still in landscape. The cards must follow the live
 // window width.
 import React from 'react';
-import {Dimensions, StyleSheet, View} from 'react-native';
+import {Dimensions, FlatList, StyleSheet, View} from 'react-native';
 import {act, render} from '@testing-library/react-native';
 
 jest.mock('expo-router', () => ({
@@ -72,6 +72,19 @@ describe('RecentReadingCarousel card width', () => {
       </View>,
     );
     expect(cardWidths(root)).toEqual([314, 314]); // 402 × 0.78
+  });
+
+  it('remounts the list when the card width changes', () => {
+    // The old scroll offset with the new snap interval would stop the list
+    // between two cards.
+    setWindow(402, 874);
+    const root = render(<Carousel historySize={5} />);
+    const first = root.UNSAFE_getByType(FlatList);
+    setWindow(820, 1180);
+    expect(root.UNSAFE_getByType(FlatList)).not.toBe(first);
+    const second = root.UNSAFE_getByType(FlatList);
+    setWindow(820, 1000); // the height only: the cards keep their width
+    expect(root.UNSAFE_getByType(FlatList)).toBe(second);
   });
 
   it('changes the width when the window changes', () => {
