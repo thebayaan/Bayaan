@@ -157,17 +157,72 @@ describe('usePageDrawReport', () => {
     expect(mockPageDrew).toHaveBeenCalledTimes(1);
   });
 
-  it('does not report the commit of a turn (a new frame), but the next draw', () => {
+  it('marks a commit with a new frame, and only that commit', () => {
+    // The native stage ignores a new-frame draw only during a turn (the
+    // turn's own commits). The immersive mode's safe area is a new frame
+    // with no turn: it must reach the stage.
     const view = render(reader(50));
     act(() => reveal());
-    // The turn: a new size and safe area, in one or more commits.
     view.rerender(reader(50, '#000', LANDSCAPE_FRAME));
-    expect(mockPageDrew).not.toHaveBeenCalled();
-    // The page draws again at the new frame: a draw.
+    expect(mockPageDrew).toHaveBeenCalled();
+    expect(
+      new Set(mockPageDrew.mock.calls.map(([newFrame]) => newFrame)),
+    ).toEqual(new Set([true]));
+    mockPageDrew.mockClear();
+    // The page draws again at the same frame: a plain draw.
     act(() => useHighlight.setState({verse: '3:2'}));
-    expect(mockPageDrew).toHaveBeenCalledTimes(1);
+    expect(mockPageDrew.mock.calls).toEqual([[false]]);
+    mockPageDrew.mockClear();
     view.rerender(reader(50, '#111', LANDSCAPE_FRAME));
-    expect(mockPageDrew.mock.calls.length).toBeGreaterThan(1);
+    expect(mockPageDrew).toHaveBeenCalled();
+    expect(
+      mockPageDrew.mock.calls.every(([newFrame]) => newFrame === false),
+    ).toBe(true);
+  });
+
+  it('reports a draw after a render that React discarded (render-safe)', async () => {
+    // A transition renders the page view with a new frame and suspends, so
+    // React discards that render. A commit of the renderer alone follows: a
+    // plain draw. A ref written during the discarded render would mark it.
+    const never = new Promise<never>(() => undefined);
+    function Suspends({on}: {on: boolean}) {
+      if (on) throw never;
+      return null;
+    }
+    function Tree({frame, suspend}: {frame: string; suspend: boolean}) {
+      return (
+        <MushafRotationStage
+          orientation="portrait"
+          metrics={PORTRAIT}
+          currentPage={50}
+          paged
+          isBookLayout
+          backdropColor="#eee">
+          <React.Suspense fallback={null}>
+            <PageView page={50} color="#000" frame={frame} />
+            <Suspends on={suspend} />
+          </React.Suspense>
+        </MushafRotationStage>
+      );
+    }
+    let setTree: (t: {frame: string; suspend: boolean}) => void = () =>
+      undefined;
+    function Host() {
+      const [tree, set] = useState({frame: PORTRAIT_FRAME, suspend: false});
+      setTree = set;
+      return <Tree {...tree} />;
+    }
+    render(<Host />);
+    act(() => reveal());
+    mockPageDrew.mockClear();
+    await act(async () => {
+      React.startTransition(() =>
+        setTree({frame: LANDSCAPE_FRAME, suspend: true}),
+      );
+    });
+    expect(mockPageDrew).not.toHaveBeenCalled();
+    act(() => useHighlight.setState({verse: '3:2'}));
+    expect(mockPageDrew.mock.calls).toEqual([[false]]);
   });
 
   it("ignores the draws of a page that is not the reader's page", () => {

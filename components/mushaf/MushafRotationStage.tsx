@@ -20,7 +20,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {View, type ColorValue} from 'react-native';
+import {View, useWindowDimensions, type ColorValue} from 'react-native';
 import {
   RotationStage,
   type RotationStageHandle,
@@ -42,11 +42,12 @@ export type RotationStageNotes = {
   notePagePainted: (page: number) => void;
   /**
    * A page has drawn again, for any reason: a commit after its mount, but
-   * the reveal and a turn's new frame (pageDrawReport.ts). The stage then
-   * drops its portrait snapshot of that page: the snapshot may no longer
-   * show what the page shows (#272).
+   * the reveal (pageDrawReport.ts). The stage then drops its portrait
+   * snapshot of that page: the snapshot may no longer show what the page
+   * shows (#272). `newFrame`: the commit brought a new page size or safe
+   * area; the native stage ignores such a draw only during a turn.
    */
-  notePageDrawn: (page: number) => void;
+  notePageDrawn: (page: number, newFrame: boolean) => void;
   /** The phone-landscape page scroller of `page` scrolled to `y`. */
   noteScrollY: (page: number, y: number) => void;
 };
@@ -104,6 +105,13 @@ type Props = {
   paged: boolean;
   isBookLayout: boolean;
   backdropColor: ColorValue;
+  /**
+   * The status bar is hidden (the reader's immersive mode). A change moves
+   * the page labels, sometimes with no commit of the page (a Home-button
+   * iPhone in landscape has no status bar to hide): the stage drops its
+   * portrait snapshot (#272).
+   */
+  statusBarHidden?: boolean;
   children: React.ReactNode;
 };
 
@@ -114,6 +122,7 @@ export function MushafRotationStage({
   paged,
   isBookLayout,
   backdropColor,
+  statusBarHidden = false,
   children,
 }: Props) {
   const stageRef = useRef<RotationStageHandle>(null);
@@ -190,6 +199,23 @@ export function MushafRotationStage({
   const currentPageRef = useRef(currentPage);
   currentPageRef.current = currentPage;
 
+  // Changes that move what the page shows with no commit of the page: the
+  // status bar (the page labels' offset) and the system text size (the
+  // labels scale natively). Each drops the portrait snapshot (#272).
+  const {fontScale} = useWindowDimensions();
+  const chromeRef = useRef({statusBarHidden, fontScale});
+  useLayoutEffect(() => {
+    const last = chromeRef.current;
+    if (
+      last.statusBarHidden === statusBarHidden &&
+      last.fontScale === fontScale
+    ) {
+      return;
+    }
+    chromeRef.current = {statusBarHidden, fontScale};
+    stageRef.current?.pageDrew(false);
+  }, [statusBarHidden, fontScale]);
+
   const pagedRef = useRef(paged);
   pagedRef.current = paged;
   const metricsRef = useRef(metrics);
@@ -237,8 +263,10 @@ export function MushafRotationStage({
         );
         if (isTurnReady(progressRef.current)) report();
       },
-      notePageDrawn: page => {
-        if (page === currentPageRef.current) stageRef.current?.pageDrew();
+      notePageDrawn: (page, newFrame) => {
+        if (page === currentPageRef.current) {
+          stageRef.current?.pageDrew(newFrame);
+        }
       },
       noteScrollY: (page, y) => {
         scrollRef.current = {page, y};

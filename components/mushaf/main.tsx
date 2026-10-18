@@ -1253,6 +1253,8 @@ export default function MushafViewer({
         currentPage={currentPage}
         paged={!isVertical && viewMode === 'mushaf'}
         isBookLayout={isBookLayout}
+        // @ai — the same value as <StatusBar hidden> below (#272).
+        statusBarHidden={isImmersive && !isSearchMode}
         backdropColor={
           isVertical
             ? readingColors.background

@@ -51,10 +51,11 @@ import UIKit.UIGestureRecognizerSubclass
 //        `pictureQuietTime` (a draw that JS has reported may not be on screen
 //        yet);
 //      - JS reports each later draw of that page (`pageDrew`): each commit of
-//        its page view or its renderer, for any reason, but for the mount, the
-//        reveal and a commit with a new frame (the turn itself). The stage
-//        drops the snapshot at once, also from the cover of a turn in
-//        progress;
+//        its page view or its renderer, for any reason, but for the mount and
+//        the reveal, and a change of the status bar or the system text size.
+//        The stage drops the snapshot at once, also from the cover of a turn
+//        in progress. Only a draw with a new frame (size or safe area) while
+//        a turn is in progress does not count: that is the turn itself;
 //      - a turn back uses it only for the same page and size, and only after
 //        the turn's mapping has placed it.
 
@@ -97,8 +98,8 @@ public class RotationStageModule: Module {
       AsyncFunction("markReady") { (view: RotationStageView, token: Int, orientation: String, options: RotationStageReady) in
         view.markReady(token: token, orientation: orientation, options: options)
       }.runOnQueue(.main)
-      AsyncFunction("pageDrew") { (view: RotationStageView) in
-        view.pageDrew()
+      AsyncFunction("pageDrew") { (view: RotationStageView, newFrame: Bool) in
+        view.pageDrew(newFrame: newFrame)
       }.runOnQueue(.main)
     }
   }
@@ -257,8 +258,13 @@ final class RotationStageView: ExpoView, UIGestureRecognizerDelegate {
     portraitPicture = (picture, bounds.size, testID)
   }
 
-  /// JS: the page drew again. Any snapshot of it may be stale now.
-  func pageDrew() {
+  /// JS: the page drew again. Any snapshot of it may be stale now. A draw
+  /// with a new frame (size or safe area) during a turn is the turn itself:
+  /// its commit reaches the stage after the turn began (the mount of the
+  /// same commit resized the stage). At any other time a new frame drops the
+  /// snapshot too (for example the safe area of the immersive mode).
+  func pageDrew(newFrame: Bool) {
+    if newFrame, cover != nil { return }
     lastPageDraw = CACurrentMediaTime()
     portraitPicture = nil
     if let picture = turnPicture {

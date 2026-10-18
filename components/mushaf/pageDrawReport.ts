@@ -12,11 +12,14 @@
 // (DKPageView in main.tsx) or of its renderer (SkiaPage, QCFPage). Every
 // change of the page picture passes through one of these commits: the Canvas
 // children of the renderers read no store, context or other external value
-// (pageDrawReport.test.ts holds this). Three commits do not count: the mount
-// (the page draws for the first time), the reveal (the page view shows the
-// page that has just painted) and a commit with a new page frame (a new size
-// or safe area: the commit of a turn, which the turn's own cover hides).
-import {useCallback, useLayoutEffect, useRef} from 'react';
+// (pageDrawReport.test.ts holds this). Two commits are not reported: the
+// mount (the page draws for the first time) and the reveal (the page view
+// shows the page that has just painted). A commit with a new page frame (a
+// new size or safe area) is reported with `newFrame`: the native stage
+// ignores it only while a turn is in progress (the turn's own commits, which
+// its cover hides), and drops the snapshot for it at any other time (for
+// example the safe area of the immersive mode).
+import {useCallback, useInsertionEffect, useLayoutEffect, useRef} from 'react';
 import type {EdgeInsets} from 'react-native-safe-area-context';
 import type {MushafLayoutMetrics} from './constants';
 import {useMushafRotationStage} from './MushafRotationStage';
@@ -32,12 +35,17 @@ export function pageFrameKey(
   return `${JSON.stringify(metrics)}|${top},${right},${bottom},${left}`;
 }
 
+/** What the commit of the page view in progress changed. */
+type CommitChange = {reveal: boolean; newFrame: boolean};
+const NO_CHANGE: CommitChange = {reveal: false, newFrame: false};
+
 /**
  * For the page view of `page`: reports its own commits and gives the
  * `onDraw` callback for its renderer. `ready` is the page view's reveal state
  * (true once the renderer has painted). `frame` is the page view's frame
  * (pageFrameKey). Neither the page view nor its renderer, which renders again
- * in the same commit, reports the reveal commit or a commit with a new frame.
+ * in the same commit, reports the reveal commit; both report a commit with a
+ * new frame with `newFrame`.
  */
 export function usePageDrawReport(
   page: number,
@@ -45,27 +53,34 @@ export function usePageDrawReport(
   frame: string,
 ): () => void {
   const stage = useMushafRotationStage();
-  // `ready` and `frame` at the last commit of the page view. During a
-  // render, a ready page that was not ready at the last commit is the reveal
-  // commit, and a frame that is not the last committed one is a turn commit.
+  // `ready` and `frame` at the last commit of the page view.
   const committedRef = useRef({ready, frame});
-  const skipRef = useRef(false);
-  skipRef.current =
-    (ready && !committedRef.current.ready) ||
-    frame !== committedRef.current.frame;
+  // What the commit of the page view in progress changed: NO_CHANGE between
+  // commits, so that a commit of the renderer alone is a plain draw. Both
+  // refs change only in commit-phase effects, never in render: a render that
+  // React discards changes nothing. The insertion effect runs in the
+  // mutation phase, before every layout effect of the same commit (the
+  // renderer's first, then the one below).
+  const changeRef = useRef<CommitChange>(NO_CHANGE);
+  useInsertionEffect(() => {
+    const last = committedRef.current;
+    changeRef.current = {
+      reveal: ready && !last.ready,
+      newFrame: frame !== last.frame,
+    };
+    committedRef.current = {ready, frame};
+  });
 
   const report = useCallback(() => {
-    if (!skipRef.current) stage.notePageDrawn(page);
+    const {reveal, newFrame} = changeRef.current;
+    if (!reveal) stage.notePageDrawn(page, newFrame);
   }, [stage, page]);
 
-  // Children run their layout effects first: the renderer reports before
-  // this effect ends the skipped commit.
   const mountedRef = useRef(false);
   useLayoutEffect(() => {
     if (mountedRef.current) report();
     mountedRef.current = true;
-    committedRef.current = {ready, frame};
-    skipRef.current = false;
+    changeRef.current = NO_CHANGE;
   });
   return report;
 }

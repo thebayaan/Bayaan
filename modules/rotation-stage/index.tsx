@@ -68,9 +68,11 @@ export type RotationStageHandle = {
   ) => void;
   /**
    * The shown view drew again: the stage drops its portrait snapshot, which
-   * may no longer show what the view shows.
+   * may no longer show what the view shows. `newFrame`: the draw came with a
+   * new size or safe area; during a turn that is the turn itself, and the
+   * stage keeps the snapshot.
    */
-  pageDrew: () => void;
+  pageDrew: (newFrame: boolean) => void;
 };
 
 type NativeHandle = {
@@ -79,7 +81,7 @@ type NativeHandle = {
     orientation: string,
     options: RotationStageReady,
   ) => Promise<void>;
-  pageDrew: () => Promise<void>;
+  pageDrew: (newFrame: boolean) => Promise<void>;
 };
 
 let NativeStage: React.ComponentType<
@@ -114,8 +116,8 @@ export const RotationStage = forwardRef<
           // The view left the screen; there is nothing to uncover.
         });
       },
-      pageDrew: () => {
-        nativeRef.current?.pageDrew()?.catch(() => {
+      pageDrew: newFrame => {
+        nativeRef.current?.pageDrew(newFrame)?.catch(() => {
           // The view left the screen; it keeps no snapshot then.
         });
       },
