@@ -361,6 +361,63 @@ describe('M4 — the open-check marker (re-review hardenings)', () => {
     expect(await AsyncStorage.getItem(ACCOUNT_KEY)).toBe(HASH_B);
     expect(await AsyncStorage.getItem(PENDING_KEY)).toBeNull();
   });
+
+  // TECH_DEBT #250: a sign-in that starts while the close reads the marker.
+  it('a close does not remove the marker of a sign-in during its read', async () => {
+    await seedAccountA();
+    await markAccountCheckPending(); // B signs in
+    signedInAs('sub-b');
+
+    // Hold the close's marker read (the first read of the marker after the
+    // check stores account B). The read returns the value from its start.
+    const getItem = AsyncStorage.getItem as jest.Mock;
+    const realGetItem = getItem.getMockImplementation() as (
+      key: string,
+    ) => Promise<string | null>;
+    const hold: {release: (() => void) | null; used: boolean} = {
+      release: null,
+      used: false,
+    };
+    getItem.mockImplementation(async (key: string) => {
+      const value = await realGetItem(key);
+      if (
+        key === PENDING_KEY &&
+        !hold.used &&
+        (await realGetItem(ACCOUNT_KEY)) === HASH_B
+      ) {
+        hold.used = true;
+        await new Promise<void>(resolve => {
+          hold.release = resolve;
+        });
+      }
+      return value;
+    });
+
+    try {
+      const checkB = ensureAccountVerified();
+      await settleUntil(() => hold.release !== null);
+      expect(hold.release).not.toBeNull();
+
+      // B signs out and signs in again while the close waits for its read.
+      await markAccountCheckPending();
+      const markerNew = await AsyncStorage.getItem(PENDING_KEY);
+      expect(markerNew).not.toBeNull();
+      hold.release?.();
+
+      expect(await checkB).toMatchObject({accountHash: HASH_B});
+      // Before the fix, the late close removed the marker of the new sign-in.
+      expect(await AsyncStorage.getItem(PENDING_KEY)).toBe(markerNew);
+    } finally {
+      getItem.mockImplementation(realGetItem);
+    }
+
+    // The new sign-in still gets its own check, and that check closes it.
+    mockFetchQfUserInfo.mockClear();
+    const next = await ensureAccountVerified();
+    expect(mockFetchQfUserInfo).toHaveBeenCalledTimes(1);
+    expect(next).toMatchObject({kind: 'ok', change: 'same'});
+    expect(await AsyncStorage.getItem(PENDING_KEY)).toBeNull();
+  });
 });
 
 describe('isAccountLinkedNote', () => {

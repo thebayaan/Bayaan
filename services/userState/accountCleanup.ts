@@ -136,12 +136,22 @@ export async function markAccountCheckPending(): Promise<void> {
  * the one the check started with, and it clears `checkRequired` only when no
  * new sign-in happened. So a check for account A cannot close the check of
  * account B.
+ *
+ * TECH_DEBT #250: a `markAccountCheckPending()` can start while the marker
+ * read below waits. The read then returns the old marker, and the new sign-in
+ * writes its own marker. So the generation is compared again after the read,
+ * in the same synchronous step as the remove call. `markAccountCheckPending()`
+ * changes the generation before its first await, so an unchanged generation
+ * here means that no new sign-in started. A sign-in that starts after the
+ * remove call queues its marker write after the remove, and AsyncStorage
+ * runs the calls in order.
  */
 async function closeAccountCheck(
   generation: number,
   startMarker: string | null,
 ): Promise<void> {
   const current = await AsyncStorage.getItem(ACCOUNT_CHECK_PENDING_KEY);
+  if (generation !== checkGeneration) return;
   if (current === startMarker) {
     await AsyncStorage.removeItem(ACCOUNT_CHECK_PENDING_KEY);
   }
