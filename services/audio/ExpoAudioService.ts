@@ -66,10 +66,11 @@ class ExpoAudioService {
   // @ai The source that the player holds: set when a load ends, cleared when
   // the player reports a load error (TECH_DEBT #271).
   private currentUrl: string | null = null;
-  // @ai The source of the newest loadTrack() while it runs, the player wait
-  // included. hasSourceFor() reads it, so a play() during the boot restore
-  // load does not start a second load.
+  // @ai The source of the newest loadTrack() while it runs (the player wait
+  // included), and a promise that settles when that load ends. runningLoad()
+  // returns it, so playerStore.play() waits for the load before it plays.
   private loadingUrl: string | null = null;
+  private loadingDone: Promise<void> | null = null;
   private stateListeners: Set<StateListener> = new Set();
   private playbackState: PlaybackState = 'idle';
   private lastError: Error | null = null;
@@ -183,7 +184,17 @@ class ExpoAudioService {
    * Load a track from a URL.
    * Uses the player's replace method to load new audio.
    */
-  async loadTrack(url: string): Promise<void> {
+  loadTrack(url: string): Promise<void> {
+    const load = this.loadSource(url);
+    // @ai For runningLoad(): it settles when the load ends, and never rejects.
+    this.loadingDone = load.then(
+      () => undefined,
+      () => undefined,
+    );
+    return load;
+  }
+
+  private async loadSource(url: string): Promise<void> {
     // @ai REPORT-ONLY playback-health: a new source ends the previous attempt.
     // Before the player check, so a load that throws still spends the store's
     // load-then-play mark.
@@ -317,6 +328,10 @@ class ExpoAudioService {
       let seenUnloaded = false;
       // @ai After a timeout the listener stays, to see a late error.
       let watchLate = false;
+      // @ai An error that comes before the new source reports isLoaded:false,
+      // within the grace window below, can belong to the PREVIOUS source. It
+      // only counts if the new source never reports loading (see the timer).
+      let earlyError = false;
       const armedAt = Date.now();
       // Prefer to observe an isLoaded:false (the new source has begun loading)
       // before accepting isLoaded:true — otherwise a stale periodic status
@@ -350,7 +365,7 @@ class ExpoAudioService {
         if (__DEV__) {
           console.warn('[ExpoAudioService] Timeout waiting for track to load');
         }
-        finish('timeout');
+        finish(earlyError ? 'error' : 'timeout'); // @ai
       }, timeoutMs);
 
       const sub = player.addListener(
@@ -371,12 +386,17 @@ class ExpoAudioService {
             return;
           }
           if (failed) {
+            if (!seenUnloaded && Date.now() - armedAt < acceptStaleAfterMs) {
+              earlyError = true;
+              return;
+            }
             finish('error');
             return;
           }
           // @ai-end
           if (!status?.isLoaded) {
             seenUnloaded = true;
+            earlyError = false; // @ai The new source loads: that error was old.
             return;
           }
           // isLoaded === true: accept once the new source has confirmed loading
@@ -397,13 +417,22 @@ class ExpoAudioService {
   }
 
   /**
-   * @ai True when `url` is the source that the player holds, or the source
-   * of the load that runs now. playerStore.play() loads the shown track when
-   * this is false (TECH_DEBT #271): a restore that loaded nothing, a load that
-   * failed, or a queue that hydrated after the restore ran.
+   * @ai True when the player holds `url`: its load ended with no load error
+   * (TECH_DEBT #271). False when it never loaded, when the load failed, or
+   * while it still loads (see runningLoad()).
    */
-  hasSourceFor(url: string): boolean {
-    return this.currentUrl === url || this.loadingUrl === url;
+  holdsSource(url: string): boolean {
+    return this.currentUrl === url;
+  }
+
+  /**
+   * @ai While a load of `url` runs, a promise that settles (never rejects)
+   * when it ends; otherwise null. playerStore.play() waits for it, then
+   * checks holdsSource(), so it does not play a source that is still loading
+   * or that failed (TECH_DEBT #271).
+   */
+  runningLoad(url: string): Promise<void> | null {
+    return this.loadingUrl === url ? this.loadingDone : null;
   }
 
   // ========== PLAYBACK CONTROLS ==========

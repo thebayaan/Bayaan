@@ -42,7 +42,8 @@ jest.mock('@/services/audio/ExpoAudioService', () => ({
     getDuration: jest.fn(() => 120),
     getIsLoaded: jest.fn(() => true),
     // @ai The source of each load stays loaded (TECH_DEBT #271).
-    hasSourceFor: jest.fn(() => true),
+    holdsSource: jest.fn(() => true),
+    runningLoad: jest.fn(() => null),
     getCurrentTime: jest.fn(() => 0),
     getIsPlaying: jest.fn(() => false),
     setRate: jest.fn(),

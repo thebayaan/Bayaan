@@ -194,10 +194,10 @@ async function loadTrackAtIndex(
     diagBreadcrumb('play:load-superseded', {index});
     return false;
   }
-  // @ai The player reported a load error (TECH_DEBT #271): the track has no
-  // source. Do not seek or play it; the caller settles 'ready', so Play shows,
-  // and the next play() loads the track again.
-  if (!expoAudioService.hasSourceFor(track.url)) return 'loaded';
+  // @ai The player reported a load error (TECH_DEBT #271): it holds no
+  // source. Do not seek or play; the caller settles 'ready', so Play shows,
+  // and the next play() in the app loads the track again.
+  if (!expoAudioService.holdsSource(track.url)) return 'loaded';
 
   if (startPosition > 0) {
     if (__DEV__)
@@ -273,18 +273,20 @@ export const usePlayerStore = create<PlayerStoreState>()(
       // Playback Actions
       play: async () => {
         diagBreadcrumb('playback', {action: 'play'});
-        // @ai-start TECH_DEBT #271: the shown track has no source, and no load
-        // runs for it. Examples: a restore that loaded nothing, a load that
-        // failed, or a queue that hydrated after the restore ran.
-        // player.play() would then show Pause with no audio. So load the
-        // track at the saved position first, then play it below. The load
-        // does not autoplay: the play below keeps the early-tap rules
-        // (#218 part 5), and a pause during the load cancels the play.
+        // @ai-start TECH_DEBT #271: the player does not hold the shown track.
+        // Examples: a restore that loaded nothing, a load that failed, a
+        // queue that hydrated after the restore ran, or a load that still
+        // runs (the boot restore, or the load of an earlier tap).
+        // player.play() would then show Pause with no audio. So first wait
+        // for the running load of that track, or load it at the saved
+        // position (no autoplay), and play below only when the player holds
+        // it. The play below keeps the early-tap rules (#218 part 5). This
+        // never re-loads a source that the player holds (TECH_DEBT #207).
         const {queue} = get();
         const shown = queue.tracks[queue.currentIndex];
-        if (shown?.url && !expoAudioService.hasSourceFor(shown.url)) {
-          // A 'loading' state that is gone after the load means a pause
-          // (or another action) during the load.
+        if (shown?.url && !expoAudioService.holdsSource(shown.url)) {
+          // A 'loading' state that is gone after the wait means a pause (or
+          // another action) during the wait: no play.
           const settleNoPlay = () =>
             set(state => ({
               loading: {...state.loading, trackLoading: false},
@@ -301,18 +303,26 @@ export const usePlayerStore = create<PlayerStoreState>()(
                 state: 'loading' as StorePlaybackState,
               },
             }));
-            const loaded = await loadTrackAtIndex(
-              queue.tracks,
-              queue.currentIndex,
-              get().playback.position,
-              false,
-            );
-            if (!loaded) return; // superseded by cleanup()/a newer load
+            const running = expoAudioService.runningLoad(shown.url);
+            if (running) {
+              const waitOpId = playOpId;
+              await running;
+              // A newer load or a cleanup() owns the state now.
+              if (waitOpId !== playOpId) return;
+            } else {
+              const loaded = await loadTrackAtIndex(
+                queue.tracks,
+                queue.currentIndex,
+                get().playback.position,
+                false,
+              );
+              if (!loaded) return; // superseded by cleanup()/a newer load
+            }
             if (
               get().playback.state !== 'loading' ||
-              !expoAudioService.hasSourceFor(shown.url)
+              !expoAudioService.holdsSource(shown.url)
             ) {
-              // A pause during the load, or the load failed: no play.
+              // A pause during the wait, or the load failed: no play.
               settleNoPlay();
               return;
             }

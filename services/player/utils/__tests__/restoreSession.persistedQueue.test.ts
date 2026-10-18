@@ -860,7 +860,7 @@ describe('playerStore.play() — the shown track has no source (TECH_DEBT #271)'
   it('R3b: the player reports a load error (a failed stream) -> no source is recorded, and a tap on Play loads it again', async () => {
     await playlistSessionPaused();
     const p = await restartAndRestore(['error-status']);
-    expect(expoAudioService.hasSourceFor(cdnUrl('rw-b', 11))).toBe(false);
+    expect(expoAudioService.holdsSource(cdnUrl('rw-b', 11))).toBe(false);
 
     await usePlayerStore.getState().play();
 
@@ -1095,5 +1095,112 @@ describe('restoreSession — the Sprint 45 guarantees on the saved-queue path', 
     const p = await restartAndRestore();
 
     await expectTapOnPlayPlaysShownTrack(p, 18);
+  });
+});
+
+describe('playerStore.play() — a load of the shown track still runs (second review, 2026-10-18)', () => {
+  /** Restart with the saved queue and no restore load: no source yet. */
+  async function restartNoSource(
+    failures: LoadFailure[] = [],
+  ): Promise<FakeAudioPlayer> {
+    await restart();
+    const p = new FakeAudioPlayer();
+    p.failures = failures;
+    inject(p);
+    return p;
+  }
+
+  it('N1: an early tap while the restore load waits, and that load fails -> no play, Play shows', async () => {
+    await playlistSessionPaused();
+    await restartWithoutPlayer(); // the restore load waits for the player
+    const tap = usePlayerStore.getState().play();
+    await sleep(10);
+    const p = new FakeAudioPlayer();
+    p.failures = ['error-status'];
+    inject(p);
+    await tap;
+    await sleep(60);
+
+    expect(expoAudioService.getCurrentUrl()).toBeNull();
+    expect(p.play).not.toHaveBeenCalled();
+    expect(usePlayerStore.getState().playback.state).toBe('paused');
+    expect(usePlayerStore.getState().loading.trackLoading).toBe(false);
+  });
+
+  it('N2: a double tap during the load that play() starts -> one load, the seek to the saved position before player.play()', async () => {
+    await playlistSessionPaused();
+    const p = await restartNoSource();
+    const t1 = usePlayerStore.getState().play();
+    expect(usePlayerStore.getState().playback.state).toBe('loading');
+    const t2 = usePlayerStore.getState().play();
+    await Promise.all([t1, t2]);
+    await sleep(30);
+
+    expect(p.sources).toEqual([cdnUrl('rw-b', 11)]);
+    expect(p.seekTo).toHaveBeenCalledWith(18);
+    expect(p.seekTo.mock.invocationCallOrder[0]).toBeLessThan(
+      p.play.mock.invocationCallOrder[0],
+    );
+    expect(usePlayerStore.getState().playback.state).toBe('playing');
+    expect(usePlayerStore.getState().loading.trackLoading).toBe(false);
+  });
+
+  it('N3: a double tap during the load that play() starts, and the load fails -> no play, Play shows', async () => {
+    await playlistSessionPaused();
+    const p = await restartNoSource(['error-status']);
+    const t1 = usePlayerStore.getState().play();
+    const t2 = usePlayerStore.getState().play();
+    await Promise.all([t1, t2]);
+    await sleep(30);
+
+    expect(p.play).not.toHaveBeenCalled();
+    expect(usePlayerStore.getState().playback.state).toBe('paused');
+    expect(usePlayerStore.getState().loading.trackLoading).toBe(false);
+  });
+
+  // The review's N7 expected 'playing' after updateQueue() alone. updateQueue()
+  // settles 'ready' after its autoplay load, here and upstream, and the UI
+  // calls play() next. So the checks here are the source and the next play().
+  it('N7: an error event of the PREVIOUS source arrives after the new load starts to listen -> the new source counts, and play() does not load it again', async () => {
+    startFirstSession();
+    await usePlayerStore
+      .getState()
+      .updateQueue([catalogTrack('reciter-b', 11)], 0);
+    expect(expoAudioService.getCurrentUrl()).toBe(cdnUrl('rw-b', 11));
+    const replace = player.replace.getMockImplementation();
+    if (!replace) throw new Error('no replace mock');
+    player.replace.mockImplementationOnce(async (src: {uri: string}) => {
+      player.emit({error: 'old source: connection reset'}); // queued for B:11
+      return replace(src);
+    });
+
+    await usePlayerStore
+      .getState()
+      .updateQueue([catalogTrack('reciter-a', 2)], 0);
+    await sleep(30);
+    expect(expoAudioService.getCurrentUrl()).toBe(cdnUrl('rw-a', 2));
+
+    await usePlayerStore.getState().play();
+    expect(player.sources).toEqual([cdnUrl('rw-b', 11), cdnUrl('rw-a', 2)]);
+    expect(usePlayerStore.getState().playback.state).toBe('playing');
+  });
+
+  it('N7b: an error with no sign that the new source loads -> the load counts as failed at the timeout', async () => {
+    jest.useFakeTimers();
+    try {
+      startFirstSession();
+      player.replace.mockImplementationOnce(async (src: {uri: string}) => {
+        player.sources.push(src.uri);
+        player.emit({error: 'Source error'}); // at once, before isLoaded:false
+      });
+      const load = expoAudioService.loadTrack(cdnUrl('rw-b', 11));
+      await jest.advanceTimersByTimeAsync(5000);
+      await load;
+
+      expect(expoAudioService.getCurrentUrl()).toBeNull();
+      expect(expoAudioService.holdsSource(cdnUrl('rw-b', 11))).toBe(false);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
