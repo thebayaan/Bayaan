@@ -8,11 +8,11 @@
 # (restorePersistedQueue).
 #
 # The check (Android): after the relaunch and the tap, the elapsed time in the full
-# player moves past 0:15. The flow pauses as soon as Pause shows (a short settle wait, because
-# Maestro waits up to ~10 s for a playing screen to settle), so the restored position
-# is a few seconds. With the defect the time stays frozen at the restored position.
-# A first version paused after an 8 s wait plus the settle wait, so it paused near
-# 0:20 and the check passed on the defective build too.
+# player moves past 0:35. With the defect the time stays frozen at the restored
+# position. Maestro waits up to ~10 s for a playing screen to settle after a tap, so
+# the play and pause taps use short settle waits; even so, the restored position was
+# up to ~15 s on the emulator. A first version paused after an 8 s wait plus the
+# settle wait, near 0:20, and its 0:20 check passed on the defective build too.
 # The flow cannot hear audio; the Jest suite restoreSession.persistedQueue.test.ts
 # checks the loaded source, and the device notes check `dumpsys media_session`.
 appId: com.qariah.app
@@ -58,6 +58,7 @@ tags:
 - tapOn:
     text: '.*11. Hud.*'
     index: 0
+    waitToSettleTimeoutMs: 1000
 - extendedWaitUntil:
     visible:
       id: 'mini-player-play-pause'
@@ -78,7 +79,7 @@ tags:
     clearState: false
 
 # 5. The restored track shows. Tap Play, open the full player, and wait for the
-#    elapsed time to pass 0:15.
+#    elapsed time to pass 0:35.
 - extendedWaitUntil:
     visible:
       id: 'mini-player-play-pause'
@@ -97,5 +98,5 @@ tags:
       platform: Android
     commands:
       - extendedWaitUntil:
-          visible: '0:(1[5-9]|[2-5][0-9])'
-          timeout: 40000
+          visible: '0:(3[5-9]|[4-5][0-9])'
+          timeout: 60000
