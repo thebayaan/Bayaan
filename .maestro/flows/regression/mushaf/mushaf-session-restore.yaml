@@ -34,7 +34,8 @@ tags:
     timeout: 8000
 - tapOn: '.*Al-Baqarah.*'
 - extendedWaitUntil:
-    visible: 'Mushaf settings'
+    visible:
+      id: 'mushaf-settings-button'
     timeout: 10000
 
 # 2. Kill the process. Session state is persisted; DK service state is not.
@@ -51,5 +52,6 @@ tags:
 #    app/mushaf.tsx renders only a spinner until dkReady, so the label proves
 #    the reader rendered. A text match on the surah name fails on iOS (#259).
 - extendedWaitUntil:
-    visible: 'Mushaf settings'
+    visible:
+      id: 'mushaf-settings-button'
     timeout: 20000

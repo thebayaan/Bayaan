@@ -83,9 +83,23 @@ function readBootVersion(): {version: string; build: string} {
  */
 export function qariahBootStarted(): void {
   guardHook('qariahBootStarted', () => {
+    if (carRootBootsFirst) return;
+    sentinelActive = true;
     const {version, build} = readBootVersion();
     markBootStarted(version, build);
   });
+}
+
+// @ai Qariah (Sprint 46, Pass B review): the boot-not-completed sentinel is
+// for the phone boot only. The headless Android Auto root (CarRoot) can boot
+// first, has no Sentry, and Android can stop a car service process during the
+// boot: its sentinel would read as a phone hang on the next launch (#187).
+let carRootBootsFirst = false;
+let sentinelActive = false;
+
+/** CarRoot calls this right before bootApp(). A no-op when the phone booted. */
+export function markCarRootBoot(): void {
+  if (!sentinelActive) carRootBootsFirst = true;
 }
 
 /**
@@ -93,7 +107,9 @@ export function qariahBootStarted(): void {
  * is named in the NEXT launch's boot-not-completed report (a cheap MMKV set).
  */
 export function qariahBootStep(step: string): void {
-  guardHook('qariahBootStep', () => markBootStep(step));
+  guardHook('qariahBootStep', () => {
+    if (sentinelActive) markBootStep(step);
+  });
 }
 
 /** The slow-cold-start budget: diagnostic builds tighten it to 5 s. */
@@ -178,5 +194,7 @@ export function qariahAfterCatalogReady(): void {
  * reported as incomplete on the next launch (§2).
  */
 export function qariahBootCompleted(): void {
-  guardHook('qariahBootCompleted', () => markBootCompleted());
+  guardHook('qariahBootCompleted', () => {
+    if (sentinelActive) markBootCompleted();
+  });
 }

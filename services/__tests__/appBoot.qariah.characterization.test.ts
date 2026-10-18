@@ -648,3 +648,40 @@ describe('a throw in a Qariah hook', () => {
     await expect(boot).resolves.toBeUndefined();
   });
 });
+
+describe('the boot sentinel and the Android Auto root (Sprint 46 review)', () => {
+  type QariahBoot = typeof import('../qariahBoot');
+
+  /** appBoot and qariahBoot from one fresh module registry. */
+  function freshPair(): {boot: BootApp; qariah: QariahBoot} {
+    let boot: BootApp | undefined;
+    let qariah: QariahBoot | undefined;
+    jest.isolateModules(() => {
+      qariah = require('../qariahBoot');
+      boot = require('../appBoot').bootApp;
+    });
+    if (!boot || !qariah) throw new Error('modules not loaded');
+    return {boot, qariah};
+  }
+
+  const sentinelCalls = (): string[] =>
+    mockCalls.filter(call => call.startsWith('sentinel.'));
+
+  it('writes no sentinel when the car root boots first', async () => {
+    const {boot, qariah} = freshPair();
+    qariah.markCarRootBoot();
+    await boot();
+    await settle();
+    expect(sentinelCalls()).toEqual([]);
+  });
+
+  it('keeps the phone sentinel when the car root mounts during a phone boot', async () => {
+    const {boot, qariah} = freshPair();
+    const running = boot();
+    qariah.markCarRootBoot();
+    await running;
+    await settle();
+    expect(sentinelCalls()[0]).toBe('sentinel.started 3.2.2 (2620)');
+    expect(sentinelCalls()).toContain('sentinel.completed');
+  });
+});

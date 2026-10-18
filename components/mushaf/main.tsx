@@ -944,7 +944,13 @@ export default function MushafViewer({
             gap: moderateScale(20),
             paddingHorizontal: moderateScale(6),
           }}>
-          <Pressable onPress={handleSharePage} hitSlop={8}>
+          <Pressable
+            onPress={handleSharePage}
+            hitSlop={8}
+            // @ai Qariah (Sprint 46, #259): the iOS 26 header buttons had no
+            // label, so VoiceOver and the regression flows could not find them.
+            accessibilityRole="button"
+            accessibilityLabel="Share page">
             <Feather
               name="share"
               size={moderateScale(20)}
@@ -957,7 +963,10 @@ export default function MushafViewer({
                 payload: {context: 'mushaf'},
               })
             }
-            hitSlop={8}>
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Mushaf settings"
+            testID="mushaf-settings-button">
             <Ionicons
               name="options-outline"
               size={moderateScale(22)}
@@ -1466,7 +1475,8 @@ export default function MushafViewer({
                       })
                     }
                     accessibilityRole="button"
-                    accessibilityLabel="Mushaf settings">
+                    accessibilityLabel="Mushaf settings"
+                    testID="mushaf-settings-button">
                     <Ionicons
                       name="options-outline"
                       size={moderateScale(22)}
