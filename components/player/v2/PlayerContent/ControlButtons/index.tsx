@@ -199,7 +199,14 @@ export const ControlButtons: React.FC<ControlButtonsProps> = ({
       </Pressable>
 
       <PillWrapper style={styles.glassButton} {...pillProps}>
-        <Pressable onPress={onQueuePress} style={styles.glassButtonInner}>
+        {/* @ai TECH_DEBT #258: a testID and a label, so the Maestro queue
+         * flow (PLY-06) and a screen reader can find the queue control. */}
+        <Pressable
+          onPress={onQueuePress}
+          style={styles.glassButtonInner}
+          testID="player-queue-button"
+          accessibilityRole="button"
+          accessibilityLabel="Queue">
           <QueueIcon
             size={moderateScale(20)}
             color={showQueue ? activeIconColor : defaultIconColor}

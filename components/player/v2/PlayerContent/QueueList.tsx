@@ -245,24 +245,35 @@ export const QueueList: React.FC<QueueListProps> = ({
             styles.trackItemContainer,
             {backgroundColor: theme.colors.card},
           ]}>
-          {item.isUserUpload ? (
-            <UploadQueueItem
-              track={item}
-              index={index}
-              onPress={() => onQueueItemPress(index)}
-            />
-          ) : (
-            /* @ai C2: artworkUrl carries track.artwork so reciters with only a remote URL show their photo */
-            <TrackItem
-              reciterId={item.reciterId}
-              surahId={item.surahId || ''}
-              rewayatId={item.rewayatId}
-              onPress={() => onQueueItemPress(index)}
-              artworkUrl={item.artwork || undefined}
-            />
-          )}
+          {/* @ai TECH_DEBT #258: the row content gets the rest of the row and
+           * may shrink (flex: 1, minWidth: 0). TrackItem's outer view has no
+           * flex, so it took the full row width, and the ✕ below sat past the
+           * right edge of the screen on every row. */}
+          <View style={styles.rowContent}>
+            {item.isUserUpload ? (
+              <UploadQueueItem
+                track={item}
+                index={index}
+                onPress={() => onQueueItemPress(index)}
+              />
+            ) : (
+              /* @ai C2: artworkUrl carries track.artwork so reciters with only a remote URL show their photo */
+              <TrackItem
+                reciterId={item.reciterId}
+                surahId={item.surahId || ''}
+                rewayatId={item.rewayatId}
+                onPress={() => onQueueItemPress(index)}
+                artworkUrl={item.artwork || undefined}
+              />
+            )}
+          </View>
+          {/* @ai TECH_DEBT #258: a testID and a label, so a device test (and a
+           * screen reader) can find the remove control. */}
           <Pressable
             style={styles.removeButton}
+            testID={`queue-remove-${index}`}
+            accessibilityRole="button"
+            accessibilityLabel="Remove from queue"
             onPress={() => onRemoveQueueItem(index)}>
             <MaterialCommunityIcons
               name="close"
@@ -417,6 +428,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingRight: moderateScale(8),
+  },
+  // @ai TECH_DEBT #258: the row content takes the free width and can shrink,
+  // so the remove ✕ always has room at the right end of the row.
+  rowContent: {
+    flex: 1,
+    minWidth: 0,
   },
   removeButton: {
     padding: moderateScale(8),
