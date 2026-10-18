@@ -46,6 +46,7 @@ import {
   useFeatureFlag,
   useFeatureFlagWithPayload,
 } from 'posthog-react-native';
+import {scrubEventUrls} from '@/services/analytics/scrubEventUrls';
 import {setPlaybackHealthEnabled} from '@/services/diagnostics/playbackHealth';
 import {
   getBootSplashMode,
@@ -1103,6 +1104,9 @@ function RootLayout() {
           flushAt: 20,
           flushInterval: 30000,
           disabled: !process.env.EXPO_PUBLIC_POSTHOG_API_KEY,
+          // @ai Qariah: remove the query string and the fragment from every
+          // URL property — the launch deep link carried the OAuth code.
+          before_send: scrubEventUrls,
         }}
         autocapture={{
           captureScreens: true,
