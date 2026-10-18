@@ -14,7 +14,11 @@
 //   qariahAfterCatalogReady()    after the reciter catalog is ready
 //   qariahBootCompleted()        after the 'ready' step
 //
-// Each one keeps the behaviour that `_layout.tsx` had before Pass B.
+// Each one keeps the behaviour that `_layout.tsx` had before Pass B. Each one
+// is also report-only or best-effort, so a throw in a hook must never stop the
+// boot: `guardHook()` catches it, reports it, and lets the boot go on.
+// `services/__tests__/appBoot.qariah.characterization.test.ts` pins the hook
+// order, the flag-gated services and this guard.
 
 import * as Sentry from '@sentry/react-native';
 import * as Font from 'expo-font';
@@ -33,6 +37,27 @@ import {
 
 /** Diagnostic builds report a wedged boot sooner. */
 const DIAGNOSTIC_SLOW_BOOT_THRESHOLD_MS = 5000;
+
+/**
+ * Run a hook body. A throw is reported and swallowed, so the boot goes on.
+ * Upstream's `runBoot()` calls the hooks with no try, and the slow-boot hook
+ * runs in a timer, where a throw is an uncaught (fatal) error in a release
+ * build.
+ */
+function guardHook(hook: string, body: () => void): void {
+  try {
+    body();
+  } catch (error) {
+    if (__DEV__) console.warn(`[qariahBoot] ${hook} failed:`, error);
+    try {
+      Sentry.captureException(error, {
+        tags: {scope: 'cold-start', boot_hook: hook},
+      });
+    } catch {
+      // The report must not throw into the boot either.
+    }
+  }
+}
 
 // Narrows the `any`-typed expoConfig.extra.version, as app/_layout.tsx does
 // for the Sentry release: both fields, or 'unknown' for both.
@@ -57,8 +82,10 @@ function readBootVersion(): {version: string; build: string} {
  * launch, an uncleared sentinel means THIS launch hung. Observe only.
  */
 export function qariahBootStarted(): void {
-  const {version, build} = readBootVersion();
-  markBootStarted(version, build);
+  guardHook('qariahBootStarted', () => {
+    const {version, build} = readBootVersion();
+    markBootStarted(version, build);
+  });
 }
 
 /**
@@ -66,7 +93,7 @@ export function qariahBootStarted(): void {
  * is named in the NEXT launch's boot-not-completed report (a cheap MMKV set).
  */
 export function qariahBootStep(step: string): void {
-  markBootStep(step);
+  guardHook('qariahBootStep', () => markBootStep(step));
 }
 
 /** The slow-cold-start budget: diagnostic builds tighten it to 5 s. */
@@ -85,22 +112,24 @@ export function qariahSlowBootThresholdMs(defaultMs: number): number {
  * in-flight lists ride in extra.
  */
 export function qariahReportSlowColdStart(lastBootStep: string): void {
-  const initSnap = appInitializer.getInitSnapshot();
-  Sentry.captureMessage('slow-cold-start', {
-    level: 'warning',
-    tags: {
-      scope: 'cold-start',
-      boot_step: lastBootStep,
-      slow_init_service: initSnap.inFlight[0] ?? 'none',
-    },
-    extra: {
-      init_in_flight: initSnap.inFlight,
-      init_completed: initSnap.completed,
-    },
+  guardHook('qariahReportSlowColdStart', () => {
+    const initSnap = appInitializer.getInitSnapshot();
+    Sentry.captureMessage('slow-cold-start', {
+      level: 'warning',
+      tags: {
+        scope: 'cold-start',
+        boot_step: lastBootStep,
+        slow_init_service: initSnap.inFlight[0] ?? 'none',
+      },
+      extra: {
+        init_in_flight: initSnap.inFlight,
+        init_completed: initSnap.completed,
+      },
+    });
+    // Diagnostic build: a stuck-on-logo hang may have the OS kill us before
+    // the next natural flush, so push the event out immediately.
+    if (DIAGNOSTIC_BUILD_FLAG) void Sentry.flush();
   });
-  // Diagnostic build: a stuck-on-logo hang may have the OS kill us before the
-  // next natural flush, so push the event out immediately.
-  if (DIAGNOSTIC_BUILD_FLAG) void Sentry.flush();
 }
 
 /**
@@ -115,21 +144,23 @@ export function qariahReportSlowColdStart(lastBootStep: string): void {
  * load in its 'Arabic Fonts' service (services/qariahInitConfig.ts).
  */
 export function qariahAfterAudioReady(): void {
-  if (!isFeatureEnabled('deferMushafPreload')) return;
-  void (async () => {
-    try {
-      await Promise.all([
-        mushafPreloadService.initialize(),
-        Font.loadAsync({
-          DigitalKhattV1: require('@/data/mushaf/legacy/DigitalKhattQuranicV1.otf'),
-          DigitalKhattV2: require('@/data/mushaf/digitalkhatt/DigitalKhattFont.otf'),
-        }),
-      ]);
-      if (__DEV__) console.log('[App] Deferred Mushaf preload complete');
-    } catch (err) {
-      if (__DEV__) console.warn('[App] Deferred Mushaf preload failed:', err);
-    }
-  })();
+  guardHook('qariahAfterAudioReady', () => {
+    if (!isFeatureEnabled('deferMushafPreload')) return;
+    void (async () => {
+      try {
+        await Promise.all([
+          mushafPreloadService.initialize(),
+          Font.loadAsync({
+            DigitalKhattV1: require('@/data/mushaf/legacy/DigitalKhattQuranicV1.otf'),
+            DigitalKhattV2: require('@/data/mushaf/digitalkhatt/DigitalKhattFont.otf'),
+          }),
+        ]);
+        if (__DEV__) console.log('[App] Deferred Mushaf preload complete');
+      } catch (err) {
+        if (__DEV__) console.warn('[App] Deferred Mushaf preload failed:', err);
+      }
+    })();
+  });
 }
 
 /**
@@ -137,7 +168,9 @@ export function qariahAfterAudioReady(): void {
  * branding.catalogVersionEndpoint is unset.
  */
 export function qariahAfterCatalogReady(): void {
-  initCatalogVersionPolling(refetchCatalogToVersion);
+  guardHook('qariahAfterCatalogReady', () =>
+    initCatalogVersionPolling(refetchCatalogToVersion),
+  );
 }
 
 /**
@@ -145,5 +178,5 @@ export function qariahAfterCatalogReady(): void {
  * reported as incomplete on the next launch (§2).
  */
 export function qariahBootCompleted(): void {
-  markBootCompleted();
+  guardHook('qariahBootCompleted', () => markBootCompleted());
 }

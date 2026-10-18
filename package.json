@@ -60,10 +60,6 @@
     "modulePathIgnorePatterns": [
       "<rootDir>/.claude/worktrees/"
     ],
-    "testPathIgnorePatterns": [
-      "/node_modules/",
-      "<rootDir>/services/__tests__/AppInitializer\\.characterization\\.test\\.ts"
-    ],
     "moduleNameMapper": {
       "^react$": "<rootDir>/node_modules/react",
       "^react-test-renderer$": "<rootDir>/node_modules/react-test-renderer"
