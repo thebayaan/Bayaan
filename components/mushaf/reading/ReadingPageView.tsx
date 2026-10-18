@@ -44,6 +44,7 @@ import {
   PAGE_PADDING_TOP,
   PAGE_PADDING_BOTTOM,
   getPageEdgeLayout,
+  type MushafLayoutMetrics, // @ai TECH_DEBT #265
 } from '../constants';
 // @ai-start
 import {useRewayahVerseUnits} from '@/hooks/useRewayahVerseUnits';
@@ -72,6 +73,17 @@ interface ReadingPageViewProps {
   bgColor: string;
   isBookLayout: boolean;
   onTap?: () => void;
+  /**
+   * @ai TECH_DEBT #265 — the live layout of the reader (`useMushafLayout` in
+   * main.tsx). The page is one pager item: `screenWidth` wide (the width that
+   * the list's `getItemLayout` uses) and as high as the visible reader
+   * (`scrollContainerHeight` in phone landscape, else `screenHeight`).
+   * Without it, the page keeps the size of the window at module load.
+   */
+  metrics?: Pick<
+    MushafLayoutMetrics,
+    'screenWidth' | 'screenHeight' | 'scrollContainerHeight'
+  >;
 }
 
 const ReadingPageView: React.FC<ReadingPageViewProps> = ({
@@ -86,6 +98,7 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
   bgColor,
   isBookLayout,
   onTap,
+  metrics, // @ai TECH_DEBT #265
 }) => {
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
@@ -201,11 +214,22 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
     ? bookContentPadding
     : PAGE_PADDING_HORIZONTAL + 8;
 
+  // @ai-start TECH_DEBT #265 — the page size comes from the live reader
+  // layout. The module-load SCREEN_WIDTH / SCREEN_HEIGHT are the portrait
+  // window, so in landscape the pager placed items one landscape width apart
+  // while each page stayed portrait-sized: the screen showed an empty grey
+  // page. The fallback (no `metrics`) keeps the old size.
+  const pageWidth = metrics?.screenWidth ?? SCREEN_WIDTH;
+  const pageHeight = metrics
+    ? (metrics.scrollContainerHeight ?? metrics.screenHeight)
+    : SCREEN_HEIGHT;
+  // @ai-end
+
   // Width available for SurahDivider / content items
-  const cardWidth = SCREEN_WIDTH - EDGE_HORIZONTAL_INSET;
+  const cardWidth = pageWidth - EDGE_HORIZONTAL_INSET; // @ai TECH_DEBT #265
   const contentItemWidth = isBookLayout
     ? cardWidth - bookContentPadding * 2
-    : SCREEN_WIDTH - contentHorizontalPadding * 2;
+    : pageWidth - contentHorizontalPadding * 2; // @ai TECH_DEBT #265
 
   // Load annotations for the first surah on this page so
   // bookmark icons and highlights render correctly
@@ -394,6 +418,8 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
     <View
       style={[
         styles.page,
+        // @ai TECH_DEBT #265 — the live size replaces the module-load size.
+        {width: pageWidth, height: pageHeight},
         {backgroundColor: isBookLayout ? bgColor : cardColor},
       ]}>
       {isBookLayout ? (

@@ -1345,6 +1345,8 @@ export default function MushafViewer({
                     bgColor={edgeBg}
                     isBookLayout={isBookLayout}
                     onTap={toggleImmersive}
+                    // @ai TECH_DEBT #265 — the page takes the pager item size.
+                    metrics={metrics}
                   />
                 );
               }
