@@ -116,6 +116,8 @@ jest.mock('@/services/player/utils/restoreSession', () => ({
 }));
 jest.mock('@/services/car/sessionGate', () => ({
   markSessionRestored: mockSync('car.markSessionRestored'),
+  // The car snapshot's first write waits for it (Sprint 46 review).
+  waitForSessionRestored: () => Promise.resolve(),
 }));
 jest.mock('@/services/player/store/playerStore', () => ({
   usePlayerStore: mockStore({}),

@@ -39,6 +39,36 @@ function firstSegment(normalized: string): string {
   return normalized.split('/')[0];
 }
 
+// @ai Qariah (Sprint 46, Pass B): some upstream widget links open a redirect
+// route. app/player.tsx redirects to the Home tab (pathname "/") and opens the
+// full player; app/quran/[surah].tsx redirects to the Mushaf reader. Once the
+// redirect has run, the pathname is the redirect target, not the link's first
+// segment, so it counts as a landing too. Without this, the cold-start replay
+// navigated a second time and the watchdog reported a false drop.
+const REDIRECT_LANDINGS: Readonly<Record<string, readonly string[]>> = {
+  player: [''],
+  quran: ['mushaf'],
+};
+
+/**
+ * True when the live pathname shows that the link reached its target: the
+ * same first segment (`/reciter/<slug>` for `qariah://reciter/<slug>`), or the
+ * landing of a redirect route (REDIRECT_LANDINGS). Exact first-segment
+ * equality, not a substring, so `/(d.settings)/reciter-choice` cannot match a
+ * reciter link.
+ * @ai
+ */
+export function linkTargetReached(
+  pathname: string | null | undefined,
+  targetPath: string,
+): boolean {
+  const now = normalizePath(pathname);
+  const target = firstSegment(normalizePath(targetPath));
+  const landed = firstSegment(now);
+  if (now && landed === target) return true;
+  return (REDIRECT_LANDINGS[target] ?? []).includes(landed);
+}
+
 /**
  * Extract a navigational target path from an incoming URL, or null when the
  * link is not a navigation (bare app open, OAuth callback, dev-client URL).
@@ -86,8 +116,7 @@ export function useDeepLinkWatchdog(pathname: string): void {
   useEffect(() => {
     const pending = pendingRef.current;
     if (!pending) return;
-    const now = normalizePath(pathname);
-    if (now && firstSegment(now) === firstSegment(pending.targetPath)) {
+    if (linkTargetReached(pathname, pending.targetPath)) {
       clearTimeout(pending.timer);
       pendingRef.current = null;
       Sentry.addBreadcrumb({
@@ -102,10 +131,8 @@ export function useDeepLinkWatchdog(pathname: string): void {
   useEffect(() => {
     let unmounted = false;
 
-    const matchesTarget = (targetPath: string): boolean => {
-      const now = normalizePath(pathnameRef.current);
-      return Boolean(now) && firstSegment(now) === firstSegment(targetPath);
-    };
+    const matchesTarget = (targetPath: string): boolean =>
+      linkTargetReached(pathnameRef.current, targetPath);
 
     const watch = (url: string, cold: boolean): void => {
       const targetPath = deepLinkTargetPath(url);

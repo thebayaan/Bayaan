@@ -245,7 +245,20 @@ class AppInitializer {
         }
 
         this.initialized = true;
-        startCarIntegration();
+        // @ai Qariah (Sprint 46, Pass B review): the car integration is
+        // optional. A synchronous throw from its setup must not fail the boot
+        // of a phone that never connects a car.
+        try {
+          startCarIntegration();
+        } catch (error) {
+          console.warn(
+            '[AppInitializer] Car integration failed to start:',
+            error,
+          );
+          Sentry.captureException(error, {
+            tags: {scope: 'cold-start', boot_hook: 'startCarIntegration'},
+          });
+        }
         const totalTime = Date.now() - startTime;
         console.log(
           `[AppInitializer] All services initialized successfully (${totalTime}ms total)`,

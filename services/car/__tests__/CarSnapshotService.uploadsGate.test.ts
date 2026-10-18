@@ -8,14 +8,19 @@ const mockFlags: Record<string, boolean> = {userUploads: false};
 jest.mock('@/config/featureFlags', () => ({
   isFeatureEnabled: (flag: string) => mockFlags[flag] ?? false,
 }));
+const mockWriteSnapshot = jest.fn();
 jest.mock('@/modules/bayaan-car', () => ({
   BayaanCar: {
     isAvailable: true,
-    writeSnapshot: jest.fn(),
+    writeSnapshot: (json: string) => mockWriteSnapshot(json),
     addConnectionListener: () => () => undefined,
   },
 }));
 jest.mock('@/config/branding', () => ({}));
+let mockSessionGate: () => Promise<void> = () => Promise.resolve();
+jest.mock('@/services/car/sessionGate', () => ({
+  waitForSessionRestored: () => mockSessionGate(),
+}));
 jest.mock('@/data/reciterData', () => ({RECITERS: []}));
 jest.mock('@/data/surahData', () => ({SURAHS: []}));
 jest.mock('@/data/systemPlaylists', () => ({getSystemPlaylists: () => []}));
@@ -59,8 +64,10 @@ jest.mock('@/store/uploadsStore', () => ({
 jest.mock('@/services/analytics/LocalAggregationStore', () => ({
   localAggregationStore: {getDailyAggregate: () => null},
 }));
+const mockBuild = jest.fn();
 jest.mock('@/services/car/snapshot/buildCarSnapshot', () => ({
   buildCarSnapshot: () => ({
+    _built: mockBuild(),
     version: 1,
     generatedAt: '',
     topReciterId: null,
@@ -93,5 +100,30 @@ describe('startCarSnapshotService and the uploads DB', () => {
     await service.ready;
     service.stop();
     expect(mockLoadRecitations).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('startCarSnapshotService first write (Sprint 46 review)', () => {
+  it('waits for the restored session before it builds the snapshot', async () => {
+    mockFlags.userUploads = false;
+    mockBuild.mockClear();
+    let restore: () => void = () => undefined;
+    mockSessionGate = () =>
+      new Promise<void>(resolve => {
+        restore = resolve;
+      });
+
+    const service = startCarSnapshotService();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(mockBuild).not.toHaveBeenCalled();
+
+    restore();
+    await service.ready;
+    service.stop();
+    // writeCarSnapshotNow() skips the native write when nothing changed since
+    // the earlier tests, so count the builds.
+    expect(mockBuild).toHaveBeenCalledTimes(1);
+    mockSessionGate = () => Promise.resolve();
   });
 });

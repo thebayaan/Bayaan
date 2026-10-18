@@ -25,10 +25,16 @@ import {
 import {CarArtwork} from '@/services/car/types';
 import {CarResolveContext} from '@/services/car/playback/resolveCarRequest';
 import {recentTracksKey, uploadsKey} from '@/services/car/snapshotKeys';
+import {waitForSessionRestored} from '@/services/car/sessionGate';
 
 const DEBOUNCE_MS = 2000;
 const MAX_WAIT_MS = 10_000;
 const CONNECTED_REFRESH_MS = 15 * 60 * 1000;
+// @ai Qariah (Sprint 46): the longest the first write waits for the session
+// restore (see startCarSnapshotService). The same as the bridge's
+// SESSION_RESTORE_TIMEOUT_MS, so a restore that never reports does not delay
+// markJsReady() any longer than before.
+const FIRST_WRITE_SESSION_WAIT_MS = 5_000;
 /** How far back "On repeat" looks. */
 const ON_REPEAT_WINDOW_DAYS = 30;
 const MONOGRAM_COLORS = [
@@ -278,7 +284,16 @@ export function startCarSnapshotService(): CarSnapshotService {
     }),
     () => appStateSub.remove(),
   ];
-  const ready = writeCarSnapshotNow().catch(() => schedule());
+  // @ai Qariah (Sprint 46, Pass B review): the first write waits for the
+  // restored session, the last step of the boot. It reads every playlist's
+  // items and builds a large JSON, which competed with restoreSession() and
+  // the first render at every cold start, with no car connected. The car
+  // bridge already waits for the same session restore before markJsReady(),
+  // so a car start is not slower. The timeout keeps the write if the restore
+  // never reports.
+  const ready = waitForSessionRestored(FIRST_WRITE_SESSION_WAIT_MS)
+    .then(() => writeCarSnapshotNow())
+    .catch(() => schedule());
   return {
     ready,
     stop: () => {
