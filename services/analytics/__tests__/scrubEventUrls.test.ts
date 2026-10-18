@@ -144,6 +144,33 @@ describe('scrubEventUrls', () => {
     expect(scrubEventUrls(null)).toBeNull();
   });
 
+  it('scrubs href, uri and link keys, arrays, and an object under a URL key', () => {
+    const out = scrubEventUrls({
+      event: 'e',
+      properties: {
+        href: 'qariah://a?code=1',
+        redirectUri: 'com.qariah.app:/quranoauth2redirect?code=2',
+        deepLink: 'qariah://b#t=3',
+        urls: ['qariah://c?code=4', {href: 'qariah://d?code=5'}],
+        url: {href: 'qariah://e?code=6'},
+      },
+    });
+    expect(out?.properties).toEqual({
+      href: 'qariah://a',
+      redirectUri: 'com.qariah.app:/quranoauth2redirect',
+      deepLink: 'qariah://b',
+      urls: ['qariah://c', {href: 'qariah://d'}],
+      url: {href: 'qariah://e'},
+    });
+  });
+
+  it('replaces a nested value past the depth limit, never sends it unchanged', () => {
+    const deep = {a: {b: {c: {d: {e: {url: 'qariah://x?code=SECRET'}}}}}};
+    const out = scrubEventUrls({event: 'e', properties: deep});
+    expect(JSON.stringify(out)).not.toContain('SECRET');
+    expect(JSON.stringify(out)).toContain('[scrubbed: too deep]');
+  });
+
   it('stops at a cycle', () => {
     const props: Record<string, unknown> = {url: 'qariah://a?code=1'};
     props.self = props;

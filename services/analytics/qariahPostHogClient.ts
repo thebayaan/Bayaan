@@ -10,6 +10,7 @@ import {PostHog} from 'posthog-react-native';
 import {getBootSplashMode} from '@/modules/qariah-boot-splash';
 import {bootSplashExperiment} from '@/services/bootSplash';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+import {scrubEventUrls} from '@/services/analytics/scrubEventUrls';
 
 /**
  * Create the PostHog client at module scope, not in PostHogProvider. Reason:
@@ -32,6 +33,11 @@ export function createQariahPostHogClient(analyticsEnabled: boolean): PostHog {
       flushInterval: 30000,
       disabled: !process.env.EXPO_PUBLIC_POSTHOG_API_KEY,
       captureAppLifecycleEvents: true,
+      // @ai Remove the query string and the fragment from every URL property
+      // (issue #609): the lifecycle capture put the launch deep link, with
+      // the QF OAuth code, into `Application Opened`. The hook must be HERE:
+      // PostHogProvider ignores its `options` when it gets a `client`.
+      before_send: scrubEventUrls,
     },
   );
   // Attach in the same synchronous module code, before any await. The

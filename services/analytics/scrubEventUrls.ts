@@ -23,13 +23,16 @@ type BeforeSendFn = Exclude<
 type CaptureEvent = NonNullable<Parameters<BeforeSendFn>[0]>;
 type Properties = NonNullable<CaptureEvent['properties']>;
 
-// A property is URL-valued when its key ends in "url" in any case: `url`,
-// `$current_url`, `$initial_current_url`, `imageUrl`.
-const URL_KEY = /url$/i;
+// A property is URL-valued when its key ends in "url", "uri", "href" or
+// "link" (or the plural), in any case: `url`, `$current_url`, `imageUrl`,
+// `redirectUri`, `href`, `deepLink`, `urls`.
+const URL_KEY = /(url|uri|href|link)s?$/i;
 
-// Nested objects (`$set`, `$set_once`, a caller's own object) are scrubbed to
-// this depth. The limit also stops a cycle.
+// Nested objects and arrays (`$set`, `$set_once`, a caller's own object) are
+// scrubbed to this depth. The limit also stops a cycle. A nested value past
+// the limit is replaced, never sent unchanged, because it can hold a URL.
 const MAX_DEPTH = 4;
+const TOO_DEEP = '[scrubbed: too deep]';
 
 /** Return `value` without its query string (`?…`) and fragment (`#…`). */
 export function stripQueryAndFragment(value: string): string {
@@ -46,16 +49,26 @@ function isPlainObject(value: unknown): value is Properties {
   );
 }
 
+// Scrub one value. `isUrl` is true when the value sits under a URL key, so a
+// string in it (also in an array under that key) loses its query.
+function scrubValue(value: unknown, isUrl: boolean, depth: number): unknown {
+  if (typeof value === 'string') {
+    return isUrl ? stripQueryAndFragment(value) : value;
+  }
+  if (Array.isArray(value) || isPlainObject(value)) {
+    if (depth >= MAX_DEPTH) return TOO_DEEP;
+    if (Array.isArray(value)) {
+      return value.map(item => scrubValue(item, isUrl, depth + 1));
+    }
+    return scrubObject(value, depth + 1);
+  }
+  return value;
+}
+
 function scrubObject(props: Properties, depth: number): Properties {
   const out: Properties = {};
   for (const [key, value] of Object.entries(props)) {
-    if (typeof value === 'string' && URL_KEY.test(key)) {
-      out[key] = stripQueryAndFragment(value);
-    } else if (isPlainObject(value) && depth < MAX_DEPTH) {
-      out[key] = scrubObject(value, depth + 1);
-    } else {
-      out[key] = value;
-    }
+    out[key] = scrubValue(value, URL_KEY.test(key), depth) as never;
   }
   return out;
 }
