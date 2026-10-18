@@ -168,9 +168,10 @@
       "promptWhenDue": "Decide Phase 2: should the cloud also draft the fixes? Reply 'phase 2 yes' or 'phase 2 no'.",
       "waitingNoCutoverDate": "Triage runs in the cloud, but cutoverDate is not recorded on phase2-decision in docs/operations/owner-actions.json. A session must record it.",
       "doneWhen": "Omar replied 'phase 2 yes' or 'phase 2 no' (status \"done\").",
-      "status": null,
-      "statusDate": null,
-      "answer": null
+      "status": "done",
+      "statusDate": "2026-10-18",
+      "answer": "no",
+      "answerNote": "Omar, 2026-10-18: \"phase 2 no just tee up items for the sprints to pick them up\". The cloud keeps triage only and drafts no fixes; it queues the items (the card and the digest loop queue), and sprint kickoff picks them up."
     },
     {
       "id": "user-level-guard-block",
