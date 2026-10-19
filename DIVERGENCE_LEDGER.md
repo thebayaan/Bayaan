@@ -1253,9 +1253,50 @@ Checked and not changed (Sprint 47 Task 4, 2026-10-19):
   `populateReciters()` calls `markRecitersUpdated()`, so the index follows the live catalog. The RFC-012
   `has-photo` chip stays off: Qariah does not set `branding.searchFilters` (also not before the merge). The
   RFC-020 composable filters are on PR #284 (not merged).
-- **Not changed, older than Pass C:** the `/adhkar` App Link prefix in `app.config.ts` and a `qariah://adhkar/…`
-  link still reach the hidden adhkar stack. `adhkar/index.tsx` returns null; `[superId]` and `saved` have no
-  gate.
+- **Older than Pass C, gated by Task 10 (next table):** the `/adhkar` App Link prefix in `app.config.ts` and a
+  `qariah://adhkar/…` link reached the hidden adhkar stack. `adhkar/index.tsx` returned null, but `[superId]`,
+  `saved` and the dhikr readers had no gate, and their Play started an adhkar session with no engine.
+
+Sprint 47 Task 10 (2026-10-19) gates the whole adhkar route group in its layout, with the same `adhkar` flag.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `app/(tabs)/(a.home)/adhkar/_layout.tsx` | The default export renders upstream's stack (now the function `AdhkarStack`, unchanged) only when `isFeatureEnabled('adhkar')`. With the flag off it renders nothing and leaves the route after one frame: `goBack()` to the Home screen, or a `REPLACE` with `index` when nothing is underneath | A link (`qariah://adhkar`, `qariah://adhkar/saved`, `qariah://adhkar/<superId>/<dhikrId>`, the `/adhkar` App Link) opened the hidden screens. Pixel 3: before, `qariah://adhkar` showed an empty "Adhkar" screen and `qariah://adhkar/saved` showed "Saved" with Play All; after, both show the Listen tab, warm and cold, and Back then leaves the app (no hidden route stays in the stack) | ✅ Yes — the same flag gate (RFC-007 flag) | Local-only | 47 |
+| `hooks/useLeaveHiddenRoute.ts` (NEW) | Leaves a route once, one frame after it mounts (the cold-launch rule of upstream's `useLeaveLinkRoute`), with a fallback route of the same navigator | The adhkar gate | ✅ Yes — with the gate | Local-only | 47 |
+| `hooks/__tests__/adhkarLayoutGate.qariah.test.tsx` (NEW) | Flag off: renders nothing, goes back, `REPLACE` with `index` when it cannot go back, no navigation after an unmount. Flag on: upstream's stack renders and the route stays | Regression cover | — | Local-only | 47 |
+
+The `/adhkar` App Link prefix stays in `app.config.ts`: a native change needs a prebuild, and the route gate covers
+the link. If the owner wants a browser to open those URLs, remove the prefix with the next native config change.
+
+### 2026-10-19 — Sprint 47 Pass C: links to the Mushaf reader (#281, #282, #283)
+
+Sprint 47 Task 10 makes one rule for every link to the Mushaf reader: there is one reader in the stack, and a link
+to an open reader turns its page. Upstream #372 (`unstable_settings` in the root, Home and Settings stacks) is kept
+as it is. Bayaan has the same routes, so each row is an upstream candidate (not opened upstream).
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `app/mushaf/[page].tsx`, `app/quran/[surah].tsx` (upstream files) | `<Redirect>` → `<ReaderLinkRedirect>` (one import and one line each) | TECH_DEBT #282: `<Redirect>` replaces the link route, so with a reader open a `qariah://mushaf/N` link or the Continue Reading widget stacked a second reader, and Back showed the first one | ✅ Yes — the same fix applies upstream | Local-only | 47 |
+| `components/mushaf/ReaderLinkRedirect.tsx` (NEW) | `router.dismissTo({pathname: '/mushaf', params})` once for each focus: a `POP_TO` that pops back to the open reader with the link's params, or replaces the link route with a reader when none is open (the old cold-link result) | The shared hand-off of both link routes | ✅ Yes | Local-only | 47 |
+| `app/mushaf.tsx` (upstream file) | Calls `useReaderLinkPage(pageNumber, dkReady)` (one import, one call) | TECH_DEBT #281: a warm `qariah://mushaf?page=N` (a `NAVIGATE` to the route on top) or a `POP_TO` gives the open reader new params without a remount, and `MushafViewer` reads its page only at mount | ✅ Yes | Local-only | 47 |
+| `hooks/useReaderLinkPage.ts` (NEW) | When the route's params object changes after the mount, sends the page to the open viewer. It compares the object, not the page, so a second link to the same page turns the reader back to it. While the reader still loads, the viewer mounts on the new page by itself | #281 | ✅ Yes | Local-only | 47 |
+| `store/mushafNavigationStore.ts` (upstream file) | Adds `navigateToPage(page)` next to `navigateToVerse` (a request with no verse to select); `MushafViewer`'s existing request effect performs it | #281: a page request without a verse | ✅ Yes | Local-only | 47 |
+| `components/mushaf/__tests__/MushafScreenAnchorFlash.test.tsx`, `MushafScreenLoadError.test.tsx` (upstream tests, already diverged) | `useRoute` in the `expo-router` mock, with a stable params object | The reader reads its route | — | Local-only | 47 |
+| `hooks/__tests__/useReaderLinkPage.test.tsx`, `components/mushaf/__tests__/ReaderLinkRedirect.test.tsx`, `components/mushaf/__tests__/readerLinkStack.test.ts` (NEW) | The hook and the hand-off; `readerLinkStack` pins the router contract with expo-router's own `StackRouter`: `POP_TO` from a link route keeps one reader (and replaces the link route when no reader is open), and a `NAVIGATE` to the open reader gives a new params object | Regression cover | — | Local-only | 47 |
+
+Pixel 3 (debug build over Metro, 2026-10-19): with a reader open, `qariah://mushaf?page=100` turns it from 50 to
+100, a repeated `?page=60` after a swipe to 62 turns it back to 60, `qariah://mushaf/60` and
+`qariah://quran/18?ayah=10` turn the open reader (page 60, page 294), and Back then shows the Listen tab (one
+reader). #283 needed no change: after #372 a cold `qariah://mushaf?page=50`, `qariah://mushaf/60` or
+`qariah://quran/18?ayah=10` opens the reader over the tabs, and Back shows the Listen tab. iPhone 17 Pro
+simulator, iOS 26.5 (debug build, 2026-10-19): the warm links turn the open reader (50 → 100 → 60), and the
+header's back chevron then shows the Listen tab; a cold `qariah://mushaf/60` opens page 60 with the back chevron,
+and the chevron shows the Listen tab with the tab bar.
+
+Test note: on a debug (dev client) build, a cold link opens the dev launcher, which keeps the link as a pending
+intent. Open the app from the launcher's server list to deliver it. Opening the app with an
+`exp+qariah://expo-development-client/?url=…` link replaces the pending link, so the reader link is lost. A release
+build has no dev launcher.
 
 ### 2026-10-19 — Sprint 47 Pass C: Qariah i18n namespace and override seam
 
