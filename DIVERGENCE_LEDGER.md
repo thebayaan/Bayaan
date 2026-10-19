@@ -1331,3 +1331,28 @@ Row 28 "Surah" and "Reciter" share their keys with the parameter titles of rows 
 form (السورة, القارئة). Row 9 follows the English that Qariah generates ("listening or bedtime"), so the Arabic
 leaves out "المناسبات". Keys of shipped widgets that the review pack does not have: "Paused" (the Control Center
 control), "Resume" (an App Shortcut title) and the App Shortcut phrases (an `AppShortcuts.xcstrings` would hold them).
+
+Sprint 47 Task 8 put the catalog sheets of the review pack into the app: the reciter names and bios as catalog fields,
+the country names and the catalog rewayah names as i18n keys. English shows the catalog's own text, as before. The
+Arabic comes from `reciter-names.csv`, `reciter-bios.csv`, `countries.csv` and `rewayat.csv` through two scripts, and
+nobody types it. Samia Mubarak (added by PR #620 after the pack was drafted) got rows 68 and 63; the owner's reviewer
+did not check them.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `assets/data/catalog.json` `name_arabic` (68 reciters) | Upstream's own field: `getReciterDisplayName` (`i18n/format.ts`) shows it in Arabic. Qariah only fills it (`scripts/catalog-arabic-names.mjs`, by reciter id). `data/reciterData.ts` (upstream file) gets the optional `name_arabic` type, which upstream reads but does not declare | The Arabic app showed every Qariah reciter in English | ✅ Aligned — upstream's field and display path; the type line is an upstream candidate | Local-only | 47 |
+| `assets/data/catalog.json` `bio_ar` (63 reciters) + `data/reciterData.ts` (upstream file) | A Qariah catalog field, next to Qariah's `bio_en`; written by the same script, by slug, only when the sheet's English is the reciter's `bio_en` | Arabic reciter bios | ❌ No — `bio_en` is Qariah's | Local-only | 47 |
+| `services/dataService.ts` (upstream file) | `DATA_VERSION` `'9'` → `'10'`, so a cached catalog without the two fields is fetched again | The cache key is the schema | ❌ No | Local-only | 47 |
+| `scripts/catalog-arabic-names.mjs` (NEW) + `scripts/catalog-r2-mutate.mjs` (NEW, ops) + `scripts/__tests__/catalog-arabic-names.test.mjs`, `catalog-r2-mutate.test.mjs` (NEW) | The first writes the two fields into a catalog file (`--write`, `--check`) and is the transform for the second. The second writes the LIVE R2 catalog through the four keys of qariah-ops-console's `mutateCatalog` (conditional live PUT, history, version pointer, private audit log); it refuses a change to any other field and needs `--dry-run` or `--write`. `publish-to-public.sh` strips the R2 test with the script | Sprint 47 Task 9 writes the live catalog with them | ❌ No | Local-only | 47 |
+| `i18n/qariahCatalog.ts` (NEW) | `getReciterBio` (`bio_ar` in Arabic), `getCountryDisplayName` (catalog `country` → ISO code → `qariah:countries.<code>`), `getCatalogRewayahLabel` (catalog rewayah name → `qariah:rewayat.<slug>`, else upstream's `content:rewayah.long.<id>` through upstream's resolver or four catalog spellings that upstream's registry lacks, else the ops console's `name_ar`). English returns the catalog text | Arabic catalog text without an edit of upstream locale files | ❌ No | Local-only | 47 |
+| `i18n/locales/{en,ar}/qariah.json` (generated) | `countries.*` (27 ISO codes, `XJ` is the synthetic code of `data/countryISO.ts`) and `rewayat.*` (4 keys: `al-kisai` and the three translation "rewayat"). The other 9 catalog rewayah rows have upstream's `content:rewayah.long.*` Arabic, so they get no key. `scripts/i18n-qariah-from-review.mjs` reads `countries.csv` and `rewayat.csv` section 2 in its A–P run | Qariah-only names | ❌ No | Local-only | 47 |
+| `data/rewayatArabic.ts` (Qariah file) | The 22-name Qariah map is gone. The RewayatCard glyph is upstream's `content:rewayat.people.<key>` in Arabic, found by the registry `student`, in every app language. The glyph keeps Qariah's choice of the rawi alone ("الدوري"), not upstream's short label with the teacher ("الدوري (أبو عمرو)"). `data/__tests__/rewayatArabic.test.ts` shows that no glyph changed (`rewayat.csv` section 1) | One source for rewayah Arabic | ✅ Uses upstream's keys | Local-only | 47 |
+| `data/countryISO.ts`, `data/countryCollections.ts` (Qariah files) | `countrySlug` and `getCountryISOForName` move here; `usa` → `US` (the catalog spells Samia Mubarak's country "USA"); a country card's `name` is the UI-language name, so the card and the Browse title are Arabic | Arabic country cards | ❌ No | Local-only | 47 |
+| `components/reciter-profile/components/ReciterHeader/index.tsx` (upstream file, Qariah block) | The narration line, the country chip and the bio go through `i18n/qariahCatalog.ts` | Arabic reciter profile | ❌ No | Local-only | 47 |
+| `test-utils/reviewPack.ts` (NEW) + `data/__tests__/catalog-contract.test.ts` | A review-pack CSV reader for Jest (skips when the public mirror has no `planning/`). The contract test now needs `name_arabic` on every reciter and `bio_ar` wherever `bio_en` is set, and runs `catalog-arabic-names.mjs --check` | Regression cover | — | Local-only | 47 |
+
+Not changed: upstream screens that show a rewayah through `getDisplayLabelFromName` (`services/rewayah/RewayahIdentity.ts`).
+Five catalog spellings ("Al-Doori A'n Abi Amr", "Bazzi A'n Ibn Kathir", "Khalaf A'n Hamza", "Hafs 'an 'Asim",
+"Hafs 'an 'Āṣim"), "Al-Kisa'i" and the three translations are not in upstream's registry, so those screens show the
+English catalog name in Arabic too. The fix is upstream aliases in `data/rewayat.ts` (it also changes English labels and
+the rewayah counts) or the canonical names in the live catalog; neither is in Task 8.
