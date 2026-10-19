@@ -12,6 +12,11 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import {Reciter} from '@/data/reciterData';
 // @ai-start
 import {getReciterDisplayName} from '@/i18n/format';
+import {
+  getCatalogRewayahLabel,
+  getCountryDisplayName,
+  getReciterBio,
+} from '@/i18n/qariahCatalog';
 // @ai-end
 
 /**
@@ -53,20 +58,23 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
   // @ai-start Qariah (Sprint 6, Sprint 15 S15.5): recitations count,
   // narration tag line, country / translation chips and the bio, shown under
   // upstream's editorial header (#378). The text is in the qariah namespace.
+  // Sprint 47 (Pass C): the catalog names, the country and the bio are in
+  // Arabic when the app shows Arabic (i18n/qariahCatalog.ts).
   // Sprint 6 — surface post-filter recitations count + narration tag line.
   // Optional fields, hidden when missing.
   const recitationsCount = reciter.recitationsCount ?? null;
   const narrationLabels = reciter.rewayat
-    .map(r => r.name)
-    .filter((n): n is string => Boolean(n));
+    .filter(r => Boolean(r.name))
+    .map(r => getCatalogRewayahLabel(r));
   // Show narration tag line only if there's >1 narration to disambiguate.
   const narrationTagLine =
     narrationLabels.length > 1 ? narrationLabels.join(' · ') : null;
 
   // Sprint 15 (S15.5) — bio + country + translation surfaces.
-  const country = reciter.country?.trim() || null;
+  const countryValue = reciter.country?.trim() || null;
+  const country = countryValue ? getCountryDisplayName(countryValue) : null;
   const translation = reciter.translation?.trim() || null;
-  const bioRaw = reciter.bio_en?.trim() || null;
+  const bioRaw = getReciterBio(reciter);
 
   // Bio expand/collapse toggle. Default collapsed; long bios truncate.
   const [bioExpanded, setBioExpanded] = useState(false);

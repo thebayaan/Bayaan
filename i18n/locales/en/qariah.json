@@ -283,5 +283,40 @@
     "two": "{{first}} and {{second}}",
     "more": "{{first}}, {{second}}",
     "last": "{{items}}, and {{last}}"
+  },
+  "countries": {
+    "DZ": "Algeria",
+    "AU": "Australia",
+    "CM": "Cameroon",
+    "CA": "Canada",
+    "EG": "Egypt",
+    "FI": "Finland",
+    "GN": "Guinea",
+    "ID": "Indonesia",
+    "JO": "Jordan",
+    "KE": "Kenya",
+    "MY": "Malaysia",
+    "MR": "Mauritania",
+    "MA": "Morocco",
+    "NG": "Nigeria",
+    "PK": "Pakistan",
+    "PS": "Palestine",
+    "PH": "Philippines",
+    "RU": "Russia",
+    "SG": "Singapore",
+    "SO": "Somalia",
+    "ES": "Spain",
+    "TZ": "Tanzania",
+    "GM": "The Gambia",
+    "TN": "Tunisia",
+    "US": "United States of America",
+    "YE": "Yemen",
+    "XJ": "East Turkistan"
+  },
+  "rewayat": {
+    "al-kisai": "Al-Kisa'i",
+    "english-translation": "English Translation",
+    "spanish-translation": "Spanish Translation",
+    "russian-translation": "Russian Translation"
   }
 }

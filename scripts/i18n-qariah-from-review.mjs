@@ -15,6 +15,20 @@
  * "English") and i18n/locales/ar/qariah.json (column "Reviewer: correction"
  * when it is filled, else "Suggested Arabic").
  *
+ * The A–P output also holds two catalog sheets of the pack (Sprint 47 Task 8):
+ *   - countries.csv → `qariah:countries.<ISO code>`, for example
+ *     `countries.DZ` (the code is in the "Key" cell: "algeria (DZ)"; "XJ" is
+ *     the synthetic code of data/countryISO.ts). i18n/qariahCatalog.ts maps
+ *     the catalog `country` value to the code.
+ *   - rewayat.csv section 2 (the rewayah names in the catalog) →
+ *     `qariah:rewayat.<slug of the catalog name>`, but only for the rows that
+ *     upstream does not cover. A row is covered when its Arabic equals an
+ *     upstream `content:rewayah.long.*` value; the app then shows upstream's
+ *     key (i18n/qariahCatalog.ts). Section 1 (the old Qariah glyph map) needs
+ *     no output: data/rewayatArabic.ts reads upstream's
+ *     `content:rewayat.people.*` now, and data/__tests__/ checks it against
+ *     the sheet.
+ *
  * Section U: the feminine Arabic forms of upstream keys go to
  * i18n/overrides/ar.json (the overlay in i18n/qariahOverrides.ts). Rows whose
  * Arabic says "(keep)" or "(keep upstream)" keep upstream's value. A row whose
@@ -65,10 +79,10 @@ const REPO_ROOT = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   '..',
 );
-const CSV_PATH = path.join(
-  REPO_ROOT,
-  'planning/pass-c/arabic-review/ui-strings.csv',
-);
+const REVIEW_DIR = path.join(REPO_ROOT, 'planning/pass-c/arabic-review');
+const CSV_PATH = path.join(REVIEW_DIR, 'ui-strings.csv');
+const COUNTRIES_CSV = path.join(REVIEW_DIR, 'countries.csv');
+const REWAYAT_CSV = path.join(REVIEW_DIR, 'rewayat.csv');
 const LOCALES = path.join(REPO_ROOT, 'i18n/locales');
 const OUT_EN = path.join(LOCALES, 'en/qariah.json');
 const OUT_AR = path.join(LOCALES, 'ar/qariah.json');
@@ -226,12 +240,17 @@ function parseCsv(text) {
   return rows;
 }
 
-function readRows() {
-  const text = readFileSync(CSV_PATH, 'utf8').replace(/^\uFEFF/, '');
+/**
+ * The rows of one review-pack sheet. Every sheet has the same columns.
+ * `keyCell` is the whole "Key / where it appears" cell; `arabic` is the
+ * reviewer's correction when there is one, else the suggested Arabic.
+ */
+function readSheet(file) {
+  const text = readFileSync(file, 'utf8').replace(/^\uFEFF/, '');
   const [header, ...data] = parseCsv(text);
   const column = name => {
     const index = header.indexOf(name);
-    if (index < 0) fail(`the CSV has no "${name}" column`);
+    if (index < 0) fail(`${path.basename(file)} has no "${name}" column`);
     return index;
   };
   const cols = {
@@ -248,15 +267,23 @@ function readRows() {
       const correction = cells[cols.correction].trim();
       return {
         number: cells[cols.number].trim(),
-        section: cells[cols.section].trim().split('.')[0].trim(),
-        key: cells[cols.key]
-          .split('\n')[0]
-          .replace(/\s*\(NEW\)\s*$/, '')
-          .trim(),
+        section: cells[cols.section].trim(),
+        keyCell: cells[cols.key],
         english: cells[cols.english].trim(),
         arabic: correction || cells[cols.arabic].trim(),
       };
     });
+}
+
+function readRows() {
+  return readSheet(CSV_PATH).map(({keyCell, section, ...row}) => ({
+    ...row,
+    section: section.split('.')[0].trim(),
+    key: keyCell
+      .split('\n')[0]
+      .replace(/\s*\(NEW\)\s*$/, '')
+      .trim(),
+  }));
 }
 
 function placeholders(value) {
@@ -604,6 +631,77 @@ function buildArabicOverrides(rows, qariahAr, qariahEn) {
   return {overrides, skipped, notes};
 }
 
+/**
+ * The i18n key of a catalog rewayah name: "Al-Kisa'i" → "al-kisai",
+ * "Hafs 'an 'Āṣim" → "hafs-an-asim". i18n/qariahCatalog.ts has the same
+ * function; the two must stay the same.
+ */
+function rewayahSlug(name) {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/['’ʼ‘`]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+/** countries.csv → `countries.<ISO code>` in both languages. */
+function addCountries(en, ar) {
+  const notes = [];
+  for (const row of readSheet(COUNTRIES_CSV)) {
+    const match = /^([a-z-]+) \(([A-Z]{2})\)$/.exec(
+      row.keyCell.split('\n')[0].trim(),
+    );
+    if (!match) fail(`countries.csv row ${row.number}: no "slug (CODE)" key`);
+    if (!row.english || !row.arabic) {
+      fail(`countries.csv row ${row.number}: empty English or Arabic`);
+    }
+    const key = `countries.${match[2]}`;
+    setPath(en, key, row.english, `countries ${row.number}`);
+    setPath(ar, key, row.arabic, `countries ${row.number}`);
+  }
+  notes.push(`countries.csv → ${Object.keys(en.countries).length} keys`);
+  return notes;
+}
+
+/**
+ * rewayat.csv section 2 → `rewayat.<slug>` for the catalog rewayah names
+ * that upstream's `content:rewayah.long.*` Arabic does not cover.
+ */
+function addCatalogRewayat(en, ar) {
+  const notes = [];
+  const upstreamLong = new Map(
+    Object.entries(upstreamFlat('ar', 'content'))
+      .filter(([key]) => key.startsWith('rewayah.long.'))
+      .map(([key, value]) => [value, key]),
+  );
+  for (const row of readSheet(REWAYAT_CSV)) {
+    if (!row.section.startsWith('2.')) continue;
+    const name = /^catalog rewayat\[\]\.name = "(.+)"$/.exec(
+      row.keyCell.split('\n')[0].trim(),
+    )?.[1];
+    if (!name) fail(`rewayat.csv row ${row.number}: no catalog name in key`);
+    if (name !== row.english) {
+      fail(
+        `rewayat.csv row ${row.number}: key "${name}", English "${row.english}"`,
+      );
+    }
+    if (!row.arabic) fail(`rewayat.csv row ${row.number}: empty Arabic`);
+    const upstreamKey = upstreamLong.get(row.arabic);
+    if (upstreamKey) {
+      notes.push(`"${name}" (row ${row.number}) → content:${upstreamKey}`);
+      continue;
+    }
+    const slug = rewayahSlug(name);
+    if (!slug) fail(`rewayat.csv row ${row.number}: empty slug`);
+    setPath(en, `rewayat.${slug}`, name, `rewayat ${row.number}`);
+    setPath(ar, `rewayat.${slug}`, row.arabic, `rewayat ${row.number}`);
+    notes.push(`"${name}" (row ${row.number}) → qariah:rewayat.${slug}`);
+  }
+  return notes;
+}
+
 function serialize(value) {
   return `${JSON.stringify(value, null, 2)}\n`;
 }
@@ -625,6 +723,10 @@ function main() {
   let skipped = qariah.skipped;
   let notes = [];
   if (section === 'A-P') {
+    notes = [
+      ...addCountries(qariah.en, qariah.ar),
+      ...addCatalogRewayat(qariah.en, qariah.ar),
+    ];
     outputs.push(
       [OUT_EN, serialize(qariah.en)],
       [OUT_AR, serialize(qariah.ar)],
