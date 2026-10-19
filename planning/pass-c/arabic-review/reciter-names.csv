@@ -1,0 +1,202 @@
+﻿#,Section,Key / where it appears (file:line),English,Suggested Arabic,Notes / alternatives,Confidence,Reviewer: approved? (Y/N),Reviewer: correction
+1,Reciter (United States of America),"id: 28e402ec-2932-5844-a525-c5d859ff1033
+slug: maryam-amir
+assets/data/catalog.json (proposed field name_arabic)",Maryam Amir,مريم أمير,"Country: United States of America = الولايات المتحدة الأمريكية. Basis: standard transliteration of an Arabic name. Standard forms. No Arabic-script source found. Instagram @themaryamamir (amaliah.com list). Use ""الأمير"" only if she writes it with the article; I saw no sign of that.",medium,,
+2,Reciter (Mauritania),"id: 74cb95c3-3269-5a8b-a21f-fc0416aea79a
+slug: zeina-chewaf
+assets/data/catalog.json (proposed field name_arabic)",Zeina Chewaf,زينة الشواف,"Country: Mauritania = موريتانيا. Basis: phonetic rendering (non-Arabic name or unclear origin). No source in English or Arabic, Dubai Fatima bint Mubarak coverage included. The Mauritanian ""Zeina"" can be زينب. Surname alternatives: شواف، الشوّاف، اشويف. Ask the reciter.",low,,
+3,Reciter (The Gambia),"id: 7292090b-3681-5d3e-a550-4ad1405d83cd
+slug: assiatou-jallow
+assets/data/catalog.json (proposed field name_arabic)",Assiatou Jallow,آسية جالو,"Country: The Gambia = غامبيا. Basis: phonetic rendering (non-Arabic name or unclear origin). Assiatou is the West African (Fula) form of آسية (عائشة is Aïssatou). Arabic media write the Gambian ""Jallow"" as جالو. No source on her.",low,,
+4,Reciter (Palestine),"id: a887cd93-4673-5f5c-97bc-ec07c95f47f7
+slug: baraa-mahfouz
+assets/data/catalog.json (proposed field name_arabic)",Bara'a Mahfouz,براءة محفوظ,"Country: Palestine = فلسطين. Basis: standard transliteration of an Arabic name. No source found. As a woman's name, Bara'a is usually براءة; براء is more often a man's name. Mahfouz = محفوظ.",medium,,
+5,Reciter (Morocco),"id: 4a8c7fd3-ae35-5f72-9a26-551b1790543c
+slug: meriem-ahmed
+assets/data/catalog.json (proposed field name_arabic)",Meriem Ahmed,مريم أحمد,Country: Morocco = المغرب. Basis: standard transliteration of an Arabic name. Meriem is the Maghrebi/French spelling of مريم. Common name; no Arabic-script source linked to her.,medium,,
+6,Reciter (Australia),"id: f2820f0a-2872-5314-a1aa-4ae508dce54a
+slug: umm-jamaal-ud-din
+assets/data/catalog.json (proposed field name_arabic)",Umm Jamaal Ud-Din,أم جمال الدين,"Country: Australia = أستراليا. Basis: standard transliteration of an Arabic name. A kunya, standard form. The title ""Shaykha"" is not part of the name. No Arabic-script source found.",medium,,
+7,Reciter (Morocco),"id: ee1dc6c7-18ac-54f5-9b08-9b5f07e75620
+slug: farah-amchichou
+assets/data/catalog.json (proposed field name_arabic)",Farah Amchichou,فرح أمشيشو,"Country: Morocco = المغرب. Basis: a published Arabic spelling about this person. al3omk.com (2018-06-22) writes ""فرح امشيشو"": Tetouan, 16 years old, 1st prize in the 2M tajwid contest (14th edition). https://al3omk.com/307168.html. Hamza added; the source has none.",high,,
+8,Reciter (Morocco),"id: 3c6d9e76-fd52-593b-ad55-68afdc1ae826
+slug: farah-el-bakkali
+assets/data/catalog.json (proposed field name_arabic)",Farah El Bakkali,فرح البقالي,"Country: Morocco = المغرب. Basis: standard transliteration of an Arabic name. Bakkali = البقالي, the usual Moroccan form (for example القارئ هشام البقالي on alarabiya.net). No Arabic source on her. Instagram @farahelbakkalii. amaliah.com spells it ""Elbekkali"".",medium,,
+9,Reciter (Singapore),"id: d66987d8-2704-5ce5-8d9a-ea12b9237b04
+slug: atii-qah-suhaimi
+assets/data/catalog.json (proposed field name_arabic)",A'tii Qah Suhaimi,عتيقة سهيمي,"Country: Singapore = سنغافورة. Basis: phonetic rendering (non-Arabic name or unclear origin). Bernama (2026-10-10) writes ""A'tiiqah Suhaimi"", 2nd in women's recitation at the 66th MTHQA: https://bernama.com/en/general/news.php?id=2618219. A'tiiqah = عتيقة. Suhaimi alternatives: سحيمي، صهيمي. The catalog spelling ""A'tii Qah"" looks like a typo for ""A'tiiqah"".",low,,
+10,Reciter (Nigeria),"id: b1f2a1e1-567a-53bb-a7a2-9f97e0e7cf82
+slug: saadah-bint-mufadil
+assets/data/catalog.json (proposed field name_arabic)",Sa'adah bint Mufadil,سعادة بنت مفضل,"Country: Nigeria = نيجيريا. Basis: phonetic rendering (non-Arabic name or unclear origin). Sa'adah = سعادة. Mufadil is unclear: it can be مفضّل (Mufaddal, with a Hausa ""d"") or مفاضل. No source found.",low,,
+11,Reciter (Indonesia),"id: b339860c-7808-5858-a3da-36958e700142
+slug: wardatun-nisa-hasan
+assets/data/catalog.json (proposed field name_arabic)",Wardatun Nisa' Hasan,وردة النساء حسن,"Country: Indonesia = إندونيسيا. Basis: standard transliteration of an Arabic name. The name is Arabic in origin: Wardatun Nisa' = وردة النساء, Hasan = حسن. No source in Indonesian or Arabic.",medium,,
+12,Reciter (Morocco),"id: a60e3e2d-d55c-542e-b976-3b789a295a6c
+slug: chaymae-yousfi
+assets/data/catalog.json (proposed field name_arabic)",Chaymae Yousfi,شيماء اليوسفي,"Country: Morocco = المغرب. Basis: standard transliteration of an Arabic name. Yousfi = اليوسفي (usual Moroccan form); alternative يوسفي without ""al-"". No Arabic source. Instagram @schaymae_you. amaliah.com spells it ""Chymae Yousfi"".",medium,,
+13,Reciter (Somalia),"id: 981176b2-8a81-5c04-a2da-aa3b9c182dd0
+slug: hibatullah-abdirashid
+assets/data/catalog.json (proposed field name_arabic)",Hibatullah Abdirashid,هبة الله عبد الرشيد,"Country: Somalia = الصومال. Basis: standard transliteration of an Arabic name. The Somali ""Abdirashid"" = عبد الرشيد. No source found on her.",medium,,
+14,Reciter (Spain),"id: 226ec728-dcfd-5961-8677-6f96b94de44b
+slug: hajar-hniti
+assets/data/catalog.json (proposed field name_arabic)",Hajar Hniti,هاجر الحنيطي,Country: Spain = إسبانيا. Basis: phonetic rendering (non-Arabic name or unclear origin). The surname form is unclear; no Arabic source. Alternatives: حنيتي، الحنيتي، هنيتي. The Latin name is confirmed (ATAME podcast): https://www.ivoox.com/en/podcast-pon-coran-tu-vida-hajar_sq_f11824463_1.html. Ask her or Khayrukum.,low,,
+15,Reciter (Algeria),"id: 6b307d5d-fe20-5286-b937-b49cd5152358
+slug: meriem-guerroumi
+assets/data/catalog.json (proposed field name_arabic)",Meriem Guerroumi,مريم قرومي,"Country: Algeria = الجزائر. Basis: standard transliteration of an Arabic name. Not verified. The Algerian ""Gu"" is normally ق, so Guerroumi = قرومي. Alternatives: ڨرومي (local letter), كرومي. No source found on her.",medium,,
+16,Reciter (Tanzania),"id: 7218acbe-e69f-5c33-98a6-5a24f999b7a1
+slug: ruwaida-shabaan-khamis
+assets/data/catalog.json (proposed field name_arabic)",Ruwaida Shabaan Khamis,رويدة شعبان خميس,"Country: Tanzania = تنزانيا. Basis: standard transliteration of an Arabic name. Swahili spellings of Arabic names: Ruwaida = رويدة, Shabaan = شعبان, Khamis = خميس. No source found.",medium,,
+17,Reciter (Morocco),"id: 5159dfa7-bbfb-556f-87ed-708edbecace7
+slug: soumia-almir
+assets/data/catalog.json (proposed field name_arabic)",Soumia Almir,سمية المير,"Country: Morocco = المغرب. Basis: phonetic rendering (non-Arabic name or unclear origin). No source found. Soumia = سمية (Maghrebi spelling). ""Almir"" can be المير or الأمير. Ask the reciter.",low,,
+18,Reciter (Palestine),"id: aa898ca9-d8c2-5f99-9868-d1876e8fe51d
+slug: sondos-abu-jaish
+assets/data/catalog.json (proposed field name_arabic)",Sondos Abu Jaish,سندس أبو جيش,"Country: Palestine = فلسطين. Basis: standard transliteration of an Arabic name. Sondos = سندس. Abu Jaish = أبو جيش, an existing Palestinian family name. No source found on her.",medium,,
+19,Reciter (Yemen),"id: e37a16b9-a180-52d3-99f0-dc2fe533c436
+slug: abeeer-alhomaidi
+assets/data/catalog.json (proposed field name_arabic)",Abeeer Alhomaidi,عبير الحميدي,"Country: Yemen = اليمن. Basis: standard transliteration of an Arabic name. No source found. Alhomaidi is most probably الحميدي (common in Yemen); a less likely alternative is الحميضي. The catalog slug has a typo (""abeeer"").",medium,,
+20,Reciter (Indonesia),"id: dfb7e6a3-7235-5285-a87e-b9ac988537a8
+slug: hajjah-maria-ulfah
+assets/data/catalog.json (proposed field name_arabic)",Hajjah Maria Ulfah,الحاجّة ماريا أولفا,"Country: Indonesia = إندونيسيا. Basis: a published Arabic spelling about this person. The English name includes the title ""Hajjah"", so the Arabic adds ""الحاجّة"". Without the title: ماريا أولفا. Arabic Wikipedia: https://ar.wikipedia.org/wiki/ماريا_أولفا. The Arabic word behind ""Ulfah"" is ألفة, so ماريا ألفة may read better to Arabs. ""Hajjah"" (الحاجّة) is a title; the English catalog name includes it.",high,,
+21,Reciter (Algeria),"id: 5d73b9d3-9a1e-56ee-b53e-baf5995c15c1
+slug: bouchra-ferhat
+assets/data/catalog.json (proposed field name_arabic)",Bouchra Ferhat,بشرى فرحات,"Country: Algeria = الجزائر. Basis: standard transliteration of an Arabic name. Bouchra = بشرى. Ferhat = فرحات, the standard Algerian form. No source found on her.",medium,,
+22,Reciter (Spain),"id: 7be32ec8-ddaa-52a0-8bf8-b2cea0108f05
+slug: khadija-azdad
+assets/data/catalog.json (proposed field name_arabic)",Khadija Azdad,خديجة أزداد,Country: Spain = إسبانيا. Basis: phonetic rendering (non-Arabic name or unclear origin). No source found. Azdad is probably an Amazigh (Moroccan) surname. Alternatives: ازداد، أزدّاد. Ask the reciter.,low,,
+23,Reciter (Algeria),"id: 362a60f0-7699-5750-8c8e-fc51d9917121
+slug: zaynab-talha
+assets/data/catalog.json (proposed field name_arabic)",Zaynab Talha,زينب طلحة,"Country: Algeria = الجزائر. Basis: standard transliteration of an Arabic name. No Arabic-script source found. An English bio (podengine.ai/podcasts/zaynab-talha) says she is Algerian, has a PhD in Quranic Studies from the University of Malaya and teaches at the Al-Mujadilah Center in Qatar.",medium,,
+24,Reciter (Pakistan),"id: fce4fbec-022b-557d-b951-261bce109a0e
+slug: asma-huda-zubair
+assets/data/catalog.json (proposed field name_arabic)",Asma Huda Zubair,أسماء هدى زبير,Country: Pakistan = باكستان. Basis: standard transliteration of an Arabic name. No Arabic-script source found. Standard Arabic form. The Urdu form is اسماء ہدیٰ زبیر.,medium,,
+25,Reciter (Morocco),"id: a2b6c208-fffe-5fae-a07c-a709453a5d99
+slug: somaya-ait-iguize
+assets/data/catalog.json (proposed field name_arabic)",Somaya Ait Iguize,سمية آيت إكيز,"Country: Morocco = المغرب. Basis: phonetic rendering (non-Arabic name or unclear origin). No source found. Amazigh surname. Moroccan press writes ""Igu-"" as ""إك"" (for example Iguider = إكيدر). Alternatives: آيت إيكيز، أيت يكيز. First-name alternative: سومية.",low,,
+26,Reciter (Tunisia),"id: fd23f3b3-e529-58c2-a795-21e336294916
+slug: hajer-ben-saleh
+assets/data/catalog.json (proposed field name_arabic)",Hajer Ben Saleh,هاجر بن صالح,Country: Tunisia = تونس. Basis: standard transliteration of an Arabic name. No source found for this reciter. Standard Tunisian form of both names.,medium,,
+27,Reciter (Morocco),"id: 1113d99c-4860-5e0f-b811-e23beca32511
+slug: chaymae-belhadri
+assets/data/catalog.json (proposed field name_arabic)",Chaymae Belhadri,شيماء بلحضري,Country: Morocco = المغرب. Basis: phonetic rendering (non-Arabic name or unclear origin). No source found. Most likely بل + الحضري. Alternatives: بالحضري، بلحاضري، بلهادري. A Moroccan speaker must check it.,low,,
+28,Reciter (Malaysia),"id: 9458bf33-6930-556c-8379-a7c641f45fdc
+slug: farhatul-fairuzah
+assets/data/catalog.json (proposed field name_arabic)",Farhatul Fairuzah,فرحة الفيروزة,Country: Malaysia = ماليزيا. Basis: standard transliteration of an Arabic name. Full name Nor Farhatul Fairuzah binti Panut; women's title at MTHQA 2019 (sinarharian.com.my/ampArticle/24533). No Arabic-script source. Both name parts are Arabic words. Full form: نور فرحة الفيروزة.,medium,,
+29,Reciter (Morocco),"id: db144088-3db7-5912-8dc8-5e2aca4d202e
+slug: hanan-fikri
+assets/data/catalog.json (proposed field name_arabic)",Hanan Fikri,حنان فكري,Country: Morocco = المغرب. Basis: standard transliteration of an Arabic name. No source found for this reciter. Standard form of both names.,medium,,
+30,Reciter (Canada),"id: 5d1b4f01-1c80-50bf-955a-dd9173e24b02
+slug: iman-saeed
+assets/data/catalog.json (proposed field name_arabic)",Iman Saeed,إيمان سعيد,Country: Canada = كندا. Basis: standard transliteration of an Arabic name. No source found. Standard form of the name.,medium,,
+31,Reciter (Morocco),"id: 161243a6-0acc-5034-822f-bcc4b320aeec
+slug: fatima-zahrae-elmrabet
+assets/data/catalog.json (proposed field name_arabic)",Fatima Zahrae Elmrabet,فاطمة الزهراء المرابط,"Country: Morocco = المغرب. Basis: a published Arabic spelling about this person. Al-Ittihad, 17 May 2020: 1st place, women, all nationalities, Al-Tahbeer Quran Award, Abu Dhabi. https://www.aletihad.ae/news/الإمارات/3994562/",high,,
+32,Reciter (Algeria),"id: b07192af-680b-5907-bda8-8d35fa671436
+slug: chaima-belmerabta
+assets/data/catalog.json (proposed field name_arabic)",Chaima Belmerabta,شيماء بلمرابطة,"Country: Algeria = الجزائر. Basis: phonetic rendering (non-Arabic name or unclear origin). No source found. The final ""-a"" suggests a taa marbuta (ة). Alternatives: بلمرابط، بالمرابطة، بن مرابطة. An Algerian speaker must check it.",low,,
+33,Reciter (Jordan),"id: 300bfcd3-ec9a-5547-8628-dc8246c9b418
+slug: rawan-dwaik
+assets/data/catalog.json (proposed field name_arabic)",Rawan Dwaik,روان دويك,"Country: Jordan = الأردن. Basis: a published Arabic spelling about this person. Al Jazeera, 17 March 2024: Jordanian, Down syndrome, memorized the whole Quran. https://www.aljazeera.net/family/2024/3/17/الأردنية-روان-دويك-أول-حافظة-للقرآن",high,,
+34,Reciter (Morocco),"id: 000bd357-de1b-5fd7-8509-88af7dcc5fc7
+slug: fatima-ezzahrae-zabouga
+assets/data/catalog.json (proposed field name_arabic)",Fatima Ezzahrae Zabouga,فاطمة الزهراء زبوقة,"Country: Morocco = المغرب. Basis: phonetic rendering (non-Arabic name or unclear origin). No source found. In Moroccan names a French ""g"" can stand for ق، ك or ڭ. Alternatives: زبوكة، زبوڭة. A Moroccan speaker must check it.",low,,
+35,Reciter (Algeria),"id: e4590498-752c-575a-b67f-de50e797efa0
+slug: hanan-bezziou
+assets/data/catalog.json (proposed field name_arabic)",Hanan Bezziou,حنان بزيو,"Country: Algeria = الجزائر. Basis: standard transliteration of an Arabic name. No source found for this reciter. The surname بزيو exists in Algeria (Echorouk: بزيو فتيحة of Ouled Djellal, a different person).",medium,,
+36,Reciter (United States of America),"id: 78389467-97d6-51c0-810e-ff80e02f2ef0
+slug: ruweyda-kassim-mohamed
+assets/data/catalog.json (proposed field name_arabic)",Ruweyda Kassim Mohamed,رويدة قاسم محمد,"Country: United States of America = الولايات المتحدة الأمريكية. Basis: a published Arabic spelling about this person. Emarat Al Youm, 22 November 2021: the US contestant in the 5th Sheikha Fatima bint Mubarak competition. https://www.emaratalyoum.com/local-section/other/2021-11-22-1.1565119 (2nd place not checked).",high,,
+37,Reciter (Morocco),"id: d0dde169-1390-5963-88bc-0136e2fc9e23
+slug: chaimae-zaroual
+assets/data/catalog.json (proposed field name_arabic)",Chaimae Zaroual,شيماء زروال,"Country: Morocco = المغرب. Basis: standard transliteration of an Arabic name. No Arabic-script source. Morocco World News and Yabiladi: 1st place, international tarteel, 5th Al-Tahbeer Award, Abu Dhabi, 2019. زروال is the standard Moroccan form; less likely الزروالي.",medium,,
+38,Reciter (United States of America),"id: b71f602f-318f-5f26-9cf7-29cc0239cddd
+slug: nura-ahmed
+assets/data/catalog.json (proposed field name_arabic)",Nura Ahmed,نورة أحمد,"Country: United States of America = الولايات المتحدة الأمريكية. Basis: standard transliteration of an Arabic name. No source found. Alternative: نورا أحمد. Not the Egyptian نورة أحمد البسيوني (8th at Sheikha Fatima, 2018).",medium,,
+39,Reciter (Finland),"id: 84ed7bfd-ce83-5b4d-9835-70009f01ae98
+slug: ramla-hasan
+assets/data/catalog.json (proposed field name_arabic)",Ramla Hasan,رملة حسن,Country: Finland = فنلندا. Basis: standard transliteration of an Arabic name. No source found in Arabic or English. Standard form of both names.,medium,,
+40,Reciter (Malaysia),"id: c60599f7-4b7a-5bc6-a916-a227420ea60c
+slug: rogayah-sulang
+assets/data/catalog.json (proposed field name_arabic)",Rogayah Sulang,رقية سولونغ,"Country: Malaysia = ماليزيا. Basis: phonetic rendering (non-Arabic name or unclear origin). Probably Datuk Rogayah Sulong (Terengganu, 1942–2023), international women's winner in 1966 (berita.rtm.gov.my/?p=12736). ""Sulang"" is probably a typo for ""Sulong"". Rogayah = رقية. Jawi: سولوڠ. Alternative: سولونج.",low,,
+41,Reciter (Malaysia),"id: 7dda65c3-5222-5ca3-92dd-c6bb9e11c36b
+slug: rahmas-abdullah
+assets/data/catalog.json (proposed field name_arabic)",Rahmas Abdullah,رحمس عبد الله,"Country: Malaysia = ماليزيا. Basis: phonetic rendering (non-Arabic name or unclear origin). No source found. ""Rahmas"" has no standard Arabic form; its Jawi form is رحمس. Alternative: رحماس. Abdullah also written عبدالله.",low,,
+42,Reciter (Egypt),"id: 2eb2f068-86c8-5805-998c-a00041308368
+slug: munira-abduh-1920s
+assets/data/catalog.json (proposed field name_arabic)",Munira Abduh رحمها الله (~1920s),منيرة عبده رحمها الله (عشرينيات القرن العشرين),"Country: Egypt = مصر. Basis: a published Arabic spelling about this person. Display form keeps ""رحمها الله"" and the decade like the English. Short decade alternative: ""(~1920م)"". Better: move the decade out of the name field. Known as الشيخة منيرة عبده; blind; first public recitation 1920 at age 18; Egyptian state radio 1934/35–1940, back in 1946; died 16 March 1972. arabicpost.net/opinions/2022/04/25/مقرئات-الإذاعة/ and newlinesmag.com",high,,
+43,Reciter (Egypt),"id: a6531425-993b-5744-8618-827f8ad04aeb
+slug: sakina-hassan-1920s
+assets/data/catalog.json (proposed field name_arabic)",Sakina Hassan رحمها الله (~1920s),سكينة حسن رحمها الله (عشرينيات القرن العشرين),"Country: Egypt = مصر. Basis: a published Arabic spelling about this person. Display form keeps ""رحمها الله"" and the decade like the English. Short decade alternative: ""(~1920م)"". Better: move the decade out of the name field. Known as الشيخة سكينة حسن; called the first woman reciter on Egyptian radio; born blind about 1892–1896 (Minya or Asyut; sources disagree); Okaz gives 1948 as her death. https://www.elwatannews.com/news/details/8177674",high,,
+44,Reciter (Egypt),"id: 73b70e08-7804-5a69-ba03-6e954d99b13a
+slug: layla-hasan-1980s
+assets/data/catalog.json (proposed field name_arabic)",Layla Hasan رحمها الله (~1980s),ليلى حسن رحمها الله (ثمانينيات القرن العشرين),"Country: Egypt = مصر. Basis: standard transliteration of an Arabic name. Display form keeps ""رحمها الله"" and the decade like the English. Short decade alternative: ""(~1980م)"". Better: move the decade out of the name field. No source found in Arabic or English. Standard form. The surname could also be حسان. Check the origin of the recording.",medium,,
+45,Reciter (Egypt),"id: bc5ef50d-de32-598d-805b-25ff1755857c
+slug: nawal-rifai
+assets/data/catalog.json (proposed field name_arabic)",Nawal Rifai,نوال الرفاعي,Country: Egypt = مصر. Basis: standard transliteration of an Arabic name. No source found for this reciter (searches return only the male reciter نبيل الرفاعي). Alternative: نوال رفاعي (without the article). The reviewer must decide if the family name takes the article.,medium,,
+46,Reciter (Egypt),"id: f2b975d5-14e4-5c18-bfa6-29e6eab550b2
+slug: shaykha-mabrooka-1910s
+assets/data/catalog.json (proposed field name_arabic)",Shaykha Mabrooka رحمها الله  (~1910s),الشيخة مبروكة رحمها الله (العقد الثاني من القرن العشرين),"Country: Egypt = مصر. Basis: a published Arabic spelling about this person. The English name includes the title ""Shaykha"". Display form keeps ""رحمها الله"" and the decade like the English. Short decade alternative: ""(~1910م)"". Better: move the decade out of the name field. Known form: ""الشيخة مبروكة"". The book الإتقان في ضوابط تسجيل القرآن mentions a 100-year-old recording of her (start of Surat al-Isra): https://shamela.ws/book/937/62. Amaliah gives a 1905 recording and the city Cairo.",high,,
+47,Reciter (Malaysia),"id: 478a7bd6-f9e4-5298-92e8-3960e91d246c
+slug: nor-azrah-ayub
+assets/data/catalog.json (proposed field name_arabic)",Nor Azrah Ayub,نور عزرة أيوب,"Country: Malaysia = ماليزيا. Basis: phonetic rendering (non-Arabic name or unclear origin). No source found. The origin of ""Azrah"" is not clear. Alternative: نور عذراء أيوب. Nor = نور and Ayub = أيوب are correct.",low,,
+48,Reciter (Guinea),"id: fb3f7cc1-1157-5d93-b37d-4667c7824960
+slug: mariama-bah
+assets/data/catalog.json (proposed field name_arabic)",Mariama Bah,مريم باه,"Country: Guinea = غينيا. Basis: standard transliteration of an Arabic name. No source for a Guinean Mariama Bah. Mariama is the Fula form of مريم. Phonetic alternative: مارياما باه. Al Bayan 2023 names ""مريم سيري باه"" (Sierra Leone, studied in Guinea); possibly the same person: https://www.albayan.ae/uae/news/2023-09-21-1.4731188",medium,,
+49,Reciter (Philippines),"id: 2902a68d-4d6c-585b-89f9-0a7b9d30baca
+slug: sabaha-salik
+assets/data/catalog.json (proposed field name_arabic)",Sabaha Salik,صباحة سالك,"Country: Philippines = الفلبين. Basis: phonetic rendering (non-Arabic name or unclear origin). An English source is about this person (Maguindanao; 2nd place in the Indonesia international competition, 2025; dfa.gov.ph). No Arabic form found. Alternative: صباحه سالك.",low,,
+50,Reciter (Cameroon),"id: f3c89975-66d9-5572-a484-28d4e323efc1
+slug: sadie-oumar-abakar
+assets/data/catalog.json (proposed field name_arabic)",Sadie Oumar Abakar,سعدية عمر أبكر,"Country: Cameroon = الكاميرون. Basis: a published Arabic spelling about this person. Emarat Al Youm, Sheikha Fatima competition 2021: ""سعدية عمر أبكر من الكاميرون"" https://www.emaratalyoum.com/local-section/other/2021-11-22-1.1565119. Al Khaleej writes ""سعدية أبكر"". ""Sadie"" = سعدية.",high,,
+51,Reciter (Pakistan),"id: 07df9dad-fa69-5a47-a8e6-2535c58b7ad1
+slug: saima-yaqoob
+assets/data/catalog.json (proposed field name_arabic)",Saima Yaqoob,صائمة يعقوب,Country: Pakistan = باكستان. Basis: standard transliteration of an Arabic name. The Urdu form is صائمہ یعقوب. Probably the qiraat teacher Saaima Yacoob (US-based; ijazat from Jordan and Pakistan; muslimmatters.org) — not confirmed. No Arabic source.,medium,,
+52,Reciter (Kenya),"id: c1de6a3f-660a-56f1-8fa5-54748dc049ba
+slug: muna-abdifatar-abdifarah
+assets/data/catalog.json (proposed field name_arabic)",Muna Abdifatar Abdifarah,منى عبدي فاتار عبدي فرح,"Country: Kenya = كينيا. Basis: a published Arabic spelling about this person. Emarat Al Youm 2021, Kenya: https://www.emaratalyoum.com/local-section/other/2021-11-22-1.1565119. Al Khaleej uses the short form ""منى فرح"". Arabic form of the Somali names: منى عبد الفتاح عبدي فارح.",high,,
+53,Reciter (Malaysia),"id: e5bf3680-839c-514f-af50-afbb4b7c1558
+slug: umi-kalthoom-binti-md-zin
+assets/data/catalog.json (proposed field name_arabic)",Umi Kalthoom Binti Md Zin,أم كلثوم بنت محمد زين,Country: Malaysia = ماليزيا. Basis: standard transliteration of an Arabic name. No source found. Umi = أم; Md is the Malay short form of محمد; Binti = بنت. Alternative without بنت: أم كلثوم محمد زين.,medium,,
+54,Reciter (Nigeria),"id: 113cb62f-81e3-521a-b3b6-093ff8a6694b
+slug: zainab-tanimu-zailani
+assets/data/catalog.json (proposed field name_arabic)",Zainab Tanimu Zailani,زينب تانيمو زيلاني,"Country: Nigeria = نيجيريا. Basis: phonetic rendering (non-Arabic name or unclear origin). One English page is about her (""Qarifajmal"": ""Gwana Zainab Tanimu Zailani"", Khalaf narration). Hausa Zailani = الجيلاني; Tanimu possibly from تميم. Arabic-form alternative: زينب تميم الجيلاني.",low,,
+55,Reciter (Nigeria),"id: da3a75f5-b676-5301-85ea-7eaff6c39d73
+slug: aisha-muhammad-auwal
+assets/data/catalog.json (proposed field name_arabic)",Aisha Muhammad Auwal,عائشة محمد أول,"Country: Nigeria = نيجيريا. Basis: standard transliteration of an Arabic name. No source found. The Hausa name Auwal(u) comes from Arabic الأوّل. Alternatives: عائشة محمد الأول, or the phonetic عائشة محمد أوال.",medium,,
+56,Reciter (Nigeria),"id: d2ea3b92-e466-5ff4-bd21-40a65c06b28e
+slug: fatima-omar-haroon-yunus
+assets/data/catalog.json (proposed field name_arabic)",Fatima Omar Haroon Yunus,فاطمة عمر هارون يونس,Country: Nigeria = نيجيريا. Basis: standard transliteration of an Arabic name. No source found. All four parts are standard Arabic names.,medium,,
+57,Reciter (Egypt),"id: 6aa01048-d1ef-5925-92d6-4e313a5d7300
+slug: zahiyya-sharkas-2010s
+assets/data/catalog.json (proposed field name_arabic)",Zahiyya Sharkas رحمها الله (~2010s),زاهية شركس رحمها الله (العقد الثاني من القرن الحادي والعشرين),"Country: Egypt = مصر. Basis: standard transliteration of an Arabic name. Display form keeps ""رحمها الله"" and the decade like the English. Short decade alternative: ""(~2010م)"". Better: move the decade out of the name field. No source found in Arabic or English, and no dates. Alternative: زهية شركس. شركس is a known family name (Circassian origin).",medium,,
+58,Reciter (Egypt),"id: 7d809aa0-3f4d-5501-a76f-ace902957f7a
+slug: wadouda-badr-1920s
+assets/data/catalog.json (proposed field name_arabic)",Wadouda Badr رحمها الله (~1920s),ودودة بدر رحمها الله (عشرينيات القرن العشرين),"Country: Egypt = مصر. Basis: standard transliteration of an Arabic name. Display form keeps ""رحمها الله"" and the decade like the English. Short decade alternative: ""(~1920م)"". Better: move the decade out of the name field. No source found. Same first name and decade as row 60 (ودودة المنيلاوية): confirm that rows 58 and 60 are two different women.",medium,,
+59,Reciter (Egypt),"id: 30e07ba5-0a1d-5b1a-8175-c3bd81365912
+slug: anwar-mansour-2010s
+assets/data/catalog.json (proposed field name_arabic)",Anwar Mansour رحمها الله (~2010s),أنوار منصور رحمها الله (العقد الثاني من القرن الحادي والعشرين),"Country: Egypt = مصر. Basis: standard transliteration of an Arabic name. Display form keeps ""رحمها الله"" and the decade like the English. Short decade alternative: ""(~2010م)"". Better: move the decade out of the name field. No source and no dates found. أنوار is a common Egyptian woman's name.",medium,,
+60,Reciter (Egypt),"id: 9327647a-30a7-5d6a-8178-4212e9a1085c
+slug: wadouda-almanialawia-1920s
+assets/data/catalog.json (proposed field name_arabic)",Wadouda AlManialawia رحمها الله (~1920s),ودودة المنيلاوية رحمها الله (عشرينيات القرن العشرين),"Country: Egypt = مصر. Basis: a published Arabic spelling about this person. Display form keeps ""رحمها الله"" and the decade like the English. Short decade alternative: ""(~1920م)"". Better: move the decade out of the name field. CMAM sound archive, Tunisia: ""Wadouda Elmanialawiya | ودودة المنيلاوية"", 78 rpm, 1924–1930, Gramophone: https://phonotheque.cmam.tn/archives/collections/wadouda_Almanialawiya/. The name is from المنيل, Cairo.",high,,
+61,Reciter (Morocco),"id: dca80438-75b5-5e53-8c13-b222fe887b66
+slug: hajar-boussaq
+assets/data/catalog.json (proposed field name_arabic)",Hajar Boussaq,هاجر بوساق,"Country: Morocco = المغرب. Basis: a published Arabic spelling about this person. Hespress 2016, ""القارئة والحافظة هاجر بوساق"": https://www.hespress.com/293716-293716.html. She won an international competition in Malaysia in 2013.",high,,
+62,Reciter (Malaysia),"id: 6880e535-a55b-54c6-be8f-16037a508f55
+slug: faridah-mat-saman
+assets/data/catalog.json (proposed field name_arabic)",Faridah Mat Saman,فريدة مت سامن,"Country: Malaysia = ماليزيا. Basis: standard transliteration of an Arabic name. English source: Faridah binti Mat Saman, Kelantan, 8 international titles 1964–1991 (ir.uitm.edu.my/id/eprint/97316). No Arabic form found. Alternative: فريدة بنت مت سامان. The catalog bio says 9x; the source says 8.",medium,,
+63,Reciter (Tunisia),"id: dd1d9f9f-28ab-5f32-8a09-809aeefda451
+slug: safa-ghoulem
+assets/data/catalog.json (proposed field name_arabic)",Safa Ghoulem,صفاء غلام,"Country: Tunisia = تونس. Basis: phonetic rendering (non-Arabic name or unclear origin). No source found. صفاء is correct. ""Ghoulem"" is a French-style spelling, probably غلام; قلام or غولام are possible. Ask a Tunisian reviewer.",low,,
+64,Reciter (Spain),"id: 6ca6a392-199b-5dcd-b346-c30fb214387c
+slug: maryam-elgo-academy
+assets/data/catalog.json (proposed field name_arabic)",Maryam from Elgo Academy,مريم من أكاديمية Elgo,"Country: Spain = إسبانيا. Basis: phonetic rendering (non-Arabic name or unclear origin). Not a full name. No web source for ""Elgo Academy"". Keep the Latin brand name; in Arabic script إلغو (alternative إيلغو). Ask the academy for its own Arabic name.",low,,
+65,Reciter (United States of America),"id: 86a9b0ed-0d24-5e48-bce5-d77504fe1683
+slug: ameera-al-mutawakil
+assets/data/catalog.json (proposed field name_arabic)",Ameera Al-Mutawakil,أميرة المتوكل,Country: United States of America = الولايات المتحدة الأمريكية. Basis: standard transliteration of an Arabic name. No source found. Both parts are standard Arabic. المتوكل is a known Yemeni family name.,medium,,
+66,Reciter (East Turkistan),"id: bf460714-e731-5548-afbd-a930241c42fc
+slug: hayrunnisa-yengilmes
+assets/data/catalog.json (proposed field name_arabic)",Hayrunnisa Yengilmes,خير النساء ينغيلمس,"Country: East Turkistan = تركستان الشرقية. Basis: phonetic rendering (non-Arabic name or unclear origin). No source found. Hayrunnisa = خير النساء. Yengilmes is Uyghur (يېڭىلمەس, ""invincible""). Arabic phonetic: ينغيلمس, alternative يانغيلمس.",low,,
+67,Reciter (Russia),"id: 0090a859-a98f-5c7c-a979-ffd5fb0d0a6c
+slug: elizaveta-skulskaia
+assets/data/catalog.json (proposed field name_arabic)",Elizaveta Mikhailovna Skulskaia,إليزافيتا ميخائيلوفنا سكولسكايا,Country: Russia = روسيا. Basis: phonetic rendering (non-Arabic name or unclear origin). Russian: Елизавета Михайловна Скульская. Short form: إليزافيتا سكولسكايا. No source found. إليزافيتا is the usual form in Arabic media.,low,,

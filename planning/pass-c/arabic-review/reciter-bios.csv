@@ -1,0 +1,125 @@
+﻿#,Section,Key / where it appears (file:line),English,Suggested Arabic,Notes / alternatives,Confidence,Reviewer: approved? (Y/N),Reviewer: correction
+1,Reciter bio,"slug: maryam-amir
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",Hafitha,حافظة,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+2,Reciter bio,"slug: zeina-chewaf
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Dubai International Competition",حافظة، مشاركة في مسابقة دبي الدولية للقرآن الكريم,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+3,Reciter bio,"slug: baraa-mahfouz
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","National Quran competitor, Blind",متسابقة في مسابقة وطنية للقرآن الكريم، كفيفة,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+4,Reciter bio,"slug: meriem-ahmed
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Quran teacher",حافظة، معلّمة قرآن,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+5,Reciter bio,"slug: umm-jamaal-ud-din
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Shaykha, Hafitha, Quran teacher, Convert",شيخة، حافظة، معلّمة قرآن، اعتنقت الإسلام,"""Convert"" → ""اعتنقت الإسلام"". Some prefer not to name this; alternative: drop it",medium,,
+6,Reciter bio,"slug: farah-el-bakkali
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, International Quran Reciter, Ijaza",حافظة، قارئة دولية، حاصلة على إجازة,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+7,Reciter bio,"slug: saadah-bint-mufadil
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Quran Influencer",حافظة، صانعة محتوى قرآني,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+8,Reciter bio,"slug: wardatun-nisa-hasan
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, International Quran Winner, Quran teacher",حافظة، فائزة في مسابقات دولية للقرآن الكريم، معلّمة قرآن,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+9,Reciter bio,"slug: chaymae-yousfi
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, National Quran Winner",حافظة، فائزة في مسابقة وطنية للقرآن الكريم,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+10,Reciter bio,"slug: hibatullah-abdirashid
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Ijaza, Qiraat 10",حافظة، حاصلة على إجازة، مُلمّة بالقراءات العشر,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+11,Reciter bio,"slug: hajar-hniti
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Shaykha, Hafitha, Ijazaat, Founder Khayrukum",شيخة، حافظة، حاصلة على إجازات، مؤسِّسة «خيركم»,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+12,Reciter bio,"slug: meriem-guerroumi
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Competitions Winner, TV Reciter",حافظة، فائزة في مسابقات قرآنية، قارئة تلفزيونية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+13,Reciter bio,"slug: ruwaida-shabaan-khamis
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Blind",حافظة، كفيفة,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+14,Reciter bio,"slug: soumia-almir
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",National Quran Winner and Reciter,قارئة فائزة في مسابقة وطنية للقرآن الكريم,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+15,Reciter bio,"slug: sondos-abu-jaish
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","National Quran Competitor, Blind",متسابقة في مسابقة وطنية للقرآن الكريم، كفيفة,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+16,Reciter bio,"slug: abeeer-alhomaidi
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Shaykha, Hafitha, Ijaza all Qiraat",شيخة، حافظة، مُجازة في القراءات كلها,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+17,Reciter bio,"slug: hajjah-maria-ulfah
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Global Reciter, Quran Teacher, Ijazat",حافظة، قارئة عالمية، معلّمة قرآن، حاصلة على إجازات,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+18,Reciter bio,"slug: zaynab-talha
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Shaykha, Ijazaat, Quran Teacher, Ph.D",حافظة، شيخة، حاصلة على إجازات، معلّمة قرآن، دكتوراه,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+19,Reciter bio,"slug: asma-huda-zubair
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Al Huda Institute Instructor in Canada",حافظة، مدرّسة في معهد الهدى بكندا,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+20,Reciter bio,"slug: somaya-ait-iguize
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Ijazaat, Quran Competitions Winner",حافظة، حاصلة على إجازات، فائزة في مسابقات قرآنية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+21,Reciter bio,"slug: hajer-ben-saleh
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, International Quran Reciter",حافظة، قارئة دولية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+22,Reciter bio,"slug: chaymae-belhadri
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",Quran Competitions and Quran Councils,مشاركة في مسابقات ومجالس قرآنية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+23,Reciter bio,"slug: farhatul-fairuzah
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, International Qariah, Quran TV Host",حافظة، قارئة دولية، مقدّمة برامج قرآنية تلفزيونية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+24,Reciter bio,"slug: hanan-fikri
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, National Quran Reciter",حافظة، قارئة على المستوى الوطني,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+25,Reciter bio,"slug: iman-saeed
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Quran Student, Down syndrome",طالبة قرآن، من ذوات متلازمة داون,"""من ذوات متلازمة داون"" = with Down syndrome (respectful form)",medium,,
+26,Reciter bio,"slug: fatima-zahrae-elmrabet
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, International Quran Winner, Ijaza, Quran teacher",حافظة، فائزة في مسابقات دولية للقرآن الكريم، حاصلة على إجازة، معلّمة قرآن,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+27,Reciter bio,"slug: chaima-belmerabta
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Ijazaat, Quran teacher, TV Reciter",حافظة، حاصلة على إجازات، معلّمة قرآن، قارئة تلفزيونية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+28,Reciter bio,"slug: rawan-dwaik
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",First recorded Hafitha with Down syndrome,أول حافظة موثَّقة للقرآن الكريم من ذوات متلازمة داون,"Al Jazeera 2024 calls her ""أول حافظة للقرآن"" with Down syndrome in Jordan",medium,,
+29,Reciter bio,"slug: fatima-ezzahrae-zabouga
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Competitions, TV Reciter",حافظة، مشاركة في مسابقات قرآنية، قارئة تلفزيونية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+30,Reciter bio,"slug: hanan-bezziou
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Ijazaaat, Quran teacher, Competitions Winner",حافظة، حاصلة على إجازات، معلّمة قرآن، فائزة في مسابقات قرآنية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+31,Reciter bio,"slug: ruweyda-kassim-mohamed
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, 2nd place Winner Dubai International Competition",حافظة، المركز الثاني في مسابقة دبي الدولية للقرآن الكريم,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+32,Reciter bio,"slug: chaimae-zaroual
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Ijaza, Quran Competitions, TV Reciter",حافظة، حاصلة على إجازة، مشاركة في مسابقات قرآنية، قارئة تلفزيونية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+33,Reciter bio,"slug: nura-ahmed
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Dubai International Quran Winner",حافظة، فائزة في مسابقة دبي الدولية للقرآن الكريم,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+34,Reciter bio,"slug: ramla-hasan
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Winner International Dubai Quran Competition",حافظة، فائزة في مسابقة دبي الدولية للقرآن الكريم,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+35,Reciter bio,"slug: rogayah-sulang
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, International Quran Winner 1966",حافظة، فائزة في مسابقة دولية للقرآن الكريم عام 1966,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+36,Reciter bio,"slug: rahmas-abdullah
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Ijazaat, International Qariah, Quran teacher",حافظة، حاصلة على إجازات، قارئة دولية، معلّمة قرآن,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+37,Reciter bio,"slug: munira-abduh-1920s
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Reciter Egyptian Quran Radio, Blind, رحمها الله",قارئة في الإذاعة المصرية، كفيفة، رحمها الله,"""Egyptian Quran Radio"" (إذاعة القرآن الكريم) started in 1964; these reciters recited on Egyptian state radio from 1934. So the Arabic says ""الإذاعة المصرية"". Check the English too",medium,,
+38,Reciter bio,"slug: sakina-hassan-1920s
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Reciter Egyptian Quran Radio, رحمها الله",قارئة في الإذاعة المصرية، رحمها الله,Same radio note as Munira Abduh,medium,,
+39,Reciter bio,"slug: layla-hasan-1980s
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Public Qariah in Cairo رحمها الله Combination of Qiraat (for recitation not prayer)",حافظة، قارئة معروفة في القاهرة، رحمها الله. تجمع القراءات (للتلاوة لا للصلاة),The English joins two sentences without punctuation; the Arabic splits them,medium,,
+40,Reciter bio,"slug: nawal-rifai
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Famous Qariah, Blind",حافظة، قارئة مشهورة، كفيفة,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+41,Reciter bio,"slug: shaykha-mabrooka-1910s
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",رحمها الله,رحمها الله,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+42,Reciter bio,"slug: nor-azrah-ayub
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Haftiha, International Qariah and Competitions Winner",حافظة، قارئة دولية وفائزة في مسابقات قرآنية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+43,Reciter bio,"slug: mariama-bah
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Dubai International Competition",حافظة، مشاركة في مسابقة دبي الدولية للقرآن الكريم,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+44,Reciter bio,"slug: sabaha-salik
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","International Quran Reciter, Winner Quran Competitions",قارئة دولية، فائزة في مسابقات قرآنية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+45,Reciter bio,"slug: sadie-oumar-abakar
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Dubai International Quran Competition",حافظة، مشاركة في مسابقة دبي الدولية للقرآن الكريم,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+46,Reciter bio,"slug: saima-yaqoob
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",Ijazaat 10 Qiraat,مُجازة في القراءات العشر,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+47,Reciter bio,"slug: muna-abdifatar-abdifarah
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, 3rd International Winner Dubai",حافظة، المركز الثالث في مسابقة دبي الدولية للقرآن الكريم,The 3rd place was not confirmed by the research,medium,,
+48,Reciter bio,"slug: umi-kalthoom-binti-md-zin
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, International Qariah, Quran teacher",حافظة، قارئة دولية، معلّمة قرآن,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+49,Reciter bio,"slug: zainab-tanimu-zailani
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Qiraat, Ijazaat, International Qariah",حافظة، مُلمّة بالقراءات، حاصلة على إجازات، قارئة دولية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+50,Reciter bio,"slug: aisha-muhammad-auwal
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, Quran Competitions Winner",حافظة، فائزة في مسابقات قرآنية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+51,Reciter bio,"slug: fatima-omar-haroon-yunus
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, International Qariah",حافظة، قارئة دولية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+52,Reciter bio,"slug: zahiyya-sharkas-2010s
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",رحمها الله,رحمها الله,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+53,Reciter bio,"slug: wadouda-badr-1920s
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",رحمها الله,رحمها الله,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+54,Reciter bio,"slug: anwar-mansour-2010s
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",رحمها الله,رحمها الله,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+55,Reciter bio,"slug: wadouda-almanialawia-1920s
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",رحمها الله,رحمها الله,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+56,Reciter bio,"slug: hajar-boussaq
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Global Hafitha, Ijaza, Judge at Quran Competitions",حافظة معروفة عالميًا، حاصلة على إجازة، محكّمة في مسابقات قرآنية,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+57,Reciter bio,"slug: faridah-mat-saman
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","9x International Winner, Master reciter",فائزة 9 مرات في مسابقات دولية، قارئة متقنة,"The research found 8 international titles (1964–1991), not 9 (ir.uitm.edu.my/id/eprint/97316). Check the English too",medium,,
+58,Reciter bio,"slug: safa-ghoulem
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafitha, International Quran Reciter, Quran teacher",حافظة، قارئة دولية، معلّمة قرآن,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+59,Reciter bio,"slug: maryam-elgo-academy
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",Reciter affiliated with Elgo Academy. Provides Spanish-language Quran translation recitations.,قارئة في أكاديمية Elgo، تقدّم تلاوات لترجمة معاني القرآن الكريم باللغة الإسبانية.,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+60,Reciter bio,"slug: ameera-al-mutawakil
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",English-translation Quran reciter using the M.A.S. Abdul Haleem translation.,قارئة لترجمة معاني القرآن الكريم بالإنجليزية، بترجمة محمد عبد الحليم (M.A.S. Abdel Haleem).,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+61,Reciter bio,"slug: hayrunnisa-yengilmes
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",Quran teacher.,معلّمة قرآن.,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+62,Reciter bio,"slug: elizaveta-skulskaia
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",Russian-language Quran translation reciter using Elmir Kuliev's translation.,قارئة لترجمة معاني القرآن الكريم بالروسية، بترجمة إلمير قولييف (Elmir Kuliev).,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
