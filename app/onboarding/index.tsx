@@ -22,7 +22,7 @@ import {latinLetterSpacing} from '@/utils/rtl';
 
 export default function OnboardingWelcome() {
   const {theme} = useTheme();
-  const {t} = useTranslation(['qariah', 'settings']);
+  const {t} = useTranslation(['qariah']);
   const router = useRouter();
 
   // S35.3 — onboarding funnel: the welcome screen is the first-run entry point.
@@ -43,7 +43,7 @@ export default function OnboardingWelcome() {
           {t('qariah:onboarding.welcomeTitle')}
         </Text>
         <Text style={[styles.title, {color: theme.colors.text}]}>
-          {t('qariah:onboarding.tagline')}
+          {t('qariah:onboarding.welcomeHeadline')}
         </Text>
         <Text style={[styles.body, {color: theme.colors.textSecondary}]}>
           {t('qariah:onboarding.welcomeBody')}
@@ -58,9 +58,9 @@ export default function OnboardingWelcome() {
             pressed && styles.ctaPressed,
           ]}
           accessibilityRole="button"
-          accessibilityLabel={t('settings:onboarding.getStarted')}>
+          accessibilityLabel={t('qariah:onboarding.getStarted')}>
           <Text style={[styles.ctaText, {color: theme.colors.background}]}>
-            {t('settings:onboarding.getStarted')}
+            {t('qariah:onboarding.getStarted')}
           </Text>
         </Pressable>
       </View>

@@ -255,7 +255,9 @@
     "catalogTitle": "A Curated Catalog",
     "catalogBody": "Curated with over 60 women reciters across the world and across several narrations. And more on the way.",
     "followAlongBody": "Each ayah highlights in sync with the recitation so you never lose your place. Available for Zaynab Talha, expanding soon insha Allah.",
-    "memorizeBody": "Repeat a single ayah, play a range of verses, or loop an entire page. Built for hifdh and review."
+    "memorizeBody": "Repeat a single ayah, play a range of verses, or loop an entire page. Built for hifdh and review.",
+    "getStarted": "Get started",
+    "welcomeHeadline": "Hear the Qurʾan in her voice."
   },
   "counts": {
     "reciters_one": "{{count}} reciter",

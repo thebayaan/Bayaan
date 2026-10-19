@@ -39,6 +39,16 @@ Every sheet has the same columns: `#`, `Section`, `Key / where it appears (file:
 
 The owner accepts this draft **as is** as the Arabic baseline for Pass C, including decision 1 (the app name: "قارئة" alone, "تطبيق قارئة" inside a sentence) and decision 9 ("East Turkistan" = "تركستان الشرقية", option A; a decision request went to the content owner, and any change is picked up in a later sprint). A later native-speaker review can change rows; those changes go into a later sprint. O8 no longer blocks the Pass C beta.
 
+## Rows added after the review (Sprint 47 Task 6)
+
+Sprint 47 Task 6 added rows 300–304 to `ui-strings.csv` (section P). The workbook does not have them.
+
+- Rows 300–302: the list words (`qariah:list.*`), because Hermes has no `Intl.ListFormat`.
+- Row 303: "Get started" for the welcome button. Upstream's key says "Get Started" on upstream's own screens.
+- Row 304: the welcome headline with its full stop. The Arabic of rows 303 and 304 copies reviewed text (upstream's "لنبدأ" and row 169).
+
+`scripts/i18n-qariah-from-review.mjs` also writes three parts of `i18n/overrides/ar.json` from rules, not from rows: the two renamed upstream keys of rows 228 and 229 (now `sheets:reciterPicker.*`), the Arabic for the English restorations in `i18n/overrides/en.json`, and decision 1 ("تطبيق" before the app name inside a sentence).
+
 ## The ten decisions to confirm first
 
 1. **The app name in Arabic.** The draft uses "قارئة" alone in brand places (sidebar, home screen) and "تطبيق قارئة" inside a sentence. Reason: "مرحبًا بك في قارئة" can read as "welcome to a female reciter". Alternative: keep the Latin "Qariah" everywhere, as upstream keeps "Bayaan".

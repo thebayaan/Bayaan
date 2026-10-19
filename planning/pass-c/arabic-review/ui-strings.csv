@@ -481,6 +481,10 @@ components/auth/V1RestoreModal.tsx (the v1 restore count list)",{{first}} and {{
 components/auth/V1RestoreModal.tsx (the v1 restore count list)","{{first}}, {{second}}",{{first}}، {{second}},Added in Sprint 47 Task 6. Joins every item before the last in a list of three or more. The Arabic comma is ،.,high,,
 302,P. Proposed new strings,"qariah:list.last (NEW)
 components/auth/V1RestoreModal.tsx (the v1 restore count list)","{{items}}, and {{last}}",{{items}}، و{{last}},"Added in Sprint 47 Task 6. Adds the last item of a list of three or more. The English keeps the Qariah wording before Sprint 47 (""a, b, and c"").",high,,
+303,P. Proposed new strings,"qariah:onboarding.getStarted (NEW)
+app/onboarding/index.tsx:61",Get started,لنبدأ,"Added in Sprint 47 Task 6. Qariah's welcome button says ""Get started""; upstream settings:onboarding.getStarted says ""Get Started"" on upstream's own screens. The Arabic is upstream's.",high,,
+304,P. Proposed new strings,"qariah:onboarding.welcomeHeadline (NEW)
+app/onboarding/index.tsx:46",Hear the Qurʾan in her voice.,القرآن بصوتها.,"Added in Sprint 47 Task 6. The welcome screen headline: row 169 (qariah:onboarding.tagline) with its full stop, as the English had it. The What's New page subtitle keeps row 169 without one.",high,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters
