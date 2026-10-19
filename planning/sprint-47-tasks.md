@@ -31,7 +31,7 @@ check (`bash scripts/check-branding.sh`) green.
 **Test cases:** every area (SDK trigger), agent part at Tier 2; FLG; UPG-06, EDG-04, STB-07, STB-08, PERF-01, AUTH-01.
 **Fork-discipline flags:** upstream absorption (merge commit, never squash); ledger section at close.
 
-- [ ] Task 1
+- [x] Task 1 — merge `5b63e227` (parents `ce8e5dff`, `91c63554`) + notes `9f6633ab`. tsc 0; Jest 331 suites / 3883 tests; branding pass. Stage 2 review: no High/Medium; Lows → Task 5 (Settings back arrow `flipX` + `t('common:actions.back')` in `app/(tabs)/(d.settings)/_layout.tsx`) and Task 6 (Rewaya row title).
 
 ### Task 2: Divergence-survival audit of the merge (S24 rule #4)
 
@@ -50,7 +50,7 @@ version). Fix any dropped piece in a follow-up commit.
 **Test cases:** as Task 1.
 **Fork-discipline flags:** none new.
 
-- [ ] Task 2
+- [x] Task 2 — audit `943cdf16` (`planning/sprint-47-merge-audit.md`): 76 files, nothing dropped, no restore. #207 (QCF metrics) can close; the CarTemplateBuilder fix retires. Four English copy changes → Task 6.
 
 ### Task 3: Regenerate the native trees; toolchain debt #291, #292, #293, #294 (S47.1, S47.7)
 
