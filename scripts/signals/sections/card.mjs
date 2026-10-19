@@ -458,6 +458,14 @@ export function shape(card, {date, measuredAt}) {
   };
 }
 
+/** Failed requests that the card hides in its text (daily-card.mjs --json counts them). */
+export function requestGaps(card) {
+  const n = Number(card?.crashesFailedRequests) || 0;
+  return n > 0
+    ? [`crashes: ${n} Sentry request(s) failed; the crash rows may be incomplete`]
+    : [];
+}
+
 /** The parts that did not answer, as fixed texts. An empty list = status ok. */
 export function gaps(data) {
   const out = [];
@@ -483,7 +491,7 @@ export async function collect(ctx) {
   const measuredAt = new Date().toISOString();
   const card = await ctx.runScript(SCRIPT);
   const data = shape(card, {date: ctx.date, measuredAt});
-  const notes = gaps(data);
+  const notes = [...gaps(data), ...requestGaps(card)];
   return {
     status: notes.length ? 'partial' : 'ok',
     source: 'scripts/daily-card.mjs --json --sections=triage --no-owner',
