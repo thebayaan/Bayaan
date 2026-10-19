@@ -47,13 +47,16 @@ function upstreamTree(language: string, ns: string): LocaleTree {
 
 const upstreamNamespaces: string[] = namespaces.filter(ns => ns !== 'qariah');
 
+const en = flatten(resources.en.qariah as LocaleTree);
+const ar = flatten(resources.ar.qariah as LocaleTree);
+
 const GENERATOR = resolve(
   __dirname,
   '../../scripts/i18n-qariah-from-review.mjs',
 );
 // The generator reads the review pack under planning/, which
 // scripts/publish-to-public.sh strips from the public mirror. There the
-// generated JSON is all there is, so the generator checks are skipped.
+// generated JSON is all there is, so the two generator checks are skipped.
 const REVIEW_PACK = resolve(
   __dirname,
   '../../planning/pass-c/arabic-review/ui-strings.csv',
@@ -72,9 +75,6 @@ describe('qariah namespace', () => {
       ).not.toThrow();
     },
   );
-
-  const en = flatten(resources.en.qariah as LocaleTree);
-  const ar = flatten(resources.ar.qariah as LocaleTree);
 
   it('is registered for every language', () => {
     expect(namespaces).toContain('qariah');
@@ -122,6 +122,17 @@ describe('qariah namespace', () => {
 });
 
 describe('Qariah overrides of upstream keys', () => {
+  itWithReviewPack(
+    'match the review pack, section U (i18n/overrides/ar.json is generated)',
+    () => {
+      expect(() =>
+        execFileSync(process.execPath, [GENERATOR, '--section=U', '--check'], {
+          stdio: 'pipe',
+        }),
+      ).not.toThrow();
+    },
+  );
+
   const upstream = Object.fromEntries(
     Object.keys(resources).map(language => [
       language,
@@ -189,5 +200,24 @@ describe('Qariah overrides of upstream keys', () => {
     expect(
       flatten(upstreamTree('en', 'home'))['home.exploreByRewayah'],
     ).not.toBe('Browse by Rewaya');
+  });
+
+  // The four Qariah English wordings that the Sprint 47 merge replaced, and
+  // the Arabic that follows each one (the qariah key with the same English).
+  it.each([
+    ['home', 'home.exploreByRewayah', 'homeRows.rewayat'],
+    ['settings', 'index.items.github.description', 'settings.githubDesc'],
+    ['settings', 'defaultReciter.completeOnly', null],
+    ['collection', 'notesScreen.emptySubtitle', 'notes.personalHint'],
+  ])('restore the Qariah English of %s:%s', (ns, key, twin) => {
+    const english = flatten(resources.en[ns as 'home'] as LocaleTree)[key];
+    expect(english).toBe(flatten(QARIAH_OVERRIDES.en[ns])[key]);
+    expect(english).not.toBe(flatten(upstreamTree('en', ns))[key]);
+    if (twin) {
+      expect(english).toBe(en[twin]);
+      expect(flatten(resources.ar[ns as 'home'] as LocaleTree)[key]).toBe(
+        ar[twin],
+      );
+    }
   });
 });

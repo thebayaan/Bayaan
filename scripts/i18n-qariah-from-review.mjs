@@ -21,6 +21,19 @@
  * Arabic says "See qariah:<key>" takes the generated value of that key.
  * Section Z needs no output: those rows reuse upstream keys as they are.
  *
+ * The U output has three more parts that the CSV does not hold row by row
+ * (Sprint 47 Task 6). Each is a rule in this file, and no Arabic is typed:
+ *   - RENAMED_UPSTREAM_KEYS: a U row whose upstream key was renamed after the
+ *     pack was drafted goes to the new key (same English, checked).
+ *   - ENGLISH_OVERRIDE_TWINS: an upstream key whose English
+ *     i18n/overrides/en.json restores to Qariah's wording takes the Arabic of
+ *     the qariah key with that same wording (checked).
+ *   - The app name (README decision 1): every upstream Arabic value with
+ *     {{appName}} inside a sentence gets "تطبيق" before the name, so it reads
+ *     "تطبيق قارئة" ("the Qariah app"), never "قارئة" alone ("a reciter").
+ *     APP_NAME_BRAND_PLACES lists the brand labels that keep the name alone.
+ *     i18n/qariahAppName.ts puts "قارئة" into {{appName}} at run time.
+ *
  * How the CSV writes things, and what the script does with them:
  *   - The first line of "Key / where it appears" is the key. The file:line
  *     references after it are from before the Sprint 47 merge.
@@ -44,7 +57,7 @@
  *
  * Plain Node (>= 18), no dependencies.
  */
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -60,6 +73,7 @@ const LOCALES = path.join(REPO_ROOT, 'i18n/locales');
 const OUT_EN = path.join(LOCALES, 'en/qariah.json');
 const OUT_AR = path.join(LOCALES, 'ar/qariah.json');
 const OUT_AR_OVERRIDES = path.join(REPO_ROOT, 'i18n/overrides/ar.json');
+const OUT_EN_OVERRIDES = path.join(REPO_ROOT, 'i18n/overrides/en.json');
 
 const ARABIC_PLURALS = ['zero', 'one', 'two', 'few', 'many', 'other'];
 const PLACEHOLDER = /{{\s*([\w.]+)\s*}}/g;
@@ -129,6 +143,43 @@ const ENGLISH_FIXUPS = {
     ],
   },
 };
+
+/**
+ * Section U rows whose upstream key Bayaan renamed after the pack was drafted
+ * (the pack was drafted against Bayaan #349). The new key must have the same
+ * English as the CSV row; the script fails when it does not.
+ */
+const RENAMED_UPSTREAM_KEYS = {
+  'sheets:favoriteReciters.searchPlaceholder':
+    'sheets:reciterPicker.searchPlaceholder',
+  'sheets:favoriteReciters.empty': 'sheets:reciterPicker.empty',
+};
+
+/**
+ * Upstream keys whose English i18n/overrides/en.json replaces with Qariah's
+ * wording. The Arabic follows the Qariah wording too: it is the generated
+ * Arabic of the qariah key whose English is the same (the script fails when
+ * the two English values differ).
+ */
+const ENGLISH_OVERRIDE_TWINS = {
+  'home:home.exploreByRewayah': 'qariah:homeRows.rewayat',
+  'settings:index.items.github.description': 'qariah:settings.githubDesc',
+  'collection:notesScreen.emptySubtitle': 'qariah:notes.personalHint',
+};
+
+/** README decision 1: "تطبيق قارئة" ("the Qariah app") inside a sentence. */
+const APP_WORD = 'تطبيق';
+
+/**
+ * Brand labels where the Arabic name stands alone (README decision 1), as in
+ * the pack's own "دعم قارئة" (Qariah support). Every other upstream Arabic
+ * value with {{appName}} gets APP_WORD before the name.
+ */
+const APP_NAME_BRAND_PLACES = new Set([
+  'collection:systemPlaylist.curatedBadge', // the "Qariah Curated" badge
+  'content:systemPlaylists.appEssentials.title', // "Qariah Essentials"
+  'settings:credits.footer', // "Made with ❤️ by the Qariah team"
+]);
 
 function fail(message) {
   console.error(`i18n-qariah-from-review: ${message}`);
@@ -377,10 +428,69 @@ function readJson(file) {
   return JSON.parse(readFileSync(file, 'utf8'));
 }
 
+/** Flattened upstream locale file, read once per language and namespace. */
+const upstreamCache = new Map();
+function upstreamFlat(language, ns) {
+  const id = `${language}/${ns}`;
+  if (!upstreamCache.has(id)) {
+    upstreamCache.set(
+      id,
+      flatten(readJson(path.join(LOCALES, language, `${ns}.json`))),
+    );
+  }
+  return upstreamCache.get(id);
+}
+
+/** The upstream namespaces: every locale file except qariah.json. */
+function upstreamNamespaces() {
+  return readdirSync(path.join(LOCALES, 'ar'))
+    .filter(file => file.endsWith('.json') && file !== 'qariah.json')
+    .map(file => file.slice(0, -'.json'.length));
+}
+
+/** The generated Arabic of a qariah key: a string, or six plural forms. */
+function qariahArabic(qariahFlat, key) {
+  const forms = Object.fromEntries(
+    ARABIC_PLURALS.map(c => [c, qariahFlat[`${key}_${c}`]]),
+  );
+  return forms.other ? forms : qariahFlat[key];
+}
+
+/** Writes `value` at a dotted path, replacing a value that is there. */
+function replacePath(tree, key, value) {
+  const parts = key.split('.');
+  const leaf = parts.pop();
+  let node = tree;
+  for (const part of parts) {
+    node[part] ??= {};
+    node = node[part];
+  }
+  node[leaf] = value;
+}
+
+/**
+ * README decision 1: puts APP_WORD before each {{appName}} that does not
+ * already follow it. Upstream writes "لـ {{appName}}" (the prefix before a
+ * Latin name); that becomes "لتطبيق {{appName}}".
+ */
+function withAppWord(value) {
+  const name = /(?:<brand>)?\{\{appName\}\}/g;
+  const joined = value.replace(
+    /لـ ?(?=(?:<brand>)?\{\{appName\}\})/g,
+    `ل${APP_WORD} `,
+  );
+  return joined.replace(name, (match, offset, whole) =>
+    whole.slice(0, offset).endsWith(`${APP_WORD} `)
+      ? match
+      : `${APP_WORD} ${match}`,
+  );
+}
+
 /** Section U → Arabic overrides of upstream keys (Task 6). */
-function buildArabicOverrides(rows, qariahAr) {
+function buildArabicOverrides(rows, qariahAr, qariahEn) {
   const overrides = {};
   const skipped = [];
+  const notes = [];
   const qariahFlat = flatten(qariahAr);
   for (const row of rows) {
     if (row.section !== 'U') continue;
@@ -388,7 +498,8 @@ function buildArabicOverrides(rows, qariahAr) {
       skipped.push(`${row.key} (row ${row.number}): keeps upstream`);
       continue;
     }
-    const [ns, key] = row.key.split(':');
+    const renamed = RENAMED_UPSTREAM_KEYS[row.key];
+    const [ns, key] = (renamed ?? row.key).split(':');
     if (!ns || !key || key.includes(' ')) {
       fail(`row ${row.number}: "${row.key}" is not one upstream key`);
     }
@@ -396,18 +507,13 @@ function buildArabicOverrides(rows, qariahAr) {
     if (ns === 'qariah' || !existsSync(upstreamFile)) {
       fail(`row ${row.number}: "${ns}" is not an upstream namespace`);
     }
-    const upstreamAr = flatten(readJson(upstreamFile));
-    const upstreamEn = flatten(
-      readJson(path.join(LOCALES, 'en', `${ns}.json`)),
-    );
+    const upstreamAr = upstreamFlat('ar', ns);
+    const upstreamEn = upstreamFlat('en', ns);
 
     let arabic;
     const reference = /^See qariah:([\w.]+)/.exec(row.arabic);
     if (reference) {
-      const forms = Object.fromEntries(
-        ARABIC_PLURALS.map(c => [c, qariahFlat[`${reference[1]}_${c}`]]),
-      );
-      arabic = forms.other ? forms : qariahFlat[reference[1]];
+      arabic = qariahArabic(qariahFlat, reference[1]);
       if (!arabic) fail(`row ${row.number}: no qariah:${reference[1]}`);
     } else {
       arabic = arabicPluralForms(row) ?? row.arabic;
@@ -425,6 +531,14 @@ function buildArabicOverrides(rows, qariahAr) {
       );
       continue;
     }
+    if (renamed) {
+      if (english !== row.english) {
+        fail(
+          `row ${row.number}: ${renamed} says "${english}", the pack "${row.english}"`,
+        );
+      }
+      notes.push(`${row.key} (row ${row.number}) → ${renamed}`);
+    }
     checkPlaceholders(
       row,
       row.key,
@@ -434,7 +548,60 @@ function buildArabicOverrides(rows, qariahAr) {
     overrides[ns] ??= {};
     setPath(overrides[ns], key, arabic, row.number);
   }
-  return {overrides, skipped};
+
+  // English restorations (i18n/overrides/en.json) take the Arabic of the
+  // qariah key with the same English.
+  const englishOverrides = flatten(readJson(OUT_EN_OVERRIDES));
+  const qariahEnFlat = flatten(qariahEn);
+  for (const [upstreamKey, qariahKey] of Object.entries(
+    ENGLISH_OVERRIDE_TWINS,
+  )) {
+    const [ns, key] = upstreamKey.split(':');
+    const twinKey = qariahKey.slice('qariah:'.length);
+    const englishOverride = englishOverrides[`${ns}.${key}`];
+    if (englishOverride === undefined) {
+      fail(
+        `${upstreamKey} is not in ${path.relative(REPO_ROOT, OUT_EN_OVERRIDES)}`,
+      );
+    }
+    if (englishOverride !== qariahEnFlat[twinKey]) {
+      fail(
+        `${upstreamKey} says "${englishOverride}" in English, ${qariahKey} "${qariahEnFlat[twinKey]}"`,
+      );
+    }
+    if (flatten(overrides[ns] ?? {})[key] !== undefined) {
+      fail(`${upstreamKey} has a section U row and a twin`);
+    }
+    const arabic = qariahArabic(qariahFlat, twinKey);
+    if (typeof arabic !== 'string' || !(key in upstreamFlat('ar', ns))) {
+      fail(`${upstreamKey}: the twin must be one string upstream has`);
+    }
+    checkPlaceholders(
+      {number: `twin ${qariahKey}`},
+      upstreamKey,
+      upstreamFlat('en', ns)[key],
+      arabic,
+    );
+    overrides[ns] ??= {};
+    setPath(overrides[ns], key, arabic, `twin ${qariahKey}`);
+    notes.push(`${upstreamKey} ← ${qariahKey} (English override twin)`);
+  }
+
+  // README decision 1: "تطبيق قارئة" inside a sentence.
+  for (const ns of upstreamNamespaces()) {
+    const current = flatten(overrides[ns] ?? {});
+    for (const [key, upstreamValue] of Object.entries(upstreamFlat('ar', ns))) {
+      const value = current[key] ?? upstreamValue;
+      if (!value.includes('{{appName}}')) continue;
+      if (APP_NAME_BRAND_PLACES.has(`${ns}:${key}`)) continue;
+      const next = withAppWord(value);
+      if (next === value) continue;
+      overrides[ns] ??= {};
+      replacePath(overrides[ns], key, next);
+      notes.push(`${ns}:${key}: app name inside a sentence`);
+    }
+  }
+  return {overrides, skipped, notes};
 }
 
 function serialize(value) {
@@ -456,15 +623,17 @@ function main() {
   const qariah = buildQariahNamespace(rows);
   const outputs = [];
   let skipped = qariah.skipped;
+  let notes = [];
   if (section === 'A-P') {
     outputs.push(
       [OUT_EN, serialize(qariah.en)],
       [OUT_AR, serialize(qariah.ar)],
     );
   } else {
-    const result = buildArabicOverrides(rows, qariah.ar);
+    const result = buildArabicOverrides(rows, qariah.ar, qariah.en);
     outputs.push([OUT_AR_OVERRIDES, serialize(result.overrides)]);
     skipped = result.skipped;
+    notes = result.notes;
   }
 
   const relative = file => path.relative(REPO_ROOT, file);
@@ -498,6 +667,7 @@ function main() {
     `${check ? 'up to date' : dryRun ? 'dry run' : 'wrote'}: ${counts}`,
   );
   for (const line of skipped) console.log(`  skipped ${line}`);
+  for (const line of notes) console.log(`  placed ${line}`);
 }
 
 main();
