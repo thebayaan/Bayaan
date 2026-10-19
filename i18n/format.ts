@@ -4,6 +4,8 @@ import arNamesById from '@/data/reciterNamesAr.json';
 import fallbackReciters from '@/data/reciters-fallback.json';
 import {currentLanguage, type AppLanguage} from './language';
 import {DIGIT_ZERO, getLanguageConfig} from './languages';
+// Qariah: Arabic names of catalog reciters (i18n/qariahReciterNames.ts).
+import {getCatalogArabicReciterName} from './qariahReciterNames';
 
 function reciterNameKey(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -133,6 +135,11 @@ export function getReciterDisplayName(
     const byId = (arNamesById as Record<string, string>)[reciter.id];
     if (byId) {
       return byId;
+    }
+    // Qariah: the catalog's `name_arabic` for an id-only reciter (a track).
+    const fromCatalog = getCatalogArabicReciterName(reciter.id);
+    if (fromCatalog) {
+      return fromCatalog;
     }
   }
   return arNamesByKey.get(reciterNameKey(reciter.name)) ?? reciter.name;

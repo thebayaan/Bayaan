@@ -36,6 +36,7 @@ import {useAyahTracker} from '@/hooks/useAyahTracker';
 import {useTimestampStore} from '@/store/timestampStore';
 import {findAyahTimestamp} from '@/utils/timestampUtils';
 import {useRewayatFollowAlong} from '@/hooks/useFollowAlong';
+import {getTrackArtistDisplay} from '@/i18n/format'; // Qariah: queue title
 
 interface PlayerContentProps {
   onSpeedPress: () => void;
@@ -274,7 +275,9 @@ const PlayerContent: React.FC<PlayerContentProps> = ({
             <QueueList
               onQueueItemPress={handleQueueItemPress}
               onRemoveQueueItem={handleRemoveQueueItem}
-              queueTitle={currentTrack?.artist || undefined}
+              queueTitle={
+                currentTrack ? getTrackArtistDisplay(currentTrack) : undefined
+              }
               // @ai TECH_DEBT #295: the space under the top bar and under the
               // controls (each overlay's offset from the edge plus its height).
               contentPaddingTop={insets.top + moderateScale(4) + headerHeight}

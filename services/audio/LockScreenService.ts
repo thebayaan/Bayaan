@@ -30,6 +30,19 @@ import {
 } from '@/services/adhkar/playback/trackControls';
 import branding from '@/config/branding';
 import i18n from '@/i18n';
+// Qariah: lock screen names in the UI language (Sprint 47 Tier-2 fix).
+import {getTrackArtistDisplay, getTrackDisplayTitle} from '@/i18n/format';
+
+/** The queued track fields that the lock screen entry shows. */
+interface LockScreenTrack {
+  title: string;
+  artist: string;
+  artwork?: string;
+  duration?: number;
+  reciterId?: string;
+  surahId?: string;
+  isUserUpload?: boolean;
+}
 
 // @ai-start
 function surahNameOf(surah: number): string | null {
@@ -272,25 +285,19 @@ class LockScreenService {
     }
   }
 
-  private mainMetadata(track: {
-    title: string;
-    artist: string;
-    artwork?: string;
-  }): AudioMetadata {
+  private mainMetadata(track: LockScreenTrack): AudioMetadata {
     const label = this.carMode ? this.carAyahLabel : null;
+    // Qariah: the surah and reciter names in the UI language, as the players
+    // show them (Arabic in Arabic; English text is unchanged).
+    const artist = getTrackArtistDisplay(track);
     return {
-      title: track.title,
-      artist: label ? `${track.artist} · ${label}` : track.artist,
+      title: getTrackDisplayTitle(track),
+      artist: label ? `${artist} · ${label}` : artist,
       artworkUrl: track.artwork,
     };
   }
 
-  private activateMainPlayer(track: {
-    title: string;
-    artist: string;
-    artwork?: string;
-    duration?: number;
-  }): void {
+  private activateMainPlayer(track: LockScreenTrack): void {
     const player = expoAudioService.getPlayer();
     if (!player) return;
 
