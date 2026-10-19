@@ -61,6 +61,7 @@ export interface PlaybackCompletedProps {
   surah_id: number;
   reciter_id: string;
   reciter_name: string;
+  rewayah_id: string;
   duration_ms: number;
   listened_ms: number;
   completion_pct: number;

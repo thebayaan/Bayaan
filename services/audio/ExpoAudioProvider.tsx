@@ -630,6 +630,9 @@ export function ExpoAudioProvider({
           surah_id: parseInt(completedTrack.surahId, 10),
           reciter_id: completedTrack.reciterId,
           reciter_name: completedTrack.reciterName,
+          // @ai Qariah (TECH_DEBT #296): the same value as `playback_started`
+          // and `meaningful_listen` send, so a finish rate per riwayah works.
+          rewayah_id: completedTrack.rewayatId ?? '',
           duration_ms: durationMs,
           listened_ms: totalListened,
           completion_pct:

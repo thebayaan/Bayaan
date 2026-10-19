@@ -154,7 +154,7 @@ interface AnalyticsService {
 | `playback_started` | Play pressed or autoplay | `surah_id`, `reciter_id`, `rewayah_id`, `source` (queue/direct/autoplay/playlist), `position_ms` |
 | `playback_paused` | User pauses | `surah_id`, `reciter_id`, `position_ms`, `listened_ms` |
 | `playback_resumed` | User resumes | `surah_id`, `reciter_id`, `position_ms` |
-| `playback_completed` | Surah finishes naturally | `surah_id`, `reciter_id`, `duration_ms`, `listened_ms`, `completion_pct` |
+| `playback_completed` | Surah finishes naturally | `surah_id`, `reciter_id`, `reciter_name`, `rewayah_id` (Qariah, TECH_DEBT #296; counts from the build that ships it), `duration_ms`, `listened_ms`, `completion_pct` |
 | `playback_skipped` | Skip next/prev | `surah_id`, `reciter_id`, `position_ms`, `listened_ms`, `direction` (next/prev) |
 | `playback_seeked` | User seeks | `surah_id`, `from_ms`, `to_ms` |
 | `meaningful_listen` | Crosses 30s or 10% threshold | `surah_id`, `reciter_id`, `rewayah_id` |
