@@ -44,6 +44,8 @@ import {
 } from '@/services/userState/notesRestore';
 import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 import * as Sentry from '@sentry/react-native';
+import {useTranslation} from 'react-i18next';
+import type {TFunction} from 'i18next';
 
 /** Sentry message for the pathological case. Also the explicit fingerprint —
  *  Sentry groups `captureMessage` by CALL SITE, so without this it would
@@ -125,6 +127,7 @@ export function V1RestoreModal({
   onDone,
 }: V1RestoreModalProps) {
   const {theme} = useTheme();
+  const {t} = useTranslation(['qariah', 'common', 'home']);
   const [merging, setMerging] = useState(false);
 
   const handleRestore = useCallback(async () => {
@@ -234,18 +237,20 @@ export function V1RestoreModal({
       }
       if (restored > 0 || restoredAnyNotes) {
         const parts = [
-          `${result.recitersAdded} reciter${result.recitersAdded === 1 ? '' : 's'}`,
-          `${result.recitationsAdded} recitation${result.recitationsAdded === 1 ? '' : 's'}`,
-          `${result.surahsAdded} surah${result.surahsAdded === 1 ? '' : 's'}`,
+          t('qariah:counts.reciters', {count: result.recitersAdded}),
+          t('qariah:counts.recitations', {count: result.recitationsAdded}),
+          t('qariah:counts.surahs', {count: result.surahsAdded}),
         ];
         if (restoredAnyNotes) {
           parts.push(
-            `${notesCount} personal note${notesCount === 1 ? '' : 's'}`,
+            t('qariah:counts.personalNotes', {count: notesCount ?? 0}),
           );
         }
         showToast(
-          restored > 0 ? 'Favorites restored' : 'Personal notes restored',
-          parts.join(', '),
+          restored > 0
+            ? t('qariah:v1.favoritesRestored')
+            : t('qariah:v1.notesRestored'),
+          joinList(parts, t),
           'done',
         );
       } else if (result.surahsLostToWriteError > 0) {
@@ -254,30 +259,30 @@ export function V1RestoreModal({
         // it is the one the user can act on: this failure is retryable once
         // there is room.
         showToast(
-          "Couldn't save your surah favorites",
-          'Your device may be out of storage. Free up space, then retry from Settings → Your Data',
+          t('qariah:data.surahFavoritesNotSaved'),
+          t('qariah:v1.outOfStorage'),
           'error',
         );
       } else {
         // Everything filtered out — most likely a slug-only mismatch set.
         showToast(
-          'Restore complete',
-          'Your account had no items that match the new app yet',
+          t('qariah:v1.restoreComplete'),
+          t('qariah:v1.noMatches'),
           'done',
         );
       }
     } catch (e) {
       Sentry.captureException(e, {tags: {scope: 'v1-restore-merge'}});
       showToast(
-        "Couldn't restore favorites",
-        'Try again from Settings → Your Data',
+        t('qariah:v1.restoreFailed'),
+        t('qariah:v1.retryFromSettings'),
         'error',
       );
     } finally {
       setMerging(false);
       onDone();
     }
-  }, [candidate, onDone]);
+  }, [candidate, onDone, t]);
 
   const handleSkip = useCallback(async () => {
     // Also the backdrop-dismiss handler and the empty-state Continue button.
@@ -314,20 +319,18 @@ export function V1RestoreModal({
       snapPoints={['55%']}>
       <View style={styles.container}>
         <Text style={[styles.title, {color: theme.colors.text}]}>
-          {isEmpty ? 'Welcome back!' : 'Found your Qariah history'}
+          {isEmpty ? t('qariah:v1.welcomeBack') : t('qariah:v1.foundHistory')}
         </Text>
 
         <Text style={[styles.body, {color: theme.colors.textSecondary}]}>
-          {isEmpty
-            ? "We found your account but no saved favorites from the original Qariah app. You're starting fresh — explore freely."
-            : describeCounts(counts)}
+          {isEmpty ? t('qariah:v1.nothingFound') : describeCounts(counts, t)}
         </Text>
 
         {!isEmpty && counts.recitationsWithoutSlug > 0 && (
           <Text style={[styles.note, {color: theme.colors.textSecondary}]}>
-            Note: {counts.recitationsWithoutSlug} recitation
-            {counts.recitationsWithoutSlug === 1 ? '' : 's'} reference a reciter
-            that isn't available in the new app yet — these will be skipped.
+            {t('qariah:v1.skippedNote', {
+              count: counts.recitationsWithoutSlug,
+            })}
           </Text>
         )}
 
@@ -345,7 +348,7 @@ export function V1RestoreModal({
                   styles.primaryButtonText,
                   {color: theme.colors.background, marginLeft: 8},
                 ]}>
-                Restoring…
+                {t('qariah:v1.restoring')}
               </Text>
             </View>
           ) : isEmpty ? (
@@ -361,7 +364,7 @@ export function V1RestoreModal({
                   styles.primaryButtonText,
                   {color: theme.colors.background},
                 ]}>
-                Continue
+                {t('common:actions.continue')}
               </Text>
             </Pressable>
           ) : (
@@ -378,7 +381,7 @@ export function V1RestoreModal({
                     styles.primaryButtonText,
                     {color: theme.colors.background},
                   ]}>
-                  Restore favorites
+                  {t('qariah:v1.restoreFavorites')}
                 </Text>
               </Pressable>
               <Pressable style={styles.skipLink} onPress={handleSkip}>
@@ -387,7 +390,7 @@ export function V1RestoreModal({
                     styles.skipLinkText,
                     {color: theme.colors.textSecondary},
                   ]}>
-                  Skip for now
+                  {t('qariah:common.skipForNow')}
                 </Text>
               </Pressable>
             </>
@@ -398,27 +401,30 @@ export function V1RestoreModal({
   );
 }
 
-function describeCounts(counts: RestoreCandidate['counts']): string {
+type RestoreT = TFunction<['qariah', 'common', 'home']>;
+
+/**
+ * Joins count phrases with the language's list separator (", " / "، ").
+ * Hermes has no `Intl.ListFormat`, so there is no localized "and".
+ */
+function joinList(parts: string[], t: RestoreT): string {
+  return parts.join(t('home:surahItem.a11ySeparator'));
+}
+
+function describeCounts(
+  counts: RestoreCandidate['counts'],
+  t: RestoreT,
+): string {
   const parts: string[] = [];
   if (counts.reciters > 0)
-    parts.push(
-      `${counts.reciters} reciter favorite${counts.reciters === 1 ? '' : 's'}`,
-    );
+    parts.push(t('qariah:counts.reciterFavorites', {count: counts.reciters}));
   if (counts.recitations > 0)
     parts.push(
-      `${counts.recitations} recitation favorite${counts.recitations === 1 ? '' : 's'}`,
+      t('qariah:counts.recitationFavorites', {count: counts.recitations}),
     );
   if (counts.surahs > 0)
-    parts.push(
-      `${counts.surahs} surah favorite${counts.surahs === 1 ? '' : 's'}`,
-    );
-  const list =
-    parts.length === 1
-      ? parts[0]
-      : parts.length === 2
-        ? parts.join(' and ')
-        : `${parts.slice(0, -1).join(', ')}, and ${parts.slice(-1)[0]}`;
-  return `We found ${list} from your original Qariah account. Restore them now?`;
+    parts.push(t('qariah:counts.surahFavorites', {count: counts.surahs}));
+  return t('qariah:v1.foundList', {list: joinList(parts, t)});
 }
 
 const styles = StyleSheet.create({
