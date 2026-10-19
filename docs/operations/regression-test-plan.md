@@ -180,7 +180,8 @@ Grounded in the live fleet (CLAUDE.md S34: Android 11 ≈40%, 14 ≈33%; OnePlus
 | Pixel 3 (Android 12, 4 GB RAM, `8BNX1CU9Z`) | Yes, when it is attached by USB. The low-RAM reference, and the Android test phone for owner cases. | PERF-01, PERF-02, PERF-04, PERF-05, PERF-07, STB-03, STB-07 |
 | Low-end Android test phone | Planned. The owner is buying one (2026-10-18). | A second low-end reference for the PERF and STB cases; the Android owner cases, including WID-02 to WID-05 on hardware |
 | iOS simulators | Yes: iPhone on iOS 18.2, 18.4, 18.6 and 26.5 (the iPhone 17 Pro on iOS 26.5 has a Dynamic Island); iPad Pro 11-inch (M5), iPad Pro 13-inch (M5), iPad mini, iPad Air. No runtime below 18.2. Maestro `setOrientation` does not turn the iPhone 17 Pro iOS 26.5 simulator (Sprint 46), so the iPhone ROT cases need another way to turn it. | All iOS `agent` cases; PLY-01 (`FloatingPlayer` on iOS 18, `MiniPlayer` on iOS 26); UPG-07, ROT-02, ROT-04 (iPad Pro 11-inch (M5) in Sprint 46), DEV-01, DEV-03; the iOS part of WID-01 to WID-03; WID-06 (the compact view) |
-| Test iPhone | Being prepared (2026-10-17). Until it is ready, the owner's iPhone runs owner cases, but not the UPG cases (rule R3). | All iOS `owner` cases; the iOS UPG cases (RC only); WID-06 on the lock screen, WID-07, WID-08 |
+| The agent test iPhone (iPhone 15 Pro, iOS 27.0, USB) | Yes, when it is attached by USB (ready 2026-10-18). An agent builds a Release build, installs it, launches it, takes screenshots and turns the device: see `qariah-boot-gate-verify`, "Physical test iPhone". An agent cannot tap on it yet: the Maestro driver needs an Apple account in Xcode (TECH_DEBT #299). `devicectl` cannot record its screen. The agent build has no Sentry and no PostHog, so take telemetry cases (rule R2) from a TestFlight beta. | Agent: the hard-rule #5 launch check (past splash to the first-run screen, by screenshot). Owner, by hand on this phone: all iOS `owner` cases; the iOS UPG cases (RC only); WID-06 on the lock screen, WID-07, WID-08 |
+| The owner's own iPhone | TestFlight betas only. An agent never installs a local build on it and never uses it for an agent case. Do not run the UPG cases on it (rule R3). | — |
 | Physical iPad | No physical iPad is confirmed (#269). | EDG-20; ROT-04 on hardware |
 | CarPlay: the iOS Simulator (I/O → External Displays → CarPlay) or the CarPlay Simulator app | Of no use until Apple grants the CarPlay audio entitlement (owner item O1). A build without the entitlement does not show in CarPlay. | CAR-01, CAR-03 |
 | Android Auto Desktop Head Unit (DHU) | Not installed (checked 2026-10-18). Optional: Qariah has no Android Auto opt-in in the Play Console (owner item O4). | CAR-02, CAR-03 |
@@ -247,6 +248,15 @@ Android checks (the emulator `qariah_pixel_7` or the Pixel 3):
 - Media keys: `adb shell input keyevent KEYCODE_MEDIA_PAUSE` (also `KEYCODE_MEDIA_PLAY`). The media session has no skip-to-next action, so `KEYCODE_MEDIA_NEXT` does nothing. Production vc2027 is the same. While the API-34 emulator sleeps, the key events do not reach the session: use `adb shell cmd media_session dispatch pause` (also `play`).
 - Links: `adb shell am start -a android.intent.action.VIEW -d '<url>' com.qariah.app`. Name the package: the emulator also has `com.qariah.app.alpha`, and an intent with no package shows a chooser with two "Qariah" entries.
 - Widgets: `adb shell dumpsys appwidget` lists the widget providers.
+
+iOS checks on the agent test iPhone (`<udid>` from `xcrun devicectl list devices`). Lock the device first: `scripts/with-device-lock.sh --serial=<udid> --label=<what> -- <command>`.
+
+- Install and launch: `xcrun devicectl device install app --device <udid> <path>.app`, then `xcrun devicectl device process launch --device <udid> --terminate-existing com.qariah.app`.
+- Process alive: `xcrun devicectl device info processes --device <udid> | grep 'Qariah.app/Qariah '`.
+- Screenshot: `xcrun devicectl device capture screenshot --device <udid> --destination <file>.png`. An all-black file means that the screen is off. An app launch turns it on.
+- Turn the device: `xcrun devicectl device orientation set --device <udid> landscapeLeft` (also `portrait`).
+- Crash logs: `xcrun devicectl device info files --device <udid> --domain-type systemCrashLogs`.
+- Not available: taps (Maestro cannot build its driver yet) and screen video (`capture screen-record` is "not supported by this device").
 
 Maestro commands. Get the Android serial from `adb devices` (for example `emulator-5554`). Always pass it: with two devices attached, `with-device-lock.sh` locks a device called `default`.
 
