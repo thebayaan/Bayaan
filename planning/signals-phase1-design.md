@@ -128,7 +128,8 @@ A cohort shows a share only when all its members are mature; else `null`.
 ## The workflow
 
 `.github/workflows/signals-snapshot.yml`: cron `30 19 * * *` and `workflow_dispatch` (input `date`).
-Steps: checkout, Node 24, `npm ci`, `snapshot.mjs --upload`, `check.mjs --date=<yesterday> --upload`,
+Steps: checkout, Node 24, `npm ci`, `snapshot.mjs --upload`, `check.mjs --date=<yesterday> --upload --allow-missing`
+(a missing snapshot counts as an invalid day with a warning, so the first day does not fail), `check.mjs --streak`,
 upload the file as a workflow artifact (14 days).
 
 Secrets (all exist except the last): `POSTHOG_HOST`, `POSTHOG_PERSONAL_API_TOKEN`, `POSTHOG_PROJECT_ID`,
