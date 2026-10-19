@@ -63,6 +63,7 @@ export async function collect(ctx) {     // returns {status, data, notes?, sourc
   "generatedAt": "2026-10-19T19:31:02.114Z",
   "date": "2026-10-19",
   "dataThrough": "2026-10-18",
+  "asOf": "2026-10-19T18:00:00.000Z",
   "tz": "America/Los_Angeles",
   "git": {"sha": "<commit>", "ref": "qariah-main"},
   "rules": {"lab": "...", "person": "...", "suppression": "...", "days": "..."},
@@ -85,9 +86,12 @@ The file stays under 2 MB.
    0, an integer of 5 or more, or `"<5"`, so a small cell cannot pass validation.
 4. **Rates.** A rate is `{num, den, value, lowN}`. `value` is `null` when `num` or `den` is `"<5"`, or when
    `den` is 0. `lowN` is true when `den` is 5 to 29.
-5. **Days.** A day is a calendar day in America/Los_Angeles. A week starts on Monday (LA). A series ends at
-   `dataThrough`, so a series for a given date does not change with the run time. Only the `card` section
-   uses the card's trailing windows, measured at run time.
+5. **Days.** A day is a calendar day in America/Los_Angeles. A week starts on Monday (LA). The calendar
+   sections (`active`, `use`, `weekly`, `retention`, `funnel`, `content`, `restore`, and the PostHog query of
+   `platforms`) end at `dataThrough` and keep only the events that PostHog received by `asOf` (11:00 LA on the
+   run date, or the run time when that is earlier; `created_at <= asOf`). So a rerun of a date gives the same
+   numbers. The other sections (`card`, `engagement`, `health`, `failures`, `focus`, `stores`, `v1Backend`)
+   measure at run time, and each one states its window or the newest date of its source.
 6. **No personal data.** No person id, device id, email, IP address, reviewer name or free text from a user.
    A count of distinct IPs is allowed as a number only.
 7. **No geography** until the privacy policy mentions location and IP (D6).
@@ -151,6 +155,32 @@ It writes `checks/D.json`: `{date, valid, errors[], match, diffs[], cardFound}`.
 `check.mjs --streak` reads the checks and prints the number of days in a row with `valid` and `match`.
 
 **Exit criterion of Phase 1:** `check.mjs --streak` reports 7.
+
+## Decisions from the test-plan review (2026-10-18)
+
+The independent test author listed 20 gaps in the first version of this design. The answers:
+
+| # | Gap | Decision |
+|---|---|---|
+| 1, 6 | Rule 5 said only `card` uses run-time windows. | Rule 5 now lists the calendar sections and the run-time sections. "Trailing 30 days" means the 30 LA days that end at `dataThrough`. |
+| 2 | Late events change past days. | The ingestion cut-off `asOf` (rule 5), recorded in the file. |
+| 3 | D2 maturity: from when? | From the end of `dataThrough` (LA midnight), never from the run time. |
+| 4 | What is "active"? | Any event of an install (lab excluded). WAU and MAU are rolling 7- and 30-day windows that end on the day. |
+| 5 | Platform of an install. | `active`: `min($os_name)` of the day. Other sections: the first non-null `$os_name` of the install. iPadOS is iOS. No OS = `unknown`, never Android. |
+| 7 | Funnel steps. | The definitions in the mockup research (`funnel.definitions`), stated in the section's `definitions`. |
+| 8 | Content labels can be user text. | Only catalog reciters are named (bundled `assets/data/catalog.json`); every other label goes to one "other (not in catalog)" row. Riwayah names come from the catalog. |
+| 9 | Secondary suppression. | Not applied. The counts hold no geography and no personal attribute, and "<5" is a display rule against small, unstable numbers. A reader can find a hidden cell from a total minus its parts; this is accepted and recorded here. |
+| 10 | `lowN` when `den` is "<5"; rounding. | `lowN` is false (the value is null). `value` has 4 decimals. |
+| 11 | `check.mjs` details. | `b` = the card value. "<5" matches a card value from 1 to 4. A block that the card prints as "unavailable" is not compared. Two cards on one date: the newest counts. Exit codes, the local path and the streak rule are in the header of `check.mjs`. |
+| 12 | A late card can miss the 3% tolerance. | Accepted. The check records the card's time; a late card breaks the streak and a person reads the diff. |
+| 13 | Workflow details. | `timeout-minutes: 30`, one run at a time. The check and the artifact run after a snapshot failure. The `date` input does not change "yesterday". A file that fails its checks is not uploaded. `latest.json` moves only forward. |
+| 14 | Retries. | Each PostHog query retries once after 30 s on a 503, a 504 or a timeout (`retryBusy`). No section-level retry. |
+| 15 | Which actions are writes. | An allow-list of read actions (the `read` role, which includes `killCursors`); every other action counts as a write. A refusal is status `error` with "refused: the login can write (n write actions)". |
+| 16 | Test hooks. | `--only`, `SIGNALS_FAIL=<section>`, `SIGNALS_INJECT_SMALL=<section>` (header of `snapshot.mjs`). |
+| 17 | A required section that is not ok. | A full run fails unless each required section is `ok` or `partial`. A run with `--only` checks only errors. Locally without the PostHog key the run exits 1. |
+| 18 | Weekly details. | `partialLastWeek` names the last, incomplete week. The top 8 of a split rank by new installs plus listeners over all weeks. |
+| 19 | The card hides a failed Sentry request. | The `card` section is `partial` when its crash or ANR part is missing. |
+| 20 | A Play key error can quote part of the key. | The context replaces every Play auth error with a fixed text. No section copies a free-text error from a child script into the data. |
 
 ## Out of scope for Phase 1
 
