@@ -12,8 +12,19 @@
  *
  * Usage:
  *   node scripts/play-vitals.mjs rates [--dims=versionCode,apiLevel] [--days=14]
- *                                      [--metric=both|crash|anr]
+ *                                      [--metric=both|crash|anr] [--json]
  *   node scripts/play-vitals.mjs issues [--filter='versionCode = 35'] [--days=14]
+ *
+ * `rates --json` prints one JSON object on stdout and nothing else:
+ *   {package, days, window: {start, end}, clampedTo, dims, metric,
+ *    sets: [{kind, set, metric, rows: [{date, dims, rate, users}], error?}]}
+ * `date` is the Play day (Play aggregates DAILY in America/Los_Angeles).
+ * `dims` maps each dimension to its value as a string. `rate` and `users` are
+ * numbers, or null when Play sent no value. `clampedTo` is the freshness date
+ * when Play's lag moved the window end, else null. The freshness warning goes
+ * to stderr. The exit code is the same as without --json (1 when a metric set
+ * fails; that set then carries `error`). Signals Phase 1 reads it
+ * (scripts/signals/sections/focus.mjs).
  *
  * `rates` reports CRASH **and** ANR by default (--metric=both). It queried only
  * crashRateMetricSet until 2026-08-28, which quietly made one of the documented
@@ -51,14 +62,17 @@ const args = Object.fromEntries(
     }),
 );
 
-if (cmd !== 'rates' && cmd !== 'issues') {
+// --json is for `rates` only: `issues` carries crash causes and code
+// locations, which no machine reader needs yet.
+if ((cmd !== 'rates' && cmd !== 'issues') || (args.json && cmd !== 'rates')) {
   console.error(
     'usage: node scripts/play-vitals.mjs rates [--dims=versionCode,apiLevel] [--days=14]\n' +
-      '                                          [--metric=both|crash|anr]\n' +
+      '                                          [--metric=both|crash|anr] [--json]\n' +
       "       node scripts/play-vitals.mjs issues [--filter='versionCode = 35'] [--days=14]",
   );
   process.exit(2);
 }
+const JSON_OUT = !!args.json;
 
 const days = Number(args.days || 14);
 let end = new Date();
@@ -69,6 +83,28 @@ const ymd = d => ({
   day: d.getUTCDate(),
 });
 
+// One `rates --json` row: {date, dims, rate, users}. A missing value is null,
+// never 0: Play leaves out what it does not publish.
+function jsonRow(row, metric) {
+  const d = row.startTime || {};
+  const num = v =>
+    v === undefined || v === null || v === '' ? null : Number(v);
+  const mets = Object.fromEntries(
+    (row.metrics ?? []).map(x => [x.metric, x.decimalValue?.value ?? null]),
+  );
+  return {
+    date: `${d.year}-${String(d.month).padStart(2, '0')}-${String(d.day).padStart(2, '0')}`,
+    dims: Object.fromEntries(
+      (row.dimensions ?? []).map(x => [
+        x.dimension,
+        String(x.stringValue ?? x.int64Value),
+      ]),
+    ),
+    rate: num(mets[metric]),
+    users: num(mets.distinctUsers),
+  };
+}
+
 // Play's Reporting API publishes on a lag (typically 2-5 days) and REJECTS any
 // window ending past its freshness date outright — so a naive `end = now` 400s
 // and the caller sees NOTHING, not even the data that does exist. That blinds
@@ -76,10 +112,12 @@ const ymd = d => ({
 // (found 2026-08-04: freshness 2026-07-30 predated the 2026-08-02 rollout).
 // The error message carries the freshness date, so clamp to it and retry once.
 const FRESHNESS_RE = /current freshness (\d{4})-(\d{2})-(\d{2})/;
+let clampedTo = null;
 async function queryWindow(run) {
   let out = await run();
   const m = out.data?.error?.message?.match(FRESHNESS_RE);
   if (out.data?.error && m) {
+    clampedTo = `${m[1]}-${m[2]}-${m[3]}`;
     end = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
     start = new Date(end.getTime() - days * 24 * 60 * 60 * 1000);
     console.error(
@@ -124,6 +162,7 @@ if (cmd === 'rates') {
   ].filter(s => which === 'both' || s.kind === which);
 
   let total = 0;
+  const jsonSets = [];
   for (const {kind, set, metric} of SETS) {
     const {res, data} = await queryWindow(async () => {
       const r = await fetch(`${API}/${set}:query`, {
@@ -155,6 +194,24 @@ if (cmd === 'rates') {
         JSON.stringify(data.error).slice(0, 400),
       );
       process.exitCode = 1;
+      if (JSON_OUT)
+        jsonSets.push({
+          kind,
+          set,
+          metric,
+          rows: [],
+          error: `HTTP ${res.status}: ${String(data.error.message || data.error.status || 'error').slice(0, 200)}`,
+        });
+      continue;
+    }
+    if (JSON_OUT) {
+      jsonSets.push({
+        kind,
+        set,
+        metric,
+        rows: (data.rows ?? []).map(r => jsonRow(r, metric)),
+      });
+      total += (data.rows ?? []).length;
       continue;
     }
     for (const row of data.rows ?? []) {
@@ -187,7 +244,24 @@ if (cmd === 'rates') {
           : ''),
     );
   }
-  console.log(`rows: ${total}`);
+  if (JSON_OUT) {
+    const iso = d => d.toISOString().slice(0, 10);
+    console.log(
+      JSON.stringify(
+        {
+          package: PACKAGE,
+          days,
+          window: {start: iso(start), end: iso(end)},
+          clampedTo,
+          dims,
+          metric: which,
+          sets: jsonSets,
+        },
+        null,
+        2,
+      ),
+    );
+  } else console.log(`rows: ${total}`);
 } else {
   const {res, data} = await queryWindow(async () => {
     const url = new URL(`${API}/errorIssues:search`);
