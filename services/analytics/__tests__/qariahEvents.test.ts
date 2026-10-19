@@ -40,6 +40,11 @@ const TRACKS: Array<[keyof typeof qariahAnalytics, string]> = [
   ['trackSignInSucceeded', 'sign_in_succeeded'],
   ['trackSignInFailed', 'sign_in_failed'],
   ['trackSignInAbandoned', 'sign_in_abandoned'],
+  ['trackVerseNoteCreated', 'verse_note_created'],
+  ['trackVerseNoteDeleted', 'verse_note_deleted'],
+  ['trackVerseHighlightSet', 'verse_highlight_set'],
+  ['trackVerseHighlightRemoved', 'verse_highlight_removed'],
+  ['trackVerseBookmarkToggled', 'verse_bookmark_toggled'],
 ];
 
 describe('qariahEvents', () => {
