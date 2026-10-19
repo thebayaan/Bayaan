@@ -1,9 +1,658 @@
 // @ai
-// Signals snapshot section `focus` — NOT BUILT YET (planning/signals-phase1-design.md).
+//
+// Signals snapshot section `focus`: the measures that the brief's focus names
+// (docs/operations/brief-focus.json), computed for each build. Numbers only:
+// the verdict is Phase 2.
+//
+// Three kinds of focus, each with its own measures:
+//
+//   rollout     versionCodes (+ releases): one entry per build for
+//     playAnrRate      Play user-perceived ANR rate: day, user-weighted 7d and
+//                      28d, and the daily rate (scripts/play-vitals.mjs --json)
+//     playUsers        Play distinct users, daily and on Play's last day
+//     sentryAnrUsers   Sentry users with ApplicationNotResponding, and session
+//                      users, daily and over 7 days, for each release
+//     posthogActive7d  PostHog installs active on each LA day (dau) and in the
+//                      7 LA days that end on it (wau), lab excluded
+//   incident    sentryIssue: users and events of that Sentry issue per day
+//   experiment  the card's A/B block: the arms and their ANR shares
+//
+// DAYS. PostHog and Play use the 14 LA days that end at dataThrough (Play
+// aggregates DAILY in America/Los_Angeles). Play publishes with a lag of 2 to 5
+// days: a day it has not published is null, not 0, and `dataThrough` of the
+// measure names Play's last day. Sentry buckets are UTC days, and a distinct
+// user count cannot be re-cut into LA days, so the Sentry measures carry their
+// own `days`: 14 complete UTC days that end at dataThrough at the latest.
+//
+// Play gives its rates without a numerator, so they stay plain numbers (0 to
+// 1). Play does not publish a slice below its own privacy floor (about 50
+// users a day). The 7d and 28d rates weight each day by its users, as Play
+// defines userPerceivedAnrRate7dUserWeighted; a window needs half its days
+// published (pooledRate in scripts/lib/anr-card.mjs).
+
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {pooledRate} from '../../lib/anr-card.mjs';
+import {labExclusionSQL, sqlList} from '../../lib/lab-exclusion.mjs';
+import {scrub} from '../lib/context.mjs';
+import {
+  addDays,
+  cell,
+  dayRange,
+  eventCell,
+  laDaySQL,
+  laDaysWhere,
+  rate,
+} from '../lib/rules.mjs';
+
 export const name = 'focus';
 export const required = false;
-export const schema = {type: 'null'};
+// The experiment kind reads the card's A/B block.
+export const after = ['card'];
+export const FOCUS_FILE = 'docs/operations/brief-focus.json';
+export const DAYS = 14;
+export const MEASURES = {
+  rollout: ['playAnrRate', 'playUsers', 'sentryAnrUsers', 'posthogActive7d'],
+  incident: ['sentryIssueDaily'],
+  experiment: ['abArms'],
+};
+export const PLAY_ARGS = [
+  'scripts/play-vitals.mjs',
+  'rates',
+  '--dims=versionCode',
+  '--metric=anr',
+  '--days=35',
+  '--json',
+];
 
-export async function collect() {
-  return {status: 'pending', source: 'not built yet', data: null, notes: ['This section is not built yet.']};
+export const DEFINITIONS = {
+  playAnrRate:
+    "Google Play userPerceivedAnrRate for each versionCode (Play Developer Reporting API through play-vitals.mjs --json): day = the rate on Play's last published day; d7 and d28 = the daily rates of the 7 and 28 days that end on it, weighted by distinct users (null when fewer than half the days are published); dailyRate = the rate on each LA day of `days` (null = not published)",
+  playUsers:
+    "Google Play distinct users of each versionCode: users = on Play's last published day (Play rounds distinct users); dailyUsers = on each LA day of `days` (null = not published)",
+  sentryAnrUsers:
+    'Sentry, environment production, for each release: anrUsers = distinct users with error.type ApplicationNotResponding on each UTC day of the measure `days`; sessionUsers = distinct session users on that day; weekAnrUsers and weekSessionUsers = distinct users over the last 7 of those days; weekAnrShare = weekAnrUsers / weekSessionUsers',
+  posthogActive7d:
+    'PostHog installs (person_id, lab excluded) with any event on the build: dau = on each LA day of `days`; wau = in the 7 LA days that end on that day',
+  sentryIssueDaily:
+    'Sentry, all environments: users = distinct users of the issue on each UTC day of the measure `days`; events = its events on that day',
+  abArms:
+    'the card section A/B block: the arms count enrolled devices only; anrShare = anrDevices / devices of the arm',
+};
+
+// ---------------------------------------------------------------------------
+// The focus file
+// ---------------------------------------------------------------------------
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const SHORT_ID = /^[A-Z0-9]+-[A-Z0-9]+$/;
+
+/** Check a focus file. Returns a list of problems (empty = valid). */
+export function focusProblems(f) {
+  const p = [];
+  if (!f || typeof f !== 'object')
+    return ['the focus file is not a JSON object'];
+  if (!MEASURES[f.kind])
+    p.push(`kind must be one of ${Object.keys(MEASURES).join(', ')}`);
+  for (const k of ['title', 'endCondition', 'setBy'])
+    if (typeof f[k] !== 'string' || !f[k].trim()) p.push(`${k} must be a text`);
+  if (!ISO.test(String(f.setAt || ''))) p.push('setAt must be YYYY-MM-DD');
+  if (!Array.isArray(f.measures) || !f.measures.length)
+    p.push('measures must be a non-empty list');
+  else
+    for (const m of f.measures)
+      if (!m || !(MEASURES[f.kind] || []).includes(m.id))
+        p.push(
+          `measure ${m?.id} is not a ${f.kind} measure (${(MEASURES[f.kind] || []).join(', ')})`,
+        );
+  if (f.kind === 'rollout') {
+    const vc = f.versionCodes;
+    if (!Array.isArray(vc) || !vc.length || !vc.every(Number.isInteger))
+      p.push('versionCodes must be a non-empty list of integers');
+  }
+  if (f.kind === 'incident' && !SHORT_ID.test(String(f.sentryIssue || '')))
+    p.push('sentryIssue must be a Sentry short id, e.g. QARIAHV2-20');
+  return p;
+}
+
+// ---------------------------------------------------------------------------
+// PostHog: installs active per build
+// ---------------------------------------------------------------------------
+
+export function posthogActiveQuery(builds, to, days = DAYS) {
+  const from = addDays(to, -(days - 1));
+  return `SELECT build, d, uniqIf(person_id, day = d) AS dau, uniq(person_id) AS wau
+     FROM (
+       SELECT person_id, toString(properties.$app_build) AS build, ${laDaySQL()} AS day
+       FROM events
+       WHERE ${laDaysWhere(addDays(from, -6), to)}
+         AND properties.$app_build IN (${sqlList(builds)}) AND ${labExclusionSQL()}
+       GROUP BY person_id, build, day
+     )
+     ARRAY JOIN arrayMap(i -> toDate('${to}') - i, range(${days})) AS d
+     WHERE day <= d AND day > d - 7
+     GROUP BY build, d
+     ORDER BY build, d`;
+}
+
+/** Rows [build, d, dau, wau] → perBuild with series aligned to `dates`. */
+export function shapePosthog(rows, builds, dates) {
+  const idx = new Map(dates.map((d, i) => [d, i]));
+  const per = new Map(
+    builds.map(b => [
+      b,
+      {build: b, dau: dates.map(() => 0), wau: dates.map(() => 0)},
+    ]),
+  );
+  for (const [build, d, dau, wau] of rows) {
+    const e = per.get(String(build));
+    const i = idx.get(String(d).slice(0, 10));
+    if (!e || i === undefined) continue;
+    e.dau[i] = Number(dau) || 0;
+    e.wau[i] = Number(wau) || 0;
+  }
+  return builds.map(b => {
+    const e = per.get(b);
+    return {build: b, dau: e.dau.map(cell), wau: e.wau.map(cell)};
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Play: rate and users per versionCode
+// ---------------------------------------------------------------------------
+
+/**
+ * play-vitals.mjs rates --json → {dataThrough, rate: perBuild, users: perBuild}.
+ * Throws when the ANR set is missing or failed.
+ */
+export function shapePlay(out, builds, dates) {
+  const set = (out?.sets || []).find(s => s.kind === 'anr');
+  if (!set) throw new Error('play-vitals sent no anr set');
+  if (set.error) throw new Error(`Play: ${set.error}`);
+  const rows = set.rows || [];
+  const last = rows.reduce((a, r) => (r.date > a ? r.date : a), '');
+  const by = new Map(builds.map(b => [b, new Map()]));
+  for (const r of rows) {
+    const m = by.get(String(r.dims?.versionCode));
+    if (m) m.set(r.date, {rate: r.rate, users: r.users});
+  }
+  const window28 = last ? dayRange(addDays(last, -27), last) : [];
+  const rateOut = [];
+  const usersOut = [];
+  for (const b of builds) {
+    const m = by.get(b);
+    const at = d => m.get(d) || null;
+    const days = window28.map(d => {
+      const v = at(d);
+      const ok = !!v && v.rate !== null && Number(v.users) > 0;
+      return {
+        date: d,
+        hit: ok ? v.rate * v.users : 0,
+        active: ok ? Number(v.users) : 0,
+        observed: ok,
+      };
+    });
+    const lastRow = last ? at(last) : null;
+    rateOut.push({
+      build: b,
+      day: lastRow?.rate ?? null,
+      d7: window28.length ? pooledRate(days, 7) : null,
+      d28: window28.length ? pooledRate(days, 28) : null,
+      dailyRate: dates.map(d => at(d)?.rate ?? null),
+    });
+    usersOut.push({
+      build: b,
+      users: lastRow?.users == null ? null : cell(lastRow.users),
+      dailyUsers: dates.map(d =>
+        at(d)?.users == null ? null : cell(at(d).users),
+      ),
+    });
+  }
+  return {dataThrough: last || null, rate: rateOut, users: usersOut};
+}
+
+// ---------------------------------------------------------------------------
+// Sentry
+// ---------------------------------------------------------------------------
+
+/** The last complete UTC day, but never after dataThrough. */
+export function sentryEnd(dataThrough, now = new Date()) {
+  const utcYesterday = addDays(now.toISOString().slice(0, 10), -1);
+  return utcYesterday < dataThrough ? utcYesterday : dataThrough;
+}
+
+/** events-stats {data: [[ts, [{count}]]]} → Map(date → count). */
+export const statsByDate = j =>
+  new Map(
+    (j?.data || []).map(([t, v]) => [
+      new Date(Number(t) * 1000).toISOString().slice(0, 10),
+      Number(v?.[0]?.count) || 0,
+    ]),
+  );
+
+/** sessions {intervals, groups} → Map(release → Map(date → users)) and totals. */
+export function sessionsByRelease(j) {
+  const dates = (j?.intervals || []).map(t => String(t).slice(0, 10));
+  const daily = new Map();
+  const totals = new Map();
+  for (const g of j?.groups || []) {
+    const rel = g.by?.release;
+    if (!rel) continue;
+    const s = g.series?.['count_unique(user)'] || [];
+    daily.set(rel, new Map(dates.map((d, i) => [d, Number(s[i]) || 0])));
+    totals.set(rel, Number(g.totals?.['count_unique(user)']) || 0);
+  }
+  return {daily, totals};
+}
+
+const enc = encodeURIComponent;
+const utcStart = d => `${d}T00:00:00`;
+
+async function sentryAnrMeasure(s, focus, end) {
+  const days = dayRange(addDays(end, -(DAYS - 1)), end);
+  const weekFrom = addDays(end, -6);
+  const span = `&start=${utcStart(days[0])}&end=${utcStart(addDays(end, 1))}&interval=1d`;
+  const week = `&start=${utcStart(weekFrom)}&end=${utcStart(addDays(end, 1))}`;
+  const org = `/organizations/${s.org}`;
+  const sess = sessionsByRelease(
+    await s.call(
+      `${org}/sessions/?field=${enc('count_unique(user)')}&groupBy=release&project=-1&environment=production${span}`,
+    ),
+  );
+  const sessWeek = sessionsByRelease(
+    await s.call(
+      `${org}/sessions/?field=${enc('count_unique(user)')}&groupBy=release&project=-1&environment=production${week}&interval=1d`,
+    ),
+  );
+  const perBuild = [];
+  for (const vc of focus.versionCodes.map(String)) {
+    const release = focus.releases?.[vc];
+    if (!release) {
+      perBuild.push({
+        build: vc,
+        release: null,
+        anrUsers: days.map(() => null),
+        sessionUsers: days.map(() => null),
+        weekAnrUsers: null,
+        weekSessionUsers: null,
+        weekAnrShare: null,
+      });
+      continue;
+    }
+    const q = enc(
+      `environment:production error.type:ApplicationNotResponding release:"${release}"`,
+    );
+    const anr = statsByDate(
+      await s.call(
+        `${org}/events-stats/?yAxis=${enc('count_unique(user)')}&dataset=errors&project=-1&query=${q}${span}`,
+      ),
+    );
+    const weekJ = await s.call(
+      `${org}/events/?field=${enc('count_unique(user)')}&dataset=errors&project=-1&query=${q}${week}`,
+    );
+    const weekAnr = Number(weekJ?.data?.[0]?.['count_unique(user)']) || 0;
+    const sd = sess.daily.get(release) || new Map();
+    const weekSess = sessWeek.totals.get(release) ?? 0;
+    perBuild.push({
+      build: vc,
+      release,
+      anrUsers: days.map(d => (anr.has(d) ? cell(anr.get(d)) : null)),
+      sessionUsers: days.map(d => (sd.has(d) ? cell(sd.get(d)) : null)),
+      weekAnrUsers: cell(weekAnr),
+      weekSessionUsers: cell(weekSess),
+      weekAnrShare: rate(weekAnr, weekSess),
+    });
+  }
+  return {days, perBuild};
+}
+
+async function sentryIssueMeasure(s, issue, end) {
+  const days = dayRange(addDays(end, -(DAYS - 1)), end);
+  const span = `&start=${utcStart(days[0])}&end=${utcStart(addDays(end, 1))}&interval=1d`;
+  const q = enc(`issue:${issue}`);
+  const org = `/organizations/${s.org}`;
+  const users = statsByDate(
+    await s.call(
+      `${org}/events-stats/?yAxis=${enc('count_unique(user)')}&dataset=errors&project=-1&query=${q}${span}`,
+    ),
+  );
+  const events = statsByDate(
+    await s.call(
+      `${org}/events-stats/?yAxis=${enc('count()')}&dataset=errors&project=-1&query=${q}${span}`,
+    ),
+  );
+  return shapeIssue(days, users, events);
+}
+
+export function shapeIssue(days, users, events) {
+  return {
+    days,
+    users: days.map(d => (users.has(d) ? cell(users.get(d)) : null)),
+    events: days.map(d =>
+      events.has(d) ? eventCell(events.get(d), users.get(d) ?? 0) : null,
+    ),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Experiment: the card's A/B block
+// ---------------------------------------------------------------------------
+
+export function shapeAbArms(ab) {
+  if (!ab) throw new Error('the card section has no A/B block (no active A/B)');
+  if (ab.error) throw new Error(`A/B: ${ab.error}`);
+  const arm = g => ({
+    devices: g.devices,
+    anrDevices: g.anrDevices,
+    stalledDevices: g.stalledDevices,
+    noBootDevices: g.noBootDevices,
+    anrShare: rate(g.anrDevices, g.devices),
+  });
+  return {
+    build: ab.build,
+    flag: ab.flag,
+    users: ab.users,
+    enrolled: ab.enrolled,
+    arms: {treatment: arm(ab.arms.treatment), control: arm(ab.arms.control)},
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Schema
+// ---------------------------------------------------------------------------
+
+const C = {$ref: '#/$defs/cell'};
+const CN = {$ref: '#/$defs/cellOrNull'};
+const R = {$ref: '#/$defs/rate'};
+const share = {type: ['number', 'null'], minimum: 0};
+const obj = (props, req = Object.keys(props)) => ({
+  type: 'object',
+  required: req,
+  additionalProperties: false,
+  properties: props,
+});
+const series = items => ({
+  type: 'array',
+  items,
+  minItems: DAYS,
+  maxItems: DAYS,
+});
+const days = series({$ref: '#/$defs/laDate'});
+const head = id => ({
+  id: {const: id},
+  label: {type: 'string'},
+  status: {const: 'ok'},
+});
+const measureSchemas = [
+  obj({
+    ...head('playAnrRate'),
+    dataThrough: {anyOf: [{$ref: '#/$defs/laDate'}, {type: 'null'}]},
+    perBuild: {
+      type: 'array',
+      items: obj({
+        build: {type: 'string'},
+        day: share,
+        d7: share,
+        d28: share,
+        dailyRate: series(share),
+      }),
+    },
+  }),
+  obj({
+    ...head('playUsers'),
+    dataThrough: {anyOf: [{$ref: '#/$defs/laDate'}, {type: 'null'}]},
+    perBuild: {
+      type: 'array',
+      items: obj({build: {type: 'string'}, users: CN, dailyUsers: series(CN)}),
+    },
+  }),
+  obj({
+    ...head('sentryAnrUsers'),
+    days,
+    perBuild: {
+      type: 'array',
+      items: obj({
+        build: {type: 'string'},
+        release: {type: ['string', 'null']},
+        anrUsers: series(CN),
+        sessionUsers: series(CN),
+        weekAnrUsers: CN,
+        weekSessionUsers: CN,
+        weekAnrShare: {anyOf: [R, {type: 'null'}]},
+      }),
+    },
+  }),
+  obj({
+    ...head('posthogActive7d'),
+    perBuild: {
+      type: 'array',
+      items: obj({build: {type: 'string'}, dau: series(C), wau: series(C)}),
+    },
+  }),
+  obj({
+    ...head('sentryIssueDaily'),
+    issue: {type: 'string'},
+    days,
+    users: series(CN),
+    events: series({anyOf: [{$ref: '#/$defs/eventCell'}, {type: 'null'}]}),
+  }),
+  obj({
+    ...head('abArms'),
+    build: {type: 'string'},
+    flag: {type: 'string'},
+    users: C,
+    enrolled: C,
+    arms: obj(
+      Object.fromEntries(
+        ['treatment', 'control'].map(a => [
+          a,
+          obj({
+            devices: C,
+            anrDevices: C,
+            stalledDevices: C,
+            noBootDevices: C,
+            anrShare: R,
+          }),
+        ]),
+      ),
+    ),
+  }),
+  // A measure that could not be computed.
+  obj({
+    id: {type: 'string'},
+    label: {type: 'string'},
+    status: {enum: ['error', 'not_configured', 'pending']},
+    note: {type: 'string'},
+  }),
+];
+
+export const schema = obj({
+  definitions: obj(
+    Object.fromEntries(
+      Object.keys(DEFINITIONS).map(k => [k, {type: 'string'}]),
+    ),
+  ),
+  focus: obj({
+    kind: {enum: Object.keys(MEASURES)},
+    title: {type: 'string'},
+    endCondition: {type: 'string'},
+    setBy: {type: 'string'},
+    setAt: {$ref: '#/$defs/laDate'},
+    builds: {type: 'array', items: {type: 'string'}},
+    issue: {type: ['string', 'null']},
+  }),
+  days,
+  measures: {type: 'array', items: {anyOf: measureSchemas}},
+});
+
+// ---------------------------------------------------------------------------
+// collect
+// ---------------------------------------------------------------------------
+
+const failed = (m, status, note, env) => ({
+  id: m.id,
+  label: String(m.label || m.id),
+  status,
+  note: scrub(String(note), env).slice(0, 200),
+});
+
+/** The Play part, shared by playAnrRate and playUsers (one play-vitals run). */
+async function runPlay(ctx, builds, dates) {
+  try {
+    const out = await ctx.runScript(PLAY_ARGS, {timeoutMs: 180_000});
+    return {ok: shapePlay(out, builds, dates)};
+  } catch (e) {
+    const text = `${e.stderr || ''} ${e.message || e}`;
+    if (/No service account|no-service-account/i.test(text))
+      return {
+        status: 'not_configured',
+        note: 'no Play service account (GOOGLE_PLAY_SA_JSON)',
+      };
+    return {status: 'error', note: text.trim().split('\n').pop()};
+  }
+}
+
+export async function collect(ctx) {
+  const source = `${FOCUS_FILE} + Play Reporting API, Sentry, PostHog`;
+  let focus;
+  try {
+    focus = JSON.parse(
+      readFileSync(resolve(ctx.root || '.', FOCUS_FILE), 'utf8'),
+    );
+  } catch (e) {
+    if (e.code === 'ENOENT')
+      return {
+        status: 'not_configured',
+        source,
+        data: null,
+        notes: [`${FOCUS_FILE} is missing`],
+      };
+    return {
+      status: 'error',
+      source,
+      data: null,
+      error: `${FOCUS_FILE}: ${e.message}`,
+    };
+  }
+  const problems = focusProblems(focus);
+  if (problems.length)
+    return {
+      status: 'error',
+      source,
+      data: null,
+      error: `${FOCUS_FILE}: ${problems.join('; ')}`,
+    };
+
+  const dates = dayRange(
+    addDays(ctx.dataThrough, -(DAYS - 1)),
+    ctx.dataThrough,
+  );
+  const builds = focus.kind === 'rollout' ? focus.versionCodes.map(String) : [];
+  const ids = focus.measures.map(m => m.id);
+  const sentry = ctx.sentry();
+  const end = sentryEnd(ctx.dataThrough, ctx.now || new Date());
+  const play =
+    ids.includes('playAnrRate') || ids.includes('playUsers')
+      ? runPlay(ctx, builds, dates)
+      : null;
+
+  const one = async m => {
+    const label = String(m.label || m.id);
+    try {
+      switch (m.id) {
+        case 'playAnrRate':
+        case 'playUsers': {
+          const p = await play;
+          if (!p.ok) return failed(m, p.status, p.note, ctx.env);
+          return {
+            id: m.id,
+            label,
+            status: 'ok',
+            dataThrough: p.ok.dataThrough,
+            perBuild: m.id === 'playAnrRate' ? p.ok.rate : p.ok.users,
+          };
+        }
+        case 'sentryAnrUsers': {
+          if (!sentry)
+            return failed(
+              m,
+              'not_configured',
+              'SENTRY_READ_TOKEN is not set',
+              ctx.env,
+            );
+          return {
+            id: m.id,
+            label,
+            status: 'ok',
+            ...(await sentryAnrMeasure(sentry, focus, end)),
+          };
+        }
+        case 'posthogActive7d': {
+          const rows = await ctx.hogql(
+            posthogActiveQuery(builds, ctx.dataThrough),
+            {
+              limit: builds.length * DAYS + 10,
+            },
+          );
+          return {
+            id: m.id,
+            label,
+            status: 'ok',
+            perBuild: shapePosthog(rows, builds, dates),
+          };
+        }
+        case 'sentryIssueDaily': {
+          if (!sentry)
+            return failed(
+              m,
+              'not_configured',
+              'SENTRY_READ_TOKEN is not set',
+              ctx.env,
+            );
+          return {
+            id: m.id,
+            label,
+            status: 'ok',
+            issue: focus.sentryIssue,
+            ...(await sentryIssueMeasure(sentry, focus.sentryIssue, end)),
+          };
+        }
+        case 'abArms':
+          return {
+            id: m.id,
+            label,
+            status: 'ok',
+            ...shapeAbArms(ctx.sections?.card?.data?.ab),
+          };
+        default:
+          return failed(m, 'error', `unknown measure ${m.id}`, ctx.env);
+      }
+    } catch (e) {
+      return failed(m, 'error', e.message || e, ctx.env);
+    }
+  };
+
+  const measures = await Promise.all(focus.measures.map(one));
+  const bad = measures.filter(m => m.status !== 'ok');
+  return {
+    status: bad.length ? 'partial' : 'ok',
+    source,
+    data: {
+      definitions: DEFINITIONS,
+      focus: {
+        kind: focus.kind,
+        title: focus.title,
+        endCondition: focus.endCondition,
+        setBy: focus.setBy,
+        setAt: focus.setAt,
+        builds,
+        issue: focus.kind === 'incident' ? focus.sentryIssue : null,
+      },
+      days: dates,
+      measures,
+    },
+    ...(bad.length
+      ? {notes: bad.map(m => `${m.id}: ${m.status} — ${m.note}`)}
+      : {}),
+  };
 }
