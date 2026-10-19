@@ -1158,5 +1158,8 @@ test('card: failed Sentry requests in the card JSON make a note (the section bec
   const {requestGaps} = await import('../signals/sections/card.mjs');
   assert.deepEqual(requestGaps({crashesFailedRequests: 0}), []);
   assert.deepEqual(requestGaps({}), []);
-  assert.match(requestGaps({crashesFailedRequests: 2})[0], /2 Sentry request\(s\) failed/);
+  assert.match(
+    requestGaps({crashesFailedRequests: 2})[0],
+    /2 Sentry request\(s\) failed/,
+  );
 });

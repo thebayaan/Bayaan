@@ -462,7 +462,9 @@ export function shape(card, {date, measuredAt}) {
 export function requestGaps(card) {
   const n = Number(card?.crashesFailedRequests) || 0;
   return n > 0
-    ? [`crashes: ${n} Sentry request(s) failed; the crash rows may be incomplete`]
+    ? [
+        `crashes: ${n} Sentry request(s) failed; the crash rows may be incomplete`,
+      ]
     : [];
 }
 

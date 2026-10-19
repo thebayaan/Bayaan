@@ -1223,7 +1223,300 @@
                   "type": "null"
                 },
                 {
-                  "type": "null"
+                  "type": "object",
+                  "required": [
+                    "days",
+                    "definition",
+                    "daily",
+                    "last30d"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "days": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/laDate"
+                      },
+                      "minItems": 120,
+                      "maxItems": 120
+                    },
+                    "definition": {
+                      "type": "string"
+                    },
+                    "daily": {
+                      "type": "object",
+                      "required": [
+                        "playback_started",
+                        "meaningful_listen",
+                        "playback_completed",
+                        "mushaf_page_opened",
+                        "mushaf_page_read"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "playback_started": {
+                          "type": "object",
+                          "required": [
+                            "events",
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "events": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              },
+                              "minItems": 120,
+                              "maxItems": 120
+                            },
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 120,
+                              "maxItems": 120
+                            }
+                          }
+                        },
+                        "meaningful_listen": {
+                          "type": "object",
+                          "required": [
+                            "events",
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "events": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              },
+                              "minItems": 120,
+                              "maxItems": 120
+                            },
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 120,
+                              "maxItems": 120
+                            }
+                          }
+                        },
+                        "playback_completed": {
+                          "type": "object",
+                          "required": [
+                            "events",
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "events": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              },
+                              "minItems": 120,
+                              "maxItems": 120
+                            },
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 120,
+                              "maxItems": 120
+                            }
+                          }
+                        },
+                        "mushaf_page_opened": {
+                          "type": "object",
+                          "required": [
+                            "events",
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "events": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              },
+                              "minItems": 120,
+                              "maxItems": 120
+                            },
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 120,
+                              "maxItems": 120
+                            }
+                          }
+                        },
+                        "mushaf_page_read": {
+                          "type": "object",
+                          "required": [
+                            "events",
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "events": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              },
+                              "minItems": 120,
+                              "maxItems": 120
+                            },
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 120,
+                              "maxItems": 120
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "last30d": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "to",
+                        "events"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "to": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "events": {
+                          "type": "object",
+                          "required": [
+                            "playback_started",
+                            "meaningful_listen",
+                            "playback_completed",
+                            "mushaf_page_opened",
+                            "mushaf_page_read"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "playback_started": {
+                              "type": "object",
+                              "required": [
+                                "events",
+                                "installs",
+                                "core"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                },
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "core": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "meaningful_listen": {
+                              "type": "object",
+                              "required": [
+                                "events",
+                                "installs",
+                                "core"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                },
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "core": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "playback_completed": {
+                              "type": "object",
+                              "required": [
+                                "events",
+                                "installs",
+                                "core"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                },
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "core": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "mushaf_page_opened": {
+                              "type": "object",
+                              "required": [
+                                "events",
+                                "installs",
+                                "core"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                },
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "core": {
+                                  "type": "boolean"
+                                }
+                              }
+                            },
+                            "mushaf_page_read": {
+                              "type": "object",
+                              "required": [
+                                "events",
+                                "installs",
+                                "core"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                },
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "core": {
+                                  "type": "boolean"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               ]
             }
@@ -1290,7 +1583,372 @@
                   "type": "null"
                 },
                 {
-                  "type": "null"
+                  "type": "object",
+                  "required": [
+                    "weeks",
+                    "through",
+                    "partialLastWeek",
+                    "definitions",
+                    "total",
+                    "byPlatform",
+                    "byOsMajor",
+                    "byMaker",
+                    "byBuild"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "weeks": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/laDate"
+                      }
+                    },
+                    "through": {
+                      "$ref": "#/$defs/laDate"
+                    },
+                    "partialLastWeek": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "definitions": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "total": {
+                      "type": "object",
+                      "required": [
+                        "newInstalls",
+                        "wau",
+                        "listeners",
+                        "listens",
+                        "playbackStarted",
+                        "pagesRead",
+                        "completed"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "newInstalls": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cell"
+                          }
+                        },
+                        "wau": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cell"
+                          }
+                        },
+                        "listeners": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cell"
+                          }
+                        },
+                        "listens": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/eventCell"
+                          }
+                        },
+                        "playbackStarted": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/eventCell"
+                          }
+                        },
+                        "pagesRead": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/eventCell"
+                          }
+                        },
+                        "completed": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/eventCell"
+                          }
+                        }
+                      }
+                    },
+                    "byPlatform": {
+                      "type": "object",
+                      "required": [
+                        "iOS",
+                        "Android",
+                        "unknown"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "iOS": {
+                          "type": "object",
+                          "required": [
+                            "newInstalls",
+                            "wau",
+                            "listeners",
+                            "listens",
+                            "playbackStarted",
+                            "pagesRead",
+                            "completed"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "newInstalls": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              }
+                            },
+                            "wau": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              }
+                            },
+                            "listeners": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              }
+                            },
+                            "listens": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            },
+                            "playbackStarted": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            },
+                            "pagesRead": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            },
+                            "completed": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            }
+                          }
+                        },
+                        "Android": {
+                          "type": "object",
+                          "required": [
+                            "newInstalls",
+                            "wau",
+                            "listeners",
+                            "listens",
+                            "playbackStarted",
+                            "pagesRead",
+                            "completed"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "newInstalls": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              }
+                            },
+                            "wau": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              }
+                            },
+                            "listeners": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              }
+                            },
+                            "listens": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            },
+                            "playbackStarted": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            },
+                            "pagesRead": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            },
+                            "completed": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            }
+                          }
+                        },
+                        "unknown": {
+                          "type": "object",
+                          "required": [
+                            "newInstalls",
+                            "wau",
+                            "listeners",
+                            "listens",
+                            "playbackStarted",
+                            "pagesRead",
+                            "completed"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "newInstalls": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              }
+                            },
+                            "wau": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              }
+                            },
+                            "listeners": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              }
+                            },
+                            "listens": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            },
+                            "playbackStarted": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            },
+                            "pagesRead": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            },
+                            "completed": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "byOsMajor": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "label",
+                          "newInstalls",
+                          "listeners"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "newInstalls": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/cell"
+                            }
+                          },
+                          "listeners": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/cell"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "byMaker": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "label",
+                          "newInstalls",
+                          "listeners"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "newInstalls": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/cell"
+                            }
+                          },
+                          "listeners": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/cell"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "byBuild": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "label",
+                          "newInstalls",
+                          "listeners"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "newInstalls": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/cell"
+                            }
+                          },
+                          "listeners": {
+                            "type": "array",
+                            "items": {
+                              "$ref": "#/$defs/cell"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               ]
             }
@@ -1357,7 +2015,87 @@
                   "type": "null"
                 },
                 {
-                  "type": "null"
+                  "type": "object",
+                  "required": [
+                    "through",
+                    "definitions",
+                    "cohorts"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "through": {
+                      "$ref": "#/$defs/laDate"
+                    },
+                    "definitions": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "cohorts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "week",
+                          "cohort",
+                          "d2",
+                          "d7",
+                          "d28",
+                          "cameBack2ndDay"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "week": {
+                            "$ref": "#/$defs/laDate"
+                          },
+                          "cohort": {
+                            "$ref": "#/$defs/cell"
+                          },
+                          "d2": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/rate"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "d7": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/rate"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "d28": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/rate"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "cameBack2ndDay": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/rate"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               ]
             }
@@ -1424,7 +2162,480 @@
                   "type": "null"
                 },
                 {
-                  "type": "null"
+                  "type": "object",
+                  "required": [
+                    "through",
+                    "steps",
+                    "definitions",
+                    "all",
+                    "aged30"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "through": {
+                      "$ref": "#/$defs/laDate"
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "key",
+                          "label",
+                          "extra"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "key": {
+                            "enum": [
+                              "installed",
+                              "opened",
+                              "pastLoading",
+                              "loggedIn",
+                              "loggedInCardRule",
+                              "started",
+                              "reallyUsed",
+                              "meaningfulListen",
+                              "mushafPageRead",
+                              "playbackCompleted",
+                              "mau",
+                              "churned"
+                            ]
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "extra": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    },
+                    "definitions": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "all": {
+                      "type": "object",
+                      "required": [
+                        "total",
+                        "byPlatform"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "total": {
+                          "type": "object",
+                          "required": [
+                            "installs",
+                            "steps"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "steps": {
+                              "type": "array",
+                              "minItems": 12,
+                              "maxItems": 12,
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "key",
+                                  "installs"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "key": {
+                                    "enum": [
+                                      "installed",
+                                      "opened",
+                                      "pastLoading",
+                                      "loggedIn",
+                                      "loggedInCardRule",
+                                      "started",
+                                      "reallyUsed",
+                                      "meaningfulListen",
+                                      "mushafPageRead",
+                                      "playbackCompleted",
+                                      "mau",
+                                      "churned"
+                                    ]
+                                  },
+                                  "installs": {
+                                    "$ref": "#/$defs/cell"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "byPlatform": {
+                          "type": "object",
+                          "required": [
+                            "iOS",
+                            "Android",
+                            "unknown"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "iOS": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "steps"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "steps": {
+                                  "type": "array",
+                                  "minItems": 12,
+                                  "maxItems": 12,
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "key",
+                                      "installs"
+                                    ],
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "key": {
+                                        "enum": [
+                                          "installed",
+                                          "opened",
+                                          "pastLoading",
+                                          "loggedIn",
+                                          "loggedInCardRule",
+                                          "started",
+                                          "reallyUsed",
+                                          "meaningfulListen",
+                                          "mushafPageRead",
+                                          "playbackCompleted",
+                                          "mau",
+                                          "churned"
+                                        ]
+                                      },
+                                      "installs": {
+                                        "$ref": "#/$defs/cell"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "Android": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "steps"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "steps": {
+                                  "type": "array",
+                                  "minItems": 12,
+                                  "maxItems": 12,
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "key",
+                                      "installs"
+                                    ],
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "key": {
+                                        "enum": [
+                                          "installed",
+                                          "opened",
+                                          "pastLoading",
+                                          "loggedIn",
+                                          "loggedInCardRule",
+                                          "started",
+                                          "reallyUsed",
+                                          "meaningfulListen",
+                                          "mushafPageRead",
+                                          "playbackCompleted",
+                                          "mau",
+                                          "churned"
+                                        ]
+                                      },
+                                      "installs": {
+                                        "$ref": "#/$defs/cell"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "unknown": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "steps"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "steps": {
+                                  "type": "array",
+                                  "minItems": 12,
+                                  "maxItems": 12,
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "key",
+                                      "installs"
+                                    ],
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "key": {
+                                        "enum": [
+                                          "installed",
+                                          "opened",
+                                          "pastLoading",
+                                          "loggedIn",
+                                          "loggedInCardRule",
+                                          "started",
+                                          "reallyUsed",
+                                          "meaningfulListen",
+                                          "mushafPageRead",
+                                          "playbackCompleted",
+                                          "mau",
+                                          "churned"
+                                        ]
+                                      },
+                                      "installs": {
+                                        "$ref": "#/$defs/cell"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "aged30": {
+                      "type": "object",
+                      "required": [
+                        "total",
+                        "byPlatform"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "total": {
+                          "type": "object",
+                          "required": [
+                            "installs",
+                            "steps"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "steps": {
+                              "type": "array",
+                              "minItems": 12,
+                              "maxItems": 12,
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "key",
+                                  "installs"
+                                ],
+                                "additionalProperties": false,
+                                "properties": {
+                                  "key": {
+                                    "enum": [
+                                      "installed",
+                                      "opened",
+                                      "pastLoading",
+                                      "loggedIn",
+                                      "loggedInCardRule",
+                                      "started",
+                                      "reallyUsed",
+                                      "meaningfulListen",
+                                      "mushafPageRead",
+                                      "playbackCompleted",
+                                      "mau",
+                                      "churned"
+                                    ]
+                                  },
+                                  "installs": {
+                                    "$ref": "#/$defs/cell"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "byPlatform": {
+                          "type": "object",
+                          "required": [
+                            "iOS",
+                            "Android",
+                            "unknown"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "iOS": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "steps"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "steps": {
+                                  "type": "array",
+                                  "minItems": 12,
+                                  "maxItems": 12,
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "key",
+                                      "installs"
+                                    ],
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "key": {
+                                        "enum": [
+                                          "installed",
+                                          "opened",
+                                          "pastLoading",
+                                          "loggedIn",
+                                          "loggedInCardRule",
+                                          "started",
+                                          "reallyUsed",
+                                          "meaningfulListen",
+                                          "mushafPageRead",
+                                          "playbackCompleted",
+                                          "mau",
+                                          "churned"
+                                        ]
+                                      },
+                                      "installs": {
+                                        "$ref": "#/$defs/cell"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "Android": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "steps"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "steps": {
+                                  "type": "array",
+                                  "minItems": 12,
+                                  "maxItems": 12,
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "key",
+                                      "installs"
+                                    ],
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "key": {
+                                        "enum": [
+                                          "installed",
+                                          "opened",
+                                          "pastLoading",
+                                          "loggedIn",
+                                          "loggedInCardRule",
+                                          "started",
+                                          "reallyUsed",
+                                          "meaningfulListen",
+                                          "mushafPageRead",
+                                          "playbackCompleted",
+                                          "mau",
+                                          "churned"
+                                        ]
+                                      },
+                                      "installs": {
+                                        "$ref": "#/$defs/cell"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "unknown": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "steps"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "steps": {
+                                  "type": "array",
+                                  "minItems": 12,
+                                  "maxItems": 12,
+                                  "items": {
+                                    "type": "object",
+                                    "required": [
+                                      "key",
+                                      "installs"
+                                    ],
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "key": {
+                                        "enum": [
+                                          "installed",
+                                          "opened",
+                                          "pastLoading",
+                                          "loggedIn",
+                                          "loggedInCardRule",
+                                          "started",
+                                          "reallyUsed",
+                                          "meaningfulListen",
+                                          "mushafPageRead",
+                                          "playbackCompleted",
+                                          "mau",
+                                          "churned"
+                                        ]
+                                      },
+                                      "installs": {
+                                        "$ref": "#/$defs/cell"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               ]
             }
@@ -1491,7 +2702,525 @@
                   "type": "null"
                 },
                 {
-                  "type": "null"
+                  "type": "object",
+                  "required": [
+                    "definitions",
+                    "last30d",
+                    "since3_2_0"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "definitions": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "last30d": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "to",
+                        "totals",
+                        "distinct",
+                        "reciters",
+                        "surahs",
+                        "riwayah",
+                        "mushafPagesRead",
+                        "mushafPagesOpened",
+                        "bookmarks",
+                        "highlights"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "to": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "totals": {
+                          "type": "object",
+                          "required": [
+                            "listeners",
+                            "listens",
+                            "completers",
+                            "completions",
+                            "readers",
+                            "pagesRead",
+                            "openers",
+                            "pagesOpened"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "listeners": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "listens": {
+                              "$ref": "#/$defs/eventCell"
+                            },
+                            "completers": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "completions": {
+                              "$ref": "#/$defs/eventCell"
+                            },
+                            "readers": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "pagesRead": {
+                              "$ref": "#/$defs/eventCell"
+                            },
+                            "openers": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "pagesOpened": {
+                              "$ref": "#/$defs/eventCell"
+                            }
+                          }
+                        },
+                        "distinct": {
+                          "type": "object",
+                          "required": [
+                            "reciters",
+                            "surahs",
+                            "riwayah",
+                            "mushafPagesRead",
+                            "mushafPagesOpened"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "reciters": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "surahs": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "riwayah": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "mushafPagesRead": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "mushafPagesOpened": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "reciters": {
+                          "type": "array",
+                          "maxItems": 51,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "label",
+                              "installs",
+                              "events",
+                              "finish"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "installs": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "events": {
+                                "$ref": "#/$defs/eventCell"
+                              },
+                              "finish": {
+                                "$ref": "#/$defs/rate"
+                              }
+                            }
+                          }
+                        },
+                        "surahs": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "installs",
+                              "events",
+                              "finish"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 114
+                              },
+                              "installs": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "events": {
+                                "$ref": "#/$defs/eventCell"
+                              },
+                              "finish": {
+                                "$ref": "#/$defs/rate"
+                              }
+                            }
+                          }
+                        },
+                        "riwayah": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "label",
+                              "installs",
+                              "events"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "installs": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "events": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            }
+                          }
+                        },
+                        "mushafPagesRead": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "surah",
+                              "installs",
+                              "events"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 604
+                              },
+                              "surah": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "installs": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "events": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            }
+                          }
+                        },
+                        "mushafPagesOpened": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "surah",
+                              "installs",
+                              "events"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 604
+                              },
+                              "surah": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "installs": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "events": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            }
+                          }
+                        },
+                        "bookmarks": {
+                          "$ref": "#/$defs/notInstrumented"
+                        },
+                        "highlights": {
+                          "$ref": "#/$defs/notInstrumented"
+                        }
+                      }
+                    },
+                    "since3_2_0": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "to",
+                        "totals",
+                        "distinct",
+                        "reciters",
+                        "surahs",
+                        "riwayah",
+                        "mushafPagesRead",
+                        "mushafPagesOpened",
+                        "bookmarks",
+                        "highlights"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "to": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "totals": {
+                          "type": "object",
+                          "required": [
+                            "listeners",
+                            "listens",
+                            "completers",
+                            "completions",
+                            "readers",
+                            "pagesRead",
+                            "openers",
+                            "pagesOpened"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "listeners": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "listens": {
+                              "$ref": "#/$defs/eventCell"
+                            },
+                            "completers": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "completions": {
+                              "$ref": "#/$defs/eventCell"
+                            },
+                            "readers": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "pagesRead": {
+                              "$ref": "#/$defs/eventCell"
+                            },
+                            "openers": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "pagesOpened": {
+                              "$ref": "#/$defs/eventCell"
+                            }
+                          }
+                        },
+                        "distinct": {
+                          "type": "object",
+                          "required": [
+                            "reciters",
+                            "surahs",
+                            "riwayah",
+                            "mushafPagesRead",
+                            "mushafPagesOpened"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "reciters": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "surahs": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "riwayah": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "mushafPagesRead": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "mushafPagesOpened": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        },
+                        "reciters": {
+                          "type": "array",
+                          "maxItems": 51,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "label",
+                              "installs",
+                              "events",
+                              "finish"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "installs": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "events": {
+                                "$ref": "#/$defs/eventCell"
+                              },
+                              "finish": {
+                                "$ref": "#/$defs/rate"
+                              }
+                            }
+                          }
+                        },
+                        "surahs": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "installs",
+                              "events",
+                              "finish"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 114
+                              },
+                              "installs": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "events": {
+                                "$ref": "#/$defs/eventCell"
+                              },
+                              "finish": {
+                                "$ref": "#/$defs/rate"
+                              }
+                            }
+                          }
+                        },
+                        "riwayah": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "label",
+                              "installs",
+                              "events"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "installs": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "events": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            }
+                          }
+                        },
+                        "mushafPagesRead": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "surah",
+                              "installs",
+                              "events"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 604
+                              },
+                              "surah": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "installs": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "events": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            }
+                          }
+                        },
+                        "mushafPagesOpened": {
+                          "type": "array",
+                          "maxItems": 50,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "surah",
+                              "installs",
+                              "events"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "integer",
+                                "minimum": 1,
+                                "maximum": 604
+                              },
+                              "surah": {
+                                "type": [
+                                  "integer",
+                                  "null"
+                                ]
+                              },
+                              "installs": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "events": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            }
+                          }
+                        },
+                        "bookmarks": {
+                          "$ref": "#/$defs/notInstrumented"
+                        },
+                        "highlights": {
+                          "$ref": "#/$defs/notInstrumented"
+                        }
+                      }
+                    }
+                  }
                 }
               ]
             }
@@ -1558,7 +3287,880 @@
                   "type": "null"
                 },
                 {
-                  "type": "null"
+                  "type": "object",
+                  "required": [
+                    "days",
+                    "since",
+                    "through",
+                    "definitions",
+                    "daily",
+                    "totals"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "days": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/laDate"
+                      },
+                      "minItems": 30,
+                      "maxItems": 30
+                    },
+                    "since": {
+                      "$ref": "#/$defs/laDate"
+                    },
+                    "through": {
+                      "$ref": "#/$defs/laDate"
+                    },
+                    "definitions": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "daily": {
+                      "type": "object",
+                      "required": [
+                        "v1_restore_checked",
+                        "v1_restore_merged",
+                        "v1_restore_skipped",
+                        "sign_in_started",
+                        "sign_in_succeeded",
+                        "sign_in_failed",
+                        "sign_in_abandoned"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "v1_restore_checked": {
+                          "type": "object",
+                          "required": [
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 30,
+                              "maxItems": 30
+                            }
+                          }
+                        },
+                        "v1_restore_merged": {
+                          "type": "object",
+                          "required": [
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 30,
+                              "maxItems": 30
+                            }
+                          }
+                        },
+                        "v1_restore_skipped": {
+                          "type": "object",
+                          "required": [
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 30,
+                              "maxItems": 30
+                            }
+                          }
+                        },
+                        "sign_in_started": {
+                          "type": "object",
+                          "required": [
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 30,
+                              "maxItems": 30
+                            }
+                          }
+                        },
+                        "sign_in_succeeded": {
+                          "type": "object",
+                          "required": [
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 30,
+                              "maxItems": 30
+                            }
+                          }
+                        },
+                        "sign_in_failed": {
+                          "type": "object",
+                          "required": [
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 30,
+                              "maxItems": 30
+                            }
+                          }
+                        },
+                        "sign_in_abandoned": {
+                          "type": "object",
+                          "required": [
+                            "installs"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              },
+                              "minItems": 30,
+                              "maxItems": 30
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "totals": {
+                      "type": "object",
+                      "required": [
+                        "total",
+                        "iOS",
+                        "Android",
+                        "unknown"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "total": {
+                          "type": "object",
+                          "required": [
+                            "installs",
+                            "events",
+                            "mergesWithCandidates",
+                            "mergesWithSkips"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "events": {
+                              "type": "object",
+                              "required": [
+                                "v1_restore_checked",
+                                "v1_restore_merged",
+                                "v1_restore_skipped",
+                                "sign_in_started",
+                                "sign_in_succeeded",
+                                "sign_in_failed",
+                                "sign_in_abandoned"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "v1_restore_checked": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "v1_restore_merged": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "v1_restore_skipped": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_started": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_succeeded": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_failed": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_abandoned": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "mergesWithCandidates": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "events"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            },
+                            "mergesWithSkips": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "events"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "iOS": {
+                          "type": "object",
+                          "required": [
+                            "installs",
+                            "events",
+                            "mergesWithCandidates",
+                            "mergesWithSkips"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "events": {
+                              "type": "object",
+                              "required": [
+                                "v1_restore_checked",
+                                "v1_restore_merged",
+                                "v1_restore_skipped",
+                                "sign_in_started",
+                                "sign_in_succeeded",
+                                "sign_in_failed",
+                                "sign_in_abandoned"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "v1_restore_checked": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "v1_restore_merged": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "v1_restore_skipped": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_started": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_succeeded": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_failed": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_abandoned": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "mergesWithCandidates": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "events"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            },
+                            "mergesWithSkips": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "events"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "Android": {
+                          "type": "object",
+                          "required": [
+                            "installs",
+                            "events",
+                            "mergesWithCandidates",
+                            "mergesWithSkips"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "events": {
+                              "type": "object",
+                              "required": [
+                                "v1_restore_checked",
+                                "v1_restore_merged",
+                                "v1_restore_skipped",
+                                "sign_in_started",
+                                "sign_in_succeeded",
+                                "sign_in_failed",
+                                "sign_in_abandoned"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "v1_restore_checked": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "v1_restore_merged": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "v1_restore_skipped": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_started": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_succeeded": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_failed": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_abandoned": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "mergesWithCandidates": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "events"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            },
+                            "mergesWithSkips": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "events"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "unknown": {
+                          "type": "object",
+                          "required": [
+                            "installs",
+                            "events",
+                            "mergesWithCandidates",
+                            "mergesWithSkips"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installs": {
+                              "$ref": "#/$defs/cell"
+                            },
+                            "events": {
+                              "type": "object",
+                              "required": [
+                                "v1_restore_checked",
+                                "v1_restore_merged",
+                                "v1_restore_skipped",
+                                "sign_in_started",
+                                "sign_in_succeeded",
+                                "sign_in_failed",
+                                "sign_in_abandoned"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "v1_restore_checked": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "v1_restore_merged": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "v1_restore_skipped": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_started": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_succeeded": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_failed": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                "sign_in_abandoned": {
+                                  "type": "object",
+                                  "required": [
+                                    "installs",
+                                    "events"
+                                  ],
+                                  "additionalProperties": false,
+                                  "properties": {
+                                    "installs": {
+                                      "$ref": "#/$defs/cell"
+                                    },
+                                    "events": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "mergesWithCandidates": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "events"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            },
+                            "mergesWithSkips": {
+                              "type": "object",
+                              "required": [
+                                "installs",
+                                "events"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "installs": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "events": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               ]
             }
