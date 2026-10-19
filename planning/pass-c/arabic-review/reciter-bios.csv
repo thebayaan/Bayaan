@@ -123,3 +123,5 @@ assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/
 assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",Quran teacher.,معلّمة قرآن.,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
 62,Reciter bio,"slug: elizaveta-skulskaia
 assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130",Russian-language Quran translation reciter using Elmir Kuliev's translation.,قارئة لترجمة معاني القرآن الكريم بالروسية، بترجمة إلمير قولييف (Elmir Kuliev).,Built from shared bio terms: the same English term gets the same Arabic in every bio,high,,
+63,Reciter bio,"slug: samia-mubarak
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafidha, Ijaza, Quran Teacher",حافظة، حاصلة على إجازة، معلّمة قرآن,"Built from shared bio terms: the same English term gets the same Arabic in every bio. Added in Sprint 47 (the reciter joined the catalog after the pack was drafted). ""Hafidha"" is another spelling of ""Hafitha"" (glossary row 40). Not reviewed by the owner's reviewer.",high,,
