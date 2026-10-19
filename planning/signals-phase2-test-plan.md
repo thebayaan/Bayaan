@@ -1058,3 +1058,236 @@ screenshot.
 | T-GATE | 8 |
 | T-LIVE | 8 |
 | **Total** | **111** |
+
+---
+
+## 12. Expectation changes from the decisions (2026-10-18)
+
+The design section "Decisions from the test-plan review (2026-10-18)" answers G1–G34. These cases changed. Run 1
+uses the new expectation; the decisions on G9–G13 and G20 are tested strictly (a mismatch is a defect).
+
+| Case | Before | After (decision) |
+|---|---|---|
+| T-ACC-01, 02, 03 | Compare with whatever an unknown path answers | Every unknown `/api/` path answers 404 `{"error":"not found"}`, `application/json`, `private, no-store` (G1, G2) |
+| T-ACC-11 | Redirect to `/reciters` (no catch-all on the base) | A catch-all route sends an unknown path to `/reciters` after `/api/me` answers (G3) |
+| T-API-05 | INFO | Strict: a bad, impossible, empty or repeated `date` answers 400 (G17) |
+| T-API-09 | INFO | Strict: `days` 1 to 60, default 14, the newest N files, newest first; any other value answers 400 (G15) |
+| T-API-11 | 5xx with a fixed text | 502 "unsupported snapshot version" (G16) |
+| T-API-13 | 502 with a fixed text | 502 "engagement data unavailable" (G16) |
+| T-API-14 | INFO | Strict: a missing `latest.json` answers 502 "unsupported snapshot version" (G16) |
+| T-API-16 | INFO | Strict: every unserved method answers the catch-all 404 (G24) |
+| T-ACC-05 | `/api/me` cache header not tested | `/api/me` has `private, no-store` (G25) |
+| T-PAGE-02 | asOf in PT or UTC | asOf and generatedAt as "… UTC" text (G12) |
+| T-PAGE-07 | Percentages allowed | No computed ratio; every extra funnel row in the file shows (G19, G33) |
+| T-PAGE-08 | Window and "other" row recorded | Opens on 30 days; "other (not in catalog)" after the ranked rows, outside the 50; surah names from `shared/surahs.ts` (G20) |
+| T-PAGE-09, 12, 14, 15, T-DISP-13 | Precision recorded | `{num, den}` rates: whole percent with n. Crash-free and Play ANR: 2 decimals (G7, G8) |
+| T-DISP-05, 07 | Reason recorded | The reason that the section or field states (immature, under Play's threshold, not published, not measured) (G9) |
+| T-PAGE-15, T-ROB-02 | Recorded | `{available:false}`, `{none:true}`, `notMeasurable`, nested `pending` show their state as text; a missing section shows "not in this file" (G10, G21) |
+| T-DISP-08 | Error text recorded | An `error` section shows its error text and its notes (G11) |
+| T-DISP-11 | Separators | No separator in identifiers (G13) |
+| T-PAGE-18 | Streak rule | The `check.mjs --streak` rule; run time = `ms` (G14, G29) |
+| T-LAY-01 | Expected to fail on the Layout | Below `md`: one column, a nav row that scrolls inside itself, a 16 px gutter (G4) |
+| T-LAY-05 | Picker recorded | "Latest" names the date of `latest.json` (G34) |
+| T-SEC-03 | Test dev dependencies allowed | No new dependency; render tests use `react-dom/server` (G27) |
+| T-LIVE-02 | Read the secret names | The lead supplied the production secret names (2026-10-19); no Cloudflare API call |
+
+## 13. Results (run 1)
+
+**Run:** 2026-10-19, against `qariah/engagement-page` at `5a2c37e` (base `qariah/engagement-base` at `8b7205a`), in
+scratch copies made with `git archive`. Local only: `wrangler pages dev` on port 8798 with the dev-auth bypass,
+local R2 (Miniflare) seeded with the fixture and the crafted files, two fake users. Browser checks: Playwright
+with the installed Chrome, and the built-in browser pane (reset to desktop at the end). Nothing was deployed, no
+production secret was read, the real bucket was not touched, and no code or commit changed in any worktree.
+**Evidence:** `~/claude/.scratch/signals-phase2-testplan/evidence/run1/` (below: `run1/`).
+
+### 13.1 Totals
+
+| Area | Cases | Pass | Fail | Blocked | Post-deploy | Owner |
+|---|---|---|---|---|---|---|
+| T-ACC | 16 | 16 | 0 | 0 | 0 | 0 |
+| T-IND | 6 | 6 | 0 | 0 | 0 | 0 |
+| T-API | 16 | 14 | 2 | 0 | 0 | 0 |
+| T-PAGE | 19 | 14 | 5 | 0 | 0 | 0 |
+| T-DISP | 13 | 12 | 1 | 0 | 0 | 0 |
+| T-LAY | 7 | 6 | 1 | 0 | 0 | 0 |
+| T-ROB | 8 | 7 | 1 | 0 | 0 | 0 |
+| T-SEC | 10 | 10 | 0 | 0 | 0 | 0 |
+| T-GATE | 8 | 7 | 0 | 1 | 0 | 0 |
+| T-LIVE | 8 | 2 | 0 | 0 | 2 | 4 |
+| **Total** | **111** | **94** | **10** | **1** | **2** | **4** |
+
+The 10 failed cases come from 10 distinct defects (D1–D10, section 13.3). Section 13.4 lists 9 low findings that
+fail no case.
+
+### 13.2 Case results
+
+| Id | Result | Evidence (`run1/`) | Detail |
+|---|---|---|---|
+| T-ACC-01 | PASS | `acc-01.txt`, `probe-O/`, `probe-V/` | 4 unknown paths: 404, one body hash, `application/json`, `private, no-store`, for both users |
+| T-ACC-02 | PASS | `acc-02.txt` | 31 of 31 non-viewer rows equal `unk` (bad date, version 2, bad JSON, `days=abc` included) |
+| T-ACC-03 | PASS | `acc-03.txt` | Header sets equal; both `private, no-store` |
+| T-ACC-04 | PASS | `probe-V/summary.tsv` | 200 JSON on all three endpoints |
+| T-ACC-05 | PASS | `acc-05.txt` | Viewer `engagement: true`; non-viewer has no field; both `private, no-store` |
+| T-ACC-06 | PASS | `probe-Vcase/`, `probe-Vsubstr/` | Case and spaces match; substring, domain and suffix entries do not |
+| T-ACC-07 | PASS | `probe-Vunset/`, `probe-Vblank/`, `probe-Vcommas/` | Unset, empty and comma-only list: nobody |
+| T-ACC-08 | PASS | `probe-O/forged-*` | Forged headers, unsigned JWT and cookie change nothing |
+| T-ACC-09 | PASS | `acc-09.txt`, `acc-09-access-diff.txt` | Only the base `access.ts` reads a token header; its diff is comments only |
+| T-ACC-10 | PASS | `nav-V/`, `nav-O/` | Link for the viewer only; no "Engagement" word for the non-viewer |
+| T-ACC-11 | PASS | `nav-O/nav.json` | Fresh load, pushState and unknown path all end on `/reciters` |
+| T-ACC-12 | PASS | `nav-V/nav.json` | Deep link stays on `/engagement` and renders 2026-10-18 |
+| T-ACC-13 | PASS | `chunks-report.json`, `nav-O/nav.json` | One lazy chunk; not in the entry; never requested by the non-viewer |
+| T-ACC-14 | PASS | `nav-V/nav.json` | Chunk request at 1,397 ms, after `/api/me` ended at 1,395 ms |
+| T-ACC-15 | PASS | `acc-15.txt` | 58 of 58 engagement rows `private, no-store` |
+| T-ACC-16 | PASS | `probe-JWT/`, `acc-16-page.html` | Bypass off: 43 of 43 API requests 401 `unauthenticated`; page 403 |
+| T-IND-01 | PASS | `indep.json` | 19 of 19 `isViewer` cases |
+| T-IND-02 | PASS | `indep.json` | 23 of 23: one 404 body, no bucket call, forged header ignored |
+| T-IND-03 | PASS | `indep.json` | `/api/me` field rules |
+| T-IND-04 | PASS | `indep.json` | Viewer API, 7 bad dates, version 502, bucket error 502 without leaks, missing binding |
+| T-IND-05 | PASS | `indep.json` | Dates follow the cursor (page size 50), 120 newest, noise keys skipped; checks newest 14 |
+| T-IND-06 | PASS | `ind-06.txt` | No write call; no test touched `put`/`delete` |
+| T-API-01 | PASS | `api-01.txt` | Byte-identical to `latest.json` |
+| T-API-02 | PASS | `api-02.txt` | 2026-10-18 equals its file; 2026-10-17 gives people 6111 |
+| T-API-03 | PASS | `probe-V/summary.tsv` | Absent and future dates 404 |
+| T-API-04 | PASS | `probe-V/summary.tsv` | 7 of 7 bad dates 400 |
+| T-API-05 | **FAIL** | `probe-V/eng-twice.body`, `indep.txt` | D4: `?date=2026-10-17&date=2026-10-18` answers 200 (the 10-17 file); impossible and empty dates pass (400) |
+| T-API-06 | PASS | `api-06.txt` | 120 dates, 2026-10-18 to 2026-06-21, only key `dates` |
+| T-API-07 | PASS | `api-07.txt` | 14 checks, newest first, unchanged |
+| T-API-08 | PASS | `probe-Vempty/` | `{"dates":[]}`, `{"checks":[]}`, latest 200 |
+| T-API-09 | PASS | `probe-V/checks-*` | Default 14; `days=3` gives 3; 0, −3, `abc`, 100000 answer 400 |
+| T-API-10 | PASS | `probe-V/eng-v2.body` | Version 2, missing and `"1"`: 502 "unsupported snapshot version" |
+| T-API-11 | PASS | `probe-V/eng-badjson.body` | 502 "unsupported snapshot version", no leak |
+| T-API-12 | PASS | `api-12.txt` | The geo file passes through unchanged |
+| T-API-13 | PASS | `api-13.txt`, `probe-Vnobind/` | No binding: 502 "engagement data unavailable"; no bucket name, key or stack |
+| T-API-14 | **FAIL** | `probe-Vnone/` | D3: missing `latest.json` answers 404 `{"error":"not found"}`; decision G16 says 502 "unsupported snapshot version" |
+| T-API-15 | PASS | `api-15.txt` | `SIGNALS_R2` reaches only the get/list helpers |
+| T-API-16 | PASS | `probe-O/`, `probe-V/` | POST, PUT, DELETE, HEAD: the catch-all 404 for both users |
+| T-PAGE-01 | PASS | `tabs-desktop/tabs.json` | The 7 spec tabs in order |
+| T-PAGE-02 | PASS | `tabs-desktop/text-00-overview.txt` | 2026-10-18, 2026-10-17, "2026-10-18 18:00 UTC", picker, 2 partial chips |
+| T-PAGE-03 | PASS | `page-check-merged.json` | O1–O5; builds without separators |
+| T-PAGE-04 | PASS | `page-check-merged.json` | 692 / 3,167 / 8,057; iOS 398 / 1,748 / 4,529; Android 294 / 1,419 / 3,527 |
+| T-PAGE-05 | PASS | `interact/`, browser | 1,396 and 1,067 (partial week marked); Apple 726, Samsung 300; no country chip |
+| T-PAGE-06 | PASS | `page-check-merged.json` | 30-day events and installs; 2,786 / 424 on 2026-10-17 |
+| T-PAGE-07 | PASS | `interact/02-*`, browser | Every install: all O13 values; aged 30+: 6,561 / 2,668 / 3,893; iOS 6,739 installs; 6 extra rows; no percentage |
+| T-PAGE-08 | PASS | `interact/05-*`…`13-*` | Top 3, rank 10/11, rank 50, "other" after rank 50 without a rank; surah names; pages; not instrumented; since 3.2.0 3,867 |
+| T-PAGE-09 | **FAIL** | `tabs-desktop/text-00-overview.txt` | D8: "ANR share, last 7 days 1.26% of 1,031" — a `{num, den}` rate; G7 wants "1% of 1,031". Play rates 1.49% / 2.63% / 1.71% pass |
+| T-PAGE-10 | **FAIL** | `tabs-desktop/text-01-who-uses-qariah.txt` | D6: v1 "— not measured" where the file states pending (iOS) and "under its threshold" (Android). All counts pass |
+| T-PAGE-11 | PASS | `tabs-desktop/text-02-*` | Cohorts, immature, small cell, `<5` cohort |
+| T-PAGE-12 | **FAIL** | `interact/22-value-all-builds.txt` | D9: "Past the splash 98.1% of 5,778" (and "100.0% of 6") — a `{num, den}` rate with a decimal. All other per-build values pass |
+| T-PAGE-13 | PASS | `tabs-desktop/text-03-stability.txt` | 6 rows, issues, fix states |
+| T-PAGE-14 | PASS | same | 99.88% / 99.83%; 2877 FAIL 98.95% / 95.24%; bars 99.5% / 99.0% |
+| T-PAGE-15 | **FAIL** | same | D10: "iOS killed (watchdog) 0.00% of 441" — G7 wants "0% of 441". Play 0.99% / 2.19% / 1.71%, "Play users that day: 200", App Store state pass |
+| T-PAGE-16 | PASS | `tabs-desktop/text-04-v1-restore.txt` | All totals; skip counter 0 |
+| T-PAGE-17 | **FAIL** | `tabs-desktop/text-05-v1.txt` | D7: every null Play day shows "— no row"; the file defines "under the threshold" (to 2026-10-15) and "not published yet" (2026-10-16, 10-17). Backend counts pass |
+| T-PAGE-18 | PASS | `tabs-desktop/text-06-about.txt` | Rules, 15 sections, run time from `ms`, streak 5 through 2026-10-17 |
+| T-PAGE-19 | PASS | `page-check-merged.json` | 99 of 99 after the clicked views (O9/O10 in the browser); normalizations in 13.4 |
+| T-DISP-01 | PASS | tab texts | "<5" as text |
+| T-DISP-02 | PASS | `disp-02-active-gap-tooltip.png` | iOS: 5 segments, 38 gap markers (38 `"<5"` days); Android 8; hover "iOS <5" on 22 Jun |
+| T-DISP-03 | PASS | browser | "60% of 2,610" on screen (CSS margin) |
+| T-DISP-04 | PASS | `tabs-desktop/text-02-*` | low n on 5, 26, 7; none on 1,963 |
+| T-DISP-05 | PASS | `pick-2026-10-07/` | immature, small cell, no data (den 0) told apart |
+| T-DISP-06 | PASS | `interact/09-*`, `22-*` | Never 0 (see L3) |
+| T-DISP-07 | **FAIL** | as T-PAGE-10, 17 | D6, D7 (wrong reason for a null) |
+| T-DISP-08 | PASS | `pick-2026-10-16/`, `pick-2026-10-15/` | Status, notes, TEST-ERROR-TEXT; no hidden number leaks |
+| T-DISP-09 | PASS | `disp-09-bundle.txt`, browser | 7 info buttons show the file's definitions; 0 phrases in `dist/` |
+| T-DISP-10 | PASS | `disp-10.txt` | No geography on screen or in the chunk |
+| T-DISP-11 | PASS | `page-check.json` | Separators on counts; none on ids |
+| T-DISP-12 | PASS | `disp-12.txt` | Identical texts in LA, UTC+14, UTC−11, Tokyo |
+| T-DISP-13 | PASS | tab texts | Crash-free never 100% below 1; ANR not 0% |
+| T-LAY-01 | PASS | `tabs-375/`, `lay-01-phone-overview.jpg` | No scroll on 7 tabs; 16 px gutters; nav scrolls inside itself, active item in view |
+| T-LAY-02 | PASS | browser | 375 px with a chip note, "show all" and every table open |
+| T-LAY-03 | PASS | `tabs-desktop/`, `tabs-1920/` | No scroll at 1280 and 1920 |
+| T-LAY-04 | PASS | browser | Arrow keys move and select; one tab stop |
+| T-LAY-05 | **FAIL** | `g34-skew/header.json` | D5: `latest.json` 2026-10-18, newest daily 2026-10-16 → picker "Latest (2026-10-16)" under "Snapshot 2026-10-18". Picking 2026-10-17 works (6,111, DAU 701) |
+| T-LAY-06 | PASS | browser | Fixture 2 chips; variant 6 chips, each with its notes |
+| T-LAY-07 | PASS | `lay-07.txt` | `lazy(` route; dynamic import only |
+| T-ROB-01 | PASS | `pick-2026-10-16/`, `pick-2026-10-15/` | All tabs render |
+| T-ROB-02 | **FAIL** | `pick-2026-10-14/`, `pick-2026-10-05/`, `miss-*` | D1 (crash), D2 (wording) |
+| T-ROB-03 | PASS | `rob-03/` | Empty dates: renders latest (see D5 for the label) |
+| T-ROB-04 | PASS | `rob-04c/`, `rob-04d/`, browser | Version, bad JSON, no binding, no latest, server down: each a fixed message |
+| T-ROB-05 | PASS | `rob-05/xss.json` | No script ran; markup shown as text |
+| T-ROB-06 | PASS | `pick-2026-10-07/` | "— no data", no NaN |
+| T-ROB-07 | PASS | tab runs | No page error on the normal path |
+| T-ROB-08 | PASS | `rob-08-*`, `rob-08c/` | `/api/me` failure, `"true"`, `1`: no link, no chunk; forged `true`: error state, no data |
+| T-SEC-01 | PASS | `sec-01.txt` | No bucket, binding, list, address or key path in `dist/` |
+| T-SEC-02 | PASS | `sec-02.txt` | No fixture data; no source maps |
+| T-SEC-03 | PASS | `sec-03.txt` | No change to package files, lockfile, `index.html` or `wrangler.toml` |
+| T-SEC-04 | PASS | `sec-04-new.txt` | Only new host: the GitHub issue link (not fetched) |
+| T-SEC-05 | PASS | `nav-*/nav.json` | Only the base's font host |
+| T-SEC-06 | PASS | `sec-06.txt` | No raw HTML insertion |
+| T-SEC-07 | PASS | `sec-07.txt` | Entry chunk names no page content |
+| T-SEC-08 | PASS | `sec-08.txt` | Only `example.com` test domains |
+| T-SEC-09 | PASS | probe bodies | No stack, error class or bucket name |
+| T-SEC-10 | PASS | `sec-10.txt` | A list entry never appears in the log |
+| T-GATE-01 | PASS | `gate-01.txt` | Lint exit 0 |
+| T-GATE-02 | PASS | `gate-02.txt` | Typecheck exit 0 |
+| T-GATE-03 | PASS | `gate-03.json` | 315 of 315 |
+| T-GATE-04 | PASS | `gate-04.txt` | All 180 base tests pass |
+| T-GATE-05 | PASS | `gate-05.txt` | Build exit 0; `EngagementPage-*.js` 96 kB |
+| T-GATE-06 | PASS | `gate-06.txt` | Access 44, data 11, snapshot 18, charts 13, App 10, tabs 39 (each tab named); no missing-section variant (why D1 escaped) |
+| T-GATE-07 | BLOCKED | — | No PR for `qariah/engagement-page` yet, and console PR #16 (CI) is open. T-GATE-01..05 ran locally instead |
+| T-GATE-08 | PASS | `gate-08.txt` | 315 of 315 in UTC−11 and UTC+14 |
+| T-LIVE-01 | PASS | `live-01/`, `live-01-tabs/` | `npm run dev:full` serves the fixture through port 5173 |
+| T-LIVE-02 | PASS | lead message, 2026-10-19 | `ENGAGEMENT_VIEWERS` is a production secret (set 2026-10-18, three addresses); not read by the agent |
+| T-LIVE-03 | POST-DEPLOY | — | Run after the merge and deploy |
+| T-LIVE-04 | POST-DEPLOY | — | Run after the deploy (agent, read-only `curl`) |
+| T-LIVE-05 | OWNER | — | Steps in 13.5 |
+| T-LIVE-06 | OWNER | — | Steps in 13.5 |
+| T-LIVE-07 | OWNER | — | Steps in 13.5 (needs a second account) |
+| T-LIVE-08 | OWNER | — | Steps in 13.5 (the day after T-LIVE-05) |
+
+### 13.3 Defects
+
+| # | Sev. | Cases | What the run saw | Expected | Likely cause |
+|---|---|---|---|---|---|
+| D1 | High | T-ROB-02 | A file without one section crashes the page: `TypeError: Cannot read properties of undefined (reading 'data')`. Tested: `card` and `focus` (Overview, at first render), `retention` (Value), `health` (Stability), `restore` (v1 restore), `v1Backend` (v1). Only `weekly` is handled. The chunk boundary then says "A new version of the console may be live"; "Reload" keeps `?date=` (and `?tab=`), so the crash repeats, and the header with the picker is gone. | The card shows "not in this file"; the other cards and tabs work (G21) | Unguarded `snap.sections.<name>.data`: `OverviewTab.tsx:91` (`card.data`), `:436` (funnel), `:532` (focus); `ValueTab.tsx:52`, `:168`, `:170`; `StabilityTab.tsx:64`, `:151`; `RestoreTab.tsx:25`, `:159`; `V1Tab.tsx:33`; `PlatformsCard.tsx:30`. The only boundary is `ChunkErrorBoundary` around the whole page (`App.tsx:42`). The test variants never delete a section (`__fixtures__/variants.ts`). |
+| D2 | Medium | T-ROB-02 | A missing `weekly` shows the chip "weekly · error" and "The snapshot has no section 'weekly'". The strip says "The focus section has no data." | "not in this file", with no invented `error` status (G21) | `EngagementView.tsx:151` (`?? 'error'`), `EngagementView.tsx:185/196`, the missing-section text at `ui.tsx:42` |
+| D3 | Medium | T-API-14 | No `latest.json`: 404 `{"error":"not found"}`. The page says "The latest snapshot is not available (404 not found)." | 502 "unsupported snapshot version" (G16) | `functions/_lib/engagement.ts:186`: `if (!obj) return notFoundResponse();` serves latest and dated keys alike |
+| D4 | Low | T-API-05 | `?date=2026-10-17&date=2026-10-18` and `?date=2026-10-18&date=bad`: 200 with the first date's file | 400 (G17: a repeated `date`) | `functions/api/engagement.ts:12`: `searchParams.get('date')` takes the first value; no `getAll('date').length > 1` check |
+| D5 | Medium | T-LAY-05 | `latest.json` is 2026-10-18 and the newest daily file is 2026-10-16: the picker says "Latest (2026-10-16)" under "Snapshot 2026-10-18". With no daily file: plain "Latest". | "Latest" names the date of `latest.json` (G34) | `EngagementView.tsx:105`: `Latest${list[0] ? ...}` uses the newest daily date |
+| D6 | Medium | T-PAGE-10, T-DISP-07 | Who and v1 tabs: "V1 devices a day (App Store) — not measured" (the file: iOS part pending) and "V1 users a day (Play) — not measured" (the file: "under its threshold … not 0") | The stated reason (G9); a nested pending as text (G10) | `cards/PlatformsCard.tsx:23`: `<Num v={value} />` uses the default `NOT_MEASURED`; the `note` shows only below |
+| D7 | Medium | T-PAGE-17, T-DISP-07 | Play table: "— no row" for v1 on every day and for v2 on 2026-10-16/17 | "under Play's threshold" on or before `publishedThrough` (2026-10-15); "not published (yet)" after (G9; `stores.definitions.android`) | `tabs/V1Tab.tsx:158`, `:161` (`nullReason="no row"`), `:138` (chart `nullText="no row"`) |
+| D8 | Low | T-PAGE-09 | Focus: "ANR share, last 7 days 1.26% of 1,031" | "1% of 1,031" (G7: a `{num, den}` rate is a whole percent) | `tabs/OverviewTab.tsx:606`: `digits={2}` |
+| D9 | Low | T-PAGE-12 | "Past the splash 98.1% of 5,778", "100.0% of 6" | "98% of 5,778" (G7) | `tabs/ValueTab.tsx:203`: `digits={1}` |
+| D10 | Low | T-PAGE-15 | "iOS killed (watchdog) 0.00% of 441" | "0% of 441" (G7) | `tabs/StabilityTab.tsx:302`: `digits={2}` |
+
+### 13.4 Low findings (no case fails) and normalizations
+
+- **L1 (G7):** the retention chart read-out shows a `{num, den}` share with 1 decimal and no n (`ValueTab.tsx:98`,
+  `format={{ percent: true, digits: 1 }}`). The A/B-arms table of a future `abArms` focus would show `anrShare`
+  with 1 decimal (`OverviewTab.tsx:745`); the fixture has no such measure.
+- **L2 (G9):** the retention chart read-out says "immature" for every null, also for `den` 0 ("no data")
+  (`ValueTab.tsx:37`, `rateValue` returns null; `nullText="immature"` at `:101`). The table is right.
+- **L3:** a build that does not send a core event shows "not instrumented in this build events" (the tag plus the
+  word "events") in the per-build table (`ValueTab.tsx:235`).
+- **L4:** the text of a rate has no space: "60%of 2,610", "#329open" (the space is a CSS margin,
+  `lib/charts/Num.tsx:61`). The screen is right; copied text and a screen reader get "60%of".
+- **L5 (G20):** the reciters button reads "Show all 51" and the riwayah button "Show all 13": the count includes the
+  "other (not in catalog)" row, which the decision keeps outside the 50.
+- **L6 (G9):** `card.anr.sentry: null` (no key) shows "— not measured"; the card definitions call it "unavailable"
+  (no key).
+- **L7:** in a crash, `ChunkErrorBoundary` blames a new deploy ("A new version of the console may be live") for a
+  data error (part of D1).
+- **L8:** the focus chart still offers the "Play users" chip when that measure is in `error` (no line to draw).
+- **L9:** the per-build table puts the raw key under each row label ("installed", "pastLoading"); readable, but it
+  repeats the label in code form.
+
+Normalizations for T-PAGE-19 (`page-merged/`): "%of " read as "% of " (L4); "#329open" read as "#329 open"; one
+case-insensitive copy for the label "Came back on a 2nd day"; the clicked views (funnel cohort, content lists,
+splits, tables, definitions) merged into their tab text.
+
+### 13.5 Owner steps (post-deploy)
+
+Run these after the Phase 2 PR merges and the deploy finishes. The agent can do T-LIVE-03 and T-LIVE-04 alone.
+
+1. **T-LIVE-05 (desktop).** Sign in at `<main host>`. Open `/api/engagement` in the same browser, then
+   `/engagement`. Tell the agent to read both pages through the Chrome extension (read only). The agent compares the
+   page with that day's file (`expected.mjs` + `check-text.mjs`) and reads the response headers of
+   `/api/engagement` (`private, no-store`, no cache hit).
+2. **T-LIVE-06 (phone).** Open `/engagement` on a phone. Swipe left on each of the 7 tabs. The page must not move
+   sideways (a table may scroll inside its card).
+3. **T-LIVE-07 (second account).** Sign in with `<second account>` (Access lets it in; it is not in
+   `ENGAGEMENT_VIEWERS`). Check: no "Engagement" in the nav; `/engagement` opens `/reciters`; `/api/engagement`,
+   `/api/engagement/dates`, `/api/engagement/checks` and `/api/nope-7f3a` each show `{"error":"not found"}`;
+   `/api/me` shows only `email`.
+4. **T-LIVE-08 (next day).** After the next snapshot run, reload `/engagement`. The header date moves forward by
+   one day, and the picker lists the previous day.
