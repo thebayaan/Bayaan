@@ -628,7 +628,7 @@ export default function MushafViewer({
   // is expo-keep-awake's sanctioned guard (wraps the deactivate in `.catch`),
   // turning the benign cleanup-on-a-dead-Activity rejection into a no-op.
   useKeepAwake(undefined, {suppressDeactivateWarnings: true});
-  const {t} = useTranslation(['reader', 'common']);
+  const {t} = useTranslation(['reader', 'common', 'qariah']);
   const [currentPage, setCurrentPage] = useState(initialPage);
   // @ai — read by onViewableItemsChanged, which must not change identity.
   const currentPageRef = useRef(currentPage);
@@ -985,7 +985,7 @@ export default function MushafViewer({
             // @ai Qariah (Sprint 46, #259): the iOS 26 header buttons had no
             // label, so VoiceOver and the regression flows could not find them.
             accessibilityRole="button"
-            accessibilityLabel="Share page">
+            accessibilityLabel={t('qariah:a11y.sharePage')}>
             <Feather
               name="share"
               size={moderateScale(20)}
@@ -1000,7 +1000,7 @@ export default function MushafViewer({
             }
             hitSlop={8}
             accessibilityRole="button"
-            accessibilityLabel="Mushaf settings"
+            accessibilityLabel={t('mushaf.settings')}
             testID="mushaf-settings-button">
             <Ionicons
               name="options-outline"

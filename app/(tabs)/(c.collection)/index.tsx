@@ -48,7 +48,7 @@ export default function CollectionScreen() {
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
   const router = useRouter();
-  const {t} = useTranslation(['collection', 'common']);
+  const {t} = useTranslation(['collection', 'common', 'qariah']);
   const {lovedTracks} = useLoved();
   const {favoriteReciters} = useFavoriteReciters();
   const downloads = useDownloads();
@@ -145,9 +145,8 @@ export default function CollectionScreen() {
       ? [
           {
             id: 'personal-notes',
-            // @ai Qariah copy (Sprint 21 split); Tasks 5-6 move it to the
-            // qariah i18n namespace.
-            label: 'Personal Notes',
+            // @ai Qariah copy (Sprint 21 split).
+            label: t('qariah:notes.personalNotes'),
             icon: (
               <Feather
                 name="file-text"
@@ -157,18 +156,18 @@ export default function CollectionScreen() {
             ),
             color: '#3B82F6',
             count: personalNoteCount,
-            emptyText: 'No personal notes yet',
+            emptyText: t('qariah:notes.noPersonalNotes'),
             route: '/collection/notes?type=personal',
           },
           {
             id: 'reflections',
-            label: 'Reflections',
+            label: t('qariah:notes.reflections'),
             icon: (
               <Feather name="users" size={moderateScale(22)} color="#5645a1" />
             ),
             color: '#5645a1',
             count: reflectionCount,
-            emptyText: 'No reflections yet',
+            emptyText: t('qariah:notes.noReflections'),
             route: '/collection/notes?type=reflection',
           },
         ]

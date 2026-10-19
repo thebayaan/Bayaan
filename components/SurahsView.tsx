@@ -54,7 +54,7 @@ export default function SurahsView({
   onSurahLongPress,
 }: SurahsViewProps) {
   const {theme} = useTheme();
-  const {t} = useTranslation(['home', 'common']);
+  const {t} = useTranslation(['home', 'common', 'qariah']);
   const bottomInset = useBottomInset();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -275,7 +275,7 @@ export default function SurahsView({
               <Pressable
                 style={styles.viewModeButton}
                 onPress={handleOpenNotes}
-                accessibilityLabel="Open Notes">
+                accessibilityLabel={t('qariah:a11y.openNotes')}>
                 <Feather
                   name="edit-3"
                   size={moderateScale(16)}

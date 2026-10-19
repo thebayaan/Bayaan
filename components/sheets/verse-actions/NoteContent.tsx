@@ -50,7 +50,7 @@ export const NoteContent: React.FC<NoteContentProps> = ({
 }) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const {t} = useTranslation('sheets');
+  const {t} = useTranslation(['sheets', 'qariah']);
   // @ai-start
   const {rewayah} = selection;
   const isRange = selection.anchors.length > 1;
@@ -130,8 +130,7 @@ export const NoteContent: React.FC<NoteContentProps> = ({
             color={theme.colors.textSecondary}
           />
           <Text style={styles.publishHintText}>
-            Publishing to QuranReflect — visible on QF community surfaces under
-            your name.
+            {t('qariah:note.publishingHint')}
           </Text>
         </View>
       ) : null}
@@ -150,11 +149,11 @@ export const NoteContent: React.FC<NoteContentProps> = ({
           color={theme.colors.text}
         />
         <Text style={styles.saveButtonText}>
-          {/* @ai Qariah (QF sync); English until Tasks 5-6. */}
+          {/* @ai Qariah (QF sync). */}
           {saving
-            ? 'Saving…'
+            ? t('qariah:note.saving')
             : publish && signedIn
-              ? 'Publish Reflection'
+              ? t('qariah:verseActions.publishReflection')
               : t('note.save')}
         </Text>
       </Pressable>

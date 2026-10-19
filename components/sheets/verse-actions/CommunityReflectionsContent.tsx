@@ -153,13 +153,15 @@ interface ReflectionRowProps {
 }
 
 function ReflectionRow({reflection, styles, theme}: ReflectionRowProps) {
-  const {t} = useTranslation('sheets'); // @ai
+  const {t} = useTranslation(['sheets', 'qariah']); // @ai
   // Community-authored URL supplied by a fork's provider — only web schemes
   // may reach Linking.openURL (blocks intent://, javascript:, file:, …).
   const isWebUrl = /^https?:\/\//i.test(reflection.url);
   const handleOpen = useCallback(() => {
-    if (isWebUrl) openExternalUrl(reflection.url, 'this reflection'); // Qariah
-  }, [isWebUrl, reflection.url]);
+    // Qariah: the label names the link in the "couldn't open" alert.
+    if (isWebUrl)
+      openExternalUrl(reflection.url, t('qariah:links.thisReflection'));
+  }, [isWebUrl, reflection.url, t]);
 
   return (
     <Pressable

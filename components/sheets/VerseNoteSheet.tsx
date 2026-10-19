@@ -49,7 +49,7 @@ import {addSelectionNote} from './verse-actions/selectionAnnotations';
 export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const {t} = useTranslation('sheets');
+  const {t} = useTranslation(['sheets', 'qariah']);
 
   const verseKey = props.payload?.verseKey ?? '';
   const surahNumber = props.payload?.surahNumber ?? 0;
@@ -392,8 +392,7 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
               color={theme.colors.textSecondary}
             />
             <Text style={styles.publishHintText}>
-              Publishing to QuranReflect — visible on QF community surfaces
-              under your name.
+              {t('qariah:note.publishingHint')}
             </Text>
           </View>
         ) : null}
@@ -412,16 +411,15 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
               styles.saveButtonText,
               !canSave && styles.saveButtonTextDisabled,
             ]}>
-            {/* @ai Qariah (QF sync): Reflection labels and the saving state
-             * stay English until Tasks 5-6. */}
+            {/* @ai Qariah (QF sync): Reflection labels and the saving state. */}
             {saving
-              ? 'Saving…'
+              ? t('qariah:note.saving')
               : isEditMode
                 ? publish && signedIn
-                  ? 'Update Reflection'
+                  ? t('qariah:note.updateReflection')
                   : t('note.update')
                 : publish && signedIn
-                  ? 'Publish Reflection'
+                  ? t('qariah:verseActions.publishReflection')
                   : t('note.save')}
           </Text>
         </Pressable>

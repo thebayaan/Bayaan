@@ -139,11 +139,11 @@ const SCREEN_TITLE_KEYS = {
 // @ai-end
 
 // @ai Qariah (Sprint 21 round-3): Personal Notes and Reflections screens.
-// These titles win over SCREEN_TITLE_KEYS. English until Tasks 5-6.
-const QARIAH_SCREEN_TITLES: Record<string, string> = {
-  note: 'Add Personal Note',
-  reflection: 'Publish Reflection',
-};
+// These title keys win over SCREEN_TITLE_KEYS; `t()` resolves them at render.
+const QARIAH_SCREEN_TITLE_KEYS = {
+  note: 'qariah:verseActions.addPersonalNote',
+  reflection: 'qariah:verseActions.publishReflection',
+} as const;
 
 const SHEET_HEIGHT = Dimensions.get('window').height * 0.85;
 
@@ -213,7 +213,7 @@ const pendingStyles = StyleSheet.create({
 export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const {theme} = useTheme();
   const styles = createStyles(theme);
-  const {t} = useTranslation(['sheets', 'common']);
+  const {t} = useTranslation(['sheets', 'common', 'qariah']);
   const [activeScreen, setActiveScreenRaw] = useState<ActiveScreen>(null);
 
   const setActiveScreen = useCallback((screen: ActiveScreen) => {
@@ -484,12 +484,12 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     if (!signedIn) {
       await SheetManager.hide(props.sheetId);
       Alert.alert(
-        'Sign in to publish',
-        'Reflections publish to the QuranReflect community under your name. Sign in with your Quran Foundation account to continue, or save a personal note instead (no sign-in needed).',
+        t('qariah:verseActions.signInToPublishTitle'),
+        t('qariah:verseActions.signInToPublishBody'),
         [
-          {text: 'Cancel', style: 'cancel'},
+          {text: t('common:actions.cancel'), style: 'cancel'},
           {
-            text: 'Sign in',
+            text: t('qariah:verseActions.signInButton'),
             onPress: () => router.push('/(d.settings)/sign-in'),
           },
         ],
@@ -509,6 +509,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     openSavedNote,
     props.sheetId,
     setActiveScreen,
+    t,
   ]);
 
   /**
@@ -946,12 +947,15 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   style={flipX}
                 />
                 <Text style={styles.backRowText}>
-                  {QARIAH_SCREEN_TITLES[activeScreen] ??
-                    t(
+                  {t(
+                    QARIAH_SCREEN_TITLE_KEYS[
+                      activeScreen as keyof typeof QARIAH_SCREEN_TITLE_KEYS
+                    ] ??
                       SCREEN_TITLE_KEYS[
                         activeScreen as keyof typeof SCREEN_TITLE_KEYS
-                      ] ?? 'common:actions.back',
-                    )}
+                      ] ??
+                      'common:actions.back',
+                  )}
                 </Text>
               </Pressable>
               {(activeScreen === 'translation' ||
@@ -1201,8 +1205,8 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     />
                     <Text style={styles.optionText}>
                       {hasPersonalNote && !isRange
-                        ? 'Edit Personal Note'
-                        : 'Add Personal Note'}
+                        ? t('qariah:verseActions.editPersonalNote')
+                        : t('qariah:verseActions.addPersonalNote')}
                     </Text>
                   </Pressable>
                   {hasPersonalNote && !isRange ? (
@@ -1220,7 +1224,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                           color={theme.colors.text}
                         />
                         <Text style={styles.optionText}>
-                          Remove Personal Note
+                          {t('qariah:verseActions.removePersonalNote')}
                         </Text>
                       </Pressable>
                     </>
@@ -1244,7 +1248,9 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       color={theme.colors.text}
                     />
                     <Text style={styles.optionText}>
-                      {hasReflection ? 'Edit Reflection' : 'Publish Reflection'}
+                      {hasReflection
+                        ? t('qariah:verseActions.editReflection')
+                        : t('qariah:verseActions.publishReflection')}
                     </Text>
                   </Pressable>
                   {hasReflection ? (
@@ -1261,7 +1267,9 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                           size={moderateScale(18)}
                           color={theme.colors.text}
                         />
-                        <Text style={styles.optionText}>Remove Reflection</Text>
+                        <Text style={styles.optionText}>
+                          {t('qariah:verseActions.removeReflection')}
+                        </Text>
                       </Pressable>
                     </>
                   ) : null}

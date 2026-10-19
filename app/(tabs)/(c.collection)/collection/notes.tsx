@@ -47,7 +47,7 @@ const NotesScreen = () => {
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const {t} = useTranslation(['collection', 'common']);
+  const {t} = useTranslation(['collection', 'common', 'qariah']);
 
   // Sprint 21 round-3 — `?type=personal` or `?type=reflection` partitions
   // the list into the two collection surfaces (Personal Notes vs
@@ -57,11 +57,10 @@ const NotesScreen = () => {
   const viewMode: 'personal' | 'reflection' =
     params.type === 'reflection' ? 'reflection' : 'personal';
   const isReflectionView = viewMode === 'reflection';
-  // @ai Qariah copy (Sprint 21 Personal Notes / Reflections split); Tasks 5-6
-  // move it to the qariah i18n namespace.
-  const screenTitle = isReflectionView ? 'Reflections' : 'Personal Notes';
-  const noun = isReflectionView ? 'reflection' : 'note';
-  const nounPlural = isReflectionView ? 'reflections' : 'notes';
+  // @ai Qariah copy (Sprint 21 Personal Notes / Reflections split).
+  const screenTitle = isReflectionView
+    ? t('qariah:notes.reflections')
+    : t('qariah:notes.personalNotes');
 
   const [notes, setNotes] = useState<NoteData[]>([]);
   const [loading, setLoading] = useState(true);
@@ -226,7 +225,7 @@ const NotesScreen = () => {
               {color: theme.colors.textSecondary},
             ]}>
             {isReflectionView
-              ? `${notes.length} ${notes.length === 1 ? noun : nounPlural}`
+              ? t('qariah:notes.countReflections', {count: notes.length})
               : t('notesScreen.count', {count: notes.length})}
           </Text>
         </View>
@@ -240,8 +239,6 @@ const NotesScreen = () => {
     heroInnerBg,
     isReflectionView,
     screenTitle,
-    noun,
-    nounPlural,
     t,
   ]);
 
@@ -326,12 +323,14 @@ const NotesScreen = () => {
             />
           </View>
           <Text style={[styles.emptyTitle, {color: theme.colors.text}]}>
-            {isReflectionView ? 'No reflections yet' : 'No personal notes yet'}
+            {isReflectionView
+              ? t('qariah:notes.noReflections')
+              : t('qariah:notes.noPersonalNotes')}
           </Text>
           <Text
             style={[styles.emptySubtitle, {color: theme.colors.textSecondary}]}>
             {isReflectionView
-              ? 'Publish reflections from a verse long-press to share them on QuranReflect.'
+              ? t('qariah:notes.reflectionsHint')
               : t('notesScreen.emptySubtitle')}
           </Text>
         </View>
