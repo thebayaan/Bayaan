@@ -21,13 +21,27 @@
  */
 
 import React, {useState, useCallback} from 'react';
-import {View, Text, Pressable, ActivityIndicator, Platform, StyleSheet} from 'react-native';
+import {
+  View,
+  Text,
+  Pressable,
+  ActivityIndicator,
+  Platform,
+  StyleSheet,
+} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import BottomSheetModal from '@/components/BottomSheetModal';
 import {useTheme} from '@/hooks/useTheme';
 import {showToast} from '@/utils/toastUtils';
-import {mergeV1IntoLocalStores, skipV1Restore, type RestoreCandidate} from '@/services/userState/v1Restore';
-import {restoreQfNotesOnce, getLastNotesRestoreCount} from '@/services/userState/notesRestore';
+import {
+  mergeV1IntoLocalStores,
+  skipV1Restore,
+  type RestoreCandidate,
+} from '@/services/userState/v1Restore';
+import {
+  restoreQfNotesOnce,
+  getLastNotesRestoreCount,
+} from '@/services/userState/notesRestore';
 import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 import * as Sentry from '@sentry/react-native';
 
@@ -105,7 +119,11 @@ interface V1RestoreModalProps {
   onDone: () => void;
 }
 
-export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalProps) {
+export function V1RestoreModal({
+  isVisible,
+  candidate,
+  onDone,
+}: V1RestoreModalProps) {
   const {theme} = useTheme();
   const [merging, setMerging] = useState(false);
 
@@ -138,7 +156,8 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
       } catch {
         // Defensive — never let the notes branch break the favorites toast.
       }
-      const restored = result.recitersAdded + result.recitationsAdded + result.surahsAdded;
+      const restored =
+        result.recitersAdded + result.recitationsAdded + result.surahsAdded;
       const restoredAnyNotes = notesCount !== null && notesCount > 0;
 
       // The merge outcome already existed here (it built the toast string) and
@@ -241,11 +260,19 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
         );
       } else {
         // Everything filtered out — most likely a slug-only mismatch set.
-        showToast('Restore complete', 'Your account had no items that match the new app yet', 'done');
+        showToast(
+          'Restore complete',
+          'Your account had no items that match the new app yet',
+          'done',
+        );
       }
     } catch (e) {
       Sentry.captureException(e, {tags: {scope: 'v1-restore-merge'}});
-      showToast("Couldn't restore favorites", 'Try again from Settings → Your Data', 'error');
+      showToast(
+        "Couldn't restore favorites",
+        'Try again from Settings → Your Data',
+        'error',
+      );
     } finally {
       setMerging(false);
       onDone();
@@ -281,7 +308,10 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
     counts.reciters === 0 && counts.surahs === 0 && counts.recitations === 0;
 
   return (
-    <BottomSheetModal isVisible={isVisible} onClose={handleSkip} snapPoints={['55%']}>
+    <BottomSheetModal
+      isVisible={isVisible}
+      onClose={handleSkip}
+      snapPoints={['55%']}>
       <View style={styles.container}>
         <Text style={[styles.title, {color: theme.colors.text}]}>
           {isEmpty ? 'Welcome back!' : 'Found your Qariah history'}
@@ -295,37 +325,68 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
 
         {!isEmpty && counts.recitationsWithoutSlug > 0 && (
           <Text style={[styles.note, {color: theme.colors.textSecondary}]}>
-            Note: {counts.recitationsWithoutSlug} recitation{counts.recitationsWithoutSlug === 1 ? '' : 's'} reference a reciter that isn't available in the new app yet — these will be skipped.
+            Note: {counts.recitationsWithoutSlug} recitation
+            {counts.recitationsWithoutSlug === 1 ? '' : 's'} reference a reciter
+            that isn't available in the new app yet — these will be skipped.
           </Text>
         )}
 
         <View style={styles.actions}>
           {merging ? (
-            <View style={[styles.button, styles.primaryButton, {backgroundColor: theme.colors.primary}]}>
+            <View
+              style={[
+                styles.button,
+                styles.primaryButton,
+                {backgroundColor: theme.colors.primary},
+              ]}>
               <ActivityIndicator color={theme.colors.background} />
-              <Text style={[styles.primaryButtonText, {color: theme.colors.background, marginLeft: 8}]}>
+              <Text
+                style={[
+                  styles.primaryButtonText,
+                  {color: theme.colors.background, marginLeft: 8},
+                ]}>
                 Restoring…
               </Text>
             </View>
           ) : isEmpty ? (
             <Pressable
-              style={[styles.button, styles.primaryButton, {backgroundColor: theme.colors.primary}]}
+              style={[
+                styles.button,
+                styles.primaryButton,
+                {backgroundColor: theme.colors.primary},
+              ]}
               onPress={handleSkip}>
-              <Text style={[styles.primaryButtonText, {color: theme.colors.background}]}>
+              <Text
+                style={[
+                  styles.primaryButtonText,
+                  {color: theme.colors.background},
+                ]}>
                 Continue
               </Text>
             </Pressable>
           ) : (
             <>
               <Pressable
-                style={[styles.button, styles.primaryButton, {backgroundColor: theme.colors.primary}]}
+                style={[
+                  styles.button,
+                  styles.primaryButton,
+                  {backgroundColor: theme.colors.primary},
+                ]}
                 onPress={handleRestore}>
-                <Text style={[styles.primaryButtonText, {color: theme.colors.background}]}>
+                <Text
+                  style={[
+                    styles.primaryButtonText,
+                    {color: theme.colors.background},
+                  ]}>
                   Restore favorites
                 </Text>
               </Pressable>
               <Pressable style={styles.skipLink} onPress={handleSkip}>
-                <Text style={[styles.skipLinkText, {color: theme.colors.textSecondary}]}>
+                <Text
+                  style={[
+                    styles.skipLinkText,
+                    {color: theme.colors.textSecondary},
+                  ]}>
                   Skip for now
                 </Text>
               </Pressable>
@@ -340,11 +401,17 @@ export function V1RestoreModal({isVisible, candidate, onDone}: V1RestoreModalPro
 function describeCounts(counts: RestoreCandidate['counts']): string {
   const parts: string[] = [];
   if (counts.reciters > 0)
-    parts.push(`${counts.reciters} reciter favorite${counts.reciters === 1 ? '' : 's'}`);
+    parts.push(
+      `${counts.reciters} reciter favorite${counts.reciters === 1 ? '' : 's'}`,
+    );
   if (counts.recitations > 0)
-    parts.push(`${counts.recitations} recitation favorite${counts.recitations === 1 ? '' : 's'}`);
+    parts.push(
+      `${counts.recitations} recitation favorite${counts.recitations === 1 ? '' : 's'}`,
+    );
   if (counts.surahs > 0)
-    parts.push(`${counts.surahs} surah favorite${counts.surahs === 1 ? '' : 's'}`);
+    parts.push(
+      `${counts.surahs} surah favorite${counts.surahs === 1 ? '' : 's'}`,
+    );
   const list =
     parts.length === 1
       ? parts[0]
