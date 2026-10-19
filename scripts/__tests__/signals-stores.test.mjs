@@ -21,7 +21,7 @@ const FIX = join(dirname(fileURLToPath(import.meta.url)), 'fixtures/signals/stor
 const TO = '2026-10-19'; // dataThrough of the fixture runs
 
 const envelope = sections => ({
-  schemaVersion: 1, generatedAt: '2026-10-20T19:30:00.000Z', date: '2026-10-20', dataThrough: TO,
+  schemaVersion: 1, generatedAt: '2026-10-20T19:30:00.000Z', date: '2026-10-20', dataThrough: TO, asOf: '2026-10-20T18:00:00.000Z',
   tz: 'America/Los_Angeles', git: {sha: 'abc'}, rules: RULES, sections,
 });
 const validate = (section, result) => {
@@ -514,7 +514,7 @@ function inputs() {
 }
 
 test('platforms: derive from full inputs → ok, and the data validates', () => {
-  const r = platforms.derive(inputs(), [['Android', '5214'], ['iOS', '6739'], ['unknown', '3']], {asOf: TO});
+  const r = platforms.derive(inputs(), [['Android', '5214'], ['iOS', '6739'], ['unknown', '3']], {dataThrough: TO});
   assert.equal(r.status, 'ok');
   assert.deepEqual(r.notes, []);
   assert.deepEqual(r.data.iOS.v2, {installsAllTime: 6739, mau30: 4529});
@@ -534,7 +534,7 @@ test('platforms: missing inputs are null with a note, never 0', () => {
       v1Backend: {status: 'not_configured', data: null},
     },
     null,
-    {asOf: TO, installsError: 'timeout'},
+    {dataThrough: TO, installsError: 'timeout'},
   );
   assert.equal(r.status, 'partial');
   assert.deepEqual(r.data.iOS.v2, {installsAllTime: null, mau30: null});
@@ -549,7 +549,7 @@ test('platforms: missing inputs are null with a note, never 0', () => {
   // Play with no v1 row in the 7 days: null, and the note says why
   const i = inputs();
   i.stores.data.android.v1Users = Array(30).fill(null);
-  const p = platforms.derive(i, [['iOS', 10], ['Android', 10]], {asOf: TO});
+  const p = platforms.derive(i, [['iOS', 10], ['Android', 10]], {dataThrough: TO});
   assert.equal(p.data.Android.v1.playUsers7dAvg, null);
   assert.match(p.data.Android.v1.note, /under its threshold/);
   assert.equal(p.status, 'ok');

@@ -36,13 +36,13 @@ export const PLATFORMS = ['iOS', 'Android'];
 
 export const DEFINITIONS = {
   installsAllTime:
-    'distinct v2 installs (PostHog person_id) with any event up to asOf, by the first non-empty $os_name of the install; iPadOS = iOS; lab excluded; an install with no $os_name is in neither platform',
-  mau30: 'the active section: distinct installs with any event in the 30 LA days ending at asOf',
+    'distinct v2 installs (PostHog person_id) with any event up to dataThrough (events received by the snapshot asOf), by the first non-empty $os_name of the install; iPadOS = iOS; lab excluded; an install with no $os_name is in neither platform',
+  mau30: 'the active section: distinct installs with any event in the 30 LA days ending at dataThrough',
   playUsers7dAvg:
     'Android v1 (versionCode < 1257): the mean of Play daily distinct users over the days with a row in the 7 Play days ending at the newest Play day; null = no v1 row in those days (under Play\'s threshold of about 50 users, not 0)',
   ascDevices7dAvg:
     'iOS v1 (app version < 3.1.0): the mean daily unique devices of App Sessions Standard over the days with data in the 7 days ending at the newest report day; opted-in devices only; a mean of daily counts, not 7-day unique devices',
-  estDevices7d: 'the v1Backend section: distinct client IPs of v1 play reports in the 7 LA days ending at asOf (both platforms; an estimate)',
+  estDevices7d: 'the v1Backend section: distinct client IPs of v1 play reports in the 7 LA days ending at dataThrough (both platforms; an estimate)',
 };
 
 const cellOrNull = {$ref: '#/$defs/cellOrNull'};
@@ -50,9 +50,9 @@ const laDateOrNull = {anyOf: [{$ref: '#/$defs/laDate'}, {type: 'null'}]};
 const obj = (required, properties) => ({type: 'object', required, additionalProperties: false, properties});
 const v2Schema = obj(['installsAllTime', 'mau30'], {installsAllTime: cellOrNull, mau30: cellOrNull});
 
-export const schema = obj(['definitions', 'asOf', 'iOS', 'Android', 'both'], {
+export const schema = obj(['definitions', 'dataThrough', 'iOS', 'Android', 'both'], {
   definitions: obj(Object.keys(DEFINITIONS), Object.fromEntries(Object.keys(DEFINITIONS).map(k => [k, {type: 'string'}]))),
-  asOf: {$ref: '#/$defs/laDate'},
+  dataThrough: {$ref: '#/$defs/laDate'},
   iOS: obj(['v2', 'v1'], {
     v2: v2Schema,
     v1: obj(['ascDevices7dAvg', 'through', 'note'], {ascDevices7dAvg: cellOrNull, through: laDateOrNull, note: {type: 'string'}}),
@@ -67,7 +67,7 @@ export const schema = obj(['definitions', 'asOf', 'iOS', 'Android', 'both'], {
 });
 
 /** HogQL: v2 installs up to `to` by the first non-empty $os_name; one row per platform. */
-export function installsQuery(to) {
+export function installsQuery(to, asOfWhere = 'true') {
   return `SELECT platform, count() AS installs
      FROM (
        SELECT person_id,
@@ -77,7 +77,7 @@ export function installsQuery(to) {
          FROM events
          WHERE timestamp < toDateTime('${addDays(to, 2)} 00:00:00') AND ${laDaySQL()} <= toDate('${to}')
            AND properties.$os_name IS NOT NULL AND properties.$os_name != ''
-           AND ${labExclusionSQL()}
+           AND ${asOfWhere} AND ${labExclusionSQL()}
          GROUP BY person_id
        )
      )
@@ -113,7 +113,7 @@ const usable = s => s && (s.status === 'ok' || s.status === 'partial') && s.data
 const stateOf = s => (s ? `${s.status}${s.error ? `: ${s.error}` : ''}` : 'missing');
 
 /** The section result from the other sections and the installs rows. */
-export function derive(sections, installRows, {asOf, installsError = null} = {}) {
+export function derive(sections, installRows, {dataThrough, installsError = null} = {}) {
   const notes = [];
   const {active, stores, v1Backend} = sections || {};
 
@@ -182,7 +182,7 @@ export function derive(sections, installRows, {asOf, installsError = null} = {})
     notes,
     data: {
       definitions: DEFINITIONS,
-      asOf,
+      dataThrough,
       iOS: {v2: v2('iOS'), v1: asc},
       Android: {v2: v2('Android'), v1: play},
       both: {v1Backend: backend},
@@ -194,11 +194,11 @@ export async function collect(ctx) {
   let rows = null;
   let installsError = null;
   try {
-    rows = await ctx.hogql(installsQuery(ctx.dataThrough), {limit: 10});
+    rows = await ctx.hogql(installsQuery(ctx.dataThrough, ctx.asOfSQL), {limit: 10});
   } catch (e) {
     installsError = scrub(e?.message || e, ctx.env).slice(0, 160);
   }
-  const out = derive(ctx.sections, rows, {asOf: ctx.dataThrough, installsError});
+  const out = derive(ctx.sections, rows, {dataThrough: ctx.dataThrough, installsError});
   return {
     status: out.status,
     source: 'derived from active, stores and v1Backend; PostHog HogQL for v2 installs',

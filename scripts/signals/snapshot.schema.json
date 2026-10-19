@@ -981,7 +981,328 @@
                   "type": "null"
                 },
                 {
-                  "type": "null"
+                  "type": "object",
+                  "required": [
+                    "definitions",
+                    "android",
+                    "ios"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "definitions": {
+                      "type": "object",
+                      "required": [
+                        "android",
+                        "ios"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "android": {
+                          "type": "string"
+                        },
+                        "ios": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "android": {
+                      "type": "object",
+                      "required": [
+                        "status"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "pending",
+                            "not_configured",
+                            "error"
+                          ]
+                        },
+                        "note": {
+                          "type": "string"
+                        },
+                        "timeZone": {
+                          "type": "string"
+                        },
+                        "publishedThrough": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/laDate"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "dataThrough": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/laDate"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/laDate"
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "v1Users": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cellOrNull"
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "v2Users": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cellOrNull"
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "topVersionCodes": {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "maxItems": 5,
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "versionCode",
+                                "users"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "versionCode": {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                "users": {
+                                  "$ref": "#/$defs/cell"
+                                }
+                              }
+                            }
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        }
+                      },
+                      "if": {
+                        "properties": {
+                          "status": {
+                            "const": "ok"
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "timeZone",
+                          "publishedThrough",
+                          "dataThrough",
+                          "days",
+                          "v1Users",
+                          "v2Users",
+                          "topVersionCodes"
+                        ]
+                      }
+                    },
+                    "ios": {
+                      "type": "object",
+                      "required": [
+                        "status"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "pending",
+                            "not_configured",
+                            "error"
+                          ]
+                        },
+                        "note": {
+                          "type": "string"
+                        },
+                        "dataThrough": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/laDate"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "newestProcessingDate": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/laDate"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/laDate"
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "v1Devices": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cellOrNull"
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "v2Devices": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cellOrNull"
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "v1Sessions": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/eventCell"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "v2Sessions": {
+                          "type": "array",
+                          "items": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/$defs/eventCell"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "topVersions": {
+                          "type": "array",
+                          "items": {
+                            "type": "array",
+                            "maxItems": 5,
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "version",
+                                "devices",
+                                "sessions"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "version": {
+                                  "type": "string",
+                                  "maxLength": 20
+                                },
+                                "devices": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "sessions": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            }
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "installsStatus": {
+                          "enum": [
+                            "ok",
+                            "pending",
+                            "not_configured",
+                            "error"
+                          ]
+                        },
+                        "installsNote": {
+                          "type": "string"
+                        },
+                        "installs": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cellOrNull"
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "firstTimeInstalls": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cellOrNull"
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "manualUpdates": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cellOrNull"
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        },
+                        "deletions": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cellOrNull"
+                          },
+                          "minItems": 30,
+                          "maxItems": 30
+                        }
+                      },
+                      "if": {
+                        "properties": {
+                          "status": {
+                            "const": "ok"
+                          }
+                        }
+                      },
+                      "then": {
+                        "required": [
+                          "dataThrough",
+                          "days",
+                          "v1Devices",
+                          "v2Devices",
+                          "v1Sessions",
+                          "v2Sessions",
+                          "topVersions",
+                          "installsStatus"
+                        ]
+                      }
+                    }
+                  }
                 }
               ]
             }
@@ -1048,7 +1369,124 @@
                   "type": "null"
                 },
                 {
-                  "type": "null"
+                  "type": "object",
+                  "required": [
+                    "definition",
+                    "dataThrough",
+                    "d7",
+                    "d30",
+                    "newestSignup",
+                    "newestFavourite"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "definition": {
+                      "type": "string"
+                    },
+                    "dataThrough": {
+                      "$ref": "#/$defs/laDate"
+                    },
+                    "d7": {
+                      "type": "object",
+                      "required": [
+                        "days",
+                        "from",
+                        "to",
+                        "playEvents",
+                        "estDevices",
+                        "accountsUpdated",
+                        "favouritesAdded",
+                        "favouriteUsers"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "days": {
+                          "const": 7
+                        },
+                        "from": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "to": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "playEvents": {
+                          "$ref": "#/$defs/eventCell"
+                        },
+                        "estDevices": {
+                          "$ref": "#/$defs/cell"
+                        },
+                        "accountsUpdated": {
+                          "$ref": "#/$defs/cell"
+                        },
+                        "favouritesAdded": {
+                          "$ref": "#/$defs/eventCell"
+                        },
+                        "favouriteUsers": {
+                          "$ref": "#/$defs/cell"
+                        }
+                      }
+                    },
+                    "d30": {
+                      "type": "object",
+                      "required": [
+                        "days",
+                        "from",
+                        "to",
+                        "playEvents",
+                        "estDevices",
+                        "accountsUpdated",
+                        "favouritesAdded",
+                        "favouriteUsers"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "days": {
+                          "const": 30
+                        },
+                        "from": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "to": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "playEvents": {
+                          "$ref": "#/$defs/eventCell"
+                        },
+                        "estDevices": {
+                          "$ref": "#/$defs/cell"
+                        },
+                        "accountsUpdated": {
+                          "$ref": "#/$defs/cell"
+                        },
+                        "favouritesAdded": {
+                          "$ref": "#/$defs/eventCell"
+                        },
+                        "favouriteUsers": {
+                          "$ref": "#/$defs/cell"
+                        }
+                      }
+                    },
+                    "newestSignup": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "newestFavourite": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  }
                 }
               ]
             }
@@ -1115,7 +1553,179 @@
                   "type": "null"
                 },
                 {
-                  "type": "null"
+                  "type": "object",
+                  "required": [
+                    "definitions",
+                    "dataThrough",
+                    "iOS",
+                    "Android",
+                    "both"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "definitions": {
+                      "type": "object",
+                      "required": [
+                        "installsAllTime",
+                        "mau30",
+                        "playUsers7dAvg",
+                        "ascDevices7dAvg",
+                        "estDevices7d"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "installsAllTime": {
+                          "type": "string"
+                        },
+                        "mau30": {
+                          "type": "string"
+                        },
+                        "playUsers7dAvg": {
+                          "type": "string"
+                        },
+                        "ascDevices7dAvg": {
+                          "type": "string"
+                        },
+                        "estDevices7d": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "dataThrough": {
+                      "$ref": "#/$defs/laDate"
+                    },
+                    "iOS": {
+                      "type": "object",
+                      "required": [
+                        "v2",
+                        "v1"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "v2": {
+                          "type": "object",
+                          "required": [
+                            "installsAllTime",
+                            "mau30"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installsAllTime": {
+                              "$ref": "#/$defs/cellOrNull"
+                            },
+                            "mau30": {
+                              "$ref": "#/$defs/cellOrNull"
+                            }
+                          }
+                        },
+                        "v1": {
+                          "type": "object",
+                          "required": [
+                            "ascDevices7dAvg",
+                            "through",
+                            "note"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "ascDevices7dAvg": {
+                              "$ref": "#/$defs/cellOrNull"
+                            },
+                            "through": {
+                              "anyOf": [
+                                {
+                                  "$ref": "#/$defs/laDate"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "note": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "Android": {
+                      "type": "object",
+                      "required": [
+                        "v2",
+                        "v1"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "v2": {
+                          "type": "object",
+                          "required": [
+                            "installsAllTime",
+                            "mau30"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "installsAllTime": {
+                              "$ref": "#/$defs/cellOrNull"
+                            },
+                            "mau30": {
+                              "$ref": "#/$defs/cellOrNull"
+                            }
+                          }
+                        },
+                        "v1": {
+                          "type": "object",
+                          "required": [
+                            "playUsers7dAvg",
+                            "through",
+                            "note"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "playUsers7dAvg": {
+                              "$ref": "#/$defs/cellOrNull"
+                            },
+                            "through": {
+                              "anyOf": [
+                                {
+                                  "$ref": "#/$defs/laDate"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "note": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "both": {
+                      "type": "object",
+                      "required": [
+                        "v1Backend"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "v1Backend": {
+                          "type": "object",
+                          "required": [
+                            "estDevices7d",
+                            "note"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "estDevices7d": {
+                              "$ref": "#/$defs/cellOrNull"
+                            },
+                            "note": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
                 }
               ]
             }

@@ -53,10 +53,10 @@ export const SOURCE = 'v1 database (MongoDB qariah-prod), read-only login';
 export const MAX_TIME_MS = 60_000;
 
 export const DEFINITION =
-  'v1 backend, for the 7 and 30 LA days ending at asOf: playEvents = recitationstatistics documents (one per v1 play report) created in the window; ' +
+  'v1 backend, for the 7 and 30 LA days ending at dataThrough: playEvents = recitationstatistics documents (one per v1 play report) created in the window; ' +
   'estDevices = their distinct non-empty client IPs (an estimate: an IP is not a device); accountsUpdated = users with updatedAt or updated_at in the window; ' +
   'favouritesAdded = favourites with createdAt or created_at in the window, favouriteUsers = the distinct users who added them. ' +
-  'newestSignup / newestFavourite = LA date of the newest users / favourites document created before the end of asOf. Counts only.';
+  'newestSignup / newestFavourite = LA date of the newest users / favourites document created before the end of dataThrough. Counts only.';
 
 const laDate = {$ref: '#/$defs/laDate'};
 const windowSchema = days => ({
@@ -77,11 +77,11 @@ const windowSchema = days => ({
 
 export const schema = {
   type: 'object',
-  required: ['definition', 'asOf', 'd7', 'd30', 'newestSignup', 'newestFavourite'],
+  required: ['definition', 'dataThrough', 'd7', 'd30', 'newestSignup', 'newestFavourite'],
   additionalProperties: false,
   properties: {
     definition: {type: 'string'},
-    asOf: laDate,
+    dataThrough: laDate,
     d7: windowSchema(7),
     d30: windowSchema(30),
     newestSignup: {anyOf: [laDate, {type: 'null'}]},
@@ -106,16 +106,16 @@ export function shapeWindow(w, {play, accounts, favourites}) {
 }
 
 /** Run the read-only queries through `db` (readOnlyDb) → the section data. */
-export async function measure(db, asOf) {
-  const out = {definition: DEFINITION, asOf};
+export async function measure(db, dataThrough) {
+  const out = {definition: DEFINITION, dataThrough};
   for (const days of [7, 30]) {
-    const w = laWindow(asOf, days);
+    const w = laWindow(dataThrough, days);
     const [play] = await db.aggregate('recitationstatistics', playPipeline(w));
     const accounts = await db.count('users', accountsFilter(w));
     const [favourites] = await db.aggregate('favourites', favouritesPipeline(w));
     out[`d${days}`] = shapeWindow(w, {play, accounts, favourites});
   }
-  const end = laMidnightUtc(addDays(asOf, 1));
+  const end = laMidnightUtc(addDays(dataThrough, 1));
   out.newestSignup = newestLaDate([
     await db.newest('users', 'created_at', end),
     await db.newest('users', 'createdAt', end),
