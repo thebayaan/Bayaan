@@ -70,7 +70,11 @@ const openSupportEmail = async (subject: string): Promise<void> => {
   } catch {
     Alert.alert(
       i18n.t('qariah:support.emailUsTitle'),
-      i18n.t('qariah:support.emailUsBody', {email: branding.supportEmail}),
+      // No digit post-processing: an e-mail address keeps Latin digits.
+      i18n.t('qariah:support.emailUsBody', {
+        email: branding.supportEmail,
+        postProcess: [],
+      }),
     );
   }
 };

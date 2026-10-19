@@ -11,6 +11,7 @@ import {latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import type {TFunction} from 'i18next';
 import i18n from '@/i18n';
+import {qariahAppName} from '@/i18n/qariahAppName';
 // @ai-end
 
 interface Credit {
@@ -38,7 +39,12 @@ function getCredits(
       items: [
         {
           title: i18n.t('qariah:credits.bayaanTitle'),
-          description: i18n.t('qariah:credits.bayaanDesc', {appName}),
+          // Only the app-name post-processor: the digit one turned
+          // "@OKKHALIL3" and "AGPL-3.0" into "@OKKHALIL٣" and "٣.٠-AGPL".
+          description: i18n.t('qariah:credits.bayaanDesc', {
+            appName,
+            postProcess: [qariahAppName.name],
+          }),
           link: 'https://github.com/thebayaan/Bayaan',
         },
       ],
@@ -100,7 +106,9 @@ function getCredits(
         },
         {
           title: 'Wikipedia contributors',
-          description: t('credits.items.wikipediaNames'),
+          // @ai Qariah: no digit post-processing, so the licence reads
+          // "CC BY-SA 4.0" in Arabic, not "CC BY-SA ٤.٠".
+          description: t('credits.items.wikipediaNames', {postProcess: []}),
           link: 'https://creativecommons.org/licenses/by-sa/4.0/',
         },
         {
