@@ -363,5 +363,10 @@
   },
   "auth": {
     "signInFailed": "تعذّر تسجيل الدخول. يُرجى المحاولة مرة أخرى."
+  },
+  "list": {
+    "two": "{{first}} و{{second}}",
+    "more": "{{first}}، {{second}}",
+    "last": "{{items}}، و{{last}}"
   }
 }

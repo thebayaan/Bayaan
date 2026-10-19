@@ -475,6 +475,12 @@ other: {{count}} سورة مفضلة","Plural: give the six forms as i18next key
 app/(tabs)/(d.settings)/sign-in.tsx:69; app/onboarding/sign-in.tsx:72 (error box)",(new) Sign-in failed. Please try again.,تعذّر تسجيل الدخول. يُرجى المحاولة مرة أخرى.,"Today the error box shows raw technical English from services/auth/qfOAuth.ts (for example ""State mismatch (possible CSRF)"", ""No code in callback""). Proposal: show this localized text and keep the detail for Sentry",high,,
 183,P. Proposed new strings,"qariah:data.genericError (NEW)
 app/(tabs)/(d.settings)/data.tsx:82, :112, :149",(new) Something went wrong. Please try again.,حدث خطأ ما. يُرجى المحاولة مرة أخرى.,"Today the export/import toasts show the raw error message (English). Proposal: show this text instead. Upstream common:status.error = ""حدث خطأ ما""",high,,
+300,P. Proposed new strings,"qariah:list.two (NEW)
+components/auth/V1RestoreModal.tsx (the v1 restore count list)",{{first}} and {{second}},{{first}} و{{second}},"Added in Sprint 47 Task 6 (not in the reviewed workbook). A list of two items. Hermes has no Intl.ListFormat, so the app joins lists with these three keys. The Arabic attaches و to the last item.",high,,
+301,P. Proposed new strings,"qariah:list.more (NEW)
+components/auth/V1RestoreModal.tsx (the v1 restore count list)","{{first}}, {{second}}",{{first}}، {{second}},Added in Sprint 47 Task 6. Joins every item before the last in a list of three or more. The Arabic comma is ،.,high,,
+302,P. Proposed new strings,"qariah:list.last (NEW)
+components/auth/V1RestoreModal.tsx (the v1 restore count list)","{{items}}, and {{last}}",{{items}}، و{{last}},"Added in Sprint 47 Task 6. Adds the last item of a list of three or more. The English keeps the Qariah wording before Sprint 47 (""a, b, and c"").",high,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters

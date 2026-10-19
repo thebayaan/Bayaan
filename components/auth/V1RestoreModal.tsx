@@ -46,6 +46,7 @@ import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 import * as Sentry from '@sentry/react-native';
 import {useTranslation} from 'react-i18next';
 import type {TFunction} from 'i18next';
+import {formatCommaList, formatList} from '@/i18n/qariahList';
 
 /** Sentry message for the pathological case. Also the explicit fingerprint —
  *  Sentry groups `captureMessage` by CALL SITE, so without this it would
@@ -127,7 +128,7 @@ export function V1RestoreModal({
   onDone,
 }: V1RestoreModalProps) {
   const {theme} = useTheme();
-  const {t} = useTranslation(['qariah', 'common', 'home']);
+  const {t} = useTranslation(['qariah', 'common']);
   const [merging, setMerging] = useState(false);
 
   const handleRestore = useCallback(async () => {
@@ -250,7 +251,7 @@ export function V1RestoreModal({
           restored > 0
             ? t('qariah:v1.favoritesRestored')
             : t('qariah:v1.notesRestored'),
-          joinList(parts, t),
+          formatCommaList(parts),
           'done',
         );
       } else if (result.surahsLostToWriteError > 0) {
@@ -401,15 +402,7 @@ export function V1RestoreModal({
   );
 }
 
-type RestoreT = TFunction<['qariah', 'common', 'home']>;
-
-/**
- * Joins count phrases with the language's list separator (", " / "، ").
- * Hermes has no `Intl.ListFormat`, so there is no localized "and".
- */
-function joinList(parts: string[], t: RestoreT): string {
-  return parts.join(t('home:surahItem.a11ySeparator'));
-}
+type RestoreT = TFunction<['qariah', 'common']>;
 
 function describeCounts(
   counts: RestoreCandidate['counts'],
@@ -424,7 +417,7 @@ function describeCounts(
     );
   if (counts.surahs > 0)
     parts.push(t('qariah:counts.surahFavorites', {count: counts.surahs}));
-  return t('qariah:v1.foundList', {list: joinList(parts, t)});
+  return t('qariah:v1.foundList', {list: formatList(parts)});
 }
 
 const styles = StyleSheet.create({
