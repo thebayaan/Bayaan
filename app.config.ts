@@ -215,16 +215,31 @@ const config: ExpoConfig = {
     // Upstream Pass C (91c63554, Bayaan #349): the Arabic UI. Direction comes
     // from the in-app language preference. A static supportsRTL/forcesRTL
     // resets I18nManager to the device locale on iOS.
-    ['expo-localization', {supportedLocales: {ios: ['en', 'ar']}}],
+    // @ai Qariah (TECH_DEBT #291): allowDynamicLocaleChangesAndroid:false keeps
+    // MainActivity configChanges as upstream ships it (no locale or
+    // layoutDirection). The plugin default (true) added both on every Android
+    // prebuild. The app relaunches its process for a language change.
+    [
+      'expo-localization',
+      {
+        supportedLocales: {ios: ['en', 'ar']},
+        allowDynamicLocaleChangesAndroid: false,
+      },
+    ],
     // Upstream Pass B (fca03eed): generates the widget extension target from
     // targets/widgets/.
     '@bacons/apple-targets',
-    // microphonePermission:false — Qariah is playback-only; this stops expo-audio
-    // from injecting NSMicrophoneUsageDescription (iOS) + RECORD_AUDIO (Android),
-    // which the app never uses. (Sprint 32 — privacy hygiene.)
+    // Qariah is playback-only (Sprint 32 — privacy hygiene).
+    // microphonePermission:false stops NSMicrophoneUsageDescription (iOS).
+    // recordAudioAndroid:false stops RECORD_AUDIO (Android); without it every
+    // Android prebuild added the permission back (TECH_DEBT #291).
     [
       'expo-audio',
-      {enableBackgroundPlayback: true, microphonePermission: false},
+      {
+        enableBackgroundPlayback: true,
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
     ],
     'expo-sqlite',
     // Upstream Pass C (91c63554, Bayaan #345, SDK 57): config plugins with no

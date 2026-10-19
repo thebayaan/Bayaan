@@ -1,3 +1,28 @@
+diff --git a/node_modules/expo-share-intent/plugin/build/android/withAndroidIntentFilters.js b/node_modules/expo-share-intent/plugin/build/android/withAndroidIntentFilters.js
+index 8814220..71a17ee 100644
+--- a/node_modules/expo-share-intent/plugin/build/android/withAndroidIntentFilters.js
++++ b/node_modules/expo-share-intent/plugin/build/android/withAndroidIntentFilters.js
+@@ -74,8 +74,19 @@ function addIntentFilters(androidManifest, currentIntentFilters, filters, multiF
+         ...newIntentFilters,
+         ...newMultiIntentFilters,
+     ]);
++    // Qariah patch (TECH_DEBT #291, #169): drop an existing filter that is
++    // the same as a new one, so a prebuild without --clean does not add a
++    // second copy of each share filter.
++    const filterKey = (filter) => JSON.stringify([
++        (filter.action ?? []).map((item) => item.$?.["android:name"]).sort(),
++        (filter.data ?? []).map((item) => item.$?.["android:mimeType"]).sort(),
++        (filter.category ?? []).map((item) => item.$?.["android:name"]).sort(),
++    ]);
++    const newKeys = new Set(renderedNewIntentFilters.map(filterKey));
+     // adds them properly to the manifest
+-    mainActivity["intent-filter"] = mainActivity["intent-filter"]?.concat(renderedNewIntentFilters);
++    mainActivity["intent-filter"] = mainActivity["intent-filter"]
++        ?.filter((filter) => !newKeys.has(filterKey(filter)))
++        .concat(renderedNewIntentFilters);
+     return androidManifest;
+ }
+ const withAndroidIntentFilters = (config, parameters) => {
 diff --git a/node_modules/expo-share-intent/plugin/build/ios/withIosAppEntitlements.js b/node_modules/expo-share-intent/plugin/build/ios/withIosAppEntitlements.js
 index 0633a61..d4505f2 100644
 --- a/node_modules/expo-share-intent/plugin/build/ios/withIosAppEntitlements.js
