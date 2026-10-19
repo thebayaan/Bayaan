@@ -1219,3 +1219,14 @@ mini-player testIDs, `guardedJSONStorage` on every persisted store. Upstream add
 (off: no Tasbeeh, Adhkar or adhkar cards), `ambientAudioOverlay` (off) and `sleepTimer` (on).
 The Pass A row "`package.json` `jest.testPathIgnorePatterns`" is retired by the
 `AppInitializer` row above.
+
+### 2026-10-19 — Sprint 47 Pass C: hidden upstream surfaces
+
+Sprint 47 Task 4 checked each new upstream surface from the Pass C merge (`5b63e227`, upstream `91c63554`)
+against the parent feature that Qariah hides. No new flag: the gates read the existing `adhkar` flag
+(`config/featureFlags.ts`, off in Qariah). Each gate in an upstream file is a divergence site.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/audio/ExpoAudioProvider.tsx` (provider init) | `startAdhkarPlaybackEngine()`, `startAdhkarActivitySync()`, `startSessionSaving()` and `restoreSavedSession()` run only when `isFeatureEnabled('adhkar')`. The cleanup is unchanged (it calls the stop functions only when they exist) | Upstream starts all four at every provider init. With `adhkar` off, no adhkar session can exist, so no adhkar entry takes the lock screen (`LockScreenService.activateAdhkar`) or the car's next / previous (`CarPlaybackBridge` `isAdhkarHeld()`) from the Quran player | ✅ Yes — upstream has the `adhkar` flag (RFC-007), and its engine does not read it | Local-only | 47 |
+| `services/audio/__tests__/ExpoAudioProvider.adhkarGate.test.tsx` (NEW) | Flag off: none of the four starts, and the lock screen sync starts and stops. Flag on: all four start and the engine stops at unmount. The flag-off case fails without the gate | Regression cover | ✅ Yes — with the gate | Local-only | 47 |

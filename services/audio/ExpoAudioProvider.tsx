@@ -36,6 +36,7 @@ import {
 } from '@/services/diagnostics/playbackSentinel';
 import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
 import {qariahAnalytics} from '@/services/analytics/qariahEvents';
+import {isFeatureEnabled} from '@/config/featureFlags';
 import {startAdhkarPlaybackEngine} from '@/services/adhkar/playback/adhkarPlaybackEngine';
 import {startAdhkarActivitySync} from '@/services/widgets/live-activity/syncAdhkarActivity';
 import {
@@ -254,10 +255,17 @@ export function ExpoAudioProvider({
         if (!lockScreenSyncing) {
           lockScreenSyncing = true;
           await lockScreenService.startSync();
-          stopAdhkarEngine = startAdhkarPlaybackEngine();
-          stopAdhkarActivity = startAdhkarActivitySync();
-          stopAdhkarSaving = startSessionSaving();
-          restoreSavedSession().catch(() => {});
+          // @ai Qariah (Sprint 47 Pass C): the adhkar engine, its Live
+          // Activity, session saving and the saved-session restore start
+          // only when the adhkar feature is on. With `adhkar` off no adhkar
+          // session can exist, so nothing takes the lock screen entry or the
+          // car's next / previous from the Quran player.
+          if (isFeatureEnabled('adhkar')) {
+            stopAdhkarEngine = startAdhkarPlaybackEngine();
+            stopAdhkarActivity = startAdhkarActivitySync();
+            stopAdhkarSaving = startSessionSaving();
+            restoreSavedSession().catch(() => {});
+          }
         }
 
         markPlayerReadyForWidgets();
