@@ -191,6 +191,17 @@ const config: ExpoConfig = {
         }
       : {}),
   },
+  // @ai Qariah (Sprint 47, Pass C Task 7): the home-screen name per device
+  // language ("قارئة" in Arabic, README decision 1). Expo writes the `ios`
+  // values of each file to ios/Qariah/Supporting/<lang>.lproj/InfoPlist.strings
+  // and the `android` values to res/values-b+<lang>/strings.xml.
+  // scripts/native-strings-from-review.mjs writes the file from the review
+  // pack; scripts/ios-archive.sh gives the beta name to these files too. The
+  // widget text is in withQariahNativeStrings.js (Android) and
+  // targets/widgets/_shared/Localizable.xcstrings (iOS).
+  locales: {
+    ar: './i18n/native/ar.json',
+  },
   // React Compiler disabled - causes performance issues with Zustand subscriptions
   // experiments: {
   //   reactCompiler: true,
@@ -323,6 +334,9 @@ const config: ExpoConfig = {
     ],
     './plugins/withAppShortcuts.js',
     './plugins/withBayaanWidgets.js',
+    // Qariah (Sprint 47, Pass C): the widget-picker text in Arabic
+    // (res/values-ar/bayaan_widgets.xml, from i18n/native/widget-strings.json).
+    './withQariahNativeStrings.js',
   ],
 };
 

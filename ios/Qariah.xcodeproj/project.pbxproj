@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		05F23008225F44BEA433DED7 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 6AEEADA12DBC4ADCB11C8E52 /* InfoPlist.strings */; };
 		0FF8FC4B5CAC1A19E9554E75 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB8C8EA0DA69B5C02423B84 /* ExpoModulesProvider.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		26C4E71844B649C49BF259C4 /* BayaanAppShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5617FCB138BD40EAAD558289 /* BayaanAppShortcuts.swift */; };
@@ -76,6 +77,7 @@
 		1FB930F62071739B3980DDE7 /* libPods-Qariah.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; fileEncoding = 4; includeInIndex = 0; path = "libPods-Qariah.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		3139461F9BFF6AEC14F20982 /* Pods-Qariah.debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Qariah.debug.xcconfig"; path = "Target Support Files/Pods-Qariah/Pods-Qariah.debug.xcconfig"; sourceTree = "<group>"; };
 		5617FCB138BD40EAAD558289 /* BayaanAppShortcuts.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = BayaanAppShortcuts.swift; path = Qariah/BayaanAppShortcuts.swift; sourceTree = "<group>"; };
+		6AEEADA12DBC4ADCB11C8E52 /* InfoPlist.strings */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = InfoPlist.strings; path = ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		70DAE368DBED4F0EA0D4B579 /* ShareExtensionPreprocessor.js */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = ShareExtensionPreprocessor.js; path = ShareExtensionPreprocessor.js; sourceTree = "<group>"; };
 		7AB8C8EA0DA69B5C02423B84 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-Qariah/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = Qariah/SplashScreen.storyboard; sourceTree = "<group>"; };
@@ -207,6 +209,14 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		2E9CD87B548A4F24835EB977 /* ar.lproj */ = {
+			isa = PBXGroup;
+			children = (
+				6AEEADA12DBC4ADCB11C8E52 /* InfoPlist.strings */,
+			);
+			name = ar.lproj;
+			sourceTree = "<group>";
+		};
 		4A6688150532AC538C30D8BD /* ExpoModulesProviders */ = {
 			isa = PBXGroup;
 			children = (
@@ -267,6 +277,7 @@
 			isa = PBXGroup;
 			children = (
 				BB2F792C24A3F905000567C9 /* Expo.plist */,
+				2E9CD87B548A4F24835EB977 /* ar.lproj */,
 			);
 			name = Supporting;
 			path = Qariah/Supporting;
@@ -410,6 +421,7 @@
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */,
 				846D275FF1C6582659525AA0 /* PrivacyInfo.xcprivacy in Resources */,
+				05F23008225F44BEA433DED7 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
