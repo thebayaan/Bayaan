@@ -15,13 +15,23 @@ import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
  * The params object is compared, not the page: a second link to the same
  * page after the reader turned away must move the reader back. When `ready`
  * is false the viewer is not mounted yet, and it mounts on the new page.
+ *
+ * `surahId` is the surah a surah-only link asked for (qariah://quran/86):
+ * the viewer then names that surah in its header on a page where two
+ * surahs start (page 591: At-Tariq and Al-A'la), as it does at mount.
  */
-export function useReaderLinkPage(page: number, ready: boolean): void {
+export function useReaderLinkPage(
+  page: number,
+  ready: boolean,
+  surahId?: number,
+): void {
   const {params} = useRoute();
   const handled = useRef(params);
   useEffect(() => {
     if (params === handled.current) return;
     handled.current = params;
-    if (ready) useMushafNavigationStore.getState().navigateToPage(page);
-  }, [params, page, ready]);
+    if (ready) {
+      useMushafNavigationStore.getState().navigateToPage(page, surahId);
+    }
+  }, [params, page, ready, surahId]);
 }

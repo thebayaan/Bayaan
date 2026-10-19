@@ -108,8 +108,9 @@ export default function MushafScreen() {
   }, [page, surah, surahStartPages]);
   // @ai-end
 
-  // @ai Qariah (#281): a link to this open reader turns it to the link's page.
-  useReaderLinkPage(pageNumber, dkReady);
+  // @ai Qariah (#281): a link to this open reader turns it to the link's page
+  // (and names the link's surah, as at mount).
+  useReaderLinkPage(pageNumber, dkReady, initialSurahId);
 
   // Build initial verse key for highlight
   const initialVerseKey = useMemo(() => {

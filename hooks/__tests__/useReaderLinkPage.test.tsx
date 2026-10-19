@@ -13,17 +13,26 @@ jest.mock('expo-router', () => ({
 import {useReaderLinkPage} from '@/hooks/useReaderLinkPage';
 import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
 
-function Probe({page, ready}: {page: number; ready: boolean}): null {
-  useReaderLinkPage(page, ready);
+function Probe({
+  page,
+  ready,
+  surahId,
+}: {
+  page: number;
+  ready: boolean;
+  surahId?: number;
+}): null {
+  useReaderLinkPage(page, ready, surahId);
   return null;
 }
 
 let renderer: ReactTestRenderer | null = null;
 
-function render(page: number, ready = true): void {
+function render(page: number, ready = true, surahId?: number): void {
+  const probe = <Probe page={page} ready={ready} surahId={surahId} />;
   act(() => {
-    if (renderer) renderer.update(<Probe page={page} ready={ready} />);
-    else renderer = create(<Probe page={page} ready={ready} />);
+    if (renderer) renderer.update(probe);
+    else renderer = create(probe);
   });
 }
 
@@ -34,6 +43,7 @@ beforeEach(() => {
   useMushafNavigationStore.setState({
     targetPage: null,
     targetVerseKey: null,
+    targetSurahId: null,
     requestId: 0,
   });
 });
@@ -57,6 +67,17 @@ it('turns the open reader to the page of a link (new params)', () => {
   expect(state.requestId).toBe(1);
   expect(state.targetPage).toBe(100);
   expect(state.targetVerseKey).toBeNull();
+  expect(state.targetSurahId).toBeNull();
+});
+
+it('a surah link sends its surah with the page', () => {
+  render(50);
+  mockRoute.params = {surah: '86'};
+  render(591, true, 86);
+  const state = useMushafNavigationStore.getState();
+  expect(state.requestId).toBe(1);
+  expect(state.targetPage).toBe(591);
+  expect(state.targetSurahId).toBe(86);
 });
 
 it('a second link to the same page moves the reader back to it', () => {

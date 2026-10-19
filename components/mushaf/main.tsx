@@ -1148,8 +1148,13 @@ export default function MushafViewer({
     if (navRequestId === 0) return;
     const {targetPage, targetVerseKey, clear} =
       useMushafNavigationStore.getState();
+    const {targetSurahId} = useMushafNavigationStore.getState(); // @ai
     if (targetPage) {
       navigateToPage(targetPage);
+      // @ai Qariah (Sprint 47 Task 10): a surah link names its surah on a
+      // page that two surahs share, as at mount; a page link changes nothing.
+      if (targetSurahId)
+        setAskedSurah({surahId: targetSurahId, page: targetPage});
       if (targetVerseKey) {
         useMushafVerseSelectionStore
           .getState()
