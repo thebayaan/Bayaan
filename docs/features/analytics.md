@@ -192,6 +192,27 @@ interface AnalyticsService {
 | `search_performed` | User searches | `query`, `results_count` |
 | `translation_viewed` | Translation opened | `translation_id`, `language` |
 
+#### Verse Annotation Events (Qariah, TECH_DEBT #297)
+
+Qariah-only events, named in `services/analytics/qariahEvents.ts` and sent by `services/analytics/verseAnnotationEvents.ts`. They count which ayat people annotate. They count from the build that ships them. No event holds note text, a note id, or anything the user typed.
+
+One user action sends one event, after the write has succeeded. A restore from Quran Foundation and a sign-out cleanup send none.
+
+| Event | Trigger | Key Properties |
+|-------|---------|----------------|
+| `verse_note_created` | The user saves a NEW note. An edit of a note sends nothing. | `verse_key`, `surah_id`, `verse_count`, `rewayah_id` |
+| `verse_note_deleted` | The user deletes a note (verse sheet, note sheet, or Notes list) | `verse_key`, `surah_id`, `verse_count`, `rewayah_id` |
+| `verse_highlight_set` | The user sets a highlight colour. A change of colour sends it again. | `verse_key`, `surah_id`, `verse_count`, `rewayah_id`, `color` (`yellow`, `green`, `blue`, `orange` or `purple`) |
+| `verse_highlight_removed` | The user removes a highlight | `verse_key`, `surah_id`, `verse_count`, `rewayah_id` |
+| `verse_bookmark_toggled` | The user adds or removes a bookmark (verse sheet, or the Bookmarks list) | `verse_key`, `surah_id`, `verse_count`, `rewayah_id`, `added` (boolean) |
+
+Properties:
+
+- `verse_key`: `"surah:ayah"` of the FIRST verse of the action. It is the Hafs storage anchor, so a split verse `1:7:5` is `1:7`.
+- `surah_id`: the surah of `verse_key`, as a number.
+- `verse_count`: how many verses the action covered. A note or a highlight on a range is ONE event, not one event for each verse.
+- `rewayah_id`: the rewayah the user read the verses in, or `null` when it is not known.
+
 #### App Lifecycle Events
 
 | Event | Trigger | Key Properties |

@@ -1397,3 +1397,30 @@ Five catalog spellings ("Al-Doori A'n Abi Amr", "Bazzi A'n Ibn Kathir", "Khalaf 
 "Hafs 'an 'Āṣim"), "Al-Kisa'i" and the three translations are not in upstream's registry, so those screens show the
 English catalog name in Arabic too. The fix is upstream aliases in `data/rewayat.ts` (it also changes English labels and
 the rewayah counts) or the canonical names in the live catalog; neither is in Task 8.
+
+### 2026-10-19 — Sprint 47 Pass C: analytics events (TECH_DEBT #296, #297)
+
+Sprint 47 Task 11 adds the events that the engagement dashboard needs: a finish rate for each riwayah, and the ayat
+that people annotate. Upstream already calls `analyticsService` from stores and sheets, so the calls are the same
+style. The Qariah event names and the logic live in Qariah-only files (the #243 rule: `events.ts` and
+`AnalyticsService.ts` stay close to upstream).
+
+`hooks/useVerseActions.ts` is NOT changed. TECH_DEBT #297 named it, but nothing calls it: not Qariah, and not
+upstream (`git grep useVerseActions upstream/develop` finds only its own file and a doc). The sheets write
+annotations through `components/sheets/verse-actions/selectionAnnotations.ts`, `VerseNoteSheet.tsx`, and the two
+collection screens, so the calls sit there.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/analytics/events.ts` (upstream file) + `services/audio/ExpoAudioProvider.tsx` (upstream file, already diverged) | `rewayah_id: string` on `PlaybackCompletedProps`; the `playback_completed` call sends `completedTrack.rewayatId ?? ''`, the value that `playback_started` and `meaningful_listen` send | TECH_DEBT #296: no finish rate for each riwayah | ✅ Yes — **upstream candidate:** one line in the interface and one line at the call site; upstream's two sibling events already carry it. Not opened upstream | Local-only | 47 |
+| `services/analytics/qariahEvents.ts` | Five event names (`verse_note_created`, `verse_note_deleted`, `verse_highlight_set`, `verse_highlight_removed`, `verse_bookmark_toggled`), their props types, and five pass-through track functions | TECH_DEBT #297: which ayat people annotate | ❌ No — Qariah's own dashboard events | Local-only | 47 |
+| `services/analytics/verseAnnotationEvents.ts` (NEW) | The seam. It builds `verse_key` (the Hafs storage anchor, `surah:ayah`), `surah_id`, `verse_count` and `rewayah_id` from a selection or a saved note. It has no parameter for note text or a note id. It sends nothing for a key that is not a verse key, and an analytics error never reaches the user action | One place for the rules; the sheets keep a one-line call | ✅ Yes — **upstream candidate (draft only):** upstream could take the calls with its own event names; the seam is the part to share. Not opened upstream | Local-only | 47 |
+| `components/sheets/verse-actions/selectionAnnotations.ts` (upstream file) | One import and one call after each write in `setSelectionBookmarked`, `setSelectionHighlight` and `addSelectionNote` (two calls each: the units branch and the Hafs branch) | The three functions are the one path for bookmarks, highlights and notes from the verse sheet, the Highlight screen and the Note screen | ✅ Yes (the same candidate) | Local-only | 47 |
+| `components/sheets/VerseNoteSheet.tsx` (upstream file) | One import; `verse_note_created` after the Hafs save branch (the other branch goes through `addSelectionNote`); `verse_note_deleted` after `deleteNoteById`. An edit of a note sends no event | The note sheet writes the Hafs note without `selectionAnnotations` | ✅ Yes (the same candidate) | Local-only | 47 |
+| `components/sheets/VerseActionsSheet.tsx`, `app/(tabs)/(c.collection)/collection/notes.tsx`, `app/(tabs)/(c.collection)/collection/bookmarks.tsx` (upstream files) | One import and one call each: `verse_note_deleted` after "Remove Personal Note" / "Remove Reflection" and after a delete from the Notes list; `verse_bookmark_toggled` (`added: false`) after a remove from the Bookmarks list | The other places where the user deletes a note or a bookmark | ✅ Yes (the same candidate) | Local-only | 47 |
+| `services/analytics/__tests__/verseAnnotationEvents.test.ts`, `components/sheets/verse-actions/__tests__/selectionAnnotations.analytics.test.tsx`, `components/sheets/__tests__/VerseNoteSheet.analytics.test.tsx`, `components/sheets/__tests__/VerseActionsSheet.noteDelete.analytics.test.tsx`, `services/audio/__tests__/ExpoAudioProvider.playbackCompleted.test.tsx` (NEW) + `qariahEvents.test.ts` | Each event fires once for each action with its properties; no event holds the note text; a failed write sends nothing | Regression cover | — | Local-only | 47 |
+
+Not counted, on purpose: a restore from Quran Foundation (`notesRestore.ts`, `postsRestore.ts`) and the sign-out
+cleanup (`accountCleanup.ts`) write notes without a user action. A change to the text of a note (an edit) is not a
+create. Neither the Notes list screen nor the Bookmarks list screen has a component test; their one-line calls use
+the helper that the other tests cover. The events count from the build that ships them.
