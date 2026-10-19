@@ -8,13 +8,32 @@ import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {flipX} from '@/utils/rtl';
+// @ai-start
+import {isFeatureEnabled} from '@/config/featureFlags';
+import {useLeaveHiddenRoute} from '@/hooks/useLeaveHiddenRoute';
+// @ai-end
 
 // A deep link (widget, Live Activity, App Link) that opens a screen in this
 // stack lands on top of its first screen, so back always has a target.
 export const unstable_settings = {initialRouteName: 'index'};
 
 // @ai-start
+// Qariah (Sprint 47 Task 10): with the adhkar feature off, a link
+// (qariah://adhkar/..., the /adhkar App Link) still reaches this stack. Leave
+// it for the Home screen and render nothing, so no adhkar screen (and no
+// adhkar Play) opens. The upstream layout is AdhkarStack below, unchanged.
 export default function AdhkarLayout() {
+  return isFeatureEnabled('adhkar') ? <AdhkarStack /> : <HiddenAdhkar />;
+}
+
+function HiddenAdhkar(): null {
+  useLeaveHiddenRoute('index');
+  return null;
+}
+// @ai-end
+
+// @ai-start
+function AdhkarStack() {
   const {theme} = useTheme();
   const {t} = useTranslation(['home', 'common']);
   const router = useRouter();
