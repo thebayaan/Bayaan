@@ -397,6 +397,10 @@ export async function collect(ctx) {
   });
   if (card.data.crashes === null)
     notes.push('crash rows not checked: the card has no Sentry data');
+  else if ((card.notes || []).some(n => /Sentry request\(s\) failed/.test(n)))
+    notes.push(
+      'crash rows may be incomplete: the card says that Sentry requests failed',
+    );
   return {
     status: notes.length ? 'partial' : 'ok',
     source,

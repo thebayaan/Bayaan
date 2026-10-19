@@ -24,7 +24,10 @@ import {cell, eventCell, rate} from '../lib/rules.mjs';
 
 export const name = 'engagement';
 export const required = false;
-export const SCRIPT = ['scripts/rollout-engagement.mjs', '--json'];
+// 45 days: D28 needs installs at least 29 full days old, which a 30-day
+// window can never hold (test plan T-SCH-13). The script halves the window
+// once when PostHog times out; data.window records the window it used.
+export const SCRIPT = ['scripts/rollout-engagement.mjs', '--json', '--days=45'];
 
 export const DEFINITION =
   'rollout-engagement.mjs --json, trailing window at run time. users = organic installs (PostHog person_id, lab excluded) with any event on the build; labUsers = lab installs. activation = matured installs (48 h or more since first seen) that reached meaningful_listen, mushaf_page_read or playback_completed. retention: secondDay = matured installs active on 2 or more days ("came back on a 2nd day"); d7 and d28 as the script defines them (planning/signals-phase1-design.md); null when the script does not send them. share is null when the matured count is below the script threshold. pastSplash = installs with splash_hidden / installs with cold_start_began. core = installs (and events) of each core-value event; "notInstrumented" when the build never sent the event';

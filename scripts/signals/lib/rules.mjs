@@ -35,14 +35,18 @@ export function cell(n) {
   return i >= 1 && i <= 4 ? SMALL : i;
 }
 
-/** An event count. It is suppressed when the installs behind it are 1 to 4. */
+/**
+ * An event count. It is suppressed when the installs behind it are 1 to 4.
+ * An event count of 1 to 4 is also "<5": it always comes from 1 to 4 installs
+ * (test plan T-SCH-06), so the schema type `eventCell` rejects 1 to 4 too.
+ */
 export function eventCell(events, installs) {
   if (events === null || events === undefined) return null;
   if (cell(installs) === SMALL) return SMALL;
   const v = Number(events);
   if (!Number.isFinite(v) || v < 0)
     throw new Error(`eventCell(): not a count: ${events}`);
-  return Math.round(v);
+  return cell(v);
 }
 
 const round = (x, d = 4) => Math.round(x * 10 ** d) / 10 ** d;

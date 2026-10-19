@@ -45,7 +45,8 @@ test('cell suppresses 1 to 4 and keeps 0 and 5+', () => {
 test('eventCell follows the installs behind it', () => {
   assert.equal(eventCell(300, 3), SMALL);
   assert.equal(eventCell(300, 5), 300);
-  assert.equal(eventCell(2, 50), 2); // a small EVENT count is not a people count
+  assert.equal(eventCell(2, 50), SMALL); // 1 to 4 events always come from 1 to 4 installs
+  assert.equal(eventCell(5, 50), 5);
   assert.equal(eventCell(0, 0), 0);
 });
 
@@ -90,6 +91,25 @@ test('findSmallCells finds people counts of 1 to 4 only', () => {
     found.sort(),
     ['$.a.dau[1]', '$.a.installs', '$.rows[0].users'].sort(),
   );
+});
+
+test('the schema rejects an event count of 1 to 4', () => {
+  const schema = composeSchema([{name: 'x', schema: {type: 'object', properties: {events: {$ref: '#/$defs/eventCell'}}}}]);
+  const env = events => envelope({x: {status: 'ok', source: 'f', ms: 1, data: {events}}});
+  assert.equal(validateSnapshot(env(2), schema).valid, false);
+  assert.equal(validateSnapshot(env(0), schema).valid, true);
+  assert.equal(validateSnapshot(env(5), schema).valid, true);
+  assert.equal(validateSnapshot(env('<5'), schema).valid, true);
+});
+
+test('runScriptJson throws a fixed text, never the command line or stderr', async () => {
+  const {runScriptJson} = await import('../signals/lib/context.mjs');
+  const fail = async () => { const e = new Error('Command failed: /Users/someone/.nvm/node x\nSentry 401 on /api/0/...'); e.code = 1; throw e; };
+  await assert.rejects(runScriptJson(['scripts/release-health.mjs', '--json'], {run: fail}), {message: 'release-health.mjs exited with code 1'});
+  const slow = async () => { const e = new Error('killed'); e.killed = true; throw e; };
+  await assert.rejects(runScriptJson(['scripts/x.mjs'], {run: slow, timeoutMs: 5000}), {message: 'x.mjs was stopped after 5 s'});
+  await assert.rejects(runScriptJson(['scripts/x.mjs'], {run: async () => ({stdout: 'not json'})}), {message: 'x.mjs printed no valid JSON'});
+  assert.deepEqual(await runScriptJson(['scripts/x.mjs'], {run: async () => ({stdout: '{"a":1}'})}), {a: 1});
 });
 
 test('scrub removes secret values and connection passwords', () => {
@@ -261,7 +281,7 @@ test('test hooks: SIGNALS_FAIL fails a section; injectSmall plants a 3 that judg
 
 test('parseArgs', () => {
   assert.deepEqual(
-    parseArgs(['--only=active,use', '--date=2026-10-19', '--upload']),
+    parseArgs(['--only=active,use', '--date=2026-10-19', '--upload'], {today: '2026-10-19'}),
     {
       only: ['active', 'use'],
       date: '2026-10-19',
@@ -270,6 +290,8 @@ test('parseArgs', () => {
     },
   );
   assert.throws(() => parseArgs(['--date=19-10-2026']));
+  assert.throws(() => parseArgs(['--date=2026-11-03'], {today: '2026-10-19'}), /after today/);
+  assert.equal(parseArgs(['--date=2026-10-19'], {today: '2026-10-19'}).date, '2026-10-19');
   assert.throws(() => parseArgs(['--nope']));
 });
 

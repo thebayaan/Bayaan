@@ -37,7 +37,7 @@ import {pathToFileURL} from 'node:url';
 import {SECTIONS} from './sections/index.mjs';
 import {SCHEMA_VERSION, validateSnapshot} from './schema.mjs';
 import {makeContext, scrub, ROOT} from './lib/context.mjs';
-import {COUNT_KEY, findSmallCells, OWNER_TZ} from './lib/rules.mjs';
+import {COUNT_KEY, findSmallCells, laDate, OWNER_TZ} from './lib/rules.mjs';
 import {LAB_EXACT, LAB_PATTERNS} from '../lib/lab-exclusion.mjs';
 
 export const MAX_BYTES = 2 * 1024 * 1024;
@@ -56,7 +56,7 @@ export const RULES = {
     'counts only: no person or device id, email, IP address, reviewer name or user text; no geography (D6)',
 };
 
-export function parseArgs(argv) {
+export function parseArgs(argv, {today = laDate()} = {}) {
   const a = {only: null, date: null, upload: false, out: 'build/signals'};
   for (const arg of argv) {
     if (arg === '--upload') a.upload = true;
@@ -68,6 +68,10 @@ export function parseArgs(argv) {
   }
   if (a.date && !/^\d{4}-\d{2}-\d{2}$/.test(a.date))
     throw new Error(`--date must be YYYY-MM-DD: ${a.date}`);
+  // A date after today (LA) would hold empty days and could pin latest.json
+  // to the future (test plan T-CAL-09).
+  if (a.date && a.date > today)
+    throw new Error(`--date ${a.date} is after today in Los Angeles (${today})`);
   return a;
 }
 
@@ -262,7 +266,7 @@ async function main() {
     const latest = await bucket
       .getJson('snapshots/latest.json')
       .catch(() => null);
-    if (!latest?.date || latest.date <= ctx.date) {
+    if (ctx.date <= laDate() && (!latest?.date || latest.date <= ctx.date)) {
       await bucket.putJson('snapshots/latest.json', snapshot);
       console.log(
         `Uploaded snapshots/daily/${ctx.date}.json and snapshots/latest.json.`,

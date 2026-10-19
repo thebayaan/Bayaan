@@ -20,7 +20,7 @@
 //   riwayah            meaningful_listen by rewayah_id (a recitation id), joined
 //                      to the catalog (rewayat[].id → name) and counted by name;
 //                      the Hafs spellings are one row. An id that the catalog
-//                      does not know keeps the id (always a UUID) as its label.
+//                      does not know goes into "other (not in catalog)".
 //                      No finish: playback_completed sends no rewayah_id
 //                      (TECH_DEBT #296).
 //   mushafPagesRead    mushaf_page_read (15 s or more on a page) by page_number
@@ -325,8 +325,16 @@ export function shape(listenRows, mushafRows, to, names = EMPTY) {
     } else if (kind === 'surah') {
       a.surahs.push({k: Number(key), n: listeners, e: listens, f: finishers});
     } else if (kind === 'riwayah') {
-      if (!riwayahNames.has(String(key))) unmapped.add(String(key));
-      a.riwayah.push({k: String(key), n: listeners, e: listens});
+      // An id that the catalog does not know is never published as a label:
+      // it could be any id the app sends (test plan T-PRIV-03). Such rows go
+      // into one "other (not in catalog)" row; its installs are summed over
+      // the ids, so it can count an install twice.
+      const known = riwayahNames.has(String(key));
+      if (!known) unmapped.add(String(key));
+      const k = known ? String(key) : OTHER_RECITER;
+      const o = a.riwayah.find(x => x.k === k);
+      if (o) Object.assign(o, {n: o.n + listeners, e: o.e + listens});
+      else a.riwayah.push({k, n: listeners, e: listens});
     }
   }
   for (const r of mushafRows) {
@@ -430,11 +438,11 @@ export function shape(listenRows, mushafRows, to, names = EMPTY) {
   const notes = [NOT_INSTRUMENTED_NOTE];
   if (!names.reciters.size)
     notes.push(
-      `${CATALOG_PATH} was not readable: every reciter is in "${OTHER_RECITER}" and every riwayah row is a rewayah_id`,
+      `${CATALOG_PATH} was not readable: every reciter and every riwayah is in "${OTHER_RECITER}"`,
     );
   else if (unmapped.size)
     notes.push(
-      `riwayah: ${unmapped.size} rewayah_id value(s) are not in ${CATALOG_PATH}; those rows keep the id as the label`,
+      `riwayah: ${unmapped.size} rewayah_id value(s) are not in ${CATALOG_PATH}; they are in "${OTHER_RECITER}"`,
     );
 
   return {
@@ -448,7 +456,7 @@ export function shape(listenRows, mushafRows, to, names = EMPTY) {
           'meaningful_listen by surah_id (1 to 114; the app sends no surah name); id = the surah number',
         finish:
           'rate: num = listeners who also sent playback_completed for the same reciter (or surah) in the window, den = listeners',
-        riwayah: `meaningful_listen by rewayah_id (a recitation id), joined to ${CATALOG_PATH} (rewayat[].id → name) and counted by name; the Hafs spellings are one row ("${HAFS}"); "* Translation" rows are translation audio; an id that the catalog does not know keeps the id; no finish rate: playback_completed sends no rewayah_id (TECH_DEBT #296)`,
+        riwayah: `meaningful_listen by rewayah_id (a recitation id), joined to ${CATALOG_PATH} (rewayat[].id → name) and counted by name; the Hafs spellings are one row ("${HAFS}"); "* Translation" rows are translation audio; an id that the catalog does not know goes into "${OTHER_RECITER}" (installs summed over the ids); no finish rate: playback_completed sends no rewayah_id (TECH_DEBT #296)`,
         mushafPagesRead:
           'mushaf_page_read (the page stayed visible for 15 s or more) by page_number (1 to 604); surah = the surah_id most installs sent with the page',
         mushafPagesOpened:

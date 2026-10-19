@@ -648,6 +648,25 @@ test('failures: collect validates, and fails cleanly without the card', async ()
   const r19 = r.data.rows.find(x => x.id === 'QARIAHV2-19');
   assert.deepEqual(r19.fixByPlatform, {Android: null});
   assert.equal(r19.fixInProduction, null);
+
+  // The card says its Sentry requests failed: the crash list is short, so
+  // failures is partial, not ok (test plan T-ISO-02).
+  const shortList = await failures.collect({
+    ...ctx,
+    sections: {
+      card: {
+        status: 'partial',
+        notes: ['crashes: 3 Sentry request(s) failed; the crash rows may be incomplete'],
+        data: cardData(),
+      },
+    },
+  });
+  assert.equal(shortList.status, 'partial');
+  assert.match(shortList.notes.join(' '), /may be incomplete/);
+});
+
+test('engagement: the script window is long enough for D28 (T-SCH-13)', () => {
+  assert.ok(engagement.SCRIPT.includes('--days=45'));
 });
 
 // ---------------------------------------------------------------------------

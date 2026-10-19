@@ -360,11 +360,13 @@ test('content: shape ranks, puts non-catalog reciters in one unnamed row, and ke
   });
   assert.equal(w.reciters.at(-1).installs, SMALL);
   assert.equal(w.distinct.reciters, 3); // catalog reciters only
+  // An id that the catalog does not know is never a label (T-PRIV-03).
   assert.deepEqual(w.riwayah.at(-1), {
-    label: '1ad2dd9d-0000-4000-8000-000000000000',
+    label: 'other (not in catalog)',
     installs: SMALL,
     events: SMALL,
   });
+  assert.ok(!w.riwayah.some(r => /^[0-9a-f]{8}-/.test(r.label)));
   assert.deepEqual(w.mushafPagesRead[0], {
     id: 1,
     surah: 1,

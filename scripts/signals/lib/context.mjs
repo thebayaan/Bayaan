@@ -57,6 +57,32 @@ export function scrub(text, env = process.env) {
   return s.slice(0, 300);
 }
 
+/** Run `node <args>` in the repo root; resolve to the parsed JSON stdout. */
+export async function runScriptJson(
+  args,
+  {env = process.env, timeoutMs = 600_000, run = pexecFile} = {},
+) {
+  const script = String(args[0] || '').split('/').pop();
+  let stdout;
+  try {
+    ({stdout} = await run(
+      process.execPath,
+      ['--dns-result-order=ipv4first', ...args],
+      {cwd: ROOT, env, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024},
+    ));
+  } catch (e) {
+    const why = e?.killed
+      ? `was stopped after ${Math.round(timeoutMs / 1000)} s`
+      : `exited with code ${e?.code ?? 'unknown'}`;
+    throw new Error(`${script} ${why}`);
+  }
+  try {
+    return JSON.parse(stdout);
+  } catch {
+    throw new Error(`${script} printed no valid JSON`);
+  }
+}
+
 const lazy = make => {
   let v;
   return () => (v === undefined ? (v = make()) : v);
@@ -131,14 +157,14 @@ export function makeContext({date, env = process.env, now = new Date()} = {}) {
     /** The signals bucket; null when a SIGNALS_R2_* key is missing. */
     bucket: lazy(() => signalsBucket(env)),
 
-    /** Run a repo script and parse its JSON stdout. */
+    /**
+     * Run a repo script and parse its JSON stdout. A failure throws a fixed
+     * text: the execFile error holds the command line (a home path) and the
+     * child's stderr (API error bodies), which must not reach the file (test
+     * plan T-ISO-07).
+     */
     async runScript(args, {timeoutMs = 600_000} = {}) {
-      const {stdout} = await pexecFile(
-        process.execPath,
-        ['--dns-result-order=ipv4first', ...args],
-        {cwd: ROOT, env, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024},
-      );
-      return JSON.parse(stdout);
+      return runScriptJson(args, {env, timeoutMs});
     },
   };
 }

@@ -6612,8 +6612,11 @@
     "eventCell": {
       "anyOf": [
         {
+          "const": 0
+        },
+        {
           "type": "integer",
-          "minimum": 0
+          "minimum": 5
         },
         {
           "const": "<5"

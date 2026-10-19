@@ -13,7 +13,8 @@
 // Shared types (use them as {$ref: '#/$defs/<name>'} in a section schema):
 //   cell        a people count: 0, an integer >= 5, or "<5" — never 1 to 4
 //   cellOrNull  a cell or null (no data)
-//   eventCell   an event count: an integer >= 0, or "<5"
+//   eventCell   an event count: 0, an integer >= 5, or "<5" (1 to 4 events always
+//               come from 1 to 4 installs)
 //   rate        {num: cell, den: cell, value: number|null, lowN: boolean}
 //   laDate      'YYYY-MM-DD'
 //   notInstrumented  the string "notInstrumented" (an event the build does not send)
@@ -36,7 +37,9 @@ export const DEFS = {
     anyOf: [{const: 0}, {type: 'integer', minimum: 5}, {const: '<5'}],
   },
   cellOrNull: {anyOf: [{$ref: '#/$defs/cell'}, {type: 'null'}]},
-  eventCell: {anyOf: [{type: 'integer', minimum: 0}, {const: '<5'}]},
+  eventCell: {
+    anyOf: [{const: 0}, {type: 'integer', minimum: 5}, {const: '<5'}],
+  },
   rate: {
     type: 'object',
     required: ['num', 'den', 'value', 'lowN'],
