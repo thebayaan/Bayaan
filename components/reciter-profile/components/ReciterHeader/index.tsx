@@ -37,7 +37,7 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
   insets,
 }) => {
   const {theme} = useTheme();
-  const {t} = useTranslation('player');
+  const {t} = useTranslation(['player', 'common', 'sheets', 'qariah']);
   const styles = createStyles(theme);
 
   const surahCount = useMemo(() => countUniqueSurahs(reciter), [reciter]);
@@ -52,7 +52,7 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
 
   // @ai-start Qariah (Sprint 6, Sprint 15 S15.5): recitations count,
   // narration tag line, country / translation chips and the bio, shown under
-  // upstream's editorial header (#378). English copy until Tasks 5-6.
+  // upstream's editorial header (#378). The text is in the qariah namespace.
   // Sprint 6 — surface post-filter recitations count + narration tag line.
   // Optional fields, hidden when missing.
   const recitationsCount = reciter.recitationsCount ?? null;
@@ -117,9 +117,7 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
       {/* @ai-start Qariah (Sprint 6, Sprint 15 S15.5) */}
       {recitationsCount !== null && recitationsCount > 0 ? (
         <Text style={styles.reciterMeta} numberOfLines={1}>
-          {recitationsCount === 1
-            ? '1 recitation'
-            : `${recitationsCount} recitations`}
+          {t('qariah:reciter.recitations', {count: recitationsCount})}
         </Text>
       ) : null}
       {narrationTagLine ? (
@@ -140,7 +138,7 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
           {translation ? (
             <View style={styles.chipEmphasis}>
               <Text style={styles.chipEmphasisText} numberOfLines={1}>
-                {translation} translation
+                {t('qariah:reciter.translationChip', {language: translation})}
               </Text>
             </View>
           ) : null}
@@ -156,15 +154,18 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
           accessibilityHint={
             bioNeedsTruncation
               ? bioExpanded
-                ? 'Collapse bio'
-                : 'Expand bio'
+                ? t('qariah:reciter.collapseBio')
+                : t('qariah:reciter.expandBio')
               : undefined
           }>
           <Text style={styles.bioText}>
             {bioDisplayed}
             {bioNeedsTruncation ? (
               <Text style={styles.bioToggle}>
-                {bioExpanded ? '  Show less' : '  Read more'}
+                {'  '}
+                {bioExpanded
+                  ? t('common:actions.showLess')
+                  : t('sheets:rewayatInfo.readMore')}
               </Text>
             ) : null}
           </Text>

@@ -53,7 +53,7 @@ export function RandomRecitationHero({
   isCompact = false,
 }: RandomRecitationHeroProps) {
   const {theme} = useTheme();
-  const {t} = useTranslation('home');
+  const {t} = useTranslation(['home', 'common']);
   const {updateQueue, play} = usePlayerActions();
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
 
@@ -128,7 +128,7 @@ export function RandomRecitationHero({
         <View style={styles.content}>
           <View style={styles.textContainer}>
             <Text style={[styles.title, {color: textColors.labelColor}]}>
-              Shuffle
+              {t('common:actions.shuffle')}
             </Text>
           </View>
         </View>

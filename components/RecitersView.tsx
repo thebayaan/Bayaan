@@ -520,7 +520,7 @@ function seededShuffle<T>(array: T[], seed: number): T[] {
 // @ai-start
 function RecitersView({onReciterPress}: RecitersViewProps) {
   const {theme} = useTheme();
-  const {t} = useTranslation(['home', 'common']);
+  const {t} = useTranslation(['home', 'common', 'qariah']);
   const bottomInset = useBottomInset();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -913,9 +913,9 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     // Bayaan titles this row "Explore by Rewayah"; Qariah uses
     // "Browse by Rewaya" (no trailing h, "Browse" not "Explore" for
     // header consistency with Country / Translation / Surahs).
-    // @ai Pass C: upstream's key is kept so Arabic gets its translation. Task 6
-    // (Sprint 47) restores the Qariah English wording through the qariah
-    // override bundle (`home.exploreByRewayah` = "Browse by Rewaya").
+    // @ai Pass C: upstream's key is kept. The Qariah wording comes from the
+    // override bundle (i18n/overrides/en.json "Browse by Rewaya"; the Arabic
+    // in i18n/overrides/ar.json is qariah:homeRows.rewayat).
     rewayat:
       rewayatTypes.length > 0 ? (
         <Section
@@ -943,7 +943,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     country:
       countries.length > 0 ? (
         <Section
-          title="Browse by Country"
+          title={t('qariah:homeRows.country')}
           data={countries}
           variant="country"
           onReciterPress={onReciterPress}
@@ -955,7 +955,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     translations:
       translations.length > 0 ? (
         <Section
-          title="Browse by Translation"
+          title={t('qariah:homeRows.translation')}
           data={translations}
           variant="translation"
           onReciterPress={onReciterPress}
@@ -967,7 +967,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     honored:
       honoredReciters.length > 0 ? (
         <Section
-          title="Honored Reciters"
+          title={t('qariah:homeRows.honored')}
           data={honoredReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -978,7 +978,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     paradise:
       paradiseReciters.length > 0 ? (
         <Section
-          title="Paradise Reciters"
+          title={t('qariah:homeRows.paradise')}
           data={paradiseReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -989,7 +989,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     'newly-added':
       newlyAddedReciters.length > 0 ? (
         <Section
-          title="Newly Added"
+          title={t('qariah:homeRows.newlyAdded')}
           data={newlyAddedReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -1000,7 +1000,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     'full-recording':
       fullRecordingReciters.length > 0 ? (
         <Section
-          title="Full Quran"
+          title={t('qariah:homeRows.fullQuran')}
           data={fullRecordingReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -1011,7 +1011,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     trending:
       trendingReciters.length > 0 ? (
         <Section
-          title="Trending This Week"
+          title={t('qariah:homeRows.trending')}
           data={trendingReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -1022,7 +1022,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     'most-played':
       mostPlayedReciters.length > 0 ? (
         <Section
-          title="Most Played by You"
+          title={t('qariah:homeRows.mostPlayed')}
           data={mostPlayedReciters}
           variant="default"
           onReciterPress={onReciterPress}

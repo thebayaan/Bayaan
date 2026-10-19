@@ -16,7 +16,7 @@ export default function BrowseScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const {theme} = useTheme();
-  const {t} = useTranslation('home');
+  const {t} = useTranslation(['home', 'qariah']);
   const {
     surahId,
     teacher,
@@ -51,8 +51,8 @@ export default function BrowseScreen() {
     : countryName
       ? countryName
       : translationName
-        ? // @ai Qariah copy (country / translation cards); Tasks 5-6.
-          `${translationName} translation`
+        ? // @ai Qariah copy (country / translation cards).
+          t('qariah:browse.translationTitle', {language: translationName})
         : surahId
           ? t('browse.browseRecitersForSurah', {
               surah: getSurahDisplayName(SURAHS[parseInt(surahId, 10) - 1]),

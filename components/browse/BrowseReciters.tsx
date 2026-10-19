@@ -156,7 +156,7 @@ export default function BrowseReciters({
   initialHasPhoto = false,
 }: BrowseRecitersProps) {
   const router = useRouter();
-  const {t} = useTranslation('home');
+  const {t} = useTranslation(['home', 'qariah']);
   const {updateQueue, play} = usePlayerActions();
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const {setReciterPreference} = useSettings();
@@ -780,11 +780,10 @@ export default function BrowseReciters({
           <View style={styles.activeFiltersContainer}>
             <Text style={styles.activeFiltersText}>
               {surahId
-                ? // @ai Qariah surah-filtered recitation rows (S21 U1);
-                  // English until Tasks 5-6.
-                  `${recitationRows.length} recitation${
-                    recitationRows.length === 1 ? '' : 's'
-                  } found with current filters`
+                ? // @ai Qariah surah-filtered recitation rows (S21 U1).
+                  t('qariah:browse.recitationsFound', {
+                    count: recitationRows.length,
+                  })
                 : t('browse.recitersFound', {count: filteredReciters.length})}
             </Text>
             <Pressable

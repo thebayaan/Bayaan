@@ -46,7 +46,7 @@ const tabletSidebarComponent = (props: BottomTabBarProps) => (
 // @ai-start
 function IOSTabs() {
   const {theme} = useTheme();
-  const {t} = useTranslation();
+  const {t} = useTranslation(['common', 'qariah']);
   const hasTrack = usePlayerStore(state => {
     const tracks = state.queue.tracks;
     const index = state.queue.currentIndex;
@@ -68,8 +68,7 @@ function IOSTabs() {
             <MiniPlayer />
           </NativeTabs.BottomAccessory>
         )}
-        {/* @ai Qariah tab names (Listen, Mushaf) and the headphones icon.
-         * English until Tasks 5-6 add qariah i18n keys. */}
+        {/* @ai Qariah tab names (Listen, Mushaf) and the headphones icon. */}
         <NativeTabs.Trigger
           name="(a.home)"
           contentStyle={{
@@ -79,7 +78,9 @@ function IOSTabs() {
           <NativeTabs.Trigger.Icon
             sf={{default: 'headphones', selected: 'headphones'}}
           />
-          <NativeTabs.Trigger.Label>Listen</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>
+            {t('qariah:tabs.listen')}
+          </NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
 
         <NativeTabs.Trigger
@@ -92,7 +93,9 @@ function IOSTabs() {
             src={tabIcons.surahs}
             renderingMode="template"
           />
-          <NativeTabs.Trigger.Label>Mushaf</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label>
+            {t('qariah:tabs.mushaf')}
+          </NativeTabs.Trigger.Label>
         </NativeTabs.Trigger>
 
         {/*
@@ -166,7 +169,7 @@ function IOSTabs() {
 
 // @ai-start
 function AndroidTabs() {
-  const {t} = useTranslation();
+  const {t} = useTranslation(['common', 'qariah']);
   return (
     <View style={{flex: 1}}>
       <Tabs
@@ -182,9 +185,15 @@ function AndroidTabs() {
           },
         }}
         tabBar={tabBarComponent}>
-        {/* @ai Qariah tab names (Listen, Mushaf); English until Tasks 5-6. */}
-        <Tabs.Screen name="(a.home)" options={{title: 'Listen'}} />
-        <Tabs.Screen name="(b.surahs)" options={{title: 'Mushaf'}} />
+        {/* @ai Qariah tab names (Listen, Mushaf). */}
+        <Tabs.Screen
+          name="(a.home)"
+          options={{title: t('qariah:tabs.listen')}}
+        />
+        <Tabs.Screen
+          name="(b.surahs)"
+          options={{title: t('qariah:tabs.mushaf')}}
+        />
         <Tabs.Screen name="(b.search)" options={{title: t('tabs.search')}} />
         <Tabs.Screen
           name="(c.collection)"
@@ -208,7 +217,7 @@ function AndroidTabs() {
  */
 // @ai-start
 function TabletTabs() {
-  const {t} = useTranslation();
+  const {t} = useTranslation(['common', 'qariah']);
   return (
     <View style={[{flex: 1}, forceLTR]}>
       <Tabs
@@ -226,9 +235,15 @@ function TabletTabs() {
           },
         }}
         tabBar={tabletSidebarComponent}>
-        {/* @ai Qariah tab names (Listen, Mushaf); English until Tasks 5-6. */}
-        <Tabs.Screen name="(a.home)" options={{title: 'Listen'}} />
-        <Tabs.Screen name="(b.surahs)" options={{title: 'Mushaf'}} />
+        {/* @ai Qariah tab names (Listen, Mushaf). */}
+        <Tabs.Screen
+          name="(a.home)"
+          options={{title: t('qariah:tabs.listen')}}
+        />
+        <Tabs.Screen
+          name="(b.surahs)"
+          options={{title: t('qariah:tabs.mushaf')}}
+        />
         <Tabs.Screen name="(b.search)" options={{title: t('tabs.search')}} />
         <Tabs.Screen
           name="(c.collection)"
