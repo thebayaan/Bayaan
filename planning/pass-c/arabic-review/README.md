@@ -35,6 +35,10 @@ Every sheet has the same columns: `#`, `Section`, `Key / where it appears (file:
 - **Brand names stay in Latin script**: Quran Foundation, QuranReflect, Bayaan, Elgo. "Qariah" becomes قارئة.
 - Quranic text and Arabic surah names are not translated.
 
+## Owner decision (2026-10-18)
+
+The owner accepts this draft **as is** as the Arabic baseline for Pass C, including decision 1 (the app name: "قارئة" alone, "تطبيق قارئة" inside a sentence) and decision 9 ("East Turkistan" = "تركستان الشرقية", option A; a decision request went to the content owner, and any change is picked up in a later sprint). A later native-speaker review can change rows; those changes go into a later sprint. O8 no longer blocks the Pass C beta.
+
 ## The ten decisions to confirm first
 
 1. **The app name in Arabic.** The draft uses "قارئة" alone in brand places (sidebar, home screen) and "تطبيق قارئة" inside a sentence. Reason: "مرحبًا بك في قارئة" can read as "welcome to a female reciter". Alternative: keep the Latin "Qariah" everywhere, as upstream keeps "Bayaan".
