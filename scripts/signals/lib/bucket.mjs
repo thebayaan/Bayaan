@@ -10,6 +10,8 @@
 //   const obj = await b.getJson('snapshots/daily/2026-10-19.json');  // null when absent
 //   const keys = await b.list('asc/app-sessions-standard/');
 //   const buf = await b.getBuffer(key);
+// The repo's eslint config declares no Node globals; these are Node builtins.
+/* global Buffer */
 
 export const BUCKET_ENV = [
   'SIGNALS_R2_ACCOUNT_ID',

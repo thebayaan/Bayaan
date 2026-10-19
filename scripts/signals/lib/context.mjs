@@ -62,7 +62,9 @@ export async function runScriptJson(
   args,
   {env = process.env, timeoutMs = 600_000, run = pexecFile} = {},
 ) {
-  const script = String(args[0] || '').split('/').pop();
+  const script = String(args[0] || '')
+    .split('/')
+    .pop();
   let stdout;
   try {
     ({stdout} = await run(

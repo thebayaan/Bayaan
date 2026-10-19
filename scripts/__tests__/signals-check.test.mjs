@@ -1,4 +1,6 @@
 // Tests for scripts/signals/check.mjs (signals Phase 1, the card match).
+// The repo's eslint config declares no Node globals; these are Node builtins.
+/* global structuredClone */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -35,6 +37,49 @@ test('parseCard reads the people line, journey, ACTIVE and USE of a real card', 
   assert.deepEqual(p.active.Today, [731, 3177, 8088]);
   assert.deepEqual(p.active['Day before'], [871, 3204, 8047]);
   assert.deepEqual(p.usage['Mushaf pages'], [2418, 18172, 79965]);
+});
+
+test('parseCard reads two more real cards (2026-10-16, 2026-10-17)', () => {
+  const a = parseCard(cardText(fixture('card-2026-10-16.md')));
+  assert.deepEqual(a.people, {
+    total: 5949,
+    iOS: 3336,
+    Android: 2613,
+    installed: 3657,
+  });
+  assert.deepEqual(a.journey, {
+    Opened: 5915,
+    'Past loading': 5785,
+    'Logged in': 332,
+    Started: 4138,
+    'Really used': 3922,
+  });
+  assert.deepEqual(a.active, {
+    Today: [847, 3178, 8030],
+    Yesterday: [818, 3224, 8008],
+    'Day before': [770, 3219, 7978],
+  });
+  assert.deepEqual(a.usage, {
+    Recitations: [3184, 22585, 92020],
+    'Heard properly': [2468, 17997, 74165],
+    Finished: [1943, 14917, 65050],
+    'Mushaf pages': [3392, 18619, 80716],
+  });
+  const b = parseCard(cardText(fixture('card-2026-10-17.md')));
+  assert.deepEqual(b.people, {
+    total: 6155,
+    iOS: 3433,
+    Android: 2722,
+    installed: 3849,
+  });
+  assert.deepEqual(b.active.Today, [684, 3169, 8059]);
+  assert.deepEqual(b.usage['Mushaf pages'], [2078, 17981, 80656]);
+});
+
+test('lagMinutes', async () => {
+  const {lagMinutes} = await import('../signals/check.mjs');
+  assert.equal(lagMinutes('2026-10-19T19:31:00Z', '2026-10-19T20:12:00Z'), 41);
+  assert.equal(lagMinutes(null, '2026-10-19T20:12:00Z'), null);
 });
 
 test('parseCard on the old card format finds no ACTIVE table and does not throw', () => {

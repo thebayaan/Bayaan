@@ -52,7 +52,7 @@ export function parseKey(key) {
 /** A header name in one form: lower case, single spaces, no BOM or quotes. */
 export const normHeader = h =>
   String(h)
-    .replace(/^﻿/, '')
+    .replace(/^\uFEFF/, '')
     .trim()
     .replace(/^"|"$/g, '')
     .trim()

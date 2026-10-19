@@ -29,6 +29,8 @@
 //   SIGNALS_FAIL=<name>[,<name>]   that section's collect() throws "injected failure"
 //   SIGNALS_INJECT_SMALL=<name>    one people count of that section becomes 3 before
 //                                  the checks, to prove that they catch it
+// The repo's eslint config declares no Node globals; these are Node builtins.
+/* global Buffer */
 
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -71,7 +73,9 @@ export function parseArgs(argv, {today = laDate()} = {}) {
   // A date after today (LA) would hold empty days and could pin latest.json
   // to the future (test plan T-CAL-09).
   if (a.date && a.date > today)
-    throw new Error(`--date ${a.date} is after today in Los Angeles (${today})`);
+    throw new Error(
+      `--date ${a.date} is after today in Los Angeles (${today})`,
+    );
   return a;
 }
 

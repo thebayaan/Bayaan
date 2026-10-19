@@ -221,6 +221,6 @@ export async function collect(ctx, {connect = defaultConnect} = {}) {
     if (client)
       await Promise.resolve()
         .then(() => client.close())
-        .catch(() => {});
+        .catch(() => undefined); // closing is best effort
   }
 }

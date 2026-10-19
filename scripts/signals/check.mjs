@@ -34,7 +34,7 @@ import {
   readdirSync,
   writeFileSync,
 } from 'node:fs';
-import {resolve} from 'node:path';
+import {basename, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {judge} from './snapshot.mjs';
 import {ROOT, scrub} from './lib/context.mjs';
@@ -165,6 +165,15 @@ export function compareCard(parsed, data) {
   return {match: compared > 0 && diffs.length === 0, diffs, compared};
 }
 
+/** Minutes from the snapshot to the card, or null. */
+export function lagMinutes(snapshotAt, cardAt) {
+  const a = Date.parse(snapshotAt || ''),
+    b = Date.parse(cardAt || '');
+  return Number.isFinite(a) && Number.isFinite(b)
+    ? Math.round((b - a) / 60000)
+    : null;
+}
+
 /** Days in a row, ending at the newest check, that are valid and match. */
 export function streak(checks) {
   const byDate = new Map(checks.map(c => [c.date, c]));
@@ -202,7 +211,9 @@ export function findCardComment(date, gh = ghApi) {
 }
 
 async function loadSnapshot(date, file, bucket) {
-  if (file) return JSON.parse(readFileSync(file, 'utf8'));
+  // A missing --file counts as a missing snapshot (test plan T-CARD-13).
+  if (file)
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
   if (bucket) {
     const s = await bucket.getJson(`snapshots/daily/${date}.json`);
     if (s) return s;
@@ -242,8 +253,8 @@ async function runStreak(args, bucket) {
       if (c?.date) checks.push(c);
     }
   } else if (existsSync(LOCAL_DIR)) {
-    for (const f of readdirSync(LOCAL_DIR).filter(f =>
-      /^check-\d{4}-\d{2}-\d{2}\.json$/.test(f),
+    for (const f of readdirSync(LOCAL_DIR).filter(name =>
+      /^check-\d{4}-\d{2}-\d{2}\.json$/.test(name),
     ))
       checks.push(JSON.parse(readFileSync(resolve(LOCAL_DIR, f), 'utf8')));
   }
@@ -268,7 +279,9 @@ async function main() {
   const date = args.date || addDays(laDate(), -1);
   const snapshot = await loadSnapshot(date, args.file, bucket);
   if (!snapshot && !args.allowMissing) {
-    console.log(`::error::No snapshot for ${date}.`);
+    console.log(
+      `::error::No snapshot for ${date}${args.file ? ` (no file ${basename(args.file)})` : ''}.`,
+    );
     process.exitCode = 1;
     return;
   }
@@ -293,6 +306,11 @@ async function main() {
     errors: verdict.problems.slice(0, 50),
     cardFound: !!comment,
     cardUrl: comment?.html_url || null,
+    // Decision 12: a card that posts late can miss the tolerance, so the
+    // check records both times and the gap between them (T-CARD-12).
+    cardPostedAt: comment?.created_at || null,
+    snapshotGeneratedAt: snapshot?.generatedAt || null,
+    cardLagMinutes: lagMinutes(snapshot?.generatedAt, comment?.created_at),
     match: cmp ? cmp.match : null,
     compared: cmp ? cmp.compared : 0,
     diffs: cmp ? cmp.diffs : [],

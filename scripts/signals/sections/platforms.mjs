@@ -49,9 +49,9 @@ export const DEFINITIONS = {
 
 const cellOrNull = {$ref: '#/$defs/cellOrNull'};
 const laDateOrNull = {anyOf: [{$ref: '#/$defs/laDate'}, {type: 'null'}]};
-const obj = (required, properties) => ({
+const obj = (keys, properties) => ({
   type: 'object',
-  required,
+  required: keys,
   additionalProperties: false,
   properties,
 });

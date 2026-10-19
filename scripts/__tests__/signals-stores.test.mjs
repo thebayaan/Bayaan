@@ -2,6 +2,8 @@
 // (planning/signals-phase1-design.md) and their helpers
 // scripts/signals/lib/asc-reports.mjs and scripts/signals/lib/v1-db.mjs.
 // Fixtures: scripts/__tests__/fixtures/signals/stores/.
+// The repo's eslint config declares no Node globals; these are Node builtins.
+/* global Buffer, structuredClone */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync, statSync} from 'node:fs';

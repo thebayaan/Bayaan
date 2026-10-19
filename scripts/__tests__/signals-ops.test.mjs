@@ -656,7 +656,9 @@ test('failures: collect validates, and fails cleanly without the card', async ()
     sections: {
       card: {
         status: 'partial',
-        notes: ['crashes: 3 Sentry request(s) failed; the crash rows may be incomplete'],
+        notes: [
+          'crashes: 3 Sentry request(s) failed; the crash rows may be incomplete',
+        ],
         data: cardData(),
       },
     },
