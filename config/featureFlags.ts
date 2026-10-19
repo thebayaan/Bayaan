@@ -119,9 +119,11 @@ export const featureFlags = {
    * upgrades to the live catalog in the background — instead of blocking the
    * splash on the live fetch (up to a 10s ceiling on a slow first launch). The
    * RFC-010 version poll + the background refresh converge to live data within a
-   * moment; the bundled catalog is regenerated each build so it is current as of
-   * the release. Warm launches are unaffected (already cache-first). Flip to
-   * false to restore the blocking first-launch fetch. TECH_DEBT #116.
+   * moment. Refresh the bundle before each release build with
+   * `node scripts/sync-bundled-catalog.mjs --apply`; the archive scripts warn
+   * when it differs from live (a Sprint 28 copy once missed a later reciter).
+   * Warm launches are unaffected (already cache-first). Flip to false to
+   * restore the blocking first-launch fetch. TECH_DEBT #116.
    * See planning/perf-audit-2026-06-04.md (B2).
    */
   bundleFirstCatalog: true, // v2 — Sprint 30 first-launch cold-start opt
