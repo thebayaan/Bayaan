@@ -47,23 +47,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      POSTHOG_PERSONAL_API_TOKEN: ${{ secrets.POSTHOG_PERSONAL_API_TOKEN }}
-      POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
-      SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
-      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
-      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
-      SENTRY_REGION_HOST: ${{ vars.SENTRY_REGION_HOST }}
-      GOOGLE_PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SA_JSON }}
-      APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
-      APP_STORE_CONNECT_API_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_B64 }}
-      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
-      SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
-      SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
-      SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
-      SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
-      V1_DB_RO_URL: ${{ secrets.V1_DB_RO_URL }}
-      GH_REPO: ${{ github.repository }}
-      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # A flag, not a secret: lets a step condition see whether the key exists.
+      HAS_POSTHOG: ${{ secrets.POSTHOG_PERSONAL_API_TOKEN != '' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -82,14 +67,40 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
+      # The keys reach only the two steps that need them, not checkout or
+      # npm ci (package install scripts run there).
       - name: Snapshot
         env:
+          POSTHOG_PERSONAL_API_TOKEN: ${{ secrets.POSTHOG_PERSONAL_API_TOKEN }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_REGION_HOST: ${{ vars.SENTRY_REGION_HOST }}
+          GOOGLE_PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SA_JSON }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_B64 }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
+          SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
+          SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
+          SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+          V1_DB_RO_URL: ${{ secrets.V1_DB_RO_URL }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RUN_DATE: ${{ inputs.date }}
         run: |
           node --dns-result-order=ipv4first scripts/signals/snapshot.mjs --upload ${RUN_DATE:+--date=$RUN_DATE}
 
       - name: Check yesterday against its Daily card
-        if: ${{ !cancelled() && env.POSTHOG_PERSONAL_API_TOKEN != '' }}
+        if: ${{ !cancelled() && env.HAS_POSTHOG == 'true' }}
+        env:
+          SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
+          SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
+          SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
+          SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           YESTERDAY=$(TZ=America/Los_Angeles date -d 'yesterday' +%F)
           node --dns-result-order=ipv4first scripts/signals/check.mjs --date="$YESTERDAY" --upload --allow-missing

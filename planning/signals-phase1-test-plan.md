@@ -1143,3 +1143,25 @@ else. Local check files that the tests wrote to `build/signals/` were moved to `
 - With an invalid `GH_TOKEN`, `card` stays `ok`: daily-card skips the GitHub compare for the A/B block without a note.
 - A v1 server-selection timeout on an SRV cluster could name the resolved member hosts, which `scrubDb` does not
   know (it masks the URL host only). Not reproduced; the guard path was clean.
+
+## 19. Results (post-merge, 2026-10-18)
+
+The lead ran the post-merge cases after PR #625 merged (`1004465a`). The owner created the DigitalOcean token, so the
+lead also made the read-only v1 user (`signals-readonly`, MongoDB `read` on `qariah-prod` only) and stored it as
+the repository secret `V1_DB_RO_URL`. Evidence: `~/claude/.scratch/signals-phase1-testplan/evidence/post-merge/`.
+
+| Case | Result | Detail |
+|---|---|---|
+| T-SEC-05 | BLOCKED | No linter download (unchanged). The YAML parses; PR #626 changes only the `env` placement. |
+| T-SEC-06 | PASS | The workflow is `active` at `.github/workflows/signals-snapshot.yml`. |
+| T-SEC-07 | PASS | Run 39200160724: 0 secret values or patterns in the log; 0 `::warning::` or `::error::` lines. The log shows the secret NAMES with masked values; PR #626 limits them to the two steps that use them. |
+| T-V1-06 | PASS | The guard accepts `signals-readonly` (roles `read` and `do-readOnly` on `qariah-prod`; no write action). Locally and in CI the section is `ok`: 7 days 1,797 play events, 390 estimated devices; 30 days 8,549 and 1,677. |
+| T-BKT-01 | PASS | Dispatches 39199094682 and 39200160724: both `success`; 15 sections; `v1Backend` `ok` in the second. |
+| T-BKT-02 | PASS | The bucket holds `snapshots/daily/2026-10-18.json` and `snapshots/latest.json` with the same `generatedAt` and `git.sha` `1004465a`. |
+| T-BKT-03 | PASS | A second run on the same date replaced the dated file and `latest.json` (both from the second run). |
+| T-BKT-04 | PASS | Artifact `signals-snapshot`, 36,308 bytes, expires 14 days after creation. |
+| T-BKT-05 | PASS | `checks/2026-10-17.json` written by CI (no snapshot for 10-17, so an invalid day with a warning, exit 0). |
+| T-BKT-06 | WAIT | Needs the scheduled runs of 3 days (first: 2026-10-19 19:30 UTC). |
+| T-PRIV-06 | PASS | On the bucket copy of the CI file: 0 privacy hits except the git SHA in `git.sha` (not personal data); the 4 cell "violations" are crash-free shares of 1.0, and the one pair hit is an object of zeros (both as in run 1); 367 rates, 0 problems; ajv valid; `judge()` ok. |
+| T-E2E-03 | PASS | The envelope of the CI file is correct (115,320 bytes, `date` 2026-10-18, `dataThrough` 2026-10-17, `asOf` present). The tool's "notes not an array" lines are the empty `notes` that the file leaves out (accepted in run 1). |
+| T-E2E-04 | WAIT | The streak counts from the first clean day pair: the snapshot of 2026-10-19 against the card of 2026-10-19, checked on 2026-10-20. 7 days in a row: about 2026-10-26. |
