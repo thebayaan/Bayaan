@@ -122,6 +122,9 @@ STRIP_SCRIPTS_STATIC=(
   # strips, so it cannot run there.
   "scripts/rfc-leak-check.sh"
   "scripts/__tests__/rfc-leak-check.test.mjs"
+  # The test of scripts/catalog-r2-mutate.mjs (an ops script, stripped by the
+  # dynamic discovery). Without the script the test cannot run.
+  "scripts/__tests__/catalog-r2-mutate.test.mjs"
   # One-off migration and audit scripts deleted from the tip on 2026-10-04 (repo audit).
   # Each one carries storage tokens in HISTORY, and the tip-based discovery can no
   # longer see a deleted file, so strip each one statically from ALL commits.
