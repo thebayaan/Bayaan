@@ -18,7 +18,7 @@ import Color from 'color';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {TabletDockedPlayer} from '@/components/tablet/TabletDockedPlayer';
 // @ai-start
-import branding from '@/config/branding';
+import {getAppDisplayName} from '@/i18n/qariahAppName'; // Qariah: Arabic name
 import {appLayoutDirection, isRTL} from '@/utils/rtl';
 // @ai-end
 
@@ -191,7 +191,7 @@ export const TabletSidebar: React.FC<BottomTabBarProps> = ({
         <LogoIcon color={theme.colors.text} size={40} isDarkMode={isDarkMode} />
         {expanded ? (
           <Text style={[styles.brand, {color: theme.colors.text}]}>
-            {branding.appName}
+            {getAppDisplayName()}
           </Text>
         ) : null}
       </View>

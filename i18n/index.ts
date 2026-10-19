@@ -6,6 +6,8 @@ import {currentLanguage} from './language';
 import {localizeDigits} from './format';
 import {resources, defaultNS, namespaces} from './resources';
 import {SOURCE_LANGUAGE, getLanguageConfig} from './languages';
+// Qariah: the app name in Arabic (i18n/qariahAppName.ts).
+import {qariahAppName, withQariahPostProcess} from './qariahAppName';
 
 const localizedDigits: PostProcessorModule = {
   type: 'postProcessor',
@@ -16,6 +18,7 @@ const localizedDigits: PostProcessorModule = {
 i18n
   .use(initReactI18next)
   .use(localizedDigits)
+  .use(qariahAppName) // Qariah
   .init({
     resources,
     lng: currentLanguage,
@@ -27,10 +30,12 @@ i18n
     // An empty value (a key not translated yet) falls back to English.
     returnEmptyString: false,
     interpolation: {escapeValue: false},
-    postProcess:
+    // Qariah: `withQariahPostProcess` adds the app-name post-processor.
+    postProcess: withQariahPostProcess(
       getLanguageConfig(currentLanguage).digits === 'latn'
         ? false
         : ['localizedDigits'],
+    ),
     react: {useSuspense: false},
   });
 
