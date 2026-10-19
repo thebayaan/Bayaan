@@ -10,6 +10,7 @@ import {
   openPlayingDhikr,
 } from '@/services/adhkar/playback/openPlayingDhikr';
 import {waitForSessionRestore} from '@/services/adhkar/playback/sessionPersistence';
+import {isFeatureEnabled} from '@/config/featureFlags';
 
 const RESTORE_WAIT_MS = 3000;
 
@@ -19,6 +20,16 @@ export default function AdhkarPlayingRoute(): null {
   const navigation = useNavigation();
   const container = useNavigationContainerRef();
   useEffect(() => {
+    // @ai Qariah (Sprint 47 Pass C): with the adhkar feature off, a
+    // qariah://adhkar-playing link has no session and no Adhkar screen to
+    // open. Leave the route for the tabs after one frame, as below.
+    if (!isFeatureEnabled('adhkar')) {
+      const frame = requestAnimationFrame(() => {
+        if (navigation.canGoBack()) navigation.goBack();
+        else navigation.dispatch({type: 'REPLACE', payload: {name: '(tabs)'}});
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     let cancelled = false;
     // The extra frame lets a cold launch apply the link's initial state
     // first; a back dispatched before that is dropped.

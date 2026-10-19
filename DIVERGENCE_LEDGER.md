@@ -1230,3 +1230,29 @@ against the parent feature that Qariah hides. No new flag: the gates read the ex
 |---|---|---|---|---|---|
 | `services/audio/ExpoAudioProvider.tsx` (provider init) | `startAdhkarPlaybackEngine()`, `startAdhkarActivitySync()`, `startSessionSaving()` and `restoreSavedSession()` run only when `isFeatureEnabled('adhkar')`. The cleanup is unchanged (it calls the stop functions only when they exist) | Upstream starts all four at every provider init. With `adhkar` off, no adhkar session can exist, so no adhkar entry takes the lock screen (`LockScreenService.activateAdhkar`) or the car's next / previous (`CarPlaybackBridge` `isAdhkarHeld()`) from the Quran player | ✅ Yes — upstream has the `adhkar` flag (RFC-007), and its engine does not read it | Local-only | 47 |
 | `services/audio/__tests__/ExpoAudioProvider.adhkarGate.test.tsx` (NEW) | Flag off: none of the four starts, and the lock screen sync starts and stops. Flag on: all four start and the engine stops at unmount. The flag-off case fails without the gate | Regression cover | ✅ Yes — with the gate | Local-only | 47 |
+| `app/adhkar-playing.tsx` | With `adhkar` off, the route waits one frame and leaves itself (back, or a `REPLACE` with the tabs when it is the only route). It does not wait for a saved session and does not open the Adhkar screen | `qariah://adhkar-playing` is reachable from any link. Upstream's route then opened the Adhkar screen, which Qariah renders empty (`adhkar/index.tsx` returns null) | ✅ Yes — the same flag gate | Local-only | 47 |
+| `services/adhkar/playback/__tests__/adhkarPlayingRoute.qariah.test.tsx` (NEW) + upstream `adhkarPlayingRoute.test.tsx` | The new suite pins the flag-off route (back, `REPLACE`, no navigation after an unmount). The upstream suite mocks the flags with `test-utils/upstreamFeatureFlags.ts`, so it keeps upstream's flag-on path under test | Qariah flag values | — | Local-only | 47 |
+
+Checked and not changed (Sprint 47 Task 4, 2026-10-19):
+
+- **Lock screen.** `LockScreenService` holds an adhkar entry only after `activateAdhkar()`, and only the adhkar
+  engine calls it. The adhkar `lockScreenTrackCommand` listener is on the engine's own player. With the engine
+  gated (above), the Quran player keeps its lock screen controls. Pixel 3 check: Shuffle play gives one
+  `com.qariah.app` media session with Quran metadata.
+- **Widgets.** `config/nativeWidgets.config.js` does not list `Adhkar`, `VerseOfTheDayAccessory` or
+  `BayaanNow`. The widget target compiles with `BAYAAN_NO_WIDGET_ADHKAR`,
+  `BAYAAN_NO_WIDGET_VERSE_OF_THE_DAY_ACCESSORY` and `BAYAAN_NO_FEATURE_ADHKAR` (the adhkar Live Activity,
+  `targets/widgets/LiveActivity/LiveActivities.swift`). `adhkarLiveActivityEnabled()` is false, so
+  `startAdhkarActivitySync()` also returns at once.
+- **What's New 2.3 and onboarding.** `data/changelog.json` has no 2.3 entry; Settings → What's New shows
+  `changelogData[0]` (Qariah 3.1.3). `components/modals/WhatsNewModal.tsx` (the changelog modal) is not mounted.
+  `data/onboardingPages.ts` has no 2.3 page, and no code reads the upstream `content:onboarding` keys `widgets`,
+  `carplay`, `arabic`, `adhkarPlayback`, `mushaf1440`, `search` or `ipad` (they exist in `en` and `ar`).
+- **Search (#370, #353).** The country and translation filters, the surah recitation rows and the style-filter
+  gate in `components/browse/BrowseReciters.tsx` survive; upstream's `rankReciters` ranks a query, and
+  `populateReciters()` calls `markRecitersUpdated()`, so the index follows the live catalog. The RFC-012
+  `has-photo` chip stays off: Qariah does not set `branding.searchFilters` (also not before the merge). The
+  RFC-020 composable filters are on PR #284 (not merged).
+- **Not changed, older than Pass C:** the `/adhkar` App Link prefix in `app.config.ts` and a `qariah://adhkar/…`
+  link still reach the hidden adhkar stack. `adhkar/index.tsx` returns null; `[superId]` and `saved` have no
+  gate.

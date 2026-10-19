@@ -18,6 +18,12 @@ const mockWait = jest.fn(
 );
 const mockOpen = jest.fn<boolean, [unknown, unknown]>();
 
+// @ai Qariah (Sprint 47 Pass C): Qariah ships `adhkar` off, and the route then
+// only leaves itself (adhkarPlayingRoute.qariah.test.tsx). This upstream suite
+// runs with upstream's flag values.
+jest.mock('@/config/featureFlags', () =>
+  jest.requireActual('@/test-utils/upstreamFeatureFlags'),
+);
 jest.mock('expo-router', () => ({
   useNavigation: () => mockNavigation,
   useNavigationContainerRef: () => mockContainer,
