@@ -23,6 +23,7 @@ import {ambientAudioService} from './AmbientAudioService';
 import {audioCoordinator} from './AudioCoordinator';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {isRestoreSeekPending} from '@/services/player/utils/restoreSession'; // @ai
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {useAmbientStore} from '@/store/ambientStore';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
@@ -184,6 +185,9 @@ export function ExpoAudioProvider({
   const persistCurrentProgress = useCallback(
     (position: number, duration: number, force = false) => {
       if (duration <= 0 || position < 0) return;
+      // @ai Qariah (TECH_DEBT #285): the restore's source reports 0 until its
+      // seek lands. Do not save that as the position (or the recent progress).
+      if (isRestoreSeekPending()) return;
 
       const store = usePlayerStore.getState();
       const currentTrack = store.queue.tracks[store.queue.currentIndex];
@@ -372,7 +376,9 @@ export function ExpoAudioProvider({
     if (shouldUpdateProgress) {
       lastProgressUpdate.current = now;
       updatePlaybackState({
-        position: status.currentTime,
+        // @ai Qariah (TECH_DEBT #285): keep the restored position while the
+        // restore's seek runs (the source reports 0 until it lands).
+        ...(isRestoreSeekPending() ? {} : {position: status.currentTime}),
         duration: status.duration,
         buffering: status.isBuffering,
       });

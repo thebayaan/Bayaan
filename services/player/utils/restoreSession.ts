@@ -368,6 +368,32 @@ function restoreStillOwnsPlayer(
 // The in-flight phase 2 load, if any.
 let restoreLoad: Promise<void> | null = null;
 
+// @ai-start TECH_DEBT #285
+/**
+ * The restore's load and seek, while they run. The loaded source reports
+ * position 0 until the seek to the saved position lands. ExpoAudioProvider
+ * saves the reported position, so it could save that 0 as the session
+ * position. When the app then stopped, the next restore (for example a tap
+ * on the widget's Play) started the track at 0:00.
+ */
+let restoreSeek: {url: string; opId: number; generation: number} | null = null;
+
+/**
+ * True while the restore loads its track and seeks to the saved position,
+ * and still owns the player. Newer work (a play, a cleanup()) ends it at
+ * once. ExpoAudioProvider does not save a reported position while it is true.
+ */
+export function isRestoreSeekPending(): boolean {
+  if (!restoreSeek) return false;
+  const {url, opId, generation} = restoreSeek;
+  return (
+    currentPlayOpId() === opId &&
+    (restoreStillOwnsPlayer(url, generation) ||
+      restoreStillOwnsPlayer(url, generation + 1))
+  );
+}
+// @ai-end
+
 /** Resolves once restoreSession's background load (if any) has settled. */
 export function pendingRestoreLoad(): Promise<void> {
   return restoreLoad ?? Promise.resolve();
@@ -393,6 +419,10 @@ export function loadAudioInBackground(
     settle = resolve;
   });
   restoreLoad = load;
+  // @ai The restore owns the position until its seek lands (TECH_DEBT #285).
+  const seek =
+    startPosition > 0 ? {url, opId, generation: scheduledGeneration} : null;
+  restoreSeek = seek;
   // Use setTimeout to defer off the critical startup path
   setTimeout(async () => {
     try {
@@ -420,6 +450,7 @@ export function loadAudioInBackground(
       }
     } finally {
       if (restoreLoad === load) restoreLoad = null;
+      if (restoreSeek === seek) restoreSeek = null; // @ai
       settle();
     }
   }, 100);
