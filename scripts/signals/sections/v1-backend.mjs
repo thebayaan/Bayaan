@@ -61,7 +61,16 @@ export const DEFINITION =
 const laDate = {$ref: '#/$defs/laDate'};
 const windowSchema = days => ({
   type: 'object',
-  required: ['days', 'from', 'to', 'playEvents', 'estDevices', 'accountsUpdated', 'favouritesAdded', 'favouriteUsers'],
+  required: [
+    'days',
+    'from',
+    'to',
+    'playEvents',
+    'estDevices',
+    'accountsUpdated',
+    'favouritesAdded',
+    'favouriteUsers',
+  ],
   additionalProperties: false,
   properties: {
     days: {const: days},
@@ -77,7 +86,14 @@ const windowSchema = days => ({
 
 export const schema = {
   type: 'object',
-  required: ['definition', 'dataThrough', 'd7', 'd30', 'newestSignup', 'newestFavourite'],
+  required: [
+    'definition',
+    'dataThrough',
+    'd7',
+    'd30',
+    'newestSignup',
+    'newestFavourite',
+  ],
   additionalProperties: false,
   properties: {
     definition: {type: 'string'},
@@ -112,7 +128,10 @@ export async function measure(db, dataThrough) {
     const w = laWindow(dataThrough, days);
     const [play] = await db.aggregate('recitationstatistics', playPipeline(w));
     const accounts = await db.count('users', accountsFilter(w));
-    const [favourites] = await db.aggregate('favourites', favouritesPipeline(w));
+    const [favourites] = await db.aggregate(
+      'favourites',
+      favouritesPipeline(w),
+    );
     out[`d${days}`] = shapeWindow(w, {play, accounts, favourites});
   }
   const end = laMidnightUtc(addDays(dataThrough, 1));
@@ -153,13 +172,17 @@ export async function collect(ctx, {connect = defaultConnect} = {}) {
       status: 'not_configured',
       source: SOURCE,
       data: null,
-      notes: ['set V1_DB_RO_URL (a read-only login to the v1 database) to measure the v1 backend'],
+      notes: [
+        'set V1_DB_RO_URL (a read-only login to the v1 database) to measure the v1 backend',
+      ],
     };
   const clean = t => scrub(scrubDb(t, url), ctx.env);
   let client;
   try {
     client = await connect(url);
-    const status = await client.db('admin').command({connectionStatus: 1, showPrivileges: true});
+    const status = await client
+      .db('admin')
+      .command({connectionStatus: 1, showPrivileges: true});
     const check = checkLogin(status);
     const notes = [];
     if (!check.ok) {
@@ -170,18 +193,34 @@ export async function collect(ctx, {connect = defaultConnect} = {}) {
           source: SOURCE,
           data: null,
           error: check.reason,
-          ...(n ? {notes: [`write actions include: ${check.writeActions.slice(0, 10).join(', ')}`]} : {}),
+          ...(n
+            ? {
+                notes: [
+                  `write actions include: ${check.writeActions.slice(0, 10).join(', ')}`,
+                ],
+              }
+            : {}),
         };
       notes.push(
         `local-dev override (V1_DB_ALLOW_WRITE_LOGIN=local-dev): the login can write (${n} write actions); the section ran find, aggregate and countDocuments only`,
       );
     }
-    const db = readOnlyDb(client.db(dbName(url, ctx.env)), {maxTimeMS: MAX_TIME_MS});
+    const db = readOnlyDb(client.db(dbName(url, ctx.env)), {
+      maxTimeMS: MAX_TIME_MS,
+    });
     const data = await measure(db, ctx.dataThrough);
     return {status: 'ok', source: SOURCE, data, notes};
   } catch (e) {
-    return {status: 'error', source: SOURCE, data: null, error: clean(e?.message || e)};
+    return {
+      status: 'error',
+      source: SOURCE,
+      data: null,
+      error: clean(e?.message || e),
+    };
   } finally {
-    if (client) await Promise.resolve().then(() => client.close()).catch(() => {});
+    if (client)
+      await Promise.resolve()
+        .then(() => client.close())
+        .catch(() => {});
   }
 }

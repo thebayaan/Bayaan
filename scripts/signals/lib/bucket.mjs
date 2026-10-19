@@ -28,12 +28,8 @@ const isNotFound = e =>
 
 export async function signalsBucket(env = process.env) {
   if (missingBucketEnv(env).length) return null;
-  const {
-    S3Client,
-    GetObjectCommand,
-    PutObjectCommand,
-    ListObjectsV2Command,
-  } = await import('@aws-sdk/client-s3');
+  const {S3Client, GetObjectCommand, PutObjectCommand, ListObjectsV2Command} =
+    await import('@aws-sdk/client-s3');
   const s3 = new S3Client({
     region: 'auto',
     endpoint: `https://${env.SIGNALS_R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,

@@ -23,7 +23,10 @@ import {addDays, asOfFor, asOfSQL, laDate} from './rules.mjs';
 
 const pexecFile = promisify(execFile);
 
-export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
+export const ROOT = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../..',
+);
 export const ROLLOUT_CONFIG = 'docs/operations/active-rollout.json';
 
 /** The secret values that must never reach a log line or the file. */
@@ -93,7 +96,10 @@ export function makeContext({date, env = process.env, now = new Date()} = {}) {
     /** HogQL with one retry when PostHog is busy. Throws without a key. */
     hogql(query, opts) {
       const c = ph();
-      if (!c) throw new Error('PostHog key missing (POSTHOG_PERSONAL_API_TOKEN, POSTHOG_PROJECT_ID)');
+      if (!c)
+        throw new Error(
+          'PostHog key missing (POSTHOG_PERSONAL_API_TOKEN, POSTHOG_PROJECT_ID)',
+        );
       return retryBusy(() => c.hogql(query, opts));
     },
     hasPosthog: () => !!ph(),
@@ -111,7 +117,9 @@ export function makeContext({date, env = process.env, now = new Date()} = {}) {
         try {
           playToken = await getPlayAccessToken({scope: 'reporting', env});
         } catch (e) {
-          throw new Error(`Play auth failed (${e?.name || 'Error'}${e?.code ? ` ${e.code}` : ''})`);
+          throw new Error(
+            `Play auth failed (${e?.name || 'Error'}${e?.code ? ` ${e.code}` : ''})`,
+          );
         }
       }
       return playToken;

@@ -124,7 +124,9 @@ export function normDate(v) {
 
 /** A count cell → a number (0 when empty). Throws on text that is not a number. */
 export function num(v) {
-  const s = String(v ?? '').trim().replace(/,/g, '');
+  const s = String(v ?? '')
+    .trim()
+    .replace(/,/g, '');
   if (!s) return 0;
   const n = Number(s);
   if (!Number.isFinite(n)) throw new Error(`not a number in a report: ${v}`);
@@ -182,29 +184,45 @@ export function versionLine(v, min = IOS_V2_MIN_VERSION) {
  * an older instance cannot hold a Date in the window. Rows outside
  * [from, to] are dropped while the file is parsed.
  */
-export async function loadReport(bucket, slug, {from, to, granularity = 'daily'}) {
+export async function loadReport(
+  bucket,
+  slug,
+  {from, to, granularity = 'daily'},
+) {
   const keys = (await bucket.list(`asc/${slug}/${granularity}/`))
     .map(k => ({key: k, ...parseKey(k)}))
     .filter(k => k.slug === slug);
-  const newestProcessingDate = keys.reduce(
-    (m, k) => (k.processingDate !== 'undated' && k.processingDate > m ? k.processingDate : m),
-    '',
-  ) || null;
+  const newestProcessingDate =
+    keys.reduce(
+      (m, k) =>
+        k.processingDate !== 'undated' && k.processingDate > m
+          ? k.processingDate
+          : m,
+      '',
+    ) || null;
   const byInst = new Map();
   for (const k of keys) {
     if (k.processingDate === 'undated' || k.processingDate < from) continue;
     if (!byInst.has(k.instanceId))
-      byInst.set(k.instanceId, {instanceId: k.instanceId, processingDate: k.processingDate, keys: []});
+      byInst.set(k.instanceId, {
+        instanceId: k.instanceId,
+        processingDate: k.processingDate,
+        keys: [],
+      });
     byInst.get(k.instanceId).keys.push(k.key);
   }
   const instances = [];
   let headers = null;
-  for (const inst of [...byInst.values()].sort((a, b) => a.instanceId.localeCompare(b.instanceId))) {
+  for (const inst of [...byInst.values()].sort((a, b) =>
+    a.instanceId.localeCompare(b.instanceId),
+  )) {
     const rows = [];
     for (const key of inst.keys.sort()) {
       const buf = await bucket.getBuffer(key);
       if (!buf) continue;
-      const text = (buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf) : buf).toString('utf8');
+      const text = (
+        buf[0] === 0x1f && buf[1] === 0x8b ? gunzipSync(buf) : buf
+      ).toString('utf8');
       const parsed = parseReport(text, r => {
         const d = normDate(r.date);
         return d !== null && d >= from && d <= to;
@@ -212,7 +230,11 @@ export async function loadReport(bucket, slug, {from, to, granularity = 'daily'}
       if (parsed.headers.length) headers ||= parsed.headers;
       rows.push(...parsed.rows);
     }
-    instances.push({instanceId: inst.instanceId, processingDate: inst.processingDate, rows});
+    instances.push({
+      instanceId: inst.instanceId,
+      processingDate: inst.processingDate,
+      rows,
+    });
   }
   return {keys: keys.length, instances, headers, newestProcessingDate};
 }

@@ -81,8 +81,14 @@ export const CORE_WRITE_RE =
 export function writeActions(privileges) {
   const out = new Set();
   for (const p of privileges || [])
-    for (const a of p?.actions || []) if (!READ_ONLY_ACTIONS.has(a)) out.add(String(a));
-  const rank = a => (['insert', 'update', 'remove'].includes(a) ? 0 : CORE_WRITE_RE.test(a) ? 1 : 2);
+    for (const a of p?.actions || [])
+      if (!READ_ONLY_ACTIONS.has(a)) out.add(String(a));
+  const rank = a =>
+    ['insert', 'update', 'remove'].includes(a)
+      ? 0
+      : CORE_WRITE_RE.test(a)
+        ? 1
+        : 2;
   return [...out].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
@@ -93,12 +99,24 @@ export function writeActions(privileges) {
 export function checkLogin(status) {
   const info = status?.authInfo;
   if (!info?.authenticatedUsers?.length)
-    return {ok: false, writeActions: [], reason: 'refused: the login is not authenticated'};
+    return {
+      ok: false,
+      writeActions: [],
+      reason: 'refused: the login is not authenticated',
+    };
   if (!Array.isArray(info.authenticatedUserPrivileges))
-    return {ok: false, writeActions: [], reason: 'refused: the server did not return the privileges of the login'};
+    return {
+      ok: false,
+      writeActions: [],
+      reason: 'refused: the server did not return the privileges of the login',
+    };
   const w = writeActions(info.authenticatedUserPrivileges);
   if (w.length)
-    return {ok: false, writeActions: w, reason: `refused: the login can write (${w.length} write actions)`};
+    return {
+      ok: false,
+      writeActions: w,
+      reason: `refused: the login can write (${w.length} write actions)`,
+    };
   return {ok: true, writeActions: []};
 }
 
@@ -117,9 +135,14 @@ const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Remove the user, the password, the hosts and IP addresses from a text. */
 export function scrubDb(text, url) {
   let s = String(text ?? '');
-  const m = /^mongodb(?:\+srv)?:\/\/(?:([^:@/]*)(?::([^@/]*))?@)?([^/?]+)/.exec(String(url || ''));
+  const m = /^mongodb(?:\+srv)?:\/\/(?:([^:@/]*)(?::([^@/]*))?@)?([^/?]+)/.exec(
+    String(url || ''),
+  );
   if (m) {
-    const hosts = (m[3] || '').split(',').map(h => h.split(':')[0]).filter(Boolean);
+    const hosts = (m[3] || '')
+      .split(',')
+      .map(h => h.split(':')[0])
+      .filter(Boolean);
     const secrets = [m[1], m[2], ...hosts].filter(x => x && x.length >= 3);
     for (const x of secrets) {
       s = s.split(x).join('***');
@@ -159,14 +182,26 @@ export function laMidnightUtc(d) {
       .formatToParts(new Date(probe))
       .map(p => [p.type, p.value]),
   );
-  const wall = Date.UTC(+parts.year, +parts.month - 1, +parts.day, +parts.hour, +parts.minute);
+  const wall = Date.UTC(
+    +parts.year,
+    +parts.month - 1,
+    +parts.day,
+    +parts.hour,
+    +parts.minute,
+  );
   return new Date(base - (wall - probe));
 }
 
 /** The window of `days` LA days that ends on `to`: {from, to, start, end} (end exclusive). */
 export function laWindow(to, days) {
   const from = addDays(to, -(days - 1));
-  return {days, from, to, start: laMidnightUtc(from), end: laMidnightUtc(addDays(to, 1))};
+  return {
+    days,
+    from,
+    to,
+    start: laMidnightUtc(from),
+    end: laMidnightUtc(addDays(to, 1)),
+  };
 }
 
 const range = w => ({$gte: w.start, $lt: w.end});
@@ -179,13 +214,19 @@ export const playPipeline = w => [
     $group: {
       _id: null,
       events: {$sum: '$n'},
-      ips: {$sum: {$cond: [{$or: [{$eq: ['$_id', null]}, {$eq: ['$_id', '']}]}, 0, 1]}},
+      ips: {
+        $sum: {
+          $cond: [{$or: [{$eq: ['$_id', null]}, {$eq: ['$_id', '']}]}, 0, 1],
+        },
+      },
     },
   },
 ];
 
 /** Accounts (users) with updatedAt OR updated_at in the window. */
-export const accountsFilter = w => ({$or: [{updatedAt: range(w)}, {updated_at: range(w)}]});
+export const accountsFilter = w => ({
+  $or: [{updatedAt: range(w)}, {updated_at: range(w)}],
+});
 
 /** Favourites with createdAt OR created_at in the window: added, and distinct users. */
 export const favouritesPipeline = w => [
@@ -200,7 +241,8 @@ const FORBIDDEN_STAGES = new Set(['$out', '$merge']);
 export function assertReadPipeline(pipeline) {
   for (const stage of pipeline)
     for (const k of Object.keys(stage))
-      if (FORBIDDEN_STAGES.has(k)) throw new Error(`refused: pipeline stage ${k} writes`);
+      if (FORBIDDEN_STAGES.has(k))
+        throw new Error(`refused: pipeline stage ${k} writes`);
   return pipeline;
 }
 
@@ -210,13 +252,25 @@ export function assertReadPipeline(pipeline) {
  */
 export function readOnlyDb(db, {maxTimeMS = 60_000} = {}) {
   return {
-    count: (coll, filter) => db.collection(coll).countDocuments(filter, {maxTimeMS}),
+    count: (coll, filter) =>
+      db.collection(coll).countDocuments(filter, {maxTimeMS}),
     aggregate: (coll, pipeline) =>
-      db.collection(coll).aggregate(assertReadPipeline(pipeline), {maxTimeMS}).toArray(),
+      db
+        .collection(coll)
+        .aggregate(assertReadPipeline(pipeline), {maxTimeMS})
+        .toArray(),
     async newest(coll, field, before) {
       const [doc] = await db
         .collection(coll)
-        .find({[field]: {$lt: before}}, {projection: {_id: 0, [field]: 1}, sort: {[field]: -1}, limit: 1, maxTimeMS})
+        .find(
+          {[field]: {$lt: before}},
+          {
+            projection: {_id: 0, [field]: 1},
+            sort: {[field]: -1},
+            limit: 1,
+            maxTimeMS,
+          },
+        )
         .toArray();
       return doc?.[field] ?? null;
     },
@@ -225,6 +279,8 @@ export function readOnlyDb(db, {maxTimeMS = 60_000} = {}) {
 
 /** The newest of several date values, as an LA date; null when there is none. */
 export function newestLaDate(values) {
-  const ms = values.map(v => (v ? new Date(v).getTime() : NaN)).filter(Number.isFinite);
+  const ms = values
+    .map(v => (v ? new Date(v).getTime() : NaN))
+    .filter(Number.isFinite);
   return ms.length ? laDate(new Date(Math.max(...ms))) : null;
 }

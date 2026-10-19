@@ -60,8 +60,7 @@ export function rate(num, den) {
     value: null,
     lowN: d !== null && d >= 5 && d <= LOW_N_MAX,
   };
-  if (out.num !== SMALL && out.den !== SMALL && d > 0)
-    out.value = round(n / d);
+  if (out.num !== SMALL && out.den !== SMALL && d > 0) out.value = round(n / d);
   return out;
 }
 
@@ -144,7 +143,13 @@ export function laWallToUtc(d, hour = 0) {
 }
 
 const laHour = t =>
-  Number(new Intl.DateTimeFormat('en-US', {timeZone: OWNER_TZ, hour: 'numeric', hourCycle: 'h23'}).format(t));
+  Number(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: OWNER_TZ,
+      hour: 'numeric',
+      hourCycle: 'h23',
+    }).format(t),
+  );
 
 /** The ingestion cut-off of a run, as an ISO string. */
 export function asOfFor(date, now = new Date()) {
@@ -169,7 +174,9 @@ export const COUNT_KEY =
 export function findSmallCells(value, path = '$', key = '') {
   const out = [];
   if (Array.isArray(value)) {
-    value.forEach((v, i) => out.push(...findSmallCells(v, `${path}[${i}]`, key)));
+    value.forEach((v, i) =>
+      out.push(...findSmallCells(v, `${path}[${i}]`, key)),
+    );
   } else if (value && typeof value === 'object') {
     for (const [k, v] of Object.entries(value))
       out.push(...findSmallCells(v, `${path}.${k}`, k));

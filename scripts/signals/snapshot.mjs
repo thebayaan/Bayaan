@@ -45,18 +45,23 @@ const CONCURRENCY = 2; // PostHog limits concurrent queries per project
 
 export const RULES = {
   lab: `PostHog numbers exclude $device_name IN (${LAB_EXACT.join(', ')}) and ILIKE ${LAB_PATTERNS.join(' / ')}; a NULL $device_name counts as a person (scripts/lib/lab-exclusion.mjs)`,
-  person: 'one PostHog person_id = one install (the app never calls identify())',
-  suppression: 'a count of installs, users or devices from 1 to 4 is "<5"; an event count is "<5" when its installs are 1 to 4; 0 stays 0',
-  rates: '{num, den, value, lowN}: value is null when a side is "<5" or den is 0; lowN = den 5 to 29',
+  person:
+    'one PostHog person_id = one install (the app never calls identify())',
+  suppression:
+    'a count of installs, users or devices from 1 to 4 is "<5"; an event count is "<5" when its installs are 1 to 4; 0 stays 0',
+  rates:
+    '{num, den, value, lowN}: value is null when a side is "<5" or den is 0; lowN = den 5 to 29',
   days: `calendar days in ${OWNER_TZ}; weeks start on Monday; the calendar sections (active, use, weekly, retention, funnel, content, restore) end at dataThrough (date - 1) and count only events that PostHog received by asOf; card, engagement, health, failures, focus, stores and v1Backend measure at run time (each states its window)`,
-  privacy: 'counts only: no person or device id, email, IP address, reviewer name or user text; no geography (D6)',
+  privacy:
+    'counts only: no person or device id, email, IP address, reviewer name or user text; no geography (D6)',
 };
 
 export function parseArgs(argv) {
   const a = {only: null, date: null, upload: false, out: 'build/signals'};
   for (const arg of argv) {
     if (arg === '--upload') a.upload = true;
-    else if (arg.startsWith('--only=')) a.only = arg.slice(7).split(',').filter(Boolean);
+    else if (arg.startsWith('--only='))
+      a.only = arg.slice(7).split(',').filter(Boolean);
     else if (arg.startsWith('--date=')) a.date = arg.slice(7);
     else if (arg.startsWith('--out=')) a.out = arg.slice(6);
     else throw new Error(`unknown argument: ${arg}`);
@@ -73,21 +78,34 @@ export function parseArgs(argv) {
  */
 export async function runSections(sections, ctx, {only = null} = {}) {
   const results = {};
-  const fail = String(ctx.env?.SIGNALS_FAIL || '').split(',').filter(Boolean);
+  const fail = String(ctx.env?.SIGNALS_FAIL || '')
+    .split(',')
+    .filter(Boolean);
   const runOne = async s => {
     if (only && !only.includes(s.name)) {
-      results[s.name] = {status: 'pending', source: 'not run (--only)', ms: 0, data: null};
+      results[s.name] = {
+        status: 'pending',
+        source: 'not run (--only)',
+        ms: 0,
+        data: null,
+      };
       return;
     }
     const t0 = Date.now();
     let r;
     try {
-      if (fail.includes(s.name)) throw new Error('injected failure (SIGNALS_FAIL)');
+      if (fail.includes(s.name))
+        throw new Error('injected failure (SIGNALS_FAIL)');
       r = await s.collect({...ctx, sections: results});
       if (!r || typeof r !== 'object' || !r.status)
         throw new Error('collect() returned no {status}');
     } catch (e) {
-      r = {status: 'error', source: s.source || 'unknown', data: null, error: scrub(e?.message || e, ctx.env)};
+      r = {
+        status: 'error',
+        source: s.source || 'unknown',
+        data: null,
+        error: scrub(e?.message || e, ctx.env),
+      };
     }
     results[s.name] = {
       status: r.status,
@@ -118,7 +136,9 @@ export function gitInfo(env = process.env) {
   let sha = env.GITHUB_SHA || '';
   if (!sha) {
     try {
-      sha = execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], {encoding: 'utf8'}).trim();
+      sha = execFileSync('git', ['-C', ROOT, 'rev-parse', 'HEAD'], {
+        encoding: 'utf8',
+      }).trim();
     } catch {
       sha = 'unknown';
     }
@@ -132,12 +152,18 @@ export function injectSmall(section) {
   const walk = (v, key) => {
     if (Array.isArray(v)) {
       for (let i = 0; i < v.length; i++) {
-        if (typeof v[i] === 'number' && COUNT_KEY.test(key)) { v[i] = 3; return true; }
+        if (typeof v[i] === 'number' && COUNT_KEY.test(key)) {
+          v[i] = 3;
+          return true;
+        }
         if (v[i] && typeof v[i] === 'object' && walk(v[i], key)) return true;
       }
     } else if (v && typeof v === 'object') {
       for (const [k, x] of Object.entries(v)) {
-        if (typeof x === 'number' && COUNT_KEY.test(k)) { v[k] = 3; return true; }
+        if (typeof x === 'number' && COUNT_KEY.test(k)) {
+          v[k] = 3;
+          return true;
+        }
         if (x && typeof x === 'object' && walk(x, k)) return true;
       }
     }
@@ -155,13 +181,15 @@ export function judge(snapshot, sections = SECTIONS, {full = true} = {}) {
   const v = validateSnapshot(snapshot);
   if (!v.valid) problems.push(...v.errors.map(e => `schema: ${e}`));
   const small = findSmallCells(snapshot.sections);
-  if (small.length) problems.push(...small.slice(0, 20).map(p => `small cell: ${p}`));
+  if (small.length)
+    problems.push(...small.slice(0, 20).map(p => `small cell: ${p}`));
   const bytes = Buffer.byteLength(JSON.stringify(snapshot));
   if (bytes > MAX_BYTES) problems.push(`size: ${bytes} bytes > ${MAX_BYTES}`);
   for (const s of sections) {
     const r = snapshot.sections?.[s.name];
     if (!s.required || !r) continue;
-    if (r.status === 'error') problems.push(`required section ${s.name} failed: ${r.error}`);
+    if (r.status === 'error')
+      problems.push(`required section ${s.name} failed: ${r.error}`);
     else if (full && !['ok', 'partial'].includes(r.status))
       problems.push(`required section ${s.name} is ${r.status}`);
   }
@@ -172,7 +200,8 @@ async function main() {
   const args = parseArgs(process.argv.slice(2));
   const env = process.env;
   if (!env.POSTHOG_PERSONAL_API_TOKEN || !env.POSTHOG_PROJECT_ID) {
-    const msg = 'Signals snapshot skipped: missing POSTHOG_PERSONAL_API_TOKEN or POSTHOG_PROJECT_ID. See planning/signals-phase1-design.md.';
+    const msg =
+      'Signals snapshot skipped: missing POSTHOG_PERSONAL_API_TOKEN or POSTHOG_PROJECT_ID. See planning/signals-phase1-design.md.';
     if (env.GITHUB_ACTIONS) {
       console.log(`::notice::${msg}`);
       return;
@@ -202,11 +231,18 @@ async function main() {
   const file = resolve(outDir, `snapshot-${ctx.date}.json`);
   writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
 
-  console.log(`Signals snapshot ${ctx.date} (data through ${ctx.dataThrough}, events received by ${ctx.asOf}), ${verdict.bytes} bytes → ${file}`);
+  console.log(
+    `Signals snapshot ${ctx.date} (data through ${ctx.dataThrough}, events received by ${ctx.asOf}), ${verdict.bytes} bytes → ${file}`,
+  );
   for (const [name, s] of Object.entries(snapshot.sections)) {
-    const req = SECTIONS.find(x => x.name === name)?.required ? ' (required)' : '';
-    console.log(`  ${name.padEnd(11)} ${s.status.padEnd(14)} ${String(s.ms).padStart(6)} ms${req}${s.error ? `  ${s.error}` : ''}`);
-    if (s.status === 'error' && !req) console.log(`::warning::signals section ${name} failed: ${s.error}`);
+    const req = SECTIONS.find(x => x.name === name)?.required
+      ? ' (required)'
+      : '';
+    console.log(
+      `  ${name.padEnd(11)} ${s.status.padEnd(14)} ${String(s.ms).padStart(6)} ms${req}${s.error ? `  ${s.error}` : ''}`,
+    );
+    if (s.status === 'error' && !req)
+      console.log(`::warning::signals section ${name} failed: ${s.error}`);
   }
 
   if (!verdict.ok) {
@@ -223,17 +259,26 @@ async function main() {
       return;
     }
     await bucket.putJson(`snapshots/daily/${ctx.date}.json`, snapshot);
-    const latest = await bucket.getJson('snapshots/latest.json').catch(() => null);
+    const latest = await bucket
+      .getJson('snapshots/latest.json')
+      .catch(() => null);
     if (!latest?.date || latest.date <= ctx.date) {
       await bucket.putJson('snapshots/latest.json', snapshot);
-      console.log(`Uploaded snapshots/daily/${ctx.date}.json and snapshots/latest.json.`);
+      console.log(
+        `Uploaded snapshots/daily/${ctx.date}.json and snapshots/latest.json.`,
+      );
     } else {
-      console.log(`Uploaded snapshots/daily/${ctx.date}.json; latest.json stays at ${latest.date} (newer).`);
+      console.log(
+        `Uploaded snapshots/daily/${ctx.date}.json; latest.json stays at ${latest.date} (newer).`,
+      );
     }
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   main().catch(err => {
     console.error(`snapshot failed: ${scrub(err?.message || err)}`);
     process.exit(1);

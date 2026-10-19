@@ -139,7 +139,10 @@ function newAjv() {
 
 const render = () => `${JSON.stringify(composeSchema(), null, 2)}\n`;
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   if (process.argv.includes('--write')) {
     writeFileSync(SCHEMA_PATH, render());
     console.log(`wrote ${SCHEMA_PATH}`);
@@ -151,7 +154,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       /* missing → stale */
     }
     if (cur !== render()) {
-      console.error('snapshot.schema.json is stale: run node scripts/signals/schema.mjs --write');
+      console.error(
+        'snapshot.schema.json is stale: run node scripts/signals/schema.mjs --write',
+      );
       process.exit(1);
     }
     console.log('snapshot.schema.json is current');

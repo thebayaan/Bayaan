@@ -47,7 +47,8 @@ export const name = 'stores';
 export const required = false;
 export const DAYS = 30;
 export const TOP = 5;
-export const PLAY_API = 'https://playdeveloperreporting.googleapis.com/v1beta1/apps';
+export const PLAY_API =
+  'https://playdeveloperreporting.googleapis.com/v1beta1/apps';
 const PART_STATUSES = ['ok', 'pending', 'not_configured', 'error'];
 
 export const DEFINITIONS = {
@@ -69,7 +70,12 @@ const laDate = {$ref: '#/$defs/laDate'};
 const laDateOrNull = {anyOf: [laDate, {type: 'null'}]};
 const cellOrNull = {$ref: '#/$defs/cellOrNull'};
 const eventOrNull = {anyOf: [{$ref: '#/$defs/eventCell'}, {type: 'null'}]};
-const perDay = items => ({type: 'array', items, minItems: DAYS, maxItems: DAYS});
+const perDay = items => ({
+  type: 'array',
+  items,
+  minItems: DAYS,
+  maxItems: DAYS,
+});
 const topList = props => ({
   type: 'array',
   maxItems: TOP,
@@ -95,11 +101,24 @@ const androidSchema = {
     v1Users: perDay(cellOrNull),
     v2Users: perDay(cellOrNull),
     topVersionCodes: perDay(
-      topList({versionCode: {type: 'integer', minimum: 0}, users: {$ref: '#/$defs/cell'}}),
+      topList({
+        versionCode: {type: 'integer', minimum: 0},
+        users: {$ref: '#/$defs/cell'},
+      }),
     ),
   },
   if: {properties: {status: {const: 'ok'}}},
-  then: {required: ['timeZone', 'publishedThrough', 'dataThrough', 'days', 'v1Users', 'v2Users', 'topVersionCodes']},
+  then: {
+    required: [
+      'timeZone',
+      'publishedThrough',
+      'dataThrough',
+      'days',
+      'v1Users',
+      'v2Users',
+      'topVersionCodes',
+    ],
+  },
 };
 
 const iosSchema = {
@@ -131,7 +150,18 @@ const iosSchema = {
     deletions: perDay(cellOrNull),
   },
   if: {properties: {status: {const: 'ok'}}},
-  then: {required: ['dataThrough', 'days', 'v1Devices', 'v2Devices', 'v1Sessions', 'v2Sessions', 'topVersions', 'installsStatus']},
+  then: {
+    required: [
+      'dataThrough',
+      'days',
+      'v1Devices',
+      'v2Devices',
+      'v1Sessions',
+      'v2Sessions',
+      'topVersions',
+      'installsStatus',
+    ],
+  },
 };
 
 export const schema = {
@@ -165,7 +195,11 @@ export const isoOf = t =>
 /** The body of one Play query: DAILY rows for [from, endExclusive). */
 export function playQueryBody(from, endExclusive, pageToken) {
   return {
-    timelineSpec: {aggregationPeriod: 'DAILY', startTime: ymd(from), endTime: ymd(endExclusive)},
+    timelineSpec: {
+      aggregationPeriod: 'DAILY',
+      startTime: ymd(from),
+      endTime: ymd(endExclusive),
+    },
     dimensions: ['versionCode'],
     metrics: ['distinctUsers'],
     pageSize: 10000,
@@ -179,13 +213,21 @@ export function playQueryBody(from, endExclusive, pageToken) {
  * Play rejects an end past its freshness date, so the window is clamped to
  * the freshness that Play states (the metric set, or the error text).
  */
-export async function fetchPlayDaily({token, from, to, pkg = ANDROID_PACKAGE_NAME, fetchImpl = fetch}) {
+export async function fetchPlayDaily({
+  token,
+  from,
+  to,
+  pkg = ANDROID_PACKAGE_NAME,
+  fetchImpl = fetch,
+}) {
   const headers = {Authorization: `Bearer ${token}`};
   const base = `${PLAY_API}/${pkg}/crashRateMetricSet`;
   let endExcl = addDays(to, 1);
   try {
     const meta = await (await fetchImpl(base, {headers})).json();
-    const f = meta?.freshnessInfo?.freshnesses?.find(x => x.aggregationPeriod === 'DAILY')?.latestEndTime;
+    const f = meta?.freshnessInfo?.freshnesses?.find(
+      x => x.aggregationPeriod === 'DAILY',
+    )?.latestEndTime;
     if (f && isoOf(f) < endExcl) endExcl = isoOf(f);
   } catch {
     /* the query clamps on the freshness error */
@@ -211,24 +253,38 @@ export async function fetchPlayDaily({token, from, to, pkg = ANDROID_PACKAGE_NAM
       if (endExcl <= from) break;
       out = await post(endExcl);
     }
-    if (out?.error) throw new Error(`Play query: ${String(out.error.message || out.error.status).slice(0, 120)}`);
+    if (out?.error)
+      throw new Error(
+        `Play query: ${String(out.error.message || out.error.status).slice(0, 120)}`,
+      );
     for (const r of out.rows || []) {
-      const dim = r.dimensions?.find(x => x.dimension === 'versionCode') || r.dimensions?.[0];
+      const dim =
+        r.dimensions?.find(x => x.dimension === 'versionCode') ||
+        r.dimensions?.[0];
       const code = Number(dim?.int64Value ?? dim?.stringValue);
       const met = r.metrics?.find(x => x.metric === 'distinctUsers');
       const users = Number(met?.decimalValue?.value ?? met?.decimalValue);
-      if (!r.startTime || !Number.isFinite(code) || !Number.isFinite(users)) continue;
+      if (!r.startTime || !Number.isFinite(code) || !Number.isFinite(users))
+        continue;
       timeZone ||= r.startTime.timeZone?.id || null;
       rows.push({date: isoOf(r.startTime), versionCode: code, users});
     }
     pageToken = out.nextPageToken;
     if (!pageToken) break;
   }
-  return {rows, timeZone, publishedThrough: endExcl > from ? addDays(endExcl, -1) : null};
+  return {
+    rows,
+    timeZone,
+    publishedThrough: endExcl > from ? addDays(endExcl, -1) : null,
+  };
 }
 
 /** Play rows → the Android part (status ok). */
-export function shapeAndroid({rows, timeZone, publishedThrough}, to, days = DAYS) {
+export function shapeAndroid(
+  {rows, timeZone, publishedThrough},
+  to,
+  days = DAYS,
+) {
   const dates = dayRange(addDays(to, -(days - 1)), to);
   const idx = new Map(dates.map((d, i) => [d, i]));
   const byDay = dates.map(() => new Map());
@@ -243,7 +299,7 @@ export function shapeAndroid({rows, timeZone, publishedThrough}, to, days = DAYS
     let sum = 0;
     let any = false;
     for (const [code, users] of m)
-      if ((code < V2_MIN_VERSION_CODE) === isV1) {
+      if (code < V2_MIN_VERSION_CODE === isV1) {
         sum += users;
         any = true;
       }
@@ -272,14 +328,23 @@ export async function androidPart(ctx, {fetchImpl} = {}) {
     token = await ctx.playToken();
   } catch (e) {
     if (e?.code === 'no-service-account')
-      return {status: 'not_configured', note: 'no Play service account: set GOOGLE_PLAY_SA_JSON (JSON text) or GOOGLE_PLAY_SERVICE_ACCOUNT_JSON (a path)'};
-    return {status: 'error', note: scrub(`Play token: ${e?.code || ''} ${e?.message || e}`, ctx.env)};
+      return {
+        status: 'not_configured',
+        note: 'no Play service account: set GOOGLE_PLAY_SA_JSON (JSON text) or GOOGLE_PLAY_SERVICE_ACCOUNT_JSON (a path)',
+      };
+    return {
+      status: 'error',
+      note: scrub(`Play token: ${e?.code || ''} ${e?.message || e}`, ctx.env),
+    };
   }
   const to = ctx.dataThrough;
   const from = addDays(to, -(DAYS - 1));
   const got = await fetchPlayDaily({token, from, to, fetchImpl});
   if (!got.rows.length)
-    return {status: 'pending', note: `Play returned no row for ${from}..${got.publishedThrough || to} (published through ${got.publishedThrough || 'unknown'})`};
+    return {
+      status: 'pending',
+      note: `Play returned no row for ${from}..${got.publishedThrough || to} (published through ${got.publishedThrough || 'unknown'})`,
+    };
   return shapeAndroid(got, to);
 }
 
@@ -296,11 +361,18 @@ export function shapeSessions(instances, to, days = DAYS) {
   const byDate = rowsByDate(instances);
   let dataThrough = null;
   let unknownRows = 0;
-  const out = {v1Devices: [], v2Devices: [], v1Sessions: [], v2Sessions: [], topVersions: []};
+  const out = {
+    v1Devices: [],
+    v2Devices: [],
+    v1Sessions: [],
+    v2Sessions: [],
+    topVersions: [],
+  };
   for (const d of dates) {
     const rows = byDate.get(d);
     if (!rows) {
-      for (const k of ['v1Devices', 'v2Devices', 'v1Sessions', 'v2Sessions']) out[k].push(null);
+      for (const k of ['v1Devices', 'v2Devices', 'v1Sessions', 'v2Sessions'])
+        out[k].push(null);
       out.topVersions.push([]);
       continue;
     }
@@ -329,9 +401,16 @@ export function shapeSessions(instances, to, days = DAYS) {
     out.topVersions.push(
       [...versions]
         .filter(([v]) => versionLine(v))
-        .sort((a, b) => b[1].d - a[1].d || b[1].s - a[1].s || a[0].localeCompare(b[0]))
+        .sort(
+          (a, b) =>
+            b[1].d - a[1].d || b[1].s - a[1].s || a[0].localeCompare(b[0]),
+        )
         .slice(0, TOP)
-        .map(([version, x]) => ({version: version.slice(0, 20), devices: cell(x.d), sessions: eventCell(x.s, x.d)})),
+        .map(([version, x]) => ({
+          version: version.slice(0, 20),
+          devices: cell(x.d),
+          sessions: eventCell(x.s, x.d),
+        })),
     );
   }
   return {days: dates, dataThrough, unknownRows, ...out};
@@ -341,17 +420,31 @@ export function shapeSessions(instances, to, days = DAYS) {
 export function shapeInstalls(instances, to, days = DAYS) {
   const dates = dayRange(addDays(to, -(days - 1)), to);
   const byDate = rowsByDate(instances);
-  const out = {installs: [], firstTimeInstalls: [], manualUpdates: [], deletions: []};
+  const out = {
+    installs: [],
+    firstTimeInstalls: [],
+    manualUpdates: [],
+    deletions: [],
+  };
   for (const d of dates) {
     const rows = byDate.get(d);
     if (!rows) {
       for (const k of Object.keys(out)) out[k].push(null);
       continue;
     }
-    const t = {installs: 0, firstTimeInstalls: 0, manualUpdates: 0, deletions: 0};
+    const t = {
+      installs: 0,
+      firstTimeInstalls: 0,
+      manualUpdates: 0,
+      deletions: 0,
+    };
     for (const r of rows) {
-      const ev = String(r.event || '').trim().toLowerCase();
-      const type = String(r['download type'] || '').trim().toLowerCase();
+      const ev = String(r.event || '')
+        .trim()
+        .toLowerCase();
+      const type = String(r['download type'] || '')
+        .trim()
+        .toLowerCase();
       const n = num(r.counts);
       if (ev === 'install') {
         if (type === 'manual update') t.manualUpdates += n;
@@ -368,24 +461,35 @@ export async function iosPart(ctx) {
   const bucket = await ctx.bucket();
   if (!bucket) {
     const missing = missingBucketEnv(ctx.env);
-    return {status: 'not_configured', note: `the signals bucket is not configured: set ${missing.join(', ') || 'SIGNALS_R2_*'}`};
+    return {
+      status: 'not_configured',
+      note: `the signals bucket is not configured: set ${missing.join(', ') || 'SIGNALS_R2_*'}`,
+    };
   }
   const to = ctx.dataThrough;
   const from = addDays(to, -(DAYS - 1));
   const sessions = await loadReport(bucket, SESSIONS_SLUG, {from, to});
   if (!sessions.keys)
-    return {status: 'pending', note: 'no "App Sessions Standard" report in the signals bucket yet (Phase 0 copies them daily; Apple publishes the first one 1 to 2 days after the request)'};
+    return {
+      status: 'pending',
+      note: 'no "App Sessions Standard" report in the signals bucket yet (Phase 0 copies them daily; Apple publishes the first one 1 to 2 days after the request)',
+    };
   if (!sessions.instances.length)
     return {
       status: 'error',
       newestProcessingDate: sessions.newestProcessingDate,
       note: `no "App Sessions Standard" instance processed on or after ${from} (newest: ${sessions.newestProcessingDate}); check the Phase 0 copy (scripts/signals/asc-reports-copy.mjs)`,
     };
-  if (sessions.headers) requireColumns('App Sessions Standard', sessions.headers, SESSION_COLS);
+  if (sessions.headers)
+    requireColumns('App Sessions Standard', sessions.headers, SESSION_COLS);
   const s = shapeSessions(sessions.instances, to);
   const part = {
     status: 'ok',
-    ...(s.unknownRows ? {note: `${s.unknownRows} row(s) with an app version that is not a number are in no line`} : {}),
+    ...(s.unknownRows
+      ? {
+          note: `${s.unknownRows} row(s) with an app version that is not a number are in no line`,
+        }
+      : {}),
     dataThrough: s.dataThrough,
     newestProcessingDate: sessions.newestProcessingDate,
     days: s.days,
@@ -400,10 +504,20 @@ export async function iosPart(ctx) {
     const inst = await loadReport(bucket, INSTALLS_SLUG, {from, to});
     if (!inst.keys) {
       part.installsStatus = 'pending';
-      part.installsNote = 'no "App Store Installation and Deletion Standard" report in the signals bucket yet';
+      part.installsNote =
+        'no "App Store Installation and Deletion Standard" report in the signals bucket yet';
     } else {
-      if (inst.headers) requireColumns('App Store Installation and Deletion Standard', inst.headers, INSTALL_COLS);
-      Object.assign(part, {installsStatus: 'ok'}, shapeInstalls(inst.instances, to));
+      if (inst.headers)
+        requireColumns(
+          'App Store Installation and Deletion Standard',
+          inst.headers,
+          INSTALL_COLS,
+        );
+      Object.assign(
+        part,
+        {installsStatus: 'ok'},
+        shapeInstalls(inst.instances, to),
+      );
     }
   } catch (e) {
     part.installsStatus = 'error';
@@ -423,12 +537,16 @@ export function combine(android, ios) {
     .map(([k, p]) => `${k}: ${p.status}${p.note ? ` (${p.note})` : ''}`);
   for (const [k, p] of Object.entries(parts))
     if (p.status === 'ok' && p.installsStatus && p.installsStatus !== 'ok')
-      notes.push(`${k} installs: ${p.installsStatus}${p.installsNote ? ` (${p.installsNote})` : ''}`);
+      notes.push(
+        `${k} installs: ${p.installsStatus}${p.installsNote ? ` (${p.installsNote})` : ''}`,
+      );
   let status;
   if (working === 2) status = 'ok';
   else if (working === 1) status = 'partial';
-  else if (Object.values(parts).some(p => p.status === 'error')) status = 'error';
-  else if (Object.values(parts).some(p => p.status === 'pending')) status = 'pending';
+  else if (Object.values(parts).some(p => p.status === 'error'))
+    status = 'error';
+  else if (Object.values(parts).some(p => p.status === 'pending'))
+    status = 'pending';
   else status = 'not_configured';
   return {
     status,
@@ -438,7 +556,10 @@ export function combine(android, ios) {
   };
 }
 
-const failed = (e, env) => ({status: 'error', note: scrub(e?.message || e, env)});
+const failed = (e, env) => ({
+  status: 'error',
+  note: scrub(e?.message || e, env),
+});
 
 export async function collect(ctx) {
   const [android, ios] = await Promise.all([
@@ -446,7 +567,8 @@ export async function collect(ctx) {
     iosPart(ctx).catch(e => failed(e, ctx.env)),
   ]);
   return {
-    source: 'Play Developer Reporting API; App Store Connect analytics reports in the signals bucket',
+    source:
+      'Play Developer Reporting API; App Store Connect analytics reports in the signals bucket',
     ...combine(android, ios),
   };
 }

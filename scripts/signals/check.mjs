@@ -27,7 +27,13 @@
 // invalid day with a warning and exits 0, so the first day after the merge,
 // which has no snapshot for yesterday, does not turn the run red.
 
-import {existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {judge} from './snapshot.mjs';
@@ -42,7 +48,13 @@ const LOCAL_DIR = resolve(ROOT, 'build/signals');
 // Parse a posted card. The text is the ```text block of the comment.
 // ---------------------------------------------------------------------------
 
-const JOURNEY = ['Opened', 'Past loading', 'Logged in', 'Started', 'Really used'];
+const JOURNEY = [
+  'Opened',
+  'Past loading',
+  'Logged in',
+  'Started',
+  'Really used',
+];
 const ACTIVE_ROWS = ['Today', 'Yesterday', 'Day before'];
 const USE_ROWS = ['Recitations', 'Heard properly', 'Finished', 'Mushaf pages'];
 
@@ -54,7 +66,10 @@ export function cardText(body) {
 
 const num = s => Number(String(s).replace(/,/g, ''));
 const rowRe = label =>
-  new RegExp(`^\\s*${label.replace(/ /g, '\\s')}\\s+([\\d,]+)\\s+([\\d,]+)\\s+([\\d,]+)\\s*$`, 'm');
+  new RegExp(
+    `^\\s*${label.replace(/ /g, '\\s')}\\s+([\\d,]+)\\s+([\\d,]+)\\s+([\\d,]+)\\s*$`,
+    'm',
+  );
 
 /** The numbers of a card: {people, journey, active, usage}. Absent parts are null. */
 export function parseCard(text) {
@@ -75,7 +90,14 @@ export function parseCard(text) {
     return Object.keys(out).length ? out : null;
   };
   return {
-    people: p ? {total: num(p[1]), iOS: num(p[2]), Android: num(p[3]), installed: inst ? num(inst[1]) : null} : null,
+    people: p
+      ? {
+          total: num(p[1]),
+          iOS: num(p[2]),
+          Android: num(p[3]),
+          installed: inst ? num(inst[1]) : null,
+        }
+      : null,
     journey: Object.keys(journey).length ? journey : null,
     active: table(ACTIVE_ROWS),
     usage: table(USE_ROWS),
@@ -108,14 +130,20 @@ export function compareCard(parsed, data) {
   };
   if (parsed.people) {
     const pp = data?.people || {};
-    for (const k of ['total', 'iOS', 'Android', 'installed']) cmp(`people.${k}`, pp[k], parsed.people[k]);
+    for (const k of ['total', 'iOS', 'Android', 'installed'])
+      cmp(`people.${k}`, pp[k], parsed.people[k]);
   }
   if (parsed.journey) {
-    const byLabel = Object.fromEntries((data?.journey || []).filter(Boolean).map(s => [s.label, s.installs]));
-    for (const [label, n] of Object.entries(parsed.journey)) cmp(`journey.${label}`, byLabel[label], n);
+    const byLabel = Object.fromEntries(
+      (data?.journey || []).filter(Boolean).map(s => [s.label, s.installs]),
+    );
+    for (const [label, n] of Object.entries(parsed.journey))
+      cmp(`journey.${label}`, byLabel[label], n);
   }
   if (parsed.active) {
-    const byLabel = Object.fromEntries((data?.active || []).filter(Boolean).map(r => [r.label, r]));
+    const byLabel = Object.fromEntries(
+      (data?.active || []).filter(Boolean).map(r => [r.label, r]),
+    );
     for (const [label, [dau, wau, mau]] of Object.entries(parsed.active)) {
       const r = byLabel[label] || {};
       cmp(`active.${label}.dau`, r.dau, dau);
@@ -124,7 +152,9 @@ export function compareCard(parsed, data) {
     }
   }
   if (parsed.usage) {
-    const byLabel = Object.fromEntries((data?.usage || []).filter(Boolean).map(r => [r.label, r]));
+    const byLabel = Object.fromEntries(
+      (data?.usage || []).filter(Boolean).map(r => [r.label, r]),
+    );
     for (const [label, [day, week, month]] of Object.entries(parsed.usage)) {
       const r = byLabel[label] || {};
       cmp(`usage.${label}.day`, r.day, day);
@@ -155,12 +185,17 @@ export function streak(checks) {
 
 /** The newest Daily card comment for an LA date, or null. */
 export function findCardComment(date, gh = ghApi) {
-  const issues = gh(`repos/${GH_REPO}/issues`, {
-    query: {state: 'open', labels: 'ops', per_page: 100},
-  }) || [];
-  const issue = issues.find(i => i.title === DAILY_CARD_TITLE && !i.pull_request);
+  const issues =
+    gh(`repos/${GH_REPO}/issues`, {
+      query: {state: 'open', labels: 'ops', per_page: 100},
+    }) || [];
+  const issue = issues.find(
+    i => i.title === DAILY_CARD_TITLE && !i.pull_request,
+  );
   if (!issue) return null;
-  const comments = gh(`repos/${GH_REPO}/issues/${issue.number}/comments`, {paginate: true}) || [];
+  const comments =
+    gh(`repos/${GH_REPO}/issues/${issue.number}/comments`, {paginate: true}) ||
+    [];
   const marker = `<!-- daily-card date=${date} `;
   const hits = comments.filter(c => String(c.body || '').startsWith(marker));
   return hits.length ? {...hits[hits.length - 1], issue: issue.number} : null;
@@ -177,7 +212,14 @@ async function loadSnapshot(date, file, bucket) {
 }
 
 export function parseArgs(argv) {
-  const a = {date: null, file: null, upload: false, streak: false, days: 30, allowMissing: false};
+  const a = {
+    date: null,
+    file: null,
+    upload: false,
+    streak: false,
+    days: 30,
+    allowMissing: false,
+  };
   for (const arg of argv) {
     if (arg === '--upload') a.upload = true;
     else if (arg === '--streak') a.streak = true;
@@ -187,7 +229,8 @@ export function parseArgs(argv) {
     else if (arg.startsWith('--days=')) a.days = Number(arg.slice(7));
     else throw new Error(`unknown argument: ${arg}`);
   }
-  if (a.date && !/^\d{4}-\d{2}-\d{2}$/.test(a.date)) throw new Error(`--date must be YYYY-MM-DD: ${a.date}`);
+  if (a.date && !/^\d{4}-\d{2}-\d{2}$/.test(a.date))
+    throw new Error(`--date must be YYYY-MM-DD: ${a.date}`);
   return a;
 }
 
@@ -199,14 +242,22 @@ async function runStreak(args, bucket) {
       if (c?.date) checks.push(c);
     }
   } else if (existsSync(LOCAL_DIR)) {
-    for (const f of readdirSync(LOCAL_DIR).filter(f => /^check-\d{4}-\d{2}-\d{2}\.json$/.test(f)))
+    for (const f of readdirSync(LOCAL_DIR).filter(f =>
+      /^check-\d{4}-\d{2}-\d{2}\.json$/.test(f),
+    ))
       checks.push(JSON.parse(readFileSync(resolve(LOCAL_DIR, f), 'utf8')));
   }
-  const recent = checks.sort((a, b) => a.date.localeCompare(b.date)).slice(-args.days);
+  const recent = checks
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-args.days);
   for (const c of recent)
-    console.log(`  ${c.date}  valid=${c.valid ? 'yes' : 'NO '}  match=${c.match === true ? 'yes' : c.match === false ? 'NO ' : 'n/a'}  ${c.cardFound ? '' : '(no card)'}${c.diffs?.length ? ` ${c.diffs.length} diff(s)` : ''}`);
+    console.log(
+      `  ${c.date}  valid=${c.valid ? 'yes' : 'NO '}  match=${c.match === true ? 'yes' : c.match === false ? 'NO ' : 'n/a'}  ${c.cardFound ? '' : '(no card)'}${c.diffs?.length ? ` ${c.diffs.length} diff(s)` : ''}`,
+    );
   const s = streak(recent);
-  console.log(`Streak: ${s.days} day(s) in a row valid and matching the card${s.through ? `, through ${s.through}` : ''}. Phase 1 needs 7.`);
+  console.log(
+    `Streak: ${s.days} day(s) in a row valid and matching the card${s.through ? `, through ${s.through}` : ''}. Phase 1 needs 7.`,
+  );
 }
 
 async function main() {
@@ -221,7 +272,9 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const verdict = snapshot ? judge(snapshot) : {ok: false, problems: ['no snapshot for this date']};
+  const verdict = snapshot
+    ? judge(snapshot)
+    : {ok: false, problems: ['no snapshot for this date']};
   let comment = null;
   try {
     comment = findCardComment(date);
@@ -229,7 +282,10 @@ async function main() {
     console.log(`::warning::Daily card lookup failed: ${scrub(e.message)}`);
   }
   const parsed = comment ? parseCard(cardText(comment.body)) : null;
-  const cmp = parsed && snapshot ? compareCard(parsed, snapshot.sections?.card?.data) : null;
+  const cmp =
+    parsed && snapshot
+      ? compareCard(parsed, snapshot.sections?.card?.data)
+      : null;
   const result = {
     date,
     checkedAt: new Date().toISOString(),
@@ -242,23 +298,39 @@ async function main() {
     diffs: cmp ? cmp.diffs : [],
   };
 
-  console.log(`Check ${date}: valid=${result.valid} card=${result.cardFound ? 'found' : 'missing'} match=${result.match} (${result.compared} values, ${result.diffs.length} diff(s))`);
-  for (const e of result.errors) console.log(`${snapshot ? '::error::' : '::warning::'}${e}`);
-  for (const d of result.diffs) console.log(`::warning::${date} ${d.field}: snapshot ${d.snapshot}, card ${d.card}`);
-  if (!result.cardFound) console.log(`::warning::No Daily card comment for ${date}.`);
+  console.log(
+    `Check ${date}: valid=${result.valid} card=${result.cardFound ? 'found' : 'missing'} match=${result.match} (${result.compared} values, ${result.diffs.length} diff(s))`,
+  );
+  for (const e of result.errors)
+    console.log(`${snapshot ? '::error::' : '::warning::'}${e}`);
+  for (const d of result.diffs)
+    console.log(
+      `::warning::${date} ${d.field}: snapshot ${d.snapshot}, card ${d.card}`,
+    );
+  if (!result.cardFound)
+    console.log(`::warning::No Daily card comment for ${date}.`);
 
   if (args.upload && bucket) {
     await bucket.putJson(`checks/${date}.json`, result);
     console.log(`Uploaded checks/${date}.json.`);
   } else {
     mkdirSync(LOCAL_DIR, {recursive: true});
-    writeFileSync(resolve(LOCAL_DIR, `check-${date}.json`), `${JSON.stringify(result, null, 2)}\n`);
-    if (args.upload) console.log('::notice::Check upload skipped: a SIGNALS_R2_* key is missing.');
+    writeFileSync(
+      resolve(LOCAL_DIR, `check-${date}.json`),
+      `${JSON.stringify(result, null, 2)}\n`,
+    );
+    if (args.upload)
+      console.log(
+        '::notice::Check upload skipped: a SIGNALS_R2_* key is missing.',
+      );
   }
   if (!result.valid && snapshot) process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   main().catch(err => {
     console.error(`check failed: ${scrub(err?.message || err)}`);
     process.exit(1);

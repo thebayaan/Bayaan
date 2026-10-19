@@ -29,7 +29,12 @@ const series = {
   properties: Object.fromEntries(
     ['dau', 'wau', 'mau'].map(k => [
       k,
-      {type: 'array', items: {$ref: '#/$defs/cell'}, minItems: DAYS, maxItems: DAYS},
+      {
+        type: 'array',
+        items: {$ref: '#/$defs/cell'},
+        minItems: DAYS,
+        maxItems: DAYS,
+      },
     ]),
   ),
 };
@@ -39,7 +44,12 @@ export const schema = {
   required: ['days', 'definition', ...PLATFORMS],
   additionalProperties: false,
   properties: {
-    days: {type: 'array', items: {$ref: '#/$defs/laDate'}, minItems: DAYS, maxItems: DAYS},
+    days: {
+      type: 'array',
+      items: {$ref: '#/$defs/laDate'},
+      minItems: DAYS,
+      maxItems: DAYS,
+    },
     definition: {type: 'string'},
     total: series,
     iOS: series,
@@ -101,6 +111,12 @@ export function shape(rows, to, days = DAYS) {
 }
 
 export async function collect(ctx) {
-  const rows = await ctx.hogql(activeQuery(ctx.dataThrough, ctx.asOfSQL), {limit: DAYS * 4 + 10});
-  return {status: 'ok', source: 'PostHog HogQL', data: shape(rows, ctx.dataThrough)};
+  const rows = await ctx.hogql(activeQuery(ctx.dataThrough, ctx.asOfSQL), {
+    limit: DAYS * 4 + 10,
+  });
+  return {
+    status: 'ok',
+    source: 'PostHog HogQL',
+    data: shape(rows, ctx.dataThrough),
+  };
 }
