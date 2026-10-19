@@ -39,6 +39,7 @@ Every active sprint declares the following at kickoff:
 - **File footprint:** the 63 conflicting files of the merge (incl. `components/RecitersView.tsx`, `components/reciter-profile/ReciterProfile.tsx`, `app/(tabs)/_layout.tsx`, `app/_layout.tsx`, `app/mushaf.tsx`, `services/dataService.ts`, `services/analytics/*`, `services/audio/*`, `components/player/v2/*`, Settings/About/Credits), `package.json`, `package-lock.json`, `ios/**`, `android/**`, `modules/bayaan-car/**`, `i18n/**` (new), `assets/data/catalog.json`, `data/rewayatArabic.ts`, `components/cards/CountryCard.tsx`, `hooks/useVerseActions.ts`, `app/mushaf/**`, `config/featureFlags.ts`, `config/branding.{js,d.ts}`, `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`, CLAUDE.md.
 - **External-state-write claims:** live R2 catalog (`name_arabic` for 67 reciters; four keys + private audit log, hard-rule #14 HEAD check first) · TestFlight `com.qariah.app.beta` + Play internal track (one build each, at close). No production write, no upstream post.
 - **Reserved counters:** TECH_DEBT from #300 · one DIVERGENCE_LEDGER section · `DATA_VERSION` 9 → 10 · `VERSION_CODE_OFFSET` unchanged at 359 (derive 3.2.2 (2897) at kickoff; Play floor 2877).
+- **External writes done:** live R2 catalog v88 → v89 on 2026-10-19 (`name_arabic` 68, `bio_ar` 63, one `country` fix), four keys + audit line.
 - **TestFlight beta:** pending.
 
 ---

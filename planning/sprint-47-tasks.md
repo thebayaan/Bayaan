@@ -160,7 +160,7 @@ upload the bundled copy, TECH_DEBT #298), and write the four keys in order (live
 **Test cases:** LST, RCP (Tier 2 with the live catalog).
 **Fork-discipline flags:** external-state write (hard-rule #14).
 
-- [ ] Task 9
+- [x] Task 9 — live R2 catalog v88 → **v89** (2026-10-19T05:42Z): `name_arabic` 68, `bio_ar` 63, and Samia Mubarak's `country` "USA" → "United States of America" (removes a duplicate US country card). Four keys + audit line (`qariah-backups/audit/audit-log.ndjson`, actor "sprint-47 agent (qariah-sprint-run)"). Hard-rule #14: no Active sprint claims R2; `qariah-main` gained only the signals PRs #624–#626 (no catalog files). Verified by public reads: live = history v89 = bundled; no other field changed. Log `~/claude/.scratch/sprint-47/task9/write.log`.
 
 ### Task 10: The link and reader set — #281, #282, #283 (S47.4)
 
