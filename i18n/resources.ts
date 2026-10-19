@@ -15,10 +15,15 @@ import arSheets from './locales/ar/sheets.json';
 import arPlayer from './locales/ar/player.json';
 import arContent from './locales/ar/content.json';
 import arReader from './locales/ar/reader.json';
+// Qariah: the fork's own namespace and the overlay for upstream keys
+// (i18n/qariahOverrides.ts, DIVERGENCE_LEDGER.md 2026-10-19).
+import enQariah from './locales/en/qariah.json';
+import arQariah from './locales/ar/qariah.json';
+import {withQariahOverrides} from './qariahOverrides';
 
 export const defaultNS = 'common';
 
-export const resources = {
+export const resources = withQariahOverrides({
   en: {
     common: enCommon,
     home: enHome,
@@ -28,6 +33,7 @@ export const resources = {
     player: enPlayer,
     content: enContent,
     reader: enReader,
+    qariah: enQariah, // Qariah
   },
   ar: {
     common: arCommon,
@@ -38,8 +44,9 @@ export const resources = {
     player: arPlayer,
     content: arContent,
     reader: arReader,
+    qariah: arQariah, // Qariah
   },
-} as const;
+} as const);
 
 export const namespaces = Object.keys(resources.en) as Array<
   keyof typeof resources.en
