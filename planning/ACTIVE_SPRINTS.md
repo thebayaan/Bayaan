@@ -33,7 +33,13 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-*(none)*
+### Sprint 47 — Pass C: Expo SDK 57 + Arabic UI, then the link and reader set
+- **Status:** Active · Branch `sprint-47-qariah-pass-c`, base `qariah-main @ 863bde79` · Worktree `.claude/worktrees/repo-audit-cleanup-83b6b0` under the main checkout · Kickoff 2026-10-18, autonomous run through `qariah-sprint-run` (GATE 1 approved 2026-10-18) · Plan `planning/sprint-47-plan.md`.
+- **Stories:** S47.1 Pass C merge of `upstream/develop @ 91c63554` (TECH_DEBT #242; 63 conflicting files) · S47.2 Qariah i18n namespace · S47.3 Arabic reciter/country names + rewayat · S47.4 link and reader set (#281, #282, #283) · S47.5 analytics (#297, #296) · S47.6 #285, #284, #295 · S47.7 toolchain (#291–#294) · S47.8 housekeeping.
+- **File footprint:** the 63 conflicting files of the merge (incl. `components/RecitersView.tsx`, `components/reciter-profile/ReciterProfile.tsx`, `app/(tabs)/_layout.tsx`, `app/_layout.tsx`, `app/mushaf.tsx`, `services/dataService.ts`, `services/analytics/*`, `services/audio/*`, `components/player/v2/*`, Settings/About/Credits), `package.json`, `package-lock.json`, `ios/**`, `android/**`, `modules/bayaan-car/**`, `i18n/**` (new), `assets/data/catalog.json`, `data/rewayatArabic.ts`, `components/cards/CountryCard.tsx`, `hooks/useVerseActions.ts`, `app/mushaf/**`, `config/featureFlags.ts`, `config/branding.{js,d.ts}`, `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`, CLAUDE.md.
+- **External-state-write claims:** live R2 catalog (`name_arabic` for 67 reciters; four keys + private audit log, hard-rule #14 HEAD check first) · TestFlight `com.qariah.app.beta` + Play internal track (one build each, at close). No production write, no upstream post.
+- **Reserved counters:** TECH_DEBT from #300 · one DIVERGENCE_LEDGER section · `DATA_VERSION` 9 → 10 · `VERSION_CODE_OFFSET` unchanged at 359 (derive 3.2.2 (2897) at kickoff; Play floor 2877).
+- **TestFlight beta:** pending.
 
 ---
 
