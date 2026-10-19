@@ -281,7 +281,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 
 ## Last updated
 
-2026-10-18 — **Sprint 46 (Pass B: CarPlay, Android Auto and native widgets) closed. Sprint PR open (see `planning/ACTIVE_SPRINTS.md`); merge it with a merge commit, never a squash.** Retro: `planning/retro-sprint-46.md`. Handoff: `planning/handoffs/handoff-sprint-46.md`.
+2026-10-18 — **Sprint 46 (Pass B: CarPlay, Android Auto and native widgets) closed. PR [#617](https://github.com/omar-zarka/qariah-v2/pull/617) MERGED 2026-10-18 with a merge commit (`ee9d4fdd`).** Retro: `planning/retro-sprint-46.md`. Handoff: `planning/handoffs/handoff-sprint-46.md`.
 
 Production did not change: Android 3.2.1 (vc2027) at 80%, iOS 3.2.1 (1718) at 100% (`docs/operations/active-rollout.json`).
 
@@ -289,8 +289,8 @@ Production did not change: Android 3.2.1 (vc2027) at 80%, iOS 3.2.1 (1718) at 10
 2. **Owner decisions (GATE 1):** six core widgets (`config/nativeWidgets.config.js`), Siri off, the CarPlay audio entitlement off (O1), no Android Auto opt-in (O4), the Qariah Q mark, App Intent strings in Qariah wording. CarPlay and Android Auto are in the code but cannot reach users yet.
 3. **Fixes:** #153, #178, #250, #253, #254, #258, #259, #265, #267, #270; review fixes for the car snapshot at cold start, the widget redirect routes in the link replay, and the car-root boot sentinel. #280 did not reproduce.
 4. **Verification:** the Tier-2 release gate passed on both platforms at `7d5b5ec6`, 3.2.2 (2877); Stage-2 regression 9/9 on Android and iOS 26.5. Five defects, none P0: #281–#285 (the link and reader set, the Android landscape pager, the Android widget Play position). `/security-review`: no HIGH or MEDIUM.
-5. **Betas:** Android Play internal vc2877. **The iOS beta did not upload:** the widget extension needs the App IDs `com.qariah.app.widget` and `com.qariah.app.beta.widget` (owner item O3); automatic signing with the API key could not create them.
-6. **Next:** O3, then the iOS beta; the owner tests the betas; then Pass C (#242, Expo SDK 57 + Arabic UI; O8 before its beta). TECH_DEBT next id: #296.
+5. **Betas:** Android Play internal vc2877; TestFlight `com.qariah.app.beta` 3.2.2 (2881), Delivery UUID `69fa6e5c-2188-4cd2-84a9-7d78c5ab8e92`, built from `f2120f29` (code-identical to the merge). The first iOS archive failed: automatic signing with the API key cannot create a new App ID, so the owner created `com.qariah.app.widget` and `com.qariah.app.beta.widget` (O3).
+6. **Next:** the owner tests the betas; then Pass C (#242, Expo SDK 57 + Arabic UI; O8 before its beta — the draft Arabic review sheets are in `planning/pass-c/arabic-review/`). TECH_DEBT next id: #296.
 
 New standing rules (2026-10-18), folded into "iOS build & toolchain", "Android build, devices & emulators", "Fork discipline & upstream PRs" and "Process, agents & docs" above.
 
