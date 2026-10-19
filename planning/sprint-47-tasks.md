@@ -102,7 +102,7 @@ its placeholders); the i18n Jest setup still passes.
 **Test cases:** SET, AUTH, VRS, UPG-05; new Arabic/RTL cases.
 **Fork-discipline flags:** new directory under `i18n/` → ledger section.
 
-- [ ] Task 5
+- [x] Task 5 — `9664b3b3`..`df534bca`: `qariah` namespace (183 keys) generated from the review pack by `scripts/i18n-qariah-from-review.mjs`; override seam `i18n/qariahOverrides.ts`; 18 Qariah-only files; localized sign-in/export/import errors; Settings back arrow `flipX`. Review: no High/Medium; fixes folded into Task 6.
 
 ### Task 6: Qariah strings inside upstream files + feminine overrides (S47.2)
 
@@ -116,7 +116,7 @@ locale JSON). Section Z rows reuse upstream keys.
 **Test cases:** LST, SET, BGA, EDG-13.
 **Fork-discipline flags:** each touched upstream file is a divergence site → ledger.
 
-- [ ] Task 6
+- [x] Task 6 — `c68639f7`..`45f0b103` + review fix `eead2c25`: 27 upstream files use keys; 107 Arabic overrides (feminine forms; "تطبيق" before `{{appName}}`); the app name renders "قارئة" in Arabic (`i18n/qariahAppName.ts`); list join; en-GB date; i18next lint 21 → 0. Review: no High/Medium.
 
 ### Task 7: Native strings in Arabic (S47.2)
 
@@ -129,7 +129,7 @@ locale JSON). Section Z rows reuse upstream keys.
 **Test cases:** WID, LNK-02.
 **Fork-discipline flags:** native resources → ledger.
 
-- [ ] Task 7
+- [x] Task 7 — `7c6f4c63`, `811d6c1e`, `8fd0d488`: Arabic home-screen name (iOS `ar.lproj/InfoPlist.strings`, Android `values-b+ar`), 41 widget strings, `values-ar/bayaan_widgets.xml` by plugin; `ios-archive.sh --beta` also patches the Arabic display name (dry run restores byte for byte). Review: no High/Medium. Not placed: 4 widget strings that upstream Swift passes as `String`.
 
 ### Task 8: Arabic reciter and country names; rewayat (S47.3, bundled part)
 
@@ -145,7 +145,7 @@ the namespace; Qariah English copy edits move to an English overlay. `DATA_VERSI
 **Test cases:** LST, RCP, SRC; UPG, EDG-01, EDG-02.
 **Fork-discipline flags:** catalog schema aligned with upstream (`name_arabic`).
 
-- [ ] Task 8
+- [x] Task 8 — `81772e35`..`7fb2b3ad`: `name_arabic` 68/68, `bio_ar` 63/63 in the bundled catalog, `DATA_VERSION` 10, 27 country keys, rewayah names via upstream keys + 4 Qariah keys; `scripts/catalog-arabic-names.mjs` + `scripts/catalog-r2-mutate.mjs` (dry run on live v88 = bundled). Open: Samia Mubarak's country "USA" makes a second US card; 5 catalog rewayah spellings and the "English" translation chip stay English in Arabic.
 
 ### Task 9: Write `name_arabic` to the live R2 catalog (S47.3, external state)
 
