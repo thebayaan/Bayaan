@@ -29,6 +29,8 @@
 // When a required secret is missing in CI it prints a notice and exits 0, so the
 // workflow stays green until the owner adds the keys.
 
+// The repo's eslint config declares no Node globals; these are Node builtins.
+/* global Buffer */
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {ascGet, ascJwt} from '../lib/asc-client.mjs';
@@ -43,7 +45,11 @@ export const REPORTS = [
   'App Downloads Standard',
 ];
 
-export const slug = name => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const slug = name =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
 
 export function objectKey(reportName, instance, segmentId) {
   const a = instance.attributes || {};
@@ -58,28 +64,48 @@ export async function listAll(firstPath, get) {
     const body = await get(path);
     out.push(...(body.data || []));
     const next = body.links?.next;
-    path = next ? next.replace('https://api.appstoreconnect.apple.com', '') : null;
+    path = next
+      ? next.replace('https://api.appstoreconnect.apple.com', '')
+      : null;
   }
   return out;
 }
 
 // Plans the copy: one entry per segment of each wanted report, with its key.
 export async function planCopy({appId, get, reports = REPORTS}) {
-  const requests = await listAll(`/v1/apps/${appId}/analyticsReportRequests?limit=200`, get);
-  const plan = [], missing = new Set(reports);
+  const requests = await listAll(
+    `/v1/apps/${appId}/analyticsReportRequests?limit=200`,
+    get,
+  );
+  const plan = [],
+    missing = new Set(reports);
   for (const req of requests) {
-    const all = await listAll(`/v1/analyticsReportRequests/${req.id}/reports?limit=200`, get);
+    const all = await listAll(
+      `/v1/analyticsReportRequests/${req.id}/reports?limit=200`,
+      get,
+    );
     for (const rep of all.filter(r => reports.includes(r.attributes?.name))) {
       missing.delete(rep.attributes.name);
-      const instances = await listAll(`/v1/analyticsReports/${rep.id}/instances?limit=200`, get);
+      const instances = await listAll(
+        `/v1/analyticsReports/${rep.id}/instances?limit=200`,
+        get,
+      );
       for (const inst of instances) {
-        const segments = await listAll(`/v1/analyticsReportInstances/${inst.id}/segments?limit=200`, get);
+        const segments = await listAll(
+          `/v1/analyticsReportInstances/${inst.id}/segments?limit=200`,
+          get,
+        );
         for (const seg of segments) {
           plan.push({
             key: objectKey(rep.attributes.name, inst, seg.id),
             url: seg.attributes?.url,
             checksum: seg.attributes?.checksum,
-            meta: {report: rep.attributes.name, granularity: inst.attributes?.granularity || '', processingDate: inst.attributes?.processingDate || '', accessType: req.attributes?.accessType || ''},
+            meta: {
+              report: rep.attributes.name,
+              granularity: inst.attributes?.granularity || '',
+              processingDate: inst.attributes?.processingDate || '',
+              accessType: req.attributes?.accessType || '',
+            },
           });
         }
       }
@@ -94,33 +120,59 @@ export const md5 = buf => createHash('md5').update(buf).digest('hex');
 export async function runCopy(plan, {exists, put, download}) {
   const result = {copied: 0, skipped: 0, failed: []};
   for (const item of plan) {
-    if (await exists(item.key)) { result.skipped++; continue; }
+    if (await exists(item.key)) {
+      result.skipped++;
+      continue;
+    }
     try {
       const body = await download(item.url);
-      if (item.checksum && md5(body) !== item.checksum) throw new Error('checksum mismatch');
+      if (item.checksum && md5(body) !== item.checksum)
+        throw new Error('checksum mismatch');
       await put(item.key, body, item.meta);
       result.copied++;
     } catch (e) {
-      result.failed.push({key: item.key, error: String(e.message || e).slice(0, 200)});
+      result.failed.push({
+        key: item.key,
+        error: String(e.message || e).slice(0, 200),
+      });
     }
   }
   return result;
 }
 
 async function r2Client(env) {
-  const {S3Client, HeadObjectCommand, PutObjectCommand} = await import('@aws-sdk/client-s3');
+  const {S3Client, HeadObjectCommand, PutObjectCommand} =
+    await import('@aws-sdk/client-s3');
   const s3 = new S3Client({
     region: 'auto',
     endpoint: `https://${env.SIGNALS_R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-    credentials: {accessKeyId: env.SIGNALS_R2_ACCESS_KEY_ID, secretAccessKey: env.SIGNALS_R2_SECRET_ACCESS_KEY},
+    credentials: {
+      accessKeyId: env.SIGNALS_R2_ACCESS_KEY_ID,
+      secretAccessKey: env.SIGNALS_R2_SECRET_ACCESS_KEY,
+    },
   });
   const Bucket = env.SIGNALS_R2_BUCKET;
   return {
     exists: async Key => {
-      try { await s3.send(new HeadObjectCommand({Bucket, Key})); return true; }
-      catch (e) { if (e?.$metadata?.httpStatusCode === 404 || e?.name === 'NotFound') return false; throw e; }
+      try {
+        await s3.send(new HeadObjectCommand({Bucket, Key}));
+        return true;
+      } catch (e) {
+        if (e?.$metadata?.httpStatusCode === 404 || e?.name === 'NotFound')
+          return false;
+        throw e;
+      }
     },
-    put: (Key, Body, meta) => s3.send(new PutObjectCommand({Bucket, Key, Body, ContentType: 'application/gzip', Metadata: meta})),
+    put: (Key, Body, meta) =>
+      s3.send(
+        new PutObjectCommand({
+          Bucket,
+          Key,
+          Body,
+          ContentType: 'application/gzip',
+          Metadata: meta,
+        }),
+      ),
   };
 }
 
@@ -128,27 +180,47 @@ async function main() {
   const env = process.env;
   const dryRun = process.argv.includes('--dry-run');
   const inCi = !!env.GITHUB_ACTIONS;
-  const r2Keys = ['SIGNALS_R2_ACCOUNT_ID', 'SIGNALS_R2_ACCESS_KEY_ID', 'SIGNALS_R2_SECRET_ACCESS_KEY', 'SIGNALS_R2_BUCKET'];
+  const r2Keys = [
+    'SIGNALS_R2_ACCOUNT_ID',
+    'SIGNALS_R2_ACCESS_KEY_ID',
+    'SIGNALS_R2_SECRET_ACCESS_KEY',
+    'SIGNALS_R2_BUCKET',
+  ];
   const missing = [
-    ...(inCi ? ['ASC_REPORTS_KEY_ID', 'ASC_REPORTS_KEY_P8_B64'].filter(k => !env[k]) : []),
+    ...(inCi
+      ? ['ASC_REPORTS_KEY_ID', 'ASC_REPORTS_KEY_P8_B64'].filter(k => !env[k])
+      : []),
     ...(dryRun ? [] : r2Keys.filter(k => !env[k])),
   ];
   if (missing.length) {
-    console.log(`::notice::Signals ASC report copy skipped: missing ${missing.join(', ')}. See planning/signals-plan.md, Phase 0.`);
+    console.log(
+      `::notice::Signals ASC report copy skipped: missing ${missing.join(', ')}. See planning/signals-plan.md, Phase 0.`,
+    );
     return;
   }
   const jwtOpts = env.ASC_REPORTS_KEY_ID
-    ? {keyId: env.ASC_REPORTS_KEY_ID, issuer: env.ASC_REPORTS_ISSUER_ID || env.APP_STORE_CONNECT_ISSUER_ID, p8B64: env.ASC_REPORTS_KEY_P8_B64}
+    ? {
+        keyId: env.ASC_REPORTS_KEY_ID,
+        issuer: env.ASC_REPORTS_ISSUER_ID || env.APP_STORE_CONNECT_ISSUER_ID,
+        p8B64: env.ASC_REPORTS_KEY_P8_B64,
+      }
     : {};
-  let jwt = ascJwt(jwtOpts), minted = Date.now();
+  let jwt = ascJwt(jwtOpts),
+    minted = Date.now();
   const get = path => {
-    if (Date.now() - minted > 8 * 60 * 1000) { jwt = ascJwt(jwtOpts); minted = Date.now(); }
+    if (Date.now() - minted > 8 * 60 * 1000) {
+      jwt = ascJwt(jwtOpts);
+      minted = Date.now();
+    }
     return ascGet(path, jwt);
   };
   const appId = env.ASC_APP_ID || APP_STORE_ID;
   const {requests, plan, missingReports} = await planCopy({appId, get});
-  console.log(`App ${appId}: ${requests} report request(s), ${plan.length} segment(s) available.`);
-  if (missingReports.length) console.log(`Not offered by Apple (yet): ${missingReports.join(', ')}`);
+  console.log(
+    `App ${appId}: ${requests} report request(s), ${plan.length} segment(s) available.`,
+  );
+  if (missingReports.length)
+    console.log(`Not offered by Apple (yet): ${missingReports.join(', ')}`);
   if (dryRun) {
     for (const p of plan.slice(0, 20)) console.log('  ' + p.key);
     if (plan.length > 20) console.log(`  … and ${plan.length - 20} more`);
@@ -161,12 +233,17 @@ async function main() {
     return Buffer.from(await res.arrayBuffer());
   };
   const result = await runCopy(plan, {...r2, download});
-  console.log(`Copied ${result.copied}, already there ${result.skipped}, failed ${result.failed.length}.`);
+  console.log(
+    `Copied ${result.copied}, already there ${result.skipped}, failed ${result.failed.length}.`,
+  );
   for (const f of result.failed) console.log(`::error::${f.key}: ${f.error}`);
   if (result.failed.length) process.exitCode = 1;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   main().catch(err => {
     console.error(`asc-reports-copy failed: ${err.message}`);
     process.exit(1);

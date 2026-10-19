@@ -428,6 +428,12 @@ function humanizeCrash(raw) {
   return `${cut.length >= 15 ? cut : head.slice(0, 29)}…`;
 }
 
+// Sentry requests that failed in sentryFailures(). The card still prints the
+// rows it got; `--json` reports the count (crashesFailedRequests), so the
+// signals snapshot can mark its card section partial instead of trusting a
+// short list (planning/signals-phase1-design.md, gap 19).
+let sentryFailedRequests = 0;
+
 async function sentryFailures(builds, cfg) {
   if (!SENTRY_TOKEN) return null;
 
@@ -455,12 +461,19 @@ async function sentryFailures(builds, cfg) {
       const res = await fetch(url, {
         headers: {Authorization: `Bearer ${SENTRY_TOKEN}`},
       });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        sentryFailedRequests++;
+        continue;
+      }
       issues = await res.json();
     } catch {
+      sentryFailedRequests++;
       continue;
     }
-    if (!Array.isArray(issues)) continue;
+    if (!Array.isArray(issues)) {
+      sentryFailedRequests++;
+      continue;
+    }
 
     for (const i of issues) {
       // Warnings are the memory probe and assorted lint-grade noise — not
@@ -1059,7 +1072,19 @@ async function main() {
 
   if (ARGS.json) {
     console.log(
-      JSON.stringify({...data, failures, crashes, anr, owner, ab}, null, 2),
+      JSON.stringify(
+        {
+          ...data,
+          failures,
+          crashes,
+          crashesFailedRequests: sentryFailedRequests,
+          anr,
+          owner,
+          ab,
+        },
+        null,
+        2,
+      ),
     );
     return;
   }
