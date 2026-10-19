@@ -1308,3 +1308,26 @@ module scope. Where a file did not load the `qariah` namespace, `useTranslation`
 
 Not moved: `data/changelog.json` (What's New entries; the review pack leaves it out), the developer-only 5-tap alert,
 and upstream's own English literals.
+
+Sprint 47 Task 7 added the native Arabic text: the home-screen name, the widget text, the Live Activity text, the
+Control Center text and the App Intent (Shortcuts) text. The Arabic comes from the review pack
+`planning/pass-c/arabic-review/native-strings.csv`, through a script. No upstream native source changed (the RFC-021
+seam: a String Catalog entry, or an app resource with the name of the library resource).
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `scripts/native-strings-from-review.mjs` (NEW) + `scripts/__tests__/native-strings-from-review.test.js` (NEW) | Writes the three files below from the CSV (`--check` fails when one is stale). It compares each English part with the text that it replaces, keeps the format specifiers of each key, and fails when two rows give one key different Arabic. It reports the rows that it cannot place | The native text follows the reviewed CSV, byte for byte | ❌ No | Local-only | 47 |
+| `targets/widgets/_shared/Localizable.xcstrings` (Sprint 46 file) | An `ar` localization for 41 keys: the 4 Qariah App Intent keys and 37 upstream widget, Live Activity, control and App Intent keys (rows 4–30). The new entries have only `ar`, so English stays upstream's text. The catalog is in the app target and in the widget target | Arabic widgets and Shortcuts | ✅ Yes — **upstream candidate:** an `ar` String Catalog in Bayaan's widget target (the gender-neutral rows). Qariah then keeps only the feminine forms (القارئة, قارئتك) and the app name. Not opened upstream | Local-only | 47 |
+| `app.config.ts` `locales.ar` + `i18n/native/ar.json` (NEW, generated) | Expo's own `locales` mechanism: `ios.CFBundleDisplayName` and `android.app_name` = "قارئة" (README decision 1, row 1) | The Arabic home-screen name | ❌ No — Qariah name | Local-only | 47 |
+| `ios/Qariah/Supporting/ar.lproj/InfoPlist.strings` (NEW, Expo prebuild output) + `ios/Qariah.xcodeproj/project.pbxproj` | `CFBundleDisplayName = "قارئة";`. The pbxproj has only the five lines that Expo adds for the file (a file reference, an `ar.lproj` group under Supporting, a Resources build file); a second `prebuild --no-clean` adds nothing | Committed native project | ❌ No | Local-only | 47 |
+| `android/app/src/main/res/values-b+ar/strings.xml` (NEW, Expo prebuild output) | `app_name` = "قارئة" | Committed native project | ❌ No | Local-only | 47 |
+| `withQariahNativeStrings.js` (NEW plugin) + `i18n/native/widget-strings.json` (NEW, generated) → `android/app/src/main/res/values-ar/bayaan_widgets.xml` | The Arabic widget-picker text: the labels and descriptions of the four Android widgets of the core set, and "قارئة الآن" (Bayaan Now, off). The file has `tools:ignore="ExtraTranslation"`: the app module has no default for the library's names, and lint reads one module at a time. Expo's `locales` cannot write that attribute | Arabic widget picker | ✅ Yes — the same upstream candidate (a `values-ar` in `modules/bayaan-widgets`) | Local-only | 47 |
+| `scripts/ios-archive.sh` | `--beta` and the public-beta variant also set each `Supporting/<lang>.lproj/InfoPlist.strings` name to "Qariah Beta" / "Qariah PB" (English, as rows 2 and 3 say), and restore and verify the file with the others. Without this, an Arabic device showed "قارئة" for a beta build | A beta must look different from production in every language | ❌ No | Local-only | 47 |
+
+Not placed (the generator lists them): rows 2 and 3 (the beta names stay English; see `ios-archive.sh` above),
+row 13 ("Up next" / "Recent"), row 21 "Default reciter", row 28 "Unavailable reciter" and the standalone "Juz {n}"
+of row 17. Upstream Swift passes these as a `String`, not as a localized key, so no catalog entry can reach them.
+Row 28 "Surah" and "Reciter" share their keys with the parameter titles of rows 20 and 27, which give the definite
+form (السورة, القارئة). Row 9 follows the English that Qariah generates ("listening or bedtime"), so the Arabic
+leaves out "المناسبات". Keys of shipped widgets that the review pack does not have: "Paused" (the Control Center
+control), "Resume" (an App Shortcut title) and the App Shortcut phrases (an `AppShortcuts.xcstrings` would hold them).
