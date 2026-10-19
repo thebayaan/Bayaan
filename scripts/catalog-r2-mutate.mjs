@@ -238,6 +238,9 @@ async function main() {
       Body: body,
       ContentType: 'application/json',
       CacheControl: 'public, max-age=31536000, immutable',
+      // Immutable: never replace a snapshot that an earlier, interrupted
+      // writer left behind (security review, Sprint 47).
+      IfNoneMatch: '*',
     }),
   );
   console.log(`PUT ${historyKey}`);

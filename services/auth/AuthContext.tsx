@@ -14,6 +14,7 @@
  */
 
 import * as Sentry from '@sentry/react-native';
+import {classifySignInFailure} from '@/services/analytics/signInFunnel';
 import React, {
   createContext,
   useCallback,
@@ -124,17 +125,13 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
       if (!result.cancelled && result.error) {
         setLastError(result.error);
         // @ai Qariah (Sprint 47 review): screens show a localized sentence, so
-        // keep the technical text where a later error report can carry it.
-        // Never an OAuth code or token value.
+        // a later error report carries the failure class. Never the raw text:
+        // it can hold a token-endpoint body (signInFunnel.ts).
         Sentry.addBreadcrumb({
           category: 'auth',
           level: 'warning',
           message: 'signIn failed',
-          data: {
-            error: result.error
-              .replace(/(code|token|state)=[^&\s]+/gi, '$1=[redacted]')
-              .slice(0, 160),
-          },
+          data: {reason: classifySignInFailure(result.error)},
         });
       }
       if (__DEV__) console.log('[auth-trace] signIn:status=unauthenticated');
