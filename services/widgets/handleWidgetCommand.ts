@@ -111,7 +111,12 @@ export function defaultDeps(): CommandDeps {
       // replace the source after we start playing.
       await pendingRestoreLoad();
       const store = usePlayerStore.getState();
-      if (expoAudioService.getIsLoaded()) {
+      // @ai Qariah (TECH_DEBT #285): play the source that the player holds.
+      // Android reports isLoaded false while the player buffers, also just
+      // after the restore's seek to the saved position. The reload below then
+      // replaced the held source and started it at the store position.
+      const current = store.queue.tracks[store.queue.currentIndex];
+      if (current?.url && expoAudioService.holdsSource(current.url)) {
         await store.play();
         return;
       }
@@ -237,7 +242,7 @@ export async function playSurah(
   // Ayah 1 means the start of the surah (a widget's "from the beginning").
   const startSec =
     ayah !== null && ayah > 1 && resolvedRewayat
-      ? (await deps.ayahStartSec(resolvedRewayat, surahId, ayah)) ?? 0
+      ? ((await deps.ayahStartSec(resolvedRewayat, surahId, ayah)) ?? 0)
       : 0;
   await deps.playTracks([track], startSec);
   if (resolvedRewayat) deps.startNewChain(reciter, surahId, resolvedRewayat);

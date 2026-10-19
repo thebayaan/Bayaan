@@ -5,7 +5,7 @@ let mockLoaded = false;
 let releaseRestore: () => void = () => undefined;
 
 const mockStore = {
-  queue: {tracks: [{id: 't'}], currentIndex: 0},
+  queue: {tracks: [{id: 't', url: 'u'}], currentIndex: 0},
   playback: {position: 42},
   play: jest.fn(async () => void order.push('play')),
   updateQueue: jest.fn(
@@ -17,8 +17,13 @@ const mockStore = {
 jest.mock('@/services/player/store/playerStore', () => ({
   usePlayerStore: {getState: () => mockStore},
 }));
+// @ai Qariah (TECH_DEBT #285): loadAndPlayCurrent asks if the player holds
+// the current track's source, not if the player reports isLoaded.
 jest.mock('@/services/audio/ExpoAudioService', () => ({
-  expoAudioService: {getIsLoaded: () => mockLoaded},
+  expoAudioService: {
+    getIsLoaded: () => mockLoaded,
+    holdsSource: (url: string) => mockLoaded && url === 'u',
+  },
 }));
 jest.mock('@/services/player/utils/restoreSession', () => ({
   pendingRestoreLoad: () =>
