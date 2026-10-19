@@ -69,7 +69,7 @@ built Info.plist URL schemes `qariah` + `exp+qariah` only.
 **Test cases:** STB, PERF, WID, CAR (Tier 2); DEV-01, DEV-02 if the minimum OS changes.
 **Fork-discipline flags:** native config; Tier 2 owed.
 
-- [ ] Task 3
+- [x] Task 3 — `1506fea5` (#292 share-intent patch), `bb284977` (iOS regen), `845839d4` (#291 plugin options), `3776977f` + `90d5da75` (Android regen, #293 Sentry upload restored for `qariah-main`). #294 stays open (apple-targets 5.0.0 is latest). Boot-gate-lite debug PASS both platforms (`~/claude/.scratch/sprint-47/task3/`). SDK 57 `expo prebuild` cleans by default: use `--no-clean`. Stage 2: no High/Medium; two stale manifest comments fixed in `da60bd8a`.
 
 ### Task 4: Hidden upstream features and What's New (FLG)
 
@@ -85,7 +85,7 @@ Qariah's Listen and Search divergences.
 **Test cases:** FLG (all), LST, SRC, RCP, WID.
 **Fork-discipline flags:** flag-hide, not delete; ledger rows for any new flag.
 
-- [ ] Task 4
+- [x] Task 4 — `1daf3302` (adhkar engine gated on the `adhkar` flag), `e74ba9de` (`adhkar-playing` route guard + ledger section). No 2.3 What's New reaches users. Header overlap did not reproduce; the header repeats counts (owner design decision at GATE 2). Moved to Task 10: `/adhkar` App Link and `qariah://adhkar/…` still reach hidden screens; a reciter link did not navigate on the debug build (share-intent hook?).
 
 ### Task 5: Qariah i18n namespace + Qariah-only screens (S47.2)
 
@@ -166,7 +166,7 @@ upload the bundled copy, TECH_DEBT #298), and write the four keys in order (live
 
 **Story:** S47.4 · **Files:** `app/mushaf.tsx`, `app/mushaf/[page].tsx`, `app/_layout.tsx` link handling, the
 widget link routes.
-**Change:** first re-test each defect on the merged base (upstream #372 gives deep links a back stack). Then fix what
+**Change:** first, the Task 4 findings: (a) on the debug build a reciter deep link did not navigate (the share-intent hook may take every link) — find the cause and fix it if it is not debug-only; (b) guard the `/adhkar` App Link and `qariah://adhkar/…` routes when the `adhkar` flag is off. Then re-test each defect on the merged base (upstream #372 gives deep links a back stack). Then fix what
 remains: a warm `qariah://mushaf?page=N` moves an open reader to page N (#281); a `qariah://mushaf/N` link or the
 Continue Reading widget does not stack a second reader (#282); after a cold link into the reader, iOS has a back
 control or the tab bar, and Android Back stays in the app (#283).
