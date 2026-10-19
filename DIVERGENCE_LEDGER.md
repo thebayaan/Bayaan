@@ -1277,6 +1277,34 @@ accepted it as the baseline on 2026-10-18); a script writes the JSON, and nobody
 | Sign-in and Your Data errors (section P) | The sign-in error box shows `qariah:auth.signInFailed`, not `AuthContext.lastError` (technical English such as "State mismatch (possible CSRF)", kept for the sign-in telemetry). The export and import toasts show `qariah:data.genericError`, not `e.message`; the Sentry captures stay | Arabic users saw raw English | ❌ No | Local-only | 47 |
 | `app/(tabs)/(d.settings)/_layout.tsx` (upstream file, existing Feather back arrow divergence) | The arrow has `style={flipX}` and `accessibilityLabel={t('common:actions.back')}` | In Arabic the arrow pointed away from "back", and VoiceOver read "Back" | ❌ No — the custom arrow is Qariah's | Local-only | 47 |
 
-Left for Task 6: the Qariah literals in upstream files (`i18next-cli lint` lists 21 in 8 files, down from 68 in 19),
-the screen titles "Sign in" and "Your Data" in `app/(tabs)/(d.settings)/_layout.tsx`, and the callers of
-`openExternalUrl` in upstream files that still pass English labels.
+Sprint 47 Task 6 moved the Qariah literals in upstream files to i18n keys (`i18next-cli lint`: 21 → 0 hits).
+Each swap uses the key that the review pack names (`qariah:` for sections A–P, the upstream key for a section Z row),
+and the English of each key equals the old literal, with one exception: the bio toggle "Read more" is now upstream's
+"read more" (`sheets:rewayatInfo.readMore`, section Z row 270). Text is translated at render or call time, never at
+module scope. Where a file did not load the `qariah` namespace, `useTranslation` gets it as one more entry.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `i18n/qariahAppName.ts` (NEW) + `i18n/index.ts` (upstream file) | README decision 1, the app name in Arabic. `branding.appName` does not change (app.config.ts, Sentry and analytics read it). The post-processor `qariahAppName` replaces `branding.appName` with "قارئة" (`qariah:brand.sidebar` of the language) in a translated string when the caller passed `{appName: branding.appName}`. `i18n/index.ts` gets one import, `.use(qariahAppName)` and `withQariahPostProcess(...)` around upstream's `postProcess` value. `getAppDisplayName()` gives the name for places outside `t()` | Arabic showed "Qariah" or "تطبيق Qariah"; "قارئة" alone after a preposition reads "a female reciter" | ⚠️ Partial — a `branding.localizedAppName` seam could replace the post-processor | Local-only | 47 |
+| `i18n/overrides/ar.json` (generated) | Now 106 keys: section U (70 rows; rows 228–229 go to `sheets:reciterPicker.*`, which upstream renamed; rows 254–255 keep upstream), the Arabic twins of the four English restorations (three from `qariah:` keys, one from row 245), and "تطبيق" before `{{appName}}` in 18 upstream sentences (brand labels keep "قارئة" alone: the Curated badge, "Qariah Essentials", the credits footer). The generator holds these rules; the review pack CSV gained rows 300–304 (list words, "Get started", the welcome headline) | Feminine forms and decision 1 without an edit of upstream locale files | ✅ Yes (with the overlay seam above) | Local-only | 47 |
+| `i18n/qariahList.ts` (NEW) | `formatList` ("a, b, and c" / "أ، ب، وج") and `formatCommaList` from `qariah:list.*`; `V1RestoreModal` uses them instead of upstream's a11y separator | Hermes has no `Intl.ListFormat`; Task 5 lost the English "and" | ❌ No | Local-only | 47 |
+| `app/(tabs)/_layout.tsx` (upstream file) | Tab labels `qariah:tabs.listen` / `qariah:tabs.mushaf` (iOS, Android, tablet) | Arabic tab names | ❌ No — Qariah tab names | Local-only | 47 |
+| `app/(tabs)/(d.settings)/_layout.tsx` (upstream file) | Titles `qariah:settings.screens.signIn` / `.yourData` | Arabic screen titles | ❌ No | Local-only | 47 |
+| `app/(tabs)/(d.settings)/index.tsx` (upstream file) | Account section, Background Playback row, debug-ID row, toast and alert, support e-mail subjects and its alert → `qariah:` keys; the Account chevrons mirror (`flipX`) | Arabic Settings | ❌ No | Local-only | 47 |
+| `app/(tabs)/(d.settings)/about.tsx` (upstream file) | The three Qariah bodies and the version label → `qariah:about.*` (the 5-tap Sentry alert stays English) | Arabic About | ❌ No | Local-only | 47 |
+| `app/(tabs)/(d.settings)/credits.tsx` (upstream file) | "Built on" Bayaan credit → `qariah:credits.*` through `i18n.t` (keeps `getCredits` typed for `settings`, so `i18next-cli extract` scopes its keys) | Arabic Credits | ❌ No | Local-only | 47 |
+| `app/(tabs)/(c.collection)/index.tsx`, `collection/notes.tsx` (upstream files) | Personal Notes / Reflections labels, titles, empty texts, reflection count → `qariah:notes.*` | Arabic Collection | ❌ No | Local-only | 47 |
+| `app/(tabs)/(a.home)/reciter/browse.tsx`, `components/browse/BrowseReciters.tsx` (upstream files) | Translation title, surah recitation count → `qariah:browse.*` | Arabic Browse | ❌ No | Local-only | 47 |
+| `components/RecitersView.tsx` (upstream file) | Eight Qariah row titles → `qariah:homeRows.*` | Arabic Listen tab | ❌ No | Local-only | 47 |
+| `components/hero/RandomRecitationHero.tsx` (upstream file) | "Shuffle" → `common:actions.shuffle` (row 269) | Arabic hero | ❌ No | Local-only | 47 |
+| `services/dataService.ts` (upstream file) + comments in `components/SurahItem.tsx`, `components/cards/SurahCard.tsx` | `formatAyahRange` returns `i18n.t('qariah:ayahRange.single' / '.range')` at call time | Arabic ayah ranges | ❌ No | Local-only | 47 |
+| `components/reciter-profile/components/ReciterHeader/index.tsx` (upstream file) | Recitation count, translation chip, bio hints → `qariah:reciter.*`; bio toggle → `common:actions.showLess` / `sheets:rewayatInfo.readMore` | Arabic reciter profile | ❌ No | Local-only | 47 |
+| `components/sheets/VerseActionsSheet.tsx` (upstream file) | `QARIAH_SCREEN_TITLES` → `QARIAH_SCREEN_TITLE_KEYS` (resolved with `t()` at render); note and reflection entries, sign-in alert → `qariah:verseActions.*`, `common:actions.cancel` | Arabic verse actions | ❌ No | Local-only | 47 |
+| `components/sheets/VerseNoteSheet.tsx`, `verse-actions/NoteContent.tsx`, `verse-actions/CommunityReflectionsContent.tsx` (upstream files) | Publishing hint, "Saving…", reflection buttons, the link label → `qariah:` keys | Arabic note editor | ❌ No | Local-only | 47 |
+| `components/SurahsView.tsx`, `components/mushaf/main.tsx`, `components/player/v2/PlayerContent/QueueList.tsx`, `ControlButtons/index.tsx` (upstream files) | Qariah a11y labels → `qariah:a11y.*`, `reader:mushaf.settings`, `common:terms.queue` (`ControlButtons` gets `useTranslation`) | Arabic VoiceOver / TalkBack | ❌ No | Local-only | 47 |
+| `components/ErrorBoundary.tsx` (upstream file) | The #455 screen → `common:status.error`, `qariah:errorBoundary.*`, `settings:mushafSettings.fallback.retry` via `i18n.t`; the reference id has no post-processing, so it keeps Latin digits | Arabic error screen | ❌ No | Local-only | 47 |
+| `data/onboardingPages.ts` (upstream file) | Qariah page copy → `qariah:onboarding.*` | Arabic What's New pages | ❌ No | Local-only | 47 |
+| `components/tablet/TabletSidebar.tsx` (upstream file) | Brand text `getAppDisplayName()` instead of `branding.appName` | "قارئة" in the Arabic sidebar | ❌ No | Local-only | 47 |
+
+Not moved: `data/changelog.json` (What's New entries; the review pack leaves it out), the developer-only 5-tap alert,
+and upstream's own English literals.
