@@ -59,6 +59,7 @@ import {
   getTrackArtistDisplay,
 } from '@/i18n/format';
 import {forceLTR} from '@/utils/rtl';
+import {invertLtrNativeSlider} from '@/i18n/qariahIosLanguage'; // Qariah
 import {getRecitationStyleLabel} from '@/components/player/v2/recitationStyle';
 // @ai-end
 
@@ -397,6 +398,8 @@ export const TabletPlayerControlsColumn: React.FC<
           <View style={[styles.block, forceLTR]}>
             <Slider
               style={styles.slider}
+              // Qariah: stays left to right when UIKit runs RTL (iOS Arabic).
+              inverted={invertLtrNativeSlider}
               minimumValue={0}
               maximumValue={progress.duration || 1}
               tapToSeek

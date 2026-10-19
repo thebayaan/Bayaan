@@ -8,6 +8,7 @@ import {useProgress} from '@/services/player/store/progressStore';
 // @ai-start
 import {localizeDigits} from '@/i18n/format';
 import {forceLTR} from '@/utils/rtl';
+import {invertLtrNativeSlider} from '@/i18n/qariahIosLanguage'; // Qariah
 // @ai-end
 
 // @ai-start
@@ -72,6 +73,8 @@ export const ProgressBar = React.memo(() => {
       </View>
       <Slider
         style={styles.slider}
+        // Qariah: stays left to right when UIKit runs RTL (iOS Arabic).
+        inverted={invertLtrNativeSlider}
         minimumValue={0}
         maximumValue={progress.duration || 1}
         tapToSeek

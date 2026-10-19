@@ -11,6 +11,8 @@ import {
   isAppLanguage,
   type AppLanguage,
 } from './languages';
+// Qariah: the iOS per-app language (i18n/qariahIosLanguage.ts).
+import {syncIosAppLanguage} from './qariahIosLanguage';
 
 export {SUPPORTED_LANGUAGES, type AppLanguage};
 export type LanguagePreference = 'system' | AppLanguage;
@@ -129,7 +131,10 @@ export function languageChangeRequiresRestart(
 export function setLanguagePreference(preference: LanguagePreference): boolean {
   storage.set(PREFERENCE_KEY, preference);
   applyDirection(resolveLanguage(preference));
-  return languageChangeRequiresRestart(preference);
+  // Qariah: the iOS per-app language follows the choice, so UIKit's natural
+  // text alignment matches the layout (i18n/qariahIosLanguage.ts).
+  const iosLanguageChanged = syncIosAppLanguage(preference);
+  return languageChangeRequiresRestart(preference) || iosLanguageChanged;
 }
 
 /**
@@ -140,4 +145,6 @@ export function setLanguagePreference(preference: LanguagePreference): boolean {
  */
 export function bootstrapDirection(): void {
   applyDirection(currentLanguage);
+  // Qariah: also for a choice made before the iOS per-app language sync.
+  syncIosAppLanguage(getLanguagePreference());
 }

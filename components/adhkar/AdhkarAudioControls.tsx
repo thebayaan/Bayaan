@@ -21,6 +21,7 @@ import Color from 'color';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {forceLTR} from '@/utils/rtl';
+import {invertLtrNativeSlider} from '@/i18n/qariahIosLanguage'; // Qariah
 import {hasAudio} from '@/utils/adhkarAudio';
 // @ai-end
 
@@ -202,6 +203,8 @@ export const AdhkarAudioControls: React.FC<AdhkarAudioControlsProps> =
             style={[styles.progressRow, forceLTR]}>
             <Slider
               style={styles.slider}
+              // Qariah: stays left to right when UIKit runs RTL (iOS Arabic).
+              inverted={invertLtrNativeSlider}
               value={isCurrent ? progress : 0}
               disabled={!isCurrent}
               onSlidingStart={handleSliderStart}
