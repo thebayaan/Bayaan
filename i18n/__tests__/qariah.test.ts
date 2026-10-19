@@ -4,6 +4,8 @@
 // same placeholders, every plural category) run for the `qariah` namespace in
 // locales.test.ts as well, because it is part of `namespaces`. This suite
 // pins the Qariah-specific rules.
+import {execFileSync} from 'node:child_process';
+import {resolve} from 'node:path';
 import {resources, namespaces} from '../resources';
 import {
   QARIAH_OVERRIDES,
@@ -45,6 +47,17 @@ function upstreamTree(language: string, ns: string): LocaleTree {
 const upstreamNamespaces: string[] = namespaces.filter(ns => ns !== 'qariah');
 
 describe('qariah namespace', () => {
+  it('matches the review pack (the generator leaves it byte-identical)', () => {
+    const script = resolve(
+      __dirname,
+      '../../scripts/i18n-qariah-from-review.mjs',
+    );
+    // Throws (and so fails) when the JSON differs from what the CSV gives.
+    expect(() =>
+      execFileSync(process.execPath, [script, '--check'], {stdio: 'pipe'}),
+    ).not.toThrow();
+  });
+
   const en = flatten(resources.en.qariah as LocaleTree);
   const ar = flatten(resources.ar.qariah as LocaleTree);
 
