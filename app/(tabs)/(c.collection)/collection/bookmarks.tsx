@@ -37,6 +37,10 @@ import {flipX} from '@/utils/rtl';
 import {restoreSavedRewayah} from '@/services/verse-annotations/restoreSavedRewayah';
 import {describeSavedVerseNow} from '@/hooks/useSavedVerseDescription';
 import {
+  trackVerseBookmarkToggled,
+  versesOfSaved,
+} from '@/services/analytics/verseAnnotationEvents'; // @ai TECH_DEBT #297
+import {
   savedVerseRouteParams,
   savedVerseSubtitle,
 } from '@/services/verse-annotations/unitAnnotations';
@@ -99,6 +103,7 @@ const BookmarksScreen = () => {
   const handleRemoveBookmark = useCallback(async (bookmark: VerseBookmark) => {
     await verseAnnotationService.removeBookmark(bookmark.verseKey);
     useVerseAnnotationsStore.getState().removeBookmark(bookmark.verseKey);
+    trackVerseBookmarkToggled(versesOfSaved(bookmark), false); // @ai TECH_DEBT #297
     setBookmarks(prev => prev.filter(b => b.bookmark.id !== bookmark.id));
   }, []);
 

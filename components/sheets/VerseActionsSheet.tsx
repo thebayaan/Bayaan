@@ -106,6 +106,10 @@ import {flipX} from '@/utils/rtl';
 // @ai-end
 import {CommunityReflectionsContent} from './verse-actions/CommunityReflectionsContent';
 import {isFeatureEnabled} from '@/config/featureFlags';
+import {
+  trackVerseNoteDeleted,
+  versesOfSaved,
+} from '@/services/analytics/verseAnnotationEvents'; // @ai TECH_DEBT #297
 
 const surahData = require('@/data/surahData.json');
 
@@ -527,6 +531,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
         // syncDeleteToQf deletes the QF note, and its QuranReflect post.
         await syncDeleteToQf(n);
         await verseAnnotationService.deleteNoteById(n.id);
+        trackVerseNoteDeleted(versesOfSaved(n)); // @ai TECH_DEBT #297
       }
       const store = useVerseAnnotationsStore.getState();
       for (const key of noteKeys) {

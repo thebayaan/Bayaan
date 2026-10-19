@@ -44,6 +44,12 @@ import {
 } from '@/components/share/useVerseSelection';
 import {addSelectionNote} from './verse-actions/selectionAnnotations';
 // @ai-end
+// @ai Qariah (TECH_DEBT #297): note analytics, one call per user action.
+import {
+  trackVerseNoteCreated,
+  trackVerseNoteDeleted,
+  versesOfSaved,
+} from '@/services/analytics/verseAnnotationEvents';
 
 // @ai-start
 export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
@@ -280,6 +286,7 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
         for (const vk of allKeys) {
           store.addNote(vk, rewayah); // @ai: the rewayah the row is saved in
         }
+        trackVerseNoteCreated({keys: allKeys, rewayahId: noteRewayah}); // @ai
         pushNewNote(localNote);
       } else {
         // @ai-start
@@ -324,6 +331,10 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
       await syncDeleteToQf(loadedNote);
     }
     await verseAnnotationService.deleteNoteById(noteId);
+    // @ai Qariah (TECH_DEBT #297): the note's own verses, else the payload's.
+    trackVerseNoteDeleted(
+      loadedNote ? versesOfSaved(loadedNote) : {keys: [verseKey]},
+    );
     const remaining =
       await verseAnnotationService.getNotesCountForVerse(verseKey);
     if (remaining === 0) {

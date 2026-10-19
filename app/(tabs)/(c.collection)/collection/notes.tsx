@@ -34,6 +34,10 @@ import {getSurahDisplayName} from '@/i18n/format';
 import {flipX} from '@/utils/rtl';
 import {describeSavedVerseNow} from '@/hooks/useSavedVerseDescription';
 import {savedVerseSubtitle} from '@/services/verse-annotations/unitAnnotations';
+import {
+  trackVerseNoteDeleted,
+  versesOfSaved,
+} from '@/services/analytics/verseAnnotationEvents'; // @ai TECH_DEBT #297
 // @ai-end
 
 interface NoteData {
@@ -135,6 +139,7 @@ const NotesScreen = () => {
     // because QF never received the delete (sprint-20 round-2 bug B).
     await syncDeleteToQf(note);
     await verseAnnotationService.deleteNoteById(note.id);
+    trackVerseNoteDeleted(versesOfSaved(note)); // @ai TECH_DEBT #297
     const remaining = await verseAnnotationService.getNotesCountForVerse(
       note.verseKey,
     );
