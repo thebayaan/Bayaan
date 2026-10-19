@@ -19,7 +19,7 @@ import {getPlayAccessToken} from '../../lib/google-play-auth.mjs';
 import {retryBusy} from '../../lib/ab-card.mjs';
 import {ghApi} from '../../lib/triage-common.mjs';
 import {signalsBucket} from './bucket.mjs';
-import {addDays, laDate} from './rules.mjs';
+import {addDays, asOfFor, asOfSQL, laDate} from './rules.mjs';
 
 const pexecFile = promisify(execFile);
 
@@ -65,6 +65,7 @@ const lazy = make => {
  */
 export function makeContext({date, env = process.env, now = new Date()} = {}) {
   const runDate = date || laDate(now);
+  const asOf = asOfFor(runDate, now);
   const cfg = JSON.parse(readFileSync(resolve(ROOT, ROLLOUT_CONFIG), 'utf8'));
 
   const ph = lazy(() => {
@@ -82,6 +83,9 @@ export function makeContext({date, env = process.env, now = new Date()} = {}) {
     date: runDate,
     dataThrough: addDays(runDate, -1),
     now,
+    /** The ingestion cut-off (lib/rules.mjs). Put ctx.asOfSQL in EVERY events query. */
+    asOf,
+    asOfSQL: asOfSQL(asOf),
     env,
     cfg,
     root: ROOT,
@@ -97,10 +101,19 @@ export function makeContext({date, env = process.env, now = new Date()} = {}) {
     /** Sentry: {org, project, host, call(path)}; null without a key. */
     sentry: () => sentryFn(),
 
-    /** A Play Reporting API token (read-only scope), minted once. */
+    /**
+     * A Play Reporting API token (read-only scope), minted once. The error
+     * message is replaced: a JSON parse error of a broken key quotes the first
+     * characters of the key, which scrub() cannot recognise.
+     */
     async playToken() {
-      if (!playToken)
-        playToken = await getPlayAccessToken({scope: 'reporting', env});
+      if (!playToken) {
+        try {
+          playToken = await getPlayAccessToken({scope: 'reporting', env});
+        } catch (e) {
+          throw new Error(`Play auth failed (${e?.name || 'Error'}${e?.code ? ` ${e.code}` : ''})`);
+        }
+      }
       return playToken;
     },
 

@@ -80,6 +80,7 @@ export function composeSchema(sections = SECTIONS) {
       'generatedAt',
       'date',
       'dataThrough',
+      'asOf',
       'tz',
       'git',
       'rules',
@@ -91,6 +92,7 @@ export function composeSchema(sections = SECTIONS) {
       generatedAt: {type: 'string', format: 'date-time'},
       date: {$ref: '#/$defs/laDate'},
       dataThrough: {$ref: '#/$defs/laDate'},
+      asOf: {type: 'string'},
       tz: {const: 'America/Los_Angeles'},
       git: {
         type: 'object',
