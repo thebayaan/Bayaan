@@ -1,13 +1,18 @@
-import React, {useState, useCallback} from 'react';
+import React, {useMemo, useState, useCallback} from 'react';
 import {View, Text, Pressable} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import {ScaledSheet} from 'react-native-size-matters';
+import {useTranslation} from 'react-i18next';
 import {Theme} from '@/utils/themeUtils';
 import {useTheme} from '@/hooks/useTheme';
 import {ReciterImage} from '@/components/ReciterImage';
 import {ReciterHeaderProps} from '@/components/reciter-profile/types';
 import {Link} from 'expo-router';
 import {USE_GLASS} from '@/hooks/useGlassProps';
+import {Reciter} from '@/data/reciterData';
+// @ai-start
+import {getReciterDisplayName} from '@/i18n/format';
+// @ai-end
 
 /**
  * Bio paragraph length above which the "Read more" toggle appears.
@@ -15,20 +20,39 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
  */
 const BIO_TRUNCATE_CHARS = 240;
 
+function countUniqueSurahs(reciter: Reciter): number {
+  const ids = new Set<number>();
+  for (const rewayah of reciter.rewayat) {
+    for (const id of rewayah.surah_list) {
+      if (id != null) ids.add(id);
+    }
+  }
+  return ids.size;
+}
+
+// @ai-start
 export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
   reciter,
   showSearch,
   insets,
 }) => {
   const {theme} = useTheme();
+  const {t} = useTranslation('player');
   const styles = createStyles(theme);
 
-  const topPadding = showSearch
-    ? moderateScale(15)
-    : USE_GLASS
-      ? moderateScale(10)
-      : insets.top + moderateScale(50);
+  const surahCount = useMemo(() => countUniqueSurahs(reciter), [reciter]);
+  const rewayatCount = reciter.rewayat.length;
+  const metaParts: string[] = [];
+  if (surahCount > 0) {
+    metaParts.push(t('reciterProfile.surahCount', {count: surahCount}));
+  }
+  if (rewayatCount > 0) {
+    metaParts.push(t('reciterProfile.rewayatCount', {count: rewayatCount}));
+  }
 
+  // @ai-start Qariah (Sprint 6, Sprint 15 S15.5): recitations count,
+  // narration tag line, country / translation chips and the bio, shown under
+  // upstream's editorial header (#378). English copy until Tasks 5-6.
   // Sprint 6 — surface post-filter recitations count + narration tag line.
   // Optional fields, hidden when missing.
   const recitationsCount = reciter.recitationsCount ?? null;
@@ -54,33 +78,43 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
     : !bioNeedsTruncation || bioExpanded
       ? bioRaw
       : bioRaw.slice(0, BIO_TRUNCATE_CHARS).trimEnd() + '…';
+  // @ai-end
+
+  const topPadding = showSearch
+    ? moderateScale(15)
+    : USE_GLASS
+      ? moderateScale(8)
+      : insets.top + moderateScale(50);
+
+  const image = (
+    <View>
+      <ReciterImage
+        reciterName={reciter.name}
+        imageUrl={reciter.image_url || undefined}
+        style={styles.reciterImage}
+        profileIconSize={moderateScale(24)}
+      />
+    </View>
+  );
 
   return (
     <View style={[styles.container, {paddingTop: topPadding}]}>
-      {USE_GLASS ? (
-        <Link.AppleZoomTarget>
-          <View>
-            <ReciterImage
-              reciterName={reciter.name}
-              imageUrl={reciter.image_url || undefined}
-              style={styles.reciterImage}
-              profileIconSize={moderateScale(48)}
-            />
-          </View>
-        </Link.AppleZoomTarget>
-      ) : (
-        <View>
-          <ReciterImage
-            reciterName={reciter.name}
-            imageUrl={reciter.image_url || undefined}
-            style={styles.reciterImage}
-            profileIconSize={moderateScale(48)}
-          />
-        </View>
-      )}
-      <Text style={styles.reciterName} numberOfLines={2}>
-        {reciter.name}
+      <View style={styles.metaRow}>
+        {USE_GLASS ? (
+          <Link.AppleZoomTarget>{image}</Link.AppleZoomTarget>
+        ) : (
+          image
+        )}
+        {metaParts.length > 0 ? (
+          <Text style={styles.meta} numberOfLines={1}>
+            {metaParts.join(' · ')}
+          </Text>
+        ) : null}
+      </View>
+      <Text style={styles.reciterName} numberOfLines={3}>
+        {getReciterDisplayName(reciter)}
       </Text>
+      {/* @ai-start Qariah (Sprint 6, Sprint 15 S15.5) */}
       {recitationsCount !== null && recitationsCount > 0 ? (
         <Text style={styles.reciterMeta} numberOfLines={1}>
           {recitationsCount === 1
@@ -94,7 +128,6 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
         </Text>
       ) : null}
 
-      {/* Sprint 15 (S15.5) — country + translation chip row. */}
       {(country || translation) && (
         <View style={styles.chipRow}>
           {country ? (
@@ -114,7 +147,7 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
         </View>
       )}
 
-      {/* Sprint 15 (S15.5) — bio (collapsed by default; expand on tap when long). */}
+      {/* Bio: collapsed by default; expand on tap when long. */}
       {bioDisplayed ? (
         <Pressable
           onPress={bioNeedsTruncation ? handleToggleBio : undefined}
@@ -137,37 +170,51 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
           </Text>
         </Pressable>
       ) : null}
+      {/* @ai-end */}
     </View>
   );
 };
+// @ai-end
 
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
     container: {
-      alignItems: 'center',
+      alignItems: 'flex-start',
       paddingHorizontal: moderateScale(20),
-      paddingBottom: moderateScale(6),
+      paddingBottom: moderateScale(4),
       backgroundColor: theme.colors.background,
     },
+    metaRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(10),
+    },
     reciterImage: {
-      width: moderateScale(110),
-      height: moderateScale(110),
-      borderRadius: moderateScale(14),
+      width: moderateScale(48),
+      height: moderateScale(48),
+      borderRadius: moderateScale(12),
+    },
+    meta: {
+      flexShrink: 1,
+      fontSize: moderateScale(12),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.textSecondary,
     },
     reciterName: {
-      fontSize: moderateScale(20),
-      fontFamily: 'Manrope-SemiBold',
+      fontSize: moderateScale(32),
+      fontFamily: 'Manrope-ExtraBold',
       color: theme.colors.text,
-      textAlign: 'center',
-      marginTop: moderateScale(10),
-      lineHeight: moderateScale(26),
+      lineHeight: moderateScale(38),
+      letterSpacing: -0.5,
+      marginTop: moderateScale(14),
     },
+    // @ai-start Qariah (Sprint 6, Sprint 15 S15.5). Start-aligned to follow
+    // upstream's editorial header (#378); the Qariah rows were centred before.
     reciterMeta: {
       fontSize: moderateScale(13),
       fontFamily: 'Manrope-Medium',
       color: theme.colors.textSecondary ?? theme.colors.text,
       opacity: 0.7,
-      textAlign: 'center',
       marginTop: moderateScale(4),
       lineHeight: moderateScale(18),
     },
@@ -176,14 +223,13 @@ const createStyles = (theme: Theme) =>
       fontFamily: 'Manrope-Regular',
       color: theme.colors.textSecondary ?? theme.colors.text,
       opacity: 0.55,
-      textAlign: 'center',
       marginTop: moderateScale(2),
       lineHeight: moderateScale(16),
     },
     chipRow: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      justifyContent: 'center',
+      justifyContent: 'flex-start',
       gap: moderateScale(6),
       marginTop: moderateScale(10),
     },
@@ -218,14 +264,12 @@ const createStyles = (theme: Theme) =>
     },
     bioContainer: {
       marginTop: moderateScale(12),
-      paddingHorizontal: moderateScale(4),
     },
     bioText: {
       fontSize: moderateScale(13),
       fontFamily: 'Manrope-Regular',
       color: theme.colors.text,
       opacity: 0.78,
-      textAlign: 'center',
       lineHeight: moderateScale(19),
     },
     bioToggle: {
@@ -234,4 +278,5 @@ const createStyles = (theme: Theme) =>
       color: theme.colors.primary ?? theme.colors.text,
       opacity: 1,
     },
+    // @ai-end
   });

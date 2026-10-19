@@ -64,9 +64,19 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAdhkarStore} from '@/store/adhkarStore';
 import {AdhkarBentoCard} from '@/components/adhkar/AdhkarBentoCard';
+import {
+  ADHKAR_TILE_GAP,
+  ADHKAR_TILE_WIDTH,
+  AdhkarNowPlayingCard,
+  useHasAdhkarSession,
+} from '@/components/adhkar/AdhkarNowPlayingCard';
 import {SuperCategory} from '@/types/adhkar';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
+// @ai-end
 
 /**
  * Fallback row order used when `branding.homeRowConfig` is undefined.
@@ -112,6 +122,7 @@ const MemoizedFlatList = React.memo(
     onPlaylistPress,
     onCountryPress,
     onTranslationPress,
+    showAdhkarTile,
   }: {
     data: SectionItem[];
     variant:
@@ -128,6 +139,8 @@ const MemoizedFlatList = React.memo(
     onPlaylistPress?: (playlist: UserPlaylist) => void;
     onCountryPress?: (country: CountryInfo) => void;
     onTranslationPress?: (translation: TranslationInfo) => void;
+    showAdhkarTile?: boolean;
+    theme: Theme;
   }) => (
     <FlatList
       data={data}
@@ -161,6 +174,13 @@ const MemoizedFlatList = React.memo(
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.sectionContent}
+      ListHeaderComponent={
+        showAdhkarTile ? (
+          <View style={{flex: 1}}>
+            <AdhkarNowPlayingCard variant="tile" />
+          </View>
+        ) : null
+      }
       removeClippedSubviews={true}
       maxToRenderPerBatch={5}
       windowSize={3}
@@ -180,7 +200,15 @@ const MemoizedFlatList = React.memo(
                   : variant === 'playlist'
                     ? 120
                     : 140;
-        return {length, offset: length * index, index};
+        return {
+          length,
+          offset:
+            length * index +
+            (showAdhkarTile && variant === 'recent'
+              ? ADHKAR_TILE_WIDTH + ADHKAR_TILE_GAP
+              : 0),
+          index,
+        };
       }}
     />
   ),
@@ -191,11 +219,14 @@ const MemoizedFlatList = React.memo(
     prevProps.onRewayatPress === nextProps.onRewayatPress &&
     prevProps.onPlaylistPress === nextProps.onPlaylistPress &&
     prevProps.onCountryPress === nextProps.onCountryPress &&
-    prevProps.onTranslationPress === nextProps.onTranslationPress,
+    prevProps.onTranslationPress === nextProps.onTranslationPress &&
+    prevProps.showAdhkarTile === nextProps.showAdhkarTile &&
+    prevProps.theme === nextProps.theme,
 );
 
 MemoizedFlatList.displayName = 'MemoizedFlatList';
 
+// @ai-start
 const RenderSectionItem = React.memo(
   ({
     item,
@@ -225,6 +256,7 @@ const RenderSectionItem = React.memo(
     onTranslationPress?: (translation: TranslationInfo) => void;
   }) => {
     const {theme} = useTheme();
+    const {t} = useTranslation(['home', 'common']);
 
     // Derive reciter ID for follow-along badge
     const reciterId =
@@ -244,8 +276,8 @@ const RenderSectionItem = React.memo(
                 ? (item.reciter?.image_url ?? undefined)
                 : undefined
             }
-            reciterName={item.uploadArtist || 'My Recitations'}
-            surahName={item.uploadTitle || 'Upload'}
+            reciterName={item.uploadArtist || t('home.myRecitations')}
+            surahName={item.uploadTitle || t('home.upload')}
             trackId={`upload:${item.userRecitationId}`}
             reciterId={item.reciter?.id || '__uploads__'}
             surahId={item.surah?.id || 0}
@@ -265,8 +297,8 @@ const RenderSectionItem = React.memo(
       return (
         <RecentReciterCard
           imageUrl={item.reciter.image_url ?? undefined}
-          reciterName={item.reciter.name}
-          surahName={item.surah.name}
+          reciterName={getReciterDisplayName(item.reciter)}
+          surahName={getSurahDisplayName(item.surah)}
           trackId={`${item.reciter.id}:${item.surah.id}`}
           reciterId={item.reciter.id}
           surahId={item.surah.id}
@@ -283,7 +315,7 @@ const RenderSectionItem = React.memo(
       return (
         <CircularReciterCard
           imageUrl={reciter.image_url ?? undefined}
-          name={reciter.name}
+          name={getReciterDisplayName(reciter)}
           onPress={() => onReciterPress(reciter)}
           showFollowAlong={showFollowAlong}
         />
@@ -372,10 +404,12 @@ const RenderSectionItem = React.memo(
     );
   },
 );
+// @ai-end
 
 RenderSectionItem.displayName = 'RenderSectionItem';
 
 // Memoize the section component
+// @ai-start
 const Section = React.memo(
   ({
     title,
@@ -387,6 +421,7 @@ const Section = React.memo(
     onCountryPress,
     onTranslationPress,
     onClear,
+    showAdhkarTile,
     theme,
   }: {
     title: string;
@@ -406,9 +441,11 @@ const Section = React.memo(
     onCountryPress?: (country: CountryInfo) => void;
     onTranslationPress?: (translation: TranslationInfo) => void;
     onClear?: () => void;
+    showAdhkarTile?: boolean;
     theme: Theme;
   }) => {
-    if (!data.length) return null;
+    const {t} = useTranslation(['home', 'common']);
+    if (!data.length && !showAdhkarTile) return null;
 
     return (
       <View style={styles.section}>
@@ -416,7 +453,7 @@ const Section = React.memo(
           <Text style={[styles.sectionTitle, {color: theme.colors.text}]}>
             {title}
           </Text>
-          {onClear && (
+          {onClear && data.length > 0 && (
             <Pressable onPress={onClear} hitSlop={8}>
               <Text
                 style={[
@@ -427,7 +464,7 @@ const Section = React.memo(
                       .toString(),
                   },
                 ]}>
-                Clear
+                {t('common:actions.clear')}
               </Text>
             </Pressable>
           )}
@@ -440,6 +477,8 @@ const Section = React.memo(
           onPlaylistPress={onPlaylistPress}
           onCountryPress={onCountryPress}
           onTranslationPress={onTranslationPress}
+          showAdhkarTile={showAdhkarTile}
+          theme={theme}
         />
       </View>
     );
@@ -453,8 +492,10 @@ const Section = React.memo(
     prevProps.onCountryPress === nextProps.onCountryPress &&
     prevProps.onTranslationPress === nextProps.onTranslationPress &&
     prevProps.onClear === nextProps.onClear &&
+    prevProps.showAdhkarTile === nextProps.showAdhkarTile &&
     prevProps.theme === nextProps.theme,
 );
+// @ai-end
 
 Section.displayName = 'Section';
 
@@ -476,12 +517,15 @@ function seededShuffle<T>(array: T[], seed: number): T[] {
   return shuffled;
 }
 
+// @ai-start
 function RecitersView({onReciterPress}: RecitersViewProps) {
   const {theme} = useTheme();
+  const {t} = useTranslation(['home', 'common']);
   const bottomInset = useBottomInset();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const recentTracks = useRecentlyPlayedStore(s => s.recentTracks);
+  const showAdhkarTile = useHasAdhkarSession();
   const {favoriteReciters} = useFavoriteReciters();
   const {lovedTracks} = useLoved();
   const downloads = useDownloadStore(state => state.downloads);
@@ -729,13 +773,14 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
    */
   const rowNodes: Record<HomeRowId, React.ReactNode> = {
     'continue-listening':
-      validRecentTracks.length > 0 ? (
+      validRecentTracks.length > 0 || showAdhkarTile ? (
         <Section
-          title="Continue Listening"
+          title={t('home.continueListening')}
           data={validRecentTracks}
           variant="recent"
           onReciterPress={onReciterPress}
           onClear={handleClearRecentTracks}
+          showAdhkarTile={showAdhkarTile}
           theme={theme}
         />
       ) : null,
@@ -743,7 +788,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     'new-to-quran':
       showNewToQuran && beginnerFriendlyReciters.length > 0 ? (
         <Section
-          title="New to Quran? Start Here"
+          title={t('home.newToQuran')}
           data={beginnerFriendlyReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -754,7 +799,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     favorites:
       favoriteRecitersSection.length > 0 ? (
         <Section
-          title="Your Favorites"
+          title={t('home.yourFavorites')}
           data={favoriteRecitersSection}
           variant="circular"
           onReciterPress={onReciterPress}
@@ -765,7 +810,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     featured:
       featuredReciters.length > 0 ? (
         <Section
-          title="Featured Reciters"
+          title={t('home.featuredReciters')}
           data={featuredReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -780,7 +825,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, {color: theme.colors.text}]}>
-              Adhkar
+              {t('common:terms.adhkar')}
             </Text>
             <Pressable
               onPress={() => router.push('/(tabs)/(a.home)/adhkar')}
@@ -794,7 +839,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
                       .toString(),
                   },
                 ]}>
-                See More
+                {t('home.seeMore')}
               </Text>
             </Pressable>
           </View>
@@ -812,7 +857,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     'follow-along':
       followAlongReciters.length > 0 ? (
         <Section
-          title="Follow Along"
+          title={t('home.followAlong')}
           data={followAlongReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -823,7 +868,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     playlists:
       playlists.length > 0 ? (
         <Section
-          title="Your Playlists"
+          title={t('home.yourPlaylists')}
           data={seededShuffle(playlists, sessionSeed + 8).slice(0, 10)}
           variant="playlist"
           onReciterPress={onReciterPress}
@@ -835,7 +880,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     exclusives:
       bayaanOriginalsReciters.length > 0 ? (
         <Section
-          title="Exclusives"
+          title={t('home.exclusives')}
           data={bayaanOriginalsReciters}
           variant="featured"
           onReciterPress={onReciterPress}
@@ -846,7 +891,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     tajweed:
       tajweedReciters.length > 0 ? (
         <Section
-          title="Best for Tajweed"
+          title={t('home.bestForTajweed')}
           data={tajweedReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -857,7 +902,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     memorization:
       memorizationReciters.length > 0 ? (
         <Section
-          title="Best for Memorization"
+          title={t('home.bestForMemorization')}
           data={memorizationReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -868,10 +913,13 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     // Bayaan titles this row "Explore by Rewayah"; Qariah uses
     // "Browse by Rewaya" (no trailing h, "Browse" not "Explore" for
     // header consistency with Country / Translation / Surahs).
+    // @ai Pass C: upstream's key is kept so Arabic gets its translation. Task 6
+    // (Sprint 47) restores the Qariah English wording through the qariah
+    // override bundle (`home.exploreByRewayah` = "Browse by Rewaya").
     rewayat:
       rewayatTypes.length > 0 ? (
         <Section
-          title="Browse by Rewaya"
+          title={t('home.exploreByRewayah')}
           data={rewayatTypes}
           variant="rewayat"
           onReciterPress={onReciterPress}
@@ -883,7 +931,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     collection:
       collectionReciters.length > 0 ? (
         <Section
-          title="From your Collection"
+          title={t('home.fromYourCollection')}
           data={collectionReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -1026,6 +1074,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     </ScrollView>
   );
 }
+// @ai-end
 
 // Module-level helpers to keep the renderItem/keyExtractor references
 // stable across renders (avoids react/no-unstable-nested-components).

@@ -212,6 +212,10 @@ const config: ExpoConfig = {
   runtimeVersion: versionInfo.semanticVersion,
   plugins: [
     'expo-router',
+    // Upstream Pass C (91c63554, Bayaan #349): the Arabic UI. Direction comes
+    // from the in-app language preference. A static supportsRTL/forcesRTL
+    // resets I18nManager to the device locale on iOS.
+    ['expo-localization', {supportedLocales: {ios: ['en', 'ar']}}],
     // Upstream Pass B (fca03eed): generates the widget extension target from
     // targets/widgets/.
     '@bacons/apple-targets',
@@ -223,6 +227,14 @@ const config: ExpoConfig = {
       {enableBackgroundPlayback: true, microphonePermission: false},
     ],
     'expo-sqlite',
+    // Upstream Pass C (91c63554, Bayaan #345, SDK 57): config plugins with no
+    // options.
+    'expo-asset',
+    'expo-font',
+    'expo-image',
+    'expo-sharing',
+    'expo-status-bar',
+    'expo-web-browser',
     [
       'expo-splash-screen',
       {

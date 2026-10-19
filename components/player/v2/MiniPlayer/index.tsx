@@ -8,9 +8,16 @@ import {PlayIcon, PauseIcon} from '@/components/Icons';
 import {LoadingIndicator} from '@/components/LoadingIndicator';
 import {ReciterImage} from '@/components/ReciterImage';
 import Color from 'color';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import {getTrackDisplayTitle, getTrackArtistDisplay} from '@/i18n/format';
+import {appLayoutDirection} from '@/utils/rtl';
+// @ai-end
 
+// @ai-start
 function MiniPlayerInner() {
   const {theme} = useTheme();
+  const {t} = useTranslation(['player', 'common']);
   const {play, pause} = usePlayerActions();
   const playbackState = usePlayerStore(state => state.playback.state);
   const queueTracks = usePlayerStore(state => state.queue.tracks);
@@ -55,13 +62,13 @@ function MiniPlayerInner() {
     // children into one composed label -- which is why neither VoiceOver nor
     // Maestro could reach a control on its own. The expand action lives on
     // the inner body only.
-    <View style={styles.row} testID="mini-player-bar">
+    <View style={[styles.row, appLayoutDirection]} testID="mini-player-bar">
       <Pressable
         onPress={handlePress}
         style={styles.body}
         accessibilityRole="button"
-        accessibilityLabel={`${currentTrack.title}, ${currentTrack.artist}`}
-        accessibilityHint="Opens the full player"
+        accessibilityLabel={`${getTrackDisplayTitle(currentTrack)}, ${getTrackArtistDisplay(currentTrack)}`}
+        accessibilityHint={t('a11y.openPlayer')}
         testID="mini-player-expand">
         <ReciterImage
           reciterName={currentTrack.reciterName}
@@ -70,7 +77,7 @@ function MiniPlayerInner() {
 
         <View style={styles.trackInfo}>
           <Text style={[styles.title, {color: textColor}]} numberOfLines={1}>
-            {currentTrack.title}
+            {getTrackDisplayTitle(currentTrack)}
           </Text>
           <Text
             style={[
@@ -78,7 +85,7 @@ function MiniPlayerInner() {
               {color: Color(textColor).alpha(0.5).toString()},
             ]}
             numberOfLines={1}>
-            {currentTrack.artist}
+            {getTrackArtistDisplay(currentTrack)}
           </Text>
         </View>
       </Pressable>
@@ -88,7 +95,11 @@ function MiniPlayerInner() {
         style={styles.playButton}
         hitSlop={10}
         accessibilityRole="button"
-        accessibilityLabel={playbackState === 'playing' ? 'Pause' : 'Play'}
+        accessibilityLabel={t(
+          playbackState === 'playing'
+            ? 'common:actions.pause'
+            : 'common:actions.play',
+        )}
         accessibilityState={{busy: isLoadingNewTrack}}
         testID="mini-player-play-pause">
         {isLoadingNewTrack ? (
@@ -102,9 +113,11 @@ function MiniPlayerInner() {
     </View>
   );
 }
+// @ai-end
 
 export const MiniPlayer: React.FC = React.memo(MiniPlayerInner);
 
+// @ai-start
 const styles = StyleSheet.create({
   row: {
     // #270 — symmetric horizontal insets (was 14) so the artwork and the play
@@ -154,10 +167,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
+    textAlign: 'left',
     fontSize: 13,
     fontFamily: 'Manrope-SemiBold',
   },
   subtitle: {
+    textAlign: 'left',
     fontSize: 11,
     fontFamily: 'Manrope-Medium',
   },
@@ -169,3 +184,4 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
 });
+// @ai-end

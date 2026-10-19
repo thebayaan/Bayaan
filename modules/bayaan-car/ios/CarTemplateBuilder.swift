@@ -469,9 +469,6 @@ final class CarTemplateBuilder {
     // @ai-start
     // The card-element size is available in the supported Xcode 26 SDK.
     // CPThumbnailImage.maximumImageSize requires the iOS 27 SDK to compile.
-    // Qariah (Pass B, Sprint 46): ported from Bayaan #349 (6d0e9807) so the
-    // app compiles with Xcode 26.x. Temporary: Pass C (TECH_DEBT #242) merges
-    // the same change from upstream and retires this divergence.
     let size = CPListImageRowItemCardElement.maximumImageSize.width
     // @ai-end
     let thumbnail = CPThumbnailImage(image: peek(reciter.artwork, size: size))

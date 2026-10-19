@@ -3,7 +3,7 @@
 <resources>
   <string name="bayaan_widgets_url_scheme" translatable="false">qariah</string>
   <string name="bayaan_widget_now_label">Qariah Now</string>
-  <string name="bayaan_widget_now_desc">What fits this moment: listening, occasions or bedtime.</string>
+  <string name="bayaan_widget_now_desc">What fits this moment: listening or bedtime.</string>
   <bool name="bayaan_widget_enabled_continue_listening">true</bool>
   <bool name="bayaan_widget_enabled_continue_reading">true</bool>
   <bool name="bayaan_widget_enabled_quick_surah">true</bool>
@@ -15,8 +15,6 @@
   <bool name="bayaan_widget_enabled_bedtime">false</bool>
   <bool name="bayaan_widget_enabled_reciter_spotlight">false</bool>
   <bool name="bayaan_widget_enabled_adhkar">false</bool>
-  <bool name="bayaan_widget_enabled_hijri_date">false</bool>
-  <bool name="bayaan_widget_enabled_occasion">false</bool>
   <bool name="bayaan_widget_enabled_bayaan_now">false</bool>
   <bool name="bayaan_widgets_feature_adhkar">false</bool>
   <bool name="bayaan_widgets_feature_sleep_timer">true</bool>
