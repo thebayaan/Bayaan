@@ -10,6 +10,7 @@ import branding from '@/config/branding';
 import {latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import type {TFunction} from 'i18next';
+import i18n from '@/i18n';
 // @ai-end
 
 interface Credit {
@@ -32,12 +33,12 @@ function getCredits(
   const appName = branding.appName;
   return [
     {
-      // @ai Qariah credit (English until Tasks 5-6 add qariah i18n keys).
-      section: 'Built on',
+      // @ai Qariah credit (the qariah namespace, through `i18n.t`).
+      section: i18n.t('qariah:credits.builtOn'),
       items: [
         {
-          title: 'Bayaan',
-          description: `${branding.appName} is rebuilt on top of Bayaan, the open-source Quran app by @OKKHALIL3 and contributors. AGPL-3.0.`,
+          title: i18n.t('qariah:credits.bayaanTitle'),
+          description: i18n.t('qariah:credits.bayaanDesc', {appName}),
           link: 'https://github.com/thebayaan/Bayaan',
         },
       ],

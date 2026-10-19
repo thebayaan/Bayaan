@@ -58,20 +58,25 @@ import {showToast} from '@/utils/toastUtils';
 // The body carries the anonymous diagnostic block, so a report arrives with the
 // debug ID that finds the sender's telemetry in Sentry and PostHog. The user
 // sees the text in the composer before they send it — it is never hidden.
-const openSupportEmail = async (subjectSuffix: string): Promise<void> => {
-  const subject = encodeURIComponent(`${branding.appName} ${subjectSuffix}`);
+// `subject` is the localized subject line (qariah:support.emailSubject*).
+const openSupportEmail = async (subject: string): Promise<void> => {
+  const encodedSubject = encodeURIComponent(subject);
   const body = encodeURIComponent(`\n\n${getDebugIdBlock()}\n`);
-  const mailto = `mailto:${branding.supportEmail}?subject=${subject}&body=${body}`;
+  const mailto = `mailto:${branding.supportEmail}?subject=${encodedSubject}&body=${body}`;
   try {
     await Linking.openURL(mailto);
   } catch {
-    Alert.alert('Email us', `Please reach us at ${branding.supportEmail}`);
+    Alert.alert(
+      i18n.t('qariah:support.emailUsTitle'),
+      i18n.t('qariah:support.emailUsBody', {email: branding.supportEmail}),
+    );
   }
 };
 // @ai-start
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import type {TFunction} from 'i18next';
+import i18n from '@/i18n';
 // @ai-end
 
 const isExternalLink = (type: string): boolean => {
@@ -86,7 +91,9 @@ const isExternalLink = (type: string): boolean => {
 };
 
 // @ai-start
-const getSettingsSections = (t: TFunction<['settings', 'common']>) => {
+const getSettingsSections = (
+  t: TFunction<['settings', 'common', 'qariah']>,
+) => {
   const appName = branding.appName;
   return [
     {
@@ -128,13 +135,13 @@ const getSettingsSections = (t: TFunction<['settings', 'common']>) => {
         // @ai Qariah (S33): Android-only. OEM battery restriction (Samsung
         // "Sleeping apps" etc.) can stop background audio. This row keeps the
         // fix discoverable beyond the bounded kill-triggered prompt
-        // (hooks/useBackgroundPlaybackPrompt). English until Tasks 5-6.
+        // (hooks/useBackgroundPlaybackPrompt).
         ...(Platform.OS === 'android'
           ? [
               {
-                title: 'Background Playback',
+                title: t('qariah:settings.backgroundPlayback'),
                 type: 'backgroundPlayback',
-                description: 'Keep audio playing when the screen is off',
+                description: t('qariah:settings.backgroundPlaybackDesc'),
                 icon: 'battery-charging',
                 iconType: 'feather',
               },
@@ -291,7 +298,7 @@ export default function SettingsScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const glassColorScheme = useGlassColorScheme();
   const {showFloatingDevMenu, toggleFloatingDevMenu} = useDevSettingsStore();
-  const {t} = useTranslation(['settings', 'common']);
+  const {t} = useTranslation(['settings', 'common', 'qariah']);
   const settingsSections = useMemo(() => getSettingsSections(t), [t]);
   const {analyticsEnabled, setAnalyticsEnabled} = useAnalyticsConsentStore();
   const {status, signOut} = useAuth();
@@ -328,9 +335,9 @@ export default function SettingsScreen() {
   const handleCopyDebugId = async (): Promise<void> => {
     try {
       await Clipboard.setStringAsync(getDebugIdBlock());
-      showToast('Debug ID copied', debugId);
+      showToast(t('qariah:debug.copied'), debugId);
     } catch {
-      Alert.alert('Debug ID', debugId);
+      Alert.alert(t('qariah:debug.title'), debugId);
     }
   };
 
@@ -390,10 +397,10 @@ export default function SettingsScreen() {
         router.push('/(d.settings)/whats-new');
         break;
       case 'support':
-        await openSupportEmail('support');
+        await openSupportEmail(t('qariah:support.emailSubjectSupport'));
         break;
       case 'featureRequest':
-        await openSupportEmail('feature request');
+        await openSupportEmail(t('qariah:support.emailSubjectFeatureRequest'));
         break;
       case 'terms':
         await Linking.openURL(branding.termsUrl);
@@ -445,7 +452,9 @@ export default function SettingsScreen() {
         showsVerticalScrollIndicator={false}>
         {/* Account (Sprint 11) */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>ACCOUNT</Text>
+          <Text style={styles.sectionHeader}>
+            {t('qariah:account.section')}
+          </Text>
           {renderCard(
             status === 'authenticated' ? (
               <>
@@ -458,9 +467,11 @@ export default function SettingsScreen() {
                     />
                   </View>
                   <View style={styles.settingsTextContainer}>
-                    <Text style={styles.settingsTitle}>Signed in</Text>
+                    <Text style={styles.settingsTitle}>
+                      {t('qariah:account.signedIn')}
+                    </Text>
                     <Text style={styles.settingsDescription}>
-                      {userEmail ?? 'Quran Foundation account'}
+                      {userEmail ?? t('qariah:account.qfAccount')}
                     </Text>
                   </View>
                 </View>
@@ -479,16 +490,18 @@ export default function SettingsScreen() {
                     />
                   </View>
                   <View style={styles.settingsTextContainer}>
-                    <Text style={styles.settingsTitle}>Your data</Text>
+                    <Text style={styles.settingsTitle}>
+                      {t('qariah:account.yourData')}
+                    </Text>
                     <Text style={styles.settingsDescription}>
-                      Export, import, or restore favorites from the original
-                      Qariah app
+                      {t('qariah:account.yourDataDesc')}
                     </Text>
                   </View>
                   <Feather
                     name="chevron-right"
                     size={moderateScale(16)}
                     color={chevronColor}
+                    style={flipX}
                   />
                 </Pressable>
                 <View style={styles.divider} />
@@ -506,15 +519,18 @@ export default function SettingsScreen() {
                     />
                   </View>
                   <View style={styles.settingsTextContainer}>
-                    <Text style={styles.settingsTitle}>Sign out</Text>
+                    <Text style={styles.settingsTitle}>
+                      {t('qariah:account.signOut')}
+                    </Text>
                     <Text style={styles.settingsDescription}>
-                      Your data stays on this device
+                      {t('qariah:account.signOutDesc')}
                     </Text>
                   </View>
                   <Feather
                     name="chevron-right"
                     size={moderateScale(16)}
                     color={chevronColor}
+                    style={flipX}
                   />
                 </Pressable>
               </>
@@ -533,15 +549,18 @@ export default function SettingsScreen() {
                   />
                 </View>
                 <View style={styles.settingsTextContainer}>
-                  <Text style={styles.settingsTitle}>Sign in to Qariah</Text>
+                  <Text style={styles.settingsTitle}>
+                    {t('qariah:account.signInTitle')}
+                  </Text>
                   <Text style={styles.settingsDescription}>
-                    Restore your favorites from the original Qariah app
+                    {t('qariah:account.signInDesc')}
                   </Text>
                 </View>
                 <Feather
                   name="chevron-right"
                   size={moderateScale(16)}
                   color={chevronColor}
+                  style={flipX}
                 />
               </Pressable>
             ),
@@ -645,7 +664,7 @@ export default function SettingsScreen() {
                   pressed && styles.pressed,
                 ]}
                 accessibilityRole="button"
-                accessibilityLabel="Copy debug ID"
+                accessibilityLabel={t('qariah:debug.copy')}
                 onPress={handleCopyDebugId}>
                 <View style={styles.settingsItemIcon}>
                   <Feather
@@ -655,7 +674,9 @@ export default function SettingsScreen() {
                   />
                 </View>
                 <View style={styles.settingsTextContainer}>
-                  <Text style={styles.settingsTitle}>Copy debug ID</Text>
+                  <Text style={styles.settingsTitle}>
+                    {t('qariah:debug.copy')}
+                  </Text>
                   <Text style={styles.settingsDescription} selectable>
                     {debugId}
                   </Text>

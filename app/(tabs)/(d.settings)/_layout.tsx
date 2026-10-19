@@ -18,7 +18,7 @@ export const unstable_settings = {initialRouteName: 'index'};
 // @ai-start
 export default function SettingsLayout() {
   const {theme} = useTheme();
-  const {t} = useTranslation(['settings', 'common']);
+  const {t} = useTranslation(['settings', 'common', 'qariah']);
 
   // Qariah divergence — use the bolder Feather `arrow-left` glyph (matching
   // the Collection sub-screens' fixed-back-button affordance) instead of the
@@ -103,10 +103,15 @@ export default function SettingsLayout() {
           name="language"
           options={{title: t('common:language.title')}}
         />
-        {/* @ai Qariah-only routes (sign-in, Your Data). English titles until
-         * Tasks 5-6 move them to the qariah i18n namespace. */}
-        <Stack.Screen name="sign-in" options={{title: 'Sign in'}} />
-        <Stack.Screen name="data" options={{title: 'Your Data'}} />
+        {/* @ai Qariah-only routes (sign-in, Your Data). */}
+        <Stack.Screen
+          name="sign-in"
+          options={{title: t('qariah:settings.screens.signIn')}}
+        />
+        <Stack.Screen
+          name="data"
+          options={{title: t('qariah:settings.screens.yourData')}}
+        />
       </Stack>
     </MaxWidthContainer>
   );
