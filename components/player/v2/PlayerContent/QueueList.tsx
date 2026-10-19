@@ -235,6 +235,13 @@ interface QueueListProps {
   onRemoveQueueItem: (index: number) => void;
   // @ai B2: source context shown below "Queue" header (reciter name, playlist title, etc.)
   queueTitle?: string;
+  // @ai-start TECH_DEBT #295: the full player's top bar and controls float
+  // over the list. These props give the space that the overlays cover at the
+  // top and at the bottom of the list, so that the queue header and the first
+  // and last rows show in the clear.
+  contentPaddingTop?: number;
+  contentPaddingBottom?: number;
+  // @ai-end
 }
 
 interface IndexedTrack extends Track {
@@ -246,11 +253,21 @@ export const QueueList: React.FC<QueueListProps> = ({
   onQueueItemPress,
   onRemoveQueueItem,
   queueTitle,
+  contentPaddingTop = 0, // @ai TECH_DEBT #295
+  contentPaddingBottom = 0, // @ai TECH_DEBT #295
 }) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['player', 'common', 'qariah']);
   const tracks = usePlayerStore(s => s.queue.tracks);
   const renderScrollComponent = usePlayerScrollable();
+  // @ai TECH_DEBT #295: the list starts below the top bar, ends above the controls.
+  const listContentStyle = React.useMemo(
+    () => ({
+      paddingTop: contentPaddingTop + LIST_GAP_TOP,
+      paddingBottom: contentPaddingBottom + LIST_GAP_BOTTOM,
+    }),
+    [contentPaddingTop, contentPaddingBottom],
+  );
 
   const indexedTracks: IndexedTrack[] = React.useMemo(
     () => tracks.map((t, i) => ({...t, _queueIndex: i})),
@@ -380,7 +397,7 @@ export const QueueList: React.FC<QueueListProps> = ({
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         ListHeaderComponent={renderHeader}
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={listContentStyle} // @ai TECH_DEBT #295
         renderScrollComponent={renderScrollComponent}
         showsVerticalScrollIndicator={false}
         bounces={true}
@@ -392,15 +409,16 @@ export const QueueList: React.FC<QueueListProps> = ({
 };
 // @ai-end
 
+// @ai TECH_DEBT #295: the list's own gaps (the old `listContent` padding),
+// added to the space under the player overlays.
+const LIST_GAP_TOP = verticalScale(8);
+const LIST_GAP_BOTTOM = verticalScale(20);
+
 const styles = StyleSheet.create({
   container: {
     width: '100%',
     height: '100%',
     backgroundColor: 'transparent',
-  },
-  listContent: {
-    paddingTop: verticalScale(8),
-    paddingBottom: verticalScale(20),
   },
   emptyContainer: {
     flex: 1,

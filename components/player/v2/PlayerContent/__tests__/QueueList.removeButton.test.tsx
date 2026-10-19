@@ -49,7 +49,8 @@ jest.mock('@shopify/flash-list', () => {
       const Header = props.ListHeaderComponent;
       return ReactLib.createElement(
         View,
-        {testID: 'mock-flash-list'},
+        // @ai TECH_DEBT #295: expose the content padding to the test.
+        {testID: 'mock-flash-list', style: props.contentContainerStyle},
         Header ? ReactLib.createElement(Header) : null,
         // @ts-expect-error jest.mock() factory: TS annotations are banned by babel-jest
         props.data.map((item, index) =>
@@ -103,6 +104,7 @@ jest.mock('@/hooks/useTheme', () => ({
 }));
 
 import {QueueList} from '../QueueList';
+import {verticalScale} from '@/utils/scale';
 
 function track(id: string, overrides: Record<string, unknown> = {}) {
   return {
@@ -204,3 +206,42 @@ describe('QueueList — the remove ✕ (TECH_DEBT #258)', () => {
     expect(screen.queryByTestId('queue-remove-0')).toBeNull();
   });
 });
+
+// @ai-start TECH_DEBT #295 — the full player's top bar and controls float over
+// the queue. The list pads its content by the space they cover, so the header
+// and the first row start below the top bar and the last row ends above the
+// controls.
+describe('QueueList — content clear of the player overlays (TECH_DEBT #295)', () => {
+  function contentPadding() {
+    const style = StyleSheet.flatten(
+      screen.getByTestId('mock-flash-list').props.style,
+    );
+    return {top: style.paddingTop, bottom: style.paddingBottom};
+  }
+
+  it('adds the overlay space to the list gaps', () => {
+    render(
+      <QueueList
+        onQueueItemPress={jest.fn()}
+        onRemoveQueueItem={jest.fn()}
+        contentPaddingTop={120}
+        contentPaddingBottom={270}
+      />,
+    );
+
+    expect(contentPadding()).toEqual({
+      top: 120 + verticalScale(8),
+      bottom: 270 + verticalScale(20),
+    });
+  });
+
+  it('keeps the old gaps when no overlay space is given', () => {
+    renderQueue();
+
+    expect(contentPadding()).toEqual({
+      top: verticalScale(8),
+      bottom: verticalScale(20),
+    });
+  });
+});
+// @ai-end

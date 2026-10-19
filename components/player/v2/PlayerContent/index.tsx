@@ -49,6 +49,8 @@ interface PlayerContentProps {
 const ANIMATION_DURATION = 300;
 const DEFAULT_HEADER_HEIGHT = 100;
 const DEFAULT_CONTROLS_HEIGHT = 250;
+// @ai TECH_DEBT #295: the controls overlay's offset from the bottom edge.
+const CONTROLS_BOTTOM_OFFSET = moderateScale(20);
 
 // @ai-start
 const PlayerContent: React.FC<PlayerContentProps> = ({
@@ -273,6 +275,10 @@ const PlayerContent: React.FC<PlayerContentProps> = ({
               onQueueItemPress={handleQueueItemPress}
               onRemoveQueueItem={handleRemoveQueueItem}
               queueTitle={currentTrack?.artist || undefined}
+              // @ai TECH_DEBT #295: the space under the top bar and under the
+              // controls (each overlay's offset from the edge plus its height).
+              contentPaddingTop={insets.top + moderateScale(4) + headerHeight}
+              contentPaddingBottom={CONTROLS_BOTTOM_OFFSET + controlsHeight}
             />
           </View>
         ) : (
@@ -389,7 +395,7 @@ const styles = StyleSheet.create({
   },
   controlsOverlay: {
     position: 'absolute',
-    bottom: moderateScale(20),
+    bottom: CONTROLS_BOTTOM_OFFSET, // @ai TECH_DEBT #295
     left: moderateScale(16),
     right: moderateScale(16),
     borderRadius: moderateScale(38),
