@@ -1291,3 +1291,71 @@ Run these after the Phase 2 PR merges and the deploy finishes. The agent can do 
    `/api/me` shows only `email`.
 4. **T-LIVE-08 (next day).** After the next snapshot run, reload `/engagement`. The header date moves forward by
    one day, and the picker lists the previous day.
+
+## 14. Results (run 2)
+
+**Run:** 2026-10-19, against `qariah/engagement-page` at `935e723` (fixes `b3a533b` server, `0a5d420` page), in
+scratch copies made with `git archive`. Same rules as run 1: local only (port 8798, dev-auth bypass, Miniflare R2,
+two fake users), no deploy, no secret, no real bucket, no code edit or commit. The built-in browser was reset to
+desktop at the end. **Evidence:** `~/claude/.scratch/signals-phase2-testplan/evidence/run2/` (below: `run2/`).
+New tool: `tools/mkrun2.mjs` (the adversarial files A1–A7, daily keys 2026-09-23 to 2026-09-29).
+
+### 14.1 Reruns of the 10 failed cases
+
+| Case | Defect | Result | Evidence (`run2/`) | What the run saw |
+|---|---|---|---|---|
+| T-ROB-02 | D1, D2 | PASS | `miss-2026-*` | 7 files (no focus+weekly, weekly, v1Backend, card, retention, restore, health): 7 tabs render each time, no page error; cards and strip say "Not in this file"; chips "weekly · not in this file" (no invented `error`) |
+| T-API-14 | D3 | PASS | `probe-Vnone/` | No `latest.json`: 502 `{"error":"unsupported snapshot version"}` |
+| T-API-05 | D4 | PASS | `probe-V/eng-twice.body`, `api-05-twice-bad.body` | Both repeated forms 400; impossible and empty dates 400 |
+| T-LAY-05 | D5 | PASS (see N1) | `g34-skew/`, `g34-empty.json` | Skew: "Latest (2026-10-18)"; no daily file: "Latest (2026-10-18)" |
+| T-PAGE-10 | D6 | PASS | `tabs-desktop/text-01-*` | "— pending" (iOS v1), "— under Play's threshold" (Android v1) |
+| T-DISP-07 | D6, D7 | PASS | `tabs-desktop/text-05-v1.txt` | Play: "— not published yet" on 2026-10-16/17, "— under Play's threshold" to 2026-10-15 |
+| T-PAGE-17 | D7 | PASS | same | As T-DISP-07; backend counts unchanged |
+| T-PAGE-09 | D8 | PASS | `tabs-desktop/text-00-*` | "ANR share, last 7 days 1% of 1,031" |
+| T-PAGE-12 | D9 | PASS | `interact/22-*` | "Past the splash 98% of 5,778 · 98% of 4,086 · 99% of 721" |
+| T-PAGE-15 | D10 | PASS | `tabs-desktop/text-03-*` | "iOS killed (watchdog) 0% of 441" |
+
+Low findings of 13.4: L1 PASS (retention chart: whole percents), L2 PASS (read-out "Day 2 — no data" on the `den` 0
+file), L3 PASS, L4 PASS (no "%of" in any tab text), L5 PASS ("Show all 50 and 'other'"), L6 PASS ("— unavailable
+(no key)"), L8 PASS (no chip for a measure in `error`), L9 PASS. L7 was not in scope of the fix (the chunk
+boundary text); the new card boundaries make it rare.
+
+### 14.2 Regression
+
+| Group | Result | Evidence (`run2/`) | Detail |
+|---|---|---|---|
+| T-ACC-01..16 | 16 PASS | `probe-*/`, `acc-*.txt`, `nav-*/` | Non-viewer: 31/31 rows equal the catch-all 404, headers equal; viewer 200; `/api/me` rule; case/space, substring, unset, empty, commas; forged headers; nav link, redirects, no chunk for the non-viewer, chunk after `/api/me` (1,394 ms after 1,390 ms); 58/58 `private, no-store`; bypass off: 43/43 401, page 403 |
+| T-SEC-01..10 | 10 PASS | `sec-*.txt` | No bucket, binding, list, address, key path, fixture data or definition text in `dist/`; no source map; no package, lockfile, `index.html` or `wrangler.toml` change; only new host the GitHub issue link; no raw-HTML API anywhere in `src/` or `shared/`; entry chunk names no page content; diff addresses are `example.com` only; no leak in any error body or log |
+| T-GATE-01..06 | 6 PASS | `gate-*.txt`, `gate-03.json`, `gate-06-*` | Lint 0, typecheck 0, 352/352 tests, all 180 base tests pass, build 0 (`EngagementPage-*.js` 99.8 kB). Fixture absent from `dist/`; the dev option is absent (the only `"drop"` is React's drag event) and inert: `?fixture=1&drop=card,focus` on the build still calls `/api/engagement` and drops nothing |
+| T-LAY-01..04 | 4 PASS (see N8) | `tabs-375/`, `tabs-desktop/`, `tabs-1920/`, browser | 375 px: no scroll on 7 tabs, also with a chip note, "show all" and all tables open; 16/16 px gutters; 1280 and 1920 px: no scroll; arrow keys move and select tabs |
+| T-PAGE sample | PASS | `page-check-merged.json` | 99/99 Appendix A values (O9/O10 in the browser), on every tab |
+| Independent tests | PASS | `indep.json` | 92/92 (the 3 run-1 failures now pass) |
+
+### 14.3 Adversarial files (run 2)
+
+| File | Content | Result |
+|---|---|---|
+| A1 2026-09-29 | Every section `status: ok`, `data: null` | No crash, but the cards are blank and the status row says "Every section of this snapshot is ok." → **N2** |
+| A2 2026-09-28 | Unknown statuses `degraded`, `TEST-WEIRD-STATUS`, `""`; nested `mystery` | Chips show the strings; the `degraded` card still shows its numbers; `""` gives the chip "focus ·" → **N3** |
+| A3 2026-09-27 | An extra section `mystery`, extra fields | PASS: none of them shows on any tab |
+| A4 2026-09-26 | Rates with missing or string fields; `value` 1.5 and −0.01; string counts; null crash-free share | No crash; the failed per-build card shows "Builds: activation and retention could not show the data of this snapshot. The other parts of the page are not affected."; garbled rate text → **N4**; bare "—" for a null crash-free share → **N5** |
+| A5 2026-09-25 | Wrong types in `ok` sections | No crash; 5 cards each show the visible boundary message; a `null` reciters list reads "not instrumented in this build" → **N6**; 3 weeks against 24 values truncates silently → **N7** |
+| A6 2026-09-24 | 34.5 MB file (120,000 reciter rows ×2) | PASS: API 200 in 0.19 s; page renders in 0.9 s; "Show all 50" renders 50 rows; heap 68 MB |
+| A7 2026-09-23 | Markup in labels, notes, rules, title, build, sha; 400-character unbroken strings; `javascript:` issue number | PASS: no script ran, nothing injected, markup shown as text; 375 px still has no scroll; the issue link stays under the GitHub issue base |
+
+### 14.4 New defects (run 2)
+
+| # | Sev. | What the run saw | Expected | Likely cause |
+|---|---|---|---|---|
+| N1 | Low | After a deep link to `?date=2026-10-16`, the picker reads plain "Latest" (the page never loads `latest.json`) | "Latest" names the date of `latest.json` (G34) | `EngagementPage.tsx:42` sets `latestDate` only when `date == null`; `EngagementView.tsx:106`, `:130` |
+| N2 | Medium | A section with `status: ok` and `data: null` gives a card with a title and nothing else; the status row says every section is ok | The card says the section has no data, and the status row flags it (a silent blank hides a broken job) | `ui.tsx:200` and `:204` show the chip and notice only for a non-ok status; `:205` hides the content when `data` is null; `EngagementView.tsx:155` lists only status ≠ ok |
+| N3 | Low | An unknown status (`degraded`) shows the card's numbers; an empty status gives the chip "focus ·" | Fail safe: treat an unknown status as an error (no numbers, "unknown status") | `lib/snapshot.ts:586` (`hidesNumbers` lists three statuses) |
+| N4 | Low | `{value: 0.5}` → "50% of — not measured"; `{value: "0.2234", lowN: "false"}` → "— of 1,061 low n"; `{num, den}` without `value` → "— no data" | A malformed rate shows "—" with one reason, never a half rate | `lib/snapshot.ts:649–657` (`showRate` trusts field types: a string `"false"` is truthy) |
+| N5 | Low | A null crash-free share shows a bare "—" | "—" with the reason (G9; the health definition: a null share passes) | `tabs/StabilityTab.tsx:206`, `:207` (`fmtShare(null)`) |
+| N6 | Medium | A `null` content list shows "Reciters: not instrumented in this build" | Only `"notInstrumented"` gives that text; `null` is "— not measured" (Display rules 3, 4) | `cards/ContentCard.tsx:72` (any non-array counts as not instrumented) and `:107` |
+| N7 | Low | `weekly.weeks` with 3 entries against 24 values: chart and table show 3 weeks, no warning | A length mismatch shows a visible message | `cards/InstallsListensCard.tsx:79`, `:118` (`weeks` drives the index) |
+| N8 | Low | After a resize from desktop to phone width, the active nav item can sit outside the nav row (a fresh load is fine) | The active item stays in view (G4) | `components/Layout.tsx:74–75` (the effect runs only when `active` changes) |
+
+A1, A2, A4, A5 and A7's issue number break the schema, so a snapshot that passed `check.mjs` cannot hold them; N2,
+N3 and N6 still matter because they decide whether a broken job shows or hides. Info only: the issue link takes the
+file's `number` without a check (`StabilityTab.tsx`), harmless because the base URL is fixed.
