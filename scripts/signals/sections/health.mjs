@@ -35,7 +35,11 @@ const share = {type: ['number', 'null'], minimum: 0, maximum: 1};
 
 export const schema = obj({
   definition: {type: 'string'},
-  window: {type: 'string'},
+  window: obj({
+    period: {type: 'string'},
+    from: {type: ['string', 'null']},
+    to: {type: 'string'},
+  }),
   minSessions: {type: 'integer', minimum: 0},
   thresholds: obj({session: {type: 'number'}, user: {type: 'number'}}),
   releases: {
@@ -57,9 +61,21 @@ export const schema = obj({
 
 const num = v => (v === null || v === undefined ? null : Number(v));
 
-/** The release-health JSON → the section data (releases with >= minSessions). */
-export function shape(out) {
+/** Sentry's statsPeriod ('14d', '24h') in milliseconds; null when unknown. */
+export function periodMs(p) {
+  const m = String(p || '').match(/^(\d+)([dh])$/);
+  return m ? Number(m[1]) * (m[2] === 'd' ? 86_400_000 : 3_600_000) : null;
+}
+
+/**
+ * The release-health JSON → the section data (releases with >= minSessions).
+ * measuredAt = when the script ran; Sentry's window is the period before it.
+ */
+export function shape(out, {measuredAt}) {
   const min = Number(out.minSessions) || MIN_SESSIONS;
+  const period = String(out.window || '14d');
+  const to = new Date(measuredAt);
+  const span = periodMs(period);
   const releases = (out.releases || [])
     .filter(r => Number(r.sessions) >= min)
     .sort((a, b) => Number(b.sessions) - Number(a.sessions))
@@ -83,7 +99,11 @@ export function shape(out) {
     });
   return {
     definition: DEFINITION,
-    window: String(out.window || '14d'),
+    window: {
+      period,
+      from: span ? new Date(to.getTime() - span).toISOString() : null,
+      to: to.toISOString(),
+    },
     minSessions: min,
     thresholds: {
       session: Number(out.thresholds?.session),
@@ -103,6 +123,7 @@ export async function collect(ctx) {
       data: null,
       notes: ['SENTRY_READ_TOKEN is not set'],
     };
+  const measuredAt = new Date().toISOString();
   const out = await ctx.runScript(SCRIPT, {timeoutMs: 180_000});
-  return {status: 'ok', source, data: shape(out)};
+  return {status: 'ok', source, data: shape(out, {measuredAt})};
 }

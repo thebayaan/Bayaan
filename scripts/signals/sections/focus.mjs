@@ -23,6 +23,8 @@
 // measure names Play's last day. Sentry buckets are UTC days, and a distinct
 // user count cannot be re-cut into LA days, so the Sentry measures carry their
 // own `days`: 14 complete UTC days that end at dataThrough at the latest.
+// PostHog counts only the events received by ctx.asOf (data.asOf), so a rerun
+// of a date gives the same numbers. data.measuredAt = when the section ran.
 //
 // Play gives its rates without a numerator, so they stay plain numbers (0 to
 // 1). Play does not publish a slice below its own privacy floor (about 50
@@ -34,7 +36,6 @@ import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {pooledRate} from '../../lib/anr-card.mjs';
 import {labExclusionSQL, sqlList} from '../../lib/lab-exclusion.mjs';
-import {scrub} from '../lib/context.mjs';
 import {
   addDays,
   cell,
@@ -44,6 +45,9 @@ import {
   laDaysWhere,
   rate,
 } from '../lib/rules.mjs';
+
+// A thrown text that is safe to keep in the data (a fixed text of this file).
+const fixedError = msg => Object.assign(new Error(msg), {fixedText: true});
 
 export const name = 'focus';
 export const required = false;
@@ -119,13 +123,22 @@ export function focusProblems(f) {
 // PostHog: installs active per build
 // ---------------------------------------------------------------------------
 
-export function posthogActiveQuery(builds, to, days = DAYS) {
+/**
+ * asOfWhere = ctx.asOfSQL, the ingestion cut-off (lib/rules.mjs): a rerun of
+ * the same date gives the same numbers.
+ */
+export function posthogActiveQuery(
+  builds,
+  to,
+  asOfWhere = 'true',
+  days = DAYS,
+) {
   const from = addDays(to, -(days - 1));
   return `SELECT build, d, uniqIf(person_id, day = d) AS dau, uniq(person_id) AS wau
      FROM (
        SELECT person_id, toString(properties.$app_build) AS build, ${laDaySQL()} AS day
        FROM events
-       WHERE ${laDaysWhere(addDays(from, -6), to)}
+       WHERE ${laDaysWhere(addDays(from, -6), to)} AND ${asOfWhere}
          AND properties.$app_build IN (${sqlList(builds)}) AND ${labExclusionSQL()}
        GROUP BY person_id, build, day
      )
@@ -167,8 +180,8 @@ export function shapePosthog(rows, builds, dates) {
  */
 export function shapePlay(out, builds, dates) {
   const set = (out?.sets || []).find(s => s.kind === 'anr');
-  if (!set) throw new Error('play-vitals sent no anr set');
-  if (set.error) throw new Error(`Play: ${set.error}`);
+  if (!set) throw fixedError('play-vitals sent no anr set');
+  if (set.error) throw fixedError('the Play request failed');
   const rows = set.rows || [];
   const last = rows.reduce((a, r) => (r.date > a ? r.date : a), '');
   const by = new Map(builds.map(b => [b, new Map()]));
@@ -339,8 +352,10 @@ export function shapeIssue(days, users, events) {
 // ---------------------------------------------------------------------------
 
 export function shapeAbArms(ab) {
-  if (!ab) throw new Error('the card section has no A/B block (no active A/B)');
-  if (ab.error) throw new Error(`A/B: ${ab.error}`);
+  if (!ab)
+    throw fixedError('the card section has no A/B block (no active A/B)');
+  if (ab.available === false)
+    throw fixedError('the A/B query of the card failed');
   const arm = g => ({
     devices: g.devices,
     anrDevices: g.anrDevices,
@@ -472,6 +487,8 @@ export const schema = obj({
       Object.keys(DEFINITIONS).map(k => [k, {type: 'string'}]),
     ),
   ),
+  measuredAt: {type: 'string'},
+  asOf: {type: ['string', 'null']},
   focus: obj({
     kind: {enum: Object.keys(MEASURES)},
     title: {type: 'string'},
@@ -489,26 +506,46 @@ export const schema = obj({
 // collect
 // ---------------------------------------------------------------------------
 
-const failed = (m, status, note, env) => ({
+// A measure that failed keeps a fixed text only: an API error, a child
+// script's stderr or a key-parse error can quote a request or key material.
+const FAIL_TEXT = {
+  playAnrRate: 'the Play request failed',
+  playUsers: 'the Play request failed',
+  sentryAnrUsers: 'the Sentry request failed',
+  posthogActive7d: 'the PostHog query failed',
+  sentryIssueDaily: 'the Sentry request failed',
+  abArms: 'the A/B block could not be read',
+};
+const failed = (m, status, note) => ({
   id: m.id,
   label: String(m.label || m.id),
   status,
-  note: scrub(String(note), env).slice(0, 200),
+  note,
 });
+const noteOf = (m, e) =>
+  e?.fixedText ? e.message : FAIL_TEXT[m.id] || 'the measure failed';
 
 /** The Play part, shared by playAnrRate and playUsers (one play-vitals run). */
 async function runPlay(ctx, builds, dates) {
+  let out;
   try {
-    const out = await ctx.runScript(PLAY_ARGS, {timeoutMs: 180_000});
-    return {ok: shapePlay(out, builds, dates)};
+    out = await ctx.runScript(PLAY_ARGS, {timeoutMs: 180_000});
   } catch (e) {
-    const text = `${e.stderr || ''} ${e.message || e}`;
-    if (/No service account|no-service-account/i.test(text))
+    // Read stderr for one known shape only; never copy it.
+    if (/No service account|no-service-account/i.test(String(e?.stderr || '')))
       return {
         status: 'not_configured',
         note: 'no Play service account (GOOGLE_PLAY_SA_JSON)',
       };
-    return {status: 'error', note: text.trim().split('\n').pop()};
+    return {
+      status: 'error',
+      note: 'the Play request failed (play-vitals.mjs exited with an error)',
+    };
+  }
+  try {
+    return {ok: shapePlay(out, builds, dates)};
+  } catch (e) {
+    return {status: 'error', note: noteOf({id: 'playAnrRate'}, e)};
   }
 }
 
@@ -531,7 +568,7 @@ export async function collect(ctx) {
       status: 'error',
       source,
       data: null,
-      error: `${FOCUS_FILE}: ${e.message}`,
+      error: `${FOCUS_FILE} is not valid JSON`,
     };
   }
   const problems = focusProblems(focus);
@@ -543,6 +580,7 @@ export async function collect(ctx) {
       error: `${FOCUS_FILE}: ${problems.join('; ')}`,
     };
 
+  const measuredAt = new Date().toISOString();
   const dates = dayRange(
     addDays(ctx.dataThrough, -(DAYS - 1)),
     ctx.dataThrough,
@@ -555,6 +593,8 @@ export async function collect(ctx) {
     ids.includes('playAnrRate') || ids.includes('playUsers')
       ? runPlay(ctx, builds, dates)
       : null;
+  const noSentry = m =>
+    failed(m, 'not_configured', 'SENTRY_READ_TOKEN is not set');
 
   const one = async m => {
     const label = String(m.label || m.id);
@@ -563,7 +603,7 @@ export async function collect(ctx) {
         case 'playAnrRate':
         case 'playUsers': {
           const p = await play;
-          if (!p.ok) return failed(m, p.status, p.note, ctx.env);
+          if (!p.ok) return failed(m, p.status, p.note);
           return {
             id: m.id,
             label,
@@ -573,13 +613,7 @@ export async function collect(ctx) {
           };
         }
         case 'sentryAnrUsers': {
-          if (!sentry)
-            return failed(
-              m,
-              'not_configured',
-              'SENTRY_READ_TOKEN is not set',
-              ctx.env,
-            );
+          if (!sentry) return noSentry(m);
           return {
             id: m.id,
             label,
@@ -589,10 +623,8 @@ export async function collect(ctx) {
         }
         case 'posthogActive7d': {
           const rows = await ctx.hogql(
-            posthogActiveQuery(builds, ctx.dataThrough),
-            {
-              limit: builds.length * DAYS + 10,
-            },
+            posthogActiveQuery(builds, ctx.dataThrough, ctx.asOfSQL || 'true'),
+            {limit: builds.length * DAYS + 10},
           );
           return {
             id: m.id,
@@ -602,13 +634,7 @@ export async function collect(ctx) {
           };
         }
         case 'sentryIssueDaily': {
-          if (!sentry)
-            return failed(
-              m,
-              'not_configured',
-              'SENTRY_READ_TOKEN is not set',
-              ctx.env,
-            );
+          if (!sentry) return noSentry(m);
           return {
             id: m.id,
             label,
@@ -625,10 +651,10 @@ export async function collect(ctx) {
             ...shapeAbArms(ctx.sections?.card?.data?.ab),
           };
         default:
-          return failed(m, 'error', `unknown measure ${m.id}`, ctx.env);
+          return failed(m, 'error', 'unknown measure');
       }
     } catch (e) {
-      return failed(m, 'error', e.message || e, ctx.env);
+      return failed(m, 'error', noteOf(m, e));
     }
   };
 
@@ -639,6 +665,8 @@ export async function collect(ctx) {
     source,
     data: {
       definitions: DEFINITIONS,
+      measuredAt,
+      asOf: ctx.asOf || null,
       focus: {
         kind: focus.kind,
         title: focus.title,

@@ -47,6 +47,7 @@ function check(section, data, status = 'ok') {
       generatedAt: '2026-10-19T19:30:00.000Z',
       date: '2026-10-19',
       dataThrough: '2026-10-18',
+      asOf: '2026-10-19T18:00:00.000Z',
       tz: 'America/Los_Angeles',
       git: {sha: 'test'},
       rules: {},
@@ -58,13 +59,23 @@ function check(section, data, status = 'ok') {
   assert.deepEqual(findSmallCells(env), [], `${section.name} small cells`);
 }
 
+/** No text of a failed source may reach the data. */
+function assertNoText(data, ...texts) {
+  const s = JSON.stringify(data);
+  for (const t of texts) assert.ok(!s.includes(t), `data holds "${t}"`);
+}
+
 // ---------------------------------------------------------------------------
 // card
 // ---------------------------------------------------------------------------
 
+const AT = '2026-10-19T19:30:00.000Z';
+const at = {date: '2026-10-18', measuredAt: AT};
+
 test('card: shape keeps the card numbers and suppresses only 1 to 4', () => {
-  const d = card.shape(load('daily-card.json'), {date: '2026-10-18'});
+  const d = card.shape(load('daily-card.json'), at);
   check(card, d);
+  assert.equal(d.header.measuredAt, AT);
   // People and journey: the sums of the two platform rows.
   assert.deepEqual(d.people, {
     total: 6471,
@@ -116,6 +127,12 @@ test('card: shape keeps the card numbers and suppresses only 1 to 4', () => {
   });
   assert.equal(d.anr.sentry.killed.affectedUsers, 0);
   assert.equal(d.anr.sentry.killed.day.value, 0);
+  // The pooled 7d / 28d shares have no numerator in the card JSON: not kept.
+  assert.deepEqual(Object.keys(d.anr.sentry.android), [
+    'activeUsers',
+    'affectedUsers',
+    'day',
+  ]);
   assert.equal(d.anr.play.dailyUsers, 200);
   assert.deepEqual(d.anr.appStore, {none: true});
   // A/B: 4 ANR devices in treatment → "<5"; exits follow their devices.
@@ -125,30 +142,35 @@ test('card: shape keeps the card numbers and suppresses only 1 to 4', () => {
   assert.deepEqual(card.gaps(d), []);
 });
 
-test('card: a missing or failed source is a gap, never a zero', () => {
+test('card: a missing or failed source is null or {available: false}, never a zero or a text', () => {
   const c = clone(load('daily-card.json'));
-  c.crashes = null;
+  delete c.crashes; // absent, not an array
   c.active = null;
-  c.anr.play = {error: 'Play token mint failed'};
+  // A key-parse error can quote key material: it must not reach the data.
+  c.anr.play = {error: 'Unexpected token -----BEGIN PRIVATE KEY-----MIIEv'};
   c.anr.sentry = null;
   c.anr.appStore = {version: '3.2.1', p50: 0, p90: 1.2};
-  c.ab = {ab: {build: '2027', flag: 'f'}, error: 'PostHog 504'};
+  c.ab = {ab: {build: '2027', flag: 'f'}, error: 'PostHog 504 SELECT secret'};
   c.failures = [];
-  const d = card.shape(c, {date: '2026-10-18'});
+  const d = card.shape(c, at);
   check(card, d, 'partial');
   assert.equal(d.crashes, null);
   assert.equal(d.active, null);
-  assert.deepEqual(d.anr.play, {error: 'Play token mint failed'});
-  assert.deepEqual(d.ab, {build: '2027', flag: 'f', error: 'PostHog 504'});
-  const g = card.gaps(d).join('\n');
+  assert.equal(d.anr.sentry, null);
+  assert.deepEqual(d.anr.play, {available: false});
+  assert.deepEqual(d.ab, {build: '2027', flag: 'f', available: false});
+  assertNoText(d, 'PRIVATE KEY', 'MIIEv', 'SELECT secret');
+  const notes = card.gaps(d);
+  assertNoText(notes, 'PRIVATE KEY', 'SELECT secret');
+  const g = notes.join('\n');
   for (const want of [
-    'ACTIVE',
-    'crashes',
-    'anr.play',
-    'anr.sentry',
-    'ab: PostHog 504',
+    '^active: ',
+    '^crashes: ',
+    '^anr.play: the request failed',
+    '^anr.sentry: unavailable',
+    '^ab: the A/B query failed',
   ])
-    assert.match(g, new RegExp(want));
+    assert.match(g, new RegExp(want, 'm'));
 });
 
 test('card: an empty card is zeros; a changed STEPS list fails loudly', () => {
@@ -162,7 +184,7 @@ test('card: an empty card is zeros; a changed STEPS list fails loudly', () => {
       anr: {},
       ab: null,
     },
-    {date: '2026-10-18'},
+    at,
   );
   check(card, d, 'partial');
   assert.deepEqual(d.people, {total: 0, iOS: 0, Android: 0, installed: 0});
@@ -186,6 +208,7 @@ test('card: collect runs the card script and reports partial on a gap', async ()
   const r = await card.collect(ctx);
   assert.deepEqual(args, card.SCRIPT);
   assert.equal(r.status, 'ok');
+  assert.match(r.data.header.measuredAt, /^\d{4}-\d{2}-\d{2}T/);
   const noSentry = await card.collect({
     ...ctx,
     runScript: async () => ({...clone(fixture), crashes: null}),
@@ -199,10 +222,16 @@ test('card: collect runs the card script and reports partial on a gap', async ()
 // ---------------------------------------------------------------------------
 
 test('engagement: shape turns fractions back into rates and drops cohorts', () => {
-  const d = engagement.shape(load('rollout-engagement.json'));
+  const d = engagement.shape(load('rollout-engagement.json'), {measuredAt: AT});
   check(engagement, d);
   assert.equal(d.verdict, 'OK');
-  assert.deepEqual(d.window, {days: 30, requestedDays: 30, retried: false});
+  assert.deepEqual(d.window, {
+    from: '2026-09-19T19:30:00.000Z',
+    to: AT,
+    days: 30,
+    requestedDays: 30,
+    retried: false,
+  });
   const b1718 = d.builds.find(b => b.build === '1718');
   assert.equal(b1718.users, 4516);
   // 0.61524… of 4382 matured = 2696.
@@ -239,7 +268,7 @@ test('engagement: D7 and D28 are read when the script sends them', () => {
     retentionD28: null,
     retentionD28Sample: 3,
   });
-  const d = engagement.shape(out);
+  const d = engagement.shape(out, {measuredAt: AT});
   check(engagement, d);
   assert.deepEqual(d.builds[0].retention.d7, {
     share: {num: 100, den: 400, value: 0.25, lowN: false},
@@ -262,10 +291,11 @@ test('engagement: a skipped run is not_configured or error, never ok', async () 
   );
   const e = await run({
     skipped: true,
-    reason: 'rollout-engagement: query failed — HTTP 504',
+    reason: 'rollout-engagement: query failed — HTTP 504 SELECT secret',
   });
   assert.equal(e.status, 'error');
-  assert.match(e.error, /504/);
+  assert.match(e.error, /PostHog query failed/);
+  assertNoText(e, '504', 'SELECT secret'); // a fixed text, not the script's
   const ok = await run(load('rollout-engagement.json'));
   assert.equal(ok.status, 'ok');
   assert.match(ok.notes.join(' '), /retentionD7/);
@@ -276,8 +306,13 @@ test('engagement: a skipped run is not_configured or error, never ok', async () 
 // ---------------------------------------------------------------------------
 
 test('health: keeps releases with 50+ sessions, biggest first, with cells', () => {
-  const d = health.shape(load('release-health.json'));
+  const d = health.shape(load('release-health.json'), {measuredAt: AT});
   check(health, d);
+  assert.deepEqual(d.window, {
+    period: '14d',
+    from: '2026-10-05T19:30:00.000Z',
+    to: AT,
+  });
   assert.deepEqual(
     d.releases.map(r => r.versionCode),
     [1718, 1717, 2027, 2579, 2877, 2620, 2562],
@@ -326,7 +361,7 @@ test('health: small user counts are suppressed, sessions with them', () => {
       },
     ],
   };
-  const d = health.shape(out);
+  const d = health.shape(out, {measuredAt: AT});
   check(health, d);
   assert.equal(d.releases.length, 1);
   assert.equal(d.releases[0].users, SMALL);
@@ -480,14 +515,13 @@ test('failures: the fix-in-production rule', () => {
   assert.deepEqual(failures.crashPlatforms(['2027'], prod), ['Android']);
 });
 
-const cardData = () =>
-  card.shape(load('daily-card.json'), {date: '2026-10-18'});
+const cardData = () => card.shape(load('daily-card.json'), at);
 const HITS = {
   '"QARIAHV2-20"': [
     {
       number: 329,
       state: 'open',
-      title: '[Sentry QARIAHV2-20] storage full',
+      title: '[Sentry QARIAHV2-20] title from github',
       body: 'b',
       labels: [{name: 'fixed-in:1901'}],
     },
@@ -551,7 +585,17 @@ test('failures: buildRows links issues, dedupes queries and keeps the call cap',
   assert.deepEqual(r20.fixByPlatform, {iOS: false});
   assert.equal(r20.fixInProduction, false);
   assert.equal(rows.find(r => r.id === 'QARIAHV2-C').status, 'unknown');
-  assert.match(notes.join(' '), /403/);
+  assert.match(notes.join(' '), /QARIAHV2-C: GitHub search failed/);
+  assertNoText(notes, '403', 'rate limit');
+  // Issue titles and bodies can quote user text: only numbers and states stay.
+  assertNoText(rows, 'title from github', 'write half', 'tokens only');
+  assert.deepEqual(Object.keys(r20.issues[0]), [
+    'number',
+    'state',
+    'stateReason',
+    'fixedIn',
+    'primary',
+  ]);
   assert.equal(rows.find(r => r.id === 'QARIAHV2-2S').status, 'untracked');
   // The journey issue names b1717, not the row's b2027: not the same signature.
   const j = rows.find(r => r.kind === 'journey');
@@ -596,6 +640,8 @@ test('failures: collect validates, and fails cleanly without the card', async ()
   const r = await failures.collect(ctx);
   assert.equal(r.status, 'ok');
   check(failures, r.data);
+  assert.equal(r.data.cardMeasuredAt, AT);
+  assert.match(r.data.measuredAt, /^\d{4}-\d{2}-\d{2}T/);
   // 1901 and 1922 are above iOS 1718: out without git. 1361 is below 1717 and 2027:
   // only the release line can place it, and a shallow clone cannot, so it is null.
   assert.equal(r.data.rows[0].fixInProduction, false);
@@ -627,7 +673,9 @@ test('focus: the committed focus file is valid; a bad one names its problems', (
 });
 
 test('focus: PostHog query and shape align 14 LA days and fill gaps', () => {
-  const q = focus.posthogActiveQuery(['1717', '2027'], '2026-10-18');
+  const asOfWhere = "created_at <= toDateTime('2026-10-19 18:00:00')";
+  const q = focus.posthogActiveQuery(['1717', '2027'], '2026-10-18', asOfWhere);
+  assert.ok(q.includes(`AND ${asOfWhere}`)); // the ingestion cut-off
   assert.match(q, /range\(14\)/);
   assert.match(q, /\$app_build IN \('1717', '2027'\)/);
   assert.match(q, /\$device_name/); // lab exclusion
@@ -701,7 +749,10 @@ test('focus: shapePlay pools by users and leaves unpublished days null', () => {
   assert.equal(p.users[0].dailyUsers[0], null); // 2026-10-05: no row
   const failedSet = playOut();
   failedSet.sets[0].error = 'HTTP 403: denied';
-  assert.throws(() => focus.shapePlay(failedSet, ['1717'], dates), /403/);
+  assert.throws(
+    () => focus.shapePlay(failedSet, ['1717'], dates),
+    /the Play request failed/,
+  );
 });
 
 test('focus: Sentry helpers', () => {
@@ -773,6 +824,8 @@ test('focus: collect computes every rollout measure and validates', async () => 
     date: '2026-10-19',
     dataThrough: '2026-10-18',
     now: new Date('2026-10-19T19:30:00Z'),
+    asOf: '2026-10-19T18:00:00.000Z',
+    asOfSQL: "created_at <= toDateTime('2026-10-19 18:00:00')",
     sections: {},
     sentry: fakeSentry,
     runScript: async a => {
@@ -781,12 +834,15 @@ test('focus: collect computes every rollout measure and validates', async () => 
     },
     hogql: async (q, o) => {
       assert.ok(o.limit >= 28);
+      assert.ok(q.includes(ctx.asOfSQL), 'the PostHog query has the cut-off');
       return [['1717', '2026-10-18', 142, 955]];
     },
   };
   const r = await focus.collect(ctx);
   assert.equal(r.status, 'ok', JSON.stringify(r.notes));
   check(focus, r.data);
+  assert.equal(r.data.asOf, ctx.asOf);
+  assert.equal(r.data.measures[0].dataThrough, '2026-10-15'); // Play's newest day
   assert.deepEqual(
     r.data.measures.map(m => m.id),
     ['playAnrRate', 'playUsers', 'sentryAnrUsers', 'posthogActive7d'],
@@ -828,6 +884,45 @@ test('focus: one failed source makes the section partial, not failed', async () 
   );
 });
 
+test('focus: a failed source keeps a fixed text, never the error text', async () => {
+  const leak = 'Unexpected token -----BEGIN PRIVATE KEY-----MIIEv';
+  const ctx = {
+    root: ROOT,
+    env: {},
+    date: '2026-10-19',
+    dataThrough: '2026-10-18',
+    now: new Date('2026-10-19T19:30:00Z'),
+    sections: {},
+    sentry: () => ({
+      org: 'qariah',
+      call: async () => {
+        throw new Error(`Sentry 500 on /x: ${leak}`);
+      },
+    }),
+    runScript: async () => {
+      const e = new Error(`Command failed: ${leak}`);
+      e.stderr = leak;
+      throw e;
+    },
+    hogql: async () => {
+      throw new Error(`PostHog 400: ${leak}`);
+    },
+  };
+  const r = await focus.collect(ctx);
+  assert.equal(r.status, 'partial');
+  check(focus, r.data, 'partial');
+  assert.deepEqual(
+    r.data.measures.map(m => m.note),
+    [
+      'the Play request failed (play-vitals.mjs exited with an error)',
+      'the Play request failed (play-vitals.mjs exited with an error)',
+      'the Sentry request failed',
+      'the PostHog query failed',
+    ],
+  );
+  assertNoText(r, 'PRIVATE KEY', 'MIIEv', 'Sentry 500', 'PostHog 400');
+});
+
 test('focus: incident and experiment kinds, and a bad file', async () => {
   const base = {
     env: {},
@@ -867,6 +962,22 @@ test('focus: incident and experiment kinds, and a bad file', async () => {
   });
   assert.equal(noAb.status, 'partial');
   check(focus, noAb.data, 'partial');
+  assert.match(noAb.data.measures[0].note, /no A\/B block/);
+  const failedAb = await focus.collect({
+    ...base,
+    root: join(FIX, 'focus-experiment'),
+    sections: {
+      card: {
+        status: 'partial',
+        data: {
+          ...cardData(),
+          ab: {build: '2027', flag: 'f', available: false},
+        },
+      },
+    },
+  });
+  assert.equal(failedAb.data.measures[0].status, 'error');
+  assert.match(failedAb.data.measures[0].note, /A\/B query of the card failed/);
 
   const bad = await focus.collect({
     ...base,

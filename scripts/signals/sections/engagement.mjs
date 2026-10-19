@@ -12,7 +12,8 @@
 //   core         reach and events of each core-value event
 //
 // The window is the script's own: the trailing N days at run time (default 30;
-// it halves once when PostHog times out). The cohorts and the alert texts stay
+// it halves once when PostHog times out). window.from and window.to state it;
+// the script applies no ingestion cut-off (ctx.asOf). The cohorts and the alert texts stay
 // out: the cohorts are diagnosis, and an alert text holds raw small counts.
 // rollout-engagement.mjs gives each rate as a fraction with its sample; this
 // section turns it back into {num, den} with rate(), so the small-cell rule
@@ -75,6 +76,8 @@ export const schema = obj({
   definition: {type: 'string'},
   release: {type: ['string', 'null']},
   window: obj({
+    from: {type: 'string'},
+    to: {type: 'string'},
     days: {type: 'integer', minimum: 1},
     requestedDays: {type: 'integer', minimum: 1},
     retried: {type: 'boolean'},
@@ -166,13 +169,20 @@ export function shapeBuild(b) {
   };
 }
 
-/** The rollout-engagement JSON → the section data. */
-export function shape(out) {
+/**
+ * The rollout-engagement JSON → the section data.
+ * measuredAt = when the script ran; its window is the trailing `days` before it.
+ */
+export function shape(out, {measuredAt}) {
+  const days = n(out.window?.days) || 30;
+  const to = new Date(measuredAt);
   return {
     definition: DEFINITION,
     release: out.release ? String(out.release) : null,
     window: {
-      days: n(out.window?.days) || 30,
+      from: new Date(to.getTime() - days * 86_400_000).toISOString(),
+      to: to.toISOString(),
+      days,
       requestedDays: n(out.window?.requestedDays) || n(out.window?.days) || 30,
       retried: !!out.window?.retried,
     },
@@ -186,15 +196,32 @@ export function shape(out) {
 
 export async function collect(ctx) {
   const source = 'scripts/rollout-engagement.mjs --json';
+  const measuredAt = new Date().toISOString();
   const out = await ctx.runScript(SCRIPT);
   if (out.skipped) {
-    // The script always exits 0 and says why it skipped.
-    const reason = String(out.reason || 'skipped');
-    if (/unset|no `engagement` block/.test(reason))
-      return {status: 'not_configured', source, data: null, notes: [reason]};
-    return {status: 'error', source, data: null, error: reason};
+    // The script always exits 0 and says why it skipped. Its reason can hold
+    // an API error text, so the section keeps a fixed text only.
+    const reason = String(out.reason || '');
+    const notConfigured = note => ({
+      status: 'not_configured',
+      source,
+      data: null,
+      notes: [note],
+    });
+    if (/unset/.test(reason))
+      return notConfigured(
+        'no PostHog key (POSTHOG_PERSONAL_API_TOKEN, POSTHOG_PROJECT_ID)',
+      );
+    if (/no `engagement` block/.test(reason))
+      return notConfigured('active-rollout.json has no engagement block');
+    return {
+      status: 'error',
+      source,
+      data: null,
+      error: 'rollout-engagement.mjs skipped the run: its PostHog query failed',
+    };
   }
-  const data = shape(out);
+  const data = shape(out, {measuredAt});
   const notes = [];
   if (out.window?.retried)
     notes.push(

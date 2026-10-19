@@ -7,7 +7,8 @@
 // (a people count of 1 to 4 is "<5"; the card prints "4 Android · never got
 // in", the snapshot prints "<5").
 //
-//   header    the date of the run, the card's window and the production builds
+//   header    the date of the run, measuredAt (when the card script ran: its
+//             trailing windows end then), the card window, the production builds
 //   people    distinct installs on the production builds in the window
 //   journey   Opened, Past loading, Logged in, Started, Really used
 //   active    DAU / WAU / MAU in trailing windows at run time (all versions)
@@ -16,13 +17,13 @@
 //   anr       Play ANR rates, Sentry ANR counts, App Store hangs
 //   ab        the staged build's A/B arms (active-rollout.json abTest)
 //
-// This is the only section that uses the card's trailing windows: they end at
-// run time, not at dataThrough. Lab devices are excluded inside daily-card.mjs
+// The section uses the card's trailing windows: they end at run time
+// (header.measuredAt), not at dataThrough, and the card applies no ingestion
+// cut-off (ctx.asOf). Lab devices are excluded inside daily-card.mjs
 // (scripts/lib/lab-exclusion.mjs). The card's ops sections and NEEDS YOU are
 // not in the JSON, so the section never reads GitHub issues.
 
 import {cell, eventCell, rate} from '../lib/rules.mjs';
-import {scrub} from '../lib/context.mjs';
 
 export const name = 'card';
 export const required = true;
@@ -70,7 +71,7 @@ export const DEFINITIONS = {
     'installs on the production builds with an install or update event, a session of 2 s or more and no screen_content_rendered: "never got in" = no cold_start_began; "stuck on loading" = no splash_hidden',
   crashes:
     'the 5 unresolved Sentry issues of level error or fatal with the most users on the production releases (14 days), less active-rollout.json card.suppressIssues. users = the Sentry userCount of the whole issue, all releases: an upper bound for these builds',
-  anr: 'play: Google Play user-perceived ANR rate for all v2 versionCodes pooled (day, user-weighted 7d and 28d), as Play publishes it; dailyUsers = Play distinct users on that day (Play rounds it; the card prints it as "~N users/day"). sentry: for Android (ApplicationNotResponding), iOS hangs (App Hanging) and iOS killed (WatchdogTermination), on the last complete UTC day: activeUsers = session users, affectedUsers = users with the error, day = their rate; share7d and share28d = user-day weighted shares over the observed days, as the card prints them. appStore: the App Store hang rate of the newest v2 version (s/h)',
+  anr: 'play: Google Play user-perceived ANR rate for all v2 versionCodes pooled (day, user-weighted 7d and 28d), as Play publishes it; dailyUsers = Play distinct users on that day (Play rounds it; the card prints it as "~N users/day"). sentry: for Android (ApplicationNotResponding), iOS hangs (App Hanging) and iOS killed (WatchdogTermination), on the last complete UTC day: activeUsers = session users, affectedUsers = users with the error, day = their rate (the card also prints 7d and 28d shares; they have no numerator in the card JSON, so they stay out). appStore: the App Store hang rate of the newest v2 version (s/h). A source that the card prints as "unavailable" (no key) is null; a source that failed is {available: false}; the error text stays out of the data',
   ab: 'the staged build (active-rollout.json build) and its A/B flag, organic devices since startedAt: users = all devices on the build; enrolled = devices with boot_risk_enrolled; the arms count enrolled devices only. byProcessArm counts devices by the arm of the process that died (a device can count under both arms)',
 };
 
@@ -87,13 +88,13 @@ const obj = (props, req = Object.keys(props)) => ({
   additionalProperties: false,
   properties: props,
 });
-const err = obj({error: {type: 'string'}});
+// A source that failed. Its error text never enters the data: an API error
+// can quote a request, and a key-parse error can quote key material.
+const err = obj({available: {const: false}});
 const sentryKind = obj({
   activeUsers: C,
   affectedUsers: CN,
   day: {anyOf: [{$ref: '#/$defs/rate'}, {type: 'null'}]},
-  share7d: share,
-  share28d: share,
 });
 const abGroup = obj({
   devices: C,
@@ -118,6 +119,7 @@ export const schema = obj({
   ),
   header: obj({
     date: {$ref: '#/$defs/laDate'},
+    measuredAt: {type: 'string'},
     windowLabel: {type: 'string'},
     windowStart: {anyOf: [{$ref: '#/$defs/laDate'}, {type: 'null'}]},
     windowDays: {type: ['integer', 'null'], minimum: 0},
@@ -239,7 +241,7 @@ export const schema = obj({
       obj({
         build: {type: 'string'},
         flag: {type: 'string'},
-        error: {type: 'string'},
+        available: {const: false},
       }),
       obj({
         build: {type: 'string'},
@@ -264,9 +266,9 @@ const share01 = v => {
   const n = num(v);
   return n === null || !Number.isFinite(n) ? null : n;
 };
-const errText = (e, env) => scrub(String(e), env).slice(0, 200);
 const isoDate = v =>
   /^\d{4}-\d{2}-\d{2}/.test(String(v || '')) ? String(v).slice(0, 10) : null;
+const FAILED = {available: false};
 
 /** byPlatform rows → people and journey. Throws on a row of the wrong width. */
 export function shapePeople(byPlatform) {
@@ -304,15 +306,17 @@ function shapeSentryKind(k) {
     activeUsers: cell(active),
     affectedUsers: affected === null ? null : cell(affected),
     day: affected === null ? null : rate(affected, active),
-    share7d: share01(k?.d7),
-    share28d: share01(k?.d28),
   };
 }
 
-export function shapeAnr(anr, env = {}) {
+/**
+ * The card's ANR block. null = the card prints "unavailable" (no key);
+ * {available: false} = the source failed. No error text is kept.
+ */
+export function shapeAnr(anr) {
   const a = anr || {};
   let play = null;
-  if (a.play?.error) play = {error: errText(a.play.error, env)};
+  if (a.play?.error) play = FAILED;
   else if (a.play)
     play = {
       codes: (a.play.codes || []).map(Number),
@@ -329,7 +333,7 @@ export function shapeAnr(anr, env = {}) {
       })),
     };
   let sentry = null;
-  if (a.sentry?.error) sentry = {error: errText(a.sentry.error, env)};
+  if (a.sentry?.error) sentry = FAILED;
   else if (a.sentry)
     sentry = {
       date: isoDate(a.sentry.date),
@@ -339,7 +343,7 @@ export function shapeAnr(anr, env = {}) {
       killed: shapeSentryKind(a.sentry.killed),
     };
   let appStore = null;
-  if (a.appStore?.error) appStore = {error: errText(a.appStore.error, env)};
+  if (a.appStore?.error) appStore = FAILED;
   else if (a.appStore?.none) appStore = {none: true};
   else if (a.appStore?.version)
     appStore = {
@@ -368,11 +372,11 @@ const abProcessOf = p => {
   };
 };
 
-export function shapeAb(ab, env = {}) {
+export function shapeAb(ab) {
   if (!ab) return null;
   const build = String(ab.ab?.build ?? '');
   const flag = String(ab.ab?.flag ?? '');
-  if (ab.error) return {build, flag, error: errText(ab.error, env)};
+  if (ab.error) return {build, flag, available: false};
   const g = ab.groups || {};
   const p = ab.byProcessArm || {};
   return {
@@ -393,9 +397,10 @@ export function shapeAb(ab, env = {}) {
 /**
  * The daily-card JSON → the section data.
  * @param {object} card the parsed stdout of daily-card.mjs --json
- * @param {{date:string, env?:object}} o date = the LA date of the run
+ * @param {{date:string, measuredAt:string}} o date = the LA date of the run;
+ *   measuredAt = when the card script ran (its trailing windows end then)
  */
-export function shape(card, {date, env = {}}) {
+export function shape(card, {date, measuredAt}) {
   const win = card.win || {};
   const start = String(win.sql || win.label || '').match(/(\d{4}-\d{2}-\d{2})/);
   const {people, journey} = shapePeople(card.byPlatform);
@@ -403,6 +408,7 @@ export function shape(card, {date, env = {}}) {
     definitions: DEFINITIONS,
     header: {
       date,
+      measuredAt: String(measuredAt),
       windowLabel: String(win.label || ''),
       windowStart: start ? start[1] : null,
       windowDays: Number.isInteger(win.days) ? win.days : null,
@@ -437,6 +443,7 @@ export function shape(card, {date, env = {}}) {
       build: String(f.build ?? ''),
       what: String(f.what),
     })),
+    // Not an array (null or absent): the card checked no crash.
     crashes: Array.isArray(card.crashes)
       ? card.crashes.map(c => ({
           id: String(c.id),
@@ -446,35 +453,36 @@ export function shape(card, {date, env = {}}) {
           builds: (c.builds || []).map(String),
         }))
       : null,
-    anr: shapeAnr(card.anr, env),
-    ab: shapeAb(card.ab, env),
+    anr: shapeAnr(card.anr),
+    ab: shapeAb(card.ab),
   };
 }
 
-/** The sources that did not answer. An empty list means status ok. */
+/** The parts that did not answer, as fixed texts. An empty list = status ok. */
 export function gaps(data) {
   const out = [];
-  if (!data.active) out.push('ACTIVE: the PostHog query returned no row');
-  if (!data.usage) out.push('USE: no data');
+  if (!data.active) out.push('active: the card printed it as unavailable');
+  if (!data.usage) out.push('usage: the card printed it as unavailable');
   if (data.crashes === null)
     out.push(
-      'crashes: SENTRY_READ_TOKEN missing, the Sentry half of FAILURES is not checked',
+      'crashes: not checked (no SENTRY_READ_TOKEN); the Sentry half of FAILURES is missing',
     );
   const {play, sentry, appStore} = data.anr;
-  if (!play)
-    out.push('anr.play: no Play service account (GOOGLE_PLAY_SA_JSON)');
-  else if (play.error) out.push(`anr.play: ${play.error}`);
-  if (!sentry) out.push('anr.sentry: SENTRY_READ_TOKEN missing');
-  else if (sentry.error) out.push(`anr.sentry: ${sentry.error}`);
-  if (!appStore) out.push('anr.appStore: APP_STORE_CONNECT_API_KEY_ID missing');
-  else if (appStore.error) out.push(`anr.appStore: ${appStore.error}`);
-  if (data.ab?.error) out.push(`ab: ${data.ab.error}`);
+  const part = (x, key, missing) => {
+    if (!x) out.push(`anr.${key}: unavailable (${missing})`);
+    else if (x.available === false) out.push(`anr.${key}: the request failed`);
+  };
+  part(play, 'play', 'no Play service account');
+  part(sentry, 'sentry', 'no SENTRY_READ_TOKEN');
+  part(appStore, 'appStore', 'no APP_STORE_CONNECT_API_KEY_ID');
+  if (data.ab?.available === false) out.push('ab: the A/B query failed');
   return out;
 }
 
 export async function collect(ctx) {
+  const measuredAt = new Date().toISOString();
   const card = await ctx.runScript(SCRIPT);
-  const data = shape(card, {date: ctx.date, env: ctx.env});
+  const data = shape(card, {date: ctx.date, measuredAt});
   const notes = gaps(data);
   return {
     status: notes.length ? 'partial' : 'ok',

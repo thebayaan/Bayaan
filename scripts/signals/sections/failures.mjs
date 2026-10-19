@@ -85,6 +85,8 @@ const common = {
 
 export const schema = obj({
   definition: {type: 'string'},
+  measuredAt: {type: 'string'},
+  cardMeasuredAt: {type: ['string', 'null']},
   productionBuilds: {
     type: 'array',
     items: obj({platform: {type: 'string'}, build: {type: 'string'}}),
@@ -237,11 +239,8 @@ export function buildRows(
     try {
       r = {items: search(q) || []};
     } catch (e) {
-      r = {
-        error: String(e.message || e)
-          .split('\n')[0]
-          .slice(0, 160),
-      };
+      // A fixed text: a gh error can quote the request or the response.
+      r = {error: `GitHub search failed${e?.notFound ? ' (HTTP 404)' : ''}`};
     }
     cache.set(q, r);
     return r;
@@ -390,6 +389,7 @@ export async function collect(ctx) {
     ctx.buildLines || (() => gitBuildLines({cwd: ctx.root})),
     ctx.cfg,
   );
+  const measuredAt = new Date().toISOString();
   const {rows, calls, notes, production} = buildRows(card.data, {
     search,
     ledger: readLedger(ctx.root || '.'),
@@ -402,6 +402,10 @@ export async function collect(ctx) {
     source,
     data: {
       definition: DEFINITION,
+      // The card rows are from card.header.measuredAt; the GitHub issue state
+      // and the release line are read now.
+      measuredAt,
+      cardMeasuredAt: card.data.header?.measuredAt ?? null,
       productionBuilds: production,
       githubCalls: calls,
       rows,
