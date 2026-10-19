@@ -1256,3 +1256,27 @@ Checked and not changed (Sprint 47 Task 4, 2026-10-19):
 - **Not changed, older than Pass C:** the `/adhkar` App Link prefix in `app.config.ts` and a `qariah://adhkar/…`
   link still reach the hidden adhkar stack. `adhkar/index.tsx` returns null; `[superId]` and `saved` have no
   gate.
+
+### 2026-10-19 — Sprint 47 Pass C: Qariah i18n namespace and override seam
+
+Sprint 47 Task 5 gives Qariah's own text a `qariah` i18n namespace and adds an overlay for the
+upstream keys that need Qariah wording. The upstream locale files
+(`i18n/locales/<lang>/<namespace>.json`) stay byte-identical to upstream `91c63554`, so a sync
+never conflicts on them. `i18n/resources.ts` is the only upstream file that the mechanism touches.
+The Arabic comes from the review pack `planning/pass-c/arabic-review/ui-strings.csv` (the owner
+accepted it as the baseline on 2026-10-18); a script writes the JSON, and nobody types the Arabic.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `i18n/resources.ts` (upstream file) | Two imports and one `qariah` entry for each language; `resources` is wrapped in `withQariahOverrides(... as const)` (typed as the identity, so `types/i18next.d.ts` keeps exact keys) | Register the Qariah namespace and the overlay at the one place that builds the i18next resources | ⚠️ Partial — the wrap goes away if Bayaan takes the overlay seam (next row); the namespace entries stay a fork change | Local-only | 47 |
+| `i18n/qariahOverrides.ts` (NEW) + `i18n/overrides/en.json`, `i18n/overrides/ar.json` (NEW) | Replaces the values of existing upstream keys at module load; never adds a key. `en.json` (hand-kept) restores four Qariah wordings that the merge replaced: `home:home.exploreByRewayah` "Browse by Rewaya", `settings:index.items.github.description` "is open source", `settings:defaultReciter.completeOnly` "with the complete Quran", `collection:notesScreen.emptySubtitle` "Add personal notes…". `ar.json` is empty; Task 6 fills it with the section U feminine forms (`--section=U`) | Copy for upstream keys without an edit of upstream locale files | ✅ Yes — **upstream-seam candidate:** a fork i18n overlay in Bayaan (for example a `config/` override map that `resources.ts` applies). Not opened upstream | Local-only | 47 |
+| `i18n/locales/en/qariah.json`, `i18n/locales/ar/qariah.json` (NEW, generated) | 183 keys from sections A–P (22 plural: English one/other, Arabic six forms). Row 160 (the developer-only crash alert) has no key. The CSV key `support.emailSubject` holds two strings and becomes `support.emailSubjectSupport` and `support.emailSubjectFeatureRequest` | Qariah-only text | ❌ No — Qariah text | Local-only | 47 |
+| `scripts/i18n-qariah-from-review.mjs` (NEW) | Reads the CSV and writes the namespace (`--check` fails when the JSON is stale). `--section=U` writes `i18n/overrides/ar.json`; on 2026-10-19 it reports two pack keys that upstream renamed (`sheets:favoriteReciters.searchPlaceholder`, `.empty`; now `sheets:reciterPicker.*`) | The JSON follows the reviewed CSV, byte for byte | ❌ No | Local-only | 47 |
+| `i18n/__tests__/qariah.test.ts` (NEW), `components/auth/__tests__/SignInError.test.tsx` (NEW) | The namespace rules (en/ar keys, six Arabic plural forms, placeholders), the generator `--check`, override keys that exist upstream with the same placeholders; the sign-in error box in English and Arabic. `locales.test.ts` (upstream) also covers the `qariah` namespace | Regression cover | — | Local-only | 47 |
+| Qariah-only screens and services | `t('qariah:…')` in `app/(tabs)/(d.settings)/{data,sign-in}.tsx`, `app/onboarding/{index,sign-in}.tsx`, `components/auth/{ImportConfirmModal,SignOutConfirmModal,V1RestoreModal}.tsx`, `components/cards/{CountryCard,TranslationCard}.tsx`, `components/hero/{ListenTabTopGrid,RecentReadingCarousel}.tsx`, `components/mushaf/QuranReflectAyahReflections.tsx`, `hooks/useBackgroundPlaybackPrompt.ts`, `services/storage/storageWriteNotice.ts` (exports the keys now), `services/userState/{communityReflections,communityReflectionsProvider,exportImport}.ts`, `utils/openExternalUrl.ts`. Letter spacing goes through `latinLetterSpacing`; the Your Data chevrons use `flipX` | Arabic UI | ❌ No — Qariah files | Local-only | 47 |
+| Sign-in and Your Data errors (section P) | The sign-in error box shows `qariah:auth.signInFailed`, not `AuthContext.lastError` (technical English such as "State mismatch (possible CSRF)", kept for the sign-in telemetry). The export and import toasts show `qariah:data.genericError`, not `e.message`; the Sentry captures stay | Arabic users saw raw English | ❌ No | Local-only | 47 |
+| `app/(tabs)/(d.settings)/_layout.tsx` (upstream file, existing Feather back arrow divergence) | The arrow has `style={flipX}` and `accessibilityLabel={t('common:actions.back')}` | In Arabic the arrow pointed away from "back", and VoiceOver read "Back" | ❌ No — the custom arrow is Qariah's | Local-only | 47 |
+
+Left for Task 6: the Qariah literals in upstream files (`i18next-cli lint` lists 21 in 8 files, down from 68 in 19),
+the screen titles "Sign in" and "Your Data" in `app/(tabs)/(d.settings)/_layout.tsx`, and the callers of
+`openExternalUrl` in upstream files that still pass English labels.
