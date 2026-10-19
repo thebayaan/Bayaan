@@ -177,7 +177,7 @@ control or the tab bar, and Android Back stays in the app (#283).
 **Test cases:** LNK (all), MSH-07, WID-03, AUTH-01.
 **Fork-discipline flags:** upstream candidate (draft only).
 
-- [ ] Task 10
+- [x] Task 10 — `51ad326a` (#281 warm page link turns the open reader), `e5359b24` (#282 `dismissTo` instead of a second reader), `945d548c` (adhkar links gated), `36a25a40` (ledger). #283 fixed by upstream #372. The "reciter link did not navigate" finding was the dev launcher (debug only). Review: no High/Medium. OPEN Lows (send to the Task 10 agent): warm surah-only link leaves `askedSurah` unchanged (header names the wrong surah on 12 shared pages); add a screen test for `useReaderLinkPage` and a `navigateToPage` store test.
 
 ### Task 11: Analytics events — #297, #296 (S47.5)
 
@@ -190,7 +190,7 @@ colour; no note text. Check the upstream analytics seam first. `rewayah_id` on `
 **Test cases:** VRS, UPG-02, PLY.
 **Fork-discipline flags:** analytics events are Qariah divergence if upstream lacks the seam → ledger.
 
-- [ ] Task 11
+- [x] Task 11 — `1a396914` (#296 `rewayah_id` on `playback_completed`), `7d3ea786`, `6d06233d`, `550a3cb2` (#297 verse note/highlight/bookmark events at the real write paths; `hooks/useVerseActions.ts` is dead code). Stage-2 review NOT run yet. TECH_DEBT #297 text still names the hook.
 
 ### Task 12: Android widget Play starts at 0:00 — #285 (S47.6)
 
