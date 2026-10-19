@@ -6,8 +6,8 @@
 ## Goal
 
 One deterministic job computes every number of the engagement page and the daily brief once a day.
-It writes one JSON file for each day to the private signals bucket. The page (Phase 3) and the brief
-(Phase 2) read only this file, so they cannot disagree.
+It writes one JSON file for each day to the private signals bucket. The page (Phase 2) and the brief
+(Phase 3) read only this file, so they cannot disagree.
 
 ## Files
 
@@ -184,4 +184,4 @@ The independent test author listed 20 gaps in the first version of this design. 
 
 ## Out of scope for Phase 1
 
-The brief (Phase 2), the page (Phase 3), and any write to PostHog, Sentry, the stores or the v1 database.
+The page (Phase 2), the brief (Phase 3), and any write to PostHog, Sentry, the stores or the v1 database.
