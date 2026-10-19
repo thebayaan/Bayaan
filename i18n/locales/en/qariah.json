@@ -72,7 +72,8 @@
     "recitations_one": "{{count}} recitation",
     "recitations_other": "{{count}} recitations",
     "collapseBio": "Collapse bio",
-    "expandBio": "Expand bio"
+    "expandBio": "Expand bio",
+    "readMore": "Read more"
   },
   "ayahRange": {
     "single": "ayah {{from}}",

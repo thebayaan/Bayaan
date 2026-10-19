@@ -108,7 +108,8 @@
     "recitations_many": "{{count}} تلاوة",
     "recitations_other": "{{count}} تلاوة",
     "collapseBio": "طيّ النبذة",
-    "expandBio": "عرض النبذة كاملة"
+    "expandBio": "عرض النبذة كاملة",
+    "readMore": "اقرأ المزيد"
   },
   "ayahRange": {
     "single": "الآية {{from}}",

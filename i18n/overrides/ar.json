@@ -1,4 +1,47 @@
 {
+  "sheets": {
+    "mushafPlayer": {
+      "reciterPickerSubtitle": "قارئات يدعمن التشغيل آيةً بآية",
+      "reciter": "القارئة"
+    },
+    "followAlong": {
+      "description": "القارئة الحالية لا تدعم التشغيل آيةً بآية. جرّب إحدى هؤلاء القارئات بدلًا منها:"
+    },
+    "addToCollection": {
+      "addFavoriteReciter": "إضافة قارئة مفضّلة"
+    },
+    "selectReciter": {
+      "title": "اختيار القارئة",
+      "useDefault": "القارئة الافتراضية",
+      "random": "قارئة عشوائية",
+      "browseAll": "تصفّح جميع القارئات"
+    },
+    "favoriteReciters": {
+      "title": "القارئات المفضّلات",
+      "selected_zero": "لم تُحدَّد أي قارئة",
+      "selected_one": "تم تحديد قارئة واحدة",
+      "selected_two": "تم تحديد قارئتين",
+      "selected_few": "تم تحديد {{count}} قارئات",
+      "selected_many": "تم تحديد {{count}} قارئة",
+      "selected_other": "تم تحديد {{count}} قارئة"
+    },
+    "reciterPicker": {
+      "searchPlaceholder": "ابحث عن قارئة…",
+      "empty": "لم يُعثر على قارئات"
+    },
+    "options": {
+      "goToReciter": "الانتقال إلى القارئة",
+      "shareListen": "استمع إلى السورة رقم {{surah}} على تطبيق {{appName}}",
+      "shareListenSurah": "استمع إلى سورة {{surah}} على تطبيق {{appName}}"
+    },
+    "homeCardOptions": {
+      "goToReciter": "الانتقال إلى القارئة",
+      "addReciterToFavorites": "إضافة القارئة إلى المفضلة",
+      "removeReciterFromFavorites": "إزالة القارئة من المفضلة",
+      "shareRecitation": "استمع إلى {{reciter}} تتلو سورة {{surah}} على تطبيق {{appName}}",
+      "shareReciter": "استمع إلى {{reciter}} على تطبيق {{appName}}"
+    }
+  },
   "common": {
     "terms": {
       "reciter": "القارئة",
@@ -112,48 +155,6 @@
     },
     "notesScreen": {
       "emptySubtitle": "أضف ملاحظات شخصية على الآيات لتظهر هنا."
-    }
-  },
-  "sheets": {
-    "followAlong": {
-      "description": "القارئة الحالية لا تدعم التشغيل آيةً بآية. جرّب إحدى هؤلاء القارئات بدلًا منها:"
-    },
-    "addToCollection": {
-      "addFavoriteReciter": "إضافة قارئة مفضّلة"
-    },
-    "selectReciter": {
-      "title": "اختيار القارئة",
-      "useDefault": "القارئة الافتراضية",
-      "random": "قارئة عشوائية",
-      "browseAll": "تصفّح جميع القارئات"
-    },
-    "favoriteReciters": {
-      "title": "القارئات المفضّلات",
-      "selected_zero": "لم تُحدَّد أي قارئة",
-      "selected_one": "تم تحديد قارئة واحدة",
-      "selected_two": "تم تحديد قارئتين",
-      "selected_few": "تم تحديد {{count}} قارئات",
-      "selected_many": "تم تحديد {{count}} قارئة",
-      "selected_other": "تم تحديد {{count}} قارئة"
-    },
-    "reciterPicker": {
-      "searchPlaceholder": "ابحث عن قارئة…",
-      "empty": "لم يُعثر على قارئات"
-    },
-    "options": {
-      "goToReciter": "الانتقال إلى القارئة",
-      "shareListen": "استمع إلى السورة رقم {{surah}} على تطبيق {{appName}}",
-      "shareListenSurah": "استمع إلى سورة {{surah}} على تطبيق {{appName}}"
-    },
-    "mushafPlayer": {
-      "reciter": "القارئة"
-    },
-    "homeCardOptions": {
-      "goToReciter": "الانتقال إلى القارئة",
-      "addReciterToFavorites": "إضافة القارئة إلى المفضلة",
-      "removeReciterFromFavorites": "إزالة القارئة من المفضلة",
-      "shareRecitation": "استمع إلى {{reciter}} تتلو سورة {{surah}} على تطبيق {{appName}}",
-      "shareReciter": "استمع إلى {{reciter}} على تطبيق {{appName}}"
     }
   },
   "settings": {

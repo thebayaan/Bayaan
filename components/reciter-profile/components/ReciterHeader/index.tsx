@@ -165,7 +165,7 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
                 {'  '}
                 {bioExpanded
                   ? t('common:actions.showLess')
-                  : t('sheets:rewayatInfo.readMore')}
+                  : t('qariah:reciter.readMore')}
               </Text>
             ) : null}
           </Text>
