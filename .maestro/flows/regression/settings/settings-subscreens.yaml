@@ -23,9 +23,12 @@ tags:
 - assertVisible: 'QURAN'
 # Mushaf Settings sub-screen mounts (a control unique to it)
 - tapOn: 'Mushaf Settings.*'
-- extendedWaitUntil:
-    visible: '.*Arabic Font Size.*'
-    timeout: 6000
+# Pass C (Sprint 47): upstream added sections above the font-size row, so it
+# is below the fold on a phone. Scroll to it.
+- scrollUntilVisible:
+    element: '.*Arabic Font Size.*'
+    direction: DOWN
+    timeout: 10000
 # The header back control returns to the Settings index
 - tapOn: 'Back'
 - extendedWaitUntil:
