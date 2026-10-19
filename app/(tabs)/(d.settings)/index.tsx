@@ -58,7 +58,9 @@ import {showToast} from '@/utils/toastUtils';
 // The body carries the anonymous diagnostic block, so a report arrives with the
 // debug ID that finds the sender's telemetry in Sentry and PostHog. The user
 // sees the text in the composer before they send it — it is never hidden.
-// `subject` is the localized subject line (qariah:support.emailSubject*).
+// `subject` is the subject line (qariah:support.emailSubject*). Callers pass
+// the English text in every language, so the support inbox can sort by it.
+// @ai
 const openSupportEmail = async (subject: string): Promise<void> => {
   const encodedSubject = encodeURIComponent(subject);
   const body = encodeURIComponent(`\n\n${getDebugIdBlock()}\n`);
@@ -397,10 +399,14 @@ export default function SettingsScreen() {
         router.push('/(d.settings)/whats-new');
         break;
       case 'support':
-        await openSupportEmail(t('qariah:support.emailSubjectSupport'));
+        await openSupportEmail(
+          t('qariah:support.emailSubjectSupport', {lng: 'en'}),
+        );
         break;
       case 'featureRequest':
-        await openSupportEmail(t('qariah:support.emailSubjectFeatureRequest'));
+        await openSupportEmail(
+          t('qariah:support.emailSubjectFeatureRequest', {lng: 'en'}),
+        );
         break;
       case 'terms':
         await Linking.openURL(branding.termsUrl);

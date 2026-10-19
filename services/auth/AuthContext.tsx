@@ -13,6 +13,7 @@
  * Components consume via the useAuth() hook.
  */
 
+import * as Sentry from '@sentry/react-native';
 import React, {
   createContext,
   useCallback,
@@ -120,7 +121,22 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     } else {
       setStatus('unauthenticated');
       // Cancellation is not an error from the user's perspective.
-      if (!result.cancelled && result.error) setLastError(result.error);
+      if (!result.cancelled && result.error) {
+        setLastError(result.error);
+        // @ai Qariah (Sprint 47 review): screens show a localized sentence, so
+        // keep the technical text where a later error report can carry it.
+        // Never an OAuth code or token value.
+        Sentry.addBreadcrumb({
+          category: 'auth',
+          level: 'warning',
+          message: 'signIn failed',
+          data: {
+            error: result.error
+              .replace(/(code|token|state)=[^&\s]+/gi, '$1=[redacted]')
+              .slice(0, 160),
+          },
+        });
+      }
       if (__DEV__) console.log('[auth-trace] signIn:status=unauthenticated');
     }
   }, []);
