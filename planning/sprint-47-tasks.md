@@ -202,7 +202,7 @@ Fix so that playback starts at the saved position.
 **Test cases:** WID, LNK-02, PLY-04.
 **Fork-discipline flags:** upstream candidate.
 
-- [ ] Task 12
+- [x] Task 12 — `33634c36` (the provider no longer saves position 0 while the cold restore's seek runs; `isRestoreSeekPending()`), `911c44c9` (the widget play command plays the held source, reloads only when it holds nothing), `9d00a782` (ledger, TECH_DEBT #300). Reproduced on the emulator release build (2/2 at 0:00); after the fix it resumes at the saved position on the emulator and the Pixel 3. Review: no findings. New: #300 (3 s wait on every cold widget tap).
 
 ### Task 13: Landscape pager offset #284 and queue header #295 (S47.6)
 
@@ -214,7 +214,7 @@ the offset math. #295: inset the queue list below the full player's top bar.
 **Test cases:** MSH, ROT; PLY.
 **Fork-discipline flags:** upstream candidates.
 
-- [ ] Task 13
+- [x] Task 13 — #295 fixed in `436745a0` (queue between the top bar and the controls, measured heights); #284 no longer happens on RN 0.86 (`WindowMetrics` width), proven on release 3183 on the emulator (no code change). `9f41efc8` ledger + rows. Review: no High/Medium; Low: no test covers the `PlayerContent` wiring lines.
 
 ### Task 14: Housekeeping (S47.8)
 
@@ -225,4 +225,4 @@ one-line reason.
 **Acceptance:** doc diff; issues closed.
 **Test cases:** none.
 
-- [ ] Task 14
+- [x] Task 14 — #611 closed (adb test noise). #580 closes with the sprint PR. The CLAUDE.md `reciters-fallback.json` correction rides the close-out CLAUDE.md update.
