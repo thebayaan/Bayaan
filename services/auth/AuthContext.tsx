@@ -27,7 +27,11 @@ export type AuthStatus = 'loading' | 'unauthenticated' | 'authenticated';
 
 export interface AuthContextValue {
   status: AuthStatus;
-  /** Last error from signIn(), cleared on next attempt. Null when no error. */
+  /**
+   * Last error from signIn(), cleared on next attempt. Null when no error.
+   * Technical English for the sign-in telemetry (`signInFunnel.ts`); screens
+   * show `qariah:auth.signInFailed` instead of this text. // @ai
+   */
   lastError: string | null;
   /**
    * M1 (TECH_DEBT #244) — true when the last token refresh failed with a

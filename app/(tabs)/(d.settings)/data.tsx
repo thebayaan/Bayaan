@@ -79,9 +79,13 @@ export default function YourDataScreen() {
       const result = await exportAndShare();
       showToast(t('qariah:data.exportReady'), `${result.filename}`, 'done');
     } catch (e) {
+      // The technical detail goes to Sentry; the user gets one sentence.
       Sentry.captureException(e, {tags: {scope: 'export-share'}});
-      const msg = e instanceof Error ? e.message : 'unknown error';
-      showToast(t('qariah:data.exportFailed'), msg.slice(0, 80), 'error');
+      showToast(
+        t('qariah:data.exportFailed'),
+        t('qariah:data.genericError'),
+        'error',
+      );
     } finally {
       setExporting(false);
     }
@@ -112,7 +116,7 @@ export default function YourDataScreen() {
       Sentry.captureException(e, {tags: {scope: 'import-pick'}});
       showToast(
         t('qariah:data.cannotOpen'),
-        e instanceof Error ? e.message : 'unknown',
+        t('qariah:data.genericError'),
         'error',
       );
     } finally {
@@ -155,7 +159,7 @@ export default function YourDataScreen() {
       Sentry.captureException(e, {tags: {scope: 'import-commit'}});
       showToast(
         t('qariah:data.importFailed'),
-        e instanceof Error ? e.message : 'unknown',
+        t('qariah:data.genericError'),
         'error',
       );
     } finally {

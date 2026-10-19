@@ -57,6 +57,9 @@ export default function SettingsSignIn() {
         <Text style={[styles.body, {color: theme.colors.textSecondary}]}>
           {t('qariah:signIn.settingsBody')}
         </Text>
+        {/* `lastError` is technical English ("State mismatch (possible
+         * CSRF)"); it stays in AuthContext for the sign-in telemetry. The
+         * user sees one localized sentence. */}
         {lastError ? (
           <View
             style={[
@@ -67,7 +70,7 @@ export default function SettingsSignIn() {
               },
             ]}>
             <Text style={[styles.errorText, {color: theme.colors.error}]}>
-              {lastError}
+              {t('qariah:auth.signInFailed')}
             </Text>
           </View>
         ) : null}
