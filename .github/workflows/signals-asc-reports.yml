@@ -1,0 +1,65 @@
+# Signals: copy App Store Connect analytics reports
+#
+# Signals plan, Phase 0 (planning/signals-plan.md). Runs
+# `scripts/signals/asc-reports-copy.mjs` once a day. It copies the analytics
+# report segments of the production app into the private signals bucket.
+# Apple keeps each report instance for 35 days, so this job must run from the
+# first day the reports exist (about 2026-10-20). A rerun copies nothing twice.
+#
+# REQUIRED REPOSITORY SECRETS
+# ---------------------------
+# Until all of them exist, the job prints a notice and passes.
+#
+#   ASC_REPORTS_KEY_ID              App Store Connect team key with the Sales role
+#   ASC_REPORTS_KEY_P8_B64          base64 of that key's .p8 file
+#   ASC_REPORTS_ISSUER_ID           the team's issuer id
+#   SIGNALS_R2_ACCOUNT_ID           Cloudflare account id
+#   SIGNALS_R2_ACCESS_KEY_ID        R2 token scoped to the signals bucket only
+#   SIGNALS_R2_SECRET_ACCESS_KEY    (Object Read & Write on that one bucket)
+#   SIGNALS_R2_BUCKET               the signals bucket name
+#
+# The keys are separate from the cloud routine's read-only keys and from the
+# release Admin key. Manual runs: Actions tab → this workflow → Run workflow.
+
+name: Signals ASC reports
+
+on:
+  schedule:
+    - cron: '30 18 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  copy:
+    name: App Store Connect → signals bucket
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Copy reports
+        env:
+          ASC_REPORTS_KEY_ID: ${{ secrets.ASC_REPORTS_KEY_ID }}
+          ASC_REPORTS_KEY_P8_B64: ${{ secrets.ASC_REPORTS_KEY_P8_B64 }}
+          ASC_REPORTS_ISSUER_ID: ${{ secrets.ASC_REPORTS_ISSUER_ID }}
+          SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
+          SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
+          SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
+          SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+        run: node --dns-result-order=ipv4first scripts/signals/asc-reports-copy.mjs
