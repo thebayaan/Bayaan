@@ -73,6 +73,9 @@ See `planning/retro-sprint-46.md` → "What landed". Commits after the merge, in
    this sprint: the `restoreSession` car-gate `try` placement, the car uploads gate, the App Group seam (RFC-021
    follow-up), the #258 queue layout, the #265 reading page size, the #267 sheet mount rule, the tsc exclude.
 8. **#233** — carry.
+9. **#297 + #296 (owner request, 2026-10-18)** — analytics events for creating verse notes and highlights, by ayah
+   (`hooks/useVerseActions.ts`), and `rewayah_id` on `playback_completed`. The engagement dashboard counts notes,
+   highlights and the finish rate per riwayah only from the build that ships them. Check the upstream seam first (#297).
 
 ## New standing rules
 
