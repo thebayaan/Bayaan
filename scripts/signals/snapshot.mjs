@@ -19,9 +19,16 @@
 // the App Store reports), V1_DB_RO_URL (optional). Locally: source .env.local.
 //
 // Exit 1 when the file fails the schema, a people count of 1 to 4 is left in
-// it, or a required section has status `error`. A failed optional section
-// prints ::warning:: and the run passes. In CI without the PostHog key the job
-// prints ::notice:: and passes.
+// it, or a required section is not `ok` or `partial` (in a run without
+// --only). A failed optional section prints ::warning:: and the run passes. A
+// file that fails is written locally but never uploaded. In CI without the
+// PostHog key the job prints ::notice:: and passes; locally it exits 1.
+// snapshots/latest.json moves only forward: a run for an older --date leaves it.
+//
+// Test hooks (for planning/signals-phase1-test-plan.md; nothing sets them in CI):
+//   SIGNALS_FAIL=<name>[,<name>]   that section's collect() throws "injected failure"
+//   SIGNALS_INJECT_SMALL=<name>    one people count of that section becomes 3 before
+//                                  the checks, to prove that they catch it
 
 import {mkdirSync, writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
@@ -30,7 +37,7 @@ import {pathToFileURL} from 'node:url';
 import {SECTIONS} from './sections/index.mjs';
 import {SCHEMA_VERSION, validateSnapshot} from './schema.mjs';
 import {makeContext, scrub, ROOT} from './lib/context.mjs';
-import {findSmallCells, OWNER_TZ} from './lib/rules.mjs';
+import {COUNT_KEY, findSmallCells, OWNER_TZ} from './lib/rules.mjs';
 import {LAB_EXACT, LAB_PATTERNS} from '../lib/lab-exclusion.mjs';
 
 export const MAX_BYTES = 2 * 1024 * 1024;
@@ -41,7 +48,7 @@ export const RULES = {
   person: 'one PostHog person_id = one install (the app never calls identify())',
   suppression: 'a count of installs, users or devices from 1 to 4 is "<5"; an event count is "<5" when its installs are 1 to 4; 0 stays 0',
   rates: '{num, den, value, lowN}: value is null when a side is "<5" or den is 0; lowN = den 5 to 29',
-  days: `calendar days in ${OWNER_TZ}; weeks start on Monday; series end at dataThrough (date - 1); only the card section uses the card's trailing windows`,
+  days: `calendar days in ${OWNER_TZ}; weeks start on Monday; the calendar sections (active, use, weekly, retention, funnel, content, restore) end at dataThrough (date - 1) and count only events that PostHog received by asOf; card, engagement, health, failures, focus, stores and v1Backend measure at run time (each states its window)`,
   privacy: 'counts only: no person or device id, email, IP address, reviewer name or user text; no geography (D6)',
 };
 
@@ -66,6 +73,7 @@ export function parseArgs(argv) {
  */
 export async function runSections(sections, ctx, {only = null} = {}) {
   const results = {};
+  const fail = String(ctx.env?.SIGNALS_FAIL || '').split(',').filter(Boolean);
   const runOne = async s => {
     if (only && !only.includes(s.name)) {
       results[s.name] = {status: 'pending', source: 'not run (--only)', ms: 0, data: null};
@@ -74,6 +82,7 @@ export async function runSections(sections, ctx, {only = null} = {}) {
     const t0 = Date.now();
     let r;
     try {
+      if (fail.includes(s.name)) throw new Error('injected failure (SIGNALS_FAIL)');
       r = await s.collect({...ctx, sections: results});
       if (!r || typeof r !== 'object' || !r.status)
         throw new Error('collect() returned no {status}');
@@ -118,8 +127,30 @@ export function gitInfo(env = process.env) {
   return ref ? {sha, ref} : {sha};
 }
 
-/** The checks that decide the exit code. Returns {ok, problems[]}. */
-export function judge(snapshot, sections = SECTIONS) {
+/** Set the first people count found in a section to 3 (SIGNALS_INJECT_SMALL). */
+export function injectSmall(section) {
+  const walk = (v, key) => {
+    if (Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) {
+        if (typeof v[i] === 'number' && COUNT_KEY.test(key)) { v[i] = 3; return true; }
+        if (v[i] && typeof v[i] === 'object' && walk(v[i], key)) return true;
+      }
+    } else if (v && typeof v === 'object') {
+      for (const [k, x] of Object.entries(v)) {
+        if (typeof x === 'number' && COUNT_KEY.test(k)) { v[k] = 3; return true; }
+        if (x && typeof x === 'object' && walk(x, k)) return true;
+      }
+    }
+    return false;
+  };
+  return walk(section?.data, '');
+}
+
+/**
+ * The checks that decide the exit code. Returns {ok, problems[], bytes}.
+ * full — a run of every section: a required section must then be ok or partial.
+ */
+export function judge(snapshot, sections = SECTIONS, {full = true} = {}) {
   const problems = [];
   const v = validateSnapshot(snapshot);
   if (!v.valid) problems.push(...v.errors.map(e => `schema: ${e}`));
@@ -127,9 +158,13 @@ export function judge(snapshot, sections = SECTIONS) {
   if (small.length) problems.push(...small.slice(0, 20).map(p => `small cell: ${p}`));
   const bytes = Buffer.byteLength(JSON.stringify(snapshot));
   if (bytes > MAX_BYTES) problems.push(`size: ${bytes} bytes > ${MAX_BYTES}`);
-  for (const s of sections)
-    if (s.required && snapshot.sections[s.name]?.status === 'error')
-      problems.push(`required section ${s.name} failed: ${snapshot.sections[s.name].error}`);
+  for (const s of sections) {
+    const r = snapshot.sections?.[s.name];
+    if (!s.required || !r) continue;
+    if (r.status === 'error') problems.push(`required section ${s.name} failed: ${r.error}`);
+    else if (full && !['ok', 'partial'].includes(r.status))
+      problems.push(`required section ${s.name} is ${r.status}`);
+  }
   return {ok: problems.length === 0, problems, bytes};
 }
 
@@ -152,19 +187,22 @@ async function main() {
     generatedAt: new Date().toISOString(),
     date: ctx.date,
     dataThrough: ctx.dataThrough,
+    asOf: ctx.asOf,
     tz: OWNER_TZ,
     git: gitInfo(env),
     rules: RULES,
     sections: await runSections(SECTIONS, ctx, {only: args.only}),
   };
 
-  const verdict = judge(snapshot);
+  if (env.SIGNALS_INJECT_SMALL)
+    injectSmall(snapshot.sections[env.SIGNALS_INJECT_SMALL]);
+  const verdict = judge(snapshot, SECTIONS, {full: !args.only});
   const outDir = resolve(ROOT, args.out);
   mkdirSync(outDir, {recursive: true});
   const file = resolve(outDir, `snapshot-${ctx.date}.json`);
   writeFileSync(file, `${JSON.stringify(snapshot, null, 2)}\n`);
 
-  console.log(`Signals snapshot ${ctx.date} (data through ${ctx.dataThrough}), ${verdict.bytes} bytes → ${file}`);
+  console.log(`Signals snapshot ${ctx.date} (data through ${ctx.dataThrough}, events received by ${ctx.asOf}), ${verdict.bytes} bytes → ${file}`);
   for (const [name, s] of Object.entries(snapshot.sections)) {
     const req = SECTIONS.find(x => x.name === name)?.required ? ' (required)' : '';
     console.log(`  ${name.padEnd(11)} ${s.status.padEnd(14)} ${String(s.ms).padStart(6)} ms${req}${s.error ? `  ${s.error}` : ''}`);
@@ -185,8 +223,13 @@ async function main() {
       return;
     }
     await bucket.putJson(`snapshots/daily/${ctx.date}.json`, snapshot);
-    await bucket.putJson('snapshots/latest.json', snapshot);
-    console.log(`Uploaded snapshots/daily/${ctx.date}.json and snapshots/latest.json.`);
+    const latest = await bucket.getJson('snapshots/latest.json').catch(() => null);
+    if (!latest?.date || latest.date <= ctx.date) {
+      await bucket.putJson('snapshots/latest.json', snapshot);
+      console.log(`Uploaded snapshots/daily/${ctx.date}.json and snapshots/latest.json.`);
+    } else {
+      console.log(`Uploaded snapshots/daily/${ctx.date}.json; latest.json stays at ${latest.date} (newer).`);
+    }
   }
 }
 

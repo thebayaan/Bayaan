@@ -8,6 +8,7 @@
     "generatedAt",
     "date",
     "dataThrough",
+    "asOf",
     "tz",
     "git",
     "rules",
@@ -27,6 +28,9 @@
     },
     "dataThrough": {
       "$ref": "#/$defs/laDate"
+    },
+    "asOf": {
+      "type": "string"
     },
     "tz": {
       "const": "America/Los_Angeles"

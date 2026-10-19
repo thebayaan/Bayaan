@@ -8,9 +8,11 @@
 //   mau  distinct installs with any event in the 30 days that end on the day
 //
 // All versions, lab devices excluded, as the card's ACTIVE block. The card uses
-// trailing 24-hour windows at run time; this section uses calendar days, so a
-// day's numbers do not change between runs. iPadOS counts as iOS. An install
-// whose events that day carry no $os_name counts in `total` only.
+// trailing 24-hour windows at run time; this section uses calendar days and the
+// ingestion cut-off ctx.asOf, so a rerun of a date gives the same numbers.
+// iPadOS counts as iOS. The platform of an install on a day is min($os_name) of
+// its events that day (deterministic; NULL is skipped). An install whose events
+// that day carry no $os_name counts in `total` only.
 
 import {labExclusionSQL} from '../../lib/lab-exclusion.mjs';
 import {addDays, cell, dayRange, laDaySQL, laDaysWhere} from '../lib/rules.mjs';
@@ -46,7 +48,7 @@ export const schema = {
 };
 
 /** The HogQL query: one row per (day, platform), platform 'total' included. */
-export function activeQuery(to, days = DAYS) {
+export function activeQuery(to, asOfWhere = 'true', days = DAYS) {
   const from = addDays(to, -(days - 1));
   const scanFrom = addDays(from, -29); // MAU looks back 30 days
   return `SELECT d, platform,
@@ -57,10 +59,10 @@ export function activeQuery(to, days = DAYS) {
        SELECT person_id, day, arrayJoin(['total', os]) AS platform
        FROM (
          SELECT person_id, ${laDaySQL()} AS day,
-                multiIf(any(properties.$os_name) IN ('iOS', 'iPadOS'), 'iOS',
-                        any(properties.$os_name) = 'Android', 'Android', 'unknown') AS os
+                multiIf(min(properties.$os_name) IN ('iOS', 'iPadOS'), 'iOS',
+                        min(properties.$os_name) = 'Android', 'Android', 'unknown') AS os
          FROM events
-         WHERE ${laDaysWhere(scanFrom, to)} AND ${labExclusionSQL()}
+         WHERE ${laDaysWhere(scanFrom, to)} AND ${asOfWhere} AND ${labExclusionSQL()}
          GROUP BY person_id, day
        )
      )
@@ -93,12 +95,12 @@ export function shape(rows, to, days = DAYS) {
   return {
     days: dates,
     definition:
-      'distinct installs with any event on the LA day (dau), in the 7 LA days ending that day (wau), in the 30 LA days ending that day (mau); all versions, lab excluded; iPadOS = iOS; an install with no $os_name that day counts in total only',
+      'distinct installs with any event on the LA day (dau), in the 7 LA days ending that day (wau), in the 30 LA days ending that day (mau); rolling windows; any event counts; all versions, lab excluded, events received by asOf; platform = min($os_name) that day, iPadOS = iOS; an install with no $os_name that day counts in total only',
     ...out,
   };
 }
 
 export async function collect(ctx) {
-  const rows = await ctx.hogql(activeQuery(ctx.dataThrough), {limit: DAYS * 4 + 10});
+  const rows = await ctx.hogql(activeQuery(ctx.dataThrough, ctx.asOfSQL), {limit: DAYS * 4 + 10});
   return {status: 'ok', source: 'PostHog HogQL', data: shape(rows, ctx.dataThrough)};
 }

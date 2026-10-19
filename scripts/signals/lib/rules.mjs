@@ -122,6 +122,41 @@ export const laDaysWhere = (from, to, col = 'timestamp') =>
   `AND ${laDaySQL(col)} >= toDate('${from}') AND ${laDaySQL(col)} <= toDate('${to}')`;
 
 // ---------------------------------------------------------------------------
+// The ingestion cut-off. PostHog keeps adding events with old timestamps (the
+// DAU of 2026-10-17 read 697 at 19:54 UTC the next day and 701 seven hours
+// later). So every events query also keeps only the events that PostHog
+// received (`created_at`) by `asOf`: 11:00 in Los Angeles on the run date, or
+// the run time when that is earlier. 11:00 LA is before the 19:30 UTC run in
+// summer and in winter, so a rerun of the same date gives the same numbers.
+// ---------------------------------------------------------------------------
+
+export const AS_OF_LA_HOUR = 11;
+
+/** The UTC instant of an LA wall-clock time on an LA date. */
+export function laWallToUtc(d, hour = 0) {
+  // Try both possible offsets (PDT -7, PST -8) and keep the one that maps back.
+  for (const off of [7, 8]) {
+    const t = new Date(`${d}T${String(hour + off).padStart(2, '0')}:00:00Z`);
+    if (Number.isNaN(t.getTime())) continue;
+    if (laDate(t) === d && laHour(t) === hour) return t;
+  }
+  throw new Error(`laWallToUtc(): no instant for ${d} ${hour}:00`);
+}
+
+const laHour = t =>
+  Number(new Intl.DateTimeFormat('en-US', {timeZone: OWNER_TZ, hour: 'numeric', hourCycle: 'h23'}).format(t));
+
+/** The ingestion cut-off of a run, as an ISO string. */
+export function asOfFor(date, now = new Date()) {
+  const fixed = laWallToUtc(date, AS_OF_LA_HOUR);
+  return (now < fixed ? now : fixed).toISOString();
+}
+
+/** HogQL: events that PostHog received by asOf (an ISO string). */
+export const asOfSQL = iso =>
+  `created_at <= toDateTime('${iso.slice(0, 19).replace('T', ' ')}')`;
+
+// ---------------------------------------------------------------------------
 // The second guard. A key that names a count of people must never hold 1 to 4.
 // Arrays take the key of the array (`dau: [..]`). Event counts and rates are
 // not people counts, so their keys do not match.

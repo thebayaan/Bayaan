@@ -17,7 +17,8 @@ import {
   weekStart,
 } from '../signals/lib/rules.mjs';
 import {composeSchema, SCHEMA_PATH, validateSnapshot} from '../signals/schema.mjs';
-import {judge, parseArgs, runSections, RULES} from '../signals/snapshot.mjs';
+import {injectSmall, judge, parseArgs, runSections, RULES} from '../signals/snapshot.mjs';
+import {asOfFor, asOfSQL} from '../signals/lib/rules.mjs';
 import {scrub} from '../signals/lib/context.mjs';
 import {SECTIONS} from '../signals/sections/index.mjs';
 import * as active from '../signals/sections/active.mjs';
@@ -87,7 +88,7 @@ const fakeSections = [
   {name: 'c', required: false, after: ['a'], schema: {type: 'object'}, collect: async ctx => ({status: 'ok', source: 'derived', data: {seen: ctx.sections.a.data.installs}})},
 ];
 const envelope = sections => ({
-  schemaVersion: 1, generatedAt: '2026-10-19T19:30:00.000Z', date: '2026-10-19', dataThrough: '2026-10-18',
+  schemaVersion: 1, generatedAt: '2026-10-19T19:30:00.000Z', date: '2026-10-19', dataThrough: '2026-10-18', asOf: '2026-10-19T18:00:00.000Z',
   tz: 'America/Los_Angeles', git: {sha: 'abc'}, rules: RULES, sections,
 });
 
@@ -117,13 +118,34 @@ test('validate: a small cell, a missing field or ok-without-data fails', () => {
 
 test('judge fails a required error and passes an optional one', () => {
   const sections = Object.fromEntries(SECTIONS.map(s => [s.name, {status: 'pending', source: 'x', ms: 0, data: null}]));
-  assert.equal(judge(envelope(sections)).ok, true);
+  assert.equal(judge(envelope(sections), SECTIONS, {full: false}).ok, true); // --only run
+  assert.match(judge(envelope(sections)).problems.join('\n'), /required section card is pending/); // full run
+  for (const n of ['card', 'active', 'use']) sections[n] = {status: 'partial', source: 'x', ms: 0, data: {}};
+  const req = judge(envelope(sections)).problems.filter(p => p.startsWith('required section'));
+  assert.deepEqual(req, []); // partial passes a full run
   sections.v1Backend = {status: 'error', source: 'x', ms: 0, data: null, error: 'down'};
-  assert.equal(judge(envelope(sections)).ok, true);
+  assert.deepEqual(judge(envelope(sections)).problems.filter(p => p.startsWith('required section')), []); // optional error passes
   sections.card = {status: 'error', source: 'x', ms: 0, data: null, error: 'down'};
-  const j = judge(envelope(sections));
+  const j = judge(envelope(sections), SECTIONS, {full: false});
   assert.equal(j.ok, false);
   assert.match(j.problems.join('\n'), /required section card failed/);
+});
+
+test('the ingestion cut-off: 11:00 LA on the run date, or the run time when earlier', () => {
+  assert.equal(asOfFor('2026-10-19', new Date('2026-10-19T20:00:00Z')), '2026-10-19T18:00:00.000Z'); // PDT
+  assert.equal(asOfFor('2026-12-01', new Date('2026-12-01T20:00:00Z')), '2026-12-01T19:00:00.000Z'); // PST
+  assert.equal(asOfFor('2026-10-19', new Date('2026-10-19T10:00:00Z')), '2026-10-19T10:00:00.000Z'); // early run
+  assert.equal(asOfFor('2026-10-01', new Date('2026-10-19T20:00:00Z')), '2026-10-01T18:00:00.000Z'); // a past date is fixed
+  assert.equal(asOfSQL('2026-10-19T18:00:00.000Z'), "created_at <= toDateTime('2026-10-19 18:00:00')");
+});
+
+test('test hooks: SIGNALS_FAIL fails a section; injectSmall plants a 3 that judge catches', async () => {
+  const r = await runSections(fakeSections, {env: {SIGNALS_FAIL: 'a'}});
+  assert.equal(r.a.status, 'error');
+  assert.match(r.a.error, /injected failure/);
+  const sec = {status: 'ok', data: {total: {dau: [10, 20]}}};
+  assert.equal(injectSmall(sec), true);
+  assert.deepEqual(sec.data.total.dau, [3, 20]);
 });
 
 test('parseArgs', () => {
@@ -133,7 +155,8 @@ test('parseArgs', () => {
 });
 
 test('active: query covers 120 days plus the 30-day lookback; shape fills gaps', () => {
-  const q = active.activeQuery('2026-10-18');
+  const q = active.activeQuery('2026-10-18', "created_at <= toDateTime('2026-10-18 18:00:00')");
+  assert.match(q, /created_at <= toDateTime\('2026-10-18 18:00:00'\)/);
   assert.match(q, /range\(120\)/);
   assert.match(q, /toDate\('2026-10-18'\)/);
   assert.match(q, /2026-05-22 00:00:00/); // 2026-06-21 − 29 days − 1 day margin
