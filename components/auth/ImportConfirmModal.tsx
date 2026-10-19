@@ -21,7 +21,7 @@ import {useTheme} from '@/hooks/useTheme';
 import type {ImportCandidate} from '@/services/userState/exportImport';
 import {useTranslation} from 'react-i18next';
 import {currentLanguage} from '@/i18n/language';
-import {getIntlLocale} from '@/i18n/languages';
+import {SOURCE_LANGUAGE, getIntlLocale} from '@/i18n/languages';
 
 interface ImportConfirmModalProps {
   isVisible: boolean;
@@ -45,8 +45,12 @@ export function ImportConfirmModal({
   const {counts, exportedAt, source} = candidate;
   const dateLabel = (() => {
     try {
+      // English keeps the device's own date order (en-GB: 18/10/2026);
+      // other languages use upstream's locale for that language.
       return new Date(exportedAt).toLocaleDateString(
-        getIntlLocale(currentLanguage),
+        currentLanguage === SOURCE_LANGUAGE
+          ? undefined
+          : getIntlLocale(currentLanguage),
       );
     } catch {
       return exportedAt.slice(0, 10);
