@@ -1,6 +1,6 @@
 ---
 name: qariah-boot-gate-verify
-description: Verifies Qariah v2 launches past splash on iOS sim AND Android emulator. The single source of truth for hard-rule #5 (boot-gate verification, both platforms, no exceptions). Use whenever you would otherwise inline "run `npm run ios` + `npm run android` and check it launches" — including from qariah-sprint-kickoff Step 7, qariah-post-sprint Step 5, after a close-out commit that touches UI surface, and before any TestFlight / Play upload. Returns explicit per-platform pass/fail with evidence; never silently skip a platform.
+description: Verifies Qariah v2 launches past splash on iOS (the agent test iPhone when attached, else a sim) AND Android emulator. The single source of truth for hard-rule #5 (boot-gate verification, both platforms, no exceptions). Use whenever you would otherwise inline "run `npm run ios` + `npm run android` and check it launches" — including from qariah-sprint-kickoff Step 7, qariah-post-sprint Step 5, after a close-out commit that touches UI surface, and before any TestFlight / Play upload. Returns explicit per-platform pass/fail with evidence; never silently skip a platform.
 ---
 
 # Qariah v2 Boot-Gate Verification
@@ -70,7 +70,58 @@ scripts/with-device-lock.sh --label="boot-gate smoke" -- \
 
 The raw-`adb` platform steps below share that one device too. If a parallel device workflow may be running, run the whole session inside a held lock (`scripts/with-device-lock.sh --label="boot-gate" -- bash` then work in that subshell) rather than per-command — the lock is re-entrant, so nested `scripts/*` device calls (e.g. `android-device-smoke.sh`, which self-locks) won't deadlock. Run the smoke suite against the build under test, then use the platform steps below for the pieces the flows don't yet assert on their own — the release-build variant, the **audio-onset** advisory, the raw **logcat / sim-log** crash-marker tail, and screenshot evidence. Maestro text selectors are **full-match regex** and the S33 background-playback prompt can steal launch focus — the flows already handle both (see `.maestro/README.md`); if you hand-write a new assertion, wildcard it (`.*JUZ.*`) and dismiss the prompt first. A red Maestro flow is a boot-gate FAIL exactly like a failed manual step. When the sprint added/changed a user-facing feature, its flow should have been added/updated at close (`qariah-post-sprint` Step 6.5) — a stale suite that no longer covers a shipped feature is itself a gap to flag.
 
-### iOS
+### iOS — physical test iPhone (preferred when attached)
+
+The agent test iPhone is an iPhone 15 Pro on iOS 27.0, attached by USB. It is the agent's device: install and uninstall on it freely. **Never install a local build on the owner's own iPhone.** That phone gets TestFlight betas only. Every step below ran on 2026-10-18 at `bffe2891` (evidence: `~/claude/.scratch/test-iphone/evidence/`). Use the simulator section below when the test iPhone is not attached.
+
+1. **Readiness.** Find the udid, then check the device:
+   ```bash
+   xcrun devicectl list devices | grep 'iPhone16,1'   # expect "available (paired)" and "physical"
+   U=<the udid on that line>
+   xcrun devicectl device info details --device "$U" | grep -E 'Developer Mode Status|Pairing State|OS Version'
+   xcrun devicectl device info ddiServices --device "$U" | grep -E 'isUsable|contentIsCompatible'
+   ```
+   Pass: `Developer Mode Status: Enabled`, `Pairing State: paired`, `isUsable: true`. If the device is missing or not paired, ask the owner to unlock the phone and tap "Trust" on the "Trust This Computer?" alert.
+2. **Lock the device for the session.** There is one test iPhone. The lock script takes the udid as its name: `scripts/with-device-lock.sh --serial="$U" --label="test-iphone boot gate" -- bash`, then work in that subshell.
+3. **Free disk.** Keep at least 15 GB free (S42). The device build wrote 4.1 GB of DerivedData.
+4. **Build a Release app for the device.** Put DerivedData in `~/claude/.scratch/<task>/dd`, never in `/tmp`:
+   ```bash
+   TEAM=$(grep '^APPLE_TEAM_ID=' .env.local | cut -d= -f2- | tr -d '"')
+   KID=$(grep '^APP_STORE_CONNECT_API_KEY_ID=' .env.local | cut -d= -f2- | tr -d '"')
+   ISS=$(grep '^APP_STORE_CONNECT_ISSUER_ID=' .env.local | cut -d= -f2- | tr -d '"')
+   OUT="$HOME/claude/.scratch/<task>"; mkdir -p "$OUT"
+   env LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8 \
+     SENTRY_DISABLE_AUTO_UPLOAD=true EXPO_PUBLIC_SENTRY_DSN= EXPO_PUBLIC_POSTHOG_API_KEY= \
+     xcodebuild -workspace ios/Qariah.xcworkspace -scheme Qariah -configuration Release \
+       -destination "id=$U" -derivedDataPath "$OUT/dd" \
+       -allowProvisioningUpdates -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS" \
+       -authenticationKeyPath "$HOME/.appstoreconnect/private_keys/AuthKey_${KID}.p8" \
+       DEVELOPMENT_TEAM="$TEAM" build > "$OUT/xcodebuild-device.log" 2>&1
+   ```
+   - **Identity:** `com.qariah.app`, signed for development. The test iPhone has no App Store Qariah, so nothing collides. A command-line `PRODUCT_BUNDLE_IDENTIFIER` does not work: it gives one id to all three targets (app, share extension, widget).
+   - **Telemetry off:** the empty `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_POSTHOG_API_KEY` turn off Sentry and PostHog in this build. A Release build on a physical device otherwise reports as a production user, and each `clearState` run adds a new user. Expo does not replace a variable that the shell already sets. To check, grep `main.jsbundle` for the Sentry ingest host: this build has 0 hits, and a normal build has 1. `SENTRY_DISABLE_AUTO_UPLOAD=true` stops the dSYM and source-map upload.
+   - **QF:** the build reads `.env.local`, so it signs in to QF prelive.
+   - **Signing:** the API key let Xcode make the missing development profile for `com.qariah.app.widget`. The API key cannot register a new App ID.
+   - The build ran in about 4 minutes. `xcodebuild` writes `** BUILD SUCCEEDED **` and exits 0.
+5. **Install and launch:**
+   ```bash
+   APP="$OUT/dd/Build/Products/Release-iphoneos/Qariah.app"
+   xcrun devicectl device install app --device "$U" "$APP"
+   xcrun devicectl device info apps --device "$U" --bundle-id com.qariah.app      # shows Qariah
+   xcrun devicectl device process launch --device "$U" --terminate-existing com.qariah.app
+   ```
+6. **Verify "launched past splash"** 20 seconds after the launch:
+   ```bash
+   xcrun devicectl device info processes --device "$U" | grep -c 'Qariah.app/Qariah '   # 1 = still alive
+   xcrun devicectl device capture screenshot --device "$U" --destination "$OUT/qariah-bootgate-iphone.png"
+   xcrun devicectl device info files --device "$U" --domain-type systemCrashLogs | grep -ci qariah   # 0
+   ```
+   A fresh install shows the welcome screen and the What's New card. That is past splash. An agent cannot tap yet, so it cannot reach the Listen tab on the device.
+   - **Black screenshot:** when the screen is off, the screenshot is all black (about 40 KB). `xcrun devicectl device info displays --device "$U" | grep backlight` then shows "backlight is off". An app launch turns the screen on. Auto-Lock is set to Never on this phone.
+7. **Other tools that work:** `xcrun devicectl device orientation set --device "$U" landscapeLeft` (and `portrait`) turns the device, and the next screenshot is 2556×1179. `xcrun devicectl device capture screen-record` fails with "not supported by this device", so a ROT frame count needs another recorder.
+8. **Maestro does not run on the test iPhone yet.** Maestro 2.6.1 has a hidden `maestro --device "$U" test --apple-team-id <team> <flow>` option for a connected iPhone. It finds the iPhone only while the CoreDevice tunnel is open. Run any `devicectl device` command first, or Maestro prints "Device … was requested, but it is not connected". Then its driver build fails with "No Accounts" and "No profiles for 'dev.mobile.maestro-driver-iosUITests.xctrunner'". Maestro builds its driver without the API key, so it needs an Apple account in Xcode → Settings → Accounts (TECH_DEBT #299). Until then, run the Maestro suites on a simulator (below).
+
+### iOS — simulator (fallback)
 
 1. **Boot a sim if none is booted.** `xcrun simctl list devices booted` — if empty, `xcrun simctl boot "iPhone 17 Pro"` (default sim; substitute if the user specified another).
 2. **Build + install + launch.** `npm run ios` is the default path; for explicit-variant cases use `xcodebuild` directly with `-configuration Debug` or `Release`.
@@ -108,8 +159,8 @@ The raw-`adb` platform steps below share that one device too. If a parallel devi
 
 Return a structured result. Either platform passes ONLY if all of:
 - Build succeeded (xcodebuild exit 0 / gradle BUILD SUCCESSFUL).
-- App is installed (`get_app_container` resolves / `pm list packages` shows the package).
-- App is foreground (`get_app_container` returns container / `topResumedActivity` is the MainActivity).
+- App is installed (`get_app_container` resolves / `devicectl device info apps --bundle-id` lists it on the test iPhone / `pm list packages` shows the package).
+- App is foreground (`get_app_container` returns container / on the test iPhone the `Qariah.app/Qariah` process is alive 20 s after the launch / `topResumedActivity` is the MainActivity).
 - Screenshot shows content past splash (visual inspection, not automated).
 - **(Android) a SINGLE-REWAYA reciter profile's surah list renders actual rows within ~6s, not the skeleton** (TECH_DEBT #114 — Android-only; skip on iOS, which can't exhibit the bug).
 - Last 30s of logs contain no crash markers.
