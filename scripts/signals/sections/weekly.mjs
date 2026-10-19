@@ -2,7 +2,7 @@
 //
 // Signals snapshot section `weekly`: each LA week (Monday start) from the week
 // of the first organic event to the week of dataThrough. The last week is
-// partial when dataThrough is not a Sunday (`partialWeek`).
+// partial when dataThrough is not a Sunday (`partialLastWeek` = its Monday).
 //
 //   newInstalls      installs whose first organic event falls in the week
 //   wau              distinct installs with any event in the week
@@ -25,10 +25,18 @@
 //
 // One query. It resolves each install once (first seen, platform, first
 // values) and each install-week once, then counts; it never groups raw events
-// for a people count. All versions, lab devices excluded. No geography.
+// for a people count. All versions, lab devices excluded, events received by
+// ctx.asOf (so a rerun of a date gives the same numbers). No geography.
 
 import {labExclusionSQL} from '../../lib/lab-exclusion.mjs';
-import {addDays, cell, eventCell, laDaySQL, laDaysWhere, weekStart} from '../lib/rules.mjs';
+import {
+  addDays,
+  cell,
+  eventCell,
+  laDaySQL,
+  laDaysWhere,
+  weekStart,
+} from '../lib/rules.mjs';
 
 export const name = 'weekly';
 export const required = false;
@@ -39,20 +47,49 @@ export const SCAN_FROM = '2026-05-01';
 export const TOP_N = 8;
 export const PLATFORMS = ['iOS', 'Android', 'unknown'];
 export const DIMS = {osMajor: 'byOsMajor', maker: 'byMaker', build: 'byBuild'};
-const MEASURES = ['newInstalls', 'wau', 'listeners', 'listens', 'playbackStarted', 'pagesRead', 'completed'];
+const MEASURES = [
+  'newInstalls',
+  'wau',
+  'listeners',
+  'listens',
+  'playbackStarted',
+  'pagesRead',
+  'completed',
+];
 
 // Display names for the makers that the data sends in more than one spelling.
 // The query folds case and a "Mobile Limited" suffix; this map only restores
 // the usual capitals.
 const MAKER_NAMES = {
-  apple: 'Apple', samsung: 'Samsung', xiaomi: 'Xiaomi', google: 'Google', oppo: 'OPPO',
-  vivo: 'vivo', honor: 'HONOR', oneplus: 'OnePlus', tecno: 'TECNO', infinix: 'Infinix',
-  realme: 'realme', motorola: 'Motorola', huawei: 'Huawei', itel: 'itel', lenovo: 'Lenovo',
-  nothing: 'Nothing', 'hmd global': 'HMD Global', fairphone: 'Fairphone', zte: 'ZTE',
-  sony: 'Sony', asus: 'ASUS', lge: 'LGE', tcl: 'TCL',
+  apple: 'Apple',
+  samsung: 'Samsung',
+  xiaomi: 'Xiaomi',
+  google: 'Google',
+  oppo: 'OPPO',
+  vivo: 'vivo',
+  honor: 'HONOR',
+  oneplus: 'OnePlus',
+  tecno: 'TECNO',
+  infinix: 'Infinix',
+  realme: 'realme',
+  motorola: 'Motorola',
+  huawei: 'Huawei',
+  itel: 'itel',
+  lenovo: 'Lenovo',
+  nothing: 'Nothing',
+  'hmd global': 'HMD Global',
+  fairphone: 'Fairphone',
+  zte: 'ZTE',
+  sony: 'Sony',
+  asus: 'ASUS',
+  lge: 'LGE',
+  tcl: 'TCL',
 };
 export const makerLabel = k =>
-  MAKER_NAMES[k] ?? (k === 'unknown' || k === 'other' ? k : k.charAt(0).toUpperCase() + k.slice(1));
+  MAKER_NAMES[k] ??
+  (k === 'unknown' || k === 'other'
+    ? k
+    : k.charAt(0).toUpperCase() + k.slice(1));
 
 const weekArray = item => ({type: 'array', items: item});
 const cells = weekArray({$ref: '#/$defs/cell'});
@@ -83,12 +120,20 @@ const split = {
 
 export const schema = {
   type: 'object',
-  required: ['weeks', 'through', 'partialWeek', 'definitions', 'total', 'byPlatform', ...Object.values(DIMS)],
+  required: [
+    'weeks',
+    'through',
+    'partialLastWeek',
+    'definitions',
+    'total',
+    'byPlatform',
+    ...Object.values(DIMS),
+  ],
   additionalProperties: false,
   properties: {
     weeks: weekArray({$ref: '#/$defs/laDate'}),
     through: {$ref: '#/$defs/laDate'},
-    partialWeek: {anyOf: [{$ref: '#/$defs/laDate'}, {type: 'null'}]},
+    partialLastWeek: {anyOf: [{$ref: '#/$defs/laDate'}, {type: 'null'}]},
     definitions: {type: 'object', additionalProperties: {type: 'string'}},
     total: series,
     byPlatform: {
@@ -110,12 +155,14 @@ const has = col => `notEmpty(${str(col)})`;
 // Per event, raw: the OS major ("iOS 26", "iPadOS 18", "Android 16").
 const OS_MAJOR = `if(${has(OS)} AND ${has(OSV)}, concat(${str(OS)}, ' ', splitByChar('.', ${str(OSV)})[1]), '')`;
 const first = (expr, cond) => `argMinIf(${expr}, timestamp, ${cond})`;
-const lastListen = expr => `argMaxIf(${expr}, timestamp, event = 'meaningful_listen')`;
+const lastListen = expr =>
+  `argMaxIf(${expr}, timestamp, event = 'meaningful_listen')`;
 // After the per-week aggregation (few rows): '' → 'unknown'; the maker in
 // lower case without a "mobile limited" suffix. Done here, not per event,
 // because the regex over every event made the query slow.
 const known = v => `if(notEmpty(${v}), ${v}, 'unknown')`;
-const maker = v => `if(notEmpty(${v}), replaceRegexpOne(lower(trim(${v})), ' +((mobile|mobility) +)?limited$', ''), 'unknown')`;
+const maker = v =>
+  `if(notEmpty(${v}), replaceRegexpOne(lower(trim(${v})), ' +((mobile|mobility) +)?limited$', ''), 'unknown')`;
 // Over all weeks of one install: the value of its first week that knows it.
 const W = 'OVER (PARTITION BY person_id)';
 const firstWeek = v => `argMinIf(${v}, wk, ${v} != 'unknown') ${W}`;
@@ -126,7 +173,7 @@ const firstWeek = v => `argMinIf(${v}, wk, ${v} != 'unknown') ${W}`;
  * and its first values. (A JOIN of a per-install and a per-week subquery gave
  * the same numbers but hit PostHog's time limit.)
  */
-export function weeklyQuery(to) {
+export function weeklyQuery(to, asOfWhere = 'true') {
   return `SELECT toString(wk) AS week, dim, key,
        count() AS wau,
        countIf(is_new) AS new_installs,
@@ -158,7 +205,7 @@ export function weeklyQuery(to) {
                 ${lastListen(str(BUILD))} AS build_l,
                 ${lastListen(str(MAKER))} AS maker_l
          FROM events
-         WHERE ${laDaysWhere(SCAN_FROM, to)} AND ${labExclusionSQL()}
+         WHERE ${laDaysWhere(SCAN_FROM, to)} AND ${asOfWhere} AND ${labExclusionSQL()}
          GROUP BY person_id, wk
        )
      )
@@ -181,16 +228,27 @@ const num = v => Number(v) || 0;
  */
 export function shape(rows, to) {
   const lastWeek = weekStart(to);
-  let firstWeek = lastWeek;
-  for (const r of rows)
-    if (r[1] === 'total' && String(r[0]).slice(0, 10) < firstWeek) firstWeek = String(r[0]).slice(0, 10);
+  const scanWeek = weekStart(SCAN_FROM); // no row can be older; ignore one that is
+  let startWeek = lastWeek;
+  for (const r of rows) {
+    const w = String(r[0]).slice(0, 10);
+    if (r[1] === 'total' && w < startWeek && w >= scanWeek) startWeek = w;
+  }
   const weeks = [];
-  for (let w = firstWeek; w <= lastWeek; w = addDays(w, 7)) weeks.push(w);
+  for (let w = startWeek; w <= lastWeek; w = addDays(w, 7)) weeks.push(w);
   const idx = new Map(weeks.map((w, i) => [w, i]));
   const zeros = () => weeks.map(() => 0);
   const rawSeries = () => ({
-    newInstalls: zeros(), wau: zeros(), listeners: zeros(), listens: zeros(), starters: zeros(),
-    starts: zeros(), readers: zeros(), pagesRead: zeros(), completers: zeros(), completed: zeros(),
+    newInstalls: zeros(),
+    wau: zeros(),
+    listeners: zeros(),
+    listens: zeros(),
+    starters: zeros(),
+    starts: zeros(),
+    readers: zeros(),
+    pagesRead: zeros(),
+    completers: zeros(),
+    completed: zeros(),
   });
   const total = rawSeries();
   const platforms = Object.fromEntries(PLATFORMS.map(p => [p, rawSeries()]));
@@ -201,11 +259,32 @@ export function shape(rows, to) {
     const i = idx.get(String(r[0]).slice(0, 10));
     if (i === undefined) continue;
     const [, dim, key] = r;
-    const [wau, newInstalls, listeners, listens, starters, starts, readers, pagesRead, completers, completed] =
-      r.slice(3).map(num);
+    const [
+      wau,
+      newInstalls,
+      listeners,
+      listens,
+      starters,
+      starts,
+      readers,
+      pagesRead,
+      completers,
+      completed,
+    ] = r.slice(3).map(num);
     if (dim === 'total' || dim === 'platform') {
       const s = dim === 'total' ? total : platforms[key] || platforms.unknown;
-      const add = {newInstalls, wau, listeners, listens, starters, starts, readers, pagesRead, completers, completed};
+      const add = {
+        newInstalls,
+        wau,
+        listeners,
+        listens,
+        starters,
+        starts,
+        readers,
+        pagesRead,
+        completers,
+        completed,
+      };
       for (const [k, v] of Object.entries(add)) s[k][i] += v;
       continue;
     }
@@ -243,7 +322,10 @@ export function shape(rows, to) {
           other.newInstalls[i] += v.newInstalls[i];
           other.listeners[i] += v.listeners[i];
         }
-    return [...ranked.map(r => ({label: r.k, ...r.v})), {label: 'other', ...other}].map(r => ({
+    return [
+      ...ranked.map(r => ({label: r.k, ...r.v})),
+      {label: 'other', ...other},
+    ].map(r => ({
       label: r.label,
       newInstalls: r.newInstalls.map(cell),
       listeners: r.listeners.map(cell),
@@ -253,30 +335,46 @@ export function shape(rows, to) {
   return {
     weeks,
     through: to,
-    partialWeek: addDays(lastWeek, 6) > to ? lastWeek : null,
+    partialLastWeek: addDays(lastWeek, 6) > to ? lastWeek : null,
     definitions: {
-      week: 'an LA calendar week, Monday to Sunday; the last week ends at `through` (partial when `partialWeek` is set)',
-      newInstalls: 'installs whose first organic event (any event) falls in the week',
+      week: 'an LA calendar week, Monday to Sunday; the last week ends at `through`; partialLastWeek = the Monday of that week when it is partial (through is not a Sunday), else null; a partial week holds fewer days, so do not compare it with a full week',
+      newInstalls:
+        'installs whose first organic event (any event) falls in the week',
       wau: 'distinct installs with any event in the week',
       listeners: 'distinct installs that sent meaningful_listen in the week',
       listens: 'meaningful_listen count ("<5" when 1 to 4 listeners)',
-      playbackStarted: 'playback_started count ("<5" when 1 to 4 installs sent it)',
+      playbackStarted:
+        'playback_started count ("<5" when 1 to 4 installs sent it)',
       pagesRead: 'mushaf_page_read count ("<5" when 1 to 4 installs sent it)',
       completed: 'playback_completed count ("<5" when 1 to 4 installs sent it)',
-      byPlatform: 'the platform of the install: the first $os_name it sent; iPadOS counts as iOS; no $os_name = unknown',
+      byPlatform:
+        'the platform of the install: the first $os_name it sent; iPadOS counts as iOS; no $os_name = unknown',
       splits: `byOsMajor, byMaker, byBuild: newInstalls by the value at first seen (the first event that carries it); listeners by the value of the install's last meaningful_listen in the week. The top ${TOP_N} by newInstalls + listeners over all weeks keep a row; the rest, and unknown, are "other"`,
-      osMajor: '$os_name and the major part of $os_version ("iOS 26", "iPadOS 26", "Android 16")',
-      maker: '$device_manufacturer, case folded, without a "Mobile Limited" suffix',
+      osMajor:
+        '$os_name and the major part of $os_version ("iOS 26", "iPadOS 26", "Android 16")',
+      maker:
+        '$device_manufacturer, case folded, without a "Mobile Limited" suffix',
       build: '$app_build',
-      scope: 'all versions, lab excluded; no geography',
+      scope:
+        'all versions, lab excluded, events received by asOf; no geography',
     },
     total: finish(total),
-    byPlatform: Object.fromEntries(PLATFORMS.map(p => [p, finish(platforms[p])])),
-    ...Object.fromEntries(Object.entries(DIMS).map(([d, k]) => [k, topSplit(dims[d])])),
+    byPlatform: Object.fromEntries(
+      PLATFORMS.map(p => [p, finish(platforms[p])]),
+    ),
+    ...Object.fromEntries(
+      Object.entries(DIMS).map(([d, k]) => [k, topSplit(dims[d])]),
+    ),
   };
 }
 
 export async function collect(ctx) {
-  const rows = await ctx.hogql(weeklyQuery(ctx.dataThrough), {limit: 50_000});
-  return {status: 'ok', source: 'PostHog HogQL', data: shape(rows, ctx.dataThrough)};
+  const rows = await ctx.hogql(weeklyQuery(ctx.dataThrough, ctx.asOfSQL), {
+    limit: 50_000,
+  });
+  return {
+    status: 'ok',
+    source: 'PostHog HogQL',
+    data: shape(rows, ctx.dataThrough),
+  };
 }

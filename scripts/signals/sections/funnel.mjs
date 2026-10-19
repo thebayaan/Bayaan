@@ -4,33 +4,37 @@
 // life to dataThrough. Two populations, each in total and by platform:
 //
 //   all     every install from the first organic event to dataThrough
-//   aged30  installs whose day 0 (the LA day of the first organic event) is
-//           30 or more days before dataThrough: day 0 <= dataThrough - 30.
-//           For them the 30-day window below does not hold day 0, so "still
-//           monthly active" means they came back.
+//   aged30  installs first seen at least 30 days before the end of
+//           dataThrough: day 0 (the LA day of the first organic event) <=
+//           dataThrough - 30. For them the 30-day window below does not hold
+//           day 0, so "still monthly active" means they came back.
 //
-// The steps (an install counts in a step when it EVER sent one of its events):
+// The steps (an install counts in a step when it EVER sent the event):
 //
-//   installed     Application Installed or Application Updated
-//   opened        cold_start_began
-//   pastLoading   splash_hidden
-//   loggedIn      sign_in_succeeded, or onboarding_completed with signed_in = true
-//   started       playback_started or mushaf_page_opened         (extra row)
-//   reallyUsed    meaningful_listen, mushaf_page_read or
-//                 playback_completed                              (extra row)
-//   mau           any event in the 30 LA days that end on dataThrough
-//                 ("still monthly active")
-//   churned       no event in those 30 days (installs - mau)
+//   installed          Application Installed
+//   opened             cold_start_began
+//   pastLoading        splash_hidden
+//   loggedIn           sign_in_succeeded
+//   loggedInCardRule   extra: the Daily card's rule, sign_in_succeeded or
+//                      onboarding_completed with signed_in = true
+//   started            extra: playback_started or mushaf_page_opened
+//   reallyUsed         extra: any of meaningful_listen, mushaf_page_read,
+//                      playback_completed; the three also as their own rows
+//   mau                any event in the 30 LA days that end on dataThrough
+//                      ("still monthly active")
+//   churned            no event in those 30 days (installs - mau)
 //
-// The event conditions of the first six steps are the Daily card's journey
-// (scripts/daily-card.mjs, STEPS and stepCond), so the funnel and the card
-// agree on what each step means; the test checks that they stay the same. An
-// event that came later than the install is missing for older installs: the
-// definitions give each step's first organic event. "Logged in" is a floor
-// (the card says why).
+// The step events are the reference definitions of 2026-10-18
+// (engagement-mockup research, posthog.json funnel.definitions). The extras
+// loggedInCardRule, started and reallyUsed use the Daily card's journey
+// conditions (scripts/daily-card.mjs STEPS); the test checks that they stay
+// the same. An event that came later than an install is missing for that
+// install: `definitions` gives each step event's first organic day (the
+// instrumentation start).
 //
-// One install = one person_id; its platform is the first $os_name it sent
-// (iPadOS counts as iOS; none = unknown). All versions, lab devices excluded.
+// One install = one person_id; its platform is its first non-null $os_name by
+// timestamp (iPadOS counts as iOS; none = unknown). All versions, lab devices
+// excluded, events received by ctx.asOf.
 
 import {labExclusionSQL, sqlList} from '../../lib/lab-exclusion.mjs';
 import {addDays, cell, laDaySQL, laDaysWhere} from '../lib/rules.mjs';
@@ -45,31 +49,66 @@ export const AGED_DAYS = 30;
 export const MAU_DAYS = 30;
 export const PLATFORMS = ['iOS', 'Android', 'unknown'];
 export const POPULATIONS = ['all', 'aged30'];
+const SIGNED_IN_ONBOARDING =
+  "(event = 'onboarding_completed' AND properties.signed_in = true)";
+const CORE = ['meaningful_listen', 'mushaf_page_read', 'playback_completed'];
 
-// The Daily card's journey steps (scripts/daily-card.mjs STEPS), same keys.
-export const CARD_STEPS = [
-  {key: 'installed', label: 'Installed', events: ['Application Installed', 'Application Updated']},
+/**
+ * The event steps, in the owner's order. `card` names the Daily card step
+ * (scripts/daily-card.mjs STEPS) whose condition this step reuses exactly.
+ */
+export const EVENT_STEPS = [
+  {key: 'installed', label: 'Installed', events: ['Application Installed']},
   {key: 'opened', label: 'Opened', events: ['cold_start_began']},
-  {key: 'past_loading', label: 'Past loading', events: ['splash_hidden']},
+  {key: 'pastLoading', label: 'Past loading', events: ['splash_hidden']},
+  {key: 'loggedIn', label: 'Logged in', events: ['sign_in_succeeded']},
   {
-    key: 'logged_in',
-    label: 'Logged in',
+    key: 'loggedInCardRule',
+    label: 'Logged in (card rule)',
+    extra: true,
+    card: 'logged_in',
     events: ['sign_in_succeeded'],
-    or: "(event = 'onboarding_completed' AND properties.signed_in = true)",
+    or: SIGNED_IN_ONBOARDING,
   },
-  {key: 'started', label: 'Started', events: ['playback_started', 'mushaf_page_opened']},
-  {key: 'used_it', label: 'Really used', events: ['meaningful_listen', 'mushaf_page_read', 'playback_completed']},
+  {
+    key: 'started',
+    label: 'Started',
+    extra: true,
+    card: 'started',
+    events: ['playback_started', 'mushaf_page_opened'],
+  },
+  {
+    key: 'reallyUsed',
+    label: 'Really used',
+    extra: true,
+    card: 'used_it',
+    events: CORE,
+  },
+  {
+    key: 'meaningfulListen',
+    label: 'Really used: listened',
+    extra: true,
+    events: ['meaningful_listen'],
+  },
+  {
+    key: 'mushafPageRead',
+    label: 'Really used: read a page',
+    extra: true,
+    events: ['mushaf_page_read'],
+  },
+  {
+    key: 'playbackCompleted',
+    label: 'Really used: finished a recitation',
+    extra: true,
+    events: ['playback_completed'],
+  },
 ];
-export const stepCond = s => [`event IN (${sqlList(s.events)})`, s.or].filter(Boolean).join(' OR ');
+export const stepCond = s =>
+  [`event IN (${sqlList(s.events)})`, s.or].filter(Boolean).join(' OR ');
 
-/** The rows of the section, in the owner's order; `extra` rows show in the Use view. */
+/** Every row of the section, in order; `extra` rows show in the Use view. */
 export const STEPS = [
-  {key: 'installed', card: 'installed', label: 'Installed', extra: false},
-  {key: 'opened', card: 'opened', label: 'Opened', extra: false},
-  {key: 'pastLoading', card: 'past_loading', label: 'Past loading', extra: false},
-  {key: 'loggedIn', card: 'logged_in', label: 'Logged in', extra: false},
-  {key: 'started', card: 'started', label: 'Started', extra: true},
-  {key: 'reallyUsed', card: 'used_it', label: 'Really used', extra: true},
+  ...EVENT_STEPS.map(({key, label, extra = false}) => ({key, label, extra})),
   {key: 'mau', label: 'Still monthly active', extra: false},
   {key: 'churned', label: 'Churned', extra: false},
 ];
@@ -121,7 +160,11 @@ export const schema = {
         type: 'object',
         required: ['key', 'label', 'extra'],
         additionalProperties: false,
-        properties: {key: {enum: STEP_KEYS}, label: {type: 'string'}, extra: {type: 'boolean'}},
+        properties: {
+          key: {enum: STEP_KEYS},
+          label: {type: 'string'},
+          extra: {type: 'boolean'},
+        },
       },
     },
     definitions: {type: 'object', additionalProperties: {type: 'string'}},
@@ -133,11 +176,15 @@ export const schema = {
 const OS = 'properties.$os_name';
 
 /** The HogQL query: one row per (population, platform), platform 'total' included. */
-export function funnelQuery(to) {
+export function funnelQuery(to, asOfWhere = 'true') {
   const agedCut = addDays(to, -AGED_DAYS);
   const mauFrom = addDays(to, -(MAU_DAYS - 1));
-  const cols = CARD_STEPS.map(s => `countIf(${stepCond(s)}) AS ${s.key}`).join(',\n              ');
-  const reach = CARD_STEPS.map(s => `countIf(${s.key} > 0) AS ${s.key}`).join(',\n       ');
+  const cols = EVENT_STEPS.map(s => `countIf(${stepCond(s)}) AS ${s.key}`).join(
+    ',\n                ',
+  );
+  const reach = EVENT_STEPS.map(s => `countIf(${s.key} > 0) AS ${s.key}`).join(
+    ',\n       ',
+  );
   return `SELECT pop, plat, count() AS installs,
        ${reach},
        countIf(last_day >= toDate('${mauFrom}')) AS mau
@@ -147,9 +194,9 @@ export function funnelQuery(to) {
        FROM (
          SELECT person_id, min(${laDaySQL()}) AS day0, max(${laDaySQL()}) AS last_day,
                 argMinIf(${OS}, timestamp, notEmpty(ifNull(${OS}, ''))) AS os0,
-              ${cols}
+                ${cols}
          FROM events
-         WHERE ${laDaysWhere(SCAN_FROM, to)} AND ${labExclusionSQL()}
+         WHERE ${laDaysWhere(SCAN_FROM, to)} AND ${asOfWhere} AND ${labExclusionSQL()}
          GROUP BY person_id
        )
      )
@@ -157,15 +204,17 @@ export function funnelQuery(to) {
      ORDER BY pop, plat`;
 }
 
-/** The first organic LA day of each step event (for the definitions). */
-export function firstSeenQuery(to) {
-  const events = [...new Set(CARD_STEPS.flatMap(s => s.events)), 'onboarding_completed'];
-  return `SELECT ev, toString(min(${laDaySQL()})) AS first_day
+/** The first organic LA day of each step event (the instrumentation start, for the definitions). */
+export function firstSeenQuery(to, asOfWhere = 'true') {
+  const events = [
+    ...new Set([...EVENT_STEPS.flatMap(s => s.events), 'onboarding_completed']),
+  ];
+  return `SELECT ev, toString(min(day)) AS first_day
      FROM (
-       SELECT timestamp,
+       SELECT ${laDaySQL()} AS day,
               if(event = 'onboarding_completed', if(properties.signed_in = true, 'onboarding_completed:signed_in', ''), event) AS ev
        FROM events
-       WHERE ${laDaysWhere(SCAN_FROM, to)} AND event IN (${sqlList(events)}) AND ${labExclusionSQL()}
+       WHERE ${laDaysWhere(SCAN_FROM, to)} AND ${asOfWhere} AND event IN (${sqlList(events)}) AND ${labExclusionSQL()}
      )
      WHERE ev != ''
      GROUP BY ev`;
@@ -174,59 +223,79 @@ export function firstSeenQuery(to) {
 const num = v => Number(v) || 0;
 
 /**
- * rows: [pop, plat, installs, installed, opened, past_loading, logged_in,
- * started, used_it, mau]; first: [event, firstDay].
+ * rows: [pop, plat, installs, ...one count per EVENT_STEPS, mau];
+ * first: [event, firstDay].
  */
 export function shape(rows, first, to) {
-  const firstDay = new Map(first.map(([e, d]) => [String(e), String(d).slice(0, 10)]));
+  const firstDay = new Map(
+    first.map(([e, d]) => [String(e), String(d).slice(0, 10)]),
+  );
   const raw = {};
   for (const r of rows) {
     const [pop, plat] = r;
     const [installs, ...vals] = r.slice(2).map(num);
-    const byCard = Object.fromEntries(CARD_STEPS.map((s, i) => [s.key, vals[i]]));
-    const mau = vals[CARD_STEPS.length];
-    ((raw[pop] ||= {})[plat] = {installs, byCard, mau});
+    const steps = Object.fromEntries(
+      EVENT_STEPS.map((s, i) => [s.key, vals[i]]),
+    );
+    (raw[pop] ||= {})[plat] = {installs, steps, mau: vals[EVENT_STEPS.length]};
   }
-  const counts = r => {
-    const c = r || {installs: 0, byCard: {}, mau: 0};
-    const value = s =>
-      s.key === 'mau' ? c.mau : s.key === 'churned' ? c.installs - c.mau : c.byCard[s.card] || 0;
-    return {installs: cell(c.installs), steps: STEPS.map(s => ({key: s.key, installs: cell(value(s))}))};
+  const countsOf = r => {
+    const c = r || {installs: 0, steps: {}, mau: 0};
+    const value = k =>
+      k === 'mau'
+        ? c.mau
+        : k === 'churned'
+          ? c.installs - c.mau
+          : c.steps[k] || 0;
+    return {
+      installs: cell(c.installs),
+      steps: STEPS.map(s => ({key: s.key, installs: cell(value(s.key))})),
+    };
   };
   const popOut = p => ({
-    total: counts(raw[p]?.total),
-    byPlatform: Object.fromEntries(PLATFORMS.map(pl => [pl, counts(raw[p]?.[pl])])),
+    total: countsOf(raw[p]?.total),
+    byPlatform: Object.fromEntries(
+      PLATFORMS.map(pl => [pl, countsOf(raw[p]?.[pl])]),
+    ),
   });
 
-  // "first organic event: cold_start_began 2026-06-17" — an install that was
-  // active only before that day cannot reach the step.
+  // "first organic event: cold_start_began 2026-06-17".
   const since = events =>
     `first organic event: ${events
-      .map(e => `${e.replace(':signed_in', ' (signed_in)')} ${firstDay.get(e) || 'none yet'}`)
+      .map(
+        e =>
+          `${e.replace(':signed_in', ' (signed_in)')} ${firstDay.get(e) || 'none yet'}`,
+      )
       .join(', ')}`;
-  const stepDef = (s, extra = '') => {
-    const evs = [...s.events, ...(s.or ? ['onboarding_completed:signed_in'] : [])];
-    return `ever sent ${s.events.join(' or ')}${s.or ? ', or onboarding_completed with signed_in = true' : ''}${extra} (${since(evs)})`;
-  };
-  const card = Object.fromEntries(CARD_STEPS.map(s => [s.key, s]));
+  const stepDefs = Object.fromEntries(
+    EVENT_STEPS.map(s => {
+      const evs = [
+        ...s.events,
+        ...(s.or ? ['onboarding_completed:signed_in'] : []),
+      ];
+      const what = `ever sent ${s.events.join(' or ')}${s.or ? ', or onboarding_completed with signed_in = true' : ''}`;
+      const extra = s.extra ? 'extra row: ' : '';
+      const card = s.card ? ` — the Daily card's "${s.card}" condition` : '';
+      return [s.key, `${extra}${what}${card} (${since(evs)})`];
+    }),
+  );
+  stepDefs.loggedIn +=
+    ' — a floor: PostHog does not see a sign-in from an older build';
   return {
     through: to,
-    steps: STEPS.map(({key, label, extra}) => ({key, label, extra})),
+    steps: STEPS,
     definitions: {
-      install: 'one PostHog person_id (the app never calls identify()); all versions, lab excluded',
+      install:
+        'one PostHog person_id (the app never calls identify()); all versions, lab excluded, events received by asOf',
       all: `every install with an organic event from the first organic event to ${to}`,
-      aged30: `installs whose day 0 (the LA day of the first organic event) is on or before ${addDays(to, -AGED_DAYS)} (30 or more days before ${to})`,
-      byPlatform: 'the first $os_name of the install; iPadOS counts as iOS; no $os_name = unknown',
-      installed: stepDef(card.installed),
-      opened: stepDef(card.opened),
-      pastLoading: stepDef(card.past_loading),
-      loggedIn: stepDef(card.logged_in, ' — a floor: PostHog does not see a sign-in from an older build'),
-      started: stepDef(card.started),
-      reallyUsed: stepDef(card.used_it),
-      mau: `any event from ${addDays(to, -(MAU_DAYS - 1))} to ${to} (the 30 LA days that end on through)`,
-      churned: 'no event in those 30 days (installs - mau)',
-      firstOrganicEvent: 'the first LA day on which a non-lab install sent the event (the instrumentation start); an install that was active only before that day cannot reach the step',
-      source: 'the event conditions of installed … reallyUsed are the Daily card journey (scripts/daily-card.mjs STEPS)',
+      aged30: `installs first seen at least 30 days before the end of ${to}: day 0 (the LA day of the first organic event) on or before ${addDays(to, -AGED_DAYS)}`,
+      byPlatform:
+        'the first non-null $os_name of the install by timestamp; iPadOS counts as iOS; no $os_name = unknown',
+      ...stepDefs,
+      mau: `still monthly active: any event from ${addDays(to, -(MAU_DAYS - 1))} to ${to} (the 30 LA days that end on through)`,
+      churned: 'installs with no event in those 30 days (installs - mau)',
+      firstOrganicEvent:
+        'the first LA day on which a non-lab install sent the event (the instrumentation start); an install that was active only before that day cannot reach the step',
     },
     all: popOut('all'),
     aged30: popOut('aged30'),
@@ -234,9 +303,17 @@ export function shape(rows, first, to) {
 }
 
 export async function collect(ctx) {
-  const rows = await ctx.hogql(funnelQuery(ctx.dataThrough), {limit: 100});
-  // The second query only labels the definitions; run it after the first so
+  const rows = await ctx.hogql(funnelQuery(ctx.dataThrough, ctx.asOfSQL), {
+    limit: 100,
+  });
+  // The second query only labels the definitions; it runs after the first so
   // that this section holds one PostHog slot at a time.
-  const first = await ctx.hogql(firstSeenQuery(ctx.dataThrough), {limit: 100});
-  return {status: 'ok', source: 'PostHog HogQL', data: shape(rows, first, ctx.dataThrough)};
+  const first = await ctx.hogql(firstSeenQuery(ctx.dataThrough, ctx.asOfSQL), {
+    limit: 100,
+  });
+  return {
+    status: 'ok',
+    source: 'PostHog HogQL',
+    data: shape(rows, first, ctx.dataThrough),
+  };
 }

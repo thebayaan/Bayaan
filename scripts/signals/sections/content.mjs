@@ -7,18 +7,22 @@
 //   since3_2_0  2026-08-03 (LA; 3.2.0 production start) to dataThrough
 //
 // Lists (installs = distinct installs; events = event count):
-//   reciters           meaningful_listen by reciter_id; the label is the
-//                      reciter_name that most installs sent for it (the id
-//                      when none). finish = the share of those listeners with
-//                      playback_completed for the same reciter_id in the window.
+//   reciters           meaningful_listen by reciter_id. PRIVACY: an event's
+//                      reciter_name can be free text from a user's own
+//                      uploaded recording, so the query never reads it. Only a
+//                      reciter of the bundled catalog (assets/data/catalog.json,
+//                      matched on its id or its slug) gets a row, with the
+//                      catalog's name; every other reciter_id goes into one row
+//                      "other (not in catalog)" after the top 50. finish = the
+//                      share of the listeners with playback_completed for the
+//                      same reciter in the window.
 //   surahs             the same by surah_id (1 to 114); id = the surah number.
-//   riwayah            meaningful_listen by rewayah_id. The event sends no
-//                      name, so the id (a recitation id) is joined to the
-//                      bundled catalog (assets/data/catalog.json, rewayat[].id
-//                      → name) and counted by name; the Hafs spellings are one
-//                      row. An id that the catalog does not know keeps the id
-//                      as its label. No finish: playback_completed sends no
-//                      rewayah_id (TECH_DEBT #296).
+//   riwayah            meaningful_listen by rewayah_id (a recitation id), joined
+//                      to the catalog (rewayat[].id → name) and counted by name;
+//                      the Hafs spellings are one row. An id that the catalog
+//                      does not know keeps the id (always a UUID) as its label.
+//                      No finish: playback_completed sends no rewayah_id
+//                      (TECH_DEBT #296).
 //   mushafPagesRead    mushaf_page_read (15 s or more on a page) by page_number
 //                      (1 to 604); surah = the surah_id most installs sent with it.
 //   mushafPagesOpened  mushaf_page_opened by page_number, the same way.
@@ -26,14 +30,22 @@
 //                      (TECH_DEBT #297).
 //
 // A row ranks by installs, then events. A row with "<5" installs keeps its
-// label (a reciter, surah or page is not personal data); its events and its
-// finish are suppressed. All versions, lab devices excluded.
+// label (a catalog reciter, a surah or a page is not personal data); its
+// events and its finish are suppressed. All versions, lab devices excluded,
+// events received by ctx.asOf.
 
 import {readFileSync} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {labExclusionSQL, sqlList} from '../../lib/lab-exclusion.mjs';
-import {addDays, cell, eventCell, laDaySQL, laDaysWhere, rate} from '../lib/rules.mjs';
+import {
+  addDays,
+  cell,
+  eventCell,
+  laDaySQL,
+  laDaysWhere,
+  rate,
+} from '../lib/rules.mjs';
 
 export const name = 'content';
 export const required = false;
@@ -42,7 +54,9 @@ export const SINCE_3_2_0 = '2026-08-03';
 export const TRAILING_DAYS = 30;
 export const WINDOWS = ['last30d', 'since3_2_0'];
 export const HAFS = "Hafs A'n Assem";
+export const OTHER_RECITER = 'other (not in catalog)';
 export const CATALOG_PATH = 'assets/data/catalog.json';
+const OTHER_KEY = '__other__';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const NOT_INSTRUMENTED_NOTE =
   'bookmarks and highlights: notInstrumented — the app sends no analytics event for a bookmark, a note or a highlight (TECH_DEBT #297)';
@@ -80,19 +94,42 @@ const pageRow = {
     events: {$ref: '#/$defs/eventCell'},
   },
 };
-const list = item => ({type: 'array', maxItems: TOP, items: item});
-const LISTS = ['reciters', 'surahs', 'riwayah', 'mushafPagesRead', 'mushafPagesOpened'];
+const list = (item, max = TOP) => ({type: 'array', maxItems: max, items: item});
+const LISTS = [
+  'reciters',
+  'surahs',
+  'riwayah',
+  'mushafPagesRead',
+  'mushafPagesOpened',
+];
 
 const windowData = {
   type: 'object',
-  required: ['from', 'to', 'totals', 'distinct', ...LISTS, 'bookmarks', 'highlights'],
+  required: [
+    'from',
+    'to',
+    'totals',
+    'distinct',
+    ...LISTS,
+    'bookmarks',
+    'highlights',
+  ],
   additionalProperties: false,
   properties: {
     from: {$ref: '#/$defs/laDate'},
     to: {$ref: '#/$defs/laDate'},
     totals: {
       type: 'object',
-      required: ['listeners', 'listens', 'completers', 'completions', 'readers', 'pagesRead', 'openers', 'pagesOpened'],
+      required: [
+        'listeners',
+        'listens',
+        'completers',
+        'completions',
+        'readers',
+        'pagesRead',
+        'openers',
+        'pagesOpened',
+      ],
       additionalProperties: false,
       properties: {
         listeners: {$ref: '#/$defs/cell'},
@@ -109,9 +146,11 @@ const windowData = {
       type: 'object',
       required: LISTS,
       additionalProperties: false,
-      properties: Object.fromEntries(LISTS.map(l => [l, {type: 'integer', minimum: 0}])),
+      properties: Object.fromEntries(
+        LISTS.map(l => [l, {type: 'integer', minimum: 0}]),
+      ),
     },
-    reciters: list(labelRow(true)),
+    reciters: list(labelRow(true), TOP + 1), // + the "other (not in catalog)" row
     surahs: list(surahRow),
     riwayah: list(labelRow(false)),
     mushafPagesRead: list(pageRow),
@@ -133,57 +172,79 @@ export const schema = {
 };
 
 /**
- * rewayah_id → riwayah name from the bundled catalog. The Hafs spellings
- * ("Hafs A'n Assem", "Hafs 'an 'Asim", "Hafs 'an 'Āṣim") fold into one name.
+ * The names that the lists may show, from the bundled catalog:
+ *   reciters  reciter id → name;  slugs  slug → reciter id
+ *   riwayah   rewayah id → riwayah name; the Hafs spellings ("Hafs A'n Assem",
+ *             "Hafs 'an 'Asim", "Hafs 'an 'Āṣim") fold into one name.
  */
-export function riwayahNames(catalog) {
-  const map = new Map();
+export function catalogNames(catalog) {
+  const out = {reciters: new Map(), slugs: new Map(), riwayah: new Map()};
   const reciters = Array.isArray(catalog) ? catalog : catalog?.reciters || [];
-  for (const r of reciters)
+  for (const r of reciters) {
+    if (r?.id && r?.name) {
+      out.reciters.set(String(r.id), String(r.name).trim());
+      if (r.slug) out.slugs.set(String(r.slug), String(r.id));
+    }
     for (const rw of r?.rewayat || []) {
       if (!rw?.id || !rw?.name) continue;
-      map.set(String(rw.id), /^hafs\b/i.test(rw.name.trim()) ? HAFS : rw.name.trim());
+      const n = String(rw.name).trim();
+      out.riwayah.set(String(rw.id), /^hafs\b/i.test(n) ? HAFS : n);
     }
-  return map;
+  }
+  return out;
 }
 
-export function loadRiwayahNames(root = ROOT) {
+export function loadCatalogNames(root = ROOT) {
   try {
-    return riwayahNames(JSON.parse(readFileSync(resolve(root, CATALOG_PATH), 'utf8')));
+    return catalogNames(
+      JSON.parse(readFileSync(resolve(root, CATALOG_PATH), 'utf8')),
+    );
   } catch {
-    return new Map();
+    return catalogNames(null);
   }
 }
 
+const EMPTY = catalogNames(null);
+
 // One window bucket per event: since3_2_0 always, last30d when it is recent.
-const windowsOf = (to, day = 'day') =>
+const windowsOf = (to, day) =>
   `arrayJoin(if(${day} >= toDate('${addDays(to, -(TRAILING_DAYS - 1))}'), ['last30d', 'since3_2_0'], ['since3_2_0']))`;
 const int = col => `ifNull(toInt(${col}), 0)`;
+// HogQL transform() with literal arrays; `fallback` is an SQL expression.
+const lookup = (col, map, fallback) =>
+  map.size
+    ? `transform(${col}, [${sqlList([...map.keys()])}], [${sqlList([...map.values()])}], ${fallback})`
+    : fallback;
 
 /** Listening: one row per (window, kind, key); kind 'total' carries the window totals. */
-export function listenQuery(to, names = new Map()) {
-  const ids = [...names.keys()];
-  const rw = ids.length
-    ? `transform(ifNull(properties.rewayah_id, ''), [${sqlList(ids)}], [${sqlList(ids.map(i => names.get(i)))}], ifNull(properties.rewayah_id, ''))`
-    : `ifNull(properties.rewayah_id, '')`;
-  return `SELECT win, kind, key, topK(1)(name) AS label,
+export function listenQuery(to, asOfWhere = 'true', names = EMPTY) {
+  // A catalog reciter by id or slug → its id; anything else → OTHER_KEY.
+  const toId = new Map([
+    ...[...names.reciters.keys()].map(id => [id, id]),
+    ...names.slugs,
+  ]);
+  const rid = `if(notEmpty(ifNull(properties.reciter_id, '')), ${lookup("ifNull(properties.reciter_id, '')", toId, `'${OTHER_KEY}'`)}, '')`;
+  const rwy = lookup(
+    "ifNull(properties.rewayah_id, '')",
+    names.riwayah,
+    "ifNull(properties.rewayah_id, '')",
+  );
+  return `SELECT win, kind, key,
        countIf(ml > 0) AS listeners, sum(ml) AS listens,
        countIf(ml > 0 AND pc > 0) AS finishers,
        countIf(pc > 0) AS completers, sum(pc) AS completions
      FROM (
        SELECT person_id, win, kind, key,
               countIf(event = 'meaningful_listen') AS ml,
-              countIf(event = 'playback_completed') AS pc,
-              anyIf(rname, kind = 'reciter' AND notEmpty(rname)) AS name
+              countIf(event = 'playback_completed') AS pc
        FROM (
          SELECT person_id, event, ${windowsOf(to, laDaySQL())} AS win,
-                ifNull(properties.reciter_id, '') AS rid,
-                ifNull(properties.reciter_name, '') AS rname,
+                ${rid} AS rid,
                 if(${int('properties.surah_id')} BETWEEN 1 AND 114, toString(${int('properties.surah_id')}), '') AS sid,
-                if(event = 'meaningful_listen', ${rw}, '') AS rwy
+                if(event = 'meaningful_listen', ${rwy}, '') AS rwy
          FROM events
-         WHERE ${laDaysWhere(SINCE_3_2_0, to)} AND event IN ('meaningful_listen', 'playback_completed')
-           AND ${labExclusionSQL()}
+         WHERE ${laDaysWhere(SINCE_3_2_0, to)} AND ${asOfWhere}
+           AND event IN ('meaningful_listen', 'playback_completed') AND ${labExclusionSQL()}
        )
        ARRAY JOIN ['reciter', 'surah', 'riwayah', 'total'] AS kind, [rid, sid, rwy, 'all'] AS key
        WHERE key != ''
@@ -194,7 +255,7 @@ export function listenQuery(to, names = new Map()) {
 }
 
 /** Mushaf: one row per (window, kind, page); key 'all' carries the window totals. */
-export function mushafQuery(to) {
+export function mushafQuery(to, asOfWhere = 'true') {
   return `SELECT win, kind, key, count() AS installs, sum(n) AS events, topK(1)(s) AS surah
      FROM (
        SELECT person_id, win, kind, key, count() AS n, anyIf(surah, surah > 0) AS s
@@ -204,8 +265,8 @@ export function mushafQuery(to) {
                 ${int('properties.page_number')} AS page,
                 ${int('properties.surah_id')} AS surah
          FROM events
-         WHERE ${laDaysWhere(SINCE_3_2_0, to)} AND event IN ('mushaf_page_read', 'mushaf_page_opened')
-           AND ${labExclusionSQL()}
+         WHERE ${laDaysWhere(SINCE_3_2_0, to)} AND ${asOfWhere}
+           AND event IN ('mushaf_page_read', 'mushaf_page_opened') AND ${labExclusionSQL()}
        )
        ARRAY JOIN [if(page BETWEEN 1 AND 604, toString(page), ''), 'all'] AS key
        WHERE key != ''
@@ -217,32 +278,54 @@ export function mushafQuery(to) {
 
 const num = v => Number(v) || 0;
 const firstOf = v => (Array.isArray(v) ? v[0] : v);
-const rank = (a, b) => b.n - a.n || b.e - a.e || String(a.k).localeCompare(String(b.k), 'en', {numeric: true});
+const rank = (a, b) =>
+  b.n - a.n ||
+  b.e - a.e ||
+  String(a.k).localeCompare(String(b.k), 'en', {numeric: true});
 
 /**
- * listenRows: [win, kind, key, labelTopK, listeners, listens, finishers,
- * completers, completions]; mushafRows: [win, kind, key, installs, events,
- * surahTopK].
+ * listenRows: [win, kind, key, listeners, listens, finishers, completers,
+ * completions]; mushafRows: [win, kind, key, installs, events, surahTopK].
  */
-export function shape(listenRows, mushafRows, to, names = new Map()) {
-  const catalogNames = new Set(names.values());
+export function shape(listenRows, mushafRows, to, names = EMPTY) {
+  const riwayahNames = new Set(names.riwayah.values());
   const unmapped = new Set();
-  const win = () => ({reciters: [], surahs: [], riwayah: [], read: [], opened: [], totals: {}});
+  const win = () => ({
+    reciters: [],
+    other: null,
+    surahs: [],
+    riwayah: [],
+    read: [],
+    opened: [],
+    totals: {},
+  });
   const acc = {last30d: win(), since3_2_0: win()};
 
   for (const r of listenRows) {
-    const [w, kind, key, label] = r;
-    const [listeners, listens, finishers, completers, completions] = r.slice(4).map(num);
+    const [w, kind, key] = r;
+    const [listeners, listens, finishers, completers, completions] = r
+      .slice(3)
+      .map(num);
     const a = acc[w];
     if (!a) continue;
     if (kind === 'total') {
       Object.assign(a.totals, {listeners, listens, completers, completions});
     } else if (kind === 'reciter') {
-      a.reciters.push({k: String(firstOf(label) || key), n: listeners, e: listens, f: finishers});
+      const label = names.reciters.get(String(key));
+      // Not a catalog reciter (or no catalog): never show its id or a name.
+      if (key === OTHER_KEY || !label) {
+        const o = (a.other ||= {n: 0, e: 0, f: 0});
+        Object.assign(o, {
+          n: o.n + listeners,
+          e: o.e + listens,
+          f: o.f + finishers,
+        });
+      } else
+        a.reciters.push({k: label, n: listeners, e: listens, f: finishers});
     } else if (kind === 'surah') {
       a.surahs.push({k: Number(key), n: listeners, e: listens, f: finishers});
     } else if (kind === 'riwayah') {
-      if (!catalogNames.has(String(key))) unmapped.add(String(key));
+      if (!riwayahNames.has(String(key))) unmapped.add(String(key));
       a.riwayah.push({k: String(key), n: listeners, e: listens});
     }
   }
@@ -251,19 +334,52 @@ export function shape(listenRows, mushafRows, to, names = new Map()) {
     const a = acc[w];
     if (!a || (kind !== 'read' && kind !== 'opened')) continue;
     if (key === 'all') {
-      if (kind === 'read') Object.assign(a.totals, {readers: num(installs), pagesRead: num(events)});
-      else Object.assign(a.totals, {openers: num(installs), pagesOpened: num(events)});
+      if (kind === 'read')
+        Object.assign(a.totals, {
+          readers: num(installs),
+          pagesRead: num(events),
+        });
+      else
+        Object.assign(a.totals, {
+          openers: num(installs),
+          pagesOpened: num(events),
+        });
       continue;
     }
     const s = num(firstOf(surah));
-    a[kind].push({k: Number(key), n: num(installs), e: num(events), s: s >= 1 && s <= 114 ? s : null});
+    a[kind].push({
+      k: Number(key),
+      n: num(installs),
+      e: num(events),
+      s: s >= 1 && s <= 114 ? s : null,
+    });
   }
 
   const top = rows => [...rows].sort(rank).slice(0, TOP);
+  const finishRow = r => ({
+    installs: cell(r.n),
+    events: eventCell(r.e, r.n),
+    finish: rate(r.f, r.n),
+  });
   const out = {};
   for (const w of WINDOWS) {
     const a = acc[w];
-    const t = {listeners: 0, listens: 0, completers: 0, completions: 0, readers: 0, pagesRead: 0, openers: 0, pagesOpened: 0, ...a.totals};
+    const t = {
+      listeners: 0,
+      listens: 0,
+      completers: 0,
+      completions: 0,
+      readers: 0,
+      pagesRead: 0,
+      openers: 0,
+      pagesOpened: 0,
+      ...a.totals,
+    };
+    // The query folds every non-catalog reciter_id into one key, so the "other"
+    // row counts distinct installs over all of them.
+    const other = a.other
+      ? [{label: OTHER_RECITER, ...finishRow(a.other)}]
+      : [];
     out[w] = {
       from: w === 'last30d' ? addDays(to, -(TRAILING_DAYS - 1)) : SINCE_3_2_0,
       to,
@@ -284,37 +400,68 @@ export function shape(listenRows, mushafRows, to, names = new Map()) {
         mushafPagesRead: a.read.length,
         mushafPagesOpened: a.opened.length,
       },
-      reciters: top(a.reciters).map(r => ({label: r.k, installs: cell(r.n), events: eventCell(r.e, r.n), finish: rate(r.f, r.n)})),
-      surahs: top(a.surahs).map(r => ({id: r.k, installs: cell(r.n), events: eventCell(r.e, r.n), finish: rate(r.f, r.n)})),
-      riwayah: top(a.riwayah).map(r => ({label: r.k, installs: cell(r.n), events: eventCell(r.e, r.n)})),
-      mushafPagesRead: top(a.read).map(r => ({id: r.k, surah: r.s, installs: cell(r.n), events: eventCell(r.e, r.n)})),
-      mushafPagesOpened: top(a.opened).map(r => ({id: r.k, surah: r.s, installs: cell(r.n), events: eventCell(r.e, r.n)})),
+      reciters: [
+        ...top(a.reciters).map(r => ({label: r.k, ...finishRow(r)})),
+        ...other,
+      ],
+      surahs: top(a.surahs).map(r => ({id: r.k, ...finishRow(r)})),
+      riwayah: top(a.riwayah).map(r => ({
+        label: r.k,
+        installs: cell(r.n),
+        events: eventCell(r.e, r.n),
+      })),
+      mushafPagesRead: top(a.read).map(r => ({
+        id: r.k,
+        surah: r.s,
+        installs: cell(r.n),
+        events: eventCell(r.e, r.n),
+      })),
+      mushafPagesOpened: top(a.opened).map(r => ({
+        id: r.k,
+        surah: r.s,
+        installs: cell(r.n),
+        events: eventCell(r.e, r.n),
+      })),
       bookmarks: 'notInstrumented',
       highlights: 'notInstrumented',
     };
   }
 
   const notes = [NOT_INSTRUMENTED_NOTE];
-  if (!names.size) notes.push(`riwayah: ${CATALOG_PATH} was not readable, so every riwayah row is a rewayah_id`);
+  if (!names.reciters.size)
+    notes.push(
+      `${CATALOG_PATH} was not readable: every reciter is in "${OTHER_RECITER}" and every riwayah row is a rewayah_id`,
+    );
   else if (unmapped.size)
-    notes.push(`riwayah: ${unmapped.size} rewayah_id value(s) are not in ${CATALOG_PATH}; those rows keep the id as the label`);
+    notes.push(
+      `riwayah: ${unmapped.size} rewayah_id value(s) are not in ${CATALOG_PATH}; those rows keep the id as the label`,
+    );
 
   return {
     data: {
       definitions: {
         windows: `last30d = the ${TRAILING_DAYS} LA days that end on dataThrough; since3_2_0 = ${SINCE_3_2_0} (3.2.0 production start, LA) to dataThrough`,
-        installs: 'distinct installs (one person_id = one install); all versions, lab excluded',
-        reciters: 'meaningful_listen by reciter_id, labelled with the reciter_name that most listeners sent (the id when none); installs = listeners, events = meaningful_listen count',
-        surahs: 'meaningful_listen by surah_id (1 to 114; the app sends no surah name); id = the surah number',
-        finish: 'rate: num = listeners who also sent playback_completed for the same reciter_id (or surah_id) in the window, den = listeners',
-        riwayah: `meaningful_listen by rewayah_id (a recitation id), joined to the bundled catalog ${CATALOG_PATH} (rewayat[].id → name) and counted by name; the Hafs spellings are one row ("${HAFS}"); "* Translation" rows are translation audio; an id that the catalog does not know keeps the id; no finish rate: playback_completed sends no rewayah_id (TECH_DEBT #296)`,
-        mushafPagesRead: 'mushaf_page_read (the page stayed visible for 15 s or more) by page_number (1 to 604); surah = the surah_id most installs sent with the page',
-        mushafPagesOpened: 'mushaf_page_opened by page_number; opening a page is not reading it (the Mushaf opens on its last page)',
-        totals: 'distinct installs and event counts over the whole window (listeners/listens = meaningful_listen, completers/completions = playback_completed, readers/pagesRead = mushaf_page_read, openers/pagesOpened = mushaf_page_opened)',
-        distinct: 'the number of distinct values in the window; the lists show the top 50',
+        installs:
+          'distinct installs (one person_id = one install); all versions, lab excluded, events received by asOf',
+        reciters: `meaningful_listen by reciter_id; only reciters of the bundled catalog ${CATALOG_PATH} (matched on id or slug) get a row, with the catalog's name; every other reciter_id is in the last row "${OTHER_RECITER}" (distinct installs over all of them). The event's reciter_name is never read: it can be free text from a user's own upload. installs = listeners, events = meaningful_listen count`,
+        surahs:
+          'meaningful_listen by surah_id (1 to 114; the app sends no surah name); id = the surah number',
+        finish:
+          'rate: num = listeners who also sent playback_completed for the same reciter (or surah) in the window, den = listeners',
+        riwayah: `meaningful_listen by rewayah_id (a recitation id), joined to ${CATALOG_PATH} (rewayat[].id → name) and counted by name; the Hafs spellings are one row ("${HAFS}"); "* Translation" rows are translation audio; an id that the catalog does not know keeps the id; no finish rate: playback_completed sends no rewayah_id (TECH_DEBT #296)`,
+        mushafPagesRead:
+          'mushaf_page_read (the page stayed visible for 15 s or more) by page_number (1 to 604); surah = the surah_id most installs sent with the page',
+        mushafPagesOpened:
+          'mushaf_page_opened by page_number; opening a page is not reading it',
+        totals:
+          'distinct installs and event counts over the whole window (listeners/listens = meaningful_listen, completers/completions = playback_completed, readers/pagesRead = mushaf_page_read, openers/pagesOpened = mushaf_page_opened)',
+        distinct:
+          'the number of distinct values in the window (reciters: catalog reciters only); the lists show the top 50',
         rank: 'by installs, then events; a "<5" row keeps its label, its events and finish are suppressed',
-        bookmarks: 'notInstrumented: the app sends no event when a bookmark is added or removed (TECH_DEBT #297)',
-        highlights: 'notInstrumented: the app sends no event for a verse highlight or note (TECH_DEBT #297)',
+        bookmarks:
+          'notInstrumented: the app sends no event when a bookmark is added or removed (TECH_DEBT #297)',
+        highlights:
+          'notInstrumented: the app sends no event for a verse highlight or note (TECH_DEBT #297)',
       },
       ...out,
     },
@@ -323,9 +470,20 @@ export function shape(listenRows, mushafRows, to, names = new Map()) {
 }
 
 export async function collect(ctx) {
-  const names = loadRiwayahNames(ctx.root || ROOT);
-  const listenRows = await ctx.hogql(listenQuery(ctx.dataThrough, names), {limit: 10_000});
-  const mushafRows = await ctx.hogql(mushafQuery(ctx.dataThrough), {limit: 10_000});
+  const names = loadCatalogNames(ctx.root || ROOT);
+  const listenRows = await ctx.hogql(
+    listenQuery(ctx.dataThrough, ctx.asOfSQL, names),
+    {limit: 10_000},
+  );
+  const mushafRows = await ctx.hogql(
+    mushafQuery(ctx.dataThrough, ctx.asOfSQL),
+    {limit: 10_000},
+  );
   const {data, notes} = shape(listenRows, mushafRows, ctx.dataThrough, names);
-  return {status: 'ok', source: `PostHog HogQL; riwayah names from ${CATALOG_PATH}`, data, notes};
+  return {
+    status: 'ok',
+    source: `PostHog HogQL; names from ${CATALOG_PATH}`,
+    data,
+    notes,
+  };
 }
