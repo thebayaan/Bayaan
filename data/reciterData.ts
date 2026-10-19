@@ -37,6 +37,19 @@ export interface Reciter {
    */
   bio_en?: string | null;
   /**
+   * Sprint 47 (Pass C) — the Arabic name. Upstream's field:
+   * `getReciterDisplayName` (i18n/format.ts) shows it when the app language
+   * shows Arabic names. Written into the catalog from the review pack by
+   * `scripts/catalog-arabic-names.mjs`.
+   */
+  name_arabic?: string | null;
+  /**
+   * Sprint 47 (Pass C) — the Arabic bio, a Qariah field. The reciter header
+   * shows it instead of `bio_en` in Arabic (`getReciterBio`,
+   * i18n/qariahCatalog.ts). Written by `scripts/catalog-arabic-names.mjs`.
+   */
+  bio_ar?: string | null;
+  /**
    * Sprint 14 — translation tag (e.g. "English", "French"). Empty for
    * the entire catalog as of Sprint 14 — the column is a placeholder
    * for a future curation pass. When populated, drives the
@@ -84,6 +97,13 @@ export interface Rewayat {
    */
   has_timestamps?: boolean;
   timestamps_surah_list?: number[];
+  /**
+   * Qariah — the Arabic rewayah name that qariah-ops-console writes on the
+   * rewayat it creates. `getCatalogRewayahLabel` (i18n/qariahCatalog.ts)
+   * uses it in Arabic when neither the review pack nor upstream knows the
+   * catalog name.
+   */
+  name_ar?: string | null;
 }
 
 export interface SurahMetadata {

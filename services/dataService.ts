@@ -51,7 +51,7 @@ async function isBackendEnabled(): Promise<boolean> {
 
 const RECITERS_KEY = 'bayaan_reciters';
 const RECITER_SERVERS_KEY = 'bayaan_reciter_servers';
-const DATA_VERSION = '9'; // Sprint 28: bust cache for the Wasabi→R2 photo migration (4 reciters' image_url repointed off their old Wasabi origin onto the R2 asset host at reciters/{slug}/photo.jpg; catalog v12→v13)
+const DATA_VERSION = '10'; // Sprint 47 (Pass C): bust cache for the Arabic catalog fields `name_arabic` (upstream's) and `bio_ar` (Qariah's) from the review pack (scripts/catalog-arabic-names.mjs). '9' was Sprint 28's Wasabi→R2 photo migration.
 
 // ── Storage helpers ───────────────────────────────────────────────────────────
 
