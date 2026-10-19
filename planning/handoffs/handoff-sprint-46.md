@@ -2,9 +2,9 @@
 
 ## Status
 
-**PARTIAL.** The sprint closed with all 13 tasks done and the Tier-2 release gate PASS on both platforms at
-`7d5b5ec6`, 3.2.2 (2877). The Android internal beta is out. The iOS beta waits for two App IDs that only the owner
-can create.
+**DONE (2026-10-18).** The sprint closed with all 13 tasks done and the Tier-2 release gate PASS on both platforms at
+`7d5b5ec6`, 3.2.2 (2877). PR #617 merged (`ee9d4fdd`). Both internal betas are out: Play internal vc2877 and
+TestFlight 3.2.2 (2881), after the owner created the widget App IDs (O3).
 
 **What Omar must do:**
 1. **Create the widget App IDs (O3)** in the Apple Developer portal (Certificates, Identifiers & Profiles →
@@ -106,9 +106,11 @@ The estimate is about 2 h 30 min, plus the STB-02 soak (2 h).
 
 ## TestFlight build
 
-- **iOS:** NOT uploaded. `ios-archive.sh --upload --beta` stopped at signing: "No profiles for
-  'com.qariah.app.beta.widget' were found" after "Authentication failed … bearer token" (log:
-  `~/claude/.scratch/sprint-46/publish/ios-archive.log`). The trap restored the identity, and the dry run had passed.
+- **iOS:** TestFlight `com.qariah.app.beta` **3.2.2 (2881)**, Delivery UUID `69fa6e5c-2188-4cd2-84a9-7d78c5ab8e92`,
+  QF prelive, built from `f2120f29` (the sprint tip; code-identical to `7d5b5ec6` and to the merge `ee9d4fdd`). Log:
+  `~/claude/.scratch/sprint-46/publish/ios-archive-2.log`. The first try stopped at signing ("No profiles for
+  'com.qariah.app.beta.widget'" after "Authentication failed … bearer token"; log `ios-archive.log`); it worked after
+  the owner created the widget App IDs (O3).
 - **Android:** Play internal track, versionCode **2877** (3.2.2), QF prelive, built from `7d5b5ec6`. Edit
   `12441736900746956460` committed; the script printed no "NOT in review" warning. AAB 244 MB
   (`android/app/build/outputs/bundle/release/app-release.aab`); log `~/claude/.scratch/sprint-46/publish/android-archive.log`;
