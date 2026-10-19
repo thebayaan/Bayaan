@@ -1441,3 +1441,23 @@ after the seek, so the reload replaced a held source at the store position. Repr
 | `services/audio/ExpoAudioProvider.tsx` (upstream file, already diverged) | One import. `persistCurrentProgress()` returns at once, and the throttled status write leaves out `position`, while `isRestoreSeekPending()` is true. Duration and buffering still update | The saved position (store and recent progress) must not become the load's 0 | ✅ Yes — the same candidate | Local-only | 47 |
 | `services/widgets/handleWidgetCommand.ts` (upstream file) | `defaultDeps().loadAndPlayCurrent` plays when the player holds the current track's source (`holdsSource`), not when `getIsLoaded()` is true; `updateQueue` only when no source is held. Also one prettier 3 line (parentheses on `(await …) ?? 0`) | Android `isLoaded` is false while the player buffers after the restore's seek | ✅ Yes — the same candidate; upstream needs a `holdsSource`-style check (Qariah's comes from TECH_DEBT #271) | Local-only | 47 |
 | `services/widgets/__tests__/defaultDeps.test.ts` (upstream test), `services/widgets/__tests__/handleWidgetCommand.coldRestore.test.ts` (NEW), `services/audio/__tests__/ExpoAudioProvider.restoreSeek.test.tsx` (NEW), `restoreSession.loadRace.test.ts` (4 cases) | The upstream test mocks `holdsSource`. The cold-restore test runs the real restore load and the real widget command: the old check gives `updateQueue@0`. The provider test fails without the guard | Regression cover | ✅ Yes — with the fix | Local-only | 47 |
+
+### 2026-10-19 — Sprint 47 Pass C: the queue clears the full player's overlays (TECH_DEBT #295); the landscape pager (#284)
+
+Sprint 47 Task 13. In the full player, the top bar and the controls float over the queue list, and the list had only its
+own small gaps. The top bar covered the queue header and the first row's title, and the controls covered the last four
+rows of a long queue (they could not scroll out). `upstream/develop` (`91c63554`) has the same `QueueList` and the same
+overlays, so Bayaan has the same defect.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/player/v2/PlayerContent/QueueList.tsx` (upstream file, already diverged) | `contentPaddingTop` and `contentPaddingBottom` (NEW props, default 0) are added to the list's old gaps (`LIST_GAP_TOP`, `LIST_GAP_BOTTOM`, the values of the removed `styles.listContent`) in the FlashList `contentContainerStyle` | The list content starts below the top bar and ends above the controls | ✅ Yes — **upstream candidate:** the same file and layout upstream | Local-only | 47 |
+| `components/player/v2/PlayerContent/index.tsx` (upstream file, already diverged) | Passes the top bar's bottom edge (`insets.top + moderateScale(4) + headerHeight`, the value that `QuranView` gets) and the controls' top edge (`CONTROLS_BOTTOM_OFFSET + controlsHeight`). `CONTROLS_BOTTOM_OFFSET` (NEW constant, `moderateScale(20)`) replaces the literal in `styles.controlsOverlay.bottom` | Both values come from the measured overlays, not from a fixed number | ✅ Yes — the same candidate | Local-only | 47 |
+| `components/player/v2/PlayerContent/__tests__/QueueList.removeButton.test.tsx` (Qariah test) | The FlashList mock exposes `contentContainerStyle`; two cases check the padding with and without the props. The first fails without the fix | Regression cover | ✅ Yes — with the fix | Local-only | 47 |
+
+**#284 (the Android landscape pager strip) has no divergence.** The Pass C merge (`5b63e227`) moved React Native from
+0.85.3 to 0.86.3. React Native 0.85 read the Android window size from `resources.displayMetrics`, which leaves out the
+landscape cutout on Android 14, while the edge-to-edge reader fills the whole width; the pager items were 136 px narrower
+than the list. React Native 0.86 reads the window size from `WindowMetrics` when edge-to-edge is on, so the item width and
+the list width are the same again. `getMushafLayout` and `main.tsx` did not change. Proof: TECH_DEBT #284. Merge note:
+`qariah-main` and the two release branches (React Native 0.85 and earlier) still have the strip until Pass C reaches them.
