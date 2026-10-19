@@ -16,10 +16,15 @@ const mockPreload = {
   initialize: jest.fn(() => Promise.resolve()),
 };
 
-jest.mock('expo-router', () => ({
-  Stack: {Toolbar: () => null},
-  useLocalSearchParams: () => ({}),
-}));
+jest.mock('expo-router', () => {
+  // @ai Qariah (#281): the reader reads its route (hooks/useReaderLinkPage.ts).
+  const route = {params: {}};
+  return {
+    Stack: {Toolbar: () => null},
+    useLocalSearchParams: () => ({}),
+    useRoute: () => route,
+  };
+});
 
 jest.mock('expo-screen-orientation', () => ({
   unlockAsync: jest.fn(),

@@ -43,6 +43,7 @@ import {useContentReadyWatchdog} from '@/hooks/useContentReadyWatchdog';
 import {playbackNoticeText} from '@/i18n/playback';
 import {useTranslation} from 'react-i18next';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
+import {useReaderLinkPage} from '@/hooks/useReaderLinkPage';
 // @ai-end
 
 export type MushafScreenParams = {
@@ -106,6 +107,9 @@ export default function MushafScreen() {
     return !isNaN(s) && surahStartPages[s] ? s : undefined;
   }, [page, surah, surahStartPages]);
   // @ai-end
+
+  // @ai Qariah (#281): a link to this open reader turns it to the link's page.
+  useReaderLinkPage(pageNumber, dkReady);
 
   // Build initial verse key for highlight
   const initialVerseKey = useMemo(() => {

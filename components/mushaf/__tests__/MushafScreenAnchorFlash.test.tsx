@@ -22,6 +22,8 @@ const mockShown: {pending: boolean; built: (() => void) | null} = {
 jest.mock('expo-router', () => ({
   Stack: {Toolbar: () => null},
   useLocalSearchParams: () => mockParams,
+  // @ai Qariah (#281): the reader reads its route (hooks/useReaderLinkPage.ts).
+  useRoute: () => ({params: mockParams}),
 }));
 
 jest.mock('expo-screen-orientation', () => ({
