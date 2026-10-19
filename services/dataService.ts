@@ -246,8 +246,8 @@ export async function getAllReciters(): Promise<Reciter[]> {
   // splash on the live catalog fetch (up to a 10s ceiling on a cold cache),
   // populate from the bundled catalog immediately and upgrade live in the
   // background. The RFC-010 version poll + this background refresh converge to
-  // the live catalog within a moment; the bundled catalog is regenerated each
-  // build so it is current as of the release. Flip `bundleFirstCatalog` off to
+  // the live catalog within a moment. Refresh the bundle before each release
+  // build with `node scripts/sync-bundled-catalog.mjs --apply`. Flip `bundleFirstCatalog` off to
   // restore the blocking first-launch fetch below.
   if (canFetch && isFeatureEnabled('bundleFirstCatalog')) {
     const seed = catalogFallback as Reciter[];

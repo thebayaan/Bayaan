@@ -241,6 +241,16 @@ node "$SCRIPT_DIR/verify-version-sync.js" --fix || {
     exit 1
 }
 
+# Bundled fallback catalog freshness. The app shows assets/data/catalog.json on
+# a first launch with an empty cache; the ops console writes only the live R2
+# catalog, so the bundle goes stale unless it is refreshed before a release.
+# Warning only: an offline build still runs.
+echo -e "\n${YELLOW}🔍 Checking the bundled catalog against the live catalog...${NC}"
+if ! node "$SCRIPT_DIR/sync-bundled-catalog.mjs" --check; then
+    echo -e "${YELLOW}⚠️  assets/data/catalog.json is not the live catalog, or the check could not run (see above).${NC}"
+    echo -e "${YELLOW}   Before a release build: node scripts/sync-bundled-catalog.mjs --apply, then commit it.${NC}"
+fi
+
 # Ensure android/local.properties points at the Android SDK. Gradle needs
 # this before any build; the file is gitignored, so fresh worktrees don't
 # carry it. The bootstrap script is a no-op if the file already exists.

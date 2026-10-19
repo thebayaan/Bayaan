@@ -3463,8 +3463,7 @@
     "id": "7be32ec8-ddaa-52a0-8bf8-b2cea0108f05",
     "name": "Khadija Azdad",
     "date": "2021-12-05T17:55:29.430Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/khadija-azdad/photo.jpg?v=1779080237053",
-    "recitationsCount": 13,
+    "image_url": "https://new.qariah-storage.xyz/reciters/khadija-azdad/photo.jpg?v=1790088258078",
     "rewayat": [
       {
         "id": "5f077fca-a7cf-5cb5-bfaf-67170fe358fb",
@@ -3472,21 +3471,61 @@
         "name": "Warsh A'n Nafi'",
         "style": "murattal",
         "server": "https://new.qariah-storage.xyz/reciters/khadija-azdad/warsh",
-        "surah_total": 13,
+        "surah_total": 53,
         "surah_list": [
           1,
           2,
           24,
           40,
+          57,
           59,
+          67,
+          68,
+          69,
+          70,
+          71,
+          72,
+          73,
+          74,
+          75,
+          76,
+          77,
           78,
           79,
+          80,
           81,
           82,
+          83,
           84,
+          85,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
           95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
           102,
-          112
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
         ],
         "source_type": "wasabi",
         "created_at": "2021-12-05T17:55:29.430Z",
@@ -3558,8 +3597,9 @@
         ]
       }
     ],
-    "country": "Spain",
-    "slug": "khadija-azdad"
+    "slug": "khadija-azdad",
+    "recitationsCount": 53,
+    "country": "Spain"
   },
   {
     "id": "362a60f0-7699-5750-8c8e-fc51d9917121",
@@ -4238,7 +4278,6 @@
     "name": "Somaya Ait Iguize",
     "date": "2021-12-10T01:23:50.009Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/somaya-ait-iguize/photo.jpg?v=1779080237053",
-    "recitationsCount": 77,
     "rewayat": [
       {
         "id": "eb68c892-d1fc-5ff7-93e5-4144f29a5220",
@@ -4246,13 +4285,16 @@
         "name": "Warsh A'n Nafi'",
         "style": "murattal",
         "server": "https://new.qariah-storage.xyz/reciters/somaya-ait-iguize/warsh",
-        "surah_total": 77,
+        "surah_total": 80,
         "surah_list": [
           12,
           18,
           19,
           20,
           36,
+          37,
+          38,
+          39,
           40,
           41,
           42,
@@ -4644,9 +4686,10 @@
         ]
       }
     ],
+    "slug": "somaya-ait-iguize",
+    "recitationsCount": 80,
     "country": "Morocco",
-    "bio_en": "Hafitha, Ijazaat, Quran Competitions Winner",
-    "slug": "somaya-ait-iguize"
+    "bio_en": "Hafitha, Ijazaat, Quran Competitions Winner"
   },
   {
     "id": "fd23f3b3-e529-58c2-a795-21e336294916",
@@ -6040,7 +6083,6 @@
     "name": "Ramla Hasan",
     "date": "2022-02-12T23:33:58.833Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/ramla-hasan/photo.jpg?v=1779080237053",
-    "recitationsCount": 49,
     "rewayat": [
       {
         "id": "511dfb9d-01e0-58a6-b984-33e134e2376b",
@@ -6048,7 +6090,7 @@
         "name": "Hafs A'n Assem",
         "style": "murattal",
         "server": "https://new.qariah-storage.xyz/reciters/ramla-hasan/hafs",
-        "surah_total": 49,
+        "surah_total": 85,
         "surah_list": [
           2,
           5,
@@ -6098,7 +6140,43 @@
           73,
           74,
           75,
-          77
+          77,
+          78,
+          79,
+          80,
+          81,
+          83,
+          84,
+          85,
+          86,
+          87,
+          88,
+          89,
+          90,
+          91,
+          92,
+          93,
+          94,
+          95,
+          96,
+          97,
+          98,
+          99,
+          100,
+          101,
+          102,
+          103,
+          104,
+          105,
+          106,
+          107,
+          108,
+          109,
+          110,
+          111,
+          112,
+          113,
+          114
         ],
         "source_type": "wasabi",
         "created_at": "2022-02-12T23:33:58.833Z",
@@ -6314,9 +6392,10 @@
         ]
       }
     ],
+    "slug": "ramla-hasan",
+    "recitationsCount": 85,
     "country": "Finland",
-    "bio_en": "Hafitha, Winner International Dubai Quran Competition",
-    "slug": "ramla-hasan"
+    "bio_en": "Hafitha, Winner International Dubai Quran Competition"
   },
   {
     "id": "c60599f7-4b7a-5bc6-a916-a227420ea60c",
@@ -7242,8 +7321,7 @@
     "id": "2902a68d-4d6c-585b-89f9-0a7b9d30baca",
     "name": "Sabaha Salik",
     "date": "2022-02-26T04:50:02.898Z",
-    "image_url": "https://new.qariah-storage.xyz/reciters/sabaha-salik/photo.jpg?v=1779080237053",
-    "recitationsCount": 7,
+    "image_url": "https://new.qariah-storage.xyz/reciters/sabaha-salik/photo.jpg?v=1790060409852",
     "rewayat": [
       {
         "id": "0f7d3dff-3618-5be1-8612-369a1ebbf62e",
@@ -7251,8 +7329,9 @@
         "name": "Hafs A'n Assem",
         "style": "murattal",
         "server": "https://new.qariah-storage.xyz/reciters/sabaha-salik/hafs",
-        "surah_total": 7,
+        "surah_total": 8,
         "surah_list": [
+          2,
           3,
           15,
           104,
@@ -7264,6 +7343,22 @@
         "source_type": "wasabi",
         "created_at": "2022-02-26T04:50:02.898Z",
         "surah_metadata": [
+          {
+            "surah": 1,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 69
+            }
+          },
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 69
+            }
+          },
           {
             "surah": 3,
             "is_full": false,
@@ -7303,9 +7398,10 @@
         ]
       }
     ],
+    "slug": "sabaha-salik",
+    "recitationsCount": 8,
     "country": "Philippines",
-    "bio_en": "International Quran Reciter, Winner Quran Competitions",
-    "slug": "sabaha-salik"
+    "bio_en": "International Quran Reciter, Winner Quran Competitions"
   },
   {
     "id": "f3c89975-66d9-5572-a484-28d4e323efc1",
@@ -10521,5 +10617,44 @@
     "country": "Russia",
     "bio_en": "Russian-language Quran translation reciter using Elmir Kuliev's translation.",
     "translation": "Russian"
+  },
+  {
+    "id": "553d737c-6633-4ccc-811b-ff1759ac8cd6",
+    "name": "Samia Mubarak",
+    "date": "2026-09-22T16:53:53.863Z",
+    "image_url": "https://new.qariah-storage.xyz/reciters/samia-mubarak/photo.jpg?v=1790096381891",
+    "rewayat": [
+      {
+        "id": "bb85cacc-69aa-4c32-838d-15e2728f27ec",
+        "reciter_id": "553d737c-6633-4ccc-811b-ff1759ac8cd6",
+        "name": "Hafs 'an 'Āṣim",
+        "style": "murattal",
+        "server": "https://new.qariah-storage.xyz/reciters/samia-mubarak/hafs-an-asim",
+        "surah_total": 2,
+        "surah_list": [
+          1,
+          2
+        ],
+        "source_type": "ops-console",
+        "created_at": "2026-09-22T16:58:06.193Z",
+        "name_ar": "حفص عن عاصم",
+        "surah_metadata": [
+          {
+            "surah": 2,
+            "is_full": false,
+            "range": {
+              "from": 1,
+              "to": 16
+            }
+          }
+        ]
+      }
+    ],
+    "slug": "samia-mubarak",
+    "recitationsCount": 2,
+    "country": "USA",
+    "bio_en": "Hafidha, Ijaza, Quran Teacher",
+    "honored": false,
+    "paradise": false
   }
 ]
