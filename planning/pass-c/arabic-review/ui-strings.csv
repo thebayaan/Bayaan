@@ -1,0 +1,719 @@
+﻿#,Section,Key / where it appears (file:line),English,Suggested Arabic,Notes / alternatives,Confidence,Reviewer: approved? (Y/N),Reviewer: correction
+1,A. Navigation and tabs,"qariah:tabs.listen
+app/(tabs)/_layout.tsx:67, :129, :161",Listen,الاستماع,"Tab label (Qariah renamed upstream ""Home""; upstream Arabic for Home is ""الرئيسية""). Alternatives: ""استماع"", ""استمع"". Tab labels in upstream are nouns (السور، بحث، مكتبتي)",medium,,
+2,A. Navigation and tabs,"qariah:tabs.mushaf
+app/(tabs)/_layout.tsx:77, :130, :162",Mushaf,المصحف,Tab label. Same as upstream common:terms.mushaf,high,,
+3,A. Navigation and tabs,"qariah:brand.sidebar
+components/tablet/TabletSidebar.tsx:186",Qariah,قارئة,"Brand name in the tablet sidebar. See README decision 1 (brand name in Arabic: ""قارئة"" or Latin ""Qariah"")",medium,,
+4,A. Navigation and tabs,"qariah:settings.screens.signIn
+app/(tabs)/(d.settings)/_layout.tsx:84",Sign in,تسجيل الدخول,Screen title,high,,
+5,A. Navigation and tabs,"qariah:settings.screens.yourData
+app/(tabs)/(d.settings)/_layout.tsx:85",Your Data,بياناتك,Screen title,high,,
+6,A. Navigation and tabs,"qariah:a11y.openNotes
+components/SurahsView.tsx:263",Open Notes,فتح الملاحظات,Accessibility label (VoiceOver / TalkBack),high,,
+7,A. Navigation and tabs,"qariah:a11y.sharePage
+components/mushaf/main.tsx:953",Share page,مشاركة الصفحة,Accessibility label on the Mushaf share button,high,,
+8,A. Navigation and tabs,"qariah:a11y.removeFromQueue
+components/player/v2/PlayerContent/QueueList.tsx:276",Remove from queue,إزالة من قائمة الانتظار,"Accessibility label (Qariah fix #237). ""قائمة الانتظار"" = upstream term for Queue",high,,
+9,B. Listen tab and home rows,"qariah:listenTop.eyebrow
+components/hero/ListenTabTopGrid.tsx:187",START LISTENING,ابدأ الاستماع,"Small label above the card. Arabic has no capital letters. Generic masculine imperative like upstream (""ابدأ""); feminine ""ابدئي""; neutral ""بدء الاستماع""",medium,,
+10,B. Listen tab and home rows,"qariah:listenTop.title
+components/hero/ListenTabTopGrid.tsx:188",Browse by,تصفّح حسب,"Card title; the three tiles below it complete the phrase. Upstream uses ""تصفّح"" for Browse",high,,
+11,B. Listen tab and home rows,"qariah:listenTop.reciters
+components/hero/ListenTabTopGrid.tsx:193",Reciters,القارئات,"Tile label. FEMININE: upstream uses ""القرّاء"" (masculine)",high,,
+12,B. Listen tab and home rows,"qariah:listenTop.surahs
+components/hero/ListenTabTopGrid.tsx:199",Surahs,السور,Tile label. Same as upstream common:terms.surahs,high,,
+13,B. Listen tab and home rows,"qariah:listenTop.shuffle
+components/hero/ListenTabTopGrid.tsx:205",Shuffle,تشغيل عشوائي,"Tile label. Same as upstream common:actions.shuffle. Shorter alternative for a small tile: ""عشوائي""",high,,
+14,B. Listen tab and home rows,"qariah:listenTop.finding
+components/hero/ListenTabTopGrid.tsx:148",Finding random recitations from different reciters...,جارٍ البحث عن تلاوات عشوائية لقارئات مختلفات…,"Toast. Upstream key home:randomHero.finding has the masculine ""من قرّاء مختلفين""",high,,
+15,B. Listen tab and home rows,"qariah:recent.justNow
+components/hero/RecentReadingCarousel.tsx:42",just now,الآن,"Card title on the Mushaf tab carousel (English shows it in capitals). Alternative ""قبل لحظات"". Tip: Intl.RelativeTimeFormat(""ar"") gives these forms with no keys",high,,
+16,B. Listen tab and home rows,"qariah:recent.minutesAgo
+components/hero/RecentReadingCarousel.tsx:43",${min}m ago,"zero: الآن
+one: قبل دقيقة
+two: قبل دقيقتين
+few: قبل {{count}} دقائق
+many: قبل {{count}} دقيقة
+other: قبل {{count}} دقيقة","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. English uses the short form ""5m ago""; Arabic short form ""قبل 5 د"" is possible but less clear",high,,
+17,B. Listen tab and home rows,"qariah:recent.hoursAgo
+components/hero/RecentReadingCarousel.tsx:45",${hr}h ago,"zero: الآن
+one: قبل ساعة
+two: قبل ساعتين
+few: قبل {{count}} ساعات
+many: قبل {{count}} ساعة
+other: قبل {{count}} ساعة","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. ",high,,
+18,B. Listen tab and home rows,"qariah:recent.yesterday
+components/hero/RecentReadingCarousel.tsx:47",yesterday,أمس,"Alternative ""البارحة""",high,,
+19,B. Listen tab and home rows,"qariah:recent.daysAgo
+components/hero/RecentReadingCarousel.tsx:48",${day}d ago,"zero: اليوم
+one: أمس
+two: قبل يومين
+few: قبل {{count}} أيام
+many: قبل {{count}} يومًا
+other: قبل {{count}} يوم","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. The code uses this for 2–6 days only",high,,
+20,B. Listen tab and home rows,"qariah:recent.weeksAgo
+components/hero/RecentReadingCarousel.tsx:50",${wk}w ago,"zero: هذا الأسبوع
+one: قبل أسبوع
+two: قبل أسبوعين
+few: قبل {{count}} أسابيع
+many: قبل {{count}} أسبوعًا
+other: قبل {{count}} أسبوع","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. The code uses this for 1–4 weeks only",high,,
+21,B. Listen tab and home rows,"qariah:recent.longAgo
+components/hero/RecentReadingCarousel.tsx:51",a while ago,منذ مدة,"Alternative ""منذ فترة""",high,,
+22,B. Listen tab and home rows,"qariah:homeRows.rewayat
+components/RecitersView.tsx:874",Browse by Rewaya,تصفّح حسب الرواية,"Home row title. Upstream ""Explore by Rewayah"" = ""استكشف حسب الرواية""",high,,
+23,B. Listen tab and home rows,"qariah:homeRows.country
+components/RecitersView.tsx:898",Browse by Country,تصفّح حسب البلد,"Home row title. Alternative ""حسب الدولة""",high,,
+24,B. Listen tab and home rows,"qariah:homeRows.translation
+components/RecitersView.tsx:910",Browse by Translation,تصفّح حسب الترجمة,"Home row title. The row is hidden today (homeRowConfig ""translations"": false)",high,,
+25,B. Listen tab and home rows,"qariah:homeRows.honored
+components/RecitersView.tsx:922",Honored Reciters,قارئات مكرَّمات,"DECISION (README #4). The row lists 5 reciters who are blind or have Down syndrome (data/reciterCollections.ts:236). Alternatives: ""قارئات من أصحاب الهمم"" (the respectful Arabic term for people with disabilities, but it names the reason), ""قارئات مُلهِمات"" (inspiring)",low,,
+26,B. Listen tab and home rows,"qariah:homeRows.paradise
+components/RecitersView.tsx:933",Paradise Reciters,قارئات راحلات رحمهنّ الله,"DECISION (README #3) — RELIGIOUS. A literal ""قارئات الجنة"" states that these women are in Paradise; Muslim etiquette does not declare this for a named person. The row lists 8 deceased Egyptian reciters. Alternatives: ""قارئات رحلن عنّا"", ""في ذمّة الله""",low,,
+27,B. Listen tab and home rows,"qariah:homeRows.newlyAdded
+components/RecitersView.tsx:944",Newly Added,أُضيفت حديثًا,"Home row title (feminine verb, refers to the reciters). Alternative ""جديد التطبيق""",medium,,
+28,B. Listen tab and home rows,"qariah:homeRows.fullQuran
+components/RecitersView.tsx:955",Full Quran,القرآن كاملًا,"Home row of reciters with all 114 surahs. Alternatives: ""ختمات كاملة"", ""المصحف المرتّل كاملًا""",medium,,
+29,B. Listen tab and home rows,"qariah:homeRows.trending
+components/RecitersView.tsx:966",Trending This Week,الأكثر استماعًا هذا الأسبوع,"Home row title. Literal ""الرائجة هذا الأسبوع""",medium,,
+30,B. Listen tab and home rows,"qariah:homeRows.mostPlayed
+components/RecitersView.tsx:977",Most Played by You,الأكثر تشغيلًا لديك,"Home row title. The row is hidden today (""most-played"": false)",high,,
+31,B. Listen tab and home rows,"qariah:countryCard.reciters
+components/cards/CountryCard.tsx:92",{n} reciter / {n} reciters,"zero: لا توجد قارئات
+one: قارئة واحدة
+two: قارئتان
+few: {{count}} قارئات
+many: {{count}} قارئة
+other: {{count}} قارئة","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. FEMININE: upstream common:counts.reciters is masculine. Shared with qariah:counts.reciters",high,,
+32,B. Listen tab and home rows,"qariah:translationCard.items
+components/cards/TranslationCard.tsx:41",{n} item / {n} items,"zero: لا توجد عناصر
+one: عنصر واحد
+two: عنصران
+few: {{count}} عناصر
+many: {{count}} عنصرًا
+other: {{count}} عنصر","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. Card on the hidden ""Browse by Translation"" row",high,,
+33,C. Reciter browse and profile,"qariah:browse.translationTitle
+app/(tabs)/(a.home)/reciter/browse.tsx:46",${translationName} translation,الترجمة {{language}},"Screen title. {{language}} must be the Arabic adjective, from upstream home:languages.* (English → ""الإنجليزية"" gives ""الترجمة الإنجليزية""). See README decision 6 (translation of meanings)",medium,,
+34,C. Reciter browse and profile,"qariah:reciter.translationChip
+components/reciter-profile/components/ReciterHeader/index.tsx:110",{translation} translation,الترجمة {{language}},Chip on a translation reciter profile. Same rule as the row above,medium,,
+35,C. Reciter browse and profile,"qariah:reciter.recitations
+components/reciter-profile/components/ReciterHeader/index.tsx:87",1 recitation / {n} recitations,"zero: لا توجد تلاوات
+one: تلاوة واحدة
+two: تلاوتان
+few: {{count}} تلاوات
+many: {{count}} تلاوة
+other: {{count}} تلاوة","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. Upstream home:cards.recitations has only _one/_other",high,,
+36,C. Reciter browse and profile,"qariah:reciter.collapseBio
+components/reciter-profile/components/ReciterHeader/index.tsx:126",Collapse bio,طيّ النبذة,"Accessibility label. ""نبذة"" = short biography",high,,
+37,C. Reciter browse and profile,"qariah:reciter.expandBio
+components/reciter-profile/components/ReciterHeader/index.tsx:127",Expand bio,عرض النبذة كاملة,"Accessibility label. Literal ""توسيع النبذة""",high,,
+38,C. Reciter browse and profile,"qariah:browse.recitationsFound
+components/browse/BrowseReciters.tsx:755",{n} recitation(s) found with current filters,"zero: لا توجد تلاوات مطابقة للفلاتر الحالية
+one: تلاوة واحدة مطابقة للفلاتر الحالية
+two: تلاوتان مطابقتان للفلاتر الحالية
+few: {{count}} تلاوات مطابقة للفلاتر الحالية
+many: {{count}} تلاوة مطابقة للفلاتر الحالية
+other: {{count}} تلاوة مطابقة للفلاتر الحالية","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. Wording follows upstream home:browse.recitersFound",high,,
+39,C. Reciter browse and profile,"qariah:browse.recitersFound
+components/browse/BrowseReciters.tsx:758",{n} reciters found with current filters,"zero: لا توجد قارئات مطابقة للفلاتر الحالية
+one: قارئة واحدة مطابقة للفلاتر الحالية
+two: قارئتان مطابقتان للفلاتر الحالية
+few: {{count}} قارئات مطابقات للفلاتر الحالية
+many: {{count}} قارئة مطابقة للفلاتر الحالية
+other: {{count}} قارئة مطابقة للفلاتر الحالية","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. FEMININE override of upstream home:browse.recitersFound (""قارئ واحد مطابق…"")",high,,
+40,C. Reciter browse and profile,"qariah:ayahRange.single
+services/dataService.ts:364",ayah {from},الآية {{from}},"Label for a partial recitation, shown after the surah name (""Al-Baqarah · ayah 255""). Same pattern as upstream sheets:uploads.verse",high,,
+41,C. Reciter browse and profile,"qariah:ayahRange.range
+services/dataService.ts:364",ayahs {from}–{to},الآيات {{from}}–{{to}},Same pattern as upstream sheets:uploads.versesRange. Check the dash direction on a device (RTL),high,,
+42,D. Notes and reflections,"qariah:notes.personalNotes
+app/(tabs)/(c.collection)/index.tsx:142; collection/notes.tsx:54",Personal Notes,الملاحظات الشخصية,"Collection item and screen title. ""ملاحظة"" = upstream term for Note",high,,
+43,D. Notes and reflections,"qariah:notes.noPersonalNotes
+app/(tabs)/(c.collection)/index.tsx:152; collection/notes.tsx:313",No personal notes yet,لا توجد ملاحظات شخصية بعد,Empty state,high,,
+44,D. Notes and reflections,"qariah:notes.reflections
+app/(tabs)/(c.collection)/index.tsx:157; collection/notes.tsx:54",Reflections,التدبّرات,"DECISION (README #5). A Reflection is a note published to QuranReflect. Upstream ""Community Reflections"" = ""تدبّرات المجتمع"", so Reflection = ""تدبّر"". Alternatives: ""خواطر"", ""تأمّلات""",medium,,
+45,D. Notes and reflections,"qariah:notes.noReflections
+app/(tabs)/(c.collection)/index.tsx:163; collection/notes.tsx:313",No reflections yet,لا توجد تدبّرات بعد,Empty state,medium,,
+46,D. Notes and reflections,"qariah:notes.countNotes
+app/(tabs)/(c.collection)/collection/notes.tsx:217",{n} note / {n} notes,"zero: لا توجد ملاحظات
+one: ملاحظة واحدة
+two: ملاحظتان
+few: {{count}} ملاحظات
+many: {{count}} ملاحظة
+other: {{count}} ملاحظة","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. Upstream collection:notesScreen.count has only _one/_other",high,,
+47,D. Notes and reflections,"qariah:notes.countReflections
+app/(tabs)/(c.collection)/collection/notes.tsx:217",{n} reflection / {n} reflections,"zero: لا توجد تدبّرات
+one: تدبّر واحد
+two: تدبّران
+few: {{count}} تدبّرات
+many: {{count}} تدبّرًا
+other: {{count}} تدبّر","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. ",medium,,
+48,D. Notes and reflections,"qariah:notes.reflectionsHint
+app/(tabs)/(c.collection)/collection/notes.tsx:318",Publish reflections from a verse long-press to share them on QuranReflect.,اضغط مطوّلًا على آية لتنشر تدبّرًا وتشاركه على QuranReflect.,"Empty-state hint. QuranReflect stays in Latin script (brand). Arabic gloss if wanted: ""منصة تدبّر القرآن""",medium,,
+49,D. Notes and reflections,"qariah:notes.personalHint
+app/(tabs)/(c.collection)/collection/notes.tsx:319",Add personal notes to verses to see them here.,أضف ملاحظات شخصية على الآيات لتظهر هنا.,Follows upstream collection:notesScreen.emptySubtitle,high,,
+50,D. Notes and reflections,"qariah:verseActions.addPersonalNote
+components/sheets/VerseActionsSheet.tsx:122, :1163",Add Personal Note,إضافة ملاحظة شخصية,Verse action and sheet title,high,,
+51,D. Notes and reflections,"qariah:verseActions.editPersonalNote
+components/sheets/VerseActionsSheet.tsx:1162",Edit Personal Note,تعديل الملاحظة الشخصية,,high,,
+52,D. Notes and reflections,"qariah:verseActions.removePersonalNote
+components/sheets/VerseActionsSheet.tsx:1181",Remove Personal Note,إزالة الملاحظة الشخصية,"Upstream uses ""إزالة"" for Remove and ""حذف"" for Delete",high,,
+53,D. Notes and reflections,"qariah:verseActions.publishReflection
+components/sheets/VerseActionsSheet.tsx:123, :1205; VerseNoteSheet.tsx:413; NoteContent.tsx:153",Publish Reflection,نشر تدبّر,"Verse action, sheet title and Save button. Button alternative with the article: ""نشر التدبّر""",medium,,
+54,D. Notes and reflections,"qariah:verseActions.editReflection
+components/sheets/VerseActionsSheet.tsx:1205",Edit Reflection,تعديل التدبّر,,medium,,
+55,D. Notes and reflections,"qariah:verseActions.removeReflection
+components/sheets/VerseActionsSheet.tsx:1222",Remove Reflection,إزالة التدبّر,,medium,,
+56,D. Notes and reflections,"qariah:verseActions.signInToPublishTitle
+components/sheets/VerseActionsSheet.tsx:467",Sign in to publish,سجّل الدخول للنشر,"Alert title. Neutral alternative: ""يلزم تسجيل الدخول للنشر""",medium,,
+57,D. Notes and reflections,"qariah:verseActions.signInToPublishBody
+components/sheets/VerseActionsSheet.tsx:468","Reflections publish to the QuranReflect community under your name. Sign in with your Quran Foundation account to continue, or save a personal note instead (no sign-in needed).",تُنشر التدبّرات في مجتمع QuranReflect باسمك. سجّل الدخول بحساب Quran Foundation للمتابعة، أو احفظ ملاحظة شخصية بدلًا من ذلك (لا يلزم تسجيل الدخول).,"Alert body. Brand names stay in Latin script; ""Quran Foundation"" = ""مؤسسة القرآن"" if a gloss is wanted",medium,,
+58,D. Notes and reflections,"qariah:verseActions.signInButton
+components/sheets/VerseActionsSheet.tsx:472",Sign in,تسجيل الدخول,Alert button,high,,
+59,D. Notes and reflections,"qariah:note.publishingHint
+components/sheets/VerseNoteSheet.tsx:386; verse-actions/NoteContent.tsx:130",Publishing to QuranReflect — visible on QF community surfaces under your name.,سيُنشر على QuranReflect، ويظهر باسمك في منصات مجتمع Quran Foundation.,"Hint above the Save button. ""QF"" = Quran Foundation, written out in Arabic because the short form means nothing to most users",medium,,
+60,D. Notes and reflections,"qariah:note.saving
+components/sheets/VerseNoteSheet.tsx:407; verse-actions/NoteContent.tsx:151",Saving…,جارٍ الحفظ…,"Upstream style ""جارٍ …""",high,,
+61,D. Notes and reflections,"qariah:note.updateReflection
+components/sheets/VerseNoteSheet.tsx:410",Update Reflection,تحديث التدبّر,Button,medium,,
+62,E. QuranReflect and external links,"qariah:reflections.viewMoreA11y
+components/mushaf/QuranReflectAyahReflections.tsx:161",View {n} more reflections on QuranReflect,"zero: عرض التدبّرات على QuranReflect
+one: عرض تدبّر آخر على QuranReflect
+two: عرض تدبّرين آخرين على QuranReflect
+few: عرض {{count}} تدبّرات أخرى على QuranReflect
+many: عرض {{count}} تدبّرًا آخر على QuranReflect
+other: عرض {{count}} تدبّر آخر على QuranReflect","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. Accessibility label",medium,,
+63,E. QuranReflect and external links,"qariah:reflections.viewMore
+components/mushaf/QuranReflectAyahReflections.tsx:163",View {n} more on QuranReflect,"zero: عرض المزيد على QuranReflect
+one: عرض تدبّر آخر على QuranReflect
+two: عرض تدبّرين آخرين على QuranReflect
+few: عرض {{count}} تدبّرات أخرى على QuranReflect
+many: عرض {{count}} تدبّرًا آخر على QuranReflect
+other: عرض {{count}} تدبّر آخر على QuranReflect","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. Visible link under the top reflection. Arabic needs the noun that the English leaves out, so the text equals the accessibility label above. A shorter form with no plural: ""المزيد على QuranReflect ({{count}})""",medium,,
+64,E. QuranReflect and external links,"qariah:reflections.anonymous
+services/userState/communityReflections.ts:274",Anonymous,مستخدم مجهول,"Author name when a QuranReflect post has no name. Alternative ""مجهول الاسم""",medium,,
+65,E. QuranReflect and external links,"qariah:links.openFailedTitle
+utils/openExternalUrl.ts:34",Couldn't open link,تعذّر فتح الرابط,Alert title,high,,
+66,E. QuranReflect and external links,"qariah:links.openFailedBody
+utils/openExternalUrl.ts:35","Your device wasn't able to open ${destinationLabel}. Please try again, or open it in your browser.",تعذّر على جهازك فتح {{destination}}. يُرجى المحاولة مرة أخرى، أو فتحه في المتصفح.,"Alert body. {{destination}} takes one of the four labels below. ""فتحه"" (masculine pronoun) agrees with all four",high,,
+67,E. QuranReflect and external links,"qariah:links.thisLink
+utils/openExternalUrl.ts:25",this link,هذا الرابط,Default {{destination}},high,,
+68,E. QuranReflect and external links,"qariah:links.quranReflect
+components/mushaf/QuranReflectAyahReflections.tsx:159",QuranReflect,QuranReflect,Brand; keep Latin script,high,,
+69,E. QuranReflect and external links,"qariah:links.thisReflectionOnQR
+components/mushaf/QuranReflectAyahReflections.tsx:188",this reflection on QuranReflect,هذا التدبّر على QuranReflect,{{destination}} label,medium,,
+70,E. QuranReflect and external links,"qariah:links.thisReflection
+components/sheets/verse-actions/CommunityReflectionsContent.tsx:154",this reflection,هذا التدبّر,{{destination}} label,medium,,
+71,F. Sign-in and account,"qariah:account.section
+app/(tabs)/(d.settings)/index.tsx:424",ACCOUNT,الحساب,Settings section header. Same as upstream settings:layout.account,high,,
+72,F. Sign-in and account,"qariah:account.signedIn
+app/(tabs)/(d.settings)/index.tsx:437",Signed in,تم تسجيل الدخول,"Row title; the row subtitle shows the email. Alternative ""مسجَّل الدخول""",high,,
+73,F. Sign-in and account,"qariah:account.qfAccount
+app/(tabs)/(d.settings)/index.tsx:439",Quran Foundation account,حساب Quran Foundation,Subtitle when the email is not known,high,,
+74,F. Sign-in and account,"qariah:account.yourData
+app/(tabs)/(d.settings)/index.tsx:458",Your data,بياناتك,Row title,high,,
+75,F. Sign-in and account,"qariah:account.yourDataDesc
+app/(tabs)/(d.settings)/index.tsx:460","Export, import, or restore favorites from the original Qariah app",تصدير البيانات واستيرادها، واستعادة المفضلة من تطبيق قارئة السابق,"Row subtitle. DECISION (README #8): ""the original Qariah app"" (v1) = ""تطبيق قارئة السابق""; literal ""الأصلي"" can suggest that the new app is not genuine",medium,,
+76,F. Sign-in and account,"qariah:account.signOut
+app/(tabs)/(d.settings)/index.tsx:485; SignOutConfirmModal.tsx:53, :54",Sign out,تسجيل الخروج,Row title and button,high,,
+77,F. Sign-in and account,"qariah:account.signOutDesc
+app/(tabs)/(d.settings)/index.tsx:487",Your data stays on this device,تبقى بياناتك على هذا الجهاز,Row subtitle,high,,
+78,F. Sign-in and account,"qariah:account.signInTitle
+app/(tabs)/(d.settings)/index.tsx:512; (d.settings)/sign-in.tsx:53",Sign in to Qariah,تسجيل الدخول إلى تطبيق قارئة,"Row title and screen heading. ""تطبيق"" added because ""إلى قارئة"" alone reads as ""to a female reciter"" (README decision 1)",medium,,
+79,F. Sign-in and account,"qariah:account.signInDesc
+app/(tabs)/(d.settings)/index.tsx:514",Restore your favorites from the original Qariah app,استعِد مفضلتك من تطبيق قارئة السابق,"Row subtitle. Neutral alternative: ""استعادة المفضلة من تطبيق قارئة السابق""",medium,,
+80,F. Sign-in and account,"qariah:signIn.settingsBody
+app/(tabs)/(d.settings)/sign-in.tsx:56",Sign in with your Quran Foundation account to restore your favorites from the original Qariah app. We'll only ask for this once.,سجّل الدخول بحساب Quran Foundation لتستعيد مفضلتك من تطبيق قارئة السابق. لن نطلب منك ذلك إلا مرة واحدة.,Body text on the Settings sign-in screen,medium,,
+81,F. Sign-in and account,"qariah:signIn.withQF
+app/(tabs)/(d.settings)/sign-in.tsx:88, :93; app/onboarding/sign-in.tsx:87, :92",Sign in with Quran Foundation,تسجيل الدخول عبر Quran Foundation,"Button and its accessibility label. Alternative ""تسجيل الدخول بحساب Quran Foundation""",high,,
+82,F. Sign-in and account,"qariah:signIn.cancelA11y
+app/(tabs)/(d.settings)/sign-in.tsx:102",Cancel sign-in,إلغاء تسجيل الدخول,Accessibility label,high,,
+83,F. Sign-in and account,"qariah:signIn.onboardingTitle
+app/onboarding/sign-in.tsx:55",Sign in to sync your reading,سجّل الدخول لمزامنة قراءتك,"Onboarding step heading. ""مزامنة"" = sync",high,,
+84,F. Sign-in and account,"qariah:signIn.onboardingBody
+app/onboarding/sign-in.tsx:58","Sign in with your Quran Foundation account to keep your favorites, last-played, and bookmarks across devices. You can skip this for now — you can always sign in later from Settings.",سجّل الدخول بحساب Quran Foundation لتحتفظ بالمفضلة وآخر ما استمعت إليه والعلامات المرجعية على جميع أجهزتك. يمكنك تخطّي هذه الخطوة الآن، وتسجيل الدخول لاحقًا في أي وقت من الإعدادات.,"""last-played"" = ""آخر ما استمعت إليه""",medium,,
+85,F. Sign-in and account,"qariah:signIn.skipA11y
+app/onboarding/sign-in.tsx:104",Skip sign-in for now,تخطّي تسجيل الدخول الآن,Accessibility label,high,,
+86,F. Sign-in and account,"qariah:common.skipForNow
+app/onboarding/sign-in.tsx:106; V1RestoreModal.tsx:329",Skip for now,ليس الآن,"Button. Upstream ""Skip"" = ""تخطٍّ"". Literal ""تخطٍّ الآن"" reads awkwardly",medium,,
+87,F. Sign-in and account,"qariah:signOut.title
+components/auth/SignOutConfirmModal.tsx:42",Sign out of Qariah?,هل تريد تسجيل الخروج من تطبيق قارئة؟,Dialog title,high,,
+88,F. Sign-in and account,"qariah:signOut.body
+components/auth/SignOutConfirmModal.tsx:45","Your favorites, listening history, and downloads will stay on this device. You can sign back in any time from Settings.",ستبقى المفضلة وسجل الاستماع والتنزيلات على هذا الجهاز. يمكنك تسجيل الدخول مجددًا في أي وقت من الإعدادات.,Dialog body,high,,
+89,F. Sign-in and account,"qariah:signOut.cancelA11y
+components/auth/SignOutConfirmModal.tsx:61",Cancel sign-out,إلغاء تسجيل الخروج,Accessibility label,high,,
+90,G. Your Data (export and import),"qariah:data.intro
+app/(tabs)/(d.settings)/data.tsx:192","Your favorites and listening history live on this device. Use Export to save a backup or move data to another device, and Import to load a backup.",تُحفظ المفضلة وسجل الاستماع على هذا الجهاز. استخدم «التصدير» لحفظ نسخة احتياطية أو لنقل بياناتك إلى جهاز آخر، و«الاستيراد» لتحميل نسخة احتياطية.,Intro paragraph,high,,
+91,G. Your Data (export and import),"qariah:data.backupSection
+app/(tabs)/(d.settings)/data.tsx:198",BACKUP,النسخ الاحتياطي,Section header,high,,
+92,G. Your Data (export and import),"qariah:data.restoreSection
+app/(tabs)/(d.settings)/data.tsx:232",RESTORE,الاستعادة,Section header,high,,
+93,G. Your Data (export and import),"qariah:data.export
+app/(tabs)/(d.settings)/data.tsx:216",Export my data,تصدير بياناتي,Row title,high,,
+94,G. Your Data (export and import),"qariah:data.exportDesc
+app/(tabs)/(d.settings)/data.tsx:218","Save a JSON backup of your favorites, last-played, and preferences",احفظ نسخة احتياطية بصيغة JSON من المفضلة وآخر ما استمعت إليه وتفضيلاتك,Row subtitle,high,,
+95,G. Your Data (export and import),"qariah:data.import
+app/(tabs)/(d.settings)/data.tsx:251",Import from file,الاستيراد من ملف,Row title,high,,
+96,G. Your Data (export and import),"qariah:data.importDesc
+app/(tabs)/(d.settings)/data.tsx:253","Load a backup, or restore data sent to you by Qariah support",حمّل نسخة احتياطية، أو استعِد بيانات أرسلها إليك فريق دعم قارئة,Row subtitle,high,,
+97,G. Your Data (export and import),"qariah:data.recheckV1
+app/(tabs)/(d.settings)/data.tsx:287",Re-check Qariah v1 account,إعادة التحقق من حسابك في تطبيق قارئة السابق,"Row title. ""v1"" written out; literal ""حساب قارئة (الإصدار الأول)""",medium,,
+98,G. Your Data (export and import),"qariah:data.restoreV1
+app/(tabs)/(d.settings)/data.tsx:288",Restore from Qariah v1 account,الاستعادة من حسابك في تطبيق قارئة السابق,Row title,medium,,
+99,G. Your Data (export and import),"qariah:data.recheckV1Desc
+app/(tabs)/(d.settings)/data.tsx:292",Pull favorites from the original Qariah app again,جلب المفضلة من تطبيق قارئة السابق مرة أخرى,Row subtitle,high,,
+100,G. Your Data (export and import),"qariah:data.restoreV1Desc
+app/(tabs)/(d.settings)/data.tsx:293",Check the original Qariah app for your saved favorites,البحث عن مفضلتك المحفوظة في تطبيق قارئة السابق,Row subtitle,high,,
+101,G. Your Data (export and import),"qariah:data.exportReady
+app/(tabs)/(d.settings)/data.tsx:77",Export ready,التصدير جاهز,Toast title; the message is the file name,high,,
+102,G. Your Data (export and import),"qariah:data.exportFailed
+app/(tabs)/(d.settings)/data.tsx:81",Couldn't export,تعذّر التصدير,Toast title. The toast message is the raw technical error (English) — see the proposed generic string in section P,high,,
+103,G. Your Data (export and import),"qariah:data.invalidFile
+app/(tabs)/(d.settings)/data.tsx:100",Invalid file,ملف غير صالح,Toast title,high,,
+104,G. Your Data (export and import),"qariah:data.notQariahExport
+app/(tabs)/(d.settings)/data.tsx:102",This doesn't look like a Qariah export,لا يبدو أن هذا الملف مُصدَّر من تطبيق قارئة,Toast message,high,,
+105,G. Your Data (export and import),"qariah:data.cannotRead
+app/(tabs)/(d.settings)/data.tsx:103",Could not read the file,تعذّرت قراءة الملف,Toast message,high,,
+106,G. Your Data (export and import),"qariah:data.cannotOpen
+app/(tabs)/(d.settings)/data.tsx:111",Couldn't open file,تعذّر فتح الملف,Toast title,high,,
+107,G. Your Data (export and import),"qariah:data.unknownError
+app/(tabs)/(d.settings)/data.tsx:80, :112, :149",unknown error / unknown,خطأ غير معروف,Toast message when the error has no text,high,,
+108,G. Your Data (export and import),"qariah:data.surahFavoritesNotSaved
+app/(tabs)/(d.settings)/data.tsx:131; V1RestoreModal.tsx:238",Couldn't save your surah favorites,تعذّر حفظ سورك المفضلة,"Toast title. Alternative ""تعذّر حفظ السور المفضلة""",high,,
+109,G. Your Data (export and import),"qariah:data.outOfStorageRetry
+app/(tabs)/(d.settings)/data.tsx:132",Your device may be out of storage. Free up space and try again,قد تكون مساحة التخزين في جهازك ممتلئة. وفّر بعض المساحة ثم حاول مرة أخرى,Toast message,high,,
+110,G. Your Data (export and import),"qariah:data.importComplete
+app/(tabs)/(d.settings)/data.tsx:137",Import complete,اكتمل الاستيراد,Toast title,high,,
+111,G. Your Data (export and import),"qariah:data.importAdded
+app/(tabs)/(d.settings)/data.tsx:139","${r} reciters, ${n} recitations, ${s} surahs added",أُضيف: {{reciters}}، {{recitations}}، {{surahs}},Toast message. Each placeholder is a counted phrase from section O (qariah:counts.reciters / .recitations / .surahs). The English has no singular form today,medium,,
+112,G. Your Data (export and import),"qariah:data.nothingNew
+app/(tabs)/(d.settings)/data.tsx:140",Nothing new to add,لا يوجد جديد لإضافته,Toast message,high,,
+113,G. Your Data (export and import),"qariah:data.importFailed
+app/(tabs)/(d.settings)/data.tsx:148",Couldn't import,تعذّر الاستيراد,Toast title,high,,
+114,G. Your Data (export and import),"qariah:data.v1CheckFailed
+app/(tabs)/(d.settings)/data.tsx:165",Couldn't check for v1 data,تعذّر التحقق من بيانات تطبيق قارئة السابق,Toast title,high,,
+115,G. Your Data (export and import),"qariah:data.tryLater
+app/(tabs)/(d.settings)/data.tsx:165",Try again later,حاول مرة أخرى لاحقًا,Toast message,high,,
+116,G. Your Data (export and import),"qariah:data.shareDialogTitle
+services/userState/exportImport.ts:170",Save your Qariah data,حفظ بياناتك من تطبيق قارئة,Title of the system share sheet (Android),high,,
+117,G. Your Data (export and import),"qariah:import.title
+components/auth/ImportConfirmModal.tsx:65",Import {n} item(s)?,"zero: لا توجد عناصر للاستيراد
+one: استيراد عنصر واحد؟
+two: استيراد عنصرين؟
+few: استيراد {{count}} عناصر؟
+many: استيراد {{count}} عنصرًا؟
+other: استيراد {{count}} عنصر؟","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. Dialog title",high,,
+118,G. Your Data (export and import),"qariah:import.from
+components/auth/ImportConfirmModal.tsx:68",From {source} · exported {date},المصدر: {{source}} · تاريخ التصدير: {{date}},Dialog subtitle. {{date}} uses the device date format,high,,
+119,G. Your Data (export and import),"qariah:import.sourceV1
+components/auth/ImportConfirmModal.tsx:51",original Qariah app,تطبيق قارئة السابق,{{source}} value,high,,
+120,G. Your Data (export and import),"qariah:import.sourceExport
+components/auth/ImportConfirmModal.tsx:53",a Qariah export,ملف مُصدَّر من تطبيق قارئة,{{source}} value,high,,
+121,G. Your Data (export and import),"qariah:import.sourceServer
+components/auth/ImportConfirmModal.tsx:54",Qariah server,خادم قارئة,{{source}} value,high,,
+122,G. Your Data (export and import),"qariah:import.mergeNote
+components/auth/ImportConfirmModal.tsx:91",These will be merged with your existing favorites — nothing will be deleted.,ستُدمج هذه العناصر مع مفضلتك الحالية، ولن يُحذف أي شيء.,Dialog note,high,,
+123,G. Your Data (export and import),"qariah:import.importing
+components/auth/ImportConfirmModal.tsx:108",Importing…,جارٍ الاستيراد…,Button while it works,high,,
+124,G. Your Data (export and import),"qariah:import.confirm
+components/auth/ImportConfirmModal.tsx:124",Import,استيراد,Button,high,,
+125,H. Restore from Qariah v1,"qariah:v1.welcomeBack
+components/auth/V1RestoreModal.tsx:287",Welcome back!,مرحبًا بعودتك!,Dialog title when nothing was found,high,,
+126,H. Restore from Qariah v1,"qariah:v1.foundHistory
+components/auth/V1RestoreModal.tsx:287",Found your Qariah history,وجدنا سجلك في تطبيق قارئة,Dialog title,high,,
+127,H. Restore from Qariah v1,"qariah:v1.nothingFound
+components/auth/V1RestoreModal.tsx:292",We found your account but no saved favorites from the original Qariah app. You're starting fresh — explore freely.,وجدنا حسابك، لكن لم نجد مفضلة محفوظة في تطبيق قارئة السابق. ستبدأ من جديد، فاستكشف كما تشاء.,"Dialog body. Generic masculine 2nd person (ستبدأ، استكشف، تشاء), like upstream",medium,,
+128,H. Restore from Qariah v1,"qariah:v1.foundList
+components/auth/V1RestoreModal.tsx:354",We found ${list} from your original Qariah account. Restore them now?,وجدنا في حسابك على تطبيق قارئة السابق: {{list}}. هل تريد استعادتها الآن؟,"Dialog body. {{list}} joins counted phrases from section O (counts.reciterFavorites etc.). Build it with Intl.ListFormat(""ar"") (""أ، ب وج""). The colon keeps the list in the nominative case",medium,,
+129,H. Restore from Qariah v1,"qariah:v1.skippedNote
+components/auth/V1RestoreModal.tsx:298",Note: {n} recitation(s) reference a reciter that isn't available in the new app yet — these will be skipped.,"zero: —
+one: ملاحظة: تلاوة واحدة تعود لقارئة لم تُضَف إلى التطبيق الجديد بعد، ولن تُستعاد.
+two: ملاحظة: تلاوتان تعودان لقارئات لم يُضَفن إلى التطبيق الجديد بعد، ولن تُستعادا.
+few: ملاحظة: {{count}} تلاوات تعود لقارئات لم يُضَفن إلى التطبيق الجديد بعد، ولن تُستعاد.
+many: ملاحظة: {{count}} تلاوة تعود لقارئات لم يُضَفن إلى التطبيق الجديد بعد، ولن تُستعاد.
+other: ملاحظة: {{count}} تلاوة تعود لقارئات لم يُضَفن إلى التطبيق الجديد بعد، ولن تُستعاد.","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. Reworded so that the meaning stays and the grammar is simpler. The plural ""قارئات"" in the two-form is generic (it can be one reciter). The note shows only when count > 0",medium,,
+130,H. Restore from Qariah v1,"qariah:v1.restoring
+components/auth/V1RestoreModal.tsx:307",Restoring…,جارٍ الاستعادة…,Button while it works,high,,
+131,H. Restore from Qariah v1,"qariah:v1.restoreFavorites
+components/auth/V1RestoreModal.tsx:324",Restore favorites,استعادة المفضلة,Button,high,,
+132,H. Restore from Qariah v1,"qariah:v1.favoritesRestored
+components/auth/V1RestoreModal.tsx:228",Favorites restored,تمت استعادة المفضلة,Toast title; the message joins counted phrases from section O,high,,
+133,H. Restore from Qariah v1,"qariah:v1.notesRestored
+components/auth/V1RestoreModal.tsx:228",Personal notes restored,تمت استعادة الملاحظات الشخصية,Toast title,high,,
+134,H. Restore from Qariah v1,"qariah:v1.outOfStorage
+components/auth/V1RestoreModal.tsx:239","Your device may be out of storage. Free up space, then retry from Settings → Your Data",قد تكون مساحة التخزين في جهازك ممتلئة. وفّر بعض المساحة، ثم أعد المحاولة من الإعدادات ← بياناتك,Toast message. The arrow is reversed (←) for right-to-left text,high,,
+135,H. Restore from Qariah v1,"qariah:v1.restoreComplete
+components/auth/V1RestoreModal.tsx:244",Restore complete,اكتملت الاستعادة,Toast title,high,,
+136,H. Restore from Qariah v1,"qariah:v1.noMatches
+components/auth/V1RestoreModal.tsx:244",Your account had no items that match the new app yet,لا يحتوي حسابك على عناصر تطابق التطبيق الجديد بعد,Toast message,high,,
+137,H. Restore from Qariah v1,"qariah:v1.restoreFailed
+components/auth/V1RestoreModal.tsx:248",Couldn't restore favorites,تعذّرت استعادة المفضلة,Toast title,high,,
+138,H. Restore from Qariah v1,"qariah:v1.retryFromSettings
+components/auth/V1RestoreModal.tsx:248",Try again from Settings → Your Data,أعد المحاولة من الإعدادات ← بياناتك,Toast message,high,,
+139,I. Background playback and storage,"qariah:settings.backgroundPlayback
+app/(tabs)/(d.settings)/index.tsx:126",Background Playback,التشغيل في الخلفية,Settings row (Android only),high,,
+140,I. Background playback and storage,"qariah:settings.backgroundPlaybackDesc
+app/(tabs)/(d.settings)/index.tsx:128",Keep audio playing when the screen is off,استمرار تشغيل الصوت عند إطفاء الشاشة,Settings row subtitle,high,,
+141,I. Background playback and storage,"qariah:battery.title
+hooks/useBackgroundPlaybackPrompt.ts:18",Keep audio playing in the background,استمرار تشغيل الصوت في الخلفية,"Alert title (battery-unrestrict prompt, Android)",high,,
+142,I. Background playback and storage,"qariah:battery.body
+hooks/useBackgroundPlaybackPrompt.ts:19-21","On some phones the system stops ${appName}’s audio when the screen is off or the app is in the background. To fix it, open Settings and set ${appName}’s Battery usage to “Unrestricted”.",في بعض الهواتف، يوقف النظام صوت تطبيق {{appName}} عند إطفاء الشاشة أو عند عمل التطبيق في الخلفية. لحل المشكلة، افتح الإعدادات واضبط «استخدام البطارية» لتطبيق {{appName}} على «غير مقيَّد».,Alert body. «استخدام البطارية» and «غير مقيَّد» must match the Arabic Android system labels; check them on an Arabic Android 13+ device (wording differs by phone maker),medium,,
+143,I. Background playback and storage,"qariah:common.notNow
+hooks/useBackgroundPlaybackPrompt.ts:23, :91",Not now,ليس الآن,Alert button,high,,
+144,I. Background playback and storage,"qariah:common.openSettings
+hooks/useBackgroundPlaybackPrompt.ts:24, :92",Open Settings,فتح الإعدادات,Alert button,high,,
+145,I. Background playback and storage,"qariah:notifications.title
+hooks/useBackgroundPlaybackPrompt.ts:85",Allow notifications to play in the background,السماح بالإشعارات لمواصلة التشغيل في الخلفية,"Alert title (notifications-denied prompt, Android)",high,,
+146,I. Background playback and storage,"qariah:notifications.body
+hooks/useBackgroundPlaybackPrompt.ts:86-89","${appName} uses a playback notification to keep audio running when the screen is off or the app is in the background. Notifications are currently blocked, so background audio may stop. Open Settings to allow notifications.",يستخدم تطبيق {{appName}} إشعار التشغيل لمواصلة تشغيل الصوت عند إطفاء الشاشة أو عند عمل التطبيق في الخلفية. الإشعارات محظورة حاليًا، لذا قد يتوقف الصوت في الخلفية. افتح الإعدادات للسماح بالإشعارات.,Alert body,high,,
+147,I. Background playback and storage,"qariah:storage.outOfSpaceTitle
+services/storage/storageWriteNotice.ts:68",Your device is out of storage,مساحة التخزين في جهازك ممتلئة,"Toast title. Android shows title and message on one line, so keep both short",high,,
+148,I. Background playback and storage,"qariah:storage.outOfSpaceMessage
+services/storage/storageWriteNotice.ts:70",Changes aren't being saved. Free up space.,لا يتم حفظ التغييرات. وفّر بعض المساحة.,Toast message,high,,
+149,J. Errors,"qariah:errorBoundary.first
+components/ErrorBoundary.tsx:98",Qariah hit an unexpected error on this screen. Your downloads and saved items are safe.,واجه تطبيق قارئة خطأً غير متوقع في هذه الشاشة. تنزيلاتك والعناصر المحفوظة في أمان.,Error screen body (first time),high,,
+150,J. Errors,"qariah:errorBoundary.repeat
+components/ErrorBoundary.tsx:99",Qariah hit the same error again. Please close the app fully and open it once more.,واجه تطبيق قارئة الخطأ نفسه مرة أخرى. يُرجى إغلاق التطبيق تمامًا ثم فتحه من جديد.,Error screen body (second time),high,,
+151,J. Errors,"qariah:errorBoundary.reference
+components/ErrorBoundary.tsx:106",Reference {id},المرجع: {{id}},Event id the user can quote to support,high,,
+152,K. Settings,"qariah:support.emailUsTitle
+app/(tabs)/(d.settings)/index.tsx:68",Email us,راسلنا عبر البريد الإلكتروني,Alert title when no mail app opens,high,,
+153,K. Settings,"qariah:support.emailUsBody
+app/(tabs)/(d.settings)/index.tsx:68",Please reach us at ${supportEmail},يُرجى التواصل معنا على {{email}},Alert body,high,,
+154,K. Settings,"qariah:support.emailSubject
+app/(tabs)/(d.settings)/index.tsx:62, :372",${appName} support / ${appName} feature request,دعم قارئة / طلب ميزة لتطبيق قارئة,"Subject line of the support email. RECOMMEND: keep English, because the support team reads and filters it",medium,,
+155,K. Settings,"qariah:settings.githubDesc
+app/(tabs)/(d.settings)/index.tsx:201","${appName} is open source. Star, report issues, or submit a PR",تطبيق {{appName}} مفتوح المصدر. أضف نجمة، أو أبلغ عن مشكلة، أو أرسل طلب دمج,"Qariah dropped ""now"" from upstream settings:index.items.github.description; Arabic follows upstream otherwise",high,,
+156,K. Settings,"qariah:debug.copied
+app/(tabs)/(d.settings)/index.tsx:310",Debug ID copied,تم نسخ معرّف التشخيص,Toast; the message is the id,high,,
+157,K. Settings,"qariah:debug.title
+app/(tabs)/(d.settings)/index.tsx:312",Debug ID,معرّف التشخيص,Alert title,high,,
+158,K. Settings,"qariah:debug.copy
+app/(tabs)/(d.settings)/index.tsx:618, :628",Copy debug ID,نسخ معرّف التشخيص,Settings row and its accessibility label,high,,
+159,K. Settings,"qariah:about.versionA11y
+app/(tabs)/(d.settings)/about.tsx:80",App version (tap 5 times for diagnostics),إصدار التطبيق (اضغط 5 مرات للتشخيص),Accessibility label,high,,
+160,K. Settings,"qariah:about.syntheticCrash
+app/(tabs)/(d.settings)/about.tsx:51-52",Synthetic crash reported / A test exception was sent to Sentry. …,—,Developer-only alert behind a hidden 5-tap. RECOMMEND: keep English; no key needed,n/a,,
+161,L. About,"qariah:about.alhamdulillahBody
+app/(tabs)/(d.settings)/about.tsx:95","All praise belongs to Allah, who revealed His Book and made it easy to remember. Qariah was built out of love for the Qur'an and for the women whose voices carry it. We ask Allah to accept this small effort and make it a source of good for our daughters and for the whole Ummah.",الحمد لله الذي أنزل كتابه ويسّره للذِّكر. بُني تطبيق قارئة حبًّا في القرآن الكريم وفي النساء اللواتي تحمل أصواتهنّ تلاوته. نسأل الله أن يتقبّل هذا الجهد اليسير، وأن يجعله سببًا للخير لبناتنا وللأمة جمعاء.,"RELIGIOUS. ""made it easy to remember"" echoes Q 54:17 (وَلَقَدْ يَسَّرْنَا الْقُرْآنَ لِلذِّكْرِ); the Arabic keeps that echo. The heading ""Alhamdulillah"" = upstream ""الحمد لله""",medium,,
+162,L. About,"qariah:about.missionBody
+app/(tabs)/(d.settings)/about.tsx:106","Qariah celebrates the recitation of the Holy Qur'an by women — contemporary and historical, gathered from across the world and across many narrations. We've brought over 60 reciters into one calm, beautiful space, so that every listener — and especially the next generation of girls — can hear the Qur'an in a voice that feels like their own.",يحتفي تطبيق قارئة بتلاوة النساء للقرآن الكريم، من المعاصرات ومن الأجيال السابقة، من شتّى أنحاء العالم وبروايات متعددة. جمعنا أكثر من 60 قارئة في مساحة واحدة هادئة وجميلة، حتى يجد كل من يستمع — ولا سيما فتيات الجيل القادم — في تلاوة القرآن صوتًا يشبهه.,"""narrations"" = rewayat (روايات). ""a voice that feels like their own"" = ""صوتًا يشبهه"" (a voice that resembles the listener)",medium,,
+163,L. About,"qariah:about.commitmentBody
+app/(tabs)/(d.settings)/about.tsx:179","We're committed to honoring these reciters, and the Book they recite, with the care it deserves. Qariah will stay a respectful, thoughtfully curated home for the Qur'an, and we'll keep adding reciters and refining the experience, insha'Allah. Thank you for being part of this journey. May Allah accept it from us all.",نلتزم بأن نمنح هؤلاء القارئات، والكتاب الذي يتلونه، ما يستحقان من عناية وتقدير. سيبقى تطبيق قارئة بيتًا للقرآن الكريم يليق به، يُنتقى محتواه بعناية، وسنواصل إضافة القارئات وتحسين التجربة، إن شاء الله. شكرًا لكونك جزءًا من هذه الرحلة. تقبّل الله منا ومنكم.,"""May Allah accept it from us all"" → the common formula ""تقبّل الله منا ومنكم""",medium,,
+164,L. About,"qariah:about.highQualityAudioDesc
+app/(tabs)/(d.settings)/about.tsx:140",Crystal clear recitations from the world's best Qaris with optimized streaming,تلاوات واضحة نقية لأفضل القارئات في العالم مع بث محسّن,"FEMININE override of upstream settings:about.features.highQualityAudio.description (""لأفضل القرّاء"")",high,,
+165,M. Credits,"qariah:credits.builtOn
+app/(tabs)/(d.settings)/credits.tsx:26",Built on,مبنيّ على,Section header,high,,
+166,M. Credits,"qariah:credits.bayaanTitle
+app/(tabs)/(d.settings)/credits.tsx:29",Bayaan,Bayaan,"Brand of the upstream app; keep Latin script. Arabic gloss ""بيان"" if wanted",high,,
+167,M. Credits,"qariah:credits.bayaanDesc
+app/(tabs)/(d.settings)/credits.tsx:30","${appName} is rebuilt on top of Bayaan, the open-source Quran app by @OKKHALIL3 and contributors. AGPL-3.0.",أُعيد بناء تطبيق {{appName}} على أساس Bayaan، تطبيق القرآن مفتوح المصدر الذي طوّره @OKKHALIL3 والمساهمون. AGPL-3.0.,"Keep ""@OKKHALIL3"" and ""AGPL-3.0"" unchanged (handle and licence id)",high,,
+168,N. Onboarding,"qariah:onboarding.welcomeTitle
+app/onboarding/index.tsx:40; data/onboardingPages.ts:44",Welcome to Qariah,مرحبًا بك في تطبيق قارئة,"Upstream content:onboarding.welcome.title = ""مرحبًا بك في {{appName}}"". ""تطبيق"" added (README decision 1)",medium,,
+169,N. Onboarding,"qariah:onboarding.tagline
+app/onboarding/index.tsx:43; data/onboardingPages.ts:45",Hear the Qurʾan in her voice,القرآن بصوتها,"DECISION (README #2). The brand tagline. Neutral and short. Alternatives: ""استمع إلى القرآن بصوتها"" (masculine imperative), ""استمعي إلى القرآن بصوتها"" (feminine)",medium,,
+170,N. Onboarding,"qariah:onboarding.welcomeBody
+app/onboarding/index.tsx:46; data/onboardingPages.ts:47",The first Qurʾan app celebrating contemporary and historical women reciters — bringing voices long unheard to a global audience.,أول تطبيق للقرآن الكريم يحتفي بالقارئات المعاصرات والسابقات، ويوصل أصواتًا طال غيابها إلى جمهور في أنحاء العالم.,"""historical"" = from earlier generations (السابقات)",medium,,
+171,N. Onboarding,"qariah:onboarding.catalogTitle
+data/onboardingPages.ts:54",A Curated Catalog,مجموعة مختارة بعناية,"Onboarding page title. Alternative ""قارئات مختارات بعناية""",medium,,
+172,N. Onboarding,"qariah:onboarding.catalogBody
+data/onboardingPages.ts:56",Curated with over 60 women reciters across the world and across several narrations. And more on the way.,اخترنا بعناية أكثر من 60 قارئة من أنحاء العالم، بروايات متعددة. والمزيد في الطريق.,,high,,
+173,N. Onboarding,"qariah:onboarding.followAlongBody
+data/onboardingPages.ts:75","Each ayah highlights in sync with the recitation so you never lose your place. Available for Zaynab Talha, expanding soon insha Allah.",تُظلَّل كل آية بالتزامن مع التلاوة فلا تفقد موضعك أبدًا. متاحة الآن لتلاوة زينب طلحة، وتتوسّع قريبًا إن شاء الله.,First sentence = upstream content:onboarding.highlighting.description. The reciter name must match the Reciter names sheet (row 23),medium,,
+174,N. Onboarding,"qariah:onboarding.memorizeBody
+data/onboardingPages.ts:85","Repeat a single ayah, play a range of verses, or loop an entire page. Built for hifdh and review.",كرّر آية واحدة، أو شغّل نطاقًا من الآيات، أو كرّر صفحة كاملة. صُمّم للحفظ والمراجعة.,"Upstream says ""Perfect for hifdh"" (مثالي للحفظ والمراجعة); Qariah says ""Built for""",high,,
+175,O. Shared counted phrases,"qariah:counts.reciters
+V1RestoreModal.tsx:218; data.tsx:139; CountryCard.tsx:92",{n} reciter(s),"zero: لا توجد قارئات
+one: قارئة واحدة
+two: قارئتان
+few: {{count}} قارئات
+many: {{count}} قارئة
+other: {{count}} قارئة","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. FEMININE. Override of upstream common:counts.reciters",high,,
+176,O. Shared counted phrases,"qariah:counts.recitations
+V1RestoreModal.tsx:219; data.tsx:139",{n} recitation(s),"zero: لا توجد تلاوات
+one: تلاوة واحدة
+two: تلاوتان
+few: {{count}} تلاوات
+many: {{count}} تلاوة
+other: {{count}} تلاوة","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. ",high,,
+177,O. Shared counted phrases,"qariah:counts.surahs
+V1RestoreModal.tsx:220; data.tsx:139",{n} surah(s),"zero: لا توجد سور
+one: سورة واحدة
+two: سورتان
+few: {{count}} سور
+many: {{count}} سورة
+other: {{count}} سورة","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. ",high,,
+178,O. Shared counted phrases,"qariah:counts.personalNotes
+V1RestoreModal.tsx:224",{n} personal note(s),"zero: لا توجد ملاحظات شخصية
+one: ملاحظة شخصية واحدة
+two: ملاحظتان شخصيتان
+few: {{count}} ملاحظات شخصية
+many: {{count}} ملاحظة شخصية
+other: {{count}} ملاحظة شخصية","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. ",high,,
+179,O. Shared counted phrases,"qariah:counts.reciterFavorites
+V1RestoreModal.tsx:343; ImportConfirmModal.tsx:73",{n} reciter favorite(s),"zero: لا توجد قارئات مفضلات
+one: قارئة مفضلة واحدة
+two: قارئتان مفضلتان
+few: {{count}} قارئات مفضلات
+many: {{count}} قارئة مفضلة
+other: {{count}} قارئة مفضلة","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. FEMININE",high,,
+180,O. Shared counted phrases,"qariah:counts.recitationFavorites
+V1RestoreModal.tsx:345; ImportConfirmModal.tsx:79",{n} recitation favorite(s),"zero: لا توجد تلاوات مفضلة
+one: تلاوة مفضلة واحدة
+two: تلاوتان مفضلتان
+few: {{count}} تلاوات مفضلة
+many: {{count}} تلاوة مفضلة
+other: {{count}} تلاوة مفضلة","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. ",high,,
+181,O. Shared counted phrases,"qariah:counts.surahFavorites
+V1RestoreModal.tsx:347; ImportConfirmModal.tsx:85",{n} surah favorite(s),"zero: لا توجد سور مفضلة
+one: سورة مفضلة واحدة
+two: سورتان مفضلتان
+few: {{count}} سور مفضلة
+many: {{count}} سورة مفضلة
+other: {{count}} سورة مفضلة","Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. ",high,,
+182,P. Proposed new strings,"qariah:auth.signInFailed (NEW)
+app/(tabs)/(d.settings)/sign-in.tsx:69; app/onboarding/sign-in.tsx:72 (error box)",(new) Sign-in failed. Please try again.,تعذّر تسجيل الدخول. يُرجى المحاولة مرة أخرى.,"Today the error box shows raw technical English from services/auth/qfOAuth.ts (for example ""State mismatch (possible CSRF)"", ""No code in callback""). Proposal: show this localized text and keep the detail for Sentry",high,,
+183,P. Proposed new strings,"qariah:data.genericError (NEW)
+app/(tabs)/(d.settings)/data.tsx:82, :112, :149",(new) Something went wrong. Please try again.,حدث خطأ ما. يُرجى المحاولة مرة أخرى.,"Today the export/import toasts show the raw error message (English). Proposal: show this text instead. Upstream common:status.error = ""حدث خطأ ما""",high,,
+184,U. Upstream strings: feminine override,"common:terms.reciter
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
+185,U. Upstream strings: feminine override,"common:terms.reciters
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciters,القارئات,Upstream Arabic: القرّاء. Core term,high,,
+186,U. Upstream strings: feminine override,"common:counts.reciters
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",{{count}} reciter(s),"zero: لا توجد قارئات
+one: قارئة واحدة
+two: قارئتان
+few: {{count}} قارئات
+many: {{count}} قارئة
+other: {{count}} قارئة",Upstream Arabic: one: قارئ واحد / other: {{count}} قارئ. Upstream gives only _one/_other; Arabic needs all six,high,,
+187,U. Upstream strings: feminine override,"home:browse.browseRecitersForSurah
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Browse Reciters - {{surah}},تصفّح القارئات - {{surah}},Upstream Arabic: تصفّح القرّاء - {{surah}}. Also used by Qariah at app/(tabs)/(a.home)/reciter/browse.tsx:48,high,,
+188,U. Upstream strings: feminine override,"home:browse.searchReciters
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Search reciters...,ابحث عن قارئة…,Upstream Arabic: ابحث عن قارئ…,high,,
+189,U. Upstream strings: feminine override,"home:browse.recitersFound
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",{{count}} reciters found with current filters,See qariah:browse.recitersFound (section C),Upstream Arabic: one: قارئ واحد مطابق… / other: {{count}} قارئ مطابق…. Same text as the Qariah row,high,,
+190,U. Upstream strings: feminine override,"home:search.placeholder
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Search surahs or reciters,ابحث عن سورة أو قارئة,Upstream Arabic: ابحث عن سورة أو قارئ,high,,
+191,U. Upstream strings: feminine override,"home:randomHero.finding
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Finding random recitations from different reciters...,جارٍ البحث عن تلاوات عشوائية لقارئات مختلفات…,Upstream Arabic: جارٍ البحث عن تلاوات عشوائية من قرّاء مختلفين…. Same text as qariah:listenTop.finding,high,,
+192,U. Upstream strings: feminine override,"home:browseAllHero.titles.everyReciter
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Explore Every Reciter,استكشف جميع القارئات,Upstream Arabic: استكشف جميع القرّاء,high,,
+193,U. Upstream strings: feminine override,"home:browseAllHero.titles.allRecitersAwait
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",All Reciters Await,جميع القارئات بانتظارك,Upstream Arabic: جميع القرّاء بانتظارك,high,,
+194,U. Upstream strings: feminine override,"home:browseAllHero.titles.oneTap
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)","Every Reciter, One Tap",كل القارئات بلمسة واحدة,Upstream Arabic: كل القرّاء بلمسة واحدة,high,,
+195,U. Upstream strings: feminine override,"home:browseAllHero.labels.allReciters
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",All Reciters,جميع القارئات,Upstream Arabic: جميع القرّاء,high,,
+196,U. Upstream strings: feminine override,"home:filters.title
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Filter Reciters,تصفية القارئات,Upstream Arabic: تصفية القرّاء,high,,
+197,U. Upstream strings: feminine override,"home:home.featuredReciters
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Featured Reciters,قارئات مميّزات,Upstream Arabic: قرّاء مميّزون. Row hidden in Qariah today,high,,
+198,U. Upstream strings: feminine override,"home:reciterBrowse.title
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Browse Reciters,تصفّح القارئات,Upstream Arabic: تصفّح القرّاء,high,,
+199,U. Upstream strings: feminine override,"home:reciterBrowse.noneFound
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",No reciters found,لم يتم العثور على قارئات,Upstream Arabic: لم يتم العثور على قرّاء,high,,
+200,U. Upstream strings: feminine override,"player:reciterProfile.thisReciter
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",this reciter,هذه القارئة,Upstream Arabic: هذا القارئ,high,,
+201,U. Upstream strings: feminine override,"reader:playerBar.changeReciter
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Change reciter,تغيير القارئة,Upstream Arabic: تغيير القارئ. Accessibility label,high,,
+202,U. Upstream strings: feminine override,"reader:playerBar.changeReciterButton
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Change Reciter,تغيير القارئة,Upstream Arabic: تغيير القارئ,high,,
+203,U. Upstream strings: feminine override,"reader:playback.fromBeginning
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",{{surah}} plays from the beginning without verse tracking for this reciter.,تُشغّل {{surah}} من البداية دون تتبّع الآيات لهذه القارئة.,Upstream Arabic: تُشغّل {{surah}} من البداية دون تتبّع الآيات لهذا القارئ.,high,,
+204,U. Upstream strings: feminine override,"reader:playback.untracked
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",{{surah}} plays without verse highlighting for this reciter.,تُشغّل {{surah}} دون تمييز الآيات لهذه القارئة.,Upstream Arabic: تُشغّل {{surah}} دون تمييز الآيات لهذا القارئ.,high,,
+205,U. Upstream strings: feminine override,"reader:playback.timestampsUnavailable
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Timestamps unavailable for this reciter on this surah. Try a different reciter.,توقيت الآيات غير متاح لهذه القارئة في هذه السورة. جرّب قارئة أخرى.,Upstream Arabic: توقيت الآيات غير متاح لهذا القارئ في هذه السورة. جرّب قارئًا آخر.,high,,
+206,U. Upstream strings: feminine override,"reader:playback.verseTimingUnavailable
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Verse-by-verse playback isn't available for this reciter on this surah. Try a different reciter.,التشغيل آيةً بآية غير متاح لهذه القارئة في هذه السورة. جرّب قارئة أخرى.,Upstream Arabic: التشغيل آيةً بآية غير متاح لهذا القارئ في هذه السورة. جرّب قارئًا آخر.,high,,
+207,U. Upstream strings: feminine override,"reader:playback.rangeUnplayable
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",This selection has no verses to play for this reciter. Try a different reciter or range.,لا توجد آيات قابلة للتشغيل في هذا النطاق لهذه القارئة. جرّب قارئة أخرى أو نطاقًا آخر.,Upstream Arabic: لا توجد آيات قابلة للتشغيل في هذا النطاق لهذا القارئ. جرّب قارئًا أو نطاقًا آخر.,high,,
+208,U. Upstream strings: feminine override,"content:errors.timestampsUnavailable
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Timestamps unavailable for this reciter on this surah. Try a different reciter.,التوقيتات غير متوفرة لهذه القارئة في هذه السورة. جرّب قارئة أخرى.,Upstream Arabic: التوقيتات غير متوفرة لهذا القارئ في هذه السورة. جرّب قارئًا آخر.,high,,
+209,U. Upstream strings: feminine override,"collection:favoriteRecitersScreen.title
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Favorite Reciters,القارئات المفضلات,Upstream Arabic: القرّاء المفضلون,high,,
+210,U. Upstream strings: feminine override,"collection:favoriteRecitersScreen.emptyTitle
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",No favorite reciters yet,لا توجد قارئات مفضلات بعد,Upstream Arabic: لا يوجد قرّاء مفضلون بعد,high,,
+211,U. Upstream strings: feminine override,"collection:favoriteRecitersScreen.emptySubtitle
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Add reciters to see them here,أضف قارئات ليظهرن هنا,Upstream Arabic: أضف قرّاء ليظهروا هنا,high,,
+212,U. Upstream strings: feminine override,"collection:favoriteRecitersScreen.addReciters
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Add Reciters,إضافة قارئات,Upstream Arabic: إضافة قرّاء,high,,
+213,U. Upstream strings: feminine override,"collection:favoriteRecitersScreen.searchPlaceholder
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Search favorite reciters,ابحث في القارئات المفضلات,Upstream Arabic: ابحث في القرّاء المفضلين,high,,
+214,U. Upstream strings: feminine override,"collection:searchModal.placeholder
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)","Search playlists, reciters, surahs, rewayat...",ابحث في قوائم التشغيل والقارئات والسور والروايات…,Upstream Arabic: ابحث في قوائم التشغيل والقرّاء والسور والروايات…,high,,
+215,U. Upstream strings: feminine override,"collection:searchModal.emptySubtitle
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)","Search playlists, reciters, surahs, rewayat, and downloads",ابحث في قوائم التشغيل والقارئات والسور والروايات والتنزيلات,Upstream Arabic: ابحث في قوائم التشغيل والقرّاء والسور والروايات والتنزيلات,high,,
+216,U. Upstream strings: feminine override,"collection:searchModal.unknownReciter
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Unknown Reciter,قارئة غير معروفة,Upstream Arabic: قارئ غير معروف. Can also label a user upload with no reciter; the feminine still fits the Qariah catalog,medium,,
+217,U. Upstream strings: feminine override,"collection:reciterDownloads.empty
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",No downloads for this reciter,لا توجد تنزيلات لهذه القارئة,Upstream Arabic: لا توجد تنزيلات لهذا القارئ,high,,
+218,U. Upstream strings: feminine override,"collection:systemPlaylist.noReciterTitle
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",No Reciter Available,لا توجد قارئة متاحة,Upstream Arabic: لا يوجد قارئ متاح,high,,
+219,U. Upstream strings: feminine override,"collection:systemPlaylist.noReciterMessage
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Could not find a reciter with all surahs in this playlist. Please try a different playlist.,تعذّر العثور على قارئة لديها جميع سور قائمة التشغيل هذه. يُرجى تجربة قائمة أخرى.,Upstream Arabic: تعذّر العثور على قارئ لديه جميع سور قائمة التشغيل هذه. يُرجى تجربة قائمة أخرى.,high,,
+220,U. Upstream strings: feminine override,"sheets:followAlong.description
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Verse-by-verse playback is not supported by the current reciter. Try one of these reciters instead:,القارئة الحالية لا تدعم التشغيل آيةً بآية. جرّب إحدى هؤلاء القارئات بدلًا منها:,Upstream Arabic: القارئ الحالي لا يدعم التشغيل آيةً بآية. جرّب أحد هؤلاء القرّاء بدلًا منه:,high,,
+221,U. Upstream strings: feminine override,"sheets:addToCollection.addFavoriteReciter
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Add Favorite Reciter,إضافة قارئة مفضّلة,Upstream Arabic: إضافة قارئ مفضّل,high,,
+222,U. Upstream strings: feminine override,"sheets:selectReciter.title
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Select Reciter,اختيار القارئة,Upstream Arabic: اختيار القارئ,high,,
+223,U. Upstream strings: feminine override,"sheets:selectReciter.useDefault
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Use Default Reciter,القارئة الافتراضية,Upstream Arabic: القارئ الافتراضي,high,,
+224,U. Upstream strings: feminine override,"sheets:selectReciter.random
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Random Reciter,قارئة عشوائية,Upstream Arabic: قارئ عشوائي,high,,
+225,U. Upstream strings: feminine override,"sheets:selectReciter.browseAll
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Browse All Reciters,تصفّح جميع القارئات,Upstream Arabic: تصفّح جميع القرّاء,high,,
+226,U. Upstream strings: feminine override,"sheets:favoriteReciters.title
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Favorite Reciters,القارئات المفضّلات,Upstream Arabic: القرّاء المفضّلون,high,,
+227,U. Upstream strings: feminine override,"sheets:favoriteReciters.selected
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",{{count}} selected,"zero: لم تُحدَّد أي قارئة
+one: تم تحديد قارئة واحدة
+two: تم تحديد قارئتين
+few: تم تحديد {{count}} قارئات
+many: تم تحديد {{count}} قارئة
+other: تم تحديد {{count}} قارئة",Upstream Arabic: one: تم تحديد قارئ واحد / other: تم تحديد {{count}} قارئ. Plural: six forms,high,,
+228,U. Upstream strings: feminine override,"sheets:favoriteReciters.searchPlaceholder
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Search reciters...,ابحث عن قارئة…,Upstream Arabic: ابحث عن قارئ…,high,,
+229,U. Upstream strings: feminine override,"sheets:favoriteReciters.empty
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",No reciters found,لم يُعثر على قارئات,Upstream Arabic: لم يُعثر على قرّاء,high,,
+230,U. Upstream strings: feminine override,"sheets:options.goToReciter
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Go to Reciter,الانتقال إلى القارئة,Upstream Arabic: الانتقال إلى القارئ,high,,
+231,U. Upstream strings: feminine override,"sheets:mushafPlayer.reciter
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ,high,,
+232,U. Upstream strings: feminine override,"sheets:homeCardOptions.goToReciter
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Go to reciter,الانتقال إلى القارئة,Upstream Arabic: الانتقال إلى القارئ,high,,
+233,U. Upstream strings: feminine override,"sheets:homeCardOptions.addReciterToFavorites
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Add reciter to favorites,إضافة القارئة إلى المفضلة,Upstream Arabic: إضافة القارئ إلى المفضلة,high,,
+234,U. Upstream strings: feminine override,"sheets:homeCardOptions.removeReciterFromFavorites
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Remove reciter from favorites,إزالة القارئة من المفضلة,Upstream Arabic: إزالة القارئ من المفضلة,high,,
+235,U. Upstream strings: feminine override,"sheets:homeCardOptions.shareRecitation
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Listen to {{reciter}} reciting {{surah}} on {{appName}},استمع إلى {{reciter}} تتلو سورة {{surah}} على تطبيق {{appName}},Upstream Arabic: استمع إلى {{reciter}} يتلو سورة {{surah}} على {{appName}}. Feminine VERB (تتلو). This text goes into shared messages,high,,
+236,U. Upstream strings: feminine override,"settings:layout.defaultReciter
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Default Reciter,القارئة الافتراضية,Upstream Arabic: القارئ الافتراضي,high,,
+237,U. Upstream strings: feminine override,"settings:layout.reciterChoice
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter Choice,اختيار القارئة,Upstream Arabic: اختيار القارئ,high,,
+238,U. Upstream strings: feminine override,"settings:index.items.defaultReciter.title
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Default Reciter,القارئة الافتراضية,Upstream Arabic: القارئ الافتراضي,high,,
+239,U. Upstream strings: feminine override,"settings:index.items.defaultReciter.description
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Choose your preferred reciter,اختر القارئة المفضّلة لديك,Upstream Arabic: اختر القارئ المفضّل لديك,high,,
+240,U. Upstream strings: feminine override,"settings:index.items.reciterChoice.title
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter Choice,اختيار القارئة,Upstream Arabic: اختيار القارئ,high,,
+241,U. Upstream strings: feminine override,"settings:index.items.reciterChoice.description
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Customize reciter selection,تخصيص طريقة اختيار القارئة,Upstream Arabic: تخصيص طريقة اختيار القارئ,high,,
+242,U. Upstream strings: feminine override,"settings:about.features.highQualityAudio.description
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Crystal clear recitations from the world's best Qaris with optimized streaming,تلاوات واضحة نقية لأفضل القارئات في العالم مع بث محسّن,Upstream Arabic: تلاوات واضحة نقية لأفضل القرّاء في العالم مع بث محسّن. Shown on Qariah About (section L),high,,
+243,U. Upstream strings: feminine override,"settings:defaultReciter.changeHeader
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Change Default Reciter,تغيير القارئة الافتراضية,Upstream Arabic: تغيير القارئ الافتراضي,high,,
+244,U. Upstream strings: feminine override,"settings:defaultReciter.searchPlaceholder
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Search reciters...,ابحث عن القارئات…,Upstream Arabic: ابحث عن القرّاء…,high,,
+245,U. Upstream strings: feminine override,"settings:defaultReciter.completeOnly
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Only reciters with complete Quran are shown,تُعرض فقط القارئات اللواتي لديهن تلاوة كاملة للقرآن,"Upstream Arabic: يُعرض فقط القرّاء الذين لديهم تلاوة كاملة للقرآن. Qariah English at app/(tabs)/(d.settings)/default-reciter.tsx:120 says ""with the complete Quran""",high,,
+246,U. Upstream strings: feminine override,"settings:defaultReciter.noResults
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",No reciters found,لم يُعثر على قارئات,Upstream Arabic: لم يُعثر على قرّاء. Qariah code: default-reciter.tsx:124,high,,
+247,U. Upstream strings: feminine override,"settings:reciterChoice.subtitle
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Choose how you want to select reciters when playing Surahs,اختر طريقة اختيار القارئة عند تشغيل السور,Upstream Arabic: اختر طريقة اختيار القارئ عند تشغيل السور,high,,
+248,U. Upstream strings: feminine override,"settings:reciterChoice.askEveryTimeDescription
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Choose a reciter each time you play,اختر قارئة في كل مرة تشغّل فيها,Upstream Arabic: اختر قارئًا في كل مرة تشغّل فيها,high,,
+249,U. Upstream strings: feminine override,"settings:reciterChoice.browseAll
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Browse All Reciters,تصفّح جميع القارئات,Upstream Arabic: تصفّح جميع القرّاء,high,,
+250,U. Upstream strings: feminine override,"settings:reciterChoice.browseAllDescription
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Search through our complete collection of reciters,ابحث في مجموعتنا الكاملة من القارئات,Upstream Arabic: ابحث في مجموعتنا الكاملة من القرّاء,high,,
+251,U. Upstream strings: feminine override,"settings:reciterChoice.useDefault
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Use Default Reciter,استخدام القارئة الافتراضية,Upstream Arabic: استخدام القارئ الافتراضي,high,,
+252,U. Upstream strings: feminine override,"settings:reciterChoice.useDefaultDescription
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Always use your selected default reciter,استخدم دائمًا القارئة الافتراضية التي اخترتها,Upstream Arabic: استخدم دائمًا القارئ الافتراضي الذي اخترته,high,,
+253,U. Upstream strings: feminine override,"content:systemPlaylists.selectReciters
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Select reciters to play,اختر القارئات للتشغيل,Upstream Arabic: اختر القرّاء للتشغيل,high,,
+254,U. Upstream strings: feminine override,"settings:credits.items.mp3quran
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Comprehensive reciter collection,مجموعة شاملة من القرّاء (keep),"Upstream Arabic: مجموعة شاملة من القرّاء. KEEP the masculine: this credit describes MP3Quran's own catalog, which is mostly men",high,,
+255,U. Upstream strings: feminine override,"sheets:organize.searchReciters / sheets:organize.customReciter
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Search reciters... / Custom reciter,(keep upstream),"Upstream Arabic: ابحث عن قارئ... / قارئ مخصّص. KEEP the generic masculine: these label a user's own uploads, where the reciter can be anyone",high,,
+256,Z. Same as an upstream key: no review needed,"home:translations.title
+app/(tabs)/(a.home)/_layout.tsx:40",Translations & Tafaseer,الترجمات والتفاسير,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+257,Z. Same as an upstream key: no review needed,"home:browse.browseAll
+app/(tabs)/(a.home)/_layout.tsx:45; reciter/browse.tsx:49",Browse All,تصفّح الكل,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+258,Z. Same as an upstream key: no review needed,"home:browse.allSurahs
+app/(tabs)/(a.home)/_layout.tsx:59",All Surahs,جميع السور,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+259,Z. Same as an upstream key: no review needed,"common:actions.back
+app/(tabs)/(d.settings)/_layout.tsx:24",Back,رجوع,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+260,Z. Same as an upstream key: no review needed,"reader:mushaf.settings
+components/mushaf/main.tsx:968, :1478",Mushaf settings,إعدادات المصحف,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+261,Z. Same as an upstream key: no review needed,"common:labels.juzNumber
+components/mushaf/main.tsx:1349",Juz ${n},الجزء {{number}},Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+262,Z. Same as an upstream key: no review needed,"common:terms.queue
+components/player/v2/PlayerContent/ControlButtons/index.tsx:209",Queue,قائمة الانتظار,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+263,Z. Same as an upstream key: no review needed,"player:a11y.openPlayer
+components/player/v2/FloatingPlayer/index.tsx:118; MiniPlayer/index.tsx:64",Opens the full player,يفتح المشغّل الكامل,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+264,Z. Same as an upstream key: no review needed,"common:actions.play / common:actions.pause
+FloatingPlayer/index.tsx:140; MiniPlayer/index.tsx:91",Play / Pause,تشغيل / إيقاف مؤقت,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+265,Z. Same as an upstream key: no review needed,"home:randomHero.findFailed
+components/hero/ListenTabTopGrid.tsx:152",Failed to find random recitations. Please try again.,تعذّر العثور على تلاوات عشوائية. يُرجى المحاولة مرة أخرى.,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+266,Z. Same as an upstream key: no review needed,"home:randomHero.playing
+components/hero/ListenTabTopGrid.tsx:157",Playing ${surah} by ${reciter},تشغيل سورة {{surah}} بصوت {{reciter}},Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+267,Z. Same as an upstream key: no review needed,"home:randomHero.playFailed
+components/hero/ListenTabTopGrid.tsx:171",Failed to play random recitation. Please try again.,تعذّر تشغيل التلاوة العشوائية. يُرجى المحاولة مرة أخرى.,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+268,Z. Same as an upstream key: no review needed,"home:hero.continueReading
+components/hero/RecentReadingCarousel.tsx:102",CONTINUE READING,متابعة القراءة,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+269,Z. Same as an upstream key: no review needed,"common:actions.shuffle
+components/hero/RandomRecitationHero.tsx:119",Shuffle,تشغيل عشوائي,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+270,Z. Same as an upstream key: no review needed,"sheets:rewayatInfo.readMore / common:actions.showLess
+components/reciter-profile/components/ReciterHeader/index.tsx:134",Read more / Show less,اقرأ المزيد / عرض أقل,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+271,Z. Same as an upstream key: no review needed,"player:reciterProfile.myUploads
+components/reciter-profile/ReciterProfile.tsx:885",My Uploads,تلاواتي,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+272,Z. Same as an upstream key: no review needed,"home:filters.recitationStyles
+components/browse/FilterModal.tsx:346",Recitation Styles,أساليب التلاوة,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+273,Z. Same as an upstream key: no review needed,"common:terms.uploads
+app/(tabs)/(c.collection)/index.tsx:172",Uploads,الملفات المستوردة,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+274,Z. Same as an upstream key: no review needed,"collection:collectionScreen.empty.uploads
+app/(tabs)/(c.collection)/index.tsx:176",No uploads yet,لا توجد ملفات مستوردة بعد,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+275,Z. Same as an upstream key: no review needed,"sheets:verseActions.highlight / sheets:highlight.remove
+components/sheets/VerseActionsSheet.tsx:1138",Highlight / Remove Highlight,تظليل / إزالة التظليل,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+276,Z. Same as an upstream key: no review needed,"sheets:verseActions.communityReflections
+components/sheets/VerseActionsSheet.tsx:131",Community Reflections,تدبّرات المجتمع,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+277,Z. Same as an upstream key: no review needed,"common:actions.cancel
+components/sheets/VerseActionsSheet.tsx:470; SignOutConfirmModal.tsx:64; ImportConfirmModal.tsx:131; sign-in.tsx:105",Cancel,إلغاء,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+278,Z. Same as an upstream key: no review needed,"sheets:note.update
+components/sheets/VerseNoteSheet.tsx:411",Update Note,تحديث الملاحظة,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+279,Z. Same as an upstream key: no review needed,"sheets:note.save
+components/sheets/VerseNoteSheet.tsx:414; NoteContent.tsx:154",Save Note,حفظ الملاحظة,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+280,Z. Same as an upstream key: no review needed,"common:actions.continue
+components/auth/V1RestoreModal.tsx:315",Continue,متابعة,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+281,Z. Same as an upstream key: no review needed,"common:status.error
+components/ErrorBoundary.tsx:95",Something went wrong,حدث خطأ ما,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+282,Z. Same as an upstream key: no review needed,"settings:mushafSettings.fallback.retry
+components/ErrorBoundary.tsx:114, :116",Try again,حاول مجددًا,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+283,Z. Same as an upstream key: no review needed,"settings:index.items.featureRequest.title
+app/(tabs)/(d.settings)/index.tsx:159",Feature Requests,طلب ميزات,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+284,Z. Same as an upstream key: no review needed,"settings:index.items.support.title
+app/(tabs)/(d.settings)/index.tsx:166",Help & Support,المساعدة والدعم,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+285,Z. Same as an upstream key: no review needed,"settings:index.items.github.title
+app/(tabs)/(d.settings)/index.tsx:199",Contribute on GitHub,ساهم عبر GitHub,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+286,Z. Same as an upstream key: no review needed,"settings:index.analytics.section
+app/(tabs)/(d.settings)/index.tsx:576",PRIVACY,الخصوصية,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+287,Z. Same as an upstream key: no review needed,"settings:index.analytics.title
+app/(tabs)/(d.settings)/index.tsx:589",Share anonymous usage data,مشاركة بيانات استخدام مجهولة الهوية,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+288,Z. Same as an upstream key: no review needed,"settings:index.analytics.description
+app/(tabs)/(d.settings)/index.tsx:592","Help improve {appName} with anonymous, non-personal analytics. Your name and account are never shared.",ساعد في تحسين {{appName}} بإحصاءات استخدام مجهولة الهوية وغير شخصية. لا تتم مشاركة اسمك أو حسابك مطلقًا.,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+289,Z. Same as an upstream key: no review needed,"settings:about.tagline
+app/(tabs)/(d.settings)/about.tsx:89",Your Companion for Quranic Recitation,رفيقك في الاستماع إلى تلاوة القرآن,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+290,Z. Same as an upstream key: no review needed,"settings:about.alhamdulillahHeading / missionHeading / commitmentHeading
+app/(tabs)/(d.settings)/about.tsx:93, :104, :177",Alhamdulillah / Our Mission / Our Commitment,الحمد لله / رسالتنا / التزامنا,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+291,Z. Same as an upstream key: no review needed,"settings:about.featuresHeader, comingSoonHeader, features.*, comingSoon.*
+app/(tabs)/(d.settings)/about.tsx:116-172",FEATURES / COMING SOON + 9 feature titles and descriptions,(upstream Arabic; only highQualityAudio needs the feminine override),Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+292,Z. Same as an upstream key: no review needed,"settings:credits.*
+app/(tabs)/(d.settings)/credits.tsx:36-130","All credit sections except ""Built on""",(upstream Arabic),Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+293,Z. Same as an upstream key: no review needed,"settings:defaultReciter.completeOnly
+app/(tabs)/(d.settings)/default-reciter.tsx:120",Only reciters with the complete Quran are shown,Feminine override in section U,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+294,Z. Same as an upstream key: no review needed,"settings:whatsNew.title
+components/modals/WhatsNewModal.tsx:138",What's new in Qariah,ما الجديد في <brand>{{appName}}</brand> (Qariah hard-codes the name today; use the key),Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+295,Z. Same as an upstream key: no review needed,"settings:onboarding.getStarted / common:actions.next
+components/modals/WhatsNewOnboarding/index.tsx:249",Get Started / Next,لنبدأ / التالي,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+296,Z. Same as an upstream key: no review needed,"settings:onboarding.getStarted
+app/onboarding/index.tsx:59, :61",Get started,لنبدأ,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+297,Z. Same as an upstream key: no review needed,"content:onboarding.{mushaf,translations,themes,indopak,downloads,playlists}.*
+data/onboardingPages.ts (mushaf, translations, themes, indopak, downloads, playlists pages)",Six onboarding pages that keep the upstream copy,(upstream Arabic),Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+298,Z. Same as an upstream key: no review needed,"content:onboarding.highlighting.title / memorize.title
+data/onboardingPages.ts:73, :83",Follow Along / Listen to Memorize (titles),المتابعة مع التلاوة / الاستماع للحفظ,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+299,Z. Same as an upstream key: no review needed,"home:home.continueListening
+components/RecitersView.tsx (continue-listening row)",Continue Listening,متابعة الاستماع,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,

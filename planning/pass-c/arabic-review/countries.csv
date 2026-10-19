@@ -1,0 +1,55 @@
+﻿#,Section,Key / where it appears (file:line),English,Suggested Arabic,Notes / alternatives,Confidence,Reviewer: approved? (Y/N),Reviewer: correction
+1,Country,"algeria (DZ)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Algeria,الجزائر,5 reciter(s) in the catalog.,high,,
+2,Country,"australia (AU)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Australia,أستراليا,1 reciter(s) in the catalog.,high,,
+3,Country,"cameroon (CM)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Cameroon,الكاميرون,1 reciter(s) in the catalog.,high,,
+4,Country,"canada (CA)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Canada,كندا,1 reciter(s) in the catalog.,high,,
+5,Country,"egypt (EG)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Egypt,مصر,9 reciter(s) in the catalog.,high,,
+6,Country,"finland (FI)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Finland,فنلندا,1 reciter(s) in the catalog.,high,,
+7,Country,"guinea (GN)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Guinea,غينيا,"1 reciter(s) in the catalog. Not ""غينيا بيساو"" or ""غينيا الاستوائية""",high,,
+8,Country,"indonesia (ID)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Indonesia,إندونيسيا,2 reciter(s) in the catalog.,high,,
+9,Country,"jordan (JO)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Jordan,الأردن,1 reciter(s) in the catalog.,high,,
+10,Country,"kenya (KE)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Kenya,كينيا,1 reciter(s) in the catalog.,high,,
+11,Country,"malaysia (MY)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Malaysia,ماليزيا,6 reciter(s) in the catalog.,high,,
+12,Country,"mauritania (MR)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Mauritania,موريتانيا,1 reciter(s) in the catalog.,high,,
+13,Country,"morocco (MA)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Morocco,المغرب,12 reciter(s) in the catalog.,high,,
+14,Country,"nigeria (NG)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Nigeria,نيجيريا,4 reciter(s) in the catalog.,high,,
+15,Country,"pakistan (PK)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Pakistan,باكستان,2 reciter(s) in the catalog.,high,,
+16,Country,"palestine (PS)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Palestine,فلسطين,2 reciter(s) in the catalog.,high,,
+17,Country,"philippines (PH)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Philippines,الفلبين,1 reciter(s) in the catalog.,high,,
+18,Country,"russia (RU)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Russia,روسيا,1 reciter(s) in the catalog.,high,,
+19,Country,"singapore (SG)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Singapore,سنغافورة,1 reciter(s) in the catalog.,high,,
+20,Country,"somalia (SO)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Somalia,الصومال,1 reciter(s) in the catalog.,high,,
+21,Country,"spain (ES)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Spain,إسبانيا,3 reciter(s) in the catalog.,high,,
+22,Country,"tanzania (TZ)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Tanzania,تنزانيا,1 reciter(s) in the catalog.,high,,
+23,Country,"the-gambia (GM)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",The Gambia,غامبيا,1 reciter(s) in the catalog.,high,,
+24,Country,"tunisia (TN)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Tunisia,تونس,2 reciter(s) in the catalog.,high,,
+25,Country,"united-states-of-america (US)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",United States of America,الولايات المتحدة الأمريكية,"4 reciter(s) in the catalog. The card shows 2 lines. Short alternative: ""الولايات المتحدة"" or ""أمريكا""",high,,
+26,Country,"yemen (YE)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",Yemen,اليمن,1 reciter(s) in the catalog.,high,,
+27,Country,"east-turkistan (XJ)
+catalog Reciter.country → components/cards/CountryCard.tsx:89; ReciterHeader chip :103; browse title reciter/browse.tsx:44",East Turkistan,تركستان الشرقية,"1 reciter(s) in the catalog. POLITICAL — owner decision. The English is an editorial choice (synthetic code XJ, data/countryISO.ts). ""تركستان الشرقية"" is the usual term in Arabic Muslim media; a neutral alternative is ""شينجيانغ (الصين)""",medium,,
