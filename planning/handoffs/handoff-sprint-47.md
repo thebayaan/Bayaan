@@ -3,11 +3,11 @@
 ## Status
 
 **Close-out written 2026-10-19.** All 14 tasks are done, Tier 1 is green, and both whole-branch reviews found no High
-finding. Tier-2 release gate: <TIER2>. Betas: <BETAS>. PR
+finding. Tier-2 release gate: PASS on both platforms at `81c8304d`, 3.2.2 (3203). Android: release APK on the Pixel 3, smoke 4/4, Stage-2 regression 9/9, no FATAL in logcat. iOS: Release build on the iPhone 16 Pro simulator (iOS 18.2), smoke 4/4, Stage-2 regression 9/9; the test iPhone 15 Pro (iOS 27) launches the Release build past splash, with no crash log. BrowserStack: not run (no minutes). The first run at `2dbd1cc8`, 3.2.2 (3191), found two flows that no longer matched the Pass C screens (fixed in `e69be8ef`) and nine Arabic display defects (fixed in `e786ef7c`, `661a49b3`, `02a0c2f5`, `d63d6ae7`, `81c8304d`). Evidence: `~/claude/.scratch/sprint-47/tier2/` and `~/claude/.scratch/sprint-47/tier2b/`. Betas: TestFlight `com.qariah.app.beta` 3.2.2 (3203), Delivery UUID `68d62729-a61a-44c6-9b22-e13083a6939e`, QF prelive; Play internal versionCode 3203, Edit `15699890208639230356` committed, no "NOT in review" warning. Both built from `81c8304d`. The Play global versionCode floor is now 3203, so a future `hotfix/3.2.0-anr-splash` build must derive above 3203. AAB copy: `~/qariah-releases/qariah-3.2.2-3203-81c8304d.aab`; logs: `~/claude/.scratch/sprint-47/publish/`. PR
 [#628](https://github.com/omar-zarka/qariah-v2/pull/628) is open.
 
 **What Omar must do:**
-1. **Test the betas** with the owner cases below (<OWNER-CASES>).
+1. **Test the betas** with the owner cases below (Owner test cases for 3.2.2 (3203): QP-00 to QP-12 (iPhone: skip QP-00 and QP-02). The SDK trigger adds every area, so every `owner` and `both` case applies: UPG-02 to UPG-04, UPG-06, PLY-01, PLY-03, PLY-04, PLY-06 to PLY-08, PLY-12, BGA-01, BGA-02, BGA-04 to BGA-06, MSH-01, MSH-02, MSH-04, MSH-05, MSH-08, ROT-01, ROT-03 to ROT-05, ROT-07, AUTH-01 to AUTH-06, AUTH-08, AUTH-09, AUTH-11, AUTH-12, VRS-01 to VRS-05, FLG-02, LST-02, RCP-03, DLD-01, LNK-01, SET-03 to SET-05, WID-02 to WID-09, I18N-07, EDG-03, EDG-06, EDG-07, EDG-09, EDG-10, EDG-13 to EDG-18, EDG-20, STB-01 to STB-03, STB-07, STB-08, PERF-03, PERF-05, PERF-08 (CAR-01 to CAR-03 are off: CarPlay and Android Auto do not reach users). First: I18N-07 (Arabic on a physical phone), AUTH-01, WID-02 to WID-09 on iOS, ROT-04 on a physical iPad. About 6 h, plus the STB-02 soak (2 h). Run on the RC: UPG-01, UPG-05, AUTH-07, AUTH-10, RFL-02, RFL-03).
 2. **Decide the GATE 2 items** (section "Owner decisions"): the reciter header counts (#306), the native-speaker
    review (#308), and the "USA" fix in the live catalog.
 3. **Review and merge PR [#628](https://github.com/omar-zarka/qariah-v2/pull/628)** with a merge commit (never a
@@ -69,6 +69,9 @@ survival audit); `1506fea5`, `bb284977`, `845839d4`, `3776977f`, `90d5da75`, `da
 1. **New debt from this sprint** (`TECH_DEBT.md` → "Sprint 47 additions"):
    - Bucket A: #302 (the audit-log append race in `scripts/catalog-r2-mutate.mjs`), #303
      (`data/countryCollections.ts` opens MMKV at import), #307 (a render test for the `PlayerContent` #295 wiring).
+   - Found by the Tier-2 run (Bucket A): #310 (the "@" of the Credits handle in Arabic), #311 (three reciter-name
+     places still English in Arabic), #312 (a flaky adhkar route test). Owner: #313 (run I18N-02 to I18N-05 and
+     I18N-08 on the 3203 beta).
    - Bucket B: #301 (ops-console Arabic fields), #304 (Arabic rewayah gaps; owner content decision), #305 (native
      strings that stay English; an upstream candidate), #308 (owner review).
    - Bucket C: #306 (owner design decision), #309 (`hooks/useVerseActions.ts` is dead upstream code; an upstream
@@ -115,12 +118,12 @@ emulator release build for timing races; CI ESLint is advisory; React Native 0.8
 
 ## Boot-gate result
 
-Tier 1 green at `76d54d91`. Tier 2 and the Stage-2 regression: <TIER2>. Case results: <CASES>. Detail in
+Tier 1 green at `76d54d91`. Tier 2 and the Stage-2 regression: PASS on both platforms at `81c8304d`, 3.2.2 (3203). Android: release APK on the Pixel 3, smoke 4/4, Stage-2 regression 9/9, no FATAL in logcat. iOS: Release build on the iPhone 16 Pro simulator (iOS 18.2), smoke 4/4, Stage-2 regression 9/9; the test iPhone 15 Pro (iOS 27) launches the Release build past splash, with no crash log. BrowserStack: not run (no minutes). The first run at `2dbd1cc8`, 3.2.2 (3191), found two flows that no longer matched the Pass C screens (fixed in `e69be8ef`) and nine Arabic display defects (fixed in `e786ef7c`, `661a49b3`, `02a0c2f5`, `d63d6ae7`, `81c8304d`). Evidence: `~/claude/.scratch/sprint-47/tier2/` and `~/claude/.scratch/sprint-47/tier2b/`. Case results: on 3.2.2 (3191), release builds. PASS: QP-05 (both), QP-08 (Android), LNK-02 (both), LNK-04 (both), LNK-05 (Android), LNK-06 (both), I18N-01 (both), I18N-05 (Android), I18N-06 (Android), I18N-08 (Android, partial), I18N-09 (Android). FAIL then fixed: I18N-02 (both), I18N-03 (Android), I18N-04 (Android), I18N-05 (iOS), I18N-08 (iOS) — English reciter names in the players, a cut rewayah label, a cut Shuffle label, digits converted inside handles and licences, and Arabic aligned left on iOS. The fixes were checked on debug builds on both platforms (`~/claude/.scratch/sprint-47/arfix/`); the I18N cases were not run again on the 3203 release build. WID-10: PASS on the emulator release build in Task 12. NOT RUN: I18N-04 screen-reader part, I18N-03 bio toggle (no Arabic bio is longer than 240 characters), I18N-08 sign-out sheet (needs a signed-in account) and tablet sidebar (no tablet). Detail in
 `planning/retro-sprint-47.md` → "Verification".
 
 ## Owner test cases
 
-<OWNER-CASES>
+Owner test cases for 3.2.2 (3203): QP-00 to QP-12 (iPhone: skip QP-00 and QP-02). The SDK trigger adds every area, so every `owner` and `both` case applies: UPG-02 to UPG-04, UPG-06, PLY-01, PLY-03, PLY-04, PLY-06 to PLY-08, PLY-12, BGA-01, BGA-02, BGA-04 to BGA-06, MSH-01, MSH-02, MSH-04, MSH-05, MSH-08, ROT-01, ROT-03 to ROT-05, ROT-07, AUTH-01 to AUTH-06, AUTH-08, AUTH-09, AUTH-11, AUTH-12, VRS-01 to VRS-05, FLG-02, LST-02, RCP-03, DLD-01, LNK-01, SET-03 to SET-05, WID-02 to WID-09, I18N-07, EDG-03, EDG-06, EDG-07, EDG-09, EDG-10, EDG-13 to EDG-18, EDG-20, STB-01 to STB-03, STB-07, STB-08, PERF-03, PERF-05, PERF-08 (CAR-01 to CAR-03 are off: CarPlay and Android Auto do not reach users). First: I18N-07 (Arabic on a physical phone), AUTH-01, WID-02 to WID-09 on iOS, ROT-04 on a physical iPad. About 6 h, plus the STB-02 soak (2 h). Run on the RC: UPG-01, UPG-05, AUTH-07, AUTH-10, RFL-02, RFL-03
 
 New catalog cases for this sprint: I18N-01 to I18N-09 (I18N-07 is the owner case: a phone with the device language in
 Arabic), LNK-04 to LNK-06, WID-10. Run the I18N agent cases once on a physical iPhone and on the Pixel too
@@ -128,7 +131,7 @@ Arabic), LNK-04 to LNK-06, WID-10. Run the I18N agent cases once on a physical i
 
 ## Builds
 
-<BETAS>
+TestFlight `com.qariah.app.beta` 3.2.2 (3203), Delivery UUID `68d62729-a61a-44c6-9b22-e13083a6939e`, QF prelive; Play internal versionCode 3203, Edit `15699890208639230356` committed, no "NOT in review" warning. Both built from `81c8304d`. The Play global versionCode floor is now 3203, so a future `hotfix/3.2.0-anr-splash` build must derive above 3203. AAB copy: `~/qariah-releases/qariah-3.2.2-3203-81c8304d.aab`; logs: `~/claude/.scratch/sprint-47/publish/`
 
 ## External writes
 

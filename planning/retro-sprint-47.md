@@ -11,7 +11,7 @@
 
 Sprint 47 absorbed upstream Bayaan at `91c63554` (Pass C, TECH_DEBT #242) with a merge commit, shipped Qariah's own
 Arabic text from the owner-accepted review pack, and fixed the link and reader set. All 14 tasks are done. Tier 1 is
-green. The Tier-2 release gate result is: <TIER2>.
+green. The Tier-2 release gate result is: PASS on both platforms at `81c8304d`, 3.2.2 (3203). Android: release APK on the Pixel 3, smoke 4/4, Stage-2 regression 9/9, no FATAL in logcat. iOS: Release build on the iPhone 16 Pro simulator (iOS 18.2), smoke 4/4, Stage-2 regression 9/9; the test iPhone 15 Pro (iOS 27) launches the Release build past splash, with no crash log. BrowserStack: not run (no minutes). The first run at `2dbd1cc8`, 3.2.2 (3191), found two flows that no longer matched the Pass C screens (fixed in `e69be8ef`) and nine Arabic display defects (fixed in `e786ef7c`, `661a49b3`, `02a0c2f5`, `d63d6ae7`, `81c8304d`). Evidence: `~/claude/.scratch/sprint-47/tier2/` and `~/claude/.scratch/sprint-47/tier2b/`.
 
 ## What landed
 
@@ -73,9 +73,9 @@ green. The Tier-2 release gate result is: <TIER2>.
   upstream lines, and 120 are `prettier/prettier`. Logs: `~/claude/.scratch/sprint-47/tier1/`.
 - **Baseline:** the kickoff debug boot gate passed on both platforms at `863bde79`. Task 3 ran a debug boot-gate-lite
   on both platforms after the native regeneration (`~/claude/.scratch/sprint-47/task3/`).
-- **Tier 2 (release boot gate, both platforms) and the Stage-2 regression:** <TIER2>. Evidence:
+- **Tier 2 (release boot gate, both platforms) and the Stage-2 regression:** PASS on both platforms at `81c8304d`, 3.2.2 (3203). Android: release APK on the Pixel 3, smoke 4/4, Stage-2 regression 9/9, no FATAL in logcat. iOS: Release build on the iPhone 16 Pro simulator (iOS 18.2), smoke 4/4, Stage-2 regression 9/9; the test iPhone 15 Pro (iOS 27) launches the Release build past splash, with no crash log. BrowserStack: not run (no minutes). The first run at `2dbd1cc8`, 3.2.2 (3191), found two flows that no longer matched the Pass C screens (fixed in `e69be8ef`) and nine Arabic display defects (fixed in `e786ef7c`, `661a49b3`, `02a0c2f5`, `d63d6ae7`, `81c8304d`). Evidence: `~/claude/.scratch/sprint-47/tier2/` and `~/claude/.scratch/sprint-47/tier2b/`. Evidence:
   `~/claude/.scratch/sprint-47/tier2/`.
-- **Case results:** <CASES>.
+- **Case results:** on 3.2.2 (3191), release builds. PASS: QP-05 (both), QP-08 (Android), LNK-02 (both), LNK-04 (both), LNK-05 (Android), LNK-06 (both), I18N-01 (both), I18N-05 (Android), I18N-06 (Android), I18N-08 (Android, partial), I18N-09 (Android). FAIL then fixed: I18N-02 (both), I18N-03 (Android), I18N-04 (Android), I18N-05 (iOS), I18N-08 (iOS) — English reciter names in the players, a cut rewayah label, a cut Shuffle label, digits converted inside handles and licences, and Arabic aligned left on iOS. The fixes were checked on debug builds on both platforms (`~/claude/.scratch/sprint-47/arfix/`); the I18N cases were not run again on the 3203 release build. WID-10: PASS on the emulator release build in Task 12. NOT RUN: I18N-04 screen-reader part, I18N-03 bio toggle (no Arabic bio is longer than 240 characters), I18N-08 sign-out sheet (needs a signed-in account) and tablet sidebar (no tablet).
 - **External write:** live R2 catalog v88 → v89 (Task 9), verified by public reads: live = history v89 = bundled; no
   other field changed. Log: `~/claude/.scratch/sprint-47/task9/write.log`.
 
