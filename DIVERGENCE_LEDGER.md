@@ -1424,3 +1424,20 @@ Not counted, on purpose: a restore from Quran Foundation (`notesRestore.ts`, `po
 cleanup (`accountCleanup.ts`) write notes without a user action. A change to the text of a note (an edit) is not a
 create. Neither the Notes list screen nor the Bookmarks list screen has a component test; their one-line calls use
 the helper that the other tests cover. The events count from the build that ships them.
+
+### 2026-10-19 — Sprint 47 Pass C: the widget Play keeps the saved position (TECH_DEBT #285)
+
+Sprint 47 Task 12. A Continue Listening widget Play on a stopped Android app started the track at 0:00. On a cold
+start, `restoreSession` loads the saved track, and the source reports position 0 until the seek to the saved position
+lands. When React rendered that status before the seek landed, `ExpoAudioProvider` saved 0 in the player store and in
+the recent progress. When the app then stopped before a later write, the next restore started at 0. Separately, the
+widget command reloaded the track when `getIsLoaded()` was false. Android reports false while the player buffers
+after the seek, so the reload replaced a held source at the store position. Reproduced on the emulator (release build,
+2 of 2); the Pixel 3 is too slow to open the race.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/player/utils/restoreSession.ts` (upstream file, already diverged) | `isRestoreSeekPending()` (NEW export): true from the scheduled load until the seek lands, while the restore keeps its `playOpId` and owns the player (`restoreStillOwnsPlayer`). Only for a saved position above 0 | The provider must know when the reported position is the load's transient 0 | ✅ Yes — **upstream candidate:** upstream has the same restore load and seek, and the same provider writes | Local-only | 47 |
+| `services/audio/ExpoAudioProvider.tsx` (upstream file, already diverged) | One import. `persistCurrentProgress()` returns at once, and the throttled status write leaves out `position`, while `isRestoreSeekPending()` is true. Duration and buffering still update | The saved position (store and recent progress) must not become the load's 0 | ✅ Yes — the same candidate | Local-only | 47 |
+| `services/widgets/handleWidgetCommand.ts` (upstream file) | `defaultDeps().loadAndPlayCurrent` plays when the player holds the current track's source (`holdsSource`), not when `getIsLoaded()` is true; `updateQueue` only when no source is held. Also one prettier 3 line (parentheses on `(await …) ?? 0`) | Android `isLoaded` is false while the player buffers after the restore's seek | ✅ Yes — the same candidate; upstream needs a `holdsSource`-style check (Qariah's comes from TECH_DEBT #271) | Local-only | 47 |
+| `services/widgets/__tests__/defaultDeps.test.ts` (upstream test), `services/widgets/__tests__/handleWidgetCommand.coldRestore.test.ts` (NEW), `services/audio/__tests__/ExpoAudioProvider.restoreSeek.test.tsx` (NEW), `restoreSession.loadRace.test.ts` (4 cases) | The upstream test mocks `holdsSource`. The cold-restore test runs the real restore load and the real widget command: the old check gives `updateQueue@0`. The provider test fails without the guard | Regression cover | ✅ Yes — with the fix | Local-only | 47 |
