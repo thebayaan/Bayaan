@@ -3,20 +3,31 @@
 const mockDefaults = new Map<string, unknown>();
 const mockPlatform = {OS: 'ios'};
 
-jest.mock('react-native', () => ({
-  get Platform() {
-    return mockPlatform;
-  },
-  Settings: {
-    get: (key: string) => mockDefaults.get(key),
-    set: (values: Record<string, unknown>) => {
-      for (const [key, value] of Object.entries(values)) {
-        if (value === null) mockDefaults.delete(key);
-        else mockDefaults.set(key, value);
-      }
+// A partial mock: the real react-native module with only Platform and
+// Settings replaced. jest-expo's setup and its global fetch getter need the
+// rest of it, even after the suite ends (a full replacement left a
+// post-teardown error and kept CI's Jest process from exiting cleanly).
+// Properties are redefined, not spread, so no other lazy getter runs.
+jest.mock('react-native', () => {
+  const actual = jest.requireActual('react-native');
+  Object.defineProperty(actual, 'Platform', {
+    configurable: true,
+    get: () => mockPlatform,
+  });
+  Object.defineProperty(actual, 'Settings', {
+    configurable: true,
+    value: {
+      get: (key: string) => mockDefaults.get(key),
+      set: (values: Record<string, unknown>) => {
+        for (const [key, value] of Object.entries(values)) {
+          if (value === null) mockDefaults.delete(key);
+          else mockDefaults.set(key, value);
+        }
+      },
     },
-  },
-}));
+  });
+  return actual;
+});
 
 // The native setter writes or removes the app's AppleLanguages default.
 const mockNative = {
