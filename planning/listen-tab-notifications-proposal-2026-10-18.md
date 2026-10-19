@@ -95,7 +95,7 @@ the catalog-version endpoint and compares the new catalog with the last one it s
 runs, and it runs less often for users who open the app less, which are the users we want to bring back. On
 Android, OEM battery limits (the BGA area) can delay it too. So a "new recitation" alert can arrive hours after the
 upload. If that delay is not good enough, the same types move to server push in Phase 2 (one send from the ops
-console reaches everyone at once). Phase 1 measures how much it matters.
+console reaches everyone at once). Phase 1 measures how much it matters. **Owner (2026-10-18): the delay is acceptable for Phase 1.**
 
 ## Sequencing with Pass C
 
