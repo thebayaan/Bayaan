@@ -24,13 +24,18 @@ const mockNative = {
     if (code) mockDefaults.set('AppleLanguages', [code]);
     else mockDefaults.delete('AppleLanguages');
   }),
+  // The device's own list (the global domain): English in these tests.
+  getSystemLanguages: jest.fn(() => ['en-US', 'fr-FR']),
 };
 let mockHasNative = true;
 jest.mock('expo', () => ({
   requireOptionalNativeModule: () => (mockHasNative ? mockNative : null),
 }));
 
-import {syncIosAppLanguage} from '../qariahIosLanguage';
+import {
+  deviceLanguagesWithoutOverride,
+  syncIosAppLanguage,
+} from '../qariahIosLanguage';
 
 beforeEach(() => {
   mockDefaults.clear();
@@ -101,4 +106,15 @@ describe('invertLtrNativeSlider', () => {
     expect(loadWith(undefined)).toBe(false);
     expect(loadWith(['ar'], 'android')).toBe(false);
   });
+});
+
+it('gives the device languages, not its own value, while that value is set', () => {
+  // No Qariah value: expo-localization already reports the device list.
+  expect(deviceLanguagesWithoutOverride()).toBeNull();
+  syncIosAppLanguage('ar');
+  expect(deviceLanguagesWithoutOverride()).toEqual(['en', 'fr']);
+  syncIosAppLanguage('system');
+  expect(deviceLanguagesWithoutOverride()).toBeNull();
+  mockPlatform.OS = 'android';
+  expect(deviceLanguagesWithoutOverride()).toBeNull();
 });

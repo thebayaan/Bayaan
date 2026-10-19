@@ -66,6 +66,7 @@ export const invertLtrNativeSlider: boolean = launchLocalizationIsRTL();
 
 interface AppLanguageModule {
   setPreferredLanguage(code: string | null): void;
+  getSystemLanguages?(): string[];
 }
 
 /**
@@ -89,6 +90,27 @@ function appLanguageModule(): AppLanguageModule | null {
 
 // What this session wrote; `Settings.get` can lag behind a native write.
 let writtenThisSession: string | null = null;
+
+/**
+ * The device's language codes, without the per-app value that Qariah wrote.
+ * Null when no Qariah value is active (or not iOS, or an older binary): then
+ * `expo-localization` already reports the device languages. While a Qariah
+ * value is active, `getLocales()` returns that value first, so "System
+ * default" would resolve to the in-app choice (Sprint 47 review).
+ */
+export function deviceLanguagesWithoutOverride(): string[] | null {
+  try {
+    if (Platform?.OS !== 'ios') return null;
+    const marker = Settings.get(MARKER);
+    if (typeof marker !== 'string' || !marker) return null;
+    const native = appLanguageModule();
+    const tags = native?.getSystemLanguages?.();
+    if (!Array.isArray(tags) || tags.length === 0) return null;
+    return tags.map(tag => tag.split(/[-_]/)[0]);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Writes the iOS per-app language for `preference`. Returns true when it

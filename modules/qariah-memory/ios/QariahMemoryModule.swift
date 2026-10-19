@@ -46,5 +46,14 @@ public class QariahAppLanguageModule: Module {
         defaults.removeObject(forKey: "AppleLanguages")
       }
     }
+
+    // The device's own language list (the global domain), which the app's
+    // value hides while it is set. "System default" resolves the language
+    // from this list, not from the app's own value (Sprint 47 review).
+    Function("getSystemLanguages") { () -> [String] in
+      let global = UserDefaults.standard.persistentDomain(
+        forName: UserDefaults.globalDomain)
+      return (global?["AppleLanguages"] as? [String]) ?? []
+    }
   }
 }

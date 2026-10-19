@@ -12,7 +12,10 @@ import {
   type AppLanguage,
 } from './languages';
 // Qariah: the iOS per-app language (i18n/qariahIosLanguage.ts).
-import {syncIosAppLanguage} from './qariahIosLanguage';
+import {
+  deviceLanguagesWithoutOverride,
+  syncIosAppLanguage,
+} from './qariahIosLanguage';
 
 export {SUPPORTED_LANGUAGES, type AppLanguage};
 export type LanguagePreference = 'system' | AppLanguage;
@@ -46,9 +49,14 @@ export function getLanguagePreference(): LanguagePreference {
 
 export function getDeviceLanguage(): AppLanguage {
   try {
-    for (const locale of getLocales()) {
-      if (isAvailableLanguage(locale.languageCode)) {
-        return locale.languageCode;
+    // Qariah: on iOS, skip the per-app language that Qariah wrote
+    // (i18n/qariahIosLanguage.ts); otherwise the device's own list.
+    const codes =
+      deviceLanguagesWithoutOverride() ??
+      getLocales().map(locale => locale.languageCode);
+    for (const code of codes) {
+      if (isAvailableLanguage(code)) {
+        return code;
       }
     }
   } catch {
