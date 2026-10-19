@@ -51,26 +51,24 @@ export function getOnboardingPages(): OnboardingPage[] {
     // ambient, adhkar or word-by-word pages, and none of upstream's 2.3
     // release pages (widgets, CarPlay, Arabic, adhkar playback, Mushaf 1440,
     // search, iPad), which describe a Bayaan release. Pages whose text matches
-    // upstream use upstream's keys; Qariah's own copy stays English until
-    // Tasks 5-6 (Sprint 47) move it to the qariah i18n namespace.
+    // upstream use upstream's keys; Qariah's own copy uses the qariah
+    // i18n namespace.
     {
       id: 'welcome',
       icon: 'app-icon',
       title: i18n.t('content:onboarding.welcome.title', {
         appName: branding.appName,
       }),
-      subtitle: 'Hear the Qurʾan in her voice',
-      description:
-        'The first Qurʾan app celebrating contemporary and historical women reciters — bringing voices long unheard to a global audience.',
+      subtitle: i18n.t('qariah:onboarding.tagline'),
+      description: i18n.t('qariah:onboarding.welcomeBody'),
       minVersion: '2.0',
     },
     {
       id: 'reciters',
       icon: 'people-outline',
       gradientColors: ['#EC4899', '#BE185D'],
-      title: 'A Curated Catalog',
-      description:
-        'Curated with over 60 women reciters across the world and across several narrations. And more on the way.',
+      title: i18n.t('qariah:onboarding.catalogTitle'),
+      description: i18n.t('qariah:onboarding.catalogBody'),
       minVersion: '2.0',
     },
     {
@@ -87,8 +85,7 @@ export function getOnboardingPages(): OnboardingPage[] {
       icon: 'locate-outline',
       gradientColors: ['#8B5CF6', '#6D28D9'],
       title: i18n.t('content:onboarding.highlighting.title'),
-      description:
-        'Each ayah highlights in sync with the recitation so you never lose your place. Available for Zaynab Talha, expanding soon insha Allah.',
+      description: i18n.t('qariah:onboarding.followAlongBody'),
       minVersion: '2.0',
     },
     {
@@ -97,8 +94,7 @@ export function getOnboardingPages(): OnboardingPage[] {
       isCustomIcon: true,
       gradientColors: ['#6366F1', '#4338CA'],
       title: i18n.t('content:onboarding.memorize.title'),
-      description:
-        'Repeat a single ayah, play a range of verses, or loop an entire page. Built for hifdh and review.',
+      description: i18n.t('qariah:onboarding.memorizeBody'),
       minVersion: '2.0',
     },
     {

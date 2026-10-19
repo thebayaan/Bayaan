@@ -1,6 +1,7 @@
 import React, {Component, ErrorInfo, ReactNode} from 'react';
 import {View, Text, Pressable, StyleSheet} from 'react-native';
 import * as Sentry from '@sentry/react-native';
+import i18n from '@/i18n';
 
 interface Props {
   children: ReactNode;
@@ -92,18 +93,23 @@ class ErrorBoundary extends Component<Props, State> {
       // message rendered under the status bar and was cut off.
       return (
         <View style={styles.container} testID="app-error-boundary">
-          <Text style={styles.title}>Something went wrong</Text>
+          <Text style={styles.title}>{i18n.t('common:status.error')}</Text>
           <Text style={styles.body}>
             {canRetry
-              ? 'Qariah hit an unexpected error on this screen. Your downloads and saved items are safe.'
-              : 'Qariah hit the same error again. Please close the app fully and open it once more.'}
+              ? i18n.t('qariah:errorBoundary.first')
+              : i18n.t('qariah:errorBoundary.repeat')}
           </Text>
           {this.state.eventId ? (
             <Text
               style={styles.reference}
               selectable
               testID="app-error-boundary-id">
-              Reference {this.state.eventId.slice(0, 8)}
+              {/* No post-processing: the id keeps its Latin digits, so a
+               * user can quote it to support in any language. */}
+              {i18n.t('qariah:errorBoundary.reference', {
+                id: this.state.eventId.slice(0, 8),
+                postProcess: [],
+              })}
             </Text>
           ) : null}
           {canRetry ? (
@@ -111,9 +117,13 @@ class ErrorBoundary extends Component<Props, State> {
               onPress={this.handleRetry}
               style={styles.button}
               accessibilityRole="button"
-              accessibilityLabel="Try again"
+              accessibilityLabel={i18n.t(
+                'settings:mushafSettings.fallback.retry',
+              )}
               testID="app-error-boundary-retry">
-              <Text style={styles.buttonLabel}>Try again</Text>
+              <Text style={styles.buttonLabel}>
+                {i18n.t('settings:mushafSettings.fallback.retry')}
+              </Text>
             </Pressable>
           ) : null}
         </View>
