@@ -46,6 +46,8 @@ import branding from '@/config/branding';
 import type {CommunityReflection} from '@/types/CommunityReflection';
 import {openExternalUrl} from '@/utils/openExternalUrl';
 import {quranReflectVerseUrl} from '@/services/userState/communityReflectionsProvider';
+import {useTranslation} from 'react-i18next';
+import {formatNumber} from '@/i18n/format';
 
 interface CacheEntry {
   state: 'loading' | 'loaded' | 'error';
@@ -111,13 +113,14 @@ export function QuranReflectAyahReflections({
   ayahNumber,
 }: QuranReflectAyahReflectionsProps) {
   const {theme} = useTheme();
+  const {t} = useTranslation(['qariah']);
   const styles = useMemo(() => createStyles(theme), [theme]);
   const verseKey = `${surahNumber}:${ayahNumber}`;
 
   // Re-render when this verse's cache entry changes
   const [, setTick] = useState(0);
   useEffect(() => {
-    const unsubscribe = subscribe(verseKey, () => setTick(t => t + 1));
+    const unsubscribe = subscribe(verseKey, () => setTick(tick => tick + 1));
     // Kick off a fetch if we haven't yet for this verse
     if (!cache.has(verseKey)) {
       void fetchReflections(verseKey, surahNumber, ayahNumber);
@@ -156,11 +159,15 @@ export function QuranReflectAyahReflections({
       {moreCount > 0 && (
         <Pressable
           style={styles.viewMoreRow}
-          onPress={() => openExternalUrl(verseUrl, 'QuranReflect')}
+          onPress={() =>
+            openExternalUrl(verseUrl, t('qariah:links.quranReflect'))
+          }
           accessibilityRole="link"
-          accessibilityLabel={`View ${moreCount} more reflections on QuranReflect`}>
+          accessibilityLabel={t('qariah:reflections.viewMoreA11y', {
+            count: moreCount,
+          })}>
           <Text style={styles.viewMoreText}>
-            View {moreCount} more on QuranReflect
+            {t('qariah:reflections.viewMore', {count: moreCount})}
           </Text>
           <Feather
             name="external-link"
@@ -180,12 +187,13 @@ interface ReflectionCardProps {
 }
 
 function ReflectionCard({reflection, styles, theme}: ReflectionCardProps) {
+  const {t} = useTranslation(['qariah']);
   const preview = reflection.body.trim();
   return (
     <Pressable
       style={styles.reflectionCard}
       onPress={() =>
-        openExternalUrl(reflection.url, 'this reflection on QuranReflect')
+        openExternalUrl(reflection.url, t('qariah:links.thisReflectionOnQR'))
       }>
       <View style={styles.reflectionHeader}>
         <Text style={styles.authorName} numberOfLines={1}>
@@ -210,7 +218,9 @@ function ReflectionCard({reflection, styles, theme}: ReflectionCardProps) {
               size={moderateScale(11)}
               color={theme.colors.textSecondary}
             />
-            <Text style={styles.metaText}>{reflection.likesCount}</Text>
+            <Text style={styles.metaText}>
+              {formatNumber(reflection.likesCount)}
+            </Text>
           </View>
         )}
         {reflection.commentsCount > 0 && (
@@ -220,7 +230,9 @@ function ReflectionCard({reflection, styles, theme}: ReflectionCardProps) {
               size={moderateScale(11)}
               color={theme.colors.textSecondary}
             />
-            <Text style={styles.metaText}>{reflection.commentsCount}</Text>
+            <Text style={styles.metaText}>
+              {formatNumber(reflection.commentsCount)}
+            </Text>
           </View>
         )}
       </View>
