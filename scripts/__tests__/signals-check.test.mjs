@@ -182,7 +182,9 @@ test('streak counts valid+matching days back from the newest, and stops at a gap
 
 test('parseArgs', () => {
   assert.deepEqual(
-    parseArgs(['--date=2026-10-19', '--upload', '--allow-missing']),
+    parseArgs(['--date=2026-10-19', '--upload', '--allow-missing'], {
+      today: '2026-10-19',
+    }),
     {
       date: '2026-10-19',
       file: null,
@@ -194,4 +196,9 @@ test('parseArgs', () => {
   );
   assert.equal(parseArgs(['--streak', '--days=7']).days, 7);
   assert.throws(() => parseArgs(['--date=2026/10/19']));
+  // A future date would stop the streak at 0 until it passes (N-2).
+  assert.throws(
+    () => parseArgs(['--date=2026-12-01'], {today: '2026-10-19'}),
+    /after today/,
+  );
 });

@@ -1084,3 +1084,62 @@ and `snapshots/latest.json` (two uploads, the second replaced the first) and `ch
 - `health` uses all Sentry environments, so internal builds include development sessions.
 - The upload log names the keys but not their size or ETag.
 - The 2026-10-18 check in the bucket compares the first upload; the second upload replaced the dated file after it.
+
+## 18. Results (run 2)
+
+**Run:** 2026-10-19 04:03–04:12 UTC (2026-10-18 LA), branch `qariah/signals-phase1`, HEAD `28d7ff36`. Evidence:
+`~/claude/.scratch/signals-phase1-testplan/evidence/run2/`. Bucket writes, through the code only: one more upload
+of `snapshots/daily/2026-10-18.json` and `snapshots/latest.json`, and `checks/2026-10-18.json` (replaced). Nothing
+else. Local check files that the tests wrote to `build/signals/` were moved to `run2/build-checks/`.
+
+### 18.1 The 10 cases that failed in run 1
+
+| Case | Result | What run 2 saw | Evidence |
+|---|---|---|---|
+| T-CAL-09 | PASS | `--date=2026-11-03` and `--date=2026-10-19` (tomorrow in LA, today in UTC) exit 1: "after today in Los Angeles (2026-10-18)"; the same with `TZ=Pacific/Kiritimati`; `--date=2026-10-18` runs. The workflow input goes through the same CLI. `latest.json` also needs `date <= today` (`snapshot.mjs:273`). See N-2 for `check.mjs`. | `cal-09.txt` |
+| T-SCH-06 | PASS | An event count of 2 (installs 7) and of 3 (installs "<5") now fail both the schema and `judge()`; all 42 people-count mutations fail; the live file validates. | `sch-06.txt`, `sch-06.jsonl` |
+| T-ISO-02 | PASS | Bad Sentry token: `failures` is `partial` ("crash rows may be incomplete: the card says that Sentry requests failed"); card partial; health error; exit 0. | `iso-02.out`, `iso-02/` |
+| T-SCH-13 | PASS | Engagement window 45 days; D28 1718 = 388/2275 (0.1705), 1717 = 135/1428; 2027 null (too young). | `sch-13.txt` |
+| T-ISO-07 | PASS | `health.error` = "release-health.mjs exited with code 1"; `card.error` = "daily-card.mjs exited with code 1"; no home path in any file. GitHub failures give "GitHub search failed" notes; a v1 SRV DNS error shows the host as `***`. | `iso-02/`, `iso-07a/`, `iso-07b/`, `v1-srv.out` |
+| T-PRIV-03 | PASS | No UUID; the unknown `rewayah_id` is in "other (not in catalog)" ("<5"). See N-1. | `priv.json` |
+| T-CARD-12 | PASS | `checks/2026-10-18.json` has `cardPostedAt` 2026-10-18T20:12:13Z, `snapshotGeneratedAt` 2026-10-19T04:08:11Z, `cardLagMinutes` −476. | `card-12.txt` |
+| T-CARD-13 | PASS | Missing `--file` + `--allow-missing`: warning, exit 0; without the flag: exit 1 with the base name only. (A directory or a non-JSON `--file` still exits 1 with a stack-free message; acceptable for an invalid file.) | `card-13.txt` |
+| T-UNIT-04 | PASS | Real card fixtures 2026-10-16, 10-17, 10-18 (byte-equal to the posted comments) with asserted numbers, plus the old format. | `scripts/__tests__/signals-check.test.mjs` |
+| T-GATE-05 | PASS | ESLint (`--ext .mjs`) on `scripts/signals`, the signals tests and `asc-reports-copy.test.mjs`: 0 problems; Prettier clean. The four changed existing scripts: 0 problems. | `gate-05.txt`, `gate-05-prettier.txt` |
+
+### 18.2 Regression set
+
+| Case | Result | What run 2 saw | Evidence |
+|---|---|---|---|
+| T-UNIT-01 | PASS | 590 tests, 0 fail (signals: 95). | `unit-01.txt` |
+| T-SCH-01/02/04 | PASS | Fresh live run (15 s, exit 0): envelope clean, 114,281 bytes, schema valid, `judge()` ok; statuses as in run 1. | `live/out.txt`, `sch-01.json`, `sch-02.txt`, `sch-04.json` |
+| T-SCH-07 | PASS | No people count of 1–4 (the 4 "violations" are shares of 1.0). | `sch-07.txt` |
+| T-REC-01 | PASS | 2026-10-17 with `asOf`: DAU 692, WAU 3167, MAU 8057 = snapshot. | `rec-01.json` |
+| T-REC-05 | PASS | Week 2026-09-28: cohort 1127, D7 156 = snapshot (0.1384). | `rec-05.json` |
+| T-CARD-01 | PASS | Synthetic files from the real cards 10-12, 10-16, 10-18: match, 30 values, 0 diffs each. | `card-01.txt` |
+| T-PRIV-01/02 | PASS | No email, no IP; the only long hex is `git.sha`. | `priv.json` |
+| T-GATE-01 | PASS | URL-leak check clean. | `gate-01.txt` |
+| T-GATE-02 | **FAIL** | New: `check-portable-paths.sh` exits 1 on a literal home path with the account's user name in a test (N-3). | `gate-02.txt` |
+| T-GATE-03 | PASS | Branding clean. | `gate-03.txt` |
+| T-GATE-04 | PASS | Duplicate-key lint clean. | `gate-04.txt` |
+
+### 18.3 New defects found in run 2
+
+| Id | Severity | Impact | What run 2 saw | Expected | Probable cause |
+|---|---|---|---|---|---|
+| N-3 | medium | The portable-path gate is red again, and a committed test file holds the account's user name in a home path. | `scripts/__tests__/signals-core.test.mjs:120` holds `'Command failed: /Users/<the account name>/.nvm/node x\n…'` (added in `54cbe406`). `~/.claude/bin/check-portable-paths.sh` exits 1. | No literal home path; use a fake path (for example `/home/runner/…`) or mark the line `portable-paths:allow <reason>`. | `scripts/__tests__/signals-core.test.mjs:120`. |
+| N-1 | low-medium (latent today) | The riwayah "other (not in catalog)" row sums installs over the unknown ids, so a group whose distinct installs are 1 to 4 can be published as a number of 5 or more, and the row can outrank real riwayah rows. | `shape()` with two unknown ids of 3 installs each (they can be the same 3 people) gives `{label: "other (not in catalog)", installs: 6, events: 7}`. Today only one unknown id exists, so the live file shows "<5". The definition says "installs summed over the ids" but not that this can lift a suppressed group above 4. | A distinct count (fold the unknown ids into one key in the query, as the reciter query does), or "<5" when any summed part is "<5". | `scripts/signals/sections/content.mjs:328-337`. Evidence: `new-riwayah-sum.txt`. |
+| N-2 | low | One manual `check.mjs --date=<future> --upload` pins the streak at 0 until that date passes, so the exit criterion cannot be reached. The workflow passes "yesterday" only. | `check.mjs --date=2026-12-01 --allow-missing` runs (exit 0) and writes an invalid day for 2026-12-01. `streak()` with 7 good days plus that check gives `{days: 0, through: 2026-12-01}`. | `check.mjs` refuses a date after today (LA), as `snapshot.mjs` now does. | `scripts/signals/check.mjs:225` `parseArgs` (no upper bound on `--date`) and `streak()` (counts from the newest check). Evidence: `cal-09.txt`, `new-check-future.txt`. |
+
+### 18.4 Observations (not defects)
+
+- The engagement retention measures activity on the build itself, so a build that users leave by an update
+  reads as low retention (1717: D28 9.5% against 1718: 17.1%, while vc2027 replaces 1717). The 45-day window also
+  changed the build-level D7 (1718: 0.137 at 30 days, 0.178 at 45 days). The page should say "stayed on this build".
+- `cardLagMinutes` counts from `generatedAt`, which is the start of the run; the card section is measured a few
+  seconds later.
+- The card's usage totals stay plain integers (the card does not report the installs behind them); a day total of
+  1 to 4 would not become "<5". Very unlikely at today's volume.
+- With an invalid `GH_TOKEN`, `card` stays `ok`: daily-card skips the GitHub compare for the A/B block without a note.
+- A v1 server-selection timeout on an SRV cluster could name the resolved member hosts, which `scrubDb` does not
+  know (it masks the URL host only). Not reproduced; the guard path was clean.

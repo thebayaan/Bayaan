@@ -45,6 +45,7 @@ import {
   laDaySQL,
   laDaysWhere,
   rate,
+  SMALL,
 } from '../lib/rules.mjs';
 
 export const name = 'content';
@@ -327,14 +328,19 @@ export function shape(listenRows, mushafRows, to, names = EMPTY) {
     } else if (kind === 'riwayah') {
       // An id that the catalog does not know is never published as a label:
       // it could be any id the app sends (test plan T-PRIV-03). Such rows go
-      // into one "other (not in catalog)" row; its installs are summed over
-      // the ids, so it can count an install twice.
-      const known = riwayahNames.has(String(key));
-      if (!known) unmapped.add(String(key));
-      const k = known ? String(key) : OTHER_RECITER;
-      const o = a.riwayah.find(x => x.k === k);
-      if (o) Object.assign(o, {n: o.n + listeners, e: o.e + listens});
-      else a.riwayah.push({k, n: listeners, e: listens});
+      // into one "other (not in catalog)" row, always last. Its installs are
+      // summed over the ids, so it can count an install twice; when any part
+      // is 1 to 4 installs, the row shows "<5", so a sum cannot lift a hidden
+      // group above 4 (test plan N-1).
+      if (riwayahNames.has(String(key))) {
+        a.riwayah.push({k: String(key), n: listeners, e: listens});
+      } else {
+        unmapped.add(String(key));
+        const o = (a.riwayahOther ||= {n: 0, e: 0, small: false});
+        o.n += listeners;
+        o.e += listens;
+        if (listeners >= 1 && listeners <= 4) o.small = true;
+      }
     }
   }
   for (const r of mushafRows) {
@@ -413,11 +419,24 @@ export function shape(listenRows, mushafRows, to, names = EMPTY) {
         ...other,
       ],
       surahs: top(a.surahs).map(r => ({id: r.k, ...finishRow(r)})),
-      riwayah: top(a.riwayah).map(r => ({
-        label: r.k,
-        installs: cell(r.n),
-        events: eventCell(r.e, r.n),
-      })),
+      riwayah: [
+        ...top(a.riwayah).map(r => ({
+          label: r.k,
+          installs: cell(r.n),
+          events: eventCell(r.e, r.n),
+        })),
+        ...(a.riwayahOther
+          ? [
+              {
+                label: OTHER_RECITER,
+                installs: a.riwayahOther.small ? SMALL : cell(a.riwayahOther.n),
+                events: a.riwayahOther.small
+                  ? SMALL
+                  : eventCell(a.riwayahOther.e, a.riwayahOther.n),
+              },
+            ]
+          : []),
+      ],
       mushafPagesRead: top(a.read).map(r => ({
         id: r.k,
         surah: r.s,

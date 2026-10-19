@@ -222,7 +222,7 @@ async function loadSnapshot(date, file, bucket) {
   return existsSync(local) ? JSON.parse(readFileSync(local, 'utf8')) : null;
 }
 
-export function parseArgs(argv) {
+export function parseArgs(argv, {today = laDate()} = {}) {
   const a = {
     date: null,
     file: null,
@@ -242,6 +242,12 @@ export function parseArgs(argv) {
   }
   if (a.date && !/^\d{4}-\d{2}-\d{2}$/.test(a.date))
     throw new Error(`--date must be YYYY-MM-DD: ${a.date}`);
+  // A check for a future date would stop the streak at 0 until that date
+  // passes (test plan N-2), so it is refused, as in snapshot.mjs.
+  if (a.date && a.date > today)
+    throw new Error(
+      `--date ${a.date} is after today in Los Angeles (${today})`,
+    );
   return a;
 }
 

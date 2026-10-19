@@ -117,7 +117,7 @@ test('runScriptJson throws a fixed text, never the command line or stderr', asyn
   const {runScriptJson} = await import('../signals/lib/context.mjs');
   const fail = async () => {
     const e = new Error(
-      'Command failed: /Users/someone/.nvm/node x\nSentry 401 on /api/0/...',
+      'Command failed: /home/runner/.nvm/node x\nSentry 401 on /api/0/...',
     );
     e.code = 1;
     throw e;

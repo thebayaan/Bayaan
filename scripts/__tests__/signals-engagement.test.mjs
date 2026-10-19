@@ -328,6 +328,59 @@ test('content: the listen query never reads reciter_name and keys reciters by th
   assert.match(m, /page BETWEEN 1 AND 604/);
 });
 
+test('content: unknown riwayah ids form one last row; a small part keeps it "<5" (N-1)', () => {
+  const listen = [
+    ...F.content.listen.filter(r => r[1] !== 'riwayah'),
+    ['last30d', 'riwayah', "Hafs A'n Assem", 4101, 56923, 0, 0, 0],
+    [
+      'last30d',
+      'riwayah',
+      '00000000-0000-4000-8000-00000000000a',
+      3,
+      4,
+      0,
+      0,
+      0,
+    ],
+    [
+      'last30d',
+      'riwayah',
+      '00000000-0000-4000-8000-00000000000b',
+      3,
+      3,
+      0,
+      0,
+      0,
+    ],
+  ];
+  const {data} = content.shape(listen, F.content.mushaf, TO, NAMES);
+  assert.deepEqual(errorsOf(content, data), []);
+  const other = data.last30d.riwayah.at(-1);
+  assert.deepEqual(other, {
+    label: content.OTHER_RECITER,
+    installs: SMALL,
+    events: SMALL,
+  });
+  const big = [
+    ...F.content.listen.filter(r => r[1] !== 'riwayah'),
+    [
+      'last30d',
+      'riwayah',
+      '00000000-0000-4000-8000-00000000000a',
+      9000,
+      9000,
+      0,
+      0,
+      0,
+    ],
+    ['last30d', 'riwayah', "Hafs A'n Assem", 4101, 56923, 0, 0, 0],
+  ];
+  const r = content.shape(big, F.content.mushaf, TO, NAMES).data.last30d
+    .riwayah;
+  assert.equal(r.at(-1).label, content.OTHER_RECITER); // last, even when larger
+  assert.equal(r.at(-1).installs, 9000);
+});
+
 test('content: shape ranks, puts non-catalog reciters in one unnamed row, and keeps labels of small rows', () => {
   const {data, notes} = content.shape(
     F.content.listen,
