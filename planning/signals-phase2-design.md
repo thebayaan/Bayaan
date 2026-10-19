@@ -110,6 +110,33 @@ sees no link, and `/api/engagement` answers it 404.
    opens the page; the "not on the list" case runs locally with a fake signed-in user and in production with a
    second account when the owner can sign in with one.
 
+## Decisions from the test-plan review (2026-10-18)
+
+The independent test author listed 34 gaps (G1–G34) in the first version of this design. The build answered most
+of them; the decisions:
+
+| Gaps | Decision |
+|---|---|
+| G1, G2, G24 | An unknown `/api/` path answered 200 with the app page, with a public cache header. A new catch-all `functions/api/[[path]].ts` now answers every unknown `/api/` path and every unserved method with one response: 404, `{"error":"not found"}`, `content-type: application/json`, `cache-control: private, no-store`. A non-viewer gets exactly this response from every engagement path. |
+| G3, G34 | A new catch-all route sends an unknown path to `/reciters` after `/api/me` answers; while it loads, nothing shows. The date picker lists the dates from `/dates`; "Latest" names the date of `latest.json`. |
+| G4 | `Layout.tsx` changes below `md`: one column, a nav row that scrolls inside itself (the active item stays in view), a 16 px gutter. |
+| G5, G6, G19, G33 | The tabs and cards follow the table above. Mockup parts with no source in the file (rollout strip, event markers, computed ratios and percentages, v1 history, setup cards) are left out; the page computes no ratio. The funnel shows every extra row that the file holds. |
+| G7, G8 | A rate with `{num, den}` shows a whole percent with its n. Crash-free shares and Play ANR rates (no n in the file) show 2 decimals, with Play's rounded user count as context where the file has one. |
+| G9, G10, G11, G21, G22 | A null shows "—" with the reason that its section or field states (immature, under Play's threshold, not published, not measured). `{available: false}`, `{none: true}`, `notMeasurable` and a nested `pending` show their state as text. An `error` section shows its fixed error text and its notes. A missing section shows "not in this file". The page shows only the sections and fields it knows. |
+| G12 | `asOf` and `generatedAt` show as UTC text ("… UTC"); the LA dates show as written. No conversion in the browser. |
+| G13 | Identifiers (build numbers, versionCodes, issue numbers, page and surah numbers, dates) have no thousands separator. |
+| G14 | The About tab counts the card-match streak with the rule of `check.mjs --streak`. This is the one count the page makes, and it only counts files. |
+| G15–G18, G23 | `checks?days=` is 1 to 60 (default 14): the newest N check files, newest first. A missing `latest.json` or a non-JSON file answers 502 "unsupported snapshot version"; a bucket error 502 "engagement data unavailable". A bad, impossible, empty or repeated `date` answers 400. The dates list follows the R2 cursor. The viewer check runs first, so a non-viewer never gets a 400 or a 502. |
+| G20 | The content card opens on the 30-day window. The "other (not in catalog)" row comes after the ranked rows and does not count in the 50. Surah names come from `shared/surahs.ts`. |
+| G25 | `/api/me` has `cache-control: private, no-store`. |
+| G26 | Any signed-in Access user can fetch the page chunk by its URL. It holds no data and no viewer list; only the API serves data. Accepted. |
+| G27 | Render tests use `react-dom/server` in the node environment; no new test dependency. |
+| G28 | The console already loads a web font from a third-party host. The page adds no third-party request. |
+| G29 | "Run time" in About is each section's `ms`. |
+| G30 | The viewer secret was set on production before the first deploy (2026-10-18). A preview deploy has no viewer list, so nobody sees the page there (fail closed). |
+| G31 | The list is split at commas; each entry is trimmed and lowercased. |
+| G32 | Information only. |
+
 ## Out of scope
 
 The brief (Phase 3), email replies (Phase 4), the card stop (Phase 5), the reviews panel (Phase 6), and any change
