@@ -130,7 +130,14 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
           onPress={onShufflePress}
           accessibilityRole="button">
           <ShuffleIcon color={theme.colors.text} size={moderateScale(15)} />
-          <Text style={styles.secondaryText} numberOfLines={1}>
+          {/* Qariah: "تشغيل عشوائي" is wider than a third of the row, so it
+           * shrinks to fit instead of "تشغيل عش..". "Shuffle" fits, so
+           * English keeps its size. */}
+          <Text
+            style={styles.secondaryText}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}>
             {t('common:actions.shuffle')}
           </Text>
         </Pressable>

@@ -11,7 +11,7 @@ import {Link} from 'expo-router';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
 // @ai-start
-import {latinLetterSpacing} from '@/utils/rtl';
+import {isRTL, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import {getReciterDisplayName} from '@/i18n/format';
 // @ai-end
@@ -73,6 +73,10 @@ function createStyles(theme: Theme, width: number, height: number) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: moderateScale(4),
+      // Qariah: the Arabic follow-along chip is about twice the English
+      // width, so in RTL the chip moves to its own line instead of cutting
+      // the rewayah label to one letter. English keeps one line.
+      ...(isRTL ? {flexWrap: 'wrap' as const} : null),
     },
     glassContainer: {
       borderWidth: 0,
