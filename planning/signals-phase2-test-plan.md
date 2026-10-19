@@ -1359,3 +1359,42 @@ boundary text); the new card boundaries make it rare.
 A1, A2, A4, A5 and A7's issue number break the schema, so a snapshot that passed `check.mjs` cannot hold them; N2,
 N3 and N6 still matter because they decide whether a broken job shows or hides. Info only: the issue link takes the
 file's `number` without a check (`StabilityTab.tsx`), harmless because the base URL is fixed.
+
+## 15. Results (run 3)
+
+**Run:** 2026-10-19, against `qariah/engagement-page` at `89c0e18` (fixes `74c0321` N8, `040771a` N1–N7; no server
+change since run 2). Same rules: local only (port 8798, dev-auth bypass, Miniflare R2, two fake users), the run-2
+files from `tools/mkrun2.mjs`, no deploy, no secret, no real bucket, no code edit or commit. The built-in browser was
+reset to desktop at the end. **Evidence:** `~/claude/.scratch/signals-phase2-testplan/evidence/run3/` (below: `run3/`).
+
+### 15.1 Reruns of N1–N8
+
+| Defect | Result | Evidence (`run3/`) | What the run saw |
+|---|---|---|---|
+| N1 | PASS | `n1-*.json` | Deep link `?date=2026-10-16` (skew bucket): "Latest (2026-10-18)" from one background `/api/engagement`; the page keeps the dated snapshot (`?date=2026-10-17` shows "Snapshot 2026-10-17" and 6,111); also right after a failed date (2026-10-13) |
+| N2 | PASS | `adv-2026-09-29/` | 15 chips "· no data in the file"; each card: "This section has no data in the file, although its status says it has. The job that wrote the file may have failed." |
+| N3 | PASS | `adv-2026-09-28/` | Chips "· unknown status" (also for the empty status); the card: "The page does not know this status, so it shows no numbers for the section. Status in the file: degraded"; no numbers (692 absent) |
+| N4 | PASS | `adv-2026-09-26/` | Every malformed rate (missing fields, strings, 1.5, −0.01) and the string count show "— not readable"; no half rate |
+| N5 | PASS | same | Null crash-free share: "— not measured" |
+| N6 | PASS | `adv-2026-09-25/` | `null` reciters list: "Reciters: — not measured"; no "not instrumented" on the content card |
+| N7 | PASS | same | "The data of this part does not fit together in the file (3 weeks against 24 values in total.newInstalls). The page draws nothing from it." The same visible message for `days`, `rows`, `journey`, `daily` and `d7` of the wrong type |
+| N8 | PASS | browser | Load at desktop width, resize to 375 px: the active "Engagement" item is in the nav row (227–359 inside 16–359) |
+
+Run-2 files A3 (extra section and fields), A6 (34.5 MB) and A7 (markup, long strings) still pass: no unknown text,
+no script run or injected element, 375 px without scroll. The API passes all seven run-2 files through byte for
+byte. No page error on any of them.
+
+### 15.2 Regression
+
+| Group | Result | Evidence (`run3/`) | Detail |
+|---|---|---|---|
+| T-GATE-01..06 | 6 PASS | `gate-*.txt`, `gate-03.json`, `gate-06-dist.txt` | Lint 0, typecheck 0, 383/383 tests, all 180 base tests pass, build 0 (`EngagementPage-*.js` 105.5 kB); no fixture, adversarial-fixture or dev-option text in `dist/` (both `"drop"` strings are React's drag event in the main chunk) |
+| T-ACC sample | PASS | `acc-02.txt`, `acc-03.txt`, `acc-15.txt`, `nav-*/` | Non-viewer: 31/31 rows equal the catch-all 404, headers equal, no `engagement` field, no link, redirect to `/reciters`, no chunk and no API request; viewer: data, link, deep link, chunk after `/api/me`; 58/58 `private, no-store` |
+| T-LAY-01..04 | 4 PASS | `tabs-375/`, `tabs-desktop/`, `tabs-1920/`, browser | No scroll at 375, 1280 and 1920 px on 7 tabs (also with a chip note, "show all" and all tables open); 16/16 px gutters; arrow keys move and select tabs |
+| Appendix A | PASS | `page-check-merged.json` | 99/99 on every tab (O9/O10 in the browser); no "%of" normalization needed any more |
+| Security spot check | PASS | `sec-spot.txt` | No bucket, binding, list, test address or key path in `dist/`; no raw-HTML API; no package change; only the base's font host |
+
+### 15.3 New defects (run 3)
+
+None. No High or Medium defect is open. The open items are the post-deploy and owner cases T-LIVE-03 to T-LIVE-08
+(section 13.5) and T-GATE-07 (CI waits for console PR #16).
