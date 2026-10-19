@@ -5,6 +5,7 @@
 // locales.test.ts as well, because it is part of `namespaces`. This suite
 // pins the Qariah-specific rules.
 import {execFileSync} from 'node:child_process';
+import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {resources, namespaces} from '../resources';
 import {
@@ -46,17 +47,31 @@ function upstreamTree(language: string, ns: string): LocaleTree {
 
 const upstreamNamespaces: string[] = namespaces.filter(ns => ns !== 'qariah');
 
+const GENERATOR = resolve(
+  __dirname,
+  '../../scripts/i18n-qariah-from-review.mjs',
+);
+// The generator reads the review pack under planning/, which
+// scripts/publish-to-public.sh strips from the public mirror. There the
+// generated JSON is all there is, so the generator checks are skipped.
+const REVIEW_PACK = resolve(
+  __dirname,
+  '../../planning/pass-c/arabic-review/ui-strings.csv',
+);
+const itWithReviewPack = existsSync(REVIEW_PACK) ? it : it.skip;
+
 describe('qariah namespace', () => {
-  it('matches the review pack (the generator leaves it byte-identical)', () => {
-    const script = resolve(
-      __dirname,
-      '../../scripts/i18n-qariah-from-review.mjs',
-    );
-    // Throws (and so fails) when the JSON differs from what the CSV gives.
-    expect(() =>
-      execFileSync(process.execPath, [script, '--check'], {stdio: 'pipe'}),
-    ).not.toThrow();
-  });
+  itWithReviewPack(
+    'matches the review pack (the generator leaves it byte-identical)',
+    () => {
+      // Throws (and so fails) when the JSON differs from what the CSV gives.
+      expect(() =>
+        execFileSync(process.execPath, [GENERATOR, '--check'], {
+          stdio: 'pipe',
+        }),
+      ).not.toThrow();
+    },
+  );
 
   const en = flatten(resources.en.qariah as LocaleTree);
   const ar = flatten(resources.ar.qariah as LocaleTree);
