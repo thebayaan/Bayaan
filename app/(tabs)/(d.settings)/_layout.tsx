@@ -8,6 +8,7 @@ import {MaxWidthContainer} from '@/components/layout/MaxWidthContainer';
 import branding from '@/config/branding';
 // @ai-start
 import {useTranslation} from 'react-i18next';
+import {flipX} from '@/utils/rtl';
 // @ai-end
 
 // A deep link (widget, Live Activity, App Link) that opens a screen in this
@@ -23,18 +24,20 @@ export default function SettingsLayout() {
   // the Collection sub-screens' fixed-back-button affordance) instead of the
   // thin iOS system chevron the default Stack header would draw. Upstreaming
   // would require a `branding.headerBackIcon` config seam, which is heavier
-  // than the one-line styling change is worth.
+  // than the one-line styling change is worth. The arrow mirrors in RTL
+  // (`flipX`) and its label is localized.
   const headerLeft = () =>
     router.canGoBack() ? (
       <Pressable
         onPress={() => router.back()}
         hitSlop={12}
         accessibilityRole="button"
-        accessibilityLabel="Back">
+        accessibilityLabel={t('common:actions.back')}>
         <Feather
           name="arrow-left"
           size={moderateScale(22)}
           color={theme.colors.text}
+          style={flipX}
         />
       </Pressable>
     ) : null;
