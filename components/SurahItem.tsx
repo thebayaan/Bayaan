@@ -185,7 +185,7 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
     }, [reciterId, rewayatId, item.id, recitersInitialized]);
 
     // @ai Qariah ayah range (Sprint 20) after upstream's meaning line.
-    // formatAyahRange is English ("ayahs 1–7"); Tasks 5-6 localize it.
+    // formatAyahRange returns the translated label ("ayahs 1–7").
     const baseSecondary = meaning ?? versesLabel;
     const secondaryLabel = ayahRangeLabel
       ? `${baseSecondary} · ${localizeDigits(ayahRangeLabel)}`

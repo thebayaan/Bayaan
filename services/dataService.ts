@@ -16,6 +16,7 @@ import branding from '@/config/branding';
 import {isFeatureEnabled} from '@/config/featureFlags';
 // @ai-start
 import {rankSurahs} from '@/utils/search/catalog';
+import i18n from '@/i18n'; // @ai Qariah: formatAyahRange
 // @ai-end
 
 const BAYAAN_API_URL = process.env.EXPO_PUBLIC_BAYAAN_API_URL;
@@ -364,10 +365,16 @@ export function getSurahMetadataSync(
   return rewayat?.surah_metadata?.find(sm => sm.surah === surahId);
 }
 
+/**
+ * Qariah (Sprint 20): the ayah range of a partial recitation ("ayah 5",
+ * "ayahs 1–7"), translated when it is called, never at module load.
+ */
 export function formatAyahRange(metadata: SurahMetadata): string | undefined {
   if (metadata.is_full || !metadata.range) return undefined;
   const {from, to} = metadata.range;
-  return from === to ? `ayah ${from}` : `ayahs ${from}–${to}`;
+  return from === to
+    ? i18n.t('qariah:ayahRange.single', {from})
+    : i18n.t('qariah:ayahRange.range', {from, to});
 }
 
 export function getReciterByIdSync(id: string): Reciter | undefined {

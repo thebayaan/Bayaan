@@ -214,7 +214,7 @@ export const SurahCard: React.FC<SurahCardProps> = ({
     return md ? formatAyahRange(md) : undefined;
   }, [reciterId, rewayatId, id, recitersInitialized]);
   // @ai Qariah ayah range (Sprint 20) after upstream's meaning line.
-  // formatAyahRange is English until Tasks 5-6 localize it.
+  // formatAyahRange returns the translated label.
   const baseSecondary =
     meaning ?? t('common:counts.ayahs', {count: versesCount});
   const secondaryText = ayahRangeLabel

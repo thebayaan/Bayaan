@@ -248,7 +248,7 @@ export const QueueList: React.FC<QueueListProps> = ({
   queueTitle,
 }) => {
   const {theme} = useTheme();
-  const {t} = useTranslation(['player', 'common']);
+  const {t} = useTranslation(['player', 'common', 'qariah']);
   const tracks = usePlayerStore(s => s.queue.tracks);
   const renderScrollComponent = usePlayerScrollable();
 
@@ -294,7 +294,7 @@ export const QueueList: React.FC<QueueListProps> = ({
             style={styles.removeButton}
             testID={`queue-remove-${index}`}
             accessibilityRole="button"
-            accessibilityLabel="Remove from queue"
+            accessibilityLabel={t('qariah:a11y.removeFromQueue')}
             onPress={() => onRemoveQueueItem(index)}>
             <MaterialCommunityIcons
               name="close"
@@ -305,7 +305,13 @@ export const QueueList: React.FC<QueueListProps> = ({
         </View>
       );
     },
-    [onQueueItemPress, onRemoveQueueItem, theme.colors.text, theme.colors.card],
+    [
+      onQueueItemPress,
+      onRemoveQueueItem,
+      theme.colors.text,
+      theme.colors.card,
+      t, // @ai the remove label
+    ],
   );
 
   const keyExtractor = useCallback(

@@ -26,6 +26,7 @@ import {useAmbientStore} from '@/store/ambientStore';
 import Color from 'color';
 // @ai-start
 import {localizeDigits} from '@/i18n/format';
+import {useTranslation} from 'react-i18next'; // Qariah: the queue label
 // @ai-end
 
 interface ControlButtonsProps {
@@ -61,6 +62,7 @@ export const ControlButtons: React.FC<ControlButtonsProps> = ({
   followAlongAvailable,
 }) => {
   const {theme} = useTheme();
+  const {t} = useTranslation(); // Qariah: the queue label
   const glassColorScheme = useGlassColorScheme();
   const {updateSettings} = usePlayerActions();
   const playbackRate = usePlayerStore(s => s.playback.rate);
@@ -210,7 +212,7 @@ export const ControlButtons: React.FC<ControlButtonsProps> = ({
           style={styles.glassButtonInner}
           testID="player-queue-button"
           accessibilityRole="button"
-          accessibilityLabel="Queue">
+          accessibilityLabel={t('terms.queue')}>
           <QueueIcon
             size={moderateScale(20)}
             color={showQueue ? activeIconColor : defaultIconColor}
