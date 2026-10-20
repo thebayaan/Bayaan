@@ -14,7 +14,7 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 > **Updated 2026-10-19 (Sprint 47 close).** The full pickup list, with the owner items, is "Deferred to Sprint 48" in [`planning/handoffs/handoff-sprint-47.md`](./planning/handoffs/handoff-sprint-47.md). Remove an item here when a sprint closes it.
 
-- **Owner first (GATE 2 of Sprint 47):** test the Pass C betas; decide #306 (the reciter header counts) and the "USA" fix in the live catalog; get the native-speaker review of #308 (Samia Mubarak's Arabic, `ui-strings.csv` rows 300–306, the native strings).
+- **Owner first (GATE 2 of Sprint 47):** test the Pass C betas; decide the "USA" fix in the live catalog; get the native-speaker review of #308 (Samia Mubarak's Arabic, `ui-strings.csv` rows 300–306, the native strings).
 - **New debt, Bucket A:** #302 (the audit-log append race in `scripts/catalog-r2-mutate.mjs`), #303 (`data/countryCollections.ts` opens MMKV at import), #307 (a render test for the `PlayerContent` #295 wiring), #314 (on the first launch on an Arabic iPhone, the Listen tab rows start one card off and the country row is empty).
 - **Arabic follow-ups:** #301 (ops-console fields for `name_arabic` / `bio_ar`, repository `qariah-ops-console`), #305 (native strings that stay English).
 - **#300** — a 3 s wait on each widget tap on a stopped Android app (upstream code).

@@ -1529,3 +1529,12 @@ Branch `qariah/arabic-leftovers`, stacked on the Sprint 47 branch. English text 
 | `services/audio/LockScreenService.ts` (upstream), `i18n/qariahReciterNames.ts` | The Mushaf lock-screen entry shows `getReciterDisplayName({id: getReciterIdForRewayat(rewayatId), name})` | The Mushaf player keeps only the recitation id and the English name (#311) | ✅ Yes — upstream's Mushaf entry also shows the English name in Arabic | Local-only | 47 |
 | `services/car/CarPlaybackBridge.ts` (upstream) | Now-playing and queue subtitles use `getTrackArtistDisplay` | English reciter names on car surfaces in Arabic (#311) | ✅ Yes | Local-only | 47 |
 | `components/reciter-profile/components/ActionButtons/index.tsx` (upstream) | The three Download All accessibility labels use `qariah:reciter.*A11y` keys | Upstream has English literals and no key (#311) | ✅ Yes — upstream should give these labels keys | Local-only | 47 |
+
+### 2026-10-19 — The reciter header shows each count once (TECH_DEBT #306, owner decision)
+
+The owner chose to put the Qariah information into upstream's meta row. English and Arabic both change the same way.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/reciter-profile/components/ReciterHeader/index.tsx` (upstream) | The Qariah recitation count goes into upstream's `metaParts` only when it differs from the surah count; a `metaColumn` view wraps upstream's meta text and puts the narration names (two lines at most) under it, beside the photo. The two Qariah lines under the name are gone (`reciterMeta` style removed) | The header showed "45 surahs" and "45 recitations", and the narration names repeated the rewayah count and the tabs. The catalog recitation count equals the surah count for 68 of 68 reciters | ❌ No — Qariah catalog fields (`recitationsCount`, the narration labels) | Local-only | Post-S47 |
+| `components/reciter-profile/qariahHeaderMeta.ts` (NEW, Qariah) | `qariahRecitationsCount` and `qariahNarrationLine`, with a unit test | Keeps the logic out of the upstream file | ❌ No | Local-only | Post-S47 |
