@@ -110,6 +110,10 @@ export interface SurahMetadata {
   surah: number;
   is_full: boolean;
   range?: {from: number; to: number};
+  // Qariah (Sprint 48): `YYYY-MM-DD` (UTC date) when this recitation first
+  // appeared in the catalog. The ops console and the Sprint 48 backfill
+  // (`scripts/catalog-added-at.mjs`) write it. Treat a missing value as "unknown".
+  added_at?: string;
 }
 
 // Mutable array — populated in-place by dataService after API fetch.

@@ -156,4 +156,55 @@ describe('catalog data contract (assets/data/catalog.json)', () => {
     }
     expect(offenders).toEqual([]);
   });
+
+  it('a complete surah row has no ayah range (S48)', () => {
+    const offenders: string[] = [];
+    for (const r of catalog) {
+      for (const rw of r.rewayat ?? []) {
+        for (const m of Array.isArray(rw.surah_metadata)
+          ? rw.surah_metadata
+          : []) {
+          if (m && m.is_full === true && m.range !== undefined) {
+            offenders.push(
+              `${r.slug} / ${rw.name} / surah ${m.surah}: ${JSON.stringify(m.range)}`,
+            );
+          }
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  // Sprint 48: `added_at` is the UTC date (YYYY-MM-DD) when a recitation first
+  // appeared in the catalog. The field is optional for now, so this test
+  // checks it only when it is present. A later task makes it required.
+  it('added_at, when present on a surah_metadata row, is a real past or current UTC date (S48)', () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const offenders: string[] = [];
+    for (const r of catalog) {
+      for (const rw of r.rewayat ?? []) {
+        for (const m of Array.isArray(rw.surah_metadata)
+          ? rw.surah_metadata
+          : []) {
+          if (!m || m.added_at === undefined) continue;
+          const value = m.added_at;
+          const where = `${r.slug} / ${rw.name} / surah ${m.surah}: ${JSON.stringify(value)}`;
+          if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+            offenders.push(`${where} (not YYYY-MM-DD)`);
+            continue;
+          }
+          const parsed = new Date(`${value}T00:00:00Z`);
+          if (
+            Number.isNaN(parsed.getTime()) ||
+            parsed.toISOString().slice(0, 10) !== value
+          ) {
+            offenders.push(`${where} (not a calendar date)`);
+            continue;
+          }
+          if (value > today) offenders.push(`${where} (later than ${today})`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
 });
