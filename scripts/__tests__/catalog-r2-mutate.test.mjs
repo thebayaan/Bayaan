@@ -7,6 +7,7 @@
 //     for the Cloudflare REST API; no test uses the network.
 // scripts/publish-to-public.sh strips this file with the script
 // (STRIP_SCRIPTS_STATIC).
+/* global Response -- the Node 18+ global; the fake fetch builds its answers with it */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
