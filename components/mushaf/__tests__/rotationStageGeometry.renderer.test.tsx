@@ -102,6 +102,8 @@ jest.mock('@/services/mushaf/QCFLineService', () => ({
   findQCFVerseAtCharIndex: () => null,
 }));
 jest.mock('@/services/mushaf/QCFFontLoader', () => ({
+  // Pass C (Sprint 47): upstream's V4 tajweed font variants (#350).
+  getQCFFontVariant: () => 'v2',
   qcfFontFamilyForPage: () => 'QCF_P100',
   qcfFontLoader: {
     isReady: () => true,

@@ -1,3 +1,9 @@
+// @ai-start
+import i18n from '@/i18n';
+import {uiFontFiles} from '@/i18n/fonts';
+import {bootstrapDirection} from '@/i18n/language';
+import {appDirection, appLayoutDirection, isRTL} from '@/utils/rtl';
+// @ai-end
 import React, {useEffect, useState, useRef, useCallback, useMemo} from 'react';
 import {Stack, useRouter} from 'expo-router';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
@@ -20,7 +26,9 @@ import {
   type AppStateStatus,
 } from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
-import {ThemeProvider} from 'expo-router';
+// @ai-start
+import {LocaleDirContext, ThemeProvider} from 'expo-router/react-navigation';
+// @ai-end
 import {PlayerSheet} from '@/components/player/v2/PlayerSheet';
 import {
   WhatsNewModal,
@@ -179,7 +187,11 @@ function AnalyticsConnector(): null {
   return null;
 }
 
+// @ai-start
 function RootLayout() {
+  // Start reloads after the root has mounted, when native reload listeners are
+  // ready, rather than as a side effect of importing translation resources.
+  useEffect(bootstrapDirection, []);
   const [appIsReady, setAppIsReady] = useState(false);
   const [isPlayerReady, setIsPlayerReady] = useState(false);
   const [mushafRestoreHandled, setMushafRestoreHandled] = useState(false);
@@ -214,13 +226,7 @@ function RootLayout() {
 
   // Critical fonts — block splash screen on these only
   const [fontsLoaded, fontError] = useFonts({
-    'Manrope-Regular': require('@/assets/fonts/Manrope-Regular.ttf'),
-    'Manrope-Bold': require('@/assets/fonts/Manrope-Bold.ttf'),
-    'Manrope-Medium': require('@/assets/fonts/Manrope-Medium.ttf'),
-    'Manrope-SemiBold': require('@/assets/fonts/Manrope-SemiBold.ttf'),
-    'Manrope-Light': require('@/assets/fonts/Manrope-Light.ttf'),
-    'Manrope-ExtraLight': require('@/assets/fonts/Manrope-ExtraLight.ttf'),
-    'Manrope-ExtraBold': require('@/assets/fonts/Manrope-ExtraBold.ttf'),
+    ...uiFontFiles,
     SurahNames: require('@/assets/fonts/surah_names.ttf'),
     SurahNames2: require('@/assets/fonts/surah_names_2.ttf'),
   });
@@ -412,23 +418,23 @@ function RootLayout() {
           const file = audioFiles[0];
           const recitation = await importFile(
             file.path,
-            file.fileName || 'Shared Audio',
+            file.fileName || i18n.t('app.sharedAudio'),
           );
           resetShareIntent();
           await SplashScreen.hideAsync();
-          showToast('File imported');
+          showToast(i18n.t('app.fileImported'));
           SheetManager.show('organize-recitation', {
             payload: {recitation},
           });
         } else {
           const mapped = audioFiles.map(f => ({
             uri: f.path,
-            name: f.fileName || 'Shared Audio',
+            name: f.fileName || i18n.t('app.sharedAudio'),
           }));
           await importFiles(mapped);
           resetShareIntent();
           await SplashScreen.hideAsync();
-          showToast(`${audioFiles.length} files imported`);
+          showToast(i18n.t('app.filesImported', {count: audioFiles.length}));
           router.push('/collection/uploads');
         }
       } catch (error) {
@@ -549,7 +555,7 @@ function RootLayout() {
     SplashScreen.hideAsync();
     return (
       <View style={{flex: 1, alignItems: 'center', justifyContent: 'center'}}>
-        <Text>Error loading fonts</Text>
+        <Text>{i18n.t('app.fontError')}</Text>
       </View>
     );
   }
@@ -558,7 +564,7 @@ function RootLayout() {
     SplashScreen.hideAsync();
     return (
       <View style={{flex: 1, alignItems: 'center', justifyContent: 'center'}}>
-        <Text>Error initializing player: {setupError.message}</Text>
+        <Text>{i18n.t('app.initError', {message: setupError.message})}</Text>
       </View>
     );
   }
@@ -590,67 +596,84 @@ function RootLayout() {
               null and swallows its own errors — see AuthTelemetry's header for
               why this is an observer rather than a call inside signIn(). */}
           <AuthTelemetry />
-          <ThemeProvider value={navigationTheme}>
-            <SafeAreaProvider>
-              <ExpoAudioProvider>
-                <GestureHandlerRootView
-                  style={{flex: 1, backgroundColor: theme.colors.background}}
-                  // @ts-ignore - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
-                  overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
-                  onLayout={onLayoutRootView}>
-                  {/* UserStateProvider must live inside GestureHandlerRootView */}
-                  {/* because the V1RestoreModal it renders post-sign-in uses */}
-                  {/* gorhom BottomSheet's GestureDetector internally. Pre-S17 */}
-                  {/* this provider was a sibling of GHR; the bug only surfaced */}
-                  {/* when a fresh QF sign-in produced a v1 candidate match.    */}
-                  <UserStateProvider>
-                    <NetworkStatusMonitor />
-                    <SheetProvider>
-                      <Stack
-                        screenOptions={{
-                          headerShown: false,
-                          contentStyle: {
-                            paddingTop: 0,
-                            backgroundColor: theme.colors.background,
-                          },
-                          animation: 'fade',
-                        }}>
-                        <Stack.Screen
-                          name="(tabs)"
-                          options={{headerShown: false}}
-                        />
-                        <Stack.Screen
-                          name="onboarding"
-                          options={{headerShown: false, animation: 'fade'}}
-                        />
-                        <Stack.Screen
-                          name="mushaf"
-                          options={{
-                            headerShown: USE_GLASS,
-                            headerTransparent: true,
-                            headerStyle: {backgroundColor: 'transparent'},
-                            headerShadowVisible: false,
-                            headerTitle: '',
-                            headerTitleAlign: 'center',
-                            headerBackButtonDisplayMode: 'minimal',
-                            animation: 'slide_from_right',
-                            fullScreenGestureEnabled: false,
-                          }}
-                        />
-                      </Stack>
-                      <PlayerSheet />
-                      <WhatsNewModal ref={whatsNewModalRef} />
-                      <DevMenu whatsNewModalRef={whatsNewModalRef} />
-                    </SheetProvider>
-                  </UserStateProvider>
-                </GestureHandlerRootView>
-              </ExpoAudioProvider>
-            </SafeAreaProvider>
-          </ThemeProvider>
+          <LocaleDirContext.Provider value={appDirection}>
+            <ThemeProvider value={navigationTheme}>
+              <SafeAreaProvider>
+                <ExpoAudioProvider>
+                  <GestureHandlerRootView
+                    style={[
+                      {flex: 1, backgroundColor: theme.colors.background},
+                      appLayoutDirection,
+                    ]}
+                    // @ts-ignore - RN supports this on iOS to override system theme for native UI (keyboard, menus, alerts)
+                    overrideUserInterfaceStyle={isDarkMode ? 'dark' : 'light'}
+                    onLayout={onLayoutRootView}>
+                    {/* UserStateProvider must live inside GestureHandlerRootView */}
+                    {/* because the V1RestoreModal it renders post-sign-in uses */}
+                    {/* gorhom BottomSheet's GestureDetector internally. Pre-S17 */}
+                    {/* this provider was a sibling of GHR; the bug only surfaced */}
+                    {/* when a fresh QF sign-in produced a v1 candidate match.    */}
+                    <UserStateProvider>
+                      <NetworkStatusMonitor />
+                      <SheetProvider>
+                        <Stack
+                          screenOptions={{
+                            headerShown: false,
+                            contentStyle: {
+                              direction: appDirection,
+                              paddingTop: 0,
+                              backgroundColor: theme.colors.background,
+                            },
+                            animation: 'fade',
+                          }}>
+                          <Stack.Screen
+                            name="(tabs)"
+                            options={{headerShown: false}}
+                          />
+                          <Stack.Screen
+                            name="onboarding"
+                            options={{headerShown: false, animation: 'fade'}}
+                          />
+                          <Stack.Screen
+                            name="adhkar-playing"
+                            options={{headerShown: false, animation: 'none'}}
+                          />
+                          <Stack.Screen
+                            name="mushaf"
+                            options={{
+                              headerShown: USE_GLASS,
+                              headerTransparent: true,
+                              headerStyle: {backgroundColor: 'transparent'},
+                              headerShadowVisible: false,
+                              headerTitle: '',
+                              headerTitleAlign: 'center',
+                              headerBackButtonDisplayMode: 'minimal',
+                              animation: isRTL
+                                ? 'slide_from_left'
+                                : 'slide_from_right',
+                              fullScreenGestureEnabled: false,
+                            }}
+                          />
+                        </Stack>
+                        <PlayerSheet />
+                        <WhatsNewModal ref={whatsNewModalRef} />
+                        <DevMenu whatsNewModalRef={whatsNewModalRef} />
+                      </SheetProvider>
+                    </UserStateProvider>
+                  </GestureHandlerRootView>
+                </ExpoAudioProvider>
+              </SafeAreaProvider>
+            </ThemeProvider>
+          </LocaleDirContext.Provider>
         </AuthProvider>
       </PostHogProvider>
     </ErrorBoundary>
   );
 }
+// @ai-end
+
+// A deep link (widget, Live Activity, App Link) that opens a screen in this
+// stack lands on top of its first screen, so back always has a target.
+export const unstable_settings = {initialRouteName: '(tabs)'};
 
 export default Sentry.wrap(RootLayout);

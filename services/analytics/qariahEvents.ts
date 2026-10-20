@@ -16,6 +16,7 @@ import type {
   BootRiskReason,
   ColdStartBootProps,
 } from '@/services/bootSplash/bootSplashExperiment';
+import type {HighlightColor} from '@/types/verse-annotations';
 import {analyticsService} from './AnalyticsService';
 
 /** Qariah-only event names. The values are the PostHog event names. */
@@ -80,6 +81,14 @@ export const QARIAH_ANALYTICS_EVENTS = {
   SIGN_IN_SUCCEEDED: 'sign_in_succeeded',
   SIGN_IN_FAILED: 'sign_in_failed',
   SIGN_IN_ABANDONED: 'sign_in_abandoned',
+  // @ai Verse annotations (TECH_DEBT #297, Sprint 47) — which ayat people
+  // annotate. By ayah, never with text: see VerseAnnotationProps. Fired by
+  // services/analytics/verseAnnotationEvents.ts, which the sheets call.
+  VERSE_NOTE_CREATED: 'verse_note_created',
+  VERSE_NOTE_DELETED: 'verse_note_deleted',
+  VERSE_HIGHLIGHT_SET: 'verse_highlight_set',
+  VERSE_HIGHLIGHT_REMOVED: 'verse_highlight_removed',
+  VERSE_BOOKMARK_TOGGLED: 'verse_bookmark_toggled',
 } as const;
 
 // --- Onboarding funnel (S35.3) ---
@@ -428,6 +437,47 @@ export interface SignInAbandonedProps {
   duration_ms: number | null;
 }
 
+// --- Verse annotations (TECH_DEBT #297) ---
+
+/**
+ * What every verse-annotation event carries. It names the verses, never the
+ * user's words: no note text, no note id, nothing the user typed.
+ *
+ * - `verse_key`: "surah:ayah" of the FIRST verse the action covered. It is the
+ *   Hafs storage anchor (a split verse "1:7:5" is reported as "1:7"), so one
+ *   ayah has one key in every rewayah.
+ * - `surah_id`: the surah of `verse_key`.
+ * - `verse_count`: how many verses the one action covered (a range note or a
+ *   multi-verse highlight is ONE event, not one event per verse).
+ * - `rewayah_id`: the rewayah the user read it in, or null when unknown.
+ */
+export interface VerseAnnotationProps {
+  verse_key: string;
+  surah_id: number;
+  verse_count: number;
+  rewayah_id: string | null;
+}
+
+/** A note was created (not edited) on the verse(s). */
+export type VerseNoteCreatedProps = VerseAnnotationProps;
+
+/** A note was deleted by the user. A sign-out cleanup is NOT counted. */
+export type VerseNoteDeletedProps = VerseAnnotationProps;
+
+/** A highlight colour was set. A change of colour sends it again. `color` is
+ *  the id the store keeps (yellow, green, blue, orange or purple). */
+export interface VerseHighlightSetProps extends VerseAnnotationProps {
+  color: HighlightColor;
+}
+
+/** The highlight was removed by the user. */
+export type VerseHighlightRemovedProps = VerseAnnotationProps;
+
+/** A bookmark was added (`added: true`) or removed (`added: false`). */
+export interface VerseBookmarkToggledProps extends VerseAnnotationProps {
+  added: boolean;
+}
+
 /**
  * The Qariah track functions. Call them as `qariahAnalytics.trackX(props)`,
  * where you used to call `analyticsService.trackX(props)`.
@@ -628,6 +678,45 @@ export const qariahAnalytics = {
   trackSignInAbandoned(props: SignInAbandonedProps): void {
     analyticsService.captureDiagnosticEvent(
       QARIAH_ANALYTICS_EVENTS.SIGN_IN_ABANDONED,
+      {...props},
+    );
+  },
+
+  // --- Verse annotations (TECH_DEBT #297) ---
+  // Called through services/analytics/verseAnnotationEvents.ts, which builds
+  // the props from a selection or a note. Call that, not these.
+
+  trackVerseNoteCreated(props: VerseNoteCreatedProps): void {
+    analyticsService.captureDiagnosticEvent(
+      QARIAH_ANALYTICS_EVENTS.VERSE_NOTE_CREATED,
+      {...props},
+    );
+  },
+
+  trackVerseNoteDeleted(props: VerseNoteDeletedProps): void {
+    analyticsService.captureDiagnosticEvent(
+      QARIAH_ANALYTICS_EVENTS.VERSE_NOTE_DELETED,
+      {...props},
+    );
+  },
+
+  trackVerseHighlightSet(props: VerseHighlightSetProps): void {
+    analyticsService.captureDiagnosticEvent(
+      QARIAH_ANALYTICS_EVENTS.VERSE_HIGHLIGHT_SET,
+      {...props},
+    );
+  },
+
+  trackVerseHighlightRemoved(props: VerseHighlightRemovedProps): void {
+    analyticsService.captureDiagnosticEvent(
+      QARIAH_ANALYTICS_EVENTS.VERSE_HIGHLIGHT_REMOVED,
+      {...props},
+    );
+  },
+
+  trackVerseBookmarkToggled(props: VerseBookmarkToggledProps): void {
+    analyticsService.captureDiagnosticEvent(
+      QARIAH_ANALYTICS_EVENTS.VERSE_BOOKMARK_TOGGLED,
       {...props},
     );
   },

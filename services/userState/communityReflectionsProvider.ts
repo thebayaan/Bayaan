@@ -15,6 +15,7 @@
  */
 
 import * as Sentry from '@sentry/react-native';
+import i18n from '@/i18n';
 import type {
   CommunityReflection,
   CommunityReflectionsProvider,
@@ -54,7 +55,10 @@ export function toCommunityReflection(r: AyahReflection): CommunityReflection {
   return {
     id: String(r.id),
     author: {
-      name: r.author.name ?? r.author.username ?? 'Anonymous',
+      name:
+        r.author.name ??
+        r.author.username ??
+        i18n.t('qariah:reflections.anonymous'),
       handle: r.author.username ?? '',
       verified: Boolean(r.author.verified),
     },

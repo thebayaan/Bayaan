@@ -250,14 +250,26 @@ INFO_PLIST="$REPO_ROOT/ios/Qariah/Info.plist"
 ICON_LIGHT="$ICON_DIR/App-Icon-1024x1024@1x.png"
 ICON_DARK="$ICON_DIR/App-Icon-dark-1024x1024@1x.png"
 ICON_TINTED="$ICON_DIR/App-Icon-tinted-1024x1024@1x.png"
+# Sprint 47 (Pass C, Task 7): the home-screen name in each device language.
+# Expo writes ios/Qariah/Supporting/<lang>.lproj/InfoPlist.strings from the
+# app.config.ts `locales` files (i18n/native/ar.json: "قارئة"). A device in
+# that language shows this name instead of CFBundleDisplayName in Info.plist,
+# so the variant patch sets it too. The variant name stays English in every
+# language (the review pack, native-strings.csv rows 2 and 3).
+LOCALIZED_NAME_FILES=()
+for file in "$REPO_ROOT"/ios/Qariah/Supporting/*.lproj/InfoPlist.strings; do
+    if [ -f "$file" ] && grep -q '^CFBundleDisplayName = ' "$file"; then
+        LOCALIZED_NAME_FILES+=("$file")
+    fi
+done
 # The files the variant patch rewrites, in restore order.
-VARIANT_FILES=("$INFO_PLIST" "$ICON_TINTED" "$ICON_DARK" "$ICON_LIGHT" "$PBXPROJ")
+VARIANT_FILES=("$INFO_PLIST" "${LOCALIZED_NAME_FILES[@]}" "$ICON_TINTED" "$ICON_DARK" "$ICON_LIGHT" "$PBXPROJ")
 # The App Group files (Sprint 46, B2): see check_app_groups below.
 APP_ENTITLEMENTS="$REPO_ROOT/ios/Qariah/Qariah.entitlements"
 SHARE_ENTITLEMENTS="$REPO_ROOT/ios/ShareExtension/ShareExtension.entitlements"
 WIDGET_ENTITLEMENTS="$REPO_ROOT/ios/.targets/BayaanWidgetsExtension/generated.entitlements"
 WIDGET_INFO_PLIST="$REPO_ROOT/targets/widgets/Info.plist"
-RECOVERY_CMD="git -C \"$REPO_ROOT\" checkout -- ios/Qariah.xcodeproj/project.pbxproj ios/Qariah/Info.plist ios/Qariah/Images.xcassets/AppIcon.appiconset"
+RECOVERY_CMD="git -C \"$REPO_ROOT\" checkout -- ios/Qariah.xcodeproj/project.pbxproj ios/Qariah/Info.plist ios/Qariah/Supporting ios/Qariah/Images.xcassets/AppIcon.appiconset"
 
 # TECH_DEBT #178 (a), Sprint 46. Prints one line for each sign of a beta
 # identity in the tree: a leftover backup, a beta bundle id, a beta display
@@ -276,6 +288,10 @@ identity_problems() {
     if [ "$display" = "$BETA_DISPLAY_NAME" ] || [ "$display" = "$PUBLIC_BETA_DISPLAY_NAME" ]; then
         echo "  - ios/Qariah/Info.plist CFBundleDisplayName is \"$display\""
     fi
+    for file in "${LOCALIZED_NAME_FILES[@]}"; do
+        grep -qE "^CFBundleDisplayName = \"($BETA_DISPLAY_NAME|$PUBLIC_BETA_DISPLAY_NAME)\";" "$file" 2>/dev/null &&
+            echo "  - ${file#$REPO_ROOT/} has a beta CFBundleDisplayName"
+    done
     for variant in beta public-beta; do
         cmp -s "$ICON_LIGHT" "$REPO_ROOT/assets/branding/ios-light-$variant.png" &&
             echo "  - the light AppIcon is the $variant icon"
@@ -635,7 +651,12 @@ if [ "$BETA" = true ] || [ "$PUBLIC_BETA" = true ]; then
         -e "s|INFOPLIST_KEY_CFBundleDisplayName = [^;]*;|INFOPLIST_KEY_CFBundleDisplayName = \"${DISPLAY_NAME}\";|g" \
         "$PBXPROJ"
     rm -f "$PBXPROJ.tmp"
-    echo -e "${YELLOW}🏷️  Patched CFBundleDisplayName -> ${DISPLAY_NAME} (app + widget)${NC}"
+    # Sprint 47 (Task 7): the per-language names (see LOCALIZED_NAME_FILES).
+    for file in "${LOCALIZED_NAME_FILES[@]}"; do
+        sed -i.tmp -e "s|^CFBundleDisplayName = \".*\";|CFBundleDisplayName = \"${DISPLAY_NAME}\";|" "$file"
+        rm -f "$file.tmp"
+    done
+    echo -e "${YELLOW}🏷️  Patched CFBundleDisplayName -> ${DISPLAY_NAME} (app + widget + ${#LOCALIZED_NAME_FILES[@]} localized)${NC}"
 fi
 
 # Sprint 46 (B2): one App Group for the app and its extensions, for every
@@ -654,6 +675,9 @@ if [ "$DRY_RUN" = true ]; then
     grep 'PRODUCT_BUNDLE_IDENTIFIER' "$PBXPROJ" | sed -E 's/^[[:space:]]+//' | sort | uniq -c
     grep 'INFOPLIST_KEY_CFBundleDisplayName' "$PBXPROJ" | sed -E 's/^[[:space:]]+//' | sort | uniq -c
     echo "      app CFBundleDisplayName = $(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$INFO_PLIST")"
+    for file in "${LOCALIZED_NAME_FILES[@]}"; do
+        echo "      ${file#$REPO_ROOT/ios/Qariah/Supporting/}: $(cat "$file")"
+    done
     echo -e "${YELLOW}   No pod install, no archive, no upload.${NC}"
     exit 0
 fi

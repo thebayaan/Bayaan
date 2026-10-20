@@ -40,6 +40,13 @@ import {
 } from '@/store/verseAnnotationsStore';
 import type {HighlightColor, VerseNote} from '@/types/verse-annotations';
 import type {ReadyVerseSelection} from '@/components/share/rewayahVerseSelection';
+// @ai Qariah (TECH_DEBT #297): one analytics call per user action, after the write.
+import {
+  trackVerseBookmarkToggled,
+  trackVerseHighlightChanged,
+  trackVerseNoteCreated,
+  versesOfSelection,
+} from '@/services/analytics/verseAnnotationEvents';
 
 /** A Hafs selection's keys (none for another rewayah, or while pending). */
 function useHafsKeys(selection: ReadyVerseSelection | null): string[] {
@@ -107,6 +114,7 @@ export async function setSelectionBookmarked(
   const {units, model} = selection;
   if (units && model) {
     await store.setUnitsBookmarked(model, units, bookmarked);
+    trackVerseBookmarkToggled(versesOfSelection(selection), bookmarked); // @ai
     return;
   }
   for (const anchor of selection.anchors) {
@@ -123,6 +131,7 @@ export async function setSelectionBookmarked(
       store.removeBookmark(anchor.key);
     }
   }
+  trackVerseBookmarkToggled(versesOfSelection(selection), bookmarked); // @ai
 }
 
 /**
@@ -138,6 +147,7 @@ export async function setSelectionHighlight(
   const {units, model} = selection;
   if (units && model) {
     await store.setUnitsHighlight(model, units, color);
+    trackVerseHighlightChanged(versesOfSelection(selection), color); // @ai
     return;
   }
   for (const anchor of selection.anchors) {
@@ -155,6 +165,7 @@ export async function setSelectionHighlight(
       store.setHighlight(anchor.key, color, selection.rewayah);
     }
   }
+  trackVerseHighlightChanged(versesOfSelection(selection), color); // @ai
 }
 
 /**
@@ -171,9 +182,11 @@ export async function addSelectionNote(
 ): Promise<VerseNote | null> {
   const {units, model} = selection;
   if (units && model) {
-    return useVerseAnnotationsStore
+    const unitsNote = await useVerseAnnotationsStore
       .getState()
       .addUnitsNote(model, units, content);
+    trackVerseNoteCreated(versesOfSelection(selection)); // @ai
+    return unitsNote;
   }
   const [first] = selection.anchors;
   if (!first) return null;
@@ -190,5 +203,6 @@ export async function addSelectionNote(
   for (const key of keys) {
     store.addNote(key, selection.rewayah);
   }
+  trackVerseNoteCreated(versesOfSelection(selection)); // @ai
   return note;
 }

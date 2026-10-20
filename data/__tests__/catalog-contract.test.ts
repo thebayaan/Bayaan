@@ -6,7 +6,16 @@
  * URLs / wrong ayah ranges. Each assertion maps to a real bug that shipped — see the
  * CLAUDE.md sprint log. Runs automatically as part of `npm run test:ci` (Tier 1+).
  */
+import {execFileSync} from 'node:child_process';
+import {resolve} from 'node:path';
+import {itWithReviewPack} from '@/test-utils/reviewPack';
+
 const catalog: any[] = require('../../assets/data/catalog.json');
+const CATALOG_PATH = resolve(__dirname, '../../assets/data/catalog.json');
+const NAMES_SCRIPT = resolve(
+  __dirname,
+  '../../scripts/catalog-arabic-names.mjs',
+);
 
 describe('catalog data contract (assets/data/catalog.json)', () => {
   it('is a non-empty array', () => {
@@ -73,6 +82,51 @@ describe('catalog data contract (assets/data/catalog.json)', () => {
         }
       }
     }
+    expect(offenders).toEqual([]);
+  });
+
+  itWithReviewPack(
+    'has the Arabic of the review pack (catalog-arabic-names.mjs --check)',
+    () => {
+      // Throws (and so fails) when a reviewed CSV row is not in the catalog.
+      expect(() =>
+        execFileSync(
+          process.execPath,
+          [NAMES_SCRIPT, `--in=${CATALOG_PATH}`, '--check'],
+          {stdio: 'pipe'},
+        ),
+      ).not.toThrow();
+    },
+  );
+
+  // Sprint 47 (Pass C): the Arabic UI shows `name_arabic` for every reciter
+  // and `bio_ar` instead of `bio_en`. Both come from the review pack through
+  // scripts/catalog-arabic-names.mjs; a reciter added without them shows
+  // English in the Arabic app.
+  const ARABIC_LETTER = /\p{Script=Arabic}/u;
+
+  it('every reciter has a name_arabic in Arabic script (S47 Pass C)', () => {
+    const offenders = catalog
+      .filter(
+        r =>
+          typeof r.name_arabic !== 'string' ||
+          r.name_arabic.trim() === '' ||
+          !ARABIC_LETTER.test(r.name_arabic),
+      )
+      .map(r => `${r.slug}: ${JSON.stringify(r.name_arabic)}`);
+    expect(offenders).toEqual([]);
+  });
+
+  it('every reciter with a bio_en has a bio_ar in Arabic script (S47 Pass C)', () => {
+    const offenders = catalog
+      .filter(r => typeof r.bio_en === 'string' && r.bio_en.trim() !== '')
+      .filter(
+        r =>
+          typeof r.bio_ar !== 'string' ||
+          r.bio_ar.trim() === '' ||
+          !ARABIC_LETTER.test(r.bio_ar),
+      )
+      .map(r => `${r.slug}: ${JSON.stringify(r.bio_ar)}`);
     expect(offenders).toEqual([]);
   });
 

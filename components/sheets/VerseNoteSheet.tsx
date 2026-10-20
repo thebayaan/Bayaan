@@ -26,6 +26,8 @@ import {
 } from '@/services/userState/notesSync';
 import * as qfNotes from '@/services/userState/notes';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
+// @ai-start
+import {useTranslation} from 'react-i18next';
 import type {RewayahId} from '@/store/mushafSettingsStore'; // @ai
 // @ai-start
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
@@ -42,10 +44,18 @@ import {
 } from '@/components/share/useVerseSelection';
 import {addSelectionNote} from './verse-actions/selectionAnnotations';
 // @ai-end
+// @ai Qariah (TECH_DEBT #297): note analytics, one call per user action.
+import {
+  trackVerseNoteCreated,
+  trackVerseNoteDeleted,
+  versesOfSaved,
+} from '@/services/analytics/verseAnnotationEvents';
 
+// @ai-start
 export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const {t} = useTranslation(['sheets', 'qariah']);
 
   const verseKey = props.payload?.verseKey ?? '';
   const surahNumber = props.payload?.surahNumber ?? 0;
@@ -276,6 +286,7 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
         for (const vk of allKeys) {
           store.addNote(vk, rewayah); // @ai: the rewayah the row is saved in
         }
+        trackVerseNoteCreated({keys: allKeys, rewayahId: noteRewayah}); // @ai
         pushNewNote(localNote);
       } else {
         // @ai-start
@@ -320,6 +331,10 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
       await syncDeleteToQf(loadedNote);
     }
     await verseAnnotationService.deleteNoteById(noteId);
+    // @ai Qariah (TECH_DEBT #297): the note's own verses, else the payload's.
+    trackVerseNoteDeleted(
+      loadedNote ? versesOfSaved(loadedNote) : {keys: [verseKey]},
+    );
     const remaining =
       await verseAnnotationService.getNotesCountForVerse(verseKey);
     if (remaining === 0) {
@@ -343,8 +358,13 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
         showsVerticalScrollIndicator={false}>
         {/* @ai: the verses in the note's own rewayah numbering, once known */}
         <Text style={styles.title}>
-          {isEditMode ? 'Edit Note' : 'Note'}
-          {verses ? ` for ${verses.label}` : ''}
+          {isEditMode
+            ? verses?.label
+              ? t('note.editTitle', {ref: verses.label})
+              : t('note.editTitleWithoutRef')
+            : verses?.label
+              ? t('note.title', {ref: verses.label})
+              : t('note.titleWithoutRef')}
         </Text>
 
         <View style={styles.ayahContainer}>
@@ -365,7 +385,7 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
           style={styles.textInput}
           value={noteText}
           onChangeText={setNoteText}
-          placeholder="Write your note here..."
+          placeholder={t('note.placeholder')}
           placeholderTextColor={theme.colors.textSecondary}
           multiline
           textAlignVertical="top"
@@ -383,8 +403,7 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
               color={theme.colors.textSecondary}
             />
             <Text style={styles.publishHintText}>
-              Publishing to QuranReflect — visible on QF community surfaces
-              under your name.
+              {t('qariah:note.publishingHint')}
             </Text>
           </View>
         ) : null}
@@ -403,15 +422,16 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
               styles.saveButtonText,
               !canSave && styles.saveButtonTextDisabled,
             ]}>
+            {/* @ai Qariah (QF sync): Reflection labels and the saving state. */}
             {saving
-              ? 'Saving…'
+              ? t('qariah:note.saving')
               : isEditMode
                 ? publish && signedIn
-                  ? 'Update Reflection'
-                  : 'Update Note'
+                  ? t('qariah:note.updateReflection')
+                  : t('note.update')
                 : publish && signedIn
-                  ? 'Publish Reflection'
-                  : 'Save Note'}
+                  ? t('qariah:verseActions.publishReflection')
+                  : t('note.save')}
           </Text>
         </Pressable>
 
@@ -422,13 +442,14 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
               size={moderateScale(18)}
               color="#ff4444"
             />
-            <Text style={styles.deleteButtonText}>Delete Note</Text>
+            <Text style={styles.deleteButtonText}>{t('note.delete')}</Text>
           </Pressable>
         ) : null}
       </ScrollView>
     </ActionSheet>
   );
 };
+// @ai-end
 
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({

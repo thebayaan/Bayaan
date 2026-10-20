@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		05F23008225F44BEA433DED7 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 6AEEADA12DBC4ADCB11C8E52 /* InfoPlist.strings */; };
 		0FF8FC4B5CAC1A19E9554E75 /* ExpoModulesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7AB8C8EA0DA69B5C02423B84 /* ExpoModulesProvider.swift */; };
 		13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 13B07FB51A68108700A75B9A /* Images.xcassets */; };
 		26C4E71844B649C49BF259C4 /* BayaanAppShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5617FCB138BD40EAAD558289 /* BayaanAppShortcuts.swift */; };
@@ -76,6 +77,7 @@
 		1FB930F62071739B3980DDE7 /* libPods-Qariah.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; fileEncoding = 4; includeInIndex = 0; path = "libPods-Qariah.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		3139461F9BFF6AEC14F20982 /* Pods-Qariah.debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Qariah.debug.xcconfig"; path = "Target Support Files/Pods-Qariah/Pods-Qariah.debug.xcconfig"; sourceTree = "<group>"; };
 		5617FCB138BD40EAAD558289 /* BayaanAppShortcuts.swift */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = sourcecode.swift; name = BayaanAppShortcuts.swift; path = Qariah/BayaanAppShortcuts.swift; sourceTree = "<group>"; };
+		6AEEADA12DBC4ADCB11C8E52 /* InfoPlist.strings */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.strings; name = InfoPlist.strings; path = ar.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		70DAE368DBED4F0EA0D4B579 /* ShareExtensionPreprocessor.js */ = {isa = PBXFileReference; explicitFileType = undefined; fileEncoding = undefined; includeInIndex = 0; lastKnownFileType = unknown; name = ShareExtensionPreprocessor.js; path = ShareExtensionPreprocessor.js; sourceTree = "<group>"; };
 		7AB8C8EA0DA69B5C02423B84 /* ExpoModulesProvider.swift */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 1; lastKnownFileType = sourcecode.swift; name = ExpoModulesProvider.swift; path = "Pods/Target Support Files/Pods-Qariah/ExpoModulesProvider.swift"; sourceTree = "<group>"; };
 		AA286B85B6C04FC6940260E9 /* SplashScreen.storyboard */ = {isa = PBXFileReference; fileEncoding = 4; includeInIndex = 0; lastKnownFileType = file.storyboard; name = SplashScreen.storyboard; path = Qariah/SplashScreen.storyboard; sourceTree = "<group>"; };
@@ -207,6 +209,14 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		2E9CD87B548A4F24835EB977 /* ar.lproj */ = {
+			isa = PBXGroup;
+			children = (
+				6AEEADA12DBC4ADCB11C8E52 /* InfoPlist.strings */,
+			);
+			name = ar.lproj;
+			sourceTree = "<group>";
+		};
 		4A6688150532AC538C30D8BD /* ExpoModulesProviders */ = {
 			isa = PBXGroup;
 			children = (
@@ -267,6 +277,7 @@
 			isa = PBXGroup;
 			children = (
 				BB2F792C24A3F905000567C9 /* Expo.plist */,
+				2E9CD87B548A4F24835EB977 /* ar.lproj */,
 			);
 			name = Supporting;
 			path = Qariah/Supporting;
@@ -410,6 +421,7 @@
 				13B07FBF1A68108700A75B9A /* Images.xcassets in Resources */,
 				3E461D99554A48A4959DE609 /* SplashScreen.storyboard in Resources */,
 				846D275FF1C6582659525AA0 /* PrivacyInfo.xcprivacy in Resources */,
+				05F23008225F44BEA433DED7 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -570,12 +582,14 @@
 			inputPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-Qariah/Pods-Qariah-resources.sh",
 				"${PODS_CONFIGURATION_BUILD_DIR}/BayaanCar/BayaanCarIcons.bundle",
+				"${PODS_CONFIGURATION_BUILD_DIR}/EASClient/EASClient_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/EXApplication/ExpoApplication_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/EXConstants/EXConstants.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/EXConstants/ExpoConstants_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/EXUpdates/EXUpdates.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoDevice/ExpoDevice_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoFileSystem/ExpoFileSystem_privacy.bundle",
+				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoLocalization/ExpoLocalization_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoNotifications/ExpoNotifications_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/ExpoSystemUI/ExpoSystemUI_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/RNCAsyncStorage/RNCAsyncStorage_resources.bundle",
@@ -584,6 +598,7 @@
 				"${PODS_CONFIGURATION_BUILD_DIR}/ReachabilitySwift/ReachabilitySwift.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/React-Core/React-Core_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/React-cxxreact/React-cxxreact_privacy.bundle",
+				"${PODS_CONFIGURATION_BUILD_DIR}/React-timing/React-timing_privacy.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/Sentry/Sentry.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/expo-dev-launcher/EXDevLauncher.bundle",
 				"${PODS_CONFIGURATION_BUILD_DIR}/expo-dev-menu/EXDevMenu.bundle",
@@ -591,12 +606,14 @@
 			name = "[CP] Copy Pods Resources";
 			outputPaths = (
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/BayaanCarIcons.bundle",
+				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EASClient_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoApplication_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EXConstants.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoConstants_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EXUpdates.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoDevice_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoFileSystem_privacy.bundle",
+				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoLocalization_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoNotifications_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ExpoSystemUI_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/RNCAsyncStorage_resources.bundle",
@@ -605,6 +622,7 @@
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/ReachabilitySwift.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/React-Core_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/React-cxxreact_privacy.bundle",
+				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/React-timing_privacy.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/Sentry.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EXDevLauncher.bundle",
 				"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/EXDevMenu.bundle",
@@ -837,6 +855,7 @@
 					"$(inherited)",
 					"-DRCT_REMOVE_LEGACY_ARCH=1",
 				);
+				PODFILE_DIR = "$(SRCROOT)";
 				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
@@ -900,6 +919,7 @@
 					"$(inherited)",
 					"-DRCT_REMOVE_LEGACY_ARCH=1",
 				);
+				PODFILE_DIR = "$(SRCROOT)";
 				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
 				SWIFT_ENABLE_EXPLICIT_MODULES = NO;
@@ -972,7 +992,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SKIP_INSTALL = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) BAYAAN_NO_WIDGET_PINNED_RECITER BAYAAN_NO_WIDGET_TASBEEH BAYAAN_NO_WIDGET_RECENTLY_PLAYED BAYAAN_NO_WIDGET_LIBRARY_SHELF BAYAAN_NO_WIDGET_BEDTIME BAYAAN_NO_WIDGET_RECITER_SPOTLIGHT BAYAAN_NO_WIDGET_ADHKAR BAYAAN_NO_WIDGET_HIJRI_DATE BAYAAN_NO_WIDGET_OCCASION BAYAAN_NO_WIDGET_BAYAAN_NOW BAYAAN_NO_WIDGET_LISTENING_ACCESSORY BAYAAN_NO_WIDGET_PLAY_SURAH_CONTROL BAYAAN_NO_FEATURE_ADHKAR BAYAAN_NO_FEATURE_AMBIENT";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) BAYAAN_NO_WIDGET_PINNED_RECITER BAYAAN_NO_WIDGET_TASBEEH BAYAAN_NO_WIDGET_RECENTLY_PLAYED BAYAAN_NO_WIDGET_LIBRARY_SHELF BAYAAN_NO_WIDGET_BEDTIME BAYAAN_NO_WIDGET_RECITER_SPOTLIGHT BAYAAN_NO_WIDGET_ADHKAR BAYAAN_NO_WIDGET_BAYAAN_NOW BAYAAN_NO_WIDGET_LISTENING_ACCESSORY BAYAAN_NO_WIDGET_VERSE_OF_THE_DAY_ACCESSORY BAYAAN_NO_WIDGET_PLAY_SURAH_CONTROL BAYAAN_NO_FEATURE_ADHKAR BAYAAN_NO_FEATURE_AMBIENT";
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
@@ -1019,7 +1039,7 @@
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SKIP_INSTALL = YES;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG BAYAAN_NO_WIDGET_PINNED_RECITER BAYAAN_NO_WIDGET_TASBEEH BAYAAN_NO_WIDGET_RECENTLY_PLAYED BAYAAN_NO_WIDGET_LIBRARY_SHELF BAYAAN_NO_WIDGET_BEDTIME BAYAAN_NO_WIDGET_RECITER_SPOTLIGHT BAYAAN_NO_WIDGET_ADHKAR BAYAAN_NO_WIDGET_HIJRI_DATE BAYAAN_NO_WIDGET_OCCASION BAYAAN_NO_WIDGET_BAYAAN_NOW BAYAAN_NO_WIDGET_LISTENING_ACCESSORY BAYAAN_NO_WIDGET_PLAY_SURAH_CONTROL BAYAAN_NO_FEATURE_ADHKAR BAYAAN_NO_FEATURE_AMBIENT";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG BAYAAN_NO_WIDGET_PINNED_RECITER BAYAAN_NO_WIDGET_TASBEEH BAYAAN_NO_WIDGET_RECENTLY_PLAYED BAYAAN_NO_WIDGET_LIBRARY_SHELF BAYAAN_NO_WIDGET_BEDTIME BAYAAN_NO_WIDGET_RECITER_SPOTLIGHT BAYAAN_NO_WIDGET_ADHKAR BAYAAN_NO_WIDGET_BAYAAN_NOW BAYAAN_NO_WIDGET_LISTENING_ACCESSORY BAYAAN_NO_WIDGET_VERSE_OF_THE_DAY_ACCESSORY BAYAAN_NO_WIDGET_PLAY_SURAH_CONTROL BAYAAN_NO_FEATURE_ADHKAR BAYAAN_NO_FEATURE_AMBIENT";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 5.0;

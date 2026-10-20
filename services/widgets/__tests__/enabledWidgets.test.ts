@@ -12,6 +12,7 @@ type LiveActivityConfig = typeof import('../live-activity/config');
 function withWidgets<T>(
   widgets: string[] | undefined,
   run: (enabled: EnabledWidgets, live: LiveActivityConfig) => T,
+  flags: Record<string, boolean> = {},
 ): T {
   let result: T | undefined;
   let ran = false;
@@ -20,6 +21,12 @@ function withWidgets<T>(
       __esModule: true,
       default: {widgets},
     }));
+    // @ai Qariah: start from upstream's flag values, as the file-level mock
+    // does (this doMock replaces it inside the isolated registry).
+    jest.doMock('@/config/featureFlags', () => {
+      const actual = jest.requireActual('@/test-utils/upstreamFeatureFlags');
+      return {...actual, featureFlags: {...actual.featureFlags, ...flags}};
+    });
     const enabled: EnabledWidgets = require('../enabledWidgets');
     const live: LiveActivityConfig = require('../live-activity/config');
     result = run(enabled, live);
@@ -65,9 +72,9 @@ describe('enabledKinds', () => {
 });
 
 describe('liveActivityMode', () => {
-  it('is on by default', () => {
+  it('is off for Quran playback, even with LiveActivity shipped', () => {
     expect(withWidgets(undefined, (_, live) => live.liveActivityMode())).toBe(
-      'surah',
+      'off',
     );
   });
 
@@ -75,5 +82,29 @@ describe('liveActivityMode', () => {
     expect(
       withWidgets(['ContinueListening'], (_, live) => live.liveActivityMode()),
     ).toBe('off');
+  });
+});
+
+describe('adhkarLiveActivityEnabled', () => {
+  it('is on by default', () => {
+    expect(
+      withWidgets(undefined, (_, live) => live.adhkarLiveActivityEnabled()),
+    ).toBe(true);
+  });
+
+  it('is off when a fork lists LiveActivity out', () => {
+    expect(
+      withWidgets(['ContinueListening'], (_, live) =>
+        live.adhkarLiveActivityEnabled(),
+      ),
+    ).toBe(false);
+  });
+
+  it('is off when the adhkar feature is off', () => {
+    expect(
+      withWidgets(undefined, (_, live) => live.adhkarLiveActivityEnabled(), {
+        adhkar: false,
+      }),
+    ).toBe(false);
   });
 });

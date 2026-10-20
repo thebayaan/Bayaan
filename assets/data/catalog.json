@@ -2,6 +2,7 @@
   {
     "id": "28e402ec-2932-5844-a525-c5d859ff1033",
     "name": "Maryam Amir",
+    "name_arabic": "مريم أمير",
     "date": "2021-09-14T05:09:35.906Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/maryam-amir/photo.jpg?v=1779080237053",
     "recitationsCount": 15,
@@ -102,11 +103,13 @@
     ],
     "country": "United States of America",
     "bio_en": "Hafitha",
+    "bio_ar": "حافظة",
     "slug": "maryam-amir"
   },
   {
     "id": "74cb95c3-3269-5a8b-a21f-fc0416aea79a",
     "name": "Zeina Chewaf",
+    "name_arabic": "زينة الشواف",
     "date": "2021-09-16T05:09:32.906Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/zeina-chewaf/photo.jpg?v=1779080237053",
     "recitationsCount": 9,
@@ -197,11 +200,13 @@
     ],
     "country": "Mauritania",
     "bio_en": "Hafitha, Dubai International Competition",
+    "bio_ar": "حافظة، مشاركة في مسابقة دبي الدولية للقرآن الكريم",
     "slug": "zeina-chewaf"
   },
   {
     "id": "7292090b-3681-5d3e-a550-4ad1405d83cd",
     "name": "Assiatou Jallow",
+    "name_arabic": "آسية جالو",
     "date": "2021-10-14T20:39:13.932Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/assiatou-jallow/photo.jpg?v=1779080237053",
     "recitationsCount": 24,
@@ -347,6 +352,7 @@
   {
     "id": "a887cd93-4673-5f5c-97bc-ec07c95f47f7",
     "name": "Bara'a Mahfouz",
+    "name_arabic": "براءة محفوظ",
     "date": "2021-10-14T22:03:51.804Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/baraa-mahfouz/photo.png?v=1779080237053",
     "recitationsCount": 5,
@@ -401,11 +407,13 @@
     ],
     "country": "Palestine",
     "bio_en": "National Quran competitor, Blind",
+    "bio_ar": "متسابقة في مسابقة وطنية للقرآن الكريم، كفيفة",
     "slug": "baraa-mahfouz"
   },
   {
     "id": "4a8c7fd3-ae35-5f72-9a26-551b1790543c",
     "name": "Meriem Ahmed",
+    "name_arabic": "مريم أحمد",
     "date": "2021-11-15T04:14:49.807Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/meriem-ahmed/photo.jpg?v=1779080237053",
     "recitationsCount": 38,
@@ -675,11 +683,13 @@
     ],
     "country": "Morocco",
     "bio_en": "Hafitha, Quran teacher",
+    "bio_ar": "حافظة، معلّمة قرآن",
     "slug": "meriem-ahmed"
   },
   {
     "id": "f2820f0a-2872-5314-a1aa-4ae508dce54a",
     "name": "Umm Jamaal Ud-Din",
+    "name_arabic": "أم جمال الدين",
     "date": "2021-11-15T04:39:15.127Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/umm-jamaal-ud-din/photo.jpg?v=1779080237053",
     "recitationsCount": 47,
@@ -940,11 +950,13 @@
     ],
     "country": "Australia",
     "bio_en": "Shaykha, Hafitha, Quran teacher, Convert",
+    "bio_ar": "شيخة، حافظة، معلّمة قرآن، اعتنقت الإسلام",
     "slug": "umm-jamaal-ud-din"
   },
   {
     "id": "ee1dc6c7-18ac-54f5-9b08-9b5f07e75620",
     "name": "Farah Amchichou",
+    "name_arabic": "فرح أمشيشو",
     "date": "2021-11-15T04:56:30.155Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/farah-amchichou/photo.jpg?v=1779080237053",
     "recitationsCount": 37,
@@ -1187,6 +1199,7 @@
   {
     "id": "3c6d9e76-fd52-593b-ad55-68afdc1ae826",
     "name": "Farah El Bakkali",
+    "name_arabic": "فرح البقالي",
     "date": "2021-11-15T20:47:14.788Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/farah-el-bakkali/photo.jpg?v=1779080237053",
     "recitationsCount": 44,
@@ -1492,11 +1505,13 @@
     ],
     "country": "Morocco",
     "bio_en": "Hafitha, International Quran Reciter, Ijaza",
+    "bio_ar": "حافظة، قارئة دولية، حاصلة على إجازة",
     "slug": "farah-el-bakkali"
   },
   {
     "id": "d66987d8-2704-5ce5-8d9a-ea12b9237b04",
     "name": "A'tii Qah Suhaimi",
+    "name_arabic": "عتيقة سهيمي",
     "date": "2021-11-15T22:31:55.291Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/atii-qah-suhaimi/photo.png?v=1779080237053",
     "recitationsCount": 27,
@@ -1677,6 +1692,7 @@
   {
     "id": "b1f2a1e1-567a-53bb-a7a2-9f97e0e7cf82",
     "name": "Sa'adah bint Mufadil",
+    "name_arabic": "سعادة بنت مفضل",
     "date": "2021-11-16T04:35:11.481Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/saadah-bint-mufadil/photo.jpg?v=1779080237053",
     "recitationsCount": 10,
@@ -1752,11 +1768,13 @@
     ],
     "country": "Nigeria",
     "bio_en": "Hafitha, Quran Influencer",
+    "bio_ar": "حافظة، صانعة محتوى قرآني",
     "slug": "saadah-bint-mufadil"
   },
   {
     "id": "b339860c-7808-5858-a3da-36958e700142",
     "name": "Wardatun Nisa' Hasan",
+    "name_arabic": "وردة النساء حسن",
     "date": "2021-11-16T04:51:53.312Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/wardatun-nisa-hasan/photo.jpg?v=1779080237053",
     "recitationsCount": 15,
@@ -1881,11 +1899,13 @@
     ],
     "country": "Indonesia",
     "bio_en": "Hafitha, International Quran Winner, Quran teacher",
+    "bio_ar": "حافظة، فائزة في مسابقات دولية للقرآن الكريم، معلّمة قرآن",
     "slug": "wardatun-nisa-hasan"
   },
   {
     "id": "a60e3e2d-d55c-542e-b976-3b789a295a6c",
     "name": "Chaymae Yousfi",
+    "name_arabic": "شيماء اليوسفي",
     "date": "2021-11-17T15:32:23.127Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/chaymae-yousfi/photo.jpg?v=1779080237053",
     "recitationsCount": 12,
@@ -2007,11 +2027,13 @@
     ],
     "country": "Morocco",
     "bio_en": "Hafitha, National Quran Winner",
+    "bio_ar": "حافظة، فائزة في مسابقة وطنية للقرآن الكريم",
     "slug": "chaymae-yousfi"
   },
   {
     "id": "981176b2-8a81-5c04-a2da-aa3b9c182dd0",
     "name": "Hibatullah Abdirashid",
+    "name_arabic": "هبة الله عبد الرشيد",
     "date": "2021-11-17T15:34:53.459Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/hibatullah-abdirashid/photo.jpg?v=1779080237053",
     "recitationsCount": 2,
@@ -2043,11 +2065,13 @@
     ],
     "country": "Somalia",
     "bio_en": "Hafitha, Ijaza, Qiraat 10",
+    "bio_ar": "حافظة، حاصلة على إجازة، مُلمّة بالقراءات العشر",
     "slug": "hibatullah-abdirashid"
   },
   {
     "id": "226ec728-dcfd-5961-8677-6f96b94de44b",
     "name": "Hajar Hniti",
+    "name_arabic": "هاجر الحنيطي",
     "date": "2021-11-18T04:24:45.752Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/hajar-hniti/photo.jpg?v=1779080237053",
     "recitationsCount": 7,
@@ -2124,11 +2148,13 @@
     ],
     "country": "Spain",
     "bio_en": "Shaykha, Hafitha, Ijazaat, Founder Khayrukum",
+    "bio_ar": "شيخة، حافظة، حاصلة على إجازات، مؤسِّسة «خيركم»",
     "slug": "hajar-hniti"
   },
   {
     "id": "6b307d5d-fe20-5286-b937-b49cd5152358",
     "name": "Meriem Guerroumi",
+    "name_arabic": "مريم قرومي",
     "date": "2021-11-18T04:32:40.637Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/meriem-guerroumi/photo.jpg?v=1779080237053",
     "recitationsCount": 11,
@@ -2249,11 +2275,13 @@
     ],
     "country": "Algeria",
     "bio_en": "Hafitha, Competitions Winner, TV Reciter",
+    "bio_ar": "حافظة، فائزة في مسابقات قرآنية، قارئة تلفزيونية",
     "slug": "meriem-guerroumi"
   },
   {
     "id": "7218acbe-e69f-5c33-98a6-5a24f999b7a1",
     "name": "Ruwaida Shabaan Khamis",
+    "name_arabic": "رويدة شعبان خميس",
     "date": "2021-11-18T05:19:42.571Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/ruwaida-shabaan-khamis/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
@@ -2300,11 +2328,13 @@
     ],
     "country": "Tanzania",
     "bio_en": "Hafitha, Blind",
+    "bio_ar": "حافظة، كفيفة",
     "slug": "ruwaida-shabaan-khamis"
   },
   {
     "id": "5159dfa7-bbfb-556f-87ed-708edbecace7",
     "name": "Soumia Almir",
+    "name_arabic": "سمية المير",
     "date": "2021-11-18T18:57:49.475Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/soumia-almir/photo.jpg?v=1779080237053",
     "recitationsCount": 25,
@@ -2499,11 +2529,13 @@
     ],
     "country": "Morocco",
     "bio_en": "National Quran Winner and Reciter",
+    "bio_ar": "قارئة فائزة في مسابقة وطنية للقرآن الكريم",
     "slug": "soumia-almir"
   },
   {
     "id": "aa898ca9-d8c2-5f99-9868-d1876e8fe51d",
     "name": "Sondos Abu Jaish",
+    "name_arabic": "سندس أبو جيش",
     "date": "2021-11-18T22:08:46.832Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/sondos-abu-jaish/photo.jpg?v=1779080237053",
     "recitationsCount": 2,
@@ -2535,11 +2567,13 @@
     ],
     "country": "Palestine",
     "bio_en": "National Quran Competitor, Blind",
+    "bio_ar": "متسابقة في مسابقة وطنية للقرآن الكريم، كفيفة",
     "slug": "sondos-abu-jaish"
   },
   {
     "id": "e37a16b9-a180-52d3-99f0-dc2fe533c436",
     "name": "Abeeer Alhomaidi",
+    "name_arabic": "عبير الحميدي",
     "date": "2021-11-21T17:24:05.157Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/abeeer-alhomaidi/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
@@ -2590,11 +2624,13 @@
     ],
     "country": "Yemen",
     "bio_en": "Shaykha, Hafitha, Ijaza all Qiraat",
+    "bio_ar": "شيخة، حافظة، مُجازة في القراءات كلها",
     "slug": "abeeer-alhomaidi"
   },
   {
     "id": "dfb7e6a3-7235-5285-a87e-b9ac988537a8",
     "name": "Hajjah Maria Ulfah",
+    "name_arabic": "الحاجّة ماريا أولفا",
     "date": "2021-12-01T02:55:27.671Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/hajjah-maria-ulfah/photo.jpg?v=1779080237053",
     "recitationsCount": 114,
@@ -3186,11 +3222,13 @@
     ],
     "country": "Indonesia",
     "bio_en": "Hafitha, Global Reciter, Quran Teacher, Ijazat",
+    "bio_ar": "حافظة، قارئة عالمية، معلّمة قرآن، حاصلة على إجازات",
     "slug": "hajjah-maria-ulfah"
   },
   {
     "id": "5d73b9d3-9a1e-56ee-b53e-baf5995c15c1",
     "name": "Bouchra Ferhat",
+    "name_arabic": "بشرى فرحات",
     "date": "2021-12-05T17:43:25.385Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/bouchra-ferhat/photo.jpg?v=1779080237053",
     "recitationsCount": 42,
@@ -3462,6 +3500,7 @@
   {
     "id": "7be32ec8-ddaa-52a0-8bf8-b2cea0108f05",
     "name": "Khadija Azdad",
+    "name_arabic": "خديجة أزداد",
     "date": "2021-12-05T17:55:29.430Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/khadija-azdad/photo.jpg?v=1790088258078",
     "rewayat": [
@@ -3604,6 +3643,7 @@
   {
     "id": "362a60f0-7699-5750-8c8e-fc51d9917121",
     "name": "Zaynab Talha",
+    "name_arabic": "زينب طلحة",
     "date": "2021-12-05T18:23:25.814Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/zaynab-talha/photo.jpg?v=1779080237053",
     "recitationsCount": 114,
@@ -4195,11 +4235,13 @@
     ],
     "country": "Algeria",
     "bio_en": "Hafitha, Shaykha, Ijazaat, Quran Teacher, Ph.D",
+    "bio_ar": "حافظة، شيخة، حاصلة على إجازات، معلّمة قرآن، دكتوراه",
     "slug": "zaynab-talha"
   },
   {
     "id": "fce4fbec-022b-557d-b951-261bce109a0e",
     "name": "Asma Huda Zubair",
+    "name_arabic": "أسماء هدى زبير",
     "date": "2021-12-09T23:28:43.359Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/asma-huda-zubair/photo.jpg?v=1779080237053",
     "recitationsCount": 10,
@@ -4271,11 +4313,13 @@
     ],
     "country": "Pakistan",
     "bio_en": "Hafitha, Al Huda Institute Instructor in Canada",
+    "bio_ar": "حافظة، مدرّسة في معهد الهدى بكندا",
     "slug": "asma-huda-zubair"
   },
   {
     "id": "a2b6c208-fffe-5fae-a07c-a709453a5d99",
     "name": "Somaya Ait Iguize",
+    "name_arabic": "سمية آيت إكيز",
     "date": "2021-12-10T01:23:50.009Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/somaya-ait-iguize/photo.jpg?v=1779080237053",
     "rewayat": [
@@ -4689,11 +4733,13 @@
     "slug": "somaya-ait-iguize",
     "recitationsCount": 80,
     "country": "Morocco",
-    "bio_en": "Hafitha, Ijazaat, Quran Competitions Winner"
+    "bio_en": "Hafitha, Ijazaat, Quran Competitions Winner",
+    "bio_ar": "حافظة، حاصلة على إجازات، فائزة في مسابقات قرآنية"
   },
   {
     "id": "fd23f3b3-e529-58c2-a795-21e336294916",
     "name": "Hajer Ben Saleh",
+    "name_arabic": "هاجر بن صالح",
     "date": "2021-12-14T15:30:53.419Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/hajer-ben-saleh/photo.jpg?v=1779080237053",
     "recitationsCount": 33,
@@ -4746,11 +4792,13 @@
     ],
     "country": "Tunisia",
     "bio_en": "Hafitha, International Quran Reciter",
+    "bio_ar": "حافظة، قارئة دولية",
     "slug": "hajer-ben-saleh"
   },
   {
     "id": "1113d99c-4860-5e0f-b811-e23beca32511",
     "name": "Chaymae Belhadri",
+    "name_arabic": "شيماء بلحضري",
     "date": "2021-12-14T21:22:55.822Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/chaymae-belhadri/photo.jpg?v=1779080237053",
     "recitationsCount": 24,
@@ -4964,11 +5012,13 @@
     ],
     "country": "Morocco",
     "bio_en": "Quran Competitions and Quran Councils",
+    "bio_ar": "مشاركة في مسابقات ومجالس قرآنية",
     "slug": "chaymae-belhadri"
   },
   {
     "id": "9458bf33-6930-556c-8379-a7c641f45fdc",
     "name": "Farhatul Fairuzah",
+    "name_arabic": "فرحة الفيروزة",
     "date": "2021-12-22T11:44:53.250Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/farhatul-fairuzah/photo.jpg?v=1779080237053",
     "recitationsCount": 12,
@@ -5054,11 +5104,13 @@
     ],
     "country": "Malaysia",
     "bio_en": "Hafitha, International Qariah, Quran TV Host",
+    "bio_ar": "حافظة، قارئة دولية، مقدّمة برامج قرآنية تلفزيونية",
     "slug": "farhatul-fairuzah"
   },
   {
     "id": "db144088-3db7-5912-8dc8-5e2aca4d202e",
     "name": "Hanan Fikri",
+    "name_arabic": "حنان فكري",
     "date": "2021-12-22T12:06:02.955Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/hanan-fikri/photo.jpg?v=1779080237053",
     "recitationsCount": 18,
@@ -5186,11 +5238,13 @@
     ],
     "country": "Morocco",
     "bio_en": "Hafitha, National Quran Reciter",
+    "bio_ar": "حافظة، قارئة على المستوى الوطني",
     "slug": "hanan-fikri"
   },
   {
     "id": "5d1b4f01-1c80-50bf-955a-dd9173e24b02",
     "name": "Iman Saeed",
+    "name_arabic": "إيمان سعيد",
     "date": "2021-12-23T13:56:38.730Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/iman-saeed/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
@@ -5241,11 +5295,13 @@
     ],
     "country": "Canada",
     "bio_en": "Quran Student, Down syndrome",
+    "bio_ar": "طالبة قرآن، من ذوات متلازمة داون",
     "slug": "iman-saeed"
   },
   {
     "id": "161243a6-0acc-5034-822f-bcc4b320aeec",
     "name": "Fatima Zahrae Elmrabet",
+    "name_arabic": "فاطمة الزهراء المرابط",
     "date": "2022-01-07T23:56:18.397Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/fatima-zahrae-elmrabet/photo.jpg?v=1779080237053",
     "recitationsCount": 15,
@@ -5346,11 +5402,13 @@
     ],
     "country": "Morocco",
     "bio_en": "Hafitha, International Quran Winner, Ijaza, Quran teacher",
+    "bio_ar": "حافظة، فائزة في مسابقات دولية للقرآن الكريم، حاصلة على إجازة، معلّمة قرآن",
     "slug": "fatima-zahrae-elmrabet"
   },
   {
     "id": "b07192af-680b-5907-bda8-8d35fa671436",
     "name": "Chaima Belmerabta",
+    "name_arabic": "شيماء بلمرابطة",
     "date": "2022-01-09T17:41:34.438Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/chaima-belmerabta/photo.jpg?v=1779080237053",
     "recitationsCount": 8,
@@ -5436,11 +5494,13 @@
     ],
     "country": "Algeria",
     "bio_en": "Hafitha, Ijazaat, Quran teacher, TV Reciter",
+    "bio_ar": "حافظة، حاصلة على إجازات، معلّمة قرآن، قارئة تلفزيونية",
     "slug": "chaima-belmerabta"
   },
   {
     "id": "300bfcd3-ec9a-5547-8628-dc8246c9b418",
     "name": "Rawan Dwaik",
+    "name_arabic": "روان دويك",
     "date": "2022-01-13T01:02:13.010Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/rawan-dwaik/photo.jpg?v=1779080237053",
     "recitationsCount": 13,
@@ -5527,11 +5587,13 @@
     ],
     "country": "Jordan",
     "bio_en": "First recorded Hafitha with Down syndrome",
+    "bio_ar": "أول حافظة موثَّقة للقرآن الكريم من ذوات متلازمة داون",
     "slug": "rawan-dwaik"
   },
   {
     "id": "000bd357-de1b-5fd7-8509-88af7dcc5fc7",
     "name": "Fatima Ezzahrae Zabouga",
+    "name_arabic": "فاطمة الزهراء زبوقة",
     "date": "2022-01-19T06:09:11.419Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/fatima-ezzahrae-zabouga/photo.jpg?v=1779080237053",
     "recitationsCount": 9,
@@ -5626,11 +5688,13 @@
     ],
     "country": "Morocco",
     "bio_en": "Hafitha, Competitions, TV Reciter",
+    "bio_ar": "حافظة، مشاركة في مسابقات قرآنية، قارئة تلفزيونية",
     "slug": "fatima-ezzahrae-zabouga"
   },
   {
     "id": "e4590498-752c-575a-b67f-de50e797efa0",
     "name": "Hanan Bezziou",
+    "name_arabic": "حنان بزيو",
     "date": "2022-01-20T05:32:07.210Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/hanan-bezziou/photo.jpg?v=1779080237053",
     "recitationsCount": 30,
@@ -5818,11 +5882,13 @@
     ],
     "country": "Algeria",
     "bio_en": "Hafitha, Ijazaaat, Quran teacher, Competitions Winner",
+    "bio_ar": "حافظة، حاصلة على إجازات، معلّمة قرآن، فائزة في مسابقات قرآنية",
     "slug": "hanan-bezziou"
   },
   {
     "id": "78389467-97d6-51c0-810e-ff80e02f2ef0",
     "name": "Ruweyda Kassim Mohamed",
+    "name_arabic": "رويدة قاسم محمد",
     "date": "2022-01-26T21:28:39.468Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/ruweyda-kassim-mohamed/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
@@ -5889,11 +5955,13 @@
     ],
     "country": "United States of America",
     "bio_en": "Hafitha, 2nd place Winner Dubai International Competition",
+    "bio_ar": "حافظة، المركز الثاني في مسابقة دبي الدولية للقرآن الكريم",
     "slug": "ruweyda-kassim-mohamed"
   },
   {
     "id": "d0dde169-1390-5963-88bc-0136e2fc9e23",
     "name": "Chaimae Zaroual",
+    "name_arabic": "شيماء زروال",
     "date": "2022-02-11T01:20:08.387Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/chaimae-zaroual/photo.jpg?v=1779080237053",
     "recitationsCount": 14,
@@ -6005,11 +6073,13 @@
     ],
     "country": "Morocco",
     "bio_en": "Hafitha, Ijaza, Quran Competitions, TV Reciter",
+    "bio_ar": "حافظة، حاصلة على إجازة، مشاركة في مسابقات قرآنية، قارئة تلفزيونية",
     "slug": "chaimae-zaroual"
   },
   {
     "id": "b71f602f-318f-5f26-9cf7-29cc0239cddd",
     "name": "Nura Ahmed",
+    "name_arabic": "نورة أحمد",
     "date": "2022-02-11T01:52:11.697Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/nura-ahmed/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
@@ -6076,11 +6146,13 @@
     ],
     "country": "United States of America",
     "bio_en": "Hafitha, Dubai International Quran Winner",
+    "bio_ar": "حافظة، فائزة في مسابقة دبي الدولية للقرآن الكريم",
     "slug": "nura-ahmed"
   },
   {
     "id": "84ed7bfd-ce83-5b4d-9835-70009f01ae98",
     "name": "Ramla Hasan",
+    "name_arabic": "رملة حسن",
     "date": "2022-02-12T23:33:58.833Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/ramla-hasan/photo.jpg?v=1779080237053",
     "rewayat": [
@@ -6395,11 +6467,13 @@
     "slug": "ramla-hasan",
     "recitationsCount": 85,
     "country": "Finland",
-    "bio_en": "Hafitha, Winner International Dubai Quran Competition"
+    "bio_en": "Hafitha, Winner International Dubai Quran Competition",
+    "bio_ar": "حافظة، فائزة في مسابقة دبي الدولية للقرآن الكريم"
   },
   {
     "id": "c60599f7-4b7a-5bc6-a916-a227420ea60c",
     "name": "Rogayah Sulang",
+    "name_arabic": "رقية سولونغ",
     "date": "2022-02-18T23:14:45.665Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/rogayah-sulang/photo.jpg?v=1779080237053",
     "recitationsCount": 1,
@@ -6426,11 +6500,13 @@
     ],
     "country": "Malaysia",
     "bio_en": "Hafitha, International Quran Winner 1966",
+    "bio_ar": "حافظة، فائزة في مسابقة دولية للقرآن الكريم عام 1966",
     "slug": "rogayah-sulang"
   },
   {
     "id": "7dda65c3-5222-5ca3-92dd-c6bb9e11c36b",
     "name": "Rahmas Abdullah",
+    "name_arabic": "رحمس عبد الله",
     "date": "2022-02-19T04:10:09.667Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/rahmas-abdullah/photo.jpg?v=1779080237053",
     "recitationsCount": 7,
@@ -6515,11 +6591,13 @@
     ],
     "country": "Malaysia",
     "bio_en": "Hafitha, Ijazaat, International Qariah, Quran teacher",
+    "bio_ar": "حافظة، حاصلة على إجازات، قارئة دولية، معلّمة قرآن",
     "slug": "rahmas-abdullah"
   },
   {
     "id": "2eb2f068-86c8-5805-998c-a00041308368",
     "name": "Munira Abduh رحمها الله (~1920s)",
+    "name_arabic": "منيرة عبده رحمها الله (عشرينيات القرن العشرين)",
     "date": "2022-02-21T01:29:10.683Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/munira-abduh/photo.jpg?v=1779080237053",
     "recitationsCount": 2,
@@ -6559,11 +6637,13 @@
     ],
     "country": "Egypt",
     "bio_en": "Reciter Egyptian Quran Radio, Blind, رحمها الله",
+    "bio_ar": "قارئة في الإذاعة المصرية، كفيفة، رحمها الله",
     "slug": "munira-abduh-1920s"
   },
   {
     "id": "a6531425-993b-5744-8618-827f8ad04aeb",
     "name": "Sakina Hassan رحمها الله (~1920s)",
+    "name_arabic": "سكينة حسن رحمها الله (عشرينيات القرن العشرين)",
     "date": "2022-02-21T02:27:12.028Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/sakina-hassan/photo.jpg?v=1779080237053",
     "recitationsCount": 3,
@@ -6612,11 +6692,13 @@
     ],
     "country": "Egypt",
     "bio_en": "Reciter Egyptian Quran Radio, رحمها الله",
+    "bio_ar": "قارئة في الإذاعة المصرية، رحمها الله",
     "slug": "sakina-hassan-1920s"
   },
   {
     "id": "73b70e08-7804-5a69-ba03-6e954d99b13a",
     "name": "Layla Hasan رحمها الله (~1980s)",
+    "name_arabic": "ليلى حسن رحمها الله (ثمانينيات القرن العشرين)",
     "date": "2022-02-21T04:35:17.970Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/layla-hasan/photo.jpg?v=1779080237053",
     "recitationsCount": 33,
@@ -6919,11 +7001,13 @@
     ],
     "country": "Egypt",
     "bio_en": "Hafitha, Public Qariah in Cairo رحمها الله Combination of Qiraat (for recitation not prayer)",
+    "bio_ar": "حافظة، قارئة معروفة في القاهرة، رحمها الله. تجمع القراءات (للتلاوة لا للصلاة)",
     "slug": "layla-hasan-1980s"
   },
   {
     "id": "bc5ef50d-de32-598d-805b-25ff1755857c",
     "name": "Nawal Rifai",
+    "name_arabic": "نوال الرفاعي",
     "date": "2022-02-23T06:44:27.428Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/nawal-rifai/photo.jpg?v=1779080237053",
     "recitationsCount": 21,
@@ -7118,11 +7202,13 @@
     ],
     "country": "Egypt",
     "bio_en": "Hafitha, Famous Qariah, Blind",
+    "bio_ar": "حافظة، قارئة مشهورة، كفيفة",
     "slug": "nawal-rifai"
   },
   {
     "id": "f2b975d5-14e4-5c18-bfa6-29e6eab550b2",
     "name": "Shaykha Mabrooka رحمها الله  (~1910s)",
+    "name_arabic": "الشيخة مبروكة رحمها الله (العقد الثاني من القرن العشرين)",
     "date": "2022-02-23T22:16:34.173Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/shaykha-mabrooka/photo.jpg?v=1779080237053",
     "recitationsCount": 1,
@@ -7153,11 +7239,13 @@
     ],
     "country": "Egypt",
     "bio_en": "رحمها الله",
+    "bio_ar": "رحمها الله",
     "slug": "shaykha-mabrooka-1910s"
   },
   {
     "id": "478a7bd6-f9e4-5298-92e8-3960e91d246c",
     "name": "Nor Azrah Ayub",
+    "name_arabic": "نور عزرة أيوب",
     "date": "2022-02-24T20:22:29.696Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/nor-azrah-ayub/photo.jpg?v=1779080237053",
     "recitationsCount": 5,
@@ -7224,11 +7312,13 @@
     ],
     "country": "Malaysia",
     "bio_en": "Haftiha, International Qariah and Competitions Winner",
+    "bio_ar": "حافظة، قارئة دولية وفائزة في مسابقات قرآنية",
     "slug": "nor-azrah-ayub"
   },
   {
     "id": "fb3f7cc1-1157-5d93-b37d-4667c7824960",
     "name": "Mariama Bah",
+    "name_arabic": "مريم باه",
     "date": "2022-02-24T20:23:19.321Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/mariama-bah/photo.jpg?v=1779080237053",
     "recitationsCount": 9,
@@ -7315,11 +7405,13 @@
     ],
     "country": "Guinea",
     "bio_en": "Hafitha, Dubai International Competition",
+    "bio_ar": "حافظة، مشاركة في مسابقة دبي الدولية للقرآن الكريم",
     "slug": "mariama-bah"
   },
   {
     "id": "2902a68d-4d6c-585b-89f9-0a7b9d30baca",
     "name": "Sabaha Salik",
+    "name_arabic": "صباحة سالك",
     "date": "2022-02-26T04:50:02.898Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/sabaha-salik/photo.jpg?v=1790060409852",
     "rewayat": [
@@ -7401,11 +7493,13 @@
     "slug": "sabaha-salik",
     "recitationsCount": 8,
     "country": "Philippines",
-    "bio_en": "International Quran Reciter, Winner Quran Competitions"
+    "bio_en": "International Quran Reciter, Winner Quran Competitions",
+    "bio_ar": "قارئة دولية، فائزة في مسابقات قرآنية"
   },
   {
     "id": "f3c89975-66d9-5572-a484-28d4e323efc1",
     "name": "Sadie Oumar Abakar",
+    "name_arabic": "سعدية عمر أبكر",
     "date": "2022-02-26T06:18:15.822Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/sadie-oumar-abakar/photo.jpg?v=1779080237053",
     "recitationsCount": 10,
@@ -7497,11 +7591,13 @@
     ],
     "country": "Cameroon",
     "bio_en": "Hafitha, Dubai International Quran Competition",
+    "bio_ar": "حافظة، مشاركة في مسابقة دبي الدولية للقرآن الكريم",
     "slug": "sadie-oumar-abakar"
   },
   {
     "id": "07df9dad-fa69-5a47-a8e6-2535c58b7ad1",
     "name": "Saima Yaqoob",
+    "name_arabic": "صائمة يعقوب",
     "date": "2022-02-27T16:26:59.443Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/saima-yaqoob/photo.jpg?v=1779080237053",
     "recitationsCount": 45,
@@ -7804,11 +7900,13 @@
     ],
     "country": "Pakistan",
     "bio_en": "Ijazaat 10 Qiraat",
+    "bio_ar": "مُجازة في القراءات العشر",
     "slug": "saima-yaqoob"
   },
   {
     "id": "c1de6a3f-660a-56f1-8fa5-54748dc049ba",
     "name": "Muna Abdifatar Abdifarah",
+    "name_arabic": "منى عبدي فاتار عبدي فرح",
     "date": "2022-03-01T20:19:15.303Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/muna-abdifatar/photo.jpg?v=1779080237053",
     "recitationsCount": 63,
@@ -8169,11 +8267,13 @@
     ],
     "country": "Kenya",
     "bio_en": "Hafitha, 3rd International Winner Dubai",
+    "bio_ar": "حافظة، المركز الثالث في مسابقة دبي الدولية للقرآن الكريم",
     "slug": "muna-abdifatar-abdifarah"
   },
   {
     "id": "e5bf3680-839c-514f-af50-afbb4b7c1558",
     "name": "Umi Kalthoom Binti Md Zin",
+    "name_arabic": "أم كلثوم بنت محمد زين",
     "date": "2022-03-01T20:39:54.885Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/umi-kalthoom-binti-md-zin/photo.jpg?v=1779080237053",
     "recitationsCount": 9,
@@ -8272,11 +8372,13 @@
     ],
     "country": "Malaysia",
     "bio_en": "Hafitha, International Qariah, Quran teacher",
+    "bio_ar": "حافظة، قارئة دولية، معلّمة قرآن",
     "slug": "umi-kalthoom-binti-md-zin"
   },
   {
     "id": "113cb62f-81e3-521a-b3b6-093ff8a6694b",
     "name": "Zainab Tanimu Zailani",
+    "name_arabic": "زينب تانيمو زيلاني",
     "date": "2022-03-04T05:54:19.496Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/zainab-tanimu-zailani/photo.jpg?v=1779080237053",
     "recitationsCount": 8,
@@ -8374,11 +8476,13 @@
     ],
     "country": "Nigeria",
     "bio_en": "Hafitha, Qiraat, Ijazaat, International Qariah",
+    "bio_ar": "حافظة، مُلمّة بالقراءات، حاصلة على إجازات، قارئة دولية",
     "slug": "zainab-tanimu-zailani"
   },
   {
     "id": "da3a75f5-b676-5301-85ea-7eaff6c39d73",
     "name": "Aisha Muhammad Auwal",
+    "name_arabic": "عائشة محمد أول",
     "date": "2022-03-04T22:17:43.013Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/aisha-muhammad-auwal/photo.jpg?v=1779080237053",
     "recitationsCount": 25,
@@ -8597,11 +8701,13 @@
     ],
     "country": "Nigeria",
     "bio_en": "Hafitha, Quran Competitions Winner",
+    "bio_ar": "حافظة، فائزة في مسابقات قرآنية",
     "slug": "aisha-muhammad-auwal"
   },
   {
     "id": "d2ea3b92-e466-5ff4-bd21-40a65c06b28e",
     "name": "Fatima Omar Haroon Yunus",
+    "name_arabic": "فاطمة عمر هارون يونس",
     "date": "2022-03-07T19:04:30.118Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/fatima-omar-haroon-yunus/photo.jpg?v=1779080237053",
     "recitationsCount": 6,
@@ -8673,11 +8779,13 @@
     ],
     "country": "Nigeria",
     "bio_en": "Hafitha, International Qariah",
+    "bio_ar": "حافظة، قارئة دولية",
     "slug": "fatima-omar-haroon-yunus"
   },
   {
     "id": "6aa01048-d1ef-5925-92d6-4e313a5d7300",
     "name": "Zahiyya Sharkas رحمها الله (~2010s)",
+    "name_arabic": "زاهية شركس رحمها الله (العقد الثاني من القرن الحادي والعشرين)",
     "date": "2022-03-10T06:23:09.898Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/zahiyya-sharkas/photo.jpg?v=1779080237053",
     "recitationsCount": 10,
@@ -8831,11 +8939,13 @@
     ],
     "country": "Egypt",
     "bio_en": "رحمها الله",
+    "bio_ar": "رحمها الله",
     "slug": "zahiyya-sharkas-2010s"
   },
   {
     "id": "7d809aa0-3f4d-5501-a76f-ace902957f7a",
     "name": "Wadouda Badr رحمها الله (~1920s)",
+    "name_arabic": "ودودة بدر رحمها الله (عشرينيات القرن العشرين)",
     "date": "2022-03-12T18:46:41.967Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/wadouda-badr/photo.jpg?v=1779080237053",
     "recitationsCount": 1,
@@ -8866,11 +8976,13 @@
     ],
     "country": "Egypt",
     "bio_en": "رحمها الله",
+    "bio_ar": "رحمها الله",
     "slug": "wadouda-badr-1920s"
   },
   {
     "id": "30e07ba5-0a1d-5b1a-8175-c3bd81365912",
     "name": "Anwar Mansour رحمها الله (~2010s)",
+    "name_arabic": "أنوار منصور رحمها الله (العقد الثاني من القرن الحادي والعشرين)",
     "date": "2022-03-19T14:44:57.439Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/anwar-mansour/photo.jpg?v=1779080237053",
     "recitationsCount": 7,
@@ -8947,11 +9059,13 @@
     ],
     "country": "Egypt",
     "bio_en": "رحمها الله",
+    "bio_ar": "رحمها الله",
     "slug": "anwar-mansour-2010s"
   },
   {
     "id": "9327647a-30a7-5d6a-8178-4212e9a1085c",
     "name": "Wadouda AlManialawia رحمها الله (~1920s)",
+    "name_arabic": "ودودة المنيلاوية رحمها الله (عشرينيات القرن العشرين)",
     "date": "2022-03-19T16:28:27.044Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/wadouda-almanialawia/photo.jpg?v=1779080237053",
     "recitationsCount": 1,
@@ -8982,11 +9096,13 @@
     ],
     "country": "Egypt",
     "bio_en": "رحمها الله",
+    "bio_ar": "رحمها الله",
     "slug": "wadouda-almanialawia-1920s"
   },
   {
     "id": "dca80438-75b5-5e53-8c13-b222fe887b66",
     "name": "Hajar Boussaq",
+    "name_arabic": "هاجر بوساق",
     "date": "2022-03-31T15:29:20.861Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/hajar-boussaq/photo.jpg?v=1779080237053",
     "recitationsCount": 44,
@@ -9268,11 +9384,13 @@
     ],
     "country": "Morocco",
     "bio_en": "Global Hafitha, Ijaza, Judge at Quran Competitions",
+    "bio_ar": "حافظة معروفة عالميًا، حاصلة على إجازة، محكّمة في مسابقات قرآنية",
     "slug": "hajar-boussaq"
   },
   {
     "id": "6880e535-a55b-54c6-be8f-16037a508f55",
     "name": "Faridah Mat Saman",
+    "name_arabic": "فريدة مت سامن",
     "date": "2022-05-31T03:09:03.038Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/faridah-mat-saman/photo.jpg?v=1779080237053",
     "recitationsCount": 8,
@@ -9366,11 +9484,13 @@
     ],
     "country": "Malaysia",
     "bio_en": "9x International Winner, Master reciter",
+    "bio_ar": "فائزة 9 مرات في مسابقات دولية، قارئة متقنة",
     "slug": "faridah-mat-saman"
   },
   {
     "id": "dd1d9f9f-28ab-5f32-8a09-809aeefda451",
     "name": "Safa Ghoulem",
+    "name_arabic": "صفاء غلام",
     "date": "2024-11-30T06:05:32.977Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/safa-ghoulem/photo.jpg?v=1779080237053",
     "recitationsCount": 25,
@@ -9437,11 +9557,13 @@
     ],
     "country": "Tunisia",
     "bio_en": "Hafitha, International Quran Reciter, Quran teacher",
+    "bio_ar": "حافظة، قارئة دولية، معلّمة قرآن",
     "slug": "safa-ghoulem"
   },
   {
     "id": "6ca6a392-199b-5dcd-b346-c30fb214387c",
     "name": "Maryam from Elgo Academy",
+    "name_arabic": "مريم من أكاديمية Elgo",
     "slug": "maryam-elgo-academy",
     "date": "2024-12-14T19:03:06.323Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/maryam-elgo-academy/photo.jpg?v=1780292186606",
@@ -10030,11 +10152,13 @@
     ],
     "country": "Spain",
     "bio_en": "Reciter affiliated with Elgo Academy. Provides Spanish-language Quran translation recitations.",
+    "bio_ar": "قارئة في أكاديمية Elgo، تقدّم تلاوات لترجمة معاني القرآن الكريم باللغة الإسبانية.",
     "translation": "Spanish"
   },
   {
     "id": "86a9b0ed-0d24-5e48-bce5-d77504fe1683",
     "name": "Ameera Al-Mutawakil",
+    "name_arabic": "أميرة المتوكل",
     "slug": "ameera-al-mutawakil",
     "date": "2025-02-18T16:46:14.791Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/ameera-al-mutawakil/photo.jpg?v=1780292186606",
@@ -10337,11 +10461,13 @@
     ],
     "country": "United States of America",
     "bio_en": "English-translation Quran reciter using the M.A.S. Abdul Haleem translation.",
+    "bio_ar": "قارئة لترجمة معاني القرآن الكريم بالإنجليزية، بترجمة محمد عبد الحليم (M.A.S. Abdel Haleem).",
     "translation": "English"
   },
   {
     "id": "bf460714-e731-5548-afbd-a930241c42fc",
     "name": "Hayrunnisa Yengilmes",
+    "name_arabic": "خير النساء ينغيلمس",
     "slug": "hayrunnisa-yengilmes",
     "date": "2026-05-15T05:24:57.127Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/hayrunnisa-yengilmes/photo.jpg?v=1780292186606",
@@ -10488,11 +10614,13 @@
       }
     ],
     "country": "East Turkistan",
-    "bio_en": "Quran teacher."
+    "bio_en": "Quran teacher.",
+    "bio_ar": "معلّمة قرآن."
   },
   {
     "id": "0090a859-a98f-5c7c-a979-ffd5fb0d0a6c",
     "name": "Elizaveta Mikhailovna Skulskaia",
+    "name_arabic": "إليزافيتا ميخائيلوفنا سكولسكايا",
     "slug": "elizaveta-skulskaia",
     "date": "2026-05-15T05:24:57.847Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/elizaveta-skulskaia/photo.jpg?v=1780292186606",
@@ -10616,11 +10744,13 @@
     ],
     "country": "Russia",
     "bio_en": "Russian-language Quran translation reciter using Elmir Kuliev's translation.",
+    "bio_ar": "قارئة لترجمة معاني القرآن الكريم بالروسية، بترجمة إلمير قولييف (Elmir Kuliev).",
     "translation": "Russian"
   },
   {
     "id": "553d737c-6633-4ccc-811b-ff1759ac8cd6",
     "name": "Samia Mubarak",
+    "name_arabic": "سامية مبارك",
     "date": "2026-09-22T16:53:53.863Z",
     "image_url": "https://new.qariah-storage.xyz/reciters/samia-mubarak/photo.jpg?v=1790096381891",
     "rewayat": [
@@ -10652,8 +10782,9 @@
     ],
     "slug": "samia-mubarak",
     "recitationsCount": 2,
-    "country": "USA",
+    "country": "United States of America",
     "bio_en": "Hafidha, Ijaza, Quran Teacher",
+    "bio_ar": "حافظة، حاصلة على إجازة، معلّمة قرآن",
     "honored": false,
     "paradise": false
   }

@@ -12,6 +12,8 @@ import Color from 'color';
 import {HIGHLIGHT_COLORS, HighlightColor} from '@/types/verse-annotations';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
 // @ai-start
+import {latinLetterSpacing} from '@/utils/rtl';
+import {useTranslation} from 'react-i18next';
 import {
   selectionPreviewProps,
   type ReadyVerseSelection,
@@ -40,12 +42,14 @@ interface HighlightContentProps {
   onDone: () => void;
 }
 
+// @ai-start
 export const HighlightContent: React.FC<HighlightContentProps> = ({
   selection, // @ai
   onDone,
 }) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const {t} = useTranslation('sheets');
 
   // @ai-start
   const {rewayah} = selection;
@@ -65,9 +69,12 @@ export const HighlightContent: React.FC<HighlightContentProps> = ({
     [selection, onDone],
   );
 
+  // A tap on the colour that is already set changes nothing: no write, and
+  // no verse_highlight_set event (Sprint 47 review). // @ai
   const handleSelectColor = useCallback(
-    (color: HighlightColor) => writeHighlight(color),
-    [writeHighlight],
+    (color: HighlightColor) =>
+      color === currentColor ? onDone() : writeHighlight(color),
+    [currentColor, onDone, writeHighlight],
   );
 
   const handleRemove = useCallback(
@@ -86,7 +93,7 @@ export const HighlightContent: React.FC<HighlightContentProps> = ({
         />
       </View>
 
-      <Text style={styles.sectionLabel}>CHOOSE COLOR</Text>
+      <Text style={styles.sectionLabel}>{t('highlight.chooseColor')}</Text>
       <View style={styles.card}>
         <View style={styles.colorsGrid}>
           {COLORS.map(([name, hex]) => {
@@ -117,13 +124,15 @@ export const HighlightContent: React.FC<HighlightContentProps> = ({
           ]}
           onPress={handleRemove}>
           <Feather name="x-circle" size={moderateScale(16)} color="#ff4444" />
-          <Text style={styles.removeButtonText}>Remove Highlight</Text>
+          <Text style={styles.removeButtonText}>{t('highlight.remove')}</Text>
         </Pressable>
       ) : null}
     </View>
   );
 };
+// @ai-end
 
+// @ai-start
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
     previewCard: {
@@ -138,7 +147,7 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(10),
       fontFamily: 'Manrope-SemiBold',
       color: Color(theme.colors.textSecondary).alpha(0.5).toString(),
-      letterSpacing: 1.2,
+      letterSpacing: latinLetterSpacing(1.2),
       marginBottom: moderateScale(4),
       marginLeft: moderateScale(2),
     },
@@ -184,3 +193,4 @@ const createStyles = (theme: Theme) =>
       color: '#ff4444',
     },
   });
+// @ai-end

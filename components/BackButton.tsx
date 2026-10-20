@@ -4,6 +4,9 @@ import {Feather} from '@expo/vector-icons';
 import {ScaledSheet, moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
 import {useNavigation} from 'expo-router';
+// @ai-start
+import {flipX} from '@/utils/rtl';
+// @ai-end
 
 interface BackButtonProps {
   onPress?: () => void;
@@ -11,6 +14,7 @@ interface BackButtonProps {
   iconSize?: number;
 }
 
+// @ai-start
 export const BackButton: React.FC<BackButtonProps> = ({
   onPress,
   style,
@@ -38,10 +42,12 @@ export const BackButton: React.FC<BackButtonProps> = ({
         name="arrow-left"
         color={theme.colors.text}
         size={moderateScale(iconSize)}
+        style={flipX}
       />
     </Pressable>
   );
 };
+// @ai-end
 
 const styles = ScaledSheet.create({
   backButton: {

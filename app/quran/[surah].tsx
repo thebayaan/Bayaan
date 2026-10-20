@@ -1,7 +1,7 @@
 // app/quran/[surah].tsx
 import React, {useSyncExternalStore} from 'react';
 import {ActivityIndicator, StyleSheet, View} from 'react-native';
-import {Redirect, useLocalSearchParams} from 'expo-router';
+import {useLocalSearchParams} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {
@@ -9,6 +9,9 @@ import {
   type MushafPreloadState,
 } from '@/services/mushaf/MushafPreloadService';
 import {resolveQuranLink} from '@/utils/quranLink';
+// @ai-start
+import {ReaderLinkRedirect} from '@/components/mushaf/ReaderLinkRedirect';
+// @ai-end
 
 const subscribePreload = (listener: () => void): (() => void) =>
   mushafPreloadService.subscribe(listener);
@@ -34,7 +37,8 @@ export default function QuranSurahLink(): React.ReactElement {
     preloadState === 'ready' || preloadState === 'failed',
   );
   if (resolution.status === 'ready') {
-    return <Redirect href={{pathname: '/mushaf', params: resolution.params}} />;
+    // @ai Qariah (#282): to the open reader, if there is one (not a second).
+    return <ReaderLinkRedirect params={resolution.params} />;
   }
   return (
     <View style={[styles.loading, {backgroundColor: theme.colors.background}]}>

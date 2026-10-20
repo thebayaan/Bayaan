@@ -13,6 +13,8 @@
  * Components consume via the useAuth() hook.
  */
 
+import * as Sentry from '@sentry/react-native';
+import {classifySignInFailure} from '@/services/analytics/signInFunnel';
 import React, {
   createContext,
   useCallback,
@@ -27,7 +29,11 @@ export type AuthStatus = 'loading' | 'unauthenticated' | 'authenticated';
 
 export interface AuthContextValue {
   status: AuthStatus;
-  /** Last error from signIn(), cleared on next attempt. Null when no error. */
+  /**
+   * Last error from signIn(), cleared on next attempt. Null when no error.
+   * Technical English for the sign-in telemetry (`signInFunnel.ts`); screens
+   * show `qariah:auth.signInFailed` instead of this text. // @ai
+   */
   lastError: string | null;
   /**
    * M1 (TECH_DEBT #244) — true when the last token refresh failed with a
@@ -116,7 +122,18 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
     } else {
       setStatus('unauthenticated');
       // Cancellation is not an error from the user's perspective.
-      if (!result.cancelled && result.error) setLastError(result.error);
+      if (!result.cancelled && result.error) {
+        setLastError(result.error);
+        // @ai Qariah (Sprint 47 review): screens show a localized sentence, so
+        // a later error report carries the failure class. Never the raw text:
+        // it can hold a token-endpoint body (signInFunnel.ts).
+        Sentry.addBreadcrumb({
+          category: 'auth',
+          level: 'warning',
+          message: 'signIn failed',
+          data: {reason: classifySignInFailure(result.error)},
+        });
+      }
       if (__DEV__) console.log('[auth-trace] signIn:status=unauthenticated');
     }
   }, []);

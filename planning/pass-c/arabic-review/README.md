@@ -10,8 +10,8 @@ A native speaker must review it before the Pass C Arabic beta. Claude drafted it
 | `arabic-review-2026-10-18.xlsx` | All sheets in one workbook, plus a "Start here" sheet. Use this file. | 570 |
 | `ui-strings.csv` | App text. Sections A–P: Qariah text (183 rows). Section U: upstream strings that Qariah needs in the feminine (72 rows). Section Z: Qariah text that equals an upstream key, no review needed (44 rows). | 299 |
 | `native-strings.csv` | Home-screen name, iOS Shortcuts text, widget text that Qariah ships | 30 |
-| `reciter-names.csv` | The 67 catalog reciters, with a source URL where one exists | 67 |
-| `reciter-bios.csv` | The bio line on each reciter profile (extra: 62 reciters have a bio) | 62 |
+| `reciter-names.csv` | The 67 catalog reciters, with a source URL where one exists (Sprint 47 added row 68) | 68 |
+| `reciter-bios.csv` | The bio line on each reciter profile (extra: 62 reciters have a bio; Sprint 47 added row 63) | 63 |
 | `countries.csv` | The 27 catalog countries | 27 |
 | `rewayat.csv` | Qariah's existing Arabic rewayah map (please check) and the rewayah names in the catalog | 36 |
 | `glossary.csv` | The terms that every sheet uses, with upstream Bayaan's Arabic beside them | 49 |
@@ -38,6 +38,27 @@ Every sheet has the same columns: `#`, `Section`, `Key / where it appears (file:
 ## Owner decision (2026-10-18)
 
 The owner accepts this draft **as is** as the Arabic baseline for Pass C, including decision 1 (the app name: "قارئة" alone, "تطبيق قارئة" inside a sentence) and decision 9 ("East Turkistan" = "تركستان الشرقية", option A; a decision request went to the content owner, and any change is picked up in a later sprint). A later native-speaker review can change rows; those changes go into a later sprint. O8 no longer blocks the Pass C beta.
+
+## Rows added after the review (Sprint 47)
+
+Sprint 47 Task 6 added rows 300–304 to `ui-strings.csv` (section P). The workbook does not have them.
+
+- Rows 300–302: the list words (`qariah:list.*`), because Hermes has no `Intl.ListFormat`.
+- Row 303: "Get started" for the welcome button. Upstream's key says "Get Started" on upstream's own screens.
+- Row 304: the welcome headline with its full stop. The Arabic of rows 303 and 304 copies reviewed text (upstream's "لنبدأ" and row 169).
+
+`scripts/i18n-qariah-from-review.mjs` also writes three parts of `i18n/overrides/ar.json` from rules, not from rows: the two renamed upstream keys of rows 228 and 229 (now `sheets:reciterPicker.*`), the Arabic for the English restorations in `i18n/overrides/en.json`, and decision 1 ("تطبيق" before the app name inside a sentence).
+
+Sprint 47 Task 8 added one reciter, Samia Mubarak (slug `samia-mubarak`). She joined the catalog after the pack was drafted.
+The workbook does not have her rows, and the owner's reviewer did not check them.
+
+- `reciter-names.csv` row 68: "سامية مبارك", a standard transliteration of an Arabic name.
+- `reciter-bios.csv` row 63: "Hafidha, Ijaza, Quran Teacher". The Arabic joins the Arabic that the other bios give each term. "Hafidha" is another spelling of "Hafitha".
+
+Where the catalog sheets go (Sprint 47 Task 8):
+
+- `scripts/catalog-arabic-names.mjs` writes `name_arabic` (from `reciter-names.csv`) and `bio_ar` (from `reciter-bios.csv`) into a catalog file.
+- `scripts/i18n-qariah-from-review.mjs` writes `qariah:countries.*` from `countries.csv`, and `qariah:rewayat.*` from the rows of `rewayat.csv` that upstream's Arabic does not cover.
 
 ## The ten decisions to confirm first
 

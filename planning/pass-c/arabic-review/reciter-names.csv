@@ -200,3 +200,6 @@ assets/data/catalog.json (proposed field name_arabic)",Hayrunnisa Yengilmes,خي
 67,Reciter (Russia),"id: 0090a859-a98f-5c7c-a979-ffd5fb0d0a6c
 slug: elizaveta-skulskaia
 assets/data/catalog.json (proposed field name_arabic)",Elizaveta Mikhailovna Skulskaia,إليزافيتا ميخائيلوفنا سكولسكايا,Country: Russia = روسيا. Basis: phonetic rendering (non-Arabic name or unclear origin). Russian: Елизавета Михайловна Скульская. Short form: إليزافيتا سكولسكايا. No source found. إليزافيتا is the usual form in Arabic media.,low,,
+68,Reciter (United States of America),"id: 553d737c-6633-4ccc-811b-ff1759ac8cd6
+slug: samia-mubarak
+assets/data/catalog.json (proposed field name_arabic)",Samia Mubarak,سامية مبارك,Added in Sprint 47 (the reciter joined the catalog after the pack was drafted). Standard transliteration of an Arabic name. Not reviewed by the owner's reviewer.,high,,

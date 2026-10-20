@@ -14,6 +14,7 @@ import {
 } from '@/store/mushafSettingsStore';
 import {migratePersistedId} from '@/services/rewayah/RewayahIdentity';
 
+// @ai-start
 const FONT_ASSETS: Record<string, number> = {
   DigitalKhattV1: require('@/data/mushaf/legacy/DigitalKhattQuranicV1.otf'),
   DigitalKhattV2: require('@/data/mushaf/digitalkhatt/DigitalKhattFont.otf'),
@@ -23,7 +24,9 @@ const FONT_ASSETS: Record<string, number> = {
   SurahNameQCF: require('@/data/mushaf/surah-name-qcf.ttf'),
   ManropeSemiBold: require('@/assets/fonts/Manrope-SemiBold.ttf'),
   ManropeRegular: require('@/assets/fonts/Manrope-Regular.ttf'),
+  PlexSansArabicSemiBold: require('@/assets/fonts/IBMPlexSansArabic-SemiBold.ttf'),
 };
+// @ai-end
 
 /**
  * Preloads everything the Mushaf screen needs at app startup (AppInitializer

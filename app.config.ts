@@ -191,6 +191,17 @@ const config: ExpoConfig = {
         }
       : {}),
   },
+  // @ai Qariah (Sprint 47, Pass C Task 7): the home-screen name per device
+  // language ("قارئة" in Arabic, README decision 1). Expo writes the `ios`
+  // values of each file to ios/Qariah/Supporting/<lang>.lproj/InfoPlist.strings
+  // and the `android` values to res/values-b+<lang>/strings.xml.
+  // scripts/native-strings-from-review.mjs writes the file from the review
+  // pack; scripts/ios-archive.sh gives the beta name to these files too. The
+  // widget text is in withQariahNativeStrings.js (Android) and
+  // targets/widgets/_shared/Localizable.xcstrings (iOS).
+  locales: {
+    ar: './i18n/native/ar.json',
+  },
   // React Compiler disabled - causes performance issues with Zustand subscriptions
   // experiments: {
   //   reactCompiler: true,
@@ -212,17 +223,44 @@ const config: ExpoConfig = {
   runtimeVersion: versionInfo.semanticVersion,
   plugins: [
     'expo-router',
+    // Upstream Pass C (91c63554, Bayaan #349): the Arabic UI. Direction comes
+    // from the in-app language preference. A static supportsRTL/forcesRTL
+    // resets I18nManager to the device locale on iOS.
+    // @ai Qariah (TECH_DEBT #291): allowDynamicLocaleChangesAndroid:false keeps
+    // MainActivity configChanges as upstream ships it (no locale or
+    // layoutDirection). The plugin default (true) added both on every Android
+    // prebuild. The app relaunches its process for a language change.
+    [
+      'expo-localization',
+      {
+        supportedLocales: {ios: ['en', 'ar']},
+        allowDynamicLocaleChangesAndroid: false,
+      },
+    ],
     // Upstream Pass B (fca03eed): generates the widget extension target from
     // targets/widgets/.
     '@bacons/apple-targets',
-    // microphonePermission:false — Qariah is playback-only; this stops expo-audio
-    // from injecting NSMicrophoneUsageDescription (iOS) + RECORD_AUDIO (Android),
-    // which the app never uses. (Sprint 32 — privacy hygiene.)
+    // Qariah is playback-only (Sprint 32 — privacy hygiene).
+    // microphonePermission:false stops NSMicrophoneUsageDescription (iOS).
+    // recordAudioAndroid:false stops RECORD_AUDIO (Android); without it every
+    // Android prebuild added the permission back (TECH_DEBT #291).
     [
       'expo-audio',
-      {enableBackgroundPlayback: true, microphonePermission: false},
+      {
+        enableBackgroundPlayback: true,
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
     ],
     'expo-sqlite',
+    // Upstream Pass C (91c63554, Bayaan #345, SDK 57): config plugins with no
+    // options.
+    'expo-asset',
+    'expo-font',
+    'expo-image',
+    'expo-sharing',
+    'expo-status-bar',
+    'expo-web-browser',
     [
       'expo-splash-screen',
       {
@@ -296,6 +334,9 @@ const config: ExpoConfig = {
     ],
     './plugins/withAppShortcuts.js',
     './plugins/withBayaanWidgets.js',
+    // Qariah (Sprint 47, Pass C): the widget-picker text in Arabic
+    // (res/values-ar/bayaan_widgets.xml, from i18n/native/widget-strings.json).
+    './withQariahNativeStrings.js',
   ],
 };
 

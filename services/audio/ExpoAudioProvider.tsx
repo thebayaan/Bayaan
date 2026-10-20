@@ -23,6 +23,7 @@ import {ambientAudioService} from './AmbientAudioService';
 import {audioCoordinator} from './AudioCoordinator';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {usePlayerStore} from '@/services/player/store/playerStore';
+import {isRestoreSeekPending} from '@/services/player/utils/restoreSession'; // @ai
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {useAmbientStore} from '@/store/ambientStore';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
@@ -36,6 +37,13 @@ import {
 } from '@/services/diagnostics/playbackSentinel';
 import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
 import {qariahAnalytics} from '@/services/analytics/qariahEvents';
+import {isFeatureEnabled} from '@/config/featureFlags';
+import {startAdhkarPlaybackEngine} from '@/services/adhkar/playback/adhkarPlaybackEngine';
+import {startAdhkarActivitySync} from '@/services/widgets/live-activity/syncAdhkarActivity';
+import {
+  startSessionSaving,
+  restoreSavedSession,
+} from '@/services/adhkar/playback/sessionPersistence';
 
 // Throttle interval for progress updates — wider on Android to reduce re-renders
 const PROGRESS_UPDATE_INTERVAL = Platform.OS === 'android' ? 2000 : 1000;
@@ -55,6 +63,9 @@ interface ExpoAudioProviderProps {
 let sharedPlayer: AudioPlayer | null = null;
 let mountedProviders = 0;
 let lockScreenSyncing = false;
+let stopAdhkarEngine: (() => void) | null = null;
+let stopAdhkarActivity: (() => void) | null = null;
+let stopAdhkarSaving: (() => void) | null = null;
 let phoneProviderMounted = false;
 const phoneProviderListeners = new Set<() => void>();
 
@@ -174,6 +185,9 @@ export function ExpoAudioProvider({
   const persistCurrentProgress = useCallback(
     (position: number, duration: number, force = false) => {
       if (duration <= 0 || position < 0) return;
+      // @ai Qariah (TECH_DEBT #285): the restore's source reports 0 until its
+      // seek lands. Do not save that as the position (or the recent progress).
+      if (isRestoreSeekPending()) return;
 
       const store = usePlayerStore.getState();
       const currentTrack = store.queue.tracks[store.queue.currentIndex];
@@ -245,6 +259,17 @@ export function ExpoAudioProvider({
         if (!lockScreenSyncing) {
           lockScreenSyncing = true;
           await lockScreenService.startSync();
+          // @ai Qariah (Sprint 47 Pass C): the adhkar engine, its Live
+          // Activity, session saving and the saved-session restore start
+          // only when the adhkar feature is on. With `adhkar` off no adhkar
+          // session can exist, so nothing takes the lock screen entry or the
+          // car's next / previous from the Quran player.
+          if (isFeatureEnabled('adhkar')) {
+            stopAdhkarEngine = startAdhkarPlaybackEngine();
+            stopAdhkarActivity = startAdhkarActivitySync();
+            stopAdhkarSaving = startSessionSaving();
+            restoreSavedSession().catch(() => {});
+          }
         }
 
         markPlayerReadyForWidgets();
@@ -321,6 +346,12 @@ export function ExpoAudioProvider({
         if (mountedProviders > 0 || !lockScreenSyncing) return;
         lockScreenSyncing = false;
         lockScreenService.stopSync();
+        stopAdhkarEngine?.();
+        stopAdhkarEngine = null;
+        stopAdhkarActivity?.();
+        stopAdhkarActivity = null;
+        stopAdhkarSaving?.();
+        stopAdhkarSaving = null;
       }, 0);
       if (__DEV__) console.log('[ExpoAudioProvider] Unmounting, cleaning up');
     };
@@ -345,7 +376,9 @@ export function ExpoAudioProvider({
     if (shouldUpdateProgress) {
       lastProgressUpdate.current = now;
       updatePlaybackState({
-        position: status.currentTime,
+        // @ai Qariah (TECH_DEBT #285): keep the restored position while the
+        // restore's seek runs (the source reports 0 until it lands).
+        ...(isRestoreSeekPending() ? {} : {position: status.currentTime}),
         duration: status.duration,
         buffering: status.isBuffering,
       });
@@ -603,6 +636,9 @@ export function ExpoAudioProvider({
           surah_id: parseInt(completedTrack.surahId, 10),
           reciter_id: completedTrack.reciterId,
           reciter_name: completedTrack.reciterName,
+          // @ai Qariah (TECH_DEBT #296): the same value as `playback_started`
+          // and `meaningful_listen` send, so a finish rate per riwayah works.
+          rewayah_id: completedTrack.rewayatId ?? '',
           duration_ms: durationMs,
           listened_ms: totalListened,
           completion_pct:

@@ -939,11 +939,11 @@ report the full window width, so the canvas overflows its parent.
 
 | Area | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
-| `components/mushaf/qcf/QCFPage.tsx` — seven optional layout-metric props (`screenWidth`/`screenHeight`/`contentWidth`/`contentHeight`/`baseLineHeight`/`paddingHorizontal`/`paddingTop`), each falling back to the module constant | Mirrors the contract `SkiaPage` already exposes (`SkiaPage.tsx:59-78`), so both renderers follow `useMushafLayout()` identically. Phone portrait is unchanged because the metrics equal the import-time constants there. | The renderer was the only mushaf page component still reading the portrait snapshot. | ✅ Yes — a plain bug in inherited code; the file is byte-identical to `upstream/develop`. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
-| `components/mushaf/main.tsx` — pass `metrics.*` to `<QCFPage />` | The seven props above, taken from the same `metrics` object already handed to `SkiaPage` eight lines below. | The call site was the actual defect: it passed nothing. | ✅ Yes — the call site is byte-identical to `upstream/develop`. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
-| `services/mushaf/QCFLayoutCacheService.ts` — `fontSize` → `widestRef`; `SCHEMA_VERSION` 1 → 2 | The cache key is `(fontFamily, pageNumber)` and carries no orientation, so it may only hold orientation-INDEPENDENT measurements. It stored a concrete `fontSize`, so a page measured in portrait handed a portrait size back to a landscape render — plumbing the metrics alone would have silently no-opped on any cached page. Migration is safe twice over: the constructor `clearAll()`s on the version bump, and the `widestRef` validator rejects a surviving v1 blob. | Hidden second half of the same defect; not mentioned in #364. | ✅ Yes — same shape upstream. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
-| `components/mushaf/qcf/QCFPage.tsx` — module-level `StyleSheet.create({page})` replaced by a `useMemo` `pageStyle` | The page style read `SCREEN_WIDTH`/`SCREEN_HEIGHT`, which became prop-derived above; a module constant can no longer express it. Recorded 2026-09-07 so the next upstream absorption knows the deleted trailing block + import change were intentional (hard rule #2). | Consequence of the metrics props. | ✅ Yes — same upstream PR. | Local-only; upstream PR owed. TECH_DEBT #207 (QCF) | n/a |
-| `services/mushaf/qcfFontSizing.ts` (NEW) — pure `qcfFontSizeForContentWidth` + `QCF_REF_FONT_SIZE` / `QCF_FILL_RATIO` | Faithful extraction of the inline sizing expression, so the render size derives from the live content width instead of being cached. Dependency-free (no native imports) so it is unit-testable. Only behavioural delta is a zero/negative guard on `widestRef`. | A pure function behind a native `react-native-mmkv` import could not be tested. | ✅ Yes — generic. | Local-only; upstream PR owed. TECH_DEBT #207 | n/a |
+| `components/mushaf/qcf/QCFPage.tsx` — seven optional layout-metric props (`screenWidth`/`screenHeight`/`contentWidth`/`contentHeight`/`baseLineHeight`/`paddingHorizontal`/`paddingTop`), each falling back to the module constant | Mirrors the contract `SkiaPage` already exposes (`SkiaPage.tsx:59-78`), so both renderers follow `useMushafLayout()` identically. Phone portrait is unchanged because the metrics equal the import-time constants there. | The renderer was the only mushaf page component still reading the portrait snapshot. | ✅ Yes — a plain bug in inherited code; the file is byte-identical to `upstream/develop`. | Superseded by upstream `699dccb5` (Pass C, Sprint 47); no upstream PR owed. TECH_DEBT #207 (QCF, archived) | n/a |
+| `components/mushaf/main.tsx` — pass `metrics.*` to `<QCFPage />` | The seven props above, taken from the same `metrics` object already handed to `SkiaPage` eight lines below. | The call site was the actual defect: it passed nothing. | ✅ Yes — the call site is byte-identical to `upstream/develop`. | Superseded by upstream `699dccb5` (Pass C, Sprint 47); no upstream PR owed. TECH_DEBT #207 (QCF, archived) | n/a |
+| `services/mushaf/QCFLayoutCacheService.ts` — `fontSize` → `widestRef`; `SCHEMA_VERSION` 1 → 2 | The cache key is `(fontFamily, pageNumber)` and carries no orientation, so it may only hold orientation-INDEPENDENT measurements. It stored a concrete `fontSize`, so a page measured in portrait handed a portrait size back to a landscape render — plumbing the metrics alone would have silently no-opped on any cached page. Migration is safe twice over: the constructor `clearAll()`s on the version bump, and the `widestRef` validator rejects a surviving v1 blob. | Hidden second half of the same defect; not mentioned in #364. | ✅ Yes — same shape upstream. | Superseded by upstream `699dccb5` (Pass C, Sprint 47); no upstream PR owed. TECH_DEBT #207 (QCF, archived) | n/a |
+| `components/mushaf/qcf/QCFPage.tsx` — module-level `StyleSheet.create({page})` replaced by a `useMemo` `pageStyle` | The page style read `SCREEN_WIDTH`/`SCREEN_HEIGHT`, which became prop-derived above; a module constant can no longer express it. Recorded 2026-09-07 so the next upstream absorption knows the deleted trailing block + import change were intentional (hard rule #2). | Consequence of the metrics props. | ✅ Yes — same upstream PR. | Superseded by upstream `699dccb5` (Pass C, Sprint 47); no upstream PR owed. TECH_DEBT #207 (QCF, archived) | n/a |
+| `services/mushaf/qcfFontSizing.ts` (NEW) — pure `qcfFontSizeForContentWidth` + `QCF_REF_FONT_SIZE` / `QCF_FILL_RATIO` | Faithful extraction of the inline sizing expression, so the render size derives from the live content width instead of being cached. Dependency-free (no native imports) so it is unit-testable. Only behavioural delta is a zero/negative guard on `widestRef`. | A pure function behind a native `react-native-mmkv` import could not be tested. | ✅ Yes — generic. | Superseded by upstream `699dccb5` (Pass C, Sprint 47); no upstream PR owed. TECH_DEBT #207 (QCF, archived) | n/a |
 
 **Not done here:** no backport to `release/3.2.0-pre-sdk56`. Reach is opt-in
 (non-default renderer) × landscape only × cosmetic, which does not earn a
@@ -1187,7 +1187,7 @@ Bayaan's CDN for the internal beta.
 | `services/audio/ExpoAudioService.ts` `waitForPlayer` | Qariah's Set-based version kept and made public for the car bridge (both sides added the method) | Merge | ✅ Yes | Local-only | 46 |
 | `services/car/CarSnapshotService.ts` `ensureUploadsLoaded()` | Returns when `userUploads` is off (`b7045d5e`) | The car snapshot service starts at every cold start; its uploads load opened the uploads DB in the boot window and undid the S38.2 skip | ✅ Yes — a hidden Uploads row needs no load | Local-only | 46 |
 | `components/hero/ListenTabTopGrid.tsx` | Calls upstream's `pickRandomRecitations()` | Upstream removed `getMultipleRandomTracks` | — | Local-only | 46 |
-| `modules/bayaan-car/ios/CarTemplateBuilder.swift` | The 13-line Xcode 26 fix from Bayaan #349 (`6d0e9807`): `CPListImageRowItemCardElement.maximumImageSize` only | `CPThumbnailImage.maximumImageSize` needs the iOS 27 SDK; this Mac has Xcode 26.6 | — upstream already has it | **Temporary** — Pass C (#242) retires it | 46 |
+| `modules/bayaan-car/ios/CarTemplateBuilder.swift` | The 13-line Xcode 26 fix from Bayaan #349 (`6d0e9807`): `CPListImageRowItemCardElement.maximumImageSize` only | `CPThumbnailImage.maximumImageSize` needs the iOS 27 SDK; this Mac has Xcode 26.6 | — upstream already has it | **Retired in Sprint 47** — the Pass C merge (`5b63e227`) took upstream's file | 46 |
 | `app.config.ts` (upstream deleted `app.config.js` keys ported) | `ios.appleTeamId`, `BayaanAppGroup` = `group.<bundle id>`, `NSSupportsLiveActivities`, `@bacons/apple-targets`, `withBayaanCar` `{carPlayAudioEntitlement: false, siri: false}`, `withAppShortcuts`, `withBayaanWidgets`. `scheme[0]` stays `qariah`. `UIRequiresFullScreen: false` (#270, the value every build has shipped) | Qariah owns `app.config.ts`; owner decisions O1, O2 | ❌ No (fork config) | Local-only | 46 |
 | `ios/Qariah/AppDelegate.swift`, `ios/Qariah/Qariah.entitlements`, `ios/Qariah/Info.plist`, `ios/Qariah.xcodeproj/project.pbxproj` (`e359d1e3`), `ios/Qariah/Supporting/Expo.plist`, `android/.../strings.xml` | Regenerated with `expo prebuild` (iOS) and checked by hand: the scene bridge kept, the Siri block and `import Intents` removed, no `carplay-audio` or `siri` entitlement, `BayaanURLScheme = qariah`, the widget target `BayaanWidgetsExtension` (`com.qariah.app.widget`, iOS 17.0). URL types are still only `qariah` and `exp+qariah` (#207). The Expo runtime version is now 3.2.2 on both platforms (it was 3.1.5 / 3.1.8) | Plugin output with Qariah's options | ❌ No | Local-only | 46 |
 | Android `expo prebuild` output | NOT committed, except the runtime-version string | A prebuild without `--clean` strips the Qariah comments, adds `RECORD_AUDIO` back, doubles the share filters (#169) and re-renders the icons (TECH_DEBT row) | — | Local-only | 46 |
@@ -1219,3 +1219,299 @@ mini-player testIDs, `guardedJSONStorage` on every persisted store. Upstream add
 (off: no Tasbeeh, Adhkar or adhkar cards), `ambientAudioOverlay` (off) and `sleepTimer` (on).
 The Pass A row "`package.json` `jest.testPathIgnorePatterns`" is retired by the
 `AppInitializer` row above.
+
+### 2026-10-19 — Sprint 47 Pass C: upstream absorption at `91c63554` (TECH_DEBT #242)
+
+Merge commit `5b63e227` (never squash, S41) of upstream `91c63554` (2026-10-18). Parents: `ce8e5dff` (the sprint
+branch) and `91c63554`. Merge base: `fca03eed` (the Pass B base). The delta holds Expo SDK 57 and React Native 0.86.3
+(Bayaan #345), the Arabic UI and RTL (#349, #359, #379, #382), Mushaf 1440 tajweed (#350), the reciter picker (#369),
+the search overhaul (#370) and the iOS 27 search tab (#353), adhkar playback and its lock screen (#365–#368,
+#373–#376), the deep-link back stack (#372), the reciter editorial header (#378) and What's New 2.3 (#384): 746 files,
++54k / −12k lines. 63 files had a conflict, and 3 of them were modify/delete. The hand resolution of each file is in
+`planning/sprint-47-merge-notes.md` (`git show --remerge-diff 5b63e227`). The divergence-survival audit
+(`planning/sprint-47-merge-audit.md`, 76 files) found no lost Qariah piece. The sections below this one record the new
+divergences of Sprint 47.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `app.config.js` (modify/delete) | Kept deleted. Upstream's new keys are in `app.config.ts`: `['expo-localization', {supportedLocales: {ios: ['en', 'ar']}}]` and the six no-option plugins `expo-asset`, `expo-font`, `expo-image`, `expo-sharing`, `expo-status-bar`, `expo-web-browser` | Qariah's config is `app.config.ts` (`a9bf4289`) | ❌ No (fork config) | Local-only | 47 |
+| `ios/Bayaan/Info.plist` (modify/delete) | Kept deleted. `CFBundleLocalizations` (`en`, `ar`) is in `ios/Qariah/Info.plist` (the `expo-localization` plugin writes the same value) | The Qariah iOS project is `ios/Qariah` | ❌ No | Local-only | 47 |
+| `components/ReciterBrowse.tsx` (modify/delete) | Upstream's delete accepted | No file imports it on either side; the Sprint 30 `startNewChain` selector change is not needed | — | Resolved (file gone) | 47 |
+| `modules/bayaan-car/ios/CarTemplateBuilder.swift` | Upstream's file (`git diff 91c63554 HEAD` is empty) | **Retires the Pass B temporary Xcode 26 fix:** upstream uses the same `CPListImageRowItemCardElement.maximumImageSize` call, and the file compiles with Xcode 26.6 | — upstream file | **Retired** (Sprint 47) | 47 |
+| `components/mushaf/qcf/QCFPage.tsx`, `components/mushaf/main.tsx`, `services/mushaf/QCFLayoutCacheService.ts` | Upstream `699dccb5` ("size QCF pages for responsive reader layouts": a required `metrics` prop, a cache key with the content width) taken. Qariah keeps `centerShortPages` (#358), the #272 `onDraw` / `useCommitReport` work, the zero-width guard and the `widestRef` cache shape under upstream's width key; `SCHEMA_VERSION` 3, so no v2 store of either side is reused | Upstream fixed GH #364 in its own shape. **The 2026-09-02 GH #364 rows above are superseded; no upstream PR is owed (TECH_DEBT #207, QCF row, archived).** Qariah's seven optional metric props are now redundant | ⚠️ Partial — `centerShortPages` and #272 are still Qariah-only; the seven props can go in a cleanup (TECH_DEBT #214) | Local-only | 47 |
+| `package.json` | Upstream's versions and its `expo` block (`autolinking.buildFromSource: ["expo-audio"]` for both platforms; `install.exclude: react-native-screens`). Qariah's `name`, `version`, scripts, Jest `moduleNameMapper` pin and its own dependencies kept. Qariah's Android-only `expo` block is gone (its patch was reverted in #227) | Merge | — | Local-only | 47 |
+| `ios/Podfile.properties.json` | `expo.inlineModules.xcodeProjectTargets.mainTarget` = `"Qariah"` | Upstream's new key named `"Bayaan"` | ❌ No (fork value) | Local-only | 47 |
+| `app.config.ts` plugin options | `expo-audio` `recordAudioAndroid: false`; `expo-localization` `allowDynamicLocaleChangesAndroid: false` (`845839d4`) | TECH_DEBT #291: an Android prebuild added `RECORD_AUDIO` and `locale\|layoutDirection` to `configChanges`. Upstream ships without the two `configChanges` values, and the app restarts its process for a language change | ❌ No (fork config) | Local-only | 47 |
+| `patches/expo-share-intent+8.0.1.patch` (NEW) | The plugin adds its App Group to the iOS entitlements only once (`1506fea5`), and its Android filter mod drops an existing filter that equals a new one (`845839d4`) | TECH_DEBT #292 (a duplicate App Group at each iOS prebuild) and #291 / #169 (doubled share filters) | — report to the library | **Temporary** — remove when expo-share-intent dedupes (8.0.1 is the latest on 2026-10-18) | 47 |
+| `android/app/build.gradle` | `apply from: …/sentry.gradle` is back (`3776977f`); the `@sentry/react-native/expo` plugin writes it at prebuild when `EXPO_PUBLIC_SENTRY_DSN` is set | TECH_DEBT #293: upstream `f89b715f` (SDK 56) dropped the line, so no `qariah-main` Android build from Sprint 40 to Sprint 46 uploaded JS source maps | ⚠️ Check upstream's own release path first | Local-only | 47 |
+| `ios/**` (`bb284977`) | Regenerated with `expo prebuild --platform ios --no-install --no-clean` and `pod install` (153 pods). Kept: `RCTMetroPort`, `PODFILE_DIR`, the new privacy bundles. Restored by hand: the team id, the build numbers, the widget target build configurations, `ShareExtension/PrivacyInfo.xcprivacy`. Checked: URL types only `qariah` and `exp+qariah`, the App Group once, `CFBundleLocalizations` `en` / `ar`, `UIRequiresFullScreen` false, deployment target 16.4 (widget 17.0), the Sentry phases, the icons | SDK 57 native. Expo CLI 57 cleans by default; a plain `expo prebuild` deleted and recreated `ios/` | ❌ No | Local-only | 47 |
+| `android/**` (`3776977f`) | Regenerated with `--no-clean`; the Qariah comments in `AndroidManifest.xml` and `styles.xml`, the `meta-data` order, the icons and the splash PNGs restored (TECH_DEBT #291 PARTIAL) | SDK 57 native | ❌ No | Local-only | 47 |
+| `services/dataService.ts`, `store/mushafSettingsStore.ts`, `store/adhkarSettingsStore.ts`, `app/_layout.tsx`, `components/BackButton.tsx`, `components/ErrorBoundary.tsx` | Both sides kept: the catalog provider and `DATA_VERSION` with upstream's search index; persist `version: 19` with Qariah's v17 and upstream's v19 migrations and `guardedJSONStorage`; Qariah's boot, Sentry and link replay with upstream's `LocaleDirContext` and `unstable_settings` (#372); upstream's `flipX` on the back button without its inset (#274); the #455 error screen | S24 rule #4 | — | Local-only | 47 |
+| `data/changelog.json`, `data/onboardingPages.ts` | Upstream's 2.3 entry ("Wherever You Are") and its 2.3 onboarding pages (widgets, CarPlay, Arabic, adhkar playback, Mushaf 1440, search, iPad) are not shipped; upstream's i18n structure and `updateOnly` field are taken | Bayaan release notes must not reach Qariah users | ❌ No | Local-only | 47 |
+
+Upstream wording that replaced Qariah English in the merge (same meaning): "Explore by Rewayah", "is now open source",
+"Only reciters with complete Quran are shown" and "Add notes to verses to see them here". `i18n/overrides/en.json`
+restores the Qariah wording (the i18n section below).
+
+### 2026-10-19 — Sprint 47 Pass C: hidden upstream surfaces
+
+Sprint 47 Task 4 checked each new upstream surface from the Pass C merge (`5b63e227`, upstream `91c63554`)
+against the parent feature that Qariah hides. No new flag: the gates read the existing `adhkar` flag
+(`config/featureFlags.ts`, off in Qariah). Each gate in an upstream file is a divergence site.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/audio/ExpoAudioProvider.tsx` (provider init) | `startAdhkarPlaybackEngine()`, `startAdhkarActivitySync()`, `startSessionSaving()` and `restoreSavedSession()` run only when `isFeatureEnabled('adhkar')`. The cleanup is unchanged (it calls the stop functions only when they exist) | Upstream starts all four at every provider init. With `adhkar` off, no adhkar session can exist, so no adhkar entry takes the lock screen (`LockScreenService.activateAdhkar`) or the car's next / previous (`CarPlaybackBridge` `isAdhkarHeld()`) from the Quran player | ✅ Yes — upstream has the `adhkar` flag (RFC-007), and its engine does not read it | Local-only | 47 |
+| `services/audio/__tests__/ExpoAudioProvider.adhkarGate.test.tsx` (NEW) | Flag off: none of the four starts, and the lock screen sync starts and stops. Flag on: all four start and the engine stops at unmount. The flag-off case fails without the gate | Regression cover | ✅ Yes — with the gate | Local-only | 47 |
+| `app/adhkar-playing.tsx` | With `adhkar` off, the route waits one frame and leaves itself (back, or a `REPLACE` with the tabs when it is the only route). It does not wait for a saved session and does not open the Adhkar screen | `qariah://adhkar-playing` is reachable from any link. Upstream's route then opened the Adhkar screen, which Qariah renders empty (`adhkar/index.tsx` returns null) | ✅ Yes — the same flag gate | Local-only | 47 |
+| `services/adhkar/playback/__tests__/adhkarPlayingRoute.qariah.test.tsx` (NEW) + upstream `adhkarPlayingRoute.test.tsx` | The new suite pins the flag-off route (back, `REPLACE`, no navigation after an unmount). The upstream suite mocks the flags with `test-utils/upstreamFeatureFlags.ts`, so it keeps upstream's flag-on path under test | Qariah flag values | — | Local-only | 47 |
+
+Checked and not changed (Sprint 47 Task 4, 2026-10-19):
+
+- **Lock screen.** `LockScreenService` holds an adhkar entry only after `activateAdhkar()`, and only the adhkar
+  engine calls it. The adhkar `lockScreenTrackCommand` listener is on the engine's own player. With the engine
+  gated (above), the Quran player keeps its lock screen controls. Pixel 3 check: Shuffle play gives one
+  `com.qariah.app` media session with Quran metadata.
+- **Widgets.** `config/nativeWidgets.config.js` does not list `Adhkar`, `VerseOfTheDayAccessory` or
+  `BayaanNow`. The widget target compiles with `BAYAAN_NO_WIDGET_ADHKAR`,
+  `BAYAAN_NO_WIDGET_VERSE_OF_THE_DAY_ACCESSORY` and `BAYAAN_NO_FEATURE_ADHKAR` (the adhkar Live Activity,
+  `targets/widgets/LiveActivity/LiveActivities.swift`). `adhkarLiveActivityEnabled()` is false, so
+  `startAdhkarActivitySync()` also returns at once.
+- **What's New 2.3 and onboarding.** `data/changelog.json` has no 2.3 entry; Settings → What's New shows
+  `changelogData[0]` (Qariah 3.1.3). `components/modals/WhatsNewModal.tsx` (the changelog modal) is not mounted.
+  `data/onboardingPages.ts` has no 2.3 page, and no code reads the upstream `content:onboarding` keys `widgets`,
+  `carplay`, `arabic`, `adhkarPlayback`, `mushaf1440`, `search` or `ipad` (they exist in `en` and `ar`).
+- **Search (#370, #353).** The country and translation filters, the surah recitation rows and the style-filter
+  gate in `components/browse/BrowseReciters.tsx` survive; upstream's `rankReciters` ranks a query, and
+  `populateReciters()` calls `markRecitersUpdated()`, so the index follows the live catalog. The RFC-012
+  `has-photo` chip stays off: Qariah does not set `branding.searchFilters` (also not before the merge). The
+  RFC-020 composable filters are on PR #284 (not merged).
+- **Older than Pass C, gated by Task 10 (next table):** the `/adhkar` App Link prefix in `app.config.ts` and a
+  `qariah://adhkar/…` link reached the hidden adhkar stack. `adhkar/index.tsx` returned null, but `[superId]`,
+  `saved` and the dhikr readers had no gate, and their Play started an adhkar session with no engine.
+
+Sprint 47 Task 10 (2026-10-19) gates the whole adhkar route group in its layout, with the same `adhkar` flag.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `app/(tabs)/(a.home)/adhkar/_layout.tsx` | The default export renders upstream's stack (now the function `AdhkarStack`, unchanged) only when `isFeatureEnabled('adhkar')`. With the flag off it renders nothing and leaves the route after one frame: `goBack()` to the Home screen, or a `REPLACE` with `index` when nothing is underneath | A link (`qariah://adhkar`, `qariah://adhkar/saved`, `qariah://adhkar/<superId>/<dhikrId>`, the `/adhkar` App Link) opened the hidden screens. Pixel 3: before, `qariah://adhkar` showed an empty "Adhkar" screen and `qariah://adhkar/saved` showed "Saved" with Play All; after, both show the Listen tab, warm and cold, and Back then leaves the app (no hidden route stays in the stack) | ✅ Yes — the same flag gate (RFC-007 flag) | Local-only | 47 |
+| `hooks/useLeaveHiddenRoute.ts` (NEW) | Leaves a route once, one frame after it mounts (the cold-launch rule of upstream's `useLeaveLinkRoute`), with a fallback route of the same navigator | The adhkar gate | ✅ Yes — with the gate | Local-only | 47 |
+| `hooks/__tests__/adhkarLayoutGate.qariah.test.tsx` (NEW) | Flag off: renders nothing, goes back, `REPLACE` with `index` when it cannot go back, no navigation after an unmount. Flag on: upstream's stack renders and the route stays | Regression cover | — | Local-only | 47 |
+
+The `/adhkar` App Link prefix stays in `app.config.ts`: a native change needs a prebuild, and the route gate covers
+the link. If the owner wants a browser to open those URLs, remove the prefix with the next native config change.
+
+### 2026-10-19 — Sprint 47 Pass C: links to the Mushaf reader (#281, #282, #283)
+
+Sprint 47 Task 10 makes one rule for every link to the Mushaf reader: there is one reader in the stack, and a link
+to an open reader turns its page. Upstream #372 (`unstable_settings` in the root, Home and Settings stacks) is kept
+as it is. Bayaan has the same routes, so each row is an upstream candidate (not opened upstream).
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `app/mushaf/[page].tsx`, `app/quran/[surah].tsx` (upstream files) | `<Redirect>` → `<ReaderLinkRedirect>` (one import and one line each) | TECH_DEBT #282: `<Redirect>` replaces the link route, so with a reader open a `qariah://mushaf/N` link or the Continue Reading widget stacked a second reader, and Back showed the first one | ✅ Yes — the same fix applies upstream | Local-only | 47 |
+| `components/mushaf/ReaderLinkRedirect.tsx` (NEW) | `router.dismissTo({pathname: '/mushaf', params})` once for each focus: a `POP_TO` that pops back to the open reader with the link's params, or replaces the link route with a reader when none is open (the old cold-link result) | The shared hand-off of both link routes | ✅ Yes | Local-only | 47 |
+| `app/mushaf.tsx` (upstream file) | Calls `useReaderLinkPage(pageNumber, dkReady)` (one import, one call) | TECH_DEBT #281: a warm `qariah://mushaf?page=N` (a `NAVIGATE` to the route on top) or a `POP_TO` gives the open reader new params without a remount, and `MushafViewer` reads its page only at mount | ✅ Yes | Local-only | 47 |
+| `hooks/useReaderLinkPage.ts` (NEW) | When the route's params object changes after the mount, sends the page to the open viewer. It compares the object, not the page, so a second link to the same page turns the reader back to it. While the reader still loads, the viewer mounts on the new page by itself | #281 | ✅ Yes | Local-only | 47 |
+| `store/mushafNavigationStore.ts` (upstream file) | Adds `navigateToPage(page)` next to `navigateToVerse` (a request with no verse to select); `MushafViewer`'s existing request effect performs it | #281: a page request without a verse | ✅ Yes | Local-only | 47 |
+| `components/mushaf/__tests__/MushafScreenAnchorFlash.test.tsx`, `MushafScreenLoadError.test.tsx` (upstream tests, already diverged) | `useRoute` in the `expo-router` mock, with a stable params object | The reader reads its route | — | Local-only | 47 |
+| `hooks/__tests__/useReaderLinkPage.test.tsx`, `components/mushaf/__tests__/ReaderLinkRedirect.test.tsx`, `components/mushaf/__tests__/readerLinkStack.test.ts` (NEW) | The hook and the hand-off; `readerLinkStack` pins the router contract with expo-router's own `StackRouter`: `POP_TO` from a link route keeps one reader (and replaces the link route when no reader is open), and a `NAVIGATE` to the open reader gives a new params object | Regression cover | — | Local-only | 47 |
+
+Pixel 3 (debug build over Metro, 2026-10-19): with a reader open, `qariah://mushaf?page=100` turns it from 50 to
+100, a repeated `?page=60` after a swipe to 62 turns it back to 60, `qariah://mushaf/60` and
+`qariah://quran/18?ayah=10` turn the open reader (page 60, page 294), and Back then shows the Listen tab (one
+reader). #283 needed no change: after #372 a cold `qariah://mushaf?page=50`, `qariah://mushaf/60` or
+`qariah://quran/18?ayah=10` opens the reader over the tabs, and Back shows the Listen tab. iPhone 17 Pro
+simulator, iOS 26.5 (debug build, 2026-10-19): the warm links turn the open reader (50 → 100 → 60), and the
+header's back chevron then shows the Listen tab; a cold `qariah://mushaf/60` opens page 60 with the back chevron,
+and the chevron shows the Listen tab with the tab bar.
+
+Test note: on a debug (dev client) build, a cold link opens the dev launcher, which keeps the link as a pending
+intent. Open the app from the launcher's server list to deliver it. Opening the app with an
+`exp+qariah://expo-development-client/?url=…` link replaces the pending link, so the reader link is lost. A release
+build has no dev launcher.
+
+### 2026-10-19 — Sprint 47 Pass C: Qariah i18n namespace and override seam
+
+Sprint 47 Task 5 gives Qariah's own text a `qariah` i18n namespace and adds an overlay for the
+upstream keys that need Qariah wording. The upstream locale files
+(`i18n/locales/<lang>/<namespace>.json`) stay byte-identical to upstream `91c63554`, so a sync
+never conflicts on them. `i18n/resources.ts` is the only upstream file that the mechanism touches.
+The Arabic comes from the review pack `planning/pass-c/arabic-review/ui-strings.csv` (the owner
+accepted it as the baseline on 2026-10-18); a script writes the JSON, and nobody types the Arabic.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `i18n/resources.ts` (upstream file) | Two imports and one `qariah` entry for each language; `resources` is wrapped in `withQariahOverrides(... as const)` (typed as the identity, so `types/i18next.d.ts` keeps exact keys) | Register the Qariah namespace and the overlay at the one place that builds the i18next resources | ⚠️ Partial — the wrap goes away if Bayaan takes the overlay seam (next row); the namespace entries stay a fork change | Local-only | 47 |
+| `i18n/qariahOverrides.ts` (NEW) + `i18n/overrides/en.json`, `i18n/overrides/ar.json` (NEW) | Replaces the values of existing upstream keys at module load; never adds a key. `en.json` (hand-kept) restores four Qariah wordings that the merge replaced: `home:home.exploreByRewayah` "Browse by Rewaya", `settings:index.items.github.description` "is open source", `settings:defaultReciter.completeOnly` "with the complete Quran", `collection:notesScreen.emptySubtitle` "Add personal notes…". `ar.json` is empty; Task 6 fills it with the section U feminine forms (`--section=U`) | Copy for upstream keys without an edit of upstream locale files | ✅ Yes — **upstream-seam candidate:** a fork i18n overlay in Bayaan (for example a `config/` override map that `resources.ts` applies). Not opened upstream | Local-only | 47 |
+| `i18n/locales/en/qariah.json`, `i18n/locales/ar/qariah.json` (NEW, generated) | 183 keys from sections A–P (22 plural: English one/other, Arabic six forms). Row 160 (the developer-only crash alert) has no key. The CSV key `support.emailSubject` holds two strings and becomes `support.emailSubjectSupport` and `support.emailSubjectFeatureRequest` | Qariah-only text | ❌ No — Qariah text | Local-only | 47 |
+| `scripts/i18n-qariah-from-review.mjs` (NEW) | Reads the CSV and writes the namespace (`--check` fails when the JSON is stale). `--section=U` writes `i18n/overrides/ar.json`; on 2026-10-19 it reports two pack keys that upstream renamed (`sheets:favoriteReciters.searchPlaceholder`, `.empty`; now `sheets:reciterPicker.*`) | The JSON follows the reviewed CSV, byte for byte | ❌ No | Local-only | 47 |
+| `i18n/__tests__/qariah.test.ts` (NEW), `components/auth/__tests__/SignInError.test.tsx` (NEW) | The namespace rules (en/ar keys, six Arabic plural forms, placeholders), the generator `--check`, override keys that exist upstream with the same placeholders; the sign-in error box in English and Arabic. `locales.test.ts` (upstream) also covers the `qariah` namespace | Regression cover | — | Local-only | 47 |
+| Qariah-only screens and services | `t('qariah:…')` in `app/(tabs)/(d.settings)/{data,sign-in}.tsx`, `app/onboarding/{index,sign-in}.tsx`, `components/auth/{ImportConfirmModal,SignOutConfirmModal,V1RestoreModal}.tsx`, `components/cards/{CountryCard,TranslationCard}.tsx`, `components/hero/{ListenTabTopGrid,RecentReadingCarousel}.tsx`, `components/mushaf/QuranReflectAyahReflections.tsx`, `hooks/useBackgroundPlaybackPrompt.ts`, `services/storage/storageWriteNotice.ts` (exports the keys now), `services/userState/{communityReflections,communityReflectionsProvider,exportImport}.ts`, `utils/openExternalUrl.ts`. Letter spacing goes through `latinLetterSpacing`; the Your Data chevrons use `flipX` | Arabic UI | ❌ No — Qariah files | Local-only | 47 |
+| Sign-in and Your Data errors (section P) | The sign-in error box shows `qariah:auth.signInFailed`, not `AuthContext.lastError` (technical English such as "State mismatch (possible CSRF)", kept for the sign-in telemetry). The export and import toasts show `qariah:data.genericError`, not `e.message`; the Sentry captures stay | Arabic users saw raw English | ❌ No | Local-only | 47 |
+| `app/(tabs)/(d.settings)/_layout.tsx` (upstream file, existing Feather back arrow divergence) | The arrow has `style={flipX}` and `accessibilityLabel={t('common:actions.back')}` | In Arabic the arrow pointed away from "back", and VoiceOver read "Back" | ❌ No — the custom arrow is Qariah's | Local-only | 47 |
+
+Sprint 47 Task 6 moved the Qariah literals in upstream files to i18n keys (`i18next-cli lint`: 21 → 0 hits).
+Each swap uses the key that the review pack names (`qariah:` for sections A–P, the upstream key for a section Z row),
+and the English of each key equals the old literal, with one exception: the bio toggle "Read more" is now upstream's
+"read more" (`sheets:rewayatInfo.readMore`, section Z row 270). Text is translated at render or call time, never at
+module scope. Where a file did not load the `qariah` namespace, `useTranslation` gets it as one more entry.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `i18n/qariahAppName.ts` (NEW) + `i18n/index.ts` (upstream file) | README decision 1, the app name in Arabic. `branding.appName` does not change (app.config.ts, Sentry and analytics read it). The post-processor `qariahAppName` replaces `branding.appName` with "قارئة" (`qariah:brand.sidebar` of the language) in a translated string when the caller passed `{appName: branding.appName}`. `i18n/index.ts` gets one import, `.use(qariahAppName)` and `withQariahPostProcess(...)` around upstream's `postProcess` value. `getAppDisplayName()` gives the name for places outside `t()` | Arabic showed "Qariah" or "تطبيق Qariah"; "قارئة" alone after a preposition reads "a female reciter" | ⚠️ Partial — a `branding.localizedAppName` seam could replace the post-processor | Local-only | 47 |
+| `i18n/overrides/ar.json` (generated) | Now 106 keys: section U (70 rows; rows 228–229 go to `sheets:reciterPicker.*`, which upstream renamed; rows 254–255 keep upstream), the Arabic twins of the four English restorations (three from `qariah:` keys, one from row 245), and "تطبيق" before `{{appName}}` in 18 upstream sentences (brand labels keep "قارئة" alone: the Curated badge, "Qariah Essentials", the credits footer). The generator holds these rules; the review pack CSV gained rows 300–304 (list words, "Get started", the welcome headline) | Feminine forms and decision 1 without an edit of upstream locale files | ✅ Yes (with the overlay seam above) | Local-only | 47 |
+| `i18n/qariahList.ts` (NEW) | `formatList` ("a, b, and c" / "أ، ب، وج") and `formatCommaList` from `qariah:list.*`; `V1RestoreModal` uses them instead of upstream's a11y separator | Hermes has no `Intl.ListFormat`; Task 5 lost the English "and" | ❌ No | Local-only | 47 |
+| `app/(tabs)/_layout.tsx` (upstream file) | Tab labels `qariah:tabs.listen` / `qariah:tabs.mushaf` (iOS, Android, tablet) | Arabic tab names | ❌ No — Qariah tab names | Local-only | 47 |
+| `app/(tabs)/(d.settings)/_layout.tsx` (upstream file) | Titles `qariah:settings.screens.signIn` / `.yourData` | Arabic screen titles | ❌ No | Local-only | 47 |
+| `app/(tabs)/(d.settings)/index.tsx` (upstream file) | Account section, Background Playback row, debug-ID row, toast and alert, support e-mail subjects and its alert → `qariah:` keys; the Account chevrons mirror (`flipX`) | Arabic Settings | ❌ No | Local-only | 47 |
+| `app/(tabs)/(d.settings)/about.tsx` (upstream file) | The three Qariah bodies and the version label → `qariah:about.*` (the 5-tap Sentry alert stays English) | Arabic About | ❌ No | Local-only | 47 |
+| `app/(tabs)/(d.settings)/credits.tsx` (upstream file) | "Built on" Bayaan credit → `qariah:credits.*` through `i18n.t` (keeps `getCredits` typed for `settings`, so `i18next-cli extract` scopes its keys) | Arabic Credits | ❌ No | Local-only | 47 |
+| `app/(tabs)/(c.collection)/index.tsx`, `collection/notes.tsx` (upstream files) | Personal Notes / Reflections labels, titles, empty texts, reflection count → `qariah:notes.*` | Arabic Collection | ❌ No | Local-only | 47 |
+| `app/(tabs)/(a.home)/reciter/browse.tsx`, `components/browse/BrowseReciters.tsx` (upstream files) | Translation title, surah recitation count → `qariah:browse.*` | Arabic Browse | ❌ No | Local-only | 47 |
+| `components/RecitersView.tsx` (upstream file) | Eight Qariah row titles → `qariah:homeRows.*` | Arabic Listen tab | ❌ No | Local-only | 47 |
+| `components/hero/RandomRecitationHero.tsx` (upstream file) | "Shuffle" → `common:actions.shuffle` (row 269) | Arabic hero | ❌ No | Local-only | 47 |
+| `services/dataService.ts` (upstream file) + comments in `components/SurahItem.tsx`, `components/cards/SurahCard.tsx` | `formatAyahRange` returns `i18n.t('qariah:ayahRange.single' / '.range')` at call time | Arabic ayah ranges | ❌ No | Local-only | 47 |
+| `components/reciter-profile/components/ReciterHeader/index.tsx` (upstream file) | Recitation count, translation chip, bio hints → `qariah:reciter.*`; bio toggle → `common:actions.showLess` / `sheets:rewayatInfo.readMore` | Arabic reciter profile | ❌ No | Local-only | 47 |
+| `components/sheets/VerseActionsSheet.tsx` (upstream file) | `QARIAH_SCREEN_TITLES` → `QARIAH_SCREEN_TITLE_KEYS` (resolved with `t()` at render); note and reflection entries, sign-in alert → `qariah:verseActions.*`, `common:actions.cancel` | Arabic verse actions | ❌ No | Local-only | 47 |
+| `components/sheets/VerseNoteSheet.tsx`, `verse-actions/NoteContent.tsx`, `verse-actions/CommunityReflectionsContent.tsx` (upstream files) | Publishing hint, "Saving…", reflection buttons, the link label → `qariah:` keys | Arabic note editor | ❌ No | Local-only | 47 |
+| `components/SurahsView.tsx`, `components/mushaf/main.tsx`, `components/player/v2/PlayerContent/QueueList.tsx`, `ControlButtons/index.tsx` (upstream files) | Qariah a11y labels → `qariah:a11y.*`, `reader:mushaf.settings`, `common:terms.queue` (`ControlButtons` gets `useTranslation`) | Arabic VoiceOver / TalkBack | ❌ No | Local-only | 47 |
+| `components/ErrorBoundary.tsx` (upstream file) | The #455 screen → `common:status.error`, `qariah:errorBoundary.*`, `settings:mushafSettings.fallback.retry` via `i18n.t`; the reference id has no post-processing, so it keeps Latin digits | Arabic error screen | ❌ No | Local-only | 47 |
+| `data/onboardingPages.ts` (upstream file) | Qariah page copy → `qariah:onboarding.*` | Arabic What's New pages | ❌ No | Local-only | 47 |
+| `components/tablet/TabletSidebar.tsx` (upstream file) | Brand text `getAppDisplayName()` instead of `branding.appName` | "قارئة" in the Arabic sidebar | ❌ No | Local-only | 47 |
+
+Not moved: `data/changelog.json` (What's New entries; the review pack leaves it out), the developer-only 5-tap alert,
+and upstream's own English literals.
+
+Sprint 47 Task 7 added the native Arabic text: the home-screen name, the widget text, the Live Activity text, the
+Control Center text and the App Intent (Shortcuts) text. The Arabic comes from the review pack
+`planning/pass-c/arabic-review/native-strings.csv`, through a script. No upstream native source changed (the RFC-021
+seam: a String Catalog entry, or an app resource with the name of the library resource).
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `scripts/native-strings-from-review.mjs` (NEW) + `scripts/__tests__/native-strings-from-review.test.js` (NEW) | Writes the three files below from the CSV (`--check` fails when one is stale). It compares each English part with the text that it replaces, keeps the format specifiers of each key, and fails when two rows give one key different Arabic. It reports the rows that it cannot place | The native text follows the reviewed CSV, byte for byte | ❌ No | Local-only | 47 |
+| `targets/widgets/_shared/Localizable.xcstrings` (Sprint 46 file) | An `ar` localization for 41 keys: the 4 Qariah App Intent keys and 37 upstream widget, Live Activity, control and App Intent keys (rows 4–30). The new entries have only `ar`, so English stays upstream's text. The catalog is in the app target and in the widget target | Arabic widgets and Shortcuts | ✅ Yes — **upstream candidate:** an `ar` String Catalog in Bayaan's widget target (the gender-neutral rows). Qariah then keeps only the feminine forms (القارئة, قارئتك) and the app name. Not opened upstream | Local-only | 47 |
+| `app.config.ts` `locales.ar` + `i18n/native/ar.json` (NEW, generated) | Expo's own `locales` mechanism: `ios.CFBundleDisplayName` and `android.app_name` = "قارئة" (README decision 1, row 1) | The Arabic home-screen name | ❌ No — Qariah name | Local-only | 47 |
+| `ios/Qariah/Supporting/ar.lproj/InfoPlist.strings` (NEW, Expo prebuild output) + `ios/Qariah.xcodeproj/project.pbxproj` | `CFBundleDisplayName = "قارئة";`. The pbxproj has only the five lines that Expo adds for the file (a file reference, an `ar.lproj` group under Supporting, a Resources build file); a second `prebuild --no-clean` adds nothing | Committed native project | ❌ No | Local-only | 47 |
+| `android/app/src/main/res/values-b+ar/strings.xml` (NEW, Expo prebuild output) | `app_name` = "قارئة" | Committed native project | ❌ No | Local-only | 47 |
+| `withQariahNativeStrings.js` (NEW plugin) + `i18n/native/widget-strings.json` (NEW, generated) → `android/app/src/main/res/values-ar/bayaan_widgets.xml` | The Arabic widget-picker text: the labels and descriptions of the four Android widgets of the core set, and "قارئة الآن" (Bayaan Now, off). The file has `tools:ignore="ExtraTranslation"`: the app module has no default for the library's names, and lint reads one module at a time. Expo's `locales` cannot write that attribute | Arabic widget picker | ✅ Yes — the same upstream candidate (a `values-ar` in `modules/bayaan-widgets`) | Local-only | 47 |
+| `scripts/ios-archive.sh` | `--beta` and the public-beta variant also set each `Supporting/<lang>.lproj/InfoPlist.strings` name to "Qariah Beta" / "Qariah PB" (English, as rows 2 and 3 say), and restore and verify the file with the others. Without this, an Arabic device showed "قارئة" for a beta build | A beta must look different from production in every language | ❌ No | Local-only | 47 |
+
+Not placed (the generator lists them): rows 2 and 3 (the beta names stay English; see `ios-archive.sh` above),
+row 13 ("Up next" / "Recent"), row 21 "Default reciter", row 28 "Unavailable reciter" and the standalone "Juz {n}"
+of row 17. Upstream Swift passes these as a `String`, not as a localized key, so no catalog entry can reach them.
+Row 28 "Surah" and "Reciter" share their keys with the parameter titles of rows 20 and 27, which give the definite
+form (السورة, القارئة). Row 9 follows the English that Qariah generates ("listening or bedtime"), so the Arabic
+leaves out "المناسبات". Keys of shipped widgets that the review pack does not have: "Paused" (the Control Center
+control), "Resume" (an App Shortcut title) and the App Shortcut phrases (an `AppShortcuts.xcstrings` would hold them).
+
+Sprint 47 Task 8 put the catalog sheets of the review pack into the app: the reciter names and bios as catalog fields,
+the country names and the catalog rewayah names as i18n keys. English shows the catalog's own text, as before. The
+Arabic comes from `reciter-names.csv`, `reciter-bios.csv`, `countries.csv` and `rewayat.csv` through two scripts, and
+nobody types it. Samia Mubarak (added by PR #620 after the pack was drafted) got rows 68 and 63; the owner's reviewer
+did not check them.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `assets/data/catalog.json` `name_arabic` (68 reciters) | Upstream's own field: `getReciterDisplayName` (`i18n/format.ts`) shows it in Arabic. Qariah only fills it (`scripts/catalog-arabic-names.mjs`, by reciter id). `data/reciterData.ts` (upstream file) gets the optional `name_arabic` type, which upstream reads but does not declare | The Arabic app showed every Qariah reciter in English | ✅ Aligned — upstream's field and display path; the type line is an upstream candidate | Local-only | 47 |
+| `assets/data/catalog.json` `bio_ar` (63 reciters) + `data/reciterData.ts` (upstream file) | A Qariah catalog field, next to Qariah's `bio_en`; written by the same script, by slug, only when the sheet's English is the reciter's `bio_en` | Arabic reciter bios | ❌ No — `bio_en` is Qariah's | Local-only | 47 |
+| `services/dataService.ts` (upstream file) | `DATA_VERSION` `'9'` → `'10'`, so a cached catalog without the two fields is fetched again | The cache key is the schema | ❌ No | Local-only | 47 |
+| `scripts/catalog-arabic-names.mjs` (NEW) + `scripts/catalog-r2-mutate.mjs` (NEW, ops) + `scripts/__tests__/catalog-arabic-names.test.mjs`, `catalog-r2-mutate.test.mjs` (NEW) | The first writes the two fields into a catalog file (`--write`, `--check`) and is the transform for the second. The second writes the LIVE R2 catalog through the four keys of qariah-ops-console's `mutateCatalog` (conditional live PUT, history, version pointer, private audit log); it refuses a change to any other field and needs `--dry-run` or `--write`. `publish-to-public.sh` strips the R2 test with the script | Sprint 47 Task 9 writes the live catalog with them | ❌ No | Local-only | 47 |
+| `i18n/qariahCatalog.ts` (NEW) | `getReciterBio` (`bio_ar` in Arabic), `getCountryDisplayName` (catalog `country` → ISO code → `qariah:countries.<code>`), `getCatalogRewayahLabel` (catalog rewayah name → `qariah:rewayat.<slug>`, else upstream's `content:rewayah.long.<id>` through upstream's resolver or four catalog spellings that upstream's registry lacks, else the ops console's `name_ar`). English returns the catalog text | Arabic catalog text without an edit of upstream locale files | ❌ No | Local-only | 47 |
+| `i18n/locales/{en,ar}/qariah.json` (generated) | `countries.*` (27 ISO codes, `XJ` is the synthetic code of `data/countryISO.ts`) and `rewayat.*` (4 keys: `al-kisai` and the three translation "rewayat"). The other 9 catalog rewayah rows have upstream's `content:rewayah.long.*` Arabic, so they get no key. `scripts/i18n-qariah-from-review.mjs` reads `countries.csv` and `rewayat.csv` section 2 in its A–P run | Qariah-only names | ❌ No | Local-only | 47 |
+| `data/rewayatArabic.ts` (Qariah file) | The 22-name Qariah map is gone. The RewayatCard glyph is upstream's `content:rewayat.people.<key>` in Arabic, found by the registry `student`, in every app language. The glyph keeps Qariah's choice of the rawi alone ("الدوري"), not upstream's short label with the teacher ("الدوري (أبو عمرو)"). `data/__tests__/rewayatArabic.test.ts` shows that no glyph changed (`rewayat.csv` section 1) | One source for rewayah Arabic | ✅ Uses upstream's keys | Local-only | 47 |
+| `data/countryISO.ts`, `data/countryCollections.ts` (Qariah files) | `countrySlug` and `getCountryISOForName` move here; `usa` → `US` (the catalog spells Samia Mubarak's country "USA"); a country card's `name` is the UI-language name, so the card and the Browse title are Arabic | Arabic country cards | ❌ No | Local-only | 47 |
+| `components/reciter-profile/components/ReciterHeader/index.tsx` (upstream file, Qariah block) | The narration line, the country chip and the bio go through `i18n/qariahCatalog.ts` | Arabic reciter profile | ❌ No | Local-only | 47 |
+| `test-utils/reviewPack.ts` (NEW) + `data/__tests__/catalog-contract.test.ts` | A review-pack CSV reader for Jest (skips when the public mirror has no `planning/`). The contract test now needs `name_arabic` on every reciter and `bio_ar` wherever `bio_en` is set, and runs `catalog-arabic-names.mjs --check` | Regression cover | — | Local-only | 47 |
+
+Not changed: upstream screens that show a rewayah through `getDisplayLabelFromName` (`services/rewayah/RewayahIdentity.ts`).
+Five catalog spellings ("Al-Doori A'n Abi Amr", "Bazzi A'n Ibn Kathir", "Khalaf A'n Hamza", "Hafs 'an 'Asim",
+"Hafs 'an 'Āṣim"), "Al-Kisa'i" and the three translations are not in upstream's registry, so those screens show the
+English catalog name in Arabic too. The fix is upstream aliases in `data/rewayat.ts` (it also changes English labels and
+the rewayah counts) or the canonical names in the live catalog; neither is in Task 8.
+
+### 2026-10-19 — Sprint 47 Pass C: analytics events (TECH_DEBT #296, #297)
+
+Sprint 47 Task 11 adds the events that the engagement dashboard needs: a finish rate for each riwayah, and the ayat
+that people annotate. Upstream already calls `analyticsService` from stores and sheets, so the calls are the same
+style. The Qariah event names and the logic live in Qariah-only files (the #243 rule: `events.ts` and
+`AnalyticsService.ts` stay close to upstream).
+
+`hooks/useVerseActions.ts` is NOT changed. TECH_DEBT #297 named it, but nothing calls it: not Qariah, and not
+upstream (`git grep useVerseActions upstream/develop` finds only its own file and a doc). The sheets write
+annotations through `components/sheets/verse-actions/selectionAnnotations.ts`, `VerseNoteSheet.tsx`, and the two
+collection screens, so the calls sit there.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/analytics/events.ts` (upstream file) + `services/audio/ExpoAudioProvider.tsx` (upstream file, already diverged) | `rewayah_id: string` on `PlaybackCompletedProps`; the `playback_completed` call sends `completedTrack.rewayatId ?? ''`, the value that `playback_started` and `meaningful_listen` send | TECH_DEBT #296: no finish rate for each riwayah | ✅ Yes — **upstream candidate:** one line in the interface and one line at the call site; upstream's two sibling events already carry it. Not opened upstream | Local-only | 47 |
+| `services/analytics/qariahEvents.ts` | Five event names (`verse_note_created`, `verse_note_deleted`, `verse_highlight_set`, `verse_highlight_removed`, `verse_bookmark_toggled`), their props types, and five pass-through track functions | TECH_DEBT #297: which ayat people annotate | ❌ No — Qariah's own dashboard events | Local-only | 47 |
+| `services/analytics/verseAnnotationEvents.ts` (NEW) | The seam. It builds `verse_key` (the Hafs storage anchor, `surah:ayah`), `surah_id`, `verse_count` and `rewayah_id` from a selection or a saved note. It has no parameter for note text or a note id. It sends nothing for a key that is not a verse key, and an analytics error never reaches the user action | One place for the rules; the sheets keep a one-line call | ✅ Yes — **upstream candidate (draft only):** upstream could take the calls with its own event names; the seam is the part to share. Not opened upstream | Local-only | 47 |
+| `components/sheets/verse-actions/selectionAnnotations.ts` (upstream file) | One import and one call after each write in `setSelectionBookmarked`, `setSelectionHighlight` and `addSelectionNote` (two calls each: the units branch and the Hafs branch) | The three functions are the one path for bookmarks, highlights and notes from the verse sheet, the Highlight screen and the Note screen | ✅ Yes (the same candidate) | Local-only | 47 |
+| `components/sheets/VerseNoteSheet.tsx` (upstream file) | One import; `verse_note_created` after the Hafs save branch (the other branch goes through `addSelectionNote`); `verse_note_deleted` after `deleteNoteById`. An edit of a note sends no event | The note sheet writes the Hafs note without `selectionAnnotations` | ✅ Yes (the same candidate) | Local-only | 47 |
+| `components/sheets/VerseActionsSheet.tsx`, `app/(tabs)/(c.collection)/collection/notes.tsx`, `app/(tabs)/(c.collection)/collection/bookmarks.tsx` (upstream files) | One import and one call each: `verse_note_deleted` after "Remove Personal Note" / "Remove Reflection" and after a delete from the Notes list; `verse_bookmark_toggled` (`added: false`) after a remove from the Bookmarks list | The other places where the user deletes a note or a bookmark | ✅ Yes (the same candidate) | Local-only | 47 |
+| `services/analytics/__tests__/verseAnnotationEvents.test.ts`, `components/sheets/verse-actions/__tests__/selectionAnnotations.analytics.test.tsx`, `components/sheets/__tests__/VerseNoteSheet.analytics.test.tsx`, `components/sheets/__tests__/VerseActionsSheet.noteDelete.analytics.test.tsx`, `services/audio/__tests__/ExpoAudioProvider.playbackCompleted.test.tsx` (NEW) + `qariahEvents.test.ts` | Each event fires once for each action with its properties; no event holds the note text; a failed write sends nothing | Regression cover | — | Local-only | 47 |
+
+Not counted, on purpose: a restore from Quran Foundation (`notesRestore.ts`, `postsRestore.ts`) and the sign-out
+cleanup (`accountCleanup.ts`) write notes without a user action. A change to the text of a note (an edit) is not a
+create. Neither the Notes list screen nor the Bookmarks list screen has a component test; their one-line calls use
+the helper that the other tests cover. The events count from the build that ships them.
+
+### 2026-10-19 — Sprint 47 Pass C: the widget Play keeps the saved position (TECH_DEBT #285)
+
+Sprint 47 Task 12. A Continue Listening widget Play on a stopped Android app started the track at 0:00. On a cold
+start, `restoreSession` loads the saved track, and the source reports position 0 until the seek to the saved position
+lands. When React rendered that status before the seek landed, `ExpoAudioProvider` saved 0 in the player store and in
+the recent progress. When the app then stopped before a later write, the next restore started at 0. Separately, the
+widget command reloaded the track when `getIsLoaded()` was false. Android reports false while the player buffers
+after the seek, so the reload replaced a held source at the store position. Reproduced on the emulator (release build,
+2 of 2); the Pixel 3 is too slow to open the race.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/player/utils/restoreSession.ts` (upstream file, already diverged) | `isRestoreSeekPending()` (NEW export): true from the scheduled load until the seek lands, while the restore keeps its `playOpId` and owns the player (`restoreStillOwnsPlayer`). Only for a saved position above 0 | The provider must know when the reported position is the load's transient 0 | ✅ Yes — **upstream candidate:** upstream has the same restore load and seek, and the same provider writes | Local-only | 47 |
+| `services/audio/ExpoAudioProvider.tsx` (upstream file, already diverged) | One import. `persistCurrentProgress()` returns at once, and the throttled status write leaves out `position`, while `isRestoreSeekPending()` is true. Duration and buffering still update | The saved position (store and recent progress) must not become the load's 0 | ✅ Yes — the same candidate | Local-only | 47 |
+| `services/widgets/handleWidgetCommand.ts` (upstream file) | `defaultDeps().loadAndPlayCurrent` plays when the player holds the current track's source (`holdsSource`), not when `getIsLoaded()` is true; `updateQueue` only when no source is held. Also one prettier 3 line (parentheses on `(await …) ?? 0`) | Android `isLoaded` is false while the player buffers after the restore's seek | ✅ Yes — the same candidate; upstream needs a `holdsSource`-style check (Qariah's comes from TECH_DEBT #271) | Local-only | 47 |
+| `services/widgets/__tests__/defaultDeps.test.ts` (upstream test), `services/widgets/__tests__/handleWidgetCommand.coldRestore.test.ts` (NEW), `services/audio/__tests__/ExpoAudioProvider.restoreSeek.test.tsx` (NEW), `restoreSession.loadRace.test.ts` (4 cases) | The upstream test mocks `holdsSource`. The cold-restore test runs the real restore load and the real widget command: the old check gives `updateQueue@0`. The provider test fails without the guard | Regression cover | ✅ Yes — with the fix | Local-only | 47 |
+
+### 2026-10-19 — Sprint 47 Pass C: the queue clears the full player's overlays (TECH_DEBT #295); the landscape pager (#284)
+
+Sprint 47 Task 13. In the full player, the top bar and the controls float over the queue list, and the list had only its
+own small gaps. The top bar covered the queue header and the first row's title, and the controls covered the last four
+rows of a long queue (they could not scroll out). `upstream/develop` (`91c63554`) has the same `QueueList` and the same
+overlays, so Bayaan has the same defect.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/player/v2/PlayerContent/QueueList.tsx` (upstream file, already diverged) | `contentPaddingTop` and `contentPaddingBottom` (NEW props, default 0) are added to the list's old gaps (`LIST_GAP_TOP`, `LIST_GAP_BOTTOM`, the values of the removed `styles.listContent`) in the FlashList `contentContainerStyle` | The list content starts below the top bar and ends above the controls | ✅ Yes — **upstream candidate:** the same file and layout upstream | Local-only | 47 |
+| `components/player/v2/PlayerContent/index.tsx` (upstream file, already diverged) | Passes the top bar's bottom edge (`insets.top + moderateScale(4) + headerHeight`, the value that `QuranView` gets) and the controls' top edge (`CONTROLS_BOTTOM_OFFSET + controlsHeight`). `CONTROLS_BOTTOM_OFFSET` (NEW constant, `moderateScale(20)`) replaces the literal in `styles.controlsOverlay.bottom` | Both values come from the measured overlays, not from a fixed number | ✅ Yes — the same candidate | Local-only | 47 |
+| `components/player/v2/PlayerContent/__tests__/QueueList.removeButton.test.tsx` (Qariah test) | The FlashList mock exposes `contentContainerStyle`; two cases check the padding with and without the props. The first fails without the fix | Regression cover | ✅ Yes — with the fix | Local-only | 47 |
+
+**#284 (the Android landscape pager strip) has no divergence.** The Pass C merge (`5b63e227`) moved React Native from
+0.85.3 to 0.86.3. React Native 0.85 read the Android window size from `resources.displayMetrics`, which leaves out the
+landscape cutout on Android 14, while the edge-to-edge reader fills the whole width; the pager items were 136 px narrower
+than the list. React Native 0.86 reads the window size from `WindowMetrics` when edge-to-edge is on, so the item width and
+the list width are the same again. `getMushafLayout` and `main.tsx` did not change. Proof: TECH_DEBT #284. Merge note:
+`qariah-main` and the two release branches (React Native 0.85 and earlier) still have the strip until Pass C reaches them.
+
+### 2026-10-19 — Sprint 47 Pass C: Arabic fixes from the Tier-2 device run
+
+The Sprint 47 Tier-2 device run (evidence in `~/claude/.scratch/sprint-47/tier2/cases/`) found five Arabic UI defects.
+Each row below is one fix. English text and English layout do not change.
+
+| Area | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `i18n/qariahReciterNames.ts` (NEW) + `i18n/format.ts` (upstream file) | `getReciterDisplayName` also looks up the catalog's `name_arabic` by reciter id in the in-memory `RECITERS` array (one import, five lines), after upstream's bundled `data/reciterNamesAr.json`. The lookup map rebuilds when `getRecitersVersion()` changes | A queued track carries only `reciterId` and `artist`, and Qariah's reciters are not in upstream's bundled file, so the mini player, the full player and the queue showed "Zaynab Talha" in Arabic | ✅ Yes — **upstream candidate:** any catalog with `name_arabic` (a fork catalog, or the live API) has the same gap for id-only names | Local-only | 47 |
+| `services/audio/LockScreenService.ts` (upstream file) | The main player's lock screen and media-notification metadata use `getTrackDisplayTitle` and `getTrackArtistDisplay` (UI language), not `track.title` / `track.artist`. The Mushaf player's lock screen entry and `services/car/CarPlaybackBridge.ts` do not change | The Android notification and the iOS lock screen showed English names in Arabic | ✅ Yes — **upstream candidate:** upstream shows English there too | Local-only | 47 |
+| `components/player/v2/PlayerContent/index.tsx` (upstream file, already diverged) | The Sprint 12 queue title (`queueTitle`) uses `getTrackArtistDisplay` | Same as above | ❌ No — the queue title is Qariah's | Local-only | 47 |
+| `components/browse/BrowseReciterCard.tsx` (upstream file) | In RTL, the rewayah line and the follow-along chip wrap (`flexWrap: 'wrap'`), so the chip moves to its own line when both do not fit | The Arabic chip ("المتابعة مع التلاوة") is about twice the English width, and the rewayah label was cut to "حف…" on the Full Quran and Trending cards | ✅ Yes — **upstream candidate:** the same file is byte-identical upstream | Local-only | 47 |
+| `components/reciter-profile/components/ActionButtons/index.tsx` (upstream file) | The Shuffle label has `adjustsFontSizeToFit` and `minimumFontScale={0.7}` | "تشغيل عشوائي" did not fit in a third of the row on a Pixel 3 ("تشغيل عش.."). "Shuffle" fits, so English keeps its size. The review pack's shorter "عشوائي" stays an owner choice | ✅ Yes — **upstream candidate** | Local-only | 47 |
+| `app/(tabs)/(d.settings)/credits.tsx` (upstream file, already diverged) | `qariah:credits.bayaanDesc` runs only the app-name post-processor (`postProcess: [qariahAppName.name]`); upstream's `credits.items.wikipediaNames` runs none (`postProcess: []`, the `components/ErrorBoundary.tsx` pattern) | The `localizedDigits` post-processor changed "@OKKHALIL3" to "@OKKHALIL٣", "AGPL-3.0" to "٣.٠-AGPL" and "CC BY-SA 4.0" to "CC BY-SA ٤.٠" | ✅ Yes for the licence row — **upstream candidate** (upstream's own key) | Local-only | 47 |
+| `app/(tabs)/(d.settings)/index.tsx` (upstream file, already diverged) | `qariah:support.emailUsBody` has `postProcess: []` | An e-mail address keeps Latin digits (the Qariah address has none today) | ❌ No | Local-only | 47 |
+| `i18n/qariahIosLanguage.ts` (NEW) + `i18n/language.ts` (upstream file) | `setLanguagePreference` and `bootstrapDirection` also call `syncIosAppLanguage`: an explicit language writes the iOS per-app language (`AppleLanguages` = [code]); "System default" removes it, but only when it is still the value that Qariah wrote (marker `qariah_apple_languages`). `setLanguagePreference` returns true (restart) when the value changed. Android and a binary without the native setter do nothing | On iOS, a Text without `textAlign` has the "natural" alignment, and UIKit takes it from the app's iOS localization, not from `I18nManager.forceRTL`. On an English device with in-app Arabic, Arabic text was aligned left (the Browse by header, the Collection rows, the verse-sheet labels, sign-in, the Credits headers, the Language footer). An iOS device in Arabic did not show it. Proof on the simulator: the same build with only `AppleLanguages` = (ar) aligned all of them right | ✅ Yes — **upstream candidate:** upstream has the same defect for an in-app language that differs from the device language | Local-only | 47 |
+| `modules/qariah-memory/ios/QariahMemoryModule.swift` + `expo-module.config.json` (Qariah module) | A second Expo module class, `QariahAppLanguage` (`setPreferredLanguage(code \| null)`), in the same pod | React Native's `Settings` drops null values, so JS cannot remove a user default. The class sits in an existing pod so that no `pod install` or Podfile.lock change is needed; move it to its own module at the next native change | ❌ No — Qariah module | Local-only | 47 |
+| `components/player/v2/PlayerContent/PlaybackControls/ProgressBar.tsx`, `components/player/v2/TabletPlayer.tsx`, `components/tablet/TabletPlayerControlsColumn.tsx`, `components/adhkar/AdhkarAudioControls.tsx` (upstream files) | The `Slider` inside `forceLTR` gets `inverted={invertLtrNativeSlider}` (true on iOS when the launch localization is RTL) | With an RTL iOS localization, UIKit mirrors the native UISlider, and `forceLTR` only sets the Yoga direction: the progress filled from the right. An iOS device in Arabic already showed this | ✅ Yes — **upstream candidate:** an upstream bug for Arabic iOS devices | Local-only | 47 |
+
+Not changed: the bidi order of "@OKKHALIL3" in the Credits sentence (the "@" shows after the name in Arabic; the review
+pack text needs FSI/PDI isolates), and the version and build number on About, which keep upstream's Arabic-Indic digits.

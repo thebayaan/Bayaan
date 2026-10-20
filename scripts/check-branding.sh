@@ -77,6 +77,10 @@ PASS_B_ALLOWED=(
   "^\./app\.config\.ts:[0-9]+:[[:space:]]*(BayaanAppGroup:|'\./plugins/with(BayaanCar|BayaanWidgets)\.js',)"
   # The mock of the BayaanCar native module (Sprint 46 boot test).
   '^\./services/__tests__/appBoot\.qariah\.characterization\.test\.ts:[0-9]+:[[:space:]]*BayaanCar: \{$'
+  # Pass C (Sprint 47): upstream's adhkar lock-screen suite mocks branding
+  # with appName 'Bayaan' (a fixture value, never shown to a user). Kept
+  # byte-identical to upstream.
+  "^\./services/audio/__tests__/LockScreenService\.adhkar\.test\.ts:[0-9]+:.*'Bayaan'"
 )
 PASS_B="$(IFS='|'; echo "${PASS_B_ALLOWED[*]}")"
 

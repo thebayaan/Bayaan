@@ -1,9 +1,15 @@
 import {RECITERS, type Reciter} from './reciterData';
+import {countrySlug as slugify} from './countryISO';
+// Qariah (Sprint 47, Pass C): country names in the UI language.
+import {getCountryDisplayName} from '@/i18n/qariahCatalog';
 
 export interface CountryInfo {
   /** Kebab-case slug for routing — e.g. "saudi-arabia". */
   id: string;
-  /** Display name — e.g. "Saudi Arabia". */
+  /**
+   * Display name in the UI language — e.g. "Saudi Arabia", "السعودية". The
+   * card title and the Browse screen title use it.
+   */
   name: string;
   /** Optional emoji flag (added when curated; falls back to a globe). */
   flag?: string;
@@ -32,10 +38,6 @@ const CURATED_COUNTRIES: Record<string, {name: string; flag?: string}> = {
   // 'usa': {name: 'United States', flag: '🇺🇸'},
 };
 
-function slugify(country: string): string {
-  return country.trim().toLowerCase().replace(/\s+/g, '-').replace(/-+/g, '-');
-}
-
 /**
  * Aggregate `RECITERS` by `country`, returning one entry per distinct
  * country with the reciter count. Reciters with no `country` value are
@@ -51,7 +53,10 @@ export function getAllCountries(): CountryInfo[] {
       existing.count += 1;
     } else {
       const curated = CURATED_COUNTRIES[id];
-      counts.set(id, {name: curated?.name ?? reciter.country, count: 1});
+      counts.set(id, {
+        name: curated?.name ?? getCountryDisplayName(reciter.country),
+        count: 1,
+      });
     }
   }
 
