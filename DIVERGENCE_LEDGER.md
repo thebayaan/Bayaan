@@ -1538,3 +1538,12 @@ The owner chose to put the Qariah information into upstream's meta row. English 
 |---|---|---|---|---|---|
 | `components/reciter-profile/components/ReciterHeader/index.tsx` (upstream) | The Qariah recitation count goes into upstream's `metaParts` only when it differs from the surah count; a `metaColumn` view wraps upstream's meta text and puts the narration names (two lines at most) under it, beside the photo. The two Qariah lines under the name are gone (`reciterMeta` style removed) | The header showed "45 surahs" and "45 recitations", and the narration names repeated the rewayah count and the tabs. The catalog recitation count equals the surah count for 68 of 68 reciters | ❌ No — Qariah catalog fields (`recitationsCount`, the narration labels) | Local-only | Post-S47 |
 | `components/reciter-profile/qariahHeaderMeta.ts` (NEW, Qariah) | `qariahRecitationsCount` and `qariahNarrationLine`, with a unit test | Keeps the logic out of the upstream file | ❌ No | Local-only | Post-S47 |
+
+### 2026-10-20 — Sprint 48: upstream absorption at `5a813e23` (closes #637)
+
+Six upstream commits (Bayaan #347, #377). Two files had a conflict. No new Qariah divergence.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `.gitignore` | Kept Qariah's `.claude/*` un-ignore block and added upstream's `.codex/` line | Qariah versions its skills, hooks, settings and routines | ❌ No (fork policy) | Local-only | 48 |
+| `scripts/ios-archive.sh` | Kept Qariah's script. Upstream `e2931a4b` adds `-allowProvisioningUpdates` to the export; Qariah already passes it on the archive and the export | Qariah's script is a full divergence (858 lines) | ❌ No | Local-only | 48 |
