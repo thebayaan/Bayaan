@@ -184,7 +184,7 @@ install did not show the bug).
 **Test cases:** I18N-02 agent (fresh install), LST-02 both, LST-03 agent.
 **Fork-discipline flags:** divergence in `RecitersView.tsx` → upstream candidate (the RTL row start).
 
-- [ ] Task 10
+- [x] Task 10 — `22e92b83` (`RtlRowFlatList`: on iOS in RTL a row scrolls to its start until the user drags it; exact `getItemLayout`) + the Newly Added row uses it. Fresh Arabic Release install on the simulator: all rows start at the first card, the country row has cards; English unchanged; Android emulator OK. 35 listen tests. Note for the close: in Arabic the country row order differs between iOS (Spain first) and Android (Australia first)
 
 ### Task 11: Stop `data/countryCollections.ts` from opening MMKV at import (TECH_DEBT #303)
 
@@ -264,7 +264,7 @@ Register the task only when the user is not in the holdout.
 **Test cases:** STB-03 both, STB-05 agent, STB-06 agent, STB-07 both (queued for Tier 2); PERF-01 agent, PERF-02 agent, PERF-04 agent, PERF-07 agent (queued for Tier 2, release build); UPG-06 both, EDG-04 agent.
 **Fork-discipline flags:** native dependency → Tier 2 owed; `entry.ts` (Qariah lines) and `app.config.ts` → ledger rows.
 
-- [ ] Task 15
+- [x] Task 15 — `68e42668` (expo-background-task + expo-task-manager; Info.plist `processing`/`fetch` + task id; pods), `32aac724` (`expoNotifier.ts`, `catalogTask.ts`, `backgroundTask.ts`, `entry.ts`, `qariahBoot.ts`), `4e7f91d7` (59 tests); full Jest 386 suites / 4,417 tests. Android emulator: job scheduled (~12 h), forced runs `first_check` → `nothing_new` → `version_unchanged`; iOS sim Debug launches, plist OK (BGTask not runnable on a simulator → test iPhone at Tier 2). Found the version-derive bug → fixed in `6496c0a3`. Review: M1, L1, L2 fixed in `0c4df23a` + `3bdc67f5` (live-catalog first snapshot via `services/liveCatalogSignal.ts`; no download without permission; register only when granted; no `fetch` mode; 4,442 tests); M2 (iOS BGTask may never run JS: RN starts only on a scene connect) → field evidence (`notification_background_run` event) + an overnight Tier-2 check on the test iPhone
 
 ### Task 16: Wire the five types, the tap routes, the analytics and the holdout
 
@@ -304,7 +304,7 @@ launch on the emulator (English and Arabic).
 **Test cases:** SET-01 agent, SET-02 agent, SET-03 both, SET-04 owner, SET-05 both, SET-06 agent, SET-07 agent; NTF-01 both; I18N-08 agent.
 **Fork-discipline flags:** upstream Settings files (already Qariah-changed) → ledger row.
 
-- [x] Task 17 — `79a0b606` (page, row in APP & DATA after Language, `holdout.ts`, `permissionAction.ts`; 369 tests; emulator EN + AR, banner paths, persistence; NTF-01 agent part PASS, SET-01 agent PASS). For Task 16: switches must schedule/cancel; re-read the holdout on focus; the soft prompt checks the permission state; write the holdout arm. Review: running
+- [x] Task 17 — `79a0b606` (page, row in APP & DATA after Language, `holdout.ts`, `permissionAction.ts`; 369 tests; emulator EN + AR, banner paths, persistence; NTF-01 agent part PASS, SET-01 agent PASS). For Task 16: switches must schedule/cancel; re-read the holdout on focus; the soft prompt checks the permission state; write the holdout arm. Review: no High/Medium; Lows fixed in `3a5ceac9` (Redirect + holdout re-read on focus; switches disabled until the prefs are read; row 339); 168 tests. Decision for Task 16 (2026-10-20): a user with analytics consent OFF is not in the experiment → arm `notify` (they get notifications, unmeasured); consent ON → the PostHog flag value, stored once; unknown → treated as holdout until known
 
 ### Task 18: The release content and the "new features" notification
 
@@ -323,7 +323,7 @@ job: one notification.
 **Test cases:** NTF-06 (agent on Android, queued for Tier 2); UPG-01 both, UPG-04 both, UPG-06 both; SET-05 both; I18N-08 agent.
 **Fork-discipline flags:** `data/onboardingPages.ts`, `data/changelog.json` (Qariah-owned content) → ledger rows.
 
-- [ ] Task 18
+- [x] Task 18 — `9d285bd7` (3 update pages in `data/qariahReleasePages.ts`, changelog 3.3.0 draft, announcement `2026-10-sprint48`, i18n rows 330–338) + `1e229871` (foreground record at the first `active` state, from `QariahRootEffects`); 419 tests. GATE 2 owner items: the Arabic rows 313–338 (rows 318, 335 medium confidence), the release version (draft 3.3.0), whether the changelog names notifications (the holdout sees the changelog). For Task 16: write the holdout arm early; remove a delivered `whats_new` notice on the first foreground start; cancel a pending one. Next CSV row: 340. Review: 2 Medium (the holdout text picked before the arm is known; a false "one each day" claim) → decision 2026-10-20: the pages and the changelog do not mention notifications (also keeps the control arm untold); Lows: "most of the app", no pages below the release version, release id sorts after the draft id → fixed in `7bca9799` (page 3 = the Newly Added row only; changelog without notifications; row 336 removed; 649 tests)
 
 ### Task 19: Draft upstream RFC-023 (local notifications)
 
@@ -336,7 +336,7 @@ the release announcement, and the optional `added_at` field. Nothing is posted.
 **Test cases:** none.
 **Fork-discipline flags:** upstream RFC draft; owner sign-off at GATE 2.
 
-- [ ] Task 19
+- [x] Task 19 — `f7e58933` (`planning/upstream-drafts/sprint-48/rfc-023-local-notifications.md`; leak check CLEAN; not posted). GATE 2 owner questions: propose the catalog `added_at` field or only `addedAt` on the source (RFC-013 rejected `surah_metadata` upstream); post after Task 16; accept the 3 generic-engine changes; the `fetch` background mode that `expo-task-manager` adds; the wireframe. Update the draft after Task 16 lands
 
 ### Task 20: The ops console stamps `added_at` and edits the Arabic fields (repository `qariah-ops-console`)
 
@@ -364,7 +364,7 @@ deploy: the deploy waits for the owner's merge.
 **Test cases:** NTF-07 agent.
 **Fork-discipline flags:** external-state write (PostHog).
 
-- [ ] Task 21
+- [x] Task 21 — PostHog flag `local_notifications_holdout` id **976784** created 2026-10-20 (production project; variants `holdout` 15%, `notify` 85%, all persons); read back OK
 
 ---
 
