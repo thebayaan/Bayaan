@@ -11,7 +11,8 @@
 //   qariahSlowBootThresholdMs()  the slow-cold-start budget
 //   qariahReportSlowColdStart()  the slow-cold-start watchdog body
 //   qariahAfterAudioReady()      after expo-audio is ready
-//   qariahAfterCatalogReady()    after the reciter catalog is ready
+//   qariahAfterCatalogReady()    after the reciter catalog is ready (also
+//                                starts the local notifications, Sprint 48)
 //   qariahBootCompleted()        after the 'ready' step
 //
 // Each one keeps the behaviour that `_layout.tsx` had before Pass B. Each one
@@ -28,6 +29,8 @@ import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import {refetchCatalogToVersion} from '@/services/dataService';
 import {initCatalogVersionPolling} from '@/services/catalogVersionPoll';
+// Qariah (Sprint 48, S48.6): the boot hook of the local notifications.
+import {startQariahNotifications} from '@/services/notifications/backgroundTask';
 import {DIAGNOSTIC_BUILD_FLAG} from '@/services/diagnostics/diagnostics';
 import {
   markBootStarted,
@@ -182,11 +185,18 @@ export function qariahAfterAudioReady(): void {
 /**
  * Sprint 17 (S17.6) — RFC-010 catalog-version polling. No-ops when
  * branding.catalogVersionEndpoint is unset.
+ *
+ * Sprint 48 (S48.6) — the local notifications: register the background
+ * catalog check, and run one foreground check after the next catalog load.
+ * `startQariahNotifications()` returns at once (timers and a catalog
+ * subscription; services/notifications/backgroundTask.ts), so it never blocks
+ * the boot. Its own guard: a throw in the poll must not skip it.
  */
 export function qariahAfterCatalogReady(): void {
   guardHook('qariahAfterCatalogReady', () =>
     initCatalogVersionPolling(refetchCatalogToVersion),
   );
+  guardHook('qariahAfterCatalogReady', () => startQariahNotifications());
 }
 
 /**

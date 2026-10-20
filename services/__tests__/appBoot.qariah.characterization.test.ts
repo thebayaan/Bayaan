@@ -111,6 +111,10 @@ jest.mock('@/services/dataService', () => ({
 jest.mock('@/services/catalogVersionPoll', () => ({
   initCatalogVersionPolling: mockSync('catalogPoll.init'),
 }));
+// Qariah (Sprint 48, S48.6): the local notifications start after the poll.
+jest.mock('@/services/notifications/backgroundTask', () => ({
+  startQariahNotifications: mockSync('notifications.start'),
+}));
 jest.mock('@/services/player/utils/restoreSession', () => ({
   restoreSession: mockAsync('restoreSession'),
 }));
@@ -375,8 +379,10 @@ describe('Qariah boot (characterization, shipping flags)', () => {
       'sentinel.step catalog-fetch-start',
       'catalog.getAllReciters',
       'sentinel.step catalog-ready',
-      // qariahAfterCatalogReady(): the RFC-010 catalog-version poll.
+      // qariahAfterCatalogReady(): the RFC-010 catalog-version poll, then
+      // the local notifications (Sprint 48; timers only, not awaited).
       'catalogPoll.init',
+      'notifications.start',
       // AppInitializer: the critical services in order, then the
       // non-critical services that the Qariah flags keep.
       'database.initialize',
@@ -598,6 +604,7 @@ describe('a throw in a Qariah hook', () => {
     ['qariahBootStep', 'sentinel.step'],
     ['qariahAfterAudioReady', 'mushafPreload.initialize'],
     ['qariahAfterCatalogReady', 'catalogPoll.init'],
+    ['qariahAfterCatalogReady', 'notifications.start'],
     ['qariahBootCompleted', 'sentinel.completed'],
   ])(
     'in %s (%s) does not stop the boot',
@@ -620,6 +627,12 @@ describe('a throw in a Qariah hook', () => {
       expect(trail).toEqual(expect.arrayContaining(BOOT_STEPS));
     },
   );
+
+  it('starts the notifications when the catalog poll throws (Sprint 48)', async () => {
+    mockThrowAt.add('catalogPoll.init');
+    await freshBoot()();
+    expect(mockCalls).toContain('notifications.start');
+  });
 
   it('reports the throw to Sentry with the hook name', async () => {
     mockThrowAt.add('catalogPoll.init');
