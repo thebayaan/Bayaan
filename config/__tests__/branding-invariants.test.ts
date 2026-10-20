@@ -25,4 +25,12 @@ describe('branding invariants (config/branding.js)', () => {
     );
     expect(serialized.length).toBe(new Set(serialized).size);
   });
+
+  it('homeRowConfig keeps the trending row, switched off (owner decision 2026-10-18, Sprint 48: the row stays as a flag so it can return)', () => {
+    const trending = branding.homeRowConfig.find(
+      (row: {id: string}) => row.id === 'trending',
+    );
+    expect(trending).toBeDefined();
+    expect(trending.enabled).toBe(false);
+  });
 });

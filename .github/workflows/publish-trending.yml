@@ -21,14 +21,15 @@
 #   CF_SECRET_KEY               R2 secret access key
 #   CF_BUCKET                   R2 bucket name (same one the app reads)
 #
-# Schedule is UTC. `0 0,12 * * *` = midnight and noon UTC.
+# When the schedule is restored, it is UTC. `0 0,12 * * *` = midnight and noon UTC.
 # Manual runs available via the Actions tab (workflow_dispatch).
 
 name: Publish Trending Reciters
 
+# The Listen row "Trending This Week" is off since 2026-10-18 (owner decision,
+# Sprint 48), so this job runs only by hand. Restore the `schedule:` trigger
+# (`cron: '0 0,12 * * *'`) if the row comes back.
 on:
-  schedule:
-    - cron: '0 0,12 * * *'
   workflow_dispatch:
 
 concurrency:
