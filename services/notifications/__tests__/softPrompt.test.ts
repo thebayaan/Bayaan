@@ -3,8 +3,10 @@
 // play: its conditions, "Allow" and "Not now".
 import {
   IOS_PERMISSION_REQUEST,
+  SOFT_PROMPT_SHOW_CONFIRM_MS,
   __resetSoftPromptForTests,
   answerSoftPrompt,
+  confirmSoftPromptShown,
   maybeShowSoftPrompt,
   shouldShowSoftPrompt,
   startSoftPrompt,
@@ -88,6 +90,7 @@ describe('the card flow', () => {
           completed = null;
         };
       },
+      isOtherSheetOpen: () => false,
       onPrompted: jest.fn(),
       onResult: jest.fn(),
       ...overrides,
@@ -107,16 +110,65 @@ describe('the card flow', () => {
     activeListener = null;
   });
 
-  it('a completed play shows the card once, and reports it', async () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('a completed play shows the card once; the prompted event goes out at onShow', async () => {
     const deps = start();
     expect(useSoftPromptStore.getState().visible).toBe(false);
     await complete();
     expect(useSoftPromptStore.getState().visible).toBe(true);
+    // Not before the Modal is on screen (review L3).
+    expect(deps.onPrompted).not.toHaveBeenCalled();
+    confirmSoftPromptShown();
+    expect(deps.onPrompted).toHaveBeenCalledTimes(1);
+    confirmSoftPromptShown();
     expect(deps.onPrompted).toHaveBeenCalledTimes(1);
     useSoftPromptStore.setState({visible: false});
     await complete();
     expect(useSoftPromptStore.getState().visible).toBe(false);
     expect(deps.onPrompted).toHaveBeenCalledTimes(1);
+  });
+
+  it('L3: a card that iOS does not present (another Modal, an Alert) waits for the next play', async () => {
+    jest.useFakeTimers();
+    const deps = start();
+    await complete();
+    expect(useSoftPromptStore.getState().visible).toBe(true);
+    // No onShow within the time limit.
+    jest.advanceTimersByTime(SOFT_PROMPT_SHOW_CONFIRM_MS);
+    expect(useSoftPromptStore.getState().visible).toBe(false);
+    expect(deps.onPrompted).not.toHaveBeenCalled();
+    // The next completed play tries again.
+    await complete();
+    expect(useSoftPromptStore.getState().visible).toBe(true);
+    confirmSoftPromptShown();
+    expect(deps.onPrompted).toHaveBeenCalledTimes(1);
+  });
+
+  it('L3: no card while an action sheet is open; the next play tries again', async () => {
+    let sheetOpen = true;
+    const deps = start({isOtherSheetOpen: () => sheetOpen});
+    await complete();
+    expect(useSoftPromptStore.getState().visible).toBe(false);
+    sheetOpen = false;
+    await complete();
+    expect(useSoftPromptStore.getState().visible).toBe(true);
+    expect(deps.readAnswered).toHaveBeenCalledTimes(2);
+  });
+
+  it('a sheet that opens while the card waits for the active app: the next play', async () => {
+    let sheetOpen = false;
+    start({isAppActive: () => false, isOtherSheetOpen: () => sheetOpen});
+    await complete();
+    sheetOpen = true;
+    activeListener?.();
+    expect(useSoftPromptStore.getState().visible).toBe(false);
+    sheetOpen = false;
+    await complete();
+    activeListener?.();
+    expect(useSoftPromptStore.getState().visible).toBe(true);
   });
 
   it('a completion in the background shows the card when the app is active again', async () => {

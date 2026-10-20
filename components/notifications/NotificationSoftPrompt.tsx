@@ -27,6 +27,7 @@ import type {Theme} from '@/utils/themeUtils';
 import {appDirection} from '@/utils/rtl';
 import {
   answerSoftPrompt,
+  confirmSoftPromptShown,
   startSoftPrompt,
   useSoftPromptStore,
 } from '@/services/notifications/softPrompt';
@@ -56,6 +57,8 @@ export function NotificationSoftPrompt(): React.JSX.Element | null {
       visible={visible}
       transparent
       animationType="fade"
+      // The card counts as shown (and the prompted event goes out) only here.
+      onShow={confirmSoftPromptShown}
       onRequestClose={onNotNow}
       testID="notification-soft-prompt">
       <View style={[styles.backdrop, {direction: appDirection}]}>

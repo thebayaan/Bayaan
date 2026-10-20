@@ -2,7 +2,7 @@
 // Qariah (Sprint 48, S48.6, Task 16): the iOS notification card shows the
 // text and passes each answer.
 import React from 'react';
-import {Platform} from 'react-native';
+import {Modal, Platform} from 'react-native';
 import {fireEvent, render} from '@testing-library/react-native';
 
 jest.mock('@sentry/react-native', () => ({
@@ -12,12 +12,14 @@ jest.mock('@sentry/react-native', () => ({
 }));
 const mockAnswer = jest.fn(async (_answer: string) => null);
 const mockStart = jest.fn();
+const mockConfirm = jest.fn();
 jest.mock('@/services/notifications/softPrompt', () => {
   const {create} = jest.requireActual('zustand');
   return {
     useSoftPromptStore: create(() => ({visible: true})),
     answerSoftPrompt: (answer: string) => mockAnswer(answer),
     startSoftPrompt: () => mockStart(),
+    confirmSoftPromptShown: () => mockConfirm(),
   };
 });
 
@@ -49,6 +51,14 @@ describe('NotificationSoftPrompt', () => {
     expect(mockAnswer).toHaveBeenCalledWith('not_now');
     expect(screen.getByText('Allow')).toBeTruthy();
     expect(screen.getByText('Not now')).toBeTruthy();
+  });
+
+  it("the Modal's onShow confirms the card (the prompted event goes out there)", () => {
+    setOS('ios');
+    const screen = render(<NotificationSoftPrompt />);
+    const modal = screen.UNSAFE_getByType(Modal);
+    modal.props.onShow();
+    expect(mockConfirm).toHaveBeenCalledTimes(1);
   });
 
   it('on Android: renders nothing', () => {
