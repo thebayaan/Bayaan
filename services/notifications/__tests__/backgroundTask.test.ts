@@ -39,6 +39,10 @@ jest.mock('../catalogDiff', () => {
     __load: load,
   };
 });
+jest.mock('../notificationScheduling', () => ({
+  startNotificationScheduling: jest.fn(),
+  setNotificationSchedulingReady: jest.fn(),
+}));
 jest.mock('../backgroundRunReport', () => ({
   reportBackgroundRun: jest.fn(async () => 'nothing'),
 }));
@@ -66,6 +70,10 @@ const BackgroundTask = jest.requireMock('expo-background-task') as {
   getStatusAsync: jest.Mock;
   registerTaskAsync: jest.Mock;
   unregisterTaskAsync: jest.Mock;
+};
+const scheduling = jest.requireMock('../notificationScheduling') as {
+  startNotificationScheduling: jest.Mock;
+  setNotificationSchedulingReady: jest.Mock;
 };
 const catalogTask = jest.requireMock('../catalogTask') as {
   runQariahCatalogTask: jest.Mock;
@@ -265,6 +273,16 @@ describe('startQariahNotifications', () => {
     expect(expoNotifier.installNotificationHandler).toHaveBeenCalledTimes(1);
     expect(expoNotifier.ensureNotificationChannels).toHaveBeenCalledTimes(1);
     expect(runReport.reportBackgroundRun).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts the scheduling subscriptions at once, and lets them act after the boot sync', async () => {
+    jest.useFakeTimers();
+    startQariahNotifications();
+    expect(scheduling.startNotificationScheduling).toHaveBeenCalledTimes(1);
+    expect(scheduling.setNotificationSchedulingReady).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(NOTIFICATIONS_START_DELAY_MS);
+    await flush();
+    expect(scheduling.setNotificationSchedulingReady).toHaveBeenCalledTimes(1);
   });
 
   it('prepares no notification for a holdout user', async () => {

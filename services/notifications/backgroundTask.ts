@@ -261,6 +261,10 @@ function notificationsSyncModule(): typeof import('./notificationsSync') {
   return require('./notificationsSync') as typeof import('./notificationsSync');
 }
 
+function notificationSchedulingModule(): typeof import('./notificationScheduling') {
+  return require('./notificationScheduling') as typeof import('./notificationScheduling');
+}
+
 /** Runs one sync (`notificationsSync.ts`). Never throws. */
 async function syncNotificationsSafely(reason: string): Promise<void> {
   try {
@@ -281,16 +285,30 @@ let bootStepRan = false;
  *   unregisters) the background task, installs the foreground notification
  *   handler and the Android channels, keeps the Friday Al-Kahf reminder (not
  *   for a holdout user; a holdout user loses each scheduled notice);
+ * - then lets the subscriptions of `notificationScheduling.ts` act (the
+ *   player, the switches, the app state; they start at once);
  * - sends the field report of the background runs since the last report;
  * - runs the foreground check (see `runForegroundCheck`).
  */
 export function startQariahNotifications(): void {
   if (started) return;
   started = true;
+  // The subscriptions start now (no native call), so a play in the first
+  // seconds still moves "continue listening" once the boot step ran.
+  try {
+    notificationSchedulingModule().startNotificationScheduling();
+  } catch (error) {
+    devWarn('the notification scheduling did not start', error);
+  }
   setTimeout(() => {
     bootStepRan = true;
     void (async () => {
       await syncNotificationsSafely('boot');
+      try {
+        notificationSchedulingModule().setNotificationSchedulingReady();
+      } catch (error) {
+        devWarn('the notification scheduling did not start', error);
+      }
       await reportBackgroundRuns();
     })();
     void runForegroundCheck();
