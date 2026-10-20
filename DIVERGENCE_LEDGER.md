@@ -1572,6 +1572,16 @@ The Listen row "Newly Added" shows the newest recitations (one surah of one rewa
 | `components/cards/RecitationCard.tsx` (NEW, Qariah) | The reciter photo, the surah name (Arabic in Arabic mode, `getSurahDisplayName`), the reciter name (`getReciterDisplayName`) and the range of a partial recording (`formatAyahRange`); accessibility labels `qariah:a11y.playRecitation` / `playRecitationRange` (review pack rows 313–314, section P, not reviewed yet) | A card for one recitation; no upstream card shows one | ❌ No | Local-only | 48 |
 | `services/player/utils/playRecitation.ts` (NEW, Qariah) | The tap: the same sequence as `handleRecitationPress` in `components/browse/BrowseReciters.tsx` (`setReciterPreference`, `createTracksForReciter`, `updateQueue`, `play`, `startNewChain`, `expandPlayerSheet`) | `BrowseReciters.tsx` is upstream and stays as it is | ⚠️ Partial — upstream could share one helper for both callers | Local-only | 48 |
 
+### 2026-10-20 — Sprint 48: the Listen rows start at their first card in Arabic on iOS (TECH_DEBT #314)
+
+On the first launch after install, in Arabic on iOS, the horizontal Listen rows opened at their last card, and "Browse by Country" showed no card (its left end is a spacer). The first launch mounts the Listen screen twice (before and after the onboarding redirect), and the second mount opened its scroll views at the left end of the content. Android was correct. Verified on a fresh Release install on the iOS 18.2 simulator.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/RecitersView.tsx` (upstream; Qariah rows already diverge) | `MemoizedFlatList` renders `RtlRowFlatList` in place of `FlatList`; `getItemLayout` calls `rowItemLayout(variant, index, leading)` in place of upstream's raw lengths (two imports, one tag, the `getItemLayout` body) | The rows start at their first card; upstream's lengths (130, 140, ...) had no `moderateScale` and no gap, about one card wrong for every eight cards | ✅ Yes — both are generic defects in upstream's rows | Local-only | 48 |
+| `components/listen/RtlRowFlatList.tsx` (NEW, Qariah) | `useRtlRowStart()` and `RtlRowFlatList`: on iOS in a right-to-left layout, until the person drags the row, `scrollTo({x: contentWidth - viewportWidth})` after each change of the content size or the width | The start scroll does not depend on `I18nManager.isRTL`; it repeats because the content size can still change after the first scroll | ⚠️ Partial — upstream has no onboarding redirect, but a screen that mounts on recycled iOS scroll views can show the same defect | Local-only | 48 |
+| `components/listen/rowItemLayout.ts` (NEW, Qariah) | `rowItemLayout()`: `length` = the card width, `offset` = padding + header + one card and one gap for each earlier item; the values mirror `RenderSectionItem` and `styles.sectionContent` | VirtualizedList then sizes its spacers and its render window to the real cards | ✅ Yes (with the first row) | Local-only | 48 |
+
 ### 2026-10-20 — Sprint 48: Trending off, the `added_at` field, the newest-recitations query (S48.1, S48.2, S48.3)
 
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |

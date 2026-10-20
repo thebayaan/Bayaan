@@ -75,6 +75,10 @@ import {isFeatureEnabled} from '@/config/featureFlags';
 import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
 // Qariah (Sprint 48): the "Newly Added" row of recitations.
 import {NewlyAddedRecitationsRow} from '@/components/listen/NewlyAddedRecitationsRow';
+// Qariah (TECH_DEBT #314): the rows start at their first card in Arabic on
+// iOS, and their item layout is the real one.
+import {RtlRowFlatList} from '@/components/listen/RtlRowFlatList';
+import {rowItemLayout} from '@/components/listen/rowItemLayout';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
@@ -150,7 +154,7 @@ const MemoizedFlatList = React.memo(
     showAdhkarTile?: boolean;
     theme: Theme;
   }) => (
-    <FlatList
+    <RtlRowFlatList
       data={data}
       renderItem={({item, index}) => (
         <RenderSectionItem
@@ -193,31 +197,16 @@ const MemoizedFlatList = React.memo(
       maxToRenderPerBatch={5}
       windowSize={3}
       initialNumToRender={5}
-      getItemLayout={(_, index) => {
-        const length =
-          variant === 'circular'
-            ? 80
-            : variant === 'recent'
-              ? 200
-              : variant === 'featured'
-                ? 140
-                : variant === 'rewayat' ||
-                    variant === 'country' ||
-                    variant === 'translation'
-                  ? 130
-                  : variant === 'playlist'
-                    ? 120
-                    : 140;
-        return {
-          length,
-          offset:
-            length * index +
-            (showAdhkarTile && variant === 'recent'
-              ? ADHKAR_TILE_WIDTH + ADHKAR_TILE_GAP
-              : 0),
+      // Qariah (TECH_DEBT #314): the real card width and gap (rowItemLayout.ts).
+      getItemLayout={(_, index) =>
+        rowItemLayout(
+          variant,
           index,
-        };
-      }}
+          showAdhkarTile && variant === 'recent'
+            ? ADHKAR_TILE_WIDTH + ADHKAR_TILE_GAP
+            : 0,
+        )
+      }
     />
   ),
   (prevProps, nextProps) =>
