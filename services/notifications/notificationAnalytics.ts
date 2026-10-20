@@ -20,8 +20,9 @@
 //
 // A notice that the BACKGROUND task posted cannot send its event: an Android
 // headless run has no PostHog client. It goes into a queue in MMKV
-// (`pending_scheduled_events`, at most `MAX_QUEUED_EVENTS`), and the next
-// start sends it (`flushQueuedScheduledEvents`, from the boot step).
+// (`pending_scheduled_events`, at most `MAX_QUEUED_EVENTS`; only with the
+// stored consent ON), and the next start sends it
+// (`flushQueuedScheduledEvents`, from the boot step).
 import {Platform} from 'react-native';
 import {notificationsStorage} from './catalogDiff';
 import type {
@@ -226,12 +227,35 @@ function readQueue(storage: KeyValueStorage): NotificationScheduledProps[] {
   }
 }
 
-/** Keeps the event of a background post for the next start. Never throws. */
+/**
+ * The stored analytics consent: `true` only when it is read and ON. A headless
+ * run can start before the consent store is read; then nothing is queued.
+ */
+export function isAnalyticsConsentGranted(): boolean {
+  try {
+    const {useAnalyticsConsentStore} =
+      require('@/store/analyticsConsentStore') as typeof import('@/store/analyticsConsentStore');
+    return (
+      useAnalyticsConsentStore.persist.hasHydrated() &&
+      useAnalyticsConsentStore.getState().analyticsEnabled
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Keeps the event of a background post for the next start, but only when the
+ * stored consent is ON (review of Task 16, L5): a user who turned the
+ * analytics off gets no event written on the device. Never throws.
+ */
 export function queueScheduledEvent(
   props: NotificationScheduledProps,
   storage: KeyValueStorage = notificationsStorage,
+  consentGranted: () => boolean = isAnalyticsConsentGranted,
 ): void {
   try {
+    if (!consentGranted()) return;
     const queue = [...readQueue(storage), props].slice(-MAX_QUEUED_EVENTS);
     storage.set(QUEUED_SCHEDULED_EVENTS_KEY, JSON.stringify(queue));
   } catch {
@@ -240,9 +264,35 @@ export function queueScheduledEvent(
 }
 
 /**
+ * Removes the sent items from the stored queue, one stored item for each sent
+ * one. Items that a background run added during the wait stay.
+ */
+function removeSent(
+  storage: KeyValueStorage,
+  sent: readonly NotificationScheduledProps[],
+): void {
+  const toRemove = new Map<string, number>();
+  for (const item of sent) {
+    const key = JSON.stringify(item);
+    toRemove.set(key, (toRemove.get(key) ?? 0) + 1);
+  }
+  const rest = readQueue(storage).filter(item => {
+    const key = JSON.stringify(item);
+    const left = toRemove.get(key) ?? 0;
+    if (left === 0) return true;
+    toRemove.set(key, left - 1);
+    return false;
+  });
+  if (rest.length === 0) storage.remove(QUEUED_SCHEDULED_EVENTS_KEY);
+  else storage.set(QUEUED_SCHEDULED_EVENTS_KEY, JSON.stringify(rest));
+}
+
+/**
  * Sends the queued events of background posts, once the analytics are
- * ready; then empties the queue. With consent off, the capture drops them
- * and the queue empties too. Resolves the number sent. Never throws.
+ * ready; then removes the sent ones from the queue (review L5: an event that a
+ * background run queued during the wait stays for the next start). With
+ * consent off, the capture drops them and they leave the queue too. Resolves
+ * the number sent. Never throws.
  */
 export async function flushQueuedScheduledEvents(
   storage: KeyValueStorage = notificationsStorage,
@@ -255,7 +305,7 @@ export async function flushQueuedScheduledEvents(
   }, waitMs);
   if (!sent) return 0;
   try {
-    storage.remove(QUEUED_SCHEDULED_EVENTS_KEY);
+    removeSent(storage, queue);
   } catch {
     // The next start sends them again: a duplicate, not a loss.
   }

@@ -228,7 +228,49 @@ describe('the props', () => {
   });
 });
 
+const GRANTED = () => true;
+
 describe('the queue of background posts', () => {
+  it('L5: queues nothing unless the stored consent is ON', () => {
+    const storage = memoryStorage();
+    const props = scheduledProps(
+      {type: 'kahf_friday', dedupeKey: 'kahf_friday'},
+      'immediate',
+      'background',
+    );
+    queueScheduledEvent(props, storage, () => false);
+    expect(storage.values.has(QUEUED_SCHEDULED_EVENTS_KEY)).toBe(false);
+    queueScheduledEvent(props, storage, GRANTED);
+    expect(storage.values.has(QUEUED_SCHEDULED_EVENTS_KEY)).toBe(true);
+  });
+
+  it('L5: a flush removes only the sent items; one queued during the wait stays', async () => {
+    jest.useFakeTimers();
+    const storage = memoryStorage();
+    const first = scheduledProps(
+      {type: 'followed_recitation', dedupeKey: 'a'},
+      'immediate',
+      'background',
+    );
+    const later = scheduledProps(
+      {type: 'whats_new', dedupeKey: 'whats_new:2026-10-sprint48'},
+      'immediate',
+      'background',
+    );
+    queueScheduledEvent(first, storage, GRANTED);
+    const sink = fakeSink(false);
+    __setNotificationAnalyticsSinkForTests(sink);
+    const flushed = flushQueuedScheduledEvents(storage, 60_000);
+    // A background run posts during the wait.
+    queueScheduledEvent(later, storage, GRANTED);
+    sink.setReady(true);
+    await expect(flushed).resolves.toBe(1);
+    expect(sink.events).toEqual([['scheduled', first]]);
+    expect(
+      JSON.parse(storage.values.get(QUEUED_SCHEDULED_EVENTS_KEY) ?? '[]'),
+    ).toEqual([later]);
+  });
+
   it('keeps the events, sends them at the next start, then empties', async () => {
     const storage = memoryStorage();
     const props = scheduledProps(
@@ -236,8 +278,8 @@ describe('the queue of background posts', () => {
       'immediate',
       'background',
     );
-    queueScheduledEvent(props, storage);
-    queueScheduledEvent(props, storage);
+    queueScheduledEvent(props, storage, GRANTED);
+    queueScheduledEvent(props, storage, GRANTED);
     const sink = fakeSink(true);
     __setNotificationAnalyticsSinkForTests(sink);
     await expect(flushQueuedScheduledEvents(storage)).resolves.toBe(2);
@@ -262,6 +304,7 @@ describe('the queue of background posts', () => {
           type: `t${i}`,
         },
         storage,
+        GRANTED,
       );
     }
     const queue = JSON.parse(
