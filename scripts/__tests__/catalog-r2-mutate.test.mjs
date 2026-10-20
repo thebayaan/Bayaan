@@ -2,15 +2,18 @@
 // Tests for scripts/catalog-r2-mutate.mjs. Run with node --test.
 //   - The field guard (Sprint 47 Task 8): the live-catalog write refuses a
 //     transform that changes more than its allowed fields.
-//   - The audit-log append (Sprint 48 Task 4, TECH_DEBT #302): a conditional
-//     write that reads again and retries on HTTP 412. A fake fetch stands in
-//     for the Cloudflare REST API; no test uses the network.
+//   - The audit-log append (Sprint 48 Task 4, TECH_DEBT #302): a re-check of
+//     the ETag before the PUT, a conditional PUT, a new try when another
+//     writer changed the log, time limits and errors that the caller can tell
+//     apart. A fake fetch stands in for the Cloudflare REST API; no test uses
+//     the network.
 // scripts/publish-to-public.sh strips this file with the script
 // (STRIP_SCRIPTS_STATIC).
-/* global Response -- the Node 18+ global; the fake fetch builds its answers with it */
+/* global Response, AbortSignal -- the Node 18+ globals; the fake fetch builds its answers with them */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  AuditAppendError,
   appendAuditEntry,
   fieldChanges,
   fieldProblems,
@@ -50,17 +53,28 @@ test('fieldProblems refuses any change outside the allowed fields', () => {
 const URL_ = 'https://api.example.test/audit/audit-log.ndjson';
 
 /**
- * A fake of the REST object API with one object. It honours If-Match and
- * If-None-Match on PUT like the S3 API of R2 does, and it records each call.
- * `beforePut(n)` runs before the n-th PUT: use it to play another writer.
+ * A fake of the REST object API with one object. Each call is recorded.
+ *   - `beforeGet(n, store)` and `beforePut(n, store)` run before the n-th GET
+ *     and PUT (n starts at 1): use them to play another writer.
+ *   - By default the fake honours If-Match and If-None-Match on PUT like the
+ *     S3 API of R2 does (what Cloudflare may do later).
+ *   - `ignoreConditions: true` models the real REST route, which ignores both
+ *     headers (probe 2026-10-20): every PUT overwrites.
  */
-function fakeAuditStore({body = null, beforePut} = {}) {
+function fakeAuditStore({
+  body = null,
+  beforeGet,
+  beforePut,
+  ignoreConditions = false,
+} = {}) {
   const store = {body, version: body === null ? 0 : 1, calls: []};
   const etag = () => `"etag-${store.version}"`;
   store.write = text => {
     store.body = text;
     store.version += 1;
   };
+  const count = method => store.calls.filter(c => c.method === method).length;
+  store.count = count;
   store.fetch = async (url, init = {}) => {
     const method = init.method ?? 'GET';
     store.calls.push({
@@ -68,20 +82,26 @@ function fakeAuditStore({body = null, beforePut} = {}) {
       url,
       headers: init.headers ?? {},
       body: init.body,
+      signal: init.signal,
     });
     if (method === 'GET') {
+      if (beforeGet) beforeGet(count('GET'), store);
       if (store.body === null) return new Response('', {status: 404});
       return new Response(store.body, {status: 200, headers: {etag: etag()}});
     }
-    const puts = store.calls.filter(c => c.method === 'PUT').length;
-    if (beforePut) beforePut(puts, store);
-    const ifMatch = init.headers['If-Match'];
-    const ifNoneMatch = init.headers['If-None-Match'];
-    if (ifNoneMatch === '*' && store.body !== null) {
-      return new Response('', {status: 412});
-    }
-    if (ifMatch !== undefined && (store.body === null || ifMatch !== etag())) {
-      return new Response('', {status: 412});
+    if (beforePut) beforePut(count('PUT'), store);
+    if (!ignoreConditions) {
+      const ifMatch = init.headers['If-Match'];
+      const ifNoneMatch = init.headers['If-None-Match'];
+      if (ifNoneMatch === '*' && store.body !== null) {
+        return new Response('', {status: 412});
+      }
+      if (
+        ifMatch !== undefined &&
+        (store.body === null || ifMatch !== etag())
+      ) {
+        return new Response('', {status: 412});
+      }
     }
     store.write(init.body);
     return new Response('{"success":true}', {status: 200});
@@ -101,18 +121,30 @@ function sleeper() {
   return {sleep, waits};
 }
 
-test('appendAuditEntry: the first write to a missing log uses If-None-Match: *', async () => {
-  const store = fakeAuditStore();
-  const {sleep, waits} = sleeper();
-  const result = await appendAuditEntry({
+const methods = store => store.calls.map(c => c.method);
+
+function append(store, extra = {}) {
+  return appendAuditEntry({
     fetchImpl: store.fetch,
     url: URL_,
     token: 'tok',
-    entryLine: LINE_A,
-    sleep,
+    entryLine: LINE_C,
+    sleep: sleeper().sleep,
+    ...extra,
   });
+}
+
+function assertWaitInRange(ms) {
+  assert.ok(ms >= 200 && ms <= 800, `wait ${ms} ms`);
+}
+
+test('appendAuditEntry: the first write to a missing log uses If-None-Match: *', async () => {
+  const store = fakeAuditStore();
+  const {sleep, waits} = sleeper();
+  const result = await append(store, {entryLine: LINE_A, sleep});
   assert.equal(result.attempts, 1);
-  const put = store.calls.find(c => c.method === 'PUT');
+  assert.deepEqual(methods(store), ['GET', 'GET', 'PUT']);
+  const put = store.calls[2];
   assert.equal(put.headers['If-None-Match'], '*');
   assert.equal(put.headers['If-Match'], undefined);
   assert.equal(put.headers.Authorization, 'Bearer tok');
@@ -122,19 +154,9 @@ test('appendAuditEntry: the first write to a missing log uses If-None-Match: *',
 
 test('appendAuditEntry: a normal append sends If-Match with the ETag of the GET', async () => {
   const store = fakeAuditStore({body: LINE_A});
-  const {sleep} = sleeper();
-  await appendAuditEntry({
-    fetchImpl: store.fetch,
-    url: URL_,
-    token: 'tok',
-    entryLine: LINE_C,
-    sleep,
-  });
-  assert.deepEqual(
-    store.calls.map(c => c.method),
-    ['GET', 'PUT'],
-  );
-  const put = store.calls[1];
+  await append(store);
+  assert.deepEqual(methods(store), ['GET', 'GET', 'PUT']);
+  const put = store.calls[2];
   assert.equal(put.headers['If-Match'], '"etag-1"');
   assert.equal(put.headers['If-None-Match'], undefined);
   assert.equal(put.body, LINE_A + LINE_C);
@@ -143,89 +165,127 @@ test('appendAuditEntry: a normal append sends If-Match with the ETag of the GET'
 
 test('appendAuditEntry: a missing newline on the entry is added', async () => {
   const store = fakeAuditStore({body: LINE_A});
-  await appendAuditEntry({
-    fetchImpl: store.fetch,
-    url: URL_,
-    token: 'tok',
-    entryLine: LINE_C.trimEnd(),
-    sleep: sleeper().sleep,
-  });
+  await append(store, {entryLine: LINE_C.trimEnd()});
   assert.equal(store.body, LINE_A + LINE_C);
 });
 
-test('appendAuditEntry: a 412 causes a new GET and keeps the other writer line', async () => {
+test('appendAuditEntry: an old log without a final newline gets one before the new line', async () => {
+  const store = fakeAuditStore({body: LINE_A.trimEnd()});
+  await append(store);
+  assert.equal(store.body, LINE_A + LINE_C);
+  // An empty old body gets no extra newline, and a clean log gets only one.
+  const empty = fakeAuditStore({body: ''});
+  await append(empty);
+  assert.equal(empty.body, LINE_C);
+});
+
+test('appendAuditEntry: a changed ETag at the re-check starts again, with no PUT of the old body', async () => {
+  // The real REST route: it ignores the conditional headers. The re-check is
+  // the only protection. The other writer appends between our two GETs.
   const store = fakeAuditStore({
     body: LINE_A,
-    // The other writer appends after our first GET and before our first PUT.
+    ignoreConditions: true,
+    beforeGet: (n, s) => {
+      if (n === 2) s.write(LINE_A + LINE_B);
+    },
+  });
+  const {sleep, waits} = sleeper();
+  const result = await append(store, {sleep});
+  assert.equal(result.attempts, 2);
+  assert.deepEqual(methods(store), ['GET', 'GET', 'GET', 'GET', 'PUT']);
+  assert.equal(store.count('PUT'), 1);
+  assert.equal(store.calls[4].headers['If-Match'], '"etag-2"');
+  assert.equal(store.body, LINE_A + LINE_B + LINE_C);
+  assert.equal(waits.length, 1);
+  assertWaitInRange(waits[0]);
+});
+
+test('appendAuditEntry: a log that appears between the two GETs of a missing log starts again', async () => {
+  const store = fakeAuditStore({
+    ignoreConditions: true,
+    beforeGet: (n, s) => {
+      if (n === 2) s.write(LINE_B);
+    },
+  });
+  const result = await append(store);
+  assert.equal(result.attempts, 2);
+  assert.equal(store.count('PUT'), 1);
+  assert.equal(store.calls.at(-1).headers['If-Match'], '"etag-1"');
+  assert.equal(store.body, LINE_B + LINE_C);
+});
+
+test('appendAuditEntry: a changed ETag at every re-check throws after maxTries and never writes', async () => {
+  const store = fakeAuditStore({
+    body: LINE_A,
+    ignoreConditions: true,
+    // A busy writer changes the log before every second GET.
+    beforeGet: (n, s) => {
+      if (n % 2 === 0) s.write(s.body + `{"busy":${n}}\n`);
+    },
+  });
+  const {sleep, waits} = sleeper();
+  await assert.rejects(append(store, {sleep}), error => {
+    assert.ok(error instanceof AuditAppendError);
+    assert.match(error.message, /#302/);
+    assert.equal(error.maybeWritten, false);
+    return true;
+  });
+  assert.equal(store.count('PUT'), 0);
+  assert.equal(store.count('GET'), 6);
+  assert.ok(!store.body.includes('"ours"'));
+  assert.equal(waits.length, 2); // between the tries, not after the last one
+  waits.forEach(assertWaitInRange);
+});
+
+test('appendAuditEntry: if Cloudflare honours the condition, a 412 starts again and keeps the other writer line', async () => {
+  const store = fakeAuditStore({
+    body: LINE_A,
+    // The other writer appends after our re-check and before our first PUT.
     beforePut: (n, s) => {
       if (n === 1) s.write(LINE_A + LINE_B);
     },
   });
   const {sleep, waits} = sleeper();
-  const result = await appendAuditEntry({
-    fetchImpl: store.fetch,
-    url: URL_,
-    token: 'tok',
-    entryLine: LINE_C,
-    sleep,
-  });
+  const result = await append(store, {sleep});
   assert.equal(result.attempts, 2);
-  assert.deepEqual(
-    store.calls.map(c => c.method),
-    ['GET', 'PUT', 'GET', 'PUT'],
-  );
-  // The second PUT used the ETag of the second GET (the other writer's object).
-  assert.equal(store.calls[1].headers['If-Match'], '"etag-1"');
-  assert.equal(store.calls[3].headers['If-Match'], '"etag-2"');
+  assert.deepEqual(methods(store), ['GET', 'GET', 'PUT', 'GET', 'GET', 'PUT']);
+  assert.equal(store.calls[2].headers['If-Match'], '"etag-1"');
+  assert.equal(store.calls[5].headers['If-Match'], '"etag-2"');
   assert.equal(store.body, LINE_A + LINE_B + LINE_C);
   assert.equal(waits.length, 1);
-  assert.ok(waits[0] >= 200 && waits[0] <= 800, `wait ${waits[0]} ms`);
+  assertWaitInRange(waits[0]);
 });
 
-test('appendAuditEntry: a 412 on the first write to a new log reads the new log again', async () => {
+test('appendAuditEntry: if Cloudflare honours the condition, a 412 on a new log reads it again', async () => {
   const store = fakeAuditStore({
-    // Another writer creates the log after our first GET returned 404.
     beforePut: (n, s) => {
       if (n === 1) s.write(LINE_B);
     },
   });
-  const result = await appendAuditEntry({
-    fetchImpl: store.fetch,
-    url: URL_,
-    token: 'tok',
-    entryLine: LINE_C,
-    sleep: sleeper().sleep,
-  });
+  const result = await append(store);
   assert.equal(result.attempts, 2);
-  assert.equal(store.calls[1].headers['If-None-Match'], '*');
-  assert.equal(store.calls[3].headers['If-Match'], '"etag-1"');
+  assert.equal(store.calls[2].headers['If-None-Match'], '*');
+  assert.equal(store.calls.at(-1).headers['If-Match'], '"etag-1"');
   assert.equal(store.body, LINE_B + LINE_C);
 });
 
 test('appendAuditEntry: three 412 answers throw an error that names #302', async () => {
   const store = fakeAuditStore({
     body: LINE_A,
-    // A busy writer changes the log before every PUT of ours.
     beforePut: (n, s) => s.write(s.body + `{"busy":${n}}\n`),
   });
   const {sleep, waits} = sleeper();
-  await assert.rejects(
-    appendAuditEntry({
-      fetchImpl: store.fetch,
-      url: URL_,
-      token: 'tok',
-      entryLine: LINE_C,
-      sleep,
-    }),
-    /#302/,
-  );
-  assert.equal(store.calls.filter(c => c.method === 'PUT').length, 3);
-  assert.equal(store.calls.filter(c => c.method === 'GET').length, 3);
-  // Our line never reached the log, and the other writer's lines are intact.
+  await assert.rejects(append(store, {sleep}), error => {
+    assert.ok(error instanceof AuditAppendError);
+    assert.match(error.message, /#302/);
+    assert.equal(error.maybeWritten, false);
+    return true;
+  });
+  assert.equal(store.count('PUT'), 3);
+  assert.equal(store.count('GET'), 6);
   assert.ok(!store.body.includes('"ours"'));
-  // It waits between the tries, not after the last one.
   assert.equal(waits.length, 2);
-  for (const ms of waits) assert.ok(ms >= 200 && ms <= 800, `wait ${ms} ms`);
+  waits.forEach(assertWaitInRange);
 });
 
 test('appendAuditEntry: maxTries sets the number of tries', async () => {
@@ -233,41 +293,60 @@ test('appendAuditEntry: maxTries sets the number of tries', async () => {
     body: LINE_A,
     beforePut: (n, s) => s.write(s.body + LINE_B),
   });
-  await assert.rejects(
-    appendAuditEntry({
-      fetchImpl: store.fetch,
-      url: URL_,
-      token: 'tok',
-      entryLine: LINE_C,
-      maxTries: 1,
-      sleep: sleeper().sleep,
-    }),
-    /#302/,
-  );
-  assert.equal(store.calls.filter(c => c.method === 'PUT').length, 1);
+  await assert.rejects(append(store, {maxTries: 1}), /#302/);
+  assert.equal(store.count('PUT'), 1);
 });
 
-test('appendAuditEntry: an error other than 412 stops at once, with no retry', async () => {
+test('appendAuditEntry: an HTTP error other than 412 stops at once, with the line not written', async () => {
   const calls = [];
   const fetchImpl = async (url, init = {}) => {
     calls.push(init.method ?? 'GET');
     if (init.method === 'PUT') return new Response('', {status: 403});
     return new Response(LINE_A, {status: 200, headers: {etag: '"e"'}});
   };
-  await assert.rejects(
-    appendAuditEntry({
-      fetchImpl,
-      url: URL_,
-      token: 'tok',
-      entryLine: LINE_C,
-      sleep: sleeper().sleep,
-    }),
-    /HTTP 403/,
-  );
-  assert.deepEqual(calls, ['GET', 'PUT']);
+  await assert.rejects(append({}, {fetchImpl}), error => {
+    assert.ok(error instanceof AuditAppendError);
+    assert.match(error.message, /HTTP 403/);
+    assert.equal(error.maybeWritten, false);
+    return true;
+  });
+  assert.deepEqual(calls, ['GET', 'GET', 'PUT']);
 });
 
-test('appendAuditEntry: a read error and a missing ETag throw before any write', async () => {
+test('appendAuditEntry: an HTTP 5xx on the PUT says that the line MAY be in the log, and does not retry', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push(init.method ?? 'GET');
+    if (init.method === 'PUT') return new Response('', {status: 503});
+    return new Response(LINE_A, {status: 200, headers: {etag: '"e"'}});
+  };
+  await assert.rejects(append({}, {fetchImpl}), error => {
+    assert.ok(error instanceof AuditAppendError);
+    assert.equal(error.maybeWritten, true);
+    assert.match(error.message, /HTTP 503.*MAY already be in the log/);
+    return true;
+  });
+  assert.equal(calls.filter(c => c === 'PUT').length, 1);
+});
+
+test('appendAuditEntry: a PUT that throws says that the line MAY be in the log, and does not retry', async () => {
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push(init.method ?? 'GET');
+    if (init.method === 'PUT') throw new TypeError('fetch failed');
+    return new Response(LINE_A, {status: 200, headers: {etag: '"e"'}});
+  };
+  await assert.rejects(append({}, {fetchImpl}), error => {
+    assert.ok(error instanceof AuditAppendError);
+    assert.equal(error.maybeWritten, true);
+    assert.match(error.message, /fetch failed.*MAY already be in the log/);
+    assert.ok(error.cause instanceof TypeError);
+    return true;
+  });
+  assert.deepEqual(calls, ['GET', 'GET', 'PUT']);
+});
+
+test('appendAuditEntry: a read error and a missing ETag throw before any write, with the line not written', async () => {
   const puts = [];
   const make =
     getRes =>
@@ -278,25 +357,65 @@ test('appendAuditEntry: a read error and a missing ETag throw before any write',
       }
       return getRes();
     };
-  await assert.rejects(
-    appendAuditEntry({
-      fetchImpl: make(() => new Response('', {status: 500})),
-      url: URL_,
-      token: 'tok',
-      entryLine: LINE_C,
-      sleep: sleeper().sleep,
-    }),
-    /read failed: HTTP 500/,
-  );
-  await assert.rejects(
-    appendAuditEntry({
-      fetchImpl: make(() => new Response(LINE_A, {status: 200})),
-      url: URL_,
-      token: 'tok',
-      entryLine: LINE_C,
-      sleep: sleeper().sleep,
-    }),
-    /no ETag/,
-  );
+  const cases = [
+    [() => new Response('', {status: 500}), /read failed: HTTP 500/],
+    [() => new Response(LINE_A, {status: 200}), /no ETag/],
+    [
+      () => {
+        throw new TypeError('fetch failed');
+      },
+      /read failed: fetch failed/,
+    ],
+  ];
+  for (const [getRes, pattern] of cases) {
+    await assert.rejects(append({}, {fetchImpl: make(getRes)}), error => {
+      assert.ok(error instanceof AuditAppendError);
+      assert.equal(error.maybeWritten, false);
+      assert.match(error.message, pattern);
+      return true;
+    });
+  }
   assert.equal(puts.length, 0);
+});
+
+test('appendAuditEntry: every fetch has a 30 s time limit', async () => {
+  const store = fakeAuditStore({body: LINE_A});
+  await append(store);
+  assert.equal(store.calls.length, 3);
+  for (const call of store.calls) {
+    assert.ok(call.signal instanceof AbortSignal);
+    assert.equal(call.signal.aborted, false);
+  }
+});
+
+test('appendAuditEntry: a hanging GET times out with the line not written', async () => {
+  const fetchImpl = (url, init) =>
+    new Promise((resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(init.signal.reason));
+    });
+  await assert.rejects(append({}, {fetchImpl, timeoutMs: 20}), error => {
+    assert.ok(error instanceof AuditAppendError);
+    assert.equal(error.maybeWritten, false);
+    assert.match(error.message, /read failed: timed out after 20 ms/);
+    return true;
+  });
+});
+
+test('appendAuditEntry: a hanging PUT times out and says that the line MAY be in the log', async () => {
+  const fetchImpl = (url, init = {}) => {
+    if (init.method !== 'PUT') {
+      return Promise.resolve(
+        new Response(LINE_A, {status: 200, headers: {etag: '"e"'}}),
+      );
+    }
+    return new Promise((resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(init.signal.reason));
+    });
+  };
+  await assert.rejects(append({}, {fetchImpl, timeoutMs: 20}), error => {
+    assert.ok(error instanceof AuditAppendError);
+    assert.equal(error.maybeWritten, true);
+    assert.match(error.message, /timed out after 20 ms.*MAY already be in/);
+    return true;
+  });
 });

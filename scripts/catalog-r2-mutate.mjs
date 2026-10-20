@@ -8,9 +8,9 @@
  *   1. catalog/catalog-v1.json       conditional PUT (If-Match: the ETag read)
  *   2. catalog/history/v{N+1}.json   immutable snapshot
  *   3. catalog/catalog-version.json  {version, updated_at, url}; public, so no actor
- *   4. audit/audit-log.ndjson        one appended line, in the PRIVATE backups bucket;
- *                                    conditional (If-Match / If-None-Match), read again
- *                                    and retried on HTTP 412 (appendAuditEntry, TECH_DEBT #302)
+ *   4. audit/audit-log.ndjson        one appended line, in the PRIVATE backups bucket
+ *                                    (appendAuditEntry: it re-checks the ETag before the
+ *                                    PUT and starts again when it changed; TECH_DEBT #302)
  *
  * It always starts from the live catalog, never from assets/data/catalog.json
  * (TECH_DEBT #298: a stale bundle would roll production back). The public
@@ -41,7 +41,19 @@
  * bucket) and CLOUDFLARE_API_TOKEN (Cloudflare REST API, for the private
  * audit bucket, which the S3 key cannot reach). CATALOG_AUDIT_BUCKET and
  * CATALOG_AUDIT_KEY override the audit location.
+ *
+ * Exit codes:
+ *   0  done (or a dry run, or a transform that changed nothing)
+ *   1  refused, bad input, or an error before step 4. An error in steps 1 to
+ *      3 can leave the catalog part written: read the four keys before you run
+ *      the script again.
+ *   2  steps 1 to 3 finished and the catalog is at the new version, but the
+ *      audit line (step 4) is missing or uncertain. The message names the
+ *      catalog version, the audit bucket and key, and the line. When it says
+ *      that the line MAY already be in the log, read the log and check before
+ *      you append the line by hand.
  */
+/* global AbortSignal -- the Node 18+ global, for the time limit of each REST call */
 import {S3Client, GetObjectCommand, PutObjectCommand} from '@aws-sdk/client-s3';
 import {mkdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
@@ -52,9 +64,9 @@ const VERSION_KEY = 'catalog/catalog-version.json';
 const AUDIT_BUCKET = process.env.CATALOG_AUDIT_BUCKET ?? 'qariah-backups';
 const AUDIT_KEY = process.env.CATALOG_AUDIT_KEY ?? 'audit/audit-log.ndjson';
 
-function fail(message) {
+function fail(message, exitCode = 1) {
   console.error(`catalog-r2-mutate: ${message}`);
-  process.exit(1);
+  process.exit(exitCode);
 }
 
 function arg(name) {
@@ -108,21 +120,53 @@ function restObjectUrl(account, bucket, key) {
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+/** Each REST call of the audit append stops after this time. */
+export const AUDIT_FETCH_TIMEOUT_MS = 30_000;
+
 /**
- * Append one line to the audit object without a lost update (TECH_DEBT #302).
+ * The error of `appendAuditEntry`. `maybeWritten` is true when the PUT was
+ * sent and its result is unknown (a network error, a timeout or an HTTP 5xx):
+ * the line MAY already be in the log. It is false when the line was not
+ * written.
+ */
+export class AuditAppendError extends Error {
+  constructor(message, {maybeWritten = false, cause} = {}) {
+    super(message, {cause});
+    this.name = 'AuditAppendError';
+    this.maybeWritten = maybeWritten;
+  }
+}
+
+function describeError(error, timeoutMs) {
+  if (error?.name === 'TimeoutError') return `timed out after ${timeoutMs} ms`;
+  return error?.message ?? String(error);
+}
+
+/**
+ * Append one line to the audit object, with as small a window for a lost
+ * update as this API allows (TECH_DEBT #302).
  *
- * Each try reads the object and keeps its ETag. It then writes the old body
- * plus the new line with a condition:
- *   - the object exists:  `If-Match: <the ETag that the GET returned>`
- *   - the object is new:  `If-None-Match: *`
- * HTTP 412 means that another writer changed the object after the GET. The
- * function then waits a random 200-800 ms and starts again from the GET, so
- * the other writer's line stays in the log. After `maxTries` tries it throws.
- * An HTTP status that is not 412 stops the function at once.
+ * Each try:
+ *   1. GET the log and keep its ETag and body.
+ *   2. GET it again and compare the ETag. A different ETag means that another
+ *      writer changed the log: wait 200-800 ms and start again from step 1.
+ *   3. PUT the old body plus the new line, with a condition: `If-Match: <ETag>`
+ *      when the log exists, `If-None-Match: *` when it does not.
+ *      HTTP 412 is handled like a changed ETag in step 2.
+ * After `maxTries` tries the function throws an `AuditAppendError`.
  *
- * Assumption (the Cloudflare REST object API does not document it): the PUT
- * honours `If-Match` and `If-None-Match` as the S3 API of R2 does. A PUT that
- * ignores the headers is no worse than the old unconditional PUT.
+ * Probe 2026-10-20: the REST object PUT ignores If-Match and If-None-Match
+ * (both returned 200 and overwrote). The real protection here is the pre-PUT
+ * re-check in step 2; the full fix needs an S3 key for the private bucket
+ * (conditional PutObject) - TECH_DEBT #302. The headers stay: they cost
+ * nothing and start to work if Cloudflare honours them later. A writer that
+ * changes the log between step 2 and the PUT still wins the race (a window of
+ * milliseconds).
+ *
+ * Errors: every error is an `AuditAppendError`. `maybeWritten` is true only
+ * when the PUT was sent and its result is unknown (a network error, a timeout
+ * or an HTTP 5xx). The function does not retry then, because a retry could
+ * add the line twice.
  *
  * @param {object} options
  * @param {typeof fetch} [options.fetchImpl] fetch function (a fake in tests)
@@ -131,6 +175,7 @@ const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
  * @param {string} options.entryLine the line to add; a missing newline is added
  * @param {number} [options.maxTries] tries before the function gives up
  * @param {(ms: number) => Promise<void>} [options.sleep] wait function
+ * @param {number} [options.timeoutMs] time limit of each REST call
  * @returns {Promise<{attempts: number}>} the number of tries that it used
  */
 export async function appendAuditEntry({
@@ -140,46 +185,84 @@ export async function appendAuditEntry({
   entryLine,
   maxTries = 3,
   sleep = defaultSleep,
+  timeoutMs = AUDIT_FETCH_TIMEOUT_MS,
 }) {
   const auth = {Authorization: `Bearer ${token}`};
   const line = entryLine.endsWith('\n') ? entryLine : `${entryLine}\n`;
-  for (let attempt = 1; attempt <= maxTries; attempt++) {
-    const getRes = await fetchImpl(url, {headers: auth});
-    let prev = '';
-    let condition;
-    if (getRes.status === 404) {
-      condition = {'If-None-Match': '*'};
-    } else if (getRes.ok) {
-      const etag = getRes.headers.get('etag');
+  const send = init =>
+    fetchImpl(url, {...init, signal: AbortSignal.timeout(timeoutMs)});
+
+  // One read of the log. `etag` is null when the log does not exist yet.
+  const read = async () => {
+    try {
+      const res = await send({headers: auth});
+      if (res.status === 404) return {etag: null, text: ''};
+      if (!res.ok) {
+        throw new AuditAppendError(`audit log read failed: HTTP ${res.status}`);
+      }
+      const etag = res.headers.get('etag');
       if (!etag) {
-        throw new Error(
+        throw new AuditAppendError(
           'audit log read returned no ETag header; cannot make a conditional write (TECH_DEBT #302)',
         );
       }
-      prev = await getRes.text();
-      condition = {'If-Match': etag};
-    } else {
-      throw new Error(`audit log read failed: HTTP ${getRes.status}`);
+      return {etag, text: await res.text()};
+    } catch (error) {
+      if (error instanceof AuditAppendError) throw error;
+      throw new AuditAppendError(
+        `audit log read failed: ${describeError(error, timeoutMs)}`,
+        {cause: error},
+      );
+    }
+  };
+
+  for (let attempt = 1; attempt <= maxTries; attempt++) {
+    const first = await read();
+    const second = await read();
+    let changed = first.etag !== second.etag;
+
+    if (!changed) {
+      // The old body ends with a newline; a log that does not is repaired
+      // here, so that the new line does not join the last old line.
+      const sep = first.text !== '' && !first.text.endsWith('\n') ? '\n' : '';
+      let putRes;
+      try {
+        putRes = await send({
+          method: 'PUT',
+          headers: {
+            ...auth,
+            'Content-Type': 'application/x-ndjson',
+            ...(first.etag === null
+              ? {'If-None-Match': '*'}
+              : {'If-Match': first.etag}),
+          },
+          body: `${first.text}${sep}${line}`,
+        });
+      } catch (error) {
+        throw new AuditAppendError(
+          `audit log write did not finish: ${describeError(error, timeoutMs)}. ` +
+            'The line MAY already be in the log',
+          {maybeWritten: true, cause: error},
+        );
+      }
+      if (putRes.ok) return {attempts: attempt};
+      if (putRes.status !== 412) {
+        const maybeWritten = putRes.status >= 500;
+        throw new AuditAppendError(
+          `audit log write failed: HTTP ${putRes.status}` +
+            (maybeWritten ? '. The line MAY already be in the log' : ''),
+          {maybeWritten},
+        );
+      }
+      changed = true; // 412: another writer changed the log after our GET
     }
 
-    const putRes = await fetchImpl(url, {
-      method: 'PUT',
-      headers: {
-        ...auth,
-        'Content-Type': 'application/x-ndjson',
-        ...condition,
-      },
-      body: `${prev}${line}`,
-    });
-    if (putRes.ok) return {attempts: attempt};
-    if (putRes.status !== 412) {
-      throw new Error(`audit log write failed: HTTP ${putRes.status}`);
+    if (changed && attempt < maxTries) {
+      await sleep(200 + Math.floor(Math.random() * 601));
     }
-    // 412: another writer changed the log after our GET. Read it again.
-    if (attempt < maxTries) await sleep(200 + Math.floor(Math.random() * 601));
   }
-  throw new Error(
-    `audit log append lost the race ${maxTries} times (HTTP 412, another writer; TECH_DEBT #302)`,
+  throw new AuditAppendError(
+    `audit log append lost the race ${maxTries} times (another writer changed the log; TECH_DEBT #302)`,
   );
 }
 
@@ -237,7 +320,10 @@ async function main() {
 
   const auditUrl = restObjectUrl(CF_ACCT_ID, AUDIT_BUCKET, AUDIT_KEY);
   const auditHeaders = {Authorization: `Bearer ${CLOUDFLARE_API_TOKEN}`};
-  const auditRes = await fetch(auditUrl, {headers: auditHeaders});
+  const auditRes = await fetch(auditUrl, {
+    headers: auditHeaders,
+    signal: AbortSignal.timeout(AUDIT_FETCH_TIMEOUT_MS),
+  });
   if (!auditRes.ok && auditRes.status !== 404) {
     fail(`audit log read failed: HTTP ${auditRes.status} (${AUDIT_BUCKET})`);
   }
@@ -341,8 +427,9 @@ async function main() {
   );
   console.log(`PUT ${VERSION_KEY} → v${newVersion}`);
 
-  // 4. Audit line in the private bucket: a conditional append that reads the
-  // log again and retries when another writer changed it (TECH_DEBT #302).
+  // 4. Audit line in the private bucket: an append that re-checks the ETag
+  // before the PUT and starts again when another writer changed the log.
+  // A failure here exits with code 2 (see the exit codes at the top).
   const entry = {
     ts: new Date().toISOString(),
     actor,
@@ -363,9 +450,16 @@ async function main() {
       console.log(`audit append needed ${attempts} tries (another writer)`);
     }
   } catch (error) {
+    const where = `${AUDIT_BUCKET}/${AUDIT_KEY}`;
+    const next =
+      error?.maybeWritten === true
+        ? `The line MAY already be in ${where}: read the log and check before you append the line by hand`
+        : `The line is not in ${where}: append it by hand`;
     fail(
-      `${error?.message ?? error}. The catalog is already v${newVersion}; ` +
-        `append this line by hand: ${JSON.stringify(entry)}`,
+      `${error?.message ?? error}. Steps 1 to 3 (the catalog writes) finished ` +
+        `and the catalog is now v${newVersion}, but the audit line is missing or ` +
+        `uncertain. ${next}. Line: ${JSON.stringify(entry)}`,
+      2,
     );
   }
   console.log(`appended ${AUDIT_BUCKET}/${AUDIT_KEY}`);
