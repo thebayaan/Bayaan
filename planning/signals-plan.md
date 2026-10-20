@@ -50,15 +50,15 @@ The numbers come from about 20 Node scripts. Actions runs them unchanged, so eac
 
 ## Phases
 
-Owner change, 2026-10-18: the Engagement page moves up to Phase 3, and every phase has its own test and
-validation step.
+Owner changes, 2026-10-18: the Engagement page moves up to Phase 2 (first to Phase 3, then to Phase 2: "phase 2 to
+be creating the ops dashboard NOT emails"), and every phase has its own test and validation step.
 
 | # | Phase | Size | Exit criterion |
 |---|---|---|---|
 | 0 | Save the App Store Connect reports daily (`scripts/signals/asc-reports-copy.mjs`, `.github/workflows/signals-asc-reports.yml`). LIVE since 2026-10-19. | S | The bucket holds the first App Sessions, App Crashes and installation reports; a rerun copies nothing twice. |
-| 1 | Snapshot job: `scripts/signals/snapshot.mjs` and its sections (design: `planning/signals-phase1-design.md`). Rename the script's "day-2 retention" to "came back on a 2nd day"; define day 7 and day 28 in `rollout-engagement.mjs`. | L | `scripts/signals/check.mjs --streak` reports 7: seven files in a row validate against the schema and match that day's card. |
-| 2 | Daily brief: `scripts/signals/brief.mjs`, the focus config, the send workflow, the "missing" email. The card still posts. | M | Five briefs in a row, each within 30 minutes of the routine, match the card. |
-| 3 | Engagement page in `qariah-ops-console`: merge its PR #16 first (deploy on merge, CI); `functions/api/engagement.ts`; an allowlist variable; hide the nav link and the route for others; hand-written SVG charts; lazy-loaded route. | L | The page matches that day's brief; other accounts see no link and get no data. |
+| 1 | Snapshot job: `scripts/signals/snapshot.mjs` and its sections (design: `planning/signals-phase1-design.md`). MERGED 2026-10-18 (PR #625). | L | `scripts/signals/check.mjs --streak` reports 7: seven files in a row validate against the schema and match that day's card. |
+| 2 | Engagement page in `qariah-ops-console` (design: `planning/signals-phase2-design.md`): `functions/api/engagement.ts`; an allowlist secret; no nav link, no route and a 404 for others; hand-written SVG charts; lazy-loaded route. Console PR #16 (deploy on merge, CI) merges when its token exists. | L | The page matches that day's snapshot; other accounts see no link and get no data. |
+| 3 | Daily brief: `scripts/signals/brief.mjs`, the focus config, the send workflow, the "missing" email. The card still posts. | M | Five briefs in a row, each within 30 minutes of the routine, match the card. |
 | 4 | Email replies: inbound route → Worker → `owner-reply:` comment; DKIM pass, the two allowed senders, the allowed phrases only. | M | A reply from an allowed address reaches the issue; the same text from any other address does nothing. |
 | 5 | Stop posting the card: routine prompt, `run-health.yml` checks the snapshot and the brief, `scripts/signals/card.mjs` prints the card text; CLAUDE.md and `docs/operations/cloud-triage.md` in the same PR. | S | A week with no card post and no missed brief. |
 | 6 | Review replies without the Mac: `docs/operations/feedback-reply-templates.md`, praise in the snapshot, drafts in the brief, the posting workflow with its own keys, the reviews panel on the page. | M | An approved reply is live within 15 minutes and the issue shows `replied`. |
@@ -81,8 +81,8 @@ Every phase has the same three gates before its pull request merges:
 |---|---|---|
 | 0 | `asc-reports-copy.test.mjs`: key layout, pagination, only the wanted reports, the checksum, no second copy. | A manual run passed (run 39185936924); a write probe on the bucket passed. On the first report day: the copied files and a rerun that copies 0. |
 | 1 | A fixture test for each section; the schema file is current; `cell` rejects 1 to 4; the runner isolates a failed section; the card parser reads real cards; the streak rule. | A local run and a dispatched run: every section's status, run time and size. The test-plan agent recomputes at least six numbers with its own queries, checks lab exclusion, the LA day edges, privacy and the v1 login refusal. `check.mjs` runs every day; the streak reaches 7. |
-| 2 | Render tests from fixture snapshots (HTML and plain text, golden files, phone width); the "missing" path with an input removed; a scan for personal data in the output. | A dry run to the owner's address only; then five daily briefs that match the card. |
-| 3 | `engagement.ts`: an allowlisted address gets the data, any other gets 403, the binding only reads; the nav link and the route are absent for other accounts; chart helpers. | A browser check at 375 px and on desktop: the numbers equal the snapshot of the day; a signed-in account that is not on the list sees no link and gets 403. |
+| 2 | `engagement.ts`: an allowlisted address gets the data, any other gets 404, the binding only reads; the nav link and the route are absent for other accounts; chart helpers; a render of each tab. | A browser check at 375 px and on desktop: the numbers equal the snapshot of the day; a signed-in account that is not on the list sees no link and gets 404. |
+| 3 | Render tests from fixture snapshots (HTML and plain text, golden files, phone width); the "missing" path with an input removed; a scan for personal data in the output. | A dry run to the owner's address only; then five daily briefs that match the card. |
 | 4 | Worker tests: a DKIM fail, a sender not on the list or a phrase not on the list does nothing; an allowed reply makes exactly one comment; the same message twice makes one comment. | A reply from each allowed address reaches the issue; the same reply from another address does nothing. |
 | 5 | `run-health` tests for the snapshot and brief checks; `card.mjs` prints the same text as the last card from the same numbers. | A week with no card post and no missed brief; the rollback (turn the card post back on) is written down and tried once. |
 | 6 | Template checks (length, no links, the review's language); the posting workflow's dry-run mode; only an owner reply triggers it. | The first live reply goes to a praise review that the owner picks; the issue shows `replied`. |
@@ -95,8 +95,8 @@ Every phase has the same three gates before its pull request merges:
 | App Store Connect team key, Sales role | report copy | 0 |
 | PostHog, Sentry, Play read keys (separate copies) | snapshot | 1 |
 | v1 database read-only user (the current v1 login can write; it never goes to GitHub). A control-panel user on the DigitalOcean cluster also gets write roles (checked 2026-10-18), so the read-only user needs MongoDB's `read` role on `qariah-prod` only. | snapshot | 1 |
-| Email sending (verified recipients) | brief | 2 |
-| Console binding to the signals bucket; viewer allowlist | page | 3 |
+| Console binding to the signals bucket; viewer allowlist | page | 2 |
+| Email sending (Cloudflare Email Service: onboard `qariah.org`, a token with Email Sending Edit) | brief | 3 |
 | GitHub token, issue comments only | email reply Worker | 4 |
 | Play service account with reply permission; App Store Connect reply key | posting workflow | 6 |
 
