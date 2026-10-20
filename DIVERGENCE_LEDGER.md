@@ -1582,3 +1582,14 @@ The Listen row "Newly Added" shows the newest recitations (one surah of one rewa
 | `.github/workflows/publish-trending.yml` (Qariah) | The cron schedule is removed; `workflow_dispatch` stays | The row is off | ❌ No | Local-only | 48 |
 | `data/reciterData.ts` (upstream) | `SurahMetadata.added_at?: string` (`YYYY-MM-DD` UTC; commit `0735cf26`) | The "Newly Added" row and the notifications need a date for each recitation | ✅ Yes (in the RFC-023 draft) | Local-only | 48 |
 | `data/reciterCollections.ts` (upstream; Qariah collections already diverge) | New exports `getNewlyAddedRecitations({windowDays, minCount, now, reciters})` (additive; commits `ec4e0cdf`, `a6c3532e`) and `newlyAddedCutoff(now, windowDays)` (the window's UTC cutoff, shared with the row); `getNewlyAddedReciters` kept | Same | ✅ Yes (with the row) | Local-only | 48 |
+
+### 2026-10-20 — Sprint 48: local notifications (S48.6)
+
+Task 14: the pure core of the local-notification engine. No upstream file changes, no native call (the native side comes in through a `Notifier` interface in Task 15).
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/notifications/types.ts` (NEW, Qariah) | The five types, `NotificationCandidate`, `NotificationTarget`, `NotificationTrigger`, the `Notifier` and `KeyValueStorage` interfaces, `RecitationKey` (`reciterId\|rewayahId\|surah\|from\|to`, the key rule of `scripts/catalog-added-at.mjs` and the ops console) and the `qariah:notifications.*` key list | The engine of S48.6–S48.8 | ✅ Yes — the scheduler and the type registry (RFC-023) | Local-only | 48 |
+| `services/notifications/prefsStore.ts` (NEW, Qariah) | A persisted zustand store (`qariah-notification-prefs`, `version: 1`, `guardedJSONStorage`): one flat boolean for each type, `softPromptAnswered`, `lastNotifiedDay`; `getHydratedNotificationPrefs()` gives `null` after a failed read, so the background task does not decide from the defaults (QARIAHV2-20) | The settings page (S48.7) and the daily limit | ✅ Yes (RFC-023) | Local-only | 48 |
+| `services/notifications/catalogDiff.ts` (NEW, Qariah) | `recitationKeysOf`, `diffCatalog` (no snapshot, or an empty one, is a first check: nothing new) and an MMKV snapshot store (MMKV id `qariah-notifications`, key `qariah-notif-catalog-snapshot`) | The "new recitation" types | ⚠️ Partial — the "what is new" source is a provider seam; Qariah's source is the catalog | Local-only | 48 |
+| `services/notifications/scheduler.ts`, `services/notifications/announcement.ts`, `services/notifications/index.ts` (NEW, Qariah) | `pickNotification` (one notice each day, in the order 1, 5, 2, 3, 4; nothing for a toggle that is off, the holdout or no permission), the candidate builders (more than 3 recitations of one type give one summary), the Al-Kahf and "continue listening" triggers, and the S48.8 announcement rule | Same | ✅ Yes (RFC-023) | Local-only | 48 |
