@@ -10,7 +10,7 @@
 // announcement has an id that sorts after an older one. A build with an id that
 // sorts BEFORE the last recorded id (an older build installed over a newer one)
 // announces nothing and records nothing.
-import type {NotificationCandidate} from './types';
+import type {AnnouncementTextKey, NotificationCandidate} from './types';
 
 export type AnnouncementContext = 'foreground' | 'background';
 
@@ -60,16 +60,54 @@ export function announcementAction(
   return context === 'foreground' ? 'record_and_cancel_pending' : 'candidate';
 }
 
+/**
+ * The id format (`YYYY-MM-<slug>`; the slug is lower-case letters, digits and
+ * dashes). Ids in this format sort by date.
+ */
+export const ANNOUNCEMENT_ID_FORMAT =
+  /^\d{4}-(0[1-9]|1[0-2])-[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/** The i18n keys of the title and the body of an announcement. */
+export function announcementTextKeys(announcementId: string): {
+  title: AnnouncementTextKey;
+  body: AnnouncementTextKey;
+} {
+  return {
+    title: `qariah:announcement.${announcementId}.title`,
+    body: `qariah:announcement.${announcementId}.body`,
+  };
+}
+
 /** The `whats_new` notice of an announcement id. A tap opens the app (the Listen tab). */
 export function whatsNewCandidate(
   announcementId: string,
 ): NotificationCandidate {
+  const keys = announcementTextKeys(announcementId);
   return {
     type: 'whats_new',
-    title: {key: `qariah:announcement.${announcementId}.title`},
-    body: {key: `qariah:announcement.${announcementId}.body`},
+    title: {key: keys.title},
+    body: {key: keys.body},
     target: {kind: 'listen'},
     dedupeKey: `whats_new:${announcementId}`,
     coveredKeys: [],
   };
+}
+
+/**
+ * The `whats_new` candidate of the background task, or `null` when this start
+ * announces nothing (no id, the same id, an older id, or a fresh install).
+ *
+ * Give the candidate to `runCatalogCheck` as an `extraCandidates` entry (or to
+ * `pickNotification`), so the toggle, the permission, the holdout and the
+ * daily limit apply. The title and the body are i18n keys: the renderer
+ * (Task 15) localizes them at post time, in the app language of that moment.
+ * Record the id (`writeLastAnnouncedId`) only after the notice posts.
+ */
+export function announcementCandidate(
+  input: Omit<AnnouncementActionInput, 'context'>,
+): NotificationCandidate | null {
+  if (announcementAction({...input, context: 'background'}) !== 'candidate') {
+    return null;
+  }
+  return input.currentId ? whatsNewCandidate(input.currentId) : null;
 }
