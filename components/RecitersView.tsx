@@ -100,6 +100,12 @@ const DEFAULT_HOME_ROW_CONFIG: readonly HomeRow[] = [
   {id: 'collection', enabled: true},
 ];
 
+// Qariah (Sprint 48): true only when the config turns the trending row on.
+// The owner turned the row off on 2026-10-18, so the R2 fetch must not run.
+const TRENDING_ROW_ENABLED = (
+  branding.homeRowConfig ?? DEFAULT_HOME_ROW_CONFIG
+).some(row => row.id === 'trending' && row.enabled);
+
 interface RecitersViewProps {
   onReciterPress: (reciter: Reciter) => void;
 }
@@ -673,7 +679,11 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   const countries = useMemo(() => getAllCountries(), []);
   const translations = useMemo(() => getAllTranslations(), []);
   const mostPlayedReciters = useMostPlayedReciters({windowDays: 30, limit: 10});
-  const {reciters: trendingReciters} = useTrendingReciters({limit: 10});
+  // Qariah (Sprint 48): no fetch while the trending row is off.
+  const {reciters: trendingReciters} = useTrendingReciters({
+    limit: 10,
+    enabled: TRENDING_ROW_ENABLED,
+  });
 
   // Handler for country card press — routes to the existing reciter browse
   // screen with a `country` param. The browse screen accepts arbitrary

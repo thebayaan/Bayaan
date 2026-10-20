@@ -1,11 +1,13 @@
 # Publish Trending Reciters
 #
-# Runs `scripts/publish-trending-reciters.mjs` twice daily (00:00 + 12:00
-# UTC) to regenerate the "Trending This Week" leaderboard at
-# `stats/top-reciters.json` on R2. The mobile app fetches that file via
-# the public CDN with no auth — see Sprint 8 (S8.6) and TECH_DEBT.md row
-# #40 for context. Cadence picked to match the 7-day rolling window of
-# the underlying query — hourly was overkill.
+# Runs `scripts/publish-trending-reciters.mjs` to regenerate the "Trending
+# This Week" leaderboard at `stats/top-reciters.json` on R2. The mobile app
+# fetched that file via the public CDN with no auth — see Sprint 8 (S8.6)
+# and TECH_DEBT.md row #40 for context.
+#
+# Since 2026-10-18 (Sprint 48) this job runs only by hand: the owner turned
+# the Listen row off. The twice-daily schedule (00:00 + 12:00 UTC, matched to
+# the 7-day rolling window of the query) comes back with the row.
 #
 # REQUIRED REPOSITORY SECRETS
 # ---------------------------
