@@ -8,11 +8,15 @@
 //   the arm on focus) and the next boot step see it.
 // - The tap router (`tapRouter.ts`): a tap on a notice opens its screen, on a
 //   cold start, a warm start and while the app is open, and sends
-//   `notification_opened`.
+//   `notification_opened`. It starts only for the arm `notify` (or an unknown
+//   arm in DEV, `isNotificationsHoldout()`), so a holdout user never loads
+//   `expo-notifications` (review of Task 16, L1). When the arm is written
+//   later, `handleHoldoutAssigned` starts it.
 import {useEffect, useRef} from 'react';
 import {usePostHog} from 'posthog-react-native';
 import {useNavigationContainerRef, useRouter} from 'expo-router';
 import {onNotificationsHoldoutAssigned} from './backgroundTask';
+import {isNotificationsHoldout} from './holdout';
 import {
   startHoldoutEnrollment,
   type HoldoutAssignment,
@@ -26,11 +30,15 @@ import {
   type TapRouterNavigation,
 } from './tapRouter';
 
+/** Starts the tap router with the hook's router; set while the hook is mounted. */
+let startTapRouterForNotify: (() => void) | null = null;
+
 /** The arm is known: log it in DEV; a new arm syncs the native state. */
 export function handleHoldoutAssigned(
   assignment: HoldoutAssignment,
   isNew: boolean,
 ): void {
+  if (assignment.arm === 'notify') startTapRouterForNotify?.();
   if (__DEV__) {
     console.log(
       `[notifications] holdout arm: ${assignment.arm} (${assignment.enrollment})` +
@@ -68,22 +76,30 @@ export function useQariahNotifications(): void {
   useEffect(() => {
     // Once for each process; an unmount does not stop it (the root mounts
     // once, and a tap must still open after a remount).
-    startNotificationTapRouter({
-      open: tap => {
-        const {appTapDeps} =
-          require('./tapActions') as typeof import('./tapActions');
-        const navigation: TapRouterNavigation = {
-          push: href => routerRef.current.push(href as never),
-          navigate: href => routerRef.current.navigate(href as never),
-        };
-        return openNotificationTap(
-          tap,
-          appTapDeps(navigation, () =>
-            Boolean(navigationRef.current?.isReady()),
-          ),
-        );
-      },
-      onOpened: reportTapOpened,
-    });
+    const start = (): void => {
+      startNotificationTapRouter({
+        open: tap => {
+          const {appTapDeps} =
+            require('./tapActions') as typeof import('./tapActions');
+          const navigation: TapRouterNavigation = {
+            push: href => routerRef.current.push(href as never),
+            navigate: href => routerRef.current.navigate(href as never),
+          };
+          return openNotificationTap(
+            tap,
+            appTapDeps(navigation, () =>
+              Boolean(navigationRef.current?.isReady()),
+            ),
+          );
+        },
+        onOpened: reportTapOpened,
+      });
+    };
+    startTapRouterForNotify = start;
+    // The holdout (and, in a release, an unknown arm): no router.
+    if (!isNotificationsHoldout()) start();
+    return () => {
+      if (startTapRouterForNotify === start) startTapRouterForNotify = null;
+    };
   }, [navigationRef]);
 }

@@ -21,6 +21,7 @@
 import {useEffect} from 'react';
 import {AppState, type AppStateStatus} from 'react-native';
 import {QARIAH_ANNOUNCEMENT_ID} from '@/config/qariahAnnouncement';
+import {isNotificationsHoldout} from './holdout';
 import {
   clearAnnouncementNotice,
   readIsFreshInstall,
@@ -31,10 +32,15 @@ import {
 /** The removal of the notice waits this long (the boot step's delay). */
 export const ANNOUNCEMENT_CLEAR_DELAY_MS = 5_000;
 
-/** The removal of the app (after the delay, with the expo `Notifier`). */
+/**
+ * The removal of the app (after the delay, with the expo `Notifier`). Not for
+ * the holdout: it never gets the notice, and must not load
+ * `expo-notifications` (review of Task 16, L1).
+ */
 function clearNoticeLater(announcementId: string): void {
   setTimeout(() => {
     try {
+      if (isNotificationsHoldout()) return;
       const {createExpoNotifier} =
         require('./expoNotifier') as typeof import('./expoNotifier');
       void clearAnnouncementNotice(announcementId, createExpoNotifier());

@@ -14,8 +14,12 @@
 // A toggle change syncs only its own type (`notificationScheduling.ts`).
 //
 // What a sync does:
-// - The holdout (also an unknown arm): unregister the background task and
-//   cancel each scheduled notification of the engine.
+// - The holdout (also an unknown arm): unregister the background task. When
+//   this device ever ran the notify side (MMKV `notifications_were_active`:
+//   the arm changed from `notify` to `holdout`, or a forced holdout in DEV),
+//   also cancel each scheduled notification of the engine. Else nothing can be
+//   scheduled, and `expo-notifications` is not loaded (review of Task 16, L1:
+//   a holdout user never loads it from this engine).
 // - Else: register the background task (it checks the permission itself),
 //   install the foreground handler and the Android channels, keep exactly one
 //   Friday Al-Kahf reminder while its toggle is on and the permission is
@@ -28,11 +32,13 @@
 //
 // One sync at a time: a call during a sync runs one more sync after it.
 // Never throws.
+import {notificationsStorage} from './catalogDiff';
 import {isNotificationsHoldout} from './holdout';
 import {getHydratedNotificationPrefs} from './prefsStore';
 import {KAHF_FRIDAY_TRIGGER, kahfFridayCandidate} from './scheduler';
 import {
   NOTIFICATION_TYPES,
+  type KeyValueStorage,
   type NotificationPermissionStatus,
   type NotificationPrefsSnapshot,
   type Notifier,
@@ -161,32 +167,61 @@ export interface NotificationsSyncDeps {
   unregister?: () => Promise<boolean>;
   /** The foreground handler and the Android channels. */
   prepare?: () => Promise<void>;
+  /** Default: `notificationsStorage` (MMKV `qariah-notifications`). */
+  storage?: KeyValueStorage;
+}
+
+/** MMKV (`qariah-notifications`): `'1'` once a sync ran the notify side on this device. */
+export const NOTIFICATIONS_WERE_ACTIVE_KEY = 'notifications_were_active';
+
+function readWereActive(storage: KeyValueStorage): boolean {
+  try {
+    return storage.getString(NOTIFICATIONS_WERE_ACTIVE_KEY) === '1';
+  } catch {
+    // Not readable: cancel, to be safe (a notice of a holdout user is worse
+    // than one native call).
+    return true;
+  }
+}
+
+function writeWereActive(storage: KeyValueStorage, active: boolean): void {
+  try {
+    if (active) storage.set(NOTIFICATIONS_WERE_ACTIVE_KEY, '1');
+    else storage.remove(NOTIFICATIONS_WERE_ACTIVE_KEY);
+  } catch {
+    // Best effort.
+  }
 }
 
 async function syncOnce(
   reason: string,
   deps: NotificationsSyncDeps,
 ): Promise<NotificationsSyncResult> {
-  const notifier = deps.notifier ?? expoNotifierModule().createExpoNotifier();
+  const storage = deps.storage ?? notificationsStorage;
   const holdout = (deps.isHoldout ?? isNotificationsHoldout)();
 
   if (holdout) {
+    // expo-task-manager only: no expo-notifications.
     const unregister =
       deps.unregister ?? backgroundTaskModule().unregisterQariahCatalogTask;
     const unregistered = await unregister();
+    const registration = unregistered ? 'unregistered' : 'not_registered';
+    if (!readWereActive(storage)) {
+      return {reason, holdout: true, registration, cancelled: 0};
+    }
+    const notifier = deps.notifier ?? expoNotifierModule().createExpoNotifier();
     let cancelled = 0;
     try {
       cancelled = await cancelAllScheduledNotifications(notifier);
+      writeWereActive(storage, false);
     } catch {
       cancelled = 0;
     }
-    return {
-      reason,
-      holdout: true,
-      registration: unregistered ? 'unregistered' : 'not_registered',
-      cancelled,
-    };
+    return {reason, holdout: true, registration, cancelled};
   }
+
+  writeWereActive(storage, true);
+  const notifier = deps.notifier ?? expoNotifierModule().createExpoNotifier();
 
   const register =
     deps.register ?? backgroundTaskModule().registerQariahCatalogTask;

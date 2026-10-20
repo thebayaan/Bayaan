@@ -3,6 +3,7 @@
 // state with the holdout arm, the permission and the toggles.
 import {DEFAULT_NOTIFICATION_TYPE_PREFS} from '../prefsStore';
 import {
+  NOTIFICATIONS_WERE_ACTIVE_KEY,
   __resetNotificationsSyncForTests,
   cancelAllScheduledNotifications,
   onNotificationsSynced,
@@ -12,6 +13,7 @@ import {
 } from '../notificationsSync';
 import {KAHF_FRIDAY_TRIGGER} from '../scheduler';
 import type {
+  KeyValueStorage,
   NotificationPermissionStatus,
   NotificationPrefsSnapshot,
   Notifier,
@@ -60,6 +62,22 @@ const prefs = (
   ...overrides,
 });
 
+function memoryStorage(
+  initial: Record<string, string> = {},
+): KeyValueStorage & {values: Map<string, string>} {
+  const values = new Map(Object.entries(initial));
+  return {
+    values,
+    getString: key => values.get(key),
+    set: (key, value) => {
+      values.set(key, value);
+    },
+    remove: key => {
+      values.delete(key);
+    },
+  };
+}
+
 function deps(
   notifier: FakeNotifier,
   overrides: Partial<NotificationsSyncDeps> = {},
@@ -75,6 +93,7 @@ function deps(
     register: jest.fn(async () => 'registered' as const),
     unregister: jest.fn(async () => true),
     prepare: jest.fn(async () => undefined),
+    storage: memoryStorage(),
     ...overrides,
   } as never;
 }
@@ -205,12 +224,17 @@ describe('cancelAllScheduledNotifications', () => {
 });
 
 describe('syncNotifications', () => {
-  it('the holdout: unregisters the task and cancels every scheduled notice', async () => {
+  it('the holdout after the notify side ran: unregisters the task and cancels every scheduled notice', async () => {
     const notifier = fakeNotifier('granted', [
       ['kahf_friday', 'kahf_friday'],
       ['continue_listening', 'continue_listening'],
     ]);
-    const d = deps(notifier, {isHoldout: () => true});
+    const storage = memoryStorage();
+    // The notify side ran once (the arm was notify, or DEV).
+    await syncNotifications('boot', deps(notifier, {storage}));
+    expect(storage.values.get(NOTIFICATIONS_WERE_ACTIVE_KEY)).toBe('1');
+    notifier.scheduled.set('continue_listening', 'continue_listening');
+    const d = deps(notifier, {isHoldout: () => true, storage});
     const result = await syncNotifications('holdout_assigned', d);
     expect(result).toMatchObject({
       holdout: true,
@@ -221,6 +245,19 @@ describe('syncNotifications', () => {
     expect(d.register).not.toHaveBeenCalled();
     expect(d.prepare).not.toHaveBeenCalled();
     expect(notifier.scheduled.size).toBe(0);
+    expect(storage.values.has(NOTIFICATIONS_WERE_ACTIVE_KEY)).toBe(false);
+  });
+
+  it('L1: a holdout user that never ran the notify side touches no notifier (expo-notifications stays unloaded)', async () => {
+    const notifier = fakeNotifier();
+    const getPermission = notifier.getPermission;
+    const d = deps(notifier, {isHoldout: () => true});
+    const result = await syncNotifications('boot', d);
+    expect(result).toMatchObject({holdout: true, cancelled: 0});
+    expect(d.unregister).toHaveBeenCalledTimes(1);
+    expect(getPermission).not.toHaveBeenCalled();
+    expect(notifier.cancel).not.toHaveBeenCalled();
+    expect(notifier.cancelByType).not.toHaveBeenCalled();
   });
 
   it('notify: registers, prepares and schedules the Al-Kahf reminder', async () => {
