@@ -1515,3 +1515,17 @@ Each row below is one fix. English text and English layout do not change.
 
 Not changed: the bidi order of "@OKKHALIL3" in the Credits sentence (the "@" shows after the name in Arabic; the review
 pack text needs FSI/PDI isolates), and the version and build number on About, which keep upstream's Arabic-Indic digits.
+
+### 2026-10-19 — Sprint 47 follow-up: Arabic leftovers (TECH_DEBT #304, #310, #311, #312)
+
+Branch `qariah/arabic-leftovers`, stacked on the Sprint 47 branch. English text and behavior are unchanged in every row.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/rewayah/RewayahIdentity.ts` (upstream) | `getDisplayLabelFromName`: when the registry has no match, it returns `getQariahRewayahLabel(dbName, 'short') ?? dbName` (two lines and an import) | Catalog spellings ("Al-Doori A'n Abi Amr", "Hafs 'an 'Asim" …), Al-Kisa'i and the translation rewayat showed English in Arabic (#304) | ⚠️ Partial — an alias table in upstream's `data/rewayat.ts` would change English labels for every fork; a hook for unresolved names is generic | Local-only | 47 |
+| `i18n/qariahRewayah.ts` (NEW, Qariah) | A leaf module: the alias spellings, the `qariah:rewayat` key check and `getQariahRewayahLabel` (Arabic only). `i18n/qariahCatalog.ts` uses it too | No import cycle with `RewayahIdentity` | ❌ No — Qariah catalog data | Local-only | 47 |
+| `data/translationCollections.ts`, `components/reciter-profile/components/ReciterHeader/index.tsx` | Translation-language names through `getTranslationLanguageName` (`qariah:languages.*`); card slugs stay English | "الترجمة English" mixed languages (#304) | ❌ No — Qariah catalog field | Local-only | 47 |
+| `app/(tabs)/(d.settings)/credits.tsx`, `i18n/qariahBidi.ts` (NEW) | The Bayaan credit passes `{{handle}}` and `{{licence}}` inside first-strong isolates | "@OKKHALIL3" showed as "OKKHALIL3@" in Arabic (#310) | ✅ Yes — upstream's Arabic credits have the same mixed-direction runs | Local-only | 47 |
+| `services/audio/LockScreenService.ts` (upstream), `i18n/qariahReciterNames.ts` | The Mushaf lock-screen entry shows `getReciterDisplayName({id: getReciterIdForRewayat(rewayatId), name})` | The Mushaf player keeps only the recitation id and the English name (#311) | ✅ Yes — upstream's Mushaf entry also shows the English name in Arabic | Local-only | 47 |
+| `services/car/CarPlaybackBridge.ts` (upstream) | Now-playing and queue subtitles use `getTrackArtistDisplay` | English reciter names on car surfaces in Arabic (#311) | ✅ Yes | Local-only | 47 |
+| `components/reciter-profile/components/ActionButtons/index.tsx` (upstream) | The three Download All accessibility labels use `qariah:reciter.*A11y` keys | Upstream has English literals and no key (#311) | ✅ Yes — upstream should give these labels keys | Local-only | 47 |
