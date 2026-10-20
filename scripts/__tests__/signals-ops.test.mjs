@@ -1324,6 +1324,18 @@ test('focus metric: ended only when the 28-day rate is under the limit', async (
   check(focus, none.data);
 });
 
+test('focus metric: stale Play data (over 7 days before the run) never ends the focus', async () => {
+  const fresh = await focus.collect(metricCtx(), {
+    fetchPlay: async () => pooledPlay(0.0046),
+  });
+  assert.equal(fresh.data.metric.ended, true);
+  const late = await focus.collect(
+    {...metricCtx(), date: '2026-12-31'},
+    {fetchPlay: async () => pooledPlay(0.0046)},
+  );
+  assert.equal(late.data.metric.ended, false);
+});
+
 test('focus metric: a missing part is partial with a fixed note, never a leak', async () => {
   const leak = 'Unexpected token -----BEGIN PRIVATE KEY-----MIIEv';
   // No service account.

@@ -194,8 +194,10 @@ export function freezeVerdict(w) {
 // prints no share for a count from 1 to 4.
 const shareText = (n, d) => (n ? `${((n / d) * 100).toFixed(1)}%` : '0%');
 
-// Google's score: always two decimals ("2.19%", G-G1).
-export const scorePct = v => `${(v * 100).toFixed(2)}%`;
+// Google's score: always two decimals ("2.19%", G-G1). The text and
+// overLimit() round the same integer (basis points), so the printed score and
+// OVER/UNDER cannot disagree (0.00475 prints "0.48%" and is OVER).
+export const scorePct = v => `${(Math.round(v * 1e4) / 100).toFixed(2)}%`;
 
 /**
  * OVER or UNDER Google's limit (G-G2): OVER when the rate rounded to 4

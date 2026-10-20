@@ -14,7 +14,7 @@
 //               last 28 Play days and Play's data date (one Play request,
 //               scripts/lib/anr-card.mjs fetchPlayAnr); our users who froze
 //               this week and last week on Android (the card section's
-//               anr.sentry.week); and ended = the 28-day rate, rounded to 4
+//               anr.sentry.week); and ended = Play data no older than 7 days, and the 28-day rate, rounded to 4
 //               decimals, is below the limit. data.metric holds it; data.measures is empty.
 //   rollout     versionCodes (+ releases): one entry per build for
 //     playAnrRate      Play user-perceived ANR rate: day, user-weighted 7d and
@@ -51,6 +51,7 @@ import {
   addDays,
   cell,
   dayRange,
+  daysBetween,
   eventCell,
   laDaySQL,
   laDaysWhere,
@@ -101,7 +102,7 @@ export const DEFINITIONS = {
   abArms:
     'the card section A/B block: the arms count enrolled devices only; anrShare = anrDevices / devices of the arm',
   metric:
-    "kind metric, playAnrRate: Google Play userPerceivedAnrRate for the production versionCodes (active-rollout.json card.builds, Android) pooled into one rate by Play (Play Developer Reporting API, filter versionCode = A OR versionCode = B): day = the rate on Play's last published day (dataThrough); d7 and d28 = Play's userPerceivedAnrRate7dUserWeighted and 28dUserWeighted on that day; daily = the rate on each of the 28 days that end at dataThrough (null = not published). frozeWeek = the card section's anr.sentry.week for Android (users who froze in the last 7 complete UTC days and the 7 days before, with the card's verdict; null when it is missing or unavailable). ended = d28 rounded to 4 decimals is below the limit (false while d28 is null)",
+    "kind metric, playAnrRate: Google Play userPerceivedAnrRate for the production versionCodes (active-rollout.json card.builds, Android) pooled into one rate by Play (Play Developer Reporting API, filter versionCode = A OR versionCode = B): day = the rate on Play's last published day (dataThrough); d7 and d28 = Play's userPerceivedAnrRate7dUserWeighted and 28dUserWeighted on that day; daily = the rate on each of the 28 days that end at dataThrough (null = not published). frozeWeek = the card section's anr.sentry.week for Android (users who froze in the last 7 complete UTC days and the 7 days before, with the card's verdict; null when it is missing or unavailable). ended = Play's data date is no more than 7 days before the run date, and d28 rounded to 4 decimals is below the limit (false while d28 is null)",
 };
 
 // ---------------------------------------------------------------------------
@@ -512,7 +513,13 @@ async function collectMetric(ctx, focus, {fetchPlay = fetchPlayAnr} = {}) {
         Object.assign(metric, shapeMetricPlay(play));
         // G-F3: false while d28 is null; true when d28 rounded to 4
         // decimals is below the limit (integer compare: no float error).
+        // Freshness: Play data older than 7 days before the run date cannot
+        // end the focus (test run 1 note), so a stale rate stays "open".
+        const fresh =
+          !!metric.dataThrough &&
+          daysBetween(metric.dataThrough, ctx.date) <= 7;
         metric.ended =
+          fresh &&
           metric.d28 !== null &&
           Math.round(metric.d28 * 1e4) < Math.round(focus.limit * 1e4);
       } catch (e) {

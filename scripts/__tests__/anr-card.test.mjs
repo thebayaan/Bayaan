@@ -354,6 +354,11 @@ describe('renderAnrCard (FREEZES (ANR), 44 columns)', () => {
     assert.equal(scorePct(0.0219), '2.19%');
     assert.equal(overLimit(0.0047), false);
     assert.equal(overLimit(0.0048), true);
+    // The text and OVER/UNDER round the same basis points (test run 1, F1).
+    assert.equal(scorePct(0.00475), '0.48%');
+    assert.equal(overLimit(0.00475), true);
+    assert.equal(scorePct(0.00474), '0.47%');
+    assert.equal(overLimit(0.00474), false);
   });
   it('leaves out a platform that has no production build', () => {
     const t = text({play, sentry: {week: week({ios: null})}});
