@@ -505,6 +505,36 @@ i18n/qariahCatalog.ts getTranslationLanguageName",Russian,الروسية,"Added 
 components/cards/RecitationCard.tsx",Play {{surah}} by {{reciter}},تشغيل سورة {{surah}} بصوت {{reciter}},"Added in Sprint 48 Task 9. The accessibility label of a recitation card on the ""Newly Added"" Listen row. The wording of upstream home:randomHero.playing (""تشغيل سورة {{surah}} بصوت {{reciter}}""); بصوت is the same for a woman or a man.",high,,
 314,P. Proposed new strings,"qariah:a11y.playRecitationRange (NEW)
 components/cards/RecitationCard.tsx","Play {{surah}}, {{range}}, by {{reciter}}","تشغيل سورة {{surah}}، {{range}}، بصوت {{reciter}}","Added in Sprint 48 Task 9. The accessibility label of a recitation card on the ""Newly Added"" Listen row. The wording of upstream home:randomHero.playing (""تشغيل سورة {{surah}} بصوت {{reciter}}""); بصوت is the same for a woman or a man. A partial recording: {{range}} is qariah:ayahRange.single or .range (for example ""الآيات {{from}}–{{to}}""). The Arabic comma is ،.",high,,
+315,P. Proposed new strings,"qariah:settings.screens.notifications (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (header); app/(tabs)/(d.settings)/index.tsx (the Settings row title)",Notifications,الإشعارات,"Added in Sprint 48 Task 17. The title of the new Notifications page and of its row in Settings, APP & DATA. The same word as qariah:notifications.title (السماح بالإشعارات …).",high,,
+316,P. Proposed new strings,"qariah:settings.notifications.rowDesc (NEW)
+app/(tabs)/(d.settings)/index.tsx (the Settings row description)",Choose the notifications you get,اختر الإشعارات التي تصلك,Added in Sprint 48 Task 17. The description under the Notifications row in Settings. Imperative as the other row descriptions (اختر …).,high,,
+317,P. Proposed new strings,"qariah:settings.notifications.typesSection (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (section header)",Notification types,أنواع الإشعارات,Added in Sprint 48 Task 17. The section header above the five switches. The app shows it in capitals in English; Arabic has no capitals.,high,,
+318,P. Proposed new strings,"qariah:settings.notifications.followedRecitation (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch title)",New from reciters you follow,الجديد من قارئاتك المفضّلات,"Added in Sprint 48 Task 17. The switch of the type followed_recitation. In Qariah a reciter that you ""follow"" is a reciter in your Favorite Reciters list, so the Arabic names that list (upstream overrides: القارئات المفضّلات). Alternative: الجديد من القارئات اللواتي تتابعهنّ.",medium,,
+319,P. Proposed new strings,"qariah:settings.notifications.followedRecitationDesc (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch description)",When one of your favorite reciters adds a recitation,عند إضافة تلاوة جديدة لإحدى قارئاتك المفضّلات,"Added in Sprint 48 Task 17. The Arabic uses the verbal noun (إضافة), so no verb has to agree with the reciter.",high,,
+320,P. Proposed new strings,"qariah:settings.notifications.newRecitation (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch title)",New recitations,التلاوات الجديدة,Added in Sprint 48 Task 17. The switch of the type new_recitation (any reciter).,high,,
+321,P. Proposed new strings,"qariah:settings.notifications.newRecitationDesc (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch description)",When {{appName}} adds a new recitation,عند إضافة تلاوة جديدة إلى تطبيق {{appName}},Added in Sprint 48 Task 17. The app name inside a sentence takes تطبيق before it (README decision 1).,high,,
+322,P. Proposed new strings,"qariah:settings.notifications.kahfFriday (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch title)",Friday Al-Kahf reminder,تذكير سورة الكهف يوم الجمعة,Added in Sprint 48 Task 17. The switch of the type kahf_friday. Upstream content: سورة الكهف … يوم الجمعة. Alternative: تذكير الجمعة بسورة الكهف.,high,,
+323,P. Proposed new strings,"qariah:settings.notifications.kahfFridayDesc (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch description)","Each Friday morning, a reminder to listen to Surah Al-Kahf",تذكير صباح كل جمعة بالاستماع إلى سورة الكهف,"Added in Sprint 48 Task 17. The reminder fires each Friday at 09:00 local time (scheduler.ts), so the text says ""morning"", not the hour.",high,,
+324,P. Proposed new strings,"qariah:settings.notifications.continueListening (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch title)",Continue listening,متابعة الاستماع,Added in Sprint 48 Task 17. The switch of the type continue_listening. The Arabic is upstream home:home.continueListening (متابعة الاستماع).,high,,
+325,P. Proposed new strings,"qariah:settings.notifications.continueListeningDesc (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch description)","A few days after you last listened, a reminder to continue where you stopped",تذكير بمتابعة الاستماع من حيث توقفت، بعد بضعة أيام من آخر استماع,"Added in Sprint 48 Task 17. The notice fires 3 days after the last play (scheduler.ts); the text says ""a few days"", so a change of the delay needs no new text. The Arabic comma is ،.",high,,
+326,P. Proposed new strings,"qariah:settings.notifications.whatsNew (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch title)",New features,الميزات الجديدة,Added in Sprint 48 Task 17. The switch of the type whats_new (the S48.8 announcement of a new build).,high,,
+327,P. Proposed new strings,"qariah:settings.notifications.whatsNewDesc (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch description)",When an update brings new features,عند صدور تحديث يضم ميزات جديدة,Added in Sprint 48 Task 17.,high,,
+328,P. Proposed new strings,"qariah:settings.notifications.permissionOff (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (the banner when the system permission is off)",Notifications are off for {{appName}} in your phone settings.,الإشعارات معطّلة لتطبيق {{appName}} في إعدادات هاتفك.,"Added in Sprint 48 Task 17. معطّلة (turned off), not محظورة (blocked, qariah:notifications.body): the user turned them off, or did not allow them yet. The button under it is qariah:common.openSettings (فتح الإعدادات) or qariah:settings.notifications.allow.",high,,
+329,P. Proposed new strings,"qariah:settings.notifications.allow (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (the banner button when the system can still ask)",Allow notifications,السماح بالإشعارات,Added in Sprint 48 Task 17. The banner button that shows the system dialog (iOS before the first answer; Android 13+ before the second denial). The words of qariah:notifications.title (السماح بالإشعارات …).,high,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters

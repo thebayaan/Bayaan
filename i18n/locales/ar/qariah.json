@@ -9,11 +9,28 @@
   "settings": {
     "screens": {
       "signIn": "تسجيل الدخول",
-      "yourData": "بياناتك"
+      "yourData": "بياناتك",
+      "notifications": "الإشعارات"
     },
     "backgroundPlayback": "التشغيل في الخلفية",
     "backgroundPlaybackDesc": "استمرار تشغيل الصوت عند إطفاء الشاشة",
-    "githubDesc": "تطبيق {{appName}} مفتوح المصدر. أضف نجمة، أو أبلغ عن مشكلة، أو أرسل طلب دمج"
+    "githubDesc": "تطبيق {{appName}} مفتوح المصدر. أضف نجمة، أو أبلغ عن مشكلة، أو أرسل طلب دمج",
+    "notifications": {
+      "rowDesc": "اختر الإشعارات التي تصلك",
+      "typesSection": "أنواع الإشعارات",
+      "followedRecitation": "الجديد من قارئاتك المفضّلات",
+      "followedRecitationDesc": "عند إضافة تلاوة جديدة لإحدى قارئاتك المفضّلات",
+      "newRecitation": "التلاوات الجديدة",
+      "newRecitationDesc": "عند إضافة تلاوة جديدة إلى تطبيق {{appName}}",
+      "kahfFriday": "تذكير سورة الكهف يوم الجمعة",
+      "kahfFridayDesc": "تذكير صباح كل جمعة بالاستماع إلى سورة الكهف",
+      "continueListening": "متابعة الاستماع",
+      "continueListeningDesc": "تذكير بمتابعة الاستماع من حيث توقفت، بعد بضعة أيام من آخر استماع",
+      "whatsNew": "الميزات الجديدة",
+      "whatsNewDesc": "عند صدور تحديث يضم ميزات جديدة",
+      "permissionOff": "الإشعارات معطّلة لتطبيق {{appName}} في إعدادات هاتفك.",
+      "allow": "السماح بالإشعارات"
+    }
   },
   "a11y": {
     "openNotes": "فتح الملاحظات",

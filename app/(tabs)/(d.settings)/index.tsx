@@ -83,6 +83,11 @@ import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import type {TFunction} from 'i18next';
 import i18n from '@/i18n';
+import {
+  getNotificationsSettingsItems,
+  NOTIFICATIONS_SETTINGS_ROUTE,
+  NOTIFICATIONS_SETTINGS_TYPE,
+} from '@/components/settings/notificationsSettingsItem';
 // @ai-end
 
 const isExternalLink = (type: string): boolean => {
@@ -165,6 +170,8 @@ const getSettingsSections = (
           icon: 'globe',
           iconType: 'feather',
         },
+        // @ai Qariah (S48.7): the Notifications page; no row in the holdout.
+        ...getNotificationsSettingsItems(t),
         {
           title: t('settings:index.items.storage.title'),
           type: 'storage',
@@ -385,6 +392,9 @@ export default function SettingsScreen() {
         break;
       case 'language':
         router.push('/(d.settings)/language');
+        break;
+      case NOTIFICATIONS_SETTINGS_TYPE: // @ai Qariah (S48.7)
+        router.push(NOTIFICATIONS_SETTINGS_ROUTE);
         break;
       case 'storage':
         router.push('/(d.settings)/storage');

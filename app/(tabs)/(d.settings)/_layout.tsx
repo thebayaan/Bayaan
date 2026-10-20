@@ -103,7 +103,7 @@ export default function SettingsLayout() {
           name="language"
           options={{title: t('common:language.title')}}
         />
-        {/* @ai Qariah-only routes (sign-in, Your Data). */}
+        {/* @ai Qariah-only routes (sign-in, Your Data, Notifications). */}
         <Stack.Screen
           name="sign-in"
           options={{title: t('qariah:settings.screens.signIn')}}
@@ -111,6 +111,10 @@ export default function SettingsLayout() {
         <Stack.Screen
           name="data"
           options={{title: t('qariah:settings.screens.yourData')}}
+        />
+        <Stack.Screen
+          name="notifications"
+          options={{title: t('qariah:settings.screens.notifications')}}
         />
       </Stack>
     </MaxWidthContainer>

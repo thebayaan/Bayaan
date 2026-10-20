@@ -9,11 +9,28 @@
   "settings": {
     "screens": {
       "signIn": "Sign in",
-      "yourData": "Your Data"
+      "yourData": "Your Data",
+      "notifications": "Notifications"
     },
     "backgroundPlayback": "Background Playback",
     "backgroundPlaybackDesc": "Keep audio playing when the screen is off",
-    "githubDesc": "{{appName}} is open source. Star, report issues, or submit a PR"
+    "githubDesc": "{{appName}} is open source. Star, report issues, or submit a PR",
+    "notifications": {
+      "rowDesc": "Choose the notifications you get",
+      "typesSection": "Notification types",
+      "followedRecitation": "New from reciters you follow",
+      "followedRecitationDesc": "When one of your favorite reciters adds a recitation",
+      "newRecitation": "New recitations",
+      "newRecitationDesc": "When {{appName}} adds a new recitation",
+      "kahfFriday": "Friday Al-Kahf reminder",
+      "kahfFridayDesc": "Each Friday morning, a reminder to listen to Surah Al-Kahf",
+      "continueListening": "Continue listening",
+      "continueListeningDesc": "A few days after you last listened, a reminder to continue where you stopped",
+      "whatsNew": "New features",
+      "whatsNewDesc": "When an update brings new features",
+      "permissionOff": "Notifications are off for {{appName}} in your phone settings.",
+      "allow": "Allow notifications"
+    }
   },
   "a11y": {
     "openNotes": "Open Notes",
