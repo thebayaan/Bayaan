@@ -66,8 +66,13 @@ export type CatalogCheckStatus =
   | 'posted';
 
 export interface CatalogCheckDeps {
-  /** The catalog to compare. When it did not change, pass the cached catalog. */
-  reciters: readonly Reciter[];
+  /**
+   * The catalog to compare. `null`: no catalog this time (the catalog version
+   * did not change, and only `extraCandidates` can post). Then nothing is
+   * compared, the stored snapshot stays as it is, and the order post → mark
+   * is the same.
+   */
+  reciters: readonly Reciter[] | null;
   /** "Follow" = favorite (`useFavoriteRecitersStore`). */
   favoriteReciterIds: readonly string[];
   /** Pass `true` when the arm is not known yet. */
@@ -128,11 +133,15 @@ export async function runCatalogCheck(
   }
   if (!prefs) return result('prefs_unavailable');
 
-  const next = recitationKeysOf(deps.reciters);
-  if (next.size === 0) return result('empty_catalog');
+  // `null`: no catalog, so no diff and no snapshot write (see `reciters`).
+  const catalog = deps.reciters;
+  const next = catalog ? recitationKeysOf(catalog) : null;
+  if (next && next.size === 0) return result('empty_catalog');
 
-  const prev = snapshotStore.load();
-  const {newKeys, isFirstCheck} = diffCatalog(prev, next);
+  const prev = next ? snapshotStore.load() : null;
+  const {newKeys, isFirstCheck} = next
+    ? diffCatalog(prev, next)
+    : {newKeys: [] as RecitationKey[], isFirstCheck: false};
 
   let permissionGranted: boolean;
   try {
@@ -145,7 +154,7 @@ export async function runCatalogCheck(
     candidates: [
       ...buildRecitationCandidates({
         newKeys,
-        reciters: deps.reciters,
+        reciters: catalog ?? [],
         favoriteReciterIds: deps.favoriteReciterIds,
         formatReciterName: deps.formatReciterName,
         formatSurahName: deps.formatSurahName,
@@ -161,11 +170,13 @@ export async function runCatalogCheck(
   const picked = pickNotification(input);
   const held = heldBackKeys(input, picked);
 
-  const toSave = snapshotAfter(prev, next, held);
-  // `toSave` is empty only when each key is new and held back. Then the
-  // previous snapshot stays: it has none of the held-back keys either.
-  if (toSave.size > 0 && !snapshotStore.save(toSave)) {
-    return result('save_failed', {newKeys, heldBackKeys: held});
+  if (next) {
+    const toSave = snapshotAfter(prev, next, held);
+    // `toSave` is empty only when each key is new and held back. Then the
+    // previous snapshot stays: it has none of the held-back keys either.
+    if (toSave.size > 0 && !snapshotStore.save(toSave)) {
+      return result('save_failed', {newKeys, heldBackKeys: held});
+    }
   }
 
   if (!picked) {
@@ -184,8 +195,10 @@ export async function runCatalogCheck(
     // again. If this save fails, the keys stay in the snapshot: a missed
     // notice, never a second one.
     const retryHeld = [...held, ...picked.coveredKeys];
-    const retrySnapshot = snapshotAfter(prev, next, retryHeld);
-    if (retrySnapshot.size > 0) snapshotStore.save(retrySnapshot);
+    if (next) {
+      const retrySnapshot = snapshotAfter(prev, next, retryHeld);
+      if (retrySnapshot.size > 0) snapshotStore.save(retrySnapshot);
+    }
     return result('post_failed', {newKeys, heldBackKeys: retryHeld});
   }
 

@@ -269,29 +269,35 @@ function waitForLiveCatalog(waitMs: number): Promise<boolean> {
 }
 
 /**
- * The foreground check, after `NOTIFICATIONS_START_DELAY_MS`:
- * - With no stored snapshot, a check WITHOUT the catalog in memory: it reads
- *   `catalog-version.json` and fetches the network catalog, as the background
- *   task does. The catalog in memory can be the bundled seed or an old cache
- *   (the first start after a `DATA_VERSION` change empties the cache), and a
- *   first snapshot of it would make the next check announce old recitations.
- * - With a snapshot, ONE check of the catalog in memory (no fetch), but only
- *   a network catalog: it waits up to `FOREGROUND_CATALOG_WAIT_MS` for one
- *   (the background refresh or the RFC-010 version poll). Without one (offline),
- *   it does not run, and resolves `null`.
+ * The foreground check, after `NOTIFICATIONS_START_DELAY_MS`. It checks the
+ * catalog in memory (no fetch) only when that catalog came from the network in
+ * this process (`services/liveCatalogSignal.ts`): it waits up to
+ * `FOREGROUND_CATALOG_WAIT_MS` for one (the first-launch fetch, the background
+ * refresh or the RFC-010 version poll). The catalog in memory can also be the
+ * bundled seed or an old cache (the first start after a `DATA_VERSION` change
+ * empties the cache), and a first snapshot of it would make the next check
+ * announce old recitations; so a seed or cache is never checked.
+ * When no network catalog comes in time:
+ * - with no stored snapshot, a check that fetches the catalog itself, as the
+ *   background task does (so the first snapshot still comes soon);
+ * - with a snapshot (offline), no check: it resolves `null`, and the
+ *   background task checks later.
+ * Waiting first avoids a second download of the same catalog: the app's own
+ * boot fetches it a few seconds after the start.
  */
 async function runForegroundCheck(): Promise<CatalogTaskResult | null> {
-  if (!hasStoredSnapshot()) return runCatalogTask('foreground');
-  if (!(await waitForLiveCatalog(FOREGROUND_CATALOG_WAIT_MS))) {
-    if (__DEV__) {
-      console.log(
-        '[notifications] catalog check (foreground): no network catalog, not run',
-      );
-    }
-    return null;
+  const hadSnapshot = hasStoredSnapshot();
+  if (await waitForLiveCatalog(FOREGROUND_CATALOG_WAIT_MS)) {
+    // A copy: a later catalog load refills `RECITERS` in place.
+    return runCatalogTask('foreground', [...RECITERS]);
   }
-  // A copy: a later catalog load refills `RECITERS` in place.
-  return runCatalogTask('foreground', [...RECITERS]);
+  if (!hadSnapshot) return runCatalogTask('foreground');
+  if (__DEV__) {
+    console.log(
+      '[notifications] catalog check (foreground): no network catalog, not run',
+    );
+  }
+  return null;
 }
 
 /** Sends the field report of the background runs (`backgroundRunReport.ts`). Never throws. */

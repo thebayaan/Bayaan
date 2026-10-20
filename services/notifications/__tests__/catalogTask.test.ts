@@ -586,9 +586,35 @@ describe('runQariahCatalogTask (background)', () => {
       dedupeKey: 'whats_new:2026-10-sprint48',
       coveredKeys: [],
     };
+    const snapshotBefore = d.storage.data.get(CATALOG_SNAPSHOT_KEY);
     const result = await d.background({extraCandidates: () => [whatsNew]});
     expect(result.status).toBe('posted');
     expect(d.notifier.schedule.mock.calls[0][0]).toBe(whatsNew);
+    // The announcement needs no catalog: no second download, no diff, and
+    // the stored snapshot stays as it was.
+    expect(d.srv.catalogFetches()).toEqual([LIVE_URL]);
+    expect(result.check?.newKeys).toEqual([]);
+    expect(d.storage.data.get(CATALOG_SNAPSHOT_KEY)).toBe(snapshotBefore);
+    expect(d.prefs.state.lastNotifiedDay).toBe(localDay(DAY1));
+  });
+
+  it('downloads for an announcement when the version changed', async () => {
+    const d = device();
+    await d.background();
+    d.srv.state.version = 6;
+    d.srv.state.catalogs.set(LIVE_URL, WITH_KAHF);
+    const whatsNew: NotificationCandidate = {
+      type: 'whats_new',
+      title: {text: 'New'},
+      target: {kind: 'listen'},
+      dedupeKey: 'whats_new:2026-10-sprint48',
+      coveredKeys: [],
+    };
+    const result = await d.background({extraCandidates: () => [whatsNew]});
+    expect(d.srv.catalogFetches()).toEqual([LIVE_URL, LIVE_URL]);
+    // The followed recitation wins the day; the announcement waits.
+    expect(result.status).toBe('posted');
+    expect(result.check?.posted?.type).toBe('followed_recitation');
   });
 
   it('gives failed, and does not throw, when a dependency throws', async () => {

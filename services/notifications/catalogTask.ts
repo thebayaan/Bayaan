@@ -383,7 +383,8 @@ async function runOnce(
   if (!favorites) return {source, status: 'favorites_unavailable'};
 
   const extra = deps.extraCandidates?.() ?? [];
-  let reciters: readonly Reciter[] | undefined = deps.catalog;
+  // `null`: no catalog is needed (see the version gate below).
+  let reciters: readonly Reciter[] | null | undefined = deps.catalog;
   let catalogVersion: number | undefined;
 
   if (!reciters) {
@@ -405,26 +406,29 @@ async function runOnce(
       const unchanged =
         safeGet(storage, LAST_CATALOG_VERSION_KEY) === String(doc.version);
       const pending = safeGet(storage, CATALOG_CHECK_PENDING_KEY) === '1';
-      if (
-        unchanged &&
-        !pending &&
-        extra.length === 0 &&
-        snapshotStore.load() !== null
-      ) {
-        return {source, status: 'version_unchanged', catalogVersion};
+      if (unchanged && !pending && snapshotStore.load() !== null) {
+        if (extra.length === 0) {
+          return {source, status: 'version_unchanged', catalogVersion};
+        }
+        // Only an extra candidate (the announcement) can post, and it needs
+        // no catalog: check without a download. `runCatalogCheck` then
+        // compares nothing and keeps the stored snapshot.
+        reciters = null;
       }
     }
-    // As `refetchCatalogToVersion`: the immutable per-version URL first.
-    const url = versionUrl ?? liveUrl;
-    if (!url) return {source, status: 'no_catalog_source', catalogVersion};
-    const fetched = await fetchCatalog(fetchFn, url, timeoutMs);
-    if (!fetched)
-      return {source, status: 'catalog_unavailable', catalogVersion};
-    reciters = fetched;
+    if (reciters !== null) {
+      // As `refetchCatalogToVersion`: the immutable per-version URL first.
+      const url = versionUrl ?? liveUrl;
+      if (!url) return {source, status: 'no_catalog_source', catalogVersion};
+      const fetched = await fetchCatalog(fetchFn, url, timeoutMs);
+      if (!fetched)
+        return {source, status: 'catalog_unavailable', catalogVersion};
+      reciters = fetched;
+    }
   }
 
   const check = await runCatalogCheck({
-    reciters,
+    reciters: reciters ?? null,
     favoriteReciterIds: favorites,
     // The holdout returned above: a user here is not in it.
     holdout: false,

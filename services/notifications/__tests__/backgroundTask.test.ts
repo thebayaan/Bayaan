@@ -360,14 +360,36 @@ describe('startQariahNotifications', () => {
     expect(expoNotifier.ensureNotificationChannels).not.toHaveBeenCalled();
   });
 
-  it('with no stored snapshot, runs the foreground check WITHOUT the catalog in memory (it downloads)', async () => {
+  it('with no stored snapshot, waits for the network catalog of the boot and checks it (no second download)', async () => {
+    jest.useFakeTimers();
+    catalogDiff.__load.mockReturnValue(null);
+    reciterData.RECITERS.push({id: 'seed'} as unknown as Reciter);
+    loadCachedCatalog(); // the bundled seed is in memory
+    startQariahNotifications();
+    await jest.advanceTimersByTimeAsync(NOTIFICATIONS_START_DELAY_MS + 5_000);
+    expect(catalogTask.runQariahCatalogTask).not.toHaveBeenCalled();
+    loadLiveCatalog();
+    await flush();
+    expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledTimes(1);
+    expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledWith(
+      'foreground',
+      expect.objectContaining({catalog: expect.any(Array)}),
+    );
+    await jest.advanceTimersByTimeAsync(FOREGROUND_CATALOG_WAIT_MS);
+    expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('with no stored snapshot and no network catalog in time, fetches the catalog itself', async () => {
     jest.useFakeTimers();
     catalogDiff.__load.mockReturnValue(null);
     reciterData.RECITERS.push({id: 'seed'} as unknown as Reciter);
     startQariahNotifications();
     await jest.advanceTimersByTimeAsync(NOTIFICATIONS_START_DELAY_MS);
+    expect(catalogTask.runQariahCatalogTask).not.toHaveBeenCalled();
+    await jest.advanceTimersByTimeAsync(FOREGROUND_CATALOG_WAIT_MS);
     await flush();
     expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledTimes(1);
+    // No catalog: the body reads the version and downloads.
     expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledWith(
       'foreground',
       {},
@@ -439,6 +461,7 @@ describe('startQariahNotifications', () => {
   it('a new notify arm after the boot step syncs again and takes the first snapshot', async () => {
     jest.useFakeTimers();
     catalogDiff.__load.mockReturnValue(null);
+    loadLiveCatalog(); // the network catalog of the boot is in memory
     startQariahNotifications();
     await jest.advanceTimersByTimeAsync(NOTIFICATIONS_START_DELAY_MS);
     await flush();
@@ -456,6 +479,7 @@ describe('startQariahNotifications', () => {
   it('a new holdout arm after the boot step syncs, and runs no catalog check', async () => {
     jest.useFakeTimers();
     catalogDiff.__load.mockReturnValue(null);
+    loadLiveCatalog(); // the network catalog of the boot is in memory
     startQariahNotifications();
     await jest.advanceTimersByTimeAsync(NOTIFICATIONS_START_DELAY_MS);
     await flush();

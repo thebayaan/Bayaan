@@ -154,6 +154,41 @@ async function deviceWithBaseline(options: Parameters<typeof device>[0] = {}) {
 // ---------------------------------------------------------------------------
 
 describe('runCatalogCheck', () => {
+  it('with no catalog (reciters: null), compares nothing, keeps the snapshot and posts an extra candidate', async () => {
+    const d = await deviceWithBaseline();
+    const before = d.storage.data.get(CATALOG_SNAPSHOT_KEY);
+    const whatsNew = whatsNewCandidate('2026-10-sprint48');
+    const result = await d.check(BASE, DAY2, {
+      reciters: null,
+      extraCandidates: [whatsNew],
+    });
+    expect(result).toMatchObject({status: 'posted', newKeys: []});
+    expect(result.posted).toBe(whatsNew);
+    expect(d.storage.data.get(CATALOG_SNAPSHOT_KEY)).toBe(before);
+    expect(d.prefs.markNotifiedToday).toHaveBeenCalledWith(DAY2);
+  });
+
+  it('with no catalog and no extra candidate, reports nothing_new and writes nothing', async () => {
+    const d = await deviceWithBaseline();
+    const before = d.storage.data.get(CATALOG_SNAPSHOT_KEY);
+    const result = await d.check(BASE, DAY2, {reciters: null});
+    expect(result.status).toBe('nothing_new');
+    expect(d.storage.data.get(CATALOG_SNAPSHOT_KEY)).toBe(before);
+    expect(d.notifier.schedule).not.toHaveBeenCalled();
+  });
+
+  it('with no catalog, a failed post leaves the snapshot as it was', async () => {
+    const d = await deviceWithBaseline();
+    const before = d.storage.data.get(CATALOG_SNAPSHOT_KEY);
+    d.notifier.schedule.mockRejectedValueOnce(new Error('native'));
+    const result = await d.check(BASE, DAY2, {
+      reciters: null,
+      extraCandidates: [whatsNewCandidate('2026-10-sprint48')],
+    });
+    expect(result.status).toBe('post_failed');
+    expect(d.storage.data.get(CATALOG_SNAPSHOT_KEY)).toBe(before);
+  });
+
   it('the first check records the snapshot and announces nothing', async () => {
     const d = device();
     const result = await d.check(BASE, DAY1);
