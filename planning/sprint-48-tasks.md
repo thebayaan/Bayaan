@@ -1,0 +1,354 @@
+# Sprint 48 task plan
+
+From `planning/sprint-48-plan.md` (`qariah-sprint-execute` Step 1). Work the tasks in order, one implementer at a
+time, in the sprint worktree `.claude/worktrees/loving-chatelet-dbeb8c` on `sprint-48-qariah-listen-notifications`.
+Exceptions: T20 (another repository) and T19 (docs only) can run beside the app tasks.
+
+**Tier 0 for every task:** `npx tsc --noEmit`; `npx eslint --fix` on the changed files; the targeted Jest suites
+(`BAYAAN_OVERLAY_DB_DIR=bundled npx jest <paths>`); a debug launch on the emulator only when the task touches the
+boot, render or native path. One focused commit for each task, with a `Co-Authored-By` trailer. No `--no-verify`,
+no amend, no force-push.
+
+**Kickoff baseline (2026-10-20, `e6dd18cc`):** debug boot gate PASS on both platforms. iOS: simulator (iOS 18.2),
+Listen tab rendered. Android: emulator `qariah_pixel_7`, Listen tab rendered, a single-rewaya profile (Anwar Mansour)
+rendered its surah rows (#114). Evidence: `~/claude/.scratch/sprint-48/bootgate/`. Finding: on that profile the long
+header title runs under the share icon (record as a TECH_DEBT row).
+
+---
+
+### Task 1: Absorb upstream Bayaan at `5a813e23`
+
+**Story:** S48.0 · **Files:** `.gitignore`, `scripts/ios-archive.sh` (conflicts), `DIVERGENCE_LEDGER.md`
+**Change:** `git merge upstream/develop` (a merge commit; never a squash). Resolve `.gitignore` by keeping both
+sides (add `.codex/`). Resolve `scripts/ios-archive.sh` by keeping Qariah's version: it already passes
+`-allowProvisioningUpdates` on the archive and the export (upstream `e2931a4b` adds the same flag to the export).
+Add a short ledger section "2026-10-20 — Sprint 48: upstream absorption at `5a813e23`".
+**Acceptance (Tier 0):** tsc 0; the full Jest suite; `bash scripts/check-branding.sh`; `bash scripts/check-url-leaks.sh --dry-run`.
+**Functional acceptance:** `git show --remerge-diff --stat HEAD` lists only the two files.
+**Test cases:** FLG-01 agent (queued for Tier 2), FLG-02 both (queued for Tier 2).
+**Fork-discipline flags:** upstream absorption → ledger section. Close #637 after the merge (controller).
+
+- [ ] Task 1
+
+### Task 2: Stop the Jest expo-sqlite mock from leaking temp folders (TECH_DEBT #317)
+
+**Story:** S48.9 · **Files:** modify `test-utils/mockExpoSqlite.ts`, `test-utils/__tests__/mockExpoSqlite.test.ts`
+**Change:** in `resetDatabases()`, close the handles, then `fs.rmSync(previousDir, {recursive: true, force: true})`
+before `mkdtempSync`. Remove the last folder in a process `exit` handler (registered once). Add a test: after two
+`resetDatabases()` calls, the first folder is gone. Draft the upstream chore PR text in
+`planning/upstream-drafts/sprint-48/mock-expo-sqlite-cleanup.md` (not posted).
+**Acceptance (Tier 0):** tsc; `npx jest test-utils services/database`; count `$TMPDIR/expo-sqlite-*` before and after one full run: the count does not grow.
+**Functional acceptance:** jest.
+**Test cases:** none.
+**Fork-discipline flags:** upstream file (same as upstream) → ledger row; upstream candidate.
+
+- [ ] Task 2
+
+### Task 3: Remove "Trending This Week"
+
+**Story:** S48.1 · **Files:** `config/branding.js`, `.github/workflows/publish-trending.yml`,
+`docs/operations/automation-inventory.md`, `docs/operations/regression-test-plan.md` (QP-03 row order),
+`config/__tests__/branding-invariants.test.ts`
+**Change:** set `{id: 'trending', enabled: false}`. Remove the `schedule:` trigger of the workflow and keep
+`workflow_dispatch`, with a comment that names the owner decision of 2026-10-18. Change the inventory row to
+"dispatch only (row off)". Remove "Trending This Week" from the QP-03 row order. Add an invariant test: the
+`trending` row is present and disabled.
+**Acceptance (Tier 0):** tsc; `npx jest config`; a debug launch on the emulator shows no Trending row.
+**Functional acceptance:** jest + adb-device-step (screencap of the Listen tab).
+**Test cases:** LST-02 both, LST-03 agent, LST-04 agent, LST-05 agent; FLG-01 agent, FLG-02 both.
+**Fork-discipline flags:** none (config seam).
+
+- [ ] Task 3
+
+### Task 4: Make the audit-log append in `catalog-r2-mutate.mjs` safe (TECH_DEBT #302)
+
+**Story:** S48.2 · **Files:** `scripts/catalog-r2-mutate.mjs`, `scripts/__tests__/catalog-r2-mutate.test.mjs`
+**Change:** the audit-log read (`:159-166`) keeps the ETag of the object. The append PUT (`:275-279`) sends
+`If-Match: <etag>` (the Cloudflare REST API supports it). On HTTP 412, read again, append again, and try up to 3
+times with a random wait. A missing log uses `If-None-Match: *`. Extract the append into a function that takes a
+`fetch` so a test can drive the 412 path.
+**Acceptance (Tier 0):** `node --test scripts/__tests__/catalog-r2-mutate.test.mjs` (or the suite's runner); a test for the 412 retry.
+**Functional acceptance:** jest/node test.
+**Test cases:** none.
+**Fork-discipline flags:** none (Qariah script).
+
+- [ ] Task 4
+
+### Task 5: Add the optional `added_at` field to the catalog type and the contract test
+
+**Story:** S48.2 · **Files:** `data/reciterData.ts` (`SurahMetadata`), `data/__tests__/catalog-contract.test.ts`
+**Change:** `added_at?: string` (an ISO date `YYYY-MM-DD`) on `SurahMetadata`, with a doc comment. The contract
+test checks: when `added_at` is present, it is a valid ISO date that is not in the future. (Task 7 makes it
+required for the bundled catalog.)
+**Acceptance (Tier 0):** tsc; `npx jest data`.
+**Functional acceptance:** jest (data contract).
+**Test cases:** none.
+**Fork-discipline flags:** upstream type file → ledger row; upstream candidate (in RFC-023).
+
+- [ ] Task 5
+
+### Task 6: Write the `added_at` backfill transform
+
+**Story:** S48.2 · **Files:** create `scripts/catalog-added-at.mjs`, `scripts/__tests__/catalog-added-at.test.mjs`
+**Change:** a `catalog-r2-mutate.mjs` transform (default export `(reciters) => ({reciters, allowedFields, summary})`).
+It reads `catalog-version.json`, then each `catalog/history/v{1..N}.json` from the public origin (read only), with
+a local cache in `~/claude/.scratch/sprint-48/catalog/history/`. The key of a recitation is
+`reciter.id|rewayah.id|surah|range.from|range.to`. The first version that has the key gives the date (the version's
+date from its audit entry or its `LastModified`). A recitation older than the history gets its rewayah
+`created_at`. Never change an `added_at` that exists. `allowedFields` covers only the `rewayat` field. The summary
+gives the counts (stamped from history, stamped from `created_at`, already present).
+**Acceptance (Tier 0):** unit tests with a 3-version fixture history (a new recitation in v2, a range change in v3,
+a recitation older than v1); then `node scripts/catalog-r2-mutate.mjs --transform=scripts/catalog-added-at.mjs
+--dry-run --out=~/claude/.scratch/sprint-48/catalog/dry-run` against the live catalog. Record the counts.
+**Functional acceptance:** jest/node test + a read-only dry run.
+**Test cases:** none.
+**Fork-discipline flags:** none (Qariah script). The dry run reads R2 and writes nothing.
+
+- [ ] Task 6
+
+### Task 7: Write catalog v90 and update the bundled catalog (controller)
+
+**Story:** S48.2 · **Files:** `assets/data/catalog.json`, `services/dataService.ts`, `data/__tests__/catalog-contract.test.ts`
+**Change (the controller does the external write itself):** read the Task 6 dry-run. Do the hard-rule #14 check
+(`ACTIVE_SPRINTS.md` has no other R2 claim; `catalog-version.json` is still the version the dry run read). Run the
+transform with `--write`. Read back v90. Then `node scripts/sync-bundled-catalog.mjs --apply`, `DATA_VERSION` 10 →
+11 with a comment, and make `added_at` required on every `surah_metadata` entry in the contract test.
+**Acceptance (Tier 0):** tsc; `npx jest data`; `node scripts/sync-bundled-catalog.mjs --check` exits 0.
+**Functional acceptance:** data contract + a live read of v90.
+**Test cases:** RCP-02 agent, RCP-03 both, RCP-04 agent, RCP-05 agent; UPG-01–UPG-07 (queued for Tier 2), EDG-01 agent, EDG-02 agent (queued for Tier 2).
+**Fork-discipline flags:** external-state write (R2 four keys + audit log) → hard-rule #14. Logs to `~/claude/.scratch/sprint-48/catalog/`.
+
+- [ ] Task 7
+
+### Task 8: Add `getNewlyAddedRecitations`
+
+**Story:** S48.3 · **Files:** `data/reciterCollections.ts`, create `data/__tests__/reciterCollections.newlyAdded.test.ts`
+**Change:** `getNewlyAddedRecitations({windowDays = 30, minCount = 10, now = new Date()} = {})` returns
+`{reciter, rewayah, surah, range?, addedAt}[]`, newest first (ties: reciter name, then surah). It takes the items of
+the last `windowDays`; if there are fewer than `minCount`, it fills with the newest items up to `minCount`. It
+skips a rewayah or a reciter that the catalog marks archived, if such a flag exists. Keep `getNewlyAddedReciters`.
+**Acceptance (Tier 0):** tsc; the new test (window, fill, order, missing `added_at`).
+**Functional acceptance:** jest.
+**Test cases:** LST-02 both, LST-03 agent, LST-04 agent, LST-05 agent.
+**Fork-discipline flags:** upstream file, additive function → ledger row.
+
+- [ ] Task 8
+
+### Task 9: The "Newly Added" row shows recitations
+
+**Story:** S48.3 · **Files:** `config/branding.js`, `config/branding.d.ts` (`HomeRowId`), `components/RecitersView.tsx`
+(`DEFAULT_HOME_ROW_CONFIG`, `rowNodes`), a card component (create `components/cards/RecitationCard.tsx` or reuse
+`SurahCard`), i18n rows in `planning/pass-c/arabic-review/ui-strings.csv` + generated `i18n/locales/{en,ar}/qariah.json`
+**Change:** run `upstream-first-refactor-check` first. Add the row id `newly-added-recitations` after `newly-added`;
+enable it and set `newly-added` to `enabled: false`. The row renders `getNewlyAddedRecitations()` as cards: the
+surah name (Arabic in Arabic mode), the reciter name (`getReciterDisplayName`), the reciter photo and the ayah range
+(`formatAyahRange`). A tap does what `BrowseReciters.handleRecitationPress` does (`createTracksForReciter`,
+`updateQueue`, `play`, `startNewChain`, `expandPlayerSheet`); put that sequence in a Qariah helper, and do not
+change the upstream file. Row title: `qariah:homeRows.newlyAdded`. New strings go through the review CSV (section P,
+with a suggested Arabic) and `node scripts/i18n-qariah-from-review.mjs`.
+**Acceptance (Tier 0):** tsc; the branding invariant test (the new id is in the type and the config); a debug launch
+on the emulator shows the row with recitations, and a tap on a partial recitation opens the player with the ayah
+list at `range.from`.
+**Functional acceptance:** RNTL test of the card (the range text, the press handler) + adb-device-step.
+**Test cases:** LST-02 both, LST-03 agent, LST-04 agent, LST-05 agent; I18N-01 agent, I18N-02 agent, I18N-05 agent; FLG-01 agent.
+**Fork-discipline flags:** divergence in `RecitersView.tsx` (already Qariah-changed) → upstream-first check; new card file → ledger row.
+
+- [ ] Task 9
+
+### Task 10: Fix the Listen rows on the first Arabic launch on iOS (TECH_DEBT #314)
+
+**Story:** S48.3 · **Files:** `components/RecitersView.tsx` (`Section`, `MemoizedFlatList`), maybe `utils/rtl.ts`
+**Change:** in right-to-left, scroll each horizontal row to index 0 after its first content-size change
+(`scrollToIndex`, the pattern in `components/modals/WhatsNewOnboarding/index.tsx:128-143`; an offset counts from the
+end in RTL). Make `getItemLayout` use the real item length (`moderateScale(130)` card width plus the gap), not the
+raw 130/140. Find why the country row is empty on the first launch (`removeClippedSubviews` on the row and on the
+outer `ScrollView` is the first suspect) and fix it in the same task.
+**Acceptance (Tier 0):** tsc; a Release simulator build, fresh install, launched with `-AppleLanguages (ar)`: the
+rewayah, Full Quran and country rows start at their first card, and the country row has cards. Then English, and
+Android Arabic, on the emulator.
+**Functional acceptance:** adb-device-step / simctl screenshots on a FRESH install of a RELEASE build (a used debug
+install did not show the bug).
+**Test cases:** I18N-02 agent (fresh install), LST-02 both, LST-03 agent.
+**Fork-discipline flags:** divergence in `RecitersView.tsx` → upstream candidate (the RTL row start).
+
+- [ ] Task 10
+
+### Task 11: Stop `data/countryCollections.ts` from opening MMKV at import (TECH_DEBT #303)
+
+**Story:** S48.9 · **Files:** `data/countryCollections.ts`
+**Change:** replace the top-level import of `getCountryDisplayName` with a lazy `require('@/i18n/qariahCatalog')`
+inside the function that uses it (`:57`), with a short comment.
+**Acceptance (Tier 0):** tsc; `npx jest data i18n`; a test imports the module with MMKV mocked to throw and passes.
+**Functional acceptance:** jest.
+**Test cases:** LST-03 agent.
+**Fork-discipline flags:** none (Qariah file).
+
+- [ ] Task 11
+
+### Task 12: Render test for the `PlayerContent` queue insets (TECH_DEBT #307)
+
+**Story:** S48.9 · **Files:** create `components/player/v2/PlayerContent/__tests__/PlayerContent.queueInsets.test.tsx`
+**Change:** render `PlayerContent` in queue mode with mocked stores; fire `onLayout` on the header and the
+controls; assert that `QueueList` gets `contentPaddingTop = insets.top + moderateScale(4) + headerHeight` and
+`contentPaddingBottom = CONTROLS_BOTTOM_OFFSET + controlsHeight`.
+**Acceptance (Tier 0):** the new test passes; it fails when the prop wiring is removed (check by hand once).
+**Functional acceptance:** RNTL.
+**Test cases:** none (a test only).
+**Fork-discipline flags:** none.
+
+- [ ] Task 12
+
+### Task 13: Keep lab devices out of the triage bot's `deeplink-dropped` issues (#646, #636)
+
+**Story:** S48.9 · **Files:** `scripts/sentry-triage.mjs`, its test
+**Change:** for an allow-listed message issue, read the `device` tag breakdown (already fetched for display). When
+every event comes from a lab device (`isLabDevice` from `scripts/lib/lab-exclusion.mjs`), do not file it and do
+not label it `user-impacting`. Verify on Sentry that the `device` tag holds "Pixel 3" for the lab phone (issue #646
+shows it). The controller closes #646 (lab noise, 71 of 72 events) and #636 (beta 2877, superseded; 3203 is 100%
+crash-free) with a comment each.
+**Acceptance (Tier 0):** the script's tests; `node scripts/sentry-triage.mjs --dry-run` does not list QARIAHV2-3S as new.
+**Functional acceptance:** jest/node test + dry run.
+**Test cases:** none.
+**Fork-discipline flags:** none (Qariah script).
+
+- [ ] Task 13
+
+### Task 14: The local-notification core (pure logic and preferences)
+
+**Story:** S48.6 · **Files:** create `services/notifications/{types.ts,prefsStore.ts,catalogDiff.ts,scheduler.ts,announcement.ts,index.ts}` and `services/notifications/__tests__/*`
+**Change:** no native calls in this task (inject a `notifier` interface). Five types: `followed_recitation`,
+`new_recitation`, `kahf_friday`, `continue_listening`, `whats_new`.
+- `prefsStore.ts`: a persisted zustand store (key `qariah-notification-prefs`, `version: 1`, `guardedJSONStorage`
+  like the other stores): one boolean for each type (default true), `softPromptAnswered`, `lastNotifiedDay`.
+- `catalogDiff.ts`: snapshot = the set of recitation keys (Task 6 key). `diffCatalog(prev, next)` returns the new
+  keys. No previous snapshot → return nothing and record the snapshot (first-check rule).
+- `scheduler.ts`: from the candidates, pick at most one notification for each calendar day, in the order
+  `followed_recitation`, `whats_new`, `new_recitation`, `kahf_friday`, `continue_listening`; summary text when more
+  than 3 recitations are new; nothing for a type whose toggle is off, for a holdout user, or without permission.
+- `announcement.ts`: the S48.8 rule (fresh install → record; foreground → record and cancel pending; background →
+  candidate).
+**Acceptance (Tier 0):** tsc; `npx jest services/notifications` (first check, diff, cap, order, toggles, holdout, announcement rule).
+**Functional acceptance:** jest.
+**Test cases:** UPG-01–UPG-07 (persisted store; queued for Tier 2), EDG-01 agent, EDG-02 agent.
+**Fork-discipline flags:** new files under `services/` → ledger row.
+
+- [ ] Task 14
+
+### Task 15: Add `expo-background-task`, the channels and the boot registration (native)
+
+**Story:** S48.6 · **Files:** `package.json`, `package-lock.json` (`npx expo install expo-background-task`; check
+that the lock adds only it and `expo-task-manager`), `app.config.ts` (plugin; `UIBackgroundModes` add `processing`
+only if the plugin does not; `BGTaskSchedulerPermittedIdentifiers` keeps `${bundleId.ios}.audio`), `ios/`,
+`android/` (`expo prebuild --no-clean`; restore the stripped comments with `git checkout -p`, TECH_DEBT #291),
+create `services/notifications/backgroundTask.ts`, `entry.ts` (define the task at module scope), `services/qariahBoot.ts`
+(`qariahAfterCatalogReady` registers the task with a 12 h minimum interval)
+**Change:** `TaskManager.defineTask` at global scope in `entry.ts` (Qariah lines, before the router entry). The
+task reads `catalog-version.json`; when the version changed, it fetches the catalog and runs the Task 14 logic, then
+posts through `expo-notifications`. Create one Android channel for each type (`setNotificationChannelAsync`).
+Register the task only when the user is not in the holdout.
+**Acceptance (Tier 0):** tsc; jest; a debug build on both platforms launches; Android: `adb shell dumpsys jobscheduler | grep com.qariah.app` shows the job; iOS: the IPA `Info.plist` has the task identifier.
+**Functional acceptance:** boot-gate-lite + adb-device-step (force the job: `adb shell cmd jobscheduler run -f com.qariah.app <id>`).
+**Test cases:** STB-03 both, STB-05 agent, STB-06 agent, STB-07 both (queued for Tier 2); PERF-01 agent, PERF-02 agent, PERF-04 agent, PERF-07 agent (queued for Tier 2, release build); UPG-06 both, EDG-04 agent.
+**Fork-discipline flags:** native dependency → Tier 2 owed; `entry.ts` (Qariah lines) and `app.config.ts` → ledger rows.
+
+- [ ] Task 15
+
+### Task 16: Wire the five types, the tap routes, the analytics and the holdout
+
+**Story:** S48.6 · **Files:** `services/notifications/*`, `components/QariahRootEffects.tsx` (one hook),
+`services/analytics/events.ts`, create `components/notifications/NotificationSoftPrompt.tsx`, i18n rows + generated `qariah.json`
+**Change:**
+- `followed_recitation` / `new_recitation`: from the background task and from a foreground catalog refresh
+  (`qariahAfterCatalogReady`); favorites come from `useFavoriteRecitersStore.getState().favoriteReciterIds`.
+- `kahf_friday`: a weekly trigger (Friday 09:00 local), scheduled while the toggle is on.
+- `continue_listening`: subscribe to the player store; on each play, cancel and schedule again for 3 days later.
+- Taps: `addNotificationResponseReceivedListener` → `router.push` (`/reciter/<slug>/<surah>` for the recitation
+  types, Browse by Surah 18 for Al-Kahf, a session restore for "continue", the Listen tab for `whats_new`).
+- Holdout: PostHog flag `local_notifications_holdout`, read once and kept in MMKV; the super property `notif_holdout`.
+- iOS soft prompt: a card after the first completed play (not on Android), "Allow" → `requestPermissionsAsync`;
+  "Not now" sets `softPromptAnswered`.
+- Analytics: `notification_permission_prompted`, `notification_permission_result`, `notification_scheduled`,
+  `notification_opened` (property `type`).
+**Acceptance (Tier 0):** tsc; jest (routing table, prompt rules, analytics calls); a debug launch on the emulator;
+an emulator check of each type that can be forced (the job; the clock for Al-Kahf).
+**Functional acceptance:** jest + adb-device-step.
+**Test cases:** NTF-02–NTF-07, NTF-09 (new; agent parts run, queued for Tier 2 on the release build); LNK-02 agent; STB-07 both.
+**Fork-discipline flags:** `QariahRootEffects.tsx` is Qariah's; analytics events → ledger update.
+
+- [ ] Task 16
+
+### Task 17: The Notifications settings page
+
+**Story:** S48.7 · **Files:** create `app/(tabs)/(d.settings)/notifications.tsx`; `app/(tabs)/(d.settings)/_layout.tsx`
+(a `Stack.Screen` after the Qariah-only comment); `app/(tabs)/(d.settings)/index.tsx` (a "Notifications" row in the
+appData section, handled in `handleSettingPress`); i18n rows + generated `qariah.json`
+**Change:** five toggles bound to the prefs store; when the system permission is off, a banner with "Open Settings"
+(`Linking.openSettings()`), or the system dialog on iOS when the user was never asked. Hide the row and the page
+for a holdout user. RTL layout in Arabic.
+**Acceptance (Tier 0):** tsc; an RNTL test (toggles write the store; banner when the permission is off); a debug
+launch on the emulator (English and Arabic).
+**Functional acceptance:** RNTL + adb-device-step.
+**Test cases:** SET-01 agent, SET-02 agent, SET-03 both, SET-04 owner, SET-05 both, SET-06 agent, SET-07 agent; NTF-01 both; I18N-08 agent.
+**Fork-discipline flags:** upstream Settings files (already Qariah-changed) → ledger row.
+
+- [ ] Task 17
+
+### Task 18: The release content and the "new features" notification
+
+**Story:** S48.8 · **Files:** `data/onboardingPages.ts` (Qariah `updateOnly` pages, `minVersion: '3.3.0'` draft),
+`data/changelog.json` (a draft English entry at the top), create `config/qariahAnnouncement.ts`, i18n rows + generated
+`qariah.json`, `services/notifications/announcement.ts` wiring, tests
+**Change:** two or three update pages (widgets, Arabic, the new Listen rows and notifications) with text in the
+`qariah` namespace. A changelog entry "3.3.0" (draft) with the same highlights. `qariahAnnouncement = {id:
+'2026-10-sprint48'}` and `announcement.<id>.title/body` text. The foreground rule records the id; the background task
+posts the `whats_new` notification; a tap opens the app (Listen tab).
+**Acceptance (Tier 0):** tsc; jest: `filterPagesByVersion(getOnboardingPages(), '3.2.1')` returns the new pages for
+a 3.3.0 app and none for a fresh install; each announcement id has English and Arabic text; the announcement rule.
+On the emulator release build: install the previous build, install this one over it without a launch, force the
+job: one notification.
+**Functional acceptance:** jest + adb-device-step (queued for Tier 2 on the release build).
+**Test cases:** NTF-06 (agent on Android, queued for Tier 2); UPG-01 both, UPG-04 both, UPG-06 both; SET-05 both; I18N-08 agent.
+**Fork-discipline flags:** `data/onboardingPages.ts`, `data/changelog.json` (Qariah-owned content) → ledger rows.
+
+- [ ] Task 18
+
+### Task 19: Draft upstream RFC-023 (local notifications)
+
+**Story:** S48.5 · **Files:** create `planning/upstream-drafts/sprint-48/rfc-023-local-notifications.md`
+**Change:** use the `qariah-rfc-author` skill. Describe the seam that Tasks 14–18 built: the type registry, the
+scheduler and its daily limit, the "what is new" source provider (Qariah: the catalog `added_at`), the settings page,
+the release announcement, and the optional `added_at` field. Nothing is posted.
+**Acceptance (Tier 0):** the skill's leak check; no Qariah URL or bucket name in the draft.
+**Functional acceptance:** docs.
+**Test cases:** none.
+**Fork-discipline flags:** upstream RFC draft; owner sign-off at GATE 2.
+
+- [ ] Task 19
+
+### Task 20: The ops console stamps `added_at` and edits the Arabic fields (repository `qariah-ops-console`)
+
+**Story:** S48.4 · **Files (other repository):** `functions/_lib/catalog.ts` (`mutateCatalog`), the upload
+endpoints, `shared/` types, the reciter form in `src/`, tests
+**Change:** in a worktree of `qariah-ops-console` off `origin/main` (the main checkout is 21 commits behind; do not
+touch it), branch `s48/added-at-arabic`. Stamp `added_at` (the server date) on each new `surah_metadata` entry for a
+single and a bulk upload; a replacement upload of the same key keeps its date. Add `name_arabic` and `bio_ar` to the
+reciter form (`dir="rtl"` inputs) and to the schema (`.passthrough()` stays). Open a PR in that repository. Do not
+deploy: the deploy waits for the owner's merge.
+**Acceptance (Tier 0):** that repository's typecheck and tests.
+**Functional acceptance:** its unit tests (stamp, keep on replace, Arabic fields round trip).
+**Test cases:** none in the app catalog.
+**Fork-discipline flags:** another repository; external write only at deploy (owner).
+
+- [ ] Task 20
+
+### Task 21: Create the PostHog holdout flag (controller)
+
+**Story:** S48.6 · **Files:** none (PostHog)
+**Change:** before the Task 16 device checks, create `local_notifications_holdout` with 15% of persons in the
+"holdout" variant, in the production project. Record the flag id in the plan. Check that no flag of that key exists first.
+**Acceptance:** a read of the flag shows 15%.
+**Functional acceptance:** API read.
+**Test cases:** NTF-07 agent.
+**Fork-discipline flags:** external-state write (PostHog).
+
+- [ ] Task 21

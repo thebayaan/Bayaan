@@ -47,8 +47,8 @@ The Sprint 47 close-out merged PRs #642, #643, #644 and #650 after GATE 1. What 
 - **Corrected:** S48.8 said that the in-app "What's New" shows after an update. It does not: Qariah does not mount
   `components/modals/WhatsNewModal.tsx`, and `data/changelog.json` has no entry newer than 3.1.3
   (`DIVERGENCE_LEDGER.md`, "Sprint 47 Pass C: hidden upstream surfaces"). S48.8 now also writes the Qariah
-  What's New entry and shows it once after an upgrade. Without this, the notification has no content, and a user
-  who opens the app first sees nothing new.
+  release content: `updateOnly` onboarding pages (the mounted `WhatsNewOnboarding` shows them on a minor
+  upgrade) and a changelog entry. Without them, the notification has no content.
 - **Done, so removed:** #313 (the Arabic release-build run, resolved 2026-10-20) and #306 (one header row,
   PR #643). The owner kept the "USA" catalog fix.
 - **Housekeeping added to S48.9:** close #636 (it is for the superseded beta 2877; 3203 is 100% crash-free in 38
@@ -114,7 +114,8 @@ The Sprint 47 close-out merged PRs #642, #643, #644 and #650 after GATE 1. What 
 3. **Backfill transform** (`scripts/catalog-added-at.mjs`, next to `scripts/catalog-arabic-names.mjs`, run through
    `scripts/catalog-r2-mutate.mjs --transform`):
    - Walk the immutable R2 history `catalog/history/v{N}.json` from the oldest version to the newest.
-   - Give each recitation (reciter slug, rewayah, surah, `from`, `to`) the date of the first version that has it.
+   - Give each recitation (reciter id, rewayah id, surah, `range.from`, `range.to`; `surah_metadata` is
+     `{surah, is_full, range?: {from, to}}`) the date of the first version that has it.
    - Give a recitation that is older than the history the `created_at` of its rewayah.
    - Never change an `added_at` that exists. Then the transform can run again with no risk (idempotent).
 4. **Write:** first `--dry-run`, and record the count of stamped entries. Then do the hard-rule #14 HEAD check.
@@ -127,11 +128,13 @@ The Sprint 47 close-out merged PRs #642, #643, #644 and #650 after GATE 1. What 
 ### S48.3 — "Newly Added" lists recitations, newest first (proposal item 2; tester #533)
 
 - Add `getNewlyAddedRecitations({windowDays: 30, minCount: 10})` to `data/reciterCollections.ts`. It returns
-  `{reciter, rewayah, surah, from?, to?, addedAt}` items, newest first. It takes the last 30 days. If that gives
+  `{reciter, rewayah, surah, range?, addedAt}` items, newest first. It takes the last 30 days. If that gives
   fewer than 10 items, it fills the list with the newest 10. Keep `getNewlyAddedReciters` (hard rule #2).
 - The `newly-added` row renders recitation cards: the surah name, the reciter name and photo, and the range of a
-  partial recitation. Reuse the recitation card of the surah-filtered list. A tap plays that recitation from its
-  `from` ayah. Select the variant through `homeRowConfig` (run `upstream-first-refactor-check` first).
+  partial recitation. A tap plays the recitation the same way as the surah-filtered list
+  (`BrowseReciters.handleRecitationPress`): the partial file plays from its start, and the player's ayah list
+  starts at `range.from`. Add it as a new row id `newly-added-recitations` in `homeRowConfig` and turn the old
+  `newly-added` row off (hard rule #2); run `upstream-first-refactor-check` first.
 - Arabic: the card uses the Arabic reciter name and surah name in Arabic mode (`getReciterDisplayName`).
 - **#314 (added 2026-10-20):** on the first launch after an install, on an iPhone in Arabic, the rewayah row and
   the Full Quran row start one card from the right edge, and "Browse by Country" is empty. The next launch is
@@ -139,7 +142,7 @@ The Sprint 47 close-out merged PRs #642, #643, #644 and #650 after GATE 1. What 
   content size, and scroll it to its start after the first content-size change. Fix the country row in the same
   task. A debug build on a used install does not show it (Sprint 47 lesson).
 - **Acceptance:** the row shows recitations, newest first, on both platforms, in English and in Arabic. A tap
-  on a partial recitation plays the right range. The row is not empty.
+  on a partial recitation plays that file, and the ayah list starts at `range.from`. The row is not empty.
 
 ### S48.4 — The ops console stamps `added_at` and edits the Arabic fields (TECH_DEBT #301)
 
@@ -216,14 +219,17 @@ shows nothing new even when the user opens the app: it does not mount `component
 the notification for the user who does not open the app.
 
 **Design:**
-- **The What's New entry (added 2026-10-20):** a new Qariah entry at the top of `data/changelog.json` (the file
-  that Qariah owns from 3.1 on, ledger Sprint 15). It covers what `qariah-main` adds over the production 3.2.1:
-  the home-screen widgets, the Arabic app, the Mushaf rotation, the new Listen rows and the notifications. Use the
-  i18n structure that Pass C took from upstream, with English and Arabic (the Arabic from the review pack, never
-  typed by hand). The version in the entry is a draft ("3.3.0"); the owner sets the release version.
-- **The in-app display (added 2026-10-20):** mount the upstream `WhatsNewModal` from
-  `components/QariahRootEffects.tsx` (no edit of the upstream file), and open it with its `show()` ref when the
-  rule below finds a new `id` in the foreground. Make sure that its own version check cannot show it a second time.
+- **The in-app half (corrected 2026-10-20 after the recon):** `app/_layout.tsx` mounts
+  `components/modals/WhatsNewOnboarding` (not `WhatsNewModal`). On a minor or major upgrade it shows the
+  onboarding pages whose `minVersion` is newer than the last seen version (`utils/versionUtils.ts`
+  `hasVersionChanged`, `filterPagesByVersion`). Add Qariah `updateOnly` release pages to `data/onboardingPages.ts`
+  with `minVersion` set to the release version (a draft "3.3.0"; the owner sets it at the release). Their text is in
+  the `qariah` namespace, English and Arabic (new rows in `planning/pass-c/arabic-review/ui-strings.csv`, section
+  P, then `scripts/i18n-qariah-from-review.mjs`). The internal betas keep 3.2.2, so the pages first show on the
+  real upgrade.
+- **The changelog entry:** a draft English entry at the top of `data/changelog.json` (Settings → What's New).
+  Changelog entries are English only today (`components/changelog/ChangelogContent.tsx` renders raw strings);
+  an Arabic changelog is a follow-up.
 - **The announcement:** `config/qariahAnnouncement.ts` exports `{id}` or `null`. The text is in the `qariah`
   namespace at `announcement.<id>.title` and `announcement.<id>.body` (English and Arabic). A build announces
   only when it has an `id`. A unit test fails when an `id` has no English or no Arabic text.
@@ -232,28 +238,29 @@ the notification for the user who does not open the app.
 - **The rule (each start of the new binary, in the foreground or in the background task):**
   1. A fresh install records the `id` and announces nothing. Only an upgrade announces.
   2. If the `id` is not the last announced `id` (MMKV):
-     - In the foreground (the user opened the app): the app shows the What's New modal once, records the `id`
-       and cancels a pending announcement. The user never gets both.
+     - In the foreground (the user opened the app): the app records the `id` and cancels a pending
+       announcement. On a real upgrade, the update pages show by themselves. The user never gets both.
      - In the background task: if the "New features" toggle is ON, the permission is granted, the user is not
        in the holdout and the daily limit allows it, the app posts the notification now. Then it records the `id`.
-  3. A tap opens Settings → What's New (`app/(tabs)/(d.settings)/whats-new.tsx`).
+  3. A tap opens the app. On a real upgrade, the update pages then show. (On a beta, the tap opens the Listen tab.)
 - **Android:** WorkManager work continues after an app update, so the first background run of the new binary
   posts it. A Play update often installs at night, so the notice usually arrives the next morning. A
   `MY_PACKAGE_REPLACED` receiver could post it at once; that is native work, so record it as a follow-up.
 - **iOS:** the system can drop a pending BGTask request at an update, and it gives few background runs to an app
-  that the user does not open. Expect the notice on fewer iOS devices. The What's New modal covers each user who
+  that the user does not open. Expect the notice on fewer iOS devices. The update pages cover each user who
   opens the app. Report the result for each platform.
 - **Measurement:** `notification_scheduled` and `notification_opened` with `type: 'whats_new'` and the `id`,
-  then the "What's New" view with `source: 'notification'`.
-- **Content:** the sprint ships a draft What's New entry and a draft announcement for its own beta. The owner
-  approves the English and the Arabic of both at GATE 2. The release version and the final text come with the
+  then the app open that follows.
+- **Content:** the sprint ships draft update pages, a draft changelog entry and a draft announcement. The owner
+  approves the English and the Arabic at GATE 2. The release version and the final text come with the
   next production release.
 - **Later (not in this sprint):** a remote `announcements.json` in R2 (read by the same background check) could
   announce without a build. Record it as a follow-up.
 - **Acceptance:** on the Android emulator release build, install the previous build, install the new build over
-  it without a launch, then force the background run. One notification shows. A tap opens What's New. A second
-  run sends nothing. A fresh install sends nothing. If the app opens first, the What's New modal shows once and
-  no notification follows. Settings → What's New shows the new entry, in English and in Arabic.
+  it without a launch, then force the background run. One notification shows. A tap opens the app. A second
+  run sends nothing. A fresh install sends nothing. If the app opens first, no notification follows. Jest
+  covers the update-page filter for an upgrade from 3.2.x to the release version. Settings → What's New shows the
+  new entry.
 
 ### S48.9 — Debt and housekeeping
 
@@ -295,8 +302,8 @@ the notification for the user who does not open the app.
 - S48.6–S48.8: new Qariah files only, except the Settings row (`app/(tabs)/(d.settings)/index.tsx`,
   `_layout.tsx`) and the `app.config.ts` plugin entries.
 - S48.1: none (config seam).
-- S48.8: the new entry in `data/changelog.json` (Qariah owns its 3.1+ entries) and the `WhatsNewModal` mount in
-  `components/QariahRootEffects.tsx`.
+- S48.8: the new entry in `data/changelog.json` (Qariah owns its 3.1+ entries) and the `updateOnly` release
+  pages in `data/onboardingPages.ts` (Qariah already changes this file).
 - S48.9: `test-utils/mockExpoSqlite.ts` (#317).
 
 ## Upstream PRs planned
