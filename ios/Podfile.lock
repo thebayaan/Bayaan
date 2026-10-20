@@ -194,6 +194,9 @@ PODS:
     - ExpoModulesCore
   - ExpoAudio (57.0.5):
     - ExpoModulesCore
+  - ExpoBackgroundTask (57.0.21):
+    - ExpoModulesCore
+    - ExpoTaskManager
   - ExpoBlur (57.0.3):
     - ExpoModulesCore
   - ExpoClipboard (57.0.2):
@@ -305,6 +308,9 @@ PODS:
     - ExpoModulesCore
   - ExpoSystemUI (57.0.4):
     - ExpoModulesCore
+  - ExpoTaskManager (57.0.21):
+    - ExpoModulesCore
+    - UMAppLoader
   - ExpoUI (57.0.23):
     - ExpoModulesCore
     - ExpoModulesWorklets
@@ -2767,6 +2773,7 @@ PODS:
   - Sentry/HybridSDK (8.58.0)
   - SPAlert (4.2.0)
   - SPIndicator (1.6.4)
+  - UMAppLoader (57.0.2)
   - Yoga (0.0.0)
 
 DEPENDENCIES:
@@ -2785,6 +2792,7 @@ DEPENDENCIES:
   - expo-dev-menu-interface (from `../node_modules/expo-dev-menu-interface/ios`)
   - ExpoAsset (from `../node_modules/expo-asset/ios`)
   - ExpoAudio (from `../node_modules/expo-audio/ios`)
+  - ExpoBackgroundTask (from `../node_modules/expo-background-task/ios`)
   - ExpoBlur (from `../node_modules/expo-blur/ios`)
   - ExpoClipboard (from `../node_modules/expo-clipboard/ios`)
   - ExpoCrypto (from `../node_modules/expo-crypto/ios`)
@@ -2816,6 +2824,7 @@ DEPENDENCIES:
   - ExpoStoreReview (from `../node_modules/expo-store-review/ios`)
   - ExpoSymbols (from `../node_modules/expo-symbols/ios`)
   - ExpoSystemUI (from `../node_modules/expo-system-ui/ios`)
+  - ExpoTaskManager (from `../node_modules/expo-task-manager/ios`)
   - "ExpoUI (from `../node_modules/@expo/ui/ios`)"
   - ExpoWebBrowser (from `../node_modules/expo-web-browser/ios`)
   - EXStructuredHeaders (from `../node_modules/expo-structured-headers/ios`)
@@ -2918,6 +2927,7 @@ DEPENDENCIES:
   - RNSVG (from `../node_modules/react-native-svg`)
   - RNWorklets (from `../node_modules/react-native-worklets`)
   - RotationStage (from `../modules/rotation-stage/ios`)
+  - UMAppLoader (from `../node_modules/unimodules-app-loader/ios`)
   - Yoga (from `../node_modules/react-native/ReactCommon/yoga`)
 
 SPEC REPOS:
@@ -2959,6 +2969,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-asset/ios"
   ExpoAudio:
     :path: "../node_modules/expo-audio/ios"
+  ExpoBackgroundTask:
+    :path: "../node_modules/expo-background-task/ios"
   ExpoBlur:
     :path: "../node_modules/expo-blur/ios"
   ExpoClipboard:
@@ -3021,6 +3033,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-symbols/ios"
   ExpoSystemUI:
     :path: "../node_modules/expo-system-ui/ios"
+  ExpoTaskManager:
+    :path: "../node_modules/expo-task-manager/ios"
   ExpoUI:
     :path: "../node_modules/@expo/ui/ios"
   ExpoWebBrowser:
@@ -3224,6 +3238,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-worklets"
   RotationStage:
     :path: "../modules/rotation-stage/ios"
+  UMAppLoader:
+    :path: "../node_modules/unimodules-app-loader/ios"
   Yoga:
     :path: "../node_modules/react-native/ReactCommon/yoga"
 
@@ -3243,6 +3259,7 @@ SPEC CHECKSUMS:
   expo-dev-menu-interface: 7a59e803916fbfd1b96c75ff91ea8dddac7e722f
   ExpoAsset: dde4ad9096a841b00e4e284c98fd70ed9fb6b4dc
   ExpoAudio: 3a6e582c3d376c2178933bce9226e3c081eb705b
+  ExpoBackgroundTask: 112d1272fe45a3b43fbbc357387dc1cdbfd5b7e5
   ExpoBlur: dbe1508ab11794f127c215b5796115753b1c04e0
   ExpoClipboard: 1bcf9a00b3b676b4ff8405559ff04df7c039ceec
   ExpoCrypto: fbc5b71fde7222b6f1800e2da3c834e07be4c5fb
@@ -3274,6 +3291,7 @@ SPEC CHECKSUMS:
   ExpoStoreReview: 046bdfebdbaf384b3a78e0fb523d7f426e80707c
   ExpoSymbols: 803dd72145830a3a437339e5a7a2e4b9d0c4332a
   ExpoSystemUI: 19fb0b6ed8a94d32bc15294161b5245083304e90
+  ExpoTaskManager: 8a707221d3b03d32e8a5347d15e5b85b329f9bba
   ExpoUI: 775ce4f78346074a296891454fd61fba7f496f20
   ExpoWebBrowser: 15f1d2ab6f778156eec1eadd4430f1bf66100b9d
   EXStructuredHeaders: 07c88ee9f7dfcbafeaaab0e78ea276dfe0eb332e
@@ -3380,6 +3398,7 @@ SPEC CHECKSUMS:
   Sentry: d587a8fe91ca13503ecd69a1905f3e8a0fcf61be
   SPAlert: 735da1f16a887e294719217572ce1f936d8c8782
   SPIndicator: 93e0a4fb23de51294ac48e874c0f081a5e293e4f
+  UMAppLoader: 085b1dd7d3dc25df9bd27dfc6da2356c25846ec5
   Yoga: 18b74b3ade30bebc1904004dfaceae1dd02a330a
 
 PODFILE CHECKSUM: 0a2ef0927f6143aca0f02c0e22d3c3b4edebb817
