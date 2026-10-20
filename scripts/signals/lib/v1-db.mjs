@@ -2,9 +2,10 @@
 //
 // scripts/signals/lib/v1-db.mjs
 // -----------------------------
-// Read-only access to the v1 database (MongoDB) for the `v1Backend` section.
+// Read-only access to the v1 database (MongoDB) for the `v1Backend` and
+// `listens` sections. Both open the database through openGuardedDb() only.
 //
-// THE GUARD. Before any query, the section runs `connectionStatus` with
+// THE GUARD. Before any query, openGuardedDb() runs `connectionStatus` with
 // `showPrivileges: true` and gives the result to checkLogin(). A login that
 // holds ANY action outside READ_ONLY_ACTIONS is refused, and no query runs.
 // The list is an allow-list, so an action that MongoDB adds later counts as a
@@ -275,6 +276,78 @@ export function readOnlyDb(db, {maxTimeMS = 60_000} = {}) {
       return doc?.[field] ?? null;
     },
   };
+}
+
+/** Connect to the v1 database with the driver (read preference secondary). */
+export async function connectV1(url) {
+  const {MongoClient} = await import('mongodb');
+  const client = new MongoClient(url, {
+    appName: 'qariah-signals-snapshot',
+    readPreference: 'secondaryPreferred',
+    retryWrites: false,
+    maxPoolSize: 2,
+    serverSelectionTimeoutMS: 20_000,
+    connectTimeoutMS: 20_000,
+    socketTimeoutMS: 90_000,
+  });
+  await client.connect();
+  return client;
+}
+
+/**
+ * Connect, run the guard, and give the read-only door (readOnlyDb).
+ * → {ok: true, db, notes, close} when the login reads only (or the local-dev
+ *   override applies; a note says so), else {ok: false, error, notes} after
+ *   the connection is closed: no query runs. A driver error throws; the
+ *   caller scrubs it (scrubDb). The caller calls close() when it is done.
+ * @param o {url, env, connect = connectV1, maxTimeMS = 60_000}
+ */
+export async function openGuardedDb({
+  url,
+  env = process.env,
+  connect = connectV1,
+  maxTimeMS = 60_000,
+}) {
+  const client = await connect(url);
+  // Closing is best effort.
+  const close = () =>
+    Promise.resolve()
+      .then(() => client.close())
+      .catch(() => undefined);
+  try {
+    const status = await client
+      .db('admin')
+      .command({connectionStatus: 1, showPrivileges: true});
+    const check = checkLogin(status);
+    const notes = [];
+    if (!check.ok) {
+      const n = check.writeActions.length;
+      if (!(n && allowWriteLogin(env))) {
+        await close();
+        return {
+          ok: false,
+          error: check.reason,
+          notes: n
+            ? [
+                `write actions include: ${check.writeActions.slice(0, 10).join(', ')}`,
+              ]
+            : [],
+        };
+      }
+      notes.push(
+        `local-dev override (V1_DB_ALLOW_WRITE_LOGIN=local-dev): the login can write (${n} write actions); the section ran find, aggregate and countDocuments only`,
+      );
+    }
+    return {
+      ok: true,
+      db: readOnlyDb(client.db(dbName(url, env)), {maxTimeMS}),
+      notes,
+      close,
+    };
+  } catch (e) {
+    await close();
+    throw e;
+  }
 }
 
 /** The newest of several date values, as an LA date; null when there is none. */

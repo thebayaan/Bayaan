@@ -13,11 +13,14 @@ import {Reciter} from '@/data/reciterData';
 // @ai-start
 import {getReciterDisplayName} from '@/i18n/format';
 import {
-  getCatalogRewayahLabel,
   getCountryDisplayName,
   getReciterBio,
   getTranslationLanguageName,
 } from '@/i18n/qariahCatalog';
+import {
+  qariahNarrationLine,
+  qariahRecitationsCount,
+} from '@/components/reciter-profile/qariahHeaderMeta';
 // @ai-end
 
 /**
@@ -57,19 +60,21 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
   }
 
   // @ai-start Qariah (Sprint 6, Sprint 15 S15.5): recitations count,
-  // narration tag line, country / translation chips and the bio, shown under
+  // narration tag line, country / translation chips and the bio, shown with
   // upstream's editorial header (#378). The text is in the qariah namespace.
   // Sprint 47 (Pass C): the catalog names, the country and the bio are in
   // Arabic when the app shows Arabic (i18n/qariahCatalog.ts).
-  // Sprint 6 — surface post-filter recitations count + narration tag line.
-  // Optional fields, hidden when missing.
-  const recitationsCount = reciter.recitationsCount ?? null;
-  const narrationLabels = reciter.rewayat
-    .filter(r => Boolean(r.name))
-    .map(r => getCatalogRewayahLabel(r));
-  // Show narration tag line only if there's >1 narration to disambiguate.
-  const narrationTagLine =
-    narrationLabels.length > 1 ? narrationLabels.join(' · ') : null;
+  // TECH_DEBT #306: the recitation count and the narration names go into
+  // upstream's meta row beside the photo, so the header shows each count once.
+  // The recitation count shows only when it differs from the surah count.
+  const extraRecitations = qariahRecitationsCount(
+    reciter.recitationsCount,
+    surahCount,
+  );
+  if (extraRecitations !== null) {
+    metaParts.push(t('qariah:reciter.recitations', {count: extraRecitations}));
+  }
+  const narrationTagLine = qariahNarrationLine(reciter.rewayat);
 
   // Sprint 15 (S15.5) — bio + country + translation surfaces.
   const countryValue = reciter.country?.trim() || null;
@@ -117,27 +122,25 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
         ) : (
           image
         )}
-        {metaParts.length > 0 ? (
-          <Text style={styles.meta} numberOfLines={1}>
-            {metaParts.join(' · ')}
-          </Text>
-        ) : null}
+        {/* @ai Qariah (TECH_DEBT #306): the narration names sit under
+         * upstream's counts, beside the photo. */}
+        <View style={styles.metaColumn}>
+          {metaParts.length > 0 ? (
+            <Text style={styles.meta} numberOfLines={1}>
+              {metaParts.join(' · ')}
+            </Text>
+          ) : null}
+          {narrationTagLine ? (
+            <Text style={styles.reciterNarrations} numberOfLines={2}>
+              {narrationTagLine}
+            </Text>
+          ) : null}
+        </View>
       </View>
       <Text style={styles.reciterName} numberOfLines={3}>
         {getReciterDisplayName(reciter)}
       </Text>
-      {/* @ai-start Qariah (Sprint 6, Sprint 15 S15.5) */}
-      {recitationsCount !== null && recitationsCount > 0 ? (
-        <Text style={styles.reciterMeta} numberOfLines={1}>
-          {t('qariah:reciter.recitations', {count: recitationsCount})}
-        </Text>
-      ) : null}
-      {narrationTagLine ? (
-        <Text style={styles.reciterNarrations} numberOfLines={1}>
-          {narrationTagLine}
-        </Text>
-      ) : null}
-
+      {/* @ai-start Qariah (Sprint 15 S15.5) */}
       {(country || translation) && (
         <View style={styles.chipRow}>
           {country ? (
@@ -223,19 +226,15 @@ const createStyles = (theme: Theme) =>
     },
     // @ai-start Qariah (Sprint 6, Sprint 15 S15.5). Start-aligned to follow
     // upstream's editorial header (#378); the Qariah rows were centred before.
-    reciterMeta: {
-      fontSize: moderateScale(13),
-      fontFamily: 'Manrope-Medium',
-      color: theme.colors.textSecondary ?? theme.colors.text,
-      opacity: 0.7,
-      marginTop: moderateScale(4),
-      lineHeight: moderateScale(18),
+    // TECH_DEBT #306: the narration names sit in the meta column.
+    metaColumn: {
+      flexShrink: 1,
     },
     reciterNarrations: {
       fontSize: moderateScale(12),
       fontFamily: 'Manrope-Regular',
       color: theme.colors.textSecondary ?? theme.colors.text,
-      opacity: 0.55,
+      opacity: 0.75,
       marginTop: moderateScale(2),
       lineHeight: moderateScale(16),
     },

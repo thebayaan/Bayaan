@@ -79,6 +79,27 @@ green. The Tier-2 release gate result is: PASS on both platforms at `81c8304d`, 
 - **External write:** live R2 catalog v88 → v89 (Task 9), verified by public reads: live = history v89 = bundled; no
   other field changed. Log: `~/claude/.scratch/sprint-47/task9/write.log`.
 
+## Post-close checks (2026-10-19, TECH_DEBT #313)
+
+After PR #628 and PR #638 merged, the Arabic cases ran on release builds, as #313 asked.
+
+- **Android, 3.2.2 (3203) release APK, Pixel 3:** I18N-02, I18N-03, I18N-04, I18N-05 and I18N-08 PASS. The only
+  English text was the known #304 and #311 text. PR #638 fixed it, and the 3210 release APK (`qariah-main` app code)
+  shows those places in Arabic.
+- **iOS, Release simulator build of `c8821263` (iPhone 16 Pro, iOS 18.2), Arabic device:** the same cases PASS,
+  with the onboarding in Arabic. One defect: on the first launch after install, the Listen tab rows start one card
+  from the right edge, and the country row is empty (#314, 2 of 2 fresh installs).
+- **Signed in (2026-10-20, 3260 release APK, Pixel 3, Arabic):** the I18N-08 sign-out sheet PASS
+  ("هل تريد تسجيل الخروج من تطبيق قارئة؟"); the v1 restore sheet also names the app correctly. The sheet was cancelled.
+- **Not run:** the I18N-03 bio toggle (no catalog bio is longer than 240 characters), the tablet sidebar (no tablet),
+  and the Android onboarding in Arabic (iOS covered it).
+- **Also found:** #315 (blank reader pages after the device language changed between two launches, seen 1 time) and
+  #316 (unlabelled word-by-word checkboxes, upstream code).
+- **Lesson:** a debug build on a used install did not show #314. Run the Arabic cases on a release build and on a
+  fresh install.
+
+Evidence: `~/claude/.scratch/sprint-47/td313/`.
+
 ## Regression suite (Step 6.5)
 
 - **New area I18N** in `docs/operations/regression-test-plan.md`: I18N-01 to I18N-09 (the language switch, RTL
@@ -144,4 +165,4 @@ green. The Tier-2 release gate result is: PASS on both platforms at `81c8304d`, 
 - **Resolved (moved to `TECH_DEBT_ARCHIVE.md`, under their own section headings):** #242, #207 (the QCF metrics row),
   #281, #282, #283, #284, #285, #292, #293, #295, #296, #297.
 - **Updated:** #291 (PARTIAL: three outputs are plugin-driven), #294 (apple-targets 5.0.0 is still the latest).
-- **New:** #301–#309. Next id: #310. #300 (the 3 s wait on a cold widget tap) came from Task 12.
+- **New:** #301–#309. Next id: #310. After the close: #313 resolved by the release-build run; new #314–#316; next id #317. #300 (the 3 s wait on a cold widget tap) came from Task 12.

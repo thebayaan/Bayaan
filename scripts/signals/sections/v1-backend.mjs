@@ -25,9 +25,9 @@
 //                              write; ignored when GITHUB_ACTIONS or CI is set.
 //                              See scripts/signals/lib/v1-db.mjs.
 //
-// THE GUARD (scripts/signals/lib/v1-db.mjs checkLogin): the section first runs
-// `connectionStatus` with `showPrivileges: true` on admin. When the login
-// holds any write action, the section returns
+// THE GUARD (scripts/signals/lib/v1-db.mjs openGuardedDb, checkLogin): the
+// section first runs `connectionStatus` with `showPrivileges: true` on admin.
+// When the login holds any write action, the section returns
 // {status: 'error', error: 'refused: the login can write (<n> write actions)'}
 // and runs no query.
 
@@ -35,15 +35,13 @@ import {scrub} from '../lib/context.mjs';
 import {addDays, cell, eventCell} from '../lib/rules.mjs';
 import {
   accountsFilter,
-  allowWriteLogin,
-  checkLogin,
-  dbName,
+  connectV1,
   favouritesPipeline,
   laMidnightUtc,
   laWindow,
   newestLaDate,
+  openGuardedDb,
   playPipeline,
-  readOnlyDb,
   scrubDb,
 } from '../lib/v1-db.mjs';
 
@@ -146,26 +144,11 @@ export async function measure(db, dataThrough) {
   return out;
 }
 
-async function defaultConnect(url) {
-  const {MongoClient} = await import('mongodb');
-  const client = new MongoClient(url, {
-    appName: 'qariah-signals-snapshot',
-    readPreference: 'secondaryPreferred',
-    retryWrites: false,
-    maxPoolSize: 2,
-    serverSelectionTimeoutMS: 20_000,
-    connectTimeoutMS: 20_000,
-    socketTimeoutMS: 90_000,
-  });
-  await client.connect();
-  return client;
-}
-
 /**
  * @param ctx  the snapshot context
  * @param deps {connect(url) → MongoClient-like}; tests pass a fake
  */
-export async function collect(ctx, {connect = defaultConnect} = {}) {
+export async function collect(ctx, {connect = connectV1} = {}) {
   const url = ctx.env?.V1_DB_RO_URL;
   if (!url)
     return {
@@ -177,39 +160,25 @@ export async function collect(ctx, {connect = defaultConnect} = {}) {
       ],
     };
   const clean = t => scrub(scrubDb(t, url), ctx.env);
-  let client;
+  let opened;
   try {
-    client = await connect(url);
-    const status = await client
-      .db('admin')
-      .command({connectionStatus: 1, showPrivileges: true});
-    const check = checkLogin(status);
-    const notes = [];
-    if (!check.ok) {
-      const n = check.writeActions.length;
-      if (!(n && allowWriteLogin(ctx.env)))
-        return {
-          status: 'error',
-          source: SOURCE,
-          data: null,
-          error: check.reason,
-          ...(n
-            ? {
-                notes: [
-                  `write actions include: ${check.writeActions.slice(0, 10).join(', ')}`,
-                ],
-              }
-            : {}),
-        };
-      notes.push(
-        `local-dev override (V1_DB_ALLOW_WRITE_LOGIN=local-dev): the login can write (${n} write actions); the section ran find, aggregate and countDocuments only`,
-      );
-    }
-    const db = readOnlyDb(client.db(dbName(url, ctx.env)), {
+    // The guard (lib/v1-db.mjs): a login that can write runs no query.
+    opened = await openGuardedDb({
+      url,
+      env: ctx.env,
+      connect,
       maxTimeMS: MAX_TIME_MS,
     });
-    const data = await measure(db, ctx.dataThrough);
-    return {status: 'ok', source: SOURCE, data, notes};
+    if (!opened.ok)
+      return {
+        status: 'error',
+        source: SOURCE,
+        data: null,
+        error: opened.error,
+        ...(opened.notes.length ? {notes: opened.notes} : {}),
+      };
+    const data = await measure(opened.db, ctx.dataThrough);
+    return {status: 'ok', source: SOURCE, data, notes: opened.notes};
   } catch (e) {
     return {
       status: 'error',
@@ -218,9 +187,6 @@ export async function collect(ctx, {connect = defaultConnect} = {}) {
       error: clean(e?.message || e),
     };
   } finally {
-    if (client)
-      await Promise.resolve()
-        .then(() => client.close())
-        .catch(() => undefined); // closing is best effort
+    if (opened?.close) await opened.close();
   }
 }
