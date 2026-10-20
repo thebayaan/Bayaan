@@ -55,7 +55,7 @@ beforeEach(() => {
       return id;
     });
   jest.spyOn(global, 'cancelAnimationFrame').mockImplementation(id => {
-    frames.delete(id);
+    if (id != null) frames.delete(id);
   });
 });
 
