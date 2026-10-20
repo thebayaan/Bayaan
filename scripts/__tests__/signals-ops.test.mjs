@@ -135,6 +135,33 @@ test('card: shape keeps the card numbers and suppresses only 1 to 4', () => {
   ]);
   assert.equal(d.anr.play.dailyUsers, 200);
   assert.deepEqual(d.anr.appStore, {none: true});
+  // The FREEZES (ANR) week: cell() on every count, the verdict from the
+  // exact counts (iOS 3 of 2049 → "<5", but its verdict is still BETTER).
+  assert.deepEqual(d.anr.sentry.week, {
+    from: '2026-10-12',
+    to: '2026-10-18',
+    prevFrom: '2026-10-05',
+    prevTo: '2026-10-11',
+    android: {
+      users: 1496,
+      frozeUsers: 15,
+      prevUsers: 1472,
+      prevFrozeUsers: 17,
+      verdict: 'SAME',
+      byBuild: [
+        {build: '2027', users: 694, frozeUsers: SMALL},
+        {build: '1717', users: 883, frozeUsers: 12},
+      ],
+    },
+    ios: {
+      users: 2049,
+      frozeUsers: SMALL,
+      prevUsers: 1957,
+      prevFrozeUsers: 7,
+      verdict: 'BETTER',
+      byBuild: [{build: '1718', users: 2049, frozeUsers: SMALL}],
+    },
+  });
   // A/B: 4 ANR devices in treatment → "<5"; exits follow their devices.
   assert.equal(d.ab.arms.treatment.devices, 17);
   assert.equal(d.ab.arms.treatment.anrDevices, SMALL);
@@ -215,6 +242,110 @@ test('card: collect runs the card script and reports partial on a gap', async ()
   });
   assert.equal(noSentry.status, 'partial');
   assert.match(noSentry.notes.join(' '), /SENTRY_READ_TOKEN/);
+});
+
+test('card: the week is additive; a failed part keeps the other part', () => {
+  const full = load('daily-card.json');
+  const old = clone(full);
+  delete old.anr.sentry.week; // a card JSON from before 2026-10-20
+  const a = card.shape(old, at);
+  const b = card.shape(full, at);
+  check(card, a, 'partial');
+  // Every field of the old shape stays the same; only `week` is new.
+  const withoutWeek = Object.fromEntries(
+    Object.entries(b.anr.sentry).filter(([k]) => k !== 'week'),
+  );
+  assert.deepEqual(
+    Object.keys(withoutWeek),
+    Object.keys(a.anr.sentry).filter(k => k !== 'week'),
+  );
+  for (const k of Object.keys(withoutWeek))
+    assert.deepEqual(withoutWeek[k], a.anr.sentry[k], k);
+  // The rest of the card section does not change either.
+  for (const k of ['people', 'journey', 'active', 'usage', 'failures', 'ab'])
+    assert.deepEqual(b[k], a[k], k);
+  assert.deepEqual(b.anr.play, a.anr.play);
+  assert.equal(a.anr.sentry.week, null);
+  assert.match(card.gaps(a).join('\n'), /anr\.sentry\.week: missing/);
+
+  // The week failed: {available: false}, a note, and no error text.
+  const wf = clone(full);
+  wf.anr.sentry.week = {error: 'Sentry 500 https://sentry.io/x?token=abc'};
+  const c = card.shape(wf, at);
+  check(card, c, 'partial');
+  assert.deepEqual(c.anr.sentry.week, {available: false});
+  assert.match(
+    card.gaps(c).join('\n'),
+    /anr\.sentry\.week: the request failed/,
+  );
+  assertNoText(c, 'token=abc', 'Sentry 500');
+
+  // The daily rates failed, the week did not: the week stays.
+  const df = clone(full);
+  df.anr.sentry = {error: 'Sentry 401', week: full.anr.sentry.week};
+  const d = card.shape(df, at);
+  check(card, d, 'partial');
+  assert.equal(d.anr.sentry.available, false);
+  assert.equal(d.anr.sentry.week.android.users, 1496);
+  assertNoText(d, 'Sentry 401');
+});
+
+test('card: an unavailable platform keeps a fixed reason only, and makes a note', () => {
+  const c = clone(load('daily-card.json'));
+  c.anr.sentry.week.android = {
+    unavailable: true,
+    reason: 'the Sentry request failed (Sentry 500 https://x/?t=secret)',
+  };
+  c.anr.sentry.week.ios = {
+    unavailable: true,
+    reason: 'Sentry missed days in the two weeks',
+  };
+  const d = card.shape(c, at);
+  check(card, d, 'partial');
+  assert.deepEqual(d.anr.sentry.week.android, {
+    unavailable: true,
+    reason: 'the Sentry request failed',
+  });
+  assert.deepEqual(d.anr.sentry.week.ios, {
+    unavailable: true,
+    reason: 'Sentry missed days in the two weeks',
+  });
+  assertNoText(d, 'secret', 'Sentry 500');
+  const g = card.gaps(d).join('\n');
+  assert.match(
+    g,
+    /anr\.sentry\.week\.android: unavailable \(the Sentry request failed\)/,
+  );
+  assert.match(g, /anr\.sentry\.week\.ios: unavailable/);
+});
+
+test('card: the week suppresses every count from 1 to 4', () => {
+  const c = clone(load('daily-card.json'));
+  c.anr.sentry.week.android = {
+    users: 4,
+    frozeUsers: 1,
+    prevUsers: 3,
+    prevFrozeUsers: 2,
+    verdict: 'TOO FEW',
+    byBuild: [{build: '2027', users: 4, frozeUsers: 4}],
+  };
+  const d = card.shape(c, at);
+  check(card, d);
+  const a = d.anr.sentry.week.android;
+  assert.deepEqual(
+    [a.users, a.frozeUsers, a.prevUsers, a.prevFrozeUsers],
+    [SMALL, SMALL, SMALL, SMALL],
+  );
+  assert.equal(a.verdict, 'TOO FEW');
+  assert.deepEqual(a.byBuild[0], {
+    build: '2027',
+    users: SMALL,
+    frozeUsers: SMALL,
+  });
+  // A planted 3 fails the schema and the second guard.
+  const bad = clone(d);
+  bad.anr.sentry.week.android.frozeUsers = 3;
+  assert.ok(findSmallCells(bad).length > 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -678,8 +809,22 @@ test('engagement: the script window is long enough for D28 (T-SCH-13)', () => {
 test('focus: the committed focus file is valid; a bad one names its problems', () => {
   const f = JSON.parse(readFileSync(join(ROOT, focus.FOCUS_FILE), 'utf8'));
   assert.deepEqual(focus.focusProblems(f), []);
-  assert.equal(f.kind, 'rollout');
-  assert.deepEqual(f.versionCodes, [1717, 2027]);
+  // The owner's focus since 2026-10-20 (planning/signals-anr-listens-design.md).
+  assert.equal(f.kind, 'metric');
+  assert.equal(f.metric, 'playAnrRate');
+  assert.equal(f.platform, 'Android');
+  assert.equal(f.limit, 0.0047);
+  assert.equal(f.title, "Android freezes under Google's limit");
+  assert.equal(f.endCondition, "Google's 28-day ANR score under 0.47%");
+  // The rollout fixture keeps the rollout kind tested.
+  const r = JSON.parse(
+    readFileSync(
+      join(FIX, 'focus-rollout/docs/operations/brief-focus.json'),
+      'utf8',
+    ),
+  );
+  assert.deepEqual(focus.focusProblems(r), []);
+  assert.deepEqual(r.versionCodes, [1717, 2027]);
   const bad = focus.focusProblems(
     JSON.parse(
       readFileSync(
@@ -840,7 +985,7 @@ const fakeSentry = () => ({
 
 test('focus: collect computes every rollout measure and validates', async () => {
   const ctx = {
-    root: ROOT,
+    root: join(FIX, 'focus-rollout'),
     env: {},
     date: '2026-10-19',
     dataThrough: '2026-10-18',
@@ -882,7 +1027,7 @@ test('focus: collect computes every rollout measure and validates', async () => 
 
 test('focus: one failed source makes the section partial, not failed', async () => {
   const ctx = {
-    root: ROOT,
+    root: join(FIX, 'focus-rollout'),
     env: {},
     date: '2026-10-19',
     dataThrough: '2026-10-18',
@@ -908,7 +1053,7 @@ test('focus: one failed source makes the section partial, not failed', async () 
 test('focus: a failed source keeps a fixed text, never the error text', async () => {
   const leak = 'Unexpected token -----BEGIN PRIVATE KEY-----MIIEv';
   const ctx = {
-    root: ROOT,
+    root: join(FIX, 'focus-rollout'),
     env: {},
     date: '2026-10-19',
     dataThrough: '2026-10-18',
@@ -1012,6 +1157,245 @@ test('focus: incident and experiment kinds, and a bad file', async () => {
     sections: {},
   });
   assert.equal(missing.status, 'not_configured');
+});
+
+// ---------------------------------------------------------------------------
+// focus, kind metric (planning/signals-anr-listens-design.md, section 2)
+// ---------------------------------------------------------------------------
+
+const METRIC_FOCUS = {
+  kind: 'metric',
+  title: "Android freezes under Google's limit",
+  metric: 'playAnrRate',
+  platform: 'Android',
+  limit: 0.0047,
+  endCondition: "Google's 28-day ANR score under 0.47%",
+  setBy: 'owner',
+  setAt: '2026-10-20',
+};
+// A fixed config with two Android production builds (the state before PR
+// #641), so the tests do not move when the rollout file changes.
+const ROLLOUT_CFG = {
+  card: {
+    builds: [
+      {platform: 'iOS', release: 'com.qariah.app@3.2.1+1718'},
+      {platform: 'Android', release: 'com.qariah.app@3.2.0+1717'},
+      {platform: 'Android', release: 'com.qariah.app@3.2.1+2027'},
+    ],
+  },
+};
+
+/** A fetchPlayAnr() answer: 30 published days to 2026-10-15, one gap. */
+const pooledPlay = (d28 = 0.0171) => ({
+  codes: [1717, 2027],
+  date: '2026-10-15',
+  day: 0.0099,
+  d7: 0.0219,
+  d28,
+  users: '900',
+  series: Array.from({length: 30}, (_, i) => {
+    const d = new Date(Date.UTC(2026, 8, 16 + i)).toISOString().slice(0, 10);
+    return {date: d, rate: 0.02};
+  }).filter(s => s.date !== '2026-10-01'),
+});
+
+const metricCtx = (over = {}) => ({
+  root: ROOT,
+  env: {},
+  cfg: ROLLOUT_CFG,
+  date: '2026-10-19',
+  dataThrough: '2026-10-18',
+  now: new Date('2026-10-19T19:30:00Z'),
+  asOf: '2026-10-19T18:00:00.000Z',
+  sections: {card: {status: 'ok', data: cardData()}},
+  playToken: async () => 'tok-play',
+  sentry: () => {
+    throw new Error('the metric kind needs no Sentry call');
+  },
+  hogql: async () => {
+    throw new Error('the metric kind needs no PostHog query');
+  },
+  runScript: async () => {
+    throw new Error('the metric kind runs no script');
+  },
+  ...over,
+});
+
+test('focus metric: the file check accepts the metric kind and names its problems', () => {
+  assert.deepEqual(focus.focusProblems(METRIC_FOCUS), []);
+  const p = focus
+    .focusProblems({
+      ...METRIC_FOCUS,
+      metric: 'crashRate',
+      limit: 4.7,
+      setAt: '20 Oct',
+    })
+    .join('\n');
+  assert.match(p, /metric must be one of playAnrRate/);
+  assert.match(p, /limit must be a share between 0 and 1/);
+  assert.match(p, /setAt/);
+  assert.match(
+    focus.focusProblems({...METRIC_FOCUS, platform: 'iOS'}).join('\n'),
+    /platform of playAnrRate must be Android/,
+  );
+  // A metric focus needs no measures list.
+  assert.equal(METRIC_FOCUS.measures, undefined);
+});
+
+test('focus metric: the production versionCodes come from card.builds (Android only)', () => {
+  assert.deepEqual(focus.productionCodes(ROLLOUT_CFG), [1717, 2027]);
+  // The committed file names one Android production build since PR #641.
+  const live = JSON.parse(
+    readFileSync(join(ROOT, 'docs/operations/active-rollout.json'), 'utf8'),
+  );
+  assert.deepEqual(focus.productionCodes(live), [2027]);
+  assert.deepEqual(
+    focus.productionCodes({
+      card: {
+        builds: [
+          {platform: 'iOS', release: 'com.qariah.app@3.2.1+1718'},
+          {platform: 'Android', release: 'com.qariah.app@3.2.1+2027'},
+        ],
+      },
+    }),
+    [2027],
+  );
+});
+
+test("focus metric: shapeMetricPlay gives 28 days to Play's date, null for an unpublished day", () => {
+  const m = focus.shapeMetricPlay(pooledPlay());
+  assert.equal(m.dataThrough, '2026-10-15');
+  assert.equal(m.daily.length, 28);
+  assert.equal(m.daily[0].date, '2026-09-18');
+  assert.equal(m.daily.at(-1).date, '2026-10-15');
+  assert.equal(m.daily.find(d => d.date === '2026-10-01').rate, null);
+  assert.equal(m.daily.find(d => d.date === '2026-10-02').rate, 0.02);
+  assert.deepEqual([m.day, m.d7, m.d28], [0.0099, 0.0219, 0.0171]);
+  assert.throws(
+    () => focus.shapeMetricPlay({error: 'HTTP 403 -----BEGIN PRIVATE KEY'}),
+    /^Error: the Play request failed$/,
+  );
+});
+
+test('focus metric: collect pools the production codes, copies the card week and validates', async () => {
+  const seen = [];
+  const r = await focus.collect(metricCtx(), {
+    fetchPlay: async o => {
+      seen.push(o);
+      return pooledPlay();
+    },
+  });
+  assert.equal(r.status, 'ok', JSON.stringify(r.notes));
+  check(focus, r.data);
+  assert.deepEqual(seen, [
+    {codes: [1717, 2027], seriesDays: 28, token: 'tok-play'},
+  ]);
+  const m = r.data.metric;
+  assert.equal(r.data.focus.kind, 'metric');
+  assert.deepEqual(r.data.focus.builds, ['1717', '2027']);
+  assert.equal(r.data.focus.limit, 0.0047);
+  assert.deepEqual(r.data.measures, []);
+  assert.equal(m.status, 'ok');
+  assert.equal(m.d28, 0.0171);
+  assert.equal(m.ended, false); // 1.71% is not under 0.47%
+  assert.deepEqual(m.frozeWeek, {
+    from: '2026-10-12',
+    to: '2026-10-18',
+    prevFrom: '2026-10-05',
+    prevTo: '2026-10-11',
+    users: 1496,
+    frozeUsers: 15,
+    prevUsers: 1472,
+    prevFrozeUsers: 17,
+    verdict: 'SAME',
+  });
+});
+
+test('focus metric: ended only when the 28-day rate is under the limit', async () => {
+  const run = d28 =>
+    focus.collect(metricCtx(), {fetchPlay: async () => pooledPlay(d28)});
+  assert.equal((await run(0.0046)).data.metric.ended, true);
+  assert.equal((await run(0.0047)).data.metric.ended, false); // at the limit
+  // The rate rounded to 4 decimals is compared (G-F3).
+  assert.equal((await run(0.004649)).data.metric.ended, true); // 0.0046
+  assert.equal((await run(0.00474)).data.metric.ended, false); // 0.0047
+  const none = await run(null);
+  assert.equal(none.data.metric.ended, false);
+  check(focus, none.data);
+});
+
+test('focus metric: stale Play data (over 7 days before the run) never ends the focus', async () => {
+  const fresh = await focus.collect(metricCtx(), {
+    fetchPlay: async () => pooledPlay(0.0046),
+  });
+  assert.equal(fresh.data.metric.ended, true);
+  const late = await focus.collect(
+    {...metricCtx(), date: '2026-12-31'},
+    {fetchPlay: async () => pooledPlay(0.0046)},
+  );
+  assert.equal(late.data.metric.ended, false);
+});
+
+test('focus metric: a missing part is partial with a fixed note, never a leak', async () => {
+  const leak = 'Unexpected token -----BEGIN PRIVATE KEY-----MIIEv';
+  // No service account.
+  const noSa = await focus.collect(
+    metricCtx({
+      playToken: async () => {
+        throw new Error('Play auth failed (PlayAuthError no-service-account)');
+      },
+    }),
+    {fetchPlay: async () => assert.fail('no Play call without a token')},
+  );
+  assert.equal(noSa.status, 'partial');
+  check(focus, noSa.data, 'partial');
+  assert.equal(noSa.data.metric.status, 'not_configured');
+  assert.equal(noSa.data.metric.frozeWeek.users, 1496); // the week still shows
+  // A failed Play request: a fixed text only.
+  const failed = await focus.collect(metricCtx(), {
+    fetchPlay: async () => {
+      throw new Error(leak);
+    },
+  });
+  assert.equal(failed.data.metric.status, 'error');
+  assert.equal(failed.data.metric.note, 'the Play request failed');
+  assertNoText(failed, 'PRIVATE KEY', 'MIIEv');
+  check(focus, failed.data, 'partial');
+  // The card's Android week is unavailable: frozeWeek is null with a note.
+  const cd = cardData();
+  cd.anr.sentry.week.android = {
+    unavailable: true,
+    reason: 'the Sentry request failed',
+  };
+  const unav = await focus.collect(
+    metricCtx({sections: {card: {status: 'partial', data: cd}}}),
+    {fetchPlay: async () => pooledPlay()},
+  );
+  assert.equal(unav.data.metric.frozeWeek, null);
+  assert.equal(unav.status, 'partial');
+  check(focus, unav.data, 'partial');
+  // No card section (--only=focus): the week is null, and a note says so.
+  const noCard = await focus.collect(metricCtx({sections: {}}), {
+    fetchPlay: async () => pooledPlay(),
+  });
+  assert.equal(noCard.status, 'partial');
+  assert.equal(noCard.data.metric.frozeWeek, null);
+  assert.match(noCard.notes.join('\n'), /frozeWeek is missing/);
+  check(focus, noCard.data, 'partial');
+  // No Android production build.
+  const noAndroid = await focus.collect(
+    metricCtx({
+      cfg: {
+        card: {
+          builds: [{platform: 'iOS', release: 'com.qariah.app@3.2.1+1718'}],
+        },
+      },
+    }),
+    {fetchPlay: async () => assert.fail('no Play call without a code')},
+  );
+  assert.equal(noAndroid.data.metric.status, 'error');
+  assert.match(noAndroid.data.metric.note, /no Android production build/);
+  check(focus, noAndroid.data, 'partial');
 });
 
 // ---------------------------------------------------------------------------
@@ -1183,4 +1567,156 @@ test('card: failed Sentry requests in the card JSON make a note (the section bec
     requestGaps({crashesFailedRequests: 2})[0],
     /2 Sentry request\(s\) failed/,
   );
+});
+
+test('daily-card --anr: the JSON keeps the old fields and adds anr.sentry.week; the text is the FREEZES block', () => {
+  const ts = d => Date.parse(`${d}T00:00:00Z`) / 1000;
+  const sb = sandbox([
+    // PostHog: the platform of each build (collectAnr).
+    {
+      match: '/query/',
+      body: {
+        results: [
+          ['1718', 50, 0],
+          ['1717', 0, 40],
+          ['2027', 0, 30],
+        ],
+      },
+    },
+    // Sentry: the daily rates (fetchSentryAnr).
+    {
+      match: 'sessions/?field=count_unique(user)&groupBy=release&statsPeriod',
+      body: {
+        intervals: ['2026-10-17T00:00:00Z', '2026-10-18T00:00:00Z'],
+        groups: [
+          {
+            by: {release: 'com.qariah.app@3.2.0+1717'},
+            series: {'count_unique(user)': [200, 210]},
+          },
+        ],
+      },
+    },
+    // Sentry: the week (fetchSentryWeek).
+    {
+      match: 'sessions/?field=count_unique(user)&groupBy=release&project=-1',
+      body: {
+        groups: [
+          {
+            by: {release: 'com.qariah.app@3.2.1+1718'},
+            totals: {'count_unique(user)': 2049},
+          },
+          {
+            by: {release: 'com.qariah.app@3.2.0+1717'},
+            totals: {'count_unique(user)': 883},
+          },
+          {
+            by: {release: 'com.qariah.app@3.2.1+2027'},
+            totals: {'count_unique(user)': 694},
+          },
+        ],
+      },
+    },
+    {
+      match: 'sessions/?field=count_unique(user)&project=-1',
+      body: {groups: [{by: {}, totals: {'count_unique(user)': 1496}}]},
+    },
+    // 40 days to today (the run date): every day observed.
+    {
+      match: 'events-stats/',
+      body: {
+        data: Array.from({length: 40}, (_, i) => [
+          ts(new Date(Date.now() - i * 86_400_000).toISOString().slice(0, 10)),
+          [{count: 100}],
+        ]).reverse(),
+      },
+    },
+    {
+      match: 'events/?field=release',
+      body: {
+        data: [
+          {release: 'com.qariah.app@3.2.0+1717', 'count_unique(user)': 12},
+          {release: 'com.qariah.app@3.2.1+2027', 'count_unique(user)': 3},
+        ],
+      },
+    },
+    {
+      match: 'events/?field=count_unique(user)',
+      body: {data: [{'count_unique(user)': 15}]},
+    },
+  ]);
+  try {
+    const env = {
+      ...sb.env,
+      HOME: sb.dir, // no Play service account file
+      POSTHOG_PERSONAL_API_TOKEN: 'phx_test',
+      POSTHOG_PROJECT_ID: '1',
+      SENTRY_READ_TOKEN: 'sentry-test-token',
+      SENTRY_ORG: 'qariah',
+    };
+    const run = args =>
+      spawnSync(
+        process.execPath,
+        ['--import', PRELOAD, 'scripts/daily-card.mjs', ...args],
+        {cwd: ROOT, env, encoding: 'utf8'},
+      );
+    const j = run(['--anr', '--json']);
+    assert.equal(j.status, 0, j.stderr);
+    const anr = JSON.parse(j.stdout);
+    assert.deepEqual(Object.keys(anr), ['play', 'sentry', 'appStore']);
+    assert.equal(anr.play, null); // no service account: not configured
+    assert.equal(anr.appStore, null);
+    // The old fields stay; week is added beside them.
+    assert.deepEqual(Object.keys(anr.sentry), [
+      'date',
+      'observed28',
+      'android',
+      'hangs',
+      'killed',
+      'week',
+    ]);
+    const w = anr.sentry.week;
+    assert.deepEqual(Object.keys(w), [
+      'from',
+      'to',
+      'prevFrom',
+      'prevTo',
+      'android',
+      'ios',
+    ]);
+    assert.deepEqual(Object.keys(w.android), [
+      'users',
+      'frozeUsers',
+      'prevUsers',
+      'prevFrozeUsers',
+      'verdict',
+      'byBuild',
+    ]);
+    assert.equal(w.android.users, 1496);
+    assert.equal(w.android.frozeUsers, 15);
+    // card.builds names one Android production build since PR #641.
+    assert.deepEqual(
+      w.android.byBuild.map(b => [b.build, b.users, b.frozeUsers]),
+      [['2027', 694, 3]],
+    );
+    // The Play line pools the production versionCodes only (G-G4): with no
+    // service account there is no Play request at all.
+    assert.doesNotMatch(sb.read('fetch.log'), /anrRateMetricSet/);
+
+    // --no-ab is accepted and does nothing (G-C8).
+    const t = run(['--anr', '--no-ab']);
+    assert.equal(t.status, 0, t.stderr);
+    const lines = t.stdout.trimEnd().split('\n');
+    assert.equal(lines[0], 'FREEZES (ANR) · last 7 days');
+    assert.equal(lines[1], 'Android  15 of 1496 users froze (1.0%)');
+    assert.match(t.stdout, /^ {2}Google's score unavailable$/m);
+    assert.doesNotMatch(t.stdout, /ANRs Android|ANRs Sentry|App Store hangs/);
+    for (const l of lines) assert.ok([...l].length <= 44, l);
+
+    // Read-only: no GitHub call; every POST is a PostHog query.
+    assert.equal(sb.read('gh.log'), '');
+    for (const l of sb.read('fetch.log').split('\n').filter(Boolean))
+      if (!l.startsWith('GET ')) assert.match(l, /^POST \S+\/query\/$/);
+  } finally {
+    sb.done();
+  }
 });

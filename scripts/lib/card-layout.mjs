@@ -11,8 +11,9 @@
 //   people (iOS / Android) · the journey (counts only)
 //   ACTIVE: DAU / WAU / MAU for today, yesterday, the day before
 //   USE: recitations and pages for the last day / week / month
-// The ANR sections come from anr-card.mjs and ab-card.mjs, the ops sections
-// from daily-card.mjs.
+// The FREEZES (ANR) block comes from anr-card.mjs (since 2026-10-20; the A/B
+// section of ab-card.mjs prints only with --ab), the ops sections from
+// daily-card.mjs.
 //
 // SCOPE. People, the journey and FAILURES count the production builds only
 // (cardBuilds): every build that serves users in the stores now, on both

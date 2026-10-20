@@ -4,8 +4,18 @@
 // (docs/operations/brief-focus.json), computed for each build. Numbers only:
 // the verdict is Phase 2.
 //
-// Three kinds of focus, each with its own measures:
+// Four kinds of focus:
 //
+//   metric      one metric against a limit (planning/signals-anr-listens-
+//               design.md, section 2). Today only playAnrRate on Android:
+//               Play's user-perceived ANR rate for the production
+//               versionCodes pooled (active-rollout.json card.builds): the
+//               last day, the 7-day and 28-day rates, the daily rates of the
+//               last 28 Play days and Play's data date (one Play request,
+//               scripts/lib/anr-card.mjs fetchPlayAnr); our users who froze
+//               this week and last week on Android (the card section's
+//               anr.sentry.week); and ended = Play data no older than 7 days, and the 28-day rate, rounded to 4
+//               decimals, is below the limit. data.metric holds it; data.measures is empty.
 //   rollout     versionCodes (+ releases): one entry per build for
 //     playAnrRate      Play user-perceived ANR rate: day, user-weighted 7d and
 //                      28d, and the daily rate (scripts/play-vitals.mjs --json)
@@ -34,12 +44,14 @@
 
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {pooledRate} from '../../lib/anr-card.mjs';
+import {fetchPlayAnr, pooledRate} from '../../lib/anr-card.mjs';
+import {cardBuilds} from '../../lib/card-layout.mjs';
 import {labExclusionSQL, sqlList} from '../../lib/lab-exclusion.mjs';
 import {
   addDays,
   cell,
   dayRange,
+  daysBetween,
   eventCell,
   laDaySQL,
   laDaysWhere,
@@ -59,7 +71,14 @@ export const MEASURES = {
   rollout: ['playAnrRate', 'playUsers', 'sentryAnrUsers', 'posthogActive7d'],
   incident: ['sentryIssueDaily'],
   experiment: ['abArms'],
+  // A metric focus names no measures: `metric` names the one metric.
+  metric: [],
 };
+export const KINDS = Object.keys(MEASURES);
+// The metrics that a metric focus can name, and the platform of each.
+export const METRICS = {playAnrRate: {platform: 'Android'}};
+// The daily rates of the metric focus: the newest Play days.
+export const METRIC_DAYS = 28;
 export const PLAY_ARGS = [
   'scripts/play-vitals.mjs',
   'rates',
@@ -82,6 +101,8 @@ export const DEFINITIONS = {
     'Sentry, all environments: users = distinct users of the issue on each UTC day of the measure `days`; events = its events on that day',
   abArms:
     'the card section A/B block: the arms count enrolled devices only; anrShare = anrDevices / devices of the arm',
+  metric:
+    "kind metric, playAnrRate: Google Play userPerceivedAnrRate for the production versionCodes (active-rollout.json card.builds, Android) pooled into one rate by Play (Play Developer Reporting API, filter versionCode = A OR versionCode = B): day = the rate on Play's last published day (dataThrough); d7 and d28 = Play's userPerceivedAnrRate7dUserWeighted and 28dUserWeighted on that day; daily = the rate on each of the 28 days that end at dataThrough (null = not published). frozeWeek = the card section's anr.sentry.week for Android (users who froze in the last 7 complete UTC days and the 7 days before, with the card's verdict; null when it is missing or unavailable). ended = Play's data date is no more than 7 days before the run date, and d28 rounded to 4 decimals is below the limit (false while d28 is null)",
 };
 
 // ---------------------------------------------------------------------------
@@ -96,11 +117,19 @@ export function focusProblems(f) {
   const p = [];
   if (!f || typeof f !== 'object')
     return ['the focus file is not a JSON object'];
-  if (!MEASURES[f.kind])
-    p.push(`kind must be one of ${Object.keys(MEASURES).join(', ')}`);
+  if (!MEASURES[f.kind]) p.push(`kind must be one of ${KINDS.join(', ')}`);
   for (const k of ['title', 'endCondition', 'setBy'])
     if (typeof f[k] !== 'string' || !f[k].trim()) p.push(`${k} must be a text`);
   if (!ISO.test(String(f.setAt || ''))) p.push('setAt must be YYYY-MM-DD');
+  if (f.kind === 'metric') {
+    const m = METRICS[f.metric];
+    if (!m) p.push(`metric must be one of ${Object.keys(METRICS).join(', ')}`);
+    else if (f.platform !== m.platform)
+      p.push(`platform of ${f.metric} must be ${m.platform}`);
+    if (!(typeof f.limit === 'number' && f.limit > 0 && f.limit < 1))
+      p.push('limit must be a share between 0 and 1, e.g. 0.0047');
+    return p;
+  }
   if (!Array.isArray(f.measures) || !f.measures.length)
     p.push('measures must be a non-empty list');
   else
@@ -373,6 +402,138 @@ export function shapeAbArms(ab) {
 }
 
 // ---------------------------------------------------------------------------
+// Metric: one metric against a limit
+// ---------------------------------------------------------------------------
+
+/** The Android production versionCodes of active-rollout.json card.builds. */
+export const productionCodes = cfg =>
+  [
+    ...new Set(
+      cardBuilds(cfg)
+        .filter(b => b.platform === 'Android')
+        .map(b => Number(b.build))
+        .filter(Number.isInteger),
+    ),
+  ].sort((a, b) => a - b);
+
+/**
+ * fetchPlayAnr() output (seriesDays 28) → the Play part of data.metric:
+ * {dataThrough, day, d7, d28, daily}. daily has one entry for each of the
+ * METRIC_DAYS days that end at Play's last day; a day that Play did not
+ * publish is null, not 0. Throws a fixed text on a failed request.
+ */
+export function shapeMetricPlay(play) {
+  if (!play || play.error) throw fixedError('the Play request failed');
+  const last = String(play.date || '').slice(0, 10);
+  if (!ISO.test(last)) throw fixedError('the Play answer has no date');
+  const rateOf = new Map(
+    (play.series || []).map(s => [String(s.date).slice(0, 10), s.rate]),
+  );
+  const share = v =>
+    v === null || v === undefined || !Number.isFinite(Number(v))
+      ? null
+      : Number(v);
+  return {
+    dataThrough: last,
+    day: share(play.day),
+    d7: share(play.d7),
+    d28: share(play.d28),
+    daily: dayRange(addDays(last, -(METRIC_DAYS - 1)), last).map(d => ({
+      date: d,
+      rate: share(rateOf.get(d)),
+    })),
+  };
+}
+
+/** The card section's Android week (already suppressed) → frozeWeek, or null. */
+export function frozeWeekOf(cardData) {
+  const w = cardData?.anr?.sentry?.week;
+  const a = w?.android;
+  if (!w || w.available === false || !a || a.unavailable) return null;
+  return {
+    from: w.from,
+    to: w.to,
+    prevFrom: w.prevFrom,
+    prevTo: w.prevTo,
+    users: a.users,
+    frozeUsers: a.frozeUsers,
+    prevUsers: a.prevUsers,
+    prevFrozeUsers: a.prevFrozeUsers,
+    verdict: a.verdict,
+  };
+}
+
+/**
+ * The metric focus → {status, notes, metric}. The Play token comes from the
+ * context; deps.fetchPlay replaces fetchPlayAnr in tests.
+ */
+async function collectMetric(ctx, focus, {fetchPlay = fetchPlayAnr} = {}) {
+  const notes = [];
+  const codes = productionCodes(ctx.cfg);
+  const metric = {
+    id: focus.metric,
+    platform: focus.platform,
+    limit: focus.limit,
+    versionCodes: codes,
+    status: 'ok',
+    dataThrough: null,
+    day: null,
+    d7: null,
+    d28: null,
+    daily: [],
+    frozeWeek: frozeWeekOf(ctx.sections?.card?.data),
+    ended: false,
+  };
+  const fail = (status, note) => {
+    metric.status = status;
+    metric.note = note;
+    notes.push(`metric: ${status} — ${note}`);
+  };
+  if (!codes.length)
+    fail(
+      'error',
+      'active-rollout.json card.builds names no Android production build',
+    );
+  else {
+    let token = null;
+    try {
+      token = await ctx.playToken();
+    } catch (e) {
+      if (/no-service-account/i.test(String(e?.message || '')))
+        fail('not_configured', 'no Play service account (GOOGLE_PLAY_SA_JSON)');
+      else fail('error', 'the Play token could not be minted');
+    }
+    if (token)
+      try {
+        const play = await fetchPlay({
+          codes,
+          seriesDays: METRIC_DAYS,
+          token,
+        });
+        Object.assign(metric, shapeMetricPlay(play));
+        // G-F3: false while d28 is null; true when d28 rounded to 4
+        // decimals is below the limit (integer compare: no float error).
+        // Freshness: Play data older than 7 days before the run date cannot
+        // end the focus (test run 1 note), so a stale rate stays "open".
+        const fresh =
+          !!metric.dataThrough &&
+          daysBetween(metric.dataThrough, ctx.date) <= 7;
+        metric.ended =
+          fresh &&
+          metric.d28 !== null &&
+          Math.round(metric.d28 * 1e4) < Math.round(focus.limit * 1e4);
+      } catch (e) {
+        fail('error', e?.fixedText ? e.message : 'the Play request failed');
+      }
+  }
+  if (!metric.frozeWeek)
+    notes.push(
+      'metric: frozeWeek is missing (the card section has no anr.sentry.week for Android)',
+    );
+  return {metric, notes};
+}
+
+// ---------------------------------------------------------------------------
 // Schema
 // ---------------------------------------------------------------------------
 
@@ -481,26 +642,90 @@ const measureSchemas = [
   }),
 ];
 
-export const schema = obj({
-  definitions: obj(
-    Object.fromEntries(
-      Object.keys(DEFINITIONS).map(k => [k, {type: 'string'}]),
+const laDateOrNull = {anyOf: [{$ref: '#/$defs/laDate'}, {type: 'null'}]};
+const metricSchema = obj(
+  {
+    id: {enum: Object.keys(METRICS)},
+    platform: {type: 'string'},
+    limit: {type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1},
+    versionCodes: {type: 'array', items: {type: 'integer'}},
+    status: {enum: ['ok', 'error', 'not_configured']},
+    note: {type: 'string'},
+    dataThrough: laDateOrNull,
+    day: share,
+    d7: share,
+    d28: share,
+    daily: {
+      type: 'array',
+      maxItems: METRIC_DAYS,
+      items: obj({date: {$ref: '#/$defs/laDate'}, rate: share}),
+    },
+    frozeWeek: {
+      anyOf: [
+        {type: 'null'},
+        obj({
+          from: laDateOrNull,
+          to: laDateOrNull,
+          prevFrom: laDateOrNull,
+          prevTo: laDateOrNull,
+          users: C,
+          frozeUsers: C,
+          prevUsers: C,
+          prevFrozeUsers: C,
+          verdict: {enum: ['BETTER', 'WORSE', 'SAME', 'TOO FEW', 'NO DATA']},
+        }),
+      ],
+    },
+    ended: {type: 'boolean'},
+  },
+  [
+    'id',
+    'platform',
+    'limit',
+    'versionCodes',
+    'status',
+    'dataThrough',
+    'day',
+    'd7',
+    'd28',
+    'daily',
+    'frozeWeek',
+    'ended',
+  ],
+);
+
+export const schema = obj(
+  {
+    definitions: obj(
+      Object.fromEntries(
+        Object.keys(DEFINITIONS).map(k => [k, {type: 'string'}]),
+      ),
     ),
-  ),
-  measuredAt: {type: 'string'},
-  asOf: {type: ['string', 'null']},
-  focus: obj({
-    kind: {enum: Object.keys(MEASURES)},
-    title: {type: 'string'},
-    endCondition: {type: 'string'},
-    setBy: {type: 'string'},
-    setAt: {$ref: '#/$defs/laDate'},
-    builds: {type: 'array', items: {type: 'string'}},
-    issue: {type: ['string', 'null']},
-  }),
-  days,
-  measures: {type: 'array', items: {anyOf: measureSchemas}},
-});
+    measuredAt: {type: 'string'},
+    asOf: {type: ['string', 'null']},
+    focus: obj(
+      {
+        kind: {enum: KINDS},
+        title: {type: 'string'},
+        endCondition: {type: 'string'},
+        setBy: {type: 'string'},
+        setAt: {$ref: '#/$defs/laDate'},
+        builds: {type: 'array', items: {type: 'string'}},
+        issue: {type: ['string', 'null']},
+        // kind metric only
+        metric: {type: 'string'},
+        platform: {type: 'string'},
+        limit: {type: 'number'},
+      },
+      ['kind', 'title', 'endCondition', 'setBy', 'setAt', 'builds', 'issue'],
+    ),
+    days,
+    measures: {type: 'array', items: {anyOf: measureSchemas}},
+    // kind metric only (planning/signals-anr-listens-design.md, section 2)
+    metric: metricSchema,
+  },
+  ['definitions', 'measuredAt', 'asOf', 'focus', 'days', 'measures'],
+);
 
 // ---------------------------------------------------------------------------
 // collect
@@ -549,7 +774,11 @@ async function runPlay(ctx, builds, dates) {
   }
 }
 
-export async function collect(ctx) {
+/**
+ * @param ctx  the snapshot context
+ * @param deps {fetchPlay} for the metric kind; tests pass a fake
+ */
+export async function collect(ctx, deps = {}) {
   const source = `${FOCUS_FILE} + Play Reporting API, Sentry, PostHog`;
   let focus;
   try {
@@ -585,6 +814,39 @@ export async function collect(ctx) {
     addDays(ctx.dataThrough, -(DAYS - 1)),
     ctx.dataThrough,
   );
+  const focusHead = builds => ({
+    kind: focus.kind,
+    title: focus.title,
+    endCondition: focus.endCondition,
+    setBy: focus.setBy,
+    setAt: focus.setAt,
+    builds,
+    issue: focus.kind === 'incident' ? focus.sentryIssue : null,
+  });
+
+  if (focus.kind === 'metric') {
+    const {metric, notes} = await collectMetric(ctx, focus, deps);
+    return {
+      status: notes.length ? 'partial' : 'ok',
+      source: `${FOCUS_FILE} + Play Reporting API, the card section (Sentry)`,
+      data: {
+        definitions: DEFINITIONS,
+        measuredAt,
+        asOf: ctx.asOf || null,
+        focus: {
+          ...focusHead(metric.versionCodes.map(String)),
+          metric: focus.metric,
+          platform: focus.platform,
+          limit: focus.limit,
+        },
+        days: dates,
+        measures: [],
+        metric,
+      },
+      ...(notes.length ? {notes} : {}),
+    };
+  }
+
   const builds = focus.kind === 'rollout' ? focus.versionCodes.map(String) : [];
   const ids = focus.measures.map(m => m.id);
   const sentry = ctx.sentry();
@@ -667,15 +929,7 @@ export async function collect(ctx) {
       definitions: DEFINITIONS,
       measuredAt,
       asOf: ctx.asOf || null,
-      focus: {
-        kind: focus.kind,
-        title: focus.title,
-        endCondition: focus.endCondition,
-        setBy: focus.setBy,
-        setAt: focus.setAt,
-        builds,
-        issue: focus.kind === 'incident' ? focus.sentryIssue : null,
-      },
+      focus: focusHead(builds),
       days: dates,
       measures,
     },

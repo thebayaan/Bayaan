@@ -22,6 +22,7 @@ import * as stores from './stores.mjs';
 import * as v1Backend from './v1-backend.mjs';
 import * as platforms from './platforms.mjs';
 import * as focus from './focus.mjs';
+import * as listens from './listens.mjs';
 
 export const SECTIONS = [
   card,
@@ -39,4 +40,5 @@ export const SECTIONS = [
   v1Backend,
   platforms,
   focus,
+  listens,
 ];

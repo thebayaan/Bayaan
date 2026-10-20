@@ -53,9 +53,9 @@ export const RULES = {
     'a count of installs, users or devices from 1 to 4 is "<5"; an event count is "<5" when its installs are 1 to 4; 0 stays 0',
   rates:
     '{num, den, value, lowN}: value is null when a side is "<5" or den is 0; lowN = den 5 to 29',
-  days: `calendar days in ${OWNER_TZ}; weeks start on Monday; the calendar sections (active, use, weekly, retention, funnel, content, restore) end at dataThrough (date - 1) and count only events that PostHog received by asOf; card, engagement, health, failures, focus, stores and v1Backend measure at run time (each states its window)`,
+  days: `calendar days in ${OWNER_TZ}; weeks start on Monday; the calendar sections (active, use, weekly, retention, funnel, content, restore, listens) end at dataThrough (date - 1) and count only events that PostHog received by asOf; card, engagement, health, failures, focus, stores and v1Backend measure at run time (each states its window)`,
   privacy:
-    'counts only: no person or device id, email, IP address, reviewer name or user text; no geography (D6)',
+    'counts only: no person or device id, email, IP address, reviewer name or user text; no geography, except one part: country is computed for listens (listens.splits.country, country names with play counts); the page and its API hide it until the privacy policy covers location and IP (D6)',
 };
 
 export function parseArgs(argv, {today = laDate()} = {}) {
