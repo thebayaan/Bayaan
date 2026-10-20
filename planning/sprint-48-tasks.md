@@ -122,7 +122,7 @@ transform with `--write`. Read back the new version. Then `node scripts/sync-bun
 **Test cases:** RCP-02 agent, RCP-03 both, RCP-04 agent, RCP-05 agent; UPG-01–UPG-07 (queued for Tier 2), EDG-01 agent, EDG-02 agent (queued for Tier 2).
 **Fork-discipline flags:** external-state write (R2 four keys + audit log) → hard-rule #14. Logs to `~/claude/.scratch/sprint-48/catalog/`.
 
-- [ ] Task 7
+- [x] Task 7 — live v92 → v93 (2026-10-20 16:22 UTC; equals the reviewed dry run; 1,595/1,595 listed recitations dated); bundled catalog synced, `DATA_VERSION` 11, contract test requires `added_at` (`48083436`); production branches read the new rows the same as before
 
 ### Task 8: Add `getNewlyAddedRecitations`
 
@@ -166,7 +166,7 @@ list at `range.from`.
 **Test cases:** LST-02 both, LST-03 agent, LST-04 agent, LST-05 agent; I18N-01 agent, I18N-02 agent, I18N-05 agent; FLG-01 agent.
 **Fork-discipline flags:** divergence in `RecitersView.tsx` (already Qariah-changed) → upstream-first check; new card file → ledger row.
 
-- [x] Task 9 — `83940475` (refill signal) + `64647001` (row, card, tap helper); full Jest 367 suites / 4,141 tests; emulator: the empty row hides; row with data + a partial tap queued until after Task 7. Review: running
+- [x] Task 9 — `83940475` (refill signal) + `64647001` (row, card, tap helper); full Jest 367 suites / 4,141 tests; emulator: the empty row hides; row with data + a partial tap queued until after Task 7. Review fix `dbcce32a` (the cap runs on the full dated list, then the window and the fill to 10); 46 tests
 
 ### Task 10: Fix the Listen rows on the first Arabic launch on iOS (TECH_DEBT #314)
 
