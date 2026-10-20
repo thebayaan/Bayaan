@@ -25,6 +25,11 @@
 //   (`config/__tests__/qariahAnnouncement.test.ts`) fails when a text is
 //   missing or too long.
 //
+// - The id of the release build must sort after every beta id. A beta records
+//   its id, so a beta tester who installs a release with an older or the same
+//   id gets no announcement (production users still get it). The test fails
+//   for an id before '2026-10-sprint48', the first id.
+//
 // DRAFT: the owner approves the text at GATE 2, and sets the id for the
 // release build.
 export const QARIAH_ANNOUNCEMENT_ID: string | null = '2026-10-sprint48';

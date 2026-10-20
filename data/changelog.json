@@ -6,7 +6,7 @@
     "highlights": [
       {
         "title": "Qariah in Arabic",
-        "description": "The whole app is now in Arabic, with a right-to-left layout and the reciters' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language.",
+        "description": "Most of the app is now in Arabic, with a right-to-left layout and the reciters' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language.",
         "icon": "language-outline"
       },
       {
@@ -18,19 +18,13 @@
         "title": "Newly Added recitations",
         "description": "The Newly Added row on the Listen tab now lists the newest recitations, with the surah and the reciter. Tap one to play it.",
         "icon": "sparkles-outline"
-      },
-      {
-        "title": "Notifications you choose",
-        "description": "Get a notification when one of your favorite reciters adds a recitation, and a reminder to listen to Surah Al-Kahf each Friday. Choose each type in Settings › Notifications.",
-        "icon": "notifications-outline"
       }
     ],
     "fullChangelog": {
       "features": [
-        "The app in Arabic, with a right-to-left layout. It follows your phone's language; change it in Settings › Language",
+        "Most of the app in Arabic, with a right-to-left layout. It follows your phone's language; change it in Settings › Language",
         "Reciter names and bios in Arabic",
-        "Home Screen widgets on iPhone and Android: Continue Listening, Continue Reading, Quick Surah and Ayah of the Day",
-        "Notifications, each with its own switch in Settings › Notifications: a new recitation from one of your favorite reciters, new recitations in Qariah, a Friday reminder for Surah Al-Kahf, a reminder to continue listening, and news of new features. Qariah sends at most one notification each day"
+        "Home Screen widgets on iPhone and Android: Continue Listening, Continue Reading, Quick Surah and Ayah of the Day"
       ],
       "improvements": [
         "The Newly Added row on the Listen tab lists the newest recitations first, with the surah, the reciter and the ayah range of a partial recitation",

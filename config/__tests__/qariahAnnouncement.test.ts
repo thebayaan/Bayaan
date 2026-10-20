@@ -11,6 +11,9 @@ import {
 import en from '@/i18n/locales/en/qariah.json';
 import ar from '@/i18n/locales/ar/qariah.json';
 
+/** The id of the first build with an announcement (Sprint 48 betas). */
+const FIRST_ANNOUNCEMENT_ID = '2026-10-sprint48';
+
 /** The notice limits of `config/qariahAnnouncement.ts`. */
 const MAX_TITLE = 40;
 const MAX_BODY = 100;
@@ -34,7 +37,15 @@ describe('the Qariah announcement', () => {
     if (QARIAH_ANNOUNCEMENT_ID !== null) {
       expect(QARIAH_ANNOUNCEMENT_ID).toMatch(ANNOUNCEMENT_ID_FORMAT);
     }
-    expect(QARIAH_ANNOUNCEMENT_ID).toBe('2026-10-sprint48');
+  });
+
+  it('never sorts before the first announcement id', () => {
+    // The rule announces only an id that sorts after the last recorded one
+    // (`announcementAction`). The betas of Sprint 48 recorded
+    // '2026-10-sprint48', so the release id must sort after every beta id,
+    // or a beta tester who installs the release gets no announcement.
+    if (QARIAH_ANNOUNCEMENT_ID === null) return;
+    expect(QARIAH_ANNOUNCEMENT_ID >= FIRST_ANNOUNCEMENT_ID).toBe(true);
   });
 
   it('has at least one id to check', () => {

@@ -284,12 +284,11 @@
     "welcomeHeadline": "Hear the Qurʾan in her voice.",
     "release_3_3": {
       "arabicTitle": "Qariah in Arabic",
-      "arabicBody": "The whole app is now in Arabic, with a right-to-left layout and the reciters' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language.",
+      "arabicBody": "Most of the app is now in Arabic, with a right-to-left layout and the reciters' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language.",
       "widgetsTitle": "Home Screen Widgets",
       "widgetsBody": "Add Qariah widgets to your Home Screen on iPhone and Android: continue listening or reading, play a surah, and see the ayah of the day.",
       "recitationsTitle": "New Recitations",
-      "recitationsBody": "The Newly Added row on the Listen tab now shows the newest recitations. Get a notification when one of your favorite reciters adds a recitation, and a reminder to listen to Surah Al-Kahf each Friday. Choose your notifications in Settings › Notifications.",
-      "recitationsBodyHoldout": "The Newly Added row on the Listen tab now shows the newest recitations, so you never miss a new one."
+      "recitationsBody": "The Newly Added row on the Listen tab now shows the newest recitations: the surah, the reciter and the range of a partial recitation."
     }
   },
   "counts": {
