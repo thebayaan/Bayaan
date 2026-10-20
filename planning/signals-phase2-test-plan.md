@@ -1398,3 +1398,11 @@ byte. No page error on any of them.
 
 None. No High or Medium defect is open. The open items are the post-deploy and owner cases T-LIVE-03 to T-LIVE-08
 (section 13.5) and T-GATE-07 (CI waits for console PR #16).
+
+
+## 16. Owner results (2026-10-19)
+
+| Case | Result | Detail |
+|---|---|---|
+| T-LIVE-05 | PASS | The owner signed in with the work address and saw the Engagement page in production. |
+| T-LIVE-07 | PASS | The owner signed in with a second `@qariah.org` account that is not on the list: no Engagement link, no page. |
