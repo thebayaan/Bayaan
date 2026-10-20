@@ -16,20 +16,37 @@ import {RECITERS, getRecitersVersion} from '@/data/reciterData';
 let cachedVersion = -1;
 let cachedLength = -1;
 let namesById = new Map<string, string>();
+let reciterIdByRewayat = new Map<string, string>();
+
+function refresh(): void {
+  const version = getRecitersVersion();
+  if (version === cachedVersion && RECITERS.length === cachedLength) return;
+  namesById = new Map();
+  reciterIdByRewayat = new Map();
+  for (const reciter of RECITERS) {
+    const arabic = reciter.name_arabic?.trim();
+    if (arabic) {
+      namesById.set(reciter.id, arabic);
+    }
+    for (const rewayah of reciter.rewayat ?? []) {
+      reciterIdByRewayat.set(rewayah.id, reciter.id);
+    }
+  }
+  cachedVersion = version;
+  cachedLength = RECITERS.length;
+}
 
 /** The catalog's `name_arabic` for a reciter id, or null. */
 export function getCatalogArabicReciterName(id: string): string | null {
-  const version = getRecitersVersion();
-  if (version !== cachedVersion || RECITERS.length !== cachedLength) {
-    namesById = new Map();
-    for (const reciter of RECITERS) {
-      const arabic = reciter.name_arabic?.trim();
-      if (arabic) {
-        namesById.set(reciter.id, arabic);
-      }
-    }
-    cachedVersion = version;
-    cachedLength = RECITERS.length;
-  }
+  refresh();
   return namesById.get(id) ?? null;
+}
+
+/**
+ * The reciter id of a catalog recitation (`rewayat[].id`), or null. The Mushaf
+ * player keeps only the recitation id and the English name (TECH_DEBT #311).
+ */
+export function getReciterIdForRewayat(rewayatId: string): string | null {
+  refresh();
+  return reciterIdByRewayat.get(rewayatId) ?? null;
 }

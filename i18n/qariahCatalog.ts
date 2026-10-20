@@ -20,17 +20,18 @@
 // data/rewayat.ts: data/countryCollections.ts imports this file.
 import i18n from 'i18next';
 import {getCountryISOForName} from '@/data/countryISO';
-import {
-  resolveRewayahFromName,
-  type RewayahId,
-} from '@/services/rewayah/RewayahIdentity';
+import {resolveRewayahFromName} from '@/services/rewayah/RewayahIdentity';
 import {currentLanguage, type AppLanguage} from './language';
-import {getLanguageConfig} from './languages';
 import {resources} from './resources';
+import {
+  getQariahRewayahLabel,
+  isQariahRewayahKey,
+  rewayahSlug,
+  showsArabic,
+} from './qariahRewayah';
 
-function showsArabic(language: AppLanguage): boolean {
-  return getLanguageConfig(language).bilingualContent === 'ar';
-}
+// Kept for callers that import it from here.
+export {rewayahSlug};
 
 interface BioReciter {
   bio_en?: string | null;
@@ -80,38 +81,29 @@ export function getCountryDisplayName(
     : country;
 }
 
-/**
- * The i18n key of a catalog rewayah name: "Al-Kisa'i" → "al-kisai",
- * "Hafs 'an 'Āṣim" → "hafs-an-asim". scripts/i18n-qariah-from-review.mjs has
- * the same function; the two must stay the same.
- */
-export function rewayahSlug(name: string): string {
-  return name
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/['’ʼ‘`]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+const LANGUAGE_NAMES = resources.en.qariah.languages;
+type LanguageNameKey = keyof typeof LANGUAGE_NAMES;
+
+function isLanguageNameKey(key: string): key is LanguageNameKey {
+  return Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, key);
 }
 
 /**
- * Catalog spellings of upstream rewayat that upstream's registry
- * (data/rewayat.ts) does not list, keyed by `rewayahSlug`. The review pack
- * (rewayat.csv section 2) gives each one upstream's Arabic.
+ * A catalog `Reciter.translation` value ("English") for display. In Arabic it
+ * is `qariah:languages.<lowercase name>` ("الإنجليزية"); a language without a
+ * key keeps the catalog value (TECH_DEBT #304).
  */
-const CATALOG_REWAYAH_ALIASES: Readonly<Record<string, RewayahId>> = {
-  'hafs-an-asim': 'hafs', // "Hafs 'an 'Asim", "Hafs 'an 'Āṣim"
-  'al-doori-an-abi-amr': 'al-duri-abi-amr', // "Al-Doori A'n Abi Amr"
-  'bazzi-an-ibn-kathir': 'al-bazzi', // "Bazzi A'n Ibn Kathir"
-  'khalaf-an-hamza': 'khalaf-an-hamzah', // "Khalaf A'n Hamza"
-};
-
-const QARIAH_REWAYAT = resources.en.qariah.rewayat;
-type QariahRewayahKey = keyof typeof QARIAH_REWAYAT;
-
-function isQariahRewayahKey(key: string): key is QariahRewayahKey {
-  return Object.prototype.hasOwnProperty.call(QARIAH_REWAYAT, key);
+export function getTranslationLanguageName(
+  value: string,
+  language: AppLanguage = currentLanguage,
+): string {
+  if (!showsArabic(language)) {
+    return value;
+  }
+  const key = value.trim().toLowerCase();
+  return isLanguageNameKey(key)
+    ? i18n.t(`qariah:languages.${key}`, {lng: language})
+    : value;
 }
 
 interface CatalogRewayah {
@@ -138,9 +130,12 @@ export function getCatalogRewayahLabel(
   if (isQariahRewayahKey(slug)) {
     return i18n.t(`qariah:rewayat.${slug}`, {lng: language});
   }
-  const id = resolveRewayahFromName(name) ?? CATALOG_REWAYAH_ALIASES[slug];
+  const id = resolveRewayahFromName(name);
   if (id) {
     return i18n.t(`content:rewayah.long.${id}`, {lng: language});
   }
-  return rewayah.name_ar?.trim() || name;
+  return (
+    getQariahRewayahLabel(name, 'long', language) ??
+    (rewayah.name_ar?.trim() || name)
+  );
 }

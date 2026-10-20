@@ -287,7 +287,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 
 ## Last updated
 
-2026-10-19 — **Sprint 47 (Pass C: Expo SDK 57 and the Arabic UI) closed. PR [#628](https://github.com/omar-zarka/qariah-v2/pull/628) is OPEN; the owner merges it with a merge commit (never squash).** Retro: `planning/retro-sprint-47.md`. Handoff: `planning/handoffs/handoff-sprint-47.md`.
+2026-10-19 — **Sprint 47 (Pass C: Expo SDK 57 and the Arabic UI) closed. PR [#628](https://github.com/omar-zarka/qariah-v2/pull/628) MERGED 2026-10-19 with a merge commit (`79511c29`). The Arabic follow-up (TECH_DEBT #304, #310–#312) is PR [#638](https://github.com/omar-zarka/qariah-v2/pull/638).** Retro: `planning/retro-sprint-47.md`. Handoff: `planning/handoffs/handoff-sprint-47.md`.
 
 Production did not change: Android 3.2.1 (vc2027) at 80%, iOS 3.2.1 (1718) at 100% (`docs/operations/active-rollout.json`).
 

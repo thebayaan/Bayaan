@@ -16,6 +16,7 @@ import {
   getCatalogRewayahLabel,
   getCountryDisplayName,
   getReciterBio,
+  getTranslationLanguageName,
 } from '@/i18n/qariahCatalog';
 // @ai-end
 
@@ -73,7 +74,10 @@ export const ReciterHeader: React.FC<ReciterHeaderProps> = ({
   // Sprint 15 (S15.5) — bio + country + translation surfaces.
   const countryValue = reciter.country?.trim() || null;
   const country = countryValue ? getCountryDisplayName(countryValue) : null;
-  const translation = reciter.translation?.trim() || null;
+  const translationValue = reciter.translation?.trim() || null;
+  const translation = translationValue
+    ? getTranslationLanguageName(translationValue)
+    : null;
   const bioRaw = getReciterBio(reciter);
 
   // Bio expand/collapse toggle. Default collapsed; long bios truncate.

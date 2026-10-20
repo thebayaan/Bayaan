@@ -4,6 +4,7 @@ import {RECITERS} from '@/data/reciterData';
 import {SURAHS} from '@/data/surahData';
 import {getSystemPlaylists} from '@/data/systemPlaylists';
 import {Track} from '@/types/audio';
+import {getTrackArtistDisplay} from '@/i18n/format'; // @ai Qariah (#311)
 import {
   addUploadToRecentlyPlayed,
   createTrack,
@@ -95,7 +96,10 @@ export function toNowPlaying(
   const surahId = surahNumber(track);
   return {
     title: track.title,
-    subtitle: ayahLabel ? `${track.artist} · ${ayahLabel}` : track.artist,
+    // @ai Qariah (TECH_DEBT #311): reciter names in the UI language.
+    subtitle: ayahLabel
+      ? `${getTrackArtistDisplay(track)} · ${ayahLabel}`
+      : getTrackArtistDisplay(track),
     reciterId: track.reciterId || null,
     surahId,
     isPlaying: playback.state === 'playing',
@@ -107,7 +111,7 @@ export function toNowPlaying(
     artwork: surahId !== null ? {kind: 'surah', surahId} : null,
     queue: queue.tracks.map(t => ({
       title: t.title,
-      subtitle: t.artist,
+      subtitle: getTrackArtistDisplay(t),
       surahId: surahNumber(t),
     })),
     currentIndex: queue.currentIndex,

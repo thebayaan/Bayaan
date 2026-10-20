@@ -109,7 +109,10 @@
     "recitations_other": "{{count}} تلاوة",
     "collapseBio": "طيّ النبذة",
     "expandBio": "عرض النبذة كاملة",
-    "readMore": "اقرأ المزيد"
+    "readMore": "اقرأ المزيد",
+    "downloadAllA11y": "تنزيل جميع السور",
+    "cancelDownloadAllA11y": "إلغاء تنزيل جميع السور",
+    "allDownloadedA11y": "تم تنزيل جميع السور"
   },
   "ayahRange": {
     "single": "الآية {{from}}",
@@ -307,7 +310,7 @@
   "credits": {
     "builtOn": "مبنيّ على",
     "bayaanTitle": "Bayaan",
-    "bayaanDesc": "أُعيد بناء تطبيق {{appName}} على أساس Bayaan، تطبيق القرآن مفتوح المصدر الذي طوّره @OKKHALIL3 والمساهمون. AGPL-3.0."
+    "bayaanDesc": "أُعيد بناء تطبيق {{appName}} على أساس Bayaan، تطبيق القرآن مفتوح المصدر الذي طوّره {{handle}} والمساهمون. {{licence}}."
   },
   "onboarding": {
     "welcomeTitle": "مرحبًا بك في تطبيق قارئة",
@@ -371,6 +374,11 @@
     "two": "{{first}} و{{second}}",
     "more": "{{first}}، {{second}}",
     "last": "{{items}}، و{{last}}"
+  },
+  "languages": {
+    "english": "الإنجليزية",
+    "spanish": "الإسبانية",
+    "russian": "الروسية"
   },
   "countries": {
     "DZ": "الجزائر",

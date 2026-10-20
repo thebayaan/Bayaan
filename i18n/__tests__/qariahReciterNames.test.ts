@@ -5,7 +5,10 @@ jest.mock('../language', () => ({currentLanguage: 'en'}));
 
 import {RECITERS, markRecitersUpdated, type Reciter} from '@/data/reciterData';
 import {getReciterDisplayName, getTrackArtistDisplay} from '../format';
-import {getCatalogArabicReciterName} from '../qariahReciterNames';
+import {
+  getCatalogArabicReciterName,
+  getReciterIdForRewayat,
+} from '../qariahReciterNames';
 
 const ZAYNAB_ID = '00000000-0000-4000-8000-00000000z001';
 
@@ -36,6 +39,25 @@ describe('catalog Arabic reciter names', () => {
   afterAll(() => {
     RECITERS.splice(0, RECITERS.length);
     markRecitersUpdated();
+  });
+
+  it('finds the reciter of a recitation id (the Mushaf player, #311)', () => {
+    RECITERS.splice(0, RECITERS.length, {
+      ...catalogReciter(ZAYNAB_ID, 'Zaynab Talha', 'زينب طلحة'),
+      rewayat: [{id: 'rw-zaynab-hafs'}],
+    } as unknown as Reciter);
+    markRecitersUpdated();
+    expect(getReciterIdForRewayat('rw-zaynab-hafs')).toBe(ZAYNAB_ID);
+    expect(getReciterIdForRewayat('rw-unknown')).toBeNull();
+    expect(
+      getReciterDisplayName(
+        {
+          id: getReciterIdForRewayat('rw-zaynab-hafs') ?? undefined,
+          name: 'Zaynab Talha',
+        },
+        'ar',
+      ),
+    ).toBe('زينب طلحة');
   });
 
   it('finds the name_arabic of a catalog reciter by id', () => {

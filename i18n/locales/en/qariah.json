@@ -73,7 +73,10 @@
     "recitations_other": "{{count}} recitations",
     "collapseBio": "Collapse bio",
     "expandBio": "Expand bio",
-    "readMore": "Read more"
+    "readMore": "Read more",
+    "downloadAllA11y": "Download all surahs",
+    "cancelDownloadAllA11y": "Cancel downloading all surahs",
+    "allDownloadedA11y": "All surahs downloaded"
   },
   "ayahRange": {
     "single": "ayah {{from}}",
@@ -247,7 +250,7 @@
   "credits": {
     "builtOn": "Built on",
     "bayaanTitle": "Bayaan",
-    "bayaanDesc": "{{appName}} is rebuilt on top of Bayaan, the open-source Quran app by @OKKHALIL3 and contributors. AGPL-3.0."
+    "bayaanDesc": "{{appName}} is rebuilt on top of Bayaan, the open-source Quran app by {{handle}} and contributors. {{licence}}."
   },
   "onboarding": {
     "welcomeTitle": "Welcome to Qariah",
@@ -283,6 +286,11 @@
     "two": "{{first}} and {{second}}",
     "more": "{{first}}, {{second}}",
     "last": "{{items}}, and {{last}}"
+  },
+  "languages": {
+    "english": "English",
+    "spanish": "Spanish",
+    "russian": "Russian"
   },
   "countries": {
     "DZ": "Algeria",

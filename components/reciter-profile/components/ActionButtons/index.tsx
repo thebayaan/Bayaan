@@ -66,13 +66,14 @@ export const ActionButtons: React.FC<ActionButtonsProps> = ({
   allDownloaded = false,
 }) => {
   const {theme} = useTheme();
-  const {t} = useTranslation(['player', 'common']);
+  const {t} = useTranslation(['player', 'common', 'qariah']);
   const styles = createStyles(theme);
 
+  // @ai Qariah (TECH_DEBT #311): the accessibility labels in the UI language.
   const getDownloadAllLabel = () => {
-    if (isDownloadingAll) return 'Cancel downloading all surahs';
-    if (allDownloaded) return 'All surahs downloaded';
-    return 'Download all surahs';
+    if (isDownloadingAll) return t('qariah:reciter.cancelDownloadAllA11y');
+    if (allDownloaded) return t('qariah:reciter.allDownloadedA11y');
+    return t('qariah:reciter.downloadAllA11y');
   };
 
   const favoriteLabel = t('player:reciterProfile.favorite');

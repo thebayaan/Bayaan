@@ -31,7 +31,12 @@ import {
 import branding from '@/config/branding';
 import i18n from '@/i18n';
 // Qariah: lock screen names in the UI language (Sprint 47 Tier-2 fix).
-import {getTrackArtistDisplay, getTrackDisplayTitle} from '@/i18n/format';
+import {
+  getReciterDisplayName,
+  getTrackArtistDisplay,
+  getTrackDisplayTitle,
+} from '@/i18n/format';
+import {getReciterIdForRewayat} from '@/i18n/qariahReciterNames'; // @ai Qariah
 
 /** The queued track fields that the lock screen entry shows. */
 interface LockScreenTrack {
@@ -402,7 +407,7 @@ class LockScreenService {
 
   private subscribeToMushafStore(): void {
     this.mushafStoreUnsubscribe = useMushafPlayerStore.subscribe(state => {
-      const {playbackState, reciterName} = state; // @ai
+      const {playbackState, reciterName, rewayatId} = state; // @ai
 
       // Detect mushaf becoming active
       if (playbackState === 'playing' || playbackState === 'loading') {
@@ -431,7 +436,16 @@ class LockScreenService {
           if (player) {
             player.updateLockScreenMetadata({
               title,
-              artist: reciterName || 'Quran',
+              // @ai Qariah (TECH_DEBT #311): the reciter's name in the UI
+              // language, found through the recitation id.
+              artist: reciterName
+                ? getReciterDisplayName({
+                    id:
+                      (rewayatId && getReciterIdForRewayat(rewayatId)) ||
+                      undefined,
+                    name: reciterName,
+                  })
+                : 'Quran',
             });
           }
         } catch {
