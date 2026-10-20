@@ -31,14 +31,36 @@ jest.mock('@/services/adhkar/playback/openPlayingDhikr', () => ({
 import {featureFlags} from '@/config/featureFlags';
 import AdhkarPlayingRoute from '@/app/adhkar-playing';
 
-// The route leaves a frame after it mounts.
-function nextFrame(): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, 50));
+// The route leaves a frame after it mounts. The test queues the frame
+// callbacks and runs them itself: a real 50 ms wait for a real frame failed
+// now and then on a busy CI worker (TECH_DEBT #312).
+const frames = new Map<number, FrameRequestCallback>();
+let nextFrameId = 1;
+
+function runFrames(): void {
+  const callbacks = [...frames.values()];
+  frames.clear();
+  for (const callback of callbacks) callback(0);
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockNavigation.canGoBack.mockReturnValue(true);
+  frames.clear();
+  jest
+    .spyOn(global, 'requestAnimationFrame')
+    .mockImplementation((callback: FrameRequestCallback) => {
+      const id = nextFrameId++;
+      frames.set(id, callback);
+      return id;
+    });
+  jest.spyOn(global, 'cancelAnimationFrame').mockImplementation(id => {
+    frames.delete(id);
+  });
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 it('(precondition) Qariah ships the adhkar feature off', () => {
@@ -49,8 +71,8 @@ it('goes back without waiting for a session or opening the Adhkar screen', async
   await act(async () => {
     create(<AdhkarPlayingRoute />);
   });
-  await act(async () => {
-    await nextFrame();
+  act(() => {
+    runFrames();
   });
   expect(mockNavigation.goBack).toHaveBeenCalledTimes(1);
   expect(mockWait).not.toHaveBeenCalled();
@@ -63,8 +85,8 @@ it('swaps itself for the tabs when it is the only route', async () => {
   await act(async () => {
     create(<AdhkarPlayingRoute />);
   });
-  await act(async () => {
-    await nextFrame();
+  act(() => {
+    runFrames();
   });
   expect(mockNavigation.goBack).not.toHaveBeenCalled();
   expect(mockNavigation.dispatch).toHaveBeenCalledWith({
@@ -82,8 +104,8 @@ it('does not navigate when it unmounts before the frame', async () => {
   await act(async () => {
     renderer?.unmount();
   });
-  await act(async () => {
-    await nextFrame();
+  act(() => {
+    runFrames();
   });
   expect(mockNavigation.goBack).not.toHaveBeenCalled();
   expect(mockNavigation.dispatch).not.toHaveBeenCalled();
