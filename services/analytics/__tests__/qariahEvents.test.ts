@@ -45,6 +45,11 @@ const TRACKS: Array<[keyof typeof qariahAnalytics, string]> = [
   ['trackVerseHighlightSet', 'verse_highlight_set'],
   ['trackVerseHighlightRemoved', 'verse_highlight_removed'],
   ['trackVerseBookmarkToggled', 'verse_bookmark_toggled'],
+  // Sprint 48 (S48.6): the local notifications.
+  ['trackNotificationPermissionPrompted', 'notification_permission_prompted'],
+  ['trackNotificationPermissionResult', 'notification_permission_result'],
+  ['trackNotificationScheduled', 'notification_scheduled'],
+  ['trackNotificationOpened', 'notification_opened'],
 ];
 
 describe('qariahEvents', () => {
