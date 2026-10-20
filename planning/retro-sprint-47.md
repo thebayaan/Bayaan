@@ -89,8 +89,10 @@ After PR #628 and PR #638 merged, the Arabic cases ran on release builds, as #31
 - **iOS, Release simulator build of `c8821263` (iPhone 16 Pro, iOS 18.2), Arabic device:** the same cases PASS,
   with the onboarding in Arabic. One defect: on the first launch after install, the Listen tab rows start one card
   from the right edge, and the country row is empty (#314, 2 of 2 fresh installs).
-- **Not run:** the I18N-03 bio toggle (no catalog bio is longer than 240 characters), the I18N-08 sign-out sheet
-  (it needs a signed-in account), the tablet sidebar (no tablet), and the Android onboarding in Arabic (iOS covered it).
+- **Signed in (2026-10-20, 3260 release APK, Pixel 3, Arabic):** the I18N-08 sign-out sheet PASS
+  ("هل تريد تسجيل الخروج من تطبيق قارئة؟"); the v1 restore sheet also names the app correctly. The sheet was cancelled.
+- **Not run:** the I18N-03 bio toggle (no catalog bio is longer than 240 characters), the tablet sidebar (no tablet),
+  and the Android onboarding in Arabic (iOS covered it).
 - **Also found:** #315 (blank reader pages after the device language changed between two launches, seen 1 time) and
   #316 (unlabelled word-by-word checkboxes, upstream code).
 - **Lesson:** a debug build on a used install did not show #314. Run the Arabic cases on a release build and on a
