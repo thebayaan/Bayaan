@@ -73,7 +73,10 @@
     "recitations_other": "{{count}} recitations",
     "collapseBio": "Collapse bio",
     "expandBio": "Expand bio",
-    "readMore": "Read more"
+    "readMore": "Read more",
+    "downloadAllA11y": "Download all surahs",
+    "cancelDownloadAllA11y": "Cancel downloading all surahs",
+    "allDownloadedA11y": "All surahs downloaded"
   },
   "ayahRange": {
     "single": "ayah {{from}}",

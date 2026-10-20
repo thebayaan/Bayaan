@@ -109,7 +109,10 @@
     "recitations_other": "{{count}} تلاوة",
     "collapseBio": "طيّ النبذة",
     "expandBio": "عرض النبذة كاملة",
-    "readMore": "اقرأ المزيد"
+    "readMore": "اقرأ المزيد",
+    "downloadAllA11y": "تنزيل جميع السور",
+    "cancelDownloadAllA11y": "إلغاء تنزيل جميع السور",
+    "allDownloadedA11y": "تم تنزيل جميع السور"
   },
   "ayahRange": {
     "single": "الآية {{from}}",

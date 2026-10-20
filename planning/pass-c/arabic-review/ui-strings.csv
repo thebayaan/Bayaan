@@ -489,6 +489,12 @@ app/onboarding/index.tsx:46",Hear the Qurʾan in her voice.,القرآن بصو�
 components/reciter-profile/components/ReciterHeader/index.tsx:168",Read more,اقرأ المزيد,"Added in the Sprint 47 Task 6 review. The bio toggle used upstream's sheets:rewayatInfo.readMore, whose English is lowercase (""read more"") next to ""Show less"". The Arabic is upstream's for that key.",high,,
 306,U. Upstream strings: feminine override,"sheets:mushafPlayer.reciterPickerSubtitle
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciters with verse-by-verse audio,قارئات يدعمن التشغيل آيةً بآية,"Added in the Sprint 47 Task 6 review. Upstream Arabic: قرّاء يدعمون التشغيل آيةً بآية (masculine). Shown under the feminine title of the Mushaf reciter picker.",high,,
+307,P. Proposed new strings,"qariah:reciter.downloadAllA11y (NEW)
+components/reciter-profile/components/ActionButtons/index.tsx:73",Download all surahs,تنزيل جميع السور,"Added after Sprint 47 (TECH_DEBT #311). An accessibility label of the Download All button; upstream has the English text and no key. Download term as upstream common:actions.download (تنزيل).",high,,
+308,P. Proposed new strings,"qariah:reciter.cancelDownloadAllA11y (NEW)
+components/reciter-profile/components/ActionButtons/index.tsx:73",Cancel downloading all surahs,إلغاء تنزيل جميع السور,"Added after Sprint 47 (TECH_DEBT #311). An accessibility label of the Download All button; upstream has the English text and no key. Download term as upstream common:actions.download (تنزيل).",high,,
+309,P. Proposed new strings,"qariah:reciter.allDownloadedA11y (NEW)
+components/reciter-profile/components/ActionButtons/index.tsx:73",All surahs downloaded,تم تنزيل جميع السور,"Added after Sprint 47 (TECH_DEBT #311). An accessibility label of the Download All button; upstream has the English text and no key. Download term as upstream common:actions.download (تنزيل).",high,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters
