@@ -72,6 +72,11 @@ function getSemanticVersion() {
     'v[0-9]*.[0-9]*.[0-9]*',
     '--match',
     '[0-9]*.[0-9]*.[0-9]*',
+    // Qariah (Sprint 48): never count a prerelease or test tag. Upstream's
+    // `v2.3.0-1809-test` sits on a merged upstream commit (5a813e23), so it
+    // was nearer than `v3.2.2` and the derive gave 2.3.0.
+    '--exclude',
+    '*-*',
   ]);
 
   // If no version tags found, check existing version as fallback

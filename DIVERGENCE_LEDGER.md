@@ -1547,6 +1547,7 @@ Six upstream commits (Bayaan #347, #377). Two files had a conflict. No new Qaria
 |---|---|---|---|---|---|
 | `.gitignore` | Kept Qariah's `.claude/*` un-ignore block and added upstream's `.codex/` line | Qariah versions its skills, hooks, settings and routines | ❌ No (fork policy) | Local-only | 48 |
 | `scripts/ios-archive.sh` | Kept Qariah's script. Upstream `e2931a4b` adds `-allowProvisioningUpdates` to the export; Qariah already passes it on the archive and the export | Qariah's script is a full divergence (858 lines) | ❌ No | Local-only | 48 |
+| `scripts/generate-version.js` (upstream; Qariah already changes it) | `git describe` gets `--exclude '*-*'`, so a prerelease or test tag never sets the version | Upstream's `v2.3.0-1809-test` is on the merged commit `5a813e23` and was nearer than `v3.2.2`: the derive gave 2.3.0 (found by Task 15). Test `scripts/__tests__/generate-version-tags.test.js` | ✅ Yes (Bayaan has the same exposure) | Local-only | 48 |
 
 ### 2026-10-20 — Sprint 48: the Jest expo-sqlite mock stops leaking temp folders (TECH_DEBT #317)
 
