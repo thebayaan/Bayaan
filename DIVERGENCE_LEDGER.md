@@ -1547,3 +1547,13 @@ Six upstream commits (Bayaan #347, #377). Two files had a conflict. No new Qaria
 |---|---|---|---|---|---|
 | `.gitignore` | Kept Qariah's `.claude/*` un-ignore block and added upstream's `.codex/` line | Qariah versions its skills, hooks, settings and routines | ❌ No (fork policy) | Local-only | 48 |
 | `scripts/ios-archive.sh` | Kept Qariah's script. Upstream `e2931a4b` adds `-allowProvisioningUpdates` to the export; Qariah already passes it on the archive and the export | Qariah's script is a full divergence (858 lines) | ❌ No | Local-only | 48 |
+
+### 2026-10-20 — Sprint 48: the Jest expo-sqlite mock stops leaking temp folders (TECH_DEBT #317)
+
+Each full local Jest run left about 90 `$TMPDIR/expo-sqlite-*` folders (about 1 GB). Commit `a5ea5e1a`.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `test-utils/mockExpoSqlite.ts` (upstream) | The folder is made on first use; `resetDatabases()` removes the folder that the mock made (never one passed to `useDatabaseDir()`) | The mock never removed a folder | ✅ Yes (draft `planning/upstream-drafts/sprint-48/mock-expo-sqlite-cleanup.md`) | Local-only | 48 |
+| `scripts/golden-dbs/populate.golden.ts` (upstream) | Copies the database files before the final reset | The reset now removes the folder | ✅ Yes (same PR) | Local-only | 48 |
+| `services/tafseer/__tests__/TafseerDbService.characterization.test.ts`, `store/__tests__/tafseerStore.characterization.test.ts`, `store/__tests__/verseAnnotationsStore.units.test.ts` (upstream) | Each resets its isolated mock instance in `afterEach` | `jest.isolateModules` gave each test a mock that nobody reset | ✅ Yes (same PR) | Local-only | 48 |

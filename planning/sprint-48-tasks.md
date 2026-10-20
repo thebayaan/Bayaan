@@ -28,7 +28,7 @@ Add a short ledger section "2026-10-20 — Sprint 48: upstream absorption at `5a
 **Test cases:** FLG-01 agent (queued for Tier 2), FLG-02 both (queued for Tier 2).
 **Fork-discipline flags:** upstream absorption → ledger section. Close #637 after the merge (controller).
 
-- [ ] Task 1
+- [x] Task 1 — merge `23dcd1f5`; tsc 0, Jest 358/4,082, branding + URL-leak clean; FLG-01, FLG-02 queued for Tier 2
 
 ### Task 2: Stop the Jest expo-sqlite mock from leaking temp folders (TECH_DEBT #317)
 
@@ -42,7 +42,7 @@ before `mkdtempSync`. Remove the last folder in a process `exit` handler (regist
 **Test cases:** none.
 **Fork-discipline flags:** upstream file (same as upstream) → ledger row; upstream candidate.
 
-- [ ] Task 2
+- [x] Task 2 — `a5ea5e1a`; lazy folder + reset removes it (an exit handler never fires in Jest); 4 more files; folder count flat; review: no High/Medium
 
 ### Task 3: Remove "Trending This Week"
 
@@ -95,7 +95,11 @@ It reads `catalog-version.json`, then each `catalog/history/v{1..N}.json` from t
 a local cache in `~/claude/.scratch/sprint-48/catalog/history/`. The key of a recitation is
 `reciter.id|rewayah.id|surah|range.from|range.to`. The first version that has the key gives the date (the version's
 date from its audit entry or its `LastModified`). A recitation older than the history gets its rewayah
-`created_at`. Never change an `added_at` that exists. `allowedFields` covers only the `rewayat` field. The summary
+`created_at`. Never change an `added_at` that exists. A complete surah often has no `surah_metadata` row ("no
+row means complete"; 139 listed surahs in the bundled catalog have none): add a row `{surah, is_full: true,
+added_at}` for each listed surah that has no row (the ops console, PR qariah-ops-console#20, writes the same shape).
+Write `added_at` only as `YYYY-MM-DD` (the console's schema rejects other forms). `allowedFields` covers only the
+`rewayat` field. The summary
 gives the counts (stamped from history, stamped from `created_at`, already present).
 **Acceptance (Tier 0):** unit tests with a 3-version fixture history (a new recitation in v2, a range change in v3,
 a recitation older than v1); then `node scripts/catalog-r2-mutate.mjs --transform=scripts/catalog-added-at.mjs
@@ -339,7 +343,7 @@ deploy: the deploy waits for the owner's merge.
 **Test cases:** none in the app catalog.
 **Fork-discipline flags:** another repository; external write only at deploy (owner).
 
-- [ ] Task 20
+- [x] Task 20 — PR omar-zarka/qariah-ops-console#20 (4 commits; 492 tests, typecheck, lint pass). Deploy waits for the owner, after catalog v90.
 
 ### Task 21: Create the PostHog holdout flag (controller)
 
