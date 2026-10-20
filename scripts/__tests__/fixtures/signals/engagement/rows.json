@@ -69,6 +69,7 @@
       ["Application Installed", "2026-05-06"],
       ["cold_start_began", "2026-06-17"],
       ["splash_hidden", "2026-06-08"],
+      ["screen_content_rendered", "2026-06-17"],
       ["sign_in_succeeded", "2026-08-12"],
       ["onboarding_completed:signed_in", "2026-06-20"],
       ["playback_started", "2026-05-06"]

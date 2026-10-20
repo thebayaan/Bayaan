@@ -13,7 +13,8 @@
 //
 //   installed          Application Installed
 //   opened             cold_start_began
-//   pastLoading        splash_hidden
+//   pastLoading        splash_hidden or screen_content_rendered (the Daily card's
+//                      "past_loading" condition)
 //   loggedIn           sign_in_succeeded
 //   loggedInCardRule   extra: the Daily card's rule, sign_in_succeeded or
 //                      onboarding_completed with signed_in = true
@@ -25,7 +26,9 @@
 //   churned            no event in those 30 days (installs - mau)
 //
 // The step events are the reference definitions of 2026-10-18
-// (engagement-mockup research, posthog.json funnel.definitions). The extras
+// (engagement-mockup research, posthog.json funnel.definitions), except
+// pastLoading, which since 2026-10-20 is the Daily card's "past_loading"
+// condition (a first screen rendered). It and the extras
 // loggedInCardRule, started and reallyUsed use the Daily card's journey
 // conditions (scripts/daily-card.mjs STEPS); the test checks that they stay
 // the same. An event that came later than an install is missing for that
@@ -60,7 +63,12 @@ const CORE = ['meaningful_listen', 'mushaf_page_read', 'playback_completed'];
 export const EVENT_STEPS = [
   {key: 'installed', label: 'Installed', events: ['Application Installed']},
   {key: 'opened', label: 'Opened', events: ['cold_start_began']},
-  {key: 'pastLoading', label: 'Past loading', events: ['splash_hidden']},
+  {
+    key: 'pastLoading',
+    label: 'Past loading',
+    card: 'past_loading',
+    events: ['splash_hidden', 'screen_content_rendered'],
+  },
   {key: 'loggedIn', label: 'Logged in', events: ['sign_in_succeeded']},
   {
     key: 'loggedInCardRule',
