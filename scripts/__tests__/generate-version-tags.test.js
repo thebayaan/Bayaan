@@ -21,13 +21,7 @@ delete childEnv.BUILD_NUMBER;
 function git(cwd, args) {
   return execFileSync(
     'git',
-    [
-      '-c',
-      'user.name=test',
-      '-c',
-      'user.email=test@example.invalid',
-      ...args,
-    ],
+    ['-c', 'user.name=test', '-c', 'user.email=test@example.invalid', ...args],
     {cwd, env: childEnv, encoding: 'utf8'},
   );
 }
