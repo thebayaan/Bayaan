@@ -324,6 +324,7 @@ describe('the queue of background posts', () => {
         'background',
       ),
       storage,
+      GRANTED,
     );
     __setNotificationAnalyticsSinkForTests(fakeSink(false));
     const flushed = flushQueuedScheduledEvents(storage, 1000);
