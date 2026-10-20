@@ -375,6 +375,11 @@
     "more": "{{first}}، {{second}}",
     "last": "{{items}}، و{{last}}"
   },
+  "languages": {
+    "english": "الإنجليزية",
+    "spanish": "الإسبانية",
+    "russian": "الروسية"
+  },
   "countries": {
     "DZ": "الجزائر",
     "AU": "أستراليا",

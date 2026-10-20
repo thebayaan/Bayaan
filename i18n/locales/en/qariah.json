@@ -287,6 +287,11 @@
     "more": "{{first}}, {{second}}",
     "last": "{{items}}, and {{last}}"
   },
+  "languages": {
+    "english": "English",
+    "spanish": "Spanish",
+    "russian": "Russian"
+  },
   "countries": {
     "DZ": "Algeria",
     "AU": "Australia",

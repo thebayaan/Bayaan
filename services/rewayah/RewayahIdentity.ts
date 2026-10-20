@@ -14,6 +14,7 @@
 import i18n from 'i18next';
 // @ai-end
 import {resolveRewayatName, type RewayatEntry} from '@/data/rewayat';
+import {getQariahRewayahLabel} from '@/i18n/qariahRewayah'; // @ai Qariah (#304)
 
 // ── Canonical slug union ─────────────────────────────────────────────────────
 
@@ -208,7 +209,10 @@ export function getDisplayLabelFromName(
 ): string {
   if (!dbName) return '';
   const canonical = resolveRewayahFromName(dbName);
-  return canonical ? getShortLabel(canonical) : dbName;
+  // @ai Qariah (TECH_DEBT #304): in Arabic, catalog spellings and rewayat that
+  // the registry does not list get their Arabic label; English is unchanged.
+  if (!canonical) return getQariahRewayahLabel(dbName, 'short') ?? dbName;
+  return getShortLabel(canonical);
 }
 
 // ── Persisted-id migration ───────────────────────────────────────────────────

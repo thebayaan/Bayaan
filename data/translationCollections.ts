@@ -17,6 +17,7 @@
  */
 
 import {RECITERS, type Reciter} from '@/data/reciterData';
+import {getTranslationLanguageName} from '@/i18n/qariahCatalog';
 
 export interface TranslationInfo {
   /** Kebab-case slug — e.g. "english", "urdu". Matches the URL param. */
@@ -84,7 +85,8 @@ export function getAllTranslations(): TranslationInfo[] {
   return Array.from(counts.entries())
     .map(([slug, {name, count}]) => ({
       id: slug,
-      name,
+      // Qariah (TECH_DEBT #304): the name in the UI language.
+      name: getTranslationLanguageName(name),
       languageCode: LANGUAGE_CODE_MAP[slug] ?? slug,
       itemCount: count,
     }))
