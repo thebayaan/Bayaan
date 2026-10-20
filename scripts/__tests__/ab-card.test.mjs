@@ -9,6 +9,7 @@
 
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {
   AB_ROW_CAP,
   MIN_ENROLLED_TO_JUDGE,
@@ -101,6 +102,15 @@ describe('abQueries', () => {
   it('reads the raw flag value and the configured flag key', () => {
     assert.match(q.perDevice, /JSONExtractString\(properties, 'value'\)/);
     assert.match(q.perDevice, /\$feature_flag = 'nonblocking_splash_v2'/);
+  });
+  it('counts a device past the splash when a first screen rendered', () => {
+    // ColdStartBeganProps (services/analytics/qariahEvents.ts): completion is
+    // splash_hidden OR screen_content_rendered. splash_hidden alone counted
+    // short onboarding bounces as splash hangs.
+    assert.match(
+      q.perDevice,
+      /max\(event IN \('splash_hidden', 'screen_content_rendered'\)\) AS past_splash/,
+    );
   });
   it('follows plan Q1/Q2: boot_risk, prev_process_known, uniq(uuid)', () => {
     assert.match(q.perProcessArm, /properties\.boot_risk = true/);
@@ -236,7 +246,8 @@ describe('renderAbCard', () => {
   it('lists what does not block under OTHER', () => {
     assert.match(text, /OTHER · does not block/);
     assert.match(text, /treatment ANR after the splash: 0 of 1$/m);
-    assert.match(text, /never got past the splash: 2 devices/);
+    assert.match(text, /no first screen rendered: 2 devices/);
+    assert.doesNotMatch(text, /never got past the splash/);
     assert.match(text, /^ {2}QARIAHV2-58 · 1 user$/m);
     assert.match(text, /crash-free rate, past-splash: see report/);
   });
@@ -650,5 +661,21 @@ describe('PostHog busy retry', () => {
     });
     assert.equal(m.error, undefined);
     assert.equal(m.users, 0);
+  });
+});
+
+describe('the engagement funnel uses the same first-screen definition', () => {
+  it('past_splash in active-rollout.json is splash_hidden or screen_content_rendered', () => {
+    const rollout = JSON.parse(
+      readFileSync(
+        new URL('../../docs/operations/active-rollout.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const step = rollout.engagement.funnel.find(s => s.step === 'past_splash');
+    assert.deepEqual([...step.events].sort(), [
+      'screen_content_rendered',
+      'splash_hidden',
+    ]);
   });
 });

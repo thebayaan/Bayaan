@@ -551,7 +551,7 @@ function analyse(cfg, data) {
           `SPLASH REACH — build ${build}: only ${(splashReach * 100).toFixed(
             0,
           )}% of ` +
-            `${launched.users} launchers reached splash_hidden ` +
+            `${launched.users} launchers reached a first screen ` +
             `(floor ${(T.splashReachFloor * 100).toFixed(
               0,
             )}%) — the cold-start-hang shape`,

@@ -8,7 +8,7 @@
 //   labUsers     lab installs on the build (never in any rate)
 //   activation   matured installs that reached a core-value event
 //   retention    came back on a 2nd day / D7 / D28, each over its matured installs
-//   pastSplash   launchers that reached splash_hidden
+//   pastSplash   launchers that reached splash_hidden or screen_content_rendered
 //   core         reach and events of each core-value event
 //
 // The window is the script's own: the trailing N days at run time (default 30;
@@ -30,7 +30,7 @@ export const required = false;
 export const SCRIPT = ['scripts/rollout-engagement.mjs', '--json', '--days=45'];
 
 export const DEFINITION =
-  'rollout-engagement.mjs --json, trailing window at run time. users = organic installs (PostHog person_id, lab excluded) with any event on the build; labUsers = lab installs. activation = matured installs (48 h or more since first seen) that reached meaningful_listen, mushaf_page_read or playback_completed. retention: secondDay = matured installs active on 2 or more days ("came back on a 2nd day"); d7 and d28 as the script defines them (planning/signals-phase1-design.md); null when the script does not send them. share is null when the matured count is below the script threshold. Retention counts activity on the SAME build: an install that updated to a newer build counts as not retained, so read it as "stayed on this build" (a build that users leave by an update reads low). pastSplash = installs with splash_hidden / installs with cold_start_began. core = installs (and events) of each core-value event; "notInstrumented" when the build never sent the event';
+  'rollout-engagement.mjs --json, trailing window at run time. users = organic installs (PostHog person_id, lab excluded) with any event on the build; labUsers = lab installs. activation = matured installs (48 h or more since first seen) that reached meaningful_listen, mushaf_page_read or playback_completed. retention: secondDay = matured installs active on 2 or more days ("came back on a 2nd day"); d7 and d28 as the script defines them (planning/signals-phase1-design.md); null when the script does not send them. share is null when the matured count is below the script threshold. Retention counts activity on the SAME build: an install that updated to a newer build counts as not retained, so read it as "stayed on this build" (a build that users leave by an update reads low). pastSplash = installs with splash_hidden or screen_content_rendered / installs with cold_start_began. core = installs (and events) of each core-value event; "notInstrumented" when the build never sent the event';
 
 const C = {$ref: '#/$defs/cell'};
 const R = {$ref: '#/$defs/rate'};
