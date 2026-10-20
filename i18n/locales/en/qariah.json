@@ -247,7 +247,7 @@
   "credits": {
     "builtOn": "Built on",
     "bayaanTitle": "Bayaan",
-    "bayaanDesc": "{{appName}} is rebuilt on top of Bayaan, the open-source Quran app by @OKKHALIL3 and contributors. AGPL-3.0."
+    "bayaanDesc": "{{appName}} is rebuilt on top of Bayaan, the open-source Quran app by {{handle}} and contributors. {{licence}}."
   },
   "onboarding": {
     "welcomeTitle": "Welcome to Qariah",

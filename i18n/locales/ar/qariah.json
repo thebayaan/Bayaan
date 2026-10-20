@@ -307,7 +307,7 @@
   "credits": {
     "builtOn": "مبنيّ على",
     "bayaanTitle": "Bayaan",
-    "bayaanDesc": "أُعيد بناء تطبيق {{appName}} على أساس Bayaan، تطبيق القرآن مفتوح المصدر الذي طوّره @OKKHALIL3 والمساهمون. AGPL-3.0."
+    "bayaanDesc": "أُعيد بناء تطبيق {{appName}} على أساس Bayaan، تطبيق القرآن مفتوح المصدر الذي طوّره {{handle}} والمساهمون. {{licence}}."
   },
   "onboarding": {
     "welcomeTitle": "مرحبًا بك في تطبيق قارئة",

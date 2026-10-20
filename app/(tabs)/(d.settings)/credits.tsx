@@ -12,6 +12,7 @@ import {useTranslation} from 'react-i18next';
 import type {TFunction} from 'i18next';
 import i18n from '@/i18n';
 import {qariahAppName} from '@/i18n/qariahAppName';
+import {isolate} from '@/i18n/qariahBidi'; // @ai Qariah (#310)
 // @ai-end
 
 interface Credit {
@@ -41,8 +42,12 @@ function getCredits(
           title: i18n.t('qariah:credits.bayaanTitle'),
           // Only the app-name post-processor: the digit one turned
           // "@OKKHALIL3" and "AGPL-3.0" into "@OKKHALIL٣" and "٣.٠-AGPL".
+          // The handle and the licence go in isolates, so Arabic text keeps
+          // their Latin order (TECH_DEBT #310).
           description: i18n.t('qariah:credits.bayaanDesc', {
             appName,
+            handle: isolate('@OKKHALIL3'),
+            licence: isolate('AGPL-3.0'),
             postProcess: [qariahAppName.name],
           }),
           link: 'https://github.com/thebayaan/Bayaan',
