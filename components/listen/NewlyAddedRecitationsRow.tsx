@@ -3,13 +3,7 @@
 // (`newly-added-recitations` in `branding.homeRowConfig`). The upstream-style
 // `newly-added` row lists reciters and stays registered, switched off.
 import React, {useCallback, useMemo} from 'react';
-import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  type ListRenderItem,
-} from 'react-native';
+import {View, Text, StyleSheet, type ListRenderItem} from 'react-native';
 import {moderateScale} from 'react-native-size-matters';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
@@ -18,6 +12,7 @@ import type {NewlyAddedRecitation} from '@/data/reciterCollections';
 import {RecitationCard} from '@/components/cards/RecitationCard';
 import {playRecitation} from '@/services/player/utils/playRecitation';
 import {getNewlyAddedRow, newlyAddedRecitationKey} from './newlyAddedRow';
+import {RtlRowFlatList} from './RtlRowFlatList';
 
 interface NewlyAddedRecitationsRowProps {
   /** For tests. The default plays the recitation and opens the player. */
@@ -62,7 +57,7 @@ export function NewlyAddedRecitationsRow({
           {t('homeRows.newlyAdded')}
         </Text>
       </View>
-      <FlatList
+      <RtlRowFlatList
         data={recitations}
         renderItem={renderItem}
         keyExtractor={newlyAddedRecitationKey}
