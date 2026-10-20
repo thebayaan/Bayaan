@@ -8,7 +8,9 @@ jest.mock('@sentry/react-native', () => ({
   addBreadcrumb: jest.fn(),
 }));
 import {
+  HOLDOUT_UNKNOWN_TIMEOUT_MS,
   NOTIFICATIONS_HOLDOUT_ENROLLMENT_KEY,
+  NOTIFICATIONS_HOLDOUT_FIRST_ATTEMPT_KEY,
   NOTIFICATIONS_HOLDOUT_FLAG,
   NOTIF_HOLDOUT_SUPER_PROPERTY,
   decideHoldoutAssignment,
@@ -404,5 +406,131 @@ describe('startHoldoutEnrollment', () => {
         storage: memoryStorage(),
       }),
     ).not.toThrow();
+  });
+});
+
+describe('the 7-day timeout (review of Task 16, M1)', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const T0 = Date.UTC(2026, 9, 20, 9);
+
+  it('decides notify, unenrolled_timeout, only after 7 days with no variant', () => {
+    const base = {
+      consent: 'granted' as const,
+      analyticsAvailable: true,
+      flagValue: undefined,
+      firstAttemptAt: T0,
+    };
+    expect(HOLDOUT_UNKNOWN_TIMEOUT_MS).toBe(7 * DAY);
+    expect(
+      decideHoldoutAssignment({...base, now: T0 + 7 * DAY - 1}),
+    ).toBeNull();
+    expect(decideHoldoutAssignment({...base, now: T0 + 7 * DAY})).toEqual({
+      arm: 'notify',
+      enrollment: 'unenrolled_timeout',
+    });
+    // A consent that is never read times out too.
+    expect(
+      decideHoldoutAssignment({...base, consent: 'unknown', now: T0 + 8 * DAY}),
+    ).toEqual({arm: 'notify', enrollment: 'unenrolled_timeout'});
+    // A variant that comes on time still decides.
+    expect(
+      decideHoldoutAssignment({
+        ...base,
+        flagValue: 'holdout',
+        now: T0 + 8 * DAY,
+      }),
+    ).toEqual({arm: 'holdout', enrollment: 'flag'});
+  });
+
+  it('maps the timeout arm to the unenrolled super property, and reads it back', () => {
+    expect(
+      notifHoldoutValue({arm: 'notify', enrollment: 'unenrolled_timeout'}),
+    ).toBe('unenrolled');
+    const storage = memoryStorage();
+    writeHoldoutAssignment(
+      {arm: 'notify', enrollment: 'unenrolled_timeout'},
+      storage,
+    );
+    expect(readHoldoutAssignment(storage)).toEqual({
+      arm: 'notify',
+      enrollment: 'unenrolled_timeout',
+    });
+  });
+
+  it('keeps the first attempt across starts, and writes the timeout arm at a start 7 days later', () => {
+    const storage = memoryStorage();
+    let now = T0;
+    const first = jest.fn();
+    // Start 1: the flag never loads (an ad blocker on the PostHog host).
+    const stop = startHoldoutEnrollment({
+      client: fakeClient(undefined),
+      analyticsAvailable: true,
+      consent: fakeConsent('granted'),
+      storage,
+      now: () => now,
+      onAssigned: first,
+    });
+    stop();
+    expect(first).not.toHaveBeenCalled();
+    expect(storage.values[NOTIFICATIONS_HOLDOUT_FIRST_ATTEMPT_KEY]).toBe(
+      String(T0),
+    );
+
+    // Start 2, 6 days later: still unknown, the first attempt does not move.
+    now = T0 + 6 * DAY;
+    startHoldoutEnrollment({
+      client: fakeClient(undefined),
+      analyticsAvailable: true,
+      consent: fakeConsent('granted'),
+      storage,
+      now: () => now,
+      onAssigned: first,
+    })();
+    expect(first).not.toHaveBeenCalled();
+    expect(storage.values[NOTIFICATIONS_HOLDOUT_FIRST_ATTEMPT_KEY]).toBe(
+      String(T0),
+    );
+
+    // Start 3, 7 days later: notify, unenrolled_timeout.
+    now = T0 + 7 * DAY;
+    const client = fakeClient(undefined);
+    const onAssigned = jest.fn();
+    startHoldoutEnrollment({
+      client,
+      analyticsAvailable: true,
+      consent: fakeConsent('granted'),
+      storage,
+      now: () => now,
+      onAssigned,
+    });
+    expect(onAssigned).toHaveBeenCalledWith(
+      {arm: 'notify', enrollment: 'unenrolled_timeout'},
+      true,
+    );
+    expect(client.register).toHaveBeenCalledWith({notif_holdout: 'unenrolled'});
+    expect(storage.values).toMatchObject({
+      [NOTIFICATIONS_HOLDOUT_ARM_KEY]: 'notify',
+      [NOTIFICATIONS_HOLDOUT_ENROLLMENT_KEY]: 'unenrolled_timeout',
+    });
+    expect(
+      storage.values[NOTIFICATIONS_HOLDOUT_FIRST_ATTEMPT_KEY],
+    ).toBeUndefined();
+    expect(isNotificationsHoldout(storage, false)).toBe(false);
+  });
+
+  it('moves a first attempt that is in the future (a clock change) to now', () => {
+    const storage = memoryStorage({
+      [NOTIFICATIONS_HOLDOUT_FIRST_ATTEMPT_KEY]: String(T0 + 30 * DAY),
+    });
+    startHoldoutEnrollment({
+      client: fakeClient(undefined),
+      analyticsAvailable: true,
+      consent: fakeConsent('granted'),
+      storage,
+      now: () => T0,
+    })();
+    expect(storage.values[NOTIFICATIONS_HOLDOUT_FIRST_ATTEMPT_KEY]).toBe(
+      String(T0),
+    );
   });
 });

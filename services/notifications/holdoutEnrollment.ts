@@ -16,11 +16,17 @@
 // - Until the arm is known, the user counts as the holdout
 //   (`isNotificationsHoldout()`): no notice, no permission card, no
 //   Notifications page.
+// - The arm is still unknown 7 days (`HOLDOUT_UNKNOWN_TIMEOUT_MS`) after the
+//   first attempt (a DNS ad blocker on the PostHog host, the flag off, a flag
+//   quota): `notify`, enrollment `unenrolled_timeout`, super property
+//   `unenrolled` (controller decision 2026-10-20, review of Task 16). The time
+//   of the first attempt is in MMKV (`holdout_first_attempt_at`).
 //
 // Only the two variant values decide. Any other flag value (`false`, a
 // missing flag, no response yet) leaves the arm unknown, so the next flag
-// response can decide. To end the experiment, roll `notify` out to 100%; do
-// not turn the flag off (an unknown arm is the holdout).
+// response can decide, until the 7-day timeout. To end the experiment, roll
+// `notify` out to 100%; with the flag off, a new user waits 7 days in the
+// holdout.
 //
 // The arm is written once (MMKV id `qariah-notifications`, keys `holdout_arm`
 // and `holdout_enrollment`) and never changes after: a later consent change
@@ -36,12 +42,21 @@ import {
 import type {KeyValueStorage} from './types';
 
 export const NOTIFICATIONS_HOLDOUT_FLAG = 'local_notifications_holdout';
-/** MMKV (`qariah-notifications`): `'flag'` or `'unenrolled'`. */
+/** MMKV (`qariah-notifications`): `'flag'`, `'unenrolled'` or `'unenrolled_timeout'`. */
 export const NOTIFICATIONS_HOLDOUT_ENROLLMENT_KEY = 'holdout_enrollment';
+/** MMKV: the time (epoch milliseconds) of the first attempt to decide the arm. */
+export const NOTIFICATIONS_HOLDOUT_FIRST_ATTEMPT_KEY =
+  'holdout_first_attempt_at';
+/** With no variant this long after the first attempt, the arm is `notify`. */
+export const HOLDOUT_UNKNOWN_TIMEOUT_MS = 7 * 24 * 60 * 60 * 1000;
 export const NOTIF_HOLDOUT_SUPER_PROPERTY = 'notif_holdout';
 
-/** `flag`: the PostHog flag gave the arm. `unenrolled`: not in the experiment. */
-export type HoldoutEnrollment = 'flag' | 'unenrolled';
+/**
+ * `flag`: the PostHog flag gave the arm. `unenrolled`: not in the experiment
+ * (consent off, or no analytics). `unenrolled_timeout`: no variant came in 7
+ * days.
+ */
+export type HoldoutEnrollment = 'flag' | 'unenrolled' | 'unenrolled_timeout';
 
 /** The value of the `notif_holdout` super property. */
 export type NotifHoldoutValue = 'holdout' | 'notify' | 'unenrolled';
@@ -60,20 +75,38 @@ export interface HoldoutDecisionInput {
   analyticsAvailable: boolean;
   /** `getFeatureFlag(NOTIFICATIONS_HOLDOUT_FLAG)`; read only with consent ON. */
   flagValue: unknown;
+  /** The time of the first attempt (epoch ms), or `null` when it is not known. */
+  firstAttemptAt?: number | null;
+  /** Now (epoch ms). */
+  now?: number;
 }
 
 /** The arm for these facts, or `null` while it is not known yet (see the file header). */
 export function decideHoldoutAssignment(
   input: HoldoutDecisionInput,
 ): HoldoutAssignment | null {
-  if (input.consent === 'unknown') return null;
-  if (input.consent === 'denied' || !input.analyticsAvailable) {
+  if (input.consent === 'denied') {
     return {arm: 'notify', enrollment: 'unenrolled'};
   }
-  if (input.flagValue === 'holdout') {
-    return {arm: 'holdout', enrollment: 'flag'};
+  if (input.consent === 'granted') {
+    if (!input.analyticsAvailable) {
+      return {arm: 'notify', enrollment: 'unenrolled'};
+    }
+    if (input.flagValue === 'holdout') {
+      return {arm: 'holdout', enrollment: 'flag'};
+    }
+    if (input.flagValue === 'notify') {
+      return {arm: 'notify', enrollment: 'flag'};
+    }
   }
-  if (input.flagValue === 'notify') return {arm: 'notify', enrollment: 'flag'};
+  // No variant yet (or the consent is not read): the 7-day timeout.
+  if (
+    typeof input.firstAttemptAt === 'number' &&
+    typeof input.now === 'number' &&
+    input.now - input.firstAttemptAt >= HOLDOUT_UNKNOWN_TIMEOUT_MS
+  ) {
+    return {arm: 'notify', enrollment: 'unenrolled_timeout'};
+  }
   return null;
 }
 
@@ -82,7 +115,7 @@ export function notifHoldoutValue(
   assignment: HoldoutAssignment,
 ): NotifHoldoutValue {
   if (assignment.arm === 'holdout') return 'holdout';
-  return assignment.enrollment === 'unenrolled' ? 'unenrolled' : 'notify';
+  return assignment.enrollment === 'flag' ? 'notify' : 'unenrolled';
 }
 
 /** The written arm, or `null` when there is none (or MMKV cannot read it). */
@@ -102,8 +135,35 @@ export function readHoldoutAssignment(
   return {
     arm,
     enrollment:
-      arm === 'notify' && enrollment === 'unenrolled' ? 'unenrolled' : 'flag',
+      arm === 'notify' &&
+      (enrollment === 'unenrolled' || enrollment === 'unenrolled_timeout')
+        ? enrollment
+        : 'flag',
   };
+}
+
+/**
+ * The time of the first attempt to decide the arm. The first call writes now.
+ * A stored time after now (a clock change) is moved to now. `null` when MMKV
+ * cannot keep it: then no timeout applies.
+ */
+export function readOrInitFirstAttempt(
+  storage: KeyValueStorage,
+  now: number,
+): number | null {
+  try {
+    const stored = Number(
+      storage.getString(NOTIFICATIONS_HOLDOUT_FIRST_ATTEMPT_KEY),
+    );
+    if (Number.isFinite(stored) && stored > 0 && stored <= now) return stored;
+    storage.set(NOTIFICATIONS_HOLDOUT_FIRST_ATTEMPT_KEY, String(now));
+    return storage.getString(NOTIFICATIONS_HOLDOUT_FIRST_ATTEMPT_KEY) ===
+      String(now)
+      ? now
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -183,6 +243,8 @@ export interface HoldoutEnrollmentDeps {
   consent?: ConsentSource;
   /** Default: `notificationsStorage`. */
   storage?: KeyValueStorage;
+  /** Default: `Date.now`. */
+  now?: () => number;
   /**
    * Called once when the arm is known: at once for a written arm
    * (`isNew: false`), or when this start writes it (`isNew: true`).
@@ -243,9 +305,13 @@ export function startHoldoutEnrollment(
     });
   };
 
+  const now = deps.now ?? Date.now;
+
   const evaluate = (): void => {
     if (done) return;
     try {
+      const nowMs = now();
+      const firstAttemptAt = readOrInitFirstAttempt(storage, nowMs);
       const consentState = consent.read();
       let flagValue: unknown;
       // Read the flag only with consent: a read sends the exposure event.
@@ -260,6 +326,8 @@ export function startHoldoutEnrollment(
         consent: consentState,
         analyticsAvailable,
         flagValue,
+        firstAttemptAt,
+        now: nowMs,
       });
       if (!decision) return;
       // Another root of this process can have written it meanwhile.
@@ -272,6 +340,11 @@ export function startHoldoutEnrollment(
       // Not stored: the arm stays unknown (the holdout); try again on the
       // next event.
       if (!writeHoldoutAssignment(decision, storage)) return;
+      try {
+        storage.remove(NOTIFICATIONS_HOLDOUT_FIRST_ATTEMPT_KEY);
+      } catch {
+        // Best effort: the arm is written; the time is not read again.
+      }
       stop();
       announce(decision, true);
     } catch {
