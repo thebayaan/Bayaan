@@ -45,6 +45,9 @@ export const NAV_READY_TIMEOUT_MS = 20_000;
 /** How long a play waits for the boot's session restore. */
 export const SESSION_WAIT_MS = 20_000;
 
+/** How long a tap waits for the cold-start Mushaf restore (`mushafRestoreSignal.ts`). */
+export const MUSHAF_RESTORE_WAIT_MS = 10_000;
+
 /** `DEFAULT_ACTION_IDENTIFIER` of expo-notifications: a tap on the notice. */
 export const DEFAULT_TAP_ACTION = 'expo.modules.notifications.actions.DEFAULT';
 
@@ -172,6 +175,12 @@ export interface OpenTapDeps {
   waitForNavigation: () => Promise<boolean>;
   /** Resolves once the boot restored the session (or after a time limit). */
   waitForSession: () => Promise<void>;
+  /**
+   * Resolves once the cold-start Mushaf restore of `app/_layout.tsx` is done
+   * (or after a time limit), so its `/mushaf` push cannot land on top of the
+   * screen of the tap (review of Task 16, L2).
+   */
+  waitForMushafRestore: () => Promise<unknown>;
   byId: (id: string) => Reciter | undefined;
   bySlug: (slug: string) => Reciter | undefined;
   playRecitation: (
@@ -197,6 +206,7 @@ export async function openNotificationTap(
 ): Promise<OpenTapResult> {
   try {
     if (!(await deps.waitForNavigation())) return 'no_navigator';
+    await deps.waitForMushafRestore();
     // The play and the resume need the catalog and the restored session; a
     // navigation does not, but the lookup of a recitation does.
     if (

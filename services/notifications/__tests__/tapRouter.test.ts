@@ -181,6 +181,7 @@ describe('openNotificationTap', () => {
       playRecitation: jest.fn(async () => undefined),
       resumeLastSession: jest.fn(async () => true),
       closePlayer: jest.fn(),
+      waitForMushafRestore: jest.fn(async () => true),
       ...overrides,
     } as never;
   }
@@ -268,6 +269,23 @@ describe('openNotificationTap', () => {
     const d = deps();
     await openNotificationTap(tapFor('whats_new', {kind: 'listen'}), d);
     expect(d.router.navigate).toHaveBeenCalledWith('/(tabs)/(a.home)');
+  });
+
+  it('L2: waits for the cold-start Mushaf restore before it navigates', async () => {
+    let release: () => void = () => undefined;
+    const restore = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const d = deps({waitForMushafRestore: () => restore});
+    const opened = openNotificationTap(
+      tapFor('kahf_friday', {kind: 'surah', surah: 18}),
+      d,
+    );
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+    expect(d.router.push).not.toHaveBeenCalled();
+    release();
+    await expect(opened).resolves.toBe('browse_surah');
+    expect(d.router.push).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing when the navigator never gets ready', async () => {

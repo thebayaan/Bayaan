@@ -6,11 +6,13 @@
 // import path.
 import {getReciterByIdSync, getReciterBySlug} from '@/services/dataService';
 import {waitForSessionRestored} from '@/services/car/sessionGate';
+import {whenMushafRestoreHandled} from '@/services/mushafRestoreSignal';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {closePlayerSheet, expandPlayerSheet} from '@/services/player/sheetRef';
 import {playRecitation} from '@/services/player/utils/playRecitation';
 import {
+  MUSHAF_RESTORE_WAIT_MS,
   SESSION_WAIT_MS,
   waitUntilReady,
   type OpenTapDeps,
@@ -59,6 +61,8 @@ export function appTapDeps(
     router,
     waitForNavigation: () => waitUntilReady(isNavigationReady),
     waitForSession: () => waitForSessionRestored(SESSION_WAIT_MS),
+    waitForMushafRestore: () =>
+      whenMushafRestoreHandled(MUSHAF_RESTORE_WAIT_MS),
     byId: getReciterByIdSync,
     bySlug: getReciterBySlug,
     playRecitation,
