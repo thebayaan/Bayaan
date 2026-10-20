@@ -2,12 +2,16 @@
 
 - **Scoped:** 2026-10-19 (`qariah-sprint-run`, GATE 1 approved by the owner the same day). **Re-evaluated:**
   2026-10-20, after the Sprint 47 close-out ("Re-evaluation 2026-10-20" below).
-- **Start:** NOT STARTED. The owner chose "scope only, start later". The run starts when the owner says so
-  (after the Sprint 47 beta tests). The marker `.claude/.autonomous-run` is not armed.
-- **Branch (at start):** `sprint-48-qariah-listen-notifications`, base `qariah-main` at its tip on the start day
-  (`b6da7191` on 2026-10-19).
-- **Worktree (at start):** this session worktree, `.claude/worktrees/loving-chatelet-dbeb8c` (a session hook can
-  block writes outside it, S45). Rename the branch `claude/sprint-48-scoping-fabbf2`, then merge `qariah-main` into it.
+- **Start:** 2026-10-20 (owner: "start the sprint"). The marker `.claude/.autonomous-run` is armed.
+- **Branch:** `sprint-48-qariah-listen-notifications` (renamed from `claude/sprint-48-scoping-fabbf2`).
+- **Base:** `qariah-main @ 2266d0f4`. The app could not merge it: the merge changes two sandbox-protected files
+  (`.claude/routines/qariah-daily-triage.md`, `.claude/skills/qariah-triage-loop/SKILL.md`), and the owner must
+  first confirm the pinned git origin (Help → Troubleshooting → Review Pinned Git Origins). Commit `2cd4243e` takes
+  the other 38 changed files from `origin/qariah-main` as they are. The real merge follows when the origin is
+  confirmed, at the latest before the sprint PR opens.
+- **Worktree:** this session worktree, `.claude/worktrees/loving-chatelet-dbeb8c` (a session hook can block
+  writes outside it, S45).
+- **Derive on the start day:** 3.2.2 (3259), above the Play floor 3203.
 
 ## Goal
 
@@ -21,7 +25,7 @@ from an up-to-date upstream base, and it fixes the Sprint 47 debt that the new w
 2. **"Newly Added" window:** the recitations of the last 30 days. If there are fewer than 10, the row shows the
    newest 10, so it is never empty.
 3. **Extra notification types:** both, the Friday Al-Kahf reminder and the "continue listening" nudge.
-4. **Start:** scope only. The run starts later.
+4. **Start:** scope only on 2026-10-19; the owner started the run on 2026-10-20.
 5. **Defaults that the owner did not change:**
    - iOS asks for permission after the first completed play, and from the Notifications page.
    - Android 13+ uses the permission that the app already asks for at first launch.
@@ -56,7 +60,7 @@ The Sprint 47 close-out merged PRs #642, #643, #644 and #650 after GATE 1. What 
 - **Not dropped:** each approved story stays. S48.4 (the ops console) is the one to drop if the sprint runs long:
   the S48.2 transform can run again after each upload.
 
-**Owner decisions outside this sprint** (they do not block the start):
+**Owner decisions outside this sprint** (answered 2026-10-20: 3.3.0 is TBD; PR #284 is out of the bundle and closed; the auto-sprint stays off):
 1. **The 3.3.0 production release.** The TECH_DEBT #186 hold condition fired: 3.2.x is at 100% on both stores
    (Android vc2027 since 2026-10-19). The next production release comes from `qariah-main` (Pass A, B and C, and
    this sprint). Decide when it ships.
