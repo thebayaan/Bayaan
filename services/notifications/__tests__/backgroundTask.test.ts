@@ -39,6 +39,10 @@ jest.mock('../catalogDiff', () => {
     __load: load,
   };
 });
+jest.mock('../announcementStore', () => ({
+  backgroundAnnouncementCandidate: jest.fn(async () => null),
+  recordPostedAnnouncement: jest.fn(() => true),
+}));
 jest.mock('../notificationScheduling', () => ({
   startNotificationScheduling: jest.fn(),
   setNotificationSchedulingReady: jest.fn(),
@@ -70,6 +74,10 @@ const BackgroundTask = jest.requireMock('expo-background-task') as {
   getStatusAsync: jest.Mock;
   registerTaskAsync: jest.Mock;
   unregisterTaskAsync: jest.Mock;
+};
+const announcementStore = jest.requireMock('../announcementStore') as {
+  backgroundAnnouncementCandidate: jest.Mock;
+  recordPostedAnnouncement: jest.Mock;
 };
 const scheduling = jest.requireMock('../notificationScheduling') as {
   startNotificationScheduling: jest.Mock;
@@ -166,6 +174,57 @@ describe('defineQariahCatalogTask', () => {
     TaskManager.isTaskDefined.mockReturnValue(true);
     defineQariahCatalogTask();
     expect(TaskManager.defineTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives the whats_new candidate to the background check, and records it after the post', async () => {
+    const candidate = {
+      type: 'whats_new',
+      dedupeKey: 'whats_new:2026-10-sprint48',
+    };
+    announcementStore.backgroundAnnouncementCandidate.mockResolvedValueOnce(
+      candidate,
+    );
+    catalogTask.runQariahCatalogTask.mockResolvedValueOnce({
+      source: 'background',
+      status: 'posted',
+      check: {posted: candidate},
+    });
+    defineQariahCatalogTask();
+    const executor = TaskManager.defineTask.mock
+      .calls[0][1] as () => Promise<number>;
+    await expect(executor()).resolves.toBe(1);
+    const [source, deps] = catalogTask.runQariahCatalogTask.mock.calls[0] as [
+      string,
+      {extraCandidates: () => unknown[]},
+    ];
+    expect(source).toBe('background');
+    expect(deps.extraCandidates()).toEqual([candidate]);
+    expect(announcementStore.recordPostedAnnouncement).toHaveBeenCalledWith(
+      candidate,
+      candidate,
+    );
+  });
+
+  it('gives no whats_new candidate while its switch is off', async () => {
+    const {useNotificationPrefsStore} =
+      require('../prefsStore') as typeof import('../prefsStore');
+    useNotificationPrefsStore.getState().setTypeEnabled('whats_new', false);
+    try {
+      defineQariahCatalogTask();
+      const executor = TaskManager.defineTask.mock
+        .calls[0][1] as () => Promise<number>;
+      await executor();
+      expect(
+        announcementStore.backgroundAnnouncementCandidate,
+      ).not.toHaveBeenCalled();
+      expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledWith(
+        'background',
+        {},
+      );
+      expect(announcementStore.recordPostedAnnouncement).not.toHaveBeenCalled();
+    } finally {
+      useNotificationPrefsStore.getState().setTypeEnabled('whats_new', true);
+    }
   });
 
   it('reports success and does not throw when the body throws', async () => {

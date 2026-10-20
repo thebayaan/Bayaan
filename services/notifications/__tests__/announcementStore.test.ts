@@ -5,12 +5,15 @@ import {QARIAH_ANNOUNCEMENT_ID} from '@/config/qariahAnnouncement';
 import {announcementCandidate, whatsNewCandidate} from '../announcement';
 import {
   LAST_ANNOUNCED_ID_KEY,
+  backgroundAnnouncementCandidate,
+  clearAnnouncementNotice,
   readIsFreshInstall,
   readLastAnnouncedId,
   recordForegroundAnnouncement,
+  recordPostedAnnouncement,
   writeLastAnnouncedId,
 } from '../announcementStore';
-import type {KeyValueStorage} from '../types';
+import type {KeyValueStorage, Notifier} from '../types';
 
 const ID = '2026-10-sprint48';
 const OLDER_ID = '2026-09-sprint44';
@@ -232,5 +235,102 @@ describe('recordForegroundAnnouncement', () => {
         storage: lossy,
       }),
     ).toEqual({action: 'record_and_cancel_pending', recorded: false});
+  });
+});
+
+describe('the background half (Task 16)', () => {
+  it('an upgrade with a new id gives the whats_new candidate', async () => {
+    const candidate = await backgroundAnnouncementCandidate({
+      currentId: ID,
+      storage: memoryStorage({[LAST_ANNOUNCED_ID_KEY]: OLDER_ID}),
+      readFreshInstall: async () => false,
+    });
+    expect(candidate).toEqual(whatsNewCandidate(ID));
+  });
+
+  it('gives nothing for a fresh install, the recorded id, no id, or an unreadable storage', async () => {
+    const upgrade = async () => false;
+    await expect(
+      backgroundAnnouncementCandidate({
+        currentId: ID,
+        storage: memoryStorage(),
+        readFreshInstall: async () => true,
+      }),
+    ).resolves.toBeNull();
+    await expect(
+      backgroundAnnouncementCandidate({
+        currentId: ID,
+        storage: memoryStorage({[LAST_ANNOUNCED_ID_KEY]: ID}),
+        readFreshInstall: upgrade,
+      }),
+    ).resolves.toBeNull();
+    await expect(
+      backgroundAnnouncementCandidate({
+        currentId: null,
+        storage: memoryStorage(),
+        readFreshInstall: upgrade,
+      }),
+    ).resolves.toBeNull();
+    await expect(
+      backgroundAnnouncementCandidate({
+        currentId: ID,
+        storage: unavailable,
+        readFreshInstall: upgrade,
+      }),
+    ).resolves.toBeNull();
+  });
+
+  it('records the id only when the run posted that candidate', () => {
+    const candidate = whatsNewCandidate(ID);
+    const storage = memoryStorage();
+    expect(recordPostedAnnouncement(candidate, null, storage)).toBe(false);
+    expect(
+      recordPostedAnnouncement(
+        candidate,
+        {...candidate, type: 'followed_recitation', dedupeKey: 'other'},
+        storage,
+      ),
+    ).toBe(false);
+    expect(storage.values.has(LAST_ANNOUNCED_ID_KEY)).toBe(false);
+    expect(recordPostedAnnouncement(candidate, candidate, storage)).toBe(true);
+    expect(storage.values.get(LAST_ANNOUNCED_ID_KEY)).toBe(ID);
+    // The next background run gives no candidate.
+    expect(
+      announcementCandidate({
+        currentId: ID,
+        lastAnnouncedId: readLastAnnouncedId(storage) ?? null,
+        isFreshInstall: false,
+      }),
+    ).toBeNull();
+  });
+});
+
+describe('clearAnnouncementNotice (Task 16)', () => {
+  function notifier(): Notifier & {
+    cancel: jest.Mock;
+    dismissDelivered: jest.Mock;
+  } {
+    return {
+      schedule: jest.fn(),
+      cancel: jest.fn(async () => undefined),
+      cancelByType: jest.fn(),
+      getPermission: jest.fn(),
+      dismissDelivered: jest.fn(async () => undefined),
+    };
+  }
+
+  it('cancels a pending notice and dismisses a shown one, by the notice id', async () => {
+    const fake = notifier();
+    await clearAnnouncementNotice(ID, fake);
+    expect(fake.cancel).toHaveBeenCalledWith(`whats_new:${ID}`);
+    expect(fake.dismissDelivered).toHaveBeenCalledWith(`whats_new:${ID}`);
+  });
+
+  it('dismisses also when the cancel fails, and never throws', async () => {
+    const fake = notifier();
+    fake.cancel.mockRejectedValue(new Error('native'));
+    fake.dismissDelivered.mockRejectedValue(new Error('native'));
+    await expect(clearAnnouncementNotice(ID, fake)).resolves.toBeUndefined();
+    expect(fake.dismissDelivered).toHaveBeenCalled();
   });
 });

@@ -6,15 +6,24 @@
 // - The fresh-install test: no app version was recorded before this start.
 // - The foreground record: when the user opens the app, record the id of this
 //   build, so the background task does not post the `whats_new` notice after
-//   the user saw the update pages.
+//   the user saw the update pages; and remove the notice of this id from the
+//   notification list (`clearAnnouncementNotice`).
+// - The background half: `backgroundAnnouncementCandidate` gives the
+//   `whats_new` candidate to the catalog check, and `recordPostedAnnouncement`
+//   records the id after the notice posted.
 //
 // The rule itself is `announcementAction` in `announcement.ts`. Nothing here
 // throws into its caller.
 import {QARIAH_ANNOUNCEMENT_ID} from '@/config/qariahAnnouncement';
 import {getLastSeenVersion} from '@/utils/versionUtils';
-import {announcementAction, type AnnouncementAction} from './announcement';
+import {
+  announcementAction,
+  announcementCandidate,
+  whatsNewCandidate,
+  type AnnouncementAction,
+} from './announcement';
 import {notificationsStorage} from './catalogDiff';
-import type {KeyValueStorage} from './types';
+import type {KeyValueStorage, NotificationCandidate, Notifier} from './types';
 
 export const LAST_ANNOUNCED_ID_KEY = 'last_announced_id';
 
@@ -124,10 +133,84 @@ export function recordForegroundAnnouncement(
   ) {
     return {action, recorded: false};
   }
-  // TODO(Sprint 48, Task 15/16): for `record_and_cancel_pending`, cancel a
-  // `whats_new` notice of this id that is scheduled and not shown yet
-  // (`notifier.cancel(whatsNewCandidate(currentId).dedupeKey)`; the Notifier
-  // comes in Task 15, the foreground wiring in Task 16). Store the id also
-  // when the cancel fails: the stored id stops a new post.
+  // The caller removes a pending or a shown notice of this id after this
+  // (`clearAnnouncementNotice`, `useForegroundAnnouncementRecord.ts`). The id
+  // is stored first: the stored id stops a new post, also when the removal
+  // fails.
   return {action, recorded: writeLastAnnouncedId(currentId, storage)};
+}
+
+/**
+ * Removes the `whats_new` notice of `announcementId`: a scheduled one that
+ * is not shown yet, and a shown one in the notification list (the user opened
+ * the app, so the update pages do the work). Never throws.
+ */
+export async function clearAnnouncementNotice(
+  announcementId: string,
+  notifier: Notifier,
+): Promise<void> {
+  const id = whatsNewCandidate(announcementId).dedupeKey;
+  try {
+    await notifier.cancel(id);
+  } catch {
+    // Best effort.
+  }
+  try {
+    await notifier.dismissDelivered?.(id);
+  } catch {
+    // Best effort.
+  }
+}
+
+export interface BackgroundAnnouncementDeps {
+  /** Default: `QARIAH_ANNOUNCEMENT_ID`. */
+  currentId?: string | null;
+  /** Default: the notifications MMKV. */
+  storage?: KeyValueStorage;
+  /** Default: `readIsFreshInstall`. */
+  readFreshInstall?: () => Promise<boolean>;
+}
+
+/**
+ * The `whats_new` candidate of a background run, or `null` (no id, the id is
+ * recorded, an older id, a fresh install, or the storage cannot be read).
+ * Give it to the catalog check (`extraCandidates`); after the run, call
+ * `recordPostedAnnouncement`. Never throws.
+ */
+export async function backgroundAnnouncementCandidate(
+  deps: BackgroundAnnouncementDeps = {},
+): Promise<NotificationCandidate | null> {
+  try {
+    const storage = deps.storage ?? notificationsStorage;
+    const currentId =
+      deps.currentId === undefined ? QARIAH_ANNOUNCEMENT_ID : deps.currentId;
+    const lastAnnouncedId = readLastAnnouncedId(storage);
+    if (lastAnnouncedId === undefined) return null;
+    const isFreshInstall = await (
+      deps.readFreshInstall ?? readIsFreshInstall
+    )();
+    return announcementCandidate({currentId, lastAnnouncedId, isFreshInstall});
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Records the id of `candidate` when the run posted it (`posted` is the
+ * candidate that posted). `true` when it recorded the id.
+ */
+export function recordPostedAnnouncement(
+  candidate: NotificationCandidate | null,
+  posted: NotificationCandidate | null | undefined,
+  storage: KeyValueStorage = notificationsStorage,
+): boolean {
+  if (!candidate || !posted || posted.dedupeKey !== candidate.dedupeKey) {
+    return false;
+  }
+  const prefix = 'whats_new:';
+  if (!candidate.dedupeKey.startsWith(prefix)) return false;
+  return writeLastAnnouncedId(
+    candidate.dedupeKey.slice(prefix.length),
+    storage,
+  );
 }

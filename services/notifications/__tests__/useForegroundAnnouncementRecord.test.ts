@@ -60,6 +60,38 @@ describe('startForegroundAnnouncementRecord', () => {
     jest.restoreAllMocks();
   });
 
+  it('after the record, removes the notice of the current id', async () => {
+    const start = loadStart();
+    const order: string[] = [];
+    start({
+      appState: fakeAppState('active'),
+      readFreshInstall: async () => false,
+      record: () => {
+        order.push('record');
+        return {action: 'none', recorded: false};
+      },
+      clearNotice: id => order.push(`clear:${id}`),
+      currentId: '2026-10-sprint48',
+    });
+    await settle();
+    // Also for `none`: the background run posted and recorded this id.
+    expect(order).toEqual(['record', 'clear:2026-10-sprint48']);
+  });
+
+  it('removes nothing for a build with no announcement', async () => {
+    const start = loadStart();
+    const clearNotice = jest.fn();
+    start({
+      appState: fakeAppState('active'),
+      readFreshInstall: async () => false,
+      record: () => RESULT,
+      clearNotice,
+      currentId: null,
+    });
+    await settle();
+    expect(clearNotice).not.toHaveBeenCalled();
+  });
+
   it('records at once when the app is already active', async () => {
     const start = loadStart();
     const record = jest.fn(() => RESULT);

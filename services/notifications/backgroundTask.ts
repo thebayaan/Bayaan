@@ -29,6 +29,7 @@ import {
 import type {CatalogTaskResult, CatalogTaskSource} from './catalogTask';
 import {createCatalogSnapshotStore} from './catalogDiff';
 import {isNotificationsHoldout} from './holdout';
+import type {NotificationCandidate} from './types';
 
 /** The task name (`TaskManager`). The iOS BGTask identifier is the module's own. */
 export const QARIAH_CATALOG_TASK = 'qariah-catalog-check';
@@ -68,13 +69,65 @@ function devWarn(message: string, error: unknown): void {
 async function runCatalogTask(
   source: CatalogTaskSource,
   catalog?: readonly Reciter[],
+  extraCandidates?: readonly NotificationCandidate[],
 ): Promise<CatalogTaskResult | null> {
   try {
     const {runQariahCatalogTask} = catalogTaskModule();
-    return await runQariahCatalogTask(source, catalog ? {catalog} : {});
+    return await runQariahCatalogTask(source, {
+      ...(catalog ? {catalog} : {}),
+      ...(extraCandidates && extraCandidates.length > 0
+        ? {extraCandidates: () => extraCandidates}
+        : {}),
+    });
   } catch (error) {
     devWarn(`the ${source} catalog check failed`, error);
     return null;
+  }
+}
+
+function announcementStoreModule(): typeof import('./announcementStore') {
+  return require('./announcementStore') as typeof import('./announcementStore');
+}
+
+/**
+ * The background run (S48.6 and S48.8): the `whats_new` notice of this
+ * build's announcement goes to the check as one more candidate (only when
+ * its switch is on, so a user who turned it off does not download the
+ * catalog on each run for nothing); when the check posts it, the id is
+ * recorded, so it posts once. The foreground check never gets it: a user who
+ * opens the app sees the update pages. Never throws.
+ */
+async function runBackgroundCheck(): Promise<void> {
+  let announcement: NotificationCandidate | null = null;
+  try {
+    const {getHydratedNotificationPrefs} =
+      require('./prefsStore') as typeof import('./prefsStore');
+    const prefs = await getHydratedNotificationPrefs();
+    if (prefs?.whats_new === true) {
+      announcement =
+        await announcementStoreModule().backgroundAnnouncementCandidate();
+    }
+  } catch (error) {
+    devWarn('the announcement candidate failed', error);
+  }
+  const result = await runCatalogTask(
+    'background',
+    undefined,
+    announcement ? [announcement] : undefined,
+  );
+  if (!announcement) return;
+  try {
+    const recorded = announcementStoreModule().recordPostedAnnouncement(
+      announcement,
+      result?.check?.posted,
+    );
+    if (__DEV__ && recorded) {
+      console.log(
+        `[notifications] announcement posted: ${announcement.dedupeKey}`,
+      );
+    }
+  } catch (error) {
+    devWarn('the announcement record failed', error);
   }
 }
 
@@ -88,7 +141,7 @@ export function defineQariahCatalogTask(): void {
   try {
     if (TaskManager.isTaskDefined(QARIAH_CATALOG_TASK)) return;
     TaskManager.defineTask(QARIAH_CATALOG_TASK, async () => {
-      await runCatalogTask('background');
+      await runBackgroundCheck();
       try {
         return backgroundTaskModule().BackgroundTaskResult.Success;
       } catch {
