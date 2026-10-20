@@ -2,7 +2,8 @@
 //
 // Signals snapshot section `listens`: cumulative listens since launch, v1 and
 // v2, for the first chart of the Overview page
-// (planning/signals-anr-listens-design.md, section 3).
+// (planning/signals-anr-listens-design.md, section 3, and its "Decisions from
+// the test-plan review (2026-10-20)", which replace the text above them).
 //
 // A LISTEN = a recitation started:
 //   v1  one play report: a `recitationstatistics` document in the v1 database
@@ -12,27 +13,32 @@
 // sides count starts.
 //
 // THE DATA
-//   v1Before  {plays, through: '2026-02-28'}: the v1 plays before March 2026,
-//             which have no dates. An estimate: the v1 lifetime counter (the
-//             sum of recitations.play_count) minus every dated play from
-//             2026-03-01 00:00 LA to run time. The plays after dataThrough
-//             are in the lifetime counter too, so they are taken out with the
-//             dated days. The page shows it as one starting block.
-//   days      LA calendar days from 2026-03-01 to dataThrough
-//   total     {v1: [plays per day], v2: [plays per day]}
-//   splits    platform, maker, model, os, version (v2 only) and country (v1
-//             and v2): {keys, v2: {<key>: [plays per day]}} (+ v1 for
-//             country). The top 12 keys by total plays keep their key in that
-//             order; the rest go to `other` (the last key).
+//   v1Before    {plays, through}: the v1 plays with no date in the series. An
+//               estimate: the v1 lifetime counter (the sum of
+//               recitations.play_count) minus every dated play from the first
+//               dated record (on or after 2026-03-01) to run time, both read in
+//               the same run. New plays add to both, so a rerun keeps it about
+//               the same. The 2022 documents count inside it. through = the day
+//               before the first dated day.
+//   days        LA calendar days from the first dated v1 record (2026-03-10)
+//               to dataThrough
+//   total       {v1: [plays per day], v2: [plays per day]}
+//   cumulative  {v1: [...], v2: [...]}: the exact running totals of `total`,
+//               computed here from the exact daily counts (the page draws
+//               these; v1Before is the base below them)
+//   splits      platform, maker, model, os, version (v2 only) and country (v1
+//               and v2): {keys, v2: {<key>: [...]}, cumulative: {v2: {...}}}
+//               (+ v1 for country). The top 12 keys by total plays keep their
+//               key, in that order; `other` is always the last key.
+// Every array has the length of `days` (v2 is 0 before its first event).
 //
-// SUPPRESSION. A daily count from 1 to 4 is "<5". A v2 count is also "<5"
-// when 1 to 4 installs sent it (the event-count rule, lib/rules.mjs
-// eventCell). v1 has no installs, so a v1 count follows the 1-to-4 rule.
+// SUPPRESSION. The cell rule: a count from 1 to 4 is "<5", for a daily count
+// and for each cumulative value (decision G-L4, G-L10).
 //
 // PRIVACY. Counts only. The v1 queries group by the LA day and requestCountry
 // only: they never read, group by or return clientIp, so no IP address
-// leaves the database. Country is computed here; the page hides it until the
-// privacy policy mentions location and IP (decision D6).
+// leaves the database. Country is computed here; the page and its API hide it
+// until the privacy policy covers location and IP (decision D6, G-D6).
 //
 // SOURCES, read-only: PostHog HogQL with the ingestion cut-off ctx.asOfSQL
 // (from 2026-05-01, V2_FROM; two queries for each chunk of 16 days, one after
@@ -47,7 +53,6 @@ import {
   addDays,
   cell,
   dayRange,
-  eventCell,
   laDaySQL,
   laDaysWhere,
   OWNER_TZ,
@@ -62,8 +67,11 @@ import {makerLabel, SCAN_FROM} from './weekly.mjs';
 
 export const name = 'listens';
 export const required = false;
+// The v1 aggregation reads the documents from this LA day on. The first one
+// is on 2026-03-10 (checked 2026-10-19); FIRST_V1_DAY is the start of `days`
+// when the v1 database cannot be read.
 export const START = '2026-03-01';
-export const BEFORE_THROUGH = '2026-02-28';
+export const FIRST_V1_DAY = '2026-03-10';
 export const TOP_N = 12;
 export const DIMS = ['platform', 'maker', 'model', 'os', 'version', 'country'];
 export const MAX_TIME_MS = 60_000;
@@ -75,31 +83,32 @@ export const SOURCE =
 export const DEFINITIONS = {
   listen:
     'a recitation started: a v1 play report (one recitationstatistics document, play_count 1, since March 2026) or a v2 playback_started event (lab excluded). v1 has no event like the v2 "heard properly" (meaningful_listen)',
-  v1Before: `an estimate of the v1 plays before March 2026, which have no dates: the sum of recitations.play_count (the v1 lifetime counter) at run time minus the play_count of every recitationstatistics document created from ${START} 00:00 LA to run time (the dated days, and the plays after dataThrough, which the lifetime counter also holds). The page shows it as one block "v1 before March 2026 (no dates)"`,
-  days: `LA calendar days from ${START} to dataThrough. v2 starts at its first organic event: its days before are 0 (the v2 queries start at 2026-05-01; PostHog holds no earlier event)`,
+  v1Before:
+    'an estimate of the v1 plays that have no date in the series: the sum of recitations.play_count (the v1 lifetime counter) minus the play_count of every recitationstatistics document from the first dated record (on or after 2026-03-01 LA) to run time, both read in the same run (new plays add to both). The 2022 documents count inside it. through = the day before the first dated day. The page shows it as one block "v1 before March 2026 (no dates)"',
+  days: 'LA calendar days from the first dated v1 record (2026-03-10) to dataThrough. Every array has this length. v2 is 0 before its first organic event (the v2 queries start at 2026-05-01; PostHog holds no earlier event)',
   total:
     'plays per day. v1 = the play_count of the recitationstatistics documents by the LA day of created_at; v2 = playback_started events by the LA day of the event, all versions, lab excluded, events received by asOf',
-  splits: `each split keeps the top ${TOP_N} keys by total plays (v1 + v2 for country) in that order and puts the rest in "other" (the last key, when it has plays). A missing value is "unknown", a key like any other. v1 has no device or version data, so only country has a v1 part`,
+  cumulative:
+    'the exact running totals of the daily plays, computed by the snapshot from the exact counts (the cell rule then applies to each value). The chart stacks v1Before.plays, cumulative.v1 and cumulative.v2',
+  splits: `each split keeps the top ${TOP_N} keys by total plays (v1 + v2 together for country) in that order, then "other" (always the last key) for the rest. A missing value is "unknown", a key like any other. Each event counts under its own properties. v1 has no device or version data, so only country has a v1 part`,
   platform: '$os_name: iOS (iPadOS included), Android, unknown',
-  maker:
-    '$device_manufacturer, case folded, without a "Mobile Limited" suffix',
+  maker: '$device_manufacturer, case folded, without a "Mobile Limited" suffix',
   model:
     '$device_name: the device model (for example "iPhone 15 Pro"); lab devices are excluded',
   os: '$os_name and the major part of $os_version ("iOS 26", "iPadOS 18", "Android 16")',
-  version:
-    '$app_version of the event; v2 only (the page can show v1 as one key "v1" from total.v1)',
+  version: '$app_version of the event; v2 only',
   country:
-    'v1 = requestCountry of the play report; v2 = $geoip_country_name (PostHog GeoIP). The page hides it until the privacy policy mentions location and IP (D6). No IP address leaves the v1 database',
+    'v1 = requestCountry of the play report; v2 = $geoip_country_name (PostHog GeoIP). The page and its API hide it until the privacy policy covers location and IP (D6). No IP address leaves the v1 database',
   suppression:
-    'a daily count from 1 to 4 is "<5"; a v2 count is "<5" also when 1 to 4 installs sent it (the event-count rule); v1 has no installs, so a v1 count is "<5" when it is 1 to 4. A total over days that holds a "<5" day is a lower bound',
+    'the cell rule: a daily count or a cumulative value from 1 to 4 is "<5"; 0 stays 0',
 };
 
 // ---------------------------------------------------------------------------
 // Schema
 // ---------------------------------------------------------------------------
 
-const EV = {$ref: '#/$defs/eventCell'};
-const series = {type: 'array', items: EV};
+const C = {$ref: '#/$defs/cell'};
+const series = {type: 'array', items: C};
 const seriesOrNull = {anyOf: [series, {type: 'null'}]};
 const byKey = {type: 'object', additionalProperties: series};
 const byKeyOrNull = {anyOf: [byKey, {type: 'null'}]};
@@ -109,8 +118,15 @@ const obj = (props, req = Object.keys(props)) => ({
   additionalProperties: false,
   properties: props,
 });
-const keys = {type: 'array', items: {type: 'string'}, maxItems: TOP_N + 1};
-const splitV2 = obj({keys, v2: byKey});
+const keys = {
+  type: 'array',
+  items: {type: 'string'},
+  minItems: 1,
+  maxItems: TOP_N + 1,
+};
+const laDate = {$ref: '#/$defs/laDate'};
+const splitV2 = obj({keys, v2: byKey, cumulative: obj({v2: byKey})});
+const sums = obj({v1: seriesOrNull, v2: series});
 
 export const schema = obj({
   definitions: obj(
@@ -118,19 +134,22 @@ export const schema = obj({
       Object.keys(DEFINITIONS).map(k => [k, {type: 'string'}]),
     ),
   ),
-  v1Before: obj({
-    plays: {anyOf: [EV, {type: 'null'}]},
-    through: {const: BEFORE_THROUGH},
-  }),
-  days: {type: 'array', items: {$ref: '#/$defs/laDate'}, minItems: 1},
-  total: obj({v1: seriesOrNull, v2: series}),
+  v1Before: obj({plays: {anyOf: [C, {type: 'null'}]}, through: laDate}),
+  days: {type: 'array', items: laDate, minItems: 1},
+  total: sums,
+  cumulative: sums,
   splits: obj({
     platform: splitV2,
     maker: splitV2,
     model: splitV2,
     os: splitV2,
     version: splitV2,
-    country: obj({keys, v1: byKeyOrNull, v2: byKey}),
+    country: obj({
+      keys,
+      v1: byKeyOrNull,
+      v2: byKey,
+      cumulative: obj({v1: byKeyOrNull, v2: byKey}),
+    }),
   }),
 });
 
@@ -142,9 +161,10 @@ const P = k => `properties.${k}`;
 const str = c => `ifNull(${c}, '')`;
 
 /**
- * The raw columns of one install on one LA day, with its plays. Grouping the
- * events first keeps the string work (the maker regex, the OS major) off the
- * per-event path: it runs on these rows only.
+ * The raw columns of one install on one LA day, with its plays. Each event
+ * keeps its own properties. Grouping the events first keeps the string work
+ * (the maker regex, the OS major) off the per-event path: it runs on these
+ * rows only.
  */
 export function v2Inner(from, to, asOfWhere = 'true') {
   return `SELECT ${laDaySQL()} AS day, person_id,
@@ -171,7 +191,7 @@ export const KEY_SQL = {
 };
 
 const keyed = (from, to, asOfWhere) =>
-  `SELECT day, person_id, n,
+  `SELECT day, n,
          ${DIMS.map(d => `${KEY_SQL[d]} AS k_${d}`).join(',\n         ')}
        FROM (${v2Inner(from, to, asOfWhere)})`;
 
@@ -179,17 +199,9 @@ const keyed = (from, to, asOfWhere) =>
  * The LA days from..to in chunks of CHUNK_DAYS. One query over all the days
  * hit the PostHog execution limit (HTTP 504 after about 10 s on 2026-10-19:
  * the cut-off on created_at makes the scan slow); a 31-day chunk took 2 to
- * 12 s. A day is in one chunk only, so the plays add up and the installs of
- * a day stay exact.
+ * 12 s. A day is in one chunk only, so the plays add up exactly.
  */
 export const CHUNK_DAYS = 16;
-
-/**
- * The first day the v2 queries scan. The PostHog project holds no event
- * before 2026-05-07 UTC (weekly.mjs SCAN_FROM), so the v2 days before it are
- * 0 without a query.
- */
-export const V2_FROM = SCAN_FROM > START ? SCAN_FROM : START;
 export function chunks(from, to, size = CHUNK_DAYS) {
   const out = [];
   for (let a = from; a <= to; a = addDays(a, size)) {
@@ -198,6 +210,13 @@ export function chunks(from, to, size = CHUNK_DAYS) {
   }
   return out;
 }
+
+/**
+ * The first day the v2 queries scan. The PostHog project holds no event
+ * before 2026-05-07 UTC (weekly.mjs SCAN_FROM), so the v2 days before it are
+ * 0 without a query.
+ */
+export const V2_FROM = SCAN_FROM > START ? SCAN_FROM : START;
 
 /** HogQL: total plays of each key of each split, LA days from..to. */
 export function rankQuery(from, to, asOfWhere = 'true') {
@@ -212,11 +231,12 @@ export function rankQuery(from, to, asOfWhere = 'true') {
 // A key that goes back into a query as a literal. A key with a backslash or a
 // control character is never kept (it goes to "other"), so no escape but the
 // quote (sqlList) is needed.
+// eslint-disable-next-line no-control-regex -- the control characters are the point
 const SAFE_KEY = /^[^\\\u0000-\u001f]*$/;
 
 /**
- * HogQL: plays and installs per LA day (from..to) for `total` and for each
- * kept key of each split; every other key of a split counts as `other`.
+ * HogQL: plays per LA day (from..to) for `total` and for each kept key of
+ * each split; every other key of a split counts as `other`.
  * kept: {<dim>: [keys]} (for maker: the case-folded key, as KEY_SQL).
  */
 export function dailyQuery(from, to, asOfWhere, kept) {
@@ -225,7 +245,7 @@ export function dailyQuery(from, to, asOfWhere, kept) {
     return `dim = '${d}', ${ks.length ? `if(key IN (${sqlList(ks)}), key, 'other')` : "'other'"}`;
   };
   return `SELECT dim, multiIf(dim = 'total', 'total', ${DIMS.map(branch).join(', ')}, 'other') AS k,
-       toString(day) AS d, sum(n) AS plays, uniq(person_id) AS installs
+       toString(day) AS d, sum(n) AS plays
      FROM (${keyed(from, to, asOfWhere)})
      ARRAY JOIN ['total', ${DIMS.map(d => `'${d}'`).join(', ')}] AS dim,
                 ['total', ${DIMS.map(d => `k_${d}`).join(', ')}] AS key
@@ -273,8 +293,9 @@ const countryKey = c => {
 
 /**
  * Run the two v1 aggregations through the read-only door (readOnlyDb).
- * → {lifetime, dated, after, before, byDay: Map(day → Map(country → plays))}
- *   dated = the plays from START to dataThrough; after = the plays after
+ * → {lifetime, dated, after, before, firstDay, byDay: Map(day → Map(country
+ *   → plays))}. firstDay = the LA day of the first dated record on or after
+ *   START; dated = its plays to dataThrough; after = the plays after
  *   dataThrough (today so far); before = lifetime − dated − after.
  */
 export async function measureV1(db, dataThrough) {
@@ -288,14 +309,16 @@ export async function measureV1(db, dataThrough) {
   const byDay = new Map();
   let dated = 0;
   let after = 0;
+  let firstDay = null;
   for (const r of rows) {
     const day = String(r?._id?.day || '');
     const n = Number(r?.plays) || 0;
+    if (day < START) continue; // not possible with the $match; ignore
+    if (!firstDay || day < firstDay) firstDay = day;
     if (day > dataThrough) {
       after += n;
       continue;
     }
-    if (day < START) continue; // not possible with the $match; ignore
     dated += n;
     const m = byDay.get(day) || new Map();
     const c = countryKey(r._id.country);
@@ -303,7 +326,14 @@ export async function measureV1(db, dataThrough) {
     byDay.set(day, m);
   }
   const lifetime = Number(life?.plays) || 0;
-  return {lifetime, dated, after, before: lifetime - dated - after, byDay};
+  return {
+    lifetime,
+    dated,
+    after,
+    before: lifetime - dated - after,
+    firstDay,
+    byDay,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -340,26 +370,35 @@ export function topKeys(rankRows, v1 = null) {
 
 const label = (dim, key) => (dim === 'maker' ? makerLabel(key) : key);
 
+/** The running total of an exact daily series. */
+export function runningTotal(daily) {
+  let s = 0;
+  return daily.map(n => (s += Number(n) || 0));
+}
+
+/** The first LA day of the series: the first dated v1 record. */
+export const firstDayOf = v1 => v1?.firstDay || FIRST_V1_DAY;
+
 /**
  * Everything → the section data.
- * @param o {days, kept, dailyRows: [dim, k, day, plays, installs], v1|null}
+ * @param o {days, kept, dailyRows: [dim, k, day, plays], v1|null}
  */
 export function shape({days, kept, dailyRows, v1}) {
   const idx = new Map(days.map((d, i) => [d, i]));
   const zeros = () => days.map(() => 0);
-  // v2[dim][key] = {plays: [], installs: []}
-  const v2 = {total: new Map(), ...Object.fromEntries(DIMS.map(d => [d, new Map()]))};
-  for (const [dim, k, day, plays, installs] of dailyRows || []) {
+  // Exact daily plays: v2[dim] = Map(key → [plays per day]).
+  const v2 = {
+    total: new Map(),
+    ...Object.fromEntries(DIMS.map(d => [d, new Map()])),
+  };
+  for (const [dim, k, day, plays] of dailyRows || []) {
     const i = idx.get(String(day).slice(0, 10));
     const m = v2[dim];
     if (i === undefined || !m) continue;
     const key = String(k);
-    if (!m.has(key)) m.set(key, {plays: zeros(), installs: zeros()});
-    m.get(key).plays[i] += Number(plays) || 0;
-    m.get(key).installs[i] += Number(installs) || 0;
+    if (!m.has(key)) m.set(key, zeros());
+    m.get(key)[i] += Number(plays) || 0;
   }
-  const v2Series = s =>
-    s ? s.plays.map((n, i) => eventCell(n, s.installs[i])) : days.map(() => 0);
 
   // v1 per country, mapped to the kept keys.
   const v1Country = new Map();
@@ -378,45 +417,45 @@ export function shape({days, kept, dailyRows, v1}) {
     }
   }
 
+  const cells = a => a.map(cell);
+  const cumCells = a => runningTotal(a).map(cell);
   const split = dim => {
     const m = v2[dim];
-    const ks = [...(kept[dim] || [])];
-    const hasOther =
-      (m.get('other')?.plays || []).some(n => n > 0) ||
-      (dim === 'country' && (v1Country.get('other') || []).some(n => n > 0));
-    if (hasOther) ks.push('other');
+    // `other` is always the last key (G-L7), with zeros when nothing is left.
+    const ks = [...(kept[dim] || []), 'other'];
+    const exact = k => m.get(k) || zeros();
     const out = {
       keys: ks.map(k => label(dim, k)),
-      v2: Object.fromEntries(ks.map(k => [label(dim, k), v2Series(m.get(k))])),
+      v2: Object.fromEntries(ks.map(k => [label(dim, k), cells(exact(k))])),
     };
-    if (dim === 'country')
-      out.v1 = v1
-        ? Object.fromEntries(
-            ks.map(k => [k, (v1Country.get(k) || zeros()).map(cell)]),
-          )
-        : null;
-    return out;
+    const cum = {
+      v2: Object.fromEntries(ks.map(k => [label(dim, k), cumCells(exact(k))])),
+    };
+    if (dim !== 'country') return {...out, cumulative: cum};
+    const v1Of = k => v1Country.get(k) || zeros();
+    return {
+      keys: out.keys,
+      v1: v1 ? Object.fromEntries(ks.map(k => [k, cells(v1Of(k))])) : null,
+      v2: out.v2,
+      cumulative: {
+        v1: v1 ? Object.fromEntries(ks.map(k => [k, cumCells(v1Of(k))])) : null,
+        v2: cum.v2,
+      },
+    };
   };
 
   const before = v1 && v1.before >= 0 ? v1.before : null;
+  const v2Total = v2.total.get('total') || zeros();
   return {
     definitions: DEFINITIONS,
-    v1Before: {plays: before === null ? null : cell(before), through: BEFORE_THROUGH},
-    days,
-    total: {
-      v1: v1 ? v1Total.map(cell) : null,
-      v2: v2Series(v2.total.get('total')),
+    v1Before: {
+      plays: before === null ? null : cell(before),
+      through: addDays(days[0], -1),
     },
-    splits: Object.fromEntries(
-      DIMS.map(d => {
-        const s = split(d);
-        // Fixed key order inside each split object: keys, v1 (country), v2.
-        return [
-          d,
-          d === 'country' ? {keys: s.keys, v1: s.v1, v2: s.v2} : s,
-        ];
-      }),
-    ),
+    days,
+    total: {v1: v1 ? cells(v1Total) : null, v2: cells(v2Total)},
+    cumulative: {v1: v1 ? cumCells(v1Total) : null, v2: cumCells(v2Total)},
+    splits: Object.fromEntries(DIMS.map(d => [d, split(d)])),
   };
 }
 
@@ -469,7 +508,6 @@ async function readV1(ctx, connect, notes) {
  */
 export async function collect(ctx, {connect = connectV1} = {}) {
   const to = ctx.dataThrough;
-  const days = dayRange(START, to);
   const notes = [];
   const asOf = ctx.asOfSQL || 'true';
   const parts = chunks(V2_FROM, to);
@@ -497,6 +535,7 @@ export async function collect(ctx, {connect = connectV1} = {}) {
         limit: DAILY_LIMIT,
       })),
     );
+  const days = dayRange(firstDayOf(v1), to);
   // The local-dev override note is a warning, not a gap.
   const gaps = notes.filter(n => !/local-dev override/.test(n));
   return {

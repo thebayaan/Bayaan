@@ -151,3 +151,22 @@ These replace any text above that disagrees.
 | G-D6 | Country is computed in the snapshot. While the privacy policy does not cover location and IP, **the API removes `listens.splits.country`** before it sends the file (a server-side switch, default off), and the page hides it. The snapshot's `rules.privacy` text says so. |
 | G-R1, G-R2 | `active-rollout.json` is updated (PR #641: `active: false`, 100%). The BLOCKING copy rules in the routine prompt, the triage-loop skill and `rampCheck` change to the new card. |
 | G-X1 | `setAt` is 2026-10-19. |
+
+## Where the build is (qariah-v2, 2026-10-20)
+
+| Part | Files |
+|---|---|
+| FREEZES (ANR) block, verdict, week fetch | `scripts/lib/anr-card.mjs` (`renderAnrCard`, `freezeVerdict`, `freezeOptions`, `fetchSentryWeek`, `fetchPlayAnr` with `codes`), `scripts/daily-card.mjs` |
+| Snapshot `card` week | `scripts/signals/sections/card.mjs` (`shapeWeek`) |
+| Focus `metric` kind | `scripts/signals/sections/focus.mjs`, `docs/operations/brief-focus.json` |
+| `listens` section | `scripts/signals/sections/listens.mjs`; the shared v1 guard `openGuardedDb` in `scripts/signals/lib/v1-db.mjs` |
+| Copy rules | `.claude/routines/qariah-daily-triage.md` (step 5), `.claude/skills/qariah-triage-loop/SKILL.md` (Step 1.5 item 9), `docs/operations/active-rollout.json` (`stopConditions`, `rampCheck`) |
+| Tests | `scripts/__tests__/anr-card.test.mjs`, `signals-ops.test.mjs`, `signals-listens.test.mjs` |
+
+Two details the table above leaves open, as built:
+
+- The listens v2 queries run in chunks of 16 LA days from 2026-05-01: one query over all the days hit PostHog's
+  execution limit (HTTP 504 after about 10 s), because the cut-off on `created_at` makes the scan slow.
+- Google's score keeps the design's first line (`Google's score 2.19% · limit 0.47% · OVER`, 43 columns) and
+  names its window on the second line (`(7-day; a sample of users; data to 10-15)`): the label does not fit on
+  the first line in 44 columns.

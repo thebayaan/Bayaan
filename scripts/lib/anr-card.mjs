@@ -149,6 +149,9 @@ export function latestV2Hang(body, minVersion = IOS_V2_MIN_VERSION) {
 const mmdd = d => String(d).slice(5, 10);
 
 // --- the FREEZES (ANR) block ---------------------------------------------------
+//
+// planning/signals-anr-listens-design.md section 1 and its "Decisions from the
+// test-plan review (2026-10-20)", which replace the text above them.
 
 // The card's phone width.
 const W = 44;
@@ -158,66 +161,71 @@ const W = 44;
 const SMALL_MAX = 4;
 const isSmall = n => n >= 1 && n <= SMALL_MAX;
 
-// The verdict rule (owner, 2026-10-20): BETTER when this week's share is at
-// most 80% of last week's, WORSE when it is at least 120%, else SAME.
-export const BETTER_AT_MOST = 0.8;
-export const WORSE_AT_LEAST = 1.2;
+// The verdict rule (owner, 2026-10-20, G-V1): with a of b users this week and
+// c of d the week before, BETTER when 5·a·d <= 4·c·b (at most 80% of last
+// week's share), WORSE when 5·a·d >= 6·c·b (at least 120%), else SAME.
+// TOO FEW when a < 5 and c < 5.
 export const TOO_FEW_BELOW = 5;
 
 /**
  * The fixed verdict of one platform's 7-day freeze share.
- * w: {users, frozeUsers, prevUsers, prevFrozeUsers} (exact counts).
- * → 'TOO FEW' when both weeks have fewer than 5 users who froze;
- *   'NO DATA' when a week has no session users (no share to compare);
- *   else 'BETTER' | 'WORSE' | 'SAME'.
- * The comparison is done on integers (cross-multiplied), so a share of
- * exactly 80% or 120% of last week's is judged without a rounding error.
+ * w: {users, frozeUsers, prevUsers, prevFrozeUsers} (exact counts; a/b this
+ *   week = frozeUsers/users, c/d the week before = prevFrozeUsers/prevUsers).
+ * → 'TOO FEW' when both weeks have fewer than 5 users who froze; else
+ *   'BETTER' | 'WORSE' | 'SAME' by integer arithmetic only, so a share of
+ *   exactly 80% or 120% of last week's has no rounding error. Last week 0 and
+ *   this week 5 or more is WORSE. 'NO DATA' when a week has no session users
+ *   (fetchSentryWeek marks such a platform unavailable, so the card never
+ *   prints it).
  */
 export function freezeVerdict(w) {
-  const u = Number(w && w.users) || 0;
-  const f = Number(w && w.frozeUsers) || 0;
-  const pu = Number(w && w.prevUsers) || 0;
-  const pf = Number(w && w.prevFrozeUsers) || 0;
-  if (f < TOO_FEW_BELOW && pf < TOO_FEW_BELOW) return 'TOO FEW';
-  if (!u || !pu) return 'NO DATA';
-  // share = f/u, prev = pf/pu. share <= 0.8 prev  <=>  10 f pu <= 8 pf u.
-  const now = 10 * f * pu;
-  const prev = pf * u;
-  if (now <= Math.round(BETTER_AT_MOST * 10) * prev) return 'BETTER';
-  if (now >= Math.round(WORSE_AT_LEAST * 10) * prev) return 'WORSE';
+  const b = Number(w && w.users) || 0;
+  const a = Number(w && w.frozeUsers) || 0;
+  const d = Number(w && w.prevUsers) || 0;
+  const c = Number(w && w.prevFrozeUsers) || 0;
+  if (a < TOO_FEW_BELOW && c < TOO_FEW_BELOW) return 'TOO FEW';
+  if (!b || !d) return 'NO DATA';
+  if (5 * a * d <= 4 * c * b) return 'BETTER';
+  if (5 * a * d >= 6 * c * b) return 'WORSE';
   return 'SAME';
 }
 
-// A share with one decimal: 0.0042 → "0.4%".
-const share1 = (n, d) => `${((n / d) * 100).toFixed(1)}%`;
+// A share for the card: "0%" for 0, else one decimal ("0.4%"). The caller
+// prints no share for a count from 1 to 4.
+const shareText = (n, d) => (n ? `${((n / d) * 100).toFixed(1)}%` : '0%');
 
-// Google's score: one decimal from 1%, two below it, so a value near the
-// 0.47% limit is not rounded across it ("0.45%", not "0.5%").
-export const scorePct = v =>
-  `${(v * 100).toFixed(v < 0.01 ? 2 : 1)}%`;
+// Google's score: always two decimals ("2.19%", G-G1).
+export const scorePct = v => `${(v * 100).toFixed(2)}%`;
 
-// "3 of 707 users froze (0.4%)" or "fewer than 5 of 707 users froze".
+/**
+ * OVER or UNDER Google's limit (G-G2): OVER when the rate rounded to 4
+ * decimals is above 0.0047; exactly 0.47% is UNDER. Integer compare, so
+ * 0.0047000001 is not OVER.
+ */
+export const overLimit = (rate, limit = PLAY_BAD_BAR) =>
+  Math.round(rate * 1e4) > Math.round(limit * 1e4);
+
+// "15 of 1496 users froze (1.0%)", "fewer than 5 of 707 users froze" or
+// "0 of 707 users froze (0%)".
 function countLine(p) {
-  if (!p.users) return 'no users in Sentry sessions';
   if (isSmall(p.frozeUsers)) return `fewer than 5 of ${p.users} users froze`;
-  return `${p.frozeUsers} of ${p.users} users froze (${share1(p.frozeUsers, p.users)})`;
+  return `${p.frozeUsers} of ${p.users} users froze (${shareText(p.frozeUsers, p.users)})`;
 }
 
 // "week before 1.4% · BETTER" or "week before: fewer than 5 · TOO FEW".
 function weekBeforeLine(p) {
-  const v = freezeVerdict(p);
-  if (!p.prevUsers) return `week before: no users · ${v}`;
+  const v = p.verdict || freezeVerdict(p);
   if (isSmall(p.prevFrozeUsers)) return `week before: fewer than 5 · ${v}`;
-  return `week before ${share1(p.prevFrozeUsers, p.prevUsers)} · ${v}`;
+  return `week before ${shareText(p.prevFrozeUsers, p.prevUsers)} · ${v}`;
 }
 
 // "2027 0.4% · 1717 1.4%": this week's share of each production build.
-function perBuildLine(perBuild) {
-  return perBuild
+function byBuildLine(byBuild) {
+  return byBuild
     .map(b => {
       if (!b.users) return `${b.build} no users`;
       if (isSmall(b.frozeUsers)) return `${b.build} fewer than 5`;
-      return `${b.build} ${share1(b.frozeUsers, b.users)}`;
+      return `${b.build} ${shareText(b.frozeUsers, b.users)}`;
     })
     .join(' · ');
 }
@@ -244,71 +252,77 @@ function wrapTo(text, indent) {
  *   builds        the production builds (card-layout.mjs cardBuilds)
  *   abConditions  ab-card.mjs blockingStopConditions() of the A/B model ([]
  *                 when no A/B runs)
- * → {staged, abFailed}: staged = active and two or more Android production
- *   builds; abFailed = the labels of the FAIL conditions, only while active.
+ * → {staged, abFailed, abNoData}, all off while the rollout is not active:
+ *   staged = two or more Android production builds; abFailed = the labels of
+ *   the FAIL conditions; abNoData = a blocking condition has NO DATA.
  */
 export function freezeOptions({active, builds = [], abConditions = []}) {
   const android = builds.filter(b => b.platform === 'Android');
+  const on = !!active;
   return {
-    staged: !!active && android.length >= 2,
-    abFailed: active
+    staged: on && android.length >= 2,
+    abFailed: on
       ? abConditions.filter(c => c.state === 'FAIL').map(c => c.label)
       : [],
+    abNoData: on && abConditions.some(c => c.state === 'NO DATA'),
   };
 }
 
 /**
- * The card's FREEZES (ANR) block (planning/signals-anr-listens-design.md,
- * section 1). 44 columns.
+ * The card's FREEZES (ANR) block. Every line fits 44 columns.
  *
  * model: {play, sentry, appStore} from collectAnr(); the block reads
- *   sentry.week (fetchSentryWeek) and play (fetchPlayAnr). A source that is
- *   null (no key) or carries `error` prints `unavailable`, never 0.
+ *   sentry.week (fetchSentryWeek) and play (fetchPlayAnr, the production
+ *   versionCodes pooled). A source that is null (no key), carries `error`, or
+ *   a platform that is {unavailable: true} prints `unavailable` on its own
+ *   line, never 0.
  * opts.staged:   a staged rollout runs (active-rollout.json `active: true` and
  *   two Android production builds): one more line gives each build's share.
  * opts.abFailed: the labels of the blocking A/B stop conditions that FAIL
- *   while the rollout is active: one ⛔ line at the top of the block.
+ *   while the rollout is active: one ⛔ line for each, directly under the
+ *   header.
+ * opts.abNoData: while active, a blocking condition has NO DATA: the line
+ *   `A/B check: no data` under the header.
  * The App Store hang rate stays in the JSON only (the Engagement page shows
  * it under Details).
  */
-export function renderAnrCard(model, {staged = false, abFailed = []} = {}) {
+export function renderAnrCard(
+  model,
+  {staged = false, abFailed = [], abNoData = false} = {},
+) {
   const {play, sentry} = model || {};
-  const L = [];
-  if (abFailed.length)
-    L.push(
-      ...wrapTo(
-        `⛔ A/B: ${abFailed.join(', ')} FAILED — see the Engagement page`,
-        '  ',
-      ),
-    );
-  L.push('FREEZES (ANR) · last 7 days');
+  const L = ['FREEZES (ANR) · last 7 days'];
+  for (const label of abFailed)
+    L.push(...wrapTo(`⛔ A/B: ${label} FAILED · see page`, '  '));
+  if (abNoData) L.push('A/B check: no data');
   const week = sentry && sentry.week && !sentry.week.error ? sentry.week : null;
 
-  const platform = (label, p, extra) => {
+  const platform = (label, p) => {
     const head = label.padEnd(9);
-    if (!week) L.push(`${head}unavailable`);
-    else {
-      L.push(...wrapTo(`${head}${countLine(p)}`, ' '.repeat(9)));
-      L.push(...wrapTo(`${' '.repeat(9)}${weekBeforeLine(p)}`, ' '.repeat(9)));
-      if (staged && (p.perBuild || []).length >= 2)
-        L.push(...wrapTo(`  ${perBuildLine(p.perBuild)}`, '  '));
+    const pad = ' '.repeat(9);
+    if (!p || p.unavailable) {
+      L.push(`${head}unavailable`);
+      return;
     }
-    if (extra) extra();
+    L.push(...wrapTo(`${head}${countLine(p)}`, pad));
+    L.push(...wrapTo(`${pad}${weekBeforeLine(p)}`, pad));
+    if (staged && (p.byBuild || []).length >= 2)
+      L.push(...wrapTo(`  ${byBuildLine(p.byBuild)}`, '  '));
   };
 
-  // Android: our measure, then Google's score. A platform with no production
-  // build is left out (week[platform] is null).
-  if (!week || week.android)
-    platform('Android', week && week.android, () => {
-      if (play && !play.error && play.d7 != null) {
-        L.push(
-          `  Google's score ${scorePct(play.d7)} · limit ${scorePct(PLAY_BAD_BAR)} · ${
-            play.d7 >= PLAY_BAD_BAR ? 'OVER' : 'UNDER'
-          }`,
-        );
-        L.push(`  (a sample of users; data to ${mmdd(play.date)})`);
-      } else L.push("  Google's score unavailable");
-    });
+  // A platform with no production build is left out (week[platform] is null).
+  if (!week || week.android) {
+    platform('Android', week && week.android);
+    // Google's score: Play's 7-day rate of the production versionCodes.
+    if (play && !play.error && play.d7 != null) {
+      L.push(
+        `  Google's score ${scorePct(play.d7)} · limit ${scorePct(PLAY_BAD_BAR)} · ${
+          overLimit(play.d7) ? 'OVER' : 'UNDER'
+        }`,
+      );
+      L.push(`  (7-day; a sample of users; data to ${mmdd(play.date)})`);
+    } else L.push("  Google's score unavailable");
+  }
   if (!week || week.ios) platform('iOS', week && week.ios);
   return L;
 }
@@ -558,14 +572,23 @@ export const FREEZE_QUERY = {
   ios: 'error.type:["App Hanging",WatchdogTermination]',
 };
 
+// Why a platform is unavailable (week.<platform> = {unavailable: true,
+// reason}). The signals snapshot keeps only these fixed texts.
+export const UNAVAILABLE = {
+  failed: 'the Sentry request failed',
+  missed: 'Sentry missed days in the two weeks',
+  noUsers: 'no session users in a week',
+};
+
 const utcPlus = (d, n) =>
   new Date(Date.parse(`${d}T00:00:00Z`) + n * 86_400_000)
     .toISOString()
     .slice(0, 10);
 
 /**
- * The last 7 complete UTC days and the 7 days before them, as dates (both
- * ends included). Today (UTC) is still filling, so it is never in a window.
+ * The last 7 complete UTC days and the 7 days before them, as UTC dates
+ * (YYYY-MM-DD, both ends included). Today (UTC) is still filling, so it is
+ * never in a window.
  */
 export function weekWindows(now = new Date()) {
   const today = now.toISOString().slice(0, 10);
@@ -581,19 +604,38 @@ export function weekWindows(now = new Date()) {
 export const releaseOf = b => `com.qariah.app@${b.version}+${b.build}`;
 
 /**
+ * The days of the two weeks that Sentry did not really see (the observed-days
+ * check of fetchSentryAnr: markObserved on the users with any production
+ * error, 30 complete UTC days).
+ * daily: {date: users with any production error}; win: weekWindows().
+ * → the missed dates of prevFrom..to (a date with no bucket is missed).
+ */
+export function missedDays(daily, win) {
+  const observed = markObserved(daily);
+  const out = [];
+  for (let d = win.prevFrom; d <= win.to; d = utcPlus(d, 1))
+    if (!observed[d]) out.push(d);
+  return out;
+}
+
+/**
  * Users who froze, for each platform, in the last 7 complete UTC days and the
- * 7 days before (planning/signals-anr-listens-design.md, section 1).
+ * 7 days before (planning/signals-anr-listens-design.md, section 1 and the
+ * decisions G-C1, G-C5, G-C6, G-M1).
  *   builds  the production builds, [{platform: 'iOS'|'Android', version,
  *           build}] (scripts/lib/card-layout.mjs cardBuilds)
- * Each count is a distinct-user count over the whole window, not a sum of
- * days or of releases: a user who updated from 1717 to 2027 in the week is
- * one user. Production environment only.
- * → {from, to, prevFrom, prevTo, android, ios}; a platform with no
- *   production build is null. Each platform: {users, frozeUsers, prevUsers,
- *   prevFrozeUsers, verdict, perBuild: [{build, users, frozeUsers}]} (this
- *   week, newest build first). null without a token; {error} on a failure.
- * Requests: 2 per platform and week, 1 per platform for the builds, 1 for the
- * build sessions.
+ * Each count is ONE distinct-user count over the whole window and all the
+ * production releases of the platform (the union), never a sum of days or of
+ * releases: a user who updated from 1717 to 2027 in the week is one user.
+ * Production environment only.
+ * → {from, to, prevFrom, prevTo, android, ios}. A platform with no production
+ *   build is null. Else {users, frozeUsers, prevUsers, prevFrozeUsers,
+ *   verdict, byBuild: [{build, users, frozeUsers}]} (byBuild = this week,
+ *   newest build first), or {unavailable: true, reason} when a request
+ *   failed, when Sentry missed a day of the two weeks, or when a week has no
+ *   session users. null without a token.
+ * Requests: 1 for the observed days, 1 for the build sessions, then 5 for
+ * each platform (one platform at a time).
  */
 export async function fetchSentryWeek({
   token,
@@ -603,6 +645,13 @@ export async function fetchSentryWeek({
   now = new Date(),
 }) {
   if (!token) return null;
+  const win = weekWindows(now);
+  const all = (builds || []).map(b => ({...b, release: releaseOf(b)}));
+  const ofPlatform = label =>
+    all
+      .filter(b => b.platform === label)
+      .sort((a, b) => Number(b.build) - Number(a.build));
+  const down = reason => ({unavailable: true, reason});
   try {
     const get = async path => {
       const r = await fetch(`${host}/api/0/organizations/${org}/${path}`, {
@@ -612,7 +661,6 @@ export async function fetchSentryWeek({
       return r.json();
     };
     const enc = encodeURIComponent;
-    const win = weekWindows(now);
     const span = (from, to) =>
       `start=${from}T00:00:00&end=${utcPlus(to, 1)}T00:00:00`;
     const thisWeek = span(win.from, win.to);
@@ -621,6 +669,21 @@ export async function fetchSentryWeek({
       `release:[${rs.map(r => `"${r.replace(/"/g, '')}"`).join(',')}]`;
     const USERS = enc('count_unique(user)');
     const BASE = 'project=-1&environment=production';
+
+    // The observed-days check over 30 complete UTC days.
+    const today = now.toISOString().slice(0, 10);
+    const stats = await get(
+      `events-stats/?yAxis=${USERS}&dataset=errors&${BASE}&${span(utcPlus(today, -30), utcPlus(today, -1))}&interval=1d`,
+    );
+    const daily = Object.fromEntries(
+      (stats?.data || [])
+        .map(([t, v]) => [
+          new Date(Number(t) * 1000).toISOString().slice(0, 10),
+          Number(v?.[0]?.count) || 0,
+        ])
+        .filter(([d]) => d < today),
+    );
+    const missed = missedDays(daily, win);
 
     // Distinct users with the freeze, all the releases together.
     const frozeUsers = async (p, rs, s) => {
@@ -637,7 +700,6 @@ export async function fetchSentryWeek({
       return Number(j?.groups?.[0]?.totals?.['count_unique(user)']) || 0;
     };
 
-    const all = (builds || []).map(b => ({...b, release: releaseOf(b)}));
     // Session users of each release, this week.
     const sessByRelease = new Map();
     if (all.length) {
@@ -652,13 +714,12 @@ export async function fetchSentryWeek({
     }
 
     const platform = async (p, label) => {
-      const bs = all
-        .filter(b => b.platform === label)
-        .sort((a, b) => Number(b.build) - Number(a.build));
+      const bs = ofPlatform(label);
       if (!bs.length) return null;
+      if (missed.length) return down(UNAVAILABLE.missed);
       const rs = bs.map(b => b.release);
-      const [users, froze, prevUsers, prevFroze, byRelease] =
-        await Promise.all([
+      const [users, froze, prevUsers, prevFroze, byRelease] = await Promise.all(
+        [
           sessionUsers(rs, thisWeek),
           frozeUsers(p, rs, thisWeek),
           sessionUsers(rs, prevWeek),
@@ -666,23 +727,25 @@ export async function fetchSentryWeek({
           get(
             `events/?field=release&field=${USERS}&dataset=errors&${BASE}&query=${enc(`${FREEZE_QUERY[p]} ${inReleases(rs)}`)}&${thisWeek}`,
           ),
-        ]);
+        ],
+      );
+      if (!users || !prevUsers) return down(UNAVAILABLE.noUsers);
       const frozeOf = new Map(
         (byRelease?.data || []).map(r => [
           r.release,
           Number(r['count_unique(user)']) || 0,
         ]),
       );
-      const out = {
+      const counts = {
         users,
         frozeUsers: froze,
         prevUsers,
         prevFrozeUsers: prevFroze,
       };
       return {
-        ...out,
-        verdict: freezeVerdict(out),
-        perBuild: bs.map(b => ({
+        ...counts,
+        verdict: freezeVerdict(counts),
+        byBuild: bs.map(b => ({
           build: String(b.build),
           users: sessByRelease.get(b.release) || 0,
           frozeUsers: frozeOf.get(b.release) || 0,
@@ -695,7 +758,14 @@ export async function fetchSentryWeek({
     const ios = await platform('ios', 'iOS');
     return {...win, android, ios};
   } catch (e) {
-    return {error: String(e.message || e).slice(0, 80)};
+    // A failed request: each platform that has a production build is
+    // unavailable, never a zero.
+    const reason = `${UNAVAILABLE.failed} (${String(e.message || e).slice(0, 40)})`;
+    return {
+      ...win,
+      android: ofPlatform('Android').length ? down(reason) : null,
+      ios: ofPlatform('iOS').length ? down(reason) : null,
+    };
   }
 }
 

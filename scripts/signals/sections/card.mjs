@@ -26,7 +26,7 @@
 // (scripts/lib/lab-exclusion.mjs). The card's ops sections and NEEDS YOU are
 // not in the JSON, so the section never reads GitHub issues.
 
-import {freezeVerdict} from '../../lib/anr-card.mjs';
+import {freezeVerdict, UNAVAILABLE} from '../../lib/anr-card.mjs';
 import {cell, eventCell, rate} from '../lib/rules.mjs';
 
 export const name = 'card';
@@ -75,7 +75,7 @@ export const DEFINITIONS = {
     'installs on the production builds with an install or update event, a session of 2 s or more and no screen_content_rendered: "never got in" = no cold_start_began; "stuck on loading" = no splash_hidden',
   crashes:
     'the 5 unresolved Sentry issues of level error or fatal with the most users on the production releases (14 days), less active-rollout.json card.suppressIssues. users = the Sentry userCount of the whole issue, all releases: an upper bound for these builds',
-  anr: 'play: Google Play user-perceived ANR rate for all v2 versionCodes pooled (day, user-weighted 7d and 28d), as Play publishes it; the card prints d7 as "Google\'s score" against the 0.47% limit (OVER at or above it, UNDER below it); dailyUsers = Play distinct users on that day (Play rounds it). sentry: for Android (ApplicationNotResponding), iOS hangs (App Hanging) and iOS killed (WatchdogTermination), on the last complete UTC day: activeUsers = session users, affectedUsers = users with the error, day = their rate (7d and 28d shares have no numerator in the card JSON, so they stay out). sentry.week: the FREEZES (ANR) block of the card. For each platform, users = distinct session users of the production releases (active-rollout.json card.builds) in the 7 complete UTC days from..to, frozeUsers = distinct users with a freeze in them (Android: ApplicationNotResponding; iOS: App Hanging or WatchdogTermination), prevUsers and prevFrozeUsers = the same for prevFrom..prevTo; perBuild = this week for each production build; verdict = BETTER when this week\'s share is at most 80% of last week\'s, WORSE when at least 120%, else SAME; TOO FEW when both weeks have fewer than 5 users who froze; NO DATA when a week has no session users (computed from the exact counts). appStore: the App Store hang rate of the newest v2 version (s/h). A source that the card prints as "unavailable" (no key) is null; a source that failed is {available: false}; the error text stays out of the data',
+  anr: 'play: Google Play user-perceived ANR rate for the production versionCodes of active-rollout.json card.builds pooled by Play (codes; day, user-weighted 7d and 28d; before 2026-10-20 every v2 versionCode), as Play publishes it; the card prints d7 with two decimals as "Google\'s score" against the 0.47% limit (OVER when d7 rounded to 4 decimals is above 0.0047, else UNDER); dailyUsers = Play distinct users on that day (Play rounds it). sentry: for Android (ApplicationNotResponding), iOS hangs (App Hanging) and iOS killed (WatchdogTermination), on the last complete UTC day: activeUsers = session users, affectedUsers = users with the error, day = their rate (7d and 28d shares have no numerator in the card JSON, so they stay out). sentry.week: the FREEZES (ANR) block of the card. For each platform, users = distinct session users of the production releases (active-rollout.json card.builds) in the 7 complete UTC days from..to, frozeUsers = distinct users with a freeze in them (Android: ApplicationNotResponding; iOS: App Hanging or WatchdogTermination), prevUsers and prevFrozeUsers = the same for prevFrom..prevTo; byBuild = this week for each production build, newest first; verdict = with a of b this week and c of d the week before, BETTER when 5ad <= 4cb, WORSE when 5ad >= 6cb, else SAME, TOO FEW when a < 5 and c < 5 (computed from the exact counts); a platform is {unavailable: true, reason} when a Sentry request failed, Sentry missed a day of the two weeks, or a week had no session users. appStore: the App Store hang rate of the newest v2 version (s/h). A source that the card prints as "unavailable" (no key) is null; a source that failed is {available: false}; the error text stays out of the data',
   ab: 'the staged build (active-rollout.json build) and its A/B flag, organic devices since startedAt: users = all devices on the build; enrolled = devices with boot_risk_enrolled; the arms count enrolled devices only. byProcessArm counts devices by the arm of the process that died (a device can count under both arms)',
 };
 
@@ -105,13 +105,18 @@ export const VERDICTS = ['BETTER', 'WORSE', 'SAME', 'TOO FEW', 'NO DATA'];
 const weekPlatform = {
   anyOf: [
     {type: 'null'},
+    // A request failed, Sentry missed a day, or a week had no session users.
+    obj({
+      unavailable: {const: true},
+      reason: {enum: Object.values(UNAVAILABLE)},
+    }),
     obj({
       users: C,
       frozeUsers: C,
       prevUsers: C,
       prevFrozeUsers: C,
       verdict: {enum: VERDICTS},
-      perBuild: {
+      byBuild: {
         type: 'array',
         items: obj({build: {type: 'string'}, users: C, frozeUsers: C}),
       },
@@ -354,21 +359,27 @@ const count = v => cell(Math.max(0, Number(v) || 0));
  * The card's anr.sentry.week → the snapshot week: cell() on every count, and
  * the verdict computed again from the exact counts (scripts/lib/anr-card.mjs
  * freezeVerdict), so the page shows the card's verdict also when a count is
- * "<5". null = absent (no key, or an older card); {available: false} = the
- * request failed (no error text is kept).
+ * "<5". null = absent (no key, or an older card); a platform that is
+ * {unavailable: true} keeps one of the fixed reasons of UNAVAILABLE only (no
+ * error text); an older card that failed as a whole ({error}) is
+ * {available: false}.
  */
 export function shapeWeek(w) {
   if (!w) return null;
   if (w.error) return FAILED;
+  const reasonOf = r =>
+    Object.values(UNAVAILABLE).find(x => String(r || '').startsWith(x)) ||
+    UNAVAILABLE.failed;
   const platform = p => {
     if (!p) return null;
+    if (p.unavailable) return {unavailable: true, reason: reasonOf(p.reason)};
     return {
       users: count(p.users),
       frozeUsers: count(p.frozeUsers),
       prevUsers: count(p.prevUsers),
       prevFrozeUsers: count(p.prevFrozeUsers),
       verdict: freezeVerdict(p),
-      perBuild: (p.perBuild || []).map(b => ({
+      byBuild: (p.byBuild || []).map(b => ({
         build: String(b.build),
         users: count(b.users),
         frozeUsers: count(b.frozeUsers),
@@ -409,8 +420,7 @@ export function shapeAnr(anr) {
       })),
     };
   let sentry = null;
-  if (a.sentry?.error)
-    sentry = {...FAILED, week: shapeWeek(a.sentry.week)};
+  if (a.sentry?.error) sentry = {...FAILED, week: shapeWeek(a.sentry.week)};
   else if (a.sentry)
     sentry = {
       date: isoDate(a.sentry.date),
@@ -563,9 +573,14 @@ export function gaps(data) {
   part(play, 'play', 'no Play service account');
   part(sentry, 'sentry', 'no SENTRY_READ_TOKEN');
   if (sentry) {
-    if (!sentry.week) out.push('anr.sentry.week: missing from the card JSON');
-    else if (sentry.week.available === false)
+    const w = sentry.week;
+    if (!w) out.push('anr.sentry.week: missing from the card JSON');
+    else if (w.available === false)
       out.push('anr.sentry.week: the request failed');
+    else
+      for (const p of ['android', 'ios'])
+        if (w[p]?.unavailable)
+          out.push(`anr.sentry.week.${p}: unavailable (${w[p].reason})`);
   }
   part(appStore, 'appStore', 'no APP_STORE_CONNECT_API_KEY_ID');
   if (data.ab?.available === false) out.push('ab: the A/B query failed');

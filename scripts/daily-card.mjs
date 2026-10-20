@@ -36,7 +36,7 @@
 //   node scripts/daily-card.mjs --ab                 # the A/B section only, with
 //                                                    # its BLOCKING lines
 //                                                    # (scripts/lib/ab-card.mjs)
-//   node scripts/daily-card.mjs --no-ab              # no A/B query (and no ⛔ line)
+//   node scripts/daily-card.mjs --no-ab              # accepted; does nothing (G-C8)
 //   node scripts/daily-card.mjs --release-watch      # the RELEASE WATCH section only
 //   node scripts/daily-card.mjs --no-owner           # the card without NEEDS YOU
 //                                                    # (scripts/owner-actions.mjs)
@@ -526,7 +526,9 @@ async function sentryFailures(builds, cfg) {
 // --- ANR -----------------------------------------------------------------------
 //
 // The card prints sentry.week (users who froze in the last 7 complete UTC
-// days, the production builds of card.builds) and Play's 7-day rate. The
+// days, the production builds of card.builds) and Play's 7-day rate, pooled
+// over the production versionCodes of card.builds (decision G-G4; before
+// 2026-10-20 the card pooled every v2 versionCode that Play had data for). The
 // JSON also keeps the daily Sentry rates and the App Store hang rate.
 //
 // The daily Sentry rates: Sentry sessions carry no OS, so each release's
@@ -552,8 +554,13 @@ async function collectAnr(cfg) {
       platformOfBuild.set(String(build), 'Android');
     }
   }
+  const builds = cardBuilds(cfg);
+  const androidCodes = builds
+    .filter(b => b.platform === 'Android')
+    .map(b => Number(b.build));
   const [play, sentry, appStore, week] = await Promise.all([
-    fetchPlayAnr(),
+    // No Android production build: no Play line (null), not every v2 code.
+    androidCodes.length ? fetchPlayAnr({codes: androidCodes}) : null,
     fetchSentryAnr({
       token: SENTRY_TOKEN,
       org: SENTRY_ORG,
@@ -565,7 +572,7 @@ async function collectAnr(cfg) {
       token: SENTRY_TOKEN,
       org: SENTRY_ORG,
       host: SENTRY_HOST,
-      builds: cardBuilds(cfg),
+      builds,
     }),
   ]);
   // Additive: anr.sentry.week sits beside the daily rates. It is kept when
@@ -574,8 +581,9 @@ async function collectAnr(cfg) {
 }
 
 // The FREEZES (ANR) block options: a staged rollout runs while `active` is
-// true and two Android production builds serve users; a blocking A/B stop
-// condition that FAILS is one ⛔ line (ab is null when no rollout is active).
+// true and two Android production builds serve users; while active, a
+// blocking A/B stop condition that FAILS is one ⛔ line, and NO DATA is the
+// line `A/B check: no data` (ab is null when no rollout is active).
 const anrOptions = (cfg, ab) =>
   freezeOptions({
     active: !!(cfg && cfg.active === true),
@@ -1093,7 +1101,7 @@ async function main() {
   if (ARGS.anr) {
     const [anr, ab] = await Promise.all([
       collectAnr(cfg),
-      ARGS.json || ARGS['no-ab'] ? null : collectAb(cfg),
+      ARGS.json ? null : collectAb(cfg),
     ]);
     if (ARGS.json) console.log(JSON.stringify(anr, null, 2));
     else {
@@ -1112,7 +1120,7 @@ async function main() {
   const [data, anr, ab] = await Promise.all([
     collect(cfg),
     ARGS['no-anr'] ? null : collectAnr(cfg),
-    ARGS['no-ab'] ? null : collectAb(cfg),
+    collectAb(cfg),
   ]);
   const owner = ARGS['no-owner'] ? null : ownerActions();
 

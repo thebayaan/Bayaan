@@ -602,12 +602,32 @@
                                             {
                                               "type": "object",
                                               "required": [
+                                                "unavailable",
+                                                "reason"
+                                              ],
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "unavailable": {
+                                                  "const": true
+                                                },
+                                                "reason": {
+                                                  "enum": [
+                                                    "the Sentry request failed",
+                                                    "Sentry missed days in the two weeks",
+                                                    "no session users in a week"
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
                                                 "users",
                                                 "frozeUsers",
                                                 "prevUsers",
                                                 "prevFrozeUsers",
                                                 "verdict",
-                                                "perBuild"
+                                                "byBuild"
                                               ],
                                               "additionalProperties": false,
                                               "properties": {
@@ -632,7 +652,7 @@
                                                     "NO DATA"
                                                   ]
                                                 },
-                                                "perBuild": {
+                                                "byBuild": {
                                                   "type": "array",
                                                   "items": {
                                                     "type": "object",
@@ -667,12 +687,32 @@
                                             {
                                               "type": "object",
                                               "required": [
+                                                "unavailable",
+                                                "reason"
+                                              ],
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "unavailable": {
+                                                  "const": true
+                                                },
+                                                "reason": {
+                                                  "enum": [
+                                                    "the Sentry request failed",
+                                                    "Sentry missed days in the two weeks",
+                                                    "no session users in a week"
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
                                                 "users",
                                                 "frozeUsers",
                                                 "prevUsers",
                                                 "prevFrozeUsers",
                                                 "verdict",
-                                                "perBuild"
+                                                "byBuild"
                                               ],
                                               "additionalProperties": false,
                                               "properties": {
@@ -697,7 +737,7 @@
                                                     "NO DATA"
                                                   ]
                                                 },
-                                                "perBuild": {
+                                                "byBuild": {
                                                   "type": "array",
                                                   "items": {
                                                     "type": "object",
@@ -886,12 +926,32 @@
                                             {
                                               "type": "object",
                                               "required": [
+                                                "unavailable",
+                                                "reason"
+                                              ],
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "unavailable": {
+                                                  "const": true
+                                                },
+                                                "reason": {
+                                                  "enum": [
+                                                    "the Sentry request failed",
+                                                    "Sentry missed days in the two weeks",
+                                                    "no session users in a week"
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
                                                 "users",
                                                 "frozeUsers",
                                                 "prevUsers",
                                                 "prevFrozeUsers",
                                                 "verdict",
-                                                "perBuild"
+                                                "byBuild"
                                               ],
                                               "additionalProperties": false,
                                               "properties": {
@@ -916,7 +976,7 @@
                                                     "NO DATA"
                                                   ]
                                                 },
-                                                "perBuild": {
+                                                "byBuild": {
                                                   "type": "array",
                                                   "items": {
                                                     "type": "object",
@@ -951,12 +1011,32 @@
                                             {
                                               "type": "object",
                                               "required": [
+                                                "unavailable",
+                                                "reason"
+                                              ],
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "unavailable": {
+                                                  "const": true
+                                                },
+                                                "reason": {
+                                                  "enum": [
+                                                    "the Sentry request failed",
+                                                    "Sentry missed days in the two weeks",
+                                                    "no session users in a week"
+                                                  ]
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
                                                 "users",
                                                 "frozeUsers",
                                                 "prevUsers",
                                                 "prevFrozeUsers",
                                                 "verdict",
-                                                "perBuild"
+                                                "byBuild"
                                               ],
                                               "additionalProperties": false,
                                               "properties": {
@@ -981,7 +1061,7 @@
                                                     "NO DATA"
                                                   ]
                                                 },
-                                                "perBuild": {
+                                                "byBuild": {
                                                   "type": "array",
                                                   "items": {
                                                     "type": "object",
@@ -7188,6 +7268,7 @@
                     "v1Before",
                     "days",
                     "total",
+                    "cumulative",
                     "splits"
                   ],
                   "additionalProperties": false,
@@ -7199,6 +7280,7 @@
                         "v1Before",
                         "days",
                         "total",
+                        "cumulative",
                         "splits",
                         "platform",
                         "maker",
@@ -7220,6 +7302,9 @@
                           "type": "string"
                         },
                         "total": {
+                          "type": "string"
+                        },
+                        "cumulative": {
                           "type": "string"
                         },
                         "splits": {
@@ -7259,7 +7344,7 @@
                         "plays": {
                           "anyOf": [
                             {
-                              "$ref": "#/$defs/eventCell"
+                              "$ref": "#/$defs/cell"
                             },
                             {
                               "type": "null"
@@ -7267,7 +7352,7 @@
                           ]
                         },
                         "through": {
-                          "const": "2026-02-28"
+                          "$ref": "#/$defs/laDate"
                         }
                       }
                     },
@@ -7291,7 +7376,7 @@
                             {
                               "type": "array",
                               "items": {
-                                "$ref": "#/$defs/eventCell"
+                                "$ref": "#/$defs/cell"
                               }
                             },
                             {
@@ -7302,7 +7387,36 @@
                         "v2": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/$defs/eventCell"
+                            "$ref": "#/$defs/cell"
+                          }
+                        }
+                      }
+                    },
+                    "cumulative": {
+                      "type": "object",
+                      "required": [
+                        "v1",
+                        "v2"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "v1": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/cell"
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "v2": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cell"
                           }
                         }
                       }
@@ -7323,7 +7437,8 @@
                           "type": "object",
                           "required": [
                             "keys",
-                            "v2"
+                            "v2",
+                            "cumulative"
                           ],
                           "additionalProperties": false,
                           "properties": {
@@ -7332,6 +7447,7 @@
                               "items": {
                                 "type": "string"
                               },
+                              "minItems": 1,
                               "maxItems": 13
                             },
                             "v2": {
@@ -7339,7 +7455,25 @@
                               "additionalProperties": {
                                 "type": "array",
                                 "items": {
-                                  "$ref": "#/$defs/eventCell"
+                                  "$ref": "#/$defs/cell"
+                                }
+                              }
+                            },
+                            "cumulative": {
+                              "type": "object",
+                              "required": [
+                                "v2"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "v2": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/$defs/cell"
+                                    }
+                                  }
                                 }
                               }
                             }
@@ -7349,7 +7483,8 @@
                           "type": "object",
                           "required": [
                             "keys",
-                            "v2"
+                            "v2",
+                            "cumulative"
                           ],
                           "additionalProperties": false,
                           "properties": {
@@ -7358,6 +7493,7 @@
                               "items": {
                                 "type": "string"
                               },
+                              "minItems": 1,
                               "maxItems": 13
                             },
                             "v2": {
@@ -7365,7 +7501,25 @@
                               "additionalProperties": {
                                 "type": "array",
                                 "items": {
-                                  "$ref": "#/$defs/eventCell"
+                                  "$ref": "#/$defs/cell"
+                                }
+                              }
+                            },
+                            "cumulative": {
+                              "type": "object",
+                              "required": [
+                                "v2"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "v2": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/$defs/cell"
+                                    }
+                                  }
                                 }
                               }
                             }
@@ -7375,7 +7529,8 @@
                           "type": "object",
                           "required": [
                             "keys",
-                            "v2"
+                            "v2",
+                            "cumulative"
                           ],
                           "additionalProperties": false,
                           "properties": {
@@ -7384,6 +7539,7 @@
                               "items": {
                                 "type": "string"
                               },
+                              "minItems": 1,
                               "maxItems": 13
                             },
                             "v2": {
@@ -7391,7 +7547,25 @@
                               "additionalProperties": {
                                 "type": "array",
                                 "items": {
-                                  "$ref": "#/$defs/eventCell"
+                                  "$ref": "#/$defs/cell"
+                                }
+                              }
+                            },
+                            "cumulative": {
+                              "type": "object",
+                              "required": [
+                                "v2"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "v2": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/$defs/cell"
+                                    }
+                                  }
                                 }
                               }
                             }
@@ -7401,7 +7575,8 @@
                           "type": "object",
                           "required": [
                             "keys",
-                            "v2"
+                            "v2",
+                            "cumulative"
                           ],
                           "additionalProperties": false,
                           "properties": {
@@ -7410,6 +7585,7 @@
                               "items": {
                                 "type": "string"
                               },
+                              "minItems": 1,
                               "maxItems": 13
                             },
                             "v2": {
@@ -7417,7 +7593,25 @@
                               "additionalProperties": {
                                 "type": "array",
                                 "items": {
-                                  "$ref": "#/$defs/eventCell"
+                                  "$ref": "#/$defs/cell"
+                                }
+                              }
+                            },
+                            "cumulative": {
+                              "type": "object",
+                              "required": [
+                                "v2"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "v2": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/$defs/cell"
+                                    }
+                                  }
                                 }
                               }
                             }
@@ -7427,7 +7621,8 @@
                           "type": "object",
                           "required": [
                             "keys",
-                            "v2"
+                            "v2",
+                            "cumulative"
                           ],
                           "additionalProperties": false,
                           "properties": {
@@ -7436,6 +7631,7 @@
                               "items": {
                                 "type": "string"
                               },
+                              "minItems": 1,
                               "maxItems": 13
                             },
                             "v2": {
@@ -7443,7 +7639,25 @@
                               "additionalProperties": {
                                 "type": "array",
                                 "items": {
-                                  "$ref": "#/$defs/eventCell"
+                                  "$ref": "#/$defs/cell"
+                                }
+                              }
+                            },
+                            "cumulative": {
+                              "type": "object",
+                              "required": [
+                                "v2"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "v2": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/$defs/cell"
+                                    }
+                                  }
                                 }
                               }
                             }
@@ -7454,7 +7668,8 @@
                           "required": [
                             "keys",
                             "v1",
-                            "v2"
+                            "v2",
+                            "cumulative"
                           ],
                           "additionalProperties": false,
                           "properties": {
@@ -7463,6 +7678,7 @@
                               "items": {
                                 "type": "string"
                               },
+                              "minItems": 1,
                               "maxItems": 13
                             },
                             "v1": {
@@ -7472,7 +7688,7 @@
                                   "additionalProperties": {
                                     "type": "array",
                                     "items": {
-                                      "$ref": "#/$defs/eventCell"
+                                      "$ref": "#/$defs/cell"
                                     }
                                   }
                                 },
@@ -7486,7 +7702,42 @@
                               "additionalProperties": {
                                 "type": "array",
                                 "items": {
-                                  "$ref": "#/$defs/eventCell"
+                                  "$ref": "#/$defs/cell"
+                                }
+                              }
+                            },
+                            "cumulative": {
+                              "type": "object",
+                              "required": [
+                                "v1",
+                                "v2"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "v1": {
+                                  "anyOf": [
+                                    {
+                                      "type": "object",
+                                      "additionalProperties": {
+                                        "type": "array",
+                                        "items": {
+                                          "$ref": "#/$defs/cell"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "v2": {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/$defs/cell"
+                                    }
+                                  }
                                 }
                               }
                             }

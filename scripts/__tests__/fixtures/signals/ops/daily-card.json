@@ -231,7 +231,7 @@
      "prevUsers": 1472,
      "prevFrozeUsers": 17,
      "verdict": "SAME",
-     "perBuild": [
+     "byBuild": [
       {
        "build": "2027",
        "users": 694,
@@ -250,7 +250,7 @@
      "prevUsers": 1957,
      "prevFrozeUsers": 7,
      "verdict": "BETTER",
-     "perBuild": [
+     "byBuild": [
       {
        "build": "1718",
        "users": 2049,

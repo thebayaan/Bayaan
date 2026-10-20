@@ -1,5 +1,5 @@
 {
-  "_comment": "The focus of the daily brief (planning/signals-plan.md, planning/signals-phase1-design.md, planning/signals-anr-listens-design.md section 2). scripts/signals/sections/focus.mjs reads this file every day. kind: metric (one metric against a limit: `metric`, `platform`, `limit`), rollout (versionCodes + releases + measures), incident (sentryIssue + measures), experiment (the card's A/B block + measures). Metric ids: playAnrRate (Android: Play's user-perceived ANR rate for the production versionCodes of active-rollout.json card.builds, pooled). Measure ids for the other kinds: rollout = playAnrRate, playUsers, sentryAnrUsers, posthogActive7d; incident = sentryIssueDaily; experiment = abArms. The owner sets the focus; endCondition says when it is done (for a metric: the section sets ended = true when the 28-day rate is under the limit). History: 2026-10-18 to 2026-10-20 the focus was the rollout 'Android vc2027 against vc1717 on ANR' (done: vc2027 completed at 100% on 2026-10-19).",
+  "_comment": "The focus of the daily brief (planning/signals-plan.md, planning/signals-phase1-design.md, planning/signals-anr-listens-design.md section 2). scripts/signals/sections/focus.mjs reads this file every day. kind: metric (one metric against a limit: `metric`, `platform`, `limit`), rollout (versionCodes + releases + measures), incident (sentryIssue + measures), experiment (the card's A/B block + measures). Metric ids: playAnrRate (Android: Play's user-perceived ANR rate for the production versionCodes of active-rollout.json card.builds, pooled). Measure ids for the other kinds: rollout = playAnrRate, playUsers, sentryAnrUsers, posthogActive7d; incident = sentryIssueDaily; experiment = abArms. The owner sets the focus; endCondition says when it is done (for a metric: the section sets ended = true when the 28-day rate is under the limit). History: 2026-10-18 to 2026-10-19 the focus was the rollout 'Android vc2027 against vc1717 on ANR' (done: vc2027 completed at 100% on 2026-10-19).",
   "kind": "metric",
   "title": "Android freezes under Google's limit",
   "metric": "playAnrRate",
@@ -7,5 +7,5 @@
   "limit": 0.0047,
   "endCondition": "Google's 28-day ANR score under 0.47%",
   "setBy": "owner",
-  "setAt": "2026-10-20"
+  "setAt": "2026-10-19"
 }

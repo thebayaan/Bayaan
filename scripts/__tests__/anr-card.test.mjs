@@ -6,6 +6,8 @@
 // Pure-function tests for scripts/lib/anr-card.mjs.
 //
 // Run:  node --test scripts/__tests__/anr-card.test.mjs
+// The repo's eslint config declares no Node globals; these are Node builtins.
+/* global globalThis, Response, Buffer */
 
 import {describe, it, after, before} from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +16,6 @@ import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {
-  PLAY_BAD_BAR,
   buildOfRelease,
   compareVersions,
   fetchPlayAnr,
@@ -23,9 +24,12 @@ import {
   freezeVerdict,
   latestV2Hang,
   markObserved,
+  missedDays,
+  overLimit,
   pooledRate,
   renderAnrCard,
   scorePct,
+  UNAVAILABLE,
   v2VersionCodes,
   weekWindows,
 } from '../lib/anr-card.mjs';
@@ -143,9 +147,10 @@ describe('latestV2Hang', () => {
   });
 });
 
-describe('freezeVerdict (the fixed rule, owner 2026-10-20)', () => {
-  const v = (frozeUsers, users, prevFrozeUsers, prevUsers) =>
-    freezeVerdict({users, frozeUsers, prevUsers, prevFrozeUsers});
+describe('freezeVerdict (the fixed rule, owner 2026-10-20, G-V1)', () => {
+  // a of b this week, c of d the week before.
+  const v = (a, b, c, d) =>
+    freezeVerdict({users: b, frozeUsers: a, prevUsers: d, prevFrozeUsers: c});
 
   it('is TOO FEW when both weeks have fewer than 5 users who froze', () => {
     assert.equal(v(4, 1000, 4, 1000), 'TOO FEW');
@@ -157,33 +162,40 @@ describe('freezeVerdict (the fixed rule, owner 2026-10-20)', () => {
     assert.equal(v(4, 1000, 5, 1000), 'BETTER'); // 4/5 = 80%
   });
   it('is BETTER at exactly 80% of last week, SAME just above', () => {
-    assert.equal(v(8, 1000, 10, 1000), 'BETTER'); // 80%
-    assert.equal(v(80, 10000, 100, 10000), 'BETTER');
+    assert.equal(v(8, 1000, 10, 1000), 'BETTER');
     assert.equal(v(81, 10000, 100, 10000), 'SAME'); // 81%
-    // Different denominators: 12/1500 = 0.8% vs 10/1000 = 1.0% → 80%.
-    assert.equal(v(12, 1500, 10, 1000), 'BETTER');
+    assert.equal(v(12, 1500, 10, 1000), 'BETTER'); // 0.8% vs 1.0%
   });
   it('is WORSE at exactly 120% of last week, SAME just below', () => {
-    assert.equal(v(12, 1000, 10, 1000), 'WORSE'); // 120%
+    assert.equal(v(12, 1000, 10, 1000), 'WORSE');
     assert.equal(v(119, 10000, 100, 10000), 'SAME'); // 119%
-    // 18/1500 = 1.2% vs 10/1000 = 1.0% → 120%.
-    assert.equal(v(18, 1500, 10, 1000), 'WORSE');
-    // 7/700 = 1.0% vs 5/600 = 0.833%: exactly 120%, which a float ratio
-    // (1.2000000000000002) would get right only by chance. The integer rule:
-    // 10 × 7 × 600 = 42000 >= 12 × 5 × 700 = 42000 → WORSE.
+    assert.equal(v(18, 1500, 10, 1000), 'WORSE'); // 1.2% vs 1.0%
+  });
+  it('has no float error at the boundaries (5ad vs 4cb and 6cb)', () => {
+    // 28/100 against 35/100 is exactly 80%; 0.28 / 0.35 in floats is not.
+    assert.equal(v(28, 100, 35, 100), 'BETTER');
+    // 204/1000 against 17/100 and 42/1472 against 35/1472: exactly 120%.
+    assert.equal(v(204, 1000, 17, 100), 'WORSE');
+    assert.equal(v(42, 1472, 35, 1472), 'WORSE');
+    // 232/1000 against 29/100: exactly 80%.
+    assert.equal(v(232, 1000, 29, 100), 'BETTER');
+    // 7/700 against 5/600: exactly 120%.
     assert.equal(v(7, 700, 5, 600), 'WORSE');
   });
-  it('a week with no users who froze against one with 5 or more', () => {
-    assert.equal(v(0, 1000, 9, 1000), 'BETTER');
-    assert.equal(v(9, 1000, 0, 1000), 'WORSE');
+  it('uses the exact counts, not the rounded shares', () => {
+    assert.equal(v(4, 707, 5, 700), 'BETTER'); // 79.2%
+    assert.equal(v(3, 2049, 7, 1957), 'BETTER');
   });
-  it('is NO DATA when a week has no session users', () => {
+  it('last week 0 and this week 5 or more is WORSE; the reverse is BETTER', () => {
+    assert.equal(v(5, 1000, 0, 1000), 'WORSE');
+    assert.equal(v(0, 1000, 9, 1000), 'BETTER');
+  });
+  it('a week with no session users is NO DATA, never an exception', () => {
     assert.equal(v(6, 0, 7, 1000), 'NO DATA');
     assert.equal(v(6, 1000, 7, 0), 'NO DATA');
   });
   it('the live case of 2026-10-19 (Android 15/1496 vs 17/1472)', () => {
     assert.equal(v(15, 1496, 17, 1472), 'SAME');
-    assert.equal(v(3, 2049, 7, 1957), 'BETTER');
   });
 });
 
@@ -198,7 +210,8 @@ describe('renderAnrCard (FREEZES (ANR), 44 columns)', () => {
       frozeUsers: 30,
       prevUsers: 700,
       prevFrozeUsers: 10,
-      perBuild: [
+      verdict: 'WORSE',
+      byBuild: [
         {build: '2027', users: 400, frozeUsers: 2},
         {build: '1717', users: 350, frozeUsers: 28},
       ],
@@ -208,7 +221,8 @@ describe('renderAnrCard (FREEZES (ANR), 44 columns)', () => {
       frozeUsers: 3,
       prevUsers: 430,
       prevFrozeUsers: 2,
-      perBuild: [{build: '1718', users: 441, frozeUsers: 3}],
+      verdict: 'TOO FEW',
+      byBuild: [{build: '1718', users: 441, frozeUsers: 3}],
     },
     ...over,
   });
@@ -230,8 +244,8 @@ describe('renderAnrCard (FREEZES (ANR), 44 columns)', () => {
         'Android  30 of 707 users froze (4.2%)',
         '         week before 1.4% · WORSE',
         '  2027 fewer than 5 · 1717 8.0%',
-        "  Google's score 2.2% · limit 0.47% · OVER",
-        '  (a sample of users; data to 10-15)',
+        "  Google's score 2.19% · limit 0.47% · OVER",
+        '  (7-day; a sample of users; data to 10-15)',
         'iOS      fewer than 5 of 441 users froze',
         '         week before: fewer than 5 · TOO FEW',
       ].join('\n'),
@@ -244,47 +258,58 @@ describe('renderAnrCard (FREEZES (ANR), 44 columns)', () => {
         'FREEZES (ANR) · last 7 days',
         'Android  30 of 707 users froze (4.2%)',
         '         week before 1.4% · WORSE',
-        "  Google's score 2.2% · limit 0.47% · OVER",
-        '  (a sample of users; data to 10-15)',
+        "  Google's score 2.19% · limit 0.47% · OVER",
+        '  (7-day; a sample of users; data to 10-15)',
         'iOS      fewer than 5 of 441 users froze',
         '         week before: fewer than 5 · TOO FEW',
       ].join('\n'),
     );
   });
-  it('prints 1 to 4 as "fewer than 5" and never its share', () => {
+  it('prints 1 to 4 as "fewer than 5" and never its share; 0 as (0%)', () => {
     for (const n of [1, 2, 3, 4]) {
       const w = week();
       w.android = {...w.android, frozeUsers: n, prevFrozeUsers: n};
+      delete w.android.verdict; // the renderer then applies the rule itself
       const t = text({play, sentry: {week: w}}, {staged: true});
       assert.match(t, /^Android {2}fewer than 5 of 707 users froze$/m);
       assert.match(t, /^ {9}week before: fewer than 5 · TOO FEW$/m);
       assert.doesNotMatch(t.split('\n')[1], /%/);
       assert.ok(!t.includes(`${n} of 707`));
     }
-    // 0 and 5 are real counts with a share.
     const w0 = week();
     w0.android = {...w0.android, frozeUsers: 0};
     assert.match(
       text({play, sentry: {week: w0}}),
-      /Android {2}0 of 707 users froze \(0\.0%\)/,
+      /^Android {2}0 of 707 users froze \(0%\)$/m,
     );
+    const p0 = week();
+    p0.android = {...p0.android, prevFrozeUsers: 0};
+    assert.match(text({play, sentry: {week: p0}}), /^ {9}week before 0% · /m);
     const w5 = week();
     w5.android = {...w5.android, frozeUsers: 5};
     assert.match(
       text({play, sentry: {week: w5}}),
-      /Android {2}5 of 707 users froze \(0\.7%\)/,
+      /^Android {2}5 of 707 users froze \(0\.7%\)$/m,
     );
   });
-  it('prints the ⛔ A/B line at the top, wrapped to 44 columns', () => {
-    const t = text(
+  it('prints one ⛔ line for each FAILED condition directly under the header', () => {
+    const lines = renderAnrCard(
       {play, sentry: {week: week()}},
-      {staged: true, abFailed: ['treatment ANR']},
+      {staged: true, abFailed: ['treatment ANR', 'fallback launch']},
     );
-    const lines = t.split('\n');
-    assert.equal(lines[0], '⛔ A/B: treatment ANR FAILED — see the');
-    assert.equal(lines[1], '  Engagement page');
-    assert.equal(lines[2], 'FREEZES (ANR) · last 7 days');
+    assert.equal(lines[0], 'FREEZES (ANR) · last 7 days');
+    assert.equal(lines[1], '⛔ A/B: treatment ANR FAILED · see page');
+    assert.equal(lines[2], '⛔ A/B: fallback launch FAILED · see page');
+    assert.match(lines[3], /^Android/);
     assert.ok(!text({play, sentry: {week: week()}}).includes('⛔'));
+  });
+  it('prints `A/B check: no data` while the blocking check has NO DATA', () => {
+    const lines = renderAnrCard(
+      {play, sentry: {week: week()}},
+      {abNoData: true},
+    );
+    assert.equal(lines[1], 'A/B check: no data');
+    assert.ok(!text({play, sentry: {week: week()}}).includes('A/B check'));
   });
   it('prints `unavailable` on its own line, never 0', () => {
     const none = text({play: null, sentry: null, appStore: null});
@@ -297,32 +322,38 @@ describe('renderAnrCard (FREEZES (ANR), 44 columns)', () => {
         'iOS      unavailable',
       ].join('\n'),
     );
+    const down = {unavailable: true, reason: 'the Sentry request failed'};
     const failed = text({
       play: {error: 'Play token mint failed'},
-      sentry: {error: 'Sentry 401', week: {error: 'Sentry 500'}},
+      sentry: {error: 'Sentry 401', week: week({android: down, ios: down})},
     });
     assert.equal(failed, none);
-    assert.doesNotMatch(failed, /\b0\b|error|Sentry 5/);
+    assert.doesNotMatch(failed, /\b0\b|error|failed|Sentry/);
+    // One platform unavailable, the other one fine.
+    const half = text({play, sentry: {week: week({ios: down})}});
+    assert.match(half, /^iOS {6}unavailable$/m);
+    assert.match(half, /^Android {2}30 of 707/m);
     // Play with no 7-day rate yet is not a 0 either.
     assert.match(
       text({play: {...play, d7: null}, sentry: {week: week()}}),
       /^ {2}Google's score unavailable$/m,
     );
   });
-  it("Google's score: OVER at the limit, UNDER below, two decimals under 1%", () => {
-    const at = text({play: {...play, d7: PLAY_BAD_BAR}, sentry: null});
-    assert.match(at, /Google's score 0\.47% · limit 0\.47% · OVER/);
-    const under = text({play: {...play, d7: 0.0045}, sentry: null});
-    assert.match(under, /Google's score 0\.45% · limit 0\.47% · UNDER/);
-    assert.equal(scorePct(0.0219), '2.2%');
-  });
-  it('the week before line: a share, or no users', () => {
-    const w = week();
-    w.android = {...w.android, prevUsers: 0, prevFrozeUsers: 0};
+  it("Google's score: two decimals; OVER only when round4(rate) > 0.0047", () => {
+    const word = d7 =>
+      text({play: {...play, d7}, sentry: null}).match(/· (OVER|UNDER)$/m)[1];
+    assert.equal(word(0.0048), 'OVER');
+    assert.equal(word(0.0046), 'UNDER');
+    assert.equal(word(0.0047), 'UNDER'); // exactly the limit
+    assert.equal(word(0.00470004), 'UNDER'); // rounds to 0.0047
+    assert.equal(word(0.00475), 'OVER'); // rounds to 0.0048
     assert.match(
-      text({play, sentry: {week: w}}),
-      /^ {9}week before: no users · NO DATA$/m,
+      text({play: {...play, d7: 0.0046}, sentry: null}),
+      /Google's score 0\.46% · limit 0\.47% · UNDER/,
     );
+    assert.equal(scorePct(0.0219), '2.19%');
+    assert.equal(overLimit(0.0047), false);
+    assert.equal(overLimit(0.0048), true);
   });
   it('leaves out a platform that has no production build', () => {
     const t = text({play, sentry: {week: week({ios: null})}});
@@ -339,7 +370,11 @@ describe('renderAnrCard (FREEZES (ANR), 44 columns)', () => {
     };
     const t = text(
       {play, sentry: {week: w}},
-      {staged: true, abFailed: ['treatment ANR', 'fallback launch']},
+      {
+        staged: true,
+        abFailed: ['treatment ANR', 'crash from 2027', 'fallback launch'],
+        abNoData: true,
+      },
     );
     for (const line of t.split('\n')) assert.ok([...line].length <= 44, line);
   });
@@ -353,7 +388,7 @@ describe('freezeOptions', () => {
   ];
   const conds = [
     {label: 'treatment ANR', state: 'FAIL'},
-    {label: 'crash from 2027', state: 'PASS'},
+    {label: 'crash from 2027', state: 'NO DATA'},
     {label: 'fallback launch', state: 'FAIL'},
   ];
   it('staged = active and two Android production builds', () => {
@@ -364,23 +399,19 @@ describe('freezeOptions', () => {
       false,
     );
   });
-  it('names the FAIL conditions only while the rollout is active', () => {
-    assert.deepEqual(
-      freezeOptions({active: true, builds, abConditions: conds}).abFailed,
-      ['treatment ANR', 'fallback launch'],
-    );
-    assert.deepEqual(
-      freezeOptions({active: false, builds, abConditions: conds}).abFailed,
-      [],
-    );
-    assert.deepEqual(
-      freezeOptions({
-        active: true,
-        builds,
-        abConditions: conds.map(c => ({...c, state: 'NO DATA'})),
-      }).abFailed,
-      [],
-    );
+  it('names the FAIL conditions and NO DATA only while the rollout is active', () => {
+    const on = freezeOptions({active: true, builds, abConditions: conds});
+    assert.deepEqual(on.abFailed, ['treatment ANR', 'fallback launch']);
+    assert.equal(on.abNoData, true);
+    const off = freezeOptions({active: false, builds, abConditions: conds});
+    assert.deepEqual(off.abFailed, []);
+    assert.equal(off.abNoData, false);
+    const pass = freezeOptions({
+      active: true,
+      builds,
+      abConditions: conds.map(c => ({...c, state: 'PASS'})),
+    });
+    assert.deepEqual([pass.abFailed, pass.abNoData], [[], false]);
   });
 });
 
@@ -393,7 +424,10 @@ describe('weekWindows', () => {
       prevTo: '2026-10-12',
     });
     // 23:59 UTC is still the same UTC day: it is not in the window.
-    assert.equal(weekWindows(new Date('2026-10-19T23:59:00Z')).to, '2026-10-18');
+    assert.equal(
+      weekWindows(new Date('2026-10-19T23:59:00Z')).to,
+      '2026-10-18',
+    );
   });
 });
 
@@ -408,9 +442,13 @@ describe('fetchSentryWeek', () => {
     {platform: 'Android', version: '3.2.1', build: '2027'},
   ];
   const now = new Date('2026-10-20T03:14:00Z');
+  const ts = d => Date.parse(`${d}T00:00:00Z`) / 1000;
 
-  /** A stub Sentry: distinct users by the query and the window. */
-  function stub() {
+  /**
+   * A stub Sentry: distinct users by the query and the window.
+   * low: days with almost no production errors (Sentry missed them).
+   */
+  function stub({low = [], users = null} = {}) {
     const seen = [];
     globalThis.fetch = async url => {
       const u = new URL(String(url));
@@ -418,6 +456,16 @@ describe('fetchSentryWeek', () => {
       const q = u.searchParams.get('query') || '';
       const prev = u.searchParams.get('start').startsWith('2026-10-06');
       const json = body => new Response(JSON.stringify(body), {status: 200});
+      if (u.pathname.endsWith('/events-stats/')) {
+        const data = [];
+        for (let i = 30; i >= 1; i--) {
+          const d = new Date(now.getTime() - i * 86_400_000)
+            .toISOString()
+            .slice(0, 10);
+          data.push([ts(d), [{count: low.includes(d) ? 2 : 100}]]);
+        }
+        return json({data});
+      }
       if (u.pathname.endsWith('/sessions/')) {
         if (u.searchParams.get('groupBy') === 'release')
           return json({
@@ -437,7 +485,8 @@ describe('fetchSentryWeek', () => {
             ],
           });
         const android = q.includes('+1717');
-        const n = android ? (prev ? 1472 : 1496) : prev ? 1957 : 2049;
+        const n =
+          users ?? (android ? (prev ? 1472 : 1496) : prev ? 1957 : 2049);
         return json({groups: [{by: {}, totals: {'count_unique(user)': n}}]});
       }
       const android = q.includes('ApplicationNotResponding');
@@ -445,7 +494,10 @@ describe('fetchSentryWeek', () => {
         return json({
           data: android
             ? [
-                {release: 'com.qariah.app@3.2.0+1717', 'count_unique(user)': 12},
+                {
+                  release: 'com.qariah.app@3.2.0+1717',
+                  'count_unique(user)': 12,
+                },
                 {release: 'com.qariah.app@3.2.1+2027', 'count_unique(user)': 3},
               ]
             : [{release: 'com.qariah.app@3.2.1+1718', 'count_unique(user)': 3}],
@@ -478,7 +530,7 @@ describe('fetchSentryWeek', () => {
         prevUsers: 1472,
         prevFrozeUsers: 17,
         verdict: 'SAME',
-        perBuild: [
+        byBuild: [
           {build: '2027', users: 694, frozeUsers: 3},
           {build: '1717', users: 883, frozeUsers: 12},
         ],
@@ -489,7 +541,7 @@ describe('fetchSentryWeek', () => {
         prevUsers: 1957,
         prevFrozeUsers: 7,
         verdict: 'BETTER',
-        perBuild: [{build: '1718', users: 2049, frozeUsers: 3}],
+        byBuild: [{build: '1718', users: 2049, frozeUsers: 3}],
       },
     });
     // Production only, complete UTC days, the right freeze on each platform.
@@ -507,20 +559,48 @@ describe('fetchSentryWeek', () => {
     const androidFreeze = seen.find(u =>
       (u.searchParams.get('query') || '').includes('ApplicationNotResponding'),
     );
+    // One query over both production releases (the union).
     assert.match(
       androidFreeze.searchParams.get('query'),
       /release:\["com\.qariah\.app@3\.2\.1\+2027","com\.qariah\.app@3\.2\.0\+1717"\]/,
     );
-    // This week ends with the last complete UTC day (end is exclusive).
-    assert.ok(seen.some(u => u.searchParams.get('end') === '2026-10-20T00:00:00'));
-    assert.ok(seen.some(u => u.searchParams.get('end') === '2026-10-13T00:00:00'));
-  });
-  it('a failed request is {error}, never a zero', async () => {
-    globalThis.fetch = async () => new Response('{}', {status: 500});
-    assert.deepEqual(
-      await fetchSentryWeek({token: 't', org: 'o', builds, now}),
-      {error: 'Sentry 500'},
+    assert.ok(
+      seen.some(u => u.searchParams.get('end') === '2026-10-20T00:00:00'),
     );
+    assert.ok(
+      seen.some(u => u.searchParams.get('end') === '2026-10-13T00:00:00'),
+    );
+  });
+  it('a failed request makes each platform unavailable, never a zero', async () => {
+    globalThis.fetch = async () => new Response('{}', {status: 500});
+    const w = await fetchSentryWeek({token: 't', org: 'o', builds, now});
+    assert.equal(w.from, '2026-10-13');
+    for (const p of [w.android, w.ios]) {
+      assert.equal(p.unavailable, true);
+      assert.match(p.reason, /^the Sentry request failed/);
+      assert.equal(p.users, undefined);
+    }
+  });
+  it('a day that Sentry missed in the two weeks makes the week unavailable', async () => {
+    stub({low: ['2026-10-08']});
+    const w = await fetchSentryWeek({token: 't', org: 'o', builds, now});
+    assert.deepEqual(w.android, {
+      unavailable: true,
+      reason: UNAVAILABLE.missed,
+    });
+    assert.deepEqual(w.ios, {unavailable: true, reason: UNAVAILABLE.missed});
+    // A missed day before the two weeks does not count.
+    stub({low: ['2026-09-25']});
+    const ok = await fetchSentryWeek({token: 't', org: 'o', builds, now});
+    assert.equal(ok.android.users, 1496);
+  });
+  it('a week with no session users is unavailable', async () => {
+    stub({users: 0});
+    const w = await fetchSentryWeek({token: 't', org: 'o', builds, now});
+    assert.deepEqual(w.android, {
+      unavailable: true,
+      reason: UNAVAILABLE.noUsers,
+    });
   });
   it('a platform with no production build is null', async () => {
     stub();
@@ -532,6 +612,19 @@ describe('fetchSentryWeek', () => {
     });
     assert.equal(w.ios, null);
     assert.equal(w.android.users, 1496);
+  });
+  it('missedDays checks the 14 days of the two weeks only', () => {
+    const win = weekWindows(now);
+    const daily = {};
+    for (let i = 1; i <= 30; i++) {
+      const d = new Date(now.getTime() - i * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      daily[d] = 100;
+    }
+    assert.deepEqual(missedDays(daily, win), []);
+    delete daily['2026-10-12'];
+    assert.deepEqual(missedDays(daily, win), ['2026-10-12']);
   });
 });
 
