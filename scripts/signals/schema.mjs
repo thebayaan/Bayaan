@@ -105,7 +105,9 @@ export function composeSchema(sections = SECTIONS) {
       rules: {type: 'object', additionalProperties: {type: 'string'}},
       sections: {
         type: 'object',
-        required: sections.map(s => s.name),
+        // A section added after the first files (`addedAt`) is optional, so an
+        // older file stays valid (the check step validates yesterday's file).
+        required: sections.filter(s => !s.addedAt).map(s => s.name),
         additionalProperties: false,
         properties: Object.fromEntries(
           sections.map(s => [s.name, sectionEnvelope(s.schema)]),

@@ -696,10 +696,12 @@ const metricSchema = obj(
 
 export const schema = obj(
   {
+    // `metric` arrived on 2026-10-20: optional, so older files stay valid.
     definitions: obj(
       Object.fromEntries(
         Object.keys(DEFINITIONS).map(k => [k, {type: 'string'}]),
       ),
+      Object.keys(DEFINITIONS).filter(k => k !== 'metric'),
     ),
     measuredAt: {type: 'string'},
     asOf: {type: ['string', 'null']},

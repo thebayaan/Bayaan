@@ -252,15 +252,19 @@ export const schema = obj({
       anyOf: [
         {type: 'null'},
         // The daily rates failed; the week can still hold numbers.
-        obj({available: {const: false}, week: weekSchema}),
-        obj({
-          date: {anyOf: [{$ref: '#/$defs/laDate'}, {type: 'null'}]},
-          observedDays28: {type: 'integer', minimum: 0},
-          android: sentryKind,
-          hangs: sentryKind,
-          killed: sentryKind,
-          week: weekSchema,
-        }),
+        // `week` arrived on 2026-10-20: optional, so older files stay valid.
+        obj({available: {const: false}, week: weekSchema}, ['available']),
+        obj(
+          {
+            date: {anyOf: [{$ref: '#/$defs/laDate'}, {type: 'null'}]},
+            observedDays28: {type: 'integer', minimum: 0},
+            android: sentryKind,
+            hangs: sentryKind,
+            killed: sentryKind,
+            week: weekSchema,
+          },
+          ['date', 'observedDays28', 'android', 'hangs', 'killed'],
+        ),
       ],
     },
     appStore: {
