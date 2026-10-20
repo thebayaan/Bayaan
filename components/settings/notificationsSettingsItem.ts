@@ -2,9 +2,12 @@
 // Qariah (Sprint 48, S48.7): the "Notifications" row of the Settings index.
 //
 // The row lives here, not inline in `app/(tabs)/(d.settings)/index.tsx`
-// (upstream), so that the upstream file changes by one spread, one import and
-// one `handleSettingPress` case, and so that a test can check the row and the
-// holdout without a render of the whole Settings screen.
+// (upstream), so that the upstream file changes by a few lines (one spread,
+// one hook call, the memo, one import and one `handleSettingPress` case), and
+// so that a test can check the row and the holdout without a render of the
+// whole Settings screen.
+import {useCallback, useState} from 'react';
+import {useFocusEffect} from 'expo-router';
 import type {TFunction} from 'i18next';
 import {isNotificationsHoldout} from '@/services/notifications/holdout';
 
@@ -41,4 +44,20 @@ export function getNotificationsSettingsItems(
       iconType: 'feather',
     },
   ];
+}
+
+/**
+ * The holdout, read again each time the screen gets the focus. Task 16 writes
+ * the arm after the PostHog flag arrives, which can be after the Settings
+ * screen first rendered; a value read once would keep the row (and the page)
+ * in the wrong state until the next start.
+ */
+export function useNotificationsHoldout(): boolean {
+  const [holdout, setHoldout] = useState(isNotificationsHoldout);
+  useFocusEffect(
+    useCallback(() => {
+      setHoldout(isNotificationsHoldout());
+    }, []),
+  );
+  return holdout;
 }

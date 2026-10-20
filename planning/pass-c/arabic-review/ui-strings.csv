@@ -553,6 +553,8 @@ data/qariahReleasePages.ts (update page 3, text; users in the notifications hold
 config/qariahAnnouncement.ts (the ""new features"" notification, title)",New in this update,الجديد في هذا التحديث,"Added in Sprint 48 Task 18. The title of the S48.8 notification (type whats_new). The system shows the app name above it, so the title does not repeat the name. Keep it short (about 40 characters at most).",high,,
 338,P. Proposed new strings,"qariah:announcement.2026-10-sprint48.body (NEW)
 config/qariahAnnouncement.ts (the ""new features"" notification, text)","Arabic, Home Screen widgets and new recitations. Tap to see what's new.",التطبيق بالعربية، وأدوات مصغّرة للشاشة الرئيسية، وتلاوات جديدة. اضغط لمعرفة الجديد.,"Added in Sprint 48 Task 18. A tap opens the app; after the upgrade, the update pages (rows 330–336) show. ""التطبيق بالعربية"" (the app in Arabic), not ""العربية"" alone (the language). اضغط as in upstream (اضغط لتشغيل السورة). Keep it short (about 100 characters at most).",high,,
+339,P. Proposed new strings,"qariah:settings.notifications.readFailed (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (the line above the switches when the stored choices cannot be read)",We could not read your notification choices. Try again later.,تعذّرت قراءة اختياراتك للإشعارات. حاول مرة أخرى لاحقًا.,Added in the Sprint 48 Task 17 review. The switches stay disabled while this line shows. The words of qariah:data.cannotRead (تعذّرت قراءة الملف) and qariah:data.tryLater (حاول مرة أخرى لاحقًا).,high,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters

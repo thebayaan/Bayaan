@@ -13,8 +13,16 @@
  * it opens the system settings of the app. The switches stay usable while the
  * permission is off, but they look secondary.
  *
- * A user in the notifications holdout gets no page (S48.6); the Settings row is
- * hidden too (`components/settings/notificationsSettingsItem.ts`).
+ * The switches stay disabled until the stored choices are read
+ * (`whenNotificationPrefsHydrated()`, checked on each focus). When the read
+ * fails, they stay disabled and one line says so: a switch changed over the
+ * defaults would write the defaults over the stored choices.
+ *
+ * A user in the notifications holdout gets no page (S48.6): the route
+ * redirects to the Settings index, because a deep link or a row built before
+ * the arm was written can still reach it. The Settings row is hidden too
+ * (`components/settings/notificationsSettingsItem.ts`). The holdout is read
+ * again on each focus.
  *
  * RTL: the rows use `flexDirection: 'row'` and `textAlign: 'left'`, which
  * React Native mirrors in Arabic (`I18nManager.swapLeftAndRightInRTL`, see
@@ -31,7 +39,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import {useFocusEffect} from 'expo-router';
+import {Redirect, useFocusEffect} from 'expo-router';
 import type {NotificationPermissionsStatus} from 'expo-notifications';
 import {Feather} from '@expo/vector-icons';
 import {moderateScale, ScaledSheet} from 'react-native-size-matters';
@@ -44,8 +52,11 @@ import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import type {Theme} from '@/utils/themeUtils';
 import {latinLetterSpacing} from '@/utils/rtl';
 import branding from '@/config/branding';
-import {useNotificationPrefsStore} from '@/services/notifications/prefsStore';
-import {isNotificationsHoldout} from '@/services/notifications/holdout';
+import {
+  useNotificationPrefsStore,
+  whenNotificationPrefsHydrated,
+} from '@/services/notifications/prefsStore';
+import {useNotificationsHoldout} from '@/components/settings/notificationsSettingsItem';
 import {notificationPermissionAction} from '@/services/notifications/permissionAction';
 import type {NotificationType} from '@/services/notifications/types';
 
@@ -115,6 +126,7 @@ function NotificationTypeRow({
   title,
   description,
   muted,
+  disabled,
   styles,
   trackColor,
 }: {
@@ -122,6 +134,7 @@ function NotificationTypeRow({
   title: string;
   description: string;
   muted: boolean;
+  disabled: boolean;
   styles: Styles;
   trackColor: {false: string; true: string};
 }) {
@@ -142,6 +155,7 @@ function NotificationTypeRow({
         accessibilityLabel={title}
         accessibilityHint={description}
         value={enabled}
+        disabled={disabled}
         onValueChange={onValueChange}
         trackColor={trackColor}
         thumbColor="#FFFFFF"
@@ -158,10 +172,14 @@ export default function NotificationsSettingsScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const glassColorScheme = useGlassColorScheme();
   const bottomInset = useBottomInset();
-  // Read once for each mount; Task 16 writes the arm at most once.
-  const holdout = useMemo(() => isNotificationsHoldout(), []);
+  const holdout = useNotificationsHoldout();
   const [permission, setPermission] =
     useState<NotificationPermissionsStatus | null>(null);
+  // `hasHydrated()` is true only after a read that succeeded; it avoids one
+  // frame of disabled switches when the store is already read.
+  const [prefsRead, setPrefsRead] = useState<'pending' | 'ok' | 'failed'>(() =>
+    useNotificationPrefsStore.persist.hasHydrated() ? 'ok' : 'pending',
+  );
 
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -183,11 +201,26 @@ export default function NotificationsSettingsScreen() {
     }
   }, []);
 
+  // After a failed read, `whenNotificationPrefsHydrated()` reads once more, so
+  // a new focus is a new try.
+  const checkPrefsRead = useCallback(async () => {
+    setPrefsRead(previous => (previous === 'ok' ? previous : 'pending'));
+    let ok = false;
+    try {
+      ok = await whenNotificationPrefsHydrated();
+    } catch {
+      ok = false;
+    }
+    if (mountedRef.current) setPrefsRead(ok ? 'ok' : 'failed');
+  }, []);
+
   useFocusEffect(
     useCallback(() => {
-      // readPermission never rejects.
-      if (!holdout) readPermission();
-    }, [holdout, readPermission]),
+      if (holdout) return;
+      // Neither function rejects.
+      readPermission();
+      checkPrefsRead();
+    }, [holdout, readPermission, checkPrefsRead]),
   );
 
   useEffect(() => {
@@ -232,9 +265,10 @@ export default function NotificationsSettingsScreen() {
     [theme.colors.text],
   );
 
-  if (holdout) return null;
+  if (holdout) return <Redirect href="/(d.settings)" />;
 
   const permissionOff = action !== 'none';
+  const switchesEnabled = prefsRead === 'ok';
 
   const renderCard = (children: React.ReactNode) =>
     USE_GLASS ? (
@@ -294,6 +328,13 @@ export default function NotificationsSettingsScreen() {
           <Text style={styles.sectionHeader}>
             {t('qariah:settings.notifications.typesSection')}
           </Text>
+          {prefsRead === 'failed' && (
+            <Text
+              style={styles.readFailed}
+              testID="notifications-prefs-read-failed">
+              {t('qariah:settings.notifications.readFailed')}
+            </Text>
+          )}
           {renderCard(
             ROWS.map((row, index) => (
               <React.Fragment key={row.type}>
@@ -304,7 +345,8 @@ export default function NotificationsSettingsScreen() {
                   description={t(row.description, {
                     appName: branding.appName,
                   })}
-                  muted={permissionOff}
+                  muted={permissionOff || !switchesEnabled}
+                  disabled={!switchesEnabled}
                   styles={styles}
                   trackColor={trackColor}
                 />
@@ -429,7 +471,17 @@ const createStyles = (theme: Theme) =>
     switch: {
       transform: [{scaleX: 0.8}, {scaleY: 0.8}],
     },
-    // The permission is off: the switches still record the choice.
+    readFailed: {
+      textAlign: 'left',
+      fontSize: moderateScale(12),
+      fontFamily: 'Manrope-Medium',
+      color: theme.colors.text,
+      lineHeight: moderateScale(17),
+      marginBottom: moderateScale(8),
+      marginLeft: moderateScale(2),
+    },
+    // The permission is off (the switches still record the choice), or the
+    // stored choices are not read yet (the switches are disabled).
     muted: {
       opacity: 0.5,
     },

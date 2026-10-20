@@ -29,7 +29,8 @@
       "whatsNew": "New features",
       "whatsNewDesc": "When an update brings new features",
       "permissionOff": "Notifications are off for {{appName}} in your phone settings.",
-      "allow": "Allow notifications"
+      "allow": "Allow notifications",
+      "readFailed": "We could not read your notification choices. Try again later."
     }
   },
   "a11y": {

@@ -5,7 +5,9 @@
 // - The banner shows when the system permission is off. Its button asks while
 //   the system can still ask (`canAskAgain`), else it opens the system
 //   settings. The permission is read again when the app comes back.
-// - A holdout user gets no page.
+// - The switches stay disabled until the stored choices are read; after a
+//   failed read they stay disabled and one line says so.
+// - A holdout user is sent back to the Settings index.
 //
 // The screen lives under app/, where a test file would become a route, so
 // the test sits here (as components/auth/__tests__/SignInError.test.tsx).
@@ -24,6 +26,7 @@ import {
   DEFAULT_NOTIFICATION_TYPE_PREFS,
   useNotificationPrefsStore,
 } from '@/services/notifications/prefsStore';
+import type * as PrefsStoreModule from '@/services/notifications/prefsStore';
 import {NOTIFICATION_TYPES} from '@/services/notifications/types';
 import {isNotificationsHoldout} from '@/services/notifications/holdout';
 import enQariah from '@/i18n/locales/en/qariah.json';
@@ -32,6 +35,16 @@ import arQariah from '@/i18n/locales/ar/qariah.json';
 // `mock`-prefixed: jest hoists `jest.mock()`.
 const mockGetPermissions = jest.fn();
 const mockRequestPermissions = jest.fn();
+const mockWhenHydrated = jest.fn();
+const mockRedirect = jest.fn((_props: {href: string}) => null);
+
+jest.mock('@/services/notifications/prefsStore', () => ({
+  ...jest.requireActual<typeof PrefsStoreModule>(
+    '@/services/notifications/prefsStore',
+  ),
+  whenNotificationPrefsHydrated: (...args: unknown[]) =>
+    mockWhenHydrated(...args),
+}));
 
 jest.mock('expo-notifications', () => ({
   getPermissionsAsync: (...args: unknown[]) => mockGetPermissions(...args),
@@ -45,6 +58,7 @@ jest.mock('expo-router', () => ({
     const {useEffect} = require('react');
     useEffect(callback, [callback]);
   },
+  Redirect: (props: {href: string}) => mockRedirect(props),
 }));
 
 jest.mock('@/hooks/useTheme', () => ({
@@ -112,6 +126,14 @@ const TITLES = [
   enQariah.settings.notifications.whatsNew,
 ];
 
+/** The disabled state of a host Switch. */
+function isDisabled(testID: string): boolean {
+  const element = screen.getByTestId(testID);
+  return Boolean(
+    element.props.disabled ?? element.props.accessibilityState?.disabled,
+  );
+}
+
 /** Renders the page and waits for the first permission read. */
 async function renderPage() {
   render(<NotificationsSettingsScreen />);
@@ -125,6 +147,7 @@ beforeEach(() => {
   mockIsHoldout.mockReturnValue(false);
   mockGetPermissions.mockResolvedValue(GRANTED);
   mockRequestPermissions.mockResolvedValue(GRANTED);
+  mockWhenHydrated.mockResolvedValue(true);
   useNotificationPrefsStore.setState({...DEFAULT_NOTIFICATION_TYPE_PREFS});
   jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
 });
@@ -271,14 +294,71 @@ describe('Notifications settings page', () => {
     expect(screen.queryByTestId('notifications-permission-banner')).toBeNull();
   });
 
-  it('renders nothing for a user in the holdout', async () => {
+  it('enables the switches once the stored choices are read', async () => {
+    jest
+      .spyOn(useNotificationPrefsStore.persist, 'hasHydrated')
+      .mockReturnValue(false);
+    let finishRead: (ok: boolean) => void = () => undefined;
+    mockWhenHydrated.mockReturnValue(
+      new Promise<boolean>(resolve => {
+        finishRead = resolve;
+      }),
+    );
+    await renderPage();
+
+    // The read is pending: every switch is disabled, and no error shows.
+    for (const type of NOTIFICATION_TYPES) {
+      expect(isDisabled(`notification-switch-${type}`)).toBe(true);
+    }
+    expect(screen.queryByTestId('notifications-prefs-read-failed')).toBeNull();
+
+    await act(async () => {
+      finishRead(true);
+    });
+
+    for (const type of NOTIFICATION_TYPES) {
+      expect(isDisabled(`notification-switch-${type}`)).toBe(false);
+    }
+    expect(screen.queryByTestId('notifications-prefs-read-failed')).toBeNull();
+  });
+
+  it('keeps the switches disabled and says so when the read fails', async () => {
+    jest
+      .spyOn(useNotificationPrefsStore.persist, 'hasHydrated')
+      .mockReturnValue(false);
+    mockWhenHydrated.mockResolvedValue(false);
+    await renderPage();
+
+    expect(mockWhenHydrated).toHaveBeenCalledTimes(1);
+    for (const type of NOTIFICATION_TYPES) {
+      expect(isDisabled(`notification-switch-${type}`)).toBe(true);
+    }
+    expect(
+      screen.getByText(enQariah.settings.notifications.readFailed),
+    ).toBeTruthy();
+  });
+
+  it('enables the switches at once when the store is already read', async () => {
+    jest
+      .spyOn(useNotificationPrefsStore.persist, 'hasHydrated')
+      .mockReturnValue(true);
+    // The check of the focus is still pending; the first frame is enabled.
+    mockWhenHydrated.mockReturnValue(new Promise<boolean>(() => undefined));
+    await renderPage();
+
+    expect(isDisabled('notification-switch-kahf_friday')).toBe(false);
+  });
+
+  it('sends a holdout user back to the Settings index', async () => {
     mockIsHoldout.mockReturnValue(true);
     render(<NotificationsSettingsScreen />);
     await act(() => Promise.resolve());
 
-    expect(screen.toJSON()).toBeNull();
+    expect(mockRedirect).toHaveBeenCalledWith({href: '/(d.settings)'});
     expect(screen.queryAllByRole('switch')).toHaveLength(0);
+    expect(screen.queryByTestId('notifications-permission-banner')).toBeNull();
     expect(mockGetPermissions).not.toHaveBeenCalled();
+    expect(mockWhenHydrated).not.toHaveBeenCalled();
   });
 
   it('renders the Arabic text from the qariah namespace', async () => {
