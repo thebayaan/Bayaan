@@ -288,7 +288,7 @@ an emulator check of each type that can be forced (the job; the clock for Al-Kah
 **Test cases:** NTF-02–NTF-07, NTF-09 (new; agent parts run, queued for Tier 2 on the release build); LNK-02 agent; STB-07 both.
 **Fork-discipline flags:** `QariahRootEffects.tsx` is Qariah's; analytics events → ledger update.
 
-- [ ] Task 16
+- [x] Task 16 — `e68be3a8` (text rows 340–360), `0e416f70` (holdout arm + Kahf sync), `a363a9af` (continue + switches), `b4c1c447` (whats_new background + foreground dismiss), `31f328a1` (tap routes), `c37c1b95` (iOS soft prompt), `e6245f7e` (analytics in `qariahEvents.ts`), `dddca5b7` (device fix + DEV helpers), `8761e268`; full Jest 398 suites / 4,606 tests; emulator: every type posts with the right text, taps route (cold start once), daily limit holds back and the next run sends, Arabic OK. End the experiment by rolling `notify` to 100% (turning the flag off keeps new users in the holdout). Upstream touch: one call in `ExpoAudioProvider.tsx` on track finish. Queued for Tier 2: iOS soft prompt, taps, Kahf, background whats_new; Android release NTF-02–07, clock checks, PERF-01. Review: running
 
 ### Task 17: The Notifications settings page
 
