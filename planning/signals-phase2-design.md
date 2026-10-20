@@ -137,6 +137,24 @@ of them; the decisions:
 | G31 | The list is split at commas; each entry is trimmed and lowercased. |
 | G32 | Information only. |
 
+## Owner review, 2026-10-19
+
+The owner signed in with the work address and saw the page (T-LIVE-05 passes). His changes:
+
+1. **Shares.** The page may now compute the share of two counts that are in the same file (a / b), shown as a
+   whole percent with its n. It never computes a share when a side is "<5", null or not a number, or when b is 0.
+   One helper holds the rule. This replaces "the page computes no ratio" for shares only.
+2. Active: DAU/WAU, DAU/MAU and WAU/MAU, and a DAU/MAU series.
+3. Installs and listens since launch: a "running total since launch" mode. A total that includes a "<5" week
+   shows as "at least N".
+4. Use: plain words for "installs that sent it" (people = distinct installs that did it at least once), and each
+   event's share of its base event (heard properly and finished against recitations started; pages read against
+   pages opened), with the people share beside it.
+5. User funnel: each stage's share of installs.
+6. Content: a visible line that says what "opened" and "read" mean (read = 15 seconds or more on the page).
+7. Stability: plain headers and a legend for the A/B tables (crash-guard launch, splash stuck, never got past
+   the splash, previous runs).
+
 ## Out of scope
 
 The brief (Phase 3), email replies (Phase 4), the card stop (Phase 5), the reviews panel (Phase 6), and any change
