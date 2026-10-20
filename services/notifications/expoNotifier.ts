@@ -216,7 +216,7 @@ function typeOfRequest(
 /**
  * The app's `Notifier`. The notification id is `candidate.dedupeKey`, so a
  * second post of the same notice replaces the first. The `data` of each
- * notification carries `type` and `target` (the tap routes of Task 16 read
+ * notification carries `type` and `target` (the tap routes of `tapRouter.ts` read
  * them).
  */
 export function createExpoNotifier(): Notifier {
@@ -249,6 +249,19 @@ export function createExpoNotifier(): Notifier {
 
     async cancel(id: string): Promise<void> {
       await notificationsModule().cancelScheduledNotificationAsync(id);
+    },
+
+    async listScheduled(): Promise<{id: string; type: string | null}[]> {
+      const scheduled =
+        await notificationsModule().getAllScheduledNotificationsAsync();
+      return scheduled.map(request => ({
+        id: request.identifier,
+        type: typeOfRequest(request),
+      }));
+    },
+
+    async dismissDelivered(id: string): Promise<void> {
+      await notificationsModule().dismissNotificationAsync(id);
     },
 
     async cancelByType(type: NotificationType): Promise<void> {

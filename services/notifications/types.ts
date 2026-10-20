@@ -97,7 +97,7 @@ export type NotificationText =
     }
   | {text: string};
 
-/** The screen that a tap opens (Task 16 maps each kind to a route). */
+/** The screen that a tap opens (`tapRouter.ts` maps each kind to a route). */
 export type NotificationTarget =
   /** `qariah://reciter/<slug>/<surah>?rewayah=<id>`. `reciterSlug` can be null in the catalog. */
   | {
@@ -166,6 +166,13 @@ export interface Notifier {
   /** Cancels each scheduled notification of the type. */
   cancelByType(type: NotificationType): Promise<void>;
   getPermission(): Promise<NotificationPermissionStatus>;
+  /**
+   * The scheduled (not yet shown) notifications of this engine: the id and
+   * the `type` in their data (`null` for a notification of another sender).
+   */
+  listScheduled?(): Promise<{id: string; type: string | null}[]>;
+  /** Removes a shown notification from the notification list. */
+  dismissDelivered?(id: string): Promise<void>;
 }
 
 /** The part of MMKV that the engine uses, so a test can pass a fake. */

@@ -91,6 +91,9 @@ jest.mock('@/hooks/useBackgroundPlaybackPrompt', () => ({
 jest.mock('@/services/notifications/useForegroundAnnouncementRecord', () => ({
   useForegroundAnnouncementRecord: mockEffectHook('announcement_record'),
 }));
+jest.mock('@/services/notifications/useQariahNotifications', () => ({
+  useQariahNotifications: mockEffectHook('qariah_notifications'),
+}));
 jest.mock('@/store/backgroundPlaybackStore', () => ({
   useBackgroundPlaybackStore: {
     getState: () => ({recordKill: () => mockLog.push('record_kill')}),
@@ -124,6 +127,7 @@ describe('QariahRootEffects', () => {
       'battery_prompt',
       'notifications_prompt',
       'announcement_record',
+      'qariah_notifications',
       'connect+app_opened',
       'cold_start_began',
       'sentry:boot-not-completed',

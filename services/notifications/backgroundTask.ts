@@ -12,6 +12,8 @@
 //   the user takes back unregisters the task at the next boot.
 // - `startQariahNotifications()`: `qariahAfterCatalogReady()` calls it. It
 //   returns at once; the work runs later (see the function).
+// - `onNotificationsHoldoutAssigned()`: the holdout enrollment calls it when
+//   this start wrote the arm.
 //
 // This module is on the cold-start path (`entry.ts`, `services/qariahBoot.ts`),
 // so its only native import is `expo-task-manager` (`defineTask` needs it).
@@ -169,8 +171,11 @@ export async function registerQariahCatalogTask(): Promise<CatalogTaskRegistrati
   }
 }
 
-/** The notification handler and the Android channels (not for a holdout user). Never throws. */
-async function prepareNotifications(): Promise<void> {
+/**
+ * The notification handler and the Android channels (not for a holdout user).
+ * `notificationsSync.ts` calls it. Never throws.
+ */
+export async function prepareNotifications(): Promise<void> {
   if (isNotificationsHoldout()) return;
   try {
     const notifier = expoNotifierModule();
@@ -252,15 +257,30 @@ async function reportBackgroundRuns(): Promise<void> {
   }
 }
 
+function notificationsSyncModule(): typeof import('./notificationsSync') {
+  return require('./notificationsSync') as typeof import('./notificationsSync');
+}
+
+/** Runs one sync (`notificationsSync.ts`). Never throws. */
+async function syncNotificationsSafely(reason: string): Promise<void> {
+  try {
+    await notificationsSyncModule().syncNotifications(reason);
+  } catch (error) {
+    devWarn(`the notification sync (${reason}) failed`, error);
+  }
+}
+
 let started = false;
+let bootStepRan = false;
 
 /**
  * The boot hook of the notifications (`qariahAfterCatalogReady()`). Returns
  * at once, and starts nothing twice in a process (the Android Auto root boots
  * through the same hook). After `NOTIFICATIONS_START_DELAY_MS`:
- * - registers (or unregisters) the background task;
- * - installs the foreground notification handler and the Android channels
- *   (not for a holdout user);
+ * - syncs the native state (`notificationsSync.ts`): registers (or
+ *   unregisters) the background task, installs the foreground notification
+ *   handler and the Android channels, keeps the Friday Al-Kahf reminder (not
+ *   for a holdout user; a holdout user loses each scheduled notice);
  * - sends the field report of the background runs since the last report;
  * - runs the foreground check (see `runForegroundCheck`).
  */
@@ -268,19 +288,33 @@ export function startQariahNotifications(): void {
   if (started) return;
   started = true;
   setTimeout(() => {
+    bootStepRan = true;
     void (async () => {
-      const registration = await registerQariahCatalogTask();
-      if (__DEV__) {
-        console.log(`[notifications] background task: ${registration}`);
-      }
-      await prepareNotifications();
+      await syncNotificationsSafely('boot');
       await reportBackgroundRuns();
     })();
     void runForegroundCheck();
   }, NOTIFICATIONS_START_DELAY_MS);
 }
 
+/**
+ * This start wrote the holdout arm (`holdoutEnrollment.ts`). Before the boot
+ * step, nothing to do: the boot step reads the arm. After it, sync again,
+ * and for a `notify` arm run the foreground check, which takes the first
+ * snapshot (the boot step's check stopped on the unknown arm). Never throws.
+ */
+export function onNotificationsHoldoutAssigned(
+  arm: 'holdout' | 'notify',
+): void {
+  if (!bootStepRan) return;
+  void (async () => {
+    await syncNotificationsSafely('holdout_assigned');
+    if (arm === 'notify') await runForegroundCheck();
+  })();
+}
+
 /** Tests only: forget that `startQariahNotifications()` ran. */
 export function __resetQariahNotificationsStartForTests(): void {
   started = false;
+  bootStepRan = false;
 }

@@ -47,10 +47,10 @@ export function getNotificationsSettingsItems(
 }
 
 /**
- * The holdout, read again each time the screen gets the focus. Task 16 writes
- * the arm after the PostHog flag arrives, which can be after the Settings
- * screen first rendered; a value read once would keep the row (and the page)
- * in the wrong state until the next start.
+ * The holdout, read again each time the screen gets the focus. The arm is
+ * written after the PostHog flag arrives (`holdoutEnrollment.ts`), which can
+ * be after the Settings screen first rendered; a value read once would keep
+ * the row (and the page) in the wrong state until the next start.
  */
 export function useNotificationsHoldout(): boolean {
   const [holdout, setHoldout] = useState(isNotificationsHoldout);

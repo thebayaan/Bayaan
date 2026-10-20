@@ -5,16 +5,16 @@
 // A holdout user gets no notification, no permission card and no
 // Notifications page (sprint plan S48.6).
 //
-// Task 16 reads the flag once and writes the arm to MMKV (id
-// `qariah-notifications`, key `holdout_arm`, value `'holdout'` or `'notify'`).
-// This module only reads that value.
+// `holdoutEnrollment.ts` decides the arm once (the analytics consent and the
+// flag) and writes it to MMKV (id `qariah-notifications`, key `holdout_arm`,
+// value `'holdout'` or `'notify'`). This module only reads that value.
 //
 // An unknown arm (nothing written yet, or a value that MMKV cannot read)
 // counts as the holdout: a holdout user must never see the page or get a
 // notice. The one exception is a DEV build (`__DEV__`): there an unknown arm
 // counts as `'notify'`, so that a debug build can show and test the page
-// before Task 16 writes the arm. A written arm always wins, also in DEV, so a
-// DEV build can still test the holdout (write `'holdout'`).
+// before the flags load. A written arm always wins, also in DEV, so a DEV
+// build can still test the holdout (write `'holdout'`).
 import {notificationsStorage} from './catalogDiff';
 import type {KeyValueStorage} from './types';
 

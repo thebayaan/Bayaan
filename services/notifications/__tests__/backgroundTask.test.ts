@@ -97,6 +97,7 @@ import {
   QARIAH_CATALOG_TASK,
   __resetQariahNotificationsStartForTests,
   defineQariahCatalogTask,
+  onNotificationsHoldoutAssigned,
   registerQariahCatalogTask,
   startQariahNotifications,
   unregisterQariahCatalogTask,
@@ -342,6 +343,45 @@ describe('startQariahNotifications', () => {
     loadLiveCatalog();
     await flush();
     expect(catalogTask.runQariahCatalogTask).not.toHaveBeenCalled();
+  });
+
+  it('a new holdout arm before the boot step does nothing (the boot step reads it)', async () => {
+    jest.useFakeTimers();
+    catalogDiff.__load.mockReturnValue(null);
+    onNotificationsHoldoutAssigned('notify');
+    await flush();
+    expect(TaskManager.isTaskRegisteredAsync).not.toHaveBeenCalled();
+    expect(catalogTask.runQariahCatalogTask).not.toHaveBeenCalled();
+  });
+
+  it('a new notify arm after the boot step syncs again and takes the first snapshot', async () => {
+    jest.useFakeTimers();
+    catalogDiff.__load.mockReturnValue(null);
+    startQariahNotifications();
+    await jest.advanceTimersByTimeAsync(NOTIFICATIONS_START_DELAY_MS);
+    await flush();
+    expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledTimes(1);
+    const registered = TaskManager.isTaskRegisteredAsync.mock.calls.length;
+    onNotificationsHoldoutAssigned('notify');
+    await jest.advanceTimersByTimeAsync(1000);
+    await flush();
+    expect(TaskManager.isTaskRegisteredAsync.mock.calls.length).toBeGreaterThan(
+      registered,
+    );
+    expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledTimes(2);
+  });
+
+  it('a new holdout arm after the boot step syncs, and runs no catalog check', async () => {
+    jest.useFakeTimers();
+    catalogDiff.__load.mockReturnValue(null);
+    startQariahNotifications();
+    await jest.advanceTimersByTimeAsync(NOTIFICATIONS_START_DELAY_MS);
+    await flush();
+    holdout.isNotificationsHoldout.mockReturnValue(true);
+    onNotificationsHoldoutAssigned('holdout');
+    await jest.advanceTimersByTimeAsync(1000);
+    await flush();
+    expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledTimes(1);
   });
 
   it('starts once in a process', async () => {
