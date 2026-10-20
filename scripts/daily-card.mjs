@@ -13,10 +13,15 @@
 // that actually matter during a ramp: how many people, and did it work for them.
 // This prints those first and everything else only when it is not fine.
 //
-// THE LAYOUT (owner, 2026-10-11): header (date, what is counted, rollout),
-// people and the journey, ACTIVE, USE, FAILURES, ANRs 2027 (while the build is
-// staged), ANRs Android / iOS / Sentry, the ops sections, NEEDS YOU last.
-// scripts/lib/card-layout.mjs explains what each block counts.
+// THE LAYOUT (owner, 2026-10-11; the ANR block changed 2026-10-20): header
+// (date, what is counted, rollout), people and the journey, ACTIVE, USE,
+// FAILURES, FREEZES (ANR), the ops sections, NEEDS YOU last.
+// scripts/lib/card-layout.mjs explains what each block counts. FREEZES (ANR)
+// replaces the three ANR sections and the A/B section: one line of users who
+// froze per platform with a verdict, and Google's score
+// (scripts/lib/anr-card.mjs, planning/signals-anr-listens-design.md). The A/B
+// section prints only with --ab; while the rollout is active, a blocking stop
+// condition that FAILS puts one ⛔ line at the top of FREEZES (ANR).
 //
 // WHAT IT IS NOT. `rollout-engagement.mjs` stays the diagnostic instrument —
 // cohorts, activation, retention, per-OS splits, threshold alerts. This is the
@@ -26,11 +31,12 @@
 //   node scripts/daily-card.mjs --since=14d
 //   node scripts/daily-card.mjs --ios='20% ▲ rising' --android='50%'
 //   node scripts/daily-card.mjs --json
-//   node scripts/daily-card.mjs --anr                # the ANR section only
+//   node scripts/daily-card.mjs --anr                # the FREEZES (ANR) block only
 //   node scripts/daily-card.mjs --no-anr             # the card without it
-//   node scripts/daily-card.mjs --ab                 # the A/B section only
-//   node scripts/daily-card.mjs --no-ab              # the card without it
+//   node scripts/daily-card.mjs --ab                 # the A/B section only, with
+//                                                    # its BLOCKING lines
 //                                                    # (scripts/lib/ab-card.mjs)
+//   node scripts/daily-card.mjs --no-ab              # no A/B query (and no ⛔ line)
 //   node scripts/daily-card.mjs --release-watch      # the RELEASE WATCH section only
 //   node scripts/daily-card.mjs --no-owner           # the card without NEEDS YOU
 //                                                    # (scripts/owner-actions.mjs)
@@ -77,11 +83,18 @@ import {
   fetchAscHang,
   fetchPlayAnr,
   fetchSentryAnr,
+  fetchSentryWeek,
+  freezeOptions,
   renderAnrCard,
 } from './lib/anr-card.mjs';
 import {labExclusionSQL, sqlList} from './lib/lab-exclusion.mjs';
 import {createPosthogClient, posthogConfig} from './lib/posthog-client.mjs';
-import {abConfig, collectAbModel, renderAbCard} from './lib/ab-card.mjs';
+import {
+  abConfig,
+  blockingStopConditions,
+  collectAbModel,
+  renderAbCard,
+} from './lib/ab-card.mjs';
 import {
   cardBuilds,
   renderActive,
@@ -512,11 +525,17 @@ async function sentryFailures(builds, cfg) {
 
 // --- ANR -----------------------------------------------------------------------
 //
-// Sentry sessions carry no OS, so each release's platform comes from PostHog:
-// the OS its cold starts report. A build number seen on both platforms (the
-// internal builds share numbers) gets no platform and is left out of the ANR
-// rates entirely, which also keeps the simulators and emulators out.
-async function collectAnr() {
+// The card prints sentry.week (users who froze in the last 7 complete UTC
+// days, the production builds of card.builds) and Play's 7-day rate. The
+// JSON also keeps the daily Sentry rates and the App Store hang rate.
+//
+// The daily Sentry rates: Sentry sessions carry no OS, so each release's
+// platform comes from PostHog: the OS its cold starts report. A build number
+// seen on both platforms (the internal builds share numbers) gets no platform
+// and is left out of those rates entirely, which also keeps the simulators and
+// emulators out. sentry.week needs no such map: card.builds names the
+// platform of each production build.
+async function collectAnr(cfg) {
   const rows = await hogql(`SELECT properties.$app_build AS build,
        countIf(properties.$os IN ('iOS', 'iPadOS')) AS ios,
        countIf(properties.$os = 'Android') AS android
@@ -533,7 +552,7 @@ async function collectAnr() {
       platformOfBuild.set(String(build), 'Android');
     }
   }
-  const [play, sentry, appStore] = await Promise.all([
+  const [play, sentry, appStore, week] = await Promise.all([
     fetchPlayAnr(),
     fetchSentryAnr({
       token: SENTRY_TOKEN,
@@ -542,9 +561,27 @@ async function collectAnr() {
       platformOfBuild,
     }),
     fetchAscHang(),
+    fetchSentryWeek({
+      token: SENTRY_TOKEN,
+      org: SENTRY_ORG,
+      host: SENTRY_HOST,
+      builds: cardBuilds(cfg),
+    }),
   ]);
-  return {play, sentry, appStore};
+  // Additive: anr.sentry.week sits beside the daily rates. It is kept when
+  // the daily rates failed ({error, week}), because it does not depend on them.
+  return {play, sentry: sentry ? {...sentry, week} : null, appStore};
 }
+
+// The FREEZES (ANR) block options: a staged rollout runs while `active` is
+// true and two Android production builds serve users; a blocking A/B stop
+// condition that FAILS is one ⛔ line (ab is null when no rollout is active).
+const anrOptions = (cfg, ab) =>
+  freezeOptions({
+    active: !!(cfg && cfg.active === true),
+    builds: cardBuilds(cfg),
+    abConditions: ab ? blockingStopConditions(ab) : [],
+  });
 
 // --- A/B -----------------------------------------------------------------------
 //
@@ -943,9 +980,9 @@ function ownerLines(owner) {
 
 // --- render ------------------------------------------------------------------
 
-// The owner's layout (2026-10-11), top to bottom: the header, people and the
-// journey, ACTIVE, USE, FAILURES, the staged build's ANR section (only while
-// it is staged), the three ANR sections, the ops sections, NEEDS YOU.
+// The owner's layout (2026-10-11; FREEZES (ANR) since 2026-10-20), top to
+// bottom: the header, people and the journey, ACTIVE, USE, FAILURES, FREEZES
+// (ANR), the ops sections, NEEDS YOU.
 function render(
   {builds, win, byPlatform, usage, active},
   failures,
@@ -1021,8 +1058,9 @@ function render(
     }
   }
 
-  if (ab) L.push('', ...renderAbCard(ab));
-  if (anr) L.push('', ...renderAnrCard(anr));
+  // The A/B section no longer prints here (--ab prints it); a blocking FAIL
+  // shows as the ⛔ line at the top of FREEZES (ANR).
+  if (anr) L.push('', ...renderAnrCard(anr, anrOptions(cfg, ab)));
   if (!ARGS['no-ops']) L.push(...opsBlock(cfg));
   // NEEDS YOU comes last (owner, 2026-10-11).
   if (owner) {
@@ -1053,10 +1091,13 @@ async function main() {
   }
 
   if (ARGS.anr) {
-    const anr = await collectAnr();
+    const [anr, ab] = await Promise.all([
+      collectAnr(cfg),
+      ARGS.json || ARGS['no-ab'] ? null : collectAb(cfg),
+    ]);
     if (ARGS.json) console.log(JSON.stringify(anr, null, 2));
     else {
-      emit(renderAnrCard(anr).join('\n'));
+      emit(renderAnrCard(anr, anrOptions(cfg, ab)).join('\n'));
     }
     return;
   }
@@ -1070,7 +1111,7 @@ async function main() {
 
   const [data, anr, ab] = await Promise.all([
     collect(cfg),
-    ARGS['no-anr'] ? null : collectAnr(),
+    ARGS['no-anr'] ? null : collectAnr(cfg),
     ARGS['no-ab'] ? null : collectAb(cfg),
   ]);
   const owner = ARGS['no-owner'] ? null : ownerActions();

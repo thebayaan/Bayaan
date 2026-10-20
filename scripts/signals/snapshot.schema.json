@@ -72,7 +72,8 @@
         "stores",
         "v1Backend",
         "platforms",
-        "focus"
+        "focus",
+        "listens"
       ],
       "additionalProperties": false,
       "properties": {
@@ -544,12 +545,188 @@
                             {
                               "type": "object",
                               "required": [
-                                "available"
+                                "available",
+                                "week"
                               ],
                               "additionalProperties": false,
                               "properties": {
                                 "available": {
                                   "const": false
+                                },
+                                "week": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "available"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "available": {
+                                          "const": false
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "from",
+                                        "to",
+                                        "prevFrom",
+                                        "prevTo",
+                                        "android",
+                                        "ios"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "from": {
+                                          "$ref": "#/$defs/laDate"
+                                        },
+                                        "to": {
+                                          "$ref": "#/$defs/laDate"
+                                        },
+                                        "prevFrom": {
+                                          "$ref": "#/$defs/laDate"
+                                        },
+                                        "prevTo": {
+                                          "$ref": "#/$defs/laDate"
+                                        },
+                                        "android": {
+                                          "anyOf": [
+                                            {
+                                              "type": "null"
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "users",
+                                                "frozeUsers",
+                                                "prevUsers",
+                                                "prevFrozeUsers",
+                                                "verdict",
+                                                "perBuild"
+                                              ],
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "users": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "frozeUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "prevUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "prevFrozeUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "verdict": {
+                                                  "enum": [
+                                                    "BETTER",
+                                                    "WORSE",
+                                                    "SAME",
+                                                    "TOO FEW",
+                                                    "NO DATA"
+                                                  ]
+                                                },
+                                                "perBuild": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "build",
+                                                      "users",
+                                                      "frozeUsers"
+                                                    ],
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "build": {
+                                                        "type": "string"
+                                                      },
+                                                      "users": {
+                                                        "$ref": "#/$defs/cell"
+                                                      },
+                                                      "frozeUsers": {
+                                                        "$ref": "#/$defs/cell"
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "ios": {
+                                          "anyOf": [
+                                            {
+                                              "type": "null"
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "users",
+                                                "frozeUsers",
+                                                "prevUsers",
+                                                "prevFrozeUsers",
+                                                "verdict",
+                                                "perBuild"
+                                              ],
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "users": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "frozeUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "prevUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "prevFrozeUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "verdict": {
+                                                  "enum": [
+                                                    "BETTER",
+                                                    "WORSE",
+                                                    "SAME",
+                                                    "TOO FEW",
+                                                    "NO DATA"
+                                                  ]
+                                                },
+                                                "perBuild": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "build",
+                                                      "users",
+                                                      "frozeUsers"
+                                                    ],
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "build": {
+                                                        "type": "string"
+                                                      },
+                                                      "users": {
+                                                        "$ref": "#/$defs/cell"
+                                                      },
+                                                      "frozeUsers": {
+                                                        "$ref": "#/$defs/cell"
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  ]
                                 }
                               }
                             },
@@ -560,7 +737,8 @@
                                 "observedDays28",
                                 "android",
                                 "hangs",
-                                "killed"
+                                "killed",
+                                "week"
                               ],
                               "additionalProperties": false,
                               "properties": {
@@ -658,6 +836,181 @@
                                       ]
                                     }
                                   }
+                                },
+                                "week": {
+                                  "anyOf": [
+                                    {
+                                      "type": "null"
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "available"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "available": {
+                                          "const": false
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "required": [
+                                        "from",
+                                        "to",
+                                        "prevFrom",
+                                        "prevTo",
+                                        "android",
+                                        "ios"
+                                      ],
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "from": {
+                                          "$ref": "#/$defs/laDate"
+                                        },
+                                        "to": {
+                                          "$ref": "#/$defs/laDate"
+                                        },
+                                        "prevFrom": {
+                                          "$ref": "#/$defs/laDate"
+                                        },
+                                        "prevTo": {
+                                          "$ref": "#/$defs/laDate"
+                                        },
+                                        "android": {
+                                          "anyOf": [
+                                            {
+                                              "type": "null"
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "users",
+                                                "frozeUsers",
+                                                "prevUsers",
+                                                "prevFrozeUsers",
+                                                "verdict",
+                                                "perBuild"
+                                              ],
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "users": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "frozeUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "prevUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "prevFrozeUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "verdict": {
+                                                  "enum": [
+                                                    "BETTER",
+                                                    "WORSE",
+                                                    "SAME",
+                                                    "TOO FEW",
+                                                    "NO DATA"
+                                                  ]
+                                                },
+                                                "perBuild": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "build",
+                                                      "users",
+                                                      "frozeUsers"
+                                                    ],
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "build": {
+                                                        "type": "string"
+                                                      },
+                                                      "users": {
+                                                        "$ref": "#/$defs/cell"
+                                                      },
+                                                      "frozeUsers": {
+                                                        "$ref": "#/$defs/cell"
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        },
+                                        "ios": {
+                                          "anyOf": [
+                                            {
+                                              "type": "null"
+                                            },
+                                            {
+                                              "type": "object",
+                                              "required": [
+                                                "users",
+                                                "frozeUsers",
+                                                "prevUsers",
+                                                "prevFrozeUsers",
+                                                "verdict",
+                                                "perBuild"
+                                              ],
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "users": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "frozeUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "prevUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "prevFrozeUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "verdict": {
+                                                  "enum": [
+                                                    "BETTER",
+                                                    "WORSE",
+                                                    "SAME",
+                                                    "TOO FEW",
+                                                    "NO DATA"
+                                                  ]
+                                                },
+                                                "perBuild": {
+                                                  "type": "array",
+                                                  "items": {
+                                                    "type": "object",
+                                                    "required": [
+                                                      "build",
+                                                      "users",
+                                                      "frozeUsers"
+                                                    ],
+                                                    "additionalProperties": false,
+                                                    "properties": {
+                                                      "build": {
+                                                        "type": "string"
+                                                      },
+                                                      "users": {
+                                                        "$ref": "#/$defs/cell"
+                                                      },
+                                                      "frozeUsers": {
+                                                        "$ref": "#/$defs/cell"
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  ]
                                 }
                               }
                             }
@@ -5986,7 +6339,8 @@
                         "sentryAnrUsers",
                         "posthogActive7d",
                         "sentryIssueDaily",
-                        "abArms"
+                        "abArms",
+                        "metric"
                       ],
                       "additionalProperties": false,
                       "properties": {
@@ -6006,6 +6360,9 @@
                           "type": "string"
                         },
                         "abArms": {
+                          "type": "string"
+                        },
+                        "metric": {
                           "type": "string"
                         }
                       }
@@ -6036,7 +6393,8 @@
                           "enum": [
                             "rollout",
                             "incident",
-                            "experiment"
+                            "experiment",
+                            "metric"
                           ]
                         },
                         "title": {
@@ -6062,6 +6420,15 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "metric": {
+                          "type": "string"
+                        },
+                        "platform": {
+                          "type": "string"
+                        },
+                        "limit": {
+                          "type": "number"
                         }
                       }
                     },
@@ -6554,6 +6921,577 @@
                             }
                           }
                         ]
+                      }
+                    },
+                    "metric": {
+                      "type": "object",
+                      "required": [
+                        "id",
+                        "platform",
+                        "limit",
+                        "versionCodes",
+                        "status",
+                        "dataThrough",
+                        "day",
+                        "d7",
+                        "d28",
+                        "daily",
+                        "frozeWeek",
+                        "ended"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "enum": [
+                            "playAnrRate"
+                          ]
+                        },
+                        "platform": {
+                          "type": "string"
+                        },
+                        "limit": {
+                          "type": "number",
+                          "exclusiveMinimum": 0,
+                          "exclusiveMaximum": 1
+                        },
+                        "versionCodes": {
+                          "type": "array",
+                          "items": {
+                            "type": "integer"
+                          }
+                        },
+                        "status": {
+                          "enum": [
+                            "ok",
+                            "error",
+                            "not_configured"
+                          ]
+                        },
+                        "note": {
+                          "type": "string"
+                        },
+                        "dataThrough": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/laDate"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "day": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "d7": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "d28": {
+                          "type": [
+                            "number",
+                            "null"
+                          ],
+                          "minimum": 0
+                        },
+                        "daily": {
+                          "type": "array",
+                          "maxItems": 28,
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "date",
+                              "rate"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "date": {
+                                "$ref": "#/$defs/laDate"
+                              },
+                              "rate": {
+                                "type": [
+                                  "number",
+                                  "null"
+                                ],
+                                "minimum": 0
+                              }
+                            }
+                          }
+                        },
+                        "frozeWeek": {
+                          "anyOf": [
+                            {
+                              "type": "null"
+                            },
+                            {
+                              "type": "object",
+                              "required": [
+                                "from",
+                                "to",
+                                "prevFrom",
+                                "prevTo",
+                                "users",
+                                "frozeUsers",
+                                "prevUsers",
+                                "prevFrozeUsers",
+                                "verdict"
+                              ],
+                              "additionalProperties": false,
+                              "properties": {
+                                "from": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/$defs/laDate"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "to": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/$defs/laDate"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "prevFrom": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/$defs/laDate"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "prevTo": {
+                                  "anyOf": [
+                                    {
+                                      "$ref": "#/$defs/laDate"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "users": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "frozeUsers": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "prevUsers": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "prevFrozeUsers": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "verdict": {
+                                  "enum": [
+                                    "BETTER",
+                                    "WORSE",
+                                    "SAME",
+                                    "TOO FEW",
+                                    "NO DATA"
+                                  ]
+                                }
+                              }
+                            }
+                          ]
+                        },
+                        "ended": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "ok",
+                  "partial"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        },
+        "listens": {
+          "type": "object",
+          "required": [
+            "status",
+            "source",
+            "ms",
+            "data"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "enum": [
+                "ok",
+                "partial",
+                "pending",
+                "not_configured",
+                "error"
+              ]
+            },
+            "source": {
+              "type": "string"
+            },
+            "ms": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "notes": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "error": {
+              "type": "string",
+              "maxLength": 300
+            },
+            "data": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "definitions",
+                    "v1Before",
+                    "days",
+                    "total",
+                    "splits"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "definitions": {
+                      "type": "object",
+                      "required": [
+                        "listen",
+                        "v1Before",
+                        "days",
+                        "total",
+                        "splits",
+                        "platform",
+                        "maker",
+                        "model",
+                        "os",
+                        "version",
+                        "country",
+                        "suppression"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "listen": {
+                          "type": "string"
+                        },
+                        "v1Before": {
+                          "type": "string"
+                        },
+                        "days": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "string"
+                        },
+                        "splits": {
+                          "type": "string"
+                        },
+                        "platform": {
+                          "type": "string"
+                        },
+                        "maker": {
+                          "type": "string"
+                        },
+                        "model": {
+                          "type": "string"
+                        },
+                        "os": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "country": {
+                          "type": "string"
+                        },
+                        "suppression": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "v1Before": {
+                      "type": "object",
+                      "required": [
+                        "plays",
+                        "through"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "plays": {
+                          "anyOf": [
+                            {
+                              "$ref": "#/$defs/eventCell"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "through": {
+                          "const": "2026-02-28"
+                        }
+                      }
+                    },
+                    "days": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/laDate"
+                      },
+                      "minItems": 1
+                    },
+                    "total": {
+                      "type": "object",
+                      "required": [
+                        "v1",
+                        "v2"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "v1": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/eventCell"
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "v2": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/eventCell"
+                          }
+                        }
+                      }
+                    },
+                    "splits": {
+                      "type": "object",
+                      "required": [
+                        "platform",
+                        "maker",
+                        "model",
+                        "os",
+                        "version",
+                        "country"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "platform": {
+                          "type": "object",
+                          "required": [
+                            "keys",
+                            "v2"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "keys": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "maxItems": 13
+                            },
+                            "v2": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "maker": {
+                          "type": "object",
+                          "required": [
+                            "keys",
+                            "v2"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "keys": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "maxItems": 13
+                            },
+                            "v2": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "model": {
+                          "type": "object",
+                          "required": [
+                            "keys",
+                            "v2"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "keys": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "maxItems": 13
+                            },
+                            "v2": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "os": {
+                          "type": "object",
+                          "required": [
+                            "keys",
+                            "v2"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "keys": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "maxItems": 13
+                            },
+                            "v2": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "version": {
+                          "type": "object",
+                          "required": [
+                            "keys",
+                            "v2"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "keys": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "maxItems": 13
+                            },
+                            "v2": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "country": {
+                          "type": "object",
+                          "required": [
+                            "keys",
+                            "v1",
+                            "v2"
+                          ],
+                          "additionalProperties": false,
+                          "properties": {
+                            "keys": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "maxItems": 13
+                            },
+                            "v1": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "additionalProperties": {
+                                    "type": "array",
+                                    "items": {
+                                      "$ref": "#/$defs/eventCell"
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "v2": {
+                              "type": "object",
+                              "additionalProperties": {
+                                "type": "array",
+                                "items": {
+                                  "$ref": "#/$defs/eventCell"
+                                }
+                              }
+                            }
+                          }
+                        }
                       }
                     }
                   }

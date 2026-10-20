@@ -219,6 +219,45 @@
     "d7": 0.0003184713375796178,
     "d28": 0.0007493131296311714,
     "active": 441
+   },
+   "week": {
+    "from": "2026-10-12",
+    "to": "2026-10-18",
+    "prevFrom": "2026-10-05",
+    "prevTo": "2026-10-11",
+    "android": {
+     "users": 1496,
+     "frozeUsers": 15,
+     "prevUsers": 1472,
+     "prevFrozeUsers": 17,
+     "verdict": "SAME",
+     "perBuild": [
+      {
+       "build": "2027",
+       "users": 694,
+       "frozeUsers": 3
+      },
+      {
+       "build": "1717",
+       "users": 883,
+       "frozeUsers": 12
+      }
+     ]
+    },
+    "ios": {
+     "users": 2049,
+     "frozeUsers": 3,
+     "prevUsers": 1957,
+     "prevFrozeUsers": 7,
+     "verdict": "BETTER",
+     "perBuild": [
+      {
+       "build": "1718",
+       "users": 2049,
+       "frozeUsers": 3
+      }
+     ]
+    }
    }
   },
   "appStore": {
