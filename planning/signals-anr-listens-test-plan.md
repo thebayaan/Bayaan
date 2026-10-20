@@ -1049,7 +1049,176 @@ Each gap names the cases that depend on it. "Live" marks a gap that the smoke ru
 
 ---
 
-## 15. Results (the run step fills this in)
+## 15. Run 1: expectation changes from the design decisions (2026-10-20)
+
+The design's section "Decisions from the test-plan review (2026-10-20)" answers the gaps of section 14. Run 1 tests
+against those decisions. Each change below replaces the expectation in the case that it names. The first versions of
+the changed expected files stay beside the new ones (`golden/card-goldens.plan-v1.json`,
+`tools/expected-page.plan-v1.mjs`).
+
+| Case | Expectation in the plan | Expectation in run 1 | Decision |
+|---|---|---|---|
+| T-CARD-01, 02, T-GATE-04 | GC4 to GC7 are "rule" goldens; the stop line was 53 columns | All 7 goldens are strict. Google's score has 2 decimals ("2.19%") and its window on the second line ("(7-day; a sample of users; data to 10-15)"). The stop line is `⛔ A/B: <label> FAILED · see page`, directly under the header. Unavailable prints `Android  unavailable` and `  Google's score unavailable`. The per-build data is `week.<platform>.byBuild`. | G-C2 to G-C6, G-G1 to G-G3 |
+| T-CARD-04 | 0 prints a count of 0 (form open) | 0 prints `0 of N users froze (0%)`; week before 0 prints `week before 0% · <verdict>` | G-C7 |
+| T-CARD-05 | the text for a build with 1 to 4 users who froze is open | `<build> fewer than 5` | G-C5 |
+| T-CARD-08 | NO DATA prints nothing (gap) | While active, NO DATA prints `A/B check: no data`; two FAILs print two lines | G-C3, G-R3 |
+| T-CARD-12 | `--ab` is INFO | `--ab` prints the old A/B section (here "A/B · no active A/B", because `active` is false); `--no-ab` does nothing | G-C8 |
+| T-GOO-01, 03 | one decimal; exactly 0.47% open | 2 decimals; OVER when the rate rounded to 4 decimals is above 0.0047; exactly 0.47% is UNDER | G-G1, G-G2 |
+| T-GOO-04 | INFO when the lists are the same | the card pools `card.builds` only; on 2026-10-20 the lists differ (production [2027], every v2 [1717, 2027]), so the case can tell them apart | G-G4, PR #641 |
+| T-MEAS-01..07 | Android = 1717 + 2027 | `card.builds` = iOS 1718 + Android 2027 (PR #641, `active: false`); Android has one production release, so "union against sum" cannot differ on the run day | G-M1, G-R1 |
+| T-VER-01 | V22 "NO SHARE" | `freezeVerdict` answers NO DATA for 0 users; the week then marks the platform unavailable | G-V3 |
+| T-JSON-03, 04 | four counts per platform | also `verdict` and `byBuild`; a failed source is `{unavailable: true, reason}` | G-C5, G-P1, G-C6 |
+| T-SNAP-05 | the privacy text must not claim "no geography" | the text names the one exception (listens by country) and says that the page and its API hide it | G-D6 |
+| T-FOC-01 | `setAt` 2026-10-20 | `setAt` 2026-10-19 | G-X1 |
+| T-FOC-02..06 | field names open | `focus.data.metric` = `{versionCodes, dataThrough, day, d7, d28, daily, frozeWeek, ended}`; versionCodes from `card.builds`; `ended` = round4(d28) < limit, false while d28 is null | G-F1 to G-F3 |
+| T-LIS-02..10 | days from 2026-03-01; v1Before = lifetime − dated plays to `dataThrough`; "<5" rule open; version may have v1 | days from the first dated v1 day (2026-03-10); `v1Before.through` = 2026-03-09; v1Before = lifetime − every dated play to run time; the cell rule (1 to 4 → "<5") on each daily and each cumulative value; new `cumulative` arrays; `other` always last; version is v2 only; each event counts under its own properties. Run 1 uses `tools/listens-check-r1.mjs`, which compares every value with cell(exact recount) | G-L2 to G-L9 |
+| T-PAGE-03 | a total with a "<5" day reads "at least N" | the page draws the exact `cumulative` arrays: no total reads "at least" | G-L10 |
+| T-PAGE-04 | note "v1 has no device data" | note "v1 has no device or version data" | G-L3 |
+| T-PAGE-05, 06 | the API passes country through (INFO) | the API removes `listens.splits.country` unless `ENGAGEMENT_SHOW_GEOGRAPHY` is "true"; run 1 tests both settings | G-D6 |
+| T-PAGE-07 | the verdict is open when a week is "<5" | the verdict comes from the file (`week.<platform>.verdict`); the tiles show a 1-decimal share | G-P1, G-P2 |
+| T-PAGE-08 | the source series is open | the chart uses the focus `metric.daily` series | G-G5 |
+| T-PAGE-09 | the per-build table has no source | it reads `week.<platform>.byBuild` | G-P4 |
+| T-ROU-02 | FAIL while `active` is true | `active` is false (PR #641); the routine, the skill and `rampCheck` use the new lines | G-R1, G-R2 |
+| T-PAGE-05 (scope) | — | The "United States" placeholder of the reciter editor (not the Engagement page) is known and out of scope (lead, 2026-10-20). | — |
+
+## 16. Results (run 1)
+
+**Run:** 2026-10-20 04:35–05:10 UTC. qariah-v2 `qariah/signals-anr-listens-build` at `049d891a` (merge base with
+`qariah-main`: `b6da7191`). Console `qariah/engagement-anr-listens` at `9704b9c` (base `7a21057`). Both as `git archive`
+copies; no write to a build worktree, no `.dev.vars` (bindings on the command line). Read-only: Sentry, PostHog, Play,
+the v1 database (aggregates only), GitHub REST. No post, no upload, no deploy.
+**Evidence:** `~/claude/.scratch/signals-anr-listens-testplan/evidence/run1/` (below: `run1/`).
+
+### 16.1 Totals
+
+| Area | Cases | PASS | INFO | BLOCKED | FAIL |
+|---|---|---|---|---|---|
+| T-GATE | 4 | 4 | 0 | 0 | 0 |
+| T-MEAS | 7 | 7 | 0 | 0 | 0 |
+| T-VER | 4 | 4 | 0 | 0 | 0 |
+| T-GOO | 5 | 5 | 0 | 0 | 0 |
+| T-CARD | 12 | 12 | 0 | 0 | 0 |
+| T-JSON | 4 | 4 | 0 | 0 | 0 |
+| T-SNAP | 8 | 8 | 0 | 0 | 0 |
+| T-FOC | 8 | 8 | 0 | 0 | 0 |
+| T-LIS | 15 | 14 | 1 | 0 | 0 |
+| T-PAGE | 14 | 14 | 0 | 0 | 0 |
+| T-ROU | 3 | 3 | 0 | 0 | 0 |
+| T-REG | 7 | 6 | 0 | 1 | 0 |
+| T-LIVE | 4 | 0 | 0 | 4 | 0 |
+| **All** | **95** | **89** | **1** | **5** | **0** |
+
+No case FAILED. No High or Medium finding is open. The five BLOCKED cases wait for the merge and the first scheduled
+runs (no pull request exists for either branch on 2026-10-20). Four Low findings are in 16.3.
+
+### 16.2 Each case
 
 | Id | Result | Evidence | Detail |
 |---|---|---|---|
+| T-GATE-01 | PASS | `run1/gate-01.txt` | `node --test scripts/__tests__/*.test.mjs`: 652 of 652 (base 606 of 606); `schema.mjs --check`: current. (The plan's `node --test scripts/__tests__/` form takes no folder in Node 24; the CI glob is the right command.) |
+| T-GATE-02 | PASS | `run1/gate-02.txt` | ESLint on the 13 changed script files: exit 0, no message. |
+| T-GATE-03 | PASS | `run1/gate-03.txt` | Console: typecheck 0, lint 0, Vitest 451 of 451 (base 403 of 403). |
+| T-GATE-04 | PASS | `run1/golden-selfcheck.txt` | The 7 updated goldens agree with the verdict rule; the widest line is 44. |
+| T-MEAS-01 | PASS | `run1/sentry-week.json`, `run1/card-new.json` | All 8 counts equal: Android 3 of 694, week before 1 of 272; iOS 3 of 2,049, week before 7 of 1,957. |
+| T-MEAS-02 | PASS | same | 2026-10-13..10-19 and 10-06..10-12, UTC dates, both ends included. |
+| T-MEAS-03 | PASS | `run1/sentry-week.json` | Production only: Android this week 3 (production) against 15 (every release); the card has 3. |
+| T-MEAS-04 | PASS | same | iOS = the IN form = the OR form (3; 7). Hangs + watchdog = 2 + 1 and 4 + 3, so the union part cannot differ today (recorded). |
+| T-MEAS-05 | PASS | same; `scripts/lib/anr-card.mjs` `fetchSentryWeek` | One Android production release, so union = sum (694). The code makes one union query per window (read to confirm). |
+| T-MEAS-06 | PASS | `run1/card-new-2.json` | The week 25 minutes later: equal. |
+| T-MEAS-07 | PASS | `run1/card-new.json` | byBuild 2027: 3 of 694; 1718: 3 of 2,049 = the per-release recount. No per-build line (not staged). |
+| T-VER-01 | PASS | `run1/ver-01.txt` | `freezeVerdict`: 27 of 27 rows, the 4 float traps too. V22 (0 users) gives NO DATA. |
+| T-VER-02 | PASS | `run1/golden-run.json` | GC3 BETTER and WORSE at exactly 80% and 120%; GC2 WORSE and BETTER with one side under 5. |
+| T-VER-03 | PASS | `run1/ver-01.txt` | V17 and V18 BETTER. |
+| T-VER-04 | PASS | `run1/freeze-new.json` | Live: Android TOO FEW, iOS BETTER = `verdict-ref.mjs`. |
+| T-GOO-01 | PASS | `run1/freeze-new.json`, `run1/play.json` | "Google's score 0.54% · limit 0.47% · OVER" = Play pooled 7-day 0.0054 for [2027]. |
+| T-GOO-02 | PASS | same | data to 10-15 = Play's data date; window "7-day". |
+| T-GOO-03 | PASS | `run1/goo-03.json` | 0.0048 OVER, 0.0046 UNDER, 0.0047 UNDER (decision). |
+| T-GOO-04 | PASS | `run1/card-new.json`, `run1/play.json` | `anr.play.codes` [2027] = `card.builds`; every v2 code is [1717, 2027]. The old card pooled [1717, 2027] (d7 2.19%). |
+| T-GOO-05 | PASS | `run1/goo-05.txt` | No Play account: `  Google's score unavailable`; Sentry lines print. |
+| T-CARD-01 | PASS | `run1/golden-run.json` | GC1, GC2, GC3 EXACT (`renderAnrCard(model, freezeOptions(…))`). |
+| T-CARD-02 | PASS | same | GC4..GC7 EXACT as well (strict in run 1). |
+| T-CARD-03 | PASS | `run1/card-03.txt` | No line over 44 (JavaScript length) in the live card, the unavailable cards and all 31 rendered variants. (`awk length` counts bytes here, so it shows 45 for lines with "·".) |
+| T-CARD-04 | PASS | `run1/card-04.json` | 1 and 4 → "fewer than 5", no share; 5 → "(0.3%)"; 0 → "(0%)"; week before 0 → "week before 0% · WORSE". |
+| T-CARD-05 | PASS | `run1/card-05.json`, `run1/ver-01.txt` | Per-build line only for active + 2 Android builds; "2027 fewer than 5" for 3 users. Live card: none (`active: false`). |
+| T-CARD-06 | PASS | `run1/freeze-new.json` | No A/B line in the live card or any variant. |
+| T-CARD-07 | PASS | same; `run1/card-old.txt` | No old ANR section; the old card had 3 (control). |
+| T-CARD-08 | PASS | `run1/card-08.json` | Stop lines only for treatmentFail and twoFail while active (two lines for two FAILs); "A/B check: no data" for noData and sentryDown while active; nothing while inactive. |
+| T-CARD-09 | PASS | `run1/card-09a.txt`, `run1/card-09b.*` | No token: "Android  unavailable", "iOS      unavailable"; JSON `anr.sentry: null`. Bad token: `{unavailable: true, reason: "the Sentry request failed (Sentry 401)"}`. |
+| T-CARD-10 | PASS | `run1/freeze-new.json` | After "⚠️ FAILURES", before "INTAKE". |
+| T-CARD-11 | PASS | same | Text = JSON = recount; "week before 0.4%" = 7 / 1,957. |
+| T-CARD-12 | PASS | `run1/card-12-*.txt` | `--anr` prints the FREEZES block; `--ab` prints "A/B · no active A/B". |
+| T-JSON-01 | PASS | `run1/json-01.json` | No path lost or retyped; 27 added paths, all under `anr.sentry.week`. |
+| T-JSON-02 | PASS | same | `anr.sentry` daily parts, `appStore`, `ab` equal; `anr.play` changed by decision G-G4 only. |
+| T-JSON-03 | PASS | `run1/card-new.json` | `week` = from, to, prevFrom, prevTo, android, ios; each with users, frozeUsers, prevUsers, prevFrozeUsers, verdict, byBuild. |
+| T-JSON-04 | PASS | `run1/card-09a.json`, `run1/card-09b.json` | Never zeros. |
+| T-SNAP-01 | PASS | `run1/snap-run.txt`, `run1/snap-01.json` | Full run exit 0, `judge()` ok, 240,604 bytes; listens ok (40.7 s), focus ok, card ok; stores and platforms partial as before (App Store reports pending). |
+| T-SNAP-02 | PASS | `run1/snap-02.json`, `run1/snap-02-live.txt`, `run1/snap-02b.txt` | Cells on every count, verdict kept from exact counts; the 6 other forms (unavailable, null platform, failed daily part, no key, `week: null`) shape and validate; the reason keeps only its fixed text. |
+| T-SNAP-03 | PASS | `run1/snap-03.txt` | All 8 mutations rejected (week 3 and 2, listens 3, 2, 4, 1, `ended` "yes", 14 keys). |
+| T-SNAP-04 | PASS | `run1/gate-01.txt` | Schema current. |
+| T-SNAP-05 | PASS | `run1/snap-05.txt` | The privacy rule names the country exception and says that the page and its API hide it. |
+| T-SNAP-06 | PASS | `run1/snap-06.txt` | 240,604 bytes compact (the bucket form); listens 123,670 bytes. The local copy is indented (1,082,037 bytes), as before. |
+| T-SNAP-07 | PASS | same | No IP, address, 32-hex id or possessive model name; model and maker keys are device names. |
+| T-SNAP-08 | PASS | `run1/snap-08.json` | Only `card.ab` (null now: `active` false) and cell-type flips ("<5" against a number) differ from the 2026-10-18 file. |
+| T-FOC-01 | PASS | `run1/foc-01.txt` | The design's focus, `setAt` 2026-10-19. |
+| T-FOC-02 | PASS | `run1/foc-02.txt` | day 0, d7 0.0054, d28 0.0054 = Play's own pooled numbers for [2027] (exact). |
+| T-FOC-03 | PASS | same | 28 entries 2026-09-18..10-15; null for days Play did not publish; 10-13..10-15 equal. |
+| T-FOC-04 | PASS | same | 2026-10-15. |
+| T-FOC-05 | PASS | same | `frozeWeek` = the card section's Android week (cells, TOO FEW). |
+| T-FOC-06 | PASS | `run1/foc-06-*.json` | 0.0046 ended; 0.0047, 0.0048 and the float trap not ended; no 28-day metric → d28 null, not ended. Stale Play data (20 days) still sets ended (recorded; the design has no freshness rule). |
+| T-FOC-07 | PASS | `run1/foc-07-*.json` | No limit, a text limit, an unknown metric: status error with a fixed text, no data, no throw. |
+| T-FOC-08 | PASS | `run1/foc-08.json` | The old rollout focus file on the new code: ok with its 4 measures. |
+| T-LIS-01 | PASS | `run1/listens-check.json` | Status ok; 13 definitions; "estimate"; v1Before {7,227,323, through 2026-03-09}. |
+| T-LIS-02 | PASS | same | 223 days 2026-03-10..2026-10-18; every array 223 long; v2 0 before 2026-05-06. |
+| T-LIS-03 | PASS | same | total and cumulative, v1 and v2: every day = cell(recount); the v2 recount uses the file's `asOf`. |
+| T-LIS-04 | PASS | same | 7,846,833 − 619,510 dated plays since 2026-03-10 = 7,227,323 = the file. |
+| T-LIS-05 | PASS | `run1/v1-statcount.json`, `run1/stamp-*.json` | One document = one play (619,266 documents, `play_count` 1 on each). Delta part INFO: no v1 play arrived between the stamps (13 min); `recitations.updated_at` max = the newest statistics `created_at` to the millisecond. |
+| T-LIS-06 | PASS | same | No integer 1 to 4; every value 0, ≥ 5 or "<5"; the cell rule (decision G-L4). |
+| T-LIS-07 | PASS | same | Each split: top 12 = the recount's top 12 in the same order (country on v1 + v2), then `other`. |
+| T-LIS-08 | PASS | same | Every key, every day, v1 and v2, daily and cumulative = cell(recount) (stronger than the sum check). |
+| T-LIS-09 | PASS | same | platform, model and country by hand: exact (maker compared after the code's case fold). |
+| T-LIS-10 | PASS | same | Only country has v1; version is v2 only. |
+| T-LIS-11 | PASS | same | Country present (v1 and v2). |
+| T-LIS-12 | INFO | — | Not run: `listens-check-r1.mjs` compares every value with the exact recount, so the reference diff adds nothing. |
+| T-LIS-13 | PASS | `run1/snap2/` | Rerun of the date 15 minutes later: every array and v1Before equal. |
+| T-LIS-14 | PASS | `run1/lis-14.txt` | A query with "now" differs on 9 recent days (late events); the file equals the `asOf` query. |
+| T-LIS-15 | PASS | `run1/lis-15.txt`, `run1/lis-15.err` | Driver log: connectionStatus, 2 aggregates (`recitations` $sum; `recitationstatistics` $match + $group by LA day and requestCountry), getMore, endSessions. No `clientIp`. The guard `openGuardedDb` runs first. |
+| T-PAGE-01 | PASS | `run1/fx-manifest.json` | Console fixture `snapshot-2026-10-19.json` (= the contract's real file) has week, metric with `ended`, listens with country v1 + v2. 15 variants. |
+| T-PAGE-02 | PASS | `run1/pw-desktop/pw-anr.json` | First Overview card "Listens since launch (v1 and v2)", full width (desktop and 375). |
+| T-PAGE-03 | PASS | `run1/pw-desktop/text-listens.txt`, `run1/card-listens-*.png` | 8,008,570 = 7,227,323 + 619,266 + 161,981; "v1 before March 2026 … no dates · an estimate · through 2026-03-09"; no "at least". |
+| T-PAGE-04 | PASS | `run1/pw-desktop/text-listens-chip-*.txt` | Platform, Device maker, Device model, OS, App version; each shows "v2 only: v1 has no device or version data"; no Country chip. |
+| T-PAGE-05 | PASS | `run1/pw-*/pw-anr.json`, `run1/bundle-*.json`, `run1/page-05-test.txt` | 0 country names in every capture of 18 runs, also with `ENGAGEMENT_SHOW_GEOGRAPHY=true` and keys renamed to other real countries; bundle: only the known reciter placeholder, as in the base; fixture not in the bundle; `SHOW_GEOGRAPHY = false`; the geography test passes (4). |
+| T-PAGE-06 | PASS | `run1/page-06.txt` | Default: `splits.country` absent from the API answer (other splits kept). "true": present (the page still hides it). |
+| T-PAGE-07 | PASS | `run1/page-14.txt`, `run1/pw-zero/` | Tiles: "fewer than 5 of 694 users froze · week before: fewer than 5 · TOO FEW"; "fewer than 5 of 2,049 users froze · week before 0.4% · BETTER" (= the card's verdict); zeros "(0%)"; unavailable shows its reason. |
+| T-PAGE-08 | PASS | `run1/card-anr-*.png` | One chart outside Details, 28 Play days from `metric.daily`, the 0.47% line. |
+| T-PAGE-09 | PASS | `run1/pw-withab/text-anr-open.txt` | Details closed on load; open: by build, Sentry, Play vitals, A/B tables with the legend, App Store hangs. |
+| T-PAGE-10 | PASS | `run1/pw-ended/`, `run1/pw-notended/`, `run1/card-focus-desk.png` | 28-day 0.54% · limit 0.47% · OVER, the chart; "Done" only on `ended`; the old rollout focus still renders. |
+| T-PAGE-11 | PASS | `run1/pw-{nolistens,noweek,unavail,oldfocus,oldfile,nov1,weekunavail}/` | No page error, no NaN or undefined; "not in this file", "unavailable (no key)", "— not measured"; the v1-less listens file shows v2 only. |
+| T-PAGE-12 | PASS | `run1/pw-375/`, `run1/pw-real-375/`, `run1/pw-geo-375/` | No horizontal page scroll on any tab at 375 px (Details open). |
+| T-PAGE-13 | PASS | `run1/pw-desktop/`, `run1/pw-real/` | No page error. One console error on every page, also on the base: `/api/reciters` 500 (no catalog in the local bucket; not this change). |
+| T-PAGE-14 | PASS | `run1/page-14.txt`, `run1/pw-real/` | On this run's snapshot: tiles, Google's score, focus and listens totals = `expected-page.mjs`; no country. |
+| T-ROU-01 | PASS | `run1/rou-01.txt` | Step 5 copies the FREEZES block and its stop lines, writes "A/B · no blocking condition failed" when none, and runs `--ab` only while active. |
+| T-ROU-02 | PASS | `run1/rou-02.txt` | `active` false; the skill and `rampCheck` use the new lines and `--ab`. |
+| T-ROU-03 | PASS | same | The prompt quotes `⛔ A/B: <label> FAILED · see page`, the card's words. |
+| T-REG-01 | PASS | `run1/gate-01.txt` | As T-GATE-01. |
+| T-REG-02 | PASS | `run1/reg-02.txt` | `parseCard` finds people, journey, ACTIVE, USE on the new card; `compareCard` with the run's snapshot: match, 30 values. |
+| T-REG-03 | BLOCKED | — | Needs the first scheduled run after the merge. |
+| T-REG-04 | PASS | `run1/reg-04.txt` | Who, Value, v1 restore and v1 tabs: same text as the base page on the same file; About adds the listens section. |
+| T-REG-05 | PASS | `run1/access-*.tsv`, `run1/nav-*.json` | Viewer: 200 and `engagement` in `/api/me`. Non-viewer: the 4 engagement paths answer like an unknown path (404, same body hash, `private, no-store`), no nav link, `/engagement` goes to `/reciters`. |
+| T-REG-06 | PASS | `run1/reg-06.diff` | Outside the ANR part, only two blank lines differ. |
+| T-REG-07 | PASS | `run1/v2/scripts/signals/sections/index.mjs` | `listens` is in the list, `required: false`; the workflow passes `V1_DB_RO_URL`, unchanged. |
+| T-LIVE-01 | BLOCKED | — | No pull request and no merge yet; the card of 2026-10-19 is the old format. |
+| T-LIVE-02 | BLOCKED | — | As T-LIVE-01. |
+| T-LIVE-03 | BLOCKED | — | Needs the deploy and the owner. |
+| T-LIVE-04 | BLOCKED | — | Needs the first routine report after the merge. |
+
+### 16.3 Findings (no case fails on them)
+
+| Id | Severity | Finding | Where |
+|---|---|---|---|
+| F1 | Low | The rounding of the score text and of OVER/UNDER differ at a 5 in the fifth decimal: 0.00475 prints "0.47% · limit 0.47% · OVER" (`toFixed(2)` rounds the binary value down, `overLimit` rounds 47.5 up). Play publishes 4 decimals, so a live value cannot hit it today. | `scripts/lib/anr-card.mjs:198` (`scorePct`), `:205` (`overLimit`) |
+| F2 | Low | A per-build entry with no users prints "<build> no users"; with three builds the line wraps and leaves "users" alone on a second line. Cosmetic; only while staged. | `scripts/lib/anr-card.mjs:226` (`byBuildLine`) |
+| F3 | Low | The Listens card hides every definition that names geography, but the About tab shows the `country` definition of `listens` ("v1 = requestCountry …; v2 = $geoip_country_name") and the privacy rule. No country name renders. | `src/pages/engagement/cards/ListensCard.tsx:41` (`GEO_WORDS`) is not applied in `src/pages/engagement/tabs/AboutTab.tsx` |
+| F4 | Low | Google's tile says "production versionCodes pooled" also for a file from before 2026-10-20, when the card pooled every v2 versionCode. Cosmetic, old files only. | `src/pages/engagement/tabs/StabilityTab.tsx:554` |
+
+The design also has no freshness rule for `ended`: Play data 20 days old still sets `ended` (T-FOC-06). This is a design
+question, not a code defect.
