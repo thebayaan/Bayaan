@@ -166,7 +166,7 @@ list at `range.from`.
 **Test cases:** LST-02 both, LST-03 agent, LST-04 agent, LST-05 agent; I18N-01 agent, I18N-02 agent, I18N-05 agent; FLG-01 agent.
 **Fork-discipline flags:** divergence in `RecitersView.tsx` (already Qariah-changed) → upstream-first check; new card file → ledger row.
 
-- [x] Task 9 — `83940475` (refill signal) + `64647001` (row, card, tap helper); full Jest 367 suites / 4,141 tests; emulator: the empty row hides; row with data + a partial tap queued until after Task 7. Review fix `dbcce32a` (the cap runs on the full dated list, then the window and the fill to 10); 46 tests
+- [x] Task 9 — `83940475` (refill signal) + `64647001` (row, card, tap helper); full Jest 367 suites / 4,141 tests; emulator: the empty row hides; row with data + a partial tap queued until after Task 7. Review fix `dbcce32a` (the cap runs on the full dated list, then the window and the fill to 10); 46 tests. Device (emulator, debug, catalog v93): the row shows Sabaha Salik Al-Baqarah 1–69 and Ramla Hasan surahs; a tap on the partial card opens the player at 2:1 and plays; no FATAL (`~/claude/.scratch/sprint-48/t9-row-data.png`, `t9-tap-player.png`). LST-02 agent part PASS
 
 ### Task 10: Fix the Listen rows on the first Arabic launch on iOS (TECH_DEBT #314)
 
@@ -245,7 +245,7 @@ crash-free) with a comment each.
 **Test cases:** UPG-01–UPG-07 (persisted store; queued for Tier 2), EDG-01 agent, EDG-02 agent.
 **Fork-discipline flags:** new files under `services/` → ledger row.
 
-- [ ] Task 14
+- [x] Task 14 — `d83b8ea5` (71 tests; failed-read guard; empty snapshot = first check). Decisions for Tasks 15–16: a summary when 2 or more new recitations of one type (not more than 3), so no recitation is lost to the daily limit; the daily limit covers the app-posted types, and the two OS-scheduled types (Al-Kahf, continue) keep their own limits (Phase 1 limit, documented); an unknown holdout arm counts as holdout. Review fix `c28d720b`: `runCatalogCheck` (diff → pick → save → post → `markNotifiedToday`; no post when the save fails; held-back keys stay new), summary at 2+, `coveredKeys`, rehydrate once after a failed read, no re-announce after a downgrade; 128 tests. Ledger rows added
 
 ### Task 15: Add `expo-background-task`, the channels and the boot registration (native)
 
@@ -304,7 +304,7 @@ launch on the emulator (English and Arabic).
 **Test cases:** SET-01 agent, SET-02 agent, SET-03 both, SET-04 owner, SET-05 both, SET-06 agent, SET-07 agent; NTF-01 both; I18N-08 agent.
 **Fork-discipline flags:** upstream Settings files (already Qariah-changed) → ledger row.
 
-- [ ] Task 17
+- [x] Task 17 — `79a0b606` (page, row in APP & DATA after Language, `holdout.ts`, `permissionAction.ts`; 369 tests; emulator EN + AR, banner paths, persistence; NTF-01 agent part PASS, SET-01 agent PASS). For Task 16: switches must schedule/cancel; re-read the holdout on focus; the soft prompt checks the permission state; write the holdout arm. Review: running
 
 ### Task 18: The release content and the "new features" notification
 
