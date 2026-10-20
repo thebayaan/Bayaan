@@ -5,10 +5,19 @@
 // One function, two callers:
 // - The background task (`backgroundTask.ts`, `expo-background-task`) passes
 //   no catalog. The body reads `catalog-version.json`. When the version is
-//   the one of the last check (and nothing was held back), it stops. Else it
-//   fetches the catalog and runs `runCatalogCheck`.
-// - The foreground run (`backgroundTask.ts` `startQariahNotifications`) passes
-//   the catalog that the app has in memory: no fetch.
+//   the one of the last check (and nothing was held back, and a snapshot
+//   exists), it stops. Else it fetches the catalog and runs `runCatalogCheck`.
+// - The foreground run (`backgroundTask.ts` `startQariahNotifications`)
+//   passes the network catalog that the app has in memory (no fetch), or
+//   passes no catalog when there is no snapshot yet (then it fetches, as the
+//   background task does, so the first snapshot is never the bundled catalog).
+//
+// Before any download, the body checks what can stop a post: MMKV, the
+// holdout, the permission, the preferences and the favorites. Each one stops
+// the run with its own status, records no version and downloads nothing. A
+// holdout user, or a user with no permission, also loses the stored snapshot:
+// the first check after a "yes" is a first check, so it never announces the
+// recitations of the months without permission.
 //
 // `backgroundTask.ts` requires this module lazily, so its imports are not on
 // the cold-start path. The run never throws: each failure is a status.
@@ -23,9 +32,21 @@ import {
   type CatalogCheckResult,
   type CatalogCheckStatus,
 } from './catalogCheck';
-import {notificationsStorage} from './catalogDiff';
+import {recordBackgroundRun} from './backgroundRunReport';
+import {
+  createCatalogSnapshotStore,
+  notificationsStorage,
+  type CatalogSnapshotStore,
+} from './catalogDiff';
 import {isNotificationsHoldout} from './holdout';
-import type {KeyValueStorage, NotificationCandidate, Notifier} from './types';
+import {notificationPrefsSource} from './prefsStore';
+import type {
+  KeyValueStorage,
+  NotificationCandidate,
+  NotificationPermissionStatus,
+  NotificationPrefsSnapshot,
+  Notifier,
+} from './types';
 
 /** MMKV (`qariah-notifications`): the `version` of the last catalog check. */
 export const LAST_CATALOG_VERSION_KEY = 'last_catalog_version';
@@ -42,6 +63,10 @@ export type CatalogTaskSource = 'background' | 'foreground';
 /**
  * What a run did. The statuses of `runCatalogCheck`, and:
  * - `already_running`: another run is in flight in this process. Nothing done.
+ * - `holdout`: the user is in the holdout (or the arm is unknown). Nothing
+ *   downloaded; the stored snapshot is removed.
+ * - `no_permission`: notifications are not allowed. Nothing downloaded; the
+ *   stored snapshot is removed.
  * - `no_catalog_source`: no catalog URL is configured. Nothing done.
  * - `version_unavailable`: `catalog-version.json` did not load. Nothing done.
  * - `version_unchanged`: the version of the last check, and nothing held back.
@@ -53,6 +78,8 @@ export type CatalogTaskSource = 'background' | 'foreground';
 export type CatalogTaskStatus =
   | CatalogCheckStatus
   | 'already_running'
+  | 'holdout'
+  | 'no_permission'
   | 'no_catalog_source'
   | 'version_unavailable'
   | 'version_unchanged'
@@ -67,6 +94,8 @@ export interface CatalogTaskResult {
   catalogVersion?: number;
   /** The result of `runCatalogCheck`, when it ran. */
   check?: CatalogCheckResult;
+  /** The post failed because a text key is in no locale file (Task 16 adds them). */
+  textMissing?: boolean;
 }
 
 export interface CatalogTaskDeps {
@@ -238,28 +267,112 @@ function safeRemove(storage: KeyValueStorage, key: string): void {
   }
 }
 
-/** Records the version of a completed check, and whether keys wait for a later check. */
+/**
+ * Records the version of a completed check, and whether keys wait for a later
+ * check. A post that failed for a missing text key does not make keys wait:
+ * the text comes only with a new build, so a re-download on each run would
+ * change nothing. Its keys stay out of the snapshot, so the next check that
+ * runs (a new catalog version, or the foreground check) finds them again.
+ */
 function recordCheck(
   storage: KeyValueStorage,
   check: CatalogCheckResult,
   version: number | undefined,
+  textMissing: boolean,
 ): void {
   if (!CHECKED_STATUSES.has(check.status)) return;
   if (version !== undefined) {
     safeSet(storage, LAST_CATALOG_VERSION_KEY, String(version));
   }
-  if (check.heldBackKeys.length > 0) {
+  const textFailure = check.status === 'post_failed' && textMissing;
+  if (check.heldBackKeys.length > 0 && !textFailure) {
     safeSet(storage, CATALOG_CHECK_PENDING_KEY, '1');
   } else {
     safeRemove(storage, CATALOG_CHECK_PENDING_KEY);
   }
 }
 
+/** Removes the snapshot and the records of the last check (holdout, no permission). */
+function forgetSnapshot(
+  storage: KeyValueStorage,
+  snapshotStore: CatalogSnapshotStore,
+): void {
+  snapshotStore.clear();
+  safeRemove(storage, LAST_CATALOG_VERSION_KEY);
+  safeRemove(storage, CATALOG_CHECK_PENDING_KEY);
+}
+
+/** `NotificationTextMissingError` of `expoNotifier.ts`, by name (no import of that module). */
+function isTextMissingError(error: unknown): boolean {
+  return (
+    (error as {name?: unknown} | null)?.name === 'NotificationTextMissingError'
+  );
+}
+
+/** The notifier, plus a flag for a post that failed on a missing text key. */
+function trackTextMissing(base: Notifier): {
+  notifier: Notifier;
+  textMissing: () => boolean;
+} {
+  let missing = false;
+  return {
+    notifier: {
+      schedule: async (candidate, trigger) => {
+        try {
+          return await base.schedule(candidate, trigger);
+        } catch (error) {
+          if (isTextMissingError(error)) missing = true;
+          throw error;
+        }
+      },
+      cancel: id => base.cancel(id),
+      cancelByType: type => base.cancelByType(type),
+      getPermission: () => base.getPermission(),
+    },
+    textMissing: () => missing,
+  };
+}
+
+let warnedTextMissing = false;
+
 async function runOnce(
   source: CatalogTaskSource,
   deps: CatalogTaskDeps,
 ): Promise<CatalogTaskResult> {
   const storage = deps.storage ?? notificationsStorage;
+  const snapshotStore =
+    deps.checkDeps?.snapshotStore ?? createCatalogSnapshotStore(storage);
+
+  // What can stop a post comes first: no download for a run that cannot post.
+  if (!snapshotStore.isAvailable()) {
+    return {source, status: 'storage_unavailable'};
+  }
+  if ((deps.isHoldout ?? isNotificationsHoldout)()) {
+    forgetSnapshot(storage, snapshotStore);
+    return {source, status: 'holdout'};
+  }
+  const tracked = trackTextMissing(deps.notifier ?? defaultNotifier());
+  let permission: NotificationPermissionStatus;
+  try {
+    permission = await tracked.notifier.getPermission();
+  } catch {
+    return {source, status: 'permission_unavailable'};
+  }
+  if (permission !== 'granted') {
+    forgetSnapshot(storage, snapshotStore);
+    return {source, status: 'no_permission'};
+  }
+  const prefsSource = deps.checkDeps?.prefs ?? notificationPrefsSource;
+  let prefs: NotificationPrefsSnapshot | null;
+  try {
+    prefs = await prefsSource.read();
+  } catch {
+    prefs = null;
+  }
+  if (!prefs) return {source, status: 'prefs_unavailable'};
+  const favorites = await (deps.readFavorites ?? readFavoriteReciterIds)();
+  if (!favorites) return {source, status: 'favorites_unavailable'};
+
   const extra = deps.extraCandidates?.() ?? [];
   let reciters: readonly Reciter[] | undefined = deps.catalog;
   let catalogVersion: number | undefined;
@@ -283,7 +396,12 @@ async function runOnce(
       const unchanged =
         safeGet(storage, LAST_CATALOG_VERSION_KEY) === String(doc.version);
       const pending = safeGet(storage, CATALOG_CHECK_PENDING_KEY) === '1';
-      if (unchanged && !pending && extra.length === 0) {
+      if (
+        unchanged &&
+        !pending &&
+        extra.length === 0 &&
+        snapshotStore.load() !== null
+      ) {
         return {source, status: 'version_unchanged', catalogVersion};
       }
     }
@@ -296,22 +414,37 @@ async function runOnce(
     reciters = fetched;
   }
 
-  const favorites = await (deps.readFavorites ?? readFavoriteReciterIds)();
-  if (!favorites)
-    return {source, status: 'favorites_unavailable', catalogVersion};
-
   const check = await runCatalogCheck({
     reciters,
     favoriteReciterIds: favorites,
-    holdout: (deps.isHoldout ?? isNotificationsHoldout)(),
-    notifier: deps.notifier ?? defaultNotifier(),
+    // The holdout returned above: a user here is not in it.
+    holdout: false,
+    notifier: tracked.notifier,
     extraCandidates: extra,
     formatReciterName,
     formatSurahName,
     ...deps.checkDeps,
+    snapshotStore,
+    prefs: prefsSource,
   });
-  recordCheck(storage, check, catalogVersion);
-  return {source, status: check.status, catalogVersion, check};
+  const textMissing = check.status === 'post_failed' && tracked.textMissing();
+  recordCheck(storage, check, catalogVersion, textMissing);
+  if (textMissing && !warnedTextMissing) {
+    warnedTextMissing = true;
+    if (__DEV__) {
+      console.warn(
+        '[notifications] a notification text key is in no locale file; ' +
+          'the notice waits for a build with the text (Task 16).',
+      );
+    }
+  }
+  return {
+    source,
+    status: check.status,
+    catalogVersion,
+    check,
+    ...(textMissing ? {textMissing} : {}),
+  };
 }
 
 /** Logs a run in DEV and leaves one Sentry breadcrumb (no event). */
@@ -331,6 +464,7 @@ function report(result: CatalogTaskResult): void {
         ...(result.check?.posted
           ? {posted_type: result.check.posted.type}
           : {}),
+        ...(result.textMissing ? {text_missing: true} : {}),
       },
     });
   } catch {
@@ -362,19 +496,25 @@ export async function runQariahCatalogTask(
   source: CatalogTaskSource,
   deps: CatalogTaskDeps = {},
 ): Promise<CatalogTaskResult> {
-  if (inFlight) {
-    const busy: CatalogTaskResult = {source, status: 'already_running'};
-    report(busy);
-    return busy;
-  }
+  const finish = (result: CatalogTaskResult): CatalogTaskResult => {
+    report(result);
+    // Field evidence that the task body runs (`backgroundRunReport.ts`).
+    if (source === 'background') {
+      recordBackgroundRun(
+        deps.storage ?? notificationsStorage,
+        result.status,
+        deps.checkDeps?.now ?? new Date(),
+      );
+    }
+    return result;
+  };
+  if (inFlight) return finish({source, status: 'already_running'});
   const run = runOnce(source, deps).catch(
     (): CatalogTaskResult => ({source, status: 'failed'}),
   );
   inFlight = run;
   try {
-    const result = await run;
-    report(result);
-    return result;
+    return finish(await run);
   } finally {
     inFlight = null;
   }

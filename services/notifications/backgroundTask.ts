@@ -7,7 +7,9 @@
 //   its root component.
 // - `registerQariahCatalogTask()`: registers the task with
 //   `expo-background-task` (iOS BGTaskScheduler, Android WorkManager), at
-//   least 12 hours between two runs. A holdout user gets no task.
+//   least 12 hours between two runs, only when notifications are allowed and
+//   the user is not in the holdout. It runs at each boot, so a permission that
+//   the user takes back unregisters the task at the next boot.
 // - `startQariahNotifications()`: `qariahAfterCatalogReady()` calls it. It
 //   returns at once; the work runs later (see the function).
 //
@@ -17,12 +19,13 @@
 // `expo-notifications` are required on first use.
 import * as TaskManager from 'expo-task-manager';
 import type * as ExpoBackgroundTask from 'expo-background-task';
+import {RECITERS, type Reciter} from '@/data/reciterData';
 import {
-  RECITERS,
-  subscribeRecitersUpdated,
-  type Reciter,
-} from '@/data/reciterData';
+  isLiveCatalogInMemory,
+  subscribeLiveCatalogLoaded,
+} from '@/services/liveCatalogSignal';
 import type {CatalogTaskResult, CatalogTaskSource} from './catalogTask';
+import {createCatalogSnapshotStore} from './catalogDiff';
 import {isNotificationsHoldout} from './holdout';
 
 /** The task name (`TaskManager`). The iOS BGTask identifier is the module's own. */
@@ -35,9 +38,9 @@ export const CATALOG_TASK_MINIMUM_INTERVAL_MINUTES = 12 * 60;
 export const NOTIFICATIONS_START_DELAY_MS = 5_000;
 
 /**
- * The foreground check waits this long for the catalog refresh after the
- * boot. Without a refresh in this time (offline, or no newer catalog), it
- * does not run: the background task checks later.
+ * The foreground check waits this long for a network catalog after the boot.
+ * Without one in this time (offline), it does not run: the background task
+ * checks later.
  */
 export const FOREGROUND_CATALOG_WAIT_MS = 2 * 60_000;
 
@@ -49,6 +52,10 @@ function backgroundTaskModule(): BackgroundTaskModule {
 
 function catalogTaskModule(): typeof import('./catalogTask') {
   return require('./catalogTask') as typeof import('./catalogTask');
+}
+
+function expoNotifierModule(): typeof import('./expoNotifier') {
+  return require('./expoNotifier') as typeof import('./expoNotifier');
 }
 
 function devWarn(message: string, error: unknown): void {
@@ -97,6 +104,8 @@ export type CatalogTaskRegistration =
   | 'already_registered'
   | 'unregistered_holdout'
   | 'holdout'
+  | 'unregistered_no_permission'
+  | 'no_permission'
   | 'restricted'
   | 'failed';
 
@@ -115,11 +124,17 @@ export async function unregisterQariahCatalogTask(): Promise<boolean> {
 }
 
 /**
- * Registers the task, unless the user is in the holdout (then it unregisters
- * a task that an earlier start registered) or the OS does not allow
- * background tasks (iOS "Background App Refresh" off: `restricted`). A
- * registered task stays registered: the call does not register it again,
- * because a new registration can move the next run later. Never throws.
+ * Registers the task when the user is not in the holdout and notifications
+ * are allowed. Otherwise it unregisters a task that an earlier start
+ * registered (`unregistered_holdout`, `unregistered_no_permission`).
+ * `restricted`: `getStatusAsync()` gave `Restricted`, which
+ * `expo-background-task` 57 gives on the iOS Simulator only (a device gives
+ * `Available`, also with "Background App Refresh" off; then iOS does not run
+ * the task). A registered task is not registered again. On iOS that saves
+ * nothing: at each cold launch `expo-task-manager` restores the task
+ * (`_restoreTasks`), and `expo-background-task` submits its request again with
+ * the earliest start now + 12 h. On Android a second registration keeps the
+ * queued worker. Never throws.
  */
 export async function registerQariahCatalogTask(): Promise<CatalogTaskRegistration> {
   try {
@@ -127,6 +142,14 @@ export async function registerQariahCatalogTask(): Promise<CatalogTaskRegistrati
       return (await unregisterQariahCatalogTask())
         ? 'unregistered_holdout'
         : 'holdout';
+    }
+    const permission = await expoNotifierModule()
+      .createExpoNotifier()
+      .getPermission();
+    if (permission !== 'granted') {
+      return (await unregisterQariahCatalogTask())
+        ? 'unregistered_no_permission'
+        : 'no_permission';
     }
     const BackgroundTask = backgroundTaskModule();
     const status = await BackgroundTask.getStatusAsync();
@@ -150,8 +173,7 @@ export async function registerQariahCatalogTask(): Promise<CatalogTaskRegistrati
 async function prepareNotifications(): Promise<void> {
   if (isNotificationsHoldout()) return;
   try {
-    const notifier =
-      require('./expoNotifier') as typeof import('./expoNotifier');
+    const notifier = expoNotifierModule();
     notifier.installNotificationHandler();
     await notifier.ensureNotificationChannels();
   } catch (error) {
@@ -159,57 +181,75 @@ async function prepareNotifications(): Promise<void> {
   }
 }
 
+/** `true` when the snapshot store has a snapshot. Never throws. */
+function hasStoredSnapshot(): boolean {
+  try {
+    return createCatalogSnapshotStore().load() !== null;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The foreground check: ONE check of the catalog that the app has in memory,
- * no fetch. It waits for the next catalog load of this start (the background
- * refresh, or the RFC-010 version poll): at the boot step, the catalog in
- * memory can be the bundled one or an old cache, and a first check on it would
- * save too small a snapshot, so the next check would announce old
- * recitations. It also waits `NOTIFICATIONS_START_DELAY_MS`, to stay off the
- * boot. Resolves `null` when no load came within `FOREGROUND_CATALOG_WAIT_MS`.
+ * Resolves `true` when the catalog in memory is a network catalog of this
+ * process (`services/liveCatalogSignal.ts`), now or within `waitMs`.
  */
-function runForegroundCheckAfterRefresh(): Promise<CatalogTaskResult | null> {
+function waitForLiveCatalog(waitMs: number): Promise<boolean> {
+  if (isLiveCatalogInMemory()) return Promise.resolve(true);
   return new Promise(resolve => {
-    let refreshed = false;
-    let delayDone = false;
-    let finished = false;
     let unsubscribe: () => void = () => undefined;
-    const timers: {
-      delay?: ReturnType<typeof setTimeout>;
-      giveUp?: ReturnType<typeof setTimeout>;
-    } = {};
-
-    const finish = (result: Promise<CatalogTaskResult | null> | null) => {
-      if (finished) return;
-      finished = true;
+    const timer = setTimeout(() => {
       unsubscribe();
-      clearTimeout(timers.delay);
-      clearTimeout(timers.giveUp);
-      resolve(result);
-    };
-    const maybeRun = () => {
-      if (!refreshed || !delayDone) return;
-      // A copy: a later catalog load refills `RECITERS` in place.
-      finish(runCatalogTask('foreground', [...RECITERS]));
-    };
-
-    timers.delay = setTimeout(() => {
-      delayDone = true;
-      maybeRun();
-    }, NOTIFICATIONS_START_DELAY_MS);
-    timers.giveUp = setTimeout(() => {
-      if (__DEV__) {
-        console.log(
-          '[notifications] catalog check (foreground): no catalog refresh, not run',
-        );
-      }
-      finish(null);
-    }, FOREGROUND_CATALOG_WAIT_MS);
-    unsubscribe = subscribeRecitersUpdated(() => {
-      refreshed = true;
-      maybeRun();
+      resolve(isLiveCatalogInMemory());
+    }, waitMs);
+    unsubscribe = subscribeLiveCatalogLoaded(() => {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(true);
     });
   });
+}
+
+/**
+ * The foreground check, after `NOTIFICATIONS_START_DELAY_MS`:
+ * - With no stored snapshot, a check WITHOUT the catalog in memory: it reads
+ *   `catalog-version.json` and fetches the network catalog, as the background
+ *   task does. The catalog in memory can be the bundled seed or an old cache
+ *   (the first start after a `DATA_VERSION` change empties the cache), and a
+ *   first snapshot of it would make the next check announce old recitations.
+ * - With a snapshot, ONE check of the catalog in memory (no fetch), but only
+ *   a network catalog: it waits up to `FOREGROUND_CATALOG_WAIT_MS` for one
+ *   (the background refresh or the RFC-010 version poll). Without one (offline),
+ *   it does not run, and resolves `null`.
+ */
+async function runForegroundCheck(): Promise<CatalogTaskResult | null> {
+  if (!hasStoredSnapshot()) return runCatalogTask('foreground');
+  if (!(await waitForLiveCatalog(FOREGROUND_CATALOG_WAIT_MS))) {
+    if (__DEV__) {
+      console.log(
+        '[notifications] catalog check (foreground): no network catalog, not run',
+      );
+    }
+    return null;
+  }
+  // A copy: a later catalog load refills `RECITERS` in place.
+  return runCatalogTask('foreground', [...RECITERS]);
+}
+
+/** Sends the field report of the background runs (`backgroundRunReport.ts`). Never throws. */
+async function reportBackgroundRuns(): Promise<void> {
+  try {
+    const {reportBackgroundRun} =
+      require('./backgroundRunReport') as typeof import('./backgroundRunReport');
+    const {notificationsStorage} =
+      require('./catalogDiff') as typeof import('./catalogDiff');
+    const status = await reportBackgroundRun({storage: notificationsStorage});
+    if (__DEV__ && status !== 'nothing') {
+      console.log(`[notifications] background run report: ${status}`);
+    }
+  } catch (error) {
+    devWarn('the background run report failed', error);
+  }
 }
 
 let started = false;
@@ -218,11 +258,11 @@ let started = false;
  * The boot hook of the notifications (`qariahAfterCatalogReady()`). Returns
  * at once, and starts nothing twice in a process (the Android Auto root boots
  * through the same hook). After `NOTIFICATIONS_START_DELAY_MS`:
- * - registers (or, for a holdout user, unregisters) the background task;
+ * - registers (or unregisters) the background task;
  * - installs the foreground notification handler and the Android channels
- *   (not for a holdout user).
- * After the next catalog load: one foreground catalog check (see
- * `runForegroundCheckAfterRefresh`). The check itself applies the holdout.
+ *   (not for a holdout user);
+ * - sends the field report of the background runs since the last report;
+ * - runs the foreground check (see `runForegroundCheck`).
  */
 export function startQariahNotifications(): void {
   if (started) return;
@@ -234,9 +274,10 @@ export function startQariahNotifications(): void {
         console.log(`[notifications] background task: ${registration}`);
       }
       await prepareNotifications();
+      await reportBackgroundRuns();
     })();
+    void runForegroundCheck();
   }, NOTIFICATIONS_START_DELAY_MS);
-  void runForegroundCheckAfterRefresh();
 }
 
 /** Tests only: forget that `startQariahNotifications()` ran. */

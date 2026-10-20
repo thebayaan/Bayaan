@@ -13,9 +13,15 @@ import {
 } from '../catalogTask';
 import {localDay} from '../localDay';
 import {DEFAULT_NOTIFICATION_TYPE_PREFS} from '../prefsStore';
+import {
+  BACKGROUND_RUNS_SINCE_REPORT_KEY,
+  LAST_BACKGROUND_RUN_AT_KEY,
+  LAST_BACKGROUND_STATUS_KEY,
+} from '../backgroundRunReport';
 import type {
   KeyValueStorage,
   NotificationCandidate,
+  NotificationPermissionStatus,
   NotificationPrefsSnapshot,
   Notifier,
 } from '../types';
@@ -140,14 +146,19 @@ function server(initial: {version: number | null; url?: string}) {
   return {state, fetchFn, catalogFetches};
 }
 
-function fakeNotifier(): Notifier & {schedule: jest.Mock} {
+function fakeNotifier(): Notifier & {
+  schedule: jest.Mock;
+  getPermission: jest.Mock;
+} {
   return {
     schedule: jest.fn(
       async (candidate: NotificationCandidate) => candidate.dedupeKey,
     ),
     cancel: jest.fn(async () => undefined),
     cancelByType: jest.fn(async () => undefined),
-    getPermission: jest.fn(async () => 'granted' as const),
+    getPermission: jest.fn(
+      async (): Promise<NotificationPermissionStatus> => 'granted',
+    ),
   };
 }
 
@@ -204,6 +215,7 @@ beforeEach(() => {
   mockFavorites.ids = ['fav'];
   mockFavorites.listeners.clear();
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 
 afterEach(() => {
@@ -367,10 +379,11 @@ describe('runQariahCatalogTask (background)', () => {
     expect(result.status).toBe('version_unavailable');
   });
 
-  it('skips with favorites_unavailable and saves nothing when the favorites cannot be read', async () => {
+  it('skips with favorites_unavailable, downloads and saves nothing when the favorites cannot be read', async () => {
     const d = device();
     const result = await d.background({readFavorites: async () => null});
     expect(result.status).toBe('favorites_unavailable');
+    expect(d.srv.fetchFn).not.toHaveBeenCalled();
     expect(d.snapshot()).toBeNull();
     expect(d.storage.data.has(LAST_CATALOG_VERSION_KEY)).toBe(false);
   });
@@ -379,6 +392,7 @@ describe('runQariahCatalogTask (background)', () => {
     const d = device();
     d.prefs.read.mockResolvedValueOnce(null as never);
     expect((await d.background()).status).toBe('prefs_unavailable');
+    expect(d.srv.fetchFn).not.toHaveBeenCalled();
     expect(d.storage.data.has(LAST_CATALOG_VERSION_KEY)).toBe(false);
     expect((await d.background()).status).toBe('first_check');
   });
@@ -404,15 +418,129 @@ describe('runQariahCatalogTask (background)', () => {
     expect((await d.background({}, DAY2)).status).toBe('version_unchanged');
   });
 
-  it('posts nothing for a holdout user, and still records the snapshot', async () => {
+  it('stops before any download for a holdout user, and removes the snapshot', async () => {
     const d = device();
     await d.background();
     d.srv.state.version = 6;
     d.srv.state.catalogs.set(LIVE_URL, WITH_KAHF);
+    d.srv.fetchFn.mockClear();
     const result = await d.background({isHoldout: () => true});
-    expect(result.status).toBe('not_posted');
+    expect(result.status).toBe('holdout');
+    expect(d.srv.fetchFn).not.toHaveBeenCalled();
     expect(d.notifier.schedule).not.toHaveBeenCalled();
+    expect(d.snapshot()).toBeNull();
+    expect(d.storage.data.has(LAST_CATALOG_VERSION_KEY)).toBe(false);
+  });
+
+  it('stops before any download without permission; the first run after a yes is a first check', async () => {
+    const d = device();
+    await d.background(); // the baseline at version 5
+    d.notifier.getPermission.mockResolvedValue('denied');
+    d.srv.fetchFn.mockClear();
+    const denied = await d.background();
+    expect(denied.status).toBe('no_permission');
+    expect(d.srv.fetchFn).not.toHaveBeenCalled();
+    expect(d.snapshot()).toBeNull();
+
+    // Months later, a new recitation, then the user allows notifications:
+    // the same version still downloads (no snapshot), and announces nothing.
+    d.srv.state.catalogs.set(LIVE_URL, WITH_KAHF);
+    d.notifier.getPermission.mockResolvedValue('granted');
+    const again = await d.background();
+    expect(again.status).toBe('first_check');
+    expect(d.srv.catalogFetches()).toEqual([LIVE_URL]);
+    expect(d.notifier.schedule).not.toHaveBeenCalled();
+  });
+
+  it('reports permission_unavailable when the permission read fails, and downloads nothing', async () => {
+    const d = device();
+    d.notifier.getPermission.mockRejectedValueOnce(new Error('no module'));
+    expect((await d.background()).status).toBe('permission_unavailable');
+    expect(d.srv.fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('reports storage_unavailable when MMKV did not open, and downloads nothing', async () => {
+    const d = device();
+    const closed = {...memoryStorage(), isAvailable: () => false};
+    const result = await d.background({
+      storage: closed,
+      checkDeps: {
+        snapshotStore: createCatalogSnapshotStore(closed),
+        prefs: d.prefs,
+        now: DAY1,
+      },
+    });
+    expect(result.status).toBe('storage_unavailable');
+    expect(d.srv.fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('downloads again with the same version when the snapshot is gone', async () => {
+    const d = device();
+    await d.background();
+    d.storage.data.delete(CATALOG_SNAPSHOT_KEY);
+    const result = await d.background();
+    expect(result.status).toBe('first_check');
+    expect(d.srv.catalogFetches()).toEqual([LIVE_URL, LIVE_URL]);
+  });
+
+  it('records the version after a post that failed on a missing text key, so it does not download again', async () => {
+    const d = device();
+    await d.background();
+    d.srv.state.version = 6;
+    d.srv.state.catalogs.set(LIVE_URL, WITH_KAHF);
+    const missing = Object.assign(new Error('No text'), {
+      name: 'NotificationTextMissingError',
+    });
+    d.notifier.schedule.mockRejectedValue(missing);
+    const failed = await d.background();
+    expect(failed).toMatchObject({status: 'post_failed', textMissing: true});
+    expect(d.storage.data.get(LAST_CATALOG_VERSION_KEY)).toBe('6');
     expect(d.storage.data.has(CATALOG_CHECK_PENDING_KEY)).toBe(false);
+    // The key stays out of the snapshot, so a later check finds it again.
+    expect(d.snapshot()?.has('fav|fav-w|18||')).toBe(false);
+    expect(mockSentry.addBreadcrumb).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({text_missing: true}),
+      }),
+    );
+
+    expect((await d.background()).status).toBe('version_unchanged');
+    expect(d.srv.catalogFetches()).toHaveLength(2);
+
+    // With the text (a new build), the foreground check posts it.
+    d.notifier.schedule.mockImplementation(
+      async (candidate: NotificationCandidate) => candidate.dedupeKey,
+    );
+    expect((await d.foreground(WITH_KAHF)).status).toBe('posted');
+  });
+
+  it('still waits for another failed post (not a missing text): the next run downloads again', async () => {
+    const d = device();
+    await d.background();
+    d.srv.state.version = 6;
+    d.srv.state.catalogs.set(LIVE_URL, WITH_KAHF);
+    d.notifier.schedule.mockRejectedValueOnce(new Error('native'));
+    const failed = await d.background();
+    expect(failed.status).toBe('post_failed');
+    expect(failed.textMissing).toBeUndefined();
+    expect(d.storage.data.get(CATALOG_CHECK_PENDING_KEY)).toBe('1');
+    expect((await d.background()).status).toBe('posted');
+  });
+
+  it('records each background run for the field report, and not a foreground run', async () => {
+    const d = device();
+    await d.background({}, DAY1);
+    expect(d.storage.data.get(LAST_BACKGROUND_STATUS_KEY)).toBe('first_check');
+    expect(d.storage.data.get(LAST_BACKGROUND_RUN_AT_KEY)).toBe(
+      DAY1.toISOString(),
+    );
+    await d.background();
+    expect(d.storage.data.get(LAST_BACKGROUND_STATUS_KEY)).toBe(
+      'version_unchanged',
+    );
+    expect(d.storage.data.get(BACKGROUND_RUNS_SINCE_REPORT_KEY)).toBe('2');
+    await d.foreground(BASE);
+    expect(d.storage.data.get(BACKGROUND_RUNS_SINCE_REPORT_KEY)).toBe('2');
   });
 
   it('checks with the same version when an extra candidate waits (Task 18)', async () => {

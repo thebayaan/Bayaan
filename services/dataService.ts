@@ -17,6 +17,8 @@ import {isFeatureEnabled} from '@/config/featureFlags';
 // @ai-start
 import {rankSurahs} from '@/utils/search/catalog';
 import i18n from '@/i18n'; // @ai Qariah: formatAyahRange
+// Qariah (Sprint 48): the network fills, for the notification check.
+import {markLiveCatalogLoaded} from '@/services/liveCatalogSignal';
 // @ai-end
 
 const BAYAAN_API_URL = process.env.EXPO_PUBLIC_BAYAAN_API_URL;
@@ -276,6 +278,7 @@ export async function getAllReciters(): Promise<Reciter[]> {
       if (liveReciters.length > 0) {
         await setStoredData(RECITERS_KEY, liveReciters);
         populateReciters(liveReciters);
+        markLiveCatalogLoaded(); // Qariah (Sprint 48)
         clearDisruption();
         return liveReciters;
       }
@@ -315,6 +318,7 @@ async function refreshRecitersInBackground(): Promise<void> {
     if (freshReciters.length > 0) {
       await setStoredData(RECITERS_KEY, freshReciters);
       populateReciters(freshReciters);
+      markLiveCatalogLoaded(); // Qariah (Sprint 48)
       clearDisruption();
     }
   } catch {
@@ -339,6 +343,7 @@ export async function refetchCatalogToVersion(
     if (fresh.length > 0) {
       await setStoredData(RECITERS_KEY, fresh);
       populateReciters(fresh);
+      markLiveCatalogLoaded(); // Qariah (Sprint 48)
     }
   } catch (err) {
     if (__DEV__)

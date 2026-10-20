@@ -21,20 +21,39 @@ jest.mock('../catalogTask', () => ({
     status: 'first_check',
   })),
 }));
-jest.mock('../expoNotifier', () => ({
-  installNotificationHandler: jest.fn(),
-  ensureNotificationChannels: jest.fn(async () => true),
-}));
-jest.mock('../holdout', () => ({isNotificationsHoldout: jest.fn(() => false)}));
-jest.mock('@/data/reciterData', () => {
-  const listeners = new Set<() => void>();
+jest.mock('../expoNotifier', () => {
+  const getPermission = jest.fn(async () => 'granted');
   return {
-    RECITERS: [] as unknown[],
-    subscribeRecitersUpdated: (listener: () => void) => {
+    installNotificationHandler: jest.fn(),
+    ensureNotificationChannels: jest.fn(async () => true),
+    createExpoNotifier: () => ({getPermission}),
+    __getPermission: getPermission,
+  };
+});
+jest.mock('../holdout', () => ({isNotificationsHoldout: jest.fn(() => false)}));
+jest.mock('../catalogDiff', () => {
+  const load = jest.fn((): Set<string> | null => new Set(['r|w|1||']));
+  return {
+    createCatalogSnapshotStore: () => ({load}),
+    notificationsStorage: {},
+    __load: load,
+  };
+});
+jest.mock('../backgroundRunReport', () => ({
+  reportBackgroundRun: jest.fn(async () => 'nothing'),
+}));
+jest.mock('@/data/reciterData', () => ({RECITERS: [] as unknown[]}));
+jest.mock('@/services/liveCatalogSignal', () => {
+  const listeners = new Set<() => void>();
+  const state = {live: false};
+  return {
+    isLiveCatalogInMemory: () => state.live,
+    subscribeLiveCatalogLoaded: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     __listeners: listeners,
+    __state: state,
   };
 });
 
@@ -54,13 +73,21 @@ const catalogTask = jest.requireMock('../catalogTask') as {
 const expoNotifier = jest.requireMock('../expoNotifier') as {
   installNotificationHandler: jest.Mock;
   ensureNotificationChannels: jest.Mock;
+  __getPermission: jest.Mock;
 };
 const holdout = jest.requireMock('../holdout') as {
   isNotificationsHoldout: jest.Mock;
 };
+const catalogDiff = jest.requireMock('../catalogDiff') as {__load: jest.Mock};
+const runReport = jest.requireMock('../backgroundRunReport') as {
+  reportBackgroundRun: jest.Mock;
+};
 const reciterData = jest.requireMock('@/data/reciterData') as {
   RECITERS: Reciter[];
+};
+const liveSignal = jest.requireMock('@/services/liveCatalogSignal') as {
   __listeners: Set<() => void>;
+  __state: {live: boolean};
 };
 
 import {
@@ -75,8 +102,15 @@ import {
   unregisterQariahCatalogTask,
 } from '../backgroundTask';
 
-function refreshCatalog(): void {
-  reciterData.__listeners.forEach(listener => listener());
+/** A network catalog lands in memory (services/liveCatalogSignal.ts). */
+function loadLiveCatalog(): void {
+  liveSignal.__state.live = true;
+  liveSignal.__listeners.forEach(listener => listener());
+}
+
+/** A cache or bundled fill: the catalog in memory is not the network one. */
+function loadCachedCatalog(): void {
+  liveSignal.__state.live = false;
 }
 
 /** Let the promise chains of the fire-and-forget work settle. */
@@ -90,8 +124,11 @@ beforeEach(() => {
   TaskManager.isTaskDefined.mockReturnValue(false);
   TaskManager.isTaskRegisteredAsync.mockResolvedValue(false);
   BackgroundTask.getStatusAsync.mockResolvedValue(2);
+  expoNotifier.__getPermission.mockResolvedValue('granted');
+  catalogDiff.__load.mockReturnValue(new Set(['r|w|1||']));
   reciterData.RECITERS.splice(0, reciterData.RECITERS.length);
-  reciterData.__listeners.clear();
+  liveSignal.__listeners.clear();
+  liveSignal.__state.live = false;
   __resetQariahNotificationsStartForTests();
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -181,6 +218,29 @@ describe('registerQariahCatalogTask', () => {
     expect(BackgroundTask.registerTaskAsync).not.toHaveBeenCalled();
   });
 
+  it('does not register without the notification permission', async () => {
+    expoNotifier.__getPermission.mockResolvedValue('undetermined');
+    await expect(registerQariahCatalogTask()).resolves.toBe('no_permission');
+    expect(BackgroundTask.registerTaskAsync).not.toHaveBeenCalled();
+  });
+
+  it('unregisters the task when the permission was taken back', async () => {
+    expoNotifier.__getPermission.mockResolvedValue('denied');
+    TaskManager.isTaskRegisteredAsync.mockResolvedValue(true);
+    await expect(registerQariahCatalogTask()).resolves.toBe(
+      'unregistered_no_permission',
+    );
+    expect(BackgroundTask.unregisterTaskAsync).toHaveBeenCalledWith(
+      QARIAH_CATALOG_TASK,
+    );
+  });
+
+  it('gives failed when the permission read fails', async () => {
+    expoNotifier.__getPermission.mockRejectedValueOnce(new Error('no'));
+    await expect(registerQariahCatalogTask()).resolves.toBe('failed');
+    expect(BackgroundTask.registerTaskAsync).not.toHaveBeenCalled();
+  });
+
   it('gives failed and does not throw when the native call fails', async () => {
     BackgroundTask.registerTaskAsync.mockRejectedValueOnce(new Error('no'));
     await expect(registerQariahCatalogTask()).resolves.toBe('failed');
@@ -193,7 +253,7 @@ describe('registerQariahCatalogTask', () => {
 });
 
 describe('startQariahNotifications', () => {
-  it('returns at once, and registers and prepares the notifications after the delay', async () => {
+  it('returns at once; after the delay it registers, prepares and reports', async () => {
     jest.useFakeTimers();
     startQariahNotifications();
     expect(BackgroundTask.registerTaskAsync).not.toHaveBeenCalled();
@@ -203,6 +263,7 @@ describe('startQariahNotifications', () => {
     expect(BackgroundTask.registerTaskAsync).toHaveBeenCalledTimes(1);
     expect(expoNotifier.installNotificationHandler).toHaveBeenCalledTimes(1);
     expect(expoNotifier.ensureNotificationChannels).toHaveBeenCalledTimes(1);
+    expect(runReport.reportBackgroundRun).toHaveBeenCalledTimes(1);
   });
 
   it('prepares no notification for a holdout user', async () => {
@@ -216,17 +277,28 @@ describe('startQariahNotifications', () => {
     expect(expoNotifier.ensureNotificationChannels).not.toHaveBeenCalled();
   });
 
-  it('runs ONE foreground check of a copy of the catalog in memory, after the refresh and the delay', async () => {
+  it('with no stored snapshot, runs the foreground check WITHOUT the catalog in memory (it downloads)', async () => {
+    jest.useFakeTimers();
+    catalogDiff.__load.mockReturnValue(null);
+    reciterData.RECITERS.push({id: 'seed'} as unknown as Reciter);
+    startQariahNotifications();
+    await jest.advanceTimersByTimeAsync(NOTIFICATIONS_START_DELAY_MS);
+    await flush();
+    expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledTimes(1);
+    expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledWith(
+      'foreground',
+      {},
+    );
+  });
+
+  it('with a snapshot and a network catalog in memory, checks a copy of it after the delay', async () => {
     jest.useFakeTimers();
     const catalog = [{id: 'r1'}] as unknown as Reciter[];
     reciterData.RECITERS.push(...catalog);
+    loadLiveCatalog();
     startQariahNotifications();
-
-    // The refresh comes first: the check still waits for the delay.
-    refreshCatalog();
     await flush();
     expect(catalogTask.runQariahCatalogTask).not.toHaveBeenCalled();
-
     await jest.advanceTimersByTimeAsync(NOTIFICATIONS_START_DELAY_MS);
     await flush();
     expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledTimes(1);
@@ -237,34 +309,37 @@ describe('startQariahNotifications', () => {
     expect(source).toBe('foreground');
     expect(deps.catalog).toEqual(catalog);
     expect(deps.catalog).not.toBe(reciterData.RECITERS);
-
-    // Later loads do not run it again.
-    refreshCatalog();
+    // Later network loads do not run it again.
+    loadLiveCatalog();
     await jest.advanceTimersByTimeAsync(FOREGROUND_CATALOG_WAIT_MS);
     expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledTimes(1);
-    expect(reciterData.__listeners.size).toBe(0);
   });
 
-  it('runs the foreground check when the refresh comes after the delay', async () => {
+  it('with a snapshot and a cached or bundled catalog, waits for a network catalog', async () => {
     jest.useFakeTimers();
+    loadCachedCatalog();
     startQariahNotifications();
     await jest.advanceTimersByTimeAsync(NOTIFICATIONS_START_DELAY_MS + 10_000);
     expect(catalogTask.runQariahCatalogTask).not.toHaveBeenCalled();
-    refreshCatalog();
+    loadLiveCatalog();
     await flush();
     expect(catalogTask.runQariahCatalogTask).toHaveBeenCalledWith(
       'foreground',
       expect.objectContaining({catalog: []}),
     );
+    expect(liveSignal.__listeners.size).toBe(0);
   });
 
-  it('does not run the foreground check without a catalog refresh', async () => {
+  it('does not run the foreground check when no network catalog comes', async () => {
     jest.useFakeTimers();
     startQariahNotifications();
-    await jest.advanceTimersByTimeAsync(FOREGROUND_CATALOG_WAIT_MS);
+    await jest.advanceTimersByTimeAsync(
+      NOTIFICATIONS_START_DELAY_MS + FOREGROUND_CATALOG_WAIT_MS,
+    );
+    await flush();
     expect(catalogTask.runQariahCatalogTask).not.toHaveBeenCalled();
-    expect(reciterData.__listeners.size).toBe(0);
-    refreshCatalog();
+    expect(liveSignal.__listeners.size).toBe(0);
+    loadLiveCatalog();
     await flush();
     expect(catalogTask.runQariahCatalogTask).not.toHaveBeenCalled();
   });
@@ -273,9 +348,9 @@ describe('startQariahNotifications', () => {
     jest.useFakeTimers();
     startQariahNotifications();
     startQariahNotifications();
-    expect(reciterData.__listeners.size).toBe(1);
     await jest.advanceTimersByTimeAsync(NOTIFICATIONS_START_DELAY_MS);
     await flush();
     expect(TaskManager.isTaskRegisteredAsync).toHaveBeenCalledTimes(1);
+    expect(runReport.reportBackgroundRun).toHaveBeenCalledTimes(1);
   });
 });
