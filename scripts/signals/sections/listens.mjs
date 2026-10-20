@@ -67,6 +67,8 @@ import {makerLabel, SCAN_FROM} from './weekly.mjs';
 
 export const name = 'listens';
 export const required = false;
+/** Added after the first snapshots: optional in the schema, so older files stay valid. */
+export const addedAt = '2026-10-20';
 // The v1 aggregation reads the documents from this LA day on. The first one
 // is on 2026-03-10 (checked 2026-10-19); FIRST_V1_DAY is the start of `days`
 // when the v1 database cannot be read.

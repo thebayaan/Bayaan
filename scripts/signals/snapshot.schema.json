@@ -72,8 +72,7 @@
         "stores",
         "v1Backend",
         "platforms",
-        "focus",
-        "listens"
+        "focus"
       ],
       "additionalProperties": false,
       "properties": {
@@ -545,8 +544,7 @@
                             {
                               "type": "object",
                               "required": [
-                                "available",
-                                "week"
+                                "available"
                               ],
                               "additionalProperties": false,
                               "properties": {
@@ -777,8 +775,7 @@
                                 "observedDays28",
                                 "android",
                                 "hangs",
-                                "killed",
-                                "week"
+                                "killed"
                               ],
                               "additionalProperties": false,
                               "properties": {
@@ -6419,8 +6416,7 @@
                         "sentryAnrUsers",
                         "posthogActive7d",
                         "sentryIssueDaily",
-                        "abArms",
-                        "metric"
+                        "abArms"
                       ],
                       "additionalProperties": false,
                       "properties": {
