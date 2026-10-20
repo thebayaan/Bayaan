@@ -15,10 +15,15 @@ interface BundledRow {
 type Service = typeof import('../TafseerDbService').tafseerDbService;
 type MockModule = typeof import('@/test-utils/mockExpoSqlite');
 
+// Qariah (TECH_DEBT #317): each isolated registry has its own sqlite mock with
+// its own folder. afterEach resets them, and a reset removes the folder.
+const isolatedMocks: MockModule[] = [];
+
 function freshService(): Service {
   let service: Service | undefined;
   jest.isolateModules(() => {
     service = require('../TafseerDbService').tafseerDbService;
+    isolatedMocks.push(require('@/test-utils/mockExpoSqlite'));
   });
   if (!service) throw new Error('service not loaded');
   return service;
@@ -30,8 +35,11 @@ beforeEach(async () => {
   await resetDatabases();
 });
 
-afterEach(() => {
+afterEach(async () => {
   jest.restoreAllMocks();
+  for (const isolated of isolatedMocks.splice(0)) {
+    await isolated.resetDatabases();
+  }
 });
 
 describe('TafseerDbService (characterization, develop behavior)', () => {
@@ -124,6 +132,7 @@ describe('TafseerDbService (characterization, develop behavior)', () => {
       mock = require('@/test-utils/mockExpoSqlite');
     });
     if (!svc || !mock) throw new Error('service not loaded');
+    isolatedMocks.push(mock);
     await svc.initialize();
     await svc.importBundledIbnKathir();
     await svc.importBundledIbnKathir();
