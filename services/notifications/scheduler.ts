@@ -20,8 +20,12 @@ export const NOTIFICATION_PRIORITY: readonly NotificationType[] = [
   'continue_listening',
 ];
 
-/** More new recitations of one type than this give one summary notice. */
-export const RECITATION_SUMMARY_THRESHOLD = 3;
+/**
+ * This many new recitations of one type, or more, give ONE summary notice.
+ * With one notice each day, a lower number than 2 would lose the other
+ * recitations of the group (owner decision, Sprint 48 Task 14 review).
+ */
+export const RECITATION_SUMMARY_MIN_COUNT = 2;
 
 /** The surah of the Friday reminder. */
 export const KAHF_SURAH = 18;
@@ -37,12 +41,7 @@ export const KAHF_FRIDAY_TRIGGER: NotificationTrigger = {
 /** "Continue listening" comes this many days after the last play. */
 export const CONTINUE_LISTENING_DELAY_DAYS = 3;
 
-/** The local calendar day of `date` as `YYYY-MM-DD` (the unit of the daily limit). */
-export function localDay(date: Date = new Date()): string {
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${date.getFullYear()}-${month}-${day}`;
-}
+export {localDay} from './localDay';
 
 export interface PickNotificationInput {
   candidates: readonly NotificationCandidate[];
@@ -79,6 +78,31 @@ export function pickNotification(
     if (candidate) return candidate;
   }
   return null;
+}
+
+/**
+ * The recitation keys that this check holds back: the `coveredKeys` of each
+ * candidate that was not picked, but that a later check can still post (its
+ * toggle is on, and it lost to the order or to the daily limit). Leave these
+ * keys out of the saved snapshot (`snapshotAfter`), so the next check finds
+ * them again.
+ *
+ * The keys of a candidate whose toggle is off, and every key when the user is
+ * in the holdout or has no permission, are dropped on purpose: they go into the
+ * snapshot, so a later "on" does not announce old recitations.
+ */
+export function heldBackKeys(
+  input: PickNotificationInput,
+  picked: NotificationCandidate | null,
+): RecitationKey[] {
+  if (input.holdout || !input.permissionGranted) return [];
+  const out: RecitationKey[] = [];
+  for (const candidate of input.candidates) {
+    if (candidate === picked) continue;
+    if (input.prefs[candidate.type] !== true) continue;
+    out.push(...candidate.coveredKeys);
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -148,10 +172,12 @@ function newestFirst(a: RecitationEntry, b: RecitationEntry): number {
 /**
  * The candidates for the new recitations. A recitation of a favorite reciter
  * gives a `followed_recitation` candidate and nothing else; each other one, a
- * `new_recitation` candidate. When a type has more than
- * `RECITATION_SUMMARY_THRESHOLD` recitations, it gives ONE summary candidate
- * (the count and the reciter of the newest one) that opens the Listen tab.
- * Newest first within each type. A key that is not in `reciters` is skipped.
+ * `new_recitation` candidate. So each type gives one candidate:
+ * - one recitation: a single candidate that opens the recitation;
+ * - `RECITATION_SUMMARY_MIN_COUNT` (2) or more: ONE summary candidate (the
+ *   count and the reciter of the newest one) that opens the Listen tab and
+ *   covers each key of the group.
+ * A key that is not in `reciters` is skipped.
  */
 export function buildRecitationCandidates(
   input: BuildRecitationCandidatesInput,
@@ -187,7 +213,7 @@ export function buildRecitationCandidates(
     if (group.length === 0) continue;
     const text = RECITATION_TEXT[type];
 
-    if (group.length > RECITATION_SUMMARY_THRESHOLD) {
+    if (group.length >= RECITATION_SUMMARY_MIN_COUNT) {
       const newest = group[0];
       const reciterName = formatReciterName(newest.reciter);
       const count = group.length;
@@ -203,34 +229,36 @@ export function buildRecitationCandidates(
             : {key: text.summaryBody, params: {reciterName}},
         target: {kind: 'listen'},
         dedupeKey: `${type}:summary:${count}:${newest.key}`,
+        coveredKeys: group.map(entry => entry.key),
       });
       continue;
     }
 
-    for (const entry of group) {
-      const surahName = formatSurahName(entry.surah);
-      out.push({
-        type,
-        title: {
-          key: text.title,
-          params: {reciterName: formatReciterName(entry.reciter)},
-        },
-        body: entry.range
-          ? {
-              key: text.bodyRange,
-              params: {surahName, from: entry.range.from, to: entry.range.to},
-            }
-          : {key: text.body, params: {surahName}},
-        target: {
-          kind: 'recitation',
-          reciterId: entry.reciter.id,
-          reciterSlug: entry.reciter.slug ?? null,
-          rewayahId: entry.rewayah.id,
-          surah: entry.surah,
-        },
-        dedupeKey: `${type}:${entry.key}`,
-      });
-    }
+    // One recitation of this type.
+    const [entry] = group;
+    const surahName = formatSurahName(entry.surah);
+    out.push({
+      type,
+      title: {
+        key: text.title,
+        params: {reciterName: formatReciterName(entry.reciter)},
+      },
+      body: entry.range
+        ? {
+            key: text.bodyRange,
+            params: {surahName, from: entry.range.from, to: entry.range.to},
+          }
+        : {key: text.body, params: {surahName}},
+      target: {
+        kind: 'recitation',
+        reciterId: entry.reciter.id,
+        reciterSlug: entry.reciter.slug ?? null,
+        rewayahId: entry.rewayah.id,
+        surah: entry.surah,
+      },
+      dedupeKey: `${type}:${entry.key}`,
+      coveredKeys: [entry.key],
+    });
   }
   return out;
 }
@@ -246,6 +274,7 @@ export function kahfFridayCandidate(): NotificationCandidate {
     body: {key: 'qariah:notifications.kahfFriday.body'},
     target: {kind: 'surah', surah: KAHF_SURAH},
     dedupeKey: 'kahf_friday',
+    coveredKeys: [],
   };
 }
 
@@ -257,6 +286,7 @@ export function continueListeningCandidate(): NotificationCandidate {
     body: {key: 'qariah:notifications.continueListening.body'},
     target: {kind: 'continue_listening'},
     dedupeKey: 'continue_listening',
+    coveredKeys: [],
   };
 }
 

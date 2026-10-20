@@ -120,6 +120,14 @@ export interface NotificationCandidate {
    * replaces the first and does not add a second one.
    */
   dedupeKey: string;
+  /**
+   * The recitation keys that this notice announces: one key for a single
+   * recitation, each key of the group for a summary, none for the other types.
+   * The keys of a candidate that the daily limit or the order holds back stay
+   * out of the saved snapshot (`snapshotAfter`), so the next check finds them
+   * again.
+   */
+  coveredKeys: RecitationKey[];
 }
 
 /**
@@ -160,4 +168,25 @@ export interface KeyValueStorage {
   getString(key: string): string | undefined;
   set(key: string, value: string): void;
   remove(key: string): void;
+  /**
+   * `false` when the storage did not open (MMKV can throw at creation). When
+   * the method is missing, the storage counts as available.
+   */
+  isAvailable?(): boolean;
+}
+
+/** The preferences that a check reads (`useNotificationPrefsStore` state). */
+export interface NotificationPrefsSnapshot extends NotificationTypePrefs {
+  lastNotifiedDay: string | null;
+}
+
+/**
+ * The preferences for a check, injected. `prefsStore.ts` gives the app's
+ * source (`notificationPrefsSource`); the tests use a fake.
+ */
+export interface NotificationPrefsSource {
+  /** The stored preferences, or `null` when they could not be read: then post nothing. */
+  read(): Promise<NotificationPrefsSnapshot | null>;
+  /** Records the local day of `now` as the day of the last notice. `false` when it could not. */
+  markNotifiedToday(now: Date): Promise<boolean>;
 }

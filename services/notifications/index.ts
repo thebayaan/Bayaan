@@ -5,3 +5,4 @@ export * from './prefsStore';
 export * from './catalogDiff';
 export * from './scheduler';
 export * from './announcement';
+export * from './catalogCheck';

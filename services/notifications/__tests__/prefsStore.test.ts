@@ -37,10 +37,19 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
   },
 }));
 
+// One function for every module registry (each `isolateModules` load calls the
+// factory again), so a test can read the events of the store that it loaded.
+const mockCaptureMessage = jest.fn();
 jest.mock('@sentry/react-native', () => ({
-  captureMessage: jest.fn(),
+  captureMessage: (...args: unknown[]) => mockCaptureMessage(...args),
   addBreadcrumb: jest.fn(),
 }));
+
+function unreadableEvents(): number {
+  return mockCaptureMessage.mock.calls.filter(
+    ([message]) => message === 'notification-prefs-unreadable',
+  ).length;
+}
 
 const KEY = 'qariah-notification-prefs';
 
@@ -74,6 +83,7 @@ describe('useNotificationPrefsStore', () => {
     mockFailReads = false;
     mockHoldReads = false;
     mockHeldReads = [];
+    mockCaptureMessage.mockClear();
     // The guard warns in __DEV__ when it defers or refuses a write.
     warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
@@ -161,6 +171,38 @@ describe('useNotificationPrefsStore', () => {
     });
   });
 
+  it('a setter while the read is in flight does not destroy a stored value', async () => {
+    const storedBlob = JSON.stringify({
+      state: {
+        followed_recitation: false,
+        new_recitation: true,
+        kahf_friday: true,
+        continue_listening: true,
+        whats_new: true,
+        softPromptAnswered: true,
+        lastNotifiedDay: '2026-10-19',
+      },
+      version: 1,
+    });
+    mockDisk[KEY] = storedBlob;
+    mockHoldReads = true;
+    const {useNotificationPrefsStore} = loadModule();
+    // The read has not come back: the storage guard holds this write.
+    useNotificationPrefsStore.getState().setTypeEnabled('whats_new', false);
+    expect(mockDisk[KEY]).toBe(storedBlob);
+
+    mockHeldReads.forEach(release => release());
+    await settle();
+    // The held write adds no key that the stored value lacks, so it is not
+    // replayed; the stored values win the merge (zustand's default merge).
+    expect(mockDisk[KEY]).toBe(storedBlob);
+    expect(useNotificationPrefsStore.getState()).toMatchObject({
+      followed_recitation: false,
+      softPromptAnswered: true,
+      lastNotifiedDay: '2026-10-19',
+    });
+  });
+
   it('a stored value without a newer type gets that type at its default', async () => {
     mockDisk[KEY] = JSON.stringify({
       state: {followed_recitation: false, lastNotifiedDay: '2026-10-18'},
@@ -238,6 +280,62 @@ describe('useNotificationPrefsStore', () => {
       await expect(prefs).resolves.toMatchObject({kahf_friday: false});
     });
 
+    it('reads once more after a failed read, and writes resume when it succeeds', async () => {
+      mockDisk[KEY] = JSON.stringify({
+        state: {continue_listening: false},
+        version: 1,
+      });
+      mockFailReads = true;
+      const {whenNotificationPrefsHydrated, useNotificationPrefsStore} =
+        loadModule();
+      await settle();
+      // The container became readable after the start (the first unlock).
+      mockFailReads = false;
+      await expect(whenNotificationPrefsHydrated()).resolves.toBe(true);
+      expect(useNotificationPrefsStore.getState().continue_listening).toBe(
+        false,
+      );
+
+      useNotificationPrefsStore.getState().setTypeEnabled('kahf_friday', false);
+      await settle();
+      expect(stored().state).toMatchObject({
+        continue_listening: false,
+        kahf_friday: false,
+      });
+    });
+
+    it('gives null when the second read fails too', async () => {
+      const getItem = jest.requireMock(
+        '@react-native-async-storage/async-storage',
+      ).default.getItem as jest.Mock;
+      mockFailReads = true;
+      const {getHydratedNotificationPrefs} = loadModule();
+      await settle();
+      getItem.mockClear();
+      await expect(getHydratedNotificationPrefs()).resolves.toBeNull();
+      // Exactly one more read for this call.
+      expect(getItem).toHaveBeenCalledTimes(1);
+    });
+
+    it('two callers after a failed read share one extra read', async () => {
+      const getItem = jest.requireMock(
+        '@react-native-async-storage/async-storage',
+      ).default.getItem as jest.Mock;
+      mockDisk[KEY] = JSON.stringify({state: {whats_new: false}, version: 1});
+      mockFailReads = true;
+      const {whenNotificationPrefsHydrated} = loadModule();
+      await settle();
+      getItem.mockClear();
+      mockFailReads = false;
+      mockHoldReads = true;
+      const first = whenNotificationPrefsHydrated();
+      const second = whenNotificationPrefsHydrated();
+      await settle();
+      expect(getItem).toHaveBeenCalledTimes(1);
+      mockHeldReads.forEach(release => release());
+      await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+    });
+
     it('waits for a read in flight', async () => {
       mockHoldReads = true;
       const {whenNotificationPrefsHydrated} = loadModule();
@@ -263,6 +361,81 @@ describe('useNotificationPrefsStore', () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+  });
+
+  describe('a stored value that is not valid JSON', () => {
+    it('counts as a failed read: null, one Sentry event, and no write over it', async () => {
+      mockDisk[KEY] = '{"state":{"followed_recitation":fal';
+      const {
+        getHydratedNotificationPrefs,
+        markNotifiedToday,
+        whenNotificationPrefsHydrated,
+      } = loadModule();
+      await expect(getHydratedNotificationPrefs()).resolves.toBeNull();
+      await expect(whenNotificationPrefsHydrated()).resolves.toBe(false);
+      await expect(markNotifiedToday(new Date(2026, 9, 20))).resolves.toBe(
+        false,
+      );
+      await settle();
+      expect(mockDisk[KEY]).toBe('{"state":{"followed_recitation":fal');
+      // Several reads failed; the event went once.
+      expect(unreadableEvents()).toBe(1);
+    });
+
+    it('a read that the storage refuses is not reported as unreadable JSON', async () => {
+      mockFailReads = true;
+      const {getHydratedNotificationPrefs} = loadModule();
+      await expect(getHydratedNotificationPrefs()).resolves.toBeNull();
+      expect(unreadableEvents()).toBe(0);
+    });
+  });
+
+  describe('markNotifiedToday', () => {
+    it('records the local day of now', async () => {
+      const {markNotifiedToday, useNotificationPrefsStore} = loadModule();
+      await expect(
+        markNotifiedToday(new Date(2026, 9, 20, 23, 30)),
+      ).resolves.toBe(true);
+      expect(useNotificationPrefsStore.getState().lastNotifiedDay).toBe(
+        '2026-10-20',
+      );
+      await settle();
+      expect(stored().state.lastNotifiedDay).toBe('2026-10-20');
+    });
+
+    it('gives false and writes nothing after a failed read', async () => {
+      const storedBlob = JSON.stringify({
+        state: {lastNotifiedDay: '2026-10-19'},
+        version: 1,
+      });
+      mockDisk[KEY] = storedBlob;
+      mockFailReads = true;
+      const {markNotifiedToday, useNotificationPrefsStore} = loadModule();
+      await expect(markNotifiedToday(new Date(2026, 9, 20))).resolves.toBe(
+        false,
+      );
+      expect(useNotificationPrefsStore.getState().lastNotifiedDay).toBeNull();
+      await settle();
+      expect(mockDisk[KEY]).toBe(storedBlob);
+    });
+
+    it('notificationPrefsSource reads and marks through the store', async () => {
+      mockDisk[KEY] = JSON.stringify({
+        state: {whats_new: false, lastNotifiedDay: '2026-10-18'},
+        version: 1,
+      });
+      const {notificationPrefsSource, useNotificationPrefsStore} = loadModule();
+      await expect(notificationPrefsSource.read()).resolves.toMatchObject({
+        whats_new: false,
+        lastNotifiedDay: '2026-10-18',
+      });
+      await expect(
+        notificationPrefsSource.markNotifiedToday(new Date(2026, 9, 21, 8)),
+      ).resolves.toBe(true);
+      expect(useNotificationPrefsStore.getState().lastNotifiedDay).toBe(
+        '2026-10-21',
+      );
     });
   });
 });

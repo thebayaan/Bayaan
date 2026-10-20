@@ -5,6 +5,11 @@
 // this build, or `null`. An id, not the version: the internal betas all have
 // the version 3.2.2, so only a new id tells two builds apart. A new id
 // announces once.
+//
+// The id format: `YYYY-MM-<slug>` (for example `2026-10-sprint48`), so a newer
+// announcement has an id that sorts after an older one. A build with an id that
+// sorts BEFORE the last recorded id (an older build installed over a newer one)
+// announces nothing and records nothing.
 import type {NotificationCandidate} from './types';
 
 export type AnnouncementContext = 'foreground' | 'background';
@@ -27,7 +32,7 @@ export type AnnouncementAction =
   | 'candidate';
 
 export interface AnnouncementActionInput {
-  /** The id of this build's announcement, or `null` for no announcement. */
+  /** The id of this build's announcement (`YYYY-MM-<slug>`), or `null` for no announcement. */
   currentId: string | null;
   /** The last id that the app recorded (MMKV), or `null`. */
   lastAnnouncedId: string | null;
@@ -48,6 +53,8 @@ export function announcementAction(
   const {currentId, lastAnnouncedId, isFreshInstall, context} = input;
   if (!currentId) return 'none';
   if (currentId === lastAnnouncedId) return 'none';
+  // An older announcement (a downgrade): keep the newer recorded id.
+  if (lastAnnouncedId && currentId < lastAnnouncedId) return 'none';
   // Only an upgrade announces.
   if (isFreshInstall) return 'record';
   return context === 'foreground' ? 'record_and_cancel_pending' : 'candidate';
@@ -63,5 +70,6 @@ export function whatsNewCandidate(
     body: {key: `qariah:announcement.${announcementId}.body`},
     target: {kind: 'listen'},
     dedupeKey: `whats_new:${announcementId}`,
+    coveredKeys: [],
   };
 }

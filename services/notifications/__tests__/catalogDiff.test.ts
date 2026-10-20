@@ -9,6 +9,7 @@ import {
   listRecitations,
   recitationKey,
   recitationKeysOf,
+  snapshotAfter,
 } from '../catalogDiff';
 import type {KeyValueStorage} from '../types';
 
@@ -214,6 +215,41 @@ describe('diffCatalog', () => {
   });
 });
 
+describe('snapshotAfter', () => {
+  const prev = new Set(['a', 'b']);
+  const next = new Set(['a', 'b', 'c', 'd']);
+
+  it('adds each new key that is not held back', () => {
+    expect(snapshotAfter(prev, next, [])).toEqual(
+      new Set(['a', 'b', 'c', 'd']),
+    );
+    expect(snapshotAfter(prev, next, ['d'])).toEqual(new Set(['a', 'b', 'c']));
+  });
+
+  it('a held-back key comes again in the next diff', () => {
+    const saved = snapshotAfter(prev, next, ['c', 'd']);
+    expect(diffCatalog(saved, next).newKeys).toEqual(['c', 'd']);
+  });
+
+  it('keeps each key of the previous snapshot, also one that the catalog no longer lists', () => {
+    const incomplete = new Set(['a', 'c']);
+    const saved = snapshotAfter(prev, incomplete, []);
+    expect(saved).toEqual(new Set(['a', 'b', 'c']));
+    // So 'b' is not "new" when the full catalog comes back.
+    expect(diffCatalog(saved, next).newKeys).toEqual(['d']);
+  });
+
+  it('never removes a key of the previous snapshot, even when it is in the held list', () => {
+    expect(snapshotAfter(prev, next, ['a'])).toEqual(
+      new Set(['a', 'b', 'c', 'd']),
+    );
+  });
+
+  it('with no previous snapshot, gives the catalog minus the held-back keys', () => {
+    expect(snapshotAfter(null, next, ['d'])).toEqual(new Set(['a', 'b', 'c']));
+  });
+});
+
 describe('createCatalogSnapshotStore', () => {
   it('has no snapshot at first', () => {
     expect(createCatalogSnapshotStore(fakeStorage()).load()).toBeNull();
@@ -222,7 +258,8 @@ describe('createCatalogSnapshotStore', () => {
   it('keeps a snapshot under its key', () => {
     const storage = fakeStorage();
     const store = createCatalogSnapshotStore(storage);
-    store.save(new Set(['r1|w1|1||', 'r1|w1|2|1|5']));
+    expect(store.isAvailable()).toBe(true);
+    expect(store.save(new Set(['r1|w1|1||', 'r1|w1|2|1|5']))).toBe(true);
     expect(storage.data.has(CATALOG_SNAPSHOT_KEY)).toBe(true);
     expect(CATALOG_SNAPSHOT_KEY).toBe('qariah-notif-catalog-snapshot');
     expect(createCatalogSnapshotStore(storage).load()).toEqual(
@@ -234,7 +271,7 @@ describe('createCatalogSnapshotStore', () => {
     const storage = fakeStorage();
     const store = createCatalogSnapshotStore(storage);
     store.save(new Set(['r1|w1|1||']));
-    store.save(new Set());
+    expect(store.save(new Set())).toBe(false);
     expect(store.load()).toEqual(new Set(['r1|w1|1||']));
   });
 
@@ -274,8 +311,42 @@ describe('createCatalogSnapshotStore', () => {
     };
     const store = createCatalogSnapshotStore(broken);
     expect(store.load()).toBeNull();
-    expect(() => store.save(new Set(['r1|w1|1||']))).not.toThrow();
+    expect(store.save(new Set(['r1|w1|1||']))).toBe(false);
     expect(() => store.clear()).not.toThrow();
+  });
+
+  it('save gives false when the read-back differs (a full disk drops the write)', () => {
+    const storage = fakeStorage();
+    const store = createCatalogSnapshotStore(storage);
+    expect(store.save(new Set(['old||||']))).toBe(true);
+    const full: KeyValueStorage = {...storage, set: () => undefined};
+    expect(createCatalogSnapshotStore(full).save(new Set(['new||||']))).toBe(
+      false,
+    );
+    expect(store.load()).toEqual(new Set(['old||||']));
+  });
+
+  it('save gives false, and writes nothing, when the storage is not available', () => {
+    const storage = fakeStorage();
+    const set = jest.fn(storage.set);
+    const store = createCatalogSnapshotStore({
+      ...storage,
+      set,
+      isAvailable: () => false,
+    });
+    expect(store.isAvailable()).toBe(false);
+    expect(store.save(new Set(['r1|w1|1||']))).toBe(false);
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  it('a storage whose isAvailable throws is not available', () => {
+    const store = createCatalogSnapshotStore({
+      ...fakeStorage(),
+      isAvailable: () => {
+        throw new Error('native module missing');
+      },
+    });
+    expect(store.isAvailable()).toBe(false);
   });
 
   it('the first check after a failed read announces nothing', () => {

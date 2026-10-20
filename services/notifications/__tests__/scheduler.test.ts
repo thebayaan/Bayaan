@@ -1,17 +1,19 @@
 // @ai-generated
-// Qariah (Sprint 48, S48.6): the candidates and the daily pick of the
-// notification engine.
+// Qariah (Sprint 48, S48.6): the candidates, the daily pick and the held-back
+// keys of the notification engine.
 import type {Reciter, Rewayat, SurahMetadata} from '@/data/reciterData';
 import {whatsNewCandidate} from '../announcement';
 import {recitationKeysOf} from '../catalogDiff';
 import {DEFAULT_NOTIFICATION_TYPE_PREFS} from '../prefsStore';
 import {
+  CONTINUE_LISTENING_DELAY_DAYS,
   KAHF_FRIDAY_TRIGGER,
   NOTIFICATION_PRIORITY,
-  RECITATION_SUMMARY_THRESHOLD,
+  RECITATION_SUMMARY_MIN_COUNT,
   buildRecitationCandidates,
   continueListeningCandidate,
   continueListeningTrigger,
+  heldBackKeys,
   kahfFridayCandidate,
   localDay,
   pickNotification,
@@ -101,9 +103,17 @@ describe('buildRecitationCandidates', () => {
       reciters: [zaynab, amina],
       favoriteReciterIds: ['r-zaynab'],
     });
-    expect(candidates.map(c => [c.type, c.dedupeKey])).toEqual([
-      ['followed_recitation', 'followed_recitation:r-zaynab|w-z|18||'],
-      ['new_recitation', 'new_recitation:r-amina|w-a|36|1|40'],
+    expect(candidates.map(c => [c.type, c.dedupeKey, c.coveredKeys])).toEqual([
+      [
+        'followed_recitation',
+        'followed_recitation:r-zaynab|w-z|18||',
+        ['r-zaynab|w-z|18||'],
+      ],
+      [
+        'new_recitation',
+        'new_recitation:r-amina|w-a|36|1|40',
+        ['r-amina|w-a|36|1|40'],
+      ],
     ]);
   });
 
@@ -158,28 +168,6 @@ describe('buildRecitationCandidates', () => {
     expect(candidate.target).toMatchObject({reciterSlug: null});
   });
 
-  it('only builds the new keys, newest first', () => {
-    const many = reciter('r-m', 'Maryam', [
-      rewayah('w-m', [
-        {surah: 1, addedAt: '2026-10-01'},
-        {surah: 2, addedAt: '2026-10-03'},
-        {surah: 3},
-        {surah: 4, addedAt: '2026-10-02'},
-      ]),
-    ]);
-    const candidates = buildRecitationCandidates({
-      newKeys: ['r-m|w-m|1||', 'r-m|w-m|2||', 'r-m|w-m|3||'],
-      reciters: [many],
-      favoriteReciterIds: [],
-    });
-    // 4 is not new; 3 has no date, so it comes last.
-    expect(candidates.map(c => c.dedupeKey)).toEqual([
-      'new_recitation:r-m|w-m|2||',
-      'new_recitation:r-m|w-m|1||',
-      'new_recitation:r-m|w-m|3||',
-    ]);
-  });
-
   it('skips a key that is not in the catalog', () => {
     expect(
       buildRecitationCandidates({
@@ -190,25 +178,51 @@ describe('buildRecitationCandidates', () => {
     ).toEqual([]);
   });
 
-  it(`keeps ${RECITATION_SUMMARY_THRESHOLD} recitations of one type as single candidates`, () => {
-    const three = reciter('r-3', 'Three', [
-      rewayah('w-3', [{surah: 1}, {surah: 2}, {surah: 3}]),
-    ]);
+  it('one recitation of a type gives a single candidate', () => {
+    expect(RECITATION_SUMMARY_MIN_COUNT).toBe(2);
+    const one = reciter('r-1', 'One', [rewayah('w-1', [{surah: 1}])]);
     const candidates = buildRecitationCandidates({
-      newKeys: allKeys([three]),
-      reciters: [three],
+      newKeys: allKeys([one]),
+      reciters: [one],
       favoriteReciterIds: [],
     });
-    expect(candidates).toHaveLength(3);
-    expect(candidates.every(c => c.target.kind === 'recitation')).toBe(true);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].target.kind).toBe('recitation');
   });
 
-  it('more than 3 new recitations of one type give ONE summary (count + the newest reciter)', () => {
+  it('2 new recitations of one type give ONE summary that covers both (no recitation is lost to the daily limit)', () => {
+    const two = reciter('r-2', 'Two', [
+      rewayah('w-2', [
+        {surah: 18, addedAt: '2026-10-19'},
+        {surah: 36, addedAt: '2026-10-20'},
+      ]),
+    ]);
+    const candidates = buildRecitationCandidates({
+      newKeys: allKeys([two]),
+      reciters: [two],
+      favoriteReciterIds: ['r-2'],
+    });
+    expect(candidates).toHaveLength(1);
+    const [summary] = candidates;
+    expect(summary.type).toBe('followed_recitation');
+    expect(summary.title).toEqual({
+      key: 'qariah:notifications.followedRecitationSummary.title',
+    });
+    expect(summary.body).toEqual({
+      key: 'qariah:notifications.followedRecitationSummary.body',
+      params: {count: 2, reciterName: 'Two'},
+    });
+    expect(summary.target).toEqual({kind: 'listen'});
+    // Newest first.
+    expect(summary.coveredKeys).toEqual(['r-2|w-2|36||', 'r-2|w-2|18||']);
+  });
+
+  it('a summary names the reciter of the newest recitation and covers each key, newest first', () => {
     const older = reciter('r-old', 'Older Reciter', [
       rewayah('w-o', [
         {surah: 1, addedAt: '2026-10-01'},
         {surah: 2, addedAt: '2026-10-02'},
-        {surah: 3, addedAt: '2026-10-03'},
+        {surah: 3},
       ]),
     ]);
     const newest = reciter('r-new', 'Newest Reciter', [
@@ -230,8 +244,27 @@ describe('buildRecitationCandidates', () => {
       key: 'qariah:notifications.newRecitationSummary.body',
       params: {reciterName: 'Newest Reciter'},
     });
-    expect(summary.target).toEqual({kind: 'listen'});
     expect(summary.dedupeKey).toBe('new_recitation:summary:4:r-new|w-n|67||');
+    // A recitation without a date comes last.
+    expect(summary.coveredKeys).toEqual([
+      'r-new|w-n|67||',
+      'r-old|w-o|2||',
+      'r-old|w-o|1||',
+      'r-old|w-o|3||',
+    ]);
+  });
+
+  it('only covers the new keys', () => {
+    const many = reciter('r-m', 'Maryam', [
+      rewayah('w-m', [{surah: 1}, {surah: 2}, {surah: 3}]),
+    ]);
+    const [summary] = buildRecitationCandidates({
+      newKeys: ['r-m|w-m|1||', 'r-m|w-m|3||'],
+      reciters: [many],
+      favoriteReciterIds: [],
+    });
+    expect(summary.coveredKeys).toEqual(['r-m|w-m|1||', 'r-m|w-m|3||']);
+    expect(textParams(summary.title)).toEqual({count: 2});
   });
 
   it('summarises each type on its own', () => {
@@ -240,8 +273,6 @@ describe('buildRecitationCandidates', () => {
         {surah: 1, addedAt: '2026-10-10'},
         {surah: 2, addedAt: '2026-10-11'},
         {surah: 3, addedAt: '2026-10-12'},
-        {surah: 4, addedAt: '2026-10-13'},
-        {surah: 5, addedAt: '2026-10-09'},
       ]),
     ]);
     const candidates = buildRecitationCandidates({
@@ -254,30 +285,32 @@ describe('buildRecitationCandidates', () => {
       'new_recitation',
     ]);
     const [followedSummary, single] = candidates;
-    expect(followedSummary.title).toEqual({
-      key: 'qariah:notifications.followedRecitationSummary.title',
-    });
     expect(followedSummary.body).toEqual({
       key: 'qariah:notifications.followedRecitationSummary.body',
-      params: {count: 5, reciterName: 'Favorite'},
+      params: {count: 3, reciterName: 'Favorite'},
     });
+    expect(followedSummary.coveredKeys).toHaveLength(3);
     expect(single.target.kind).toBe('recitation');
   });
 });
 
+function fakeCandidate(
+  type: NotificationType,
+  dedupeKey: string,
+  coveredKeys: string[] = [],
+): NotificationCandidate {
+  return {
+    type,
+    title: {text: dedupeKey},
+    target: {kind: 'listen'},
+    dedupeKey,
+    coveredKeys,
+  };
+}
+
 describe('pickNotification', () => {
-  const followed: NotificationCandidate = {
-    type: 'followed_recitation',
-    title: {text: 'followed'},
-    target: {kind: 'listen'},
-    dedupeKey: 'followed',
-  };
-  const recitation: NotificationCandidate = {
-    type: 'new_recitation',
-    title: {text: 'new'},
-    target: {kind: 'listen'},
-    dedupeKey: 'new',
-  };
+  const followed = fakeCandidate('followed_recitation', 'followed', ['k-f']);
+  const recitation = fakeCandidate('new_recitation', 'new', ['k-n']);
   const all: NotificationCandidate[] = [
     continueListeningCandidate(),
     kahfFridayCandidate(),
@@ -393,11 +426,51 @@ describe('pickNotification', () => {
   });
 });
 
+describe('heldBackKeys', () => {
+  const followed = fakeCandidate('followed_recitation', 'f', ['k-f1', 'k-f2']);
+  const recitation = fakeCandidate('new_recitation', 'n', ['k-n']);
+  const whatsNew = whatsNewCandidate('2026-10-sprint48');
+  const base: PickNotificationInput = {
+    candidates: [recitation, whatsNew, followed],
+    prefs: {...DEFAULT_NOTIFICATION_TYPE_PREFS},
+    permissionGranted: true,
+    holdout: false,
+    todayLocal: '2026-10-23',
+    lastNotifiedDay: null,
+  };
+
+  it('holds back the keys of a candidate that lost to the order', () => {
+    const picked = pickNotification(base);
+    expect(picked).toBe(followed);
+    expect(heldBackKeys(base, picked)).toEqual(['k-n']);
+  });
+
+  it('holds back every enabled candidate when the daily limit stops the day', () => {
+    const limited = {...base, lastNotifiedDay: '2026-10-23'};
+    expect(pickNotification(limited)).toBeNull();
+    expect(heldBackKeys(limited, null).sort()).toEqual(['k-f1', 'k-f2', 'k-n']);
+  });
+
+  it('drops (does not hold back) the keys of a type that is off', () => {
+    const off = {
+      ...base,
+      prefs: {...DEFAULT_NOTIFICATION_TYPE_PREFS, new_recitation: false},
+    };
+    expect(heldBackKeys(off, pickNotification(off))).toEqual([]);
+  });
+
+  it('drops every key for a holdout user and without permission', () => {
+    expect(heldBackKeys({...base, holdout: true}, null)).toEqual([]);
+    expect(heldBackKeys({...base, permissionGranted: false}, null)).toEqual([]);
+  });
+});
+
 describe('the scheduled types', () => {
   it('the Al-Kahf reminder opens surah 18, each Friday at 09:00', () => {
     expect(kahfFridayCandidate()).toMatchObject({
       type: 'kahf_friday',
       target: {kind: 'surah', surah: 18},
+      coveredKeys: [],
     });
     expect(KAHF_FRIDAY_TRIGGER).toEqual({
       kind: 'weekly',
@@ -420,6 +493,44 @@ describe('the scheduled types', () => {
     ]);
     expect([at.getHours(), at.getMinutes()]).toEqual([21, 15]);
   });
+
+  // Jest cannot change the time zone at run time (`process.env.TZ` has no
+  // effect in a test), so this case uses the summer-time changes of the local
+  // zone. A zone with no summer time (for example UTC) skips it.
+  const HOUR = 60 * 60 * 1000;
+  const dstEves: Date[] = [];
+  for (let day = new Date(2026, 0, 1, 12); day.getFullYear() === 2026; ) {
+    const nextDay = new Date(day);
+    nextDay.setDate(day.getDate() + 1);
+    if (nextDay.getTimezoneOffset() !== day.getTimezoneOffset()) {
+      dstEves.push(new Date(day));
+    }
+    day = nextDay;
+  }
+  (dstEves.length > 0 ? it : it.skip)(
+    'keeps the time of day across a summer-time change (local zone)',
+    () => {
+      for (const eve of dstEves) {
+        const lastPlay = new Date(eve);
+        lastPlay.setHours(21, 15, 0, 0);
+        const at = new Date(
+          (continueListeningTrigger(lastPlay) as {at: number}).at,
+        );
+        expect([at.getHours(), at.getMinutes()]).toEqual([21, 15]);
+        const expectedDay = new Date(lastPlay);
+        expectedDay.setDate(lastPlay.getDate() + CONTINUE_LISTENING_DELAY_DAYS);
+        expect(at.getDate()).toBe(expectedDay.getDate());
+        // The clock moved, so the gap is not 72 hours.
+        const gap = at.getTime() - lastPlay.getTime();
+        expect(gap).not.toBe(CONTINUE_LISTENING_DELAY_DAYS * 24 * HOUR);
+        expect(Math.abs(gap - CONTINUE_LISTENING_DELAY_DAYS * 24 * HOUR)).toBe(
+          Math.abs(at.getTimezoneOffset() - lastPlay.getTimezoneOffset()) *
+            60 *
+            1000,
+        );
+      }
+    },
+  );
 });
 
 describe('localDay', () => {
@@ -440,33 +551,26 @@ describe('the text keys', () => {
   });
 
   it('every key that a builder uses is in the list', () => {
-    const singles = reciter('r-s', 'S', [
-      rewayah('w-s', [{surah: 1}, {surah: 2, range: [1, 5]}]),
+    const complete = reciter('r-c', 'C', [rewayah('w-c', [{surah: 1}])]);
+    const partial = reciter('r-p', 'P', [
+      rewayah('w-p', [{surah: 2, range: [1, 5]}]),
     ]);
     const many = reciter('r-many', 'Many', [
-      rewayah('w-many', [{surah: 1}, {surah: 2}, {surah: 3}, {surah: 4}]),
+      rewayah('w-many', [{surah: 1}, {surah: 2}]),
     ]);
+    const build = (r: Reciter, favorite: boolean) =>
+      buildRecitationCandidates({
+        newKeys: allKeys([r]),
+        reciters: [r],
+        favoriteReciterIds: favorite ? [r.id] : [],
+      });
     const candidates = [
-      ...buildRecitationCandidates({
-        newKeys: allKeys([singles]),
-        reciters: [singles],
-        favoriteReciterIds: ['r-s'],
-      }),
-      ...buildRecitationCandidates({
-        newKeys: allKeys([singles]),
-        reciters: [singles],
-        favoriteReciterIds: [],
-      }),
-      ...buildRecitationCandidates({
-        newKeys: allKeys([many]),
-        reciters: [many],
-        favoriteReciterIds: ['r-many'],
-      }),
-      ...buildRecitationCandidates({
-        newKeys: allKeys([many]),
-        reciters: [many],
-        favoriteReciterIds: [],
-      }),
+      ...build(complete, true),
+      ...build(complete, false),
+      ...build(partial, true),
+      ...build(partial, false),
+      ...build(many, true),
+      ...build(many, false),
       kahfFridayCandidate(),
       continueListeningCandidate(),
     ];

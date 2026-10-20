@@ -118,6 +118,31 @@ export function diffCatalog(
   return {newKeys, isFirstCheck: false};
 }
 
+/**
+ * The snapshot to save after a check: the previous snapshot, plus each key of
+ * `next` that is not held back. A held-back key (`heldBackKeys` in
+ * `scheduler.ts`: its notice lost to the daily limit or to the order) stays
+ * out, so the next check finds it again. A key that the previous snapshot has
+ * always stays in.
+ *
+ * The keys of the previous snapshot stay in even when `next` does not list
+ * them: a catalog that came back incomplete must not make its missing
+ * recitations "new" when they come back. The cost: a recitation that the
+ * catalog removes and lists again later is not announced again.
+ */
+export function snapshotAfter(
+  prev: ReadonlySet<RecitationKey> | null,
+  next: ReadonlySet<RecitationKey>,
+  heldBack: Iterable<RecitationKey>,
+): Set<RecitationKey> {
+  const held = new Set(heldBack);
+  const out = new Set<RecitationKey>(prev ?? []);
+  for (const key of next) {
+    if (!held.has(key)) out.add(key);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // The snapshot store
 
@@ -142,7 +167,9 @@ function notificationsMMKV(): MMKV | null {
 
 /**
  * The MMKV instance of the notification engine (id `qariah-notifications`).
- * Each call is a no-op when MMKV did not open.
+ * When MMKV did not open, `isAvailable()` is `false`, a read gives
+ * `undefined` and a write does nothing. MMKV is opened once; a failure is not
+ * tried again in the same process.
  */
 export const notificationsStorage: KeyValueStorage = {
   getString: key => notificationsMMKV()?.getString(key),
@@ -152,26 +179,42 @@ export const notificationsStorage: KeyValueStorage = {
   remove: key => {
     notificationsMMKV()?.remove(key);
   },
+  isAvailable: () => notificationsMMKV() !== null,
 };
 
 export interface CatalogSnapshotStore {
+  /** `false` when the storage did not open: then a check must post nothing. */
+  isAvailable(): boolean;
   /** The last snapshot, or `null` when there is none or it cannot be read. */
   load(): Set<RecitationKey> | null;
-  /** Keeps `keys`. An empty set is not kept (see `diffCatalog`). */
-  save(keys: ReadonlySet<RecitationKey>): void;
+  /**
+   * Keeps `keys`. Gives `true` only when a read-back gives the written value.
+   * Gives `false` for an empty set (not kept, see `diffCatalog`), when the
+   * storage is not available, when the write throws, and when the read-back
+   * differs (for example a full disk). On `false`, post nothing.
+   */
+  save(keys: ReadonlySet<RecitationKey>): boolean;
   clear(): void;
 }
 
 /**
  * A failed read gives `null`, so the check is a first check and announces
- * nothing; a failed write keeps the previous snapshot. Neither throws. (On iOS,
- * MMKV cannot read before the first unlock after a reboot, the same as
- * AsyncStorage: the result is a missed notice, never a wrong one.)
+ * nothing. Nothing throws. (On iOS, MMKV cannot read before the first unlock
+ * after a reboot, the same as AsyncStorage: the result is a missed notice,
+ * never a wrong one.)
  */
 export function createCatalogSnapshotStore(
   storage: KeyValueStorage = notificationsStorage,
 ): CatalogSnapshotStore {
+  const isAvailable = (): boolean => {
+    try {
+      return storage.isAvailable ? storage.isAvailable() : true;
+    } catch {
+      return false;
+    }
+  };
   return {
+    isAvailable,
     load() {
       let raw: string | undefined;
       try {
@@ -199,14 +242,13 @@ export function createCatalogSnapshotStore(
       }
     },
     save(keys) {
-      if (keys.size === 0) return;
+      if (keys.size === 0 || !isAvailable()) return false;
+      const value = JSON.stringify({v: SNAPSHOT_FORMAT, keys: [...keys]});
       try {
-        storage.set(
-          CATALOG_SNAPSHOT_KEY,
-          JSON.stringify({v: SNAPSHOT_FORMAT, keys: [...keys]}),
-        );
+        storage.set(CATALOG_SNAPSHOT_KEY, value);
+        return storage.getString(CATALOG_SNAPSHOT_KEY) === value;
       } catch {
-        // Keep the previous snapshot; the next check compares with it.
+        return false;
       }
     },
     clear() {

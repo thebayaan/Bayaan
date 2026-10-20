@@ -26,7 +26,7 @@ describe('announcementAction', () => {
       'no announcement in this build (background)',
       {
         currentId: null,
-        lastAnnouncedId: 'older',
+        lastAnnouncedId: '2026-09-sprint44',
         isFreshInstall: false,
         context: 'background',
       },
@@ -96,7 +96,7 @@ describe('announcementAction', () => {
       'a new id in the foreground records it and cancels a pending notice',
       {
         currentId: ID,
-        lastAnnouncedId: 'older',
+        lastAnnouncedId: '2026-09-sprint44',
         isFreshInstall: false,
         context: 'foreground',
       },
@@ -106,7 +106,7 @@ describe('announcementAction', () => {
       'a new id in the background gives a candidate',
       {
         currentId: ID,
-        lastAnnouncedId: 'older',
+        lastAnnouncedId: '2026-09-sprint44',
         isFreshInstall: false,
         context: 'background',
       },
@@ -132,7 +132,43 @@ describe('announcementAction', () => {
       },
       'record_and_cancel_pending',
     ],
+    [
+      'an older id than the last recorded one (a downgrade) does nothing (background)',
+      {
+        currentId: '2026-09-sprint44',
+        lastAnnouncedId: ID,
+        isFreshInstall: false,
+        context: 'background',
+      },
+      'none',
+    ],
+    [
+      'an older id than the last recorded one does nothing (foreground)',
+      {
+        currentId: '2026-09-sprint44',
+        lastAnnouncedId: ID,
+        isFreshInstall: false,
+        context: 'foreground',
+      },
+      'none',
+    ],
+    [
+      'a newer id than the last recorded one announces',
+      {
+        currentId: '2026-12-sprint52',
+        lastAnnouncedId: ID,
+        isFreshInstall: false,
+        context: 'background',
+      },
+      'candidate',
+    ],
   ];
+
+  it('ids in the YYYY-MM-<slug> format sort by date', () => {
+    expect(ID > '2026-09-sprint44').toBe(true);
+    expect(ID < '2026-12-sprint52').toBe(true);
+    expect(ID < '2027-01-sprint53').toBe(true);
+  });
 
   it.each(table)('%s', (_name, input, expected) => {
     expect(announcementAction(input)).toBe(expected);
@@ -147,6 +183,7 @@ describe('whatsNewCandidate', () => {
       body: {key: `qariah:announcement.${ID}.body`},
       target: {kind: 'listen'},
       dedupeKey: `whats_new:${ID}`,
+      coveredKeys: [],
     });
   });
 });
