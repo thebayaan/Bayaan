@@ -4,8 +4,10 @@
 // refill: `populateReciters` refills `RECITERS` in place and calls
 // `markRecitersUpdated`, while `isInitialized` changes only on the first fill.
 import React from 'react';
+import {FlatList} from 'react-native';
 import {act, fireEvent, render} from '@testing-library/react-native';
 import {NewlyAddedRecitationsRow} from '../NewlyAddedRecitationsRow';
+import type {NewlyAddedRecitation} from '@/data/reciterCollections';
 import {
   RECITERS,
   markRecitersUpdated,
@@ -45,6 +47,7 @@ function reciter(
   id: string,
   name: string,
   surahs: {surah: number; range?: {from: number; to: number}}[],
+  addedAt: string = today,
 ): Reciter {
   const rewayah: Rewayat = {
     id: `${id}-rw`,
@@ -60,7 +63,7 @@ function reciter(
       surah: s.surah,
       is_full: !s.range,
       ...(s.range ? {range: s.range} : {}),
-      added_at: today,
+      added_at: addedAt,
     })),
   };
   return {id, name, date: null, image_url: null, rewayat: [rewayah]};
@@ -136,6 +139,52 @@ describe('NewlyAddedRecitationsRow', () => {
     expect(root.getByText("Ali 'Imran")).toBeTruthy();
     expect(root.getByText("Al-A'raf")).toBeTruthy();
     expect(root.queryByText('An-Nisa')).toBeNull();
+  });
+
+  it('fills the capped places with older recitations of other reciters, up to 10 cards', () => {
+    // One reciter has the 17 newest recitations; the cap keeps 3 of them,
+    // and older recitations of three other reciters fill the row to 10.
+    fillCatalog([
+      reciter(
+        'a',
+        'Aisha',
+        Array.from({length: 17}, (_, i) => ({surah: i + 1})),
+      ),
+      reciter(
+        'b',
+        'Bushra',
+        [{surah: 18}, {surah: 19}, {surah: 20}],
+        '2025-01-03',
+      ),
+      reciter(
+        'c',
+        'Fatima',
+        [{surah: 21}, {surah: 22}, {surah: 23}],
+        '2025-01-02',
+      ),
+      reciter(
+        'd',
+        'Huda',
+        [{surah: 24}, {surah: 25}, {surah: 26}],
+        '2025-01-01',
+      ),
+    ]);
+    const root = render(<NewlyAddedRecitationsRow />);
+    // The list renders its first 5 cards at once, so read its data.
+    const data: NewlyAddedRecitation[] =
+      root.UNSAFE_getByType(FlatList).props.data;
+    expect(data.map(r => r.reciter.id)).toEqual([
+      'a',
+      'a',
+      'a',
+      'b',
+      'b',
+      'b',
+      'c',
+      'c',
+      'c',
+      'd',
+    ]);
   });
 
   it('plays the recitation on a tap', () => {

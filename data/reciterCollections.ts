@@ -316,6 +316,20 @@ export interface NewlyAddedRecitation {
 const ADDED_AT_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * The first UTC date (`YYYY-MM-DD`) inside a window of `windowDays` days
+ * that ends at `now`: a recitation is inside when `addedAt >= cutoff`
+ * (compared as strings; future dates count as inside). Returns null for an
+ * empty window: an invalid `now`, or a `windowDays` so large that the cutoff
+ * is outside the range of a `Date` (for example 1e12). `toISOString` throws
+ * on an Invalid Date, so the `Date` is tested first.
+ */
+export function newlyAddedCutoff(now: Date, windowDays: number): string | null {
+  const cutoffDate = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
+  if (Number.isNaN(cutoffDate.getTime())) return null;
+  return cutoffDate.toISOString().slice(0, 10);
+}
+
+/**
  * The newest recitations, newest first (ties: reciter name A→Z, then rewayah
  * id, then surah number).
  *
@@ -389,13 +403,7 @@ export function getNewlyAddedRecitations(
       a.surah - b.surah,
   );
 
-  // An invalid `now`, or a `windowDays` so large that the cutoff is outside
-  // the range of a `Date` (for example 1e12), gives an empty window, not a
-  // throw. `toISOString` throws on an Invalid Date, so test the `Date` first.
-  const cutoffDate = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
-  const cutoff = Number.isNaN(cutoffDate.getTime())
-    ? null
-    : cutoffDate.toISOString().slice(0, 10);
+  const cutoff = newlyAddedCutoff(now, windowDays);
   const inWindow =
     cutoff === null ? 0 : found.filter(r => r.addedAt >= cutoff).length;
   // `found` is newest first, so the recitations in the window are a prefix.

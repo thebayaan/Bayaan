@@ -14,13 +14,10 @@ import {moderateScale} from 'react-native-size-matters';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {useRecitersVersion} from '@/hooks/useRecitersVersion';
-import {
-  getNewlyAddedRecitations,
-  type NewlyAddedRecitation,
-} from '@/data/reciterCollections';
+import type {NewlyAddedRecitation} from '@/data/reciterCollections';
 import {RecitationCard} from '@/components/cards/RecitationCard';
 import {playRecitation} from '@/services/player/utils/playRecitation';
-import {newlyAddedRecitationKey, selectNewlyAddedRow} from './newlyAddedRow';
+import {getNewlyAddedRow, newlyAddedRecitationKey} from './newlyAddedRow';
 
 interface NewlyAddedRecitationsRowProps {
   /** For tests. The default plays the recitation and opens the player. */
@@ -42,8 +39,8 @@ export function NewlyAddedRecitationsRow({
   // the refill signal and computes again when it changes.
   const recitersVersion = useRecitersVersion();
   const recitations = useMemo(
-    () => selectNewlyAddedRow(getNewlyAddedRecitations()),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- recitersVersion is the refill signal of RECITERS, which getNewlyAddedRecitations reads
+    () => getNewlyAddedRow(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- recitersVersion is the refill signal of RECITERS, which getNewlyAddedRow reads
     [recitersVersion],
   );
 
