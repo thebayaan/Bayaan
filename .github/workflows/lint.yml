@@ -7,8 +7,20 @@ name: Lint & Typecheck
 on:
   push:
     branches: [qariah-main, 'release/**', 'hotfix/**']
+    paths-ignore:
+      # Docs-only changes run no CI: no test, lint or branding check reads them
+      # (checked 2026-10-20). Each skipped run saves 1–8 billable minutes.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
   pull_request:
     branches: [qariah-main, 'release/**', 'hotfix/**']
+    paths-ignore:
+      # Docs-only changes run no CI: no test, lint or branding check reads them
+      # (checked 2026-10-20). Each skipped run saves 1–8 billable minutes.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
 
 permissions:
   contents: read
@@ -44,12 +56,14 @@ jobs:
       # local runs even with matched node/prettier versions — root cause
       # unknown, tracked separately from the OSS-readiness work.
       - name: Prettier
-        if: success() || failure()
+        # Advisory: on pull requests only, not again on the merge (saves ~2 min).
+        if: github.event_name == 'pull_request' && (success() || failure())
         continue-on-error: true
         run: npx prettier --check .
 
       - name: ESLint
-        if: success() || failure()
+        # Advisory: on pull requests only, not again on the merge (saves ~2 min).
+        if: github.event_name == 'pull_request' && (success() || failure())
         continue-on-error: true
         run: npm run lint
 
