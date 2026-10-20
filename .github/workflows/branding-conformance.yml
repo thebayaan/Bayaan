@@ -3,8 +3,20 @@ name: Branding Conformance
 on:
   push:
     branches: [qariah-main]
+    paths-ignore:
+      # Docs-only changes run no CI: no test, lint or branding check reads them
+      # (checked 2026-10-20). Each skipped run saves 1–8 billable minutes.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
   pull_request:
     branches: [qariah-main]
+    paths-ignore:
+      # Docs-only changes run no CI: no test, lint or branding check reads them
+      # (checked 2026-10-20). Each skipped run saves 1–8 billable minutes.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
 
 permissions:
   contents: read
