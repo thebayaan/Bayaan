@@ -389,11 +389,13 @@ export function getNewlyAddedRecitations(
       a.surah - b.surah,
   );
 
-  const cutoffTime = now.getTime() - windowDays * 24 * 60 * 60 * 1000;
-  // An invalid `now` or `windowDays` gives an empty window, not a throw.
-  const cutoff = Number.isFinite(cutoffTime)
-    ? new Date(cutoffTime).toISOString().slice(0, 10)
-    : null;
+  // An invalid `now`, or a `windowDays` so large that the cutoff is outside
+  // the range of a `Date` (for example 1e12), gives an empty window, not a
+  // throw. `toISOString` throws on an Invalid Date, so test the `Date` first.
+  const cutoffDate = new Date(now.getTime() - windowDays * 24 * 60 * 60 * 1000);
+  const cutoff = Number.isNaN(cutoffDate.getTime())
+    ? null
+    : cutoffDate.toISOString().slice(0, 10);
   const inWindow =
     cutoff === null ? 0 : found.filter(r => r.addedAt >= cutoff).length;
   // `found` is newest first, so the recitations in the window are a prefix.

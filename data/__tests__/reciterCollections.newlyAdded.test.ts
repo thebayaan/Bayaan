@@ -348,6 +348,38 @@ describe('getNewlyAddedRecitations', () => {
     ).toEqual([]);
   });
 
+  it('gives an empty window, not a throw, when windowDays puts the cutoff outside the Date range', () => {
+    const reciters = [
+      reciter('a', 'Aisha', [
+        rewayah(
+          'a1',
+          [1, 2, 3],
+          [
+            dated(1, '2026-10-12'),
+            dated(2, '2026-10-10'),
+            dated(3, '2026-10-08'),
+          ],
+        ),
+      ]),
+    ];
+    for (const windowDays of [1e12, Infinity, NaN]) {
+      // No throw, and no window; minCount still applies.
+      expect(
+        getNewlyAddedRecitations({reciters, now: NOW, windowDays, minCount: 0}),
+      ).toEqual([]);
+      expect(
+        summary(
+          getNewlyAddedRecitations({
+            reciters,
+            now: NOW,
+            windowDays,
+            minCount: 2,
+          }),
+        ),
+      ).toEqual(['a/a1/1/2026-10-12', 'a/a1/2/2026-10-10']);
+    }
+  });
+
   it('returns an empty array for no reciters, and for reciters with no rewayat', () => {
     expect(getNewlyAddedRecitations({reciters: [], now: NOW})).toEqual([]);
     const bare = {id: 'x', name: 'X', date: null, image_url: null} as Reciter;
