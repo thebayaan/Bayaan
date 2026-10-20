@@ -1406,3 +1406,87 @@ None. No High or Medium defect is open. The open items are the post-deploy and o
 |---|---|---|
 | T-LIVE-05 | PASS | The owner signed in with the work address and saw the Engagement page in production. |
 | T-LIVE-07 | PASS | The owner signed in with a second `@qariah.org` account that is not on the list: no Engagement link, no page. |
+
+## 17. Run 4 — the owner review of 2026-10-19
+
+**Source:** the section "Owner review, 2026-10-19" of `planning/signals-phase2-design.md` (branch
+`qariah/signals-phase2-design`). **Code under test:** `qariah/engagement-feedback-1` at `b24c87e`. The cases in 17.1 were
+written from the design text and the fixture before the author read the new code. Expected values come from
+`tools/expected-fb1.mjs` (`run4/expected-fb1.json`), computed from the fixture without the page code.
+
+### 17.0 Owner results recorded by the lead (2026-10-19)
+
+| Case | Result | Source |
+|---|---|---|
+| T-LIVE-05 | PASS (owner) | The owner signed in with the work address and saw the page (design, "Owner review") |
+| T-LIVE-07 | PASS (owner) | A second account that is not on the list saw nothing (lead message, 2026-10-19) |
+
+### 17.1 New cases (written before the code was read)
+
+The share rule (design point 1): a share is `a / b` of two counts in the same file, a whole percent with its n
+("22% of 3,167"). No share when a side is "<5", null or not a number, or when `b` is 0: "—" with a reason. "low n"
+when `b` is 5 to 29 (the file's rate rule). One helper holds the rule.
+
+| Id | Proves | Procedure | Pass |
+|---|---|---|---|
+| T-FB-01 | The share helper follows point 1 | Call the helper (unit, in the scratch copy) with (692, 3167), (5, 20), (0, 50), ("<5", 100), (5, "<5"), (null, 10), (5, 0), ("12", 100), (-5, 100), (3, 2) | "22% of 3,167"; "25% of 20 · low n"; "0% of 50"; "—" with a reason for the next five; never NaN or Infinity; (-5, 100) and (3, 2) recorded |
+| T-FB-02 | One helper holds the rule | `grep` the page code for a division outside the helper | No other place computes a share |
+| T-FB-03 | Point 2: Active ratios on 2026-10-17 | Read the Active card with Total, iOS and Android | Total 22% of 3,167 / 9% of 8,057 / 39% of 8,057; iOS 23% of 1,748 / 9% of 4,529 / 39% of 4,529; Android 21% of 1,419 / 8% of 3,527 / 40% of 3,527 (DAU/WAU, DAU/MAU, WAU/MAU) |
+| T-FB-04 | Point 2: the DAU/MAU series | Show the series; read the table or the read-out on sample days | 2026-10-14 total 10% of 8,009; 2026-09-18 total 13% of 6,194, iOS 13% of 3,584, Android 11% of 2,610; 2026-08-19 iOS 27% of 615; 2026-06-22 iOS "—" (small cell, a gap in the chart) |
+| T-FB-05 | Point 3: the running total, with "at least" | Switch on "running total since launch"; read new installs | Every week shows "at least" (week 1 is "<5"); 2026-10-12: at least 11,939 (11,933 if "<5" counts 0; record which); 2026-08-03: at least 268 (262); the chart draws no point as an exact count without the mark |
+| T-FB-06 | Point 3, semantics | Read which metrics get a running total | A running total of a distinct-installs metric (listeners, weekly active installs) is labelled as a sum of weekly counts, not as people since launch (else a defect) |
+| T-FB-07 | Point 4: plain words | Read the Use card | The words "people" with the definition "distinct installs that did it at least once" (or the same meaning) are visible; the old label "Installs that sent it" is gone or explained |
+| T-FB-08 | Point 4: event and people shares | Read the Use table | Heard properly 81% of 91,902 (people 95% of 4,872); finished 71% of 91,902 (people 63% of 4,872); pages read 32% of 80,333 (people 77% of 2,195); for 2026-10-17 if shown: 81% of 2,786 (94% of 424), 66% of 2,786 (55% of 424), 32% of 1,880 (80% of 151) |
+| T-FB-09 | Point 5: funnel stage shares | Read the funnel in every view | Aged 30+ (n 6,561): installed 100%, opened 98%, past loading 97%, logged in 8%, MAU 41%, churned 59%, started 69%, really used 66%; every install (n 11,950): 100/99/97/8/67/33/67/63; iOS (n 6,739): 100/99/98/7/67/33/63/60 |
+| T-FB-10 | Point 6: what "opened" and "read" mean | Read the Mushaf pages views of the content card | A visible line (not only behind the info icon) says read = 15 seconds or more on the page, and what "opened" means |
+| T-FB-11 | Point 7: plain headers and a legend | Read the A/B tables on Stability; compare with `scripts/lib/ab-card.mjs` and the hotfix plan | The legend explains: crash-guard launch (the crash guard switched the device back to the blocking splash); splash stuck (`splash_stalled`: JS not ready within 12 s, the app then reveals; not a failed launch); never got past the splash (opened, no `splash_hidden`); previous runs (grouped by the arm of the process that died; a device can count under both arms; "in the splash" = before the reveal). Arms count enrolled devices only. No legend claim contradicts the source |
+| T-FB-12 | Shares on bad files | Load the run-2 files with every new toggle on | A2 (unknown status) shows no shares; A4 (string count, negative DAU, malformed rates) gives "—" for every share that uses them; A5 (`days` null; 3 weeks against 24 values) shows the "does not fit together" message and no running total; the `den` 0 file and "<5" days give "—" with a reason; never NaN or Infinity |
+| T-FB-13 | Layout with the new toggles | 375 px and desktop, every new toggle on, every tab | No horizontal scroll; 16 px gutters |
+
+### 17.2 Results of the new cases (run 4)
+
+**Run:** 2026-10-19, `qariah/engagement-feedback-1` at `b24c87e`, scratch copies (`git archive`), local only
+(port 8798, dev-auth bypass, Miniflare R2, two fake users). No deploy, no secret, no real bucket, no code edit or
+commit. Browser reset to desktop. **Evidence:** `~/claude/.scratch/signals-phase2-testplan/evidence/run4/`
+(below: `run4/`). New tools: `tools/expected-fb1.mjs`, `tools/run4-interact.mjs`; extra bad file A8
+(2026-09-22: malformed counts inside a weekly series, a Use count, a funnel step, the funnel cohort, an iOS MAU of 0
+and a fractional Android WAU).
+
+| Id | Result | Evidence (`run4/`) | What the run saw |
+|---|---|---|---|
+| T-FB-01 | PASS | `fb-01.txt`, `indep4/` | 15 of 15 cases: "22% of 3,167", "25% of 20 · low n", "0% of 50", "0% of 29 · low n", "17% of 30"; "<5" → "— small cell", null/absent → "— not measured", 0 base → "— no data", "12", −5, 6.5, NaN, Infinity → "— not readable". INFO: `share(10, 5)` = "200% of 5 · low n" (no pair on the page has a > b) |
+| T-FB-02 | PASS | `fb-02.txt` | One helper (`shareOf`, `lib/snapshot.ts:743`) and one running-total helper (`runningTotal`); the only other division colours a heat cell |
+| T-FB-03 | PASS | `fb/active-*.txt` | Total 22% of 3,167 · 9% of 8,057 · 39% of 8,057; iOS 23% of 1,748 · 9% of 4,529 · 39% of 4,529; Android 21% of 1,419 · 8% of 3,527 · 40% of 3,527; tile "DAU ÷ MAU 9% · iOS 9% · Android 8%" |
+| T-FB-04 | PASS | `fb/active-daumau-table.txt` | 2026-10-17 9% of 8,057 / 9% of 4,529 / 8% of 3,527; 10-14 10% of 8,009 / 10% of 4,541 / 10% of 3,467; 09-18 13% of 6,194 / 13% of 3,584 / 11% of 2,610; 08-19 31% of 836 / 27% of 615 / 40% of 221; 07-20 iOS "— small cell"; low n shown ("32% of 22 · low n") |
+| T-FB-05 | PASS | `fb/weekly-running*.txt` | "at least 11,939" (2026-10-12), "at least 10,872", "at least 268" (08-03), "at least 210" (06-22), "at least 1" (05-04): a "<5" week adds 1 and the page says so in a visible note; split by platform: iOS at least 6,732, Android at least 5,205 (hand sums agree) |
+| T-FB-06 | PASS (see F2) | browser | In running mode "Listeners" and "Weekly active installs" are disabled, so no weekly distinct count is summed |
+| T-FB-07 | PASS (see F3) | `fb/use.txt` | "People = distinct installs (one per device) that did this at least once in the period."; the column reads "People (installs)" |
+| T-FB-08 | PASS | `fb/use.txt` | 30 days: 81% of 91,902 (people 95% of 4,872); 71% of 91,902 (63% of 4,872); 32% of 80,333 (77% of 2,195). 2026-10-17: 81% of 2,786 (94% of 424); 66% of 2,786 (55% of 424); 32% of 1,880 (80% of 151) |
+| T-FB-09 | **FAIL** (F1, Low) | `fb/funnel-*.txt`, browser | Each share is of the first row, "Installed" (11,933), not of "Installs in this cohort" (11,950); the page says so. Every install: 100/99/97/8, MAU 68%, churned 33% (sum 101%); aged 30+: 100/98/97/8/41/59 (as expected, the bases differ by 3); iOS: Opened "100% of 6,729" (6,701) |
+| T-FB-10 | PASS | `fb/content-*.txt` | Visible on every content view: "Mushaf pages: Opened = the page showed on screen (also when you swipe past it). Read = the page stayed on screen for 15 seconds or more." (agrees with `content.definitions`) |
+| T-FB-11 | PASS | `fb/stability-all.txt` | Headers: ANR, crash-guard launch, splash stuck, never got past splash; "by the arm of the run that ended" with ended in an ANR, devices with a known previous run, previous runs reported, ANR before/after the first screen. Each legend line matches `ab-card.mjs` (fallback, `splash_stalled`, opened without `splash_hidden`, `prev_process_*`) and the hotfix plan (12 s budget; enrolment triggers; 3 foreground deaths in a row give one fallback launch, `QariahBootSplash.kt` `MAX_FOREGROUND_DEATHS = 3`); "one device can count under both arms" is stated |
+| T-FB-12 | PASS | `fbbad-*` | A1 (`ok` + data null): no share, "no data in the file"; A2 (unknown status): no numbers, no shares; A4 (DAU −5): DAU ÷ WAU and DAU ÷ MAU "— not readable", WAU ÷ MAU 39%; A5 (`days` null; 3 weeks against 24 values): "does not fit together", no running total offered; missing `weekly`: "not in this file"; A8: string, negative and fractional counts "— not readable", zero base "— no data", running total stays "at least 268" past the bad weeks; no NaN, Infinity or `undefined` anywhere; no page error |
+| T-FB-13 | PASS | `fb-375/`, `tabs-375/`, browser | 375 px with every new toggle on (Android shares, DAU ÷ MAU series and table, running total + maker split + tables, people, every install, pages read): page width 375 on all 7 tabs; 16/16 px gutters; 1280 and 1920 px: no scroll |
+
+### 17.3 Regression (run 4)
+
+| Group | Result | Evidence (`run4/`) | Detail |
+|---|---|---|---|
+| Gates | PASS | `gate-*.txt`, `gate-03.json`, `gate-06-dist.txt` | Lint 0, typecheck 0, 403/403 tests, all 180 base tests pass, build 0 (`EngagementPage-*.js` 113.2 kB); no fixture, fixture data, definition text or dev option in `dist/` |
+| Access sample | PASS | `acc-02.txt`, `acc-15.txt`, `nav-*/` | Non-viewer: 31/31 rows equal the catch-all 404, equal headers, no link, `/engagement` → `/reciters`, no chunk and no API request; viewer: link, deep link, chunk after `/api/me`; 58/58 `private, no-store`; only the base's font host |
+| Layout | PASS | `tabs-375/`, `tabs-desktop/`, `tabs-1920/`, browser | No scroll at 375, 1280, 1920 px on every tab, also with every new toggle on |
+| Appendix A | PASS | `page-check-merged.json`, browser | 99/99 (O9/O10 in the browser) |
+
+### 17.4 Findings (run 4)
+
+| # | Sev. | Seen | Expected | Likely cause |
+|---|---|---|---|---|
+| F1 | Low | The funnel divides by the "Installed" row (11,933; iOS 6,729), not by "Installs in this cohort" (11,950; iOS 6,739). In "Every install", MAU 68% + churned 33% = 101%, although the file defines churned as installs − MAU (8,057 + 3,893 = 11,950). iOS "Opened" reads 100% for 6,701 of 6,729. | Design point 5, "each stage's share of installs": the base is the cohort (11,950): installed 100%, opened 99%, MAU 67%, churned 33% | `tabs/OverviewTab.tsx:618`, `:651` (`b={firstCount}`), label `:685` |
+| F2 | Low | In running-total mode "Listeners" and "Weekly active installs" are disabled with no visible reason | A short note or title: a weekly distinct count cannot be added up | `cards/InstallsListensCard.tsx:175` (`running && !ADDITIVE.includes(m)`, no reason shown) |
+| F3 | Low | "People = distinct installs (one per device)" | The file's rule is one PostHog person_id = one install; a reinstall or a second device counts again, so "one per device" overstates | `tabs/OverviewTab.tsx:388` (`PEOPLE_TEXT`) |
+
+No finding is High or Medium.
+
+### Lead follow-up (2026-10-19)
+
+F1, F2 and F3 are fixed in console commit `8eee841` (PR #18, merged as `7a21057` and deployed): the funnel shares use the installs of the cohort as the base, a switched-off option says why on hover, and the "people" text says that one install is one copy of the app on one device.
