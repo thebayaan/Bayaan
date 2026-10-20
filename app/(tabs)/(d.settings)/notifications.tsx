@@ -70,6 +70,11 @@ function notificationsModule(): typeof import('expo-notifications') {
   return require('expo-notifications') as typeof import('expo-notifications');
 }
 
+/** The notification analytics, required on first use (as expo-notifications). */
+function analyticsModule(): typeof import('@/services/notifications/notificationAnalytics') {
+  return require('@/services/notifications/notificationAnalytics') as typeof import('@/services/notifications/notificationAnalytics');
+}
+
 /** The iOS options of the request (GATE 1: no badge). */
 const IOS_PERMISSION_REQUEST = {
   ios: {allowAlert: true, allowSound: true, allowBadge: false},
@@ -236,8 +241,14 @@ export default function NotificationsSettingsScreen() {
   const handleBannerPress = useCallback(async () => {
     if (action === 'ask') {
       try {
+        void analyticsModule().trackPermissionPrompted('settings');
         const next = await notificationsModule().requestPermissionsAsync(
           IOS_PERMISSION_REQUEST,
+        );
+        void analyticsModule().trackPermissionResult(
+          'settings',
+          'system',
+          next,
         );
         if (mountedRef.current) setPermission(next);
         // A grant registers the background task and schedules the Al-Kahf

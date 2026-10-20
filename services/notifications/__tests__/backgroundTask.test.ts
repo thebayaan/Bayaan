@@ -3,6 +3,11 @@
 // boot hook (`startQariahNotifications`), with mocked native modules.
 import type {Reciter} from '@/data/reciterData';
 
+jest.mock('@sentry/react-native', () => ({
+  captureMessage: jest.fn(),
+  captureException: jest.fn(),
+  addBreadcrumb: jest.fn(),
+}));
 jest.mock('expo-task-manager', () => ({
   defineTask: jest.fn(),
   isTaskDefined: jest.fn(() => false),

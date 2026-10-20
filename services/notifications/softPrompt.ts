@@ -78,9 +78,9 @@ export interface SoftPromptDeps {
   /** Calls `listener` when the app is active again. Returns the unsubscribe. */
   onAppActive?: (listener: () => void) => () => void;
   subscribeCompleted?: (listener: () => void) => () => void;
-  /** The card showed (analytics). */
+  /** The card showed. Default: `notification_permission_prompted`. */
   onPrompted?: () => void;
-  /** The answer and the permission after it (analytics). */
+  /** The answer and the permission after it. Default: `notification_permission_result`. */
   onResult?: (
     answer: SoftPromptAnswer,
     permission: NotificationPermissionSnapshot | null,
@@ -89,6 +89,10 @@ export interface SoftPromptDeps {
 
 function notificationsModule(): typeof import('expo-notifications') {
   return require('expo-notifications') as typeof import('expo-notifications');
+}
+
+function analyticsModule(): typeof import('./notificationAnalytics') {
+  return require('./notificationAnalytics') as typeof import('./notificationAnalytics');
 }
 
 const defaults: Required<SoftPromptDeps> = {
@@ -116,8 +120,16 @@ const defaults: Required<SoftPromptDeps> = {
     return () => subscription.remove();
   },
   subscribeCompleted: onPlaybackCompleted,
-  onPrompted: () => undefined,
-  onResult: () => undefined,
+  onPrompted: () => {
+    void analyticsModule().trackPermissionPrompted('soft_prompt');
+  },
+  onResult: (answer, permission) => {
+    void analyticsModule().trackPermissionResult(
+      'soft_prompt',
+      answer,
+      permission,
+    );
+  },
 };
 
 const state: {

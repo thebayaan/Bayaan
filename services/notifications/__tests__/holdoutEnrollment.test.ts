@@ -2,6 +2,11 @@
 // Qariah (Sprint 48, S48.6, Task 16): the holdout arm is decided once (the
 // analytics consent, then the PostHog flag), written to MMKV, and never rolled
 // again.
+jest.mock('@sentry/react-native', () => ({
+  captureMessage: jest.fn(),
+  captureException: jest.fn(),
+  addBreadcrumb: jest.fn(),
+}));
 import {
   NOTIFICATIONS_HOLDOUT_ENROLLMENT_KEY,
   NOTIFICATIONS_HOLDOUT_FLAG,

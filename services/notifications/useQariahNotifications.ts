@@ -7,7 +7,8 @@
 //   soon as the consent and the flags allow, so the Settings row (which reads
 //   the arm on focus) and the next boot step see it.
 // - The tap router (`tapRouter.ts`): a tap on a notice opens its screen, on a
-//   cold start, a warm start and while the app is open.
+//   cold start, a warm start and while the app is open, and sends
+//   `notification_opened`.
 import {useEffect, useRef} from 'react';
 import {usePostHog} from 'posthog-react-native';
 import {useNavigationContainerRef, useRouter} from 'expo-router';
@@ -20,6 +21,8 @@ import {
 import {
   openNotificationTap,
   startNotificationTapRouter,
+  type NotificationTap,
+  type OpenTapResult,
   type TapRouterNavigation,
 } from './tapRouter';
 
@@ -35,6 +38,17 @@ export function handleHoldoutAssigned(
     );
   }
   if (isNew) onNotificationsHoldoutAssigned(assignment.arm);
+}
+
+/** `notification_opened` for a tap (`notificationAnalytics.ts`). */
+function reportTapOpened(
+  tap: NotificationTap,
+  coldStart: boolean,
+  result: OpenTapResult,
+): void {
+  const {trackNotificationOpened} =
+    require('./notificationAnalytics') as typeof import('./notificationAnalytics');
+  void trackNotificationOpened(tap, coldStart, result);
 }
 
 /** The root hook (see the file header). */
@@ -69,6 +83,7 @@ export function useQariahNotifications(): void {
           ),
         );
       },
+      onOpened: reportTapOpened,
     });
   }, [navigationRef]);
 }

@@ -305,6 +305,10 @@ async function reportBackgroundRuns(): Promise<void> {
     if (__DEV__ && status !== 'nothing') {
       console.log(`[notifications] background run report: ${status}`);
     }
+    // The `notification_scheduled` events of the background posts.
+    const {flushQueuedScheduledEvents} =
+      require('./notificationAnalytics') as typeof import('./notificationAnalytics');
+    await flushQueuedScheduledEvents(notificationsStorage);
   } catch (error) {
     devWarn('the background run report failed', error);
   }

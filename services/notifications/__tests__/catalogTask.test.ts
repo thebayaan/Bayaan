@@ -280,6 +280,39 @@ describe('runQariahCatalogTask (background)', () => {
     expect(d.prefs.state.lastNotifiedDay).toBe(localDay(DAY1));
   });
 
+  it('queues the notification_scheduled event of a background post for the next start', async () => {
+    const d = device();
+    await d.background();
+    d.srv.state.version = 6;
+    d.srv.state.catalogs.set(LIVE_URL, WITH_KAHF);
+    await d.background();
+    const queue = JSON.parse(
+      d.storage.data.get('pending_scheduled_events') ?? '[]',
+    ) as Record<string, unknown>[];
+    expect(queue).toEqual([
+      expect.objectContaining({
+        type: 'followed_recitation',
+        trigger: 'immediate',
+        source: 'background',
+        announcement_id: null,
+      }),
+    ]);
+  });
+
+  it('reports each posted notice with its source', async () => {
+    const d = device();
+    const reportPosted = jest.fn();
+    await d.background({reportPosted});
+    expect(reportPosted).not.toHaveBeenCalled();
+    d.srv.state.version = 6;
+    d.srv.state.catalogs.set(LIVE_URL, WITH_KAHF);
+    await d.background({reportPosted});
+    expect(reportPosted).toHaveBeenCalledWith(
+      expect.objectContaining({type: 'followed_recitation'}),
+      'background',
+    );
+  });
+
   it('announces a recitation that is missing from the stored snapshot (the forgotten-key path)', async () => {
     const d = device();
     await d.background();

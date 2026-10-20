@@ -5,6 +5,11 @@ import React from 'react';
 import {Platform} from 'react-native';
 import {fireEvent, render} from '@testing-library/react-native';
 
+jest.mock('@sentry/react-native', () => ({
+  captureMessage: jest.fn(),
+  captureException: jest.fn(),
+  addBreadcrumb: jest.fn(),
+}));
 const mockAnswer = jest.fn(async (_answer: string) => null);
 const mockStart = jest.fn();
 jest.mock('@/services/notifications/softPrompt', () => {

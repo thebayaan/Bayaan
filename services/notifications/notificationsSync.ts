@@ -243,6 +243,17 @@ async function runSync(
     result = {reason, holdout: isNotificationsHoldout(), failed: true};
   }
   if (__DEV__) console.log('[notifications] sync:', result);
+  if (result.kahf === 'scheduled') {
+    try {
+      const analytics =
+        require('./notificationAnalytics') as typeof import('./notificationAnalytics');
+      void analytics.trackNotificationScheduled(
+        analytics.scheduledProps(kahfFridayCandidate(), 'weekly', 'sync'),
+      );
+    } catch {
+      // Analytics must not break the sync.
+    }
+  }
   try {
     syncListeners.forEach(listener => listener(result));
   } catch {

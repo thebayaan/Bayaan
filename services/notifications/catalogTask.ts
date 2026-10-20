@@ -128,6 +128,15 @@ export interface CatalogTaskDeps {
   checkDeps?: Pick<CatalogCheckDeps, 'snapshotStore' | 'prefs' | 'now'>;
   /** Default: `CATALOG_TASK_FETCH_TIMEOUT_MS`. */
   fetchTimeoutMs?: number;
+  /**
+   * A posted notice. Default: `notification_scheduled` now (foreground), or
+   * in the MMKV queue for the next start (background: a headless run has no
+   * PostHog client).
+   */
+  reportPosted?: (
+    posted: NotificationCandidate,
+    source: CatalogTaskSource,
+  ) => void;
 }
 
 /** `{version, url?}` of `catalog-version.json` (RFC-010). */
@@ -484,6 +493,22 @@ function report(result: CatalogTaskResult): void {
   }
 }
 
+/** The default `reportPosted` (see `CatalogTaskDeps`). */
+function reportPostedNotice(
+  storage: KeyValueStorage | undefined,
+): (posted: NotificationCandidate, source: CatalogTaskSource) => void {
+  return (posted, source) => {
+    const analytics =
+      require('./notificationAnalytics') as typeof import('./notificationAnalytics');
+    const props = analytics.scheduledProps(posted, 'immediate', source);
+    if (source === 'background') {
+      analytics.queueScheduledEvent(props, storage ?? notificationsStorage);
+    } else {
+      void analytics.trackNotificationScheduled(props);
+    }
+  };
+}
+
 let inFlight: Promise<CatalogTaskResult> | null = null;
 
 /**
@@ -498,6 +523,16 @@ export async function runQariahCatalogTask(
 ): Promise<CatalogTaskResult> {
   const finish = (result: CatalogTaskResult): CatalogTaskResult => {
     report(result);
+    if (result.check?.posted) {
+      try {
+        (deps.reportPosted ?? reportPostedNotice(deps.storage))(
+          result.check.posted,
+          source,
+        );
+      } catch {
+        // Analytics must not break the run.
+      }
+    }
     // Field evidence that the task body runs (`backgroundRunReport.ts`).
     if (source === 'background') {
       recordBackgroundRun(

@@ -372,6 +372,51 @@ describe('startNotificationScheduling', () => {
     expect(h.sync).toHaveBeenCalledWith('foreground');
   });
 
+  it('by default, a NEW notice sends notification_scheduled (a moved one does not)', async () => {
+    const {__setNotificationAnalyticsSinkForTests} =
+      require('../notificationAnalytics') as typeof import('../notificationAnalytics');
+    const scheduled: unknown[] = [];
+    __setNotificationAnalyticsSinkForTests({
+      isReadyToCapture: () => true,
+      onReadyToCapture: () => () => undefined,
+      trackNotificationPermissionPrompted: jest.fn(),
+      trackNotificationPermissionResult: jest.fn(),
+      trackNotificationScheduled: props => scheduled.push(props),
+      trackNotificationOpened: jest.fn(),
+    });
+    try {
+      const notifier = fakeNotifier();
+      let playListener: ((track: PlayedTrack) => void) | null = null;
+      startNotificationScheduling({
+        subscribePlayStarts: listener => {
+          playListener = listener;
+          return () => undefined;
+        },
+        subscribePrefs: () => () => undefined,
+        subscribeAppActive: () => () => undefined,
+        notifier: () => notifier,
+        isHoldout: () => false,
+        readPrefs: async () => prefs(),
+        textFor: track => ({surahName: '18', reciterName: track.reciterName}),
+      });
+      setNotificationSchedulingReady();
+      (playListener as unknown as (track: PlayedTrack) => void)(KAHF);
+      await flush();
+      (playListener as unknown as (track: PlayedTrack) => void)(YASIN);
+      await flush();
+      expect(notifier.schedule).toHaveBeenCalledTimes(2);
+      expect(scheduled).toEqual([
+        expect.objectContaining({
+          type: 'continue_listening',
+          trigger: 'date',
+          source: 'play',
+        }),
+      ]);
+    } finally {
+      __setNotificationAnalyticsSinkForTests(null);
+    }
+  });
+
   it('starts once in a process', () => {
     const subscribe = jest.fn(() => () => undefined);
     const first = startNotificationScheduling({

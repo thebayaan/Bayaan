@@ -298,6 +298,34 @@ describe('syncNotifications', () => {
     expect(d.register).toHaveBeenCalledTimes(2);
   });
 
+  it('a NEW Al-Kahf reminder sends notification_scheduled; a replaced one does not', async () => {
+    const {__setNotificationAnalyticsSinkForTests} =
+      require('../notificationAnalytics') as typeof import('../notificationAnalytics');
+    const scheduled: unknown[] = [];
+    __setNotificationAnalyticsSinkForTests({
+      isReadyToCapture: () => true,
+      onReadyToCapture: () => () => undefined,
+      trackNotificationPermissionPrompted: jest.fn(),
+      trackNotificationPermissionResult: jest.fn(),
+      trackNotificationScheduled: props => scheduled.push(props),
+      trackNotificationOpened: jest.fn(),
+    });
+    try {
+      const notifier = fakeNotifier();
+      await syncNotifications('boot', deps(notifier));
+      await syncNotifications('foreground', deps(notifier));
+      expect(scheduled).toEqual([
+        expect.objectContaining({
+          type: 'kahf_friday',
+          trigger: 'weekly',
+          source: 'sync',
+        }),
+      ]);
+    } finally {
+      __setNotificationAnalyticsSinkForTests(null);
+    }
+  });
+
   it('tells the listeners, and never rejects', async () => {
     const listener = jest.fn();
     onNotificationsSynced(listener);

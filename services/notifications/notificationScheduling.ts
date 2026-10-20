@@ -153,7 +153,7 @@ export interface NotificationSchedulingDeps {
   /** Default: `syncNotifications` of `notificationsSync.ts`. */
   sync?: (reason: string) => Promise<unknown>;
   now?: () => number;
-  /** Each "continue listening" result (analytics, the DEV log). */
+  /** Each "continue listening" result. Default: `notification_scheduled` for a new notice. */
   onContinueScheduled?: (result: ContinueScheduleResult) => void;
 }
 
@@ -240,11 +240,25 @@ function handlePlayStart(track: PlayedTrack, at: number): void {
     if (result === 'failed') state.lastScheduled = null;
     if (__DEV__) console.log(`[notifications] continue listening: ${result}`);
     try {
-      deps.onContinueScheduled?.(result);
+      (deps.onContinueScheduled ?? reportContinueScheduled)(result);
     } catch {
       // A listener must not break the scheduling.
     }
   });
+}
+
+/** `notification_scheduled` for a NEW "continue listening" notice. */
+function reportContinueScheduled(result: ContinueScheduleResult): void {
+  if (result !== 'scheduled') return;
+  const analytics =
+    require('./notificationAnalytics') as typeof import('./notificationAnalytics');
+  void analytics.trackNotificationScheduled(
+    analytics.scheduledProps(
+      {type: 'continue_listening', dedupeKey: 'continue_listening'},
+      'date',
+      'play',
+    ),
+  );
 }
 
 function handlePrefsChange(

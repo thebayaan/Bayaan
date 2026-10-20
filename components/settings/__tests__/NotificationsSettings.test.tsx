@@ -42,6 +42,12 @@ const mockSync = jest.fn(async (_reason: string) => ({}));
 jest.mock('@/services/notifications/notificationsSync', () => ({
   syncNotifications: (reason: string) => mockSync(reason),
 }));
+const mockPrompted = jest.fn();
+const mockResult = jest.fn();
+jest.mock('@/services/notifications/notificationAnalytics', () => ({
+  trackPermissionPrompted: (...args: unknown[]) => mockPrompted(...args),
+  trackPermissionResult: (...args: unknown[]) => mockResult(...args),
+}));
 
 jest.mock('@/services/notifications/prefsStore', () => ({
   ...jest.requireActual<typeof PrefsStoreModule>(
@@ -249,6 +255,8 @@ describe('Notifications settings page', () => {
     expect(screen.queryByTestId('notifications-permission-banner')).toBeNull();
     // The grant registers the task and schedules the Al-Kahf reminder now.
     expect(mockSync).toHaveBeenCalledWith('permission_granted');
+    expect(mockPrompted).toHaveBeenCalledWith('settings');
+    expect(mockResult).toHaveBeenCalledWith('settings', 'system', GRANTED);
   });
 
   it('does not sync when the request is refused', async () => {
@@ -274,6 +282,8 @@ describe('Notifications settings page', () => {
 
     expect(Linking.openSettings).toHaveBeenCalledTimes(1);
     expect(mockRequestPermissions).not.toHaveBeenCalled();
+    // Opening the system settings is not a prompt.
+    expect(mockPrompted).not.toHaveBeenCalled();
   });
 
   it('keeps the switches usable while the permission is off', async () => {
