@@ -1,4 +1,4 @@
-import {RECITERS, Reciter} from './reciterData';
+import {RECITERS, Reciter, Rewayat, SurahMetadata} from './reciterData';
 import {useTimestampStore} from '@/store/timestampStore';
 
 // Featured Reciters - Spotlight reciters chosen by Bayaan
@@ -296,6 +296,110 @@ export function getNewlyAddedReciters(
   }).sort((a, b) => Date.parse(b.date!) - Date.parse(a.date!));
   return count ? reciters.slice(0, count) : reciters;
 }
+
+// @ai-start
+// Qariah (Sprint 48): the "Newly added" Listen row shows recitations (one
+// surah of one rewayah of one reciter), not reciters. `getNewlyAddedReciters`
+// above stays as upstream has it. The catalog has no hidden or archived field
+// on `Reciter` or `Rewayat`: the ops console removes an archived item from the
+// catalog it publishes, so there is nothing to skip here.
+export interface NewlyAddedRecitation {
+  reciter: Reciter;
+  rewayah: Rewayat;
+  surah: number;
+  /** Set for a partial recording (`is_full: false`); passed through from the catalog row. */
+  range?: {from: number; to: number};
+  /** `YYYY-MM-DD`, a UTC date. */
+  addedAt: string;
+}
+
+const ADDED_AT_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The newest recitations, newest first (ties: reciter name A→Z, then rewayah
+ * id, then surah number).
+ *
+ * Walks the LISTED surahs of each rewayah (`surah_list`) and looks up the
+ * `surah_metadata` row of each one. The ops console can leave a dated row
+ * behind for a surah that is no longer listed, so a row alone never makes a
+ * recitation. A listed surah with no row, or a row with no valid `added_at`,
+ * has no date and is skipped.
+ *
+ * Returns every recitation with `addedAt` within the last `windowDays` days
+ * (UTC dates, compared as strings). When the window holds fewer than
+ * `minCount`, the next newest recitations fill the list up to `minCount`.
+ * Pure: it reads `RECITERS` only when `reciters` is not given.
+ */
+export function getNewlyAddedRecitations(
+  options: {
+    windowDays?: number;
+    minCount?: number;
+    now?: Date;
+    reciters?: Reciter[];
+  } = {},
+): NewlyAddedRecitation[] {
+  const {
+    windowDays = 30,
+    minCount = 10,
+    now = new Date(),
+    reciters = RECITERS,
+  } = options;
+
+  const found: NewlyAddedRecitation[] = [];
+  const seen = new Set<string>();
+  for (const reciter of reciters) {
+    for (const rewayah of reciter.rewayat ?? []) {
+      // The first dated row of each surah wins.
+      const datedRows = new Map<number, SurahMetadata>();
+      for (const row of rewayah.surah_metadata ?? []) {
+        if (
+          typeof row?.added_at === 'string' &&
+          ADDED_AT_PATTERN.test(row.added_at) &&
+          !datedRows.has(row.surah)
+        ) {
+          datedRows.set(row.surah, row);
+        }
+      }
+      for (const surah of rewayah.surah_list ?? []) {
+        if (typeof surah !== 'number' || !Number.isInteger(surah)) continue;
+        const key = `${reciter.id}|${rewayah.id}|${surah}`;
+        if (seen.has(key)) continue;
+        const row = datedRows.get(surah);
+        if (!row?.added_at) continue;
+        seen.add(key);
+        found.push({
+          reciter,
+          rewayah,
+          surah,
+          ...(row.range ? {range: row.range} : {}),
+          addedAt: row.added_at,
+        });
+      }
+    }
+  }
+
+  // Plain comparisons, not `localeCompare`: the order must not depend on the
+  // ICU data of the JS engine.
+  const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  found.sort(
+    (a, b) =>
+      compare(b.addedAt, a.addedAt) ||
+      compare(a.reciter.name, b.reciter.name) ||
+      compare(a.rewayah.id, b.rewayah.id) ||
+      a.surah - b.surah,
+  );
+
+  const cutoffTime = now.getTime() - windowDays * 24 * 60 * 60 * 1000;
+  // An invalid `now` or `windowDays` gives an empty window, not a throw.
+  const cutoff = Number.isFinite(cutoffTime)
+    ? new Date(cutoffTime).toISOString().slice(0, 10)
+    : null;
+  const inWindow =
+    cutoff === null ? 0 : found.filter(r => r.addedAt >= cutoff).length;
+  // `found` is newest first, so the recitations in the window are a prefix.
+  return found.slice(0, Math.max(inWindow, minCount));
+}
+// @ai-end
 
 /**
  * Sprint 13 — "Full Recording" Listen-tab row.
