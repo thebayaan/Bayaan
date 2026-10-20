@@ -13,6 +13,7 @@ import {
   startNotificationScheduling,
   type ContinueScheduleDeps,
   type PlayedTrack,
+  type SyncOutcome,
 } from '../notificationScheduling';
 import {CONTINUE_LISTENING_DELAY_DAYS} from '../scheduler';
 import type {
@@ -158,7 +159,7 @@ describe('playedTrackOf', () => {
 describe('scheduleContinueListening', () => {
   it('schedules the notice 3 calendar days after the play, at the same time, with the track text', async () => {
     const notifier = fakeNotifier();
-    const playedAt = new Date(2026, 9, 20, 21, 15);
+    const playedAt = new Date(2026, 9, 20, 18, 15);
     await expect(
       scheduleContinueListening(KAHF, playedAt, continueDeps(notifier)),
     ).resolves.toBe('scheduled');
@@ -166,7 +167,7 @@ describe('scheduleContinueListening', () => {
     const at = new Date(entry?.at ?? 0);
     expect([at.getDate(), at.getHours(), at.getMinutes()]).toEqual([
       20 + CONTINUE_LISTENING_DELAY_DAYS,
-      21,
+      18,
       15,
     ]);
     expect(entry?.body).toEqual({
@@ -231,8 +232,17 @@ describe('scheduleContinueListening', () => {
 });
 
 describe('startNotificationScheduling', () => {
-  function harness(start = Date.UTC(2026, 9, 20, 9)) {
+  function harness(
+    start = Date.UTC(2026, 9, 20, 9),
+    options: {
+      isHoldout?: () => boolean;
+      readPrefs?: () => Promise<NotificationPrefsSnapshot | null>;
+    } = {},
+  ) {
     let now = start;
+    const synced: {listener: ((result: SyncOutcome) => void) | null} = {
+      listener: null,
+    };
     const play: {listener: ((track: PlayedTrack) => void) | null} = {
       listener: null,
     };
@@ -261,9 +271,13 @@ describe('startNotificationScheduling', () => {
         active.listener = listener;
         return () => undefined;
       },
+      subscribeSynced: listener => {
+        synced.listener = listener;
+        return () => undefined;
+      },
       notifier: () => notifier,
-      isHoldout: () => false,
-      readPrefs: async () => prefs(),
+      isHoldout: options.isHoldout ?? (() => false),
+      readPrefs: options.readPrefs ?? (async () => prefs()),
       textFor: track => ({
         surahName: String(track.surahId),
         reciterName: track.reciterName,
@@ -276,6 +290,7 @@ describe('startNotificationScheduling', () => {
       notifier,
       sync,
       onContinueScheduled,
+      synced: (result: SyncOutcome) => synced.listener?.(result),
       play: (track: PlayedTrack) => play.listener?.(track),
       changePrefs: (
         next: Partial<NotificationPrefsState>,
@@ -417,19 +432,256 @@ describe('startNotificationScheduling', () => {
     }
   });
 
+  it('M2: a play before the permission is scheduled after the grant, with its own play time', async () => {
+    const h = harness();
+    h.notifier.getPermission.mockResolvedValue('undetermined');
+    setNotificationSchedulingReady();
+    h.play(KAHF); // at T0 (09:00 UTC)
+    await flush();
+    expect(h.notifier.schedule).not.toHaveBeenCalled();
+    expect(h.onContinueScheduled).toHaveBeenCalledWith('skipped');
+
+    h.advance(5 * 60_000); // the user answers the card 5 minutes later
+    h.notifier.getPermission.mockResolvedValue('granted');
+    h.synced({
+      reason: 'permission_granted',
+      holdout: false,
+      permission: 'granted',
+    });
+    await flush();
+    expect(h.notifier.schedule).toHaveBeenCalledTimes(1);
+    const [, trigger] = h.notifier.schedule.mock.calls[0] as [
+      unknown,
+      {at: number},
+    ];
+    const expected = new Date(Date.UTC(2026, 9, 20, 9));
+    expected.setDate(expected.getDate() + CONTINUE_LISTENING_DELAY_DAYS);
+    const hour = new Date(Date.UTC(2026, 9, 20, 9)).getHours();
+    if (hour < 9) expected.setHours(9, 0, 0, 0);
+    else if (hour >= 21) expected.setHours(20, 0, 0, 0);
+    // The trigger comes from the play time, not from the grant time.
+    expect(trigger.at).toBe(expected.getTime());
+  });
+
+  it('M2: a play before the arm is known is scheduled after holdout_assigned', async () => {
+    let holdout = true;
+    const h = harness(undefined, {isHoldout: () => holdout});
+    setNotificationSchedulingReady();
+    h.play(KAHF);
+    await flush();
+    expect(h.notifier.schedule).not.toHaveBeenCalled();
+    holdout = false;
+    h.synced({
+      reason: 'holdout_assigned',
+      holdout: false,
+      permission: 'granted',
+    });
+    await flush();
+    expect(h.notifier.schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it('M2: a sync for another reason, a holdout sync or a sync with no permission replays nothing', async () => {
+    const h = harness();
+    h.notifier.getPermission.mockResolvedValue('undetermined');
+    setNotificationSchedulingReady();
+    h.play(KAHF);
+    await flush();
+    h.notifier.getPermission.mockResolvedValue('granted');
+    h.synced({reason: 'boot', holdout: false, permission: 'granted'});
+    h.synced({reason: 'foreground', holdout: true});
+    h.synced({reason: 'foreground', holdout: false, permission: 'denied'});
+    await flush();
+    expect(h.notifier.schedule).not.toHaveBeenCalled();
+  });
+
+  it('M2: a scheduled play is not scheduled twice by a later granted sync', async () => {
+    const h = harness();
+    setNotificationSchedulingReady();
+    h.play(KAHF);
+    await flush();
+    h.synced({reason: 'foreground', holdout: false, permission: 'granted'});
+    await flush();
+    expect(h.notifier.schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it('M2: a grant that comes while the play is checked tries once more', async () => {
+    const h = harness();
+    let answer: (status: NotificationPermissionStatus) => void = () =>
+      undefined;
+    h.notifier.getPermission.mockImplementationOnce(
+      () =>
+        new Promise<NotificationPermissionStatus>(resolve => {
+          answer = resolve;
+        }),
+    );
+    setNotificationSchedulingReady();
+    h.play(KAHF);
+    await flush();
+    // The grant comes while the first check waits.
+    h.synced({
+      reason: 'permission_granted',
+      holdout: false,
+      permission: 'granted',
+    });
+    answer('undetermined');
+    await flush();
+    expect(h.notifier.schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it('L4: after a sync with no permission, each return to the app syncs', () => {
+    const h = harness();
+    setNotificationSchedulingReady();
+    h.synced({reason: 'boot', holdout: false, permission: 'undetermined'});
+    h.active();
+    h.active();
+    expect(h.sync).toHaveBeenCalledTimes(2);
+    // Granted: the throttle applies again.
+    h.synced({reason: 'foreground', holdout: false, permission: 'granted'});
+    h.active();
+    expect(h.sync).toHaveBeenCalledTimes(2);
+    // A holdout sync keeps the throttle too.
+    h.synced({reason: 'foreground', holdout: true});
+    h.active();
+    expect(h.sync).toHaveBeenCalledTimes(2);
+  });
+
+  it('L6: the switch is read again just before the schedule', async () => {
+    let calls = 0;
+    const h = harness(undefined, {
+      readPrefs: async () => {
+        calls += 1;
+        return prefs({continue_listening: calls === 1});
+      },
+    });
+    setNotificationSchedulingReady();
+    h.play(KAHF);
+    await flush();
+    expect(calls).toBe(2);
+    expect(h.notifier.schedule).not.toHaveBeenCalled();
+    expect(h.onContinueScheduled).toHaveBeenCalledWith('skipped');
+  });
+
+  it('"continue listening" ON again schedules the last play', async () => {
+    const h = harness();
+    setNotificationSchedulingReady();
+    h.play(KAHF);
+    await flush();
+    h.changePrefs(
+      {kahf_friday: true, continue_listening: false},
+      {kahf_friday: true, continue_listening: true},
+    );
+    await flush();
+    expect(h.notifier.scheduled.has('continue_listening')).toBe(false);
+    h.changePrefs(
+      {kahf_friday: true, continue_listening: true},
+      {kahf_friday: true, continue_listening: false},
+    );
+    await flush();
+    expect(h.notifier.scheduled.has('continue_listening')).toBe(true);
+  });
+
+  it('a switch change of a holdout user loads nothing', async () => {
+    const h = harness(undefined, {isHoldout: () => true});
+    setNotificationSchedulingReady();
+    h.changePrefs(
+      {kahf_friday: false, continue_listening: false},
+      {kahf_friday: true, continue_listening: true},
+    );
+    await flush();
+    expect(h.sync).not.toHaveBeenCalled();
+    expect(h.notifier.cancelByType).not.toHaveBeenCalled();
+  });
+
   it('starts once in a process', () => {
     const subscribe = jest.fn(() => () => undefined);
     const first = startNotificationScheduling({
       subscribePlayStarts: subscribe,
       subscribePrefs: subscribe,
       subscribeAppActive: subscribe,
+      subscribeSynced: subscribe,
     });
     const second = startNotificationScheduling({
       subscribePlayStarts: subscribe,
       subscribePrefs: subscribe,
       subscribeAppActive: subscribe,
+      subscribeSynced: subscribe,
     });
     expect(first).toBe(second);
-    expect(subscribe).toHaveBeenCalledTimes(3);
+    expect(subscribe).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe('the iOS opt-in path (review M2), end to end', () => {
+  it('play, then "Allow" on the card: the sync after the grant schedules the play', async () => {
+    const sync =
+      require('../notificationsSync') as typeof import('../notificationsSync');
+    const soft = require('../softPrompt') as typeof import('../softPrompt');
+    sync.__resetNotificationsSyncForTests();
+    soft.__resetSoftPromptForTests();
+
+    let permission: NotificationPermissionStatus = 'undetermined';
+    const notifier = fakeNotifier();
+    notifier.getPermission.mockImplementation(async () => permission);
+    let playListener: ((track: PlayedTrack) => void) | null = null;
+    // The default `subscribeSynced`: the real `onNotificationsSynced`.
+    startNotificationScheduling({
+      subscribePlayStarts: listener => {
+        playListener = listener;
+        return () => undefined;
+      },
+      subscribePrefs: () => () => undefined,
+      subscribeAppActive: () => () => undefined,
+      notifier: () => notifier,
+      isHoldout: () => false,
+      readPrefs: async () => prefs(),
+      textFor: track => ({surahName: '18', reciterName: track.reciterName}),
+      onContinueScheduled: () => undefined,
+    });
+    setNotificationSchedulingReady();
+
+    // 1. The first completed play (permission not asked yet): nothing.
+    (playListener as unknown as (track: PlayedTrack) => void)(KAHF);
+    await flush();
+    expect(notifier.schedule).not.toHaveBeenCalled();
+
+    // 2. The card: "Allow"; the system grants; the grant syncs.
+    soft.startSoftPrompt({
+      platform: () => 'ios',
+      isHoldout: () => false,
+      readAnswered: async () => false,
+      getPermission: async () => ({
+        status: 'undetermined',
+        granted: false,
+        canAskAgain: true,
+      }),
+      requestPermission: async () => {
+        permission = 'granted';
+        return {status: 'granted', granted: true, canAskAgain: true};
+      },
+      setAnswered: () => undefined,
+      onGranted: () =>
+        sync.syncNotifications('permission_granted', {
+          notifier,
+          isHoldout: () => false,
+          readPrefs: async () => prefs(),
+          register: async () => 'registered',
+          unregister: async () => true,
+          prepare: async () => undefined,
+        }),
+      subscribeCompleted: () => () => undefined,
+      onPrompted: () => undefined,
+      onResult: () => undefined,
+    });
+    await soft.answerSoftPrompt('allow');
+    await flush();
+
+    // 3. "Continue listening" is scheduled for the play of step 1.
+    const continueCalls = notifier.schedule.mock.calls.filter(
+      ([candidate]) =>
+        (candidate as {type: string}).type === 'continue_listening',
+    );
+    expect(continueCalls).toHaveLength(1);
+    soft.__resetSoftPromptForTests();
+    sync.__resetNotificationsSyncForTests();
   });
 });

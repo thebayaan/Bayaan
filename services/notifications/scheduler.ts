@@ -41,6 +41,15 @@ export const KAHF_FRIDAY_TRIGGER: NotificationTrigger = {
 /** "Continue listening" comes this many days after the last play. */
 export const CONTINUE_LISTENING_DELAY_DAYS = 3;
 
+/**
+ * The day window of "continue listening" (controller decision 2026-10-20,
+ * review of Task 16): a play before 09:00 gives a notice at 09:00; a play at
+ * or after 21:00 gives a notice at 20:00; any other play, the same local time.
+ */
+export const CONTINUE_LISTENING_EARLIEST_HOUR = 9;
+export const CONTINUE_LISTENING_LATE_PLAY_HOUR = 21;
+export const CONTINUE_LISTENING_LATE_NOTICE_HOUR = 20;
+
 export {localDay} from './localDay';
 
 export interface PickNotificationInput {
@@ -300,13 +309,21 @@ export function continueListeningCandidate(
 
 /**
  * `CONTINUE_LISTENING_DELAY_DAYS` calendar days after the last play, at the
- * same local time of day. It adds calendar days, not 72 hours, so a change to
- * or from summer time does not move the time of day.
+ * same local time of day, inside the day window: a play before 09:00 gives
+ * 09:00, a play at or after 21:00 gives 20:00. It adds calendar days, not 72
+ * hours, so a change to or from summer time does not move the time of day.
  */
 export function continueListeningTrigger(
   lastPlayAt: Date | number,
 ): NotificationTrigger {
-  const at = new Date(lastPlayAt);
+  const played = new Date(lastPlayAt);
+  const at = new Date(played);
   at.setDate(at.getDate() + CONTINUE_LISTENING_DELAY_DAYS);
+  const hour = played.getHours();
+  if (hour < CONTINUE_LISTENING_EARLIEST_HOUR) {
+    at.setHours(CONTINUE_LISTENING_EARLIEST_HOUR, 0, 0, 0);
+  } else if (hour >= CONTINUE_LISTENING_LATE_PLAY_HOUR) {
+    at.setHours(CONTINUE_LISTENING_LATE_NOTICE_HOUR, 0, 0, 0);
+  }
   return {kind: 'date', at: at.getTime()};
 }

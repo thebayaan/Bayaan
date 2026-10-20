@@ -2,7 +2,7 @@
 // Qariah (Sprint 48, S48.6, Task 16): the scheduled types follow the player,
 // the Notifications page switches and the app state.
 //
-// `startNotificationScheduling()` starts three subscriptions, once in a
+// `startNotificationScheduling()` starts four subscriptions, once in a
 // process (`startQariahNotifications`):
 // - The player store: at each play start (the playback state becomes
 //   `playing`), the "continue listening" notice moves to 3 calendar days
@@ -11,17 +11,25 @@
 //   pending notice. A Qariah subscription; the upstream player does not
 //   change.
 // - The prefs store: the Al-Kahf switch syncs the native state
-//   (`notificationsSync.ts`); "continue listening" OFF cancels its notice.
-//   (ON schedules nothing: the next play does.)
+//   (`notificationsSync.ts`); "continue listening" OFF cancels its notice,
+//   and ON schedules it for the last play of the process.
 // - The app state: back to `active`, a sync (the permission can have changed
 //   in the system settings, or in the Android 13+ dialog of the first launch).
+//   At most once in `FOREGROUND_SYNC_MIN_MS`, unless the last sync saw no
+//   permission (then each return can be the one after a grant) (review L4).
+// - The syncs (`notificationsSync.ts` `onNotificationsSynced`): see below.
 //
 // Nothing native runs before `setNotificationSchedulingReady()` (the boot
 // step, 5 s after the catalog): `expo-notifications` stays off the cold start.
 // A play start before then is kept, and handled when ready.
 //
 // A play start reschedules at most once in `CONTINUE_RESCHEDULE_MIN_MS` for
-// the same track: a stream goes `buffering` → `playing` many times.
+// the same track: a stream goes `buffering` → `playing` many times. A play
+// that schedules nothing (no permission yet, the arm not known yet) is kept:
+// after a sync that ends with the permission granted and the arm `notify`
+// (`permission_granted`, `holdout_assigned`, `foreground`), it is scheduled
+// with its own play time (review of Task 16, M2: the play just before the
+// iOS opt-in must get its notice).
 import {AppState, type AppStateStatus} from 'react-native';
 import {SURAHS} from '@/data/surahData';
 import {getReciterByIdSync} from '@/services/dataService';
@@ -39,7 +47,11 @@ import {
   continueListeningTrigger,
   type ContinueListeningText,
 } from './scheduler';
-import type {NotificationPrefsSnapshot, Notifier} from './types';
+import type {
+  NotificationPermissionStatus,
+  NotificationPrefsSnapshot,
+  Notifier,
+} from './types';
 
 /** The same track does not reschedule more often than this. */
 export const CONTINUE_RESCHEDULE_MIN_MS = 10 * 60_000;
@@ -114,9 +126,12 @@ export async function scheduleContinueListening(
   deps: ContinueScheduleDeps,
 ): Promise<ContinueScheduleResult> {
   try {
-    if (deps.isHoldout()) return 'skipped';
-    const prefs = await deps.readPrefs();
-    if (!prefs || prefs.continue_listening !== true) return 'skipped';
+    const allowed = async (): Promise<boolean> => {
+      if (deps.isHoldout()) return false;
+      const prefs = await deps.readPrefs();
+      return prefs !== null && prefs.continue_listening === true;
+    };
+    if (!(await allowed())) return 'skipped';
     if ((await deps.notifier.getPermission()) !== 'granted') return 'skipped';
     const candidate = continueListeningCandidate(deps.textFor(track));
     const pending = deps.notifier.listScheduled
@@ -124,6 +139,8 @@ export async function scheduleContinueListening(
           request => request.id === candidate.dedupeKey,
         )
       : false;
+    // The switch can change during the awaits above (review L6).
+    if (!(await allowed())) return 'skipped';
     await deps.notifier.schedule(candidate, continueListeningTrigger(playedAt));
     return pending ? 'rescheduled' : 'scheduled';
   } catch {
@@ -152,6 +169,8 @@ export interface NotificationSchedulingDeps {
   textFor?: (track: PlayedTrack) => ContinueListeningText;
   /** Default: `syncNotifications` of `notificationsSync.ts`. */
   sync?: (reason: string) => Promise<unknown>;
+  /** Default: `onNotificationsSynced` of `notificationsSync.ts`. */
+  subscribeSynced?: (listener: (result: SyncOutcome) => void) => () => void;
   now?: () => number;
   /** Each "continue listening" result. Default: `notification_scheduled` for a new notice. */
   onContinueScheduled?: (result: ContinueScheduleResult) => void;
@@ -194,18 +213,46 @@ function defaultNotifier(): Notifier {
   return createExpoNotifier();
 }
 
+function defaultSubscribeSynced(
+  listener: (result: SyncOutcome) => void,
+): () => void {
+  const {onNotificationsSynced} =
+    require('./notificationsSync') as typeof import('./notificationsSync');
+  return onNotificationsSynced(listener);
+}
+
 function defaultSync(reason: string): Promise<unknown> {
   const {syncNotifications} =
     require('./notificationsSync') as typeof import('./notificationsSync');
   return syncNotifications(reason);
 }
 
+/** The part of a sync result (`notificationsSync.ts`) that this module reads. */
+export interface SyncOutcome {
+  reason: string;
+  holdout: boolean;
+  permission?: NotificationPermissionStatus;
+}
+
+/** The syncs after which a kept play is scheduled again (review M2). */
+const REPLAY_REASONS: ReadonlySet<string> = new Set([
+  'permission_granted',
+  'holdout_assigned',
+  'foreground',
+]);
+
 interface SchedulingState {
   ready: boolean;
   /** A play start before `ready`. */
   pendingPlay: {track: PlayedTrack; at: number} | null;
+  /** The last play start of the process (also before `ready`). */
+  lastPlay: {track: PlayedTrack; at: number} | null;
   lastScheduled: {key: string; at: number} | null;
   lastForegroundSync: number;
+  /** The last sync saw the arm `notify` and no granted permission. */
+  lastSyncNotGranted: boolean;
+  /** Counts the syncs that ended granted (a schedule that started before one tries again). */
+  grantedSyncs: number;
   stop: (() => void) | null;
   deps: NotificationSchedulingDeps;
 }
@@ -213,13 +260,17 @@ interface SchedulingState {
 const state: SchedulingState = {
   ready: false,
   pendingPlay: null,
+  lastPlay: null,
   lastScheduled: null,
   lastForegroundSync: 0,
+  lastSyncNotGranted: false,
+  grantedSyncs: 0,
   stop: null,
   deps: {},
 };
 
 function handlePlayStart(track: PlayedTrack, at: number): void {
+  state.lastPlay = {track, at};
   if (!state.ready) {
     state.pendingPlay = {track, at};
     return;
@@ -229,7 +280,9 @@ function handlePlayStart(track: PlayedTrack, at: number): void {
   if (last && last.key === key && at - last.at < CONTINUE_RESCHEDULE_MIN_MS) {
     return;
   }
-  state.lastScheduled = {key, at};
+  const attempt = {key, at};
+  state.lastScheduled = attempt;
+  const grantedSyncsAtStart = state.grantedSyncs;
   const deps = state.deps;
   void scheduleContinueListening(track, new Date(at), {
     notifier: (deps.notifier ?? defaultNotifier)(),
@@ -237,7 +290,19 @@ function handlePlayStart(track: PlayedTrack, at: number): void {
     readPrefs: deps.readPrefs ?? (() => getHydratedNotificationPrefs()),
     textFor: deps.textFor ?? continueTextFor,
   }).then(result => {
-    if (result === 'failed') state.lastScheduled = null;
+    if (result === 'failed' || result === 'skipped') {
+      // Nothing is pending for this play: the next play start, or a sync
+      // that ends granted, schedules it.
+      if (state.lastScheduled === attempt) state.lastScheduled = null;
+      // A granted sync came while this attempt ran: try once more.
+      if (
+        result === 'skipped' &&
+        state.grantedSyncs !== grantedSyncsAtStart &&
+        state.lastPlay?.at === at
+      ) {
+        handlePlayStart(track, at);
+      }
+    }
     if (__DEV__) {
       console.log(`[notifications] continue listening: ${result}`);
       (
@@ -272,6 +337,8 @@ function handlePrefsChange(
 ): void {
   if (!state.ready) return;
   const deps = state.deps;
+  // A holdout user has no switches and nothing scheduled: load nothing.
+  if ((deps.isHoldout ?? isNotificationsHoldout)()) return;
   if (next.kahf_friday !== previous.kahf_friday) {
     void (deps.sync ?? defaultSync)('toggle').catch(() => undefined);
   }
@@ -285,14 +352,37 @@ function handlePrefsChange(
       // Best effort: the next sync cancels it.
     }
   }
+  // ON again: the last play of the process gets its notice now.
+  if (!previous.continue_listening && next.continue_listening) {
+    const lastPlay = state.lastPlay;
+    if (lastPlay) handlePlayStart(lastPlay.track, lastPlay.at);
+  }
 }
 
 function handleAppActive(): void {
   if (!state.ready) return;
   const now = (state.deps.now ?? Date.now)();
-  if (now - state.lastForegroundSync < FOREGROUND_SYNC_MIN_MS) return;
+  // After a sync with no permission, each return to the app syncs: the user
+  // can come back from the system settings or the system dialog.
+  if (
+    !state.lastSyncNotGranted &&
+    now - state.lastForegroundSync < FOREGROUND_SYNC_MIN_MS
+  ) {
+    return;
+  }
   state.lastForegroundSync = now;
   void (state.deps.sync ?? defaultSync)('foreground').catch(() => undefined);
+}
+
+/** A sync ended (`notificationsSync.ts`): the M2 replay and the L4 state. */
+function handleSynced(result: SyncOutcome): void {
+  const granted = !result.holdout && result.permission === 'granted';
+  state.lastSyncNotGranted = !result.holdout && !granted;
+  if (!granted) return;
+  state.grantedSyncs += 1;
+  if (!state.ready || !REPLAY_REASONS.has(result.reason)) return;
+  const lastPlay = state.lastPlay;
+  if (lastPlay) handlePlayStart(lastPlay.track, lastPlay.at);
 }
 
 /**
@@ -313,6 +403,7 @@ export function startNotificationScheduling(
       ),
       (deps.subscribePrefs ?? subscribeNotificationPrefs)(handlePrefsChange),
       (deps.subscribeAppActive ?? subscribeAppStateActive)(handleAppActive),
+      (deps.subscribeSynced ?? defaultSubscribeSynced)(handleSynced),
     );
   } catch (error) {
     if (__DEV__) {
@@ -347,8 +438,11 @@ export function __resetNotificationSchedulingForTests(): void {
   state.stop?.();
   state.ready = false;
   state.pendingPlay = null;
+  state.lastPlay = null;
   state.lastScheduled = null;
   state.lastForegroundSync = 0;
+  state.lastSyncNotGranted = false;
+  state.grantedSyncs = 0;
   state.stop = null;
   state.deps = {};
 }

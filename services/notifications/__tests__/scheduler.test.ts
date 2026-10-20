@@ -498,15 +498,61 @@ describe('the scheduled types', () => {
       key: 'qariah:notifications.continueListening.body',
       params: {surahName: 'Al-Kahf', reciterName: 'Zaynab'},
     });
-    const lastPlay = new Date(2026, 9, 20, 21, 15);
+    const lastPlay = new Date(2026, 9, 20, 18, 15);
     const trigger = continueListeningTrigger(lastPlay);
     expect(trigger.kind).toBe('date');
     const at = new Date((trigger as {at: number}).at);
     expect([at.getFullYear(), at.getMonth(), at.getDate()]).toEqual([
       2026, 9, 23,
     ]);
-    expect([at.getHours(), at.getMinutes()]).toEqual([21, 15]);
+    expect([at.getHours(), at.getMinutes()]).toEqual([18, 15]);
   });
+
+  it.each([
+    // [play hour, play minute] → [notice hour, notice minute]
+    [
+      [0, 0],
+      [9, 0],
+    ],
+    [
+      [8, 59],
+      [9, 0],
+    ],
+    [
+      [9, 0],
+      [9, 0],
+    ],
+    [
+      [9, 1],
+      [9, 1],
+    ],
+    [
+      [20, 59],
+      [20, 59],
+    ],
+    [
+      [21, 0],
+      [20, 0],
+    ],
+    [
+      [23, 59],
+      [20, 0],
+    ],
+  ])(
+    'keeps the notice in the day window: a play at %j gives %j, 3 days later',
+    ([playHour, playMinute], [hour, minute]) => {
+      const lastPlay = new Date(2026, 9, 20, playHour, playMinute, 30);
+      const at = new Date(
+        (continueListeningTrigger(lastPlay) as {at: number}).at,
+      );
+      expect(at.getDate()).toBe(23);
+      expect([at.getHours(), at.getMinutes()]).toEqual([hour, minute]);
+      // A moved time starts at the full minute.
+      if (hour !== playHour || minute !== playMinute) {
+        expect([at.getSeconds(), at.getMilliseconds()]).toEqual([0, 0]);
+      }
+    },
+  );
 
   // Jest cannot change the time zone at run time (`process.env.TZ` has no
   // effect in a test), so this case uses the summer-time changes of the local
@@ -526,11 +572,11 @@ describe('the scheduled types', () => {
     () => {
       for (const eve of dstEves) {
         const lastPlay = new Date(eve);
-        lastPlay.setHours(21, 15, 0, 0);
+        lastPlay.setHours(20, 15, 0, 0);
         const at = new Date(
           (continueListeningTrigger(lastPlay) as {at: number}).at,
         );
-        expect([at.getHours(), at.getMinutes()]).toEqual([21, 15]);
+        expect([at.getHours(), at.getMinutes()]).toEqual([20, 15]);
         const expectedDay = new Date(lastPlay);
         expectedDay.setDate(lastPlay.getDate() + CONTINUE_LISTENING_DELAY_DAYS);
         expect(at.getDate()).toBe(expectedDay.getDate());
@@ -542,6 +588,17 @@ describe('the scheduled types', () => {
             60 *
             1000,
         );
+        // A late play crosses the change too: 20:00, 3 calendar days later.
+        const late = new Date(eve);
+        late.setHours(22, 40, 0, 0);
+        const lateAt = new Date(
+          (continueListeningTrigger(late) as {at: number}).at,
+        );
+        expect([
+          lateAt.getDate(),
+          lateAt.getHours(),
+          lateAt.getMinutes(),
+        ]).toEqual([expectedDay.getDate(), 20, 0]);
       }
     },
   );
