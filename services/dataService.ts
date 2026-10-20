@@ -51,7 +51,7 @@ async function isBackendEnabled(): Promise<boolean> {
 
 const RECITERS_KEY = 'bayaan_reciters';
 const RECITER_SERVERS_KEY = 'bayaan_reciter_servers';
-const DATA_VERSION = '10'; // Sprint 47 (Pass C): bust cache for the Arabic catalog fields `name_arabic` (upstream's) and `bio_ar` (Qariah's) from the review pack (scripts/catalog-arabic-names.mjs). '9' was Sprint 28's Wasabi→R2 photo migration.
+const DATA_VERSION = '11'; // Sprint 48: bust cache for `surah_metadata[].added_at` (catalog v93) and the explicit `is_full` rows of complete surahs. '10' was Sprint 47 (Pass C): bust cache for the Arabic catalog fields `name_arabic` (upstream's) and `bio_ar` (Qariah's) from the review pack (scripts/catalog-arabic-names.mjs). '9' was Sprint 28's Wasabi→R2 photo migration.
 
 // ── Storage helpers ───────────────────────────────────────────────────────────
 

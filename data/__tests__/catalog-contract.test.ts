@@ -178,6 +178,30 @@ describe('catalog data contract (assets/data/catalog.json)', () => {
   // Sprint 48: `added_at` is the UTC date (YYYY-MM-DD) when a recitation first
   // appeared in the catalog. The field is optional for now, so this test
   // checks it only when it is present. A later task makes it required.
+  // Sprint 48 (Task 7): catalog v93 dates every listed recitation, so the
+  // bundled copy must too. The first row of each listed surah carries the date
+  // (the ops console and `scripts/catalog-added-at.mjs` write it there).
+  it('every listed surah has a first surah_metadata row with added_at (S48)', () => {
+    const offenders: string[] = [];
+    for (const r of catalog) {
+      for (const rw of r.rewayat ?? []) {
+        const firstRow = new Map<number, any>();
+        for (const m of Array.isArray(rw.surah_metadata)
+          ? rw.surah_metadata
+          : []) {
+          if (m && !firstRow.has(m.surah)) firstRow.set(m.surah, m);
+        }
+        for (const s of rw.surah_list ?? []) {
+          if (s == null) continue;
+          if (typeof firstRow.get(s)?.added_at !== 'string') {
+            offenders.push(`${r.slug} / ${rw.name} / surah ${s}`);
+          }
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it('added_at, when present on a surah_metadata row, is a real past or current UTC date (S48)', () => {
     const today = new Date().toISOString().slice(0, 10);
     const offenders: string[] = [];
