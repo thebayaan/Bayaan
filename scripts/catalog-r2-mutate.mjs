@@ -8,7 +8,9 @@
  *   1. catalog/catalog-v1.json       conditional PUT (If-Match: the ETag read)
  *   2. catalog/history/v{N+1}.json   immutable snapshot
  *   3. catalog/catalog-version.json  {version, updated_at, url}; public, so no actor
- *   4. audit/audit-log.ndjson        one appended line, in the PRIVATE backups bucket
+ *   4. audit/audit-log.ndjson        one appended line, in the PRIVATE backups bucket;
+ *                                    conditional (If-Match / If-None-Match), read again
+ *                                    and retried on HTTP 412 (appendAuditEntry, TECH_DEBT #302)
  *
  * It always starts from the live catalog, never from assets/data/catalog.json
  * (TECH_DEBT #298: a stale bundle would roll production back). The public
@@ -102,6 +104,83 @@ export function fieldChanges(before, after, allowed) {
 function restObjectUrl(account, bucket, key) {
   const encoded = key.split('/').map(encodeURIComponent).join('/');
   return `https://api.cloudflare.com/client/v4/accounts/${account}/r2/buckets/${bucket}/objects/${encoded}`;
+}
+
+const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * Append one line to the audit object without a lost update (TECH_DEBT #302).
+ *
+ * Each try reads the object and keeps its ETag. It then writes the old body
+ * plus the new line with a condition:
+ *   - the object exists:  `If-Match: <the ETag that the GET returned>`
+ *   - the object is new:  `If-None-Match: *`
+ * HTTP 412 means that another writer changed the object after the GET. The
+ * function then waits a random 200-800 ms and starts again from the GET, so
+ * the other writer's line stays in the log. After `maxTries` tries it throws.
+ * An HTTP status that is not 412 stops the function at once.
+ *
+ * Assumption (the Cloudflare REST object API does not document it): the PUT
+ * honours `If-Match` and `If-None-Match` as the S3 API of R2 does. A PUT that
+ * ignores the headers is no worse than the old unconditional PUT.
+ *
+ * @param {object} options
+ * @param {typeof fetch} [options.fetchImpl] fetch function (a fake in tests)
+ * @param {string} options.url REST URL of the audit object
+ * @param {string} options.token Cloudflare API token
+ * @param {string} options.entryLine the line to add; a missing newline is added
+ * @param {number} [options.maxTries] tries before the function gives up
+ * @param {(ms: number) => Promise<void>} [options.sleep] wait function
+ * @returns {Promise<{attempts: number}>} the number of tries that it used
+ */
+export async function appendAuditEntry({
+  fetchImpl = fetch,
+  url,
+  token,
+  entryLine,
+  maxTries = 3,
+  sleep = defaultSleep,
+}) {
+  const auth = {Authorization: `Bearer ${token}`};
+  const line = entryLine.endsWith('\n') ? entryLine : `${entryLine}\n`;
+  for (let attempt = 1; attempt <= maxTries; attempt++) {
+    const getRes = await fetchImpl(url, {headers: auth});
+    let prev = '';
+    let condition;
+    if (getRes.status === 404) {
+      condition = {'If-None-Match': '*'};
+    } else if (getRes.ok) {
+      const etag = getRes.headers.get('etag');
+      if (!etag) {
+        throw new Error(
+          'audit log read returned no ETag header; cannot make a conditional write (TECH_DEBT #302)',
+        );
+      }
+      prev = await getRes.text();
+      condition = {'If-Match': etag};
+    } else {
+      throw new Error(`audit log read failed: HTTP ${getRes.status}`);
+    }
+
+    const putRes = await fetchImpl(url, {
+      method: 'PUT',
+      headers: {
+        ...auth,
+        'Content-Type': 'application/x-ndjson',
+        ...condition,
+      },
+      body: `${prev}${line}`,
+    });
+    if (putRes.ok) return {attempts: attempt};
+    if (putRes.status !== 412) {
+      throw new Error(`audit log write failed: HTTP ${putRes.status}`);
+    }
+    // 412: another writer changed the log after our GET. Read it again.
+    if (attempt < maxTries) await sleep(200 + Math.floor(Math.random() * 601));
+  }
+  throw new Error(
+    `audit log append lost the race ${maxTries} times (HTTP 412, another writer; TECH_DEBT #302)`,
+  );
 }
 
 async function main() {
@@ -262,7 +341,8 @@ async function main() {
   );
   console.log(`PUT ${VERSION_KEY} → v${newVersion}`);
 
-  // 4. Audit line in the private bucket (read + append + put, as appendAudit).
+  // 4. Audit line in the private bucket: a conditional append that reads the
+  // log again and retries when another writer changed it (TECH_DEBT #302).
   const entry = {
     ts: new Date().toISOString(),
     actor,
@@ -272,15 +352,20 @@ async function main() {
     version_before: prevVersion,
     version_after: newVersion,
   };
-  const putRes = await fetch(auditUrl, {
-    method: 'PUT',
-    headers: {...auditHeaders, 'Content-Type': 'application/x-ndjson'},
-    body: `${prevAudit}${JSON.stringify(entry)}\n`,
-  });
-  if (!putRes.ok) {
+  const entryLine = `${JSON.stringify(entry)}\n`;
+  try {
+    const {attempts} = await appendAuditEntry({
+      url: auditUrl,
+      token: CLOUDFLARE_API_TOKEN,
+      entryLine,
+    });
+    if (attempts > 1) {
+      console.log(`audit append needed ${attempts} tries (another writer)`);
+    }
+  } catch (error) {
     fail(
-      `audit log write failed: HTTP ${putRes.status}. The catalog is already ` +
-        `v${newVersion}; append this line by hand: ${JSON.stringify(entry)}`,
+      `${error?.message ?? error}. The catalog is already v${newVersion}; ` +
+        `append this line by hand: ${JSON.stringify(entry)}`,
     );
   }
   console.log(`appended ${AUDIT_BUCKET}/${AUDIT_KEY}`);
