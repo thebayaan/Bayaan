@@ -6,8 +6,20 @@ name: Test
 on:
   push:
     branches: [qariah-main, 'release/**', 'hotfix/**']
+    paths-ignore:
+      # Docs-only changes run no CI: no test, lint or branding check reads them
+      # (checked 2026-10-20). Each skipped run saves 1–8 billable minutes.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
   pull_request:
     branches: [qariah-main, 'release/**', 'hotfix/**']
+    paths-ignore:
+      # Docs-only changes run no CI: no test, lint or branding check reads them
+      # (checked 2026-10-20). Each skipped run saves 1–8 billable minutes.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
 
 permissions:
   contents: read
@@ -48,7 +60,8 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           BAYAAN_OVERLAY_DB_DIR: bundled # @ai
-        run: npm run test:ci
+        # A private-repo runner has 2 cores; Jest's default (cores - 1) used one.
+        run: npm run test:ci -- --maxWorkers=2
 
       # The scripts/ tests that use node:test (*.test.mjs). Jest does not
       # collect .mjs files, so without this step they never run in CI.
