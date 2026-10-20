@@ -171,10 +171,32 @@ describe('createExpoNotifier().schedule', () => {
     });
   });
 
+  it('gives every key the app name, and a plural key its form', async () => {
+    const {createExpoNotifier} = load('android');
+    await createExpoNotifier().schedule(
+      followedCandidate({
+        type: 'new_recitation',
+        title: {key: 'qariah:notifications.newRecitationSummary.title'},
+        body: {
+          key: 'qariah:notifications.newRecitationSummary.body',
+          params: {count: 3, reciterName: 'Zaynab Talha'},
+        },
+        target: {kind: 'listen'},
+        dedupeKey: 'new_recitation:summary:3:k',
+      }),
+      {kind: 'immediate'},
+    );
+    const [[request]] = mockNotifications.scheduleNotificationAsync.mock
+      .calls as unknown as [[{content: {title: string; body: string}}]];
+    expect(request.content.title).toBe('New recitations');
+    expect(request.content.body).toBe('3 new recitations on Qariah.');
+  });
+
   it('refuses a text key that no locale file has, and schedules nothing', async () => {
     const {createExpoNotifier, NotificationTextMissingError} = load('android');
+    // An announcement id with no text in any locale file.
     const candidate = followedCandidate({
-      title: {key: 'qariah:notifications.newRecitation.title'},
+      title: {key: 'qariah:announcement.2099-01-missing.title'},
     });
     await expect(
       createExpoNotifier().schedule(candidate, {kind: 'immediate'}),
@@ -200,9 +222,9 @@ describe('the Android channels', () => {
 
   it('names a channel from the first key that exists, else the English default', () => {
     const {notificationChannelName} = load('android');
-    // No `channels.*` row yet: the toggle name of the Notifications page.
+    // The `channels.*` key (review pack row 354).
     expect(notificationChannelName('followed_recitation')).toBe(
-      i18next.t('qariah:settings.notifications.followedRecitation'),
+      i18next.t('qariah:notifications.channels.followedRecitation'),
     );
     i18next.addResourceBundle(
       'en',

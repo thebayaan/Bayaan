@@ -298,7 +298,54 @@
   },
   "notifications": {
     "title": "السماح بالإشعارات لمواصلة التشغيل في الخلفية",
-    "body": "يستخدم تطبيق {{appName}} إشعار التشغيل لمواصلة تشغيل الصوت عند إطفاء الشاشة أو عند عمل التطبيق في الخلفية. الإشعارات محظورة حاليًا، لذا قد يتوقف الصوت في الخلفية. افتح الإعدادات للسماح بالإشعارات."
+    "body": "يستخدم تطبيق {{appName}} إشعار التشغيل لمواصلة تشغيل الصوت عند إطفاء الشاشة أو عند عمل التطبيق في الخلفية. الإشعارات محظورة حاليًا، لذا قد يتوقف الصوت في الخلفية. افتح الإعدادات للسماح بالإشعارات.",
+    "followedRecitation": {
+      "title": "جديد من {{reciterName}}",
+      "body": "سورة {{surahName}} متاحة الآن للاستماع.",
+      "bodyRange": "سورة {{surahName}}، الآيات {{from}}–{{to}}، متاحة الآن للاستماع."
+    },
+    "followedRecitationSummary": {
+      "title": "الجديد من قارئاتك المفضّلات",
+      "body_zero": "{{count}} تلاوة جديدة، منها تلاوة بصوت {{reciterName}}.",
+      "body_one": "تلاوة جديدة بصوت {{reciterName}}.",
+      "body_two": "تلاوتان جديدتان، منهما تلاوة بصوت {{reciterName}}.",
+      "body_few": "{{count}} تلاوات جديدة، منها تلاوة بصوت {{reciterName}}.",
+      "body_many": "{{count}} تلاوة جديدة، منها تلاوة بصوت {{reciterName}}.",
+      "body_other": "{{count}} تلاوة جديدة، منها تلاوة بصوت {{reciterName}}."
+    },
+    "newRecitation": {
+      "title": "تلاوة جديدة",
+      "body": "سورة {{surahName}} بصوت {{reciterName}}.",
+      "bodyRange": "سورة {{surahName}}، الآيات {{from}}–{{to}}، بصوت {{reciterName}}."
+    },
+    "newRecitationSummary": {
+      "title": "تلاوات جديدة",
+      "body_zero": "{{count}} تلاوة جديدة في تطبيق {{appName}}.",
+      "body_one": "تلاوة جديدة في تطبيق {{appName}}.",
+      "body_two": "تلاوتان جديدتان في تطبيق {{appName}}.",
+      "body_few": "{{count}} تلاوات جديدة في تطبيق {{appName}}.",
+      "body_many": "{{count}} تلاوة جديدة في تطبيق {{appName}}.",
+      "body_other": "{{count}} تلاوة جديدة في تطبيق {{appName}}."
+    },
+    "kahfFriday": {
+      "title": "اليوم الجمعة",
+      "body": "استمع إلى سورة الكهف."
+    },
+    "continueListening": {
+      "title": "متابعة الاستماع",
+      "body": "سورة {{surahName}} بصوت {{reciterName}} بانتظارك."
+    },
+    "channels": {
+      "followedRecitation": "الجديد من قارئاتك المفضّلات",
+      "newRecitation": "التلاوات الجديدة",
+      "kahfFriday": "تذكير سورة الكهف يوم الجمعة",
+      "continueListening": "متابعة الاستماع",
+      "whatsNew": "الميزات الجديدة"
+    },
+    "softPrompt": {
+      "body": "احصل على إشعار عند إضافة تلاوة جديدة لإحدى قارئاتك المفضّلات",
+      "allow": "السماح"
+    }
   },
   "storage": {
     "outOfSpaceTitle": "مساحة التخزين في جهازك ممتلئة",

@@ -33,6 +33,8 @@ jest.mock('@sentry/react-native', () => ({
   addBreadcrumb: jest.fn(),
 }));
 
+const CONTINUE_TEXT = {surahName: 'Al-Kahf', reciterName: 'Zaynab'};
+
 function rewayah(
   id: string,
   surahs: {surah: number; addedAt?: string; range?: [number, number]}[],
@@ -131,7 +133,7 @@ describe('buildRecitationCandidates', () => {
     });
     expect(followed.body).toEqual({
       key: 'qariah:notifications.followedRecitation.body',
-      params: {surahName: 'surah:18'},
+      params: {surahName: 'surah:18', reciterName: 'name:r-zaynab'},
     });
     expect(followed.target).toEqual({
       kind: 'recitation',
@@ -147,7 +149,12 @@ describe('buildRecitationCandidates', () => {
     });
     expect(other.body).toEqual({
       key: 'qariah:notifications.newRecitation.bodyRange',
-      params: {surahName: 'surah:36', from: 1, to: 40},
+      params: {
+        surahName: 'surah:36',
+        reciterName: 'name:r-amina',
+        from: 1,
+        to: 40,
+      },
     });
   });
 
@@ -164,7 +171,10 @@ describe('buildRecitationCandidates', () => {
       favoriteReciterIds: [],
     });
     expect(textParams(candidate.title)).toEqual({reciterName: 'Reciter X'});
-    expect(textParams(candidate.body)).toEqual({surahName: '1'});
+    expect(textParams(candidate.body)).toEqual({
+      surahName: '1',
+      reciterName: 'Reciter X',
+    });
     expect(candidate.target).toMatchObject({reciterSlug: null});
   });
 
@@ -238,11 +248,10 @@ describe('buildRecitationCandidates', () => {
     expect(summary.type).toBe('new_recitation');
     expect(summary.title).toEqual({
       key: 'qariah:notifications.newRecitationSummary.title',
-      params: {count: 4},
     });
     expect(summary.body).toEqual({
       key: 'qariah:notifications.newRecitationSummary.body',
-      params: {reciterName: 'Newest Reciter'},
+      params: {count: 4, reciterName: 'Newest Reciter'},
     });
     expect(summary.dedupeKey).toBe('new_recitation:summary:4:r-new|w-n|67||');
     // A recitation without a date comes last.
@@ -264,7 +273,7 @@ describe('buildRecitationCandidates', () => {
       favoriteReciterIds: [],
     });
     expect(summary.coveredKeys).toEqual(['r-m|w-m|1||', 'r-m|w-m|3||']);
-    expect(textParams(summary.title)).toEqual({count: 2});
+    expect(textParams(summary.body)).toEqual({count: 2, reciterName: 'Maryam'});
   });
 
   it('summarises each type on its own', () => {
@@ -312,7 +321,7 @@ describe('pickNotification', () => {
   const followed = fakeCandidate('followed_recitation', 'followed', ['k-f']);
   const recitation = fakeCandidate('new_recitation', 'new', ['k-n']);
   const all: NotificationCandidate[] = [
-    continueListeningCandidate(),
+    continueListeningCandidate(CONTINUE_TEXT),
     kahfFridayCandidate(),
     recitation,
     whatsNewCandidate('2026-10-sprint48'),
@@ -481,8 +490,13 @@ describe('the scheduled types', () => {
   });
 
   it('"continue listening" restores the session, 3 calendar days after the last play', () => {
-    expect(continueListeningCandidate().target).toEqual({
+    expect(continueListeningCandidate(CONTINUE_TEXT).target).toEqual({
       kind: 'continue_listening',
+    });
+    // The text names the track of the last play.
+    expect(continueListeningCandidate(CONTINUE_TEXT).body).toEqual({
+      key: 'qariah:notifications.continueListening.body',
+      params: {surahName: 'Al-Kahf', reciterName: 'Zaynab'},
     });
     const lastPlay = new Date(2026, 9, 20, 21, 15);
     const trigger = continueListeningTrigger(lastPlay);
@@ -572,7 +586,7 @@ describe('the text keys', () => {
       ...build(many, true),
       ...build(many, false),
       kahfFridayCandidate(),
-      continueListeningCandidate(),
+      continueListeningCandidate(CONTINUE_TEXT),
     ];
     const used = new Set(
       candidates.flatMap(c => [textKey(c.title), textKey(c.body)]),

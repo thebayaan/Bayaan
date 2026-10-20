@@ -94,7 +94,7 @@ export interface CatalogTaskResult {
   catalogVersion?: number;
   /** The result of `runCatalogCheck`, when it ran. */
   check?: CatalogCheckResult;
-  /** The post failed because a text key is in no locale file (Task 16 adds them). */
+  /** The post failed because a text key is in no locale file (a build without the text). */
   textMissing?: boolean;
 }
 
@@ -434,7 +434,7 @@ async function runOnce(
     if (__DEV__) {
       console.warn(
         '[notifications] a notification text key is in no locale file; ' +
-          'the notice waits for a build with the text (Task 16).',
+          'the notice waits for a build with the text.',
       );
     }
   }

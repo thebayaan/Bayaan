@@ -553,6 +553,58 @@ config/qariahAnnouncement.ts (the ""new features"" notification, title)",New in 
 config/qariahAnnouncement.ts (the ""new features"" notification, text)","Arabic, Home Screen widgets and new recitations. Tap to see what's new.",التطبيق بالعربية، وأدوات مصغّرة للشاشة الرئيسية، وتلاوات جديدة. اضغط لمعرفة الجديد.,"Added in Sprint 48 Task 18. A tap opens the app; after the upgrade, the update pages (rows 330–335) show. ""التطبيق بالعربية"" (the app in Arabic), not ""العربية"" alone (the language). اضغط as in upstream (اضغط لتشغيل السورة). Keep it short (about 100 characters at most).",high,,
 339,P. Proposed new strings,"qariah:settings.notifications.readFailed (NEW)
 app/(tabs)/(d.settings)/notifications.tsx (the line above the switches when the stored choices cannot be read)",We could not read your notification choices. Try again later.,تعذّرت قراءة اختياراتك للإشعارات. حاول مرة أخرى لاحقًا.,Added in the Sprint 48 Task 17 review. The switches stay disabled while this line shows. The words of qariah:data.cannotRead (تعذّرت قراءة الملف) and qariah:data.tryLater (حاول مرة أخرى لاحقًا).,high,,
+340,P. Proposed new strings,"qariah:notifications.followedRecitation.title (NEW)
+services/notifications/scheduler.ts (the notice of one new recitation of a favorite reciter, title)",New from {{reciterName}},جديد من {{reciterName}},"Added in Sprint 48 Task 16. The title of the followed_recitation notice (type 1: a reciter in your Favorite Reciters list). {{reciterName}} is the reciter name in the app language (getReciterDisplayName). Indefinite, as a title (row 334). Alternative: تلاوة جديدة بصوت {{reciterName}}. Keep it short (about 40 characters at most).",high,,
+341,P. Proposed new strings,"qariah:notifications.followedRecitation.body (NEW)
+services/notifications/scheduler.ts (the same notice, text)",Surah {{surahName}} is ready to listen.,سورة {{surahName}} متاحة الآن للاستماع.,"Added in Sprint 48 Task 16. {{surahName}} is the surah name in the app language (getSurahDisplayName: الكهف in Arabic), so سورة goes before it, as in row 313. A tap plays the recitation.",high,,
+342,P. Proposed new strings,"qariah:notifications.followedRecitation.bodyRange (NEW)
+services/notifications/scheduler.ts (the same notice for a partial recording, text)","Surah {{surahName}}, ayahs {{from}}–{{to}}, is ready to listen.",سورة {{surahName}}، الآيات {{from}}–{{to}}، متاحة الآن للاستماع.,"Added in Sprint 48 Task 16. A partial recording names its ayah range. ""الآيات {{from}}–{{to}}"" as in qariah:ayahRange.range. The Arabic comma is ،.",high,,
+343,P. Proposed new strings,"qariah:notifications.followedRecitationSummary.title (NEW)
+services/notifications/scheduler.ts (the summary of 2 or more new recitations of favorite reciters, title)",New from your favorite reciters,الجديد من قارئاتك المفضّلات,Added in Sprint 48 Task 16. The same Arabic as the switch of row 318. A tap opens the Listen tab.,high,,
+344,P. Proposed new strings,"qariah:notifications.followedRecitationSummary.body (NEW)
+services/notifications/scheduler.ts (the same summary, text; plural on the count, always 2 or more)","{n} new recitation, including {{reciterName}}. / {n} new recitations, including {{reciterName}}.","zero: —
+one: تلاوة جديدة بصوت {{reciterName}}.
+two: تلاوتان جديدتان، منهما تلاوة بصوت {{reciterName}}.
+few: {{count}} تلاوات جديدة، منها تلاوة بصوت {{reciterName}}.
+many: {{count}} تلاوة جديدة، منها تلاوة بصوت {{reciterName}}.
+other: {{count}} تلاوة جديدة، منها تلاوة بصوت {{reciterName}}.","Added in Sprint 48 Task 16. Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. The summary shows for 2 or more new recitations, so zero and one never show. {{reciterName}} is the reciter of the newest recitation. منها تلاوة بصوت … = ""among them a recitation by …"" (the English ""including …"").",medium,,
+345,P. Proposed new strings,"qariah:notifications.newRecitation.title (NEW)
+services/notifications/scheduler.ts (the notice of one new recitation of any reciter, title)",New recitation,تلاوة جديدة,"Added in Sprint 48 Task 16. The title of the new_recitation notice (type 2). Indefinite, as row 334.",high,,
+346,P. Proposed new strings,"qariah:notifications.newRecitation.body (NEW)
+services/notifications/scheduler.ts (the same notice, text)",Surah {{surahName}} by {{reciterName}}.,سورة {{surahName}} بصوت {{reciterName}}.,Added in Sprint 48 Task 16. بصوت as in row 313 (the same for a woman or a man). A tap plays the recitation.,high,,
+347,P. Proposed new strings,"qariah:notifications.newRecitation.bodyRange (NEW)
+services/notifications/scheduler.ts (the same notice for a partial recording, text)","Surah {{surahName}}, ayahs {{from}}–{{to}}, by {{reciterName}}.",سورة {{surahName}}، الآيات {{from}}–{{to}}، بصوت {{reciterName}}.,"Added in Sprint 48 Task 16. The order of row 314 (the surah, the range, the reciter). The Arabic comma is ،.",high,,
+348,P. Proposed new strings,"qariah:notifications.newRecitationSummary.title (NEW)
+services/notifications/scheduler.ts (the summary of 2 or more new recitations, title)",New recitations,تلاوات جديدة,Added in Sprint 48 Task 16. The same Arabic as row 334. A tap opens the Listen tab.,high,,
+349,P. Proposed new strings,"qariah:notifications.newRecitationSummary.body (NEW)
+services/notifications/scheduler.ts (the same summary, text; plural on the count, always 2 or more)",{n} new recitation on {{appName}}. / {n} new recitations on {{appName}}.,"zero: —
+one: تلاوة جديدة في تطبيق {{appName}}.
+two: تلاوتان جديدتان في تطبيق {{appName}}.
+few: {{count}} تلاوات جديدة في تطبيق {{appName}}.
+many: {{count}} تلاوة جديدة في تطبيق {{appName}}.
+other: {{count}} تلاوة جديدة في تطبيق {{appName}}.","Added in Sprint 48 Task 16. Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. The summary shows for 2 or more, so zero and one never show. The app name inside a sentence takes تطبيق before it (README decision 1). The notice also passes {{reciterName}} (the newest reciter); this text does not use it.",high,,
+350,P. Proposed new strings,"qariah:notifications.kahfFriday.title (NEW)
+services/notifications/scheduler.ts (the Friday Al-Kahf reminder, title)",It's Friday,اليوم الجمعة,"Added in Sprint 48 Task 16. The reminder fires each Friday at 09:00 local time. Alternative: جمعة مباركة (""Blessed Friday"", a common greeting; it adds a meaning that the English does not have).",medium,,
+351,P. Proposed new strings,"qariah:notifications.kahfFriday.body (NEW)
+services/notifications/scheduler.ts (the Friday Al-Kahf reminder, text)",Listen to Surah Al-Kahf.,استمع إلى سورة الكهف.,Added in Sprint 48 Task 16. A tap opens the recitations of surah 18 (Browse by Surah). The imperative as in rows 333 and 338. سورة الكهف as upstream content.,high,,
+352,P. Proposed new strings,"qariah:notifications.continueListening.title (NEW)
+services/notifications/scheduler.ts (the """"continue listening"""" notice, title)",Continue listening,متابعة الاستماع,Added in Sprint 48 Task 16. The same Arabic as row 324 (upstream home:home.continueListening).,high,,
+353,P. Proposed new strings,"qariah:notifications.continueListening.body (NEW)
+services/notifications/scheduler.ts (the """"continue listening"""" notice, text)",Surah {{surahName}} by {{reciterName}} is waiting for you.,سورة {{surahName}} بصوت {{reciterName}} بانتظارك.,Added in Sprint 48 Task 16. The track of the last play. The notice fires 3 days after the last play; a tap restores the session. بانتظارك (is waiting for you); alternative: في انتظارك.,high,,
+354,P. Proposed new strings,"qariah:notifications.channels.followedRecitation (NEW)
+services/notifications/expoNotifier.ts (the Android notification category in the system settings)",New from reciters you follow,الجديد من قارئاتك المفضّلات,Added in Sprint 48 Task 16. The name of the Android notification channel of followed_recitation (Settings › Apps › Qariah › Notifications). The same text as the switch of row 318.,medium,,
+355,P. Proposed new strings,"qariah:notifications.channels.newRecitation (NEW)
+services/notifications/expoNotifier.ts (the Android notification category in the system settings)",New recitations,التلاوات الجديدة,Added in Sprint 48 Task 16. The channel of new_recitation. The same text as the switch of row 320.,high,,
+356,P. Proposed new strings,"qariah:notifications.channels.kahfFriday (NEW)
+services/notifications/expoNotifier.ts (the Android notification category in the system settings)",Friday Al-Kahf reminder,تذكير سورة الكهف يوم الجمعة,Added in Sprint 48 Task 16. The channel of kahf_friday. The same text as the switch of row 322.,high,,
+357,P. Proposed new strings,"qariah:notifications.channels.continueListening (NEW)
+services/notifications/expoNotifier.ts (the Android notification category in the system settings)",Continue listening,متابعة الاستماع,Added in Sprint 48 Task 16. The channel of continue_listening. The same text as the switch of row 324.,high,,
+358,P. Proposed new strings,"qariah:notifications.channels.whatsNew (NEW)
+services/notifications/expoNotifier.ts (the Android notification category in the system settings)",New features,الميزات الجديدة,Added in Sprint 48 Task 16. The channel of whats_new. The same text as the switch of row 326.,high,,
+359,P. Proposed new strings,"qariah:notifications.softPrompt.body (NEW)
+components/notifications/NotificationSoftPrompt.tsx (the iOS card after the first completed play)",Get a notice when a reciter you follow adds a recitation,احصل على إشعار عند إضافة تلاوة جديدة لإحدى قارئاتك المفضّلات,"Added in Sprint 48 Task 16. iOS only: the card asks before the system dialog. ""A reciter you follow"" = one of your Favorite Reciters, as in rows 318 and 319 (عند إضافة تلاوة جديدة لإحدى قارئاتك المفضّلات). The buttons: row 360 and qariah:common.notNow (ليس الآن).",high,,
+360,P. Proposed new strings,"qariah:notifications.softPrompt.allow (NEW)
+components/notifications/NotificationSoftPrompt.tsx (the card button that shows the system dialog)",Allow,السماح,Added in Sprint 48 Task 16. The button of the iOS card; the system dialog follows. The word of row 329 (السماح بالإشعارات).,high,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters

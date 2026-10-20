@@ -36,22 +36,27 @@ export type RecitationKey = string;
 
 /**
  * The i18n keys that the engine uses (the `qariah` namespace). The strings
- * come in a later task (review pack section P, then
+ * come from the review pack (section P of
+ * `planning/pass-c/arabic-review/ui-strings.csv`, then
  * `scripts/i18n-qariah-from-review.mjs`); never type them by hand.
  *
  * The params of each key (`count` keys are plural keys: `_one`/`_other` in
- * English, the six forms in Arabic):
+ * English, the six forms in Arabic). The renderer (`expoNotifier.ts`) adds
+ * `{{appName}}` to every key, so a text can name the app:
  * - `followedRecitation.title`, `newRecitation.title`: `{{reciterName}}`.
- * - `followedRecitation.body`, `newRecitation.body`: `{{surahName}}`.
+ * - `followedRecitation.body`, `newRecitation.body`: `{{surahName}}`,
+ *   `{{reciterName}}`.
  * - `followedRecitation.bodyRange`, `newRecitation.bodyRange`: `{{surahName}}`,
- *   `{{from}}`, `{{to}}` (a partial recording).
- * - `followedRecitationSummary.title`: no params.
- * - `followedRecitationSummary.body`: `{{count}}`, `{{reciterName}}`.
- * - `newRecitationSummary.title`: `{{count}}`.
- * - `newRecitationSummary.body`: `{{reciterName}}`.
- * - `kahfFriday.*`, `continueListening.*`: no params.
+ *   `{{reciterName}}`, `{{from}}`, `{{to}}` (a partial recording).
+ * - `followedRecitationSummary.title`, `newRecitationSummary.title`: no params.
+ * - `followedRecitationSummary.body`, `newRecitationSummary.body`:
+ *   `{{count}}`, `{{reciterName}}`.
+ * - `kahfFriday.*`, `continueListening.title`: no params.
+ * - `continueListening.body`: `{{surahName}}`, `{{reciterName}}` (the track
+ *   of the last play).
  *
  * In the summaries, `reciterName` is the reciter of the newest recitation.
+ * A text may leave out a param that the engine passes.
  *
  * The `whats_new` text is not in this list: it is
  * `qariah:announcement.<id>.title` and `.body` (S48.8, `config/qariahAnnouncement.ts`).

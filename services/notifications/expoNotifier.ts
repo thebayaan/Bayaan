@@ -10,6 +10,7 @@
 // (`backgroundTask.ts`, `catalogTask.ts`) also require this module lazily.
 import {Platform} from 'react-native';
 import type * as ExpoNotifications from 'expo-notifications';
+import branding from '@/config/branding';
 import i18n from '@/i18n';
 import type {
   NotificationCandidate,
@@ -31,9 +32,8 @@ function notificationsModule(): NotificationsModule {
  * One Android channel for each type, so the user can turn off one type in the
  * system settings. The name comes from `nameKeys`: the first key that exists
  * wins, then `defaultName` (English). The `qariah:notifications.channels.*`
- * rows come with the review pack in a later task; until then the toggle names
- * of the Notifications page (`qariah:settings.notifications.*`, which have
- * Arabic) give the name.
+ * keys (review pack rows 354–358) give the name; the toggle names of the
+ * Notifications page (`qariah:settings.notifications.*`) stay as a fallback.
  */
 export const NOTIFICATION_CHANNELS: Record<
   NotificationType,
@@ -81,9 +81,9 @@ export const NOTIFICATION_CHANNELS: Record<
   },
 };
 
-// The keys of the engine are not all in the locale files yet (they come with
-// the review pack), so the typed `t()` of `types/i18next.d.ts` does not accept
-// them. This loose signature is for the keys of this module only.
+// The keys of this module are built at run time (the announcement id, the
+// type), so the typed `t()` of `types/i18next.d.ts` does not accept them. This
+// loose signature is for the keys of this module only.
 type LooseT = (
   key: string | readonly string[],
   options?: Record<string, unknown>,
@@ -101,12 +101,18 @@ export class NotificationTextMissingError extends Error {
 /**
  * The text of a title or a body, in the app language of now. A key that no
  * locale file has throws `NotificationTextMissingError`: a notice must never
- * show a raw key.
+ * show a raw key. Every key gets `{{appName}}` (`branding.appName`; the
+ * `qariahAppName` post-processor gives the Arabic name).
  */
 export function renderNotificationText(text: NotificationText): string {
   if ('text' in text) return text.text;
-  if (!i18n.exists(text.key)) throw new NotificationTextMissingError(text.key);
-  return t(text.key, text.params);
+  const options = {appName: branding.appName, ...text.params};
+  // With the params: a plural key has only its `_one`/`_other` forms, and
+  // `exists()` finds them only with the `count`.
+  if (!i18n.exists(text.key, options)) {
+    throw new NotificationTextMissingError(text.key);
+  }
+  return t(text.key, options);
 }
 
 /** The name of the channel of `type`, in the app language of now. */

@@ -175,8 +175,8 @@ function newestFirst(a: RecitationEntry, b: RecitationEntry): number {
  * `new_recitation` candidate. So each type gives one candidate:
  * - one recitation: a single candidate that opens the recitation;
  * - `RECITATION_SUMMARY_MIN_COUNT` (2) or more: ONE summary candidate (the
- *   count and the reciter of the newest one) that opens the Listen tab and
- *   covers each key of the group.
+ *   count and the reciter of the newest one in the body, the same params for
+ *   both types) that opens the Listen tab and covers each key of the group.
  * A key that is not in `reciters` is skipped.
  */
 export function buildRecitationCandidates(
@@ -219,14 +219,8 @@ export function buildRecitationCandidates(
       const count = group.length;
       out.push({
         type,
-        title:
-          type === 'followed_recitation'
-            ? {key: text.summaryTitle}
-            : {key: text.summaryTitle, params: {count}},
-        body:
-          type === 'followed_recitation'
-            ? {key: text.summaryBody, params: {count, reciterName}}
-            : {key: text.summaryBody, params: {reciterName}},
+        title: {key: text.summaryTitle},
+        body: {key: text.summaryBody, params: {count, reciterName}},
         target: {kind: 'listen'},
         dedupeKey: `${type}:summary:${count}:${newest.key}`,
         coveredKeys: group.map(entry => entry.key),
@@ -237,18 +231,21 @@ export function buildRecitationCandidates(
     // One recitation of this type.
     const [entry] = group;
     const surahName = formatSurahName(entry.surah);
+    const reciterName = formatReciterName(entry.reciter);
     out.push({
       type,
-      title: {
-        key: text.title,
-        params: {reciterName: formatReciterName(entry.reciter)},
-      },
+      title: {key: text.title, params: {reciterName}},
       body: entry.range
         ? {
             key: text.bodyRange,
-            params: {surahName, from: entry.range.from, to: entry.range.to},
+            params: {
+              surahName,
+              reciterName,
+              from: entry.range.from,
+              to: entry.range.to,
+            },
           }
-        : {key: text.body, params: {surahName}},
+        : {key: text.body, params: {surahName, reciterName}},
       target: {
         kind: 'recitation',
         reciterId: entry.reciter.id,
@@ -278,12 +275,23 @@ export function kahfFridayCandidate(): NotificationCandidate {
   };
 }
 
+/** The track of the last play, in the app language, for the "continue listening" text. */
+export interface ContinueListeningText {
+  surahName: string;
+  reciterName: string;
+}
+
 /** "Continue listening". A tap restores the last session. */
-export function continueListeningCandidate(): NotificationCandidate {
+export function continueListeningCandidate(
+  text: ContinueListeningText,
+): NotificationCandidate {
   return {
     type: 'continue_listening',
     title: {key: 'qariah:notifications.continueListening.title'},
-    body: {key: 'qariah:notifications.continueListening.body'},
+    body: {
+      key: 'qariah:notifications.continueListening.body',
+      params: {surahName: text.surahName, reciterName: text.reciterName},
+    },
     target: {kind: 'continue_listening'},
     dedupeKey: 'continue_listening',
     coveredKeys: [],

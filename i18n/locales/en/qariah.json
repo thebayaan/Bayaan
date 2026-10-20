@@ -238,7 +238,46 @@
   },
   "notifications": {
     "title": "Allow notifications to play in the background",
-    "body": "{{appName}} uses a playback notification to keep audio running when the screen is off or the app is in the background. Notifications are currently blocked, so background audio may stop. Open Settings to allow notifications."
+    "body": "{{appName}} uses a playback notification to keep audio running when the screen is off or the app is in the background. Notifications are currently blocked, so background audio may stop. Open Settings to allow notifications.",
+    "followedRecitation": {
+      "title": "New from {{reciterName}}",
+      "body": "Surah {{surahName}} is ready to listen.",
+      "bodyRange": "Surah {{surahName}}, ayahs {{from}}–{{to}}, is ready to listen."
+    },
+    "followedRecitationSummary": {
+      "title": "New from your favorite reciters",
+      "body_one": "{{count}} new recitation, including {{reciterName}}.",
+      "body_other": "{{count}} new recitations, including {{reciterName}}."
+    },
+    "newRecitation": {
+      "title": "New recitation",
+      "body": "Surah {{surahName}} by {{reciterName}}.",
+      "bodyRange": "Surah {{surahName}}, ayahs {{from}}–{{to}}, by {{reciterName}}."
+    },
+    "newRecitationSummary": {
+      "title": "New recitations",
+      "body_one": "{{count}} new recitation on {{appName}}.",
+      "body_other": "{{count}} new recitations on {{appName}}."
+    },
+    "kahfFriday": {
+      "title": "It's Friday",
+      "body": "Listen to Surah Al-Kahf."
+    },
+    "continueListening": {
+      "title": "Continue listening",
+      "body": "Surah {{surahName}} by {{reciterName}} is waiting for you."
+    },
+    "channels": {
+      "followedRecitation": "New from reciters you follow",
+      "newRecitation": "New recitations",
+      "kahfFriday": "Friday Al-Kahf reminder",
+      "continueListening": "Continue listening",
+      "whatsNew": "New features"
+    },
+    "softPrompt": {
+      "body": "Get a notice when a reciter you follow adds a recitation",
+      "allow": "Allow"
+    }
   },
   "storage": {
     "outOfSpaceTitle": "Your device is out of storage",
