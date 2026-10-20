@@ -181,6 +181,11 @@ export interface OpenTapDeps {
   ) => Promise<void>;
   /** Resolves `false` when there is no session to resume. */
   resumeLastSession: () => Promise<boolean>;
+  /**
+   * Closes the full player sheet, so a screen that the tap opens is not
+   * under it (the mini player stays).
+   */
+  closePlayer: () => void;
 }
 
 export type OpenTapResult = TapAction['kind'] | 'no_navigator' | 'failed';
@@ -204,6 +209,11 @@ export async function openNotificationTap(
       byId: deps.byId,
       bySlug: deps.bySlug,
     });
+    // A screen must not open under the full player (a play or a resume
+    // opens the player itself).
+    if (action.kind !== 'play' && action.kind !== 'resume') {
+      deps.closePlayer();
+    }
     switch (action.kind) {
       case 'play':
         await deps.playRecitation(action.reciter, action.rewayah, action.surah);
@@ -226,6 +236,7 @@ export async function openNotificationTap(
       case 'resume':
         // No session to resume: the Listen tab.
         if (!(await deps.resumeLastSession())) {
+          deps.closePlayer();
           deps.router.navigate(LISTEN_ROUTE);
           return 'listen';
         }

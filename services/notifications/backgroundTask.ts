@@ -350,6 +350,16 @@ let bootStepRan = false;
 export function startQariahNotifications(): void {
   if (started) return;
   started = true;
+  // DEV only: the device-check helpers (`devTools.ts`); never under Jest.
+  if (__DEV__ && !process.env.JEST_WORKER_ID) {
+    try {
+      (
+        require('./devTools') as typeof import('./devTools')
+      ).installNotificationsDevTools();
+    } catch (error) {
+      devWarn('the DEV tools did not install', error);
+    }
+  }
   // The subscriptions start now (no native call), so a play in the first
   // seconds still moves "continue listening" once the boot step ran.
   try {

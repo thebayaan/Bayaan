@@ -238,7 +238,12 @@ function handlePlayStart(track: PlayedTrack, at: number): void {
     textFor: deps.textFor ?? continueTextFor,
   }).then(result => {
     if (result === 'failed') state.lastScheduled = null;
-    if (__DEV__) console.log(`[notifications] continue listening: ${result}`);
+    if (__DEV__) {
+      console.log(`[notifications] continue listening: ${result}`);
+      (
+        require('./notificationsSync') as typeof import('./notificationsSync')
+      ).devLogScheduled();
+    }
     try {
       (deps.onContinueScheduled ?? reportContinueScheduled)(result);
     } catch {

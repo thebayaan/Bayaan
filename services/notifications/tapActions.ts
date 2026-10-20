@@ -8,7 +8,7 @@ import {getReciterByIdSync, getReciterBySlug} from '@/services/dataService';
 import {waitForSessionRestored} from '@/services/car/sessionGate';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
-import {expandPlayerSheet} from '@/services/player/sheetRef';
+import {closePlayerSheet, expandPlayerSheet} from '@/services/player/sheetRef';
 import {playRecitation} from '@/services/player/utils/playRecitation';
 import {
   SESSION_WAIT_MS,
@@ -63,5 +63,8 @@ export function appTapDeps(
     bySlug: getReciterBySlug,
     playRecitation,
     resumeLastSession,
+    closePlayer: () => {
+      if (usePlayerStore.getState().sheetMode === 'full') closePlayerSheet();
+    },
   };
 }

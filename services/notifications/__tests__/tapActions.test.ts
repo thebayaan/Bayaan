@@ -2,6 +2,7 @@
 // Qariah (Sprint 48, S48.6, Task 16): "continue listening" resumes the last
 // session: the restored queue, else the most recent entry.
 const mockPlayer = {
+  sheetMode: 'hidden' as string,
   queue: {tracks: [] as unknown[], currentIndex: 0},
   updateQueue: jest.fn(async () => undefined),
 };
@@ -13,7 +14,10 @@ jest.mock('@/services/player/store/playerStore', () => ({
 jest.mock('@/services/player/store/recentlyPlayedStore', () => ({
   useRecentlyPlayedStore: {getState: () => mockRecent},
 }));
-jest.mock('@/services/player/sheetRef', () => ({expandPlayerSheet: jest.fn()}));
+jest.mock('@/services/player/sheetRef', () => ({
+  expandPlayerSheet: jest.fn(),
+  closePlayerSheet: jest.fn(),
+}));
 jest.mock('@/services/player/utils/playRecitation', () => ({
   playRecitation: jest.fn(),
 }));
@@ -31,7 +35,7 @@ jest.mock('@/services/car/sessionGate', () => ({
   waitForSessionRestored: jest.fn(async () => undefined),
 }));
 
-import {resumeLastSession} from '../tapActions';
+import {appTapDeps, resumeLastSession} from '../tapActions';
 
 const {expandPlayerSheet} = jest.requireMock('@/services/player/sheetRef') as {
   expandPlayerSheet: jest.Mock;
@@ -89,5 +93,20 @@ describe('resumeLastSession', () => {
     mockRecent.recentTracks = [{isUserUpload: true}];
     await expect(resumeLastSession()).resolves.toBe(false);
     expect(expandPlayerSheet).not.toHaveBeenCalled();
+  });
+});
+
+describe('appTapDeps', () => {
+  it('closes the player only when the full sheet shows', () => {
+    const {closePlayerSheet} = jest.requireMock(
+      '@/services/player/sheetRef',
+    ) as {closePlayerSheet: jest.Mock};
+    const deps = appTapDeps({push: jest.fn(), navigate: jest.fn()}, () => true);
+    mockPlayer.sheetMode = 'hidden';
+    deps.closePlayer();
+    expect(closePlayerSheet).not.toHaveBeenCalled();
+    mockPlayer.sheetMode = 'full';
+    deps.closePlayer();
+    expect(closePlayerSheet).toHaveBeenCalledTimes(1);
   });
 });

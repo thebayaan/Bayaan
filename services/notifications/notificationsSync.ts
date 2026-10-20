@@ -242,7 +242,10 @@ async function runSync(
   } catch {
     result = {reason, holdout: isNotificationsHoldout(), failed: true};
   }
-  if (__DEV__) console.log('[notifications] sync:', result);
+  if (__DEV__) {
+    console.log('[notifications] sync:', result);
+    devLogScheduled();
+  }
   if (result.kahf === 'scheduled') {
     try {
       const analytics =
@@ -263,6 +266,17 @@ async function runSync(
 }
 
 const syncListeners = new Set<(result: NotificationsSyncResult) => void>();
+
+/** DEV: logs the scheduled notifications when the DEV tools are installed (`devTools.ts`). */
+export function devLogScheduled(): void {
+  const dev = (
+    globalThis as {
+      __qariahNotificationsDev?: {logScheduled(): Promise<unknown>};
+    }
+  ).__qariahNotificationsDev;
+  if (!__DEV__ || !dev) return;
+  void dev.logScheduled().catch(() => undefined);
+}
 
 /** Calls `listener` after each sync (analytics, the DEV log). Returns the unsubscribe. */
 export function onNotificationsSynced(

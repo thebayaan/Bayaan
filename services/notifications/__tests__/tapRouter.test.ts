@@ -170,6 +170,7 @@ describe('openNotificationTap', () => {
     playRecitation: jest.Mock;
     resumeLastSession: jest.Mock;
     waitForSession: jest.Mock;
+    closePlayer: jest.Mock;
   } {
     return {
       router: {push: jest.fn(), navigate: jest.fn()},
@@ -179,6 +180,7 @@ describe('openNotificationTap', () => {
       bySlug: lookup.bySlug,
       playRecitation: jest.fn(async () => undefined),
       resumeLastSession: jest.fn(async () => true),
+      closePlayer: jest.fn(),
       ...overrides,
     } as never;
   }
@@ -203,6 +205,8 @@ describe('openNotificationTap', () => {
       18,
     );
     expect(d.router.push).not.toHaveBeenCalled();
+    // The play opens the player: it is not closed first.
+    expect(d.closePlayer).not.toHaveBeenCalled();
   });
 
   it('a recitation that is gone from the rewayah: the reciter profile', async () => {
@@ -234,6 +238,8 @@ describe('openNotificationTap', () => {
       params: {surahId: '18'},
     });
     expect(d.waitForSession).not.toHaveBeenCalled();
+    // The screen does not open under the full player.
+    expect(d.closePlayer).toHaveBeenCalled();
   });
 
   it('continue: resumes the session; with none, the Listen tab', async () => {
@@ -246,6 +252,7 @@ describe('openNotificationTap', () => {
     ).resolves.toBe('resume');
     expect(d.resumeLastSession).toHaveBeenCalled();
     expect(d.router.navigate).not.toHaveBeenCalled();
+    expect(d.closePlayer).not.toHaveBeenCalled();
 
     const none = deps({resumeLastSession: jest.fn(async () => false)});
     await expect(
