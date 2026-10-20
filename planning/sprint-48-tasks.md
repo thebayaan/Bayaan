@@ -58,7 +58,7 @@ before `mkdtempSync`. Remove the last folder in a process `exit` handler (regist
 **Test cases:** LST-02 both, LST-03 agent, LST-04 agent, LST-05 agent; FLG-01 agent, FLG-02 both.
 **Fork-discipline flags:** none (config seam).
 
-- [ ] Task 3
+- [x] Task 3 — `2e642a44` + review fix `8e3edb90` (no trending fetch while the row is off; header text); emulator: no Trending row; Jest 19 suites, 112 tests
 
 ### Task 4: Make the audit-log append in `catalog-r2-mutate.mjs` safe (TECH_DEBT #302)
 
@@ -72,7 +72,7 @@ times with a random wait. A missing log uses `If-None-Match: *`. Extract the app
 **Test cases:** none.
 **Fork-discipline flags:** none (Qariah script).
 
-- [ ] Task 4
+- [x] Task 4 — `09806b40`, `b76f8958`, `26948a23`. Probe 2026-10-20: the REST PUT ignores `If-Match`/`If-None-Match`, so the protection is a pre-PUT ETag re-check (window = the PUT), plus a newline guard, 30 s timeouts, `maybeWritten`, exit code 2. #302 → PARTIAL (full fix: an S3 key for `qariah-backups`); the console side is conditional in qariah-ops-console#20. 672 script tests pass
 
 ### Task 5: Add the optional `added_at` field to the catalog type and the contract test
 
@@ -85,7 +85,7 @@ required for the bundled catalog.)
 **Test cases:** none.
 **Fork-discipline flags:** upstream type file → ledger row; upstream candidate (in RFC-023).
 
-- [ ] Task 5
+- [x] Task 5 — `0735cf26` (optional `added_at` type; contract checks the format when present and that no complete row has a range; no mapper drops the field); controller review: no findings
 
 ### Task 6: Write the `added_at` backfill transform
 
@@ -110,15 +110,15 @@ a recitation older than v1); then `node scripts/catalog-r2-mutate.mjs --transfor
 
 - [ ] Task 6
 
-### Task 7: Write catalog v90 and update the bundled catalog (controller)
+### Task 7: Write the next catalog version and update the bundled catalog (controller)
 
 **Story:** S48.2 · **Files:** `assets/data/catalog.json`, `services/dataService.ts`, `data/__tests__/catalog-contract.test.ts`
 **Change (the controller does the external write itself):** read the Task 6 dry-run. Do the hard-rule #14 check
 (`ACTIVE_SPRINTS.md` has no other R2 claim; `catalog-version.json` is still the version the dry run read). Run the
-transform with `--write`. Read back v90. Then `node scripts/sync-bundled-catalog.mjs --apply`, `DATA_VERSION` 10 →
+transform with `--write`. Read back the new version. Then `node scripts/sync-bundled-catalog.mjs --apply`, `DATA_VERSION` 10 →
 11 with a comment, and make `added_at` required on every `surah_metadata` entry in the contract test.
 **Acceptance (Tier 0):** tsc; `npx jest data`; `node scripts/sync-bundled-catalog.mjs --check` exits 0.
-**Functional acceptance:** data contract + a live read of v90.
+**Functional acceptance:** data contract + a live read of the new version.
 **Test cases:** RCP-02 agent, RCP-03 both, RCP-04 agent, RCP-05 agent; UPG-01–UPG-07 (queued for Tier 2), EDG-01 agent, EDG-02 agent (queued for Tier 2).
 **Fork-discipline flags:** external-state write (R2 four keys + audit log) → hard-rule #14. Logs to `~/claude/.scratch/sprint-48/catalog/`.
 
@@ -128,7 +128,9 @@ transform with `--write`. Read back v90. Then `node scripts/sync-bundled-catalog
 
 **Story:** S48.3 · **Files:** `data/reciterCollections.ts`, create `data/__tests__/reciterCollections.newlyAdded.test.ts`
 **Change:** `getNewlyAddedRecitations({windowDays = 30, minCount = 10, now = new Date()} = {})` returns
-`{reciter, rewayah, surah, range?, addedAt}[]`, newest first (ties: reciter name, then surah). It takes the items of
+`{reciter, rewayah, surah, range?, addedAt}[]`, newest first (ties: reciter name, then surah). Loop over each rewayah's listed surahs (`surah_list`) and look up the
+`surah_metadata` row of each: a removed recitation can leave a dated row behind (the ops console keeps rows
+when it delists a surah; review of qariah-ops-console#20). It takes the items of
 the last `windowDays`; if there are fewer than `minCount`, it fills with the newest items up to `minCount`. It
 skips a rewayah or a reciter that the catalog marks archived, if such a flag exists. Keep `getNewlyAddedReciters`.
 **Acceptance (Tier 0):** tsc; the new test (window, fill, order, missing `added_at`).
@@ -343,7 +345,7 @@ deploy: the deploy waits for the owner's merge.
 **Test cases:** none in the app catalog.
 **Fork-discipline flags:** another repository; external write only at deploy (owner).
 
-- [x] Task 20 — PR omar-zarka/qariah-ops-console#20 (4 commits; 492 tests, typecheck, lint pass). Deploy waits for the owner, after catalog v90.
+- [x] Task 20 — PR omar-zarka/qariah-ops-console#20 (4 commits; 492 tests, typecheck, lint pass). Deploy waits for the owner, after the backfill version is live.
 
 ### Task 21: Create the PostHog holdout flag (controller)
 
@@ -356,3 +358,12 @@ deploy: the deploy waits for the owner's merge.
 **Fork-discipline flags:** external-state write (PostHog).
 
 - [ ] Task 21
+
+---
+
+**Notes for the close (TECH_DEBT rows to add):**
+- The ops console does not enforce the app's Arabic catalog contract (`name_arabic` on every reciter, `bio_ar` when
+  `bio_en` is set; `data/__tests__/catalog-contract.test.ts:108-131`). A reciter saved without them fails the
+  contract test at the next bundled-catalog sync (review of qariah-ops-console#20).
+- The reciter profile header: a long name runs under the share icon (kickoff baseline, Anwar Mansour).
+- `npx tsc --noEmit` ran out of the default heap again on 2026-10-20 (S46 rule); the 8 GB setting is needed.

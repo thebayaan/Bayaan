@@ -119,10 +119,10 @@ The Sprint 47 close-out merged PRs #642, #643, #644 and #650 after GATE 1. What 
    - Give a recitation that is older than the history the `created_at` of its rewayah.
    - Never change an `added_at` that exists. Then the transform can run again with no risk (idempotent).
 4. **Write:** first `--dry-run`, and record the count of stamped entries. Then do the hard-rule #14 HEAD check.
-   Then do the live write (catalog v90: four keys, with the audit log in `qariah-backups`).
-5. **Bundled copy:** refresh `assets/data/catalog.json` from live v90 with `scripts/sync-bundled-catalog.mjs` (never the other way, TECH_DEBT #298), and
+   Then do the live write (the next catalog version after v92, which the ops console wrote on 2026-10-20: four keys, with the audit log in `qariah-backups`).
+5. **Bundled copy:** refresh `assets/data/catalog.json` from the new live version with `scripts/sync-bundled-catalog.mjs` (never the other way, TECH_DEBT #298), and
    set `DATA_VERSION` 10 → 11 in `services/dataService.ts`.
-- **Acceptance:** each `surah_metadata` entry in v90 and in the bundled catalog has an `added_at`. The contract
+- **Acceptance:** each `surah_metadata` entry in the new live version and in the bundled catalog has an `added_at`. The contract
   test passes. The dry-run log and the write log are in `~/claude/.scratch/sprint-48/catalog/`.
 
 ### S48.3 — "Newly Added" lists recitations, newest first (proposal item 2; tester #533)
@@ -327,7 +327,7 @@ the notification for the user who does not open the app.
 
 ## External-state writes
 
-- The live R2 catalog v90 (`added_at`): four keys and the audit log, after the #302 fix, the dry-run and the
+- The live R2 catalog, the next version after v92 (`added_at`): four keys and the audit log, after the #302 fix, the dry-run and the
   hard-rule #14 HEAD check.
 - The ops console deploy (Cloudflare Pages), after the owner merges the S48.4 PR.
 - PostHog: create the flag `local_notifications_holdout` (15%).
