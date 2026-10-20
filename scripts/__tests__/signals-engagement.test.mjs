@@ -268,6 +268,13 @@ test('funnel: the card-rule rows use the Daily card conditions exactly', () => {
   assert.deepEqual(step('installed').events, ['Application Installed']);
   assert.deepEqual(step('loggedIn').events, ['sign_in_succeeded']);
   assert.equal(step('loggedIn').or, undefined);
+  // Past loading = a first screen rendered (ColdStartBeganProps in
+  // services/analytics/qariahEvents.ts), the same as the card.
+  assert.equal(step('pastLoading').card, 'past_loading');
+  assert.deepEqual(step('pastLoading').events, [
+    'splash_hidden',
+    'screen_content_rendered',
+  ]);
 });
 
 test('funnel: the query has the cut-off, aged30 and the 30-day MAU window', () => {
@@ -295,6 +302,10 @@ test('funnel: shape computes churned, fills a missing platform and names instrum
     funnel.STEPS.map(s => s.key),
   );
   assert.match(d.definitions.opened, /cold_start_began 2026-06-17/);
+  assert.match(
+    d.definitions.pastLoading,
+    /ever sent splash_hidden or screen_content_rendered — the Daily card's "past_loading" condition \(first organic event: splash_hidden 2026-06-08, screen_content_rendered 2026-06-17\)/,
+  );
   assert.match(
     d.definitions.loggedInCardRule,
     /onboarding_completed \(signed_in\) 2026-06-20/,

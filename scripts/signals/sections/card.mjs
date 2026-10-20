@@ -62,7 +62,7 @@ export const DEFINITIONS = {
   people:
     'distinct installs (PostHog person_id) with any event on a production build of active-rollout.json card.builds, from the window start (startedAt) to run time; lab excluded; iPadOS = iOS; an install with no $os_name counts as Android, as the card does. installed = those of them with Application Installed or Application Updated in the window (not store downloads)',
   journey:
-    'installs on the production builds that reached each step in the window (the union of the step events): Opened = cold_start_began; Past loading = splash_hidden; Logged in = sign_in_succeeded, or onboarding_completed with signed_in = true (a floor: PostHog does not know who is already signed in); Started = playback_started or mushaf_page_opened; Really used = meaningful_listen, mushaf_page_read or playback_completed',
+    'installs on the production builds that reached each step in the window (the union of the step events): Opened = cold_start_began; Past loading = splash_hidden or screen_content_rendered; Logged in = sign_in_succeeded, or onboarding_completed with signed_in = true (a floor: PostHog does not know who is already signed in); Started = playback_started or mushaf_page_opened; Really used = meaningful_listen, mushaf_page_read or playback_completed',
   active:
     'distinct installs with any event, all versions, lab excluded, in the trailing 24 hours (dau), 7 days (wau) and 30 days (mau) that end at run time (Today), 1 day before (Yesterday) and 2 days before (Day before)',
   usage:

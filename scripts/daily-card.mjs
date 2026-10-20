@@ -163,7 +163,15 @@ const STEPS = [
     events: ['Application Installed', 'Application Updated'],
   },
   {key: 'opened', label: 'Opened', events: ['cold_start_began']},
-  {key: 'past_loading', label: 'Past loading', events: ['splash_hidden']},
+  // Past loading = a first screen rendered: splash_hidden OR
+  // screen_content_rendered, the cold-start completion that ColdStartBeganProps
+  // (services/analytics/qariahEvents.ts) defines. scripts/lib/ab-card.mjs and
+  // the engagement funnel (active-rollout.json) use the same two events.
+  {
+    key: 'past_loading',
+    label: 'Past loading',
+    events: ['splash_hidden', 'screen_content_rendered'],
+  },
   {
     key: 'logged_in',
     label: 'Logged in',
