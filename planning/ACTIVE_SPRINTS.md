@@ -34,7 +34,7 @@ Every active sprint declares the following at kickoff:
 ## Active
 
 ### Sprint 48 — Listen tab: new recitations, and Phase 1 local notifications
-- **Status:** Active (kickoff 2026-10-20; scope approved at GATE 1 on 2026-10-19, re-evaluated 2026-10-20). Autonomous run through `qariah-sprint-run`.
+- **Status:** Closing (all 21 tasks done 2026-10-20; whole-branch `/code-review` high: 4 findings, 3 fixed in `d3841d99`, 1 → handoff + TECH_DEBT; `/security-review`: no findings). Kickoff 2026-10-20; scope approved at GATE 1 on 2026-10-19, re-evaluated 2026-10-20. Autonomous run through `qariah-sprint-run`.
 - **Branch:** `sprint-48-qariah-listen-notifications`, base `qariah-main @ 2266d0f4` (the files outside `.claude/` in `2cd4243e`; the real merge waits for the owner's pinned-origin check in the app).
 - **Worktree:** `.claude/worktrees/loving-chatelet-dbeb8c` under the main checkout (the session worktree).
 - **Stories:** S48.0 upstream absorption at `5a813e23` (#637) · S48.1 Trending removed · S48.2 catalog `added_at` + #302 · S48.3 "Newly Added" recitations + #314 · S48.4 ops console (#301) · S48.5 RFC-023 draft · S48.6 the local-notification engine · S48.7 the Notifications page · S48.8 the new-features notification + the What's New entry · S48.9 #303, #307, #317, #646, #636. Plan: `planning/sprint-48-plan.md`.
