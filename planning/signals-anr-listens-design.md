@@ -126,3 +126,28 @@ against the limit, the daily chart and "Done" when `ended`.
    the focus `metric` kind; the `listens` shape, the top-12 rule and suppression; the page renders; country hidden.
 3. Live: the card from live data (dry), a snapshot run, the page on the fixture and in production, and a recount of
    the v1-before block and three split totals by hand.
+
+## Decisions from the test-plan review (2026-10-20)
+
+These replace any text above that disagrees.
+
+| Gaps | Decision |
+|---|---|
+| G-C1, G-M1, G-M2 | "Users who froze" = distinct users over the 7 days (one query over all production releases, the union, not a sum). `from`/`to` are UTC dates `YYYY-MM-DD`, both included. A share prints only when the count is 5 or more; 1–4 prints "fewer than 5 of N users froze" with no share; 0 prints "0 of N users froze (0%)" (G-C7). The example numbers above are only an example. |
+| G-C2–G-C4, G-R3 | The stop line goes directly under the header, one line per FAILED condition, named by its label, max 44 columns (`⛔ A/B: <label> FAILED · see page`). While `active` is true and the blocking check has NO DATA, it prints `A/B check: no data`. The routine reports the FREEZES block and these lines. |
+| G-C5, G-P4 | `week.android.byBuild` (and `week.ios.byBuild`) = `[{build, users, frozeUsers}]`, newest build first. The per-build card line prints only while a staged rollout runs; the "fewer than 5" rule applies. The page's Details table reads it. |
+| G-C6, G-J1, G-M3, G-V3 | A source that fails prints `unavailable` in place of its numbers on its own line ("Android  unavailable", "Google's score unavailable"). In JSON: `week.android = {unavailable: true, reason}`. A week where Sentry missed days (the existing observed-days check) or with 0 session users is unavailable. |
+| G-C8 | `--ab` still prints the old A/B section (a diagnostic). `--no-ab` stays and does nothing. |
+| G-G1–G-G3, G-P3 | Google's score prints with 2 decimals everywhere ("2.19%"), labelled with its window ("7-day", "28-day", "day"). OVER when the rate rounded to 4 decimals is above 0.0047; exactly 0.47% is UNDER. |
+| G-G4 | The card's Google line pools the production versionCodes (`card.builds`), not every v2 versionCode. |
+| G-G5 | The page's 28-day chart uses the focus `metric` series. |
+| G-V1, G-V2 | Exact integer arithmetic: with a/b this week and c/d the week before, BETTER when 5·a·d ≤ 4·c·b, WORSE when 5·a·d ≥ 6·c·b, else SAME. TOO FEW when a < 5 and c < 5. Last week 0 and this week 5 or more → WORSE. |
+| G-P1, G-P2 | The verdict is in the JSON (`week.<platform>.verdict`), computed by the script; the page shows it and computes nothing. The tiles show the share with 1 decimal, as the card does (an exception to the page's whole-percent rule, for these tiles only). |
+| G-F1–G-F3 | A `metric` focus file needs `kind`, `title`, `metric: "playAnrRate"`, `platform: "Android"`, `limit` (0–1), `endCondition`, `setBy`, `setAt`; the versionCodes come from `card.builds`. `ended` is false when the 28-day rate is null; true when the rate rounded to 4 decimals is below `limit`. The builder documents the field names in the contract file. |
+| G-L2, G-L3 | Every array has the length of `days` (zeros before v2's first event). The `version` split is v2 only; the page says "v1 has no device or version data". |
+| G-L4, G-L10 | Daily play counts use the cell rule (1–4 → "<5"), not the installs-behind rule. The section also gives **exact cumulative arrays** (`cumulative`), computed in the script, with the cell rule applied to each cumulative value; the page draws them, so no total reads "at least". |
+| G-L5–G-L7 | Country picks its top 12 on v1 and v2 together. `other` is always present. A split uses each event's own properties. |
+| G-L8, G-L9 | The dated v1 days start at the first dated record (2026-03-10); `v1Before.through` is the day before it; the 2022 documents count inside `v1Before`. `v1Before` = lifetime total − dated plays, both read in the same run; new plays add to both, so a rerun keeps it about the same. |
+| G-D6 | Country is computed in the snapshot. While the privacy policy does not cover location and IP, **the API removes `listens.splits.country`** before it sends the file (a server-side switch, default off), and the page hides it. The snapshot's `rules.privacy` text says so. |
+| G-R1, G-R2 | `active-rollout.json` is updated (PR #641: `active: false`, 100%). The BLOCKING copy rules in the routine prompt, the triage-loop skill and `rampCheck` change to the new card. |
+| G-X1 | `setAt` is 2026-10-19. |
