@@ -103,6 +103,10 @@ export function abQueries({build, flag, since}) {
       event = '$feature_flag_called' AND properties.$feature_flag = ${sqlList([flag])},
         toString(properties.$feature_flag_response),
       '')`;
+  // past_splash = a first screen rendered: splash_hidden OR
+  // screen_content_rendered, the cold-start completion that ColdStartBeganProps
+  // (services/analytics/qariahEvents.ts) defines. splash_hidden alone counted
+  // short onboarding bounces as splash hangs (7 devices on build 2027).
   const perDevice = `SELECT distinct_id,
        max(event = 'boot_risk_enrolled') AS enrolled,
        argMaxIf(${assigned}, timestamp, ${assigned} IN ('treatment', 'control')) AS arm,
@@ -111,7 +115,7 @@ export function abQueries({build, flag, since}) {
            OR properties.prev_process_boot_splash_mode = 'fallback') AS fallback,
        max(event = 'splash_stalled') AS stalled,
        max(event = 'cold_start_began') AS opened,
-       max(event = 'splash_hidden') AS past_splash
+       max(event IN ('splash_hidden', 'screen_content_rendered')) AS past_splash
      FROM events
      WHERE ${scope}
      GROUP BY distinct_id
@@ -251,7 +255,7 @@ export function renderAbCard(model) {
     ),
   );
   const noBoot = Object.values(g).reduce((n, x) => n + x.noBoot, 0);
-  if (noBoot) L.push(`  never got past the splash: ${noBoot} devices`);
+  if (noBoot) L.push(`  no first screen rendered: ${noBoot} devices`);
   L.push(...renderAbSentry(model.sentry));
   L.push('  crash-free rate, past-splash: see report');
   return L;

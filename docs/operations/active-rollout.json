@@ -66,7 +66,7 @@
       {
         "id": "past-splash-rate-vs-1717",
         "blocking": false,
-        "check": "Per-user past_splash reach (engagement funnel: launched = cold_start_began, past_splash = splash_hidden) for build 2027 against build 1717 in the same window (scripts/rollout-engagement.mjs per-build output).",
+        "check": "Per-user past_splash reach (engagement funnel: launched = cold_start_began, past_splash = splash_hidden or screen_content_rendered) for build 2027 against build 1717 in the same window (scripts/rollout-engagement.mjs per-build output).",
         "tooFew": "fewer than 30 organic 2027 users in the window",
         "reportAs": "OK, or BELOW when 2027's rate is more than 5 percentage points below 1717's. Report only (owner 2026-10-11). On BELOW, also report how many of the missing users are boot_risk devices.",
         "bias": "2027 connects analytics at module load, so it counts users whose every launch stalled; 1717 dropped most of those events. A small shortfall on 2027 can therefore be measurement, not a worse boot."
@@ -264,7 +264,8 @@
       {
         "step": "past_splash",
         "events": [
-          "splash_hidden"
+          "splash_hidden",
+          "screen_content_rendered"
         ]
       },
       {
@@ -297,7 +298,7 @@
         ]
       }
     ],
-    "funnelNote": "Per-USER reach at each step (count DISTINCT person_id), never event-count ratios \u2014 raw ratios mislead at beta scale (the #149 measurement-artifact class). `past_splash` earns its slot twice over: a cohort that launches but never fires `splash_hidden` IS the cold-start hang showing up as population data instead of a single Sentry warning.",
+    "funnelNote": "Per-USER reach at each step (count DISTINCT person_id), never event-count ratios \u2014 raw ratios mislead at beta scale (the #149 measurement-artifact class). `past_splash` earns its slot twice over: a cohort that launches but fires neither `splash_hidden` nor `screen_content_rendered` IS the cold-start hang showing up as population data instead of a single Sentry warning.",
     "thresholds": {
       "zeroValueCohortMinUsers": 5,
       "cohortValueRatioFloor": 0.35,
