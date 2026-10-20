@@ -42,8 +42,13 @@
  *   3. Walk back from the newest version while each version matches. The
  *      oldest version of that unbroken run gives the date. So a range change
  *      or a gap (the surah not listed) starts a new recitation, as in the ops
- *      console. A recitation that has been in every version since the oldest
- *      one gets the date of the oldest version.
+ *      console.
+ *      A run that starts at the OLDEST version read means that the recitation
+ *      is older than the history: its true date is unknown, but no later than
+ *      the date of that version. It gets the rewayah `created_at` as a UTC
+ *      date when that is valid and not later than the oldest version's date,
+ *      else the oldest version's date (the plan: "a recitation older than the
+ *      history gets its rewayah created_at").
  *   4. No run (the newest version does not list it): the rewayah `created_at`
  *      as a UTC date. When that is missing, invalid or later than today: the
  *      date of the oldest version read. (`transform` refuses a live catalog
@@ -258,7 +263,12 @@ export function computeAddedAt(liveReciters, history, options = {}) {
   const oldest = versions[0] ?? null;
 
   const report = {
+    // The run starts after the oldest version: that version's date.
     fromHistory: 0,
+    // The run starts at the oldest version (older than the history).
+    oldestFromCreatedAt: 0,
+    oldestAtOldestDate: 0, // `created_at` missing, invalid or later
+    // No run (a safety net; see rule 4).
     fromCreatedAt: 0,
     fromOldestVersion: 0,
     rowsAdded: 0,
@@ -280,13 +290,22 @@ export function computeAddedAt(liveReciters, history, options = {}) {
   const dateFor = (reciter, rewayah, surah, liveRange) => {
     const key = `${reciter.id}|${rewayah.id}`;
     const hit = runStart(versions, key, surah, liveRange);
+    const created = utcDate(rewayah.created_at);
     if (hit) {
-      report.fromHistory++;
       report.stampedByVersion[hit.version] =
         (report.stampedByVersion[hit.version] ?? 0) + 1;
-      return {date: hit.date, source: `v${hit.version}`};
+      if (hit !== oldest) {
+        report.fromHistory++;
+        return {date: hit.date, source: `v${hit.version}`};
+      }
+      // Older than the history (rule 3).
+      if (created && created <= hit.date) {
+        report.oldestFromCreatedAt++;
+        return {date: created, source: `v${hit.version} created_at`};
+      }
+      report.oldestAtOldestDate++;
+      return {date: hit.date, source: `v${hit.version} date`};
     }
-    const created = utcDate(rewayah.created_at);
     if (created && created <= today) {
       report.fromCreatedAt++;
       return {date: created, source: 'created_at'};
@@ -395,11 +414,11 @@ export function newestStamped(report, count = NEWEST_SHOWN) {
 
 /** One line per finding, for the console and the R2 audit detail. */
 export function formatReport(report, fetchInfo = null) {
-  const atOldest = report.oldestVersion
-    ? (report.stampedByVersion[report.oldestVersion.version] ?? 0)
-    : 0;
+  const oldestName = report.oldestVersion
+    ? `v${report.oldestVersion.version}`
+    : 'the oldest version';
   const lines = [
-    `stamped from history ${report.fromHistory} (of these, ${atOldest} in every version since the oldest one), from rewayah created_at ${report.fromCreatedAt}, from the oldest version (no valid created_at) ${report.fromOldestVersion}`,
+    `stamped with a version date (run starts after ${oldestName}) ${report.fromHistory}; in every version since ${oldestName} (older than the history): from rewayah created_at ${report.oldestFromCreatedAt}, at the ${oldestName} date (created_at missing, invalid or later) ${report.oldestAtOldestDate}; no run: from created_at ${report.fromCreatedAt}, from the oldest version date ${report.fromOldestVersion}`,
     `rows added for complete surahs ${report.rowsAdded}; rows that already had added_at ${report.alreadyDated} (invalid ${report.alreadyDatedInvalid}); orphan rows ${report.orphanRows}; duplicate rows ${report.duplicateRows}`,
   ];
   if (fetchInfo) {

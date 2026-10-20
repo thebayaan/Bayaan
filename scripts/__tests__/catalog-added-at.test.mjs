@@ -83,12 +83,14 @@ const w1 = {
   3: rewayah('w1', [1, 2, 3], [partial(2, 1, 20)]),
 };
 // W4 (reciter B): the same in every version, with an orphan row (surah 9).
+// Its created_at is later than v1, so it cannot date the rows that v1 has.
 const w4Rows = [full(1), partial(4, 1, 5), partial(9, 1, 3)];
 const w4 = () =>
   rewayah(
     'w4',
     [1, 2, 4, 7],
     w4Rows.map(r => ({...r})),
+    {created_at: '2026-07-01T00:00:00.000Z'},
   );
 // W5 (reciter B): surah 6 is listed in v1, not in v2, then again from v3.
 // Its rows have a second row for the same surah.
@@ -97,12 +99,18 @@ const w5 = list =>
   rewayah('w5', list, list.length ? w5Rows.map(r => structuredClone(r)) : []);
 // W6 (reciter C): every row already has a date.
 const w6 = () => rewayah('w6', [1], [{...full(1), added_at: '2026-01-01'}]);
+// W7 (reciter B): in every version, with no created_at.
+const w7 = () => {
+  const w = rewayah('w7', [3], []);
+  delete w.created_at;
+  return w;
+};
 
 function version(n) {
   const w1n = w1[Math.min(n, 3)];
   return [
     reciter(RA, 'reciter-a', [structuredClone(w1n)]),
-    reciter(RB, 'reciter-b', [w4(), w5(n === 2 ? [] : [6])]),
+    reciter(RB, 'reciter-b', [w4(), w5(n === 2 ? [] : [6]), w7()]),
     reciter(RC, 'reciter-c', [w6()]),
   ];
 }
@@ -148,22 +156,63 @@ test('a range change in v3 is a new recitation: the v3 date', () => {
   });
 });
 
-test('no surah_metadata in v1 (range unknown) matches: the v1 date', () => {
+test('a row in every version since v1 (range unknown in v1) gets the older rewayah created_at', () => {
   const {reciters} = run();
   assert.deepEqual(rowsOf(reciters, 0, 'w1')[0], {
     surah: 1,
     is_full: true,
-    added_at: D1,
+    added_at: '2020-01-02',
   });
-  // The full rows of W1, in surah order.
+  // The full rows of W1, in surah order: rows from v2 and v3 keep the
+  // version date.
   assert.deepEqual(
     rowsOf(reciters, 0, 'w1').map(r => [r.surah, r.added_at]),
     [
-      [1, D1],
+      [1, '2020-01-02'],
       [2, D3],
       [3, D2],
     ],
   );
+});
+
+test('a row in every version since v1 gets the v1 date when created_at is later than v1', () => {
+  const {reciters} = run();
+  assert.deepEqual(
+    rowsOf(reciters, 1, 'w4')
+      .filter(r => r.surah !== 1 && r.surah !== 9)
+      .map(r => [r.surah, r.added_at]),
+    [
+      [2, D1],
+      [4, D1],
+      [7, D1],
+    ],
+  );
+});
+
+test('a row in every version since v1 gets the v1 date when created_at is missing', () => {
+  const {reciters} = run();
+  assert.deepEqual(rowsOf(reciters, 1, 'w7'), [
+    {surah: 3, is_full: true, added_at: D1},
+  ]);
+});
+
+test('a created_at on the day of v1 is not later than v1: it is used', () => {
+  const rec = () => [
+    reciter(RA, 'reciter-a', [
+      rewayah('w8', [1], [], {created_at: '2026-05-16T23:00:00.000Z'}),
+    ]),
+  ];
+  const {reciters, report} = computeAddedAt(
+    rec(),
+    [
+      {version: 1, date: D1, reciters: rec()},
+      {version: 2, date: D2, reciters: rec()},
+    ],
+    {today: TODAY},
+  );
+  assert.equal(reciters[0].rewayat[0].surah_metadata[0].added_at, D1);
+  assert.equal(report.oldestFromCreatedAt, 1);
+  assert.equal(report.stamped[0].source, 'v1 created_at');
 });
 
 test('a surah that the catalog removed and then lists again is new from its return', () => {
@@ -203,15 +252,17 @@ test('an existing added_at is kept; an orphan row is left alone; new rows go in 
 
 test('the report counts each kind of row', () => {
   const {report} = run();
-  assert.equal(report.fromHistory, 7);
-  assert.equal(report.fromCreatedAt, 1);
-  assert.equal(report.fromOldestVersion, 1);
-  assert.equal(report.rowsAdded, 6);
+  assert.equal(report.fromHistory, 3); // W1 surahs 2 and 3, W5 surah 6
+  assert.equal(report.oldestFromCreatedAt, 1); // W1 surah 1
+  assert.equal(report.oldestAtOldestDate, 4); // W4 surahs 2, 4, 7; W7 surah 3
+  assert.equal(report.fromCreatedAt, 1); // W2
+  assert.equal(report.fromOldestVersion, 1); // W3
+  assert.equal(report.rowsAdded, 7);
   assert.equal(report.alreadyDated, 2);
   assert.equal(report.alreadyDatedInvalid, 0);
   assert.equal(report.orphanRows, 1);
   assert.equal(report.duplicateRows, 1);
-  assert.deepEqual(report.stampedByVersion, {1: 4, 2: 1, 3: 2});
+  assert.deepEqual(report.stampedByVersion, {1: 5, 2: 1, 3: 2});
   assert.deepEqual(report.oldestVersion, {version: 1, date: D1});
   assert.deepEqual(report.newestVersion, {version: 4, date: D4});
 });
@@ -280,8 +331,8 @@ test('a second run changes nothing', () => {
   assert.deepEqual(second.reciters, first);
   assert.equal(second.report.fromHistory, 0);
   assert.equal(second.report.rowsAdded, 0);
-  // 9 stamped + 2 that had a date: the first row of each listed surah.
-  assert.equal(second.report.alreadyDated, 11);
+  // 10 stamped + 2 that had a date: the first row of each listed surah.
+  assert.equal(second.report.alreadyDated, 12);
 });
 
 test('rangeKey follows the ops console: partial only with is_full false and a range', () => {
@@ -320,12 +371,13 @@ test('newestStamped and formatReport list the newest recitations first', () => {
       [D3, 'w1', 2],
       [D3, 'w5', 6],
       [D2, 'w1', 3],
-      [D1, 'w1', 1],
       [D1, 'w3', 7],
       [D1, 'w4', 2],
       [D1, 'w4', 4],
       [D1, 'w4', 7],
+      [D1, 'w7', 3],
       ['2021-06-07', 'w2', 5],
+      ['2020-01-02', 'w1', 1],
     ],
   );
   const lines = formatReport(report, {
@@ -336,16 +388,22 @@ test('newestStamped and formatReport list the newest recitations first', () => {
     undated: [],
     clamped: [],
   });
+  assert.match(lines[0], /version date \(run starts after v1\) 3;/);
   assert.match(
     lines[0],
-    /stamped from history 7 \(of these, 4 in every version/,
+    /since v1 \(older than the history\): from rewayah created_at 1, at the v1 date \(created_at missing, invalid or later\) 4;/,
   );
-  assert.match(lines[0], /from rewayah created_at 1/);
-  assert.match(lines[1], /rows added for complete surahs 6/);
+  assert.match(
+    lines[0],
+    /no run: from created_at 1, from the oldest version date 1$/,
+  );
+  assert.match(lines[1], /rows added for complete surahs 7/);
   assert.match(lines[1], /orphan rows 1/);
   assert.match(lines[2], /4 versions read \(v1-v4\), missing 0/);
   assert.match(lines.at(-1), /^newest stamped: 2026-06-01 aaaaaaaa/);
   assert.match(lines.at(-1), /surah 2 ayat 1-20 \[v3\]/);
+  assert.match(lines.at(-1), /surah 1 \[v1 created_at\]$/);
+  assert.match(lines.at(-1), /surah 3 \[v1 date\];/);
 });
 
 test('utcDate and isIsoDate', () => {
