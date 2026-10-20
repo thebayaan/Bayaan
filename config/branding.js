@@ -207,7 +207,11 @@ const branding = {
     {id: 'country', enabled: true}, // Section title "Browse by Country"
     {id: 'full-recording', enabled: true}, // Section title "Full Quran" (Sprint 26 rename from "Full Recording")
     {id: 'trending', enabled: false}, // owner turned it off 2026-10-18 (Sprint 48); was auto-hide on empty R2 JSON
-    {id: 'newly-added', enabled: true},
+    // Sprint 48: "Newly Added" lists recitations (the newest surahs by the
+    // catalog's `added_at`), not reciters. The reciter row stays registered,
+    // switched off, so it can come back with one flag.
+    {id: 'newly-added', enabled: false},
+    {id: 'newly-added-recitations', enabled: true}, // Section title "Newly Added"; auto-hide while no recitation has an `added_at`
     {id: 'honored', enabled: true},
     {id: 'paradise', enabled: true},
     // ----- Hidden per user direction (Sprint 26 — translations + favorites) -----

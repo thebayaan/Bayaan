@@ -35,7 +35,7 @@ export interface BrandingCatalogConfig {
  * `Branding.homeRowConfig`. Unknown ids are ignored (forward-compat for forks
  * that haven't been updated when a new row is added upstream).
  *
- * Qariah extends the upstream base set (12 ids, PR #260) with 8 fork-only ids
+ * Qariah extends the upstream base set (12 ids, PR #260) with 9 fork-only ids
  * covering its curated catalog surfaces.
  */
 export type HomeRowId =
@@ -59,6 +59,7 @@ export type HomeRowId =
   | 'honored'
   | 'paradise'
   | 'newly-added'
+  | 'newly-added-recitations'
   | 'full-recording'
   | 'trending'
   | 'most-played';

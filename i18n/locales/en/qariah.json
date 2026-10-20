@@ -18,7 +18,9 @@
   "a11y": {
     "openNotes": "Open Notes",
     "sharePage": "Share page",
-    "removeFromQueue": "Remove from queue"
+    "removeFromQueue": "Remove from queue",
+    "playRecitation": "Play {{surah}} by {{reciter}}",
+    "playRecitationRange": "Play {{surah}}, {{range}}, by {{reciter}}"
   },
   "listenTop": {
     "eyebrow": "START LISTENING",

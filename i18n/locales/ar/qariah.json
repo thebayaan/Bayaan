@@ -18,7 +18,9 @@
   "a11y": {
     "openNotes": "فتح الملاحظات",
     "sharePage": "مشاركة الصفحة",
-    "removeFromQueue": "إزالة من قائمة الانتظار"
+    "removeFromQueue": "إزالة من قائمة الانتظار",
+    "playRecitation": "تشغيل سورة {{surah}} بصوت {{reciter}}",
+    "playRecitationRange": "تشغيل سورة {{surah}}، {{range}}، بصوت {{reciter}}"
   },
   "listenTop": {
     "eyebrow": "ابدأ الاستماع",

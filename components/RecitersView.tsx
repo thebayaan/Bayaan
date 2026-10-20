@@ -73,6 +73,8 @@ import {
 import {SuperCategory} from '@/types/adhkar';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
+// Qariah (Sprint 48): the "Newly Added" row of recitations.
+import {NewlyAddedRecitationsRow} from '@/components/listen/NewlyAddedRecitationsRow';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
@@ -1006,6 +1008,11 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           theme={theme}
         />
       ) : null,
+
+    // Qariah (Sprint 48): recitations, not reciters. The row renders nothing
+    // when the catalog has no dated recitations, and recomputes on each
+    // catalog refill (components/listen/NewlyAddedRecitationsRow.tsx).
+    'newly-added-recitations': <NewlyAddedRecitationsRow />,
 
     'full-recording':
       fullRecordingReciters.length > 0 ? (

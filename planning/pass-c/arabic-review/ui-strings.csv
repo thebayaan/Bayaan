@@ -501,6 +501,10 @@ i18n/qariahCatalog.ts getTranslationLanguageName",English,الإنجليزية,"
 i18n/qariahCatalog.ts getTranslationLanguageName",Spanish,الإسبانية,"Added after Sprint 47 (TECH_DEBT #304). A catalog Reciter.translation value on the translation cards, the Browse title and the reciter chip ("الترجمة {{language}}").",high,,
 312,P. Proposed new strings,"qariah:languages.russian (NEW)
 i18n/qariahCatalog.ts getTranslationLanguageName",Russian,الروسية,"Added after Sprint 47 (TECH_DEBT #304). A catalog Reciter.translation value on the translation cards, the Browse title and the reciter chip ("الترجمة {{language}}").",high,,
+313,P. Proposed new strings,"qariah:a11y.playRecitation (NEW)
+components/cards/RecitationCard.tsx",Play {{surah}} by {{reciter}},تشغيل سورة {{surah}} بصوت {{reciter}},"Added in Sprint 48 Task 9. The accessibility label of a recitation card on the ""Newly Added"" Listen row. The wording of upstream home:randomHero.playing (""تشغيل سورة {{surah}} بصوت {{reciter}}""); بصوت is the same for a woman or a man.",high,,
+314,P. Proposed new strings,"qariah:a11y.playRecitationRange (NEW)
+components/cards/RecitationCard.tsx","Play {{surah}}, {{range}}, by {{reciter}}","تشغيل سورة {{surah}}، {{range}}، بصوت {{reciter}}","Added in Sprint 48 Task 9. The accessibility label of a recitation card on the ""Newly Added"" Listen row. The wording of upstream home:randomHero.playing (""تشغيل سورة {{surah}} بصوت {{reciter}}""); بصوت is the same for a woman or a man. A partial recording: {{range}} is qariah:ayahRange.single or .range (for example ""الآيات {{from}}–{{to}}""). The Arabic comma is ،.",high,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters
