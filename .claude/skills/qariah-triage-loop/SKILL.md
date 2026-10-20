@@ -334,13 +334,17 @@ failure here (the v1→v2 data migration) never files an issue at all.
      `ownerDecision2026_10_11_blocking`). There are three: `treatment-anr` (an ANR in a
      treatment process before it reached the reveal, while the non-blocking splash ran),
      `new-crash-class-on-2027` (a crash that 2027 caused)
-     and `crash-guard-fallback-launches` (the treatment boot failed). The card's `ANRs 2027`
-     section prints them in its `BLOCKING` lines: a totals line
-     (`BLOCKING · <n> pass · <n> fail · <n> not judged`), then each condition with `PASS`,
-     `FAIL`, `TOO FEW` or `NO DATA` and its denominator. Copy those lines. Never count the conditions by
-     hand: on 2026-10-10 a hand count put "2 pass 2 fail" on the card.
+     and `crash-guard-fallback-launches` (the treatment boot failed). Since 2026-10-20 the card
+     prints only stop lines for them, directly under `FREEZES (ANR) · last 7 days`:
+     `⛔ A/B: <label> FAILED · see page` for each condition that FAILED, and `A/B check: no data`
+     when a condition has no data. Copy those lines word for word (none: write
+     `A/B · no blocking condition failed`). For the counts, run `node scripts/daily-card.mjs --ab`:
+     its `BLOCKING` lines are a totals line (`BLOCKING · <n> pass · <n> fail · <n> not judged`),
+     then each condition with `PASS`, `FAIL`, `TOO FEW` or `NO DATA` and its denominator. Copy
+     those lines. Never count the conditions by hand: on 2026-10-10 a hand count put "2 pass
+     2 fail" on the card.
    - Report every other finding separately, under the blocking lines: the `OTHER`
-     lines of the card's `ANRs 2027` section (a treatment ANR after the reveal, for example QARIAHV2-3J on
+     lines of the `--ab` output (a treatment ANR after the reveal, for example QARIAHV2-3J on
      2026-10-11), each Sentry issue that is not a FAIL with its tag, and the conditions with
      `blocking: false` (`crash-free-gate`, `past-splash-rate-vs-1717`), as `OK`, `BELOW` or `TOO FEW` with
      the denominator. They never FAIL the ramp and never count in the ramp question. Exclude
@@ -349,7 +353,7 @@ failure here (the v1→v2 data migration) never files an issue at all.
    - A blocking `FAIL` goes to the first line of the report the same day, with the question
      "halt 2027?". Do not wait for the decision date.
    - `new-crash-class-on-2027` judges cause, not timing (`scripts/lib/ab-card.mjs`
-     `judgeFirstSeen`). The card tags each Sentry issue first seen on 2027: `2027` (a frame in a
+     `judgeFirstSeen`). The `--ab` output tags each Sentry issue first seen on 2027: `2027` (a frame in a
      file 2027 changed) and `repeat` (no in-app frame, 2 or more users) block; `not 2027` (old
      code that 1717 also runs), `ANR` (an ANR: `treatment-anr` judges it) and `watch` (no
      in-app frame, one user) do not. Name each one on its own line with its tag. On
