@@ -240,6 +240,13 @@ export default function NotificationsSettingsScreen() {
           IOS_PERMISSION_REQUEST,
         );
         if (mountedRef.current) setPermission(next);
+        // A grant registers the background task and schedules the Al-Kahf
+        // reminder now, not at the next start (S48.6).
+        if (next.granted || next.status === 'granted') {
+          const {syncNotifications} =
+            require('@/services/notifications/notificationsSync') as typeof import('@/services/notifications/notificationsSync');
+          void syncNotifications('permission_granted');
+        }
         return;
       } catch (error) {
         // Fall through: the system settings can still turn them on.

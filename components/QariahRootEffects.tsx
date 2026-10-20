@@ -47,6 +47,7 @@ import {
 import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
 import {useForegroundAnnouncementRecord} from '@/services/notifications/useForegroundAnnouncementRecord';
 import {useQariahNotifications} from '@/services/notifications/useQariahNotifications';
+import {NotificationSoftPrompt} from '@/components/notifications/NotificationSoftPrompt';
 
 /**
  * The effects that ran BEFORE AnalyticsConnector's connect effect.
@@ -311,6 +312,8 @@ export function QariahRootEffects({
       <QariahPreConnectEffects />
       {children}
       <QariahPostConnectEffects />
+      {/* @ai Sprint 48 (S48.6): the iOS notification card (a Modal). */}
+      <NotificationSoftPrompt />
     </>
   );
 }

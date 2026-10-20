@@ -91,6 +91,9 @@ jest.mock('@/hooks/useBackgroundPlaybackPrompt', () => ({
 jest.mock('@/services/notifications/useForegroundAnnouncementRecord', () => ({
   useForegroundAnnouncementRecord: mockEffectHook('announcement_record'),
 }));
+jest.mock('@/components/notifications/NotificationSoftPrompt', () => ({
+  NotificationSoftPrompt: () => null,
+}));
 jest.mock('@/services/notifications/useQariahNotifications', () => ({
   useQariahNotifications: mockEffectHook('qariah_notifications'),
 }));
