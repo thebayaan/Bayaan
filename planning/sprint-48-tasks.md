@@ -108,7 +108,7 @@ a recitation older than v1); then `node scripts/catalog-r2-mutate.mjs --transfor
 **Test cases:** none.
 **Fork-discipline flags:** none (Qariah script). The dry run reads R2 and writes nothing.
 
-- [ ] Task 6
+- [x] Task 6 — `038d2f66` + `a47a0839` (rows first seen in v1 get the rewayah `created_at`); read-only dry run v92 → v93: 1,595 rows dated (82 from versions, 1,513 from `created_at`), 140 rows added for complete surahs, 1 orphan row left; contract test 12/12 on the output; 725 script tests. Review before the write: running
 
 ### Task 7: Write the next catalog version and update the bundled catalog (controller)
 
@@ -138,7 +138,7 @@ skips a rewayah or a reciter that the catalog marks archived, if such a flag exi
 **Test cases:** LST-02 both, LST-03 agent, LST-04 agent, LST-05 agent.
 **Fork-discipline flags:** upstream file, additive function → ledger row.
 
-- [ ] Task 8
+- [x] Task 8 — `ec4e0cdf` + review fix `a6c3532e` (loops over `surah_list`; window, fill to 10, stable order; no throw on a huge `windowDays`; 22 tests)
 
 ### Task 9: The "Newly Added" row shows recitations
 
@@ -150,7 +150,14 @@ enable it and set `newly-added` to `enabled: false`. The row renders `getNewlyAd
 surah name (Arabic in Arabic mode), the reciter name (`getReciterDisplayName`), the reciter photo and the ayah range
 (`formatAyahRange`). A tap does what `BrowseReciters.handleRecitationPress` does (`createTracksForReciter`,
 `updateQueue`, `play`, `startNewChain`, `expandPlayerSheet`); put that sequence in a Qariah helper, and do not
-change the upstream file. Row title: `qariah:homeRows.newlyAdded`. New strings go through the review CSV (section P,
+change the upstream file. Cap the row at 20 cards, with at most 3 cards for each reciter (one new reciter with many surahs must not fill
+the row; tester #555 asked for mixed reciters); keep the date order otherwise. The row must recompute when the
+catalog is filled again: `isInitialized` flips only once, but `populateReciters` (`services/dataService.ts:115-121`)
+refills `RECITERS` in place on the cache path, the bundled seed, the background refresh and the version poll. Add a
+signal that changes on every fill (for example a counter in `useReciterStore` that `populateReciters` bumps, or a
+subscriber list on `markRecitersUpdated` read with `useSyncExternalStore`), and key the `useMemo` on it (review of
+`ec4e0cdf`). Prefer the smallest change in upstream files; record it in the ledger.
+Row title: `qariah:homeRows.newlyAdded`. New strings go through the review CSV (section P,
 with a suggested Arabic) and `node scripts/i18n-qariah-from-review.mjs`.
 **Acceptance (Tier 0):** tsc; the branding invariant test (the new id is in the type and the config); a debug launch
 on the emulator shows the row with recitations, and a tap on a partial recitation opens the player with the ayah
@@ -159,7 +166,7 @@ list at `range.from`.
 **Test cases:** LST-02 both, LST-03 agent, LST-04 agent, LST-05 agent; I18N-01 agent, I18N-02 agent, I18N-05 agent; FLG-01 agent.
 **Fork-discipline flags:** divergence in `RecitersView.tsx` (already Qariah-changed) → upstream-first check; new card file → ledger row.
 
-- [ ] Task 9
+- [x] Task 9 — `83940475` (refill signal) + `64647001` (row, card, tap helper); full Jest 367 suites / 4,141 tests; emulator: the empty row hides; row with data + a partial tap queued until after Task 7. Review: running
 
 ### Task 10: Fix the Listen rows on the first Arabic launch on iOS (TECH_DEBT #314)
 
@@ -189,7 +196,7 @@ inside the function that uses it (`:57`), with a short comment.
 **Test cases:** LST-03 agent.
 **Fork-discipline flags:** none (Qariah file).
 
-- [ ] Task 11
+- [x] Task 11 — `7ef8cafa` (lazy `require`; 2 new tests fail on the old code; 248 tests pass)
 
 ### Task 12: Render test for the `PlayerContent` queue insets (TECH_DEBT #307)
 
@@ -202,7 +209,7 @@ controls; assert that `QueueList` gets `contentPaddingTop = insets.top + moderat
 **Test cases:** none (a test only).
 **Fork-discipline flags:** none.
 
-- [ ] Task 12
+- [x] Task 12 — `ee2bb0a8` (6 tests; 10 mutations of the wiring each fail at least one test; `jest components/player` 183 pass)
 
 ### Task 13: Keep lab devices out of the triage bot's `deeplink-dropped` issues (#646, #636)
 
@@ -217,7 +224,7 @@ crash-free) with a comment each.
 **Test cases:** none.
 **Fork-discipline flags:** none (Qariah script).
 
-- [ ] Task 13
+- [x] Task 13 — `754a007c` (`scripts/lib/triage-lab-gate.mjs`; all-lab message issues skipped, mixed ones get a lab line, crashes unchanged; 700 script tests pass). #646 and #636 closed. Gap: the test iPhone shows as `iPhone16,1` (needs the lab tag at init, TECH_DEBT #222)
 
 ### Task 14: The local-notification core (pure logic and preferences)
 
@@ -345,7 +352,7 @@ deploy: the deploy waits for the owner's merge.
 **Test cases:** none in the app catalog.
 **Fork-discipline flags:** another repository; external write only at deploy (owner).
 
-- [x] Task 20 — PR omar-zarka/qariah-ops-console#20 (4 commits; 492 tests, typecheck, lint pass). Deploy waits for the owner, after the backfill version is live.
+- [x] Task 20 — PR omar-zarka/qariah-ops-console#20 (5 commits, incl. `555df17` conditional audit append; 497 tests, typecheck, lint pass). Deploy waits for the owner, after the backfill version is live.
 
 ### Task 21: Create the PostHog holdout flag (controller)
 
@@ -367,3 +374,8 @@ deploy: the deploy waits for the owner's merge.
   contract test at the next bundled-catalog sync (review of qariah-ops-console#20).
 - The reciter profile header: a long name runs under the share icon (kickoff baseline, Anwar Mansour).
 - `npx tsc --noEmit` ran out of the default heap again on 2026-10-20 (S46 rule); the 8 GB setting is needed.
+- qariah-ops-console: `updateManifest()` (`functions/_lib/versions.ts`) creates the manifest with
+  `{etagDoesNotMatch: '*'}`; the docs do not say the object form treats `*` as "any object" (PR #20 audit follow-up
+  used `new Headers({'If-None-Match': '*'})`). Check it against real R2.
+- #302 stays PARTIAL: the script's REST PUT cannot carry a condition; the full fix is an S3 key scoped to
+  `qariah-backups` (owner creates it).

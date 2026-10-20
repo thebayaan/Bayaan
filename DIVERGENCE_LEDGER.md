@@ -1571,3 +1571,14 @@ The Listen row "Newly Added" shows the newest recitations (one surah of one rewa
 | `components/listen/NewlyAddedRecitationsRow.tsx`, `components/listen/newlyAddedRow.ts` (NEW, Qariah) | The row: `getNewlyAddedRecitations()` (Task 8), then at most 3 cards for each reciter and 20 cards in all, in date order; `useMemo` keyed on `useRecitersVersion()`. The section styles copy the values in `RecitersView.tsx` | Keeps the row out of upstream's `Section` / `RenderSectionItem` unions | ❌ No | Local-only | 48 |
 | `components/cards/RecitationCard.tsx` (NEW, Qariah) | The reciter photo, the surah name (Arabic in Arabic mode, `getSurahDisplayName`), the reciter name (`getReciterDisplayName`) and the range of a partial recording (`formatAyahRange`); accessibility labels `qariah:a11y.playRecitation` / `playRecitationRange` (review pack rows 313–314, section P, not reviewed yet) | A card for one recitation; no upstream card shows one | ❌ No | Local-only | 48 |
 | `services/player/utils/playRecitation.ts` (NEW, Qariah) | The tap: the same sequence as `handleRecitationPress` in `components/browse/BrowseReciters.tsx` (`setReciterPreference`, `createTracksForReciter`, `updateQueue`, `play`, `startNewChain`, `expandPlayerSheet`) | `BrowseReciters.tsx` is upstream and stays as it is | ⚠️ Partial — upstream could share one helper for both callers | Local-only | 48 |
+
+### 2026-10-20 — Sprint 48: Trending off, the `added_at` field, the newest-recitations query (S48.1, S48.2, S48.3)
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `config/branding.js` | `homeRowConfig` `trending` → `enabled: false` (entry kept) | Owner decision 2026-10-18 | ❌ No (config seam) | Local-only | 48 |
+| `components/RecitersView.tsx` (upstream) | Module constant `TRENDING_ROW_ENABLED` from the row config, passed as `enabled` to `useTrendingReciters` | No trending fetch while the row is off (commit `8e3edb90`) | ⚠️ Partial (an `enabled` option on a row's data hook) | Local-only | 48 |
+| `hooks/useTrendingReciters.ts` (Qariah) | New `enabled` option (default `true`): no cache read and no fetch when false | Same | ❌ No (Qariah feature) | Local-only | 48 |
+| `.github/workflows/publish-trending.yml` (Qariah) | The cron schedule is removed; `workflow_dispatch` stays | The row is off | ❌ No | Local-only | 48 |
+| `data/reciterData.ts` (upstream) | `SurahMetadata.added_at?: string` (`YYYY-MM-DD` UTC; commit `0735cf26`) | The "Newly Added" row and the notifications need a date for each recitation | ✅ Yes (in the RFC-023 draft) | Local-only | 48 |
+| `data/reciterCollections.ts` (upstream; Qariah collections already diverge) | New export `getNewlyAddedRecitations({windowDays, minCount, now, reciters})` (additive; commits `ec4e0cdf`, `a6c3532e`); `getNewlyAddedReciters` kept | Same | ✅ Yes (with the row) | Local-only | 48 |
