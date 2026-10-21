@@ -2,6 +2,14 @@
 #
 # Runs ONCE a day (08:13 UTC ~ early AM PT). SIX collector detectors + THREE
 # cross-source post-passes, one workflow (one place to maintain, one schedule).
+#
+# ONE JOB, MANY STEPS (2026-10-20). The ten jobs each took about 30 seconds, but
+# GitHub bills every job as at least one whole minute: about 300 billable
+# minutes a month for about 5 minutes of work a day. They are now steps of one
+# job, with one checkout and one Node setup. Each secret still reaches only the
+# step that uses it. Every step has `continue-on-error`, so one failed source
+# does not stop the others or the digest, and the last step turns the run red
+# when any step failed, so a failure still shows.
 # The local daily issue-fix loop (qariah-triage-loop, registered as a scheduled
 # task) is sequenced to run LATER the same day so it works the issues this filed.
 #
@@ -84,7 +92,7 @@
 #   vars.SENTRY_REGION_HOST      default "https://de.sentry.io"
 #
 # OPTIONAL REPOSITORY SECRETS
-#   DIGEST_WEBHOOK_URL           if set, the digest job POSTs {text,headline,url} to
+#   DIGEST_WEBHOOK_URL           if set, the digest step POSTs {text,headline,url} to
 #                                it (Slack incoming-webhook / Telegram-relay / email-
 #                                relay) — desktop-independent delivery. Unset = the
 #                                pinned digest issue is the only delivery (still fine).
@@ -120,12 +128,12 @@ permissions:
   issues: write
 
 jobs:
-  sentry:
-    name: Sentry → issues
+  watch:
+    name: Collect, correlate, digest
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     outputs:
-      filed: ${{ steps.run.outputs.filed }}
+      health_ok: ${{ steps.release-health.outputs.health_ok }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -133,8 +141,13 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - name: Triage Sentry issues
-        id: run
+
+      # --- Six collectors (independent sources) --------------------------------
+
+      - name: Sentry → issues
+        id: sentry
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}
@@ -148,21 +161,10 @@ jobs:
             --max=10 \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
-  posthog:
-    name: PostHog → issues
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      filed: ${{ steps.run.outputs.filed }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Triage PostHog product-health regressions
-        id: run
+      - name: PostHog → issues
+        id: posthog
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           POSTHOG_PERSONAL_API_TOKEN: ${{ secrets.POSTHOG_PERSONAL_API_TOKEN }}
           POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
@@ -177,21 +179,10 @@ jobs:
             --max=8 \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
-  playstore:
-    name: Play vitals → issues
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      filed: ${{ steps.run.outputs.filed }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Triage Google Play vitals (ANR + crash)
-        id: run
+      - name: Play vitals → issues
+        id: playstore
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           # Full service-account JSON string; the script mints an OAuth token
           # locally (RS256 JWT) and never logs the key or the token.
@@ -203,21 +194,10 @@ jobs:
             --max=10 \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
-  play-reviews:
-    name: Play reviews → issues
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      filed: ${{ steps.run.outputs.filed }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Triage Google Play user reviews
-        id: run
+      - name: Play reviews → issues
+        id: play-reviews
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           # Same SA as the Play-vitals lane; the script requests the
           # androidpublisher scope (reviews) instead of playdeveloperreporting.
@@ -229,21 +209,10 @@ jobs:
             --max=15 \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
-  appstore-reviews:
-    name: App Store reviews → issues
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      filed: ${{ steps.run.outputs.filed }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Triage App Store customer reviews
-        id: run
+      - name: App Store reviews → issues
+        id: appstore-reviews
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -260,21 +229,10 @@ jobs:
             --max=15 \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
-  testflight-feedback:
-    name: TestFlight feedback → issues
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      filed: ${{ steps.run.outputs.filed }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Triage TestFlight tester feedback
-        id: run
+      - name: TestFlight feedback → issues
+        id: testflight-feedback
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
@@ -286,34 +244,19 @@ jobs:
             --max=20 \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
-  # --- Cross-source post-passes (run AFTER the six collectors) ----------------
-  # These read the issues the collectors just filed, so they must wait on all
-  # six. They LABEL / CREATE-umbrella / CLOSE / REOPEN idempotently; --dry-run
-  # makes them plan-only.
+      # --- Cross-source post-passes --------------------------------------------
+      # They read the issues the collectors just filed, so they run after all
+      # six. They run even when a collector failed: they read the GitHub issue
+      # list, not the collectors' output, so partial input still gives a correct
+      # result for what landed. On 2026-08-18 a Play Reporting 503 skipped them
+      # all, and the pinned digest silently did not update. `!cancelled()` still
+      # stops them on a real cancellation. --dry-run makes them plan-only.
 
-  incident-correlate:
-    name: Correlate → incident umbrellas
-    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
-    # Run even if a COLLECTOR failed. The six collectors are independent sources and
-    # these passes read the GitHub issue list, not the collectors' output, so partial
-    # input still produces a correct-for-what-landed result. Without this guard a
-    # single transient upstream blip takes the whole cross-source layer down with it:
-    # on 2026-08-18 a Play Reporting 503 in `playstore` skipped correlate, lifecycle,
-    # release-health AND the digest, so the pinned summary — whose whole promise is
-    # that it refreshes server-side every day regardless of the laptop — silently did
-    # not update. `!cancelled()` still stops the job on a real workflow cancellation.
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Map filed issues to incident:<key> + file umbrellas
-        id: run
+      - name: Correlate → incident umbrellas
+        id: incident-correlate
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -321,29 +264,11 @@ jobs:
           node scripts/incident-correlate.mjs \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
-  triage-lifecycle:
-    name: Lifecycle (resolve-on-quiet / reopen-on-recurrence)
-    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
-    # Run even if a COLLECTOR failed. The six collectors are independent sources and
-    # these passes read the GitHub issue list, not the collectors' output, so partial
-    # input still produces a correct-for-what-landed result. Without this guard a
-    # single transient upstream blip takes the whole cross-source layer down with it:
-    # on 2026-08-18 a Play Reporting 503 in `playstore` skipped correlate, lifecycle,
-    # release-health AND the digest, so the pinned summary — whose whole promise is
-    # that it refreshes server-side every day regardless of the laptop — silently did
-    # not update. `!cancelled()` still stops the job on a real workflow cancellation.
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Resolve quiet signals + reopen recurrences
-        id: run
+      - name: Lifecycle (resolve-on-quiet / reopen-on-recurrence)
+        id: triage-lifecycle
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}
@@ -362,32 +287,11 @@ jobs:
           node scripts/triage-lifecycle.mjs \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
-  release-health:
-    name: Release health → issue + promote gate
-    needs: [sentry, posthog, playstore, play-reviews, appstore-reviews, testflight-feedback]
-    # Run even if a COLLECTOR failed. The six collectors are independent sources and
-    # these passes read the GitHub issue list, not the collectors' output, so partial
-    # input still produces a correct-for-what-landed result. Without this guard a
-    # single transient upstream blip takes the whole cross-source layer down with it:
-    # on 2026-08-18 a Play Reporting 503 in `playstore` skipped correlate, lifecycle,
-    # release-health AND the digest, so the pinned summary — whose whole promise is
-    # that it refreshes server-side every day regardless of the laptop — silently did
-    # not update. `!cancelled()` still stops the job on a real workflow cancellation.
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      health_ok: ${{ steps.run.outputs.health_ok }}
-      filed: ${{ steps.run.outputs.filed }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Evaluate Sentry crash-free sessions/users per release
-        id: run
+      - name: Release health → issue + promote gate
+        id: release-health
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
           SENTRY_ORG: ${{ vars.SENTRY_ORG }}
@@ -400,29 +304,17 @@ jobs:
             --window="${{ inputs.window || '14d' }}" \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
-  # --- Digest (runs LAST, after correlate/lifecycle so it reads the settled set) -
-  # Upserts ONE pinned "📊 Daily Triage Digest" issue with the bucketed summary
-  # (loop queue / native crashes / reviews / release-health / feature requests),
-  # using the canonical scripts/lib/triage-taxonomy.mjs. Generated SERVER-SIDE so
-  # the summary stays current even on days the laptop fix-loop never runs — this is
-  # the laptop-independent, VPS-ready delivery path. Optional webhook via the
-  # DIGEST_WEBHOOK_URL secret (Slack incoming-webhook / Telegram-relay / email-relay).
-  digest:
-    name: Digest → pinned summary issue
-    needs: [incident-correlate, triage-lifecycle, release-health]
-    # Same reasoning as above, one level down: the digest must publish even if an
-    # upstream pass failed, because a stale pinned digest is worse than a partial one.
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 1
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-      - name: Upsert the daily triage digest
+      # --- Digest (last, so it reads the settled set) ---------------------------
+      # Upserts ONE pinned "📊 Daily Triage Digest" issue with the bucketed summary
+      # (loop queue / native crashes / reviews / release-health / feature requests),
+      # using the canonical scripts/lib/triage-taxonomy.mjs. It publishes even when
+      # an earlier step failed: a stale pinned digest is worse than a partial one.
+      # Optional webhook via the DIGEST_WEBHOOK_URL secret.
+      - name: Digest → pinned summary issue
+        id: digest
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 10
         env:
           GH_REPO: ${{ github.repository }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -431,3 +323,27 @@ jobs:
           node scripts/triage-digest.mjs \
             ${{ (inputs.dry_run && '--dry-run') || '' }}
 
+      # The steps above continue on error, so the job would read green after a
+      # failure. This step turns the run red when any of them failed.
+      - name: Fail when a step failed
+        if: ${{ !cancelled() }}
+        env:
+          OUTCOMES: >-
+            sentry=${{ steps.sentry.outcome }}
+            posthog=${{ steps.posthog.outcome }}
+            playstore=${{ steps.playstore.outcome }}
+            play-reviews=${{ steps.play-reviews.outcome }}
+            appstore-reviews=${{ steps.appstore-reviews.outcome }}
+            testflight-feedback=${{ steps.testflight-feedback.outcome }}
+            incident-correlate=${{ steps.incident-correlate.outcome }}
+            triage-lifecycle=${{ steps.triage-lifecycle.outcome }}
+            release-health=${{ steps.release-health.outcome }}
+            digest=${{ steps.digest.outcome }}
+        run: |
+          # A step that failed or timed out is anything but success or skipped.
+          failed=$(printf '%s\n' $OUTCOMES | grep -Ev '=(success|skipped)$' || true)
+          if [ -n "$failed" ]; then
+            echo "::error::Failed steps: $(echo $failed | tr '\n' ' ')"
+            exit 1
+          fi
+          echo "Every step passed."
