@@ -8,7 +8,7 @@
 # the first launch, so they are on. iOS: the card has "Allow" and "Not now"; this flow taps
 # "Not now", because "Allow" opens the system dialog (NTF-08 covers it by hand).
 #
-# The play: Listen → Surahs → Al-Kawthar (a short surah) → A'tii Qah Suhaimi. The card shows
+# The play: Listen → Surahs → search "Kawthar" → Al-Kawthar (a short surah) → A'tii Qah Suhaimi. The card shows
 # when the track ends (`playback_completed`), so the wait is long on a slow emulator.
 #
 # Holdout: the PostHog flag `local_notifications_holdout` puts 15% of users in the holdout, and
@@ -27,11 +27,11 @@ tags:
 - runFlow: ../../../subflows/skip-onboarding.yaml
 - tapOn: '.*Listen'
 - tapOn: 'Surahs'
-- scrollUntilVisible:
-    element: '.*Al-Kawthar.*'
-    direction: DOWN
-    timeout: 60000
-    centerElement: true
+# Search: a scroll to surah 108 takes more than 60 s on the emulator. The query is "Kawthar",
+# so the field text does not match the card selector ".*Al-Kawthar.*".
+- tapOn: 'Search surahs.*'
+- inputText: 'Kawthar'
+- hideKeyboard
 - tapOn: '.*Al-Kawthar.*'
 - waitForAnimationToEnd:
     timeout: 3000
@@ -79,6 +79,10 @@ tags:
             id: 'notification-switch-kahf_friday'
           timeout: 10000
       - assertNotVisible: '.*Notifications from Qariah.*'
+      # The play opened the full player; the card closes it, so the page is on top. (The
+      # switches are in the view tree under an open sheet too, so check the player itself.)
+      - assertNotVisible:
+          id: 'player-queue-button'
 
 # 3b. iOS: "Not now" closes the card.
 - runFlow:

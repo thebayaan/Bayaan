@@ -30,6 +30,8 @@ import type {Theme} from '@/utils/themeUtils';
 import {appDirection} from '@/utils/rtl';
 import branding from '@/config/branding';
 import {NOTIFICATIONS_SETTINGS_ROUTE} from '@/components/settings/notificationsSettingsItem';
+import {usePlayerStore} from '@/services/player/store/playerStore';
+import {closePlayerSheet} from '@/services/player/sheetRef';
 import {
   answerSoftPrompt,
   confirmSoftPromptShown,
@@ -67,6 +69,9 @@ export function NotificationSoftPrompt(): React.JSX.Element | null {
   }, []);
   const onChoose = useCallback(() => {
     void answerSoftPrompt('choose');
+    // The card shows when a track ends, often over the full player: close it,
+    // or the page opens under the player sheet (as tapActions.ts does).
+    if (usePlayerStore.getState().sheetMode === 'full') closePlayerSheet();
     router.push(NOTIFICATIONS_SETTINGS_ROUTE as never);
   }, [router]);
   const onOk = useCallback(() => {

@@ -25,6 +25,14 @@ jest.mock('@/services/notifications/softPrompt', () => {
 });
 
 const mockPush = jest.fn();
+const mockClosePlayerSheet = jest.fn();
+let mockSheetMode = 'full';
+jest.mock('@/services/player/sheetRef', () => ({
+  closePlayerSheet: () => mockClosePlayerSheet(),
+}));
+jest.mock('@/services/player/store/playerStore', () => ({
+  usePlayerStore: {getState: () => ({sheetMode: mockSheetMode})},
+}));
 jest.mock('expo-router', () => ({
   ...jest.requireActual('expo-router'),
   useRouter: () => ({push: mockPush}),
@@ -90,9 +98,22 @@ describe('NotificationSoftPrompt', () => {
     fireEvent.press(screen.getByTestId('notification-soft-prompt-ok'));
     expect(mockAnswer).toHaveBeenCalledWith('ok');
     expect(mockPush).not.toHaveBeenCalled();
+    expect(mockClosePlayerSheet).not.toHaveBeenCalled();
     fireEvent.press(screen.getByTestId('notification-soft-prompt-choose'));
     expect(mockAnswer).toHaveBeenCalledWith('choose');
+    // The full player was open: it closes, so the page is not under it.
+    expect(mockClosePlayerSheet).toHaveBeenCalledTimes(1);
     expect(mockPush).toHaveBeenCalledWith('/(d.settings)/notifications');
+  });
+
+  it('on Android: "Choose notifications" leaves a mini player as it is', () => {
+    setOS('android');
+    mockSheetMode = 'mini';
+    const screen = render(<NotificationSoftPrompt />);
+    fireEvent.press(screen.getByTestId('notification-soft-prompt-choose'));
+    expect(mockClosePlayerSheet).not.toHaveBeenCalled();
+    expect(mockPush).toHaveBeenCalledWith('/(d.settings)/notifications');
+    mockSheetMode = 'full';
   });
 
   it('on another platform: renders nothing', () => {
