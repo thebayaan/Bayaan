@@ -13,12 +13,12 @@ from `caac03a9`, which has the same app code (only docs and Maestro flows change
 2. **Merge and deploy [omar-zarka/qariah-ops-console#20](https://github.com/omar-zarka/qariah-ops-console/pull/20)**
    (`npm run deploy` from a clean `main`, as its README says). Catalog v93 is live, so the deploy can go now. Until
    it deploys, run the `added_at` transform again after each upload (TECH_DEBT #319).
-3. **Test the betas** with the owner cases below (about 3 h, plus the STB-02 soak and one night for NTF-10).
+3. **Test the betas** with the owner cases below (about 3 h, plus the STB-02 soak and two nights for NTF-10).
 4. **Decide the GATE 2 items** in "Owner decisions" (NTF-06 for the first release, the Arabic text, the release
    version, the RFC-023 draft questions).
-5. **Onboard the test iPhone 15 Pro and allow notifications on it** (play a surah to its end, tap "Allow" on the
-   Qariah card and in the system dialog), then leave it plugged in overnight, so the iOS background run can be
-   measured (TECH_DEBT #324, NTF-10). An agent cannot tap on that phone yet (TECH_DEBT #299).
+5. **Onboard the test iPhone 15 Pro and allow notifications on it** — done 2026-10-20. The read on 2026-10-21 found
+   no iOS background run, and one night cannot show one (see "What did not land"). Run NTF-10 again on a TestFlight
+   beta, with two nights before the next app launch (TECH_DEBT #324).
 
 **Where:**
 - Branch `sprint-48-qariah-listen-notifications`; PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653).
@@ -46,7 +46,14 @@ PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653). Per story, with com
 - **The ops console deploy** (owner, item 2 above).
 - **#302 full fix:** the Cloudflare REST object PUT ignores `If-Match`/`If-None-Match` (probe 2026-10-20). The
   script now re-checks the ETag before the PUT; the full fix needs an S3 key for `qariah-backups`.
-- **The iOS background run is not proven** (TECH_DEBT #324): it needs the overnight run of item 5.
+- **The iOS background run is not proven** (TECH_DEBT #324). The read of item 5 on 2026-10-21 found **no iOS
+  background run**, and none was possible. `expo-task-manager` saved the task at 21:38:31 PDT on 2026-10-20 (the
+  time of `Library/Preferences/com.qariah.app.plist`), so the earliest start was about 09:38 PDT on 2026-10-21. Each
+  launch of the app submits the request again with the earliest start 12 h later (`expo-background-task`
+  `BackgroundTaskScheduler.swift`, `earliestBeginDate`). The app opened in the foreground at 07:44:25 PDT on
+  2026-10-21, which moved the earliest start to about 19:44 PDT. The MMKV keys were not read: MMKV keeps
+  `qariah-notifications` at the root of the App Group container, and `devicectl` reads only `Library`, `Documents`
+  and `tmp` there. The agent build sends no PostHog event. NTF-10 now asks for a TestFlight beta and two nights.
 - **The RFC-023 draft is not updated for Task 16** and not posted (owner questions below).
 
 ## Owner decisions (GATE 2)
@@ -116,7 +123,7 @@ platforms (Android after one rerun of a flow timing fault). Step 6.5 flows `list
 Owner test cases for 3.2.2 (3358): QP-00 to QP-12 (iPhone: skip QP-00 and QP-02), UPG-02, UPG-03, UPG-04, UPG-06,
 FLG-02 (iOS), LST-02, RCP-03, LNK-01, SET-03, SET-04, SET-05, I18N-07, NTF-01 (iOS banner), NTF-02 (iOS), NTF-04
 (iOS), NTF-06 (iOS), NTF-08, STB-01, STB-03, STB-07, STB-08, PERF-03, PERF-05, PERF-08 — about 3 h, plus the STB-02
-soak (2 h) and one night for NTF-10. First: NTF-08 (the iOS card after the first completed play), NTF-01 and NTF-04
+soak (2 h) and two nights for NTF-10. First: NTF-08 (the iOS card after the first completed play), NTF-01 and NTF-04
 on the iPhone, LST-02 (the Newly Added row). Run on the RC: UPG-01, UPG-05.
 
 ## Builds
