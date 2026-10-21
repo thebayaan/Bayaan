@@ -125,6 +125,36 @@ on the iPhone, LST-02 (the Newly Added row). Run on the RC: UPG-01, UPG-05.
   QF prelive, built from `caac03a9` (archive `~/Library/Developer/Xcode/Archives/2026-10-20/Qariah-beta-3.2.2-3358.xcarchive`).
 - **Android:** Play internal versionCode 3358, Edit `18324646389543871430` committed, no "NOT in review" warning, QF prelive, built from `caac03a9`. AAB `~/qariah-releases/qariah-3.2.2-3358-caac03a9.aab` (APK beside it). The Play global versionCode floor is now 3358, so a future `hotfix/3.2.0-anr-splash` build must derive above 3358.
 
+## Follow-up 2026-10-20 (night): the notification card and the row order
+
+The owner asked for three changes after the close (PR [#656](https://github.com/omar-zarka/qariah-v2/pull/656)):
+
+1. The notification card names every type. It now shows "Notifications from Qariah", the five type titles and
+   "You choose which ones you get in Settings." The iOS buttons stay "Allow" and "Not now".
+2. Android gets the card too. Android 13+ asks for the permission at the first launch, so the Android card asks for
+   nothing. "Choose notifications" opens Settings → Notifications (it closes the full player first), and "OK" closes
+   the card. It shows only while the notifications are on, not for the holdout, and one time only. New case NTF-11;
+   flow `.maestro/flows/regression/settings/notification-card.yaml`.
+3. "Newly Added" is the second Listen row, after Continue Listening, and its title is "Newly Added Recitations".
+
+Arabic: review CSV rows 361–364 (new), 359 (removed) and 335 (changed). Rows 335, 361 and 364 are medium confidence:
+the owner reviews them with GATE 2 item (b). Owner test cases for 3358 and for the next build: the doc
+"Qariah 3.2.2 beta — owner test cases" (https://claude.ai/artifact/4ksayUFnped59jhLva9hGS).
+
+Verification: Tier 1 green (tsc 0; Jest 400 suites, 4,660 tests; branding, i18n check and URL leaks pass). A
+`feature-dev:code-reviewer` review found no High or Medium issue; its two small notes are fixed in `e42e6d1b`.
+Release builds: Android emulator smoke 4/4, `settings/notifications` PASS, `listen/newly-added` PASS on a rerun (the
+first run was a 10 s timing fault: the full player was open in the failure screenshot), `settings/notification-card`
+PASS (Android: the card, "Choose notifications" opens the page above a closed full player). iOS simulator (18.2)
+smoke 4/4, `listen/newly-added` PASS, `settings/notification-card` PASS (the card, "Not now"). Not run: the Arabic card
+on a device. Evidence: `~/claude/.scratch/notif-card/`.
+
+Betas 3.2.2 (3369), built from `e42e6d1b`, QF prelive:
+- TestFlight `com.qariah.app.beta`, Delivery UUID `400f9646-74f1-473b-b052-ffb8cd53919a`
+  (archive `~/Library/Developer/Xcode/Archives/2026-10-20/Qariah-beta-3.2.2-3369.xcarchive`).
+- Play internal versionCode 3369, Edit `03878311983273008476` committed, no "NOT in review" warning. AAB
+  `~/qariah-releases/qariah-3.2.2-3369-e42e6d1b.aab` (APK beside it). The Play global versionCode floor is now 3369.
+
 ## External writes
 
 - Live R2 catalog v92 → v93 (2026-10-20 16:22 UTC): the `added_at` backfill (four keys and the audit line).
