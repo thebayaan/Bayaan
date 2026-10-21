@@ -219,8 +219,8 @@ Qariah-only events, named in `services/analytics/qariahEvents.ts` and sent by `s
 
 | Event | Trigger | Key Properties |
 |-------|---------|----------------|
-| `notification_permission_prompted` | The iOS card showed after a completed play (`soft_prompt`), or the Notifications page asked the system (`settings`) | `source`, `platform` |
-| `notification_permission_result` | The answer: "Allow" or "Not now" on the card, or the system dialog of the Notifications page | `source`, `granted`, `status` (`granted`, `denied`, `undetermined`), `answer` (`allow`, `not_now`, `system`), `platform` |
+| `notification_permission_prompted` | The iOS card showed after a completed play (`soft_prompt`), the Android card that only lists the types showed after a completed play (`intro_card`; Android asks at the first launch), or the Notifications page asked the system (`settings`) | `source`, `platform` |
+| `notification_permission_result` | The answer: "Allow" or "Not now" on the iOS card, "Choose notifications" or "OK" on the Android card (the permission is the one that the card saw), or the system dialog of the Notifications page | `source`, `granted`, `status` (`granted`, `denied`, `undetermined`), `answer` (`allow`, `not_now`, `choose`, `ok`, `system`), `platform` |
 | `notification_scheduled` | A NEW notice: the Friday Al-Kahf reminder when none was pending (`sync`), "continue listening" when none was pending (`play`), or a notice that the catalog check posted (`foreground`, or `background`: sent at the next start, because a headless run has no PostHog client) | `type`, `trigger` (`immediate`, `date`, `weekly`), `source`, `announcement_id` (a `whats_new` notice, else `null`), `platform` |
 | `notification_opened` | A tap on a notice opened the app | `type`, `cold_start`, `result` (`play`, `browse_surah`, `resume`, `listen`, `profile`, `no_navigator`, `failed`), `announcement_id`, `platform` |
 | `notification_background_run` | The next start after a run of the background task (`services/notifications/backgroundRunReport.ts`) | `status`, `hours_since_run`, `launch_was_background`, `runs_since_report`, `platform` |

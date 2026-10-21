@@ -3,7 +3,8 @@
 // notifications.
 //
 // The events (`services/analytics/qariahEvents.ts`):
-// - `notification_permission_prompted` (`source`: `soft_prompt` | `settings`);
+// - `notification_permission_prompted` (`source`: `soft_prompt` | `settings`
+//   | `intro_card`, the Android card that only lists the types);
 // - `notification_permission_result` (`granted`, `status`, `answer`, `source`);
 // - `notification_scheduled` (`type`, `trigger`, `source`, `announcement_id`):
 //   a NEW notice in the schedule (the Al-Kahf reminder when none was pending,
@@ -160,7 +161,7 @@ export function trackPermissionPrompted(
 
 export function trackPermissionResult(
   source: NotificationPermissionSource,
-  answer: 'allow' | 'not_now' | 'system',
+  answer: NotificationPermissionResultProps['answer'],
   permission: NotificationPermissionSnapshot | null,
 ): Promise<boolean> {
   const status = permission?.status ?? 'undetermined';
