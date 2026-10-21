@@ -130,7 +130,7 @@ function analyticsModule(): typeof import('./notificationAnalytics') {
 
 /** The analytics source: the iOS card asks (`soft_prompt`); the Android card only introduces (`intro_card`). */
 function cardSource(): 'soft_prompt' | 'intro_card' {
-  return Platform.OS === 'android' ? 'intro_card' : 'soft_prompt';
+  return state.deps.platform() === 'android' ? 'intro_card' : 'soft_prompt';
 }
 
 const defaults: Required<SoftPromptDeps> = {

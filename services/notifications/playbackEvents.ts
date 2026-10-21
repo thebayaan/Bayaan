@@ -3,7 +3,7 @@
 //
 // The upstream audio provider (`services/audio/ExpoAudioProvider.tsx`,
 // `handleTrackEnd`) calls `notePlaybackCompleted()` once, where it sends
-// `playback_completed`. The iOS notification card (`softPrompt.ts`) listens.
+// `playback_completed`. The notification card (`softPrompt.ts`) listens.
 // No imports: the provider is on the playback path.
 
 type Listener = () => void;

@@ -312,7 +312,7 @@ export function QariahRootEffects({
       <QariahPreConnectEffects />
       {children}
       <QariahPostConnectEffects />
-      {/* @ai Sprint 48 (S48.6): the iOS notification card (a Modal). */}
+      {/* @ai Sprint 48 (S48.6): the notification card (a Modal), iOS and Android. */}
       <NotificationSoftPrompt />
     </>
   );
