@@ -1,5 +1,5 @@
 // @ai-generated
-// Qariah (Sprint 48): the "Newly Added" Listen row, which lists recitations
+// Qariah (Sprint 48): the "Newly Added Recitations" Listen row, which lists recitations
 // (`newly-added-recitations` in `branding.homeRowConfig`). The upstream-style
 // `newly-added` row lists reciters and stays registered, switched off.
 import React, {useCallback, useMemo} from 'react';
@@ -54,7 +54,7 @@ export function NewlyAddedRecitationsRow({
     <View style={styles.section} testID="newly-added-recitations-row">
       <View style={styles.sectionHeader}>
         <Text style={[styles.sectionTitle, {color: theme.colors.text}]}>
-          {t('homeRows.newlyAdded')}
+          {t('homeRows.newlyAddedRecitations')}
         </Text>
       </View>
       <RtlRowFlatList

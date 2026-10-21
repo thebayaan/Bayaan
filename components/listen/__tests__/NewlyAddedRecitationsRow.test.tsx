@@ -105,7 +105,7 @@ describe('NewlyAddedRecitationsRow', () => {
 
     // The first fill (the bundled seed or the cache).
     fillCatalog([reciter('a', 'Aisha', [{surah: 1}])]);
-    expect(root.getByText('Newly Added')).toBeTruthy();
+    expect(root.getByText('Newly Added Recitations')).toBeTruthy();
     expect(root.getAllByTestId('recitation-card')).toHaveLength(1);
     expect(root.getByText('Al-Fatihah')).toBeTruthy();
 
