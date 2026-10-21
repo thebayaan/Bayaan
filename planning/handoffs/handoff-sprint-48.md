@@ -51,7 +51,8 @@ PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653). Per story, with com
 
 ## Owner decisions (GATE 2)
 
-- **(a) NTF-06 for the first release.** The background task registers only after the app has opened once, so a
+- **(a) NTF-06 for the first release — DECIDED 2026-10-20 (owner): accept.** The first notification release does not announce itself to a user who updates without opening the app; the update pages cover that user. The receiver option stays in TECH_DEBT #327 (Bucket C).
+  Original question: The background task registers only after the app has opened once, so a
   user who updates from 3.2.1 (or any build before Sprint 48) and does not open the app gets no "New in this update"
   notice. From the next build on it works (Tier 2 proved it). My recommendation: accept; the update pages show at
   the next open. Option: an Android `MY_PACKAGE_REPLACED` receiver that posts at once after an update (native work,
