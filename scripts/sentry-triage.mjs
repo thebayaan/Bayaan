@@ -52,6 +52,13 @@
 // is embedded as a second dedup marker so a re-split of the same signal under a
 // new shortId folds instead of re-filing. `fatal` is floored at `high`.
 //
+// LAB DEVICES. The agent test phone runs internal betas with
+// environment=production, so it sends the allow-listed warning messages in bulk
+// (GitHub #646: 72 of 72 events of QARIAHV2-3S were lab devices). A message issue
+// whose events ALL come from lab devices (scripts/lib/lab-exclusion.mjs) is
+// skipped: no issue, no label. A mixed one is filed with a "Lab devices: n of m
+// events" line. A crash (fatal/error) is never gated. See lib/triage-lab-gate.mjs.
+//
 // SURFACED TAGS. The app already collects rich init/OOM context
 // (`slow_init_service`, `boot_step`, `device_tier`, `is_low_ram`, `app_memory`
 // PSS) but the bot never showed it. These now render in the issue body for the
@@ -67,6 +74,7 @@ import {
   listLaneIssues,
   markersIn,
 } from './lib/triage-common.mjs';
+import {applyLabGate, isLabGated} from './lib/triage-lab-gate.mjs';
 
 // ---------------------------------------------------------------------------
 // Config
@@ -300,6 +308,25 @@ const KNOWLEDGE = [
 // ---------------------------------------------------------------------------
 const sentry = createSentryClient(SENTRY);
 
+// One Sentry tag breakdown: every top value (Sentry returns at most 10) and the
+// number of events that carry the tag. Cached, so the lab gate and the enrich
+// step share one request for the `device` tag. A failed request throws and is
+// not cached; each caller decides what "unknown" means.
+const tagCache = new Map();
+async function fetchTag(issueId, key) {
+  const k = `${issueId}:${key}`;
+  if (!tagCache.has(k)) {
+    const t = await sentry(
+      `/organizations/${ORG}/issues/${issueId}/tags/${encodeURIComponent(key)}/?statsPeriod=${WINDOW}`,
+    );
+    tagCache.set(k, {
+      values: (t.topValues || []).map(v => ({value: v.value, count: v.count})),
+      total: t.totalValues,
+    });
+  }
+  return tagCache.get(k);
+}
+
 const haystack = i =>
   [i.title, i.culprit, i?.metadata?.value, i?.metadata?.type]
     .filter(Boolean)
@@ -353,7 +380,7 @@ function topTagLine(tags, key) {
 // Categories whose init/OOM context tags are worth surfacing.
 const SHOW_INIT_TAGS = /cold-start|splash|init|hang|oom|memory|native crash/i;
 
-function fmtIssueBody(i, tags, triage, group) {
+function fmtIssueBody(i, tags, triage, group, lab) {
   const permalink = i.permalink || `https://${ORG}.sentry.io/issues/${i.id}/`;
   const sig = signature(i);
 
@@ -402,7 +429,7 @@ ${collapsedBlock}
 - **Environment:** ${topTagLine(tags, 'environment')}
 - **Release:** ${topTagLine(tags, 'release')}
 - **OS:** ${topTagLine(tags, 'os')}
-- **Device:** ${topTagLine(tags, 'device')}
+- **Device:** ${topTagLine(tags, 'device')}${lab ? `\n- **Lab devices:** ${lab.lab} of ${lab.total} events come from our own test devices (the user count above includes them)` : ''}
 ${initTags ? `\n### Init / memory context (app probe)\n${initTags}\n` : ''}
 ### Triage
 - **Category:** ${triage.category}
@@ -529,12 +556,25 @@ async function main() {
   // A filed issue's signature covers any not-yet-seen shortId of the same signal.
   for (const sig of alreadyFiledSigs) alreadyFiledTokens.add(sig);
 
+  const freshUnchecked = filtered.filter(
+    i => !alreadyFiled.has(i.shortId) && !alreadyFiledSigs.has(signature(i)),
+  );
+  // 3a. LAB GATE — a purpose-built MESSAGE signal whose events all come from our
+  //     own test devices is not a user problem (GitHub #646). Crashes pass
+  //     through unchanged. Runs before the collapse and the --max cap, so a
+  //     lab-only issue neither adds to a group's reach nor takes a cap slot.
+  const {kept: freshRaw, shares: labShares} = await applyLabGate(
+    freshUnchecked,
+    {
+      gated: i => isLabGated(i, MESSAGE_ALLOWLIST.test(haystack(i))),
+      fetchDevice: i => fetchTag(i.id, 'device'),
+      log: console.log,
+    },
+  );
+
   // 3b. SIGNAL-TOKEN COLLAPSE — fold the N-shortIds-for-one-message split into
   //     ONE logical signal. Group fresh issues by signalToken, keep the
   //     highest-reach representative, sum the reach, and remember the members.
-  const freshRaw = filtered.filter(
-    i => !alreadyFiled.has(i.shortId) && !alreadyFiledSigs.has(signature(i)),
-  );
   const byToken = new Map();
   for (const i of freshRaw) {
     const tok = signalToken(i);
@@ -612,12 +652,7 @@ async function main() {
     const tags = {};
     for (const key of TAG_KEYS) {
       try {
-        const t = await sentry(
-          `/organizations/${ORG}/issues/${i.id}/tags/${encodeURIComponent(key)}/?statsPeriod=${WINDOW}`,
-        );
-        tags[key] = (t.topValues || [])
-          .slice(0, 5)
-          .map(v => ({value: v.value, count: v.count}));
+        tags[key] = (await fetchTag(i.id, key)).values.slice(0, 5);
       } catch {
         tags[key] = [];
       }
@@ -631,7 +666,16 @@ async function main() {
       },
       group?.users,
     );
-    candidates.push({issue: i, tags, triage, group});
+    // Lab events of a gated message signal, summed over the collapsed members.
+    let lab = null;
+    for (const m of group?.members || [i]) {
+      const share = labShares.get(m.shortId);
+      if (!share) continue;
+      lab = lab || {lab: 0, total: 0};
+      lab.lab += share.lab;
+      lab.total += share.total;
+    }
+    candidates.push({issue: i, tags, triage, group, lab});
   }
 
   if (EMIT) {
@@ -656,7 +700,7 @@ async function main() {
 
   // 6. File.
   let filed = 0;
-  for (const {issue: i, tags, triage, group} of candidates) {
+  for (const {issue: i, tags, triage, group, lab} of candidates) {
     // A collapsed signal can span platforms — union them across members.
     const memberPlat = new Set(triage.platforms);
     for (const m of group?.members || []) {
@@ -680,7 +724,7 @@ async function main() {
         .trim()
         .slice(0, 140);
     const title = `[Sentry ${i.shortId}] ${titleText}`;
-    const body = fmtIssueBody(i, tags, triage, group);
+    const body = fmtIssueBody(i, tags, triage, group, lab);
 
     if (DRY_RUN) {
       console.log('\n' + '─'.repeat(72));

@@ -83,6 +83,12 @@ import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import type {TFunction} from 'i18next';
 import i18n from '@/i18n';
+import {
+  getNotificationsSettingsItems,
+  NOTIFICATIONS_SETTINGS_ROUTE,
+  NOTIFICATIONS_SETTINGS_TYPE,
+  useNotificationsHoldout,
+} from '@/components/settings/notificationsSettingsItem';
 // @ai-end
 
 const isExternalLink = (type: string): boolean => {
@@ -99,6 +105,7 @@ const isExternalLink = (type: string): boolean => {
 // @ai-start
 const getSettingsSections = (
   t: TFunction<['settings', 'common', 'qariah']>,
+  notificationsHoldout?: boolean, // @ai Qariah (S48.7)
 ) => {
   const appName = branding.appName;
   return [
@@ -165,6 +172,8 @@ const getSettingsSections = (
           icon: 'globe',
           iconType: 'feather',
         },
+        // @ai Qariah (S48.7): the Notifications page; no row in the holdout.
+        ...getNotificationsSettingsItems(t, notificationsHoldout),
         {
           title: t('settings:index.items.storage.title'),
           type: 'storage',
@@ -305,7 +314,12 @@ export default function SettingsScreen() {
   const glassColorScheme = useGlassColorScheme();
   const {showFloatingDevMenu, toggleFloatingDevMenu} = useDevSettingsStore();
   const {t} = useTranslation(['settings', 'common', 'qariah']);
-  const settingsSections = useMemo(() => getSettingsSections(t), [t]);
+  // @ai Qariah (S48.7): the holdout is read again on each focus.
+  const notificationsHoldout = useNotificationsHoldout();
+  const settingsSections = useMemo(
+    () => getSettingsSections(t, notificationsHoldout),
+    [t, notificationsHoldout],
+  );
   const {analyticsEnabled, setAnalyticsEnabled} = useAnalyticsConsentStore();
   const {status, signOut} = useAuth();
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -385,6 +399,9 @@ export default function SettingsScreen() {
         break;
       case 'language':
         router.push('/(d.settings)/language');
+        break;
+      case NOTIFICATIONS_SETTINGS_TYPE: // @ai Qariah (S48.7)
+        router.push(NOTIFICATIONS_SETTINGS_ROUTE);
         break;
       case 'storage':
         router.push('/(d.settings)/storage');

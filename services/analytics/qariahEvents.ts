@@ -89,6 +89,15 @@ export const QARIAH_ANALYTICS_EVENTS = {
   VERSE_HIGHLIGHT_SET: 'verse_highlight_set',
   VERSE_HIGHLIGHT_REMOVED: 'verse_highlight_removed',
   VERSE_BOOKMARK_TOGGLED: 'verse_bookmark_toggled',
+  // @ai Local notifications (Sprint 48, S48.6) — the opt-in rate and the
+  // open rate of each type. Fired by services/notifications/
+  // notificationAnalytics.ts. `notification_background_run` (field evidence
+  // that the background task runs) is owned by
+  // services/notifications/backgroundRunReport.ts.
+  NOTIFICATION_PERMISSION_PROMPTED: 'notification_permission_prompted',
+  NOTIFICATION_PERMISSION_RESULT: 'notification_permission_result',
+  NOTIFICATION_SCHEDULED: 'notification_scheduled',
+  NOTIFICATION_OPENED: 'notification_opened',
 } as const;
 
 // --- Onboarding funnel (S35.3) ---
@@ -478,6 +487,60 @@ export interface VerseBookmarkToggledProps extends VerseAnnotationProps {
   added: boolean;
 }
 
+// --- Local notifications (Sprint 48, S48.6) ---
+
+/** Where the app asked for the notification permission. */
+export type NotificationPermissionSource = 'soft_prompt' | 'settings';
+
+/**
+ * The app asked: the iOS card showed (`soft_prompt`), or the Notifications
+ * page asked the system (`settings`).
+ */
+export interface NotificationPermissionPromptedProps {
+  source: NotificationPermissionSource;
+  platform: string;
+}
+
+/** The answer to a prompt. */
+export interface NotificationPermissionResultProps {
+  source: NotificationPermissionSource;
+  /** The permission is granted after the answer. */
+  granted: boolean;
+  /** The system status after the answer (`granted`, `denied`, `undetermined`). */
+  status: string;
+  /** `allow` / `not_now` on the card; `system` for the Notifications page. */
+  answer: 'allow' | 'not_now' | 'system';
+  platform: string;
+}
+
+/** A notice went into the schedule (a new one), or posted now. */
+export interface NotificationScheduledProps {
+  /** One of the five types of services/notifications/types.ts. */
+  type: string;
+  trigger: 'immediate' | 'date' | 'weekly';
+  /**
+   * `background`: the background task posted it (sent at the next start);
+   * `foreground`: the foreground catalog check posted it; `play`: a play
+   * moved "continue listening"; `sync`: the Al-Kahf reminder.
+   */
+  source: 'background' | 'foreground' | 'play' | 'sync';
+  /** The announcement id of a `whats_new` notice, else null. */
+  announcement_id: string | null;
+  platform: string;
+}
+
+/** A tap on a notice opened the app. */
+export interface NotificationOpenedProps {
+  type: string;
+  /** The tap started the app (the response that launched the process). */
+  cold_start: boolean;
+  /** What the tap did (`play`, `browse_surah`, `resume`, `listen`, `profile`, …). */
+  result: string;
+  /** The announcement id of a `whats_new` notice, else null. */
+  announcement_id: string | null;
+  platform: string;
+}
+
 /**
  * The Qariah track functions. Call them as `qariahAnalytics.trackX(props)`,
  * where you used to call `analyticsService.trackX(props)`.
@@ -717,6 +780,42 @@ export const qariahAnalytics = {
   trackVerseBookmarkToggled(props: VerseBookmarkToggledProps): void {
     analyticsService.captureDiagnosticEvent(
       QARIAH_ANALYTICS_EVENTS.VERSE_BOOKMARK_TOGGLED,
+      {...props},
+    );
+  },
+
+  // --- Local notifications (Sprint 48, S48.6) ---
+  // Called through services/notifications/notificationAnalytics.ts, which
+  // waits for the consent and builds the props. Call that, not these.
+
+  trackNotificationPermissionPrompted(
+    props: NotificationPermissionPromptedProps,
+  ): void {
+    analyticsService.captureDiagnosticEvent(
+      QARIAH_ANALYTICS_EVENTS.NOTIFICATION_PERMISSION_PROMPTED,
+      {...props},
+    );
+  },
+
+  trackNotificationPermissionResult(
+    props: NotificationPermissionResultProps,
+  ): void {
+    analyticsService.captureDiagnosticEvent(
+      QARIAH_ANALYTICS_EVENTS.NOTIFICATION_PERMISSION_RESULT,
+      {...props},
+    );
+  },
+
+  trackNotificationScheduled(props: NotificationScheduledProps): void {
+    analyticsService.captureDiagnosticEvent(
+      QARIAH_ANALYTICS_EVENTS.NOTIFICATION_SCHEDULED,
+      {...props},
+    );
+  },
+
+  trackNotificationOpened(props: NotificationOpenedProps): void {
+    analyticsService.captureDiagnosticEvent(
+      QARIAH_ANALYTICS_EVENTS.NOTIFICATION_OPENED,
       {...props},
     );
   },

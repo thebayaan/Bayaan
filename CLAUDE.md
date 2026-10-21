@@ -41,8 +41,8 @@ For the full reasoning, see `planning/adr-qariah-0001-fork-and-rebrand.md` and `
     since 2026-09-04. Built from `beb35bb3`, which is on this branch. The branch HEAD also carries the
     beta 1767 work that came after it.
   - **`hotfix/3.2.0-anr-splash`** — **Android** production: 3.2.1 (vc2027, commit `b5b032f9`), Play
-    production staged at 80% (20% from 2026-09-28, 40% from 2026-10-11, 80% recorded by PR #598; vc1717 `completed` serves the other
-    users). Cut from `beb35bb3`, not from
+    production COMPLETE at 100% since 2026-10-19 (owner, PR #641; 20% from 2026-09-28, 40% from 2026-10-11, 80% by PR #598).
+    Cut from `beb35bb3`, not from
     the release branch HEAD. `VERSION_CODE_OFFSET` is 734 on this branch and 359 on `qariah-main`; never
     carry 734 to `qariah-main`. The hotfix plan is on this branch only: `planning/anr-hotfix-v2-plan.md`.
 
@@ -171,6 +171,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - **FIXED in `8124ab76` (2026-09-27): `generate-version.js` now derives the version from the repository that holds the script, whatever the cwd.** Every git call runs as `git -C <repo root>`, and `scripts/__tests__/generate-version-cwd.test.js` guards it. `android-archive.sh` and `ios-archive.sh` also abort when the shell's cwd is inside a different checkout. History: the old code ran git relative to `process.cwd()` (2026-08-15). It struck again on 2026-09-27: an AAB build for `qariah/anr-hotfix-v2`, started from the main checkout, wrote versionCode 2428 / versionName 3.2.2 where 2027 / 3.2.1 was correct. A Play upload at 2428 would have raised the global floor above `qariah-main`'s next build. **A release branch cut before `8124ab76` still has the old code** — on such a branch, `cd` into the target worktree first.
 - **Every build records what it fixes** (2026-09-27). Every fix PR carries a `Refs #n` line (an incident group issue number, such as #187, is fine). After every hand-made build uploads (a hotfix or a manual publish), run `node scripts/stamp-fixed-in.mjs --build=<n> --pr=<fix-pr> [--flag=<posthog-key>] --apply`. Post-sprint Step 14b runs it for sprint builds. Reason: PR #451 had no `Refs` line and shipped in the hand-made hotfix build 1975, so nothing labelled its 32 ANR issues. The triage card showed them as open work for a week. `daily-card.mjs --release-watch` names each new build that no issue claims.
 - **Play does not serve a production release until Google's review approves it** (2026-10-04). The vc2027 edit was committed at 20% on 2026-09-28, and Google approved it on 2026-10-04. Count a soak from the approval, not from the edit commit. While the review is open, "0 users on the new build" is not an adoption failure.
+- **An upstream absorption can bring upstream tags into the history.** `git describe` takes the NEAREST tag, so upstream's `v2.3.0-1809-test` (on merged commit `5a813e23`) made the derive give 2.3.0. `scripts/generate-version.js` now passes `--exclude '*-*'` (test `scripts/__tests__/generate-version-tags.test.js`). After every absorption, run `node scripts/generate-version.js` and check the marketing version before any build (S48).
 
 ### Catalog, R2 & external state
 
@@ -181,6 +182,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - Catalog `server`/`image_url` URLs must point at R2 — Wasabi 403s (S15). Immutable per-version URLs are the only honest cache story; a mutable URL + `no-cache` forces full re-downloads (S16).
 - Prefer archive (`archived_at`) over hard-delete in admin surfaces; hard-delete stays a curl-only DMCA/GDPR escape hatch (S16). Audit live data shape (`curl | jq`) before locking in a schema; use Zod `.passthrough()` when data crosses systems you don't fully own (S16). R2 `httpEtag` is HTTP-quoted; the binding's `etagMatches` wants bare hex (S16).
 - v1↔v2 transliteration drift defeats naive slug matching — strip-vowels consonant matching + the 3-rung `findReciter` fallback (slug → nameToSlug(catalog) → nameToSlug(v1)); `nameToSlug` is intentionally duplicated in qariah-v2 AND qariah-ops-console — any rule change updates BOTH (S17, S19, 2026-05-18 off-sprint).
+- **The Cloudflare R2 REST object PUT ignores `If-Match` and `If-None-Match`** (probe 2026-10-20: both returned 200 and overwrote). For a conditional write use the Workers binding (`onlyIf`) or the S3 API, and prove a conditional API with a probe on a throwaway key first. `catalog-r2-mutate.mjs` `fieldProblems` checks only top-level reciter fields: before a `--write` of a transform that changes `rewayat`, check its dry run with a semantic diff (TECH_DEBT #326). Every listed surah now carries `surah_metadata[].added_at` (catalog v93, contract test): until qariah-ops-console#20 deploys, run `scripts/catalog-added-at.mjs` again after each upload (#319) (S48).
 
 ### Fork discipline & upstream PRs (beyond hard rules #1–#4)
 - **Branding has one script for CI and local runs: `bash scripts/check-branding.sh`.** It runs the JS/TS scan and `scripts/check-native-branding.mjs` (user-visible "Bayaan" in Swift, Kotlin, XML, plist, String Catalogs). Override native brand text through an RFC-021 seam (a String Catalog entry, an app resource of the same name), never by an edit of upstream native code (S46).
@@ -221,6 +223,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - **A timing race can need a faster device.** The Pixel 3 did not open the #285 restore race in 8 tries; the emulator release build opened it 2 of 2. When the Pixel does not show a timing defect, run the emulator release build before you call it fixed or not reproduced (S47).
 - **The CI ESLint step is advisory.** tsc, Jest, the duplicate-key check and the branding check block a merge. Compare the ESLint count with the base, and check that no new error is in a file that only Qariah changed; most errors are upstream lines (S47).
 - `git reset --hard` only on a clean `git status` (S15). Absolute-path writes from a worktree can land in the wrong working tree — prefer paths under `git rev-parse --show-toplevel` (S37). Plan files are created INSIDE the sprint worktree so they version with the sprint (S17).
+- **Run Metro without `CI=1` for a device check of changed JS.** `CI=1` turns off file watching, so Metro serves the old bundle (two Sprint 48 tasks first tested stale code). **A new background task (`expo-background-task`) runs only after the app has launched once**, so a build cannot announce itself to a user who updates and does not open it; an "announce this update" notice works from the next build on (NTF-06) (S48).
 
 ### RN / UI component gotchas
 
@@ -284,8 +287,22 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - **When a long-lived PR and `qariah-main` both edit a shared ops-state file, make main own it outright** (2026-08-15) — reset the branch's copy to main's byte-for-byte so the 3-way merge is trivial, and land the branch's unique content on main in a separate change. **And `git merge-tree` in its legacy 3-arg form does NOT print `CONFLICT` lines** — grepping for them reports a conflicting merge as clean; use `git merge-tree --write-tree` or GitHub's mergeable state.
 - **A hung IPv6 route makes Node `fetch` fail where `curl` succeeds** (2026-08-15) — undici tried only the AAAA address and timed out at 10s; `curl -4` returned instantly. Suspect this before blaming the remote service, and run release/API tooling with `node --dns-result-order=ipv4first`.
 - **Doc & memory maintenance (2026-07-19):** CLAUDE.md keeps only the 2–3 newest dated entries in full. At each sprint close: prepend the new entry, fold its standing rules into THIS section (dedupe — extend an existing rule over adding a near-duplicate), and collapse the now-oldest full entry into a one-liner in "Dated history". Memory (`~/.claude/projects/<slug>/memory/`, `<slug>` derived as in "Working memory" above) holds a sprint's close record ONLY while its PR is unmerged — delete the section on merge; never mirror CLAUDE.md-owned content (hard rules, fork/branding discipline, strategy) into memory. The bi-weekly `qariah-biweekly-hygiene-sweep` scheduled task audits both.
+- **When the app's base merge waits for the pinned-origin check** (a merge that changes sandbox-protected `.claude/` files): build the merge with `git merge-tree --write-tree`, resolve in a temporary index, `git commit-tree <tree> -p HEAD -p origin/qariah-main`, push, then `git update-ref` the branch and `git update-index --skip-worktree` the protected paths in the worktree. The merge then carries `qariah-main`'s exact versions of those files (S48).
 
 ## Last updated
+
+2026-10-20 — **Sprint 48 (Listen tab: new recitations, and Phase 1 local notifications) closed. PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653) is OPEN (merge with a merge commit).** Retro: `planning/retro-sprint-48.md`. Handoff: `planning/handoffs/handoff-sprint-48.md`.
+
+Production did not change: Android 3.2.1 (vc2027) at 100% (since 2026-10-19), iOS 3.2.1 (1718) at 100%.
+
+1. **Upstream absorption** at Bayaan `5a813e23` (2 conflicts); the version-derive fix for upstream test tags (`6496c0a3`). PR #284 (Sprint 43, RFC-020) was closed unmerged by the owner (2026-10-20): it leaves the 3.3.0 bundle; RFC-020 is to be done again on upstream's new search. 3.3.0 release date: TBD (owner).
+2. **Catalog `added_at`:** live R2 catalog v92 → v93 (2026-10-20) dates every listed recitation (82 from history versions, 1,513 from the rewayah `created_at`) and adds 140 explicit complete rows; bundled catalog synced, `DATA_VERSION` 11; the contract test requires the field. Transform `scripts/catalog-added-at.mjs`. The ops console stamps it on uploads after qariah-ops-console#20 deploys.
+3. **Listen tab:** "Trending This Week" off (row, schedule and fetch); "Newly Added" lists recitations (30 days, 10–20 cards, at most 3 per reciter); #314 fixed (`components/listen/RtlRowFlatList.tsx`).
+4. **Local notifications (Phase 1)** in `services/notifications/`: five types (followed / new recitation, Friday Al-Kahf, continue listening, new features), `expo-background-task` (12 h), Settings → Notifications, the iOS card after the first completed play, PostHog holdout flag `local_notifications_holdout` (id 976784, 15%), analytics events in `services/analytics/qariahEvents.ts`. The iOS background run is not proven yet (TECH_DEBT #324).
+5. **Verification:** Tier 1 green; `/code-review` (high) 4 findings, 3 fixed, 1 → #319; `/security-review` no findings. Tier-2 release gate PASS on both platforms at `86cb24f8`, 3.2.2 (3356); regression 9/9 both; PERF-01 +6.9% (bar 10%). NTF-06 for the first release is an owner decision (GATE 2).
+6. **Betas:** TestFlight `com.qariah.app.beta` 3.2.2 (3358), Delivery UUID `23d3179f-a561-4632-9000-2124a895244b`; Play internal: see the handoff. TECH_DEBT next id: #331.
+
+New standing rules (2026-10-20), folded into "Versioning & publishing", "Catalog, R2 & external state", "Verification & testing" and "Process, agents & docs" above.
 
 2026-10-19 — **Sprint 47 (Pass C: Expo SDK 57 and the Arabic UI) closed. PR [#628](https://github.com/omar-zarka/qariah-v2/pull/628) MERGED 2026-10-19 with a merge commit (`79511c29`). The Arabic follow-up (TECH_DEBT #304, #310–#312) is PR [#638](https://github.com/omar-zarka/qariah-v2/pull/638), MERGED 2026-10-19 (`c8821263`).** Retro: `planning/retro-sprint-47.md`. Handoff: `planning/handoffs/handoff-sprint-47.md`.
 
@@ -300,25 +317,13 @@ Production did not change: Android 3.2.1 (vc2027) at 80%, iOS 3.2.1 (1718) at 10
 
 New standing rules (2026-10-19), folded into "iOS build & toolchain", "Android build, devices & emulators", "Catalog, R2 & external state", "Fork discipline & upstream PRs", "Verification & testing" and "RN / UI component gotchas" above.
 
-2026-10-18 — **Sprint 46 (Pass B: CarPlay, Android Auto and native widgets) closed. PR [#617](https://github.com/omar-zarka/qariah-v2/pull/617) MERGED 2026-10-18 with a merge commit (`ee9d4fdd`).** Retro: `planning/retro-sprint-46.md`. Handoff: `planning/handoffs/handoff-sprint-46.md`.
-
-Production did not change: Android 3.2.1 (vc2027) at 80%, iOS 3.2.1 (1718) at 100% (`docs/operations/active-rollout.json`).
-
-1. **Pass B (TECH_DEBT #240):** a merge commit (`c2cddd43`) of upstream `fca03eed`. Qariah's boot steps run as guarded hooks from `services/qariahBoot.ts` inside upstream's `services/appBoot.ts`. iOS uses the UIScene lifecycle now. The Xcode 26 `CarTemplateBuilder.swift` fix from Bayaan #349 is temporary (Pass C retires it).
-2. **Owner decisions (GATE 1):** six core widgets (`config/nativeWidgets.config.js`), Siri off, the CarPlay audio entitlement off (O1), no Android Auto opt-in (O4), the Qariah Q mark, App Intent strings in Qariah wording. CarPlay and Android Auto are in the code but cannot reach users yet.
-3. **Fixes:** #153, #178, #250, #253, #254, #258, #259, #265, #267, #270; review fixes for the car snapshot at cold start, the widget redirect routes in the link replay, and the car-root boot sentinel. #280 did not reproduce.
-4. **Verification:** the Tier-2 release gate passed on both platforms at `7d5b5ec6`, 3.2.2 (2877); Stage-2 regression 9/9 on Android and iOS 26.5. Five defects, none P0: #281–#285 (the link and reader set, the Android landscape pager, the Android widget Play position). `/security-review`: no HIGH or MEDIUM.
-5. **Betas:** Android Play internal vc2877; TestFlight `com.qariah.app.beta` 3.2.2 (2881), Delivery UUID `69fa6e5c-2188-4cd2-84a9-7d78c5ab8e92`, built from `f2120f29` (code-identical to the merge). The first iOS archive failed: automatic signing with the API key cannot create a new App ID, so the owner created `com.qariah.app.widget` and `com.qariah.app.beta.widget` (O3).
-6. **Next:** the owner tests the betas; then Pass C (#242, Expo SDK 57 + Arabic UI; O8 before its beta — the draft Arabic review sheets are in `planning/pass-c/arabic-review/`). TECH_DEBT next id: #296.
-
-New standing rules (2026-10-18), folded into "iOS build & toolchain", "Android build, devices & emulators", "Fork discipline & upstream PRs" and "Process, agents & docs" above.
-
 ---
 
-## Dated history (collapsed 2026-07-19; extended 2026-09-01, 2026-10-04, 2026-10-18 and 2026-10-19)
+## Dated history (collapsed 2026-07-19; extended 2026-09-01, 2026-10-04, 2026-10-18, 2026-10-19 and 2026-10-20)
 
 One line per closed entry, newest first; full narrative lives in `planning/retro-*` + `planning/handoffs/*` (+ each sprint's plan). Standing rules from these entries live in the consolidated section above. When an entry rotates out of "Last updated", it gets one line here.
 
+- 2026-10-18 — **Sprint 46 (Pass B: CarPlay, Android Auto and native widgets) closed; PR #617 MERGED 2026-10-18 (`ee9d4fdd`)** — Pass B (merge `c2cddd43` of upstream `fca03eed`; Qariah boot steps as guarded hooks in `services/appBoot.ts`; the UIScene lifecycle), six core widgets, Siri off, CarPlay/Android Auto in the code but not reaching users, fixes #153, #178, #250, #253, #254, #258, #259, #265, #267, #270; betas TestFlight 3.2.2 (2881) and Play internal vc2877. Rules folded above. → retro/handoff-sprint-46.
 - 2026-10-13 — **Sprint 45 (Pre-Pass-B foundation) closed; PR #583 MERGED 2026-10-18 (`fac47aa2`)** — the ANR v2 port (PR #507, PR #471), Pass A (merge `817bc20b` of upstream `8504298b`, #226), the player set (#227, #235, #237), #243 (the Qariah code left the hot upstream files), the QF sign-in fixes (#244), the iOS Mushaf rotation stage (`modules/rotation-stage/`) and five release-test fixes (#271–#275); the last betas were TestFlight 3.2.2 (2620) and Play internal vc2620. Rules folded above. → retro/handoff-sprint-45.
 - 2026-10-04 — **The Mac moved back to the `omarzarka` account (PR #527); the daily triage runs in the cloud (PR #526); the repo audit merged PRs #528–#530 (CI test and typecheck gates, the production-upload guard, the RFC author skill); Android 3.2.1 (vc2027) passed Play review at 20%** — ops and docs, not a sprint. Later state: Android vc2027 at 80%, iOS 1718 at 100% (`docs/operations/active-rollout.json`). Rules folded above.
 - 2026-09-21 — **The 3.2.x rollout was COMPLETE on both stores (since 2026-09-04); the v1→v2 restore worked in the field** — PostHog, lab devices excluded: 68 organic `v1_restore_merged` events, none with a non-zero skip counter. The earlier "ZERO organic `v1_restore_merged`" claim is wrong. Sign-in gates the restore: Android converted 28% of sign-in starts, iOS 45%. Android "seen" ANR was 2.29% against the 0.47% bar; the owner held hotfix 1975 for more tests. From PR #462, which never merged. Later state: the 2026-10-04 entry above.

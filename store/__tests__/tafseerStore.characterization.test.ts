@@ -14,6 +14,11 @@ jest.mock('@/services/tafseer/TafseerApiService', () => ({
 
 type StoreModule = typeof import('../tafseerStore');
 type DbModule = typeof import('@/services/tafseer/TafseerDbService');
+type MockModule = typeof import('@/test-utils/mockExpoSqlite');
+
+// Qariah (TECH_DEBT #317): each isolated registry has its own sqlite mock with
+// its own folder. afterEach resets them, and a reset removes the folder.
+const isolatedMocks: MockModule[] = [];
 
 interface Loaded {
   useTafseerStore: StoreModule['useTafseerStore'];
@@ -28,6 +33,7 @@ async function load(): Promise<Loaded> {
       tafseerDbService: require('@/services/tafseer/TafseerDbService')
         .tafseerDbService,
     };
+    isolatedMocks.push(require('@/test-utils/mockExpoSqlite'));
   });
   if (!loaded) throw new Error('modules not loaded');
   // The app initializes the DB at boot; the store itself never does.
@@ -68,9 +74,12 @@ beforeEach(async () => {
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
 });
 
-afterEach(() => {
+afterEach(async () => {
   jest.restoreAllMocks();
   mockFetchFullTafseer.mockReset();
+  for (const isolated of isolatedMocks.splice(0)) {
+    await isolated.resetDatabases();
+  }
 });
 
 describe('tafseerStore (characterization, develop behavior)', () => {

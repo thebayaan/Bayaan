@@ -17,6 +17,8 @@ import {isFeatureEnabled} from '@/config/featureFlags';
 // @ai-start
 import {rankSurahs} from '@/utils/search/catalog';
 import i18n from '@/i18n'; // @ai Qariah: formatAyahRange
+// Qariah (Sprint 48): the network fills, for the notification check.
+import {markLiveCatalogLoaded} from '@/services/liveCatalogSignal';
 // @ai-end
 
 const BAYAAN_API_URL = process.env.EXPO_PUBLIC_BAYAAN_API_URL;
@@ -51,7 +53,7 @@ async function isBackendEnabled(): Promise<boolean> {
 
 const RECITERS_KEY = 'bayaan_reciters';
 const RECITER_SERVERS_KEY = 'bayaan_reciter_servers';
-const DATA_VERSION = '10'; // Sprint 47 (Pass C): bust cache for the Arabic catalog fields `name_arabic` (upstream's) and `bio_ar` (Qariah's) from the review pack (scripts/catalog-arabic-names.mjs). '9' was Sprint 28's Wasabi→R2 photo migration.
+const DATA_VERSION = '11'; // Sprint 48: bust cache for `surah_metadata[].added_at` (catalog v93) and the explicit `is_full` rows of complete surahs. '10' was Sprint 47 (Pass C): bust cache for the Arabic catalog fields `name_arabic` (upstream's) and `bio_ar` (Qariah's) from the review pack (scripts/catalog-arabic-names.mjs). '9' was Sprint 28's Wasabi→R2 photo migration.
 
 // ── Storage helpers ───────────────────────────────────────────────────────────
 
@@ -276,6 +278,7 @@ export async function getAllReciters(): Promise<Reciter[]> {
       if (liveReciters.length > 0) {
         await setStoredData(RECITERS_KEY, liveReciters);
         populateReciters(liveReciters);
+        markLiveCatalogLoaded(); // Qariah (Sprint 48)
         clearDisruption();
         return liveReciters;
       }
@@ -315,6 +318,7 @@ async function refreshRecitersInBackground(): Promise<void> {
     if (freshReciters.length > 0) {
       await setStoredData(RECITERS_KEY, freshReciters);
       populateReciters(freshReciters);
+      markLiveCatalogLoaded(); // Qariah (Sprint 48)
       clearDisruption();
     }
   } catch {
@@ -339,6 +343,7 @@ export async function refetchCatalogToVersion(
     if (fresh.length > 0) {
       await setStoredData(RECITERS_KEY, fresh);
       populateReciters(fresh);
+      markLiveCatalogLoaded(); // Qariah (Sprint 48)
     }
   } catch (err) {
     if (__DEV__)

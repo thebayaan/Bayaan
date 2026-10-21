@@ -15,6 +15,9 @@ import {markPlayerReadyForWidgets} from '@/services/widgets/syncWidgets';
 import React, {useEffect, useLayoutEffect, useRef, useCallback} from 'react';
 import {AppState, Platform} from 'react-native';
 import {notePlaybackProgress} from '@/services/diagnostics/playbackHealth';
+// @ai Qariah (Sprint 48, S48.6): the completed-play signal of the iOS
+// notification card.
+import {notePlaybackCompleted} from '@/services/notifications/playbackEvents';
 import * as Sentry from '@sentry/react-native';
 import {AudioPlayer, createAudioPlayer, useAudioPlayerStatus} from 'expo-audio';
 import {expoAudioService} from './ExpoAudioService';
@@ -650,6 +653,9 @@ export function ExpoAudioProvider({
         // Reset listen tracking refs
         playbackStartTimeRef.current = 0;
         accumulatedListenMsRef.current = 0;
+        // @ai Qariah (Sprint 48, S48.6): the iOS notification card waits for
+        // the first completed play.
+        notePlaybackCompleted();
       }
 
       if (repeatMode === 'track') {

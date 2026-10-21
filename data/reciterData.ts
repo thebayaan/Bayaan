@@ -110,6 +110,10 @@ export interface SurahMetadata {
   surah: number;
   is_full: boolean;
   range?: {from: number; to: number};
+  // Qariah (Sprint 48): `YYYY-MM-DD` (UTC date) when this recitation first
+  // appeared in the catalog. The ops console and the Sprint 48 backfill
+  // (`scripts/catalog-added-at.mjs`) write it. Treat a missing value as "unknown".
+  added_at?: string;
 }
 
 // Mutable array — populated in-place by dataService after API fetch.
@@ -123,9 +127,32 @@ let recitersVersion = 0;
 
 export function markRecitersUpdated(): void {
   recitersVersion += 1;
+  notifyRecitersUpdated(); // Qariah (Sprint 48)
 }
 
 export function getRecitersVersion(): number {
   return recitersVersion;
+}
+// @ai-end
+
+// @ai-start
+// Qariah (Sprint 48): a subscriber list on the version above, so a component
+// can re-render when `RECITERS` is filled again. `populateReciters` refills
+// the array in place on each catalog load (cache, bundled seed, background
+// refresh, version poll), and `isInitialized` changes only on the first one.
+// Read it with `useRecitersVersion` (hooks/useRecitersVersion.ts).
+const recitersListeners = new Set<() => void>();
+
+export function subscribeRecitersUpdated(listener: () => void): () => void {
+  recitersListeners.add(listener);
+  return () => {
+    recitersListeners.delete(listener);
+  };
+}
+
+function notifyRecitersUpdated(): void {
+  for (const listener of [...recitersListeners]) {
+    listener();
+  }
 }
 // @ai-end

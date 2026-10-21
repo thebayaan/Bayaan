@@ -199,14 +199,19 @@ const branding = {
     // the TOP (matches Bayaan's canonical order + standard resume UX). Order is
     // the visual order on the Listen tab; auto-hide-on-empty applies —
     // continue-listening stays hidden until the user has play history, so a
-    // brand-new user still lands on the discovery rows; trending hides until
-    // its R2 JSON is populated.
+    // brand-new user still lands on the discovery rows. The owner turned the
+    // Trending This Week row off on 2026-10-18 (Sprint 48); its entry stays so
+    // the row can come back with one flag.
     {id: 'continue-listening', enabled: true}, // resume row — auto-hides until the first recitation plays
     {id: 'rewayat', enabled: true}, // Section title "Browse by Rewaya"
     {id: 'country', enabled: true}, // Section title "Browse by Country"
     {id: 'full-recording', enabled: true}, // Section title "Full Quran" (Sprint 26 rename from "Full Recording")
-    {id: 'trending', enabled: true}, // auto-hides on empty R2 JSON
-    {id: 'newly-added', enabled: true},
+    {id: 'trending', enabled: false}, // owner turned it off 2026-10-18 (Sprint 48); was auto-hide on empty R2 JSON
+    // Sprint 48: "Newly Added" lists recitations (the newest surahs by the
+    // catalog's `added_at`), not reciters. The reciter row stays registered,
+    // switched off, so it can come back with one flag.
+    {id: 'newly-added', enabled: false},
+    {id: 'newly-added-recitations', enabled: true}, // Section title "Newly Added"; auto-hide while no recitation has an `added_at`
     {id: 'honored', enabled: true},
     {id: 'paradise', enabled: true},
     // ----- Hidden per user direction (Sprint 26 — translations + favorites) -----

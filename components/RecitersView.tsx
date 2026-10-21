@@ -73,6 +73,12 @@ import {
 import {SuperCategory} from '@/types/adhkar';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
+// Qariah (Sprint 48): the "Newly Added" row of recitations.
+import {NewlyAddedRecitationsRow} from '@/components/listen/NewlyAddedRecitationsRow';
+// Qariah (TECH_DEBT #314): the rows start at their first card in Arabic on
+// iOS, and their item layout is the real one.
+import {RtlRowFlatList} from '@/components/listen/RtlRowFlatList';
+import {rowItemLayout} from '@/components/listen/rowItemLayout';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
@@ -99,6 +105,12 @@ const DEFAULT_HOME_ROW_CONFIG: readonly HomeRow[] = [
   {id: 'rewayat', enabled: true},
   {id: 'collection', enabled: true},
 ];
+
+// Qariah (Sprint 48): true only when the config turns the trending row on.
+// The owner turned the row off on 2026-10-18, so the R2 fetch must not run.
+const TRENDING_ROW_ENABLED = (
+  branding.homeRowConfig ?? DEFAULT_HOME_ROW_CONFIG
+).some(row => row.id === 'trending' && row.enabled);
 
 interface RecitersViewProps {
   onReciterPress: (reciter: Reciter) => void;
@@ -142,7 +154,7 @@ const MemoizedFlatList = React.memo(
     showAdhkarTile?: boolean;
     theme: Theme;
   }) => (
-    <FlatList
+    <RtlRowFlatList
       data={data}
       renderItem={({item, index}) => (
         <RenderSectionItem
@@ -185,31 +197,16 @@ const MemoizedFlatList = React.memo(
       maxToRenderPerBatch={5}
       windowSize={3}
       initialNumToRender={5}
-      getItemLayout={(_, index) => {
-        const length =
-          variant === 'circular'
-            ? 80
-            : variant === 'recent'
-              ? 200
-              : variant === 'featured'
-                ? 140
-                : variant === 'rewayat' ||
-                    variant === 'country' ||
-                    variant === 'translation'
-                  ? 130
-                  : variant === 'playlist'
-                    ? 120
-                    : 140;
-        return {
-          length,
-          offset:
-            length * index +
-            (showAdhkarTile && variant === 'recent'
-              ? ADHKAR_TILE_WIDTH + ADHKAR_TILE_GAP
-              : 0),
+      // Qariah (TECH_DEBT #314): the real card width and gap (rowItemLayout.ts).
+      getItemLayout={(_, index) =>
+        rowItemLayout(
+          variant,
           index,
-        };
-      }}
+          showAdhkarTile && variant === 'recent'
+            ? ADHKAR_TILE_WIDTH + ADHKAR_TILE_GAP
+            : 0,
+        )
+      }
     />
   ),
   (prevProps, nextProps) =>
@@ -673,7 +670,11 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   const countries = useMemo(() => getAllCountries(), []);
   const translations = useMemo(() => getAllTranslations(), []);
   const mostPlayedReciters = useMostPlayedReciters({windowDays: 30, limit: 10});
-  const {reciters: trendingReciters} = useTrendingReciters({limit: 10});
+  // Qariah (Sprint 48): no fetch while the trending row is off.
+  const {reciters: trendingReciters} = useTrendingReciters({
+    limit: 10,
+    enabled: TRENDING_ROW_ENABLED,
+  });
 
   // Handler for country card press — routes to the existing reciter browse
   // screen with a `country` param. The browse screen accepts arbitrary
@@ -996,6 +997,11 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
           theme={theme}
         />
       ) : null,
+
+    // Qariah (Sprint 48): recitations, not reciters. The row renders nothing
+    // when the catalog has no dated recitations, and recomputes on each
+    // catalog refill (components/listen/NewlyAddedRecitationsRow.tsx).
+    'newly-added-recitations': <NewlyAddedRecitationsRow />,
 
     'full-recording':
       fullRecordingReciters.length > 0 ? (

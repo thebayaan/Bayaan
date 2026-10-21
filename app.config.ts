@@ -87,6 +87,12 @@ const config: ExpoConfig = {
       // Mirrored into the committed ios/*/Info.plist so it ships without a
       // re-prebuild (keep both in sync — Sprint 32).
       LSApplicationQueriesSchemes: ['mailto'],
+      // Qariah (Sprint 48, S48.6): the `expo-background-task` plugin (in
+      // `plugins` below) appends `com.expo.modules.backgroundtask.processing`
+      // to this list and `processing` to UIBackgroundModes. The legacy
+      // `expo-task-manager` auto-plugin appends `fetch`, and
+      // ./withIosRemoveBackgroundFetch.js removes it again. Keep both lists
+      // as they are here; the plugins change them.
       BGTaskSchedulerPermittedIdentifiers: [`${branding.bundleId.ios}.audio`],
       UIBackgroundModes: ['audio', 'remote-notification'],
       // CFBundleURLTypes intentionally omitted: Expo auto-generates URL
@@ -290,6 +296,15 @@ const config: ExpoConfig = {
         sounds: [],
       },
     ],
+    // Qariah (Sprint 48, S48.6): the background catalog check of the local
+    // notifications (services/notifications/backgroundTask.ts). iOS:
+    // BGTaskScheduler (the `processing` mode and the
+    // `com.expo.modules.backgroundtask.processing` identifier). Android:
+    // WorkManager (no manifest entry of its own).
+    'expo-background-task',
+    // Qariah (Sprint 48, S48.6): remove the unused `fetch` mode that the
+    // expo-task-manager auto-plugin adds (see the plugin file).
+    './withIosRemoveBackgroundFetch.js',
     [
       'expo-share-intent',
       {

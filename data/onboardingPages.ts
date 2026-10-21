@@ -18,6 +18,7 @@
 import branding from '@/config/branding';
 // @ai-start
 import i18n from '@/i18n';
+import {getQariahReleasePages} from './qariahReleasePages';
 // @ai-end
 
 export interface OnboardingPage {
@@ -141,6 +142,9 @@ export function getOnboardingPages(): OnboardingPage[] {
       description: i18n.t('content:onboarding.playlists.description'),
       minVersion: '2.0',
     },
+    // @ai Qariah (Sprint 48, S48.8): the update pages of the next release
+    // (updateOnly; data/qariahReleasePages.ts).
+    ...getQariahReleasePages(),
   ];
 }
 // @ai-end

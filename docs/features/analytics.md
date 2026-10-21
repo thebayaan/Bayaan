@@ -213,6 +213,18 @@ Properties:
 - `verse_count`: how many verses the action covered. A note or a highlight on a range is ONE event, not one event for each verse.
 - `rewayah_id`: the rewayah the user read the verses in, or `null` when it is not known.
 
+#### Local Notification Events (Qariah, Sprint 48)
+
+Qariah-only events, named in `services/analytics/qariahEvents.ts` and sent by `services/notifications/notificationAnalytics.ts`. They measure the opt-in rate and the open rate of each notification type. Each event waits up to 60 s for the stored consent (a cold-start tap comes before it), then goes through the consent gate. The super property `notif_holdout` (`holdout`, `notify` or `unenrolled`) marks the arm of the `local_notifications_holdout` experiment on each event once the arm is known (`services/notifications/holdoutEnrollment.ts`).
+
+| Event | Trigger | Key Properties |
+|-------|---------|----------------|
+| `notification_permission_prompted` | The iOS card showed after a completed play (`soft_prompt`), or the Notifications page asked the system (`settings`) | `source`, `platform` |
+| `notification_permission_result` | The answer: "Allow" or "Not now" on the card, or the system dialog of the Notifications page | `source`, `granted`, `status` (`granted`, `denied`, `undetermined`), `answer` (`allow`, `not_now`, `system`), `platform` |
+| `notification_scheduled` | A NEW notice: the Friday Al-Kahf reminder when none was pending (`sync`), "continue listening" when none was pending (`play`), or a notice that the catalog check posted (`foreground`, or `background`: sent at the next start, because a headless run has no PostHog client) | `type`, `trigger` (`immediate`, `date`, `weekly`), `source`, `announcement_id` (a `whats_new` notice, else `null`), `platform` |
+| `notification_opened` | A tap on a notice opened the app | `type`, `cold_start`, `result` (`play`, `browse_surah`, `resume`, `listen`, `profile`, `no_navigator`, `failed`), `announcement_id`, `platform` |
+| `notification_background_run` | The next start after a run of the background task (`services/notifications/backgroundRunReport.ts`) | `status`, `hours_since_run`, `launch_was_background`, `runs_since_report`, `platform` |
+
 #### App Lifecycle Events
 
 | Event | Trigger | Key Properties |

@@ -69,6 +69,7 @@ import {
   initQariahSentryScope,
 } from '@/services/diagnostics/qariahSentryOptions';
 import {whenColdStartDeepLinkKnown} from '@/services/diagnostics/deepLinkColdStartReplay';
+import {markMushafRestoreHandled} from '@/services/mushafRestoreSignal';
 import {QariahRootEffects} from '@/components/QariahRootEffects';
 import {useSplashRevealWatchdog} from '@/hooks/useSplashRevealWatchdog';
 import {AuthProvider} from '@/services/auth';
@@ -550,6 +551,11 @@ function RootLayout() {
     forceReveal,
     recordSplashHidden,
   ]);
+
+  // Qariah (Sprint 48): a cold-start notification tap waits for the restore.
+  useEffect(() => {
+    if (mushafRestoreHandled) markMushafRestoreHandled();
+  }, [mushafRestoreHandled]);
 
   if (fontError) {
     SplashScreen.hideAsync();

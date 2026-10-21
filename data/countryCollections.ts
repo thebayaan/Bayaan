@@ -1,7 +1,5 @@
 import {RECITERS, type Reciter} from './reciterData';
 import {countrySlug as slugify} from './countryISO';
-// Qariah (Sprint 47, Pass C): country names in the UI language.
-import {getCountryDisplayName} from '@/i18n/qariahCatalog';
 
 export interface CountryInfo {
   /** Kebab-case slug for routing — e.g. "saudi-arabia". */
@@ -44,6 +42,10 @@ const CURATED_COUNTRIES: Record<string, {name: string; flag?: string}> = {
  * dropped silently.
  */
 export function getAllCountries(): CountryInfo[] {
+  // Qariah (TECH_DEBT #303): lazy, so an import of the country data does not open MMKV.
+  // Qariah (Sprint 47, Pass C): country names in the UI language.
+  const {getCountryDisplayName} =
+    require('@/i18n/qariahCatalog') as typeof import('@/i18n/qariahCatalog');
   const counts = new Map<string, {name: string; count: number}>();
   for (const reciter of RECITERS) {
     if (!reciter.country) continue;

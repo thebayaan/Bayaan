@@ -45,6 +45,9 @@ import {
   useNotificationsDeniedPrompt,
 } from '@/hooks/useBackgroundPlaybackPrompt';
 import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
+import {useForegroundAnnouncementRecord} from '@/services/notifications/useForegroundAnnouncementRecord';
+import {useQariahNotifications} from '@/services/notifications/useQariahNotifications';
+import {NotificationSoftPrompt} from '@/components/notifications/NotificationSoftPrompt';
 
 /**
  * The effects that ran BEFORE AnalyticsConnector's connect effect.
@@ -149,6 +152,16 @@ function QariahPreConnectEffects(): null {
   // @ai S39.2 (#104) — one-time "allow notifications" prompt, shown only when
   // the audio provider observes that POST_NOTIFICATIONS is denied. Android-only.
   useNotificationsDeniedPrompt();
+
+  // @ai Sprint 48 (S48.8) — once for each process, when the app first becomes
+  // active: record this build's announcement id, so the background task does
+  // not also post the "new features" notice. It reads the last seen version
+  // at mount, before the user can close the What's New onboarding.
+  useForegroundAnnouncementRecord();
+
+  // @ai Sprint 48 (S48.6) — the local notifications: the holdout arm (the
+  // analytics consent, then the PostHog flag), written once.
+  useQariahNotifications();
 
   return null;
 }
@@ -299,6 +312,8 @@ export function QariahRootEffects({
       <QariahPreConnectEffects />
       {children}
       <QariahPostConnectEffects />
+      {/* @ai Sprint 48 (S48.6): the iOS notification card (a Modal). */}
+      <NotificationSoftPrompt />
     </>
   );
 }
