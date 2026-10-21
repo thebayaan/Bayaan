@@ -1,13 +1,21 @@
 // @ai-generated
-// Qariah (Sprint 48, S48.6, Task 16): the iOS card that asks before the
-// system notification dialog (`components/notifications/NotificationSoftPrompt.tsx`).
+// Qariah (Sprint 48, S48.6, Task 16): the notification card
+// (`components/notifications/NotificationSoftPrompt.tsx`). It lists the five
+// notification types, so that the user knows what the notifications are for.
+//
+// - iOS: the card asks before the system notification dialog ("Allow",
+//   "Not now").
+// - Android: Android 13+ asks for the permission at the first launch
+//   (`ExpoAudioProvider`), and Android 12 and earlier does not ask. So the
+//   card only introduces the types ("Choose notifications" opens the
+//   Notifications page, "OK" closes the card). It asks for nothing.
 //
 // It shows after a completed play (`playbackEvents.ts`) when each of these
 // holds (`shouldShowSoftPrompt`):
-// - iOS. Android 13+ asks at the first launch (`ExpoAudioProvider`), so
-//   nothing more there.
+// - iOS or Android.
 // - The user is not in the holdout (`isNotificationsHoldout()`).
-// - The system can still ask: the permission is `undetermined`.
+// - iOS: the system can still ask (the permission is `undetermined`).
+//   Android: the notifications are on (the permission is `granted`).
 // - The card got no answer before (`softPromptAnswered`, read from the store
 //   only after a successful read).
 // It shows at most once in a process. A completion while the app is in the
@@ -23,9 +31,9 @@
 //
 // "Allow" shows the system dialog (`requestPermissionsAsync`, no badge); a
 // grant syncs the native state (`notificationsSync.ts`: the background task
-// and the Al-Kahf reminder). "Not now" asks nothing. Each answer sets
-// `softPromptAnswered`, so the card does not come back by itself; the
-// Notifications page can still ask.
+// and the Al-Kahf reminder). "Not now", "Choose notifications" and "OK" ask
+// nothing. Each answer sets `softPromptAnswered`, so the card does not come
+// back by itself; the Notifications page can still ask.
 import {AppState, Platform} from 'react-native';
 import {create} from 'zustand';
 import {isNotificationsHoldout} from './holdout';
@@ -53,12 +61,20 @@ export interface SoftPromptConditions {
   permission: NotificationPermissionSnapshot | null;
 }
 
+/** The platforms that show the card. */
+function cardPlatform(platform: string): boolean {
+  return platform === 'ios' || platform === 'android';
+}
+
 /** `true` when the card may show (see the file header). */
 export function shouldShowSoftPrompt(input: SoftPromptConditions): boolean {
-  if (input.platform !== 'ios') return false;
+  if (!cardPlatform(input.platform)) return false;
   if (input.holdout) return false;
   if (input.softPromptAnswered !== false) return false;
   if (!input.permission) return false;
+  if (input.platform === 'android') {
+    return input.permission.status === 'granted';
+  }
   return (
     input.permission.status === 'undetermined' &&
     notificationPermissionAction(input.permission) === 'ask'
@@ -73,7 +89,11 @@ export const useSoftPromptStore = create<{visible: boolean}>(() => ({
   visible: false,
 }));
 
-export type SoftPromptAnswer = 'allow' | 'not_now';
+/**
+ * iOS: `allow` (the system dialog) or `not_now`. Android: `choose` (the
+ * Notifications page opens) or `ok`.
+ */
+export type SoftPromptAnswer = 'allow' | 'not_now' | 'choose' | 'ok';
 
 /** The native and store parts, injected in the tests. */
 export interface SoftPromptDeps {
@@ -108,6 +128,11 @@ function analyticsModule(): typeof import('./notificationAnalytics') {
   return require('./notificationAnalytics') as typeof import('./notificationAnalytics');
 }
 
+/** The analytics source: the iOS card asks (`soft_prompt`); the Android card only introduces (`intro_card`). */
+function cardSource(): 'soft_prompt' | 'intro_card' {
+  return state.deps.platform() === 'android' ? 'intro_card' : 'soft_prompt';
+}
+
 const defaults: Required<SoftPromptDeps> = {
   platform: () => Platform.OS,
   isHoldout: () => isNotificationsHoldout(),
@@ -139,11 +164,11 @@ const defaults: Required<SoftPromptDeps> = {
     return getSheetStack().length > 0;
   },
   onPrompted: () => {
-    void analyticsModule().trackPermissionPrompted('soft_prompt');
+    void analyticsModule().trackPermissionPrompted(cardSource());
   },
   onResult: (answer, permission) => {
     void analyticsModule().trackPermissionResult(
-      'soft_prompt',
+      cardSource(),
       answer,
       permission,
     );
@@ -161,12 +186,15 @@ type CardPhase = 'idle' | 'waiting' | 'presenting' | 'done';
 const state: {
   deps: Required<SoftPromptDeps>;
   phase: CardPhase;
+  /** The permission when the card showed (the result event of an Android answer). */
+  shownPermission: NotificationPermissionSnapshot | null;
   checking: boolean;
   confirmTimer: ReturnType<typeof setTimeout> | null;
   stop: (() => void) | null;
 } = {
   deps: defaults,
   phase: 'idle',
+  shownPermission: null,
   checking: false,
   confirmTimer: null,
   stop: null,
@@ -221,7 +249,7 @@ export function confirmSoftPromptShown(): void {
 export async function maybeShowSoftPrompt(): Promise<boolean> {
   const deps = state.deps;
   if (state.phase !== 'idle' || state.checking) return false;
-  if (deps.platform() !== 'ios') return false;
+  if (!cardPlatform(deps.platform())) return false;
   state.checking = true;
   try {
     if (deps.isHoldout()) return false;
@@ -241,13 +269,20 @@ export async function maybeShowSoftPrompt(): Promise<boolean> {
         permission,
       })
     ) {
-      // An answered system dialog never asks again: stop checking.
-      if (permission && permission.status !== 'undetermined') {
+      // iOS: an answered system dialog never asks again, so stop checking.
+      // Android: the user can turn the notifications on later, so check
+      // again at the next completed play.
+      if (
+        deps.platform() === 'ios' &&
+        permission &&
+        permission.status !== 'undetermined'
+      ) {
         state.phase = 'done';
       }
       return false;
     }
     if (otherSheetOpen()) return false;
+    state.shownPermission = permission;
     if (deps.isAppActive()) {
       present();
     } else {
@@ -280,7 +315,10 @@ export async function answerSoftPrompt(
   } catch {
     // The card does not show again in this process (`done`).
   }
-  let permission: NotificationPermissionSnapshot | null = null;
+  // Android asks for nothing: the result event carries the permission that
+  // the card saw.
+  let permission: NotificationPermissionSnapshot | null =
+    answer === 'choose' || answer === 'ok' ? state.shownPermission : null;
   if (answer === 'allow') {
     try {
       permission = await deps.requestPermission();
@@ -307,12 +345,12 @@ export async function answerSoftPrompt(
 
 /**
  * Starts listening for completed plays, once in a process (the card's
- * mount). Nothing on Android. Returns the stop function.
+ * mount). Returns the stop function.
  */
 export function startSoftPrompt(deps: SoftPromptDeps = {}): () => void {
   if (state.stop) return state.stop;
   state.deps = {...defaults, ...deps};
-  if (state.deps.platform() !== 'ios') return () => undefined;
+  if (!cardPlatform(state.deps.platform())) return () => undefined;
   const unsubscribe = state.deps.subscribeCompleted(() => {
     void maybeShowSoftPrompt();
   });
@@ -330,6 +368,7 @@ export function __resetSoftPromptForTests(): void {
   state.stop = null;
   clearConfirmTimer();
   state.phase = 'idle';
+  state.shownPermission = null;
   state.checking = false;
   state.deps = defaults;
   useSoftPromptStore.setState({visible: false});

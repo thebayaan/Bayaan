@@ -1,6 +1,7 @@
 // @ai-generated
-// Qariah (Sprint 48, S48.6, Task 16): the iOS card after the first completed
-// play: its conditions, "Allow" and "Not now".
+// Qariah (Sprint 48, S48.6, Task 16): the notification card after the first
+// completed play: its conditions, "Allow" and "Not now" (iOS), "Choose
+// notifications" and "OK" (Android).
 import {
   IOS_PERMISSION_REQUEST,
   SOFT_PROMPT_SHOW_CONFIRM_MS,
@@ -52,7 +53,7 @@ describe('shouldShowSoftPrompt', () => {
   });
 
   it.each([
-    ['on Android (the first launch asks)', {platform: 'android'}],
+    ['on another platform', {platform: 'web'}],
     ['in the holdout', {holdout: true}],
     ['after an answer', {softPromptAnswered: true}],
     ['when the toggles cannot be read', {softPromptAnswered: null}],
@@ -61,6 +62,27 @@ describe('shouldShowSoftPrompt', () => {
     ['when the permission cannot be read', {permission: null}],
   ])('does not show %s', (_label, override) => {
     expect(shouldShowSoftPrompt({...base, ...override})).toBe(false);
+  });
+
+  describe('Android (the first launch asked; the card only lists the types)', () => {
+    const android = {...base, platform: 'android', permission: GRANTED};
+
+    it('shows when the notifications are on', () => {
+      expect(shouldShowSoftPrompt(android)).toBe(true);
+    });
+
+    it.each([
+      ['when the notifications are off', {permission: DENIED}],
+      [
+        'before the first-launch dialog was answered',
+        {permission: UNDETERMINED},
+      ],
+      ['in the holdout', {holdout: true}],
+      ['after an answer', {softPromptAnswered: true}],
+      ['when the permission cannot be read', {permission: null}],
+    ])('does not show %s', (_label, override) => {
+      expect(shouldShowSoftPrompt({...android, ...override})).toBe(false);
+    });
   });
 });
 
@@ -233,10 +255,54 @@ describe('the card flow', () => {
     expect(getPermission).toHaveBeenCalledTimes(1);
   });
 
-  it('does nothing on Android', async () => {
+  it('does nothing on another platform', async () => {
     const subscribeCompleted = jest.fn(() => () => undefined);
-    start({platform: () => 'android', subscribeCompleted});
+    start({platform: () => 'web', subscribeCompleted});
     expect(subscribeCompleted).not.toHaveBeenCalled();
     await expect(maybeShowSoftPrompt()).resolves.toBe(false);
+  });
+
+  it('Android: a completed play shows the card when the notifications are on; "Choose notifications" asks for nothing', async () => {
+    const deps = start({
+      platform: () => 'android',
+      getPermission: jest.fn(async () => GRANTED),
+    });
+    await complete();
+    expect(useSoftPromptStore.getState().visible).toBe(true);
+    confirmSoftPromptShown();
+    expect(deps.onPrompted).toHaveBeenCalledTimes(1);
+    await expect(answerSoftPrompt('choose')).resolves.toEqual(GRANTED);
+    expect(useSoftPromptStore.getState().visible).toBe(false);
+    expect(deps.requestPermission).not.toHaveBeenCalled();
+    expect(deps.onGranted).not.toHaveBeenCalled();
+    expect(deps.setAnswered).toHaveBeenCalled();
+    expect(deps.onResult).toHaveBeenCalledWith('choose', GRANTED);
+    // Answered: never again in this process.
+    await complete();
+    expect(useSoftPromptStore.getState().visible).toBe(false);
+  });
+
+  it('Android: "OK" closes the card and keeps the answer', async () => {
+    const deps = start({
+      platform: () => 'android',
+      getPermission: jest.fn(async () => GRANTED),
+    });
+    await complete();
+    await answerSoftPrompt('ok');
+    expect(deps.requestPermission).not.toHaveBeenCalled();
+    expect(deps.setAnswered).toHaveBeenCalled();
+    expect(deps.onResult).toHaveBeenCalledWith('ok', GRANTED);
+  });
+
+  it('Android: notifications off, no card; a later play checks again (the user can turn them on)', async () => {
+    let permission = DENIED;
+    const getPermission = jest.fn(async () => permission);
+    start({platform: () => 'android', getPermission});
+    await complete();
+    expect(useSoftPromptStore.getState().visible).toBe(false);
+    permission = GRANTED;
+    await complete();
+    expect(getPermission).toHaveBeenCalledTimes(2);
+    expect(useSoftPromptStore.getState().visible).toBe(true);
   });
 });

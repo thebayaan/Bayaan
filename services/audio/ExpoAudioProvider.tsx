@@ -653,8 +653,8 @@ export function ExpoAudioProvider({
         // Reset listen tracking refs
         playbackStartTimeRef.current = 0;
         accumulatedListenMsRef.current = 0;
-        // @ai Qariah (Sprint 48, S48.6): the iOS notification card waits for
-        // the first completed play.
+        // @ai Qariah (Sprint 48, S48.6): the notification card waits for the
+        // first completed play.
         notePlaybackCompleted();
       }
 

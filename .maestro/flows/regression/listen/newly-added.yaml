@@ -1,4 +1,4 @@
-# LST-06 (Sprint 48, S48.3) — the Listen "Newly Added" row lists recitations, and a tap on a
+# LST-06 (Sprint 48, S48.3) — the Listen "Newly Added Recitations" row lists recitations, and a tap on a
 # card plays that recitation.
 #
 # The row is `components/listen/NewlyAddedRecitationsRow.tsx` (testID
@@ -41,7 +41,7 @@ tags:
     direction: DOWN
     timeout: 30000
     centerElement: true
-- assertVisible: 'Newly Added'
+- assertVisible: 'Newly Added Recitations'
 - assertVisible:
     id: 'recitation-card'
 - assertNotVisible:

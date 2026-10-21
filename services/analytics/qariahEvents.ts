@@ -489,8 +489,15 @@ export interface VerseBookmarkToggledProps extends VerseAnnotationProps {
 
 // --- Local notifications (Sprint 48, S48.6) ---
 
-/** Where the app asked for the notification permission. */
-export type NotificationPermissionSource = 'soft_prompt' | 'settings';
+/**
+ * Where the app asked for the notification permission: the iOS card
+ * (`soft_prompt`) or the Notifications page (`settings`). `intro_card` is the
+ * Android card, which only lists the types (Android asks at the first launch).
+ */
+export type NotificationPermissionSource =
+  | 'soft_prompt'
+  | 'settings'
+  | 'intro_card';
 
 /**
  * The app asked: the iOS card showed (`soft_prompt`), or the Notifications
@@ -508,8 +515,11 @@ export interface NotificationPermissionResultProps {
   granted: boolean;
   /** The system status after the answer (`granted`, `denied`, `undetermined`). */
   status: string;
-  /** `allow` / `not_now` on the card; `system` for the Notifications page. */
-  answer: 'allow' | 'not_now' | 'system';
+  /**
+   * `allow` / `not_now` on the iOS card; `choose` / `ok` on the Android card;
+   * `system` for the Notifications page.
+   */
+  answer: 'allow' | 'not_now' | 'choose' | 'ok' | 'system';
   platform: string;
 }
 

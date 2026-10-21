@@ -188,9 +188,9 @@ const branding = {
    * Sprint 15: each row's `enabled: true|false` reproduces the prior flag
    * value verbatim. Sprint 45 removed the row flags (TECH_DEBT #230).
    *
-   * Order matches the Sprint 13 product call (Continue → Rewaya → Country
-   * → Translations → Honored → Paradise → Newly Added → Full Recording →
-   * Favorites → Trending), with hidden rows appended at the end.
+   * The visible order (2026-10-20): Continue Listening → Newly Added
+   * Recitations → Rewaya → Country → Full Quran → Honored → Paradise, with
+   * hidden rows appended at the end.
    */
   homeRowConfig: [
     // ----- Visible rows -----
@@ -203,15 +203,16 @@ const branding = {
     // Trending This Week row off on 2026-10-18 (Sprint 48); its entry stays so
     // the row can come back with one flag.
     {id: 'continue-listening', enabled: true}, // resume row — auto-hides until the first recitation plays
+    // Sprint 48: "Newly Added Recitations" lists recitations (the newest
+    // surahs by the catalog's `added_at`), not reciters. The reciter row stays
+    // registered, switched off, so it can come back with one flag. The owner
+    // moved the row up to the second place on 2026-10-20.
+    {id: 'newly-added', enabled: false},
+    {id: 'newly-added-recitations', enabled: true}, // Section title "Newly Added Recitations"; auto-hide while no recitation has an `added_at`
     {id: 'rewayat', enabled: true}, // Section title "Browse by Rewaya"
     {id: 'country', enabled: true}, // Section title "Browse by Country"
     {id: 'full-recording', enabled: true}, // Section title "Full Quran" (Sprint 26 rename from "Full Recording")
     {id: 'trending', enabled: false}, // owner turned it off 2026-10-18 (Sprint 48); was auto-hide on empty R2 JSON
-    // Sprint 48: "Newly Added" lists recitations (the newest surahs by the
-    // catalog's `added_at`), not reciters. The reciter row stays registered,
-    // switched off, so it can come back with one flag.
-    {id: 'newly-added', enabled: false},
-    {id: 'newly-added-recitations', enabled: true}, // Section title "Newly Added"; auto-hide while no recitation has an `added_at`
     {id: 'honored', enabled: true},
     {id: 'paradise', enabled: true},
     // ----- Hidden per user direction (Sprint 26 — translations + favorites) -----

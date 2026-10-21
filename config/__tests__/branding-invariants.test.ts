@@ -51,6 +51,16 @@ describe('branding invariants (config/branding.js)', () => {
     );
   });
 
+  it('homeRowConfig shows "Newly Added Recitations" second, right after Continue Listening (owner, 2026-10-20)', () => {
+    const visible = branding.homeRowConfig
+      .filter((row: {enabled: boolean}) => row.enabled)
+      .map((row: {id: string}) => row.id);
+    expect(visible.slice(0, 2)).toEqual([
+      'continue-listening',
+      'newly-added-recitations',
+    ]);
+  });
+
   it('the HomeRowId type has the newly-added-recitations id (config/branding.d.ts)', () => {
     // RecitersView's `rowNodes` is a Record<HomeRowId, …>, so tsc then
     // requires a node for the id; this test keeps the id in the type.

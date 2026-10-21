@@ -70,7 +70,8 @@
     "newlyAdded": "Newly Added",
     "fullQuran": "Full Quran",
     "trending": "Trending This Week",
-    "mostPlayed": "Most Played by You"
+    "mostPlayed": "Most Played by You",
+    "newlyAddedRecitations": "Newly Added Recitations"
   },
   "countryCard": {
     "reciters_one": "{{count}} reciter",
@@ -275,8 +276,10 @@
       "whatsNew": "New features"
     },
     "softPrompt": {
-      "body": "Get a notice when a reciter you follow adds a recitation",
-      "allow": "Allow"
+      "allow": "Allow",
+      "title": "Notifications from {{appName}}",
+      "footer": "You choose which ones you get in Settings.",
+      "choose": "Choose notifications"
     }
   },
   "storage": {
@@ -327,7 +330,7 @@
       "widgetsTitle": "Home Screen Widgets",
       "widgetsBody": "Add Qariah widgets to your Home Screen on iPhone and Android: continue listening or reading, play a surah, and see the ayah of the day.",
       "recitationsTitle": "New Recitations",
-      "recitationsBody": "The Newly Added row on the Listen tab now shows the newest recitations: the surah, the reciter and the range of a partial recitation."
+      "recitationsBody": "The Newly Added Recitations row on the Listen tab now shows the newest recitations: the surah, the reciter and the range of a partial recitation."
     }
   },
   "counts": {

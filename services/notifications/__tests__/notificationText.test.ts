@@ -27,10 +27,16 @@ const CHANNEL_KEYS = [
   'qariah:notifications.channels.whatsNew',
 ];
 
-/** The iOS soft prompt (`components/notifications/NotificationSoftPrompt.tsx`). */
+/**
+ * The notification card (`components/notifications/NotificationSoftPrompt.tsx`).
+ * It also shows the switch titles of the Notifications page (above) and, on
+ * Android, upstream's `common:actions.ok`.
+ */
 const SOFT_PROMPT_KEYS = [
-  'qariah:notifications.softPrompt.body',
+  'qariah:notifications.softPrompt.title',
+  'qariah:notifications.softPrompt.footer',
   'qariah:notifications.softPrompt.allow',
+  'qariah:notifications.softPrompt.choose',
   'qariah:common.notNow',
 ];
 
