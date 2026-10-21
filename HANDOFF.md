@@ -8,7 +8,7 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 ## Latest handoff
 
-> **Updated 2026-10-20.** The newest handoff is Sprint 48 (Listen tab: new recitations, and Phase 1 local notifications): [`planning/handoffs/handoff-sprint-48.md`](./planning/handoffs/handoff-sprint-48.md). Its PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653) MERGED 2026-10-20 (`6f3c620b`); the ops console change qariah-ops-console#20 is merged and deployed. The Sprint 47 handoff (`planning/handoffs/handoff-sprint-47.md`) is on `qariah-main`. Sprint 43's PR #284 was closed unmerged (owner, 2026-10-20). For the production state, read "Last updated" in `CLAUDE.md` first.
+> **Updated 2026-10-21.** The newest handoff is Sprint 49 (a beta build of Bayaan's "Follow my recitation", beta only; the branch never merges): [`planning/handoffs/handoff-sprint-49.md`](./planning/handoffs/handoff-sprint-49.md). It took none of the carryover below. The Sprint 48 handoff (`planning/handoffs/handoff-sprint-48.md`) still holds the pickup list. Before the next TestFlight beta of 3.2.2, read TECH_DEBT #336 (the beta app's build floor is now 3402). For the production state, read "Last updated" in `CLAUDE.md` first.
 
 ### Deferred to the next sprint (carryover — primary scope input)
 

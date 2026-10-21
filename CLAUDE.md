@@ -225,6 +225,8 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - `git reset --hard` only on a clean `git status` (S15). Absolute-path writes from a worktree can land in the wrong working tree — prefer paths under `git rev-parse --show-toplevel` (S37). Plan files are created INSIDE the sprint worktree so they version with the sprint (S17).
 - **Run Metro without `CI=1` for a device check of changed JS.** `CI=1` turns off file watching, so Metro serves the old bundle (two Sprint 48 tasks first tested stale code). **A new background task (`expo-background-task`) runs only after the app has launched once**, so a build cannot announce itself to a user who updates and does not open it; an "announce this update" notice works from the next build on (NTF-06) (S48).
 
+- **Read an iOS 26 Maestro failure as a flow fault until the same flow fails on iOS 18.2 too.** On the iOS 26.5 simulator, `01-tabs`, `notification-card`, `newly-added` and `browse-all` failed; the same build passed all 4 on iOS 18.2 (TECH_DEBT #337). **An agent does not change the owner's sound settings:** a case that needs sound from the Mac (a recitation played to a device mic) goes to the owner when the output is muted (`osascript -e 'output muted of (get volume settings)'`) (S49).
+
 ### RN / UI component gotchas
 
 - FlashList v2 `scrollToIndex` silently no-ops pre-measurement with no failure callback: combine `initialScrollIndex` (cold mount) + a 2-`requestAnimationFrame` deferred imperative scroll (data changes); `useMemo` the data for stable refs (S23).
@@ -288,8 +290,19 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - **A hung IPv6 route makes Node `fetch` fail where `curl` succeeds** (2026-08-15) — undici tried only the AAAA address and timed out at 10s; `curl -4` returned instantly. Suspect this before blaming the remote service, and run release/API tooling with `node --dns-result-order=ipv4first`.
 - **Doc & memory maintenance (2026-07-19):** CLAUDE.md keeps only the 2–3 newest dated entries in full. At each sprint close: prepend the new entry, fold its standing rules into THIS section (dedupe — extend an existing rule over adding a near-duplicate), and collapse the now-oldest full entry into a one-liner in "Dated history". Memory (`~/.claude/projects/<slug>/memory/`, `<slug>` derived as in "Working memory" above) holds a sprint's close record ONLY while its PR is unmerged — delete the section on merge; never mirror CLAUDE.md-owned content (hard rules, fork/branding discipline, strategy) into memory. The bi-weekly `qariah-biweekly-hygiene-sweep` scheduled task audits both.
 - **When the app's base merge waits for the pinned-origin check** (a merge that changes sandbox-protected `.claude/` files): build the merge with `git merge-tree --write-tree`, resolve in a temporary index, `git commit-tree <tree> -p HEAD -p origin/qariah-main`, push, then `git update-ref` the branch and `git update-index --skip-worktree` the protected paths in the worktree. The merge then carries `qariah-main`'s exact versions of those files (S48).
+- **A beta-only branch keeps its code on the branch, and its records reach `qariah-main` in a docs-only PR.** Use it to try an upstream feature branch that upstream has not merged: merge it into a sprint branch, publish a TestFlight beta, and never merge the branch. List the branch under "Not a sprint — in flight" in `ACTIVE_SPRINTS.md`. If Qariah takes the feature, absorb it from `upstream/develop` after upstream merges it (S49).
 
 ## Last updated
+
+2026-10-21 — **Sprint 49 (a beta build of Bayaan's "Follow my recitation") closed. Beta only: the branch `sprint-49-qariah-follow-along-beta` never merges (owner, GATE 1); the records reached `qariah-main` in a docs-only PR.** Retro: `planning/retro-sprint-49.md`. Handoff: `planning/handoffs/handoff-sprint-49.md`.
+
+Production did not change. The beta merges upstream `feat/recitation-follow-along @ 713f6307` (no upstream PR yet): an on-device ONNX model follows the user's recitation in the Mushaf (Hafs only), with the microphone permission, `onnxruntime-react-native`, `react-native-audio-api`, `@tilawa/core` and a 75 MB model download on first use.
+
+1. **Beta:** TestFlight `com.qariah.app.beta` 3.2.2 (3402), Delivery UUID `fd68cdd2-5d2c-4f82-80a6-5e33cf06a4b0`, from `075c3d4b`, QF prelive. No Play upload: Play internal keeps 3369. **The next 3.2.2 beta on `com.qariah.app.beta` must derive above 3402** (TECH_DEBT #336).
+2. **Verification:** Tier 1 green (tsc 0 with an 8 GB heap, #335; Jest 402 suites, 4,670 tests). Code review: no High or Medium. `/security-review`: no findings. Tier-2 release gate PASS on both platforms: Pixel 3 release 3401 (smoke 4/4, regression 13/13 with the new `recitation-mic` flow; PERF-01 +0.8%, PERF-05 −0.2 points, PERF-07 +2.7% against 3369); test iPhone 15 Pro Release 3401; iOS 18.2 simulator. APK +51 MB (`libonnxruntime.so`).
+3. **New debt:** #331–#337 (Arabic text, the privacy policy and store forms, the model checksum, the iOS audio session, the tsc heap, the beta build floor, iOS 26 flow faults).
+
+New standing rules (2026-10-21), folded into "Verification & testing" and "Process, agents & docs" above.
 
 2026-10-20 — **Sprint 48 (Listen tab: new recitations, and Phase 1 local notifications) closed. PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653) MERGED 2026-10-20 with a merge commit (`6f3c620b`). The ops console change (qariah-ops-console#20) is merged and deployed (production `96bab7e`, 2026-10-20).** Retro: `planning/retro-sprint-48.md`. Handoff: `planning/handoffs/handoff-sprint-48.md`.
 
