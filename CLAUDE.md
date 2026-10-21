@@ -291,7 +291,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 
 ## Last updated
 
-2026-10-20 — **Sprint 48 (Listen tab: new recitations, and Phase 1 local notifications) closed. PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653) is OPEN (merge with a merge commit).** Retro: `planning/retro-sprint-48.md`. Handoff: `planning/handoffs/handoff-sprint-48.md`.
+2026-10-20 — **Sprint 48 (Listen tab: new recitations, and Phase 1 local notifications) closed. PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653) MERGED 2026-10-20 with a merge commit (`6f3c620b`). The ops console change (qariah-ops-console#20) is merged and deployed (production `96bab7e`, 2026-10-20).** Retro: `planning/retro-sprint-48.md`. Handoff: `planning/handoffs/handoff-sprint-48.md`.
 
 Production did not change: Android 3.2.1 (vc2027) at 100% (since 2026-10-19), iOS 3.2.1 (1718) at 100%.
 
@@ -299,7 +299,7 @@ Production did not change: Android 3.2.1 (vc2027) at 100% (since 2026-10-19), iO
 2. **Catalog `added_at`:** live R2 catalog v92 → v93 (2026-10-20) dates every listed recitation (82 from history versions, 1,513 from the rewayah `created_at`) and adds 140 explicit complete rows; bundled catalog synced, `DATA_VERSION` 11; the contract test requires the field. Transform `scripts/catalog-added-at.mjs`. The ops console stamps it on uploads after qariah-ops-console#20 deploys.
 3. **Listen tab:** "Trending This Week" off (row, schedule and fetch); "Newly Added" lists recitations (30 days, 10–20 cards, at most 3 per reciter); #314 fixed (`components/listen/RtlRowFlatList.tsx`).
 4. **Local notifications (Phase 1)** in `services/notifications/`: five types (followed / new recitation, Friday Al-Kahf, continue listening, new features), `expo-background-task` (12 h), Settings → Notifications, the iOS card after the first completed play, PostHog holdout flag `local_notifications_holdout` (id 976784, 15%), analytics events in `services/analytics/qariahEvents.ts`. The iOS background run is not proven yet (TECH_DEBT #324).
-5. **Verification:** Tier 1 green; `/code-review` (high) 4 findings, 3 fixed, 1 → #319; `/security-review` no findings. Tier-2 release gate PASS on both platforms at `86cb24f8`, 3.2.2 (3356); regression 9/9 both; PERF-01 +6.9% (bar 10%). NTF-06 for the first release is an owner decision (GATE 2).
+5. **Owner decisions (GATE 2, 2026-10-20):** NTF-06 accepted (the first notification release does not announce itself to a user who updates without opening the app). **Verification:** Tier 1 green; `/code-review` (high) 4 findings, 3 fixed, 1 → #319; `/security-review` no findings. Tier-2 release gate PASS on both platforms at `86cb24f8`, 3.2.2 (3356); regression 9/9 both; PERF-01 +6.9% (bar 10%). NTF-06 for the first release is an owner decision (GATE 2).
 6. **Betas:** TestFlight `com.qariah.app.beta` 3.2.2 (3358), Delivery UUID `23d3179f-a561-4632-9000-2124a895244b`; Play internal: see the handoff. TECH_DEBT next id: #331.
 
 New standing rules (2026-10-20), folded into "Versioning & publishing", "Catalog, R2 & external state", "Verification & testing" and "Process, agents & docs" above.

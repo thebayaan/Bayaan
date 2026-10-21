@@ -2,7 +2,7 @@
 
 ## Status
 
-**DONE — closed 2026-10-20; PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653) is open and mergeable.**
+**DONE — closed 2026-10-20; PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653) MERGED 2026-10-20 (`6f3c620b`); qariah-ops-console#20 merged and deployed (`96bab7e`).**
 All 21 tasks landed. Tier 1 is green, the whole-branch `/code-review` (high) findings are fixed, `/security-review`
 found nothing, and the Tier-2 release gate passed on both platforms at `86cb24f8`, 3.2.2 (3356). The betas were built
 from `caac03a9`, which has the same app code (only docs and Maestro flows changed after `86cb24f8`).
