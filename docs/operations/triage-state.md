@@ -44,6 +44,9 @@ delete it) once its fix lands + verifies.
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
+- #637 — fixed-in:3358 — upstream-sync conflicts covered by the Sprint 48 absorption of `5a813e23` (PR #653)
+- #533 — fixed-in:3358 — "Newly Added" lists recitations, newest first (PR #653, Sprint 48 S48.3)
+- #534 — fixed-in:3358 — "Trending This Week" removed by owner decision 2026-10-18 (PR #653, Sprint 48 S48.1)
 - #580 — fixed-in:3203 — upstream-sync conflicts covered by the Pass C absorption of `91c63554` (PR #628)
 - #609 — fixed-in:2620 — the PostHog `before_send` URL scrub in `qariahPostHogClient.ts` (PR #610, adopted into PR #583)
 - #547 — fixed-in:2562 — upstream-sync duplicate covered by the Pass A absorption of `8504298b` (PR #583)

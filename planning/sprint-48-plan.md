@@ -13,6 +13,10 @@
   writes outside it, S45).
 - **Derive on the start day:** 3.2.2 (3259), above the Play floor 3203.
 
+**Status at close (2026-10-20): COMPLETE.** All stories S48.0–S48.9 landed (S48.4 as qariah-ops-console#20, which
+the owner merges and deploys). Tier-2 release gate PASS on both platforms; betas 3.2.2 (3358) on TestFlight and Play
+internal. Detail: `planning/retro-sprint-48.md`, `planning/handoffs/handoff-sprint-48.md`.
+
 ## Goal
 
 The Listen tab shows the newest recitations, and Phase 1 local notifications bring users back. The sprint starts
