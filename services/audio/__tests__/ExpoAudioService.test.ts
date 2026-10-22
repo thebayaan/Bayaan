@@ -581,6 +581,41 @@ describe('ExpoAudioService — Group A characterization', () => {
       jest.useRealTimers();
     }
   });
+
+  it('L4: a later load of the same player keeps an early error status with no isLoaded:false pending, and ends as an error at the 5 s timeout', async () => {
+    jest.useFakeTimers();
+    try {
+      const {service, player} = makeService();
+      player.replace.mockImplementationOnce(async () => {
+        player.isLoaded = false;
+        setTimeout(() => player.simulateLoaded(60), 0);
+      });
+      const first = service.loadTrack('https://cdn.example.test/a.mp3');
+      await jest.advanceTimersByTimeAsync(1);
+      await first;
+
+      const url = 'https://cdn.example.test/b.mp3';
+      player.replace.mockImplementationOnce(async () => {
+        setTimeout(() => player.simulateErrorStatus(), 50);
+      });
+      const load = service.loadTrack(url);
+      const settled = jest.fn();
+      load.then(settled, settled);
+
+      // The error can belong to the earlier source: the wait goes on.
+      await jest.advanceTimersByTimeAsync(60);
+      expect(settled).not.toHaveBeenCalled();
+
+      // No isLoaded:false came, so at the timeout the load counts as failed.
+      await jest.advanceTimersByTimeAsync(5000);
+      expect(settled).toHaveBeenCalled();
+      expect(service.holdsSource(url)).toBe(false);
+      expect(service.getPlaybackState()).toBe('error');
+      expect(service.getLastError()?.message).toContain(url);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
   // @ai-end
 
   // ---------------------------------------------------------------- A3 ---

@@ -1189,16 +1189,29 @@ describe('playerStore.play() — a load of the shown track still runs (second re
     jest.useFakeTimers();
     try {
       startFirstSession();
+      // @ai QP-07: load one track first. The first source of a player ends
+      // at once on an error status (no earlier source can send it), so only
+      // a later load tests the 500 ms rule for an early error.
+      const first = expoAudioService.loadTrack(cdnUrl('rw-a', 2));
+      await jest.advanceTimersByTimeAsync(10);
+      await first;
+      expect(expoAudioService.holdsSource(cdnUrl('rw-a', 2))).toBe(true);
+
       player.replace.mockImplementationOnce(async (src: {uri: string}) => {
         player.sources.push(src.uri);
         player.emit({error: 'Source error'}); // at once, before isLoaded:false
       });
       const load = expoAudioService.loadTrack(cdnUrl('rw-b', 11));
-      await jest.advanceTimersByTimeAsync(5000);
+      const settled = jest.fn(); // @ai
+      load.then(settled, settled); // @ai
+      await jest.advanceTimersByTimeAsync(100); // @ai
+      expect(settled).not.toHaveBeenCalled(); // @ai the error can be old
+      await jest.advanceTimersByTimeAsync(4900);
       await load;
 
       expect(expoAudioService.getCurrentUrl()).toBeNull();
       expect(expoAudioService.holdsSource(cdnUrl('rw-b', 11))).toBe(false);
+      expect(expoAudioService.getPlaybackState()).toBe('error'); // @ai
     } finally {
       jest.useRealTimers();
     }
@@ -1269,45 +1282,62 @@ function iosShaped(p: FakeAudioPlayer, readyAfterMs: number): FakeAudioPlayer {
 }
 
 describe('restoreSession — QP-07: a tap on Play right after a cold start (iOS load status)', () => {
+  // Fake timers from the restore on: the 100 ms restore timer, the 200 ms
+  // load and the 5 s load timeout run on the test clock, not on the machine.
   it('Q1: a tap during the restore load plays when that load ends, not after the 5 s load timeout', async () => {
     await playlistSessionPaused();
     await restart();
-    await restoreSession();
-    const p = iosShaped(new FakeAudioPlayer(), 200);
-    inject(p);
-    await sleep(150); // The 100 ms restore timer fired: the restore load runs.
+    jest.useFakeTimers();
+    try {
+      await restoreSession();
+      const p = iosShaped(new FakeAudioPlayer(), 200);
+      inject(p);
+      // The 100 ms restore timer fires: the restore load runs until 300 ms.
+      await jest.advanceTimersByTimeAsync(150);
 
-    const shownUrl = shownTrack()?.url ?? '';
-    expect(p.sources).toEqual([shownUrl]);
-    expect(expoAudioService.runningLoad(shownUrl)).not.toBeNull();
+      const shownUrl = shownTrack()?.url ?? '';
+      expect(p.sources).toEqual([shownUrl]);
+      expect(expoAudioService.runningLoad(shownUrl)).not.toBeNull();
+      expect(p.play).not.toHaveBeenCalled();
 
-    const tap = usePlayerStore.getState().play();
-    await sleep(1000);
+      const tap = usePlayerStore.getState().play();
+      // To 350 ms: after the restore load ends, before the 500 ms window ends
+      // and long before the 5 s load timeout.
+      await jest.advanceTimersByTimeAsync(200);
 
-    expect(p.play).toHaveBeenCalledTimes(1);
-    expect(usePlayerStore.getState().playback.state).toBe('playing');
-    expect(p.sources).toEqual([shownUrl]); // The tap used the restore load.
-    expect(p.seekTo).toHaveBeenCalledWith(18);
-    await tap;
-  }, 10000);
+      expect(p.play).toHaveBeenCalledTimes(1);
+      expect(usePlayerStore.getState().playback.state).toBe('playing');
+      expect(p.sources).toEqual([shownUrl]); // The tap used the restore load.
+      expect(p.seekTo).toHaveBeenCalledWith(18);
+      await tap;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 
   it('Q2: a tap before the restore load starts loads the shown track and plays when that load ends', async () => {
     await playlistSessionPaused();
     await restart();
-    await restoreSession();
-    const p = iosShaped(new FakeAudioPlayer(), 200);
-    inject(p);
+    jest.useFakeTimers();
+    try {
+      await restoreSession();
+      const p = iosShaped(new FakeAudioPlayer(), 200);
+      inject(p);
 
-    const tap = usePlayerStore.getState().play();
-    await sleep(1000);
+      const tap = usePlayerStore.getState().play();
+      // To 250 ms: the load of the tap ends at 200 ms.
+      await jest.advanceTimersByTimeAsync(250);
 
-    const shownUrl = shownTrack()?.url ?? '';
-    expect(p.play).toHaveBeenCalledTimes(1);
-    expect(usePlayerStore.getState().playback.state).toBe('playing');
-    // One load: the restore skipped its load, and the play owns the load.
-    expect(p.sources).toEqual([shownUrl]);
-    expect(p.seekTo).toHaveBeenCalledWith(18);
-    await tap;
-  }, 10000);
+      const shownUrl = shownTrack()?.url ?? '';
+      expect(p.play).toHaveBeenCalledTimes(1);
+      expect(usePlayerStore.getState().playback.state).toBe('playing');
+      // One load: the restore skipped its load, and the play owns the load.
+      expect(p.sources).toEqual([shownUrl]);
+      expect(p.seekTo).toHaveBeenCalledWith(18);
+      await tap;
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
 // @ai-end
