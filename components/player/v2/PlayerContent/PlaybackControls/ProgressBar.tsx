@@ -9,11 +9,13 @@ import {useProgress} from '@/services/player/store/progressStore';
 import {localizeDigits} from '@/i18n/format';
 import {forceLTR} from '@/utils/rtl';
 import {invertLtrNativeSlider} from '@/i18n/qariahIosLanguage'; // Qariah
+import {useTranslation} from 'react-i18next'; // Qariah: the slider label
 // @ai-end
 
 // @ai-start
 export const ProgressBar = React.memo(() => {
   const {theme} = useTheme();
+  const {t} = useTranslation(['qariah']); // @ai Qariah: the slider label
   const {seekTo} = usePlayerActions();
   const progress = useProgress();
   const [isSeeking, setIsSeeking] = useState(false);
@@ -75,6 +77,9 @@ export const ProgressBar = React.memo(() => {
         style={styles.slider}
         // Qariah: stays left to right when UIKit runs RTL (iOS Arabic).
         inverted={invertLtrNativeSlider}
+        accessibilityRole="adjustable" // @ai
+        accessibilityLabel={t('qariah:a11y.player.position')} // @ai
+        testID="player-progress" // @ai
         minimumValue={0}
         maximumValue={progress.duration || 1}
         tapToSeek

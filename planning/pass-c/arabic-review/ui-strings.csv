@@ -611,6 +611,20 @@ components/notifications/NotificationSoftPrompt.tsx (the line under the list of 
 components/notifications/NotificationSoftPrompt.tsx (Android: the card button that opens Settings → Notifications)",Choose notifications,اختيار الإشعارات,"Added 2026-10-20. Android only: the card asks for nothing (Android asks at the first launch); this button opens the Notifications page. The other button is common:actions.ok (حسنًا). Verbal noun, as row 360 (السماح).",high,,
 364,P. Proposed new strings,"qariah:homeRows.newlyAddedRecitations (NEW)
 components/listen/NewlyAddedRecitationsRow.tsx (the Listen row title)",Newly Added Recitations,التلاوات المضافة حديثًا,"Added 2026-10-20 (owner renamed the row). Row 27 (أُضيفت حديثًا) stays for the reciter row, which is off. ""التلاوات"" as in row 320 (التلاوات الجديدة). Alternative: ""تلاوات أُضيفت حديثًا"".",medium,,
+365,P. Proposed new strings,"qariah:a11y.player.previous (NEW)
+components/player/v2/PlayerContent/PlaybackControls/Controls.tsx (the screen-reader label of the previous-track button of the full player)",Previous,السابق,"Added in Sprint 50 Task 20 (VoiceOver and TalkBack labels of the full player). The partner of upstream common:actions.next (التالي), which labels the next-track button. Masculine, as التالي. Not reviewed by a native speaker yet (#308).",high,,
+366,P. Proposed new strings,"qariah:a11y.player.skipBack (NEW)
+components/player/v2/PlayerContent/PlaybackControls/Controls.tsx (the screen-reader label of the button that goes back 15 seconds)",Skip back {{seconds}} seconds,الرجوع {{seconds}} ثانية,"Added in Sprint 50 Task 20. {{seconds}} is always 15 (SEEK_INTERVAL), in the digits of the app language (localizeDigits), so ثانية (singular after 11–99) is correct. If the interval changes to 3–10, this needs a plural key. Alternative: ترجيع {{seconds}} ثانية. Not reviewed by a native speaker yet (#308).",medium,,
+367,P. Proposed new strings,"qariah:a11y.player.skipForward (NEW)
+components/player/v2/PlayerContent/PlaybackControls/Controls.tsx (the screen-reader label of the button that goes forward 15 seconds)",Skip forward {{seconds}} seconds,التقدّم {{seconds}} ثانية,"Added in Sprint 50 Task 20. The partner of row 366, with the same number rule. Alternative: تقديم {{seconds}} ثانية. Not reviewed by a native speaker yet (#308).",medium,,
+368,P. Proposed new strings,"qariah:a11y.player.position (NEW)
+components/player/v2/PlayerContent/PlaybackControls/ProgressBar.tsx (the screen-reader label of the playback slider of the full player)",Playback position,موضع التشغيل,Added in Sprint 50 Task 20. The system reads the slider value after this label. التشغيل as in upstream reader:playerBar.playbackOptions (خيارات التشغيل). Not reviewed by a native speaker yet (#308).,medium,,
+369,P. Proposed new strings,"qariah:a11y.player.repeatOff (NEW)
+components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode that the screen reader says after ""Repeat"": no repeat)",Off,معطّل,Added in Sprint 50 Task 20. The label of the button is upstream sheets:verseActions.repeat (تكرار); this value follows it. The same Arabic as upstream settings:mushafSettings.off. Not reviewed by a native speaker yet (#308).,high,,
+370,P. Proposed new strings,"qariah:a11y.player.repeatQueue (NEW)
+components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: the whole queue repeats)",Queue,قائمة الانتظار,"Added in Sprint 50 Task 20. The same Arabic as upstream common:terms.queue, the label of the queue button beside it. Not reviewed by a native speaker yet (#308).",high,,
+371,P. Proposed new strings,"qariah:a11y.player.repeatTrack (NEW)
+components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: the current recitation repeats)",Current recitation,التلاوة الحالية,Added in Sprint 50 Task 20. التلاوة as in rows 345 and 364. Alternative: هذه التلاوة. Not reviewed by a native speaker yet (#308).,medium,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters
