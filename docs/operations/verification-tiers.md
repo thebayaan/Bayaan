@@ -13,7 +13,7 @@ Three tiers. Each is a superset of the one above on the dimensions they share.
 | Tier | Name | What runs | Cost | Run it… |
 |---|---|---|---|---|
 | **0** | Per-task smoke (lite) | `npx tsc --noEmit` over the changed scope · `eslint --fix` on the changed files · targeted Jest (`npx jest <suites touching changed files>`) · **boot-gate-lite** *only if* the task touched the boot / render / native path (one debug launch on the already-running platform — see note) | seconds–~1 min | every task in `qariah-sprint-execute`; any mid-sprint iteration |
-| **1** | Pre-merge | full `npx tsc --noEmit` · full Jest (`npm run test:ci`) · `npm run lint` · branding-conformance grep (post-sprint Step 12) · `./scripts/check-url-leaks.sh` · `/code-review` of the branch diff | ~few min | before opening / merging the sprint PR to `qariah-main` |
+| **1** | Pre-merge | full `npx tsc --noEmit` · full Jest (`npm run test:ci`) · script tests (`npm run test:scripts`) · `npm run lint` · branding-conformance grep (post-sprint Step 12) · `./scripts/check-url-leaks.sh` · `/code-review` of the branch diff | ~few min | before opening / merging the sprint PR to `qariah-main` |
 | **2** | **Full regression (pre-publish)** | everything in Tier 1 **+ `qariah-boot-gate-verify` `variant: release, platforms: both`** (the hard-rule #5 gate = regression-plan **Stage 1**; runs the `.maestro/flows/smoke/` suite + the Android reciter-profile render check) · the other **Stage 1 agent cases** of the case catalog (QP-05, QP-08) · **ADB-driven device-behavior checks on the release build** (the boot-gate's reciter→surah→play tap-through: `adb shell input tap` + `screencap` asserts + `logcat` — Bucket B) · **the agent cases of the areas that the changed paths map to** (the `**Test cases:**` lines) · **when a risk trigger fires, the agent cases of the areas it adds** ([below](#when-to-run-the-full-regression-stage-2); `flows/regression/*` on a local device, or the BrowserStack fleet matrix) · `node scripts/verify-version-sync.js` · versionCode / build-number monotonicity check | 20–40+ min | before ANY beta or prod publish; after a native-dep change; after an upstream-absorption merge; merging app-runtime changes to `qariah-main` |
 
 ## boot-gate-lite (Tier 0) is NOT the boot gate
@@ -101,9 +101,10 @@ The rule: a change's functionality is proven by the layer that catches its bug c
 | Typecheck | `npx tsc --noEmit` |
 | Jest (full, CI) | `npm run test:ci` |
 | Jest (targeted) | `npx jest <path-or-pattern>` |
+| Script tests (`scripts/__tests__/*.test.mjs`, `node --test`; Jest does not collect them) | `npm run test:scripts` |
 | Lint | `npm run lint` |
 | Branding-conformance | the grep in `qariah-post-sprint` Step 12 |
-| URL-leak guard | `./scripts/check-url-leaks.sh` (authoritative all-history gate: `scripts/publish-to-public.sh --dry-run`) |
+| URL-leak guard | `./scripts/check-url-leaks.sh` (fails on a storage-origin token, a secret shape such as a private key or a PostHog key, and a storage-provider host that is not a placeholder; also runs in CI on every PR and every push to `qariah-main`: `url-leak-guard.yml`; authoritative all-history gate: `scripts/publish-to-public.sh --dry-run`) |
 | Version sync | `node scripts/verify-version-sync.js` |
 | Boot-gate (lite, per-task) | one debug launch on the booted platform — NOT the skill |
 | Boot-gate (full) | invoke `qariah-boot-gate-verify` `variant: release, platforms: both` |
