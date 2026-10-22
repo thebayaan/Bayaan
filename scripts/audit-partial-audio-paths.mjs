@@ -35,15 +35,26 @@
  *   node scripts/audit-partial-audio-paths.mjs            # human-readable summary
  *   node scripts/audit-partial-audio-paths.mjs --json     # full JSON to stdout
  *   node scripts/audit-partial-audio-paths.mjs --fast     # no pacing delay
+ *   node scripts/audit-partial-audio-paths.mjs --deadline-minutes=N
  *
  * The audit sends HEAD requests only, 4 at one time. It writes nothing.
+ *
+ * Total time limit: --deadline-minutes=N (default 20; N is above 0 and may
+ * have a fraction). The time counts from the start of the script. The CDN can
+ * answer `Retry-After: 60` on every request, and without a limit a run then
+ * takes about 8 hours. A scheduled caller must not wait for that. After the
+ * deadline no request starts and no retry waits. A request in progress stops
+ * at the deadline. Each row that is not finished is UNKNOWN (the text says
+ * "stopped by the deadline"), so the exit code is 3.
  *
  * Exit codes:
  *   0  no row is broken, and no row is unknown: the audit is complete
  *   1  one row or more is broken (`neither`)
- *   2  the catalog cannot be read: the audit did not run
- *   3  no row is broken, but one row or more is unknown: the audit is NOT
- *      complete. Do not read it as clean. Run it again.
+ *   2  the catalog cannot be read, or --deadline-minutes is not valid: the
+ *      audit did not run
+ *   3  no row is broken, but one row or more is unknown (this includes the
+ *      rows that the deadline stopped): the audit is NOT complete. Do not
+ *      read it as clean. Run it again.
  * A not-offered row does not change the exit code.
  */
 /* global AbortSignal -- the Node 18+ global, for the time limit of the catalog request */
@@ -53,7 +64,19 @@ import {
   PROBE_TIMEOUT_MS,
   auditRows,
   exitCodeFor,
+  parseDeadlineMinutes,
 } from './lib/partial-audio-probe.mjs';
+
+// The total time limit counts from here. A bad option stops the script at
+// once with exit 2 (the audit did not run).
+const startedAt = Date.now();
+const parsed = parseDeadlineMinutes(process.argv.slice(2));
+if ('error' in parsed) {
+  console.error(`audit-partial-audio-paths: ${parsed.error}`);
+  process.exit(2);
+}
+const deadlineMinutes = parsed.minutes;
+const deadlineAt = startedAt + deadlineMinutes * 60_000;
 
 const url = 'https://new.qariah-storage.xyz/catalog/catalog-v1.json';
 // Exit 2 when the catalog cannot be read: that is "not checked", never "clean".
@@ -110,6 +133,7 @@ const FAST = process.argv.includes('--fast');
 const RESULTS = await auditRows(partials, {
   concurrency: CONCURRENCY,
   paceMs: FAST ? 0 : PACE_MS,
+  deadlineAt,
 });
 
 const wantsJson = process.argv.includes('--json');
@@ -118,6 +142,10 @@ const counts = Object.fromEntries(
 );
 const complete = counts.unknown === 0;
 const exitCode = exitCodeFor(counts);
+// Rows that the total time limit stopped, before or during their probes.
+const stoppedByDeadline = RESULTS.unknown.filter(
+  r => r.stoppedByDeadline,
+).length;
 
 if (wantsJson) {
   console.log(
@@ -125,6 +153,8 @@ if (wantsJson) {
       {
         total: partials.length,
         complete,
+        deadlineMinutes,
+        stoppedByDeadline,
         bothExist: counts.bothExist,
         unsuffixedOnly: counts.unsuffixedOnly,
         suffixedOnly: counts.suffixedOnly,
@@ -139,7 +169,11 @@ if (wantsJson) {
   );
 } else {
   const rowLine = r =>
-    `  ${r.reciter}/${r.rewayatName}/${r.surah} (${r.range.from}-${r.range.to}) [u=${r.statusUnsuffixed} s=${r.statusSuffixed}]`;
+    `  ${r.reciter}/${r.rewayatName}/${r.surah} (${r.range.from}-${r.range.to}) ${
+      r.stoppedByDeadline
+        ? '[stopped by the deadline]'
+        : `[u=${r.statusUnsuffixed} s=${r.statusSuffixed}]`
+    }`;
   console.log(`Audit run: ${new Date().toISOString()}`);
   console.log(`Live catalog source: ${url}`);
   console.log(`Total partial rows (is_full=false + range): ${partials.length}`);
@@ -180,6 +214,12 @@ if (wantsJson) {
     if (RESULTS.unknown.length > 20) {
       console.log(`  ... and ${RESULTS.unknown.length - 20} more (use --json)`);
     }
+    console.log('');
+  }
+  if (stoppedByDeadline > 0) {
+    console.log(
+      `DEADLINE: the audit reached its time limit of ${deadlineMinutes} minute(s). ${stoppedByDeadline} row(s) were not probed or not finished. Use --deadline-minutes=N to change the limit.`,
+    );
     console.log('');
   }
   if (notOffered.length > 0) {

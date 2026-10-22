@@ -21,8 +21,15 @@
  *     network error or timeout  not a clear answer: retry, then UNKNOWN
  *   - any other status          not a clear answer: UNKNOWN, no retry
  *
- * This module has no side effects. `fetch` and `sleep` are parameters, so the
- * tests need no network.
+ * Total time limit: the whole audit has a deadline (20 minutes by default).
+ * The CDN can answer `Retry-After: 60` on every request. Without a deadline,
+ * 328 rows x 2 probes x 3 waits of 60 s run for about 8 hours, and a
+ * scheduled caller waits for that long. After the deadline no new request
+ * starts, no retry waits, and the rows that are not finished are UNKNOWN. So
+ * the exit code is 3.
+ *
+ * This module has no side effects. `fetch`, `sleep` and the clock are
+ * parameters, so the tests need no network and no real wait.
  */
 /* global AbortSignal -- the Node 18+ global, for the time limit of each request */
 
@@ -38,6 +45,8 @@ export const RETRY_BASE_MS = 1000;
 export const MAX_RETRY_DELAY_MS = 60_000;
 /** Time limit of one request, in ms. */
 export const PROBE_TIMEOUT_MS = 30_000;
+/** Time limit of the whole audit, in minutes. The script option --deadline-minutes sets it. */
+export const DEFAULT_DEADLINE_MINUTES = 20;
 
 /** The result buckets of a row. */
 export const BUCKETS = [
@@ -122,9 +131,13 @@ export function retryDelayMs({
  * @param {number} [options.baseMs]
  * @param {number} [options.maxDelayMs]
  * @param {number} [options.timeoutMs]
- * @returns {Promise<{state: 'present' | 'absent' | 'unknown', status: number, tries: number}>}
+ * @param {number} [options.deadlineAt] the time (ms, as `now()`) after which
+ *   the function sends no request and does not wait for a retry. A request in
+ *   progress stops at the deadline.
+ * @returns {Promise<{state: 'present' | 'absent' | 'unknown', status: number, tries: number, deadline?: true}>}
  *   `status` is the last HTTP status, or 0 for a network error. `state` is
- *   `unknown` when no clear answer came in `maxTries` tries.
+ *   `unknown` when no clear answer came in `maxTries` tries. `deadline` is
+ *   true (and only then present) when the deadline stopped the function.
  */
 export async function probeWithRetry(
   url,
@@ -136,15 +149,21 @@ export async function probeWithRetry(
     baseMs = RETRY_BASE_MS,
     maxDelayMs = MAX_RETRY_DELAY_MS,
     timeoutMs = PROBE_TIMEOUT_MS,
+    deadlineAt = Infinity,
   } = {},
 ) {
   let status = 0;
   for (let attempt = 1; attempt <= maxTries; attempt++) {
+    const remaining = deadlineAt - now();
+    if (remaining <= 0) {
+      return {state: 'unknown', status, tries: attempt - 1, deadline: true};
+    }
     let retryAfter = null;
     try {
       const res = await fetchImpl(url, {
         method: 'HEAD',
-        signal: AbortSignal.timeout(timeoutMs),
+        // A request never runs past the deadline.
+        signal: AbortSignal.timeout(Math.ceil(Math.min(timeoutMs, remaining))),
       });
       status = res.status;
       retryAfter = res.headers?.get?.('retry-after') ?? null;
@@ -157,15 +176,18 @@ export async function probeWithRetry(
     }
     if (kind === 'unknown') return {state: 'unknown', status, tries: attempt};
     if (attempt < maxTries) {
-      await sleep(
-        retryDelayMs({
-          attempt,
-          retryAfter,
-          nowMs: now(),
-          baseMs,
-          maxMs: maxDelayMs,
-        }),
-      );
+      const wait = retryDelayMs({
+        attempt,
+        retryAfter,
+        nowMs: now(),
+        baseMs,
+        maxMs: maxDelayMs,
+      });
+      // A wait that ends after the deadline cannot lead to a new try.
+      if (now() + wait >= deadlineAt) {
+        return {state: 'unknown', status, tries: attempt, deadline: true};
+      }
+      await sleep(wait);
     }
   }
   return {state: 'unknown', status, tries: maxTries};
@@ -202,16 +224,29 @@ export function rowUrls(row) {
 
 /**
  * Probe both keys of one row.
+ *
+ * `probe` gets the URL and the options `{deadlineAt, now}`. When the first
+ * probe stops at the deadline, the second probe does not run. The row then has
+ * `stoppedByDeadline: true`, and it is UNKNOWN.
  * @param {object} row a partial row: server, surah, range
- * @param {(url: string) => Promise<{state: string, status: number}>} probe
+ * @param {(url: string, options: object) => Promise<{state: string, status: number, deadline?: boolean}>} probe
+ * @param {{deadlineAt?: number, now?: () => number}} [clock]
  */
-export async function probeRow(row, probe = probeWithRetry) {
+export async function probeRow(row, probe = probeWithRetry, clock = {}) {
   const urls = rowUrls(row);
-  const u = await probe(urls.unsuffixed);
-  const s = await probe(urls.suffixed);
+  const u = await probe(urls.unsuffixed, clock);
+  const s = u.deadline
+    ? {state: 'unknown', status: 0, tries: 0, deadline: true}
+    : await probe(urls.suffixed, clock);
+  const stopped = u.deadline || s.deadline ? {stoppedByDeadline: true} : {};
   return {
     bucket: classifyRow(u.state, s.state),
-    row: {...row, statusUnsuffixed: u.status, statusSuffixed: s.status},
+    row: {
+      ...row,
+      statusUnsuffixed: u.status,
+      statusSuffixed: s.status,
+      ...stopped,
+    },
   };
 }
 
@@ -219,10 +254,15 @@ export async function probeRow(row, probe = probeWithRetry) {
  * Probe all rows with a small pool of workers.
  * @param {object[]} rows the partial rows
  * @param {object} [options]
- * @param {(url: string) => Promise<{state: string, status: number}>} [options.probe]
+ * @param {(url: string, options: object) => Promise<{state: string, status: number, deadline?: boolean}>} [options.probe]
  * @param {number} [options.concurrency] workers at one time
  * @param {number} [options.paceMs] wait after each row in a worker
  * @param {(ms: number) => Promise<void>} [options.sleep]
+ * @param {number} [options.deadlineAt] the time (ms, as `now()`) of the total
+ *   time limit. After it, a row that was not started goes to `unknown` with
+ *   `stoppedByDeadline: true` and null statuses. A row in progress stops at
+ *   the deadline too (see `probeWithRetry`).
+ * @param {() => number} [options.now] the clock (a fake in tests)
  * @returns {Promise<Record<string, object[]>>} the rows in each bucket
  */
 export async function auditRows(
@@ -232,15 +272,28 @@ export async function auditRows(
     concurrency = CONCURRENCY,
     paceMs = PACE_MS,
     sleep = defaultSleep,
+    deadlineAt = Infinity,
+    now = Date.now,
   } = {},
 ) {
   const results = Object.fromEntries(BUCKETS.map(b => [b, []]));
   let next = 0;
   const worker = async () => {
     while (next < rows.length) {
-      const {bucket, row} = await probeRow(rows[next++], probe);
+      const current = rows[next++];
+      if (now() >= deadlineAt) {
+        // No time left: the row is not probed, and it is not clean.
+        results.unknown.push({
+          ...current,
+          statusUnsuffixed: null,
+          statusSuffixed: null,
+          stoppedByDeadline: true,
+        });
+        continue;
+      }
+      const {bucket, row} = await probeRow(current, probe, {deadlineAt, now});
       results[bucket].push(row);
-      if (paceMs > 0) await sleep(paceMs);
+      if (paceMs > 0 && now() < deadlineAt) await sleep(paceMs);
     }
   };
   await Promise.all(Array.from({length: concurrency}, worker));
@@ -248,11 +301,31 @@ export async function auditRows(
 }
 
 /**
+ * Read --deadline-minutes=N from the arguments.
+ * @param {string[]} args the command-line arguments
+ * @returns {{minutes: number} | {error: string}} `minutes` is the default
+ *   when the option is missing. An option that is not a number above 0 is an
+ *   error.
+ */
+export function parseDeadlineMinutes(args) {
+  const arg = args.find(a => a.startsWith('--deadline-minutes='));
+  if (arg === undefined) return {minutes: DEFAULT_DEADLINE_MINUTES};
+  const minutes = Number(arg.slice('--deadline-minutes='.length));
+  if (!Number.isFinite(minutes) || minutes <= 0) {
+    return {
+      error: `${arg} is not valid. Use a number above 0, for example --deadline-minutes=20`,
+    };
+  }
+  return {minutes};
+}
+
+/**
  * The exit code of the audit, from the bucket counts.
  *   0  no row is broken, and no row is UNKNOWN
  *   1  one row or more is broken (`neither`)
- *   3  no row is broken, but one row or more is UNKNOWN: the audit is not
- *      complete, and a clean result is not shown
+ *   3  no row is broken, but one row or more is UNKNOWN (also when the
+ *      deadline stopped the audit): the audit is not complete, and a clean
+ *      result is not shown
  * (Exit code 2 is for a catalog that cannot be read. The script sets it.)
  * @param {{neither: number, unknown: number}} counts
  */

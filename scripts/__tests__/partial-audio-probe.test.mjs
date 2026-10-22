@@ -9,12 +9,14 @@ import assert from 'node:assert/strict';
 import {
   BUCKETS,
   CONCURRENCY,
+  DEFAULT_DEADLINE_MINUTES,
   MAX_RETRY_DELAY_MS,
   MAX_TRIES,
   auditRows,
   classifyRow,
   classifyStatus,
   exitCodeFor,
+  parseDeadlineMinutes,
   parseRetryAfter,
   probeRow,
   probeWithRetry,
@@ -351,4 +353,213 @@ test('auditRows waits paceMs after each row', async () => {
     },
   });
   assert.deepEqual(waits, [250, 250, 250]);
+});
+
+// ---------------------------------------------------------------------------
+// The total time limit
+
+/** A fake clock. `sleep` moves it forward. */
+function fakeClock(start = 0) {
+  const clock = {
+    t: start,
+    now: () => clock.t,
+    sleep: async ms => {
+      clock.t += ms;
+    },
+  };
+  return clock;
+}
+
+test('parseDeadlineMinutes: the default is 20, and a bad value is an error', () => {
+  assert.equal(DEFAULT_DEADLINE_MINUTES, 20);
+  assert.deepEqual(parseDeadlineMinutes([]), {minutes: 20});
+  assert.deepEqual(parseDeadlineMinutes(['--json', '--fast']), {minutes: 20});
+  assert.deepEqual(parseDeadlineMinutes(['--deadline-minutes=5']), {
+    minutes: 5,
+  });
+  assert.deepEqual(parseDeadlineMinutes(['--json', '--deadline-minutes=0.5']), {
+    minutes: 0.5,
+  });
+  for (const bad of ['', '0', '-3', 'abc', 'Infinity', 'NaN']) {
+    const result = parseDeadlineMinutes([`--deadline-minutes=${bad}`]);
+    assert.match(result.error, /is not valid/, bad);
+  }
+});
+
+test('probeWithRetry: a retry wait that would end after the deadline is not taken', async () => {
+  const clock = fakeClock();
+  const {fetchImpl, calls} = fakeFetch([
+    {status: 429, headers: {'retry-after': '60'}},
+  ]);
+  const result = await probeWithRetry('https://cdn.example/001.mp3', {
+    fetchImpl,
+    sleep: clock.sleep,
+    now: clock.now,
+    deadlineAt: 100_000,
+  });
+  // Try 1 at 0 s, wait 60 s, try 2 at 60 s. The next wait ends at 120 s,
+  // which is after the deadline at 100 s: the function stops.
+  assert.deepEqual(result, {
+    state: 'unknown',
+    status: 429,
+    tries: 2,
+    deadline: true,
+  });
+  assert.equal(calls.length, 2);
+  assert.equal(clock.t, 60_000);
+});
+
+test('probeWithRetry: no request starts after the deadline', async () => {
+  const clock = fakeClock(500);
+  const {fetchImpl, calls} = fakeFetch([200]);
+  const result = await probeWithRetry('https://cdn.example/001.mp3', {
+    fetchImpl,
+    sleep: clock.sleep,
+    now: clock.now,
+    deadlineAt: 500,
+  });
+  assert.deepEqual(result, {
+    state: 'unknown',
+    status: 0,
+    tries: 0,
+    deadline: true,
+  });
+  assert.equal(calls.length, 0);
+});
+
+test('probeWithRetry: a request in progress stops at the deadline, not at the request limit', async () => {
+  // A request that never answers. Only its abort signal ends it.
+  const fetchImpl = (_url, init) =>
+    new Promise((_resolve, reject) => {
+      init.signal.addEventListener('abort', () => reject(new Error('aborted')));
+    });
+  // The timer of AbortSignal.timeout does not keep Node alive: keep it alive.
+  const keepAlive = setInterval(() => undefined, 20);
+  const started = Date.now();
+  try {
+    const result = await probeWithRetry('https://cdn.example/001.mp3', {
+      fetchImpl,
+      sleep: async () => undefined,
+      deadlineAt: Date.now() + 40,
+    });
+    assert.equal(result.state, 'unknown');
+    assert.equal(result.deadline, true);
+    assert.ok(
+      Date.now() - started < 2000,
+      'the 30 s request limit did not apply',
+    );
+  } finally {
+    clearInterval(keepAlive);
+  }
+});
+
+test('a try that gives a clear answer before the deadline is not marked', async () => {
+  const clock = fakeClock();
+  const {fetchImpl} = fakeFetch([429, 200]);
+  const result = await probeWithRetry('https://cdn.example/001.mp3', {
+    fetchImpl,
+    sleep: clock.sleep,
+    now: clock.now,
+    deadlineAt: 60_000,
+  });
+  assert.deepEqual(result, {state: 'present', status: 200, tries: 2});
+});
+
+test('probeRow: when the first probe stops at the deadline, the second probe does not run', async () => {
+  const seen = [];
+  const probe = async url => {
+    seen.push(url);
+    return {state: 'unknown', status: 429, tries: 2, deadline: true};
+  };
+  const {bucket, row: out} = await probeRow(row(2, 1, 16), probe, {
+    deadlineAt: 1,
+    now: () => 0,
+  });
+  assert.equal(seen.length, 1);
+  assert.equal(bucket, 'unknown');
+  assert.equal(out.stoppedByDeadline, true);
+  assert.equal(out.statusUnsuffixed, 429);
+  assert.equal(out.statusSuffixed, 0);
+});
+
+test('auditRows: after the deadline the rows that are left are UNKNOWN and not probed; the exit code is 3', async () => {
+  const clock = fakeClock();
+  const rows = Array.from({length: 10}, (_, i) => row(i + 1, 1, 5));
+  // Each probe takes 10 s. A row takes 20 s. The deadline is at 45 s.
+  const probe = async () => {
+    clock.t += 10_000;
+    return {state: 'present', status: 200, tries: 1};
+  };
+  const results = await auditRows(rows, {
+    probe,
+    concurrency: 1,
+    paceMs: 0,
+    now: clock.now,
+    deadlineAt: 45_000,
+  });
+  // Rows 1 and 2 end at 40 s. Row 3 starts at 40 s, before the deadline.
+  // Row 4 would start at 60 s: it and the 6 rows after it are not probed.
+  assert.equal(results.bothExist.length, 3);
+  assert.equal(results.unknown.length, 7);
+  assert.ok(results.unknown.every(r => r.stoppedByDeadline === true));
+  assert.ok(results.unknown.every(r => r.statusUnsuffixed === null));
+  assert.equal(
+    exitCodeFor({
+      neither: results.neither.length,
+      unknown: results.unknown.length,
+    }),
+    3,
+  );
+});
+
+test('auditRows: Retry-After 60 on every request ends at the deadline, not after hours', async () => {
+  // The case of the code review: 328 rows, 2 probes each, 3 waits of 60 s for
+  // each probe. Without a deadline, that is about 33 hours of waiting for one
+  // worker, and 8 hours for 4 workers.
+  const clock = fakeClock();
+  const rows = Array.from({length: 328}, (_, i) => row((i % 114) + 1, 1, 5));
+  const {fetchImpl, calls} = fakeFetch([
+    {status: 429, headers: {'retry-after': '60'}},
+  ]);
+  const deadlineAt = DEFAULT_DEADLINE_MINUTES * 60_000;
+  const probe = (url, options) =>
+    probeWithRetry(url, {...options, fetchImpl, sleep: clock.sleep});
+  const results = await auditRows(rows, {
+    probe,
+    paceMs: 0,
+    now: clock.now,
+    deadlineAt,
+  });
+  assert.equal(results.unknown.length, 328, 'every row is UNKNOWN');
+  assert.equal(results.neither.length, 0);
+  assert.equal(results.suffixedOnly.length, 0);
+  assert.ok(clock.t < deadlineAt, 'no wait ended after the deadline');
+  assert.ok(
+    calls.length < 328 * 2 * MAX_TRIES,
+    `fewer requests than without a deadline (${calls.length})`,
+  );
+  assert.ok(
+    results.unknown.some(r => r.stoppedByDeadline && r.statusSuffixed === 0),
+    'some rows were stopped by the deadline, with the second probe not run',
+  );
+  assert.equal(
+    exitCodeFor({
+      neither: results.neither.length,
+      unknown: results.unknown.length,
+    }),
+    3,
+  );
+});
+
+test('auditRows: without a deadline all rows are probed, as before', async () => {
+  const clock = fakeClock();
+  const rows = Array.from({length: 6}, (_, i) => row(i + 1, 1, 5));
+  const probe = async () => ({state: 'present', status: 200, tries: 1});
+  const results = await auditRows(rows, {
+    probe,
+    paceMs: 0,
+    now: clock.now,
+  });
+  assert.equal(results.bothExist.length, 6);
+  assert.equal(results.unknown.length, 0);
 });
