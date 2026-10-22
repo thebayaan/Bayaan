@@ -92,16 +92,73 @@ async function nowPlaying(wda) {
   };
 }
 
+/** Scrolls the screen down, then up, until the selector is on screen. */
+async function scrollTo(wda, selector, {maxSwipes = 6} = {}) {
+  for (const dir of ['DOWN', 'UP']) {
+    for (let i = 0; i <= maxSwipes; i += 1) {
+      if ((await wda.find(selector)).node) return;
+      const {screen} = await wda.snapshot({alerts: false});
+      const x = screen.width / 2;
+      const [y0, y1] = dir === 'DOWN' ? [0.7, 0.35] : [0.35, 0.7];
+      await wda.swipe(
+        {x, y: screen.height * y0},
+        {x, y: screen.height * y1},
+        0.3,
+      );
+      await sleep(800);
+    }
+  }
+  throw new CaseFail(`not found after scrolling: ${selector}`);
+}
+
 /** Makes sure that a Qariah track plays and the app shows its mini player. */
 async function ensurePlaying(ctx) {
   const {wda} = ctx;
   await wda.activate(IOS_BUNDLE_ID);
   await sleep(1500);
+  // Close an open alert first (for example "Cache has been cleared." from QP-08): it
+  // covers the tab bar and the mini player.
+  for (let i = 0; i < 2; i += 1) {
+    const buttons = await wda.alertButtons();
+    if (buttons.length === 0) break;
+    await wda.alertAccept(buttons.includes('OK') ? 'OK' : undefined);
+    await sleep(800);
+  }
   let {nodes, screen} = await wda.snapshot();
-  if (!findOne(nodes, {id: 'mini-player-play-pause'}, screen)) {
-    const listen = findOne(nodes, '.*Listen', screen);
-    if (listen) await wda.tapNode(listen);
+  // A pushed screen (for example the Mushaf reader) hides the tab bar: go back first.
+  for (let i = 0; i < 3 && !(await wda.find('.*Listen')).node; i += 1) {
+    const back =
+      (await wda.find({id: 'BackButton'})).node ||
+      (await wda.find('Back')).node;
+    if (!back) break;
+    await wda.tapNode(back);
+    await sleep(1200);
+  }
+  ({nodes, screen} = await wda.snapshot());
+  // An open full player hides the tab bar and the mini player: close it.
+  const close = findOne(nodes, {id: 'player-close'}, screen);
+  if (close) {
+    await wda.tapNode(close);
     await sleep(1500);
+    ({nodes, screen} = await wda.snapshot());
+  }
+  if (!findOne(nodes, {id: 'mini-player-play-pause'}, screen)) {
+    await wda.tap('.*Listen', {timeoutMs: 10000});
+    await sleep(1500);
+    // The Listen tab keeps its scroll position: go back to its top.
+    for (
+      let i = 0;
+      i < 3 && !(await wda.find({id: 'recitation-card'})).node;
+      i += 1
+    ) {
+      const {screen: s2} = await wda.snapshot({alerts: false});
+      await wda.swipe(
+        {x: s2.width / 2, y: s2.height * 0.3},
+        {x: s2.width / 2, y: s2.height * 0.8},
+        0.25,
+      );
+      await sleep(800);
+    }
     await wda.tap({id: 'recitation-card', index: 0}, {timeoutMs: 15000});
     await sleep(4000);
     const close = await wda.find('Close');
@@ -183,15 +240,16 @@ export const CASES = {
     const started = Date.now();
     await wda.launch(IOS_BUNDLE_ID);
     // Tap as soon as the mini player shows (the restore), in the first second if possible.
+    // A find by accessibility id is much faster than a read of the whole screen tree.
     let tappedAt = null;
     while (Date.now() - started < 15000) {
-      const {node} = await wda.find({id: 'mini-player-play-pause'});
-      if (node) {
-        await wda.tapNode(node);
+      const uuid = await wda.findIdFast('mini-player-play-pause');
+      if (uuid) {
+        await wda.clickElement(uuid);
         tappedAt = Date.now() - started;
         break;
       }
-      await sleep(100);
+      await sleep(50);
     }
     check(tappedAt !== null, 'the mini player did not show after the launch');
     log(
@@ -222,28 +280,37 @@ export const CASES = {
     await ensurePlaying(ctx);
     await wda.tap('.*Settings', {timeoutMs: 10000});
     await sleep(1500);
-    // Storage → "Clear cache" → "Clear".
-    for (
-      let i = 0;
-      i < 6 && !(await wda.find('.*Clear [Cc]ache.*')).node;
-      i += 1
-    ) {
-      const {screen} = await wda.snapshot({alerts: false});
-      await wda.swipe(
-        {x: screen.width / 2, y: screen.height * 0.7},
-        {x: screen.width / 2, y: screen.height * 0.35},
-        0.3,
-      );
-      await sleep(700);
+    // The Settings tab keeps its stack (an earlier run can leave Storage open): go back to
+    // the root first.
+    for (let i = 0; i < 3; i += 1) {
+      const back =
+        (await wda.find({id: 'BackButton'})).node ||
+        (await wda.find('Back')).node;
+      if (!back) break;
+      await wda.tapNode(back);
+      await sleep(1200);
     }
-    await wda.tap('.*Clear [Cc]ache.*', {timeoutMs: 10000});
+    // Settings → Storage → "Clear cache" → "Clear".
+    await scrollTo(wda, 'Storage, View and manage storage.*');
+    await wda.tap('Storage, View and manage storage.*', {timeoutMs: 10000});
+    await sleep(1500);
+    await scrollTo(wda, 'Clear cache');
+    // The row has the title "Clear cache" and a button "Clear"; the dialog has "Clear" too.
+    await wda.tap('Clear', {timeoutMs: 10000});
     await sleep(1000);
     await ctx.shot('clear-dialog');
-    await wda.tap('Clear', {timeoutMs: 10000});
+    check(
+      (await wda.alertButtons()).includes('Clear'),
+      'the "Clear cache" dialog did not open',
+    );
+    await wda.alertAccept('Clear');
     const t0 = Date.now();
     await wda.waitFor('.*Cache has been cleared.*', {timeoutMs: 10000});
     log(`  "Cache has been cleared." after ${Date.now() - t0} ms`);
     await ctx.shot('cleared');
+    const ok = await wda.find('OK');
+    if (ok.node) await wda.tapNode(ok.node);
+    await sleep(1000);
     const mini = await wda.find({id: 'mini-player-play-pause'});
     check(!mini.node, 'the mini player is still on screen');
     await openControlCenter(wda);
