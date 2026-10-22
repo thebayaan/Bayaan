@@ -42,7 +42,7 @@ verb ran once on the phone.
 **Test cases:** none.
 **Fork-discipline flags:** none (tooling).
 
-- [ ] Task 2
+- [x] Task 2 — `scripts/iphone/` (wda.sh, cli.mjs, lib/*), `scripts/iphone.sh`; verbs incl. a11y and record
 
 ### Task 3: Run the `.maestro` flows on the iPhone
 
@@ -61,7 +61,7 @@ flow from the case catalog. Unsupported commands fail loudly.
 **Test cases:** QP-01, QP-03, QP-04, QP-09 (agent on iOS, physical).
 **Fork-discipline flags:** none.
 
-- [ ] Task 3
+- [x] Task 3 — `scripts/iphone-device-test.sh` + `scripts/iphone/run.mjs`; smoke 4/4 on the test iPhone; #219 fixed by the flow order (01-tabs); tests `scripts/__tests__/iphone-driver.test.mjs`
 
 ### Task 4: QP-05 and NTF-08 on the iPhone; docs for the driver
 
@@ -89,7 +89,7 @@ or the workflow that runs `tsc`, the skills and docs that tell an agent to run `
 **Test cases:** none.
 **Fork-discipline flags:** `package.json` is upstream: scripts only, a ledger row if a new key is added.
 
-- [ ] Task 5
+- [x] Task 5 — `npm run typecheck` (`936b2167`)
 
 ### Task 6: Ops-script fixes (#174, #175, #189, #181)
 
@@ -149,7 +149,7 @@ entry. Tests in that repository. One PR to its `main`; no deploy.
 **Test cases:** none (other repository).
 **Fork-discipline flags:** external repository; no deploy.
 
-- [ ] Task 9
+- [x] Task 9 — qariah-ops-console PR #21 (6 commits incl. the review fixes); not deployed (owner)
 
 ### Task 10: Keep the "continue listening" notice across an Android force-stop (#330)
 
@@ -162,7 +162,7 @@ set the continue notice again when its time is still in the future.
 **Test cases:** NTF (agent cases), SET-01; trigger UPG, EDG-01, EDG-02.
 **Fork-discipline flags:** new MMKV key in a Qariah-only service; a ledger note if needed.
 
-- [ ] Task 10
+- [x] Task 10 — merged `c14df391`; review: no High/Medium, 1 Low fixed
 
 ### Task 11: Reciter profile — a long name does not run under the share icon (#320)
 
@@ -173,7 +173,7 @@ set the continue notice again when its time is still in the future.
 **Test cases:** RCP.
 **Fork-discipline flags:** upstream file → a ledger row and an upstream-candidate note.
 
-- [ ] Task 11
+- [x] Task 11 — merged `d7a97b43`; review: no High/Medium, 1 Low fixed
 
 ### Task 12: The Arabic country rows sort the same on both platforms (#323)
 
@@ -184,7 +184,7 @@ set the continue notice again when its time is still in the future.
 **Test cases:** LST, I18N-02.
 **Fork-discipline flags:** check whether the file is Qariah-only.
 
-- [ ] Task 12
+- [x] Task 12 — merged `d7a97b43`; iOS Arabic order verified on the test iPhone (Algeria, Australia, Cameroon)
 
 ### Task 13: The mini player shows the reciter image (#262)
 
@@ -195,7 +195,7 @@ set the continue notice again when its time is still in the future.
 **Test cases:** PLY.
 **Fork-discipline flags:** upstream file → ledger row, upstream candidate.
 
-- [ ] Task 13
+- [x] Task 13 — merged `c0af9207`; #262 seen fixed on the test iPhone (the mini player shows the photo)
 
 ### Task 14: iOS Mushaf fixes — #261, #316
 
@@ -209,7 +209,7 @@ open; the accessibility tree of the checkboxes).
 **Test cases:** LNK, MSH.
 **Fork-discipline flags:** upstream files → ledger rows, upstream candidates.
 
-- [ ] Task 14
+- [x] Task 14 — merged `6c2b98f4`; #261 and #316 verified on the test iPhone
 
 ### Task 15: Rules-of-hooks fix and the lint pass (#236)
 
@@ -222,7 +222,7 @@ only; make ESLint blocking for the Qariah-owned files if a file list can scope i
 **Test cases:** PLY-09, PLY-11, VRS-02, VRS-03, DLD-04, FLG-01.
 **Fork-discipline flags:** Qariah-owned files only.
 
-- [ ] Task 15
+- [x] Task 15 — merged `f380f299`; review: 1 Medium (pin the upstream SHA) fixed
 
 ### Task 16: The beta app gets its own App Group (#289)
 
@@ -287,7 +287,7 @@ locate-verse button, the slider). Give each a role, a label (play/pause follows 
 **Test cases:** PLY.
 **Fork-discipline flags:** upstream files → ledger rows, upstream candidates.
 
-- [ ] Task 20
+- [x] Task 20 — merged with Task 13; labels and testIDs seen in the a11y tree of the full player
 
 ### Task 21: The bottom sheets expose their content (owner approval 2026-10-21)
 
@@ -297,3 +297,22 @@ locate-verse button, the slider). Give each a role, a label (play/pause follows 
 **Test cases:** PLY, and every sheet; probably #260 (Android) too.
 
 - [x] Task 21 — `b965c25b`; ledger section added
+
+### Task 22: Play after "Clear cache" (QP-08, found by the iPhone driver; owner approval 2026-10-22)
+
+**Story:** S50.1 · **Files:** `patches/react-native-screens+4.29.0.patch` (backport of react-native-screens PR #4862)
+**Change:** react-native-screens 4.29.0 drops a user tab selection on iOS 26.1+ when a mount transaction lands
+between `shouldSelectTab:` and `didSelectTab:` (the mini-player accessory goes away after the clear). JS then keeps
+the old tab focused and the visible tab gets `pointerEvents: 'none'`. Pre-existing on `qariah-main`.
+**Test cases:** QP-08 (iOS), and every tab selection; trigger: native dependency → STB, PERF.
+
+- [x] Task 22 — merged `04a08c53`; device proof pending (build 3)
+
+### Task 23: Play tap in the first seconds after a cold start (QP-07 → PLY-04, found by the iPhone driver)
+
+**Story:** S50.1 · **Files:** the player restore path
+**Change:** a tap on the restored mini player about 2 s after a force-quit and launch does not start the audio
+(baseline 3/3, Sprint 50 build 2/3). Pre-existing on `qariah-main`.
+**Test cases:** QP-07, PLY-04.
+
+- [ ] Task 23
