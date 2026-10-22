@@ -7,13 +7,14 @@
  * Bucket into five outcomes:
  *
  *   - bothExist: file exists at both paths (e.g. re-uploaded to suffixed
- *     during a migration). Catalog will play unsuffixed (current builder)
- *     until the URL builder learns the path-convention branch.
+ *     during a migration). An app build before Sprint 50 plays the unsuffixed
+ *     file; a later build plays the suffixed file when the catalog row has
+ *     `audio_path: 'suffixed'` (TECH_DEBT #70, utils/recitationAudioUrl.ts).
  *   - unsuffixedOnly: legacy v1 convention. Today's expected default.
- *   - suffixedOnly: net-new ops-console partial upload. As soon as ANY row
- *     lands in this bucket, time to add the `audio_path?: 'suffixed'` flag
- *     to `SurahMetadata` + extend `services/dataService.ts:fetchAudioUrl` to
- *     branch on it. See TECH_DEBT #70.
+ *   - suffixedOnly: an ops-console partial upload with no unsuffixed copy.
+ *     A Sprint 50 or later build plays it only when the catalog row has
+ *     `audio_path: 'suffixed'` (the console writes it from qariah-ops-console
+ *     PR #21); an older build plays nothing. See TECH_DEBT #70.
  *   - neither: broken — file missing at both paths. Surfaces partial rows
  *     whose audio bytes weren't migrated to R2 at all. Re-upload candidates.
  *   - unknown: a probe did not give a clear answer (TECH_DEBT #224). The CDN
@@ -188,8 +189,8 @@ if (wantsJson) {
   console.log(`  UNKNOWN (no clear CDN answer):   ${counts.unknown}`);
   console.log('');
   if (RESULTS.suffixedOnly.length > 0) {
-    console.log('TECH_DEBT #70 actionable: first suffixed-only rows detected.');
-    console.log('Add `audio_path: "suffixed"` to those rows + extend builder.');
+    console.log('Suffixed-only rows: an app build before Sprint 50 plays nothing for them.');
+    console.log('Check that each row has `audio_path: "suffixed"` (TECH_DEBT #70).');
     console.log('');
     for (const r of RESULTS.suffixedOnly.slice(0, 20)) {
       console.log(
