@@ -296,9 +296,35 @@ export class Wda {
     });
   }
 
-  /** Types text into the element that has the keyboard focus. */
-  async type(text) {
-    return this.s('POST', '/wda/keys', {value: [...String(text)]});
+  /**
+   * Types text into the element that has the keyboard focus. It waits for the keyboard first,
+   * and it types at 15 keys a second: keys typed while the keyboard moves in are lost (on the
+   * test iPhone "Walrus" became "Wrus" and "Pelican" became "Plican").
+   */
+  async type(text, {frequency = 15} = {}) {
+    await this.waitKeyboard();
+    return this.s('POST', '/wda/keys', {value: [...String(text)], frequency});
+  }
+
+  /** Waits until a keyboard is on screen and has stopped moving. False after the time limit. */
+  async waitKeyboard(timeoutMs = 3000) {
+    const end = Date.now() + timeoutMs;
+    do {
+      try {
+        await this.s(
+          'POST',
+          '/element',
+          {using: 'class name', value: 'XCUIElementTypeKeyboard'},
+          {timeoutMs: 5000},
+        );
+        await sleep(400);
+        return true;
+      } catch {
+        // No keyboard yet.
+      }
+      await sleep(200);
+    } while (Date.now() < end);
+    return false;
   }
 
   async eraseText(count = 50) {
