@@ -1676,6 +1676,15 @@ Task 16 (S48.6–S48.8): the five types, the tap routes, the analytics and the h
 | `app/_layout.tsx` (upstream; Qariah lines) | One import (in the Qariah import block) and one effect after the splash-hide effect: when `mushafRestoreHandled` becomes true, `markMushafRestoreHandled()` | A cold-start notification tap must not lose to the restore push of `/mushaf` (review of Task 16, L2) | ⚠️ Partial (with RFC-023: a "restore done" signal) | Local-only | 48 |
 | `services/mushafRestoreSignal.ts` (NEW, Qariah) | `markMushafRestoreHandled`, `isMushafRestoreHandled`, `whenMushafRestoreHandled(timeoutMs)` (never rejects); no imports | Same; `openNotificationTap` waits for it (10 s at most) before any action, after the navigator is ready | ⚠️ Partial | Local-only | 48 |
 
+### 2026-10-21 — Sprint 50: the bottom sheets expose their content to VoiceOver and UI tests
+
+gorhom `BottomSheet` is one accessibility element ("Bottom Sheet") by default (`DEFAULT_ACCESSIBLE = true`). VoiceOver, TalkBack and XCUITest then cannot reach a control inside a sheet: on the test iPhone, the v1-restore sheet exposed 2 elements and the whole full player 1 element; with `accessible={false}` they expose 5 and 18 (evidence `~/claude/.scratch/sprint-50/a11y-sheet/compare-*.png`). Owner approval 2026-10-21.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/BottomSheetModal.tsx` (upstream; already a Qariah divergence for the #267 / H3 gates) | `accessible={false}` on the gorhom `BottomSheet` | Screen readers and UI tests must reach the buttons of every modal sheet (the v1-restore sheet, sign-out and others) | ✅ Yes — an accessibility bug fix; Bayaan has the same default | Local-only | 50 |
+| `components/player/v2/PlayerSheet.tsx` (upstream) | `accessible={false}` on the gorhom `BottomSheet` of the full player | The full player was one element: no player control was reachable by VoiceOver or by a test | ✅ Yes — same fix, same reason | Local-only | 50 |
+
 ### 2026-10-21 — Sprint 50: play a partial upload from its suffixed path (TECH_DEBT #70 parts (a) and (c))
 
 The ops console writes a partial upload to `{server}/{surah-padded}-{from}-{to}.mp3` (`canonicalKey` in qariah-ops-console `functions/_lib/audio-keys.ts`). The app played only `{server}/{surah-padded}.mp3`. Now a `surah_metadata` entry with `audio_path: 'suffixed'` sends every play path and the download to the suffixed file. Every other entry keeps its URL. No catalog entry has the field yet: part (b), the ops console writer, is not done, so this change has no effect until the console sets it. The `upstream-first-refactor-check` verdict: multi-tenant. Any fork whose uploader keeps an ayah range in the file name can set the field.

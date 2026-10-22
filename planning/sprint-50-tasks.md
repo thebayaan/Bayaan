@@ -25,7 +25,7 @@ phone with that route (screenshot evidence in `~/claude/.scratch/sprint-50/probe
 **Fork-discipline flags:** route (b) → `upstream-first-refactor-check` first; Apple developer account
 write (a development App ID and profile for the runner) through Xcode automatic signing.
 
-- [ ] Task 1
+- [x] Task 1 — route (a) WebDriverAgent; `planning/sprint-50-iphone-driver-probe.md`
 
 ### Task 2: Build the iPhone driver (setup, command line, device lock)
 
@@ -104,7 +104,7 @@ storage-origin host that is not on an explicit placeholder allow-list.
 **Test cases:** none.
 **Fork-discipline flags:** none.
 
-- [ ] Task 6
+- [x] Task 6 — merged `2d6f1de8`; review: 1 Medium (pre-existing auto-close on an incomplete index) fixed, 5 Low fixed
 
 ### Task 7: Catalog-script fixes (#298, #326, #224)
 
@@ -119,7 +119,7 @@ write; a dry run or a read-only probe only.
 **Test cases:** none.
 **Fork-discipline flags:** none (scripts).
 
-- [ ] Task 7
+- [x] Task 7 — merged `0e3989d4`; review: no High/Medium, 2 Low fixed
 
 ### Task 8: Play a partial upload from its suffixed path (#70 (a)(c))
 
@@ -134,7 +134,7 @@ path for every other entry. The contract test accepts only `'suffixed'` or no va
 **Fork-discipline flags:** `services/dataService.ts` and `data/reciterData.ts` are upstream files →
 `upstream-first-refactor-check`; a ledger row.
 
-- [ ] Task 8
+- [x] Task 8 — merged `11cbe982`; review: no High/Medium, 2 Low fixed
 
 ### Task 9: Ops console — #318, #322, #70 (b)
 
@@ -274,3 +274,26 @@ that has all of them.
 **Fork-discipline flags:** none.
 
 - [ ] Task 19
+
+### Task 20: Name the icon buttons of the full player (owner request 2026-10-21)
+
+**Story:** S50.7 · **Files:** `components/player/v2/` (the player controls), the `qariah` i18n namespace, tests
+**Change:** The test iPhone showed seven icon buttons of the full player with no accessibility label
+(skip back and forward 15 s, previous, play/pause, next, options, repeat, sleep timer, the
+locate-verse button, the slider). Give each a role, a label (play/pause follows the state) and a
+`testID`. Done with Task 13 by one implementer.
+**Acceptance (Tier 0):** tsc, eslint, an RNTL test of the labels.
+**Functional acceptance:** device: `scripts/iphone.sh a11y` on the full player at Tier 2.
+**Test cases:** PLY.
+**Fork-discipline flags:** upstream files → ledger rows, upstream candidates.
+
+- [ ] Task 20
+
+### Task 21: The bottom sheets expose their content (owner approval 2026-10-21)
+
+**Story:** S50.1, S50.7 · **Files:** `components/BottomSheetModal.tsx`, `components/player/v2/PlayerSheet.tsx`
+**Change:** `accessible={false}` on the two gorhom sheets. Before/after on the test iPhone:
+`~/claude/.scratch/sprint-50/a11y-sheet/compare-restore-sheet.png`, `compare-full-player.png`.
+**Test cases:** PLY, and every sheet; probably #260 (Android) too.
+
+- [x] Task 21 — `b965c25b`; ledger section added
