@@ -13,9 +13,16 @@
 >
 > This is the **public AGPL source mirror** of the Qariah mobile app, published to satisfy the
 > source-availability terms of the GNU Affero General Public License. It is **automatically
-> generated and force-pushed** from a private development workspace, so it is effectively
-> **read-only**: pull requests opened here are overwritten on the next publish. See the
+> generated** from a private development workspace: each publish adds one snapshot commit, so it
+> is effectively **read-only** and pull requests opened here are not merged. See the
 > [Contributing & feedback](#contributing--feedback) section for where changes and bug reports go.
+>
+> Each branch holds one line of the app:
+>
+> | Branch | Source of |
+> | --- | --- |
+> | `main` | The current development line, and the betas built from it |
+> | `release/*`, `hotfix/*` | A store release built from an older line. Each snapshot commit names the build it is the source of. |
 >
 > It ships a **placeholder catalog** (a single example reciter) so the tree builds and runs. The
 > real Qariah catalog, audio, reciter photos, and biographies are **not in this repository** —

@@ -11,7 +11,7 @@ This document is workspace-only — it does NOT ship in the public OSS tree (str
 | Repo | Purpose | Audience | Visibility |
 |---|---|---|---|
 | `omar-zarka/qariah-v2` | **Active workspace.** Day-to-day development, full strategy context (CLAUDE.md, planning/, retros, ledger, .claude/ skills). | You + trusted core collaborators. | Private. Stays private indefinitely. |
-| `Qariah/mobile-app` | **AGPL-compliant OSS tree.** Clean source only — strategy docs stripped. Always force-pushed from workspace via release script. | Eventually: anyone. Today: private during readiness prep. | Private now → public when you're ready. |
+| `Qariah/mobile-app` | **AGPL-compliant OSS tree.** Clean source only — strategy docs stripped. Published from the workspace by `scripts/publish-to-public.sh`: one snapshot commit for each publish, as a fast-forward (never a force-push). `main` holds `qariah-main`; a `release/*` or `hotfix/*` branch holds a production line. | Eventually: anyone. Today: private during readiness prep. | Private now → public when you're ready. |
 | `Qariah/Qariah-mobile-app` | (Archived) Legacy 2021 Flutter app. Unrelated to v2. | Historical. | Archived. |
 
 **Future option (deferred per your direction):** when you want to consolidate everything in the `Qariah` org, create `Qariah/mobile-app-workspace` and mirror-migrate `omar-zarka/qariah-v2` into it. That's a one-shot move; no need to do it now.
@@ -22,7 +22,7 @@ This document is workspace-only — it does NOT ship in the public OSS tree (str
 omar-zarka/qariah-v2  ─┐
   (workspace, dev)     │
                        │  scripts/publish-to-public.sh
-                       │  (strip strategy paths, force-push)
+                       │  (strip strategy paths, fast-forward snapshot)
                        ▼
               Qariah/mobile-app
               (OSS clean tree)
@@ -65,7 +65,7 @@ What they additionally get:
 
 Pair this with `.github/CODEOWNERS` so PRs to `services/auth/`, `services/userState/`, `config/branding.*` auto-request your review.
 
-**Never grant Write on `Qariah/mobile-app`.** It's a force-pushed mirror; any commit there gets blown away at the next publish. Collaborators commit on the workspace, the OSS tree follows.
+**Never grant Write on `Qariah/mobile-app`.** Each publish replaces its whole tree, so the next publish undoes any commit made there. Collaborators commit on the workspace, the OSS tree follows.
 
 ### Admin
 
@@ -111,7 +111,7 @@ DCO covers the "I have the right to contribute this" question. **Do NOT escalate
 
 ## External contribution flow (post public-flip)
 
-Because the OSS tree is force-pushed from the workspace, external contributors **cannot directly PR against `Qariah/mobile-app`** — their commits would be obliterated at the next release. Two viable patterns:
+Because each publish replaces the whole OSS tree, external contributors **cannot directly PR against `Qariah/mobile-app`** — the next release would undo their commits. Two viable patterns:
 
 1. **Accept PRs on `Qariah/mobile-app`, manually port to workspace.** External contributor opens PR. You review on `Qariah/mobile-app`. When merging, you cherry-pick or hand-port the change into `omar-zarka/qariah-v2`, commit, then next publish carries it forward (and rewrites the OSS-tree commit SHA — explain this in CONTRIBUTING-QARIAH.md so contributors don't get confused when "their" commit doesn't appear).
 2. **Direct contributors to upstream Bayaan.** Most multi-tenant-friendly changes belong in Bayaan anyway (you already use the `XF-NNN` upstream RFC track). For Qariah-only changes, route external contributors through (1).
@@ -159,6 +159,6 @@ This is the *entire* "private" surface. Everything else ships in the OSS tree.
 
 1. **Default to invite Read, escalate to Write only when there's a specific feature collaboration.** Read can become Write in one click; Write→Read demotion sends a clearer "lost trust" signal than never having granted Write.
 2. **Never invite Admin on either repo to anyone you haven't already shipped 3+ sprints with as Write.** Admin can transfer the repo out from under you.
-3. **Never push directly to `Qariah/mobile-app`.** It's a force-pushed mirror; commits there get obliterated at the next `publish-to-public.sh` run.
+3. **Never push directly to `Qariah/mobile-app`.** The next `publish-to-public.sh` run replaces the whole tree, so it undoes any commit made there.
 4. **Run `gitleaks detect --log-opts="--all"` before flipping `Qariah/mobile-app` visibility.** Don't trust the prior scan once new commits land; secrets can sneak in via merge.
-5. **Tie `publish-to-public.sh` to the `qariah-post-sprint` skill's close-out step** so the OSS tree never drifts more than one sprint behind the workspace. (Pending — Sprint 28 candidate.)
+5. **Tie `publish-to-public.sh` to the `qariah-post-sprint` skill's close-out step** so the OSS tree never drifts more than one sprint behind the workspace. (Done 2026-10-21: `qariah-post-sprint` → "After GATE 2" runs it at each public-beta or production release, for `qariah-main` and for each production line.)
