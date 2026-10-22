@@ -53,6 +53,7 @@ import type {Track} from '@/types/audio';
 import {notificationsStorage} from './catalogDiff';
 import {
   clearContinuePlay,
+  clearContinuePlayIfPast,
   readContinuePlay,
   writeContinuePlay,
 } from './continueListeningStore';
@@ -91,8 +92,8 @@ export interface PlayedTrack {
 /**
  * - `scheduled`: a new notice (none was pending).
  * - `rescheduled`: the pending notice moved.
- * - `skipped`: off, the holdout, no permission, the toggles unreadable, or
- *   the same track a short time ago.
+ * - `skipped`: off, the holdout, no permission, the toggles unreadable, the
+ *   same track a short time ago, or the time of the notice is past.
  * - `failed`: a native call failed.
  */
 export type ContinueScheduleResult =
@@ -107,6 +108,8 @@ export interface ContinueScheduleDeps {
   readPrefs: () => Promise<NotificationPrefsSnapshot | null>;
   /** The surah and the reciter in the app language. */
   textFor: (track: PlayedTrack) => ContinueListeningText;
+  /** Default: `Date.now`. */
+  now?: () => number;
 }
 
 /** The part of a player track that the notice needs, or `null` (an upload, no surah). */
@@ -140,8 +143,14 @@ export function continueTextFor(track: PlayedTrack): ContinueListeningText {
  * Schedules "continue listening" 3 calendar days after `playedAt` for
  * `track`, when its toggle is on, the user is not in the holdout and the
  * permission is granted. With `fireAt` (epoch milliseconds), the notice comes
- * at that time: the boot step keeps the time of the first schedule. Never
- * throws.
+ * at that time: the boot step keeps the time of the first schedule.
+ *
+ * A time of the notice that is now or past gives `skipped`, also when it
+ * passes during the checks: nothing is scheduled. On Android, a past date
+ * makes `expo-notifications` remove the stored request (the pending notice
+ * goes), and on iOS the call rejects. A replay in a long-lived process (the
+ * switch ON again, a granted sync) or a boot just before the time can give
+ * such a date (review of Task 10). Never throws.
  */
 export async function scheduleContinueListening(
   track: PlayedTrack,
@@ -150,6 +159,13 @@ export async function scheduleContinueListening(
   fireAt?: number,
 ): Promise<ContinueScheduleResult> {
   try {
+    const trigger =
+      fireAt === undefined
+        ? continueListeningTrigger(playedAt)
+        : {kind: 'date' as const, at: fireAt};
+    const now = deps.now ?? Date.now;
+    const isPast = (): boolean => trigger.at <= now();
+    if (isPast()) return 'skipped';
     const allowed = async (): Promise<boolean> => {
       if (deps.isHoldout()) return false;
       const prefs = await deps.readPrefs();
@@ -165,12 +181,9 @@ export async function scheduleContinueListening(
       : false;
     // The switch can change during the awaits above (review L6).
     if (!(await allowed())) return 'skipped';
-    await deps.notifier.schedule(
-      candidate,
-      fireAt === undefined
-        ? continueListeningTrigger(playedAt)
-        : {kind: 'date', at: fireAt},
-    );
+    // The time can pass during the awaits above.
+    if (isPast()) return 'skipped';
+    await deps.notifier.schedule(candidate, trigger);
     return pending ? 'rescheduled' : 'scheduled';
   } catch {
     return 'failed';
@@ -351,9 +364,16 @@ function scheduleContinueFor(
       isHoldout: deps.isHoldout ?? isNotificationsHoldout,
       readPrefs: deps.readPrefs ?? (() => getHydratedNotificationPrefs()),
       textFor: deps.textFor ?? continueTextFor,
+      now: deps.now,
     },
     fireAt,
   ).then(result => {
+    // The time of the notice is past: nothing was scheduled, and a stored
+    // play with a past time is of no use. A newer play keeps its record.
+    if (result === 'skipped') {
+      const now = (deps.now ?? Date.now)();
+      if (fireAt <= now) clearContinuePlayIfPast(now, storageOf(deps));
+    }
     // Keep the play of the pending notice for the next process. Not when the
     // switch went OFF (it sets `lastScheduled` to null and removes the
     // record) or a newer play started meanwhile.

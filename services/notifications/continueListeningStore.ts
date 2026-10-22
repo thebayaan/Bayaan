@@ -134,6 +134,18 @@ export function writeContinuePlay(
   }
 }
 
+/**
+ * Removes the stored play when the time of its notice is `now` or earlier.
+ * A stored play with a later time (a newer play) stays.
+ */
+export function clearContinuePlayIfPast(
+  now: number,
+  storage: KeyValueStorage = notificationsStorage,
+): void {
+  const record = readContinuePlay(storage);
+  if (record && record.fireAt <= now) clearContinuePlay(storage);
+}
+
 /** Removes the stored play. */
 export function clearContinuePlay(
   storage: KeyValueStorage = notificationsStorage,

@@ -6,6 +6,7 @@ import type {NotificationPrefsState} from '../prefsStore';
 import {notificationsStorage} from '../catalogDiff';
 import {
   CONTINUE_LISTENING_LAST_PLAY_KEY,
+  clearContinuePlayIfPast,
   readContinuePlay,
   writeContinuePlay,
 } from '../continueListeningStore';
@@ -102,6 +103,9 @@ const KAHF: PlayedTrack = {
 };
 const YASIN: PlayedTrack = {...KAHF, surahId: 36};
 
+/** A fixed "now" before each play date of these tests (not the clock of the test machine). */
+const CONTINUE_TEST_NOW = new Date(2026, 9, 1).getTime();
+
 function continueDeps(
   notifier: FakeNotifier,
   overrides: Partial<ContinueScheduleDeps> = {},
@@ -114,6 +118,7 @@ function continueDeps(
       surahName: `surah:${track.surahId}`,
       reciterName: track.reciterName,
     }),
+    now: () => CONTINUE_TEST_NOW,
     ...overrides,
   };
 }
@@ -249,6 +254,60 @@ describe('scheduleContinueListening', () => {
     await expect(
       scheduleContinueListening(KAHF, new Date(), continueDeps(notifier)),
     ).resolves.toBe('skipped');
+  });
+
+  describe('a time of the notice that is past (review of Task 10)', () => {
+    it('a fireAt that is now or past: skipped, with no native call', async () => {
+      for (const fireAt of [CONTINUE_TEST_NOW, CONTINUE_TEST_NOW - 60_000]) {
+        const notifier = fakeNotifier();
+        await expect(
+          scheduleContinueListening(
+            KAHF,
+            new Date(CONTINUE_TEST_NOW - 4 * 24 * 60 * 60_000),
+            continueDeps(notifier),
+            fireAt,
+          ),
+        ).resolves.toBe('skipped');
+        expect(notifier.getPermission).not.toHaveBeenCalled();
+        expect(notifier.schedule).not.toHaveBeenCalled();
+      }
+    });
+
+    it('a play 4 days ago (no fireAt): skipped', async () => {
+      const notifier = fakeNotifier();
+      await expect(
+        scheduleContinueListening(
+          KAHF,
+          new Date(CONTINUE_TEST_NOW - 4 * 24 * 60 * 60_000),
+          continueDeps(notifier),
+        ),
+      ).resolves.toBe('skipped');
+      expect(notifier.schedule).not.toHaveBeenCalled();
+    });
+
+    it('the time passes during the checks: skipped, and the pending notice is not touched', async () => {
+      let now = CONTINUE_TEST_NOW;
+      const fireAt = CONTINUE_TEST_NOW + 60_000;
+      const notifier = fakeNotifier();
+      notifier.scheduled.set('continue_listening', {
+        type: 'continue_listening',
+        at: fireAt,
+      });
+      notifier.getPermission.mockImplementation(async () => {
+        now = fireAt; // the permission read ends at the time of the notice
+        return 'granted';
+      });
+      await expect(
+        scheduleContinueListening(
+          KAHF,
+          new Date(CONTINUE_TEST_NOW - 3 * 24 * 60 * 60_000),
+          continueDeps(notifier, {now: () => now}),
+          fireAt,
+        ),
+      ).resolves.toBe('skipped');
+      expect(notifier.schedule).not.toHaveBeenCalled();
+      expect(notifier.scheduled.get('continue_listening')?.at).toBe(fireAt);
+    });
   });
 
   it('gives failed, and does not throw, when the native call fails', async () => {
@@ -879,6 +938,156 @@ describe('startNotificationScheduling', () => {
         track,
         playedAt: START,
         fireAt: kahfFireAt,
+      });
+    });
+
+    it('clearContinuePlayIfPast removes a past record and keeps a future one', () => {
+      const storage = memoryStorage();
+      writeContinuePlay(
+        {track: KAHF, playedAt: START, fireAt: kahfFireAt},
+        storage,
+      );
+      clearContinuePlayIfPast(kahfFireAt - 1, storage);
+      expect(readContinuePlay(storage)).not.toBeNull();
+      clearContinuePlayIfPast(kahfFireAt, storage);
+      expect(storage.values.has(CONTINUE_LISTENING_LAST_PLAY_KEY)).toBe(false);
+    });
+
+    describe('a time of the notice that is past (review of Task 10)', () => {
+      it('a boot just before the notice time: the time passes during the checks, nothing is scheduled, and the record goes', async () => {
+        const storage = await playInFirstProcess();
+        const boot = harness(kahfFireAt - 60_000, {storage});
+        boot.notifier.getPermission.mockImplementation(async () => {
+          boot.advance(2 * 60_000); // past the notice time
+          return 'granted';
+        });
+        setNotificationSchedulingReady();
+        await flush();
+        expect(boot.notifier.getPermission).toHaveBeenCalled();
+        expect(boot.notifier.schedule).not.toHaveBeenCalled();
+        expect(storage.values.has(CONTINUE_LISTENING_LAST_PLAY_KEY)).toBe(
+          false,
+        );
+        // A restore is not reported, also when it is skipped.
+        expect(boot.onContinueScheduled).not.toHaveBeenCalled();
+      });
+
+      it('the switch OFF, then ON after the notice time (a long-lived process): nothing is scheduled', async () => {
+        const h = harness(START);
+        setNotificationSchedulingReady();
+        h.play(KAHF);
+        await flush();
+        expect(h.notifier.schedule).toHaveBeenCalledTimes(1);
+        h.advance(kahfFireAt - START + 60_000);
+        h.changePrefs(
+          {kahf_friday: true, continue_listening: false},
+          {kahf_friday: true, continue_listening: true},
+        );
+        h.changePrefs(
+          {kahf_friday: true, continue_listening: true},
+          {kahf_friday: true, continue_listening: false},
+        );
+        await flush();
+        expect(h.notifier.schedule).toHaveBeenCalledTimes(1);
+        expect(h.onContinueScheduled).toHaveBeenLastCalledWith('skipped');
+        expect(h.storage.values.has(CONTINUE_LISTENING_LAST_PLAY_KEY)).toBe(
+          false,
+        );
+      });
+
+      it('a granted-sync replay after the notice time: nothing is scheduled, no notification_scheduled event, and a past record goes', async () => {
+        const {__setNotificationAnalyticsSinkForTests} =
+          require('../notificationAnalytics') as typeof import('../notificationAnalytics');
+        const events: unknown[] = [];
+        __setNotificationAnalyticsSinkForTests({
+          isReadyToCapture: () => true,
+          onReadyToCapture: () => () => undefined,
+          trackNotificationPermissionPrompted: jest.fn(),
+          trackNotificationPermissionResult: jest.fn(),
+          trackNotificationScheduled: props => events.push(props),
+          trackNotificationOpened: jest.fn(),
+        });
+        try {
+          let now = START;
+          const notifier = fakeNotifier('undetermined');
+          // A record of this play with a past time (the notice fired).
+          const storage = memoryStorage();
+          writeContinuePlay(
+            {track: KAHF, playedAt: START, fireAt: kahfFireAt},
+            storage,
+          );
+          let playListener: ((track: PlayedTrack) => void) | null = null;
+          let syncedListener: ((result: SyncOutcome) => void) | null = null;
+          // The default reporter (no `onContinueScheduled`).
+          startNotificationScheduling({
+            subscribePlayStarts: listener => {
+              playListener = listener;
+              return () => undefined;
+            },
+            subscribePrefs: () => () => undefined,
+            subscribeAppActive: () => () => undefined,
+            subscribeSynced: listener => {
+              syncedListener = listener;
+              return () => undefined;
+            },
+            notifier: () => notifier,
+            isHoldout: () => false,
+            readPrefs: async () => prefs(),
+            textFor: track => ({
+              surahName: '18',
+              reciterName: track.reciterName,
+            }),
+            now: () => now,
+            storage,
+          });
+          // A play before the boot step (no permission yet): the boot step
+          // handles the play, not the record.
+          (playListener as unknown as (track: PlayedTrack) => void)(KAHF);
+          setNotificationSchedulingReady();
+          await flush();
+          expect(notifier.schedule).not.toHaveBeenCalled();
+
+          // The process lives past the notice time; then the grant syncs.
+          now = kahfFireAt + 60_000;
+          notifier.getPermission.mockResolvedValue('granted');
+          (syncedListener as unknown as (result: SyncOutcome) => void)({
+            reason: 'permission_granted',
+            holdout: false,
+            permission: 'granted',
+          });
+          await flush();
+          expect(notifier.schedule).not.toHaveBeenCalled();
+          expect(events).toEqual([]);
+          expect(storage.values.has(CONTINUE_LISTENING_LAST_PLAY_KEY)).toBe(
+            false,
+          );
+        } finally {
+          __setNotificationAnalyticsSinkForTests(null);
+        }
+      });
+
+      it('a skipped past replay keeps the record of a newer play', async () => {
+        const h = harness(START);
+        h.notifier.getPermission.mockResolvedValue('undetermined');
+        setNotificationSchedulingReady();
+        h.play(KAHF);
+        await flush();
+        // A newer play (another process wrote it) with a future time.
+        const newer = {
+          track: YASIN,
+          playedAt: kahfFireAt,
+          fireAt: continueListeningTrigger(kahfFireAt).at,
+        };
+        writeContinuePlay(newer, h.storage);
+        h.advance(kahfFireAt - START + 60_000);
+        h.synced({
+          reason: 'foreground',
+          holdout: false,
+          permission: 'granted',
+        });
+        await flush();
+        expect(h.notifier.schedule).not.toHaveBeenCalled();
+        expect(readContinuePlay(h.storage)).toEqual(newer);
       });
     });
   });
