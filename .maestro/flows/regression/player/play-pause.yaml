@@ -3,8 +3,9 @@
 # simulator; on Android the agent also reads `dumpsys media_session` (case catalog QP-05).
 #
 # Needs a build with the player testIDs (Sprint 50: `player-close`, `mini-player-play-pause`).
-# The play: Listen → Reciters → the first reciter (a point tap, as in smoke/02) → Al-Fatihah.
-# On iOS a tap on a surah opens the full player; close it to reach the mini player.
+# The play: Listen → Surahs → search "Mulk" → Al-Mulk → Zaynab Talha (the path of the
+# NTF card flows, which pass on Android and iOS). On iOS a tap on a recitation opens the full
+# player; close it to reach the mini player.
 appId: com.qariah.app
 tags:
   - regression
@@ -14,13 +15,22 @@ tags:
     clearState: true
 - runFlow: ../../../subflows/skip-onboarding.yaml
 - tapOn: '.*Listen'
-- tapOn: 'Reciters'
-- tapOn:
-    point: 50%,32%
-- extendedWaitUntil:
-    visible: '.*JUZ.*'
-    timeout: 10000
-- tapOn: '.*Al-Fatihah.*'
+- tapOn: 'Surahs'
+- tapOn: 'Search surahs.*'
+- inputText: 'Mulk'
+- hideKeyboard
+- tapOn: '.*Al-Mulk.*'
+- waitForAnimationToEnd:
+    timeout: 3000
+# The reciters are in alphabetical order, so Zaynab Talha is at the end of the list.
+- scrollUntilVisible:
+    element: '.*Zaynab Talha.*'
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn: ".*Zaynab Talha.*"
+- waitForAnimationToEnd:
+    timeout: 3000
 - runFlow:
     when:
       visible:
@@ -36,7 +46,7 @@ tags:
     timeout: 10000
 - assertVisible:
     id: 'mini-player-expand'
-    text: '.*Al-Fatihah.*'
+    text: '.*Al-Mulk.*Zaynab Talha.*'
 - extendedWaitUntil:
     visible:
       id: 'mini-player-play-pause'

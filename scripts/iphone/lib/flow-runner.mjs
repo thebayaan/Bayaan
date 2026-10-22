@@ -300,18 +300,37 @@ export class FlowRunner {
                 timeoutMs: sel.timeout ?? DEFAULT_WAIT_MS,
               })
             ).node;
+          // Maestro taps only on a settled screen. A list can still move after a scroll,
+          // and a tap then lands on another row: wait until the element keeps its place.
+          node = await this.settledNode(sel, node);
           point = center(node.rect);
         }
-        if (name === 'longPressOn')
-          await this.wda.longPress(point.x, point.y, 1.0);
-        else if (node) await this.wda.tapNode(node);
-        else await this.wda.tapPoint(point.x, point.y);
-        await sleep(
-          Math.min(
-            Number(sel.waitToSettleTimeoutMs ?? DEFAULT_SETTLE_MS),
-            3000,
-          ),
+        const settleMs = Math.min(
+          Number(sel.waitToSettleTimeoutMs ?? DEFAULT_SETTLE_MS),
+          3000,
         );
+        const press = async () => {
+          if (name === 'longPressOn')
+            await this.wda.longPress(point.x, point.y, 1.0);
+          else if (node) await this.wda.tapNode(node);
+          else await this.wda.tapPoint(point.x, point.y);
+        };
+        // As Maestro's `retryTapIfNoChange` (default on): when the screen does not change
+        // after a tap, tap once more. A tap during a sheet animation can be lost.
+        const before =
+          sel.retryTapIfNoChange === false
+            ? null
+            : screenSignature(nodes, screen);
+        await press();
+        await sleep(settleMs);
+        if (before !== null && !node?.alertButton) {
+          const after = await this.wda.snapshot();
+          if (screenSignature(after.nodes, after.screen) === before) {
+            this.log(`      (no change after the tap; tap again)`);
+            await press();
+            await sleep(settleMs);
+          }
+        }
         return;
       }
       case 'assertVisible':
@@ -490,6 +509,23 @@ export class FlowRunner {
     }
   }
 
+  /** Re-reads the element until its rect is the same twice (at most about 3 s). */
+  async settledNode(sel, node) {
+    let last = node;
+    for (let i = 0; i < 10; i += 1) {
+      await sleep(250);
+      const {nodes, screen} = await this.wda.snapshot();
+      const now = findOne(nodes, sel, screen);
+      if (!now) return last;
+      const same =
+        Math.abs(now.rect.x - last.rect.x) < 1 &&
+        Math.abs(now.rect.y - last.rect.y) < 1;
+      last = now;
+      if (same) return now;
+    }
+    return last;
+  }
+
   async swipeDirection(direction, screen) {
     const s = screen || (await this.wda.snapshot({alerts: false})).screen;
     const cx = s.x + s.width / 2;
@@ -548,6 +584,14 @@ export class FlowRunner {
       await sleep(300);
     }
   }
+}
+
+/** The screen tree as text, without the clocks and the percentages of a playing player. */
+function screenSignature(nodes, screen) {
+  return describeScreen(nodes, screen, 300)
+    .split('\n')
+    .filter(line => !/\d+:\d{2}|value=\d+%/.test(line))
+    .join('\n');
 }
 
 function nearCenter(node, screen) {

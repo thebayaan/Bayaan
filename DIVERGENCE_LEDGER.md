@@ -1684,6 +1684,7 @@ gorhom `BottomSheet` is one accessibility element ("Bottom Sheet") by default (`
 |---|---|---|---|---|---|
 | `components/BottomSheetModal.tsx` (upstream; already a Qariah divergence for the #267 / H3 gates) | `accessible={false}` on the gorhom `BottomSheet` | Screen readers and UI tests must reach the buttons of every modal sheet (the v1-restore sheet, sign-out and others) | ✅ Yes — an accessibility bug fix; Bayaan has the same default | Local-only | 50 |
 | `components/player/v2/PlayerSheet.tsx` (upstream) | `accessible={false}` on the gorhom `BottomSheet` of the full player | The full player was one element: no player control was reachable by VoiceOver or by a test | ✅ Yes — same fix, same reason | Local-only | 50 |
+| `components/browse/BrowseReciters.tsx` (upstream; already a Qariah divergence) | `accessible={false}` on the `TouchableWithoutFeedback` that wraps the screen (it closes the keyboard on an outside tap) | A `TouchableWithoutFeedback` is one accessibility element by default: on "Browse Reciters - <surah>" VoiceOver read every reciter as one item, and a test tap by text landed in the middle of the screen (the test iPhone, 2026-10-21) | ✅ Yes — the same accessibility fix | Local-only | 50 |
 
 ### 2026-10-21 — Sprint 50: play a partial upload from its suffixed path (TECH_DEBT #70 parts (a) and (c))
 
