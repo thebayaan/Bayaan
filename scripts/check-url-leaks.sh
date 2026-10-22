@@ -8,8 +8,11 @@
 # cdn.example.com at publish time, NOT flagged. That hides the mistake instead of fixing it
 # — the runtime URL is supposed to come from an EXPO_PUBLIC_* env var, never source.
 #
-# This check surfaces such leaks at sprint-close time (wired into /qariah-post-sprint
-# Step 12) so they become a deliberate env-var decision, not a silent rewrite.
+# This check surfaces such leaks so they become a deliberate env-var decision, not a
+# silent rewrite. It runs at sprint close (/qariah-post-sprint Step 12). It also runs in
+# CI on every pull request and every push to qariah-main
+# (.github/workflows/url-leak-guard.yml, TECH_DEBT #189), because docs and ops state files
+# change outside a sprint.
 #
 # Scope = exactly the files that SURVIVE publish-to-public.sh: every tracked + untracked
 # (gitignored excluded) file MINUS the publish strip set — planning/ + .claude/ + workspace
@@ -59,7 +62,9 @@ done < <(git grep --untracked -lIE "${SCRIPT_OPS_TOKENS}" -- 'scripts/*' 2>/dev/
 
 # Build the git-grep pathspec: scan everything (.), minus the strip set.
 PATHSPEC=('.')
-for p in "${STATIC_EXCLUDES[@]}" "${OPS_SCRIPTS[@]}"; do
+# `${OPS_SCRIPTS[@]+...}` keeps an empty array safe under `set -u` on bash 3.2
+# (the macOS default). A tree with no ops script would stop here otherwise.
+for p in "${STATIC_EXCLUDES[@]}" ${OPS_SCRIPTS[@]+"${OPS_SCRIPTS[@]}"}; do
   PATHSPEC+=(":(exclude)${p}")
 done
 
