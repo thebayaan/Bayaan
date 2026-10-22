@@ -33,7 +33,15 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-(none)
+### Sprint 50 — an agent drives the physical test iPhone; audio for partial uploads; Bucket A sweep
+- **Status:** Active (kickoff 2026-10-21, autonomous run through `qariah-sprint-run`; GATE 1 approved by the owner).
+- **Branch:** `sprint-50-qariah-iphone-driver`, from `qariah-main @ f835f9a7`.
+- **Worktree:** `.claude/worktrees/physical-iphone-testing-00c9fd` under the main checkout.
+- **Stories:** S50.1 iPhone driver (#299, #219, #337) · S50.2 iOS owner cases → agent · S50.3 #320 #321/#335 #323 #326 #330 · S50.4 build floor (#336) · S50.5 ops console #318 #322 #70(b) · S50.6 #70 #224 · S50.7 #262 #261 #315 #316 #269 · S50.8 #289 #236 · S50.9 #174 #175 #298 #189 #181. Plan: `planning/sprint-50-plan.md`.
+- **File footprint:** `scripts/` (new iPhone driver scripts, `catalog-r2-mutate.mjs`, `audit-partial-audio-paths.mjs`, `upload-catalog.mjs`, `triage-lifecycle.mjs`, `publish-to-public.sh`), `.maestro/`, `.claude/skills/qariah-boot-gate-verify/`, `docs/operations/regression-test-plan.md`, `components/reciter-profile/`, `components/listen/`, `components/player/`, `components/mushaf/`, `components/sheets/Mushaf*.tsx`, `services/notifications/`, `services/dataService.ts`, `data/reciterData.ts`, `app/(tabs)/(c.collection)/collection/notes.tsx`, `app.config.ts`, `ios/` entitlements, `scripts/ios-archive.sh`, `package.json` (scripts only), `jest.config.*`, `.github/workflows/`, `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`.
+- **External-state-write claims:** TestFlight `com.qariah.app.beta` (one build) and Play internal (one build); Apple developer account through Xcode automatic signing (the iPhone test-runner App ID and profile; App Group `group.com.qariah.app.beta`); one PR in `qariah-ops-console` (no deploy). No R2 write, no upstream post, no production write.
+- **Reserved counters:** TECH_DEBT #338–#360 (PR #662 owns #331–#337). `DATA_VERSION` stays 11. `VERSION_CODE_OFFSET` 359 → a value that derives above 3402 (#336), set at close.
+- **TestFlight beta:** pending.
 
 ---
 
