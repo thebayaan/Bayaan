@@ -76,7 +76,7 @@ phone. Update the docs; move the Who column of each case that moves.
 **Test cases:** QP-05 (both), NTF-08 (owner → agent).
 **Fork-discipline flags:** none.
 
-- [ ] Task 4
+- [x] Task 4 — QP-05 flow `regression/player/play-pause.yaml`; NTF-08 flows `notification-card.yaml` + `notification-card-allow.yaml` (ios-only); docs updated (boot-gate skill step 8, regression-test-plan, `.maestro/README.md`)
 
 ### Task 5: `typecheck` script with an 8 GB heap
 
@@ -261,7 +261,7 @@ Move each to `agent` (iOS) with a flow or a procedure, or record why it stays `o
 **Test cases:** QP-06, QP-07, QP-08, QP-10, QP-12, NTF-01.
 **Fork-discipline flags:** none.
 
-- [ ] Task 18
+- [x] Task 18 — QP-06, QP-07, QP-08 (case scripts in `scripts/iphone/cases.mjs`), QP-10 (#269), QP-12, NTF-01 (banner flow) moved to agent (iOS); evidence `~/claude/.scratch/sprint-50/{qp06,qp10,qp12}/`
 
 ### Task 19: Device checks of the code tasks on the iPhone
 
@@ -273,7 +273,7 @@ that has all of them.
 **Test cases:** as in each task.
 **Fork-discipline flags:** none.
 
-- [ ] Task 19
+- [x] Task 19 — device steps of Tasks 12, 13, 14 PASS on the test iPhone (see each task line); Task 11 (#320) and Task 8 (#70) checked at Tier 2
 
 ### Task 20: Name the icon buttons of the full player (owner request 2026-10-21)
 
@@ -306,7 +306,7 @@ between `shouldSelectTab:` and `didSelectTab:` (the mini-player accessory goes a
 the old tab focused and the visible tab gets `pointerEvents: 'none'`. Pre-existing on `qariah-main`.
 **Test cases:** QP-08 (iOS), and every tab selection; trigger: native dependency → STB, PERF.
 
-- [x] Task 22 — merged `04a08c53`; device proof pending (build 3)
+- [x] Task 22 — merged `04a08c53`; QP-08 PASS 2/2 on the test iPhone (baseline FAIL)
 
 ### Task 23: Play tap in the first seconds after a cold start (QP-07 → PLY-04, found by the iPhone driver)
 
@@ -315,4 +315,4 @@ the old tab focused and the visible tab gets `pointerEvents: 'none'`. Pre-existi
 (baseline 3/3, Sprint 50 build 2/3). Pre-existing on `qariah-main`.
 **Test cases:** QP-07, PLY-04.
 
-- [ ] Task 23
+- [x] Task 23 — merged `3a0ba0a9`; QP-07 PASS 3/3 on the test iPhone (baseline FAIL)
