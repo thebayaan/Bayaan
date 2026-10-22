@@ -10,7 +10,7 @@ Status legend:
 - **RESOLVED** — fixed or formally accepted (with disposition)
 
 > **Resolved rows live in [`TECH_DEBT_ARCHIVE.md`](TECH_DEBT_ARCHIVE.md)** (audit trail, grouped by section). This file holds only OPEN / PLANNED / IN PROGRESS / REPORTED / PARTIAL rows — the set a kickoff triages.
-> **Next TECH_DEBT id: `#353`.** IDs are permanent — never renumber, never reuse (code comments + git history reference them). When you close a row, move it to the archive (post-sprint Step 11 Pass A).
+> **Next TECH_DEBT id: `#353`.** (#331–#337 are taken by the open PR #662, the Sprint 49 records; #338 is resolved, see the archive; Sprint 50 used #339–#352.) IDs are permanent — never renumber, never reuse (code comments + git history reference them). When you close a row, move it to the archive (post-sprint Step 11 Pass A).
 
 ---
 

@@ -1,7 +1,7 @@
 # Qariah — Privacy Policy
 
-**Effective date:** [DATE]
-**Last updated:** [DATE]
+**Effective date:** April 1, 2022
+**Last updated:** October 21, 2026
 
 ## 1. Overview
 
@@ -25,6 +25,8 @@ The app is operated by Qariah. Questions:
   under your name.
 - We **do not sell your data**, **do not use advertising IDs**, and **do not show ads**.
 - Most of your data lives **only on your device** unless you sign in or publish.
+- **Notifications are optional.** You choose which ones you get, and the app creates them
+  on your device.
 
 ## 3. Information you provide
 
@@ -67,6 +69,15 @@ network request timing (with query strings stripped to remove any tokens), scree
 navigation events, and device hardware characteristics. It does not collect the contents
 of your screens or your personal data.
 
+**Notification and feature-test events.** If the app shows you notifications, we record
+anonymous events about them: whether you allowed notifications, which types are turned on,
+and when a notification is scheduled or opened. We sometimes test a feature with part of
+our users before everyone gets it. For example, for a period a small, randomly chosen share
+of users does not get the new notifications, so that we can measure whether they help. Your
+group is chosen at random, kept on your device, and tied only to the random device
+identifier above, not to your name or account. With analytics turned off, these events are
+not sent, and a new install is not placed in a test group.
+
 ## 5. How we use information
 
 We use the information above to: provide and operate the app; remember your preferences
@@ -108,8 +119,10 @@ by Quran Foundation's terms and privacy policy.
 Much of your data is **local-first** and never leaves your device unless you sign in or
 publish. This includes (depending on use) your playback state and queue, recently played
 items, downloaded recitations (stored in the app's storage and removed when you uninstall),
-playlists, on-device verse annotations and adhkar history, and local app settings.
-Sign-in tokens are kept in the device's secure storage (iOS Keychain / Android encrypted
+playlists, on-device verse annotations and adhkar history, and local app settings. Your
+notification choices, the list of recitations the app has already told you about, and the
+information that Home Screen widgets show (such as what you last listened to or read) also
+stay on your device. Sign-in tokens are kept in the device's secure storage (iOS Keychain / Android encrypted
 storage).
 
 ## 9. Restoring from the original Qariah app
@@ -178,7 +191,15 @@ children's use of the app.
 The app requests only the permissions it needs:
 
 - **Notifications** — to show audio playback controls while a recitation plays in the
-  background.
+  background, and, if you allow them, to send the notifications you choose in Settings →
+  Notifications: new recitations from reciters you follow, new recitations, a Friday
+  Al-Kahf reminder, a reminder to continue listening, and news about new app features.
+  These notifications are created on your device. We do not use a push-notification
+  service and do not receive a device push token.
+- **Background refresh** — to check for new recitations, the app may run briefly in the
+  background, at most about twice a day (your phone's system decides when). It downloads
+  Qariah's public recitation catalog; the request carries no account or personal
+  information.
 - **Audio/media access** — to play and download recitations.
 
 The app does **not** use the camera, does **not** record from the microphone, and does

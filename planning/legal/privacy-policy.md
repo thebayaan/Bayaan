@@ -3,11 +3,12 @@
 > **TEMPLATE / RECOMMENDATION — NOT LEGAL ADVICE.** This is a drafting starting
 > point written to match Qariah v2's **actual** data practices as verified in the
 > codebase (see the "Why this rewrite" section at the bottom). Have qualified counsel
-> review before publishing. The only remaining placeholders are the two `[DATE]` fields.
-> Publish at the URL the in-app link points to (`branding.privacyUrl` →
-> **`https://qariah.org/privacy`**) — note that **qariah.org/privacy still serves the old
-> 2022 template** (the live ToS at qariah.org/terms was already updated; this privacy page
-> wasn't), so this replaces it.
+> review before publishing.
+> **Published** at the URL the in-app link points to (`branding.privacyUrl` →
+> **`https://qariah.org/privacy`**) since 2026-06-08. The site's source is the private repo
+> `Qariah/qariah-landingpage` (`client/src/pages/privacy.tsx`; the "Last updated" line is in
+> `client/src/locales/{en,ar,fr,id}.ts`). Keep this file, `privacy-policy-PUBLISH.md` and the site
+> the same: a change here needs a PR there (2026-10-21: Qariah/qariah-landingpage#5).
 >
 > **Aligned with the live Terms of Service** (qariah.org/terms): same operator name
 > ("Qariah"), the same 13+ age framing, and the same contact (info@qariah.org). The
@@ -15,8 +16,8 @@
 > removed unused microphone/photo permissions, corrected in-build privacy URL) — see the
 > status list at the bottom.
 
-**Effective date:** [DATE]
-**Last updated:** [DATE]
+**Effective date:** April 1, 2022
+**Last updated:** October 21, 2026
 
 ## 1. Overview
 
@@ -40,6 +41,8 @@ The app is operated by Qariah. Questions:
   under your name.
 - We **do not sell your data**, **do not use advertising IDs**, and **do not show ads**.
 - Most of your data lives **only on your device** unless you sign in or publish.
+- **Notifications are optional.** You choose which ones you get, and the app creates them
+  on your device.
 
 ## 3. Information you provide
 
@@ -82,6 +85,15 @@ network request timing (with query strings stripped to remove any tokens), scree
 navigation events, and device hardware characteristics. It does not collect the contents
 of your screens or your personal data.
 
+**Notification and feature-test events.** If the app shows you notifications, we record
+anonymous events about them: whether you allowed notifications, which types are turned on,
+and when a notification is scheduled or opened. We sometimes test a feature with part of
+our users before everyone gets it. For example, for a period a small, randomly chosen share
+of users does not get the new notifications, so that we can measure whether they help. Your
+group is chosen at random, kept on your device, and tied only to the random device
+identifier above, not to your name or account. With analytics turned off, these events are
+not sent, and a new install is not placed in a test group.
+
 ## 5. How we use information
 
 We use the information above to: provide and operate the app; remember your preferences
@@ -123,8 +135,10 @@ by Quran Foundation's terms and privacy policy.
 Much of your data is **local-first** and never leaves your device unless you sign in or
 publish. This includes (depending on use) your playback state and queue, recently played
 items, downloaded recitations (stored in the app's storage and removed when you uninstall),
-playlists, on-device verse annotations and adhkar history, and local app settings.
-Sign-in tokens are kept in the device's secure storage (iOS Keychain / Android encrypted
+playlists, on-device verse annotations and adhkar history, and local app settings. Your
+notification choices, the list of recitations the app has already told you about, and the
+information that Home Screen widgets show (such as what you last listened to or read) also
+stay on your device. Sign-in tokens are kept in the device's secure storage (iOS Keychain / Android encrypted
 storage).
 
 ## 9. Restoring from the original Qariah app
@@ -193,7 +207,15 @@ children's use of the app.
 The app requests only the permissions it needs:
 
 - **Notifications** — to show audio playback controls while a recitation plays in the
-  background.
+  background, and, if you allow them, to send the notifications you choose in Settings →
+  Notifications: new recitations from reciters you follow, new recitations, a Friday
+  Al-Kahf reminder, a reminder to continue listening, and news about new app features.
+  These notifications are created on your device. We do not use a push-notification
+  service and do not receive a device push token.
+- **Background refresh** — to check for new recitations, the app may run briefly in the
+  background, at most about twice a day (your phone's system decides when). It downloads
+  Qariah's public recitation catalog; the request carries no account or personal
+  information.
 - **Audio/media access** — to play and download recitations.
 
 The app does **not** use the camera, does **not** record from the microphone, and does
@@ -255,5 +277,11 @@ The app-side items the policy depends on have now been addressed in code:
    bucket keyed by `sha256(email)`; the data is non-sensitive (favorite reciter/surah IDs).
    Optional future hardening: move the lookup behind an authenticated endpoint.
 
-**Before publishing:** fill the two `[DATE]` fields, have counsel review (this matches the
-already-published Terms), and replace the old 2022 page at qariah.org/privacy.
+## 2026-10-21 update: notifications (Sprint 48, app 3.2.2)
+
+The Sprint 48 local notifications changed what the app does, so the policy changed in four
+places: the short version, §4 (notification events and the feature test: PostHog flag
+`local_notifications_holdout`, 15% holdout), §8 (notification choices, the announced-recitation
+list and the widget data stay on the device) and §15 (the notification types, no push token, and
+the background refresh, `expo-background-task` with a 12 h minimum interval). Site PR:
+Qariah/qariah-landingpage#5.

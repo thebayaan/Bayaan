@@ -187,6 +187,31 @@ If it flags a line:
 
 `check-url-leaks.sh` is fast and local-only (no clone/push). The **authoritative all-history gate** is still `scripts/publish-to-public.sh --dry-run`, which clones the pushed `qariah-main`, strips + redacts, and aborts if any token survives across the entire rewritten history. Run the dry-run after this sprint's commits are pushed (and always before an actual publish) — `check-url-leaks.sh` is the cheap pre-flight that keeps the dry-run from being the first place you learn about a leak. The token sets + strip lists in the two scripts are intentionally mirrored; if you change one, change the other.
 
+### Step 12c — Privacy impact check (every sprint)
+
+The privacy policy must say what the app does. The policy is `planning/legal/privacy-policy-PUBLISH.md` (the annotated copy is `privacy-policy.md`). It is live at qariah.org/privacy, and its source is the private repo `Qariah/qariah-landingpage` → `client/src/pages/privacy.tsx`. The "Last updated" line is in `client/src/locales/{en,ar,fr,id}.ts`. Sprint 48 added notifications without a policy change (found 2026-10-21; fixed in Qariah/qariah-landingpage#5).
+
+Read the sprint plan, then the diff of the files that change data or permissions:
+
+```bash
+git diff --stat qariah-main...HEAD -- app.config.ts package.json ios/*/Info.plist ios/*/PrivacyInfo.xcprivacy \
+  android/app/src/main/AndroidManifest.xml services/analytics/ config/featureFlags.ts
+```
+
+There is a privacy impact when the sprint adds any of these:
+- a permission, or a new use of a permission that the app already has (a usage string, a `uses-permission` line, a new runtime request);
+- a new kind of data that leaves the device, a new analytics event family, or an experiment that puts users in groups;
+- a new third-party service or SDK, a background job, or data shared outside the app (an App Group, a widget, an extension);
+- a new place where user content becomes public.
+
+When there is an impact:
+1. Update both files in `planning/legal/` in the sprint PR. Keep the style of the policy: plain words, short paragraphs.
+2. Open a PR in `Qariah/qariah-landingpage` with the same text and the new "Last updated" date in all four locales. Follow that repo's `CLAUDE.md`: `npm run build` must pass, and never push to `main`. Do not merge it: a merge deploys qariah.org. The owner reads it on the Cloudflare preview URL and merges it.
+3. Put the site PR in the GATE 2 owner list. It must be live before the change reaches a public beta or production.
+4. A new SDK or a new required-reason API also needs `ios/Qariah/PrivacyInfo.xcprivacy`. A new kind of data that leaves the device also needs the App Store privacy label (App Store Connect → App Privacy) and the Play Data safety form. Both are owner items.
+
+Change the terms of service (`planning/legal/terms-of-service.md`, qariah.org/terms) only when the sprint changes what users may do or what Qariah provides: accounts, payments, or user content. Write the result in the retro, one line: "Privacy impact: none" or "Privacy impact: <what>, site PR <link>".
+
 ## Step 13 — Carryover handoff writeup
 
 Write the per-sprint handoff at `~/claude/qariah-v2/planning/handoffs/handoff-sprint-{N}.md`. This is what the next sprint's kickoff Step 0 reads first — it must be self-sufficient for a cold-start session.
@@ -343,6 +368,18 @@ owner merges by hand or the next day's run re-adopts nothing (the sprint PR is n
 it is not re-adopted) — say so.
 
 ---
+
+## After GATE 2 — a public-beta or production release (owner-triggered, never in a sprint run)
+
+A sprint ends at the internal betas. When the owner promotes a build to the public beta (`scripts/ios-archive.sh --upload --public-beta`, the TestFlight group "Public Beta") or to production, do these steps for that release. The `qariah-publish-guard` hook blocks `--public-beta` and `--prod` in an autonomous run.
+
+1. **Publish the AGPL source mirror.** The build goes to people outside the team, so its source must be public. Run `scripts/publish-to-public.sh --dry-run`. Gate 4 (the all-history leak scan) must print its ✓; an incomplete dry run is not a pass. Then run `scripts/publish-to-public.sh` (no flag) to push to the public repo `Qariah/mobile-app`. With no flag, the script publishes `qariah-main` to the mirror branch `main`. Choose the line from the commit that the build came from:
+   - **A build from `qariah-main`:** use no flag.
+   - **A build from a `release/*` or `hotfix/*` branch:** publish that line to the mirror branch of the same name, at the exact commit of the build. Example: `scripts/publish-to-public.sh --branch=hotfix/3.2.0-anr-splash --ref=b5b032f9 --note="Production Android 3.2.1 (vc2027)." --dry-run`, then the same command without `--dry-run`.
+
+   Each publish adds one snapshot commit on top of the mirror branch, as a fast-forward (hard rule #6). The snapshot message names the source line and the commit. Write the mirror commit in the handoff. Production lines on the mirror (2026-10-21): `release/3.2.0-pre-sdk56` at `beb35bb3` (iOS 3.2.1 (1718)) and `hotfix/3.2.0-anr-splash` at `b5b032f9` (Android 3.2.1 (vc2027)).
+2. **Check the privacy policy.** qariah.org/privacy must cover each sprint since the last release (Step 12c). Every site PR from Step 12c must be merged. The page is a single-page app, so `curl` gets the same shell for every path: compare the text in the site's built JavaScript, or open the page in a browser.
+3. Write the release in the newest handoff and in `CLAUDE.md` (the build, the mirror commit, the policy date), and add the build to `engagement.buildsToWatch`.
 
 ## When to use this skill
 
