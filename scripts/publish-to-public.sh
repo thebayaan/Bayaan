@@ -265,6 +265,8 @@ green "    Qariah docs applied"
 # messages / sprint + PR metadata ship; (b) the gates below (esp. Gate 4's all-history scan)
 # validate exactly the one published tree — instant + authoritative; (c) the "a token leaked
 # in an OLD commit" class cannot exist (no old commits — it bit us once with the reviewer script).
+# Step 6 then puts this tree on top of the mirror's current head as one new commit (no force-push),
+# so the public mirror is a series of snapshots, one for each publish.
 cyan "==> Collapsing to a single snapshot commit"
 git checkout --orphan _oss_snapshot >/dev/null 2>&1
 git add -A
@@ -353,10 +355,26 @@ if [[ ${DRY} -eq 1 ]]; then
   exit 0
 fi
 
-# ── 6. Push (single snapshot commit; no tags) ─────────────────────────────────
-cyan "==> Pushing single snapshot -> ${DST_REPO}@${DST_BRANCH} (force)"
+# ── 6. Push (one new snapshot commit on top of the mirror; no tags; never --force) ──
+# Hard rule #6: no force-push, ever (2026-10-21). Each publish adds ONE snapshot commit whose
+# parent is the mirror's current head, so the push is a fast-forward. Gate 4 above covered the
+# new tree; each earlier snapshot passed Gate 4 when it was published, and it is public already.
+cyan "==> Pushing snapshot -> ${DST_REPO}@${DST_BRANCH} (fast-forward, no force)"
 git remote add dst "${DST_URL}"
-git push --force dst "HEAD:${DST_BRANCH}"
+SNAPSHOT_TREE="$(git rev-parse 'HEAD^{tree}')"
+SNAPSHOT_MSG="$(git log -1 --format=%B HEAD)"
+if git fetch -q dst "${DST_BRANCH}" 2>/dev/null; then
+  MIRROR_HEAD="$(git rev-parse FETCH_HEAD)"
+  if [[ "$(git rev-parse "${MIRROR_HEAD}^{tree}")" == "${SNAPSHOT_TREE}" ]]; then
+    green "    the mirror already has this exact tree; nothing to push"
+  else
+    NEW_COMMIT="$(printf '%s\n' "${SNAPSHOT_MSG}" | git commit-tree "${SNAPSHOT_TREE}" -p "${MIRROR_HEAD}")"
+    git push dst "${NEW_COMMIT}:refs/heads/${DST_BRANCH}"
+  fi
+else
+  # First publish: the branch does not exist yet, so a plain push creates it.
+  git push dst "HEAD:refs/heads/${DST_BRANCH}"
+fi
 # The snapshot carries no tags. Prune any tags an earlier full-history publish left on the
 # mirror (they point at commits that no longer exist there).
 REMOTE_TAGS="$(git ls-remote --tags dst 2>/dev/null | awk '{print $2}' | grep -v '\^{}' || true)"
