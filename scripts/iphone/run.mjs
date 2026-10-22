@@ -23,6 +23,7 @@ import {fileURLToPath} from 'node:url';
 import {Wda} from './lib/wda.mjs';
 import {resolveUdid, installApp, installedApp} from './lib/device.mjs';
 import {runFlowFile} from './lib/flow-runner.mjs';
+import {CASES} from './cases.mjs';
 import {lastApp} from './cli.mjs';
 
 const ROOT = execFileSync(
@@ -54,6 +55,9 @@ export function flowsForCase(caseId, catalogText) {
 }
 
 function expand(target) {
+  // A case with a device script (scripts/iphone/cases.mjs) runs that script; any other case
+  // runs the flows of its "Maestro" column.
+  if (CASES[target]) return [`case:${target}`];
   if (/^[A-Z]{2,5}-\d{2}$/.test(target))
     return flowsForCase(target, readFileSync(CATALOG, 'utf8'));
   const p = resolve(target);
@@ -65,6 +69,49 @@ function expand(target) {
       .map(f => join(p, f));
   }
   return [p];
+}
+
+/** Runs one device case script and writes `result.json`, like a flow. */
+async function runCase({wda, id, outDir}) {
+  mkdirSync(outDir, {recursive: true});
+  let shot = 0;
+  const ctx = {
+    wda,
+    log: m => console.log(m),
+    shot: async label => {
+      shot += 1;
+      return wda
+        .screenshot(
+          join(outDir, `${String(shot).padStart(3, '0')}-${label}.png`),
+        )
+        .catch(() => null);
+    },
+  };
+  const started = Date.now();
+  console.log(`▶ case ${id}`);
+  let status = 'PASS';
+  let failure = null;
+  try {
+    await CASES[id](ctx);
+  } catch (err) {
+    status = 'FAIL';
+    failure = {message: err.message};
+    console.log(`  ✗ ${err.message}`);
+    await ctx.shot('FAIL');
+  }
+  const result = {
+    flow: `case:${id}`,
+    status,
+    seconds: Math.round((Date.now() - started) / 1000),
+    failure,
+    outDir,
+  };
+  writeFileSync(
+    join(outDir, 'result.json'),
+    `${JSON.stringify(result, null, 2)}\n`,
+  );
+  console.log(`${status} ${id} (${result.seconds} s)`);
+  return result;
 }
 
 async function main() {
@@ -105,12 +152,14 @@ async function main() {
   await wda.waitReady(30000);
   const results = [];
   for (const [i, flow] of flows.entries()) {
-    const dir = join(
-      out,
-      `${String(i + 1).padStart(2, '0')}-${basename(flow, '.yaml')}`,
-    );
+    const name = flow.startsWith('case:')
+      ? flow.slice(5)
+      : basename(flow, '.yaml');
+    const dir = join(out, `${String(i + 1).padStart(2, '0')}-${name}`);
     results.push(
-      await runFlowFile({wda, udid, file: flow, outDir: dir, appPath}),
+      flow.startsWith('case:')
+        ? await runCase({wda, id: name, outDir: dir})
+        : await runFlowFile({wda, udid, file: flow, outDir: dir, appPath}),
     );
   }
   const summary = {
