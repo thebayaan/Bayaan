@@ -107,8 +107,17 @@ const quietCutoff = now - QUIET_DAYS * 24 * 60 * 60 * 1000;
 // (below, near `fixedInVersion`) resolves the versionCode lazily, per-issue,
 // only when the reopen-on-recurrence pass actually needs it.
 // ---------------------------------------------------------------------------
+// Sentry accepts only '', '24h' and '14d' as `statsPeriod` on the project
+// issues list. Any other value, such as '90d', returns HTTP 400
+// (TECH_DEBT #174). The empty value turns the stats window off.
+export const SENTRY_STATS_PERIODS = ['14d', ''];
+
 let _sentryIndex = null;
-async function sentryIndex() {
+// Test hook: clear the memoized index so a test can build it again.
+export function resetSentryIndexForTests() {
+  _sentryIndex = null;
+}
+export async function sentryIndex() {
   if (_sentryIndex) return _sentryIndex;
   const TOKEN = process.env.SENTRY_READ_TOKEN;
   const ORG = process.env.SENTRY_ORG || 'qariah';
@@ -123,18 +132,29 @@ async function sentryIndex() {
     );
     return (_sentryIndex = idx);
   }
-  // Pull all issues across statuses in a 14d window (covers the quiet horizon)
-  // AND a wider one so closed-but-recurred issues are visible.
-  for (const period of ['14d', '90d']) {
+  // Pull all issues across statuses once for each valid stats period.
+  // A response that is not OK prints a warning. It must never be silent: an
+  // issue that is missing from the index looks quiet to the resolve-on-quiet
+  // pass.
+  for (const period of SENTRY_STATS_PERIODS) {
     for (const q of ['is:unresolved', 'is:resolved', 'is:ignored']) {
-      let url = `${HOST}/api/0/projects/${ORG}/${PROJECT}/issues/?statsPeriod=${period}&query=${encodeURIComponent(
-        q,
-      )}&limit=100&sort=date`;
+      let url = `${HOST}/api/0/projects/${ORG}/${PROJECT}/issues/?statsPeriod=${encodeURIComponent(
+        period,
+      )}&query=${encodeURIComponent(q)}&limit=100&sort=date`;
       try {
         const res = await fetch(url, {
           headers: {Authorization: `Bearer ${TOKEN}`},
         });
-        if (!res.ok) continue;
+        if (!res.ok) {
+          const detail = await res
+            .text()
+            .then(t => t.slice(0, 200))
+            .catch(() => '');
+          console.warn(
+            `  ⚠ Sentry issue list failed: HTTP ${res.status} (statsPeriod='${period}', query=${q}). Recency for this slice is missing.${detail ? ` ${detail}` : ''}`,
+          );
+          continue;
+        }
         const list = await res.json();
         for (const i of list) {
           const prev = idx[i.shortId];
@@ -148,8 +168,10 @@ async function sentryIndex() {
             };
           }
         }
-      } catch {
-        /* best-effort */
+      } catch (e) {
+        console.warn(
+          `  ⚠ Sentry issue list errored (statsPeriod='${period}', query=${q}): ${e.message}. Recency for this slice is missing.`,
+        );
       }
     }
   }
@@ -458,8 +480,8 @@ async function main() {
       const rec = await recencyFor(issue.marker);
       // Conservatism: if we can't find the signal in the source at all, it may
       // be a stale/aged-out id (Play ids churn across windows). Treat
-      // "not found" as quiet ONLY for Sentry (where a missing shortId in a 90d
-      // pull is a strong quiet signal); for Play, a missing id is ambiguous
+      // "not found" as quiet ONLY for Sentry (where a missing shortId in the
+      // issue pull is a strong quiet signal); for Play, a missing id is ambiguous
       // (the id may have rotated) → skip, don't close.
       let quiet, lastSeenMs;
       if (rec) {

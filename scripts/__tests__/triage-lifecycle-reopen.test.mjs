@@ -6,7 +6,9 @@
 // Node built-in test runner (node:test + node:assert) for the pure
 // shouldReopen() / parseVersionCodeFromRelease() helpers exported from
 // triage-lifecycle.mjs, plus a hermetic (no-network) smoke test of
-// sentryReleaseVersionCode()'s "unset token → unknown" degrade path.
+// sentryReleaseVersionCode()'s "unset token → unknown" degrade path. A fake
+// fetch also tests sentryIndex() (TECH_DEBT #174): it must send only a valid
+// statsPeriod, and it must warn when a response is not OK.
 //
 // Run:  node --test scripts/__tests__/triage-lifecycle-reopen.test.mjs
 //
@@ -36,12 +38,16 @@
 // being unknown/unresolvable) preserves the pre-existing conservative
 // behaviour of reopening.
 
+/* global globalThis, Response -- Node 18+ globals: the sentryIndex tests stub fetch and build answers with Response */
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
 import {
   shouldReopen,
   parseVersionCodeFromRelease,
   sentryReleaseVersionCode,
+  sentryIndex,
+  resetSentryIndexForTests,
+  SENTRY_STATS_PERIODS,
 } from '../triage-lifecycle.mjs';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -321,5 +327,101 @@ describe('sentryReleaseVersionCode — degrade path (no network)', () => {
     assert.equal(await sentryReleaseVersionCode(null), null);
     assert.equal(await sentryReleaseVersionCode(undefined), null);
     assert.equal(await sentryReleaseVersionCode(''), null);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// sentryIndex — TECH_DEBT #174. The project issues list accepts only '',
+// '24h' and '14d' as statsPeriod. The old '90d' returned HTTP 400, and the
+// code skipped the response with no message. These tests use a fake fetch (no
+// network) that answers like Sentry: 400 for an invalid statsPeriod.
+// ---------------------------------------------------------------------------
+const VALID_SENTRY_PERIODS = new Set(['', '24h', '14d']);
+
+// Runs sentryIndex() with a fake fetch and a captured console.warn. Restores
+// every global it touches, also when the code under test throws.
+async function runSentryIndex(respond) {
+  const prevToken = process.env.SENTRY_READ_TOKEN;
+  const prevFetch = globalThis.fetch;
+  const prevWarn = console.warn;
+  const urls = [];
+  const warnings = [];
+  process.env.SENTRY_READ_TOKEN = 'test-fixture-token';
+  console.warn = (...args) => warnings.push(args.join(' '));
+  globalThis.fetch = async url => {
+    urls.push(String(url));
+    return respond(new URL(url));
+  };
+  resetSentryIndexForTests();
+  try {
+    const idx = await sentryIndex();
+    return {idx, urls, warnings};
+  } finally {
+    globalThis.fetch = prevFetch;
+    console.warn = prevWarn;
+    if (prevToken === undefined) delete process.env.SENTRY_READ_TOKEN;
+    else process.env.SENTRY_READ_TOKEN = prevToken;
+    resetSentryIndexForTests();
+  }
+}
+
+// A fake Sentry that returns one issue per request, or HTTP 400 when the
+// statsPeriod is not one of the three valid values.
+function fakeSentry(url) {
+  const period = url.searchParams.get('statsPeriod');
+  if (!VALID_SENTRY_PERIODS.has(period)) {
+    return new Response('{"detail":"Invalid stats_period"}', {status: 400});
+  }
+  return Response.json([
+    {
+      shortId: 'QARIAHV2-1',
+      id: '101',
+      lastSeen: '2026-10-01T00:00:00Z',
+      status: 'unresolved',
+      userCount: 3,
+    },
+  ]);
+}
+
+describe('sentryIndex — valid statsPeriod and visible failures (#174)', () => {
+  it('asks Sentry only for a statsPeriod that Sentry accepts', async () => {
+    const {idx, urls, warnings} = await runSentryIndex(fakeSentry);
+    assert.ok(urls.length > 0, 'expected at least one request');
+    for (const u of urls) {
+      const period = new URL(u).searchParams.get('statsPeriod');
+      assert.ok(
+        VALID_SENTRY_PERIODS.has(period),
+        `invalid statsPeriod in ${u}`,
+      );
+    }
+    assert.deepEqual(warnings, []);
+    assert.equal(idx['QARIAHV2-1'].id, '101');
+  });
+
+  it('exports only valid statsPeriod values', () => {
+    for (const p of SENTRY_STATS_PERIODS) {
+      assert.ok(VALID_SENTRY_PERIODS.has(p), `invalid period: ${p}`);
+    }
+  });
+
+  it('prints a warning with the HTTP status when a response is not OK', async () => {
+    const {idx, warnings} = await runSentryIndex(
+      () => new Response('{"detail":"Invalid stats_period"}', {status: 400}),
+    );
+    assert.deepEqual(idx, {});
+    assert.ok(warnings.length > 0, 'expected a warning');
+    assert.ok(
+      warnings.every(w => w.includes('HTTP 400')),
+      `warnings must name the status: ${warnings.join(' | ')}`,
+    );
+    assert.ok(warnings[0].includes('Invalid stats_period'));
+  });
+
+  it('prints a warning when the request itself throws', async () => {
+    const {warnings} = await runSentryIndex(() => {
+      throw new Error('network down');
+    });
+    assert.ok(warnings.length > 0, 'expected a warning');
+    assert.ok(warnings.every(w => w.includes('network down')));
   });
 });
