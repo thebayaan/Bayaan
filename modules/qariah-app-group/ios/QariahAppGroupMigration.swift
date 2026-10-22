@@ -34,12 +34,20 @@ import Foundation
 ///   the new container stays.
 /// - Each file goes to a hidden temporary name first and is then renamed, so a
 ///   process that stops during the copy does not leave half of an MMKV file.
+/// - It writes the marker BEFORE the first copy (TECH_DEBT #289 review). The
+///   copy can then run only one time, also when a later write fails: a full
+///   device (QARIAHV2-20) can refuse the final marker update after the copy,
+///   and without a marker each later launch would put the old data over the
+///   data that the app changed since. When it cannot write the marker, it
+///   copies nothing and tries again at the next launch.
 /// - When the old container cannot be read, or every item fails (for example
 ///   a launch before the first unlock after a restart, when the files are not
-///   readable yet), it copies nothing, writes no marker, and tries again at the
-///   next launch. When some items fail, it copies the other items, records the
-///   failure in the marker, and does not run again: a new try at each launch
-///   would put old data over new data.
+///   readable yet), it copies nothing, removes the marker, and tries again at
+///   the next launch. When some items fail, it copies the other items, records
+///   the failure in the marker, and does not run again.
+/// - A process that stops during the copy leaves the marker, so the move does
+///   not run again. Some old items are then not in the new container. This
+///   costs less than a second copy over changed data.
 public enum QariahAppGroupMigration {
   /// The marker in the new container. A hidden name, so it is never copied.
   public static let markerName = ".qariah-app-group-migration.plist"
@@ -55,8 +63,17 @@ public enum QariahAppGroupMigration {
     case alreadyDone
     /// The move ran. `copied` and `failed` name top-level items.
     case moved(copied: [String], failed: [String])
-    /// The items were copied, but the marker was not written.
+    /// The items were copied, but the final marker update failed. The first
+    /// marker stays, so the move does not run again.
     case markerFailed(String)
+  }
+
+  /// Writes the marker data to the marker URL. Tests replace it to make a
+  /// write fail.
+  public typealias MarkerWriter = (Data, URL) throws -> Void
+
+  public static func writeMarkerAtomically(_ data: Data, _ url: URL) throws {
+    try data.write(to: url, options: .atomic)
   }
 
   /// True when the build names an old group that is not its own group.
@@ -74,7 +91,8 @@ public enum QariahAppGroupMigration {
     to current: URL?,
     legacyGroup: String,
     fileManager fm: FileManager = .default,
-    now: Date = Date()
+    now: Date = Date(),
+    writeMarker: MarkerWriter = writeMarkerAtomically
   ) -> Outcome {
     guard let current = current else { return .unavailable("no container for the new group") }
     let marker = current.appendingPathComponent(markerName)
@@ -89,6 +107,21 @@ public enum QariahAppGroupMigration {
         options: [])
     } catch {
       return .unavailable("cannot list \(legacyGroup): \(error.localizedDescription)")
+    }
+
+    // The marker comes first: after this write, the copy cannot run again.
+    let started: [String: Any] = [
+      "version": 1,
+      "state": "copying",
+      "startedAt": now,
+      "from": legacyGroup,
+    ]
+    do {
+      try writeMarker(
+        try PropertyListSerialization.data(fromPropertyList: started, format: .xml, options: 0),
+        marker)
+    } catch {
+      return .unavailable("cannot write the marker: \(error.localizedDescription)")
     }
 
     removeTemporaryItems(in: current, fileManager: fm)
@@ -114,20 +147,24 @@ public enum QariahAppGroupMigration {
       }
     }
     if copied.isEmpty && !failed.isEmpty {
+      // Nothing was copied, so a new try cannot put old data over new data.
+      // If the remove fails, the marker stays and the move does not run again.
+      try? fm.removeItem(at: marker)
       return .unavailable("no item of \(legacyGroup) could be copied: \(failed)")
     }
 
     let record: [String: Any] = [
       "version": 1,
+      "state": "done",
       "movedAt": now,
       "from": legacyGroup,
       "copied": copied,
       "failed": failed,
     ]
     do {
-      let data = try PropertyListSerialization.data(
-        fromPropertyList: record, format: .xml, options: 0)
-      try data.write(to: marker, options: .atomic)
+      try writeMarker(
+        try PropertyListSerialization.data(fromPropertyList: record, format: .xml, options: 0),
+        marker)
     } catch {
       return .markerFailed(error.localizedDescription)
     }

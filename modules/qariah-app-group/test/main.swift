@@ -92,6 +92,7 @@ do {
     from: Data(contentsOf: new.appendingPathComponent(QariahAppGroupMigration.markerName)),
     format: nil) as! [String: Any]
   check(marker["from"] as? String == legacyGroup, "marker names the old group")
+  check(marker["state"] as? String == "done", "the final marker says done")
   check((marker["copied"] as? [String])?.count == 5, "marker lists the copied items")
 
   // 3. The next launch does nothing: the beta data is never replaced again.
@@ -188,7 +189,67 @@ do {
   print("case all failed then retry")
 }
 
-// 9. A symbolic link in the old container is not followed.
+// 9. TECH_DEBT #289 review (Low 1): the final marker update fails after the
+//    copy (a full device). The first marker stays, so a later launch does
+//    not put the old data over the data that the app changed since.
+do {
+  let (old, new) = containers("final-marker-fails")
+  fillOld(old)
+  var writes = 0
+  let failSecondWrite: QariahAppGroupMigration.MarkerWriter = { data, url in
+    writes += 1
+    if writes == 2 { throw CocoaError(.fileWriteOutOfSpace) }
+    try QariahAppGroupMigration.writeMarkerAtomically(data, url)
+  }
+  if case .markerFailed = QariahAppGroupMigration.run(
+    from: old, to: new, legacyGroup: legacyGroup, writeMarker: failSecondWrite) {} else {
+    check(false, "the final marker update failed")
+  }
+  check(text(new.appendingPathComponent("i18n")) == "i18n-old", "the data was copied")
+  check(exists(new.appendingPathComponent(QariahAppGroupMigration.markerName)), "the first marker stays")
+  // React Native changes the data, then the app launches again.
+  write("i18n-changed-by-the-app", new.appendingPathComponent("i18n"))
+  check(QariahAppGroupMigration.run(from: old, to: new, legacyGroup: legacyGroup) == .alreadyDone,
+        "no second copy")
+  check(text(new.appendingPathComponent("i18n")) == "i18n-changed-by-the-app",
+        "the data that the app changed stays")
+  print("case final marker update fails")
+}
+
+// 10. The first marker cannot be written (a full device): nothing is copied,
+//     the new container is not changed, and a later launch moves the data.
+do {
+  let (old, new) = containers("first-marker-fails")
+  fillOld(old)
+  write("fresh", new.appendingPathComponent("i18n"))
+  let refuse: QariahAppGroupMigration.MarkerWriter = { _, _ in throw CocoaError(.fileWriteOutOfSpace) }
+  if case .unavailable = QariahAppGroupMigration.run(
+    from: old, to: new, legacyGroup: legacyGroup, writeMarker: refuse) {} else {
+    check(false, "the first marker write failed")
+  }
+  check(text(new.appendingPathComponent("i18n")) == "fresh", "nothing was copied")
+  check(!exists(new.appendingPathComponent("analytics")), "no old item in the new container")
+  check(!exists(new.appendingPathComponent(QariahAppGroupMigration.markerName)), "no marker")
+  check(QariahAppGroupMigration.run(from: old, to: new, legacyGroup: legacyGroup)
+        == .moved(copied: ["analytics", "analytics.crc", "i18n", "i18n.crc", "widgets"], failed: []),
+        "the next launch moves the data")
+  print("case first marker fails then retry")
+}
+
+// 11. A read-only new container (no write at all): the same as case 10.
+do {
+  let (old, new) = containers("read-only")
+  fillOld(old)
+  try! fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: new.path)
+  if case .unavailable = QariahAppGroupMigration.run(from: old, to: new, legacyGroup: legacyGroup) {} else {
+    check(false, "a read-only container")
+  }
+  try! fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: new.path)
+  check((try! fm.contentsOfDirectory(atPath: new.path)).isEmpty, "nothing copied")
+  print("case read-only container")
+}
+
+// 12. A symbolic link in the old container is not followed.
 do {
   let (old, new) = containers("symlink")
   write("secret", root.appendingPathComponent("outside.txt"))
