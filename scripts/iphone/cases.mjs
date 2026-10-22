@@ -7,6 +7,7 @@
 // (MPRemoteCommandCenter) as the controls on the lock screen.
 
 import {findOne} from './lib/hierarchy.mjs';
+import {IOS_BUNDLE_ID} from '../lib/app-ids.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -67,7 +68,7 @@ async function openControlCenter(wda) {
 async function closeControlCenter(wda) {
   await wda.home();
   await sleep(800);
-  await wda.activate('com.qariah.app');
+  await wda.activate(IOS_BUNDLE_ID);
   await sleep(1200);
 }
 
@@ -94,7 +95,7 @@ async function nowPlaying(wda) {
 /** Makes sure that a Qariah track plays and the app shows its mini player. */
 async function ensurePlaying(ctx) {
   const {wda} = ctx;
-  await wda.activate('com.qariah.app');
+  await wda.activate(IOS_BUNDLE_ID);
   await sleep(1500);
   let {nodes, screen} = await wda.snapshot();
   if (!findOne(nodes, {id: 'mini-player-play-pause'}, screen)) {
@@ -177,10 +178,10 @@ export const CASES = {
     const button = await wda.find({id: 'mini-player-play-pause'});
     if (button.node?.label === 'Pause') await wda.tapNode(button.node);
     await sleep(1000);
-    await wda.terminate('com.qariah.app');
+    await wda.terminate(IOS_BUNDLE_ID);
     await sleep(1500);
     const started = Date.now();
-    await wda.launch('com.qariah.app');
+    await wda.launch(IOS_BUNDLE_ID);
     // Tap as soon as the mini player shows (the restore), in the first second if possible.
     let tappedAt = null;
     while (Date.now() - started < 15000) {

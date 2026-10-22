@@ -22,6 +22,7 @@ import {
   normalizeSelector,
 } from './hierarchy.mjs';
 import {installApp, uninstallApp, installedApp} from './device.mjs';
+import {IOS_BUNDLE_ID} from '../../lib/app-ids.mjs';
 
 const require = createRequire(import.meta.url);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -76,7 +77,7 @@ export class FlowRunner {
     udid,
     outDir,
     appPath = null,
-    bundleId = 'com.qariah.app',
+    bundleId = IOS_BUNDLE_ID,
     log = console.log,
   }) {
     this.wda = wda;

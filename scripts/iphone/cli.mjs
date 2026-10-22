@@ -55,12 +55,13 @@ import {
   findOne,
   isOnScreen,
 } from './lib/hierarchy.mjs';
+import {IOS_BUNDLE_ID} from '../lib/app-ids.mjs';
 
 const CACHE =
   process.env.QARIAH_IPHONE_DRIVER_HOME ||
   join(homedir(), 'Library/Caches/qariah-iphone-driver');
 const LAST_APP = join(CACHE, 'last-app.json');
-const BUNDLE_ID = process.env.QARIAH_IPHONE_BUNDLE_ID || 'com.qariah.app';
+const BUNDLE_ID = process.env.QARIAH_IPHONE_BUNDLE_ID || IOS_BUNDLE_ID;
 
 /** The .app that `install` recorded, for a later clearState. */
 export function lastApp() {

@@ -20,6 +20,7 @@ import {
   describeScreen,
 } from './hierarchy.mjs';
 import {wdaBaseUrl} from './device.mjs';
+import {IOS_BUNDLE_ID} from '../../lib/app-ids.mjs';
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -29,7 +30,7 @@ export class Wda {
   constructor({
     udid,
     baseUrl,
-    bundleId = 'com.qariah.app',
+    bundleId = IOS_BUNDLE_ID,
     log = () => undefined,
   } = {}) {
     this.udid = udid;

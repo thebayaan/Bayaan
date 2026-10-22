@@ -25,6 +25,7 @@ import {resolveUdid, installApp, installedApp} from './lib/device.mjs';
 import {runFlowFile} from './lib/flow-runner.mjs';
 import {CASES} from './cases.mjs';
 import {lastApp} from './cli.mjs';
+import {IOS_BUNDLE_ID} from '../lib/app-ids.mjs';
 
 const ROOT = execFileSync(
   'git',
@@ -139,7 +140,7 @@ async function main() {
     );
   }
   appPath = appPath || lastApp();
-  const app = installedApp(udid, 'com.qariah.app');
+  const app = installedApp(udid, IOS_BUNDLE_ID);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   out = out || join(homedir(), 'claude/.scratch/iphone-device-test', stamp);
   mkdirSync(out, {recursive: true});
