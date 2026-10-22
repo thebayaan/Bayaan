@@ -301,6 +301,22 @@ green "    placeholders committed"
 cyan "==> Overlaying Qariah public docs (README, SECURITY)"
 cp "${TMP_DOCS}/README.md"   README.md
 cp "${TMP_DOCS}/SECURITY.md" SECURITY.md
+# One README serves every mirror branch, and each line pins its own stack (a release line
+# can be a whole Expo SDK behind qariah-main). So the README names its versions as
+# {{TOKENS}}, filled here from this tree's package.json. An unreadable version aborts.
+stack_version() { # $1 = dependency name, $2 = 1 (major) or 2 (major.minor)
+  local raw
+  raw="$(jq -r --arg d "$1" '.dependencies[$d] // .devDependencies[$d] // empty' package.json | sed -E 's/^[^0-9]*//')"
+  [[ "${raw}" =~ ^[0-9]+\.[0-9]+ ]] || { red "❌ Cannot read the $1 version from package.json ('${raw}'). Aborting."; exit 1; }
+  printf '%s' "${raw}" | cut -d. -f1-"$2"
+}
+V_REACT="$(stack_version react 1)"
+V_RN="$(stack_version react-native 2)"
+V_EXPO="$(stack_version expo 1)"
+V_TS="$(stack_version typescript 2)"
+sed -i.bak -e "s/{{REACT}}/${V_REACT}/g" -e "s/{{REACT_NATIVE}}/${V_RN}/g" \
+  -e "s/{{EXPO_SDK}}/${V_EXPO}/g" -e "s/{{TYPESCRIPT}}/${V_TS}/g" README.md && rm -f README.md.bak
+green "    stack: React ${V_REACT}, React Native ${V_RN}, Expo SDK ${V_EXPO}, TypeScript ${V_TS}"
 git add README.md SECURITY.md
 git commit -m "chore(oss): apply Qariah public docs (README, SECURITY)
 
@@ -373,6 +389,9 @@ if head -1 README.md | grep -q "^# Bayaan"; then
   red "❌ README.md is still the Bayaan-inherited version — OSS doc overlay didn't apply. Aborting."; exit 1
 fi
 grep -q "Qariah" README.md || { red "❌ README.md does not mention Qariah. Aborting."; exit 1; }
+if grep -q '{{' README.md; then
+  red "❌ README.md still has an unfilled {{TOKEN}}: $(grep -o '{{[A-Z_]*}}' README.md | sort -u | tr '\n' ' ')Aborting."; exit 1
+fi
 green "    ✓ required files present; catalog is placeholder; README is the Qariah OSS doc"
 
 # 5c. Strip-listed paths gone (spot-check).
