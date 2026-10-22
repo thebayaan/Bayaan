@@ -209,3 +209,16 @@ test('flowsForCase reads the Maestro column of the case catalog', () => {
     /not in the case catalog/,
   );
 });
+
+test('splitTemplate keeps braces inside an expression', async () => {
+  const {splitTemplate} = await import('../iphone/lib/flow-runner.mjs');
+  assert.deepEqual(splitTemplate('${output.x = {ok: true}}'), [
+    {expr: 'output.x = {ok: true}'},
+  ]);
+  assert.deepEqual(splitTemplate('a ${b} c'), [
+    {text: 'a '},
+    {expr: 'b'},
+    {text: ' c'},
+  ]);
+  assert.deepEqual(splitTemplate('no template'), [{text: 'no template'}]);
+});

@@ -148,7 +148,8 @@ async function main() {
     `iPhone ${udid}; app ${app ? `${app.version} (${app.build})` : 'not installed'}; evidence ${out}`,
   );
 
-  const flows = [...new Set(targets.flatMap(expand))];
+  // No de-duplication: a repeated id runs again (an agent repeats a flaky case on purpose).
+  const flows = targets.flatMap(expand);
   const wda = new Wda({udid});
   await wda.waitReady(30000);
   const results = [];

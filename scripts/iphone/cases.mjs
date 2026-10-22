@@ -81,7 +81,20 @@ async function nowPlaying(wda) {
   const clock = nodes.find(
     n => /StaticText$/.test(n.type) && /^\d+:\d{2}(:\d{2})?$/.test(n.label),
   );
-  const title = module ? nodes[nodes.indexOf(module) + 1] : null;
+  // The title is the first text inside the module's rect.
+  const r = module?.rect;
+  const title = r
+    ? nodes.find(
+        n =>
+          /StaticText$/.test(n.type) &&
+          n.label &&
+          !/^[-\u200e\u2212]?\d+:\d{2}/.test(n.label) &&
+          n.rect.x >= r.x &&
+          n.rect.y >= r.y &&
+          n.rect.x + n.rect.width <= r.x + r.width &&
+          n.rect.y + n.rect.height <= r.y + r.height,
+      )
+    : null;
   return {
     present: Boolean(module),
     title: title && /StaticText$/.test(title.type) ? title.label : null,
@@ -199,9 +212,16 @@ export const CASES = {
     await ctx.shot('control-center-after-60s-lock');
     log(`  after 60 s locked: at ${after.elapsed} s, playing=${after.playing}`);
     check(after.playing, 'the audio stopped while the phone was locked');
+    // The track can end during the lock and the next one start (its clock restarts).
+    const moved =
+      after.title && before.title && after.title !== before.title
+        ? true
+        : after.elapsed != null &&
+          before.elapsed != null &&
+          after.elapsed - before.elapsed >= 50;
     check(
-      after.elapsed - before.elapsed >= 50,
-      `the position moved ${after.elapsed - before.elapsed} s in 60 s`,
+      moved,
+      `the position moved ${after.elapsed - before.elapsed} s in 60 s (title ${before.title} → ${after.title})`,
     );
     // BGA-02: pause and play from the system controls.
     await wda.tapNode(after.pause);

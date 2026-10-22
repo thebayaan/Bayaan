@@ -102,14 +102,15 @@ export class FlowRunner {
     return vm.runInContext(code, ctx, {timeout: 5000});
   }
 
-  /** Replaces each `${expr}` in a string with its value. */
+  /** Replaces each `${expr}` in a string with its value (braces inside expr are balanced). */
   interpolate(value) {
     if (typeof value === 'string') {
-      const whole = value.match(/^\$\{([\s\S]*)\}$/);
-      if (whole) return this.evalJs(whole[1]);
-      return value.replace(/\$\{([\s\S]*?)\}/g, (_, expr) =>
-        String(this.evalJs(expr)),
-      );
+      const parts = splitTemplate(value);
+      if (parts.length === 1 && parts[0].expr !== undefined)
+        return this.evalJs(parts[0].expr);
+      return parts
+        .map(p => (p.expr !== undefined ? String(this.evalJs(p.expr)) : p.text))
+        .join('');
     }
     if (Array.isArray(value)) return value.map(v => this.interpolate(v));
     if (value && typeof value === 'object') {
@@ -338,7 +339,14 @@ export class FlowRunner {
         await sleep(settleMs);
         if (before !== null && !node?.alertButton) {
           const after = await this.wda.snapshot();
-          if (screenSignature(after.nodes, after.screen) === before) {
+          let unchanged = screenSignature(after.nodes, after.screen) === before;
+          if (unchanged) {
+            // A slow transition can still be on its way: look once more before a second tap.
+            await sleep(800);
+            const again = await this.wda.snapshot();
+            unchanged = screenSignature(again.nodes, again.screen) === before;
+          }
+          if (unchanged) {
             this.log(`      (no change after the tap; tap again)`);
             await press();
             await sleep(settleMs);
@@ -537,7 +545,9 @@ export class FlowRunner {
       await sleep(250);
       const {nodes, screen} = await this.wda.snapshot();
       const now = findOne(nodes, sel, screen);
-      if (!now) return last;
+      // The element left the screen while it settled: wait for it again, never tap a stale rect.
+      if (!now)
+        return (await this.waitVisible(sel, {timeoutMs: DEFAULT_WAIT_MS})).node;
       const same =
         Math.abs(now.rect.x - last.rect.x) < 1 &&
         Math.abs(now.rect.y - last.rect.y) < 1;
@@ -599,12 +609,43 @@ export class FlowRunner {
     let last = '';
     while (Date.now() < end) {
       const {nodes, screen} = await this.wda.snapshot({alerts: false});
-      const sig = describeScreen(nodes, screen, 200);
+      const sig = screenSignature(nodes, screen);
       if (sig === last) return;
       last = sig;
       await sleep(300);
     }
   }
+}
+
+/** Splits "a ${b} c" into text and expression parts; an expression may contain braces. */
+export function splitTemplate(str) {
+  const parts = [];
+  let i = 0;
+  let text = '';
+  while (i < str.length) {
+    if (str[i] === '$' && str[i + 1] === '{') {
+      let depth = 1;
+      let j = i + 2;
+      while (j < str.length && depth > 0) {
+        if (str[j] === '{') depth += 1;
+        else if (str[j] === '}') depth -= 1;
+        j += 1;
+      }
+      if (depth !== 0) {
+        text += str.slice(i);
+        break;
+      }
+      if (text) parts.push({text});
+      text = '';
+      parts.push({expr: str.slice(i + 2, j - 1)});
+      i = j;
+    } else {
+      text += str[i];
+      i += 1;
+    }
+  }
+  if (text || parts.length === 0) parts.push({text});
+  return parts;
 }
 
 /** The screen tree as text, without the clocks and the percentages of a playing player. */
