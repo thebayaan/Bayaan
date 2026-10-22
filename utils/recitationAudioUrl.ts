@@ -22,12 +22,18 @@ import type {Rewayat, SurahMetadata} from '@/data/reciterData';
  * The ayah range of the suffixed file, or undefined when the audio is at the
  * unsuffixed path. Uses the first `surah_metadata` entry of the surah, as
  * `getSurahMetadataSync` does.
+ *
+ * Every play path calls this function, so it must not throw on bad catalog
+ * data. A `surah_metadata` that is not an array, and a null entry, give the
+ * unsuffixed path.
  */
 export function suffixedAudioRange(
-  metadata: SurahMetadata[] | undefined,
+  metadata: (SurahMetadata | null | undefined)[] | null | undefined,
   surahId: number,
 ): {from: number; to: number} | undefined {
-  const entry = metadata?.find(m => m.surah === surahId);
+  const entry = Array.isArray(metadata)
+    ? metadata.find(m => m?.surah === surahId)
+    : undefined;
   if (!entry || entry.audio_path !== 'suffixed' || entry.is_full !== false) {
     return undefined;
   }

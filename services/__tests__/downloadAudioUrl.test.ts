@@ -63,12 +63,18 @@ jest.mock('../../assets/data/catalog.json', () => [
 
 const SERVER = 'https://cdn.example/reciters/reciter/hafs';
 
-// dataService and downloadService log each call.
+// dataService and downloadService log each call. No test may read the
+// network catalog: dataService must use the mocked bundled one.
+const realFetch = global.fetch;
 beforeAll(() => {
+  global.fetch = jest.fn(() =>
+    Promise.reject(new Error('no network in tests')),
+  ) as unknown as typeof fetch;
   jest.spyOn(console, 'log').mockImplementation(() => undefined);
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
 afterAll(() => {
+  global.fetch = realFetch;
   jest.restoreAllMocks();
 });
 
