@@ -99,6 +99,6 @@ jobs:
         # Qariah: upstream raised it to 8192 in Pass B (fca03eed). Pass A had
         # raised it to 6144 (Sprint 45: tsc used about 4.6 GB after 8504298b);
         # tsconfig.json also excludes the vendored rewayah sources.
-        env:
-          NODE_OPTIONS: --max-old-space-size=8192
-        run: npx tsc --noEmit
+        # Qariah (Sprint 50, TECH_DEBT #321): `npm run typecheck` carries the 8 GB heap, so a
+        # local run and CI use the same command.
+        run: npm run typecheck

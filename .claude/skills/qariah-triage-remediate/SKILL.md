@@ -114,7 +114,7 @@ that addresses the root cause. Follow fork discipline:
 All must pass before a PR. Record each result for the PR body.
 
 ```bash
-npx tsc --noEmit                                   # BLOCKING
+npm run typecheck                                  # BLOCKING (tsc, 8 GB heap)
 npx eslint <changed files>
 ./scripts/check-url-leaks.sh                        # storage-origin leak guard
 # branding-conformance (the same script that CI runs):
