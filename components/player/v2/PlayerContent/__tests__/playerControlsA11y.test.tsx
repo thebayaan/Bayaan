@@ -6,6 +6,7 @@
 // accessibility tree, so these tests lock the props that the platform reads.
 
 import React from 'react';
+import {Platform} from 'react-native';
 import {render, fireEvent, act} from '@testing-library/react-native';
 
 const mockState = {
@@ -34,12 +35,13 @@ jest.mock('@/services/player/store/playerStore', () => {
   return {usePlayerStore};
 });
 
+const mockSetPosition = jest.fn();
 jest.mock('@/services/player/store/progressStore', () => ({
   useProgress: () => ({
     position: 30,
     duration: 300,
     seekPosition: null,
-    setPosition: jest.fn(),
+    setPosition: mockSetPosition,
   }),
 }));
 
@@ -336,6 +338,60 @@ describe('full player controls: labels for screen readers (Sprint 50 Task 20)', 
     const slider = getByTestId('player-progress');
     expect(slider.props.accessibilityLabel).toBe('Playback position');
     expect(slider.props.accessibilityRole).toBe('adjustable');
+  });
+
+  describe('the progress slider on iOS', () => {
+    const platformOS = Platform.OS;
+    beforeEach(() => {
+      Platform.OS = 'ios';
+    });
+    afterEach(() => {
+      Platform.OS = platformOS;
+    });
+
+    it('is the accessibility element and says the position', () => {
+      // On Fabric the label sits on the slider wrapper; without `accessible`
+      // VoiceOver focuses the UISlider inside, which has no label.
+      const {getByTestId} = render(<ProgressBar />);
+      const slider = getByTestId('player-progress');
+      expect(slider.props.accessible).toBe(true);
+      expect(slider.props.accessibilityValue).toEqual({text: '0:30 of 5:00'});
+      expect(slider.props.accessibilityActions).toEqual([
+        {name: 'increment'},
+        {name: 'decrement'},
+      ]);
+    });
+
+    it('moves 15 s for a swipe up or down, inside the track', async () => {
+      const {getByTestId} = render(<ProgressBar />);
+      const slider = getByTestId('player-progress');
+      const swipe = (actionName: string) =>
+        act(async () => {
+          await slider.props.onAccessibilityAction({nativeEvent: {actionName}});
+        });
+
+      await swipe('increment');
+      expect(mockActions.seekTo).toHaveBeenLastCalledWith(45);
+      expect(mockSetPosition).toHaveBeenLastCalledWith(45);
+      await swipe('decrement');
+      expect(mockActions.seekTo).toHaveBeenLastCalledWith(15);
+      await swipe('activate');
+      expect(mockActions.seekTo).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('keeps the native slider behavior on Android', () => {
+    const platformOS = Platform.OS;
+    Platform.OS = 'android';
+    try {
+      const {getByTestId} = render(<ProgressBar />);
+      const slider = getByTestId('player-progress');
+      expect(slider.props.accessibilityLabel).toBe('Playback position');
+      expect(slider.props.accessible).toBeUndefined();
+      expect(slider.props.accessibilityActions).toBeUndefined();
+    } finally {
+      Platform.OS = platformOS;
+    }
   });
 
   it('gives the speed button the speed as its value', () => {

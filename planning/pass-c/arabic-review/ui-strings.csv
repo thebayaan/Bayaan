@@ -625,6 +625,8 @@ components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode tha
 components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: the whole queue repeats)",Queue,قائمة الانتظار,"Added in Sprint 50 Task 20. The same Arabic as upstream common:terms.queue, the label of the queue button beside it. Not reviewed by a native speaker yet (#308).",high,,
 371,P. Proposed new strings,"qariah:a11y.player.repeatTrack (NEW)
 components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: the current recitation repeats)",Current recitation,التلاوة الحالية,Added in Sprint 50 Task 20. التلاوة as in rows 345 and 364. Alternative: هذه التلاوة. Not reviewed by a native speaker yet (#308).,medium,,
+372,P. Proposed new strings,"qariah:a11y.player.positionValue (NEW)
+components/player/v2/PlayerContent/PlaybackControls/ProgressBar.tsx (iOS: the value that VoiceOver says after the slider label ""Playback position"")",{{position}} of {{duration}},{{position}} من {{duration}},"Added in Sprint 50 (review follow-up of Task 20). {{position}} and {{duration}} are times such as 1:23 and 4:56, in the digits of the app language. The same pattern as upstream home:adhkar.position ({{current}} من {{total}}). Not reviewed by a native speaker yet (#308).",high,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters

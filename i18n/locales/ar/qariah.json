@@ -46,7 +46,8 @@
       "position": "موضع التشغيل",
       "repeatOff": "معطّل",
       "repeatQueue": "قائمة الانتظار",
-      "repeatTrack": "التلاوة الحالية"
+      "repeatTrack": "التلاوة الحالية",
+      "positionValue": "{{position}} من {{duration}}"
     }
   },
   "listenTop": {

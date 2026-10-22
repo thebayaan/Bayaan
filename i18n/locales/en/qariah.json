@@ -46,7 +46,8 @@
       "position": "Playback position",
       "repeatOff": "Off",
       "repeatQueue": "Queue",
-      "repeatTrack": "Current recitation"
+      "repeatTrack": "Current recitation",
+      "positionValue": "{{position}} of {{duration}}"
     }
   },
   "listenTop": {
