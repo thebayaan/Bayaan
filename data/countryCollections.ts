@@ -67,11 +67,11 @@ export function getAllCountries(language?: AppLanguage): CountryInfo[] {
   }
 
   // Qariah (TECH_DEBT #323): sort by the id (the English catalog name in
-  // lower case, `countrySlug`) with a plain comparison. A `localeCompare` of
-  // the display names used the ICU data of the device: in Arabic, iOS showed
-  // Spain first and Android showed Australia first. Now each platform and each
-  // language shows the same order. For the catalog countries, the English
-  // order is the same as before.
+  // lower case, `countrySlug`) without diacritics, with a plain comparison. A
+  // `localeCompare` of the display names used the ICU data of the device: in
+  // Arabic, iOS showed Spain first and Android showed Australia first. Now
+  // each platform and each language shows the same order. For the catalog
+  // countries, the English order is the same as before.
   return Array.from(counts.entries())
     .map(([id, {name, count}]) => ({
       id,
@@ -79,7 +79,25 @@ export function getAllCountries(language?: AppLanguage): CountryInfo[] {
       flag: CURATED_COUNTRIES[id]?.flag,
       reciterCount: count,
     }))
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort(
+      (a, b) =>
+        compareText(countrySortKey(a.id), countrySortKey(b.id)) ||
+        compareText(a.id, b.id),
+    );
+}
+
+// Qariah (TECH_DEBT #323): a comparison of UTF-16 code units. It uses no
+// locale data, so each platform gives the same result.
+function compareText(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+// Qariah (TECH_DEBT #323): the sort key of a country id, without diacritics
+// ("côte-d'ivoire" → "cote-d'ivoire", "türkiye" → "turkiye"). Without this
+// step, a plain comparison puts an accented letter after "z". NFD and the
+// Unicode mark class are Unicode data, not locale data.
+function countrySortKey(id: string): string {
+  return id.normalize('NFD').replace(/\p{M}/gu, '');
 }
 
 /** True when the reciter's `country` has this slug. The Browse filter uses it. */

@@ -85,4 +85,40 @@ describe('getAllCountries order (TECH_DEBT #323)', () => {
     expect(ids('en')).toEqual(expected);
     expect(ids('ar')).toEqual(expected);
   });
+
+  it('sorts an accented name with the names of the same base letters', () => {
+    // A plain comparison puts "å", "ô" and "ü" after "z". Without the
+    // diacritics step, "åland-islands" sorts after "yemen", "côte-d'ivoire"
+    // after "cuba", and "türkiye" after "turkmenistan".
+    RECITERS.splice(
+      0,
+      RECITERS.length,
+      reciterIn('Yemen', '1'),
+      reciterIn('Turkmenistan', '2'),
+      reciterIn('Türkiye', '3'),
+      reciterIn('Tunisia', '4'),
+      reciterIn('Cuba', '5'),
+      reciterIn("Côte d'Ivoire", '6'),
+      reciterIn('Canada', '7'),
+      reciterIn('Algeria', '8'),
+      reciterIn('Åland Islands', '9'),
+    );
+    const expected = [
+      'åland-islands',
+      'algeria',
+      'canada',
+      "côte-d'ivoire",
+      'cuba',
+      'tunisia',
+      'türkiye',
+      'turkmenistan',
+      'yemen',
+    ];
+    expect(ids('en')).toEqual(expected);
+    expect(ids('ar')).toEqual(expected);
+
+    // The same order as the English names in an English collation.
+    const names = getAllCountries('en').map(country => country.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
+  });
 });
