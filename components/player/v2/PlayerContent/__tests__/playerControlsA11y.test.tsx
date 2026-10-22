@@ -177,7 +177,7 @@ describe('full player controls: labels for screen readers (Sprint 50 Task 20)', 
   });
 
   it.each([
-    ['player-options', 'Mushaf settings'],
+    ['player-mushaf-settings', 'Mushaf settings'],
     ['player-repeat', 'Repeat'],
     ['player-sleep-timer', 'Sleep Timer'],
     ['player-locate-verse', 'Follow Along'],

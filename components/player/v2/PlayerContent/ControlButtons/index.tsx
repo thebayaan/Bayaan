@@ -120,7 +120,7 @@ export const ControlButtons: React.FC<ControlButtonsProps> = ({
             onPress={handleMushafLayoutPress}
             accessibilityRole="button" // @ai
             accessibilityLabel={t('reader:mushaf.settings')} // @ai
-            testID="player-options" // @ai
+            testID="player-mushaf-settings" // @ai
             style={styles.glassButtonInner}>
             <Ionicons
               name="options-outline"
