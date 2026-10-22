@@ -75,7 +75,9 @@ const LIMIT = (() => {
   return Number.isFinite(n) ? n : Infinity;
 })();
 
-console.log(`mode: ${DRY_RUN ? 'DRY-RUN' : PRINT_ONLY ? 'PRINT-ONLY' : 'REAL'}${LIMIT < Infinity ? ` limit=${LIMIT}` : ''}${FORCE ? ' force' : ''}`);
+console.log(
+  `mode: ${DRY_RUN ? 'DRY-RUN' : PRINT_ONLY ? 'PRINT-ONLY' : 'REAL'}${LIMIT < Infinity ? ` limit=${LIMIT}` : ''}${FORCE ? ' force' : ''}`,
+);
 
 // ── Env loader ─────────────────────────────────────────────────────────────
 
@@ -125,7 +127,9 @@ interface V2Reciter {
 }
 
 function loadV2ReciterMap(): Map<string, {slug: string; name: string}> {
-  const catalog: V2Reciter[] = JSON.parse(readFileSync('assets/data/catalog.json', 'utf8'));
+  const catalog: V2Reciter[] = JSON.parse(
+    readFileSync('assets/data/catalog.json', 'utf8'),
+  );
   const m = new Map<string, {slug: string; name: string}>();
   for (const r of catalog) {
     // Extract slug from image_url like https://new.qariah-storage.xyz/reciters/maryam-amir/photo.jpg
@@ -171,10 +175,15 @@ function loadSurahNameMapFromV2(): Map<string, number> {
 
 async function loadSurahNameMapFromMongo(db: Db): Promise<Map<string, number>> {
   // Pulls 114 docs from `suwars`; uses each `index` (1-114) + `title` (v1 spelling).
-  const docs = await db.collection<{index: number; title: string}>('suwars').find({}).project({index: 1, title: 1}).toArray();
+  const docs = await db
+    .collection<{index: number; title: string}>('suwars')
+    .find({})
+    .project({index: 1, title: 1})
+    .toArray();
   const map = new Map<string, number>();
   for (const d of docs) {
-    if (d.title && Number.isFinite(d.index)) map.set(normalizeName(d.title), d.index);
+    if (d.title && Number.isFinite(d.index))
+      map.set(normalizeName(d.title), d.index);
   }
   return map;
 }
@@ -239,7 +248,12 @@ function freshStats(): ExtractionStats {
     usersSkippedNoFavorites: 0,
     appleRelayUsersInActiveSet: 0,
     emailCollisions: 0,
-    favoritesByType: {UsersEntity: 0, SurahEntity: 0, RecitationsEntity: 0, MushafEntity: 0},
+    favoritesByType: {
+      UsersEntity: 0,
+      SurahEntity: 0,
+      RecitationsEntity: 0,
+      MushafEntity: 0,
+    },
     reciterSlugMisses: new Map(),
     surahMisses: new Map(),
     nullSurahNumDropped: 0,
@@ -264,13 +278,18 @@ function transformUser(
   };
 
   for (const fav of favourites) {
-    ctx.stats.favoritesByType[fav.type] = (ctx.stats.favoritesByType[fav.type] ?? 0) + 1;
+    ctx.stats.favoritesByType[fav.type] =
+      (ctx.stats.favoritesByType[fav.type] ?? 0) + 1;
 
     if (fav.type === 'UsersEntity') {
       const d = fav.data ?? {};
       const name = d.name ?? '';
       const slugInfo = ctx.reciterMap.get(normalizeName(name));
-      if (!slugInfo) ctx.stats.reciterSlugMisses.set(name, (ctx.stats.reciterSlugMisses.get(name) ?? 0) + 1);
+      if (!slugInfo)
+        ctx.stats.reciterSlugMisses.set(
+          name,
+          (ctx.stats.reciterSlugMisses.get(name) ?? 0) + 1,
+        );
       const reciter: FavoriteReciter = {
         legacyId: String(d._id ?? ''),
         slug: slugInfo?.slug ?? null,
@@ -282,7 +301,9 @@ function transformUser(
       const d = fav.data ?? {};
       // SurahEntity is the api-v2 Suwar document embedded:
       //   { index: 1-114, title: 'Al-Baqara', titleAr, place, type, count, juz, ... }
-      const num = Number(d.index ?? d.no ?? d.surah_no ?? d.surahNum ?? d.number);
+      const num = Number(
+        d.index ?? d.no ?? d.surah_no ?? d.surahNum ?? d.number,
+      );
       if (Number.isFinite(num) && num >= 1 && num <= 114) {
         state.favorites.surahs.push({surahNumber: num, addedAt: tsOf(fav)});
       } else {
@@ -290,20 +311,34 @@ function transformUser(
         const surahName: string = d.title ?? d.surah ?? d.name ?? '';
         const mapped = ctx.surahMap.get(normalizeName(surahName));
         if (mapped) {
-          state.favorites.surahs.push({surahNumber: mapped, addedAt: tsOf(fav)});
+          state.favorites.surahs.push({
+            surahNumber: mapped,
+            addedAt: tsOf(fav),
+          });
         } else {
-          ctx.stats.surahMisses.set(surahName || '(no title field)', (ctx.stats.surahMisses.get(surahName || '(no title field)') ?? 0) + 1);
+          ctx.stats.surahMisses.set(
+            surahName || '(no title field)',
+            (ctx.stats.surahMisses.get(surahName || '(no title field)') ?? 0) +
+              1,
+          );
         }
       }
     } else if (fav.type === 'RecitationsEntity') {
       const d = fav.data ?? {};
       const reciterName = d.reciter_info?.name ?? '';
-      const reciterSlug = ctx.reciterMap.get(normalizeName(reciterName))?.slug ?? null;
+      const reciterSlug =
+        ctx.reciterMap.get(normalizeName(reciterName))?.slug ?? null;
       if (!reciterSlug) {
-        ctx.stats.reciterSlugMisses.set(reciterName, (ctx.stats.reciterSlugMisses.get(reciterName) ?? 0) + 1);
+        ctx.stats.reciterSlugMisses.set(
+          reciterName,
+          (ctx.stats.reciterSlugMisses.get(reciterName) ?? 0) + 1,
+        );
       }
       // Surah number: prefer d.surahNum; fall back to name mapping.
-      let surahNumber: number | null = Number.isFinite(d.surahNum) && d.surahNum >= 1 && d.surahNum <= 114 ? d.surahNum : null;
+      let surahNumber: number | null =
+        Number.isFinite(d.surahNum) && d.surahNum >= 1 && d.surahNum <= 114
+          ? d.surahNum
+          : null;
       if (surahNumber === null) {
         const mapped = ctx.surahMap.get(normalizeName(d.surah ?? ''));
         if (mapped) surahNumber = mapped;
@@ -337,9 +372,17 @@ function transformUser(
   }
 
   // De-dupe favorites by stable key.
-  state.favorites.reciters = uniqBy(state.favorites.reciters, (r) => r.slug ?? r.legacyId);
-  state.favorites.surahs = uniqBy(state.favorites.surahs, (s) => String(s.surahNumber));
-  state.favorites.recitations = uniqBy(state.favorites.recitations, (r) => r.legacyId);
+  state.favorites.reciters = uniqBy(
+    state.favorites.reciters,
+    r => r.slug ?? r.legacyId,
+  );
+  state.favorites.surahs = uniqBy(state.favorites.surahs, s =>
+    String(s.surahNumber),
+  );
+  state.favorites.recitations = uniqBy(
+    state.favorites.recitations,
+    r => r.legacyId,
+  );
 
   return state;
 }
@@ -386,7 +429,9 @@ async function main(): Promise<void> {
     readPreference: 'secondaryPreferred',
   });
   await client.connect();
-  const dbName = new URL(MONGO_URL.replace(/^mongodb(\+srv)?:\/\//, 'https://')).pathname.replace(/^\//, '');
+  const dbName = new URL(
+    MONGO_URL.replace(/^mongodb(\+srv)?:\/\//, 'https://'),
+  ).pathname.replace(/^\//, '');
   const db: Db = client.db(dbName);
   console.log(`  connected (${dbName}) in ${Date.now() - t0}ms`);
 
@@ -397,11 +442,16 @@ async function main(): Promise<void> {
   const surahMapFromV2 = loadSurahNameMapFromV2();
   const surahMap = new Map<string, number>(surahMapFromV2);
   for (const [k, v] of surahMapFromMongo) surahMap.set(k, v); // mongo wins on conflict
-  console.log(`  surah map: ${surahMap.size} entries  (${surahMapFromMongo.size} from suwars, ${surahMapFromV2.size} from v2 fallback)`);
+  console.log(
+    `  surah map: ${surahMap.size} entries  (${surahMapFromMongo.size} from suwars, ${surahMapFromV2.size} from v2 fallback)`,
+  );
 
   // 3. Build the set of (userId → favourites[]). Stream favourites; group in mem (~8k docs, small).
   console.log('Loading favourites collection (full)...');
-  const favs = await db.collection<LegacyFavourite>('favourites').find({}).toArray();
+  const favs = await db
+    .collection<LegacyFavourite>('favourites')
+    .find({})
+    .toArray();
   console.log(`  loaded ${favs.length} favourites`);
 
   const favsByUser = new Map<string, LegacyFavourite[]>();
@@ -414,11 +464,16 @@ async function main(): Promise<void> {
 
   // 4. Pull only the users that have favourites.
   const userIds = [...favsByUser.keys()]
-    .filter((s) => /^[a-f0-9]{24}$/i.test(s))
-    .map((s) => new ObjectId(s));
+    .filter(s => /^[a-f0-9]{24}$/i.test(s))
+    .map(s => new ObjectId(s));
   console.log(`Loading ${userIds.length} users with favourites...`);
-  const users = await db.collection<LegacyUser>('users').find({_id: {$in: userIds}}).toArray();
-  console.log(`  loaded ${users.length} users (vs. ${userIds.length} requested — ${userIds.length - users.length} missing)`);
+  const users = await db
+    .collection<LegacyUser>('users')
+    .find({_id: {$in: userIds}})
+    .toArray();
+  console.log(
+    `  loaded ${users.length} users (vs. ${userIds.length} requested — ${userIds.length - users.length} missing)`,
+  );
 
   // 5. Group by email; transform each email-group into one canonical JSON.
   const byEmail = groupUsersByEmail(users);
@@ -428,7 +483,9 @@ async function main(): Promise<void> {
     if (u.email) usersWithEmail++;
     else usersWithoutEmail++;
   }
-  console.log(`  ${usersWithEmail} with email · ${usersWithoutEmail} without email (skipped — no migration key)`);
+  console.log(
+    `  ${usersWithEmail} with email · ${usersWithoutEmail} without email (skipped — no migration key)`,
+  );
 
   const stats = freshStats();
   stats.usersProcessed = users.length;
@@ -442,7 +499,10 @@ async function main(): Promise<void> {
     region: 'auto',
     endpoint: `https://${CF_ACCT_ID}.r2.cloudflarestorage.com`,
     credentials: {accessKeyId: CF_ACCESS_ID, secretAccessKey: CF_SECRET_KEY},
-    requestHandler: new NodeHttpHandler({requestTimeout: 60_000, connectionTimeout: 30_000}),
+    requestHandler: new NodeHttpHandler({
+      requestTimeout: 60_000,
+      connectionTimeout: 30_000,
+    }),
   });
 
   // 7. Build per-email-group canonical state + upload (or print).
@@ -452,7 +512,8 @@ async function main(): Promise<void> {
     if (processed >= LIMIT) break;
 
     if (group.length > 1) stats.emailCollisions++;
-    if (/@privaterelay\.appleid\.com$/i.test(email)) stats.appleRelayUsersInActiveSet++;
+    if (/@privaterelay\.appleid\.com$/i.test(email))
+      stats.appleRelayUsersInActiveSet++;
 
     // Aggregate favourites across the email-group's legacy users.
     const allFavs: LegacyFavourite[] = [];
@@ -487,8 +548,15 @@ async function main(): Promise<void> {
     // Validate against schema (defensive).
     const parsed = QariahUserStateV1Schema.safeParse(state);
     if (!parsed.success) {
-      console.error(`  [WARN] schema validation failed for email-hash ${emailHashKey(email).slice(0, 8)}…`);
-      console.error(`         ${parsed.error.issues.slice(0, 3).map((i) => i.path.join('.') + ': ' + i.message).join('; ')}`);
+      console.error(
+        `  [WARN] schema validation failed for email-hash ${emailHashKey(email).slice(0, 8)}…`,
+      );
+      console.error(
+        `         ${parsed.error.issues
+          .slice(0, 3)
+          .map(i => i.path.join('.') + ': ' + i.message)
+          .join('; ')}`,
+      );
       continue;
     }
 
@@ -502,7 +570,10 @@ async function main(): Promise<void> {
     if (PRINT_ONLY) {
       mkdirSync(V1_MIGRATION_OUT_DIR, {recursive: true});
       const key = emailHashKey(email);
-      writeFileSync(resolve(V1_MIGRATION_OUT_DIR, `${key}.json`), JSON.stringify(parsed.data, null, 2));
+      writeFileSync(
+        resolve(V1_MIGRATION_OUT_DIR, `${key}.json`),
+        JSON.stringify(parsed.data, null, 2),
+      );
       processed++;
       continue;
     }
@@ -513,7 +584,9 @@ async function main(): Promise<void> {
     let primaryExists = false;
     if (!FORCE) {
       try {
-        await r2.send(new HeadObjectCommand({Bucket: CF_MIGRATION_BUCKET, Key: key}));
+        await r2.send(
+          new HeadObjectCommand({Bucket: CF_MIGRATION_BUCKET, Key: key}),
+        );
         primaryExists = true;
       } catch (err: any) {
         if (err.$metadata?.httpStatusCode !== 404 && err.name !== 'NotFound') {
@@ -544,11 +617,19 @@ async function main(): Promise<void> {
       const legacyKey = `migrations/v1/by-legacy-id/${String(u._id)}.json`;
       if (!FORCE) {
         try {
-          await r2.send(new HeadObjectCommand({Bucket: CF_MIGRATION_BUCKET, Key: legacyKey}));
+          await r2.send(
+            new HeadObjectCommand({
+              Bucket: CF_MIGRATION_BUCKET,
+              Key: legacyKey,
+            }),
+          );
           stats.legacyIdKeysUploaded++;
           continue;
         } catch (err: any) {
-          if (err.$metadata?.httpStatusCode !== 404 && err.name !== 'NotFound') {
+          if (
+            err.$metadata?.httpStatusCode !== 404 &&
+            err.name !== 'NotFound'
+          ) {
             console.error(`  [WARN] head failed for ${legacyKey}: ${err.name}`);
           }
         }
@@ -565,7 +646,10 @@ async function main(): Promise<void> {
     }
 
     processed++;
-    if (processed % 100 === 0) console.log(`  uploaded ${processed}/${byEmail.size} (${Math.round((processed / Math.min(byEmail.size, LIMIT)) * 100)}%)`);
+    if (processed % 100 === 0)
+      console.log(
+        `  uploaded ${processed}/${byEmail.size} (${Math.round((processed / Math.min(byEmail.size, LIMIT)) * 100)}%)`,
+      );
   }
 
   // 8. Manifest.
@@ -577,8 +661,12 @@ async function main(): Promise<void> {
     limit: LIMIT === Infinity ? null : LIMIT,
     stats: {
       ...stats,
-      reciterSlugMisses: Object.fromEntries([...stats.reciterSlugMisses].sort((a, b) => b[1] - a[1]).slice(0, 30)),
-      surahMisses: Object.fromEntries([...stats.surahMisses].sort((a, b) => b[1] - a[1]).slice(0, 30)),
+      reciterSlugMisses: Object.fromEntries(
+        [...stats.reciterSlugMisses].sort((a, b) => b[1] - a[1]).slice(0, 30),
+      ),
+      surahMisses: Object.fromEntries(
+        [...stats.surahMisses].sort((a, b) => b[1] - a[1]).slice(0, 30),
+      ),
     },
   };
 
@@ -608,7 +696,7 @@ async function main(): Promise<void> {
   console.log(`\n✓ Done in ${Math.round((Date.now() - t0) / 1000)}s`);
 }
 
-main().catch((err) => {
+main().catch(err => {
   console.error('FATAL:', err);
   process.exit(1);
 });
