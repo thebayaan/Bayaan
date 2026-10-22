@@ -11,20 +11,29 @@ export const SHEET_CLOSE_LIMIT_MS = 1500;
  * Closes every open action sheet, the top sheet first, and waits until each
  * close ends. It resolves after `limitMs` at the latest, also when a sheet
  * does not report the end of its close. It never rejects.
+ *
+ * At the time limit, the loop stops: it closes no more sheets. Else a late
+ * end of a stuck close would close the next sheet some time after the link
+ * opened its screen.
  */
 export async function closeOpenSheets(
   limitMs: number = SHEET_CLOSE_LIMIT_MS,
 ): Promise<void> {
   const open = getSheetStack().reverse();
   if (open.length === 0) return;
+  let cancelled = false;
   const closeAll = (async () => {
     for (const sheet of open) {
+      if (cancelled) return;
       await SheetManager.hide(sheet.id, {context: sheet.context});
     }
   })().catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<void>(resolve => {
-    timer = setTimeout(resolve, limitMs);
+    timer = setTimeout(() => {
+      cancelled = true;
+      resolve();
+    }, limitMs);
   });
   try {
     await Promise.race([closeAll, limit]);

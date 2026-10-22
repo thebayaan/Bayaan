@@ -164,6 +164,27 @@ describe('closeOpenSheets', () => {
     expect(settled.value).toBe(MUSHAF_LINK);
   });
 
+  it('closes no more sheets after the time limit', async () => {
+    jest.useFakeTimers();
+    mockOpenSheets.push(
+      {id: 'mushaf-layout', context: 'global'},
+      {id: 'select-translation', context: 'global'},
+    );
+    const ends = deferredHide();
+    const done = track(closeOpenSheets().then(() => 'done'));
+    await flush();
+    jest.advanceTimersByTime(SHEET_CLOSE_LIMIT_MS);
+    await flush();
+    expect(done.value).toBe('done');
+    // The stuck close of the top sheet ends late. The link has already
+    // opened its screen, so the sheet under it must stay.
+    ends[0]();
+    await flush();
+    expect(mockHide.mock.calls.map(call => call[0])).toEqual([
+      'select-translation',
+    ]);
+  });
+
   it('does not reject when a close fails', async () => {
     mockOpenSheets.push({id: 'mushaf-layout', context: 'global'});
     mockHide.mockRejectedValue(new Error('no sheet'));
