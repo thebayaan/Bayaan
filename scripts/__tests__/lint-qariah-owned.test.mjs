@@ -3,7 +3,8 @@
 // files the blocking ESLint step lints. Run: node --test scripts/__tests__/lint-qariah-owned.test.mjs
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {dirname, resolve} from 'node:path';
+import {readFileSync} from 'node:fs';
+import {dirname, join, resolve} from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 
@@ -11,13 +12,16 @@ import {
   chunkByLength,
   isLintable,
   parseExcludeList,
+  parsePin,
   qariahOwned,
+  writePin,
 } from '../lint-qariah-owned.mjs';
 
-const SCRIPT = resolve(
-  dirname(fileURLToPath(import.meta.url)),
-  '../lint-qariah-owned.mjs',
-);
+const SCRIPTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SCRIPT = join(SCRIPTS_DIR, 'lint-qariah-owned.mjs');
+const PIN_FILE = join(SCRIPTS_DIR, 'lint-qariah-owned.upstream-sha');
+const SHA_A = 'a'.repeat(40);
+const SHA_B = 'b'.repeat(40);
 
 test('isLintable: lints js, ts and tsx, as `eslint .` does', () => {
   assert.equal(isLintable('services/auth/pkce.ts'), true);
@@ -120,7 +124,46 @@ test('chunkByLength: gives an empty list for no item', () => {
   assert.deepEqual(chunkByLength([]), []);
 });
 
-test('the script exits 2 with a clear message when the upstream ref is missing', () => {
+test('parsePin: reads the first line that is not a comment', () => {
+  const text = `# a comment\n\n${SHA_A}  # the pin\n${SHA_B}\n`;
+  assert.equal(parsePin(text), SHA_A);
+});
+
+test('parsePin: rejects a missing, short or non-hex SHA', () => {
+  assert.equal(parsePin(''), null);
+  assert.equal(parsePin('# only a comment\n'), null);
+  assert.equal(parsePin('5a813e23\n'), null);
+  assert.equal(parsePin(`${'g'.repeat(40)}\n`), null);
+  assert.equal(parsePin(`${SHA_A.toUpperCase()}\n`), null);
+});
+
+test('writePin: replaces the SHA line and keeps the comments', () => {
+  const text = `# header\n#\n${SHA_A}\n`;
+  assert.equal(writePin(text, SHA_B), `# header\n#\n${SHA_B}\n`);
+  assert.equal(parsePin(writePin(text, SHA_B)), SHA_B);
+});
+
+test('writePin: adds the SHA to a file that has only comments', () => {
+  assert.equal(writePin('# header', SHA_A), `# header\n${SHA_A}\n`);
+  assert.equal(writePin('', SHA_A), `${SHA_A}\n`);
+});
+
+test('the committed pin file holds one full SHA', () => {
+  assert.match(
+    parsePin(readFileSync(PIN_FILE, 'utf8')) ?? '',
+    /^[0-9a-f]{40}$/,
+  );
+});
+
+test('--print-pin prints the SHA of the pin file', () => {
+  const run = spawnSync(process.execPath, [SCRIPT, '--print-pin'], {
+    encoding: 'utf8',
+  });
+  assert.equal(run.status, 0);
+  assert.equal(run.stdout.trim(), parsePin(readFileSync(PIN_FILE, 'utf8')));
+});
+
+test('the script exits 2 with a clear message when the upstream commit is missing', () => {
   const run = spawnSync(process.execPath, [SCRIPT, '--list'], {
     encoding: 'utf8',
     env: {
@@ -129,6 +172,6 @@ test('the script exits 2 with a clear message when the upstream ref is missing',
     },
   });
   assert.equal(run.status, 2);
-  assert.match(run.stderr, /cannot find the upstream ref/);
+  assert.match(run.stderr, /cannot find the upstream commit/);
   assert.match(run.stderr, /git fetch upstream develop/);
 });

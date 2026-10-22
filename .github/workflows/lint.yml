@@ -98,22 +98,33 @@ jobs:
           . .claude/hooks
 
       # Blocking (Sprint 50, TECH_DEBT #236). ESLint on the files that Qariah
-      # owns: the tracked files that are not on upstream/develop. A file that
-      # exists upstream is never linted here, even when Qariah changed it, so
-      # nobody edits an upstream file for lint (fork economics). The full
-      # ESLint step above stays advisory for that reason.
+      # owns: the tracked files that are not in the upstream tree at the pinned
+      # commit. A file that exists upstream is never linted here, even when
+      # Qariah changed it, so nobody edits an upstream file for lint (fork
+      # economics). The full ESLint step above stays advisory for that reason.
+      #
+      # The pin is the SHA in scripts/lint-qariah-owned.upstream-sha: the newest
+      # upstream commit that qariah-main contains. Each upstream absorption PR
+      # updates it (docs/operations/weekly-upstream-sync-status.md). The pin,
+      # and not the tip of upstream/develop, decides ownership. So an upstream
+      # rename or delete does not change which files the gate lints before
+      # qariah-main absorbs it.
       #
       # The ownership test reads only the file names of the upstream tree. The
-      # checkout above is shallow, so this step fetches the tree names alone
-      # (no file contents). The upstream-sync workflow uses the same remote.
-      # Three tries, then the step fails: a missing upstream tree must not
-      # turn the gate off.
+      # checkout above is shallow, so this step fetches the tree names of the
+      # pinned commit alone (no file contents; GitHub serves a fetch by full
+      # SHA). The upstream-sync workflow uses the same remote. Three tries, then
+      # the step fails: a missing upstream tree must not turn the gate off. The
+      # step also fails, on purpose, when the upstream repository is renamed or
+      # made private, or when upstream rewrites its history so that the pinned
+      # commit is gone. Then update the pin. The branch name is not used.
       - name: Fetch the upstream file names
         if: success() || failure()
         run: |
+          PIN="$(node scripts/lint-qariah-owned.mjs --print-pin)"
           git remote add upstream https://github.com/thebayaan/Bayaan.git
           for attempt in 1 2 3; do
-            git fetch --no-tags --depth=1 --filter=blob:none upstream develop && exit 0
+            git fetch --no-tags --depth=1 --filter=blob:none upstream "$PIN" && exit 0
             echo "Fetch attempt $attempt failed." >&2
             sleep $((attempt * 5))
           done

@@ -94,3 +94,26 @@ billing is healthy again as of Sprint 31's audit). Implemented:
 PAT, contents + pull-requests write) so the opened PR triggers the normal CI
 checks. Without it the PR opens fine but bot-authored events don't trigger the
 `pull_request` workflows — run the gates at kickoff or push a commit to the branch.
+
+---
+
+## Every absorption PR updates the lint pin (Sprint 50, TECH_DEBT #236)
+
+The blocking ESLint step of `.github/workflows/lint.yml` lints only the
+Qariah-owned files. A Qariah-owned file is a tracked `.js`, `.ts` or `.tsx` file
+that is not in the upstream tree at the pinned commit. The pin is the SHA in
+`scripts/lint-qariah-owned.upstream-sha`: the newest `upstream/develop` commit
+that `qariah-main` contains.
+
+Each PR that merges upstream into `qariah-main` must update the pin. After the
+merge, run these commands and commit the pin file in the same PR:
+
+```bash
+git fetch upstream develop
+node scripts/lint-qariah-owned.mjs --update-pin
+```
+
+If you do not update the pin, the files that the merge brought in look
+Qariah-owned. A lint error in one of them then blocks the PR. The script warns
+about a stale pin when it runs on a full clone. The `upstream-sync.yml` workflow
+does not update the pin. The person who reviews the sync PR does.

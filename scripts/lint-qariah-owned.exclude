@@ -1,12 +1,9 @@
 # Files that scripts/lint-qariah-owned.mjs must not lint (TECH_DEBT #236).
 #
-# The script lints the files that are not on upstream/develop. A file that
-# upstream renamed or deleted still looks Qariah-owned until the next upstream
-# sync brings the change in. If such a file has lint errors, the gate blocks
-# every pull request. Add the path of that file below, one path for each line.
-# Do not change the upstream file to satisfy the lint.
-#
-# Remove the line after the upstream sync. Then the file is gone, or it is
-# the upstream file under its new name.
+# The script lints the Qariah-owned files: the tracked files that are not in the
+# upstream tree at the pinned commit (scripts/lint-qariah-owned.upstream-sha).
+# Use this list only for a Qariah-owned file with a lint error that cannot be
+# fixed now. Add its path below, one path for each line, and say why in a
+# comment. Do not change an upstream file to satisfy the lint.
 #
 # Format: a repository path (not a pattern). `#` starts a comment.
