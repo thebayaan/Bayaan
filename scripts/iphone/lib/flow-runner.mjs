@@ -20,6 +20,7 @@ import {
   resolvePoint,
   center,
   normalizeSelector,
+  coveringOverlay,
 } from './hierarchy.mjs';
 import {installApp, uninstallApp, installedApp} from './device.mjs';
 import {IOS_BUNDLE_ID} from '../../lib/app-ids.mjs';
@@ -304,6 +305,17 @@ export class FlowRunner {
           // Maestro taps only on a settled screen. A list can still move after a scroll,
           // and a tap then lands on another row: wait until the element keeps its place.
           node = await this.settledNode(sel, node);
+          // An element under the tab bar or the mini player: scroll it into the open area.
+          for (let i = 0; i < 3; i += 1) {
+            const snap = await this.wda.snapshot();
+            const now = findOne(snap.nodes, sel, snap.screen) || node;
+            if (!coveringOverlay(now, snap.nodes)) {
+              node = now;
+              break;
+            }
+            await this.centerOn(now, snap.screen);
+            node = await this.settledNode(sel, now);
+          }
           point = center(node.rect);
         }
         const settleMs = Math.min(

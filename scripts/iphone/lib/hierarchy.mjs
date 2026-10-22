@@ -189,3 +189,23 @@ export function describeScreen(nodes, screen = screenOf(nodes), limit = 60) {
   }
   return lines.join('\n');
 }
+
+/**
+ * The overlay that covers the center of an element, or null. A floating tab bar, the mini
+ * player and a toolbar stay on top of a scrolled list: an element under them is "on screen"
+ * by its rect, but a tap at its center reaches the overlay.
+ */
+export function coveringOverlay(node, nodes) {
+  const c = center(node.rect);
+  const inside = (r, p) =>
+    p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
+  return (
+    nodes.find(
+      n =>
+        (/TabBar$|Toolbar$/.test(n.type) || n.id === 'mini-player-bar') &&
+        n !== node &&
+        inside(n.rect, c) &&
+        !contains(n.rect, node.rect),
+    ) || null
+  );
+}

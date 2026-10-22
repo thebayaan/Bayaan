@@ -18,6 +18,7 @@ import {
   findAll,
   center,
   describeScreen,
+  coveringOverlay,
 } from './hierarchy.mjs';
 import {wdaBaseUrl} from './device.mjs';
 import {IOS_BUNDLE_ID} from '../../lib/app-ids.mjs';
@@ -234,6 +235,25 @@ export class Wda {
     throw err;
   }
 
+  /** The WebDriverAgent element id of an accessibility id, or null (a fast query). */
+  async findIdFast(id) {
+    try {
+      const el = await this.s(
+        'POST',
+        '/element',
+        {using: 'accessibility id', value: id},
+        {timeoutMs: 10000},
+      );
+      return el?.ELEMENT || el?.['element-6066-11e4-a52e-4f735466cecf'] || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async clickElement(uuid) {
+    return this.s('POST', `/element/${uuid}/click`, {});
+  }
+
   // ---- input ----
 
   async tapPoint(x, y) {
@@ -241,7 +261,16 @@ export class Wda {
   }
 
   async tap(selector, opts = {}) {
-    const {node} = await this.waitFor(selector, opts);
+    let {node, nodes, screen} = await this.waitFor(selector, opts);
+    // An element under the tab bar or the mini player: scroll it into the open area first.
+    for (let i = 0; i < 3 && coveringOverlay(node, nodes); i += 1) {
+      const target = screen.y + screen.height * 0.4;
+      const dy = Math.min(center(node.rect).y - target, screen.height * 0.4);
+      const x = screen.x + screen.width / 2;
+      await this.swipe({x, y: target + dy}, {x, y: target}, 0.3);
+      await new Promise(r => setTimeout(r, 700));
+      ({node, nodes, screen} = await this.waitFor(selector, opts));
+    }
     await this.tapNode(node);
     return node;
   }

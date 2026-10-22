@@ -158,25 +158,29 @@ async function main() {
     case 'tap':
     case 'longpress': {
       const sel = selectorFrom(pos, opt);
-      let point;
-      let node = null;
+      const timeoutMs = Number(opt.timeout ?? 10000);
       if (sel.point && sel.text === undefined && !sel.id) {
         const {screen} = await wda.snapshot({alerts: false});
-        point = resolvePoint(sel.point, screen);
-      } else {
-        ({node} = await wda.waitFor(sel, {
-          timeoutMs: Number(opt.timeout ?? 10000),
-        }));
-        point = center(node.rect);
+        const point = resolvePoint(sel.point, screen);
+        if (verb === 'longpress')
+          await wda.longPress(point.x, point.y, Number(opt.duration ?? 1));
+        else await wda.tapPoint(point.x, point.y);
+        console.log(`point ${point.x},${point.y}`);
+        return;
       }
-      if (verb === 'longpress')
-        await wda.longPress(point.x, point.y, Number(opt.duration ?? 1));
-      else if (node) await wda.tapNode(node);
-      else await wda.tapPoint(point.x, point.y);
+      if (verb === 'tap') {
+        // wda.tap scrolls an element out from under the tab bar or the mini player.
+        const node = await wda.tap(sel, {timeoutMs});
+        console.log(
+          `${node.type} ${node.id ? `id=${node.id} ` : ''}"${node.label}"`,
+        );
+        return;
+      }
+      const {node} = await wda.waitFor(sel, {timeoutMs});
+      const p = center(node.rect);
+      await wda.longPress(p.x, p.y, Number(opt.duration ?? 1));
       console.log(
-        node
-          ? `${node.type} ${node.id ? `id=${node.id} ` : ''}"${node.label}"`
-          : `point ${point.x},${point.y}`,
+        `${node.type} ${node.id ? `id=${node.id} ` : ''}"${node.label}"`,
       );
       return;
     }
