@@ -149,6 +149,7 @@ Do these steps in this order:
 4. Run the **RC only** cases. Also run each "Run on the RC" list in the handoffs of the sprints since the last production release (`qariah-post-sprint` Step 6.6).
 5. Soak the candidate on internal testers. Then check the Stage 3 exit criteria (3c).
 6. Give the result to the owner. The promotion is an owner decision. A sprint run never promotes: `qariah-sprint-run` stops at the internal beta.
+7. At the promotion (public beta or production), publish the source mirror and check the privacy policy: `qariah-post-sprint` → "After GATE 2 — a public-beta or production release".
 
 Write the result in the release test plan (`planning/test-plan-<version>.md`, see the [template](#release-test-plan-template)): a verdict for each case id and one go/no-go line.
 
