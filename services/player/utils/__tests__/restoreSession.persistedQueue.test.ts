@@ -1242,3 +1242,72 @@ describe('playerStore.play() — a load of the shown track still runs (second re
     expect(usePlayerStore.getState().playback.state).toBe('playing');
   });
 });
+
+// @ai-start QP-07 / PLY-04 (Sprint 50). On the test iPhone (Release build), a
+// tap on Play in the restored mini player at once after a cold start showed
+// Play for more than 3 s, then Pause (3 of 3 on the baseline build). On iOS,
+// expo-audio sends no isLoaded:false after replace(). It sends one
+// isLoaded:true when the item is ready, and no other status while the player
+// has never played. The restore load is the first source of a new player, and
+// waitForLoaded() ignored an isLoaded:true in its first 500 ms, so a source
+// that was ready sooner waited for the 5 s load timeout. The tap waits for
+// that load (TECH_DEBT #271), so it played about 5 s late.
+
+/** A load as iOS reports it: only isLoaded:true, `readyAfterMs` later. */
+function iosShaped(p: FakeAudioPlayer, readyAfterMs: number): FakeAudioPlayer {
+  p.replace.mockImplementation(async (source: {uri: string}) => {
+    p.sources.push(source.uri);
+    p.isLoaded = false;
+    p.currentTime = 0;
+    setTimeout(() => {
+      p.isLoaded = true;
+      p.duration = 300;
+      p.emit({isLoaded: true});
+    }, readyAfterMs);
+  });
+  return p;
+}
+
+describe('restoreSession — QP-07: a tap on Play right after a cold start (iOS load status)', () => {
+  it('Q1: a tap during the restore load plays when that load ends, not after the 5 s load timeout', async () => {
+    await playlistSessionPaused();
+    await restart();
+    await restoreSession();
+    const p = iosShaped(new FakeAudioPlayer(), 200);
+    inject(p);
+    await sleep(150); // The 100 ms restore timer fired: the restore load runs.
+
+    const shownUrl = shownTrack()?.url ?? '';
+    expect(p.sources).toEqual([shownUrl]);
+    expect(expoAudioService.runningLoad(shownUrl)).not.toBeNull();
+
+    const tap = usePlayerStore.getState().play();
+    await sleep(1000);
+
+    expect(p.play).toHaveBeenCalledTimes(1);
+    expect(usePlayerStore.getState().playback.state).toBe('playing');
+    expect(p.sources).toEqual([shownUrl]); // The tap used the restore load.
+    expect(p.seekTo).toHaveBeenCalledWith(18);
+    await tap;
+  }, 10000);
+
+  it('Q2: a tap before the restore load starts loads the shown track and plays when that load ends', async () => {
+    await playlistSessionPaused();
+    await restart();
+    await restoreSession();
+    const p = iosShaped(new FakeAudioPlayer(), 200);
+    inject(p);
+
+    const tap = usePlayerStore.getState().play();
+    await sleep(1000);
+
+    const shownUrl = shownTrack()?.url ?? '';
+    expect(p.play).toHaveBeenCalledTimes(1);
+    expect(usePlayerStore.getState().playback.state).toBe('playing');
+    // One load: the restore skipped its load, and the play owns the load.
+    expect(p.sources).toEqual([shownUrl]);
+    expect(p.seekTo).toHaveBeenCalledWith(18);
+    await tap;
+  }, 10000);
+});
+// @ai-end
