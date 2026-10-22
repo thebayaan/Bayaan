@@ -31,11 +31,18 @@
  * writes nothing to R2 (--out keeps local before/after copies).
  *
  * The transform module default-exports
- *   (reciters) => ({reciters, allowedFields, summary})
+ *   (reciters) => ({reciters, allowedFields, allowedRewayahFields?, summary})
  * `allowedFields` lists the only reciter fields that it may change. The
  * script refuses to write when the reciter count, order or ids change, or
  * when any other field differs. A transform that changes nothing writes
  * nothing.
+ *
+ * `allowedRewayahFields` is optional (TECH_DEBT #326). It applies when
+ * `allowedFields` has `rewayat`. Without it, the script accepts any change
+ * inside `rewayat`. With it, a rewayah may change only the fields in the list
+ * (for example ['surah_metadata']). The rewayah count, order and ids must not
+ * change, and any other changed field inside a rewayah is a problem (for
+ * example a changed `surah_list`).
  *
  * Env: CF_ACCT_ID, CF_ACCESS_ID, CF_SECRET_KEY, CF_BUCKET (S3 API, public
  * bucket) and CLOUDFLARE_API_TOKEN (Cloudflare REST API, for the private
@@ -74,12 +81,70 @@ function arg(name) {
   return hit ? hit.slice(name.length + 3) : undefined;
 }
 
+const isObject = value =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/**
+ * Problems inside `rewayat` when a transform may change only the
+ * `allowedFields` of each rewayah (TECH_DEBT #326). The rewayah count, order
+ * and ids must stay the same. `reciterId` names the reciter in each message.
+ */
+function rewayahProblems(reciterId, before, after, allowedFields) {
+  if (JSON.stringify(before) === JSON.stringify(after)) return [];
+  if (!Array.isArray(before) || !Array.isArray(after)) {
+    return [`${reciterId}: field "rewayat" changed`];
+  }
+  if (before.length !== after.length) {
+    return [`${reciterId}: rewayat count ${before.length} → ${after.length}`];
+  }
+  const problems = [];
+  before.forEach((x, i) => {
+    const y = after[i];
+    if (!isObject(x) || !isObject(y)) {
+      if (JSON.stringify(x) !== JSON.stringify(y)) {
+        problems.push(`${reciterId}: rewayah ${i} changed`);
+      }
+      return;
+    }
+    if (x.id !== y.id) {
+      problems.push(`${reciterId}: rewayah ${i}: id ${x.id} → ${y.id}`);
+      return;
+    }
+    for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) {
+      if (allowedFields.includes(k)) continue;
+      if (JSON.stringify(x[k]) !== JSON.stringify(y[k])) {
+        problems.push(`${reciterId}: rewayah ${x.id}: field "${k}" changed`);
+      }
+    }
+  });
+  return problems;
+}
+
 /**
  * Problems when `after` differs from `before` in anything but `allowed`
  * fields of the same reciters, in the same order.
+ *
+ * `allowedRewayahFields` is optional (TECH_DEBT #326). When it is a list and
+ * `allowed` has `rewayat`, each rewayah may change only the fields in the
+ * list, and any other change inside a rewayah is a problem. When it is
+ * undefined, any change inside `rewayat` is allowed, as before.
  */
-export function fieldProblems(before, after, allowed) {
+export function fieldProblems(
+  before,
+  after,
+  allowed,
+  allowedRewayahFields = undefined,
+) {
   if (!Array.isArray(after)) return ['the transform returned no reciter list'];
+  if (
+    allowedRewayahFields !== undefined &&
+    !(
+      Array.isArray(allowedRewayahFields) &&
+      allowedRewayahFields.every(k => typeof k === 'string')
+    )
+  ) {
+    return ['allowedRewayahFields is not a list of field names'];
+  }
   if (before.length !== after.length) {
     return [`reciter count ${before.length} → ${after.length}`];
   }
@@ -92,7 +157,19 @@ export function fieldProblems(before, after, allowed) {
       continue;
     }
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      if (allowed.includes(k)) continue;
+      if (allowed.includes(k)) {
+        if (k === 'rewayat' && allowedRewayahFields !== undefined) {
+          problems.push(
+            ...rewayahProblems(
+              a.id,
+              a.rewayat,
+              b.rewayat,
+              allowedRewayahFields,
+            ),
+          );
+        }
+        continue;
+      }
       if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) {
         problems.push(`${a.id}: field "${k}" changed`);
       }
@@ -335,7 +412,8 @@ async function main() {
   const result = await mod.default(JSON.parse(JSON.stringify(before)));
   const allowed = result.allowedFields ?? [];
   const after = result.reciters;
-  const problems = fieldProblems(before, after, allowed);
+  const allowedRewayah = result.allowedRewayahFields;
+  const problems = fieldProblems(before, after, allowed, allowedRewayah);
   if (problems.length > 0) {
     console.error('Refused: the transform changed more than its fields:');
     for (const p of problems.slice(0, 20)) console.error(`  - ${p}`);
@@ -359,6 +437,11 @@ async function main() {
       .map(([k, n]) => `${k} ${n}`)
       .join(', ')}`,
   );
+  if (allowedRewayah !== undefined && allowed.includes('rewayat')) {
+    console.log(
+      `rewayah fields allowed: ${allowedRewayah.join(', ') || '(none)'}`,
+    );
+  }
   console.log(`summary: ${result.summary ?? '(none)'}`);
 
   if (outDir) {

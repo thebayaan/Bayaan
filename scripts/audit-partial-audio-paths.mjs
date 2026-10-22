@@ -4,7 +4,7 @@
  * For every `surah_metadata` entry with `is_full === false && range`, probe
  * both the legacy unsuffixed path (`{server}/{surah-padded}.mp3`) and the
  * Sprint-19 ops-console suffixed path (`{server}/{surah-padded}-{from}-{to}.mp3`).
- * Bucket into four outcomes:
+ * Bucket into five outcomes:
  *
  *   - bothExist: file exists at both paths (e.g. re-uploaded to suffixed
  *     during a migration). Catalog will play unsuffixed (current builder)
@@ -16,9 +16,16 @@
  *     branch on it. See TECH_DEBT #70.
  *   - neither: broken — file missing at both paths. Surfaces partial rows
  *     whose audio bytes weren't migrated to R2 at all. Re-upload candidates.
- *   - indeterminate: the CDN answered 429 or 5xx on every try. The file may
- *     well exist. Never report these as broken: a false CRITICAL trains the
- *     reader to skim the summary line.
+ *   - unknown: a probe did not give a clear answer (TECH_DEBT #224). The CDN
+ *     answered 429, 5xx or another status that does not show whether the file
+ *     exists, or the request failed, on every try. The file may well exist.
+ *     Never report these as broken, and never as clean: a false CRITICAL
+ *     trains the reader to skim the summary line, and a false all-clear hides
+ *     a silent recitation (2026-09-23).
+ *
+ * A probe is retried while the CDN answers 429 or 5xx, with a wait that
+ * doubles and honours Retry-After. A row with an unknown probe is an unknown
+ * row. The decision logic is in scripts/lib/partial-audio-probe.mjs.
  *
  * A row whose surah is not in the rewaya's `surah_list` is not probed. The app
  * never offers that surah, so the row is a stray catalog row, not a broken file.
@@ -28,18 +35,55 @@
  *   node scripts/audit-partial-audio-paths.mjs            # human-readable summary
  *   node scripts/audit-partial-audio-paths.mjs --json     # full JSON to stdout
  *   node scripts/audit-partial-audio-paths.mjs --fast     # no pacing delay
+ *   node scripts/audit-partial-audio-paths.mjs --deadline-minutes=N
  *
- * The exit code is 0 when no row is broken, and 1 when one row or more is
- * broken. An indeterminate or a not-offered row does not change the exit code.
- * The exit code is 2 when the catalog cannot be read (the audit did not run).
+ * The audit sends HEAD requests only, 4 at one time. It writes nothing.
+ *
+ * Total time limit: --deadline-minutes=N (default 20; N is above 0 and may
+ * have a fraction). The time counts from the start of the script. The CDN can
+ * answer `Retry-After: 60` on every request, and without a limit a run then
+ * takes about 8 hours. A scheduled caller must not wait for that. After the
+ * deadline no request starts and no retry waits. A request in progress stops
+ * at the deadline. Each row that is not finished is UNKNOWN (the text says
+ * "stopped by the deadline"), so the exit code is 3.
+ *
+ * Exit codes:
+ *   0  no row is broken, and no row is unknown: the audit is complete
+ *   1  one row or more is broken (`neither`)
+ *   2  the catalog cannot be read, or --deadline-minutes is not valid: the
+ *      audit did not run
+ *   3  no row is broken, but one row or more is unknown (this includes the
+ *      rows that the deadline stopped): the audit is NOT complete. Do not
+ *      read it as clean. Run it again.
+ * A not-offered row does not change the exit code.
  */
+/* global AbortSignal -- the Node 18+ global, for the time limit of the catalog request */
+import {
+  CONCURRENCY,
+  PACE_MS,
+  PROBE_TIMEOUT_MS,
+  auditRows,
+  exitCodeFor,
+  parseDeadlineMinutes,
+} from './lib/partial-audio-probe.mjs';
+
+// The total time limit counts from here. A bad option stops the script at
+// once with exit 2 (the audit did not run).
+const startedAt = Date.now();
+const parsed = parseDeadlineMinutes(process.argv.slice(2));
+if ('error' in parsed) {
+  console.error(`audit-partial-audio-paths: ${parsed.error}`);
+  process.exit(2);
+}
+const deadlineMinutes = parsed.minutes;
+const deadlineAt = startedAt + deadlineMinutes * 60_000;
 
 const url = 'https://new.qariah-storage.xyz/catalog/catalog-v1.json';
 // Exit 2 when the catalog cannot be read: that is "not checked", never "clean".
 // In a cloud session this happens when the host is not on the network allowlist.
 let reciters;
 try {
-  const res = await fetch(url);
+  const res = await fetch(url, {signal: AbortSignal.timeout(PROBE_TIMEOUT_MS)});
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   reciters = await res.json();
 } catch (err) {
@@ -79,87 +123,43 @@ for (const reciter of reciters) {
   }
 }
 
-const RESULTS = {
-  bothExist: [],
-  unsuffixedOnly: [],
-  suffixedOnly: [],
-  neither: [],
-  indeterminate: [],
-};
-
-// The CDN answers 429 above about 5 requests per second. The previous version
+// The CDN answers 429 above about 5 requests per second. The first version
 // used 20 workers with no pacing and no retry, so it read every 429 as a
 // missing file: on 2026-09-24 it called 212 of 328 rows broken, and a single
-// paced probe then returned 206 for the first one. Match the 1 RPS pace that
-// scripts/verify-catalog-urls.ts already uses.
+// paced probe then returned 206 for the first one. Use 4 workers and a pause
+// after each row. --fast removes the pause. It does not raise the number of
+// workers.
 const FAST = process.argv.includes('--fast');
-const LIMIT = FAST ? 20 : 4;
-const PACE_MS = FAST ? 0 : 250;
-const MAX_TRIES = 4;
-const RETRY_BASE_MS = 1000;
-let idx = 0;
-
-function sleep(ms) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-/** True when the status tells us nothing about whether the file exists. */
-function isTransient(status) {
-  return status === 0 || status === 429 || status >= 500;
-}
-
-/** HEAD the url, and retry while the CDN answers 429 or 5xx. */
-async function head(url) {
-  let status = 0;
-  for (let attempt = 0; attempt < MAX_TRIES; attempt++) {
-    if (attempt > 0) {
-      await sleep(RETRY_BASE_MS * 2 ** (attempt - 1));
-    }
-    status = await fetch(url, {method: 'HEAD'})
-      .then(r => r.status)
-      .catch(() => 0);
-    if (!isTransient(status)) return status;
-  }
-  return status;
-}
-
-async function probe(p) {
-  const surahStr = p.surah.toString().padStart(3, '0');
-  const unsuffixed = `${p.server}/${surahStr}.mp3`;
-  const suffixed = `${p.server}/${surahStr}-${p.range.from}-${p.range.to}.mp3`;
-  const u = await head(unsuffixed);
-  const s = await head(suffixed);
-  const row = {...p, statusUnsuffixed: u, statusSuffixed: s};
-  if (u === 200 && s === 200) RESULTS.bothExist.push(row);
-  else if (u === 200) RESULTS.unsuffixedOnly.push(row);
-  else if (s === 200) RESULTS.suffixedOnly.push(row);
-  // Neither path answered 200. Only call the row broken when both answers are
-  // real. A 429 or a 5xx means the probe failed, not that the file is missing.
-  else if (isTransient(u) || isTransient(s)) RESULTS.indeterminate.push(row);
-  else RESULTS.neither.push(row);
-}
-
-async function worker() {
-  while (idx < partials.length) {
-    await probe(partials[idx++]);
-    if (PACE_MS > 0) await sleep(PACE_MS);
-  }
-}
-
-await Promise.all(Array.from({length: LIMIT}, worker));
+const RESULTS = await auditRows(partials, {
+  concurrency: CONCURRENCY,
+  paceMs: FAST ? 0 : PACE_MS,
+  deadlineAt,
+});
 
 const wantsJson = process.argv.includes('--json');
+const counts = Object.fromEntries(
+  Object.entries(RESULTS).map(([bucket, rows]) => [bucket, rows.length]),
+);
+const complete = counts.unknown === 0;
+const exitCode = exitCodeFor(counts);
+// Rows that the total time limit stopped, before or during their probes.
+const stoppedByDeadline = RESULTS.unknown.filter(
+  r => r.stoppedByDeadline,
+).length;
 
 if (wantsJson) {
   console.log(
     JSON.stringify(
       {
         total: partials.length,
-        bothExist: RESULTS.bothExist.length,
-        unsuffixedOnly: RESULTS.unsuffixedOnly.length,
-        suffixedOnly: RESULTS.suffixedOnly.length,
-        neither: RESULTS.neither.length,
-        indeterminate: RESULTS.indeterminate.length,
+        complete,
+        deadlineMinutes,
+        stoppedByDeadline,
+        bothExist: counts.bothExist,
+        unsuffixedOnly: counts.unsuffixedOnly,
+        suffixedOnly: counts.suffixedOnly,
+        neither: counts.neither,
+        unknown: counts.unknown,
         notOffered: notOffered.length,
         rows: {...RESULTS, notOffered},
       },
@@ -168,6 +168,12 @@ if (wantsJson) {
     ),
   );
 } else {
+  const rowLine = r =>
+    `  ${r.reciter}/${r.rewayatName}/${r.surah} (${r.range.from}-${r.range.to}) ${
+      r.stoppedByDeadline
+        ? '[stopped by the deadline]'
+        : `[u=${r.statusUnsuffixed} s=${r.statusSuffixed}]`
+    }`;
   console.log(`Audit run: ${new Date().toISOString()}`);
   console.log(`Live catalog source: ${url}`);
   console.log(`Total partial rows (is_full=false + range): ${partials.length}`);
@@ -175,17 +181,11 @@ if (wantsJson) {
     `Not offered (surah not in surah_list, not probed): ${notOffered.length}`,
   );
   console.log('');
-  console.log(`  Both paths exist:                ${RESULTS.bothExist.length}`);
-  console.log(
-    `  Unsuffixed only (legacy):        ${RESULTS.unsuffixedOnly.length}`,
-  );
-  console.log(
-    `  Suffixed only (Sprint-19+ ops):  ${RESULTS.suffixedOnly.length}`,
-  );
-  console.log(`  NEITHER (broken):                ${RESULTS.neither.length}`);
-  console.log(
-    `  Indeterminate (CDN 429/5xx):     ${RESULTS.indeterminate.length}`,
-  );
+  console.log(`  Both paths exist:                ${counts.bothExist}`);
+  console.log(`  Unsuffixed only (legacy):        ${counts.unsuffixedOnly}`);
+  console.log(`  Suffixed only (Sprint-19+ ops):  ${counts.suffixedOnly}`);
+  console.log(`  NEITHER (broken):                ${counts.neither}`);
+  console.log(`  UNKNOWN (no clear CDN answer):   ${counts.unknown}`);
   console.log('');
   if (RESULTS.suffixedOnly.length > 0) {
     console.log('TECH_DEBT #70 actionable: first suffixed-only rows detected.');
@@ -199,27 +199,30 @@ if (wantsJson) {
   }
   if (RESULTS.neither.length > 0) {
     console.log('Broken rows (re-upload candidates):');
-    for (const r of RESULTS.neither.slice(0, 30)) {
-      console.log(
-        `  ${r.reciter}/${r.rewayatName}/${r.surah} (${r.range.from}-${r.range.to}) [u=${r.statusUnsuffixed} s=${r.statusSuffixed}]`,
-      );
+    for (const r of RESULTS.neither.slice(0, 30)) console.log(rowLine(r));
+    console.log('');
+  }
+  if (RESULTS.unknown.length > 0) {
+    console.log(
+      'UNKNOWN rows - the CDN gave no clear answer after the retries. These are NOT broken, and they are NOT clean.',
+    );
+    console.log(
+      'u and s are the last HTTP status of each probe (0 = network error or timeout).',
+    );
+    console.log('');
+    for (const r of RESULTS.unknown.slice(0, 20)) console.log(rowLine(r));
+    if (RESULTS.unknown.length > 20) {
+      console.log(`  ... and ${RESULTS.unknown.length - 20} more (use --json)`);
     }
     console.log('');
   }
-  if (RESULTS.indeterminate.length > 0) {
+  if (stoppedByDeadline > 0) {
     console.log(
-      'Indeterminate rows — the CDN rate-limited the probe. These are NOT broken.',
+      `DEADLINE: the audit reached its time limit of ${deadlineMinutes} minute(s). ${stoppedByDeadline} row(s) were not probed or not finished. Use --deadline-minutes=N to change the limit.`,
     );
-    console.log('Run the audit again to resolve them.');
     console.log('');
-    for (const r of RESULTS.indeterminate.slice(0, 10)) {
-      console.log(
-        `  ${r.reciter}/${r.rewayatName}/${r.surah} (${r.range.from}-${r.range.to}) [u=${r.statusUnsuffixed} s=${r.statusSuffixed}]`,
-      );
-    }
   }
   if (notOffered.length > 0) {
-    console.log('');
     console.log(
       'Stray catalog rows — the app does not offer these surahs. Not broken; fix the catalog row:',
     );
@@ -228,9 +231,15 @@ if (wantsJson) {
         `  ${r.reciter}/${r.rewayatName}/${r.surah} (${r.range.from}-${r.range.to})`,
       );
     }
+    console.log('');
   }
+  console.log(
+    complete
+      ? 'Complete: yes. Every row got a clear answer.'
+      : `Complete: NO. ${counts.unknown} row(s) are UNKNOWN. This run does not show that the catalog is clean. Run the audit again.`,
+  );
 }
 
-// Exit 1 on a broken row so that a caller can gate on it. An indeterminate row
-// is not a failure.
-if (RESULTS.neither.length > 0) process.exitCode = 1;
+// Exit 1 on a broken row and 3 on an unknown row, so that a caller can gate on
+// the result. Exit 0 only when the audit is complete and no row is broken.
+process.exitCode = exitCode;
