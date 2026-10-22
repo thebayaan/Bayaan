@@ -354,7 +354,6 @@ From the release-build run of the Arabic cases that #313 asked for (`TECH_DEBT_A
 
 | # | Item | Source | Cost-of-delay | Owner input? | Status |
 |---|---|---|---|---|---|
-| 315 | **The iOS Mushaf reader showed blank pages, and a left-to-right swipe went back one page, after the device language changed from Arabic to English between two launches.** A Release simulator build of `c8821263`: launch with `-AppleLanguages (ar)` and open page 50; then launch without the argument (English). The app restores the reader with a blank grey page area, and a left-to-right swipe moves from page 50 to page 49 (a clean English launch moves from page 49 to page 50). The next launch is correct. A language change from Settings → Language was correct. Seen 1 time. **Fix path:** reproduce it on a release build; then check the pager's `inverted={!isRTL}` and its initial index when `I18nManager.isRTL` changes between two launches and the reader is the restored screen. | Sprint 47 close-out (#313 run) | Low — it needs a device-language change while the reader is the restored screen. | N | **OPEN — Bucket B.** |
 
 ## Sprint 48 additions (2026-10-20)
 

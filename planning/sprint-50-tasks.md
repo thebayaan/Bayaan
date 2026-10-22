@@ -249,7 +249,7 @@ the move; widgets read the new group.
 **Test cases:** MSH, ROT, I18N.
 **Fork-discipline flags:** upstream file → ledger row.
 
-- [ ] Task 17
+- [x] Task 17 — #315 reproduced on the test iPhone (2/2) and fixed: the pagers follow the native direction (`components/mushaf/pagerDirection.ts`); after the fix 2/2 PASS
 
 ### Task 18: More iOS owner cases move to the agent (S50.2, #269)
 
