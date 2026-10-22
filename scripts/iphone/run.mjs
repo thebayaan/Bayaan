@@ -19,6 +19,7 @@ import {
 import {join, resolve, basename, dirname} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {homedir} from 'node:os';
+import {fileURLToPath} from 'node:url';
 import {Wda} from './lib/wda.mjs';
 import {resolveUdid, installApp, installedApp} from './lib/device.mjs';
 import {runFlowFile} from './lib/flow-runner.mjs';
@@ -28,7 +29,7 @@ const ROOT = execFileSync(
   'git',
   [
     '-C',
-    dirname(new URL(import.meta.url).pathname),
+    dirname(fileURLToPath(import.meta.url)),
     'rev-parse',
     '--show-toplevel',
   ],
@@ -137,7 +138,10 @@ async function main() {
   process.exitCode = summary.failed ? 1 : 0;
 }
 
-main().catch(err => {
-  console.error(`iphone-device-test: ${err.message}`);
-  process.exit(2);
-});
+// Run only as a command, not on an import (the tests import the helpers).
+if (fileURLToPath(import.meta.url) === resolve(process.argv[1] || '')) {
+  main().catch(err => {
+    console.error(`iphone-device-test: ${err.message}`);
+    process.exit(2);
+  });
+}

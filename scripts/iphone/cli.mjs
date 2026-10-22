@@ -35,6 +35,7 @@ import {
 } from 'node:fs';
 import {join, resolve} from 'node:path';
 import {homedir} from 'node:os';
+import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {Wda} from './lib/wda.mjs';
 import {
@@ -347,7 +348,8 @@ async function main() {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// Run only as a command, not on an import (the tests import the helpers).
+if (fileURLToPath(import.meta.url) === resolve(process.argv[1] || '')) {
   main().catch(err => {
     console.error(`iphone: ${err.message}`);
     if (err.screen) console.error(err.screen);
