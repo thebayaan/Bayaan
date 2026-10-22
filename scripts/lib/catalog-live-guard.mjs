@@ -141,6 +141,23 @@ function changeLines(liveList, bundle) {
   return lines;
 }
 
+const CANNOT_COMPARE =
+  'The live catalog has rows that the script cannot compare.';
+
+/**
+ * `changeLines`, but a malformed live row (for example a null row, or a row
+ * with no `rewayat`) gives one line and not a TypeError. The live data is not
+ * validated, so this must not stop the guard. The decision does not depend on
+ * these lines. Without this, even the force flag could not proceed.
+ */
+function safeChangeLines(liveList, bundle) {
+  try {
+    return changeLines(liveList, bundle);
+  } catch {
+    return [CANNOT_COMPARE];
+  }
+}
+
 const WHY_NOT_SAFE =
   'This script writes only catalog/catalog-v1.json. It adds no history version, ' +
   'does not change the version pointer, and writes no audit line (hard-rule #14).';
@@ -210,7 +227,7 @@ export function decideCatalogOverwrite({
       ? [
           'The live catalog is not a list of reciters, so no comparison is possible.',
         ]
-      : changeLines(liveList, bundle);
+      : safeChangeLines(liveList, bundle);
   if (force) {
     const copy =
       lineage?.version != null

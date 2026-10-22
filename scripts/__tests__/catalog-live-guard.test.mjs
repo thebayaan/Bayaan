@@ -140,6 +140,54 @@ test('an unreadable live catalog is refused', () => {
   assert.equal(d.outcome, 'live-unreadable');
 });
 
+test('a malformed live row does not throw: the guard refuses, and the force flag still works', () => {
+  const cannotCompare =
+    'The live catalog has rows that the script cannot compare.';
+  const malformed = [
+    [null],
+    [{id: 'x'}], // no rewayat
+    [reciter('a'), {id: 'b', rewayat: null}],
+    [reciter('a'), 'not a reciter'],
+  ];
+  for (const live of malformed) {
+    const name = JSON.stringify(live).slice(0, 40);
+    // Without the flag: refused, with the same outcome as for a good live row.
+    const refused = decideCatalogOverwrite({
+      bundle: [reciter('a'), reciter('b')],
+      live,
+      liveVersion: 6,
+    });
+    assert.equal(refused.write, false, name);
+    assert.equal(refused.outcome, 'lineage-unknown', name);
+    assert.ok(refused.lines.includes(cannotCompare), name);
+    assert.ok(
+      refused.lines.join('\n').includes('--force-overwrite-live'),
+      name,
+    );
+
+    // With the lineage of a stale copy: still the same outcome as before.
+    const stale = decideCatalogOverwrite({
+      bundle: [reciter('a'), reciter('b')],
+      live,
+      liveVersion: 6,
+      lineage: {version: 4, checked: 3},
+    });
+    assert.equal(stale.outcome, 'live-newer', name);
+    assert.ok(stale.lines.includes(cannotCompare), name);
+
+    // With the flag: the write goes ahead and the warning stays.
+    const forced = decideCatalogOverwrite({
+      bundle: [reciter('a'), reciter('b')],
+      live,
+      force: true,
+    });
+    assert.equal(forced.write, true, name);
+    assert.equal(forced.outcome, 'forced', name);
+    assert.ok(forced.lines.includes(cannotCompare), name);
+    assert.match(forced.lines.join('\n'), /adds no history version/, name);
+  }
+});
+
 test('the force flag allows the write and keeps the warning', () => {
   const d = decideCatalogOverwrite({
     bundle: [reciter('a')],
