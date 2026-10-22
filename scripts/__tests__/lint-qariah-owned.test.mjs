@@ -3,17 +3,20 @@
 // files the blocking ESLint step lints. Run: node --test scripts/__tests__/lint-qariah-owned.test.mjs
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync, symlinkSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {test} from 'node:test';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 
 import {
   chunkByLength,
+  isDirectRun,
   isLintable,
   parseExcludeList,
   parsePin,
   qariahOwned,
+  unmatchedExcludes,
   writePin,
 } from '../lint-qariah-owned.mjs';
 
@@ -124,6 +127,26 @@ test('chunkByLength: gives an empty list for no item', () => {
   assert.deepEqual(chunkByLength([]), []);
 });
 
+test('unmatchedExcludes: reports a line for a file that is gone, not lintable or on upstream', () => {
+  const tracked = ['services/mine.ts', 'services/other.ts', 'docs/a.md'];
+  const upstream = ['services/other.ts'];
+  const excluded = [
+    'services/mine.ts', // matches: Qariah-owned
+    'services/gone.ts', // not tracked
+    'services/other.ts', // on upstream
+    'docs/a.md', // not lintable
+  ];
+  assert.deepEqual(unmatchedExcludes(tracked, upstream, excluded), [
+    'services/gone.ts',
+    'services/other.ts',
+    'docs/a.md',
+  ]);
+});
+
+test('unmatchedExcludes: reports nothing for an empty exclude list', () => {
+  assert.deepEqual(unmatchedExcludes(['services/mine.ts'], [], []), []);
+});
+
 test('parsePin: reads the first line that is not a comment', () => {
   const text = `# a comment\n\n${SHA_A}  # the pin\n${SHA_B}\n`;
   assert.equal(parsePin(text), SHA_A);
@@ -161,6 +184,35 @@ test('--print-pin prints the SHA of the pin file', () => {
   });
   assert.equal(run.status, 0);
   assert.equal(run.stdout.trim(), parsePin(readFileSync(PIN_FILE, 'utf8')));
+});
+
+test('isDirectRun: true for the module itself, false for another file or no path', () => {
+  const moduleUrl = pathToFileURL(SCRIPT).href;
+  assert.equal(isDirectRun(SCRIPT, moduleUrl), true);
+  assert.equal(isDirectRun(PIN_FILE, moduleUrl), false);
+  assert.equal(isDirectRun(undefined, moduleUrl), false);
+  assert.equal(
+    isDirectRun(join(SCRIPTS_DIR, 'no-such-file.mjs'), moduleUrl),
+    false,
+  );
+});
+
+test('the script runs when a symlinked folder holds it (no silent no-op)', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'lint-qariah-owned-'));
+  try {
+    const link = join(tmp, 'linked-scripts');
+    symlinkSync(SCRIPTS_DIR, link);
+    const run = spawnSync(
+      process.execPath,
+      [join(link, 'lint-qariah-owned.mjs'), '--print-pin'],
+      {encoding: 'utf8'},
+    );
+    assert.equal(run.status, 0);
+    // A silent no-op exits 0 with no output. The SHA proves the script ran.
+    assert.equal(run.stdout.trim(), parsePin(readFileSync(PIN_FILE, 'utf8')));
+  } finally {
+    rmSync(tmp, {recursive: true, force: true});
+  }
 });
 
 test('the script exits 2 with a clear message when the upstream commit is missing', () => {

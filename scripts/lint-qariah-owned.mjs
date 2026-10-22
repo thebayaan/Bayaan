@@ -40,9 +40,10 @@
 // fetches exactly the pinned commit (file names only) in the step before this
 // one. Set QARIAH_UPSTREAM_REF to compare with another ref, for a trial.
 //
-// Warnings (they never fail the run): the pin is not an ancestor of HEAD, and the
-// pin is older than the newest upstream commit in HEAD.
-// A shallow checkout (CI) has no history, so the two pin checks do not run there.
+// Warnings (they never fail the run): the pin is not an ancestor of HEAD, the
+// pin is older than the newest upstream commit in HEAD, and an exclude line
+// that matches no Qariah-owned file. A shallow checkout (CI) has no history,
+// so the two pin checks do not run there.
 //
 // Exit codes: 0 = clean, 1 = ESLint found an error, 2 = the script could not run
 // (no pin, no upstream commit, no ESLint, ESLint crashed).
@@ -52,7 +53,7 @@
 // upstream file for lint.
 
 import {execFileSync, spawnSync} from 'node:child_process';
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -94,6 +95,12 @@ export function qariahOwned(tracked, upstreamFiles, excluded = []) {
   return tracked
     .filter(path => isLintable(path) && !upstream.has(path) && !skip.has(path))
     .sort();
+}
+
+/** The exclude lines that match no Qariah-owned file: stale, or never useful. */
+export function unmatchedExcludes(tracked, upstreamFiles, excluded) {
+  const candidates = new Set(qariahOwned(tracked, upstreamFiles));
+  return excluded.filter(path => !candidates.has(path));
 }
 
 /**
@@ -140,6 +147,22 @@ export function chunkByLength(items, maxChars = 100000) {
   return chunks;
 }
 
+/**
+ * True when this module is the program that Node runs. Both paths go through
+ * realpath: Node resolves a symlink for the module URL but not for argv[1],
+ * so a symlinked parent folder must not turn the script into a silent no-op.
+ */
+export function isDirectRun(argvPath, moduleUrl) {
+  if (!argvPath) return false;
+  try {
+    return (
+      realpathSync(resolve(argvPath)) === realpathSync(fileURLToPath(moduleUrl))
+    );
+  } catch {
+    return false;
+  }
+}
+
 function git(root, args) {
   return execFileSync('git', args, {
     cwd: root,
@@ -183,7 +206,7 @@ function hasCommit(root, ref) {
 function main(argv) {
   const list = argv.includes('--list');
   const fix = argv.includes('--fix');
-  const scriptDir = dirname(fileURLToPath(import.meta.url));
+  const scriptDir = dirname(realpathSync(fileURLToPath(import.meta.url)));
   const pinPath = resolve(scriptDir, PIN_FILE);
   const pinText = existsSync(pinPath) ? readFileSync(pinPath, 'utf8') : '';
   const pin = parsePin(pinText);
@@ -270,6 +293,11 @@ function main(argv) {
   const excluded = existsSync(excludePath)
     ? parseExcludeList(readFileSync(excludePath, 'utf8'))
     : [];
+  for (const path of unmatchedExcludes(tracked, upstreamFiles, excluded)) {
+    warn(
+      `${EXCLUDE_FILE} lists "${path}", which matches no Qariah-owned file. Remove the line.`,
+    );
+  }
   const owned = qariahOwned(tracked, upstreamFiles, excluded);
 
   if (list) {
@@ -314,9 +342,6 @@ function main(argv) {
   return status;
 }
 
-if (
-  process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
+if (isDirectRun(process.argv[1], import.meta.url)) {
   process.exit(main(process.argv.slice(2)));
 }
