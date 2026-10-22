@@ -296,6 +296,19 @@ The durable operational rules distilled + deduplicated from every dated entry th
 
 ## Last updated
 
+2026-10-22 — **Sprint 50 (an agent drives the physical test iPhone) closed. PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) is OPEN (merge it with a merge commit).** Retro: `planning/retro-sprint-50.md`. Handoff: `planning/handoffs/handoff-sprint-50.md`.
+
+Production did not change: Android 3.2.1 (vc2027) at 100%, iOS 3.2.1 (1718) at 100%.
+
+1. **The iPhone driver (#299):** WebDriverAgent on the test iPhone, reached through the CoreDevice USB tunnel. `scripts/iphone-device-test.sh` runs the `.maestro` flows and the case scripts (QP-06, QP-07, QP-08); `scripts/iphone.sh` gives single steps. QP-05, QP-06, QP-07, QP-08, QP-10, QP-12, PLY-04, PLY-06, NTF-01 and NTF-08 are agent cases on iOS now.
+2. **Found by the driver, fixed:** QP-08 (react-native-screens 4.29.0 dropped a tab tap on iOS 26.1+; `patches/react-native-screens+4.29.0.patch`), QP-07 (a 5 s wait on the first play after a launch; `services/audio/ExpoAudioService.ts`), #315 (the reader was blank for one launch after a device-language change; `components/mushaf/pagerDirection.ts`), and three places that VoiceOver could not reach (the sheets, the full player, Browse Reciters).
+3. **Bucket A and the extra groups:** #320, #321/#335, #323, #326, #330, #336 (offset 385), #70 (a)(c), #224, #262, #261, #316, #269, #236, #174, #175, #181, #189, #298. Not merged: #289 (branch `s50-task16`, waits for the owner's portal step); the ops console part is qariah-ops-console PR #21 (open).
+4. **Verification:** Tier 1 green; `/code-review` (high) 8 findings, 7 fixed, 1 → #352; `/security-review` no findings. Tier 2 on the Pixel 3 (release 3474) and the test iPhone (Release 3474, then the #315 fix): smoke 4/4 both, regression 13/13 Android and 15/15 iOS (after two flow fixes), the persisted-data cases (upgrade 3369 → 3474, EDG-01 on a full disk, NTF-05) PASS. New debt: #351 (the Arabic sticky title on Android).
+5. **Betas:** TestFlight `com.qariah.app.beta` 3.2.2 (3490), Delivery UUID `2411f9ac-e751-432a-bbef-3cc07d2343e5`; Play internal versionCode 3490, Edit `09067137031204777808` committed. The Play global versionCode floor is now 3490. Both from `28ee3e00`.
+6. **TECH_DEBT ids:** `qariah-main` PR #664 took #338, so the sprint's driver-speed row is #352; next id #353.
+
+New standing rules (2026-10-22), folded into "iOS build & toolchain", "Verification & testing", "RN / UI component gotchas" and "Process, agents & docs" above.
+
 2026-10-20 — **Sprint 48 (Listen tab: new recitations, and Phase 1 local notifications) closed. PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653) MERGED 2026-10-20 with a merge commit (`6f3c620b`). The ops console change (qariah-ops-console#20) is merged and deployed (production `96bab7e`, 2026-10-20).** Retro: `planning/retro-sprint-48.md`. Handoff: `planning/handoffs/handoff-sprint-48.md`.
 
 Production did not change: Android 3.2.1 (vc2027) at 100% (since 2026-10-19), iOS 3.2.1 (1718) at 100%.

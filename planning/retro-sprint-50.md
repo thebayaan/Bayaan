@@ -46,6 +46,7 @@ was a pre-existing timing race in `hooks/__tests__/adhkarLayoutGate.qariah.test.
 | EDG-02 | NOT RUN: it tests the Mushaf database on a low disk, which this sprint does not change; the upgrade path passed above |
 | #320 | PASS in English. In Arabic the title loses its first letter when it ends in "…" → TECH_DEBT #351 |
 | #323 | PASS: الجزائر, أستراليا, الكاميرون (Algeria, Australia, Cameroon), the same as iOS |
+| LNK-02 (#261 area) | PASS: the 6 links, cold and warm (`/quran/2/255` opens the home tab, as the case expects) |
 | logcat | 0 FATAL, 0 crash-buffer lines, 0 ANR |
 | STB-07, STB-08 (`modules/` trigger) | NOT RUN: the two `modules/*/index.ts` changes only put a comment in an empty function |
 
@@ -59,7 +60,11 @@ was a pre-existing timing race in `hooks/__tests__/adhkarLayoutGate.qariah.test.
 | Now on iOS too | the queue ✕ (PLY-06) and the #271 elapsed-time check, since the full player is no longer one element |
 | #315 | Reproduced 2 of 2 on the Release build (a blank reader, and a swipe to page 49 after Arabic → English); fixed (the pagers follow the native direction); after the fix 2 of 2 PASS (page 50 with text, the swipe to 51); the three Mushaf flows on the fixed build: 3/3 PASS |
 
-Evidence: `~/claude/.scratch/sprint-50/tier2/`.
+**Publish build** 3.2.2 (3490) from `28ee3e00`: on the Pixel, smoke 4/4 and the two Mushaf regression flows PASS, 0
+FATAL, and the reader turns the right way (50 → 51 → 50). The iOS beta cannot install on the test iPhone (App Store
+signing); its app code is the same as the fixed build above.
+
+Evidence: `~/claude/.scratch/sprint-50/tier2/` and `~/claude/.scratch/sprint-50/publish/`.
 
 ## Lessons
 

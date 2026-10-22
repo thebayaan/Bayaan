@@ -33,15 +33,7 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-### Sprint 50 — an agent drives the physical test iPhone; audio for partial uploads; Bucket A sweep
-- **Status:** Active (kickoff 2026-10-21, autonomous run through `qariah-sprint-run`; GATE 1 approved by the owner).
-- **Branch:** `sprint-50-qariah-iphone-driver`, from `qariah-main @ f835f9a7`.
-- **Worktree:** `.claude/worktrees/physical-iphone-testing-00c9fd` under the main checkout.
-- **Stories:** S50.1 iPhone driver (#299, #219, #337) · S50.2 iOS owner cases → agent · S50.3 #320 #321/#335 #323 #326 #330 · S50.4 build floor (#336) · S50.5 ops console #318 #322 #70(b) · S50.6 #70 #224 · S50.7 #262 #261 #315 #316 #269 · S50.8 #289 #236 · S50.9 #174 #175 #298 #189 #181. Plan: `planning/sprint-50-plan.md`.
-- **File footprint:** `scripts/` (new iPhone driver scripts, `catalog-r2-mutate.mjs`, `audit-partial-audio-paths.mjs`, `upload-catalog.mjs`, `triage-lifecycle.mjs`, `publish-to-public.sh`), `.maestro/`, `.claude/skills/qariah-boot-gate-verify/`, `docs/operations/regression-test-plan.md`, `components/reciter-profile/`, `components/listen/`, `components/player/`, `components/mushaf/`, `components/sheets/Mushaf*.tsx`, `services/notifications/`, `services/dataService.ts`, `data/reciterData.ts`, `app/(tabs)/(c.collection)/collection/notes.tsx`, `app.config.ts`, `ios/` entitlements, `scripts/ios-archive.sh`, `package.json` (scripts only), `jest.config.*`, `.github/workflows/`, `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`.
-- **External-state-write claims:** TestFlight `com.qariah.app.beta` (one build) and Play internal (one build); Apple developer account through Xcode automatic signing (the iPhone test-runner App ID and profile; App Group `group.com.qariah.app.beta`); one PR in `qariah-ops-console` (no deploy). No R2 write, no upstream post, no production write.
-- **Reserved counters:** TECH_DEBT #339–#360 (PR #662 owns #331–#337; `qariah-main` PR #664 took #338). `DATA_VERSION` stays 11. `VERSION_CODE_OFFSET` 359 → **385** (2026-10-21, `scripts/generate-version.js`; count 3018 after the bump commit → 3403, above the TestFlight beta floor 3402 and the Play floor 3369; #336).
-- **TestFlight beta:** pending.
+(none)
 
 ---
 
@@ -50,6 +42,16 @@ Every active sprint declares the following at kickoff:
 > Reconstructed 2026-09-01 by the hygiene sweep. Sprints 41–43 each registered themselves only on
 > their own branch, so `qariah-main` read `Closing: (none)` while four branches were in flight — the
 > exact blind spot hard-rule #14 leans on this file to prevent. **Merge order: #264 and #274 MERGED 2026-09-09 and #280 MERGED 2026-10-05 (all moved to "Closed" below) → #583 (Sprint 45) MERGED 2026-10-18 (merge commit `fac47aa2`) → #617 (Sprint 46) MERGED 2026-10-18 (merge commit `ee9d4fdd`) → #628 (Sprint 47) MERGED 2026-10-19 (merge commit `79511c29`) → #638 (Sprint 47 Arabic follow-up) MERGED 2026-10-19 (merge commit `c8821263`). #284 CLOSED UNMERGED 2026-10-20 (owner).**
+
+### Sprint 50 — an agent drives the physical test iPhone; audio for partial uploads; Bucket A sweep
+- **Status:** Closing — closed 2026-10-22; PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) OPEN, awaiting the owner's merge (merge commit). Kickoff 2026-10-21, autonomous run through `qariah-sprint-run`; GATE 1 approved by the owner.
+- **Branch:** `sprint-50-qariah-iphone-driver`, from `qariah-main @ f835f9a7`.
+- **Worktree:** `.claude/worktrees/physical-iphone-testing-00c9fd` under the main checkout.
+- **Stories:** S50.1 iPhone driver (#299, #219, #337) · S50.2 iOS owner cases → agent · S50.3 #320 #321/#335 #323 #326 #330 · S50.4 build floor (#336) · S50.5 ops console #318 #322 #70(b) · S50.6 #70 #224 · S50.7 #262 #261 #315 #316 #269 · S50.8 #289 #236 · S50.9 #174 #175 #298 #189 #181. Plan: `planning/sprint-50-plan.md`.
+- **File footprint:** `scripts/` (new iPhone driver scripts, `catalog-r2-mutate.mjs`, `audit-partial-audio-paths.mjs`, `upload-catalog.mjs`, `triage-lifecycle.mjs`, `publish-to-public.sh`), `.maestro/`, `.claude/skills/qariah-boot-gate-verify/`, `docs/operations/regression-test-plan.md`, `components/reciter-profile/`, `components/listen/`, `components/player/`, `components/mushaf/`, `components/sheets/Mushaf*.tsx`, `services/notifications/`, `services/dataService.ts`, `data/reciterData.ts`, `app/(tabs)/(c.collection)/collection/notes.tsx`, `app.config.ts`, `ios/` entitlements, `scripts/ios-archive.sh`, `package.json` (scripts only), `jest.config.*`, `.github/workflows/`, `DIVERGENCE_LEDGER.md`, `TECH_DEBT.md`.
+- **External-state-write claims:** TestFlight `com.qariah.app.beta` (one build) and Play internal (one build); Apple developer account through Xcode automatic signing (the iPhone test-runner App ID and profile; App Group `group.com.qariah.app.beta`); one PR in `qariah-ops-console` (no deploy). No R2 write, no upstream post, no production write.
+- **Reserved counters:** TECH_DEBT #339–#360 (PR #662 owns #331–#337; `qariah-main` PR #664 took #338). `DATA_VERSION` stays 11. `VERSION_CODE_OFFSET` 359 → **385** (2026-10-21, `scripts/generate-version.js`; count 3018 after the bump commit → 3403, above the TestFlight beta floor 3402 and the Play floor 3369; #336).
+- **TestFlight beta:** `com.qariah.app.beta` 3.2.2 (3490), Delivery UUID `2411f9ac-e751-432a-bbef-3cc07d2343e5`, from `28ee3e00`. **Play internal:** versionCode 3490, Edit `09067137031204777808` committed (sent for review). The Play global versionCode floor is now 3490, and the TestFlight beta floor is 3490.
 
 ### Sprint 43 — RFC-020 composable Search filters + mini-player a11y + signals triage
 - **Status:** Closed 2026-07-20 — PR [#284](https://github.com/omar-zarka/qariah-v2/pull/284) **CLOSED UNMERGED 2026-10-20** (owner decision: out of the 3.3.0 bundle, TECH_DEBT #186; RFC-020 is to be done again later on upstream's new search). It was OPEN and CONFLICTING (2026-10-04). Its base is now `qariah-main`; it was stacked on `sprint-42-qariah-launch-hardening` until #274 merged. Branch `sprint-43-qariah-search-filters` (`f4b383f9`). As of 2026-09-01: **125 ahead / 44 behind**.

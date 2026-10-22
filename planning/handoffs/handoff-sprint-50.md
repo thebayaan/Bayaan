@@ -2,13 +2,24 @@
 
 ## Status
 
-**<!-- STATUS -->**
+**PARTIAL — closed 2026-10-22; PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) OPEN, awaiting your merge
+(merge commit). The internal betas 3.2.2 (3490) are uploaded on both platforms. Everything in the approved scope landed
+except #289 (the beta App Group), which waits for your Apple Developer portal step.**
 
 **What Omar must do:**
-<!-- OWNER -->
+1. **Merge PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) with a merge commit** (never a squash), after
+   `gh pr checks 668` shows every check as pass.
+2. **#289 portal step** (checked 2026-10-22 10:10 PDT: still MISSING). In the Apple Developer portal, add the App Group
+   `group.com.qariah.app.beta` to the App IDs `com.qariah.app.beta`, `com.qariah.app.beta.share-extension` and
+   `com.qariah.app.beta.widget` (the Parts A and B that I gave you on 2026-10-21). Then reply "go": an agent merges
+   branch `s50-task16`, builds, and checks the data move on the test iPhone.
+3. **Merge and deploy [omar-zarka/qariah-ops-console#21](https://github.com/omar-zarka/qariah-ops-console/pull/21)**
+   (`npm run deploy` from a clean `main`). It closes #318, #322 and #70 (b).
+4. **Test the betas** with the owner cases below (about 3 h).
+5. **Decide the GATE 2 items** in "Owner decisions".
 
 **Where:**
-- Branch `sprint-50-qariah-iphone-driver`; PR <!-- PR -->.
+- Branch `sprint-50-qariah-iphone-driver`; PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668).
 - Plan `planning/sprint-50-plan.md`; tasks `planning/sprint-50-tasks.md`; retro `planning/retro-sprint-50.md`;
   driver probe `planning/sprint-50-iphone-driver-probe.md`.
 - #289 code: branch `s50-task16` (tip `05d2c6f7`), not merged.
@@ -43,7 +54,14 @@ Per story, with commits: `planning/retro-sprint-50.md` → "What landed".
 
 ## What did not land
 
-<!-- NOT LANDED -->
+- **#289** (the beta App Group): the code is on branch `s50-task16` (reviewed), held for the portal step (owner item 2).
+- **The ops console deploy** (#318, #322, #70 (b)): PR #21 is open (owner item 3).
+- **#70 (a)(c) cannot show on a device yet:** no live catalog entry has `audio_path: 'suffixed'` until the ops console
+  deploys; unit tests cover the branch, and the existing partial cards play (LST-06).
+- **Not run at Tier 2:** EDG-02 (it tests the Mushaf database on a low disk, which this sprint does not change) and
+  STB-07/STB-08 (the two `modules/*/index.ts` changes only put a comment in an empty function).
+- **New defect, not fixed:** #351 (on Android in Arabic, the sticky title of a reciter profile loses its first
+  letter when the name ends in "…").
 
 ## Owner decisions (GATE 2)
 
@@ -99,7 +117,16 @@ implementers; the react-native-screens 4.29.0 tab-selection patch.
 
 ## Boot-gate result
 
-<!-- BOOTGATE -->
+Tier 2 release gate: PASS on both platforms (case table: `planning/retro-sprint-50.md` → "Verification").
+- **Android** (Pixel 3, release 3474 from `60a4378e`): smoke 4/4, regression 13/13, the persisted-data cases (upgrade
+  3369 → 3474, EDG-01 on a full disk, NTF-05/#330), LNK-02, #320 (English), #323; logcat 0 FATAL, 0 ANR. The publish
+  build 3490 (`28ee3e00`) then passed smoke 4/4 and the two Mushaf regression flows on the Pixel, 0 FATAL, and its
+  reader turns the right way.
+- **iOS** (test iPhone 15 Pro, iOS 27, Release 3474 from `5d5d8ca6`, driven by the new driver): smoke 4/4, regression
+  15/15 after two flow fixes (`7a58fb5a`), QP-06, QP-07 and QP-08 PASS; #315 reproduced 2/2, fixed, 2/2 PASS, and the
+  three Mushaf flows 3/3 on the fixed build. The 3490 beta itself is not installable on the test iPhone (App Store
+  signing); its app code is the same as the fixed build.
+- BrowserStack: not run (no minutes). Evidence: `~/claude/.scratch/sprint-50/tier2/` and `~/claude/.scratch/sprint-50/publish/`.
 
 ## Owner test cases
 
@@ -121,8 +148,19 @@ Owner test cases for the Sprint 50 betas (about 3 h, plus the STB-02 soak of 2 h
 
 ## Builds
 
-<!-- BUILDS -->
+- **iOS:** TestFlight `com.qariah.app.beta` 3.2.2 (3490), Delivery UUID `2411f9ac-e751-432a-bbef-3cc07d2343e5`, QF
+  prelive, built from `28ee3e00` (archive
+  `~/Library/Developer/Xcode/Archives/2026-10-22/Qariah-beta-3.2.2-3490.xcarchive`).
+- **Android:** Play internal versionCode 3490, Edit `09067137031204777808` committed and sent for review (no "NOT in
+  review" warning), QF prelive, built from `28ee3e00`. AAB `~/qariah-releases/qariah-3.2.2-3490-28ee3e00.aab` (APK
+  beside it). The Play global versionCode floor is now 3490, so a future `hotfix/3.2.0-anr-splash` build must derive
+  above 3490.
+- **Stamp (Step 14b):** this build fixes no filed GitHub issue (its fixes are TECH_DEBT rows and defects that the driver
+  found), so `stamp-fixed-in.mjs` stamped nothing. 3490 is in `engagement.buildsToWatch`.
 
 ## External writes
 
-<!-- EXTERNAL -->
+- TestFlight `com.qariah.app.beta` 3490 and Play internal 3490 (above).
+- `origin/sprint-50-qariah-iphone-driver` pushed; PR #668 opened.
+- qariah-ops-console PR #21 (opened earlier in the sprint; not merged, not deployed).
+- No R2 write, no upstream PR, no production change.
