@@ -2,8 +2,9 @@ name: Lint & Typecheck
 
 # Inherited from Bayaan, where the branches are main/develop. Qariah's are
 # qariah-main and release/**, so GitHub never ran this gate on the fork (the
-# same bug test.yml had). TypeScript and the JS duplicate-key check block;
-# Prettier and the full ESLint run stay advisory below.
+# same bug test.yml had). TypeScript, the JS duplicate-key check and ESLint on
+# the files that Qariah owns block; Prettier and the full ESLint run stay
+# advisory below.
 on:
   push:
     branches: [qariah-main, 'release/**', 'hotfix/**']
@@ -31,8 +32,12 @@ concurrency:
 
 jobs:
   check:
-    # Only TypeScript and the duplicate-key check block. Prettier and the full
-    # ESLint run are advisory (see below), so the name says so.
+    # TypeScript, the duplicate-key check and ESLint on the Qariah-owned files
+    # block. Prettier and the full ESLint run are advisory (see below).
+    # Do not rename this job: the name is a required status check of
+    # `qariah-main` (scripts/configure-branch-protection.sh). A rename leaves
+    # every pull request waiting for a check that never reports. To rename it,
+    # change that script and run it in the same change.
     name: TypeScript + duplicate keys (blocking); Prettier, ESLint (advisory)
     runs-on: ubuntu-latest
     steps:
@@ -91,6 +96,32 @@ jobs:
           --ignore-pattern 'android/'
           --ignore-pattern '.claude/worktrees/'
           . .claude/hooks
+
+      # Blocking (Sprint 50, TECH_DEBT #236). ESLint on the files that Qariah
+      # owns: the tracked files that are not on upstream/develop. A file that
+      # exists upstream is never linted here, even when Qariah changed it, so
+      # nobody edits an upstream file for lint (fork economics). The full
+      # ESLint step above stays advisory for that reason.
+      #
+      # The ownership test reads only the file names of the upstream tree. The
+      # checkout above is shallow, so this step fetches the tree names alone
+      # (no file contents). The upstream-sync workflow uses the same remote.
+      # Three tries, then the step fails: a missing upstream tree must not
+      # turn the gate off.
+      - name: Fetch the upstream file names
+        if: success() || failure()
+        run: |
+          git remote add upstream https://github.com/thebayaan/Bayaan.git
+          for attempt in 1 2 3; do
+            git fetch --no-tags --depth=1 --filter=blob:none upstream develop && exit 0
+            echo "Fetch attempt $attempt failed." >&2
+            sleep $((attempt * 5))
+          done
+          exit 1
+
+      - name: ESLint (Qariah-owned files)
+        if: success() || failure()
+        run: node scripts/lint-qariah-owned.mjs
 
       - name: TypeScript
         if: success() || failure()
