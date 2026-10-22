@@ -426,10 +426,18 @@ export class FlowRunner {
         const sel = normalizeSelector(a.element);
         const direction = String(a.direction || 'DOWN').toUpperCase();
         const end = Date.now() + Number(a.timeout ?? 20000);
+        let lastCenterY = null;
         for (;;) {
           const {nodes, screen} = await this.wda.snapshot();
           const node = findOne(nodes, sel, screen);
           if (node && (!a.centerElement || nearCenter(node, screen))) return;
+          // Centering is best effort (as in Maestro): at the end of a list the element
+          // cannot move to the middle. When a centering swipe does not move it, accept it.
+          if (node && a.centerElement) {
+            const y = center(node.rect).y;
+            if (lastCenterY !== null && Math.abs(y - lastCenterY) < 2) return;
+            lastCenterY = y;
+          }
           if (Date.now() > end) {
             const err = new FlowError(
               `not visible after scrolling: ${JSON.stringify(sel)}`,
