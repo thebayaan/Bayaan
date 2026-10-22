@@ -104,7 +104,7 @@ The rule: a change's functionality is proven by the layer that catches its bug c
 | Script tests (`scripts/__tests__/*.test.mjs`, `node --test`; Jest does not collect them) | `npm run test:scripts` |
 | Lint | `npm run lint` |
 | Branding-conformance | the grep in `qariah-post-sprint` Step 12 |
-| URL-leak guard | `./scripts/check-url-leaks.sh` (also runs in CI on every PR and every push to `qariah-main`: `url-leak-guard.yml`; authoritative all-history gate: `scripts/publish-to-public.sh --dry-run`) |
+| URL-leak guard | `./scripts/check-url-leaks.sh` (fails on a storage-origin token, a secret shape such as a private key or a PostHog key, and a storage-provider host that is not a placeholder; also runs in CI on every PR and every push to `qariah-main`: `url-leak-guard.yml`; authoritative all-history gate: `scripts/publish-to-public.sh --dry-run`) |
 | Version sync | `node scripts/verify-version-sync.js` |
 | Boot-gate (lite, per-task) | one debug launch on the booted platform — NOT the skill |
 | Boot-gate (full) | invoke `qariah-boot-gate-verify` `variant: release, platforms: both` |

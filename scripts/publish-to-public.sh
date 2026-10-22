@@ -12,7 +12,8 @@
 #   5. INJECTS placeholder catalog/fallback/timestamp data so the tree still builds + runs.
 #   5b. OVERLAYS the Qariah public doc set (README + SECURITY from scripts/oss-docs/) over the
 #       Bayaan-inherited versions; strips the dropped/internal community + ops docs + workflows.
-#   6. HARD-GATES: aborts if ANY storage-origin token survives anywhere in history.
+#   6. HARD-GATES: aborts if ANY storage-origin token, secret shape (private key, PostHog or
+#      Sentry key, vendor key) or non-placeholder storage-provider host survives in history.
 #
 # Runtime catalog/CDN URLs are NOT in source at all — they live in EXPO_PUBLIC_* env vars
 # (see .env.example). So there is nothing to redact in config/branding.js; this script's
@@ -153,6 +154,34 @@ SCRIPT_OPS_TOKENS='qariah-storage|qariah-audio|r2\.dev|b862a6da5618|pub-df67a0b9
 
 # Tokens that must NOT survive anywhere in the published history (the hard gate):
 GATE_TOKENS='qariah-storage|qariah-audio|r2\.dev|b862a6da5618|pub-df67a0b98f'
+
+# TECH_DEBT #181: the gate must not depend on the literal list above. A future hardcoded
+# secret or storage host would pass a list that does not name it. Two more checks make the
+# gate self-enforcing. MIRRORED in check-url-leaks.sh (a test keeps the two copies equal:
+# scripts/__tests__/check-url-leaks.test.mjs).
+#
+# 1. Secret shapes. DETECT-ONLY: no redaction rule can rewrite a secret that nobody knows
+#    yet, so a match aborts the publish. A private key header, a PostHog project key
+#    (phc_), a Sentry DSN, and the vendor key formats AWS, GitHub, Slack, Anthropic, Stripe.
+GATE_SECRET_PATTERNS='-----BEGIN [A-Z ]*PRIVATE KEY-----(\\n|\\r|[[:space:]]*$)|phc_[A-Za-z0-9]{30,}|https://[0-9a-f]{16,}@[A-Za-z0-9.-]*sentry\.io|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|xox[baprs]-[A-Za-z0-9-]{10,}|sk-ant-[A-Za-z0-9_-]{20,}|sk_live_[A-Za-z0-9]{16,}'
+# 2. A host on a storage provider. It is a leak unless it is on the allow list below.
+#    (r2.dev is not here: GATE_TOKENS blocks it, even for a placeholder name.)
+GATE_STORAGE_HOST_RE='https?://[A-Za-z0-9._-]+\.(r2\.cloudflarestorage\.com|wasabisys\.com|amazonaws\.com|backblazeb2\.com|digitaloceanspaces\.com|blob\.core\.windows\.net|storage\.googleapis\.com)'
+# Not a leak, and tested against the host only: (a) the provider's own generic endpoint,
+# the same for every customer (s3.wasabisys.com, s3.us-east-1.amazonaws.com); (b) an
+# explicit placeholder name. Add a name here ONLY when it is a placeholder.
+GATE_STORAGE_HOST_ALLOW='^(s3([.-][a-z0-9-]+)*\.(wasabisys|amazonaws)\.com|(your-|YOUR_|example|placeholder|my-bucket|bucket-name)[A-Za-z0-9_.-]*)$'
+
+# Print each URL on a storage-provider host that is not on the allow list, as
+# `<git grep location>:<url>`. The arguments go to `git grep` after the pattern:
+# revisions, then `--`, then pathspecs.
+storage_host_leaks() {
+  local line host
+  git grep -nIoE -e "${GATE_STORAGE_HOST_RE}" "$@" 2>/dev/null | while IFS= read -r line; do
+    host="${line##*://}"
+    [[ "${host}" =~ ${GATE_STORAGE_HOST_ALLOW} ]] || printf '%s\n' "${line}"
+  done || true
+}
 
 # ── Pre-flight ────────────────────────────────────────────────────────────────
 command -v git-filter-repo >/dev/null 2>&1 || { red "Install git-filter-repo: brew install git-filter-repo"; exit 1; }
@@ -335,16 +364,30 @@ green "    ✓ workspace docs + ops scripts stripped"
 # Capture to a variable — do NOT pipe `git grep` into `head` inside the `if`: with
 # `pipefail`, grep getting SIGPIPE from an early-closing head makes the pipeline report
 # non-zero and the `if` wrongly take the clean branch, masking a real leak.
-cyan "==> Gate 4/4: no storage-origin tokens in ANY commit"
+cyan "==> Gate 4/4: no storage-origin token, secret shape or storage host in ANY commit"
 LEAKS="$(git grep -nIE "${GATE_TOKENS}" $(git rev-list --all) -- 2>/dev/null || true)"
+# Names only (-l): the value of a secret must not reach the terminal or a log. `-e` is
+# required: the pattern starts with `-----BEGIN`, which git grep would read as an option.
+SECRET_FILES="$(git grep -lIE -e "${GATE_SECRET_PATTERNS}" $(git rev-list --all) -- 2>/dev/null || true)"
+HOST_LEAKS="$(storage_host_leaks $(git rev-list --all) --)"
 if [[ -n "${LEAKS}" ]]; then
   LEAK_LINES="$(printf '%s\n' "${LEAKS}" | wc -l | tr -d ' ')"
   red "❌ LEAK: storage-origin token survived in history (${LEAK_LINES} lines, first 30 shown). Aborting — nothing pushed."
   printf '%s\n' "${LEAKS}" | head -30
+fi
+if [[ -n "${SECRET_FILES}" ]]; then
+  red "❌ LEAK: a secret shape survived in history (file names only, first 30 shown). Aborting — nothing pushed."
+  printf '%s\n' "${SECRET_FILES}" | head -30
+fi
+if [[ -n "${HOST_LEAKS}" ]]; then
+  red "❌ LEAK: a storage-provider host that is not a placeholder survived in history (first 30 shown). Aborting — nothing pushed."
+  printf '%s\n' "${HOST_LEAKS}" | head -30
+fi
+if [[ -n "${LEAKS}${SECRET_FILES}${HOST_LEAKS}" ]]; then
   red "   Inspect the build at ${WORK_DIR}; fix strip/redact lists; re-run."
   exit 1
 fi
-green "    ✓ no storage-origin tokens in any commit"
+green "    ✓ no storage-origin token, secret shape or storage host in any commit"
 
 if [[ ${DRY} -eq 1 ]]; then
   green "==> Dry-run complete. Built clean tree at ${WORK_DIR}"
