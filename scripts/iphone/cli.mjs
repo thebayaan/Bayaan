@@ -16,6 +16,7 @@
 //   scripts/iphone.sh tree [--all]               the visible elements (type, id, label, value)
 //   scripts/iphone.sh screenshot <file.png>
 //   scripts/iphone.sh a11y <file.png>            screenshot with a box on each VoiceOver element
+//   scripts/iphone.sh record <dir> [--seconds 5] [--fps 30]   frames of the screen + a contact sheet
 //   scripts/iphone.sh home | lock | unlock
 //   scripts/iphone.sh alert                      the system alert text and buttons, if any
 //   scripts/iphone.sh alert accept|dismiss ["<button>"]
@@ -32,6 +33,7 @@ import {
   writeFileSync,
   mkdirSync,
   unlinkSync,
+  readdirSync,
 } from 'node:fs';
 import {join, resolve} from 'node:path';
 import {homedir} from 'node:os';
@@ -238,6 +240,57 @@ async function main() {
       const file = resolve(pos[0] || `iphone-${Date.now()}.png`);
       await wda.screenshot(file);
       console.log(file);
+      return;
+    }
+    case 'record': {
+      // Records the screen through the WebDriverAgent MJPEG stream (devicectl cannot record
+      // this phone). Writes one JPEG for each frame and a contact sheet, for a frame count
+      // such as the rotation check of QP-10. Needs ffmpeg (and ImageMagick for the sheet).
+      const dir = resolve(pos[0] || `iphone-record-${Date.now()}`);
+      const seconds = Number(opt.seconds ?? 5);
+      const fps = Number(opt.fps ?? 30);
+      mkdirSync(dir, {recursive: true});
+      await wda.settings({
+        mjpegServerFramerate: fps,
+        mjpegScalingFactor: Number(opt.scale ?? 50),
+        mjpegServerScreenshotQuality: 60,
+      });
+      execFileSync(
+        'ffmpeg',
+        [
+          '-loglevel',
+          'error',
+          '-f',
+          'mjpeg',
+          '-i',
+          wda.mjpegUrl(),
+          '-t',
+          String(seconds),
+          '-fps_mode',
+          'passthrough',
+          '-q:v',
+          '3',
+          join(dir, 'frame-%04d.jpg'),
+        ],
+        {stdio: 'inherit', timeout: (seconds + 30) * 1000},
+      );
+      const frames = readdirSync(dir)
+        .filter(f => /^frame-\d+\.jpg$/.test(f))
+        .sort();
+      if (opt.sheet !== 'false' && frames.length > 0) {
+        execFileSync('magick', [
+          'montage',
+          ...frames.map(f => join(dir, f)),
+          '-tile',
+          '10x',
+          '-geometry',
+          '+2+2',
+          '-resize',
+          '160x',
+          join(dir, 'contact-sheet.jpg'),
+        ]);
+      }
+      console.log(`${frames.length} frames in ${seconds} s → ${dir}`);
       return;
     }
     case 'a11y': {

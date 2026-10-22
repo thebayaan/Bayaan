@@ -314,6 +314,16 @@ export class Wda {
     return this.s('POST', '/wda/apps/state', {bundleId});
   }
 
+  /** Sets WebDriverAgent settings (for example the MJPEG stream rate and size). */
+  async settings(values) {
+    return this.s('POST', '/appium/settings', {settings: values});
+  }
+
+  /** The URL of the MJPEG screen stream (port 9100) through the same tunnel. */
+  mjpegUrl(port = Number(process.env.QARIAH_WDA_MJPEG_PORT || 9100)) {
+    return this.url().replace(/:\d+$/, `:${port}`);
+  }
+
   async orientation(value) {
     if (value == null) return this.s('GET', '/orientation');
     return this.s('POST', '/orientation', {orientation: value});
