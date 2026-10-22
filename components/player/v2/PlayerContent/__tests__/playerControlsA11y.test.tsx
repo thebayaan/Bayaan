@@ -78,13 +78,102 @@ jest.mock('@/components/Icons', () => {
     RepeatOneIcon: View,
     QueueIcon: View,
     AmbientIcon: View,
+    HeartIcon: View,
+    MicrophoneIcon: View,
   };
 });
 
 jest.mock('@expo/vector-icons', () => {
   const {View} = require('react-native');
-  return {Ionicons: View};
+  return {Ionicons: View, Entypo: View, Feather: View};
 });
+
+// Header and TrackInfo (the close, "more" and love buttons).
+let mockLoved = false;
+const mockToggleTrackLoved = jest.fn();
+
+jest.mock('@/hooks/useLoved', () => ({
+  useLoved: () => ({
+    isTrackLoved: () => mockLoved,
+    toggleTrackLoved: mockToggleTrackLoved,
+  }),
+}));
+
+jest.mock('expo-symbols', () => {
+  const {View} = require('react-native');
+  return {SymbolView: View};
+});
+
+// TrackInfo takes its Pressable from gesture-handler; the RN one has the
+// same press and accessibility props.
+jest.mock('react-native-gesture-handler', () => {
+  const {Pressable} = require('react-native');
+  return {Pressable};
+});
+
+jest.mock('react-native-reanimated', () => {
+  const {View} = require('react-native');
+  return {
+    __esModule: true,
+    default: {View},
+    useSharedValue: (value: number) => ({value}),
+    useAnimatedStyle: () => ({}),
+    withSpring: (value: number) => value,
+  };
+});
+
+jest.mock('@shopify/react-native-skia', () => {
+  const {View} = require('react-native');
+  const paint = {setColorFilter: () => undefined};
+  return {
+    Canvas: View,
+    Paragraph: View,
+    Group: View,
+    BlendMode: {SrcIn: 0},
+    useFonts: () => null,
+    Skia: {
+      Paint: () => paint,
+      Color: () => 0,
+      ColorFilter: {MakeBlend: () => ({})},
+    },
+  };
+});
+
+jest.mock('@/hooks/useResponsive', () => ({
+  useResponsive: () => ({isTablet: false}),
+}));
+
+jest.mock('@/hooks/useReciterNavigation', () => ({
+  useReciterNavigation: () => ({navigateToReciterProfile: jest.fn()}),
+}));
+
+jest.mock('@/components/ReciterImage', () => {
+  const {View} = require('react-native');
+  return {ReciterImage: View};
+});
+
+jest.mock('@/services/dataService', () => ({
+  formatAyahRange: () => '',
+  getReciterById: () => Promise.resolve(null),
+  getSurahMetadataSync: () => undefined,
+}));
+
+jest.mock('@/store/reciterStore', () => ({
+  // @ts-expect-error jest.mock() factory: TS annotations are banned by babel-jest
+  useReciterStore: selector => selector({isInitialized: false}),
+}));
+
+jest.mock('@/services/rewayah/RewayahIdentity', () => ({
+  getShortLabel: () => '',
+}));
+
+jest.mock('@/hooks/useCurrentTrackRewayah', () => ({
+  useCurrentTrackResolvedRewayah: () => null,
+}));
+
+jest.mock('@/components/player/v2/recitationStyle', () => ({
+  getRecitationStyleLabel: () => '',
+}));
 
 jest.mock('expo-glass-effect', () => {
   const {View} = require('react-native');
@@ -116,6 +205,8 @@ jest.mock('@/i18n/qariahIosLanguage', () => ({
 import {Controls} from '../PlaybackControls/Controls';
 import {ProgressBar} from '../PlaybackControls/ProgressBar';
 import {ControlButtons} from '../ControlButtons';
+import {Header} from '../Header';
+import {TrackInfo} from '../TrackInfo';
 
 function controlButtons(
   overrides: Partial<React.ComponentProps<typeof ControlButtons>> = {},
@@ -139,6 +230,8 @@ describe('full player controls: labels for screen readers (Sprint 50 Task 20)', 
   beforeEach(() => {
     jest.clearAllMocks();
     mockState.playback.state = 'paused';
+    mockState.playback.rate = 1;
+    mockLoved = false;
     mockState.settings.repeatMode = 'none';
     mockState.settings.sleepTimerEnd = null;
   });
@@ -182,6 +275,7 @@ describe('full player controls: labels for screen readers (Sprint 50 Task 20)', 
     ['player-sleep-timer', 'Sleep Timer'],
     ['player-locate-verse', 'Follow Along'],
     ['player-queue-button', 'Queue'],
+    ['player-speed', 'Playback Speed'],
   ])('labels the button %s "%s"', (testID, label) => {
     const {getByTestId} = render(controlButtons());
     const button = getByTestId(testID);
@@ -242,5 +336,38 @@ describe('full player controls: labels for screen readers (Sprint 50 Task 20)', 
     const slider = getByTestId('player-progress');
     expect(slider.props.accessibilityLabel).toBe('Playback position');
     expect(slider.props.accessibilityRole).toBe('adjustable');
+  });
+
+  it('gives the speed button the speed as its value', () => {
+    mockState.playback.rate = 1.5;
+    const {getByTestId} = render(controlButtons());
+    expect(getByTestId('player-speed').props.accessibilityValue).toEqual({
+      text: '1.5x',
+    });
+  });
+
+  it.each([
+    ['player-close', 'Close'],
+    ['player-more', 'More options'],
+  ])('labels the header button %s "%s"', (testID, label) => {
+    const {getByTestId} = render(<Header onOptionsPress={jest.fn()} />);
+    const button = getByTestId(testID);
+    expect(button.props.accessibilityLabel).toBe(label);
+    expect(button.props.accessibilityRole).toBe('button');
+  });
+
+  it('labels the love button with what a tap does', () => {
+    const {getByTestId, rerender} = render(<TrackInfo />);
+    const love = getByTestId('player-love');
+    expect(love.props.accessibilityLabel).toBe('Add to loved');
+    expect(love.props.accessibilityRole).toBe('button');
+    fireEvent.press(love);
+    expect(mockToggleTrackLoved).toHaveBeenCalledTimes(1);
+
+    mockLoved = true;
+    rerender(<TrackInfo />);
+    expect(getByTestId('player-love').props.accessibilityLabel).toBe(
+      'Remove from loved',
+    );
   });
 });

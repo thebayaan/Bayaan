@@ -133,6 +133,10 @@ export const ControlButtons: React.FC<ControlButtonsProps> = ({
 
       <Pressable
         onPress={onSpeedPress}
+        accessibilityRole="button" // @ai
+        accessibilityLabel={t('sheets:playbackSpeed.title')} // @ai
+        accessibilityValue={{text: localizeDigits(`${playbackRate}x`)}} // @ai
+        testID="player-speed" // @ai
         style={[
           styles.button,
           playbackRate !== 1 && {backgroundColor: activeBackgroundColor},

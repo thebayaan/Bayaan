@@ -1712,3 +1712,11 @@ On the test iPhone, the accessibility tree of the full player showed no label fo
 | `components/player/v2/PlayerContent/__tests__/playerControlsA11y.test.tsx` (NEW) | Each control has its label, role and `testID`; play/pause says "Pause" while playing and "Play" after a pause tap; the repeat value for each mode; the `selected` state of the sleep timer and Follow Along; the slider label and role | Regression guard | ❌ No | Local-only | 50 |
 
 Not changed: the iPad full player (`components/player/v2/TabletPlayer.tsx`) has its own controls with the same gap (no `accessibilityLabel` in the file); it is a follow-up. The Mushaf player bar already has labels.
+
+**Review follow-ups (Low findings of the Task 13/20 review).** On the test iPhone, Close, More and the heart had a name only from their SF Symbol (iOS 26+ glass); on Android and iOS < 26 they draw a vector-icon glyph and had no name.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/player/v2/PlayerContent/Header.tsx` (upstream; byte-identical to upstream before this change) | `useTranslation`; role, label and `testID` on the close button (`common:actions.close`, `player-close`) and the "…" button (`home:surahItem.moreOptions` "More options", the label of the same options button on a surah row; `player-more`) | Same as Task 20 | ✅ Yes (same PR) | Local-only | 50 |
+| `components/player/v2/PlayerContent/TrackInfo.tsx` (upstream; Qariah lines) | `useTranslation`; role, label and `testID="player-love"` on both love buttons (glass and frosted). The label says what a tap does: `sheets:homeCardOptions.addToLoved` / `removeFromLoved`. `AdditionalControls/LoveButton.tsx` is not changed: no file renders it | Same | ✅ Yes (same PR) | Local-only | 50 |
+| `components/player/v2/PlayerContent/ControlButtons/index.tsx` (upstream; Qariah lines) | The speed button: role, label `sheets:playbackSpeed.title`, `accessibilityValue` = the visible text (`1x`), `testID="player-speed"` | Before, the screen reader read only "1x" | ✅ Yes (same PR) | Local-only | 50 |
