@@ -265,8 +265,13 @@ export class FlowRunner {
       case 'launchApp': {
         const a = args || {};
         if (a.clearState) await this.clearState();
-        else if (a.stopApp !== false)
-          await this.wda.terminate(this.bundleId).catch(() => null);
+        else if (a.stopApp === false) {
+          // Maestro keeps a running app as it is. XCUITest `launch` would start it again,
+          // so bring the running app to the front instead.
+          await this.wda.activate(a.appId || this.bundleId);
+          await sleep(1500);
+          return;
+        } else await this.wda.terminate(this.bundleId).catch(() => null);
         await this.wda.launch(
           a.appId || this.bundleId,
           a.arguments
