@@ -8,7 +8,7 @@ except #289 (the beta App Group), which waits for your Apple Developer portal st
 
 **What Omar must do:**
 1. ~~Merge PR #668~~ — done 2026-10-23 (`6af73748`), after every check passed.
-2. **#289 portal step** (checked 2026-10-22 10:10 PDT: still MISSING). In the Apple Developer portal, add the App Group
+2. ~~#289 portal step~~ — done 2026-10-23 (the owner); the data move passed on the test iPhone, branch `qariah/289-beta-app-group`. (Checked 2026-10-22 10:10 PDT: still MISSING.) In the Apple Developer portal, add the App Group
    `group.com.qariah.app.beta` to the App IDs `com.qariah.app.beta`, `com.qariah.app.beta.share-extension` and
    `com.qariah.app.beta.widget` (the Parts A and B that I gave you on 2026-10-21). Then reply "go": an agent merges
    branch `s50-task16`, builds, and checks the data move on the test iPhone.
