@@ -238,7 +238,7 @@ the move; widgets read the new group.
 **Test cases:** WID, STB, UPG, LNK-02; trigger STB, PERF.
 **Fork-discipline flags:** native config; Apple developer account write.
 
-- [ ] Task 16
+- [x] Task 16 — branch `qariah/289-beta-app-group` (2026-10-23, after the owner's portal step); the data move PASS on the test iPhone (switches and page 50 kept; the move runs once)
 
 ### Task 17: iOS Mushaf blank pages after a language change (#315)
 
