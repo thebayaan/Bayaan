@@ -92,7 +92,7 @@ Work the task list **in order, one task at a time**. Per task:
 
 ## Step 4 — Per-task verification is Tier 0
 
-The "done" bar for a task is **Tier 0** in `docs/operations/verification-tiers.md`: `npx tsc --noEmit` over the changed scope + **`eslint --fix` on the changed files** + targeted Jest + boot-gate-lite (a single debug launch on the booted platform) **only if the task touched the boot/render/native path**. (The `eslint --fix` step was added after the Sprint-trial dogfood found prettier errors surfacing only at the Tier-1 close — catch formatting per task, not at merge.)
+The "done" bar for a task is **Tier 0** in `docs/operations/verification-tiers.md`: `npm run typecheck` (tsc with an 8 GB heap) over the changed scope + **`eslint --fix` on the changed files** + targeted Jest + boot-gate-lite (a single debug launch on the booted platform) **only if the task touched the boot/render/native path**. (The `eslint --fix` step was added after the Sprint-trial dogfood found prettier errors surfacing only at the Tier-1 close — catch formatting per task, not at merge.)
 
 - Add or extend a Jest suite when the task adds/changes pure logic that has a natural test (a util, a store reducer, a parser). This is *not* TDD-first — write the test with or after the code, whatever's faster; the test is the regression guard, not a ceremony.
 - **boot-gate-lite is not the boot gate.** It catches "I obviously broke launch" early. The real hard-rule-#5 gate (`qariah-boot-gate-verify` release/both) runs at close in `qariah-post-sprint` — a green Tier-0 never substitutes for it.

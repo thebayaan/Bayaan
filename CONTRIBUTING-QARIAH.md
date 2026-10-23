@@ -22,7 +22,7 @@ This file documents the **Qariah-specific** rules layered on top.
 ## Pull request discipline
 
 - **PR target is `qariah-main`**, not `main`.
-- Before opening a Qariah PR: run `npx prettier --write` and `npx tsc --noEmit` (same as Bayaan).
+- Before opening a Qariah PR: run `npx prettier --write` and `npm run typecheck` (`tsc --noEmit` with an 8 GB heap; TECH_DEBT #321).
 - **Branding check:** if your PR adds any hardcoded brand string, the `branding-conformance.yml` CI workflow will fail. Move the string to `config/branding.js` or, if it's genuinely allowed (a docs file, a comment, etc.), add the file path to the allowlist in `scripts/check-branding.sh` (the workflow runs that script; run it locally with `bash scripts/check-branding.sh`).
 - **Divergence-ledger update:** if your PR introduces or removes a divergence from upstream Bayaan, update `DIVERGENCE_LEDGER.md` in the same PR.
 - **Boot-gate verification:** PR description must include confirmation that you ran `npm run ios` and `npm run android`, the app launched past splash, and the changed surface works end-to-end. Typecheck-passing alone is not sufficient.

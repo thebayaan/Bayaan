@@ -65,6 +65,8 @@ jobs:
 
       # The scripts/ tests that use node:test (*.test.mjs). Jest does not
       # collect .mjs files, so without this step they never run in CI.
+      # The npm script `test:scripts` holds the command, so a local run and
+      # this step use the same glob (TECH_DEBT #175).
       - name: Script tests (node --test)
         if: success() || failure()
-        run: node --test scripts/__tests__/*.test.mjs
+        run: npm run test:scripts

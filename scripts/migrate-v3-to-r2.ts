@@ -479,10 +479,14 @@ function transcodeToMp3(input: Buffer): Buffer {
   } finally {
     try {
       fs.unlinkSync(inPath);
-    } catch {}
+    } catch {
+      // The temporary file is already gone.
+    }
     try {
       fs.unlinkSync(outPath);
-    } catch {}
+    } catch {
+      // The temporary file is already gone.
+    }
   }
 }
 

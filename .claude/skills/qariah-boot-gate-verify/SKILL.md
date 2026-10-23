@@ -116,10 +116,22 @@ The agent test iPhone is an iPhone 15 Pro on iOS 27.0, attached by USB. It is th
    xcrun devicectl device capture screenshot --device "$U" --destination "$OUT/qariah-bootgate-iphone.png"
    xcrun devicectl device info files --device "$U" --domain-type systemCrashLogs | grep -ci qariah   # 0
    ```
-   A fresh install shows the welcome screen and the What's New card. That is past splash. An agent cannot tap yet, so it cannot reach the Listen tab on the device.
+   A fresh install shows the welcome screen and the What's New card. That is past splash. The driver in step 8 then goes through onboarding to the Listen tab (`.maestro/flows/smoke/00-launch.yaml`).
    - **Black screenshot:** when the screen is off, the screenshot is all black (about 40 KB). `xcrun devicectl device info displays --device "$U" | grep backlight` then shows "backlight is off". An app launch turns the screen on. Auto-Lock is set to Never on this phone.
 7. **Other tools that work:** `xcrun devicectl device orientation set --device "$U" landscapeLeft` (and `portrait`) turns the device, and the next screenshot is 2556×1179. `xcrun devicectl device capture screen-record` fails with "not supported by this device", so a ROT frame count needs another recorder.
-8. **Maestro does not run on the test iPhone yet.** Maestro 2.6.1 has a hidden `maestro --device "$U" test --apple-team-id <team> <flow>` option for a connected iPhone. It finds the iPhone only while the CoreDevice tunnel is open. Run any `devicectl device` command first, or Maestro prints "Device … was requested, but it is not connected". Then its driver build fails with "No Accounts" and "No profiles for 'dev.mobile.maestro-driver-iosUITests.xctrunner'". Maestro builds its driver without the API key, so it needs an Apple account in Xcode → Settings → Accounts (TECH_DEBT #299). Until then, run the Maestro suites on a simulator (below).
+8. **Drive the phone: the iPhone driver (Sprint 50, TECH_DEBT #299).** Maestro does not support a physical iPhone. The driver runs the same `.maestro` flows through WebDriverAgent (the XCUITest runner of Appium), over the CoreDevice USB tunnel. It needs no owner action beyond the Apple account in Xcode → Settings → Accounts (signed in since 2026-10-18). Design and probe: `planning/sprint-50-iphone-driver-probe.md`.
+   ```bash
+   # Install the build from step 4 and run the Stage 1 flows (the device lock and the
+   # WebDriverAgent start are inside; WebDriverAgent builds once into ~/Library/Caches):
+   scripts/iphone-device-test.sh --app "$APP" .maestro/flows/smoke/
+   # Case ids run their flows, or a device case script (QP-06, QP-07, QP-08):
+   scripts/iphone-device-test.sh QP-05 QP-06 NTF-08
+   ```
+   - **Evidence:** PASS or FAIL, screenshots and `summary.json` in `~/claude/.scratch/iphone-device-test/<time>/` (or `--out`). Exit 0 = all PASS.
+   - **clearState** uninstalls and installs the app again. The keychain survives an uninstall, so a QF sign-in survives too (the v1-restore sheet then shows at onboarding; the onboarding subflow taps "Skip for now").
+   - **By hand** (the peer of `adb shell input`): `scripts/iphone.sh tap|type|swipe|wait|tree|screenshot|a11y|record|alert|lock|unlock|orientation|open …` (header of `scripts/iphone/cli.mjs`). `a11y <png>` draws each VoiceOver element; `record <dir>` saves frames from the WebDriverAgent MJPEG stream (for the QP-10 frame count; devicectl cannot record this phone).
+   - **Limits:** iOS blanks every screenshot of the locked screen; the cases read the system media controls in Control Center instead (the same remote commands). A cold start of the iOS Settings app opens at its "Apps" list (iOS 27); a second "Open Settings" opens the app's page. The MJPEG frames keep one buffer orientation: judge a rotation frame by its content.
+   - **Results on 2026-10-21** (iOS 27.0, 3.2.2 (3367) Release with the Sprint 50 changes): smoke 4/4, NTF-08 (both halves), NTF-01 (the banner), QP-06, QP-10 PASS. Evidence: `~/claude/.scratch/sprint-50/driver/`, `~/claude/.scratch/sprint-50/qp10/`.
 
 ### iOS — simulator (fallback)
 
