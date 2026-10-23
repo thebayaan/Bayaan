@@ -2,13 +2,12 @@
 
 ## Status
 
-**PARTIAL — closed 2026-10-22; PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) OPEN, awaiting your merge
-(merge commit). The internal betas 3.2.2 (3490) are uploaded on both platforms. Everything in the approved scope landed
+**PARTIAL — closed 2026-10-22; PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) MERGED 2026-10-23
+(merge commit `6af73748`). The internal betas 3.2.2 (3490) are uploaded on both platforms. Everything in the approved scope landed
 except #289 (the beta App Group), which waits for your Apple Developer portal step.**
 
 **What Omar must do:**
-1. **Merge PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) with a merge commit** (never a squash), after
-   `gh pr checks 668` shows every check as pass.
+1. ~~Merge PR #668~~ — done 2026-10-23 (`6af73748`), after every check passed.
 2. **#289 portal step** (checked 2026-10-22 10:10 PDT: still MISSING). In the Apple Developer portal, add the App Group
    `group.com.qariah.app.beta` to the App IDs `com.qariah.app.beta`, `com.qariah.app.beta.share-extension` and
    `com.qariah.app.beta.widget` (the Parts A and B that I gave you on 2026-10-21). Then reply "go": an agent merges
