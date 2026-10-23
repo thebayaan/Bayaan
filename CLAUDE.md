@@ -296,7 +296,7 @@ The durable operational rules distilled + deduplicated from every dated entry th
 
 ## Last updated
 
-2026-10-22 — **Sprint 50 (an agent drives the physical test iPhone) closed. PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) is OPEN (merge it with a merge commit).** Retro: `planning/retro-sprint-50.md`. Handoff: `planning/handoffs/handoff-sprint-50.md`.
+2026-10-22 — **Sprint 50 (an agent drives the physical test iPhone) closed. PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) MERGED 2026-10-23 with a merge commit (`6af73748`).** Retro: `planning/retro-sprint-50.md`. Handoff: `planning/handoffs/handoff-sprint-50.md`.
 
 Production did not change: Android 3.2.1 (vc2027) at 100%, iOS 3.2.1 (1718) at 100%.
 
