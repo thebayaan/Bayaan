@@ -1683,20 +1683,27 @@ test('daily-card --anr: the JSON keeps the old fields and adds anr.sentry.week; 
       'android',
       'ios',
     ]);
+    // backgroundUsers: Android only, since 2026-10-24 (not in the share).
     assert.deepEqual(Object.keys(w.android), [
       'users',
       'frozeUsers',
       'prevUsers',
       'prevFrozeUsers',
+      'backgroundUsers',
       'verdict',
       'byBuild',
     ]);
     assert.equal(w.android.users, 1496);
     assert.equal(w.android.frozeUsers, 15);
-    // card.builds names one Android production build since PR #641.
+    // card.builds names one Android production build since PR #641. Since
+    // 2026-10-24 the week also counts the older build that still has users
+    // (1717, Android in the PostHog stub): weekReleases.
     assert.deepEqual(
       w.android.byBuild.map(b => [b.build, b.users, b.frozeUsers]),
-      [['2027', 694, 3]],
+      [
+        ['2027', 694, 3],
+        ['1717', 883, 12],
+      ],
     );
     // The Play line pools the production versionCodes only (G-G4): with no
     // service account there is no Play request at all.
