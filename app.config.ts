@@ -89,12 +89,6 @@ const config: ExpoConfig = {
       UIRequiresFullScreen: false,
       ITSAppUsesNonExemptEncryption: false,
       NSCameraUsageDescription: 'This app does not use the camera.',
-      // So Linking.canOpenURL('mailto:') returns true on iOS 9+ (schemes must
-      // be whitelisted here or canOpenURL always returns false). Settings →
-      // Help & Support / Feature Requests open mailto: to branding.supportEmail.
-      // Mirrored into the committed ios/*/Info.plist so it ships without a
-      // re-prebuild (keep both in sync — Sprint 32).
-      LSApplicationQueriesSchemes: ['mailto'],
       // Qariah (Sprint 48, S48.6): the `expo-background-task` plugin (in
       // `plugins` below) appends `com.expo.modules.backgroundtask.processing`
       // to this list and `processing` to UIBackgroundModes. The legacy
@@ -348,7 +342,6 @@ const config: ExpoConfig = {
     './withLargeHeap.js',
     './withIOSTeam.js',
     './withRemoveAdIdPermission.js',
-    './withAndroidNotificationPermission.js',
     './withIosRemoveOAuthCallbackScheme.js',
     // Qariah (ANR WS-C, H1): Android non-blocking boot splash + lab BuildConfig.
     './withNonBlockingSplash.js',
