@@ -32,6 +32,7 @@
 import * as Sentry from '@sentry/react-native'; // @ai
 import {getQfSdk} from '@/services/auth/sdkClient';
 import {withQfCall} from './qfErrors';
+import {unwrapQfList} from './qfResponse'; // @ai
 
 export interface QfNote {
   id: string;
@@ -56,12 +57,7 @@ interface QfNotesListResponse {
 }
 
 function unwrapList(res: unknown): QfNote[] {
-  if (Array.isArray(res)) return res as QfNote[];
-  if (res && typeof res === 'object') {
-    const r = res as QfNotesListResponse;
-    return r.notes ?? r.data ?? [];
-  }
-  return [];
+  return unwrapQfList<QfNote>(res, ['notes', 'data']);
 }
 
 interface QfNoteSingleResponse {

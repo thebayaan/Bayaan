@@ -53,24 +53,7 @@
 
 import {getQfApiBase, getQfOAuthConfig} from '@/services/auth/config';
 import {getQfClientCredentialsToken} from '@/services/auth/qfClientCredentials';
-
-interface QfListResponse<T> {
-  data?: T[];
-  posts?: T[];
-  comments?: T[];
-  results?: T[];
-  total?: number;
-  page?: number;
-}
-
-function unwrapList<T>(res: unknown): T[] {
-  if (Array.isArray(res)) return res as T[];
-  if (res && typeof res === 'object') {
-    const r = res as QfListResponse<T>;
-    return r.data ?? r.posts ?? r.comments ?? r.results ?? [];
-  }
-  return [];
-}
+import {unwrapQfList} from './qfResponse';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Sprint 27 — inline community reflections (per-ayah)
@@ -231,7 +214,12 @@ export async function listCommunityReflectionsByAyah(
     );
   }
   const json = (await res.json()) as unknown;
-  const raw = unwrapList<QfFeedEntry>(json);
+  const raw = unwrapQfList<QfFeedEntry>(json, [
+    'data',
+    'posts',
+    'comments',
+    'results',
+  ]);
   const out: AyahReflection[] = [];
   for (const entry of raw) {
     const norm = normalizeFeedEntry(entry);
