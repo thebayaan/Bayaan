@@ -394,6 +394,29 @@
                         }
                       }
                     },
+                    "leftDuringSplash": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "installs",
+                          "platform",
+                          "build"
+                        ],
+                        "additionalProperties": false,
+                        "properties": {
+                          "installs": {
+                            "$ref": "#/$defs/cell"
+                          },
+                          "platform": {
+                            "type": "string"
+                          },
+                          "build": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
                     "crashes": {
                       "anyOf": [
                         {
@@ -641,6 +664,9 @@
                                                 "prevFrozeUsers": {
                                                   "$ref": "#/$defs/cell"
                                                 },
+                                                "backgroundUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
                                                 "verdict": {
                                                   "enum": [
                                                     "BETTER",
@@ -724,6 +750,9 @@
                                                   "$ref": "#/$defs/cell"
                                                 },
                                                 "prevFrozeUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "backgroundUsers": {
                                                   "$ref": "#/$defs/cell"
                                                 },
                                                 "verdict": {
@@ -964,6 +993,9 @@
                                                 "prevFrozeUsers": {
                                                   "$ref": "#/$defs/cell"
                                                 },
+                                                "backgroundUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
                                                 "verdict": {
                                                   "enum": [
                                                     "BETTER",
@@ -1047,6 +1079,9 @@
                                                   "$ref": "#/$defs/cell"
                                                 },
                                                 "prevFrozeUsers": {
+                                                  "$ref": "#/$defs/cell"
+                                                },
+                                                "backgroundUsers": {
                                                   "$ref": "#/$defs/cell"
                                                 },
                                                 "verdict": {
@@ -7171,6 +7206,9 @@
                                   "$ref": "#/$defs/cell"
                                 },
                                 "prevFrozeUsers": {
+                                  "$ref": "#/$defs/cell"
+                                },
+                                "backgroundUsers": {
                                   "$ref": "#/$defs/cell"
                                 },
                                 "verdict": {
