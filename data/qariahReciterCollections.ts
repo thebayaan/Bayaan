@@ -22,6 +22,14 @@ function findReciterByName(name: string): Reciter | undefined {
   );
 }
 
+// @ai Qariah has a small hand-picked catalog — every reciter in it is curated.
+// Returning all loaded reciters is the correct behaviour here, not the
+// upstream originals name filter, which looks for upstream's reciter names.
+// (It feeds the `exclusives` row, which Qariah's homeRowConfig hides.)
+export function getCuratedReciters(count?: number): Reciter[] {
+  return count ? RECITERS.slice(0, count) : [...RECITERS];
+}
+
 /**
  * Sprint 13 — Honored Reciters collection. Filled via the reciter metadata
  * CSV at `planning/reciter-metadata.csv` (column: `honored=true`)

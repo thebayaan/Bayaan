@@ -31,10 +31,10 @@ import {
   getMemorizationReciters,
   getBeginnerFriendlyReciters,
   getFeaturedReciters,
-  getBayaanOriginalsReciters,
   getFollowAlongReciters,
 } from '@/data/reciterCollections';
 import {
+  getCuratedReciters,
   getHonoredReciters,
   getParadiseReciters,
   getNewlyAddedReciters,
@@ -599,7 +599,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     [sessionSeed],
   );
   const bayaanOriginalsReciters = useMemo(
-    () => seededShuffle(getBayaanOriginalsReciters(10), sessionSeed + 3),
+    () => seededShuffle(getCuratedReciters(10), sessionSeed + 3),
     [sessionSeed],
   );
   const beginnerFriendlyReciters = useMemo(
