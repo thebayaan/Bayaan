@@ -176,6 +176,8 @@ const RENAMED_UPSTREAM_KEYS = {
  * the two English values differ).
  */
 const ENGLISH_OVERRIDE_TWINS = {
+  'common:tabs.home': 'qariah:tabs.listen',
+  'common:tabs.surahs': 'qariah:tabs.mushaf',
   'home:home.exploreByRewayah': 'qariah:homeRows.rewayat',
   'settings:index.items.github.description': 'qariah:settings.githubDesc',
   'collection:notesScreen.emptySubtitle': 'qariah:notes.personalHint',

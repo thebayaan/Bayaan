@@ -54,6 +54,10 @@
       "reciters_few": "{{count}} قارئات",
       "reciters_many": "{{count}} قارئة",
       "reciters_other": "{{count}} قارئة"
+    },
+    "tabs": {
+      "home": "الاستماع",
+      "surahs": "المصحف"
     }
   },
   "home": {

@@ -1,4 +1,10 @@
 {
+  "common": {
+    "tabs": {
+      "home": "Listen",
+      "surahs": "Mushaf"
+    }
+  },
   "home": {
     "home": {
       "exploreByRewayah": "Browse by Rewaya"
