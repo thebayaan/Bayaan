@@ -26,7 +26,6 @@ import {SheetManager} from 'react-native-actions-sheet';
 import Color from 'color';
 import {useCollectionNativeHeader} from '@/hooks/useCollectionNativeHeader';
 import type {VerseNote} from '@/types/verse-annotations';
-import {isFeatureEnabled} from '@/config/featureFlags';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 import i18n from '@/i18n';
@@ -46,9 +45,7 @@ interface NoteData {
 }
 
 // @ai-start
-// The flag check is in the outer component. The inner component calls its
-// hooks on every render, so the rules of hooks hold (TECH_DEBT #236).
-const NotesScreenContent = () => {
+const NotesScreen = () => {
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -393,9 +390,6 @@ const NotesScreenContent = () => {
     </View>
   );
 };
-
-const NotesScreen = () =>
-  isFeatureEnabled('verseNotes') ? <NotesScreenContent /> : null;
 // @ai-end
 
 export default NotesScreen;

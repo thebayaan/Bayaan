@@ -141,37 +141,27 @@ export default function CollectionScreen() {
       emptyText: t('collectionScreen.empty.bookmarks'),
       route: '/collection/bookmarks',
     },
-    ...(isFeatureEnabled('verseNotes')
-      ? [
-          {
-            id: 'personal-notes',
-            // @ai Qariah copy (Sprint 21 split).
-            label: t('qariah:notes.personalNotes'),
-            icon: (
-              <Feather
-                name="file-text"
-                size={moderateScale(22)}
-                color="#3B82F6"
-              />
-            ),
-            color: '#3B82F6',
-            count: personalNoteCount,
-            emptyText: t('qariah:notes.noPersonalNotes'),
-            route: '/collection/notes?type=personal',
-          },
-          {
-            id: 'reflections',
-            label: t('qariah:notes.reflections'),
-            icon: (
-              <Feather name="users" size={moderateScale(22)} color="#5645a1" />
-            ),
-            color: '#5645a1',
-            count: reflectionCount,
-            emptyText: t('qariah:notes.noReflections'),
-            route: '/collection/notes?type=reflection',
-          },
-        ]
-      : []),
+    {
+      id: 'personal-notes',
+      // @ai Qariah copy (Sprint 21 split).
+      label: t('qariah:notes.personalNotes'),
+      icon: (
+        <Feather name="file-text" size={moderateScale(22)} color="#3B82F6" />
+      ),
+      color: '#3B82F6',
+      count: personalNoteCount,
+      emptyText: t('qariah:notes.noPersonalNotes'),
+      route: '/collection/notes?type=personal',
+    },
+    {
+      id: 'reflections',
+      label: t('qariah:notes.reflections'),
+      icon: <Feather name="users" size={moderateScale(22)} color="#5645a1" />,
+      color: '#5645a1',
+      count: reflectionCount,
+      emptyText: t('qariah:notes.noReflections'),
+      route: '/collection/notes?type=reflection',
+    },
     ...(isFeatureEnabled('userUploads')
       ? [
           {
