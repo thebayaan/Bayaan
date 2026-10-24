@@ -681,17 +681,17 @@ describe('the boot sentinel and the Android Auto root (Sprint 46 review)', () =>
     mockCalls.filter(call => call.startsWith('sentinel.'));
 
   it('writes no sentinel when the car root boots first', async () => {
-    const {boot, qariah} = freshPair();
-    qariah.markCarRootBoot();
-    await boot();
+    const {boot} = freshPair();
+    await boot('car');
     await settle();
     expect(sentinelCalls()).toEqual([]);
   });
 
   it('keeps the phone sentinel when the car root mounts during a phone boot', async () => {
-    const {boot, qariah} = freshPair();
+    const {boot} = freshPair();
     const running = boot();
-    qariah.markCarRootBoot();
+    // The car root reuses the running phone boot.
+    void boot('car');
     await running;
     await settle();
     expect(sentinelCalls()[0]).toBe('sentinel.started 3.2.2 (2620)');
