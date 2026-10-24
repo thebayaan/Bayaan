@@ -2,17 +2,15 @@
  * QF user-data API — Notes resource (Sprint 18 / Slice B).
  *
  * SDK-backed (`@quranjs/api/public`) — mirrors the Sprint-17-rewritten
- * `services/userState/bookmarks.ts` shape, including the `withQfCall`
- * 401-retry wrapper from `qfErrors.ts`.
+ * resource modules (`preferences.ts`, `readingSessions.ts`), including the
+ * `withQfCall` 401-retry wrapper from `qfErrors.ts`.
  *
  * Endpoints (auth service):
  *   GET    /auth/v1/notes                       — list all user notes
  *   POST   /auth/v1/notes                       — {body, ranges, attachedEntities?}
- *   GET    /auth/v1/notes/{noteId}              — single note
  *   PATCH  /auth/v1/notes/{noteId}              — update body / ranges
  *   DELETE /auth/v1/notes/{noteId}              — remove note (and any post)
  *   POST   /auth/v1/notes/{noteId}/publish      — returns {success, postId}
- *   GET    /auth/v1/notes/by-verse/{verseKey}   — narrow list to an ayah
  *
  * Unpublish lives on the quranReflect service, NOT the auth service —
  * there is no `/auth/v1/notes/{id}/unpublish`. Verified 2026-05-17 against
@@ -34,6 +32,7 @@
 import * as Sentry from '@sentry/react-native'; // @ai
 import {getQfSdk} from '@/services/auth/sdkClient';
 import {withQfCall} from './qfErrors';
+import {unwrapQfList} from './qfResponse'; // @ai
 
 export interface QfNote {
   id: string;
@@ -58,12 +57,7 @@ interface QfNotesListResponse {
 }
 
 function unwrapList(res: unknown): QfNote[] {
-  if (Array.isArray(res)) return res as QfNote[];
-  if (res && typeof res === 'object') {
-    const r = res as QfNotesListResponse;
-    return r.notes ?? r.data ?? [];
-  }
-  return [];
+  return unwrapQfList<QfNote>(res, ['notes', 'data']);
 }
 
 interface QfNoteSingleResponse {
@@ -216,21 +210,6 @@ export async function listAllNotes(): Promise<QfNotesListing> {
   return {notes: out, complete: false};
 }
 // @ai-end
-
-export async function listNotesByVerseKey(verseKey: string): Promise<QfNote[]> {
-  return withQfCall(`/notes/by-verse/${verseKey}`, async () => {
-    const res = await getQfSdk().auth.v1.notes.listByVerseKey(verseKey);
-    return unwrapList(res);
-  });
-}
-
-export async function getNote(noteId: string): Promise<QfNote | null> {
-  return withQfCall(`/notes/${noteId}`, async () => {
-    const res = await getQfSdk().auth.v1.notes.get(noteId);
-    if (!res) return null;
-    return unwrapNote(res);
-  });
-}
 
 export async function createNote(input: {
   body: string;
