@@ -9,12 +9,11 @@
  * @quranjs/api/public; replaced by qfErrors for typed error classification.
  * Divergence batch C3 (SEM-S1, 2026-10-24) — the exports that no code
  * imported (the cache row types, the QF resource types, the preference keys,
- * `enqueuePreferenceSync`) were removed.
+ * `enqueuePreferenceSync`) were removed. The player stores no longer import
+ * the push helpers (PLY-S8, `playerStoreSync.ts`).
  */
 
 export {UserStateProvider, useUserState} from './UserStateContext';
-
-export {enqueueFavoritesSync, enqueueReadingSessionSync} from './syncBus';
 
 export {flushSyncQueue, scheduleSyncFlush} from './syncQueue';
 

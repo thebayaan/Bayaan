@@ -45,9 +45,15 @@ import {checkForV1Restore, type RestoreCandidate} from './v1Restore';
 import {restoreQfNotesOnce} from './notesRestore';
 import {syncQfPostsToLocal} from './postsRestore';
 import {ensureAccountVerified} from './accountCleanup'; // @ai
+import {installPlayerStoreSync} from './playerStoreSync'; // @ai
 import {V1RestoreModal} from '@/components/auth/V1RestoreModal';
 import {qariahAnalytics} from '@/services/analytics/qariahEvents';
 import * as Sentry from '@sentry/react-native';
+
+// @ai PLY-S8 — the favourites and reading-session pushes wrap the player
+// store actions (`playerStoreSync.ts`). This runs before the provider can set
+// the auth snapshot, so no push is lost.
+installPlayerStoreSync();
 
 interface UserStateContextValue {
   isReady: boolean;
