@@ -380,6 +380,18 @@ async function collect(cfg) {
   //     inside ~150ms, which is store/scanner install-verification at machine
   //     speed, not a person failing to get in.
   const MIN_HUMAN_SESSION_MS = 2000;
+  //
+  // Since 2026-10-24 (planning/android-anr-boot-stall-rca-2026-10-24.md):
+  //   • the window is the last STUCK_DAYS days, not the card's window. A
+  //     running total since the launch only grows, so it read as a rise.
+  //   • a person whose events cover less than STALL_MS and who sent no
+  //     splash_stalled LEFT DURING THE SPLASH. The app had not had the time
+  //     to fail: the stall timer (app/_layout.tsx SPLASH_TTI_BUDGET_MS) fires
+  //     at 12 s. Build 2027 sees these people because it makes the PostHog
+  //     client at module load; 1717 made it after the ready gate and saw
+  //     none. The card prints them on a line of their own, not as a failure.
+  const STUCK_DAYS = 7;
+  const STALL_MS = 12000;
   const stuck = await hogql(`SELECT build, platform, kind, count() AS n FROM (
        SELECT any(properties.$app_build) AS build,
          multiIf(any(properties.$os_name) IN ('iOS', 'iPadOS'), 'iOS', 'Android') AS platform,
@@ -388,11 +400,13 @@ async function collect(cfg) {
          countIf(event = 'cold_start_began') AS opened,
          countIf(event = 'splash_hidden') AS past,
          countIf(event = 'screen_content_rendered') AS rendered,
+         countIf(event = 'splash_stalled') AS stalled,
          dateDiff('millisecond', min(timestamp), max(timestamp)) AS span_ms,
          multiIf(
-           countIf(event = 'cold_start_began') = 0, 'never got in',
+           stalled = 0 AND span_ms < ${STALL_MS}, '${LEFT_DURING_SPLASH}',
+           opened = 0, 'never got in',
            'stuck on loading') AS kind
-       FROM events WHERE ${win.sql} AND ${scope}
+       FROM events WHERE timestamp > now() - INTERVAL ${STUCK_DAYS} DAY AND ${scope}
        GROUP BY person_id
        HAVING installed > 0
           AND span_ms >= ${MIN_HUMAN_SESSION_MS}
@@ -411,8 +425,11 @@ async function collect(cfg) {
 //   2. CRASH failures (Sentry) — error/fatal issues on this release.
 // A clean card must mean BOTH are clean, or it teaches the reader to ignore it.
 
-function journeyFailures(stuck) {
-  return stuck
+// The journey kind of a person who left before the app could fail (collect()).
+const LEFT_DURING_SPLASH = 'left during the splash';
+
+const journeyRows = stuck =>
+  stuck
     .map(([build, platform, kind, n]) => ({
       n: Number(n),
       platform,
@@ -421,6 +438,14 @@ function journeyFailures(stuck) {
     }))
     .filter(f => f.n > 0)
     .sort((a, b) => b.n - a.n);
+
+function journeyFailures(stuck) {
+  return journeyRows(stuck).filter(f => f.what !== LEFT_DURING_SPLASH);
+}
+
+// The people who left during the splash: a line under FAILURES, not a failure.
+function leftDuringSplash(stuck) {
+  return journeyRows(stuck).filter(f => f.what === LEFT_DURING_SPLASH);
 }
 
 // Sentry titles are developer strings — full of `Error Domain=NSCocoaErrorDomain
@@ -535,8 +560,8 @@ async function sentryFailures(builds, cfg) {
 // platform comes from PostHog: the OS its cold starts report. A build number
 // seen on both platforms (the internal builds share numbers) gets no platform
 // and is left out of those rates entirely, which also keeps the simulators and
-// emulators out. sentry.week needs no such map: card.builds names the
-// platform of each production build.
+// emulators out. sentry.week uses the same map to add the older builds that
+// still have users to the builds of card.builds (anr-card.mjs weekReleases).
 async function collectAnr(cfg) {
   const rows = await hogql(`SELECT properties.$app_build AS build,
        countIf(properties.$os IN ('iOS', 'iPadOS')) AS ios,
@@ -573,6 +598,7 @@ async function collectAnr(cfg) {
       org: SENTRY_ORG,
       host: SENTRY_HOST,
       builds,
+      platformOf: platformOfBuild,
     }),
   ]);
   // Additive: anr.sentry.week sits beside the daily rates. It is kept when
@@ -992,7 +1018,7 @@ function ownerLines(owner) {
 // bottom: the header, people and the journey, ACTIVE, USE, FAILURES, FREEZES
 // (ANR), the ops sections, NEEDS YOU.
 function render(
-  {builds, win, byPlatform, usage, active},
+  {builds, win, byPlatform, usage, active, stuck},
   failures,
   crashes,
   cfg,
@@ -1045,6 +1071,8 @@ function render(
   // Failures: enumerated when present, one clean line when not. The shape of this
   // block is deliberately allowed to change day to day — a fixed empty table is
   // something the eye learns to skip.
+  // The journey lines count the last 7 days (collect(), STUCK_DAYS); the
+  // crash lines count 14 days (sentryFailures).
   L.push('');
   const hasAny = failures.length > 0 || (crashes && crashes.length > 0);
   if (!hasAny) {
@@ -1053,7 +1081,7 @@ function render(
     L.push('⚠️ FAILURES');
     for (const f of failures) {
       L.push(
-        `${String(f.n).padStart(3)} ${f.platform} · ${f.what} (b${f.build})`,
+        `${String(f.n).padStart(3)} ${f.platform} · ${f.what}, 7d (b${f.build})`,
       );
     }
     for (const c of crashes || []) {
@@ -1065,6 +1093,13 @@ function render(
       L.push(`${String(c.users).padStart(3)} ${title}${tail}`);
     }
   }
+  // Not a failure: these people left before the 12 s stall timer could fire.
+  // One line for each platform, all builds together, to fit 44 columns.
+  const left = new Map();
+  for (const f of leftDuringSplash(stuck || []))
+    left.set(f.platform, (left.get(f.platform) || 0) + f.n);
+  for (const [platform, n] of left)
+    L.push(`  (${n} ${platform} left at the splash, 7d)`);
 
   // The A/B section no longer prints here (--ab prints it); a blocking FAIL
   // shows as the ⛔ line at the top of FREEZES (ANR).
@@ -1133,6 +1168,7 @@ async function main() {
         {
           ...data,
           failures,
+          leftDuringSplash: leftDuringSplash(data.stuck),
           crashes,
           crashesFailedRequests: sentryFailedRequests,
           anr,

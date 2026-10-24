@@ -21,6 +21,11 @@
 // + 2027 (3.2.1, staged). The old card counted the release 3.2.1 only, so it
 // left out the 1165 weekly Android users still on 3.2.0. ACTIVE and USE count
 // every version: a person active on an old build is still active.
+//
+// WINDOWS (since 2026-10-24). The journey lines of FAILURES count the last 7
+// days, the crash lines 14 days. FREEZES (ANR) counts cardBuilds and the
+// older builds that still have users (anr-card.mjs weekReleases), because
+// cardBuilds drops the old build when a rollout completes.
 
 export const WIDTH = 44; // the card's phone width
 
