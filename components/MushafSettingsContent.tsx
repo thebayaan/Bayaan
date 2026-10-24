@@ -561,6 +561,10 @@ interface MushafSettingsContentProps {
 }
 
 // @ai-start
+// @ai Qariah (#234): show the Arabic size and the translation and
+// transliteration controls in page view too, so users can find them.
+const ALWAYS_SHOW_TEXT_CONTROLS = true;
+
 export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
   containerStyle,
   showTitle = true,
@@ -982,100 +986,95 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
         </Pressable>
       </View>
 
-      {/* Arabic Font Size + Translation / Transliteration toggles.
-          Always rendered — previously gated on
-          `context !== 'mushaf' || viewMode === 'list'`, which hid this
-          entire section when the settings sheet was opened from the Mushaf
-          tab in page-view mode. Users could not find the Translation or
-          Transliteration toggles from that entry point (#234). The controls
-          are still only *effective* in list-view, but they need to be
-          discoverable here so users can configure them and then switch view.
-          The standalone Settings → Mushaf Settings screen (no context prop)
-          has never had this restriction. */}
-      <>
-        <View style={styles.card}>
-          <FontSizeControl
-            label={t('mushafSettings.arabicFontSize')}
-            currentActualSize={arabicFontSize}
-            onChange={setArabicFontSize}
-            theme={theme}
-            styles={styles}
-            processedSampleSegments={flatVerseSegments}
-            sampleFontFamily={'Uthmani'}
-            showTajweed={showTajweed}
-            skiaFontMgr={fontMgr}
-            skiaFontFamily={dkFontFamily}
-            skiaVerseKey={verseKey}
-            skiaIndexedTajweedData={indexedTajweedData}
-            skiaArabicTextWeight={arabicTextWeight}
-            showAllahNameHighlight={showAllahNameHighlight}
-            allahNameHighlightColor={allahNameHighlightHex}
-          />
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.optionRow}>
-            <Text style={styles.optionLabel}>
-              {t('mushafSettings.transliteration')}
-            </Text>
-            <Switch
-              trackColor={trackColor}
-              thumbColor="#FFFFFF"
-              ios_backgroundColor={trackColor.false}
-              onValueChange={toggleTransliteration}
-              value={showTransliteration}
-              style={styles.switchStyle}
+      {/* Translation/Transliteration Section (shown in player context OR list view mode) */}
+      {(ALWAYS_SHOW_TEXT_CONTROLS ||
+        context !== 'mushaf' ||
+        viewMode === 'list') && (
+        <>
+          <View style={styles.card}>
+            <FontSizeControl
+              label={t('mushafSettings.arabicFontSize')}
+              currentActualSize={arabicFontSize}
+              onChange={setArabicFontSize}
+              theme={theme}
+              styles={styles}
+              processedSampleSegments={flatVerseSegments}
+              sampleFontFamily={'Uthmani'}
+              showTajweed={showTajweed}
+              skiaFontMgr={fontMgr}
+              skiaFontFamily={dkFontFamily}
+              skiaVerseKey={verseKey}
+              skiaIndexedTajweedData={indexedTajweedData}
+              skiaArabicTextWeight={arabicTextWeight}
+              showAllahNameHighlight={showAllahNameHighlight}
+              allahNameHighlightColor={allahNameHighlightHex}
             />
           </View>
-          {showTransliteration && (
-            <>
-              <View style={styles.divider} />
-              <FontSizeControl
-                label={t('mushafSettings.fontSize')}
-                currentActualSize={transliterationFontSize}
-                onChange={setTransliterationFontSize}
-                theme={theme}
-                styles={styles}
-                sampleText={actualTransliterationText}
-                sampleFontFamily="Manrope-Regular"
-              />
-            </>
-          )}
-        </View>
 
-        <View style={styles.card}>
-          <View style={styles.optionRow}>
-            <Text style={styles.optionLabel}>
-              {t('mushafSettings.translation')}
-            </Text>
-            <Switch
-              trackColor={trackColor}
-              thumbColor="#FFFFFF"
-              ios_backgroundColor={trackColor.false}
-              onValueChange={toggleTranslation}
-              value={showTranslation}
-              style={styles.switchStyle}
-            />
-          </View>
-          <Text style={styles.helperText}>
-            {t('mushafSettings.translationSource')}
-          </Text>
-          {showTranslation && (
-            <>
-              <View style={styles.divider} />
-              <FontSizeControl
-                label={t('mushafSettings.fontSize')}
-                currentActualSize={translationFontSize}
-                onChange={setTranslationFontSize}
-                theme={theme}
-                styles={styles}
-                sampleText={actualTranslationText}
-                sampleFontFamily="Manrope-Regular"
+          <View style={styles.card}>
+            <View style={styles.optionRow}>
+              <Text style={styles.optionLabel}>
+                {t('mushafSettings.transliteration')}
+              </Text>
+              <Switch
+                trackColor={trackColor}
+                thumbColor="#FFFFFF"
+                ios_backgroundColor={trackColor.false}
+                onValueChange={toggleTransliteration}
+                value={showTransliteration}
+                style={styles.switchStyle}
               />
-            </>
-          )}
-        </View>
-      </>
+            </View>
+            {showTransliteration && (
+              <>
+                <View style={styles.divider} />
+                <FontSizeControl
+                  label={t('mushafSettings.fontSize')}
+                  currentActualSize={transliterationFontSize}
+                  onChange={setTransliterationFontSize}
+                  theme={theme}
+                  styles={styles}
+                  sampleText={actualTransliterationText}
+                  sampleFontFamily="Manrope-Regular"
+                />
+              </>
+            )}
+          </View>
+
+          <View style={styles.card}>
+            <View style={styles.optionRow}>
+              <Text style={styles.optionLabel}>
+                {t('mushafSettings.translation')}
+              </Text>
+              <Switch
+                trackColor={trackColor}
+                thumbColor="#FFFFFF"
+                ios_backgroundColor={trackColor.false}
+                onValueChange={toggleTranslation}
+                value={showTranslation}
+                style={styles.switchStyle}
+              />
+            </View>
+            <Text style={styles.helperText}>
+              {t('mushafSettings.translationSource')}
+            </Text>
+            {showTranslation && (
+              <>
+                <View style={styles.divider} />
+                <FontSizeControl
+                  label={t('mushafSettings.fontSize')}
+                  currentActualSize={translationFontSize}
+                  onChange={setTranslationFontSize}
+                  theme={theme}
+                  styles={styles}
+                  sampleText={actualTranslationText}
+                  sampleFontFamily="Manrope-Regular"
+                />
+              </>
+            )}
+          </View>
+        </>
+      )}
 
       {/* TEXT THICKNESS Section */}
       <Text style={styles.sectionHeader}>
