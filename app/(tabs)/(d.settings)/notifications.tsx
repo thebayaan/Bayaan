@@ -39,7 +39,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import {Redirect, useFocusEffect} from 'expo-router';
+import {Redirect, Stack, useFocusEffect} from 'expo-router';
 import type {NotificationPermissionsStatus} from 'expo-notifications';
 import {Feather} from '@expo/vector-icons';
 import {moderateScale, ScaledSheet} from 'react-native-size-matters';
@@ -302,6 +302,9 @@ export default function NotificationsSettingsScreen() {
 
   return (
     <View style={styles.container}>
+      <Stack.Screen
+        options={{title: t('qariah:settings.screens.notifications')}}
+      />
       <ScrollView
         style={styles.scroll}
         contentInsetAdjustmentBehavior="automatic"
