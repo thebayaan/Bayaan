@@ -30,6 +30,9 @@ cd "$ROOT"
 #     comments referencing "Bayaan" as a code identifier (`BayaanError`,
 #     "upstream Bayaan convention", etc.) are legitimate; the comment
 #     filter prevents false positives that tripped Sprint 4 + 5.
+#   - the lines of a block comment that starts a line with /* or with the
+#     JSX form {/* (scripts/lib/branding-comment-filter.awk). A JSX comment
+#     has no * at the start of each line, so the line filter cannot see it.
 #   - services/timestamps/TimestampFetchService.ts — Sprint 26 RFC-015:
 #     after the RFC-015 adoption, the URL is read from
 #     `branding.timestampCdnBase` (Qariah sets its own R2 base),
@@ -92,6 +95,9 @@ MATCHES=$(grep -rEn 'Bayaan|thebayaan' \
   --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' \
   --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=ios --exclude-dir=android \
   . 2>/dev/null | grep -vE "$ALLOWED" | grep -vE "$PASS_B" | grep -vE "$COMMENT_LINE" || true)
+if [ -n "$MATCHES" ]; then
+  MATCHES=$(printf '%s\n' "$MATCHES" | awk -f scripts/lib/branding-comment-filter.awk)
+fi
 
 STATUS=0
 if [ -n "$MATCHES" ]; then
