@@ -6,7 +6,8 @@
 // `_layout.tsx` `prepare()`. They now live here, and `appBoot.ts` calls them
 // with one line each, so the upstream file stays close to upstream:
 //
-//   qariahBootStarted(source)    first thing, before any await
+//   qariahBootStarted(source)    first thing, before any await (also
+//                                applies services/qariahInitConfig.ts)
 //   qariahBootStep(step)         in markBoot(), for every boot step
 //   qariahSlowBootThresholdMs()  the slow-cold-start budget
 //   qariahReportSlowColdStart()  the slow-cold-start watchdog body
@@ -25,6 +26,7 @@ import * as Sentry from '@sentry/react-native';
 import * as Font from 'expo-font';
 import Constants from 'expo-constants';
 import {appInitializer} from '@/services/AppInitializer';
+import {applyQariahInitConfig} from '@/services/qariahInitConfig';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import {refetchCatalogToVersion} from '@/services/dataService';
@@ -89,6 +91,11 @@ function readBootVersion(): {version: string; build: string} {
  * the runtime as car-first, and no later boot in it sets the sentinel.
  */
 export function qariahBootStarted(source: 'phone' | 'car' = 'phone'): void {
+  // Qariah's skips and overrides of the AppInitializer services (TECH_DEBT
+  // #243), for every boot (a car boot too), before runBoot() can call
+  // initialize(). Idempotent, so a retried boot can apply it again. A throw
+  // leaves upstream's full service list: a slower boot, not a broken one.
+  guardHook('qariahInitConfig', () => applyQariahInitConfig(appInitializer));
   guardHook('qariahBootStarted', () => {
     if (source === 'car' && !sentinelActive) carRootBootsFirst = true;
     if (carRootBootsFirst) return;

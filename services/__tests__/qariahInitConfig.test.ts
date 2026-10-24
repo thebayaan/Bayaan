@@ -153,6 +153,8 @@ function freshInitializer(legacy: boolean): Initializer {
       jest.dontMock('@/config/featureFlags');
     }
     initializer = require('../AppInitializer').appInitializer;
+    // The boot (qariahBootStarted) applies the Qariah startup config.
+    require('../qariahInitConfig').applyQariahInitConfig(initializer);
   });
   if (!initializer) throw new Error('AppInitializer not loaded');
   return initializer;

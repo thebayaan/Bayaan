@@ -1,9 +1,10 @@
 // @ai Qariah (TECH_DEBT #243) — Qariah's changes to the startup service list.
 //
 // `services/AppInitializer.ts` keeps upstream's `registerService()` blocks
-// byte-identical. At the end of that file, ONE call applies this config to the
-// registered list, before anything can call `initialize()` (both run at module
-// load). The result is the same list, in the same order, that the old inline
+// byte-identical. `qariahBootStarted()` (services/qariahBoot.ts) applies this
+// config to the registered list as the first step of `bootApp()`, before
+// `appInitializer.initialize()`, the only caller of which is `bootApp()`.
+// The result is the same list, in the same order, that the old inline
 // `if (isFeatureEnabled(...))` guards produced: a removal keeps the relative
 // order of the other services, and a replaced initializer keeps its slot.
 // `services/__tests__/qariahInitConfig.test.ts` pins the list for the shipping
@@ -100,8 +101,9 @@ export function qariahSkippedServices(): string[] {
 }
 
 /**
- * Apply Qariah's startup config to the registered services. Call it once, at
- * the end of AppInitializer.ts, after every upstream registration.
+ * Apply Qariah's startup config to the registered services. qariahBootStarted()
+ * calls it before initialize(). It is idempotent: a second call gives the same
+ * list and the same initializers.
  * @ai
  */
 export function applyQariahInitConfig(target: QariahInitTarget): void {
