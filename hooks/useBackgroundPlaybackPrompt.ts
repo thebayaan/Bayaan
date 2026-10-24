@@ -35,7 +35,7 @@ export function showBackgroundPlaybackGuide(): void {
  * reliably-caught process-death path (`playback-killed-in-background`,
  * consumed in `components/QariahRootEffects.tsx`) and the best-effort silent
  * player-death path
- * (`ExpoAudioProvider`). Root cause + repro:
+ * (`services/diagnostics/playbackObserver.ts`). Root cause + repro:
  * planning/background-audio-kill-diagnosis-2026-06-10.md.
  *
  * BOUNDED, not one-shot: the first kill prompts immediately; afterwards only

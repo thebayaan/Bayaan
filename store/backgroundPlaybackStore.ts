@@ -9,7 +9,8 @@ import {guardedJSONStorage} from '@/services/storage/hydrationGuardedStorage';
  * background stop: a prior-launch mid-playback process death (the MMKV
  * playback sentinel, consumed in `components/QariahRootEffects.tsx`) or a
  * silent player death
- * caught on foreground (`ExpoAudioProvider`). That is the OEM
+ * caught on foreground (`services/diagnostics/playbackObserver.ts`). That is
+ * the OEM
  * battery-restriction path (Samsung "Sleeping apps" → the system stops the
  * media foreground service "due to app idle" — see
  * planning/background-audio-kill-diagnosis-2026-06-10.md).
