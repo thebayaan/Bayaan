@@ -637,10 +637,6 @@ function RootLayout() {
                             options={{headerShown: false}}
                           />
                           <Stack.Screen
-                            name="onboarding"
-                            options={{headerShown: false, animation: 'fade'}}
-                          />
-                          <Stack.Screen
                             name="adhkar-playing"
                             options={{headerShown: false, animation: 'none'}}
                           />
