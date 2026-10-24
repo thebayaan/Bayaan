@@ -319,6 +319,39 @@ test('card: an unavailable platform keeps a fixed reason only, and makes a note'
   assert.match(g, /anr\.sentry\.week\.ios: unavailable/);
 });
 
+test('card: background ANRs and the people who left at the splash (2026-10-24)', () => {
+  // An older card JSON has neither key: the data has no backgroundUsers and
+  // an empty leftDuringSplash, and still passes the schema.
+  const old = card.shape(load('daily-card.json'), at);
+  check(card, old);
+  assert.equal('backgroundUsers' in old.anr.sentry.week.android, false);
+  assert.deepEqual(old.leftDuringSplash, []);
+  assert.equal(focus.frozeWeekOf(old).backgroundUsers, undefined);
+
+  const c = clone(load('daily-card.json'));
+  c.anr.sentry.week.android.backgroundUsers = 9;
+  c.anr.sentry.week.ios.backgroundUsers = undefined;
+  c.leftDuringSplash = [
+    {n: 3, platform: 'Android', build: '2027', what: 'left during the splash'},
+  ];
+  const d = card.shape(c, at);
+  check(card, d);
+  assert.equal(d.anr.sentry.week.android.backgroundUsers, 9);
+  assert.equal('backgroundUsers' in d.anr.sentry.week.ios, false);
+  // 1 to 4 people is "<5", as every other count.
+  assert.deepEqual(d.leftDuringSplash, [
+    {installs: SMALL, platform: 'Android', build: '2027'},
+  ]);
+  // Not failures: the failure rows do not change.
+  assert.deepEqual(d.failures, old.failures);
+  assert.equal(focus.frozeWeekOf(d).backgroundUsers, 9);
+  c.anr.sentry.week.android.backgroundUsers = 2;
+  assert.equal(
+    card.shape(c, at).anr.sentry.week.android.backgroundUsers,
+    SMALL,
+  );
+});
+
 test('card: the week suppresses every count from 1 to 4', () => {
   const c = clone(load('daily-card.json'));
   c.anr.sentry.week.android = {

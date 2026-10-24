@@ -459,6 +459,9 @@ export function frozeWeekOf(cardData) {
     frozeUsers: a.frozeUsers,
     prevUsers: a.prevUsers,
     prevFrozeUsers: a.prevFrozeUsers,
+    ...(a.backgroundUsers === undefined
+      ? {}
+      : {backgroundUsers: a.backgroundUsers}),
     verdict: a.verdict,
   };
 }
@@ -663,17 +666,32 @@ const metricSchema = obj(
     frozeWeek: {
       anyOf: [
         {type: 'null'},
-        obj({
-          from: laDateOrNull,
-          to: laDateOrNull,
-          prevFrom: laDateOrNull,
-          prevTo: laDateOrNull,
-          users: C,
-          frozeUsers: C,
-          prevUsers: C,
-          prevFrozeUsers: C,
-          verdict: {enum: ['BETTER', 'WORSE', 'SAME', 'TOO FEW', 'NO DATA']},
-        }),
+        // backgroundUsers: since 2026-10-24, so it is optional.
+        obj(
+          {
+            from: laDateOrNull,
+            to: laDateOrNull,
+            prevFrom: laDateOrNull,
+            prevTo: laDateOrNull,
+            users: C,
+            frozeUsers: C,
+            prevUsers: C,
+            prevFrozeUsers: C,
+            backgroundUsers: C,
+            verdict: {enum: ['BETTER', 'WORSE', 'SAME', 'TOO FEW', 'NO DATA']},
+          },
+          [
+            'from',
+            'to',
+            'prevFrom',
+            'prevTo',
+            'users',
+            'frozeUsers',
+            'prevUsers',
+            'prevFrozeUsers',
+            'verdict',
+          ],
+        ),
       ],
     },
     ended: {type: 'boolean'},
