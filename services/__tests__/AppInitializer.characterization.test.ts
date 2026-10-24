@@ -6,6 +6,9 @@
 // off, so this suite pins upstream's boot. Qariah's own boot is pinned in
 // appBoot.qariah.characterization.test.ts. See test-utils/upstreamBootFeatureFlags.ts.
 jest.mock('@/config/featureFlags', () =>
+  jest.requireActual('@/test-utils/upstreamFeatureFlags'),
+);
+jest.mock('@/config/qariahFeatureFlags', () =>
   jest.requireActual('@/test-utils/upstreamBootFeatureFlags'),
 );
 const mockCalls: string[] = [];

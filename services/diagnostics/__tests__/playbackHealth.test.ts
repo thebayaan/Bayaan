@@ -33,8 +33,8 @@ jest.mock('@/services/analytics/AnalyticsService', () => ({
 }));
 
 let mockBuildFlag = true;
-jest.mock('@/config/featureFlags', () => ({
-  isFeatureEnabled: () => mockBuildFlag,
+jest.mock('@/config/qariahFeatureFlags', () => ({
+  isQariahFeatureEnabled: () => mockBuildFlag,
 }));
 
 import {AppState} from 'react-native';

@@ -71,6 +71,20 @@ jest.mock('@/config/featureFlags', () => {
         : actual.isFeatureEnabled(flag),
   };
 });
+jest.mock('@/config/qariahFeatureFlags', () => {
+  const actual = jest.requireActual<
+    typeof import('@/config/qariahFeatureFlags')
+  >('@/config/qariahFeatureFlags');
+  return {
+    ...actual,
+    isQariahFeatureEnabled: (
+      flag: keyof typeof actual.qariahFeatureFlags,
+    ): boolean =>
+      flag in mockFlagOverrides
+        ? mockFlagOverrides[flag]
+        : actual.isQariahFeatureEnabled(flag),
+  };
+});
 
 // ── appBoot.ts and qariahBoot.ts boundaries ─────────────────────────────────
 jest.mock('@sentry/react-native', () => mockSentry);
@@ -355,9 +369,14 @@ describe('Qariah boot (characterization, shipping flags)', () => {
     const {featureFlags} = jest.requireActual<
       typeof import('@/config/featureFlags')
     >('@/config/featureFlags');
+    const {qariahFeatureFlags} = jest.requireActual<
+      typeof import('@/config/qariahFeatureFlags')
+    >('@/config/qariahFeatureFlags');
     expect(featureFlags).toMatchObject({
       adhkar: false,
       userUploads: false,
+    });
+    expect(qariahFeatureFlags).toMatchObject({
       deferMushafPreload: true,
       deferNonCriticalBootServices: true,
       lazyOpenFeatureDbs: true,

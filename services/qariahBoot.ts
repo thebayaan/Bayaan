@@ -26,7 +26,7 @@ import * as Font from 'expo-font';
 import Constants from 'expo-constants';
 import {appInitializer} from '@/services/AppInitializer';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
-import {isFeatureEnabled} from '@/config/featureFlags';
+import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {refetchCatalogToVersion} from '@/services/dataService';
 import {initCatalogVersionPolling} from '@/services/catalogVersionPoll';
 // Qariah (Sprint 48, S48.6): the boot hook of the local notifications.
@@ -164,7 +164,7 @@ export function qariahReportSlowColdStart(lastBootStep: string): void {
  */
 export function qariahAfterAudioReady(): void {
   guardHook('qariahAfterAudioReady', () => {
-    if (!isFeatureEnabled('deferMushafPreload')) return;
+    if (!isQariahFeatureEnabled('deferMushafPreload')) return;
     void (async () => {
       try {
         await Promise.all([

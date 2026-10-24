@@ -1,25 +1,26 @@
 /**
- * Qariah-only test helper: upstream Bayaan's flag values for the boot.
+ * Qariah-only test helper: Qariah's own flags with the boot levers OFF.
  *
- * The same values as test-utils/upstreamFeatureFlags.ts, and also Qariah's
- * boot levers OFF. Upstream has no such levers, so with them off
- * AppInitializer registers and runs upstream's full service list
- * (services/qariahInitConfig.ts applies no skip). Upstream's boot suite
- * services/__tests__/AppInitializer.characterization.test.ts runs with it:
+ * Upstream has no such levers, so with them off (and upstream's values for
+ * upstream's flags, test-utils/upstreamFeatureFlags.ts) AppInitializer
+ * registers and runs upstream's full service list (services/qariahInitConfig.ts
+ * applies no skip). Upstream's boot suite
+ * services/__tests__/AppInitializer.characterization.test.ts runs with both:
  *
  *   jest.mock('@/config/featureFlags', () =>
+ *     jest.requireActual('@/test-utils/upstreamFeatureFlags'),
+ *   );
+ *   jest.mock('@/config/qariahFeatureFlags', () =>
  *     jest.requireActual('@/test-utils/upstreamBootFeatureFlags'),
  *   );
  *
  * Qariah's own boot (the shipping flags) is pinned by
  * services/__tests__/appBoot.qariah.characterization.test.ts (TECH_DEBT #253).
  */
-type FlagsModule = typeof import('@/config/featureFlags');
-type Flag = keyof FlagsModule['featureFlags'];
+type FlagsModule = typeof import('@/config/qariahFeatureFlags');
+type Flag = keyof FlagsModule['qariahFeatureFlags'];
 
-const upstream = jest.requireActual<
-  typeof import('@/test-utils/upstreamFeatureFlags')
->('@/test-utils/upstreamFeatureFlags');
+const actual = jest.requireActual<FlagsModule>('@/config/qariahFeatureFlags');
 
 /** The Qariah-only flags that change the AppInitializer service list. */
 const QARIAH_BOOT_LEVERS: readonly Flag[] = [
@@ -28,11 +29,11 @@ const QARIAH_BOOT_LEVERS: readonly Flag[] = [
   'lazyOpenFeatureDbs',
 ];
 
-export const featureFlags: Record<Flag, boolean> = {
-  ...upstream.featureFlags,
+export const qariahFeatureFlags: Record<Flag, boolean> = {
+  ...actual.qariahFeatureFlags,
   ...Object.fromEntries(QARIAH_BOOT_LEVERS.map(flag => [flag, false])),
 };
 
-export function isFeatureEnabled(flag: Flag): boolean {
-  return featureFlags[flag];
+export function isQariahFeatureEnabled(flag: Flag): boolean {
+  return qariahFeatureFlags[flag];
 }

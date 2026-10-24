@@ -53,7 +53,7 @@ import {useHeaderHeight} from 'expo-router/react-navigation';
 import branding from '@/config/branding';
 import {reciterMatchesCountry} from '@/data/countryCollections';
 import {reciterMatchesTranslation} from '@/data/translationCollections';
-import {isFeatureEnabled} from '@/config/featureFlags';
+import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useBottomInset} from '@/hooks/useBottomInset';
 // @ai-start
@@ -329,7 +329,7 @@ export default function BrowseReciters({
 
     // @ai Qariah-only: styles filter is no-op when qariahRecitationStyleFilter is off
     if (
-      isFeatureEnabled('qariahRecitationStyleFilter') &&
+      isQariahFeatureEnabled('qariahRecitationStyleFilter') &&
       advancedFilters.styles.length > 0
     ) {
       result = result.filter(reciter =>
@@ -520,7 +520,7 @@ export default function BrowseReciters({
       selectedTeacher !== null ||
       selectedStudent !== null ||
       searchQuery.trim() !== '' ||
-      (isFeatureEnabled('qariahRecitationStyleFilter') &&
+      (isQariahFeatureEnabled('qariahRecitationStyleFilter') &&
         advancedFilters.styles.length > 0) ||
       advancedFilters.rewayat.length > 0 ||
       advancedFilters.sortBy !== 'featured' ||

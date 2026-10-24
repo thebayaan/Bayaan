@@ -14,6 +14,7 @@
 
 import * as Font from 'expo-font';
 import {isFeatureEnabled} from '@/config/featureFlags';
+import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 
 /** The two AppInitializer methods that this config uses. */
 export interface QariahInitTarget {
@@ -47,7 +48,7 @@ export function qariahSkippedServices(): string[] {
   }
 
   // Mushaf Preload (Priority 5) — Sprint 30 (B1), gated on
-  // `!isFeatureEnabled('deferMushafPreload')`. When the defer flag is on
+  // `!isQariahFeatureEnabled('deferMushafPreload')`. When the defer flag is on
   // (Qariah default), the service is SKIPPED so the ~2s preload no longer
   // blocks the splash; instead `qariahAfterAudioReady()` (services/qariahBoot.ts,
   // called by `bootApp()` in services/appBoot.ts) fires
@@ -55,12 +56,12 @@ export function qariahSkippedServices(): string[] {
   // never touches the Mushaf font stack, so this is off its critical path.
   // Flip the flag off to restore the legacy splash-blocking behavior.
   // (Cold-start: planning/perf-audit-2026-06-04.md; advances TECH_DEBT #110.)
-  if (isFeatureEnabled('deferMushafPreload')) {
+  if (isQariahFeatureEnabled('deferMushafPreload')) {
     skipped.push('Mushaf Preload');
   }
 
   // Uploads Service (Priority 6) and Verse Annotations (Priority 7) — Sprint 38
-  // (S38.2), gated on `!isFeatureEnabled('deferNonCriticalBootServices')`.
+  // (S38.2), gated on `!isQariahFeatureEnabled('deferNonCriticalBootServices')`.
   // When the defer flag is on (Qariah default), both are SKIPPED so their
   // SQLite opens no longer run in the non-critical batch.
   // - Uploads: UploadsService.initialize() is called lazily at the top of every
@@ -78,7 +79,7 @@ export function qariahSkippedServices(): string[] {
   // Field evidence: Sentry QARIAHV2-G / QARIAHV2-S named 'Uploads Service' and
   // 'Verse Annotations' as `slow_init_service` stragglers on OnePlus 8 Pro /
   // Android 11 (builds 1345/1353). See planning/sprint-38-plan.md (S38.2).
-  if (isFeatureEnabled('deferNonCriticalBootServices')) {
+  if (isQariahFeatureEnabled('deferNonCriticalBootServices')) {
     skipped.push('Uploads Service', 'Verse Annotations');
   }
 
@@ -92,7 +93,7 @@ export function qariahSkippedServices(): string[] {
   // readable on first off-Listen access; `loadDownloadedMeta` then runs on the
   // tafseer surface mount (TafseerContent) instead of at boot. Flip the flag
   // off to restore legacy boot-time opens.
-  if (isFeatureEnabled('lazyOpenFeatureDbs')) {
+  if (isQariahFeatureEnabled('lazyOpenFeatureDbs')) {
     skipped.push('QUL Data', 'Translation DB', 'Tafseer DB', 'WBW Data');
   }
 
@@ -119,7 +120,7 @@ export function applyQariahInitConfig(target: QariahInitTarget): void {
   // rewaya name in ScheherazadeNew-Bold on the Listen tab), so it always
   // loads blocking. If upstream changes its 'Arabic Fonts' list, update this
   // list too: services/__tests__/qariahInitConfig.test.ts compares the two.
-  if (isFeatureEnabled('deferMushafPreload')) {
+  if (isQariahFeatureEnabled('deferMushafPreload')) {
     target.replaceServiceInitializer('Arabic Fonts', async () => {
       await Font.loadAsync({
         'ScheherazadeNew-Regular': require('@/assets/fonts/ScheherazadeNew-Regular.ttf'),
