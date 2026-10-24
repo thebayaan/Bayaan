@@ -52,8 +52,8 @@ export interface Reciter {
   /**
    * Sprint 14 — translation tag (e.g. "English", "French"). Empty for
    * the entire catalog as of Sprint 14 — the column is a placeholder
-   * for a future curation pass. When populated, drives the
-   * `getRecitersByTranslation` selector and a future Listen-tab row.
+   * for a future curation pass. When populated, drives a future
+   * Listen-tab row.
    */
   translation?: string | null;
 }

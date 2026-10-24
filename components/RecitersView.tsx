@@ -33,11 +33,13 @@ import {
   getFeaturedReciters,
   getBayaanOriginalsReciters,
   getFollowAlongReciters,
+} from '@/data/reciterCollections';
+import {
   getHonoredReciters,
   getParadiseReciters,
   getNewlyAddedReciters,
   getFullRecordingReciters,
-} from '@/data/reciterCollections';
+} from '@/data/qariahReciterCollections';
 import {useTimestampStore} from '@/store/timestampStore';
 import {useReciterStore} from '@/store/reciterStore';
 import {getAllRewayatTypes, RewayatInfo} from '@/data/rewayatCollections';

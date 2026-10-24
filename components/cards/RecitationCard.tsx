@@ -13,7 +13,7 @@ import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {ReciterImage} from '@/components/ReciterImage';
 import {SURAHS} from '@/data/surahData';
-import type {NewlyAddedRecitation} from '@/data/reciterCollections';
+import type {NewlyAddedRecitation} from '@/data/qariahReciterCollections';
 import {formatAyahRange} from '@/services/dataService';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
 import {latinLetterSpacing} from '@/utils/rtl';
