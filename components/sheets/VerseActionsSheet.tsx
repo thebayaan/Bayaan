@@ -1351,9 +1351,9 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                 </>
               ) : null}
               {/* RFC-018 — Community Reflections row. Gated on a fork wiring
-               * branding.communityReflectionsProvider (so Bayaan never shows
-               * it) and single-ayah selection. Same predicate as the inline
-               * slot + settings toggle; no new seam. */}
+                  branding.communityReflectionsProvider (so Bayaan never shows
+                  it) and single-ayah selection. Same predicate as the inline
+                  slot + settings toggle; no new seam. */}
               {branding.communityReflectionsProvider && !isRange ? (
                 <>
                   <View style={styles.divider} />
