@@ -36,7 +36,6 @@ jest.mock('expo-crypto', () => ({
 jest.mock('@/services/userState', () => ({
   enqueueFavoritesSync: jest.fn(),
   enqueueReadingSessionSync: jest.fn(),
-  enqueuePreferenceSync: jest.fn(),
 }));
 
 // RECITERS is populated in-place at runtime; empty is fine here because the

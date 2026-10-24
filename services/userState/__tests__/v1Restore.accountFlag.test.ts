@@ -28,7 +28,6 @@ jest.mock('expo-crypto', () => ({
 jest.mock('@/services/userState', () => ({
   enqueueFavoritesSync: jest.fn(),
   enqueueReadingSessionSync: jest.fn(),
-  enqueuePreferenceSync: jest.fn(),
 }));
 jest.mock('@/data/reciterData', () => ({RECITERS: []}));
 

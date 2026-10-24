@@ -50,7 +50,6 @@ jest.mock('expo-crypto', () => ({
 jest.mock('@/services/userState', () => ({
   enqueueFavoritesSync: jest.fn(),
   enqueueReadingSessionSync: jest.fn(),
-  enqueuePreferenceSync: jest.fn(),
 }));
 
 // RECITERS is an empty array until dataService populates it in-place at

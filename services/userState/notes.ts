@@ -2,8 +2,8 @@
  * QF user-data API — Notes resource (Sprint 18 / Slice B).
  *
  * SDK-backed (`@quranjs/api/public`) — mirrors the Sprint-17-rewritten
- * `services/userState/bookmarks.ts` shape, including the `withQfCall`
- * 401-retry wrapper from `qfErrors.ts`.
+ * resource modules (`preferences.ts`, `readingSessions.ts`), including the
+ * `withQfCall` 401-retry wrapper from `qfErrors.ts`.
  *
  * Endpoints (auth service):
  *   GET    /auth/v1/notes                       — list all user notes

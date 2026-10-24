@@ -92,7 +92,6 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 jest.mock('@/services/userState', () => ({
   enqueueFavoritesSync: jest.fn(),
   enqueueReadingSessionSync: jest.fn(),
-  enqueuePreferenceSync: jest.fn(),
 }));
 
 jest.mock('@sentry/react-native', () => ({
