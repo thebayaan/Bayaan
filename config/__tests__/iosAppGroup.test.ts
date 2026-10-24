@@ -75,8 +75,11 @@ describe('app.config.ts and the committed native tree', () => {
       path.join(ROOT, 'ios', 'Qariah', 'Info.plist'),
       'utf8',
     );
-    expect(plist).toContain(
-      `<key>AppGroupIdentifier</key>\n    <string>${appGroupForBundleId(PROD)}</string>`,
+    // Any indent: the file uses upstream's tabs since batch C2 (NAT-S9).
+    expect(plist).toMatch(
+      new RegExp(
+        `<key>AppGroupIdentifier</key>\\s*<string>${appGroupForBundleId(PROD).replace(/\./g, '\\.')}</string>`,
+      ),
     );
     expect(plist).not.toContain(LEGACY_APP_GROUP_INFO_PLIST_KEY);
   });
