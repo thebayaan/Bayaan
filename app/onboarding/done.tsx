@@ -25,9 +25,6 @@ export default function OnboardingDone() {
     let cancelled = false;
     qariahAnalytics.trackOnboardingCompleted({
       signed_in: status === 'authenticated',
-      // The S35.3 reciter nudge is retired (off since 2026-06-20); the
-      // property stays so the event keeps its shape.
-      reciter_nudge: false,
     });
     markOnboarded()
       .catch(() => {
