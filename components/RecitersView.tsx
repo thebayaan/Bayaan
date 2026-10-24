@@ -26,8 +26,6 @@ import {PlaylistCard} from '@/components/cards/PlaylistCard';
 import {UserPlaylist} from '@/services/playlist/PlaylistService';
 import {Theme} from '@/utils/themeUtils';
 import {RecitersHero} from '@/components/hero/RecitersHero';
-// Sprint 25 (S25.2) — ListenTabTopGrid is now consumed via
-// `branding.listenTabTopComponent` (RFC-008 seam); no direct import needed.
 import {
   getTajweedReciters,
   getMemorizationReciters,
@@ -40,8 +38,6 @@ import {
   getNewlyAddedReciters,
   getFullRecordingReciters,
 } from '@/data/reciterCollections';
-// Sprint 14 — SURAHS / SurahCard / GRADIENT_COLORS imports dropped along with
-// the Sprint-13 standalone "Explore by Surah" row.
 import {useTimestampStore} from '@/store/timestampStore';
 import {useReciterStore} from '@/store/reciterStore';
 import {getAllRewayatTypes, RewayatInfo} from '@/data/rewayatCollections';
@@ -86,10 +82,9 @@ import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
 
 /**
  * Fallback row order used when `branding.homeRowConfig` is undefined.
- * Matches the historical hardcoded Bayaan order so behavior is unchanged
- * for any branding that omits the field. Forks declare their own array
- * in `config/branding.js` to reorder, hide, or omit rows entirely.
- * Qariah's curated order lives in `config/branding.js` → `homeRowConfig`.
+ * Matches the historical hardcoded order so behavior is unchanged for any
+ * branding that omits the field. Forks declare their own array in
+ * `config/branding.js` to reorder, hide, or omit rows entirely.
  */
 const DEFAULT_HOME_ROW_CONFIG: readonly HomeRow[] = [
   {id: 'continue-listening', enabled: true},
@@ -659,10 +654,6 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     ];
   }, [sessionSeed]);
 
-  // Sprint 14 — Sprint-13's `exploreSurahs` row is removed; the Surahs
-  // tile in `ListenTabTopGrid` (Sprint 19 V1) is its replacement entry
-  // point.
-
   // Sprint 8 — feedback-driven home rows.
   // Country + translation row data is computed once per session (cheap, no
   // network); `branding.homeRowConfig` decides if each row shows. Most-played
@@ -765,12 +756,6 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
    * `react/no-unstable-nested-components`; runtime cost is identical to
    * inline conditional rendering (each branch's null-return is what
    * Bayaan already did with `{cond && <Section …/>}`).
-   *
-   * Sprint 15 — Row order + visibility driven entirely by
-   * `branding.homeRowConfig` (XF-NNN RFC, upstream PR #260). Each row's
-   * data-empty check stays inline; `enabled: false` rows are registered
-   * but skipped at the `.filter()` step below. `enabled` is the only
-   * switch: Sprint 45 (TECH_DEBT #230) removed the last `qariah*Row` flags.
    */
   const rowNodes: Record<HomeRowId, React.ReactNode> = {
     'continue-listening':
@@ -911,12 +896,6 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       ) : null,
 
-    // Bayaan titles this row "Explore by Rewayah"; Qariah uses
-    // "Browse by Rewaya" (no trailing h, "Browse" not "Explore" for
-    // header consistency with Country / Translation / Surahs).
-    // @ai Pass C: upstream's key is kept. The Qariah wording comes from the
-    // override bundle (i18n/overrides/en.json "Browse by Rewaya"; the Arabic
-    // in i18n/overrides/ar.json is qariah:homeRows.rewayat).
     rewayat:
       rewayatTypes.length > 0 ? (
         <Section
@@ -1041,9 +1020,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
 
   // RFC-008 — Listen-tab top-region slot. Forks may replace the default
   // `RecitersHero` via `branding.listenTabTopComponent`; capitalised here
-  // so it can be used as a JSX element. Qariah ships `ListenTabTopGrid`
-  // here. Sprint 25 (S25.2) retired the Sprint-19 `qariahListenTabTopGrid`
-  // flag in favor of this seam. `undefined` keeps Bayaan's hero.
+  // so it can be used as a JSX element. `undefined` keeps Bayaan's hero.
   const ListenTabTopComponent = branding.listenTabTopComponent;
 
   return (

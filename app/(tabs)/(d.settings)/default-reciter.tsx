@@ -1,5 +1,5 @@
 import React, {useState, useCallback, useMemo} from 'react';
-import {View, Text, FlatList, type ListRenderItemInfo} from 'react-native';
+import {View, Text, FlatList} from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
 import {
   ScaledSheet,
@@ -71,7 +71,7 @@ export default function DefaultReciterScreen() {
   );
 
   const renderItem = useCallback(
-    ({item}: ListRenderItemInfo<Reciter>) => (
+    ({item}: {item: Reciter}) => (
       <ReciterItem
         item={item}
         onPress={() => handleReciterSelect(item)}

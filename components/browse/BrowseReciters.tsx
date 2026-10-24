@@ -55,7 +55,7 @@ import {reciterMatchesCountry} from '@/data/countryCollections';
 import {reciterMatchesTranslation} from '@/data/translationCollections';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import {USE_GLASS} from '@/hooks/useGlassProps';
-import {useBottomInset} from '@/hooks/useBottomInset'; // @ai B1: mini-player-aware bottom padding
+import {useBottomInset} from '@/hooks/useBottomInset';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 // @ai-end
@@ -161,7 +161,7 @@ export default function BrowseReciters({
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const {setReciterPreference} = useSettings();
   const insets = useSafeAreaInsets();
-  const bottomInset = useBottomInset(); // @ai B1: clears mini-player when playing
+  const bottomInset = useBottomInset();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   // On iOS, the native Stack header handles the top area; on Android, use custom Header

@@ -1,20 +1,3 @@
-/**
- * What's-New / first-launch onboarding pages.
- *
- * Filtered + rewritten for Qariah v2: dropped pages for features hidden by
- * `config/featureFlags.ts` (adhkar, user uploads, word-by-word, colored
- * highlights, per-verse notes), and rewrote copy to lead with Qariah's
- * mission — the first Quran app celebrating contemporary women reciters.
- *
- * Upstream keeps the full page list; this is a Qariah-only edit.
- * Tracked in DIVERGENCE_LEDGER.md row "data/onboardingPages.ts".
- *
- * Sprint 25 (#283) — converted from top-level const to a `getOnboardingPages()`
- * factory so `branding.appName` resolves at call time, not module load. Forks
- * that override `branding` no longer need to fork this file just to retitle
- * the welcome card. Qariah's curated copy is preserved verbatim.
- */
-
 import branding from '@/config/branding';
 // @ai-start
 import i18n from '@/i18n';

@@ -85,13 +85,6 @@ export interface Rewayat {
    * `utils/recitationAudioUrl.ts` builds both paths.
    */
   surah_metadata?: SurahMetadata[];
-  /**
-   * Sprint 26 — upstream PR #278 (`feat(timestamps): switch follow-along to
-   * R2 + mirror scripts + 2 new reciters`). Catalog-level signals that
-   * timestamp data exists for this rewaya; the timestamp service
-   * (`services/timestamps/TimestampFetchService.ts`) reads them when
-   * deciding whether to attempt an R2 fetch.
-   */
   has_timestamps?: boolean;
   timestamps_surah_list?: number[];
   /**
