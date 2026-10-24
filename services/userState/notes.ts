@@ -8,11 +8,9 @@
  * Endpoints (auth service):
  *   GET    /auth/v1/notes                       — list all user notes
  *   POST   /auth/v1/notes                       — {body, ranges, attachedEntities?}
- *   GET    /auth/v1/notes/{noteId}              — single note
  *   PATCH  /auth/v1/notes/{noteId}              — update body / ranges
  *   DELETE /auth/v1/notes/{noteId}              — remove note (and any post)
  *   POST   /auth/v1/notes/{noteId}/publish      — returns {success, postId}
- *   GET    /auth/v1/notes/by-verse/{verseKey}   — narrow list to an ayah
  *
  * Unpublish lives on the quranReflect service, NOT the auth service —
  * there is no `/auth/v1/notes/{id}/unpublish`. Verified 2026-05-17 against
@@ -216,21 +214,6 @@ export async function listAllNotes(): Promise<QfNotesListing> {
   return {notes: out, complete: false};
 }
 // @ai-end
-
-export async function listNotesByVerseKey(verseKey: string): Promise<QfNote[]> {
-  return withQfCall(`/notes/by-verse/${verseKey}`, async () => {
-    const res = await getQfSdk().auth.v1.notes.listByVerseKey(verseKey);
-    return unwrapList(res);
-  });
-}
-
-export async function getNote(noteId: string): Promise<QfNote | null> {
-  return withQfCall(`/notes/${noteId}`, async () => {
-    const res = await getQfSdk().auth.v1.notes.get(noteId);
-    if (!res) return null;
-    return unwrapNote(res);
-  });
-}
 
 export async function createNote(input: {
   body: string;
