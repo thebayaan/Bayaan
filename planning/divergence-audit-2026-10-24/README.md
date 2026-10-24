@@ -116,6 +116,11 @@ most 6 Qariah PRs open upstream. Today 4 are open. #317 stays open (owner decisi
 | B17 | 3 | Seam for release content (changelog, onboarding pages) | new | ~350 | n/a |
 | B18 | 3 | Bounded init steps; feature databases open on first use | `upstream-pr/startup-timeouts`, clean | ~100 | yes |
 
+- **Status (2026-10-24):** wave 1 is posted as
+  [thebayaan/Bayaan#390](https://github.com/thebayaan/Bayaan/pull/390) (B1),
+  [#391](https://github.com/thebayaan/Bayaan/pull/391) (B2) and
+  [#392](https://github.com/thebayaan/Bayaan/pull/392) (B3). Wave 2 is prepared as 9 branches (B8 is two
+  PRs). See `planning/upstream-drafts/waves.md`.
 - **Hold until `feature/qf-integration` lands:** everything in the verse sheets, the notes screens and
   Settings, and the annotation write events.
 - **Hold until #389 merges:** B15, the player half of B11, and every mini-player item.
