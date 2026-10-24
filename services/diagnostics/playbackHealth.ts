@@ -381,8 +381,9 @@ export function notePlaybackPaused(): void {
 }
 
 /**
- * A native status update arrived (ExpoAudioProvider). The first time the
- * position moves forward while playing, the attempt has audio.
+ * A native status update arrived (ExpoAudioProvider, via playbackObserver.ts).
+ * The first time the position moves forward while playing, the attempt has
+ * audio.
  */
 export function notePlaybackProgress(
   positionSec: number,

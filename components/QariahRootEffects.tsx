@@ -146,11 +146,11 @@ function QariahPreConnectEffects(): null {
   useDeepLinkColdStartReplay(pathname);
 
   // @ai S33.2 — one-time "set Battery to Unrestricted" prompt, shown only after
-  // the audio provider observes an involuntary OEM background-stop. Android-only.
+  // the playback observer sees an involuntary OEM background-stop. Android-only.
   useBackgroundPlaybackPrompt();
 
   // @ai S39.2 (#104) — one-time "allow notifications" prompt, shown only when
-  // the audio provider observes that POST_NOTIFICATIONS is denied. Android-only.
+  // the launch request sees that POST_NOTIFICATIONS is denied. Android-only.
   useNotificationsDeniedPrompt();
 
   // @ai Sprint 48 (S48.8) — once for each process, when the app first becomes
@@ -263,9 +263,9 @@ function QariahPostConnectEffects(): null {
   }, [posthog]);
 
   // @ai REPORT-ONLY playback-kill sentinel report (#54's user symptom / #104).
-  // If a PREVIOUS process died while audio was playing (the sentinel in
-  // ExpoAudioProvider was never cleared — OEM task killer, swipe-away, or
-  // crash mid-playback), report it once now that PostHog is connected. The
+  // If a PREVIOUS process died while audio was playing (the sentinel of
+  // services/diagnostics/playbackObserver.ts was never cleared — OEM task
+  // killer, swipe-away, or crash mid-playback), report it once now that PostHog is connected. The
   // death itself emits nothing, so this next-launch report is the only signal.
   // Observe + report only; no playback or boot-flow change.
   useEffect(() => {

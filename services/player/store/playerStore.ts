@@ -180,11 +180,6 @@ async function loadTrackAtIndex(
   // (last legitimate operation wins — matches the optimistic-set ordering).
   const opId = ++playOpId;
 
-  // @ai diag — Redmi play-time JS-thread freeze: bracket the play-path phases so a
-  // diagnostic build's breadcrumb timestamps name the blocking step (expo-audio
-  // load vs the post-play re-render/PlayerContent mount). No-op unless diagnostics on.
-  diagBreadcrumb('play:load-enter', {index, autoPlay});
-
   if (__DEV__)
     console.log('[PlayerStore] Loading track:', {
       index,
@@ -194,15 +189,11 @@ async function loadTrackAtIndex(
       autoPlay,
     });
 
-  // @ai REPORT-ONLY playback-health: this load plays at once, so its attempt
-  // counts from the tap. No behaviour change.
-  if (autoPlay) notePlaybackAutoPlayLoad(track.url);
+  if (autoPlay) notePlaybackAutoPlayLoad(track.url); // @ai playback-health
   await expoAudioService.loadTrack(track.url);
-  diagBreadcrumb('play:load-loadTrack-done', {index});
   if (opId !== playOpId) {
     // cleanup() or a newer load landed while we awaited the network — do NOT
     // seek or play; the superseding action's state is authoritative.
-    diagBreadcrumb('play:load-superseded', {index});
     return false;
   }
   // @ai The player reported a load error (TECH_DEBT #271): it holds no
@@ -229,18 +220,13 @@ async function loadTrackAtIndex(
   if (autoPlay) {
     if (opId !== playOpId) {
       // Superseded during the seek await — same contract as above.
-      diagBreadcrumb('play:load-superseded', {index});
       return false;
     }
     // @ai play() can wait up to 10 s for setPlayer (PR #425). A cleanup(),
     // a newer load or the removal of the last track during that wait moves
     // the op id: the caller must not write 'playing' over the newer state.
     const played = await expoAudioService.play();
-    diagBreadcrumb('play:load-play-done', {index});
-    if (opId !== playOpId) {
-      diagBreadcrumb('play:load-superseded', {index}); // @ai
-      return false; // @ai
-    }
+    if (opId !== playOpId) return false; // @ai
     if (__DEV__ && startPosition > 0)
       console.log('[PlayerStore] POST-PLAY state:', {
         currentTime: expoAudioService.getCurrentTime(),
@@ -649,10 +635,6 @@ export const usePlayerStore = create<PlayerStoreState>()(
         startPosition = 0,
       ) => {
         try {
-          diagBreadcrumb('play:updateQueue-enter', {
-            n: tracks.length,
-            currentIndex,
-          });
           if (__DEV__)
             console.log('[PlayerStore] Updating queue:', {
               tracksCount: tracks.length,
@@ -722,7 +704,6 @@ export const usePlayerStore = create<PlayerStoreState>()(
               position: startPosition,
             },
           }));
-          diagBreadcrumb('play:optimistic-set-done', {currentIndex});
 
           // Load the track at the specified index and auto-play
           if (
@@ -731,14 +712,12 @@ export const usePlayerStore = create<PlayerStoreState>()(
             currentIndex < tracks.length
           ) {
             audioCoordinator.mainWillPlay();
-            diagBreadcrumb('play:loadTrack-call', {currentIndex});
             const stillCurrent = await loadTrackAtIndex(
               tracks,
               currentIndex,
               startPosition,
               true,
             );
-            diagBreadcrumb('play:loadTrack-returned', {currentIndex});
             // A cleanup() or a newer play landed while the load awaited the
             // network — keep ITS state; writing 'ready' here would report the
             // superseded track as the ready one (or resurrect a playing state
