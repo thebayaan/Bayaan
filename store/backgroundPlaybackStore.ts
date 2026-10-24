@@ -30,7 +30,8 @@ interface BackgroundPlaybackState {
   /** Total times the prompt has been shown. */
   promptCount: number;
   /**
-   * S39.2 (#104) — set true when the audio provider observes that the
+   * S39.2 (#104) — set true when the launch request
+   * (`services/notifications/launchPermission.ts`) sees that the
    * POST_NOTIFICATIONS permission is denied (Android 13+). Without it the
    * media foreground-service notification can't post, so aggressive OEMs kill
    * background playback. A distinct failure from the OEM battery-restriction

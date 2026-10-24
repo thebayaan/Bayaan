@@ -150,7 +150,7 @@ function QariahPreConnectEffects(): null {
   useBackgroundPlaybackPrompt();
 
   // @ai S39.2 (#104) — one-time "allow notifications" prompt, shown only when
-  // the audio provider observes that POST_NOTIFICATIONS is denied. Android-only.
+  // the launch request sees that POST_NOTIFICATIONS is denied. Android-only.
   useNotificationsDeniedPrompt();
 
   // @ai Sprint 48 (S48.8) — once for each process, when the app first becomes

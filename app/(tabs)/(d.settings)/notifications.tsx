@@ -63,8 +63,9 @@ import type {NotificationType} from '@/services/notifications/types';
 /**
  * expo-notifications, required on first use: expo-router loads each route
  * module at startup, and the page must not add the native module to the cold
- * start (PERF-01). services/audio/ExpoAudioProvider.tsx loads it on demand
- * too. A `require`, not `import()`: Jest runs without ESM dynamic imports.
+ * start (PERF-01). services/notifications/launchPermission.ts loads it on
+ * demand too. A `require`, not `import()`: Jest runs without ESM dynamic
+ * imports.
  */
 function notificationsModule(): typeof import('expo-notifications') {
   return require('expo-notifications') as typeof import('expo-notifications');

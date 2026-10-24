@@ -29,7 +29,6 @@ import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStor
 import {useAmbientStore} from '@/store/ambientStore';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {mushafAudioService} from './MushafAudioService';
-import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import {startAdhkarPlaybackEngine} from '@/services/adhkar/playback/adhkarPlaybackEngine';
 import {startAdhkarActivitySync} from '@/services/widgets/live-activity/syncAdhkarActivity';
@@ -215,59 +214,6 @@ export function ExpoAudioProvider({
         }
 
         markPlayerReadyForWidgets();
-
-        // Sprint 24 S24.1 (FB-1) — request POST_NOTIFICATIONS on Android
-        // 13+ so the expo-audio AudioControlsService can post its media
-        // notification, which is required to keep the foreground service
-        // alive when the app is backgrounded on aggressive OEMs (Samsung
-        // One UI 6.1, OnePlus, Xiaomi). Without the permission Samsung
-        // kills the service within seconds of home-button and audio
-        // stops. expo-notifications is already a project dep; dynamic
-        // import keeps initial-bundle weight off iOS where this is a
-        // no-op. Fire-and-forget — the audio path doesn't depend on
-        // the result, and the OS prompt is one-shot per install.
-        if (Platform.OS === 'android') {
-          import('expo-notifications')
-            .then(async Notifications => {
-              const current = await Notifications.getPermissionsAsync();
-              const status =
-                current.status === 'granted'
-                  ? current
-                  : await Notifications.requestPermissionsAsync({
-                      android: {
-                        allowAlert: true,
-                        allowBadge: false,
-                        allowSound: false,
-                      },
-                    });
-              // S39.2 (#104) — when the user blocks POST_NOTIFICATIONS the
-              // media foreground-service notification can't post, so OEMs kill
-              // background playback. Record the denial so the bounded
-              // notifications-blocked prompt (useNotificationsDeniedPrompt) can
-              // explain it + deep-link to Settings. Clear it if granted, so a
-              // later grant retires the prompt.
-              if (status.status === 'denied') {
-                useBackgroundPlaybackStore
-                  .getState()
-                  .recordNotificationsDenied();
-              } else if (
-                status.status === 'granted' &&
-                useBackgroundPlaybackStore.getState().notificationsDenied
-              ) {
-                useBackgroundPlaybackStore.setState({
-                  notificationsDenied: false,
-                });
-              }
-            })
-            .catch(err => {
-              if (__DEV__) {
-                console.log(
-                  '[ExpoAudioProvider] POST_NOTIFICATIONS request failed (non-fatal):',
-                  err,
-                );
-              }
-            });
-        }
 
         if (__DEV__)
           console.log('[ExpoAudioProvider] Player connected to service');
