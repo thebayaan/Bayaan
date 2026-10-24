@@ -189,9 +189,7 @@ async function loadTrackAtIndex(
       autoPlay,
     });
 
-  // @ai REPORT-ONLY playback-health: this load plays at once, so its attempt
-  // counts from the tap. No behaviour change.
-  if (autoPlay) notePlaybackAutoPlayLoad(track.url);
+  if (autoPlay) notePlaybackAutoPlayLoad(track.url); // @ai playback-health
   await expoAudioService.loadTrack(track.url);
   if (opId !== playOpId) {
     // cleanup() or a newer load landed while we awaited the network — do NOT
