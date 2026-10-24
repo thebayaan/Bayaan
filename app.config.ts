@@ -348,7 +348,6 @@ const config: ExpoConfig = {
     './withLargeHeap.js',
     './withIOSTeam.js',
     './withRemoveAdIdPermission.js',
-    './withAndroidNotificationPermission.js',
     './withIosRemoveOAuthCallbackScheme.js',
     // Qariah (ANR WS-C, H1): Android non-blocking boot splash + lab BuildConfig.
     './withNonBlockingSplash.js',
