@@ -1,15 +1,3 @@
-/**
- * Qariah v2 — Branding type declarations.
- *
- * Extends upstream's `Branding` interface (RFC-007 onward) with Qariah-specific
- * fields. Upstream's shape is preserved verbatim so call-site changes drop in
- * cleanly on weekly sync. Everything else (urls.github, assets,
- * storageKeyPrefix, associatedDomain and others) is a Qariah-only extension.
- *
- * Values live in `branding.js` (CJS, runtime-loadable from app.config.ts).
- * This file gives TypeScript callers literal-narrow types.
- */
-
 import type {ComponentType} from 'react';
 import type {Track} from '@/types/audio';
 import type {TranslationProvider} from '@/types/TranslationProvider';
@@ -17,14 +5,11 @@ import type {TafsirProvider} from '@/types/TafsirProvider';
 import type {CommunityReflectionsProvider} from '@/types/CommunityReflection';
 import type {AyahTimestamp} from '@/types/timestamps';
 
-/** Catalog source config (upstream RFC-007 shape, with Qariah `liveUrl` extension). */
+/** Catalog source config for the active branding. */
 export interface BrandingCatalogConfig {
-  /** Where the active catalog comes from at runtime. */
   source: 'bundled' | 'remote';
   /** Path to bundled JSON catalog file; undefined = use data/reciters-fallback.json. */
   fallbackPath?: string;
-  /** Qariah extension: live-update URL when source = 'remote'. */
-  liveUrl?: string;
 }
 
 /**
@@ -34,12 +19,8 @@ export interface BrandingCatalogConfig {
  * Forks select which rows to show and in what order by listing ids in
  * `Branding.homeRowConfig`. Unknown ids are ignored (forward-compat for forks
  * that haven't been updated when a new row is added upstream).
- *
- * Qariah extends the upstream base set (12 ids, PR #260) with 9 fork-only ids
- * covering its curated catalog surfaces.
  */
 export type HomeRowId =
-  // Upstream base 12 (PR #260)
   | 'continue-listening'
   | 'new-to-quran'
   | 'favorites'
@@ -52,8 +33,7 @@ export type HomeRowId =
   | 'memorization'
   | 'rewayat'
   | 'collection'
-  // Qariah extensions — additive only; Qariah relabels 'rewayat' in the title
-  // string rather than introducing a separate id.
+  // @ai Qariah rows (additive).
   | 'country'
   | 'translations'
   | 'honored'
@@ -148,28 +128,6 @@ export interface Branding {
    * always the source of truth on cold-start.
    */
   catalogVersionEndpoint?: string;
-  /**
-   * Sprint 28 — asset access gating. When `enabled`, audio + reciter-photo
-   * URLs whose host is `legacyHost` are rewritten to `host` (a media-proxy
-   * Worker fronting the private asset bucket) at catalog load time + on the
-   * audio URL builder.
-   *
-   * Env-driven (no storage origins in source): real values in `.env.local`,
-   * placeholders in `.env.example`. Undefined / `enabled: false` / missing
-   * `host`/`legacyHost` (default) → URLs pass through unchanged (byte-identical
-   * to pre-Sprint-28 behavior). Bayaan ships undefined.
-   *
-   * The live catalog's `server`/`image_url` fields are the primary migration
-   * lever for already-installed builds; this seam covers new builds without a
-   * catalog write and is the Tier-2 HMAC injection point.
-   */
-  audioStreamProxy?: {
-    enabled: boolean;
-    /** Proxy Worker host, e.g. `media.cdn.example.com`. Undefined → rewrite is a no-op. */
-    host?: string;
-    /** Legacy public storage host to rewrite from, e.g. `cdn.example.com`. Undefined → no-op. */
-    legacyHost?: string;
-  };
   /**
    * RFC-008 — optional component that replaces the Listen-tab top
    * region (the default `RecitersHero`). Forks return a React
@@ -314,15 +272,27 @@ export interface Branding {
    * Field absent from `config/branding.js` → consumer applies
    * `?? 'gorhom'` at the call site, byte-equivalent to today's behavior.
    *
+   * Applies identically on iOS and Android — forks don't need
+   * platform-conditional branding. A future strategy (e.g.
+   * `'gesture-handler-v3'`) is an additive change to this union.
+   *
    * See docs/rfcs/014-player-scroll-strategy-seam.md.
    */
   playerMushafScrollBehavior?: 'gorhom' | 'native';
   /**
    * RFC-015 — base URL for ayah-timestamp JSONs served from a fork's
-   * R2 bucket (or any CDN with the same `{base}/{rewayatId}/{NNN}.json`
-   * layout `TimestampFetchService` constructs). Field absent → consumer
-   * applies `?? 'https://cdn.thebayaan.com/timestamps'`. No trailing
-   * slash; consumer composes `${timestampCdnBase}/${rewayatId}/${paddedSurah}.json`.
+   * R2 bucket (or any CDN with the same
+   * `{base}/{rewayatId}/{NNN}.json` layout `TimestampFetchService`
+   * constructs).
+   *
+   * Field absent → consumer applies `?? 'https://cdn.thebayaan.com/timestamps'`
+   * at the call site → byte-equivalent to today's behavior.
+   *
+   * Forks set this to their own mirror's base when the `has_timestamps`
+   * flag is true for any reciter in their catalog and the timestamp
+   * JSONs live somewhere other than the Bayaan production CDN. No
+   * trailing slash; consumer composes
+   * `${timestampCdnBase}/${rewayatId}/${paddedSurah}.json`.
    *
    * See docs/rfcs/015-timestamp-cdn-seam.md.
    */
@@ -392,12 +362,33 @@ export interface Branding {
   timestampLocalSurahList?: (rewayatId: string) => number[] | null;
 }
 
+/** Qariah's catalog config: upstream's fields plus the live catalog URL. */
+export interface QariahBrandingCatalogConfig extends BrandingCatalogConfig {
+  /** Live catalog URL (`EXPO_PUBLIC_CATALOG_URL`); see services/dataService.ts. */
+  liveUrl?: string;
+}
+
 /** Qariah-specific extensions on top of upstream's Branding interface. */
 export interface QariahBranding extends Branding {
   appName: 'Qariah';
   appSlug: 'qariah';
   urlScheme: 'qariah';
   bundleId: {ios: 'com.qariah.app'; android: 'com.qariah.app'};
+  catalog: QariahBrandingCatalogConfig;
+
+  /**
+   * Sprint 28 — asset access gating. When `enabled`, audio and reciter-photo
+   * URLs on `legacyHost` are rewritten to `host` (the media-proxy Worker) at
+   * catalog load and in the audio URL builder. Env-driven; undefined or
+   * `enabled: false` leaves every URL unchanged.
+   */
+  audioStreamProxy?: {
+    enabled: boolean;
+    /** Proxy Worker host, e.g. `media.cdn.example.com`. Undefined → rewrite is a no-op. */
+    host?: string;
+    /** Legacy public storage host to rewrite from, e.g. `cdn.example.com`. Undefined → no-op. */
+    legacyHost?: string;
+  };
 
   /** Universal-link host. Set when DNS + apple-app-site-association are wired. */
   associatedDomain: string | undefined;
@@ -421,12 +412,8 @@ export interface QariahBranding extends Branding {
     readonly github: string;
   };
 
-  /** AsyncStorage key prefix for user-data keys. */
-  storageKeyPrefix: string;
-
   assets: {
     readonly appIcon: {
-      readonly iosLegacy: string;
       readonly ios: {
         readonly dark: string;
         readonly light: string;
@@ -452,16 +439,6 @@ export interface QariahBranding extends Branding {
   };
 
   /**
-   * Sprint 16 RFC-010 (drafted upstream as a Branding field; lives on
-   * QariahBranding while the upstream RFC is in review). Points at a small
-   * JSON containing `{version: number, url?: string}` — version is a
-   * monotonically incrementing counter (catalog mutations), url is an
-   * immutable per-version snapshot. Polled on cold-start + AppState
-   * 'active'; triggers a catalog refetch when server > last-seen.
-   */
-  catalogVersionEndpoint?: string;
-
-  /**
    * Sprint 23 RFC-011 (drafted upstream as a `Branding` field via
    * doc-PR thebayaan/Bayaan#264; lives on QariahBranding while the
    * upstream code-PR is in review). Maximum number of recent reading
@@ -472,14 +449,6 @@ export interface QariahBranding extends Branding {
    * RFC-011 code-PR merges, retiring this fork-only declaration.
    */
   continueReadingHistorySize?: number;
-
-  // RFC-014 (playerMushafScrollBehavior) + RFC-015 (timestampCdnBase) lifted
-  // to upstream `Branding` via PRs #285 / #286 (absorbed Sprint 27). Both
-  // declarations retired here; values still set in `branding.js`.
-
-  // RFC-018 (communityReflectionsProvider, ayahCommunityReflectionsComponent)
-  // lifted to upstream `Branding` via Bayaan #306 (absorbed Sprint 45 Pass A).
-  // The Sprint 27 fork-only declaration is retired; values set in `branding.js`.
 }
 
 declare const branding: QariahBranding;
