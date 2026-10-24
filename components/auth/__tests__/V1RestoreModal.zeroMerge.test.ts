@@ -48,7 +48,7 @@ jest.mock('@/data/reciterData', () => ({RECITERS: []}));
 // sheet, so stub the chassis rather than reaching into a third party's
 // internals (components/__tests__/BottomSheetModal.test.tsx mocks gorhom
 // itself, because that test IS about the sheet).
-jest.mock('@/components/BottomSheetModal', () => ({
+jest.mock('@/components/auth/QariahBottomSheetModal', () => ({
   __esModule: true,
   default: () => null,
 }));
