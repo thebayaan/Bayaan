@@ -14,7 +14,7 @@ import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {ReciterImage} from '@/components/ReciterImage';
 import {SURAHS} from '@/data/surahData';
 import type {NewlyAddedRecitation} from '@/data/reciterCollections';
-import {formatAyahRange} from '@/services/dataService';
+import {formatAyahRange} from '@/utils/surahMetadata';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
 import {latinLetterSpacing} from '@/utils/rtl';
 import type {Theme} from '@/utils/themeUtils';

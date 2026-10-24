@@ -13,7 +13,7 @@ import * as Haptics from 'expo-haptics';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 
 import {NowPlayingIndicator} from './NowPlayingIndicator';
-import {formatAyahRange, getSurahMetadataSync} from '@/services/dataService';
+import {formatAyahRange, getSurahMetadataSync} from '@/utils/surahMetadata';
 import {useReciterStore} from '@/store/reciterStore';
 import {
   useDownloadProgress,
