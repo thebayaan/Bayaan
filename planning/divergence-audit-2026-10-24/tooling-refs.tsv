@@ -1,0 +1,131 @@
+scripts/android-archive.sh	2026-10-18	0	0	8	2	1	6	22	5	1	0	hooks/qariah-publish-guard.sh hooks/qariah-publish-guard.test.sh hooks/test-guards.sh qariah-post-sprint qariah-sprint-run qariah-triage-loop qariah-triage-reme
+scripts/android-device-smoke.sh	2026-09-03	0	0	3	3	0	3	2	3	0	0	qariah-boot-gate-verify qariah-triage-loop qariah-triage-remediate 
+scripts/android-upload-play.sh	2026-10-12	0	0	5	6	2	3	8	4	0	0	hooks/qariah-publish-guard.sh hooks/qariah-publish-guard.test.sh qariah-post-sprint qariah-triage-loop scheduled-tasks/qariah-daily-auto-sprint 
+scripts/apply-reciter-metadata.ts	2026-05-17	0	0	0	0	0	0	10	2	3	0	 
+scripts/appstore-reviews-triage.mjs	2026-10-12	0	1	0	0	0	2	3	1	0	0	diagnostics-watch.yml 
+scripts/asc-phased-release.mjs	2026-10-12	0	0	4	2	0	5	2	3	0	0	hooks/qariah-publish-guard.sh qariah-triage-loop routines/qariah-daily-triage.md scheduled-tasks/qariah-daily-triage-fix-loop 
+scripts/audit-partial-audio-paths.mjs	2026-10-22	0	0	1	1	1	1	7	2	0	0	qariah-triage-loop 
+scripts/backup-secrets.sh	2026-10-04	0	0	0	0	0	0	4	3	0	0	 
+scripts/bootstrap-worktree.sh	2026-07-11	0	0	2	0	0	0	5	2	0	0	qariah-sprint-kickoff scheduled-tasks/qariah-daily-auto-sprint 
+scripts/bounded.sh	2026-09-27	0	0	6	1	0	2	1	0	0	0	hooks/qariah-publish-guard.sh hooks/qariah-run-limits.cjs hooks/test-guards.sh qariah-boot-gate-verify scheduled-tasks/qariah-daily-auto-sprint scheduled-tasks/
+scripts/browserstack/run-maestro.sh	2026-09-03	0	0	2	2	0	3	0	1	0	0	qariah-boot-gate-verify qariah-contribute 
+scripts/browserstack/upload-app.sh	2026-07-01	0	0	0	1	0	0	0	0	0	0	 
+scripts/browserstack/validate-device-sets.mjs	2026-08-03	0	0	0	1	0	0	0	0	0	0	 
+scripts/catalog-added-at.mjs	2026-10-21	0	0	0	0	3	1	2	3	3	0	 
+scripts/catalog-arabic-names.mjs	2026-10-18	0	0	0	0	2	0	3	4	3	0	 
+scripts/catalog-r2-mutate.mjs	2026-10-21	0	0	0	5	2	0	7	4	0	0	 
+scripts/check-branding.sh	2026-10-18	0	1	2	1	0	0	7	4	0	0	branding-conformance.yml qariah-post-sprint qariah-triage-remediate 
+scripts/check-ci-health.mjs	2026-10-06	0	0	1	1	1	3	0	0	0	0	qariah-triage-loop 
+scripts/check-native-branding.mjs	2026-10-18	0	0	1	1	0	0	1	3	0	0	qariah-post-sprint 
+scripts/check-url-leaks.sh	2026-10-21	0	2	4	2	2	4	27	3	1	0	qariah-contribute qariah-post-sprint qariah-triage-loop qariah-triage-remediate upstream-sync.yml url-leak-guard.yml 
+scripts/cloud/setup-triage-env.sh	2026-10-12	0	0	2	0	1	1	1	1	0	0	qariah-triage-loop routines/qariah-daily-triage.md 
+scripts/configure-branch-protection.sh	2026-10-04	0	1	0	0	0	0	4	2	0	0	lint.yml 
+scripts/crop-xj-silhouette.ts	2026-05-23	0	0	0	0	0	0	2	2	1	0	 
+scripts/daily-card.mjs	2026-10-24	0	1	6	12	5	2	8	3	0	0	qariah-post-sprint qariah-sprint-run qariah-triage-loop routines/qariah-daily-triage.md run-health.yml scheduled-tasks/qariah-daily-auto-sprint scheduled-tasks/
+scripts/debug-id-lookup.mjs	2026-10-13	0	0	1	0	0	2	0	0	0	0	qariah-triage-loop 
+scripts/disk-floor.sh	2026-09-27	0	0	1	1	0	1	0	0	0	0	scheduled-tasks/qariah-daily-auto-sprint 
+scripts/eas-cloud.sh	2026-07-11	0	0	1	0	0	1	2	2	0	0	qariah-contribute 
+scripts/extract-v1-migration.ts	2026-10-21	0	0	0	1	0	0	5	1	2	0	 
+scripts/generate-catalog.mjs	2026-07-12	0	0	0	0	0	0	13	2	2	0	 
+scripts/generate-store-graphics.mjs	2026-07-12	0	0	0	0	0	0	1	1	0	0	 
+scripts/gh-issue.mjs	2026-09-27	0	0	2	1	0	0	0	0	0	0	qariah-triage-loop routines/qariah-daily-triage.md 
+scripts/hygiene-sweep-audit.mjs	2026-09-01	0	0	2	0	0	0	1	0	0	0	qariah-hygiene-sweep scheduled-tasks/qariah-biweekly-hygiene-sweep 
+scripts/i18n-qariah-from-review.mjs	2026-10-18	0	0	0	0	2	0	5	3	6	0	 
+scripts/import-bundled-timings.ts	2026-07-12	0	0	0	1	0	0	0	1	1	0	 
+scripts/import-zaynab-talha-timings-from-archive.mjs	2026-05-07	0	0	0	0	0	0	0	2	0	0	 
+scripts/incident-correlate.mjs	2026-06-14	0	1	0	1	0	2	1	0	0	0	diagnostics-watch.yml 
+scripts/install-media-catalog-cron.sh	2026-09-03	0	0	0	1	0	0	3	2	0	0	 
+scripts/ios-app-group.mjs	2026-10-21	0	0	0	1	0	0	0	2	0	0	 
+scripts/iphone-device-test.sh	2026-10-21	0	0	2	6	0	1	5	2	0	0	qariah-boot-gate-verify qariah-post-sprint 
+scripts/iphone.sh	2026-10-21	0	0	2	4	0	1	3	1	0	0	qariah-boot-gate-verify qariah-post-sprint 
+scripts/iphone/cases.mjs	2026-10-22	0	0	1	1	0	1	1	0	0	0	qariah-post-sprint 
+scripts/iphone/cli.mjs	2026-10-22	0	0	1	1	0	0	0	0	0	0	qariah-boot-gate-verify 
+scripts/iphone/lib/device.mjs	2026-10-21	0	0	0	4	0	0	1	0	0	0	 
+scripts/iphone/lib/flow-runner.mjs	2026-10-22	0	0	0	2	1	0	0	0	0	0	 
+scripts/iphone/lib/hierarchy.mjs	2026-10-22	0	0	0	2	1	0	1	0	0	0	 
+scripts/iphone/lib/wda.mjs	2026-10-22	0	0	0	3	0	0	1	1	0	0	 
+scripts/iphone/run.mjs	2026-10-22	0	0	0	1	1	0	1	0	0	0	 
+scripts/iphone/wda.sh	2026-10-21	0	0	0	3	0	0	0	0	0	0	 
+scripts/lib/ab-card.mjs	2026-10-19	0	0	1	3	1	1	2	0	0	0	qariah-triage-loop 
+scripts/lib/anr-card.mjs	2026-10-24	0	0	0	7	1	0	3	1	0	0	 
+scripts/lib/app-ids.mjs	2026-10-12	0	0	0	17	2	0	0	0	0	0	 
+scripts/lib/asc-client.mjs	2026-10-18	0	0	0	6	0	0	0	1	0	0	 
+scripts/lib/auto-sprint-policy.mjs	2026-10-04	0	0	0	2	0	0	0	0	0	0	 
+scripts/lib/build-lines.mjs	2026-09-27	0	1	1	2	1	1	0	0	0	0	qariah-triage-loop signals-snapshot.yml 
+scripts/lib/card-layout.mjs	2026-10-24	0	0	0	3	1	1	0	0	0	0	 
+scripts/lib/catalog-live-guard.mjs	2026-10-21	0	0	0	1	1	0	0	0	0	0	 
+scripts/lib/evidence-block.mjs	2026-09-27	0	0	4	3	1	3	4	1	0	0	qariah-sprint-kickoff qariah-sprint-run qariah-triage-loop qariah-triage-remediate 
+scripts/lib/fixed-in.mjs	2026-09-27	0	0	0	3	1	0	0	0	0	0	 
+scripts/lib/google-play-auth.mjs	2026-10-12	0	0	0	9	3	0	2	2	0	0	 
+scripts/lib/incident-knowledge.mjs	2026-10-13	0	0	0	2	0	1	0	0	1	0	 
+scripts/lib/intake.mjs	2026-09-27	0	0	0	1	1	0	0	0	0	0	 
+scripts/lib/ios-app-group.mjs	2026-10-21	0	0	0	2	1	0	0	1	1	0	 
+scripts/lib/lab-exclusion.mjs	2026-09-20	0	0	0	15	1	2	5	1	0	0	 
+scripts/lib/owner-actions-facts.mjs	2026-10-11	0	0	0	3	1	0	0	0	0	0	 
+scripts/lib/owner-actions.mjs	2026-10-08	0	0	0	3	2	0	0	0	0	0	 
+scripts/lib/owner-replies.mjs	2026-10-11	0	0	1	4	1	2	0	0	0	0	routines/qariah-daily-triage.md 
+scripts/lib/partial-audio-probe.mjs	2026-10-21	0	0	0	1	1	0	0	0	0	0	 
+scripts/lib/posthog-client.mjs	2026-10-12	0	0	0	5	1	0	1	1	0	0	 
+scripts/lib/posthog-window.mjs	2026-10-06	0	0	0	2	2	0	0	0	0	0	 
+scripts/lib/release-watch.mjs	2026-09-27	0	0	1	2	1	0	0	0	0	0	qariah-triage-loop 
+scripts/lib/run-health.mjs	2026-09-27	0	0	0	4	1	0	0	0	0	0	 
+scripts/lib/sentry-client.mjs	2026-10-12	0	0	0	7	1	0	1	1	0	0	 
+scripts/lib/triage-common.mjs	2026-10-12	0	0	1	19	2	1	6	1	0	0	qariah-triage-loop 
+scripts/lib/triage-lab-gate.mjs	2026-10-20	0	0	0	1	1	1	1	1	0	0	 
+scripts/lib/triage-taxonomy.mjs	2026-09-27	0	1	2	5	1	2	2	0	0	0	diagnostics-watch.yml qariah-triage-loop qariah-triage-remediate 
+scripts/link-scheduled-tasks.sh	2026-09-07	0	0	1	0	0	0	0	1	0	0	qariah-triage-loop 
+scripts/lint-qariah-owned.mjs	2026-10-22	0	1	0	2	1	1	2	2	0	0	lint.yml 
+scripts/local-pr-checks.mjs	2026-10-04	0	0	5	2	1	1	0	0	0	0	qariah-post-sprint qariah-sprint-kickoff qariah-sprint-run qariah-triage-loop scheduled-tasks/qariah-daily-auto-sprint 
+scripts/migrate-v3-to-r2.ts	2026-10-21	0	0	0	4	0	0	18	2	0	0	 
+scripts/native-strings-from-review.mjs	2026-10-18	0	0	0	0	1	0	0	3	4	0	 
+scripts/owner-actions.mjs	2026-10-11	0	0	3	4	0	2	0	0	0	0	qariah-triage-loop routines/qariah-daily-triage.md scheduled-tasks/qariah-daily-triage-fix-loop 
+scripts/owner-reply.mjs	2026-10-11	0	0	1	2	0	2	0	0	0	0	routines/qariah-daily-triage.md 
+scripts/perf-measure-android.sh	2026-09-03	0	0	0	0	0	1	3	0	0	0	 
+scripts/play-reviews-triage.mjs	2026-10-12	0	1	0	1	0	2	2	1	0	0	diagnostics-watch.yml 
+scripts/play-vitals-triage.mjs	2026-10-12	0	1	0	0	2	2	6	2	0	0	diagnostics-watch.yml 
+scripts/play-vitals.mjs	2026-10-18	0	0	3	3	2	2	10	2	0	0	qariah-incident qariah-triage-loop scheduled-tasks/qariah-daily-triage-fix-loop 
+scripts/posthog-triage.mjs	2026-10-12	0	1	0	1	1	3	4	1	1	0	diagnostics-watch.yml 
+scripts/posthog/setup-dashboards.mjs	2026-07-12	0	0	0	0	0	0	2	0	0	0	 
+scripts/prod-close.mjs	2026-10-12	0	0	4	8	2	7	1	1	0	0	qariah-post-sprint qariah-sprint-kickoff qariah-triage-loop routines/qariah-daily-triage.md 
+scripts/publish-media-catalog.mjs	2026-09-25	0	0	0	1	0	0	4	2	0	0	 
+scripts/publish-partial-at-unsuffixed-key.mjs	2026-09-23	0	0	0	0	0	0	1	1	0	0	 
+scripts/publish-to-public.sh	2026-10-22	0	0	1	2	5	2	4	4	1	0	qariah-post-sprint 
+scripts/publish-trending-reciters.mjs	2026-07-12	1	1	0	0	0	0	1	2	3	0	pkg publish-trending.yml 
+scripts/r2-bucket-size.mjs	2026-07-12	0	0	0	0	0	0	1	1	0	0	 
+scripts/r2-inspect.mjs	2026-07-12	0	0	0	0	0	0	3	1	0	0	 
+scripts/refresh-media-catalog.sh	2026-09-03	0	0	0	1	0	0	3	1	0	0	 
+scripts/release-health.mjs	2026-10-18	0	1	2	2	3	5	3	0	0	0	diagnostics-watch.yml qariah-triage-loop scheduled-tasks/qariah-daily-triage-fix-loop 
+scripts/review-reply.mjs	2026-10-12	0	0	2	3	2	3	2	1	0	0	qariah-triage-loop routines/qariah-daily-triage.md 
+scripts/rfc-leak-check.sh	2026-10-04	0	0	1	2	1	0	7	1	0	0	qariah-rfc-author 
+scripts/rollout-engagement.mjs	2026-10-19	0	0	2	6	2	1	3	1	0	0	qariah-triage-loop scheduled-tasks/qariah-daily-triage-fix-loop 
+scripts/run-end.sh	2026-09-27	0	1	6	4	0	2	1	1	0	0	hooks/qariah-run-limits.cjs hooks/qariah-run-limits.sh hooks/test-guards.sh routines/qariah-daily-triage.md run-health.yml scheduled-tasks/qariah-daily-auto-spr
+scripts/run-health.mjs	2026-09-27	0	1	1	3	0	3	1	0	0	0	qariah-triage-loop run-health.yml 
+scripts/run-start.sh	2026-09-27	0	0	7	8	0	2	1	1	0	0	hooks/qariah-run-limits.cjs hooks/qariah-run-limits.sh hooks/test-guards.sh qariah-triage-loop routines/qariah-daily-triage.md scheduled-tasks/qariah-daily-auto
+scripts/sentry-hygiene.mjs	2026-10-12	0	0	0	0	0	0	3	1	0	0	 
+scripts/sentry-triage.mjs	2026-10-20	0	1	1	6	2	4	8	3	1	0	diagnostics-watch.yml qariah-triage-remediate 
+scripts/signals/asc-reports-copy.mjs	2026-10-18	0	1	0	3	1	1	1	0	0	0	signals-asc-reports.yml 
+scripts/signals/check.mjs	2026-10-18	0	1	0	1	2	1	4	0	0	0	signals-snapshot.yml 
+scripts/signals/schema.mjs	2026-10-20	0	0	0	1	6	0	3	0	0	0	 
+scripts/signals/snapshot.mjs	2026-10-19	0	1	0	0	4	1	4	0	0	0	signals-snapshot.yml 
+scripts/stamp-fixed-in.mjs	2026-09-27	0	0	2	3	1	2	4	1	0	0	qariah-post-sprint qariah-triage-loop 
+scripts/sync-bundled-catalog.mjs	2026-10-18	0	0	0	4	1	0	2	1	2	0	 
+scripts/testflight-feedback-triage.mjs	2026-10-12	0	1	0	0	0	2	2	0	0	0	diagnostics-watch.yml 
+scripts/triage-digest.mjs	2026-09-27	0	1	4	1	0	3	5	0	0	0	diagnostics-watch.yml qariah-sprint-kickoff qariah-sprint-run qariah-triage-loop qariah-triage-remediate 
+scripts/triage-lifecycle.mjs	2026-10-21	0	1	1	7	2	3	6	2	0	0	diagnostics-watch.yml qariah-post-sprint 
+scripts/upload-catalog.mjs	2026-10-21	0	0	0	3	1	0	15	3	1	0	 
+scripts/with-device-lock.sh	2026-07-01	0	0	7	5	0	4	7	2	0	0	hooks/qariah-run-limits.cjs qariah-boot-gate-verify qariah-post-sprint qariah-sprint-execute qariah-triage-loop qariah-triage-remediate scheduled-tasks/qariah-d
+scripts/generate-icons.js	2026-06-01	1	0	0	0	0	0	5	3	0	0	pkg 
+scripts/generate-surah-og-images.ts	2026-10-18	0	0	0	0	0	1	1	1	0	0	 
+scripts/golden-dbs/populate.golden.ts	2026-10-20	0	0	0	1	1	0	1	1	0	0	 
+scripts/bootstrap-android-local-properties.js	2026-09-01	1	0	0	1	0	0	3	2	0	0	pkg 
+scripts/verify-version-sync.js	2026-10-18	0	0	1	3	2	3	26	4	1	0	qariah-post-sprint 
+scripts/generate-version.js	2026-10-21	1	0	3	4	4	4	15	5	2	0	pkg qariah-post-sprint qariah-triage-loop scheduled-tasks/qariah-daily-auto-sprint 
+scripts/ios-archive.sh	2026-10-21	1	0	7	8	3	5	56	9	3	0	hooks/qariah-publish-guard.sh hooks/qariah-publish-guard.test.sh hooks/test-guards.sh pkg qariah-post-sprint qariah-sprint-kickoff qariah-sprint-run scheduled-t
+.claude/hooks/qariah-publish-guard.sh	2026-09-27	0	0	4	0	0	1	3	1	0	0	hooks/qariah-publish-guard.test.sh hooks/test-guards.sh qariah-sprint-run settings.json 
+.claude/hooks/qariah-run-limits.cjs	2026-09-27	0	0	1	3	0	0	0	0	0	0	hooks/qariah-run-limits.sh 
+.claude/hooks/qariah-run-limits.sh	2026-09-27	0	0	6	2	0	2	1	1	0	0	hooks/qariah-run-limits.cjs hooks/test-guards.sh qariah-sprint-run scheduled-tasks/qariah-daily-auto-sprint scheduled-tasks/qariah-daily-triage-fix-loop setting
+.claude/hooks/test-guards.sh	2026-09-27	0	0	1	0	0	1	1	1	0	0	qariah-sprint-run 
+.claude/hooks/qariah-publish-guard.test.sh	2026-09-09	0	0	1	0	0	0	0	0	0	0	hooks/test-guards.sh 
+.maestro/store-screenshots/run.sh	2026-10-22	0	0	0	3	0	0	2	0	0	0	 
+.maestro/store-screenshots/compress.sh	2026-10-22	0	0	0	1	0	0	0	0	0	0	 
+.maestro/store-screenshots/contact-sheet.sh	2026-10-22	0	0	0	1	0	0	0	0	0	0	 
