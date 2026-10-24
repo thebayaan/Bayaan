@@ -80,6 +80,11 @@ PASS_B_ALLOWED=(
   "^\./app\.config\.ts:[0-9]+:[[:space:]]*(BayaanAppGroup:|'\./plugins/with(BayaanCar|BayaanWidgets)\.js',)"
   # The mock of the BayaanCar native module (Sprint 46 boot test).
   '^\./services/__tests__/appBoot\.qariah\.characterization\.test\.ts:[0-9]+:[[:space:]]*BayaanCar: \{$'
+  # Upstream's collection function getBayaanOriginalsReciters (an identifier;
+  # the row title comes from i18n). Only its two upstream lines in
+  # RecitersView pass (divergence batch C1, LSN-S5).
+  '^\./components/RecitersView\.tsx:[0-9]+:[[:space:]]*getBayaanOriginalsReciters,$'
+  '^\./components/RecitersView\.tsx:[0-9]+:[[:space:]]*\(\) => seededShuffle\(getBayaanOriginalsReciters\(10\), sessionSeed \+ 3\),$'
   # Pass C (Sprint 47): upstream's adhkar lock-screen suite mocks branding
   # with appName 'Bayaan' (a fixture value, never shown to a user). Kept
   # byte-identical to upstream.

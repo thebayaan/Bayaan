@@ -161,4 +161,34 @@ describe('check-branding.sh', () => {
     assert.equal(r.status, 1, r.out);
     assert.match(r.out, /components\/Fixture\.tsx:2:/);
   });
+
+  describe("upstream's identifier in RecitersView (LSN-S5)", () => {
+    const ID = `get${NAME}OriginalsReciters`;
+    const reciters = lines =>
+      write('components/RecitersView.tsx', lines.join('\n'));
+    after(() => rmSync(join(root, 'components/RecitersView.tsx')));
+
+    it('passes its two upstream lines', () => {
+      reciters([
+        'import {',
+        `  ${ID},`,
+        "} from '@/data/reciterCollections';",
+        'const rows = useMemo(',
+        `    () => seededShuffle(${ID}(10), sessionSeed + 3),`,
+        '  [sessionSeed],',
+        ');',
+        '',
+      ]);
+      const r = check('export const G = 1;\n');
+      assert.equal(r.status, 0, r.out);
+    });
+
+    it('fails on the brand in any other line of the file', () => {
+      reciters([`  ${ID},`, `const title = '${NAME} Originals';`, '']);
+      const r = check('export const H = 1;\n');
+      assert.equal(r.status, 1, r.out);
+      assert.match(r.out, /components\/RecitersView\.tsx:2:/);
+      assert.doesNotMatch(r.out, /components\/RecitersView\.tsx:1:/);
+    });
+  });
 });
