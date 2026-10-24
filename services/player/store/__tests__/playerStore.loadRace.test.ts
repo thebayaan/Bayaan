@@ -1,6 +1,5 @@
 /**
- * Regression tests for the in-flight load race in playerStore
- * (Sprint 42 whole-branch review finding, #266).
+ * Regression tests for the in-flight load race in playerStore.
  *
  * The race: updateQueue() optimistically writes the queue, then awaits
  * loadTrackAtIndex() → expoAudioService.loadTrack() (network-bound). Anything
@@ -108,7 +107,7 @@ function makeTrack(id: string): Track {
 // Flush the microtask queue so awaited continuations run to completion.
 const flush = () => new Promise<void>(r => setTimeout(r, 0));
 
-describe('playerStore in-flight load race (#266)', () => {
+describe('playerStore in-flight load race', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockedAudio.loadTrack.mockImplementation(() => Promise.resolve());

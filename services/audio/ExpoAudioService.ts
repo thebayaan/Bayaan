@@ -53,8 +53,7 @@ type LoadWaitResult = 'loaded' | 'error' | 'timeout';
 class ExpoAudioService {
   private static instance: ExpoAudioService;
   private player: AudioPlayer | null = null;
-  // @ai Loads that wait for setPlayer(). Each entry clears its own timer.
-  private playerWaiters: Set<() => void> = new Set();
+  private playerWaiters: Array<() => void> = [];
   // @ai Increments on each loadTrack() and each cleanup(). A load that waited
   // for the player compares it after the wait, to learn if it is stale.
   private loadGeneration = 0;
@@ -138,30 +137,25 @@ class ExpoAudioService {
    */
   setPlayer(player: AudioPlayer): void {
     this.player = player;
+    const waiters = this.playerWaiters;
+    this.playerWaiters = [];
+    waiters.forEach(resolve => resolve());
     if (__DEV__) console.log('[ExpoAudioService] Player instance set');
-    // @ai Release every load that arrived before the player (boot order).
-    const waiters = [...this.playerWaiters];
-    this.playerWaiters.clear();
-    waiters.forEach(release => release());
   }
 
-  /**
-   * Resolves once a player is set, or after timeoutMs at the latest.
-   * @ai Never rejects. The caller re-checks `this.player`. A resolved wait
-   * leaves no timer. Qariah's Set-based version (TECH_DEBT #218) replaces
-   * upstream's array-based one (fca03eed, used by services/car); same
-   * contract, so it is public for the car bridge.
-   */
+  /** Resolves once a player is set, or after timeoutMs at the latest. */
   waitForPlayer(timeoutMs: number): Promise<void> {
     if (this.player) return Promise.resolve();
     return new Promise<void>(resolve => {
-      const release = (): void => {
+      const done = (): void => {
         clearTimeout(timer);
-        this.playerWaiters.delete(release);
         resolve();
       };
-      const timer = setTimeout(release, timeoutMs);
-      this.playerWaiters.add(release);
+      const timer = setTimeout(() => {
+        this.playerWaiters = this.playerWaiters.filter(w => w !== done);
+        resolve();
+      }, timeoutMs);
+      this.playerWaiters.push(done);
     });
   }
 
@@ -778,7 +772,9 @@ class ExpoAudioService {
     // @ai Test isolation only: drop the player (cleanup() keeps it) and end
     // any waiting load now. That load then returns as stale.
     this.player = null;
-    [...this.playerWaiters].forEach(release => release());
+    const waiters = this.playerWaiters;
+    this.playerWaiters = [];
+    waiters.forEach(release => release());
   }
 }
 

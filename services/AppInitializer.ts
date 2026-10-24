@@ -31,7 +31,6 @@ import * as Font from 'expo-font';
 // Qariah: the Qariah-only imports (TECH_DEBT #243).
 import * as Sentry from '@sentry/react-native';
 import {raceInitTimeout, INIT_TIMED_OUT} from '@/services/initTimeout';
-import {applyQariahInitConfig} from '@/services/qariahInitConfig';
 
 // Qariah (#53): splash-blocking init budgets. Generous vs the measured healthy
 // path (the slowest service, the bundled Tafseer/translation DB import, runs
@@ -612,11 +611,3 @@ appInitializer.registerService({
     useFavoriteRecitersStore.getState();
   },
 });
-
-// ============================================================================
-// QARIAH (TECH_DEBT #243)
-// Qariah's skips and overrides of the registrations above, in one place. It
-// runs at module load, after every upstream registration and before anything
-// can call initialize(). Details: services/qariahInitConfig.ts.
-// ============================================================================
-applyQariahInitConfig(appInitializer);

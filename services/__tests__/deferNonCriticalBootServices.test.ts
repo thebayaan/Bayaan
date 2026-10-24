@@ -188,7 +188,12 @@ function requireAppInitializerWithFlag(deferNonCritical: boolean): {
     qariahFeatureFlags: {deferNonCriticalBootServices: deferNonCritical},
   }));
 
-  return require('../../services/AppInitializer').appInitializer;
+  // qariahBootStarted() applies the Qariah startup config at boot.
+  const {appInitializer} = require('../../services/AppInitializer');
+  require('../../services/qariahInitConfig').applyQariahInitConfig(
+    appInitializer,
+  );
+  return appInitializer;
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────

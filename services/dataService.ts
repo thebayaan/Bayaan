@@ -4,7 +4,6 @@ import {
   Reciter,
   Rewayat,
   RECITERS,
-  SurahMetadata,
   markRecitersUpdated, // @ai
 } from '../data/reciterData';
 import {usePlayerStore} from './player/store/playerStore';
@@ -16,10 +15,11 @@ import branding from '@/config/branding';
 import {isFeatureEnabled} from '@/config/featureFlags';
 // @ai-start
 import {rankSurahs} from '@/utils/search/catalog';
-import i18n from '@/i18n'; // @ai Qariah: formatAyahRange
 import {recitationAudioUrl} from '@/utils/recitationAudioUrl'; // Qariah (TECH_DEBT #70)
 // Qariah (Sprint 48): the network fills, for the notification check.
 import {markLiveCatalogLoaded} from '@/services/liveCatalogSignal';
+// Qariah (Sprint 20): the old import path of the surah-metadata helpers.
+export {getSurahMetadataSync, formatAyahRange} from '@/utils/surahMetadata';
 // @ai-end
 
 const BAYAAN_API_URL = process.env.EXPO_PUBLIC_BAYAAN_API_URL;
@@ -358,31 +358,6 @@ export async function getReciterById(id: string): Promise<Reciter | undefined> {
 }
 
 // Sync version reads from the in-memory RECITERS array (populated after first load)
-export function getSurahMetadataSync(
-  reciterId: string,
-  rewayatId: string | undefined,
-  surahId: number,
-): SurahMetadata | undefined {
-  const reciter = RECITERS.find(r => r.id === reciterId);
-  if (!reciter) return undefined;
-  const rewayat = rewayatId
-    ? reciter.rewayat.find(rw => rw.id === rewayatId)
-    : reciter.rewayat[0];
-  return rewayat?.surah_metadata?.find(sm => sm.surah === surahId);
-}
-
-/**
- * Qariah (Sprint 20): the ayah range of a partial recitation ("ayah 5",
- * "ayahs 1–7"), translated when it is called, never at module load.
- */
-export function formatAyahRange(metadata: SurahMetadata): string | undefined {
-  if (metadata.is_full || !metadata.range) return undefined;
-  const {from, to} = metadata.range;
-  return from === to
-    ? i18n.t('qariah:ayahRange.single', {from})
-    : i18n.t('qariah:ayahRange.range', {from, to});
-}
-
 export function getReciterByIdSync(id: string): Reciter | undefined {
   return RECITERS.find(reciter => reciter.id === id);
 }
