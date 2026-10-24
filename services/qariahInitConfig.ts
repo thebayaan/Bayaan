@@ -34,8 +34,8 @@ export function qariahSkippedServices(): string[] {
   // Adhkar Service (Priority 4) and Adhkar Store Data (Priority 6) — gated on
   // `isFeatureEnabled('adhkar')`. Qariah ships with `adhkar: false`
   // (config/featureFlags.ts — no women-audio canon at launch) and the surface
-  // is fully gated in the UI (no nav entry; RecitersView's section is
-  // `isFeatureEnabled('adhkar') && …`). Seeding the Adhkar DB ran
+  // is hidden in the UI (no nav entry; the Listen row is `enabled: false` in
+  // `branding.homeRowConfig`). Seeding the Adhkar DB ran
   // unconditionally on every cold start for a feature nobody can reach; the
   // "Adhkar Store Data" step (loadCategories) was the single slowest
   // non-critical service (~2.5s on a Pixel 3). Skipping them when the flag is

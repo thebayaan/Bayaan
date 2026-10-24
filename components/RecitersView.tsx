@@ -31,7 +31,7 @@ import {
   getMemorizationReciters,
   getBeginnerFriendlyReciters,
   getFeaturedReciters,
-  getCuratedReciters,
+  getBayaanOriginalsReciters,
   getFollowAlongReciters,
   getHonoredReciters,
   getParadiseReciters,
@@ -67,7 +67,6 @@ import {
   useHasAdhkarSession,
 } from '@/components/adhkar/AdhkarNowPlayingCard';
 import {SuperCategory} from '@/types/adhkar';
-import {isFeatureEnabled} from '@/config/featureFlags';
 import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
 // Qariah (Sprint 48): the "Newly Added" row of recitations.
 import {NewlyAddedRecitationsRow} from '@/components/listen/NewlyAddedRecitationsRow';
@@ -598,7 +597,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     [sessionSeed],
   );
   const bayaanOriginalsReciters = useMemo(
-    () => seededShuffle(getCuratedReciters(10), sessionSeed + 3),
+    () => seededShuffle(getBayaanOriginalsReciters(10), sessionSeed + 3),
     [sessionSeed],
   );
   const beginnerFriendlyReciters = useMemo(
@@ -805,9 +804,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       ) : null,
 
     adhkar:
-      isFeatureEnabled('adhkar') &&
-      adhkarLoaded &&
-      adhkarCategories.length > 0 ? (
+      adhkarLoaded && adhkarCategories.length > 0 ? (
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, {color: theme.colors.text}]}>
@@ -1036,16 +1033,8 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       removeClippedSubviews={true}>
       {/* RFC-008 — Listen-tab top region. Default is the unified
        * `RecitersHero`; forks may substitute their own via
-       * `branding.listenTabTopComponent`. Qariah wraps in a marginBottom
-       * View so the curated grid sits with consistent vertical rhythm
-       * above the first row. */}
-      {ListenTabTopComponent ? (
-        <View style={{marginBottom: moderateScale(16)}}>
-          <ListenTabTopComponent />
-        </View>
-      ) : (
-        <RecitersHero />
-      )}
+       * `branding.listenTabTopComponent`. */}
+      {ListenTabTopComponent ? <ListenTabTopComponent /> : <RecitersHero />}
 
       {homeRowConfig
         .filter(row => row.enabled)
