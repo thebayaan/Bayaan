@@ -274,7 +274,7 @@ const branding = {
    * `"2:197"`) or `undefined` to keep the default scroll-to-top behavior.
    *
    * The lazy `require` keeps `app.config.ts`'s config-time `require` of
-   * this file from pulling in React-Native modules — `services/dataService`
+   * this file from pulling in React-Native modules — `utils/surahMetadata`
    * transitively imports RN code which would crash at Expo CLI eval time.
    * Runtime callers (`QuranView`) hit the field after the bundler has
    * loaded the full RN module graph, so the require resolves cleanly.
@@ -289,7 +289,7 @@ const branding = {
     if (Number.isNaN(surahNum)) return undefined;
     // Lazy require — only evaluated at runtime, never by app.config.ts.
 
-    const {getSurahMetadataSync} = require('../services/dataService');
+    const {getSurahMetadataSync} = require('../utils/surahMetadata');
     const meta = getSurahMetadataSync(
       track.reciterId,
       track.rewayatId,

@@ -30,11 +30,8 @@ import {useRouter} from 'expo-router';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {createTracksForReciter} from '@/utils/track';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
-import {
-  getSurahById,
-  getSurahMetadataSync,
-  formatAyahRange,
-} from '@/services/dataService';
+import {getSurahById} from '@/services/dataService';
+import {formatAyahRange, getSurahMetadataSync} from '@/utils/surahMetadata';
 import {expandPlayerSheet} from '@/services/player/sheetRef';
 import {reciterImages} from '@/utils/reciterImages';
 import Header from '@/components/Header';

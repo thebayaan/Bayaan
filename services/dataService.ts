@@ -18,8 +18,6 @@ import {rankSurahs} from '@/utils/search/catalog';
 import {recitationAudioUrl} from '@/utils/recitationAudioUrl'; // Qariah (TECH_DEBT #70)
 // Qariah (Sprint 48): the network fills, for the notification check.
 import {markLiveCatalogLoaded} from '@/services/liveCatalogSignal';
-// Qariah (Sprint 20): the old import path of the surah-metadata helpers.
-export {getSurahMetadataSync, formatAyahRange} from '@/utils/surahMetadata';
 // @ai-end
 
 const BAYAAN_API_URL = process.env.EXPO_PUBLIC_BAYAAN_API_URL;
