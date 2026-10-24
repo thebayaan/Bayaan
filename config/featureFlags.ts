@@ -21,12 +21,6 @@ export const featureFlags = {
   multiTranslation: true,
   tafsir: true,
   sleepTimer: true,
-  // @ai Qariah-only (Sprint 30, TECH_DEBT #116): on a cold cache the catalog
-  // loads from the bundled assets/data/catalog.json at once and the live one
-  // in the background; false = the blocking first-launch fetch. The other
-  // Qariah flags are in config/qariahFeatureFlags.ts; this one moves there
-  // when its reader, services/dataService.ts, reads isQariahFeatureEnabled.
-  bundleFirstCatalog: true,
 } as const;
 
 export type FeatureFlag = keyof typeof featureFlags;

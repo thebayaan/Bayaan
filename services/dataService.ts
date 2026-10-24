@@ -12,7 +12,7 @@ import {useApiHealthStore} from '../store/apiHealthStore';
 // @ai bundled fallback is now Qariah's catalog; path driven by branding.catalog.fallbackPath
 import catalogFallback from '../assets/data/catalog.json';
 import branding from '@/config/branding';
-import {isFeatureEnabled} from '@/config/featureFlags';
+import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 // @ai-start
 import {rankSurahs} from '@/utils/search/catalog';
 import {recitationAudioUrl} from '@/utils/recitationAudioUrl'; // Qariah (TECH_DEBT #70)
@@ -257,7 +257,7 @@ export async function getAllReciters(): Promise<Reciter[]> {
   // the live catalog within a moment. Refresh the bundle before each release
   // build with `node scripts/sync-bundled-catalog.mjs --apply`. Flip `bundleFirstCatalog` off to
   // restore the blocking first-launch fetch below.
-  if (canFetch && isFeatureEnabled('bundleFirstCatalog')) {
+  if (canFetch && isQariahFeatureEnabled('bundleFirstCatalog')) {
     const seed = catalogFallback as Reciter[];
     if (seed.length > 0) {
       populateReciters(seed);
