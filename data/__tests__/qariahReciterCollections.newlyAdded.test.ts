@@ -5,7 +5,7 @@
 import {
   getNewlyAddedRecitations,
   type NewlyAddedRecitation,
-} from '../reciterCollections';
+} from '../qariahReciterCollections';
 import type {Reciter, Rewayat, SurahMetadata} from '../reciterData';
 
 // A fixed "today": 2026-10-20 (UTC). With a 30-day window the cutoff is 2026-09-20.

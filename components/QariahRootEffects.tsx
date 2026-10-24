@@ -24,7 +24,7 @@ import {
   useFeatureFlag,
   useFeatureFlagWithPayload,
 } from 'posthog-react-native';
-import {isFeatureEnabled} from '@/config/featureFlags';
+import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {getBootSplashMode} from '@/modules/qariah-boot-splash';
 import {
   bootSplashExperiment,
@@ -77,7 +77,7 @@ function QariahPreConnectEffects(): null {
   useEffect(() => {
     // iOS (or no native module): the experiment is inactive. Emit nothing.
     if (!posthog || !bootSplashExperiment.active) return;
-    if (!isFeatureEnabled('nonBlockingSplash')) {
+    if (!isQariahFeatureEnabled('nonBlockingSplash')) {
       // `off` (not `false`) so the build hard-off is distinguishable from a
       // remote flag that resolved false. The controller does not notify
       // listeners in this case.

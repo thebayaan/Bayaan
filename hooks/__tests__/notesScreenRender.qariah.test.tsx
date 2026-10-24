@@ -1,31 +1,15 @@
 // @ai-generated
-// Qariah (Sprint 50, Task 15, TECH_DEBT #236): the notes screen
-// app/(tabs)/(c.collection)/collection/notes.tsx checks the `verseNotes`
-// feature flag. The check must not run before the hooks of the screen.
-// This is a rules-of-hooks defect. React does not always throw for it: a
-// component that calls no hook in an update render drops the effect list of
-// the previous render, so the cleanup of its effects never runs. The test
-// renders the screen with the flag on, with the flag off, and through a
-// change in both directions. It checks that nothing throws and that the
-// cleanup of the focus effect runs when the flag goes off. It lives outside
-// app/ because every file there is bundled as a route.
+// Qariah: a render test of the notes screen
+// app/(tabs)/(c.collection)/collection/notes.tsx (Personal Notes view). The
+// screen had a `verseNotes` flag guard (TECH_DEBT #236); the 2026-10-24
+// divergence batch C1 removed it, because Qariah ships `verseNotes: true`,
+// the upstream value. It lives outside app/ because every file there is
+// bundled as a route.
 import React from 'react';
 import {render} from '@testing-library/react-native';
 import {Text} from 'react-native';
 
-const mockFlags: {verseNotes: boolean} = {verseNotes: true};
 const mockFocusCleanup = jest.fn();
-
-jest.mock('@/config/featureFlags', () => {
-  const actual = jest.requireActual('@/config/featureFlags');
-  return {
-    ...actual,
-    isFeatureEnabled: (key: string) =>
-      key === 'verseNotes'
-        ? mockFlags.verseNotes
-        : actual.isFeatureEnabled(key),
-  };
-});
 
 jest.mock('expo-router', () => ({
   useRouter: () => ({back: jest.fn()}),
@@ -100,10 +84,9 @@ jest.mock('@/services/verse-annotations/unitAnnotations', () => ({
   savedVerseSubtitle: jest.fn(),
 }));
 
-import {featureFlags} from '@/config/featureFlags';
 import NotesScreen from '@/app/(tabs)/(c.collection)/collection/notes';
 
-// A host that renders the screen with a flag value that changes between renders.
+// A host that renders the screen beside a marker text.
 function Host({tick}: {tick: number}) {
   return (
     <>
@@ -113,58 +96,23 @@ function Host({tick}: {tick: number}) {
   );
 }
 
-let errorSpy: jest.SpyInstance;
-
 beforeEach(() => {
-  mockFlags.verseNotes = true;
   mockFocusCleanup.mockClear();
-  // React logs a hooks-order error before it throws. Keep the output clean.
-  errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
-afterEach(() => {
-  errorSpy.mockRestore();
-});
-
-describe('notes screen: the verseNotes flag guard runs after the hooks', () => {
-  it('(precondition) Qariah ships the verseNotes feature on', () => {
-    expect(featureFlags.verseNotes).toBe(true);
-  });
-
-  it('renders the screen with the flag on', async () => {
+describe('notes screen', () => {
+  it('renders the Personal Notes view', async () => {
     const screen = render(<Host tick={0} />);
     // The loading state shows first, then the empty state when the load ends.
     expect(await screen.findByText('Personal Notes')).toBeTruthy();
-  });
-
-  it('renders nothing for the screen with the flag off', () => {
-    mockFlags.verseNotes = false;
-    const screen = render(<Host tick={0} />);
-    expect(screen.queryByText('Personal Notes')).toBeNull();
     expect(screen.getByText('tick-0')).toBeTruthy();
   });
 
-  it('does not throw when the flag goes from on to off between two renders', async () => {
+  it('runs the focus-effect cleanup on unmount', async () => {
     const screen = render(<Host tick={0} />);
     expect(await screen.findByText('Personal Notes')).toBeTruthy();
-
     expect(mockFocusCleanup).not.toHaveBeenCalled();
-
-    mockFlags.verseNotes = false;
-    expect(() => screen.rerender(<Host tick={1} />)).not.toThrow();
-    expect(screen.queryByText('Personal Notes')).toBeNull();
-    expect(screen.getByText('tick-1')).toBeTruthy();
-    // The hidden screen must release its effects.
+    screen.unmount();
     expect(mockFocusCleanup).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not throw when the flag goes from off to on between two renders', async () => {
-    mockFlags.verseNotes = false;
-    const screen = render(<Host tick={0} />);
-    expect(screen.queryByText('Personal Notes')).toBeNull();
-
-    mockFlags.verseNotes = true;
-    expect(() => screen.rerender(<Host tick={1} />)).not.toThrow();
-    expect(await screen.findByText('Personal Notes')).toBeTruthy();
   });
 });

@@ -1057,15 +1057,13 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       onDone={handleDismiss}
                     />
                   )}
-                {isFeatureEnabled('verseNotes') &&
-                  (activeScreen === 'note' ||
-                    activeScreen === 'reflection') && (
-                    <NoteContent
-                      selection={readySelection}
-                      defaultPublish={activeScreen === 'reflection'}
-                      onDone={handleDismiss}
-                    />
-                  )}
+                {(activeScreen === 'note' || activeScreen === 'reflection') && (
+                  <NoteContent
+                    selection={readySelection}
+                    defaultPublish={activeScreen === 'reflection'}
+                    onDone={handleDismiss}
+                  />
+                )}
                 {activeScreen === 'share' && (
                   <ShareContent
                     verseKey={verseKey}
@@ -1195,7 +1193,24 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   synced to QuranReflect) and Reflections (published to QF /
                   QuranReflect) are two entry points on the same note rows,
                   partitioned by qf_post_id. */}
-              {isFeatureEnabled('verseNotes') && (
+              <View style={styles.divider} />
+              <Pressable
+                style={({pressed}) => [
+                  styles.option,
+                  pressed && styles.optionPressed,
+                ]}
+                onPress={handlePersonalNote}>
+                <PageQuillIcon
+                  size={moderateScale(18)}
+                  color={theme.colors.text}
+                />
+                <Text style={styles.optionText}>
+                  {hasPersonalNote && !isRange
+                    ? t('qariah:verseActions.editPersonalNote')
+                    : t('qariah:verseActions.addPersonalNote')}
+                </Text>
+              </Pressable>
+              {hasPersonalNote && !isRange ? (
                 <>
                   <View style={styles.divider} />
                   <Pressable
@@ -1203,42 +1218,21 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       styles.option,
                       pressed && styles.optionPressed,
                     ]}
-                    onPress={handlePersonalNote}>
-                    <PageQuillIcon
+                    onPress={handleRemovePersonalNote}>
+                    <Feather
+                      name="minus-circle"
                       size={moderateScale(18)}
                       color={theme.colors.text}
                     />
                     <Text style={styles.optionText}>
-                      {hasPersonalNote && !isRange
-                        ? t('qariah:verseActions.editPersonalNote')
-                        : t('qariah:verseActions.addPersonalNote')}
+                      {t('qariah:verseActions.removePersonalNote')}
                     </Text>
                   </Pressable>
-                  {hasPersonalNote && !isRange ? (
-                    <>
-                      <View style={styles.divider} />
-                      <Pressable
-                        style={({pressed}) => [
-                          styles.option,
-                          pressed && styles.optionPressed,
-                        ]}
-                        onPress={handleRemovePersonalNote}>
-                        <Feather
-                          name="minus-circle"
-                          size={moderateScale(18)}
-                          color={theme.colors.text}
-                        />
-                        <Text style={styles.optionText}>
-                          {t('qariah:verseActions.removePersonalNote')}
-                        </Text>
-                      </Pressable>
-                    </>
-                  ) : null}
                 </>
-              )}
+              ) : null}
               {/* Reflection entry — published to QuranReflect on save.
                   Hidden for ranges (QR API takes a single verseKey). */}
-              {isFeatureEnabled('verseNotes') && !isRange ? (
+              {!isRange ? (
                 <>
                   <View style={styles.divider} />
                   <Pressable
@@ -1357,9 +1351,9 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                 </>
               ) : null}
               {/* RFC-018 — Community Reflections row. Gated on a fork wiring
-               * branding.communityReflectionsProvider (so Bayaan never shows
-               * it) and single-ayah selection. Same predicate as the inline
-               * slot + settings toggle; no new seam. */}
+                  branding.communityReflectionsProvider (so Bayaan never shows
+                  it) and single-ayah selection. Same predicate as the inline
+                  slot + settings toggle; no new seam. */}
               {branding.communityReflectionsProvider && !isRange ? (
                 <>
                   <View style={styles.divider} />

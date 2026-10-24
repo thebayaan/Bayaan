@@ -1,31 +1,13 @@
 /**
- * Qariah v2 — Branding configuration.
+ * Qariah app identity config.
  *
- * Single source of truth for every brand-specific string, URL, and asset path.
- * The branding-conformance CI workflow (.github/workflows/branding-conformance.yml)
- * fails the build if hardcoded "Bayaan" or "thebayaan.com" reappears anywhere
- * outside this file (or the explicit allowlist).
+ * CJS (not ESM), so a fork's app.config.js can require() it before Expo CLI
+ * transpiles (Bayaan's app.config.js does not). Config plugins must not load
+ * it: forks may supply runtime values (components, providers) that Node
+ * cannot run. Forks override by replacing this file; the shape is typed in
+ * branding.d.ts.
  *
- * Config plugins must not load this file (upstream RFC-021 note, fca03eed):
- * Qariah supplies runtime values here (components, providers) that Node
- * cannot run. `app.config.ts` passes plain values to the plugins instead.
- *
- * Shape conforms to upstream's `Branding` interface from RFC-007 (merge ebf37ea):
- * upstream's flat fields (appName, appSlug, urlScheme, bundleId, supportUrl,
- * termsUrl, privacyUrl, shareBaseUrl, emailProductName, catalog) are present
- * verbatim so PR #237's call-site changes drop in cleanly once merged. Qariah
- * extension fields (urls.github, assets, storageKeyPrefix, associatedDomain
- * and others) live alongside.
- *
- * **Why CommonJS, not TypeScript?** This file is loaded directly by Expo CLI
- * (`@expo/config` → `@expo/require-utils`) when evaluating `app.config.ts`.
- * Expo transpiles the entry config but does NOT recursively transpile imported
- * files, so this module has to resolve as plain JavaScript at runtime. The
- * sibling `branding.d.ts` file gives TypeScript code full literal-narrow types.
- *
- * **Export shape:** `module.exports = branding` (default) — matches upstream's
- * RFC-007 export pattern. Consumers `require('@/config/branding')` and use the
- * returned object directly, or `import branding from '@/config/branding'`.
+ * See docs/rfcs/007-app-layer-multi-tenancy.md for the design rationale.
  */
 
 const branding = {
@@ -126,12 +108,8 @@ const branding = {
     github: 'https://github.com/Qariah',
   },
 
-  /** AsyncStorage key prefix for user-data keys. */
-  storageKeyPrefix: '@qariah',
-
   assets: {
     appIcon: {
-      iosLegacy: './assets/branding/icon.png',
       ios: {
         dark: './assets/branding/ios-dark.png',
         light: './assets/branding/ios-light.png',
@@ -296,7 +274,7 @@ const branding = {
    * `"2:197"`) or `undefined` to keep the default scroll-to-top behavior.
    *
    * The lazy `require` keeps `app.config.ts`'s config-time `require` of
-   * this file from pulling in React-Native modules — `services/dataService`
+   * this file from pulling in React-Native modules — `utils/surahMetadata`
    * transitively imports RN code which would crash at Expo CLI eval time.
    * Runtime callers (`QuranView`) hit the field after the bundler has
    * loaded the full RN module graph, so the require resolves cleanly.
@@ -311,7 +289,7 @@ const branding = {
     if (Number.isNaN(surahNum)) return undefined;
     // Lazy require — only evaluated at runtime, never by app.config.ts.
 
-    const {getSurahMetadataSync} = require('../services/dataService');
+    const {getSurahMetadataSync} = require('../utils/surahMetadata');
     const meta = getSurahMetadataSync(
       track.reciterId,
       track.rewayatId,
@@ -341,15 +319,8 @@ const branding = {
     return qariahCommunityReflectionsProvider(surahNumber, ayahNumber, locale);
   },
 
-  // NOTE: A second `homeRowConfig` literal previously sat here (Bayaan's
-  // hardcoded 12-row default, carried in from an upstream merge). JavaScript
-  // object-literal duplicate-key semantics meant THIS later block silently
-  // shadowed Qariah's curated array above — RecitersView.tsx then rendered
-  // Bayaan's order with "Exclusives" visible, even though the source code at
-  // line ~153 declared a 7-row Qariah lineup. Removed 2026-05-25, re-removed
-  // 2026-05-26 after upstream/develop merge. If a future upstream sync
-  // re-introduces this block, delete it again and keep only the single
-  // Qariah `homeRowConfig` near the top of this file.
+  // Keep ONE `homeRowConfig`: a second literal from an upstream merge silently
+  // wins (Sprint 26). CI's no-dupe-keys step guards it.
 };
 
 /**

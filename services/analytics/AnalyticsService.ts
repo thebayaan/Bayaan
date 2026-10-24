@@ -66,11 +66,11 @@ function isConsentGranted(): boolean {
 
 class AnalyticsServiceImpl {
   private posthog: PostHog | null = null;
-  private deviceId = '';
-  private enabled = true;
+  private deviceId: string = '';
+  private enabled: boolean = true;
   private meaningfulListenTracker: MeaningfulListenTracker;
   private sessionStartTime: number = Date.now();
-  private sessionListenMs = 0;
+  private sessionListenMs: number = 0;
   private readyListeners = new Set<() => void>();
   // @ai Qariah-only. The last signed-in state reported by setSignedIn(), or
   // `null` before auth has resolved. Kept so the super property can be

@@ -30,11 +30,8 @@ import {useRouter} from 'expo-router';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {createTracksForReciter} from '@/utils/track';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
-import {
-  getSurahById,
-  getSurahMetadataSync,
-  formatAyahRange,
-} from '@/services/dataService';
+import {getSurahById} from '@/services/dataService';
+import {formatAyahRange, getSurahMetadataSync} from '@/utils/surahMetadata';
 import {expandPlayerSheet} from '@/services/player/sheetRef';
 import {reciterImages} from '@/utils/reciterImages';
 import Header from '@/components/Header';
@@ -53,9 +50,9 @@ import {useHeaderHeight} from 'expo-router/react-navigation';
 import branding from '@/config/branding';
 import {reciterMatchesCountry} from '@/data/countryCollections';
 import {reciterMatchesTranslation} from '@/data/translationCollections';
-import {isFeatureEnabled} from '@/config/featureFlags';
+import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {USE_GLASS} from '@/hooks/useGlassProps';
-import {useBottomInset} from '@/hooks/useBottomInset'; // @ai B1: mini-player-aware bottom padding
+import {useBottomInset} from '@/hooks/useBottomInset';
 // @ai-start
 import {useTranslation} from 'react-i18next';
 // @ai-end
@@ -161,7 +158,7 @@ export default function BrowseReciters({
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const {setReciterPreference} = useSettings();
   const insets = useSafeAreaInsets();
-  const bottomInset = useBottomInset(); // @ai B1: clears mini-player when playing
+  const bottomInset = useBottomInset();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   // On iOS, the native Stack header handles the top area; on Android, use custom Header
@@ -329,7 +326,7 @@ export default function BrowseReciters({
 
     // @ai Qariah-only: styles filter is no-op when qariahRecitationStyleFilter is off
     if (
-      isFeatureEnabled('qariahRecitationStyleFilter') &&
+      isQariahFeatureEnabled('qariahRecitationStyleFilter') &&
       advancedFilters.styles.length > 0
     ) {
       result = result.filter(reciter =>
@@ -520,7 +517,7 @@ export default function BrowseReciters({
       selectedTeacher !== null ||
       selectedStudent !== null ||
       searchQuery.trim() !== '' ||
-      (isFeatureEnabled('qariahRecitationStyleFilter') &&
+      (isQariahFeatureEnabled('qariahRecitationStyleFilter') &&
         advancedFilters.styles.length > 0) ||
       advancedFilters.rewayat.length > 0 ||
       advancedFilters.sortBy !== 'featured' ||

@@ -15,7 +15,6 @@ import {
   Alert,
   NativeSyntheticEvent,
   NativeScrollEvent,
-  type ListRenderItemInfo,
 } from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
@@ -588,7 +587,7 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
   );
 
   const renderItem = useCallback(
-    ({item, index}: ListRenderItemInfo<PlaylistDataItem>) => {
+    ({item, index}: {item: PlaylistDataItem; index: number}) => {
       const {track, reciter, surah} = item;
 
       if (!surah) {

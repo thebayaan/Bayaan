@@ -129,10 +129,7 @@ export default function AboutScreen() {
             <Text style={styles.contentHeading}>
               {t('about.alhamdulillahHeading')}
             </Text>
-            <Text style={styles.bodyText}>
-              {/* @ai Qariah copy (Sprint 32). */}
-              {t('qariah:about.alhamdulillahBody')}
-            </Text>
+            <Text style={styles.bodyText}>{t('about.alhamdulillahBody')}</Text>
           </View>
 
           <View style={styles.section}>
@@ -140,8 +137,7 @@ export default function AboutScreen() {
               {t('about.missionHeading')}
             </Text>
             <Text style={styles.bodyText}>
-              {/* @ai Qariah copy (Sprint 32). */}
-              {t('qariah:about.missionBody')}
+              {t('about.missionBody', {appName})}
             </Text>
           </View>
 
@@ -187,8 +183,7 @@ export default function AboutScreen() {
               {t('about.commitmentHeading')}
             </Text>
             <Text style={styles.bodyText}>
-              {/* @ai Qariah copy (Sprint 32). */}
-              {t('qariah:about.commitmentBody')}
+              {t('about.commitmentBody', {appName})}
             </Text>
           </View>
         </View>

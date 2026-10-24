@@ -9,9 +9,8 @@
  *
  *   1. `assets/data/catalog.json` — writes per-reciter `country`, `bio_en`,
  *      and `translation` fields (matched by normalized name).
- *   2. `data/reciterCollections.ts` — replaces `HONORED_RECITER_NAMES`
- *      and `PARADISE_RECITER_NAMES` arrays + writes
- *      `TRANSLATION_RECITER_NAMES` Map (slug → translation tag).
+ *   2. `data/qariahReciterCollections.ts` — replaces the
+ *      `HONORED_RECITER_NAMES` and `PARADISE_RECITER_NAMES` arrays.
  *
  * Idempotent: re-running with the same CSV is a no-op.
  *
@@ -32,7 +31,10 @@ const DEFAULT_CSV = path.join(REPO_ROOT, 'planning/reciter-metadata.csv');
 const CSV_PATH =
   process.argv[2] ?? process.env.RECITER_METADATA_CSV ?? DEFAULT_CSV;
 const CATALOG_PATH = path.join(REPO_ROOT, 'assets/data/catalog.json');
-const COLLECTIONS_PATH = path.join(REPO_ROOT, 'data/reciterCollections.ts');
+const COLLECTIONS_PATH = path.join(
+  REPO_ROOT,
+  'data/qariahReciterCollections.ts',
+);
 
 interface Row {
   slug: string;
@@ -184,23 +186,15 @@ function applyCatalogFields(rows: Row[]): {
 function applyCollectionNames(rows: Row[]): {
   honored: number;
   paradise: number;
-  translation: number;
 } {
   const honored = rows.filter(r => r.honored).map(r => r.name);
   const paradise = rows.filter(r => r.paradise).map(r => r.name);
-  const translationEntries: Array<[string, string]> = rows
-    .filter(r => r.translation && r.slug)
-    .map(r => [r.slug, r.translation]);
 
   const file = fs.readFileSync(COLLECTIONS_PATH, 'utf8');
   const writeList = (arrName: string, names: string[]) =>
     names.length === 0
       ? `const ${arrName}: string[] = [];`
       : `const ${arrName}: string[] = [\n${names.map(n => `  '${n.replace(/'/g, "\\'")}',`).join('\n')}\n];`;
-  const writeMap = (mapName: string, entries: Array<[string, string]>) =>
-    entries.length === 0
-      ? `const ${mapName}: Record<string, string> = {};`
-      : `const ${mapName}: Record<string, string> = {\n${entries.map(([k, v]) => `  '${k}': '${v.replace(/'/g, "\\'")}',`).join('\n')}\n};`;
 
   // Sprint 19 (S19.3, TECH_DEBT #62) — AST-based replacement supersedes
   // the prior `.replace(/const X:\s*…[\s\S]*?;/, …)` regex pattern. The
@@ -235,12 +229,6 @@ function applyCollectionNames(rows: Row[]): {
           end: stmt.getEnd(),
           text: writeList('PARADISE_RECITER_NAMES', paradise),
         });
-      } else if (name === 'TRANSLATION_RECITER_SLUGS') {
-        patches.push({
-          start: stmt.getStart(sf),
-          end: stmt.getEnd(),
-          text: writeMap('TRANSLATION_RECITER_SLUGS', translationEntries),
-        });
       }
     }
   }
@@ -264,7 +252,6 @@ function applyCollectionNames(rows: Row[]): {
   return {
     honored: honored.length,
     paradise: paradise.length,
-    translation: translationEntries.length,
   };
 }
 
@@ -291,7 +278,7 @@ function main() {
 
   const tags = applyCollectionNames(rows);
   console.log(
-    `Collections: honored=${tags.honored}, paradise=${tags.paradise}, translation=${tags.translation}.`,
+    `Collections: honored=${tags.honored}, paradise=${tags.paradise}.`,
   );
 
   console.log(

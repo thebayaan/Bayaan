@@ -31,7 +31,7 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 
 import {NowPlayingIndicator} from '@/components/NowPlayingIndicator';
 import {GradientText} from '@/components/GradientText';
-import {formatAyahRange, getSurahMetadataSync} from '@/services/dataService';
+import {formatAyahRange, getSurahMetadataSync} from '@/utils/surahMetadata';
 import {useReciterStore} from '@/store/reciterStore';
 import {
   useIsDownloaded,

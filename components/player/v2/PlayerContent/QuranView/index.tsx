@@ -257,17 +257,15 @@ export const QuranView: React.FC<QuranViewProps> = ({
   const listRef = useRef<FlashListRef<EnhancedVerse>>(null);
   // RFC-014 — fork-supplied scroll-handler strategy. `'gorhom'` (default)
   // wires the bottom-sheet scrollable so the player sheet inherits the
-  // FlashList scroll gesture as its swipe-down-to-dismiss. Qariah sets
-  // `'native'` in config/branding.js because Sprint 23 surfaced the gorhom
-  // interception bug: imperative `scrollToIndex` calls issued before the
-  // player sheet's open animation has settled into EXTENDED/FILL_PARENT
-  // are silently dropped by the gorhom wrapper. For Qariah's partial-ayah
-  // recitations (RFC-013's anchor mechanism issues a 2-rAF deferred
-  // scrollToIndex on every track start), this caused the list to land at
-  // ayah 1 while audio played from the partial-range start. The hook is
-  // called unconditionally (rules-of-hooks); the factory is discarded
-  // when behavior is 'native'. Sheet stays dismissable via the (×) button
-  // in the player header. See docs/rfcs/014-player-scroll-strategy-seam.md.
+  // FlashList scroll gesture as its swipe-down-to-dismiss. `'native'`
+  // skips the wrapper — imperative scrollToIndex/scrollToOffset calls
+  // (RFC-013's anchor, the active-ayah auto-scroll, the rAF-deferred
+  // surah-change seek, and the scroll-to-top fallback) reach the native
+  // scroll node immediately, but the sheet's swipe-to-dismiss gesture is
+  // lost at the Mushaf list level — forks opting in must provide an
+  // alternative dismiss affordance. The hook is called unconditionally to
+  // satisfy rules-of-hooks; the factory is discarded when behavior is
+  // 'native'. See docs/rfcs/014-player-scroll-strategy-seam.md.
   const scrollBehavior = branding.playerMushafScrollBehavior ?? 'gorhom';
   const gorhomScrollComponent = usePlayerScrollable();
   const renderScrollComponent =
@@ -717,11 +715,8 @@ export const QuranView: React.FC<QuranViewProps> = ({
           paddingTop: effectivePaddingTop,
           paddingBottom: effectivePaddingBottom,
         }}
-        // RFC-014: conditional spread — when scrollBehavior === 'native'
-        // (Qariah's value), renderScrollComponent is omitted entirely so
-        // FlashList renders with its default ScrollView wrapper. When
-        // 'gorhom' (Bayaan default; absent from Qariah's branding.js
-        // today), the prop is passed through unchanged.
+        // RFC-014: conditional spread keeps prop-shape parity with
+        // upstream's no-fork path when scrollBehavior === 'native'.
         {...(renderScrollComponent ? {renderScrollComponent} : {})}
         showsVerticalScrollIndicator={false}
         bounces={true}

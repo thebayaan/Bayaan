@@ -20,7 +20,9 @@ jest.mock('expo-router', () => ({usePathname: () => '/'}));
 jest.mock('@sentry/react-native', () => ({
   captureMessage: (name: string) => mockLog.push(`sentry:${name}`),
 }));
-jest.mock('@/config/featureFlags', () => ({isFeatureEnabled: () => true}));
+jest.mock('@/config/qariahFeatureFlags', () => ({
+  isQariahFeatureEnabled: () => true,
+}));
 jest.mock('@/modules/qariah-boot-splash', () => ({
   getBootSplashMode: () => 'unavailable',
 }));

@@ -1,5 +1,7 @@
 // @ai
-// Unit tests for the shared bottom-sheet wrapper:
+// Unit tests for the bottom sheet of the auth modals
+// (components/auth/QariahBottomSheetModal.tsx, a Qariah copy of the inherited
+// components/BottomSheetModal.tsx):
 //   - the Settings touch-eater fix (S38.1), and
 //   - the mount rule for the closed sheet (TECH_DEBT #267).
 //
@@ -24,7 +26,7 @@
 import React from 'react';
 import {Text} from 'react-native';
 import {act, render, screen} from '@testing-library/react-native';
-import BottomSheetModal from '../BottomSheetModal';
+import BottomSheetModal from '../QariahBottomSheetModal';
 
 // mockCapture must be prefixed with 'mock' — babel-jest's jest.mock() factory
 // hoisting check only allows out-of-scope names prefixed 'mock' (case-insensitive).

@@ -20,8 +20,8 @@
  *               `RandomRecitationHero.handleRandomPlay`; Bayaan upstream's
  *               file is untouched).
  *
- * Rolled back (entirely) by setting `qariahListenTabTopGrid: false` —
- * `RecitersView` falls through to the upstream `RecitersHero`.
+ * Qariah sets it as `branding.listenTabTopComponent` (RFC-008). Without that
+ * field, `RecitersView` falls through to the upstream `RecitersHero`.
  */
 
 import React, {useCallback, useMemo} from 'react';
@@ -230,6 +230,8 @@ const createStyles = (theme: Theme) =>
       borderRadius: moderateScale(22),
       // Round-4 — clip the SurahGradientMesh to the rounded card.
       overflow: 'hidden',
+      // Space above the first Listen row (moved here from RecitersView).
+      marginBottom: moderateScale(16),
     },
     eyebrow: {
       fontFamily: theme.fonts.bold,

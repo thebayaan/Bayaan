@@ -52,8 +52,8 @@ export interface Reciter {
   /**
    * Sprint 14 — translation tag (e.g. "English", "French"). Empty for
    * the entire catalog as of Sprint 14 — the column is a placeholder
-   * for a future curation pass. When populated, drives the
-   * `getRecitersByTranslation` selector and a future Listen-tab row.
+   * for a future curation pass. When populated, drives a future
+   * Listen-tab row.
    */
   translation?: string | null;
 }
@@ -85,13 +85,6 @@ export interface Rewayat {
    * `utils/recitationAudioUrl.ts` builds both paths.
    */
   surah_metadata?: SurahMetadata[];
-  /**
-   * Sprint 26 — upstream PR #278 (`feat(timestamps): switch follow-along to
-   * R2 + mirror scripts + 2 new reciters`). Catalog-level signals that
-   * timestamp data exists for this rewaya; the timestamp service
-   * (`services/timestamps/TimestampFetchService.ts`) reads them when
-   * deciding whether to attempt an R2 fetch.
-   */
   has_timestamps?: boolean;
   timestamps_surah_list?: number[];
   /**
