@@ -35,14 +35,10 @@ export type HomeRowId =
   | 'collection'
   // @ai Qariah rows (additive).
   | 'country'
-  | 'translations'
   | 'honored'
   | 'paradise'
-  | 'newly-added'
   | 'newly-added-recitations'
-  | 'full-recording'
-  | 'trending'
-  | 'most-played';
+  | 'full-recording';
 
 /** Per-row toggle for the Listen-tab home rows. */
 export interface HomeRow {
@@ -418,11 +414,6 @@ export interface QariahBranding extends Branding {
       readonly backgroundColor: string;
       readonly backgroundColorDark: string;
     };
-  };
-
-  /** Pre-aggregated stats served as static JSON from R2. */
-  stats: {
-    readonly topRecitersUrl: string;
   };
 
   /** RFC-011: the number of "Continue Reading" hero cards (1 = one card). Clamped to [1, 10] at read time. */

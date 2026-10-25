@@ -37,7 +37,6 @@ import {
 import {
   getHonoredReciters,
   getParadiseReciters,
-  getNewlyAddedReciters,
   getFullRecordingReciters,
 } from '@/data/qariahReciterCollections';
 import {useTimestampStore} from '@/store/timestampStore';
@@ -46,13 +45,6 @@ import {getAllRewayatTypes, RewayatInfo} from '@/data/rewayatCollections';
 import RewayatCard from '@/components/cards/RewayatCard';
 import {getAllCountries, CountryInfo} from '@/data/countryCollections';
 import CountryCard from '@/components/cards/CountryCard';
-import {
-  getAllTranslations,
-  TranslationInfo,
-} from '@/data/translationCollections';
-import TranslationCard from '@/components/cards/TranslationCard';
-import {useMostPlayedReciters} from '@/hooks/useMostPlayedReciters';
-import {useTrendingReciters} from '@/hooks/useTrendingReciters';
 import {useSettings} from '@/hooks/useSettings';
 import {useRouter} from 'expo-router';
 import Color from 'color';
@@ -100,11 +92,6 @@ const DEFAULT_HOME_ROW_CONFIG: readonly HomeRow[] = [
   {id: 'collection', enabled: true},
 ];
 
-// True only when the config turns the trending row on; otherwise its R2 fetch must not run.
-const TRENDING_ROW_ENABLED = (
-  branding.homeRowConfig ?? DEFAULT_HOME_ROW_CONFIG
-).some(row => row.id === 'trending' && row.enabled);
-
 interface RecitersViewProps {
   onReciterPress: (reciter: Reciter) => void;
 }
@@ -114,8 +101,7 @@ type SectionItem =
   | RecentlyPlayedTrack
   | RewayatInfo
   | UserPlaylist
-  | CountryInfo
-  | TranslationInfo;
+  | CountryInfo;
 
 // Memoize the FlatList component
 const MemoizedFlatList = React.memo(
@@ -126,7 +112,6 @@ const MemoizedFlatList = React.memo(
     onRewayatPress,
     onPlaylistPress,
     onCountryPress,
-    onTranslationPress,
     showAdhkarTile,
   }: {
     data: SectionItem[];
@@ -137,13 +122,11 @@ const MemoizedFlatList = React.memo(
       | 'featured'
       | 'rewayat'
       | 'playlist'
-      | 'country'
-      | 'translation';
+      | 'country';
     onReciterPress: (reciter: Reciter) => void;
     onRewayatPress?: (rewayat: RewayatInfo) => void;
     onPlaylistPress?: (playlist: UserPlaylist) => void;
     onCountryPress?: (country: CountryInfo) => void;
-    onTranslationPress?: (translation: TranslationInfo) => void;
     showAdhkarTile?: boolean;
     theme: Theme;
   }) => (
@@ -158,7 +141,6 @@ const MemoizedFlatList = React.memo(
           onRewayatPress={onRewayatPress}
           onPlaylistPress={onPlaylistPress}
           onCountryPress={onCountryPress}
-          onTranslationPress={onTranslationPress}
         />
       )}
       keyExtractor={item =>
@@ -170,11 +152,9 @@ const MemoizedFlatList = React.memo(
             ? item.id
             : 'itemCount' in item && 'color' in item
               ? item.id
-              : 'languageCode' in item
-                ? item.id
-                : 'reciterCount' in item && 'flag' in item
-                  ? `country-${item.id}`
-                  : item.id
+              : 'reciterCount' in item && 'flag' in item
+                ? `country-${item.id}`
+                : item.id
       }
       horizontal
       showsHorizontalScrollIndicator={false}
@@ -209,7 +189,6 @@ const MemoizedFlatList = React.memo(
     prevProps.onRewayatPress === nextProps.onRewayatPress &&
     prevProps.onPlaylistPress === nextProps.onPlaylistPress &&
     prevProps.onCountryPress === nextProps.onCountryPress &&
-    prevProps.onTranslationPress === nextProps.onTranslationPress &&
     prevProps.showAdhkarTile === nextProps.showAdhkarTile &&
     prevProps.theme === nextProps.theme,
 );
@@ -226,7 +205,6 @@ const RenderSectionItem = React.memo(
     onRewayatPress,
     onPlaylistPress,
     onCountryPress,
-    onTranslationPress,
   }: {
     item: SectionItem;
     variant:
@@ -236,14 +214,12 @@ const RenderSectionItem = React.memo(
       | 'featured'
       | 'rewayat'
       | 'playlist'
-      | 'country'
-      | 'translation';
+      | 'country';
     index: number;
     onReciterPress: (reciter: Reciter) => void;
     onRewayatPress?: (rewayat: RewayatInfo) => void;
     onPlaylistPress?: (playlist: UserPlaylist) => void;
     onCountryPress?: (country: CountryInfo) => void;
-    onTranslationPress?: (translation: TranslationInfo) => void;
   }) => {
     const {theme} = useTheme();
     const {t} = useTranslation(['home', 'common']);
@@ -369,18 +345,6 @@ const RenderSectionItem = React.memo(
       );
     }
 
-    if (variant === 'translation' && 'languageCode' in item) {
-      const translation = item as TranslationInfo;
-      return (
-        <TranslationCard
-          translation={translation}
-          onPress={() => onTranslationPress?.(translation)}
-          width={moderateScale(130)}
-          height={moderateScale(110)}
-        />
-      );
-    }
-
     const reciter = item as Reciter;
     return (
       <BrowseReciterCard
@@ -409,7 +373,6 @@ const Section = React.memo(
     onRewayatPress,
     onPlaylistPress,
     onCountryPress,
-    onTranslationPress,
     onClear,
     showAdhkarTile,
     theme,
@@ -423,13 +386,11 @@ const Section = React.memo(
       | 'featured'
       | 'rewayat'
       | 'playlist'
-      | 'country'
-      | 'translation';
+      | 'country';
     onReciterPress: (reciter: Reciter) => void;
     onRewayatPress?: (rewayat: RewayatInfo) => void;
     onPlaylistPress?: (playlist: UserPlaylist) => void;
     onCountryPress?: (country: CountryInfo) => void;
-    onTranslationPress?: (translation: TranslationInfo) => void;
     onClear?: () => void;
     showAdhkarTile?: boolean;
     theme: Theme;
@@ -466,7 +427,6 @@ const Section = React.memo(
           onRewayatPress={onRewayatPress}
           onPlaylistPress={onPlaylistPress}
           onCountryPress={onCountryPress}
-          onTranslationPress={onTranslationPress}
           showAdhkarTile={showAdhkarTile}
           theme={theme}
         />
@@ -480,7 +440,6 @@ const Section = React.memo(
     prevProps.onRewayatPress === nextProps.onRewayatPress &&
     prevProps.onPlaylistPress === nextProps.onPlaylistPress &&
     prevProps.onCountryPress === nextProps.onCountryPress &&
-    prevProps.onTranslationPress === nextProps.onTranslationPress &&
     prevProps.onClear === nextProps.onClear &&
     prevProps.showAdhkarTile === nextProps.showAdhkarTile &&
     prevProps.theme === nextProps.theme,
@@ -626,7 +585,6 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     () => seededShuffle(getParadiseReciters(), sessionSeed + 11),
     [sessionSeed],
   );
-  const newlyAddedReciters = useMemo(() => getNewlyAddedReciters(30), []);
   const fullRecordingReciters = useMemo(() => {
     // Translation reciters also pass the 114-surah filter: put them after the Arabic recitations.
     const all = getFullRecordingReciters();
@@ -640,13 +598,6 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
 
   // `branding.homeRowConfig` decides if each row shows.
   const countries = useMemo(() => getAllCountries(), []);
-  const translations = useMemo(() => getAllTranslations(), []);
-  const mostPlayedReciters = useMostPlayedReciters({windowDays: 30, limit: 10});
-  // Qariah (Sprint 48): no fetch while the trending row is off.
-  const {reciters: trendingReciters} = useTrendingReciters({
-    limit: 10,
-    enabled: TRENDING_ROW_ENABLED,
-  });
 
   // Handler for country card press
   const handleCountryPress = useCallback(
@@ -654,20 +605,6 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       router.push({
         pathname: '/(tabs)/(a.home)/reciter/browse',
         params: {country: country.id, countryName: country.name},
-      });
-    },
-    [router],
-  );
-
-  // Handler for translation card press
-  const handleTranslationPress = useCallback(
-    (translation: TranslationInfo) => {
-      router.push({
-        pathname: '/(tabs)/(a.home)/reciter/browse',
-        params: {
-          translation: translation.id,
-          translationName: translation.name,
-        },
       });
     },
     [router],
@@ -906,18 +843,6 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       ) : null,
 
-    translations:
-      translations.length > 0 ? (
-        <Section
-          title={t('qariah:homeRows.translation')}
-          data={translations}
-          variant="translation"
-          onReciterPress={onReciterPress}
-          onTranslationPress={handleTranslationPress}
-          theme={theme}
-        />
-      ) : null,
-
     honored:
       honoredReciters.length > 0 ? (
         <Section
@@ -940,17 +865,6 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       ) : null,
 
-    'newly-added':
-      newlyAddedReciters.length > 0 ? (
-        <Section
-          title={t('qariah:homeRows.newlyAdded')}
-          data={newlyAddedReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      ) : null,
-
     // Recitations, not reciters: the row renders nothing when no recitation is dated.
     'newly-added-recitations': <NewlyAddedRecitationsRow />,
 
@@ -959,28 +873,6 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         <Section
           title={t('qariah:homeRows.fullQuran')}
           data={fullRecordingReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      ) : null,
-
-    trending:
-      trendingReciters.length > 0 ? (
-        <Section
-          title={t('qariah:homeRows.trending')}
-          data={trendingReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      ) : null,
-
-    'most-played':
-      mostPlayedReciters.length > 0 ? (
-        <Section
-          title={t('qariah:homeRows.mostPlayed')}
-          data={mostPlayedReciters}
           variant="default"
           onReciterPress={onReciterPress}
           theme={theme}

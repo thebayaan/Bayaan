@@ -83,12 +83,6 @@ const branding = {
     },
   },
 
-  /** Static JSON aggregates that scripts/publish-trending-reciters.mjs writes to R2 from PostHog. */
-  stats: {
-    /** Top reciters by `playback_started` count over a rolling window. */
-    topRecitersUrl: process.env.EXPO_PUBLIC_TOP_RECITERS_URL || undefined,
-  },
-
   /** RFC-011: the number of Continue-Reading hero cards. Clamped to [1, 10] at read time. */
   continueReadingHistorySize: 5,
 
@@ -96,20 +90,15 @@ const branding = {
   homeRowConfig: [
     // ----- Visible rows -----
     {id: 'continue-listening', enabled: true}, // resume row — auto-hides until the first recitation plays
-    // The reciter row stays registered, off: newly-added-recitations lists recitations instead.
-    {id: 'newly-added', enabled: false},
     {id: 'newly-added-recitations', enabled: true}, // Section title "Newly Added Recitations"; auto-hide while no recitation has an `added_at`
     {id: 'rewayat', enabled: true}, // Section title "Browse by Rewaya"
     {id: 'country', enabled: true}, // Section title "Browse by Country"
     {id: 'full-recording', enabled: true}, // Section title "Full Quran"
-    {id: 'trending', enabled: false}, // Off by owner decision; auto-hides on empty R2 JSON
     {id: 'honored', enabled: true},
     {id: 'paradise', enabled: true},
     // ----- Hidden -----
-    {id: 'translations', enabled: false}, // discovery focus
     {id: 'favorites', enabled: false}, // user-state row hidden
     // ----- Upstream defaults, hidden (hard rule #2: never delete them) -----
-    {id: 'most-played', enabled: false},
     {id: 'new-to-quran', enabled: false},
     {id: 'featured', enabled: false},
     {id: 'adhkar', enabled: false}, // Qariah doesn't ship adhkar at launch

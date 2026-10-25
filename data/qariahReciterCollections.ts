@@ -70,31 +70,9 @@ export function getParadiseReciters(count?: number): Reciter[] {
   return count ? reciters.slice(0, count) : reciters;
 }
 
-/**
- * Sprint 13 — "Newly Added" Listen-tab row.
- * Filters `RECITERS` by `Reciter.date` within the last `windowDays` days
- * (default 30). Today's catalog `date` values range 2021-09 → 2024-11,
- * so the row is empty today; it auto-populates as qariah-ops-console
- * adds new reciters with current dates. Sorts newest-first.
- */
-export function getNewlyAddedReciters(
-  windowDays = 30,
-  count?: number,
-): Reciter[] {
-  const now = Date.now();
-  const cutoff = now - windowDays * 24 * 60 * 60 * 1000;
-  const reciters = RECITERS.filter(r => {
-    if (!r.date) return false;
-    const t = Date.parse(r.date);
-    return Number.isFinite(t) && t >= cutoff && t <= now;
-  }).sort((a, b) => Date.parse(b.date!) - Date.parse(a.date!));
-  return count ? reciters.slice(0, count) : reciters;
-}
-
 // @ai-start
 // Qariah (Sprint 48): the "Newly added" Listen row shows recitations (one
-// surah of one rewayah of one reciter), not reciters. `getNewlyAddedReciters`
-// above serves the hidden reciters row. The catalog has no hidden or archived field
+// surah of one rewayah of one reciter), not reciters. The catalog has no hidden or archived field
 // on `Reciter` or `Rewayat`: the ops console removes an archived item from the
 // catalog it publishes, so there is nothing to skip here.
 export interface NewlyAddedRecitation {
