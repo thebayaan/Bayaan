@@ -48,8 +48,7 @@ export default function DefaultReciterScreen() {
     () => RECITERS.filter(hasCompleteQuran),
     [hasCompleteQuran],
   );
-  // Qariah: show the full list of complete-Quran reciters by default (sorted
-  // by name); rank by the search query once the user types.
+  // Qariah: all complete-Quran reciters by name; rank by the query once the user types.
   const visibleReciters = useMemo(() => {
     if (searchQuery.trim()) {
       return [...rankReciters(searchQuery, completeReciters)];

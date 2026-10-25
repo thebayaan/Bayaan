@@ -101,10 +101,7 @@ const NotesScreen = () => {
   }, []);
 
   const handleNotePress = useCallback((item: NoteData) => {
-    // Defer one frame so the row's press-out animation completes before the
-    // sheet mounts. Without this, the gesture-end can fall through onto the
-    // freshly-mounted sheet's backdrop and dismiss it (a sheet that briefly
-    // flashes open then closes is the visible symptom).
+    // Defer one frame: the row's gesture end can otherwise hit the new sheet's backdrop and close it.
     requestAnimationFrame(() => {
       SheetManager.show('verse-note', {
         payload: {
