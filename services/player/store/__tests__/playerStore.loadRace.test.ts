@@ -157,8 +157,7 @@ describe('playerStore in-flight load race', () => {
     expect(state.loading.trackLoading).toBe(false);
   });
 
-  // @ai playback-health: a load-then-play marks its URL BEFORE the load, so
-  // the telemetry counts the no-audio window from the tap.
+  // @ai playback-health: a load-then-play marks its URL BEFORE the load.
   it('marks a load-then-play for playback-health before it loads', async () => {
     const markedBeforeLoad: boolean[] = [];
     mockedAudio.loadTrack.mockImplementation(() => {
