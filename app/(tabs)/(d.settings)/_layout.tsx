@@ -1,14 +1,10 @@
-import {Stack, router} from 'expo-router';
-import {Pressable} from 'react-native';
-import {Feather} from '@expo/vector-icons';
-import {moderateScale} from 'react-native-size-matters';
+import {Stack} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {MaxWidthContainer} from '@/components/layout/MaxWidthContainer';
 import branding from '@/config/branding';
 // @ai-start
 import {useTranslation} from 'react-i18next';
-import {flipX} from '@/utils/rtl';
 // @ai-end
 
 // A deep link (widget, Live Activity, App Link) that opens a screen in this
@@ -19,23 +15,6 @@ export const unstable_settings = {initialRouteName: 'index'};
 export default function SettingsLayout() {
   const {theme} = useTheme();
   const {t} = useTranslation(['settings', 'common']);
-
-  // Qariah: the Feather arrow-left back button of the Collection screens, mirrored in RTL.
-  const headerLeft = () =>
-    router.canGoBack() ? (
-      <Pressable
-        onPress={() => router.back()}
-        hitSlop={12}
-        accessibilityRole="button"
-        accessibilityLabel={t('common:actions.back')}>
-        <Feather
-          name="arrow-left"
-          size={moderateScale(22)}
-          color={theme.colors.text}
-          style={flipX}
-        />
-      </Pressable>
-    ) : null;
 
   return (
     <MaxWidthContainer>
@@ -58,7 +37,6 @@ export default function SettingsLayout() {
           },
           headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
-          headerLeft,
         }}>
         <Stack.Screen name="index" options={{headerShown: false}} />
         <Stack.Screen name="storage" options={{title: t('layout.storage')}} />
