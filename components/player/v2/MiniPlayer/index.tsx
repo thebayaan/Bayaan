@@ -119,14 +119,12 @@ export const MiniPlayer: React.FC = React.memo(MiniPlayerInner);
 // @ai-start
 const styles = StyleSheet.create({
   row: {
-    // @ai #421 — fill the accessory height: the native frame (about 46pt) does not size to content.
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 12,
-    gap: 12,
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 20,
+    gap: 10,
   },
   body: {
     // a11y — expand-to-full-player hit target (artwork + track info). Same
@@ -135,7 +133,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   artwork: {
     width: 36,

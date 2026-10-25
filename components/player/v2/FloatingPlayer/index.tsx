@@ -170,9 +170,9 @@ const styles = StyleSheet.create({
   content: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: moderateScale(16, 0.2),
+    paddingHorizontal: moderateScale(14, 0.2),
     paddingVertical: moderateScale(7, 0.2),
-    gap: moderateScale(12, 0.2),
+    gap: moderateScale(10, 0.2),
   },
   body: {
     // a11y — the expand-to-full-player hit target (artwork + track info). A row
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: moderateScale(12, 0.2),
+    gap: moderateScale(10, 0.2),
   },
   artwork: {
     width: moderateScale(36, 0.2),
