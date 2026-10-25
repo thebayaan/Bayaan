@@ -56,8 +56,7 @@ async function runBoot(source: 'phone' | 'car'): Promise<void> {
     qariahBootStep(step); // @ai Qariah: the furthest-step record.
     Sentry.addBreadcrumb({category: 'boot', message: step, level: 'info'});
   };
-  // @ai Qariah: the event names the slow init service; diagnostic builds use
-  // a 5 s budget and flush at once (services/qariahBoot.ts).
+  // @ai Qariah: the event names the slow init service (services/qariahBoot.ts).
   const slowBootWatchdog = setTimeout(
     () => qariahReportSlowColdStart(lastBootStep),
     qariahSlowBootThresholdMs(SLOW_BOOT_THRESHOLD_MS),
@@ -72,7 +71,7 @@ async function runBoot(source: 'phone' | 'car'): Promise<void> {
     markBoot('expo-audio-ready');
     if (__DEV__) console.log('[App] expo-audio service initialized');
 
-    // @ai Qariah: the deferred Mushaf preload (Sprint 30).
+    // @ai Qariah: the deferred Mushaf preload.
     qariahAfterAudioReady();
 
     // Fetch reciter data from backend API (or fallback if killswitch active)
@@ -81,7 +80,7 @@ async function runBoot(source: 'phone' | 'car'): Promise<void> {
     markBoot('catalog-ready');
     if (__DEV__) console.log('[App] Reciter data loaded');
 
-    // @ai Qariah: RFC-010 catalog-version polling (Sprint 17).
+    // @ai Qariah: RFC-010 catalog-version polling.
     qariahAfterCatalogReady();
 
     // Initialize all SQLite services, adhkar, playlists, mushaf, fonts, stores, etc.

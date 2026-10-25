@@ -31,12 +31,7 @@ export interface OnboardingPage {
 // @ai-start
 export function getOnboardingPages(): OnboardingPage[] {
   return [
-    // @ai Qariah keeps its own page set (Sprint 12/13 onboarding): no uploads,
-    // ambient, adhkar or word-by-word pages, and none of upstream's 2.3
-    // release pages (widgets, CarPlay, Arabic, adhkar playback, Mushaf 1440,
-    // search, iPad), which describe a Bayaan release. Pages whose text matches
-    // upstream use upstream's keys; Qariah's own copy uses the qariah
-    // i18n namespace.
+    // @ai Qariah keeps its own page set (no upstream release pages); its own copy uses the qariah namespace.
     {
       id: 'welcome',
       icon: 'app-icon',
@@ -125,8 +120,7 @@ export function getOnboardingPages(): OnboardingPage[] {
       description: i18n.t('content:onboarding.playlists.description'),
       minVersion: '2.0',
     },
-    // @ai Qariah (Sprint 48, S48.8): the update pages of the next release
-    // (updateOnly; data/qariahReleasePages.ts).
+    // @ai Qariah: the update pages of the next release (updateOnly).
     ...getQariahReleasePages(),
   ];
 }

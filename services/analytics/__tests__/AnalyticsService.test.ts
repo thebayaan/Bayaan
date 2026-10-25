@@ -12,8 +12,7 @@ jest.mock('expo-crypto', () => ({
   randomUUID: () => 'test-device-id',
 }));
 
-// @ai Qariah: a production-like device, so DROP_NON_PROD_INGESTION
-// (`__DEV__ || !Device.isDevice`) does not drop every event in Jest.
+// @ai Qariah: a production-like device, so DROP_NON_PROD_INGESTION does not drop every event.
 jest.mock('expo-device', () => ({isDevice: true}));
 Object.assign(global, {__DEV__: false});
 

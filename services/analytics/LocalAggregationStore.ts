@@ -157,15 +157,7 @@ export class LocalAggregationStore {
 
   // --- Aggregations / read-side ---
 
-  /**
-   * Sum `listeningMs` per reciter over the last `windowDays` (default 30),
-   * sorted descending. Returns at most `limit` entries (default 10). Iterates
-   * MMKV keys (small N — at most one entry per recent day), so this is
-   * cheap to call on each home-screen render.
-   *
-   * Sprint 8 (post-S7) — backs the "Most Played by You" home row. Pure
-   * client-side analytics; no PostHog roundtrip.
-   */
+  /** Sum `listeningMs` per reciter over the last `windowDays` days, descending, at most `limit` entries. */
   getMostPlayedReciters(opts?: {
     windowDays?: number;
     limit?: number;
@@ -173,9 +165,7 @@ export class LocalAggregationStore {
     const windowDays = opts?.windowDays ?? 30;
     const limit = opts?.limit ?? 10;
 
-    // Build the set of allowed dates (YYYY-MM-DD) inside the window. Doing
-    // string comparison (rather than parsing every key as a Date) is fine
-    // because YYYY-MM-DD sorts lexicographically.
+    // YYYY-MM-DD sorts lexicographically, so a string compare is enough.
     const today = new Date();
     const cutoff = new Date(today);
     cutoff.setDate(cutoff.getDate() - windowDays + 1);
