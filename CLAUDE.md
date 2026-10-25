@@ -27,7 +27,7 @@ For the full reasoning, see `planning/adr-qariah-0001-fork-and-rebrand.md` and `
 | `data/reciters-fallback.json` | Inherited from Bayaan unchanged: Bayaan's 224 reciters, not Qariah's catalog (Qariah's bundled catalog is `assets/data/catalog.json`) | Yes |
 | `DIVERGENCE_LEDGER.md` | Single source of truth for fork debt | Yes |
 | `CONTRIBUTING-QARIAH.md` | Fork-specific contribution rules layered on Bayaan's `CONTRIBUTING.md` | Yes |
-| `.github/workflows/branding-conformance.yml` | CI lint against hardcoded brand strings | Yes |
+| `scripts/check-branding.sh` (a blocking step of `.github/workflows/lint.yml`) | CI lint against hardcoded brand strings | Yes |
 | `.claude/skills/` | Project-aware skills (sprint kickoff, post-sprint, upstream-first refactor check, divergence audit) | Yes |
 | `.github/workflows/upstream-sync.yml` | Weekly upstream-sync cron (the declarative `.claude/scheduled-tasks/` version was retired in S37) | Yes |
 | Everything else | Inherited from Bayaan upstream | Yes (via merges) |

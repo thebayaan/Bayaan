@@ -826,16 +826,17 @@ grace) / `idle` (event-gated, e.g. the `@claude` workflow) — separating **gate
 failures + stalled crons (ALERT)** from **advisory failures (WARN)**. The advisory
 set (`Claude Code Review`, `EAS Update Preview`) can error transiently (a
 review-agent usage-limit / oversized diff) without CI being broken, so those are a
-WARN, not an ALERT. A required gate (`adopt.requiredWorkflows`: `Branding Conformance`,
-`Lint & Typecheck`, `Test`) gets its own query of push runs on each production line.
-It is an ALERT when it is disabled or not found (`gate-disabled`), when it has no push
-run on `qariah-main`, or its newest trunk run is more than 24 h older than the newest
-`qariah-main` commit (`gate-silent`), or when its newest push run on any production line
-failed. A gate whose runs could not be read is "not checked", and the headline then never
+WARN, not an ALERT. A required gate (`adopt.requiredWorkflows`: `Lint & Typecheck`, `Test`; the branding
+check is a step of Lint) gets its own query of push runs on each release line. The trunk
+gate (`adopt.trunkWorkflow`: `Main check`) runs both on the `qariah-main` head three
+times a day. It is an ALERT when a gate is disabled or not found (`gate-disabled`), when
+Main check has no completed run on `qariah-main` or its newest run is more than 24 h
+older than the newest `qariah-main` commit (`gate-silent`), or when the newest Main check
+run, or the newest push run of a gate on a release line in use, failed. A gate whose runs could not be read is "not checked", and the headline then never
 says healthy. Other disabled workflows are listed, not flagged.
 
 Fold the one-line 🩺 verdict into the Step 4 report. For any **ALERT** — a hard
-gate like Branding Conformance failing, or a cron that stopped — name the workflow
+gate like Main check failing, or a cron that stopped — name the workflow
 + run URL prominently so the owner sees it the same day.
 
 **Surface, never fix.** A broken workflow is like a native crash or a store review:
