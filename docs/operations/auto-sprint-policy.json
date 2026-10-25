@@ -38,11 +38,11 @@
       "EAS Update Preview"
     ],
     "requiredWorkflows": [
-      "Branding Conformance",
       "Lint & Typecheck",
       "Test"
     ],
-    "_requiredComment": "A PR is green only when each of these gates has a check run on it. A draft whose last push came before a gate existed has no run of that gate. scripts/local-pr-checks.mjs then reports NOT GREEN. Triage-loop Step 3.5 merges qariah-main into the draft and pushes, and that push starts the gate. scripts/check-ci-health.mjs reads the same list.",
+    "_requiredComment": "A PR is green only when each of these gates has a check run on it. A draft whose last push came before a gate existed has no run of that gate. scripts/local-pr-checks.mjs then reports NOT GREEN. Triage-loop Step 3.5 merges qariah-main into the draft and pushes, and that push starts the gate. scripts/check-ci-health.mjs reads the same list. Since 2026-10-25 the branding check is a step of Lint & Typecheck (the Branding Conformance workflow is gone), and a merge to qariah-main does not run these gates again: trunkWorkflow (main-check.yml) runs them on the qariah-main head three times a day, and check-ci-health.mjs reads its newest run as the state of qariah-main.",
+    "trunkWorkflow": "Main check",
     "_advisoryComment": "A failed check of an advisory workflow does not block adoption (the same set check-ci-health.mjs reports as WARN, not ALERT). Both run only on demand since 2026-09-27.",
     "requireMergeableAgainstBase": true,
     "max": 8

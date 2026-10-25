@@ -481,10 +481,6 @@ describe('url-leak-guard workflow (TECH_DEBT #189)', () => {
     assert.match(text, /^on:\n(?:[ ]{2}.*\n)*?[ ]{2}pull_request:/m);
   });
 
-  it('runs on every push to qariah-main', () => {
-    assert.match(text, /^[ ]{2}push:\n[ ]{4}branches: \[qariah-main\]/m);
-  });
-
   it('has no paths-ignore: a docs-only change must still run it', () => {
     assert.doesNotMatch(text, /paths-ignore|^\s*paths:/m);
   });

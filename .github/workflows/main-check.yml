@@ -1,0 +1,54 @@
+name: Main check
+
+# Since 2026-10-25 a merge to qariah-main does not run Test and Lint again: the
+# pull request ran them on the same code. This workflow runs them on the
+# qariah-main head three times a day, and only when the head has a commit that
+# no earlier run checked (scripts/main-check-decide.mjs). It finds two green
+# pull requests that break each other. Its Jest run also runs the *.alldbs
+# suites (every verse of every rewayah), which pull requests skip.
+#
+# Cost: about 1 billable minute for a run with no new commit, about 12 for a
+# full run. scripts/check-ci-health.mjs reads the newest run of this workflow
+# as the state of qariah-main.
+
+on:
+  schedule:
+    - cron: '0 7,15,23 * * *' # 00:00, 08:00 and 16:00 PDT
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: main-check
+  cancel-in-progress: false
+
+jobs:
+  decide:
+    name: New commits since the last check?
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts
+
+      - id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/main-check-decide.mjs
+
+  test:
+    needs: decide
+    if: needs.decide.outputs.run == 'true'
+    uses: ./.github/workflows/test.yml
+
+  lint:
+    # After Test, not at the same time: a called workflow's concurrency group
+    # contains the caller's name, so Test and Lint would share one group and
+    # one would cancel the other. A Test failure does not stop Lint.
+    needs: [decide, test]
+    if: ${{ !cancelled() && needs.decide.outputs.run == 'true' }}
+    uses: ./.github/workflows/lint.yml
