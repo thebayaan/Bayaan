@@ -70,10 +70,8 @@ import {
 } from '@/components/adhkar/AdhkarNowPlayingCard';
 import {SuperCategory} from '@/types/adhkar';
 import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
-// Qariah (Sprint 48): the "Newly Added" row of recitations.
 import {NewlyAddedRecitationsRow} from '@/components/listen/NewlyAddedRecitationsRow';
-// Qariah (TECH_DEBT #314): the rows start at their first card in Arabic on
-// iOS, and their item layout is the real one.
+// Qariah (TECH_DEBT #314): RTL-correct rows with the real item layout.
 import {RtlRowFlatList} from '@/components/listen/RtlRowFlatList';
 import {rowItemLayout} from '@/components/listen/rowItemLayout';
 // @ai-start
@@ -102,8 +100,7 @@ const DEFAULT_HOME_ROW_CONFIG: readonly HomeRow[] = [
   {id: 'collection', enabled: true},
 ];
 
-// Qariah (Sprint 48): true only when the config turns the trending row on.
-// The owner turned the row off on 2026-10-18, so the R2 fetch must not run.
+// True only when the config turns the trending row on; otherwise its R2 fetch must not run.
 const TRENDING_ROW_ENABLED = (
   branding.homeRowConfig ?? DEFAULT_HOME_ROW_CONFIG
 ).some(row => row.id === 'trending' && row.enabled);
@@ -525,11 +522,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   const {playlists} = usePlaylists();
   const {incrementRecitersViewOpenCount, shouldShowNewToQuran} = useSettings();
 
-  // TECH_DEBT #154 — content-ready watchdog for the Listen tab. The catalog
-  // gates every catalog-dependent row; if `isInitialized` never flips, this
-  // self-reports `screen-content-stalled` (field-only, full-fleet). Mirrors the
-  // Mushaf wiring (app/mushaf.tsx). Report-only — no behaviour change. This is
-  // the instrument-don't-cold-pressure-gate posture (regression-test-plan.md).
+  // REPORT-ONLY content-ready watchdog for the Listen tab catalog (TECH_DEBT #154).
   const catalogReady = useReciterStore(s => s.isInitialized);
   useContentReadyWatchdog({
     screen: 'listen',
@@ -624,12 +617,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   );
   const rewayatTypes = useMemo(() => getAllRewayatTypes(), []);
 
-  // Sprint 13 — Qariah-specific reciter collections.
-  // Honored + Paradise are curated lists (driven by the Sprint 13 CSV);
-  // they return empty arrays until the CSV is filled in and auto-hide.
-  // Newly Added is algorithmic (catalog `added_at` window) and Full
-  // Recording is algorithmic (catalog flag) — both return non-empty data
-  // today and render whenever data exists.
+  // Qariah reciter collections. A curated row hides while its list is empty.
   const honoredReciters = useMemo(
     () => seededShuffle(getHonoredReciters(), sessionSeed + 10),
     [sessionSeed],
@@ -640,12 +628,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   );
   const newlyAddedReciters = useMemo(() => getNewlyAddedReciters(30), []);
   const fullRecordingReciters = useMemo(() => {
-    // Sprint 26 user-feedback — Translation reciters (e.g. Maryam from
-    // Elgo Academy, Spanish) satisfy the 114-surah `getFullRecordingReciters`
-    // filter because their translation tracks span the whole Quran. Anchor
-    // them to the END of the row so the Arabic recitations always lead;
-    // shuffle only within each group so the Arabic carousel still rotates
-    // per session.
+    // Translation reciters also pass the 114-surah filter: put them after the Arabic recitations.
     const all = getFullRecordingReciters();
     const arabic = all.filter(r => !r.translation);
     const translations = all.filter(r => !!r.translation);
@@ -655,10 +638,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     ];
   }, [sessionSeed]);
 
-  // Sprint 8 — feedback-driven home rows.
-  // Country + translation row data is computed once per session (cheap, no
-  // network); `branding.homeRowConfig` decides if each row shows. Most-played
-  // is hooked from MMKV daily aggregates and recomputes on listening events.
+  // `branding.homeRowConfig` decides if each row shows.
   const countries = useMemo(() => getAllCountries(), []);
   const translations = useMemo(() => getAllTranslations(), []);
   const mostPlayedReciters = useMostPlayedReciters({windowDays: 30, limit: 10});
@@ -668,10 +648,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     enabled: TRENDING_ROW_ENABLED,
   });
 
-  // Handler for country card press — routes to the existing reciter browse
-  // screen with a `country` param. The browse screen accepts arbitrary
-  // params and ignores unknown ones, so this degrades to "no filter" if
-  // the screen hasn't been updated yet.
+  // Handler for country card press
   const handleCountryPress = useCallback(
     (country: CountryInfo) => {
       router.push({
@@ -682,9 +659,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     [router],
   );
 
-  // Handler for translation card press (Sprint 15 S15.5). Routes to the
-  // same reciter-browse screen as country/rewaya, filtered by
-  // `Reciter.translation`. Mirrors `handleCountryPress` shape.
+  // Handler for translation card press
   const handleTranslationPress = useCallback(
     (translation: TranslationInfo) => {
       router.push({
@@ -976,9 +951,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       ) : null,
 
-    // Qariah (Sprint 48): recitations, not reciters. The row renders nothing
-    // when the catalog has no dated recitations, and recomputes on each
-    // catalog refill (components/listen/NewlyAddedRecitationsRow.tsx).
+    // Recitations, not reciters: the row renders nothing when no recitation is dated.
     'newly-added-recitations': <NewlyAddedRecitationsRow />,
 
     'full-recording':

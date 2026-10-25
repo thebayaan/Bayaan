@@ -64,18 +64,9 @@ interface BrowseRecitersProps {
   title?: string;
   initialTeacher?: string;
   initialStudent?: string;
-  /**
-   * Sprint 14 — when set, the reciter list is filtered to entries whose
-   * `country` slug matches. Slug shape matches `slugify(reciter.country)`
-   * from `data/countryCollections.ts`.
-   */
+  /** Filter to reciters whose country slug matches (`data/countryCollections.ts`). */
   country?: string;
-  /**
-   * Sprint 15 (S15.5) — when set, the reciter list is filtered to entries
-   * whose `translation` language slug matches. Slug shape matches
-   * `slugifyLanguage(reciter.translation)` from
-   * `data/translationCollections.ts` (lowercase + dash-separated).
-   */
+  /** Filter to reciters whose translation language slug matches (`data/translationCollections.ts`). */
   translation?: string;
   /**
    * RFC-012 — initial value for the `has-photo` filter chip. When the
@@ -398,11 +389,7 @@ export default function BrowseReciters({
     hasPhotoEnabled,
   ]);
 
-  // Sprint 21 S21.U1 — when filtered to a specific surahId, expand each
-  // reciter into one row per rewaya that has this surah. Lets the user pick
-  // a recitation (reciter + narration) directly rather than tapping the
-  // reciter card and falling through to a default rewaya. Single-rewaya
-  // reciters still get one row each.
+  // With a surahId, show one row for each reciter rewaya that has this surah.
   const recitationRows = useMemo(() => {
     if (!surahId) return [];
     type Row = {key: string; reciter: Reciter; rewaya: Rewayat};
@@ -440,14 +427,7 @@ export default function BrowseReciters({
         await play();
         await startNewChain(reciter, surah, 0, 0, rewayatId);
 
-        // Sprint 22 S22.2 (revised) — expand the now-playing PlayerSheet
-        // (the ayah-list-style player surface the mini-player itself opens
-        // on tap). The original S22.2 routed to /mushaf, but the Listen
-        // surface's expected destination is the PlayerSheet, not the
-        // Mushaf-tab page renderer — those are two separate views with
-        // different player controls. The PlayerSheet's TrackInfo already
-        // shows the rewaya + ayah-range subtitle (Sprint 20 S20.1), so
-        // partial-recitation context is preserved.
+        // Open the PlayerSheet, not /mushaf: it is the player of the Listen surface.
         expandPlayerSheet();
       } catch (error) {
         console.error('Error playing recitation:', error);
@@ -640,9 +620,7 @@ export default function BrowseReciters({
   const topOffset = useNativeHeader ? iosHeaderHeight : 0;
 
   return (
-    // @ai Sprint 50: a TouchableWithoutFeedback is one accessibility element by
-    // default, so VoiceOver read the whole screen as one item and could not reach
-    // a reciter card. Expose the content instead.
+    // @ai accessible={false}: otherwise VoiceOver reads the whole screen as one element.
     <TouchableWithoutFeedback onPress={handleOutsidePress} accessible={false}>
       <View style={styles.container}>
         {/* Android: custom Header; iOS: native Stack header handles this */}
@@ -805,11 +783,7 @@ export default function BrowseReciters({
         {/* Content */}
         <View style={styles.contentContainer}>
           {surahId ? (
-            // Sprint 21 S21.U1 — Listen → Surah tile shows recitations
-            // (reciter + rewaya rows) instead of the grid of reciters; each
-            // row is one tap-to-play. Closes the user-feedback complaint
-            // that tapping a surah dumped users into a reciter list that
-            // they then had to drill into to find the surah again.
+            // With a surahId, show tap-to-play recitation rows instead of the reciter grid.
             <LegendList
               data={recitationRows}
               keyExtractor={row => row.key}
@@ -825,10 +799,7 @@ export default function BrowseReciters({
                   ? (getDisplayLabelFromName(item.rewaya.name) ??
                     item.rewaya.name)
                   : undefined;
-                // Sprint 22 S22.1 — append the ayah range for a partial
-                // recitation of this surah, same line after the rewaya
-                // label (e.g. "Warsh · ayahs 1–45"). Full recitations
-                // (or rows with no surah_metadata) show the label alone.
+                // Append the ayah range of a partial recitation (e.g. "Warsh · ayahs 1–45").
                 const meta = surahId
                   ? getSurahMetadataSync(
                       item.reciter.id,
