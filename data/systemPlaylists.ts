@@ -115,9 +115,6 @@ export function getSystemPlaylists(): SystemPlaylist[] {
       backgroundColor: '#0EA5E9', // Sky blue
       type: 'surah-only',
       items: [
-        // Sprint 14 — expanded per user feedback to include Al-A'raf
-        // (id=7) alongside the existing 13. Surah ordered by id for
-        // consistency with the listening flow.
         {surahId: 7, reciterId: 'ee1dc6c7-18ac-54f5-9b08-9b5f07e75620'}, // Al-A'raf — Farah Amchichou
         {surahId: 10, reciterId: 'ee1dc6c7-18ac-54f5-9b08-9b5f07e75620'}, // Yunus — Farah Amchichou (Warsh)
         {surahId: 11, reciterId: '5159dfa7-bbfb-556f-87ed-708edbecace7'}, // Hud — Soumia Almir (Warsh)
