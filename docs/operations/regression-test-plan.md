@@ -320,13 +320,12 @@ A path that is not in the table: find the screen that the code draws, and use th
 | `data/qariahReleasePages.ts`, `data/onboardingPages.ts` (the update pages) | — | UPG-01, UPG-06 |
 | `data/changelog.json` | — | SET-05 |
 | `config/qariahAnnouncement.ts` | — | NTF-06 |
-| `scripts/catalog-added-at.mjs` (the `added_at` backfill transform) | — | none: a script. Its Jest test is the check. |
 | `services/diagnostics/` | — | STB-08 |
 | `modules/bayaan-widgets/`, `targets/widgets/`, `services/widgets/`, `config/nativeWidgets*`, `plugins/withBayaanWidgets.js`, `plugins/withAppShortcuts.js`, `plugins/app-shortcuts/` | WID | LNK-02 |
 | `modules/bayaan-car/`, `services/car/`, `plugins/withBayaanCar.js` — `modules/bayaan-car/ios/PhoneSceneDelegate.swift` is the iOS scene of every launch, so it also carries links, the sign-in return and iPad windows | CAR, STB | PLY-04, UPG-06, LNK-02, AUTH-01, EDG-20 |
 | `modules/` (another native module) | the native-module trigger names the areas | — |
 | `app/player.tsx`, `app/quran/`, `app/mushaf/`, `components/mushaf/ReaderLinkRedirect.tsx`, `hooks/useReaderLinkPage.ts` — the link routes (`qariah://player`, `qariah://quran/<surah>?ayah=<n>`, `qariah://mushaf/<page>`) that the widgets open | LNK | MSH-07, WID-03 |
-| `app/reciter/`, the scheme or associated domains in `app.config.ts`, the Android intent filters | LNK | AUTH-01 |
+| `app/reciter/`, the scheme or associated domains in `app.config.js`, the Android intent filters | LNK | AUTH-01 |
 | `i18n/` (the other files: `index.ts`, `resources.ts`, `language.ts`, `restart.ts`, `qariahOverrides.ts`, `qariahAppName.ts`, `qariahCatalog.ts`, `qariahList.ts`, `format.ts`) | I18N | SET-01, LST-03 |
 | `i18n/locales/` (upstream locale files and `qariah.json`) | I18N | the area of the screen that shows the changed key |
 | `i18n/overrides/` | — | I18N-08, I18N-09, and the area of the screen that shows the changed key |
@@ -652,7 +651,7 @@ Agent tools for this area (Android; the [Agent tools](#agent-tools) above also a
 | EDG-16 | Largest text: iOS Larger Text at the maximum, Android `adb shell settings put system font_scale 1.3`. Visit Listen, Settings, the full player, the sign-out sheet and the verse sheet. | No key text is cut off. You can tap every button. | P1 | both | — | Stage 2 |
 | EDG-17 | Device language Arabic. Visit each tab and the reader. Compare with production on the same device. | The layout direction is the same as production. Mushaf pages turn in the same direction. No crash. | P2 | both | — | Stage 2 |
 | EDG-18 | VoiceOver (iOS) and TalkBack (Android). Move through the mini player, the full player and the verse sheet. | iOS: each mini-player control is its own element with a label (#404). Android: record whether TalkBack reaches the full-player controls (open check #260). | P1 | owner | — | Stage 2 |
-| EDG-20 | iPad. `app.config.ts` and the committed `ios/Qariah/Info.plist` set `UIRequiresFullScreen` to false (#270, Sprint 46), so Split View and Stage Manager work. 1. Open the reader in Split View. 2. Drag the divider to 3 widths. 3. In a Stage Manager window, resize the window 3 times. 4. Do steps 2 and 3 again in List + Horizontal. 5. Try to open a second Qariah window (App Exposé → "+", or drag the app icon from the Dock to the side of the screen). | Each live resize shows 0 bad frames and keeps the page. The page fits the new width in 1.5 s or less. List + Horizontal shows the text at each width (#265, fixed in Sprint 46). Step 5: the app closes the second window at once, and the first window keeps working. Since Sprint 46 the app uses the UIScene lifecycle, and `PhoneSceneDelegate` keeps one phone scene. No crash (open check #269). | P1 | owner | — | Stage 2 |
+| EDG-20 | iPad. `app.config.js` and the committed `ios/Qariah/Info.plist` set `UIRequiresFullScreen` to false (#270, Sprint 46), so Split View and Stage Manager work. 1. Open the reader in Split View. 2. Drag the divider to 3 widths. 3. In a Stage Manager window, resize the window 3 times. 4. Do steps 2 and 3 again in List + Horizontal. 5. Try to open a second Qariah window (App Exposé → "+", or drag the app icon from the Dock to the side of the screen). | Each live resize shows 0 bad frames and keeps the page. The page fits the new width in 1.5 s or less. List + Horizontal shows the text at each width (#265, fixed in Sprint 46). Step 5: the app closes the second window at once, and the first window keeps working. Since Sprint 46 the app uses the UIScene lifecycle, and `PhoneSceneDelegate` keeps one phone scene. No crash (open check #269). | P1 | owner | — | Stage 2 |
 
 ### STB — stability
 

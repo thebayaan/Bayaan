@@ -2,8 +2,8 @@
 // Qariah: the reciter collections of the Qariah Listen rows (Sprint 13, 14,
 // 48). They lived at the end of the inherited `data/reciterCollections.ts`;
 // that file is now byte-identical to upstream Bayaan.
-// `scripts/apply-reciter-metadata.ts` rewrites `HONORED_RECITER_NAMES` and
-// `PARADISE_RECITER_NAMES` in this file.
+// Edit `HONORED_RECITER_NAMES` and `PARADISE_RECITER_NAMES` here by hand (the
+// Sprint 14 CSV script that rewrote them is deleted; git history keeps it).
 import {RECITERS, Reciter, Rewayat, SurahMetadata} from './reciterData';
 
 /** Copy of the private helper in `data/reciterCollections.ts` (upstream). */
@@ -24,8 +24,8 @@ function findReciterByName(name: string): Reciter | undefined {
 
 /**
  * Sprint 13 — Honored Reciters collection. Filled via the reciter metadata
- * CSV at `planning/reciter-metadata.csv` (column: `honored=true`)
- * processed by `scripts/apply-reciter-metadata.ts`. Starts empty.
+ * CSV at `planning/reciter-metadata.csv` (column: `honored=true`).
+ * Starts empty.
  */
 const HONORED_RECITER_NAMES: string[] = [
   "Bara'a Mahfouz",
@@ -74,7 +74,7 @@ export function getParadiseReciters(count?: number): Reciter[] {
  * Sprint 13 — "Newly Added" Listen-tab row.
  * Filters `RECITERS` by `Reciter.date` within the last `windowDays` days
  * (default 30). Today's catalog `date` values range 2021-09 → 2024-11,
- * so the row is empty today; it auto-populates as `scripts/generate-catalog.mjs`
+ * so the row is empty today; it auto-populates as qariah-ops-console
  * adds new reciters with current dates. Sorts newest-first.
  */
 export function getNewlyAddedReciters(

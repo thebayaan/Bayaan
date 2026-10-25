@@ -234,7 +234,7 @@ const branding = {
    * absorption, re-preserved via 93821ea — a Sprint-24-rule-#4 recurrence
    * site this seam now closes structurally).
    *
-   * The lazy `require` keeps `app.config.ts`'s config-time `require` of this
+   * The lazy `require` keeps `app.config.js`'s config-time `require` of this
    * file from evaluating the ~44k-line TS timings registry at Node
    * config-time (plain Node can't require `.ts`; Metro/jest transform it at
    * runtime — pattern matches `initialPlayerVerseKey` below, Sprint 24
@@ -273,7 +273,7 @@ const branding = {
    * every currentSurah change thereafter. Returns `"surah:ayah"` (e.g.
    * `"2:197"`) or `undefined` to keep the default scroll-to-top behavior.
    *
-   * The lazy `require` keeps `app.config.ts`'s config-time `require` of
+   * The lazy `require` keeps `app.config.js`'s config-time `require` of
    * this file from pulling in React-Native modules — `utils/surahMetadata`
    * transitively imports RN code which would crash at Expo CLI eval time.
    * Runtime callers (`QuranView`) hit the field after the bundler has
@@ -287,7 +287,7 @@ const branding = {
     if (!track?.surahId || !track.reciterId) return undefined;
     const surahNum = parseInt(track.surahId, 10);
     if (Number.isNaN(surahNum)) return undefined;
-    // Lazy require — only evaluated at runtime, never by app.config.ts.
+    // Lazy require — only evaluated at runtime, never by app.config.js.
 
     const {getSurahMetadataSync} = require('../utils/surahMetadata');
     const meta = getSurahMetadataSync(
@@ -307,7 +307,7 @@ const branding = {
    * (`listCommunityReflectionsByAyah`) onto that shape and caches one
    * request per ayah for the inline card and the action-sheet popup.
    *
-   * Lazy `require` keeps `app.config.ts`'s config-time `require` of this
+   * Lazy `require` keeps `app.config.js`'s config-time `require` of this
    * file from pulling in the QF SDK chain (RN-only modules crash Expo CLI
    * at Node config-time). Pattern matches `initialPlayerVerseKey` above and
    * `listenTabTopComponent` below (Sprint 24 standing rule #2).
@@ -332,13 +332,13 @@ const branding = {
  * back to upstream's `RecitersHero`.
  *
  * Installed via `Object.defineProperty` getter so the `require()` only
- * fires on field access at runtime, NOT at `app.config.ts` config-time
+ * fires on field access at runtime, NOT at `app.config.js` config-time
  * load. ListenTabTopGrid transitively imports React-Native modules that
  * crash Expo CLI if evaluated at Node config-time. Same lazy-deferral
  * pattern as `initialPlayerVerseKey` above, expressed as a getter
  * because the upstream consumer reads the field as a value (not a
  * factory function) per RFC-008's `ComponentType<...>` typing.
- * `app.config.ts` never accesses this field; the getter never fires
+ * `app.config.js` never accesses this field; the getter never fires
  * during Expo CLI evaluation.
  */
 Object.defineProperty(branding, 'listenTabTopComponent', {
@@ -358,7 +358,7 @@ Object.defineProperty(branding, 'listenTabTopComponent', {
  *
  * A getter for the same reason as `listenTabTopComponent` above: the
  * component imports React-Native modules, so the `require()` must run on
- * field access at runtime, never at `app.config.ts` config time.
+ * field access at runtime, never at `app.config.js` config time.
  */
 Object.defineProperty(branding, 'ayahCommunityReflectionsComponent', {
   enumerable: true,

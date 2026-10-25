@@ -21,11 +21,6 @@ import {
   fieldChanges,
   fieldProblems,
 } from '../catalog-r2-mutate.mjs';
-import {
-  ALLOWED_FIELDS as ADDED_AT_FIELDS,
-  ALLOWED_REWAYAH_FIELDS as ADDED_AT_REWAYAH_FIELDS,
-  computeAddedAt,
-} from '../catalog-added-at.mjs';
 
 test('fieldProblems refuses any change outside the allowed fields', () => {
   const before = [{id: 'a', name: 'A', bio_en: 'x'}];
@@ -186,15 +181,31 @@ test('allowedRewayahFields must be a list of field names', () => {
   ]);
 });
 
+// A fixture transform with the shape of the Sprint 48 added_at backfill (a
+// transform that may change only `rewayat`, and inside a rewayah only
+// `surah_metadata`). The backfill itself ran on catalog v93 and was deleted in
+// divergence batch C7 (TL-S14); the ops console now stamps added_at.
+const ADDED_AT_FIELDS = ['rewayat'];
+const ADDED_AT_REWAYAH_FIELDS = ['surah_metadata'];
+const addSurahMetadata = (reciters, today) =>
+  reciters.map(reciter => ({
+    ...reciter,
+    rewayat: reciter.rewayat.map(w => ({
+      ...w,
+      surah_metadata: w.surah_list.map(surah => ({
+        surah,
+        is_full: true,
+        added_at: today,
+      })),
+    })),
+  }));
+
 test('the added_at transform output passes its own guard, and the guard sees a wrong change', () => {
   // A rewayah with no surah_metadata yet: the transform adds the rows.
   const w1 = rewayah('w1', {created_at: '2020-01-02T03:04:05.000Z'});
   delete w1.surah_metadata;
   const live = [reciterRow('a', [w1])];
-  const history = [{version: 1, date: '2026-05-16', reciters: clone(live)}];
-  const {reciters} = computeAddedAt(clone(live), history, {
-    today: '2026-10-20',
-  });
+  const reciters = addSurahMetadata(clone(live), '2026-10-20');
   assert.ok(
     reciters[0].rewayat[0].surah_metadata.length > 0,
     'the fixture produces rows',

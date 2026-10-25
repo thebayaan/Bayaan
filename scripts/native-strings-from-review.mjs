@@ -15,7 +15,7 @@
  *     is in the widget extension and in the app (the App Intents), so one
  *     entry serves both. The script owns every "ar" localization in it; the
  *     "en" entries (the Qariah wording of upstream keys) stay as they are.
- *   - i18n/native/ar.json: the Expo `locales` file (app.config.ts). At
+ *   - i18n/native/ar.json: the Expo `locales` file (app.config.js). At
  *     prebuild, Expo writes its `ios` values into
  *     ios/Qariah/Supporting/ar.lproj/InfoPlist.strings and its `android`
  *     values into android/app/src/main/res/values-b+ar/strings.xml: the

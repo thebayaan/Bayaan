@@ -49,8 +49,10 @@ cp .env.example .env.local   # then fill in — see §4
 
 ## 4. Secrets — what you get vs what you don't
 
-`.env.example` is grouped into four sections. **As a collaborator you fill in
-sections [1]–[3]; you do NOT receive section [4] (maintainer/publishing).**
+`.env.example` has upstream Bayaan's lines first, then a Qariah block. The
+Qariah block groups every key into four sections (upstream's sections belong to
+[2] and [3]). **As a collaborator you fill in sections [1]–[3]; you do NOT
+receive section [4] (maintainer/publishing).**
 
 | You need | Where it comes from |
 |---|---|

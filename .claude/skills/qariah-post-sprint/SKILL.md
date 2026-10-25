@@ -194,7 +194,7 @@ The privacy policy must say what the app does. The policy is `planning/legal/pri
 Read the sprint plan, then the diff of the files that change data or permissions:
 
 ```bash
-git diff --stat qariah-main...HEAD -- app.config.ts package.json ios/*/Info.plist ios/*/PrivacyInfo.xcprivacy \
+git diff --stat qariah-main...HEAD -- app.config.js package.json ios/*/Info.plist ios/*/PrivacyInfo.xcprivacy \
   android/app/src/main/AndroidManifest.xml services/analytics/ config/featureFlags.ts
 ```
 

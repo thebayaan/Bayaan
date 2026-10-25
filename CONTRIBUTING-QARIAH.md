@@ -118,7 +118,7 @@ git checkout qariah-main
 ./scripts/ios-archive.sh --upload
 ```
 
-iOS uses the bundle id as the unique app identity, so the two variants don't collide on tester devices. `scripts/ios-archive.sh` patches `ios/Qariah.xcodeproj/project.pbxproj` (bundle ids + `CFBundleDisplayName` → "Qariah Beta" + the BETA-banded AppIcon + the beta App Group in the entitlements, the Info.plist files and the share extension) in place before xcodebuild and restores it via an `EXIT` trap on beta runs — working tree stays clean regardless of success or failure.
+iOS uses the bundle id as the unique app identity, so the two variants don't collide on tester devices. `scripts/ios-archive.sh` hands each call to the Qariah wrapper `scripts/qariah-ios-archive.sh`, which runs the inherited script as a child for the archive. The wrapper patches `ios/Qariah.xcodeproj/project.pbxproj` (bundle ids + `CFBundleDisplayName` → "Qariah Beta" + the BETA-banded AppIcon + the beta App Group in the entitlements, the Info.plist files and the share extension) in place before xcodebuild and restores it via an `EXIT` trap on beta runs — working tree stays clean regardless of success or failure.
 
 Each `--upload` writes `build/last-beta-build.json` or `build/last-prod-build.json` (gitignored) and appends to `build/testflight-uploads.ndjson` — audit trail for which SHA shipped which variant when.
 
@@ -142,7 +142,7 @@ If you specifically need to ship the exact byte-for-byte build that testers vali
 
 ## Where things live
 
-- `config/branding.js` + `config/branding.d.ts` — every brand string, link, color, asset path. The file is CommonJS so that `app.config.ts` can `require()` it; the `.d.ts` gives the types.
+- `config/branding.js` + `config/branding.d.ts` — every brand string, link, color, asset path. The file is CommonJS so that `app.config.js` can `require()` it; the `.d.ts` gives the types.
 - `config/featureFlags.ts` — every feature gate.
 - `services/auth/` — Qariah-only (Bayaan has no auth).
 - `services/userState/` — Qariah-only (QF user-store sync layer).
