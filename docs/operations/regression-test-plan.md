@@ -320,7 +320,6 @@ A path that is not in the table: find the screen that the code draws, and use th
 | `data/qariahReleasePages.ts`, `data/onboardingPages.ts` (the update pages) | — | UPG-01, UPG-06 |
 | `data/changelog.json` | — | SET-05 |
 | `config/qariahAnnouncement.ts` | — | NTF-06 |
-| `scripts/catalog-added-at.mjs` (the `added_at` backfill transform) | — | none: a script. Its Jest test is the check. |
 | `services/diagnostics/` | — | STB-08 |
 | `modules/bayaan-widgets/`, `targets/widgets/`, `services/widgets/`, `config/nativeWidgets*`, `plugins/withBayaanWidgets.js`, `plugins/withAppShortcuts.js`, `plugins/app-shortcuts/` | WID | LNK-02 |
 | `modules/bayaan-car/`, `services/car/`, `plugins/withBayaanCar.js` — `modules/bayaan-car/ios/PhoneSceneDelegate.swift` is the iOS scene of every launch, so it also carries links, the sign-in return and iPad windows | CAR, STB | PLY-04, UPG-06, LNK-02, AUTH-01, EDG-20 |

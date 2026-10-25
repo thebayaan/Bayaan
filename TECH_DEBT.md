@@ -49,7 +49,7 @@ These are divergence-ledger rows we owe Bayaan as PRs (or that became drop-in-re
 
 | # | Item | Source | Status |
 |---|---|---|---|
-| 18 | api-v3 leaks each reciter's `qf_access_token` in `GET /reciters` response | S2 retro | **REPORTED Sprint 6 (S6.7)** to Quran Foundation api-v3 maintainer. **Runtime not affected** — the app fetches catalog from R2 (`new.qariah-storage.xyz/catalog/catalog-v1.json`) at runtime; api-v3 is only the SOURCE for `scripts/generate-catalog.mjs`. Long-term decoupling: replace api-v3 regen with admin tooling once we have it. |
+| 18 | api-v3 leaks each reciter's `qf_access_token` in `GET /reciters` response | S2 retro | **REPORTED Sprint 6 (S6.7)** to Quran Foundation api-v3 maintainer. **Runtime not affected** — the app fetches catalog from R2 (`new.qariah-storage.xyz/catalog/catalog-v1.json`) at runtime; api-v3 was only the SOURCE for the Sprint 5 `scripts/generate-catalog.mjs`, which divergence batch C7 deleted (TL-S12): since Sprint 16 qariah-ops-console is the admin tooling that writes the catalog. |
 
 ## Process / workflow debt
 

@@ -196,7 +196,6 @@
     "react-test-renderer": "19.2.3",
     "satori": "^0.26.0",
     "sharp": "^0.33.5",
-    "svg-path-bbox": "^2.1.0",
     "tsx": "^4.19.2",
     "typescript": "~6.0.3"
   },

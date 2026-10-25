@@ -55,7 +55,7 @@ import {dirname, join} from 'node:path';
 import dotenv from 'dotenv';
 
 // Load .env.local (gitignored) so users can `npm run publish-trending`
-// without manually sourcing. Mirrors the pattern in migrate-v3-to-r2.ts.
+// without manually sourcing.
 // `override: false` keeps any pre-set process.env (e.g., from CI secrets)
 // taking precedence over file values.
 const __filename = fileURLToPath(import.meta.url);

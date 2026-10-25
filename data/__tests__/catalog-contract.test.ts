@@ -265,7 +265,7 @@ describe('catalog data contract (assets/data/catalog.json)', () => {
   // checks it only when it is present. A later task makes it required.
   // Sprint 48 (Task 7): catalog v93 dates every listed recitation, so the
   // bundled copy must too. The first row of each listed surah carries the date
-  // (the ops console and `scripts/catalog-added-at.mjs` write it there).
+  // (the ops console writes it there; the Sprint 48 backfill dated v93).
   it('every listed surah has a first surah_metadata row with added_at (S48)', () => {
     const offenders: string[] = [];
     for (const r of catalog) {

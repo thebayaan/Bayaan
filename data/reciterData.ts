@@ -22,16 +22,16 @@ export interface Reciter {
    * Sprint 8 — country / region of the reciter (e.g. "Egypt", "Saudi
    * Arabia", "Morocco"). Optional + nullable for back-compat with catalog
    * snapshots predating Sprint 8. Source-of-truth lives in
-   * `planning/reciter-bios-template.csv`; gets baked into `catalog.json`
-   * via `scripts/generate-catalog.mjs`. Drives the "Browse by Country" home
+   * `planning/reciter-bios-template.csv`; qariah-ops-console writes it to
+   * the catalog. Drives the "Browse by Country" home
    * row (the `country` entry in `branding.homeRowConfig`).
    */
   country?: string | null;
   /**
    * Sprint 14 — short English bio (2–3 sentences). Source-of-truth lives
    * in `planning/reciter-bios-template.csv` (combined with the country
-   * + paradise/honored CSV in Sprint 14). Written into `catalog.json` by
-   * `scripts/apply-reciter-metadata.ts`. Currently NOT rendered in the
+   * + paradise/honored CSV in Sprint 14). qariah-ops-console writes it
+   * to the catalog. Currently NOT rendered in the
    * `ReciterProfile` UI — that ships in Sprint 15+ once we settle the
    * placement and i18n model.
    */
@@ -101,8 +101,8 @@ export interface SurahMetadata {
   is_full: boolean;
   range?: {from: number; to: number};
   // Qariah (Sprint 48): `YYYY-MM-DD` (UTC date) when this recitation first
-  // appeared in the catalog. The ops console and the Sprint 48 backfill
-  // (`scripts/catalog-added-at.mjs`) write it. Treat a missing value as "unknown".
+  // appeared in the catalog. The ops console writes it (the Sprint 48
+  // backfill dated catalog v93). Treat a missing value as "unknown".
   added_at?: string;
   // Qariah (Sprint 50, TECH_DEBT #70): 'suffixed' means that the audio of this
   // partial is at `{server}/{surah-padded}-{from}-{to}.mp3`. The entry must
