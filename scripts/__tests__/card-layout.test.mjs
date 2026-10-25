@@ -90,9 +90,9 @@ describe('cardBuilds', () => {
       ['2027', '1718'],
     );
   });
-  it("the rollout file: 1717 counts for people but not for Google's score (owner 2026-10-25)", () => {
+  it("the rollout file: 1717 counts for people and for Google's score (owner 2026-10-25)", () => {
     assert.ok(cardBuilds(ROLLOUT).some(b => b.build === '1717'));
-    assert.ok(!anrScoreBuilds(ROLLOUT).some(b => b.build === '1717'));
+    assert.ok(anrScoreBuilds(ROLLOUT).some(b => b.build === '1717'));
     assert.ok(anrScoreBuilds(ROLLOUT).some(b => b.platform === 'Android'));
   });
   it('the rollout file names a production build on each platform', () => {

@@ -25,8 +25,7 @@
 // A build with `anrScore: false` in card.builds still counts for people, the
 // journey and FAILURES, but it stays out of Google's score: the Play ANR rate
 // pooled over the Android codes (anrScoreBuilds). On 2026-10-25 the owner
-// brought back 3.2.0 (1717): users remain on it, and its ANR rate is far
-// above 2027's.
+// brought back 3.2.0 (1717), first out of the score, then in it.
 //
 // WINDOWS (since 2026-10-24). The journey lines of FAILURES count the last 7
 // days, the crash lines 14 days. FREEZES (ANR) counts cardBuilds and the
