@@ -22,6 +22,12 @@
 // left out the 1165 weekly Android users still on 3.2.0. ACTIVE and USE count
 // every version: a person active on an old build is still active.
 //
+// A build with `anrScore: false` in card.builds still counts for people, the
+// journey and FAILURES, but it stays out of Google's score: the Play ANR rate
+// pooled over the Android codes (anrScoreBuilds). On 2026-10-25 the owner
+// brought back 3.2.0 (1717): users remain on it, and its ANR rate is far
+// above 2027's.
+//
 // WINDOWS (since 2026-10-24). The journey lines of FAILURES count the last 7
 // days, the crash lines 14 days. FREEZES (ANR) counts cardBuilds and the
 // older builds that still have users (anr-card.mjs weekReleases), because
@@ -44,7 +50,11 @@ export function cardBuilds(cfg) {
   const listed = cfg && cfg.card && cfg.card.builds;
   if (Array.isArray(listed) && listed.length)
     return listed
-      .map(b => ({platform: b.platform, ...parseRelease(b.release)}))
+      .map(b => ({
+        platform: b.platform,
+        ...parseRelease(b.release),
+        ...(b.anrScore === false ? {anrScore: false} : {}),
+      }))
       .filter(
         b => b.build && (b.platform === 'iOS' || b.platform === 'Android'),
       );
@@ -55,6 +65,10 @@ export function cardBuilds(cfg) {
   if (android) out.push({platform: 'Android', ...android});
   return out;
 }
+
+/** The builds of Google's score (the Play ANR rate): cardBuilds less `anrScore: false`. */
+export const anrScoreBuilds = cfg =>
+  cardBuilds(cfg).filter(b => b.anrScore !== false);
 
 /** One line for each platform: `iOS 1718 (3.2.1)`, `Android 1717 (3.2.0), 2027 (3.2.1)`. */
 export function buildLines(builds) {

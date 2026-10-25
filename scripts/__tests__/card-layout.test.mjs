@@ -14,6 +14,7 @@ import {readFileSync} from 'node:fs';
 import {
   WIDTH,
   buildLines,
+  anrScoreBuilds,
   cardBuilds,
   renderActive,
   renderHeader,
@@ -60,6 +61,39 @@ describe('cardBuilds', () => {
       ],
     );
     assert.deepEqual(cardBuilds(null), []);
+  });
+  it('keeps anrScore: false, and anrScoreBuilds leaves those builds out', () => {
+    const cfg = {
+      card: {
+        builds: [
+          {platform: 'Android', release: 'com.qariah.app@3.2.1+2027'},
+          {
+            platform: 'Android',
+            release: 'com.qariah.app@3.2.0+1717',
+            anrScore: false,
+          },
+          {
+            platform: 'iOS',
+            release: 'com.qariah.app@3.2.1+1718',
+            anrScore: true,
+          },
+        ],
+      },
+    };
+    assert.deepEqual(cardBuilds(cfg), [
+      {platform: 'Android', version: '3.2.1', build: '2027'},
+      {platform: 'Android', version: '3.2.0', build: '1717', anrScore: false},
+      {platform: 'iOS', version: '3.2.1', build: '1718'},
+    ]);
+    assert.deepEqual(
+      anrScoreBuilds(cfg).map(b => b.build),
+      ['2027', '1718'],
+    );
+  });
+  it("the rollout file: 1717 counts for people but not for Google's score (owner 2026-10-25)", () => {
+    assert.ok(cardBuilds(ROLLOUT).some(b => b.build === '1717'));
+    assert.ok(!anrScoreBuilds(ROLLOUT).some(b => b.build === '1717'));
+    assert.ok(anrScoreBuilds(ROLLOUT).some(b => b.platform === 'Android'));
   });
   it('the rollout file names a production build on each platform', () => {
     const builds = cardBuilds(ROLLOUT);

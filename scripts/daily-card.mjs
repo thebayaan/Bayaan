@@ -96,6 +96,7 @@ import {
   renderAbCard,
 } from './lib/ab-card.mjs';
 import {
+  anrScoreBuilds,
   cardBuilds,
   renderActive,
   renderHeader,
@@ -580,7 +581,8 @@ async function collectAnr(cfg) {
     }
   }
   const builds = cardBuilds(cfg);
-  const androidCodes = builds
+  // Google's score pools only the builds without `anrScore: false`.
+  const androidCodes = anrScoreBuilds(cfg)
     .filter(b => b.platform === 'Android')
     .map(b => Number(b.build));
   const [play, sentry, appStore, week] = await Promise.all([
