@@ -142,7 +142,7 @@ If you specifically need to ship the exact byte-for-byte build that testers vali
 
 ## Where things live
 
-- `config/branding.js` + `config/branding.d.ts` — every brand string, link, color, asset path. The file is CommonJS so that `app.config.ts` can `require()` it; the `.d.ts` gives the types.
+- `config/branding.js` + `config/branding.d.ts` — every brand string, link, color, asset path. The file is CommonJS so that `app.config.js` can `require()` it; the `.d.ts` gives the types.
 - `config/featureFlags.ts` — every feature gate.
 - `services/auth/` — Qariah-only (Bayaan has no auth).
 - `services/userState/` — Qariah-only (QF user-store sync layer).

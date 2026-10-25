@@ -425,7 +425,7 @@ fi
 
 # 5b. Required files present + catalog is the placeholder.
 cyan "==> Gate 2/4: required files present"
-REQUIRED=(package.json app.config.ts config/branding.js assets/data/catalog.json data/reciters-fallback.json LICENSE)
+REQUIRED=(package.json app.config.js config/branding.js assets/data/catalog.json data/reciters-fallback.json LICENSE)
 for f in "${REQUIRED[@]}"; do
   if ! git ls-files --error-unmatch "${f}" >/dev/null 2>&1; then
     red "❌ Required file missing from built tree: ${f}. Aborting."; exit 1

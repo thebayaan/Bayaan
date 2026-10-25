@@ -36,7 +36,7 @@
 #     rotation without an active Xcode account session (TECH_DEBT #32).
 #   - writes archive to `~/Library/Developer/Xcode/Archives/<date>/` so the
 #     Xcode Organizer GUI sees it immediately (TECH_DEBT #33).
-#   - asserts version sync (Info.plist + build.gradle vs app.config.ts) before
+#   - asserts version sync (Info.plist + build.gradle vs app.config.js) before
 #     archiving (TECH_DEBT #25).
 #   - records uploaded build metadata in `build/last-{beta,public-beta,prod}-
 #     build.json` + appends to `build/testflight-uploads.ndjson` (audit trail).
@@ -271,7 +271,7 @@ ICON_DARK="$ICON_DIR/App-Icon-dark-1024x1024@1x.png"
 ICON_TINTED="$ICON_DIR/App-Icon-tinted-1024x1024@1x.png"
 # Sprint 47 (Pass C, Task 7): the home-screen name in each device language.
 # Expo writes ios/Qariah/Supporting/<lang>.lproj/InfoPlist.strings from the
-# app.config.ts `locales` files (i18n/native/ar.json: "قارئة"). A device in
+# app.config.js `locales` files (i18n/native/ar.json: "قارئة"). A device in
 # that language shows this name instead of CFBundleDisplayName in Info.plist,
 # so the variant patch sets it too. The variant name stays English in every
 # language (the review pack, native-strings.csv rows 2 and 3).
@@ -489,7 +489,7 @@ else
     exit 1
 fi
 
-# Pre-flight: assert version sync between app.config.ts source-of-truth +
+# Pre-flight: assert version sync between app.config.js source-of-truth +
 # iOS Info.plist + android/app/build.gradle BEFORE the expensive archive.
 # Sprint 7 paid this tax twice (TECH_DEBT #25); Sprint 9 added a --fix path
 # (TECH_DEBT #39) that patches the working tree on drift. Sprint 21 absorbed

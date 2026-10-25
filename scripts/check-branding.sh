@@ -76,8 +76,8 @@ PASS_B_ALLOWED=(
   # branding.surahArtworkCdnBase is set (plan B3, "Artwork").
   "^\./utils/surahArtworkBase\.ts:[0-9]+:.*'https://cdn\.thebayaan\.com/assets/car/surah/'"
   '^\./utils/__tests__/surahArtworkBase\.test\.ts:'
-  # app.config.ts: the App Group Info.plist key and the plugin paths.
-  "^\./app\.config\.ts:[0-9]+:[[:space:]]*(BayaanAppGroup:|'\./plugins/with(BayaanCar|BayaanWidgets)\.js',)"
+  # app.config.js: the App Group Info.plist key and the plugin paths.
+  "^\./app\.config\.js:[0-9]+:[[:space:]]*(BayaanAppGroup:|'\./plugins/with(BayaanCar|BayaanWidgets)\.js',)"
   # The mock of the BayaanCar native module (Sprint 46 boot test).
   '^\./services/__tests__/appBoot\.qariah\.characterization\.test\.ts:[0-9]+:[[:space:]]*BayaanCar: \{$'
   # Upstream's collection function getBayaanOriginalsReciters (an identifier;

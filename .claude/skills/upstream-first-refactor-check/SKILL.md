@@ -30,7 +30,7 @@ If you can't decide between (1) and (2), default to (1) — being multi-tenant i
 Sketch the upstream PR:
 
 - Where does the hardcoded value live in Bayaan today? (file path + line number)
-- What's the cleanest config layer to read from? Bayaan's existing `constants/`, a new `config/branding.js` + sibling `.d.ts` (Qariah's pattern — CJS so Expo CLI can `require()` it from `app.config.ts`), or a build-time env var?
+- What's the cleanest config layer to read from? Bayaan's existing `constants/`, a new `config/branding.js` + sibling `.d.ts` (Qariah's pattern — CJS so Expo CLI can `require()` it from `app.config.js`), or a build-time env var?
 - Will the refactor break any existing Bayaan callers? If yes, can we provide a default that preserves Bayaan's current behavior?
 - Is there an opportunity to fold multiple related divergences into one refactor?
 

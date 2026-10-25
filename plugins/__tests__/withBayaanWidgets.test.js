@@ -17,10 +17,7 @@ const {
 
 const ROOT = path.join(__dirname, '..', '..');
 // The committed native trees must match what app.config.js would generate.
-// @ai Qariah: Qariah's config is app.config.ts (upstream's app.config.js is
-// deleted in the fork), and its app project is ios/Qariah.xcodeproj.
-const APP_CONFIG_MODULE = require('../../app.config.ts');
-const APP_CONFIG = (APP_CONFIG_MODULE.default ?? APP_CONFIG_MODULE).expo;
+const APP_CONFIG = require('../../app.config.js').expo;
 // @ai Qariah (Sprint 46): `ios` carries the App Group (BAYAAN_APP_GROUP).
 const COMMITTED = {
   name: APP_CONFIG.name,
@@ -28,6 +25,7 @@ const COMMITTED = {
   ios: APP_CONFIG.ios,
 };
 
+// @ai Qariah: the fork's app project is ios/Qariah.xcodeproj.
 const PBXPROJ = fs.readFileSync(
   path.join(ROOT, 'ios', 'Qariah.xcodeproj', 'project.pbxproj'),
   'utf8',

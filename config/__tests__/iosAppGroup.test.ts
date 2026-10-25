@@ -53,9 +53,8 @@ describe('legacyAppGroupForBundleId (which build moves data at its first launch)
   });
 });
 
-describe('app.config.ts and the committed native tree', () => {
-  const configModule = require('../../app.config.ts');
-  const expo = (configModule.default ?? configModule).expo;
+describe('app.config.js and the committed native tree', () => {
+  const {expo} = require('../../app.config.js');
 
   // The widget key in infoPlist has the same value: the plugin test
   // (plugins/__tests__/withBayaanWidgets.test.js) and

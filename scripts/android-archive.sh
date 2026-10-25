@@ -232,7 +232,7 @@ else
     echo -e "             ${YELLOW}$QF_REASON${NC}"
 fi
 
-# Assert version sync (app.config.ts source-of-truth vs Info.plist +
+# Assert version sync (app.config.js source-of-truth vs Info.plist +
 # android/app/build.gradle) BEFORE the expensive build. --fix auto-patches
 # the working tree on drift. Same step ios-archive.sh runs.
 echo -e "\n${YELLOW}🔍 Verifying version sync (auto-fix on drift)...${NC}"
