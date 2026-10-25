@@ -17,6 +17,12 @@
 // And newestSignup / newestFavourite: the LA date of the newest created_at OR
 // createdAt in `users` / `favourites` before the end of dataThrough.
 //
+// daily (since 2026-10-25): playEvents and estDevices for each LA day, from the
+// first dated play report (on or after DAILY_START) to dataThrough, for the
+// chart on the Engagement page. A day's estDevices counts the distinct IPs of
+// that day only, so the days of a window do not add up to its estDevices; the
+// play reports do.
+//
 // Env:
 //   V1_DB_RO_URL               a read-only login (mongodb+srv://…). Without it:
 //                              not_configured.
@@ -36,6 +42,7 @@ import {addDays, cell, eventCell} from '../lib/rules.mjs';
 import {
   accountsFilter,
   connectV1,
+  dailyPlayPipeline,
   favouritesPipeline,
   laMidnightUtc,
   laWindow,
@@ -49,12 +56,16 @@ export const name = 'v1Backend';
 export const required = false;
 export const SOURCE = 'v1 database (MongoDB qariah-prod), read-only login';
 export const MAX_TIME_MS = 60_000;
+// The first dated play reports are from 2026-03-10; listens.mjs START is the same.
+export const DAILY_START = '2026-03-01';
 
 export const DEFINITION =
   'v1 backend, for the 7 and 30 LA days ending at dataThrough: playEvents = recitationstatistics documents (one per v1 play report) created in the window; ' +
   'estDevices = their distinct non-empty client IPs (an estimate: an IP is not a device); accountsUpdated = users with updatedAt or updated_at in the window; ' +
   'favouritesAdded = favourites with createdAt or created_at in the window, favouriteUsers = the distinct users who added them. ' +
-  'newestSignup / newestFavourite = LA date of the newest users / favourites document created before the end of dataThrough. Counts only.';
+  'newestSignup / newestFavourite = LA date of the newest users / favourites document created before the end of dataThrough. ' +
+  'daily = playEvents and estDevices for each LA day from the first dated play report (on or after 2026-03-01) to dataThrough; ' +
+  "a day's estDevices are the distinct IPs of that day, so they do not add up to a window. Counts only.";
 
 const laDate = {$ref: '#/$defs/laDate'};
 const windowSchema = days => ({
@@ -82,6 +93,20 @@ const windowSchema = days => ({
   },
 });
 
+const series = item => ({type: 'array', items: item});
+const dailySchema = {
+  type: 'object',
+  required: ['from', 'to', 'days', 'playEvents', 'estDevices'],
+  additionalProperties: false,
+  properties: {
+    from: laDate,
+    to: laDate,
+    days: series(laDate),
+    playEvents: series({$ref: '#/$defs/eventCell'}),
+    estDevices: series({$ref: '#/$defs/cell'}),
+  },
+};
+
 export const schema = {
   type: 'object',
   required: [
@@ -100,6 +125,8 @@ export const schema = {
     d30: windowSchema(30),
     newestSignup: {anyOf: [laDate, {type: 'null'}]},
     newestFavourite: {anyOf: [laDate, {type: 'null'}]},
+    // `daily` arrived on 2026-10-25: optional, so older files stay valid.
+    daily: dailySchema,
   },
 };
 
@@ -116,6 +143,32 @@ export function shapeWindow(w, {play, accounts, favourites}) {
     accountsUpdated: cell(accounts ?? 0),
     favouritesAdded: eventCell(favourites?.added ?? 0, favUsers),
     favouriteUsers: cell(favUsers),
+  };
+}
+
+/**
+ * Daily pipeline rows ({_id: day, events, ips}) → the `daily` series: one entry
+ * for each LA day from the first day with a row to `to`; a day with no row is
+ * 0. Rows after `to` are ignored. No row → null (no series).
+ */
+export function shapeDaily(rows, to) {
+  const byDay = new Map();
+  for (const r of rows ?? []) {
+    const day = String(r?._id ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > to) continue;
+    byDay.set(day, {events: Number(r.events) || 0, ips: Number(r.ips) || 0});
+  }
+  if (!byDay.size) return null;
+  const from = [...byDay.keys()].sort()[0];
+  const days = [];
+  for (let d = from; d <= to; d = addDays(d, 1)) days.push(d);
+  const at = d => byDay.get(d) ?? {events: 0, ips: 0};
+  return {
+    from,
+    to,
+    days,
+    playEvents: days.map(d => eventCell(at(d).events, at(d).ips)),
+    estDevices: days.map(d => cell(at(d).ips)),
   };
 }
 
@@ -141,6 +194,14 @@ export async function measure(db, dataThrough) {
     await db.newest('favourites', 'createdAt', end),
     await db.newest('favourites', 'created_at', end),
   ]);
+  const daily = shapeDaily(
+    await db.aggregate(
+      'recitationstatistics',
+      dailyPlayPipeline(laMidnightUtc(DAILY_START), end),
+    ),
+    dataThrough,
+  );
+  if (daily) out.daily = daily;
   return out;
 }
 

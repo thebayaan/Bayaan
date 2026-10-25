@@ -6125,6 +6125,43 @@
                           "type": "null"
                         }
                       ]
+                    },
+                    "daily": {
+                      "type": "object",
+                      "required": [
+                        "from",
+                        "to",
+                        "days",
+                        "playEvents",
+                        "estDevices"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "to": {
+                          "$ref": "#/$defs/laDate"
+                        },
+                        "days": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/laDate"
+                          }
+                        },
+                        "playEvents": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/eventCell"
+                          }
+                        },
+                        "estDevices": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/cell"
+                          }
+                        }
+                      }
                     }
                   }
                 }
