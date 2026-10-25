@@ -58,11 +58,6 @@ jest.mock('@/services/analytics/AnalyticsService', () => ({
   },
 }));
 
-// recentlyPlayedStore mirrors explicit plays to QF when signed in.
-jest.mock('@/services/userState', () => ({
-  enqueueReadingSessionSync: jest.fn(),
-}));
-
 // Two reciters with one rewayah each, surahs 1-114.
 type FakeRewayat = {id: string; server: string; surah_list: number[]};
 type FakeReciter = {id: string; name: string; rewayat: FakeRewayat[]};

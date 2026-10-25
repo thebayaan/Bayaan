@@ -33,10 +33,10 @@ jest.mock('expo-crypto', () => ({
   randomUUID: () => 'test-device-id',
 }));
 
-jest.mock('@/services/userState', () => ({
+// The v1 restore pushes the merged favourites through syncBus, which pulls in
+// the user-state SQLite queue.
+jest.mock('@/services/userState/syncBus', () => ({
   enqueueFavoritesSync: jest.fn(),
-  enqueueReadingSessionSync: jest.fn(),
-  enqueuePreferenceSync: jest.fn(),
 }));
 
 // RECITERS is populated in-place at runtime; empty is fine here because the
