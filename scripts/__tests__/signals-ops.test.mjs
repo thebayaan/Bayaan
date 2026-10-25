@@ -226,6 +226,7 @@ test('card: collect runs the card script and reports partial on a gap', async ()
   const fixture = load('daily-card.json');
   const ctx = {
     date: '2026-10-18',
+    asOf: '2026-10-18T18:00:00.000Z',
     env: {},
     runScript: async a => {
       args = a;
@@ -233,9 +234,19 @@ test('card: collect runs the card script and reports partial on a gap', async ()
     },
   };
   const r = await card.collect(ctx);
-  assert.deepEqual(args, card.SCRIPT);
+  // The card's windows end at the snapshot's asOf (owner decision A, 2026-10-25).
+  assert.deepEqual(args, [...card.SCRIPT, '--at=2026-10-18T18:00:00.000Z']);
   assert.equal(r.status, 'ok');
-  assert.match(r.data.header.measuredAt, /^\d{4}-\d{2}-\d{2}T/);
+  // An older card JSON has no `at`: measuredAt is asOf.
+  assert.equal(r.data.header.measuredAt, '2026-10-18T18:00:00.000Z');
+  const withAt = await card.collect({
+    ...ctx,
+    runScript: async () => ({
+      ...clone(fixture),
+      at: '2026-10-18T17:59:00.000Z',
+    }),
+  });
+  assert.equal(withAt.data.header.measuredAt, '2026-10-18T17:59:00.000Z');
   const noSentry = await card.collect({
     ...ctx,
     runScript: async () => ({...clone(fixture), crashes: null}),

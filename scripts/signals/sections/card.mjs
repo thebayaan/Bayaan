@@ -7,8 +7,8 @@
 // (a people count of 1 to 4 is "<5"; the card prints "4 Android · never got
 // in", the snapshot prints "<5").
 //
-//   header    the date of the run, measuredAt (when the card script ran: its
-//             trailing windows end then), the card window, the production builds
+//   header    the date of the run, measuredAt (the end of the card's windows:
+//             ctx.asOf, 11:00 LA on the run date, since 2026-10-25), the card window, the production builds
 //   people    distinct installs on the production builds in the window
 //   journey   Opened, Past loading, Logged in, Started, Really used
 //   active    DAU / WAU / MAU in trailing windows at run time (all versions)
@@ -20,9 +20,10 @@
 //             FREEZES (ANR) block; planning/signals-anr-listens-design.md)
 //   ab        the staged build's A/B arms (active-rollout.json abTest)
 //
-// The section uses the card's trailing windows: they end at run time
-// (header.measuredAt), not at dataThrough, and the card applies no ingestion
-// cut-off (ctx.asOf). Lab devices are excluded inside daily-card.mjs
+// The section runs the card with --at=ctx.asOf (since 2026-10-25): the card's
+// windows end at asOf (header.measuredAt), not at dataThrough, and count the
+// events received by asOf. The posted Daily card uses the same instant, so the
+// two give the same numbers whenever each runs (scripts/signals/check.mjs). Lab devices are excluded inside daily-card.mjs
 // (scripts/lib/lab-exclusion.mjs). The card's ops sections and NEEDS YOU are
 // not in the JSON, so the section never reads GitHub issues.
 
@@ -64,13 +65,13 @@ export const PLATFORMS = ['iOS', 'Android'];
 
 export const DEFINITIONS = {
   people:
-    'distinct installs (PostHog person_id) with any event on a production build of active-rollout.json card.builds, from the window start (startedAt) to run time; lab excluded; iPadOS = iOS; an install with no $os_name counts as Android, as the card does. installed = those of them with Application Installed or Application Updated in the window (not store downloads)',
+    'distinct installs (PostHog person_id) with any event on a production build of active-rollout.json card.builds, from the window start (startedAt) to header.measuredAt (11:00 LA on the run date, since 2026-10-25; before, the run time), events received by then; lab excluded; iPadOS = iOS; an install with no $os_name counts as Android, as the card does. installed = those of them with Application Installed or Application Updated in the window (not store downloads)',
   journey:
     'installs on the production builds that reached each step in the window (the union of the step events): Opened = cold_start_began; Past loading = splash_hidden or screen_content_rendered; Logged in = sign_in_succeeded, or onboarding_completed with signed_in = true (a floor: PostHog does not know who is already signed in); Started = playback_started or mushaf_page_opened; Really used = meaningful_listen, mushaf_page_read or playback_completed',
   active:
-    'distinct installs with any event, all versions, lab excluded, in the trailing 24 hours (dau), 7 days (wau) and 30 days (mau) that end at run time (Today), 1 day before (Yesterday) and 2 days before (Day before)',
+    'distinct installs with any event, all versions, lab excluded, events received by header.measuredAt, in the trailing 24 hours (dau), 7 days (wau) and 30 days (mau) that end at header.measuredAt (Today), 1 day before (Yesterday) and 2 days before (Day before)',
   usage:
-    'event totals, all versions, lab excluded, in the trailing day, week and month at run time: plays = playback_started, heard = meaningful_listen, finished = playback_completed, pages = mushaf_page_opened. Plain integers, not eventCell: each total sums the events of thousands of installs, and the card does not report the installs behind a total',
+    'event totals, all versions, lab excluded, events received by header.measuredAt, in the trailing day, week and month that end at header.measuredAt: plays = playback_started, heard = meaningful_listen, finished = playback_completed, pages = mushaf_page_opened. Plain integers, not eventCell: each total sums the events of thousands of installs, and the card does not report the installs behind a total',
   failures:
     'installs on the production builds in the last 7 days (since 2026-10-24; before, since the launch) with an install or update event, a session of 2 s or more and no screen_content_rendered, and a session of 12 s or more or a splash_stalled event: "never got in" = no cold_start_began; "stuck on loading" = no splash_hidden. A shorter session with no splash_stalled is "left during the splash": leftDuringSplash, not a failure',
   crashes:
@@ -520,7 +521,7 @@ export function shapeAb(ab) {
  * The daily-card JSON → the section data.
  * @param {object} card the parsed stdout of daily-card.mjs --json
  * @param {{date:string, measuredAt:string}} o date = the LA date of the run;
- *   measuredAt = when the card script ran (its trailing windows end then)
+ *   measuredAt = the end of the card's windows (the card's `at`, ctx.asOf)
  */
 export function shape(card, {date, measuredAt}) {
   const win = card.win || {};
@@ -627,8 +628,9 @@ export function gaps(data) {
 }
 
 export async function collect(ctx) {
-  const measuredAt = new Date().toISOString();
-  const card = await ctx.runScript(SCRIPT);
+  const card = await ctx.runScript([...SCRIPT, `--at=${ctx.asOf}`]);
+  // The card names the end of its windows (`at`); an older card does not.
+  const measuredAt = card?.at || ctx.asOf;
   const data = shape(card, {date: ctx.date, measuredAt});
   const notes = [...gaps(data), ...requestGaps(card)];
   return {
