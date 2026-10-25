@@ -1983,3 +1983,19 @@ The internal beta (`com.qariah.app.beta`) used the production App Group `group.c
 - Device check (release 3.2.2 (3602) at `1d7f895a`; Pixel 3 and the test iPhone, iOS 27.0): PASS. Smoke 4/4 on both;
   regression 13/13 Android and 15/15 iOS; Listen rows, mini player and the Settings back control checked in English
   and Arabic; no FATAL, no crash log. Evidence: `~/claude/.scratch/gate-c8/`.
+
+### 2026-10-25 — CI minutes: Main check, PR Jest without the all-DB suites, Native Build by hand
+
+October 2026 used about 2,835 billable Actions minutes by 2026-10-24 against a 3,000-minute plan. Owner decisions
+(2026-10-25): run Test and Lint on `qariah-main` three times a day only when there is a new commit, not on each merge;
+skip the `*.alldbs` suites on PRs; make branding a step of Lint; and question the Native Build (TECH_DEBT #252,
+resolved). These rows add Qariah lines to upstream workflow files to save minutes. That is the trade-off that the
+2026-10-24 audit names under TL-S6 (fewer lines in inherited files costs a second `npm ci` per PR).
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `.github/workflows/test.yml` (upstream) | `workflow_call`; no push trigger for `qariah-main`; a PR run adds `--testPathIgnorePatterns` for the `*.alldbs` suites and `allDbSuitesInCi` | The PR run took about 7 minutes, and the all-DB suites were about half of the Jest time; `main-check.yml` runs them | ❌ No — upstream is public, so its minutes are free | Local-only | — |
+| `.github/workflows/lint.yml` (upstream) | `workflow_call`; no push trigger for `qariah-main`; a blocking `bash scripts/check-branding.sh` step | `branding-conformance.yml` was a separate job of a few seconds that cost one billable minute a run | ❌ No (Qariah gate) | Local-only | — |
+| `.github/workflows/native-build.yml` (upstream) | Job `if: github.event_name == 'workflow_dispatch' \|\| !github.event.repository.private` | 25–35 billable minutes a PR run; the sprint Tier-2 gate builds Android on a device | ✅ Maybe — the same `if` keeps upstream's PR builds | Local-only | — |
+| `.github/workflows/main-check.yml` + `scripts/main-check-decide.mjs` (NEW, Qariah) | Calls `test.yml` and `lint.yml` on the `qariah-main` head 3× a day when the head changed | Replaces the push runs on `qariah-main` (576 minutes in October) | ❌ No | Local-only | — |
+| `.github/workflows/branding-conformance.yml` (Qariah) | Removed; now a step of `lint.yml` | See the `lint.yml` row | — | Removed | — |

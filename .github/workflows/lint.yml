@@ -1,9 +1,12 @@
 name: Lint & Typecheck
 
 # Qariah branches: upstream's main/develop never run on the fork.
+# A merge to qariah-main does not run it again: main-check.yml calls it on the
+# qariah-main head three times a day (2026-10-25, to save Actions minutes).
 on:
+  workflow_call:
   push:
-    branches: [qariah-main, 'release/**', 'hotfix/**']
+    branches: ['release/**', 'hotfix/**']
     paths-ignore:
       # Docs-only changes: no check reads them.
       - 'planning/**'
@@ -102,3 +105,8 @@ jobs:
         # ~1.7GB to avoid OOM on GitHub-hosted runners (4GB stopped being enough once CarPlay landed).
         # Qariah: `npm run typecheck` carries the 8 GB heap, so a local run and CI use one command.
         run: npm run typecheck
+
+      # Qariah (hard rule #4). A step, not a workflow: a job costs a billable minute.
+      - name: Branding (no hardcoded Bayaan brand strings)
+        if: success() || failure()
+        run: bash scripts/check-branding.sh
