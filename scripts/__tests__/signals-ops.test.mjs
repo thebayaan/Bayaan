@@ -1277,7 +1277,8 @@ test('focus metric: the file check accepts the metric kind and names its problem
 
 test('focus metric: the production versionCodes come from card.builds (Android only)', () => {
   assert.deepEqual(focus.productionCodes(ROLLOUT_CFG), [1717, 2027]);
-  // The committed file names one Android production build since PR #641.
+  // The committed file: 2027, and 1717 with anrScore false (owner 2026-10-25),
+  // so Google's score pools 2027 only.
   const live = JSON.parse(
     readFileSync(join(ROOT, 'docs/operations/active-rollout.json'), 'utf8'),
   );
