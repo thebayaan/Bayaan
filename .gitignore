@@ -189,29 +189,22 @@ modules/bayaan-widgets/android/src/main/assets/fonts/DigitalKhattFont.otf
 modules/bayaan-widgets/android/src/main/assets/fonts/surah_names.ttf
 modules/bayaan-widgets/android/src/main/assets/fonts/ScheherazadeNew-Regular.ttf
 
-# ══ Qariah — the fork's additions. Upstream's lines above stay byte-identical,
-# so a sync does not conflict on this file (divergence batch C7, NAT-S17). ══
+# ══ Qariah additions. Keep upstream's lines above byte-identical. ══
 
-# services/auth/config.ts is non-sensitive (public client IDs + QF endpoint URLs
-# only). Negation exception so it gets committed alongside the other auth
-# service files.
+# services/auth/config.ts holds only public client IDs and QF endpoint URLs.
 !services/auth/config.ts
 
 # CLAUDE.md is versioned for Qariah's fork.
 !CLAUDE.md
 
-# Qariah opts into project-versioned Claude Code skills + scheduled tasks
-# (per the upstream-merged convention from thebayaan/Bayaan#246). Machine-local
-# Claude state (sessions, settings.local.json, scheduled_tasks.lock, worktrees,
-# session caches) stays ignored. `!.claude/` re-includes the directory that
-# upstream ignores, so that the negations below can work.
+# Versioned Claude Code skills, hooks and tasks; machine-local state stays ignored.
+# `!.claude/` re-includes the directory that upstream ignores, so the negations below work.
 !.claude/
 .claude/*
 !.claude/skills/
 !.claude/scheduled-tasks/
 !.claude/hooks/
-# Committed hook wiring (2026-09-27): the publish guard + run limits run in every checkout,
-# cloud sessions included. Machine-local settings stay in settings.local.json (ignored below).
+# Committed hook wiring: the publish guard and run limits run in every checkout.
 !.claude/settings.json
 # The committed prompt of the cloud triage routine (docs/operations/cloud-triage.md).
 !.claude/routines/
@@ -222,7 +215,6 @@ modules/bayaan-widgets/android/src/main/assets/fonts/ScheherazadeNew-Regular.ttf
 # The beta export options (contain the team id, like ExportOptions.plist).
 ExportOptions.beta.plist
 
-# Ephemeral user-test artifacts (audio/video/photos/transcripts).
-# Keep the folder via feedback/.gitkeep; contents stay local.
+# Local user-test artifacts; feedback/.gitkeep keeps the folder.
 feedback/*
 !feedback/.gitkeep

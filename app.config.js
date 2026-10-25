@@ -1,7 +1,6 @@
 // Import version information from Git-based generator
 const versionInfo = require('./scripts/generate-version');
-// Qariah: app identity from config/branding.js (CJS, RFC-007), and the one
-// rule for the iOS App Group of a build (TECH_DEBT #289).
+// Qariah: app identity (config/branding.js, RFC-007) and the iOS App Group rule (TECH_DEBT #289).
 const branding = require('./config/branding');
 const {appGroupForBundleId} = require('./config/iosAppGroup');
 
@@ -26,24 +25,11 @@ const ASSOCIATED_DOMAIN =
 const PRIVACY_POLICY_URL =
   process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? branding.privacyUrl;
 
-// Secondary URL scheme used as the OAuth callback host. The QF OAuth client
-// registered the redirect URI `com.qariah.app:/quranoauth2redirect`.
-//
-// This scheme is needed on ANDROID (its Chrome-Custom-Tabs OAuth flow returns
-// the redirect to the app via the `com.qariah.app` intent-filter) but is
-// HARMFUL on iOS: ASWebAuthenticationSession captures the callback scheme at
-// the session level without it being registered, and registering it as an app
-// URL scheme makes iOS deliver the redirect via openURL — foregrounding the
-// app and cancelling the auth session, so sign-in silently fails to persist
-// (the 2026-06 public-beta breakage). It stays in `scheme` for Android; the
-// `withIosRemoveOAuthCallbackScheme.js` plugin strips it from iOS at prebuild.
-// See services/auth/config.ts and planning/adr-qariah-0002-auth-and-user-state.md.
+// The OAuth callback scheme (`com.qariah.app:/quranoauth2redirect`). Android needs it as an app scheme.
+// On iOS it breaks ASWebAuthenticationSession, so withIosRemoveOAuthCallbackScheme.js strips it there.
 const OAUTH_CALLBACK_SCHEME = 'com.qariah.app';
 
-// Qariah (TECH_DEBT #289, Sprint 50): the App Group of the app, the share
-// extension and the widget (`group.<bundle id>`, config/iosAppGroup.js). The
-// committed ios/ tree has the production value. scripts/ios-archive.sh --beta
-// rewrites it to the beta group for the archive and restores it on exit.
+// Qariah (TECH_DEBT #289): the App Group of the app, share extension and widget. ios-archive.sh --beta swaps it.
 const IOS_APP_GROUP = appGroupForBundleId(branding.bundleId.ios);
 
 // @ai-start
@@ -77,25 +63,15 @@ module.exports = {
           'This app uses Apple Music to play audio.',
         UILaunchStoryboardName: 'SplashScreen',
         LSRequiresIPhoneOS: true,
-        // @ai Qariah (TECH_DEBT #270): false matches what ships. The committed
-        // ios/Qariah/Info.plist and every shipped build have false, so iPad
-        // Split View and Stage Manager stay on. Change it only with an iPad test.
+        // @ai Qariah (TECH_DEBT #270): false matches what ships (iPad Split View). Change it only with an iPad test.
         UIRequiresFullScreen: false,
         ITSAppUsesNonExemptEncryption: false,
         NSCameraUsageDescription: 'This app does not use the camera.',
-        // Qariah (Sprint 48, S48.6): the `expo-background-task` plugin (in
-        // `plugins` below) appends `com.expo.modules.backgroundtask.processing`
-        // to this list and `processing` to UIBackgroundModes. The legacy
-        // `expo-task-manager` auto-plugin appends `fetch`, and
-        // ./withIosRemoveBackgroundFetch.js removes it again. Keep both lists
-        // as they are here; the plugins change them.
+        // Qariah: keep both lists as they are; expo-background-task and withIosRemoveBackgroundFetch edit them.
         BGTaskSchedulerPermittedIdentifiers: [`${branding.bundleId.ios}.audio`],
         UIBackgroundModes: ['audio', 'remote-notification'],
-        // Qariah: CFBundleURLTypes intentionally omitted. Expo generates the
-        // URL schemes from the top-level `scheme` array above. Setting it here
-        // as well causes a nested-array merge that breaks expo-share-intent's
-        // plugin compatibility check. No NSMicrophoneUsageDescription either:
-        // Qariah is playback-only (expo-audio `microphonePermission: false`).
+        // Qariah: no CFBundleURLTypes (Expo builds it from `scheme`; a second copy breaks expo-share-intent's
+        // plugin check) and no NSMicrophoneUsageDescription (playback-only).
         NSPrivacyPolicyURL: PRIVACY_POLICY_URL,
         UISupportedInterfaceOrientations: [
           'UIInterfaceOrientationPortrait',
@@ -191,20 +167,11 @@ module.exports = {
           }
         : {}),
     },
-    // @ai Qariah (Sprint 47, Pass C Task 7): the home-screen name per device
-    // language ("قارئة" in Arabic, README decision 1). Expo writes the `ios`
-    // values of each file to ios/Qariah/Supporting/<lang>.lproj/InfoPlist.strings
-    // and the `android` values to res/values-b+<lang>/strings.xml.
-    // scripts/native-strings-from-review.mjs writes the file from the review
-    // pack; scripts/ios-archive.sh gives the beta name to these files too. The
-    // widget text is in withQariahNativeStrings.js (Android) and
-    // targets/widgets/_shared/Localizable.xcstrings (iOS).
+    // @ai Qariah: the home-screen name per device language. scripts/native-strings-from-review.mjs writes the file.
     locales: {
       ar: './i18n/native/ar.json',
     },
-    // Qariah: React Compiler disabled - causes performance issues with Zustand
-    // subscriptions. Upstream turned it on in 240d23e1; adopt it only after a
-    // PERF-01 release check and a Tier-2 run (NAT-S2).
+    // Qariah: React Compiler off (Zustand subscription perf). Adopt it only after PERF-01 and Tier 2 (NAT-S2).
     // experiments: {
     //   reactCompiler: true,
     // },
@@ -216,12 +183,7 @@ module.exports = {
           url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
         }
       : {enabled: false},
-    // Qariah: required by EAS Update. Bare workflow (has ios/ + android/ dirs)
-    // doesn't support `{ policy: 'appVersion' }` — must be a literal string.
-    // Tying it to versionInfo.semanticVersion means each version bump produces
-    // a fresh runtime channel: 3.1.1 dev clients won't accept 3.1.2 bundles,
-    // which prevents JS-only updates from being delivered to native binaries
-    // that lack the matching native code.
+    // Qariah: EAS Update needs a literal in bare workflow. One runtime per version keeps JS off older binaries.
     runtimeVersion: versionInfo.semanticVersion,
     plugins: [
       'expo-router',
@@ -229,21 +191,14 @@ module.exports = {
         'expo-localization',
         // Direction is controlled by the in-app language preference. Static
         // supportsRTL/forcesRTL resets I18nManager to the device locale on iOS.
-        // @ai Qariah (TECH_DEBT #291): allowDynamicLocaleChangesAndroid:false
-        // keeps MainActivity configChanges as upstream ships it (no locale or
-        // layoutDirection). The plugin default (true) added both on every
-        // Android prebuild. The app relaunches its process for a language
-        // change.
+        // @ai Qariah (TECH_DEBT #291): false keeps upstream's configChanges. A language change relaunches the process.
         {
           supportedLocales: {ios: ['en', 'ar']},
           allowDynamicLocaleChangesAndroid: false,
         },
       ],
       '@bacons/apple-targets',
-      // Qariah is playback-only (Sprint 32 — privacy hygiene).
-      // microphonePermission:false stops NSMicrophoneUsageDescription (iOS).
-      // recordAudioAndroid:false stops RECORD_AUDIO (Android); without it every
-      // Android prebuild added the permission back (TECH_DEBT #291).
+      // Qariah is playback-only. Without these two options, prebuild adds the microphone permissions back (#291).
       [
         'expo-audio',
         {
@@ -288,23 +243,14 @@ module.exports = {
           sounds: [],
         },
       ],
-      // Qariah (Sprint 48, S48.6): the background catalog check of the local
-      // notifications (services/notifications/backgroundTask.ts). iOS:
-      // BGTaskScheduler (the `processing` mode and the
-      // `com.expo.modules.backgroundtask.processing` identifier). Android:
-      // WorkManager (no manifest entry of its own).
+      // Qariah: the background catalog check of the local notifications (services/notifications/backgroundTask.ts).
       'expo-background-task',
-      // Qariah (Sprint 48, S48.6): remove the unused `fetch` mode that the
-      // expo-task-manager auto-plugin adds (see the plugin file).
+      // Qariah: remove the unused `fetch` mode that the expo-task-manager auto-plugin adds.
       './withIosRemoveBackgroundFetch.js',
       [
         'expo-share-intent',
         {
-          // Qariah (TECH_DEBT #289): the same value as the plugin's default
-          // (`group.<bundle id>`), set from the one rule in
-          // config/iosAppGroup.js. The plugin writes it to the app and share
-          // extension entitlements, to `AppGroupIdentifier` (which
-          // react-native-mmkv also reads) and to ShareViewController.swift.
+          // Qariah (TECH_DEBT #289): the one App Group rule. MMKV also reads the AppGroupIdentifier that this sets.
           iosAppGroupIdentifier: IOS_APP_GROUP,
           iosActivationRules: {
             NSExtensionActivationSupportsFileWithMaxCount: 10,
@@ -333,21 +279,17 @@ module.exports = {
       './withIOSTeam.js',
       './withRemoveAdIdPermission.js',
       './withIosRemoveOAuthCallbackScheme.js',
-      // Qariah (ANR WS-C, H1): Android non-blocking boot splash + lab
-      // BuildConfig.
+      // Qariah (ANR WS-C, H1): Android non-blocking boot splash and lab BuildConfig.
       './withNonBlockingSplash.js',
-      // Qariah: owner decisions 2026-10-18 (Sprint 46): no CarPlay audio
-      // entitlement until Apple grants it (O1), and Siri off (O2).
-      // withBayaanWidgets reads scheme[0], so `scheme` must keep
-      // branding.urlScheme first (the OAuth callback scheme second).
+      // Qariah: no CarPlay audio entitlement until Apple grants it, and Siri off (owner decisions O1, O2).
+      // withBayaanWidgets reads scheme[0], so `scheme` must keep branding.urlScheme first.
       [
         './plugins/withBayaanCar.js',
         {carPlayAudioEntitlement: false, siri: false},
       ],
       './plugins/withAppShortcuts.js',
       './plugins/withBayaanWidgets.js',
-      // Qariah (Sprint 47, Pass C): the widget-picker text in Arabic
-      // (res/values-ar/bayaan_widgets.xml, from i18n/native/widget-strings.json).
+      // Qariah: the Arabic widget-picker text (from i18n/native/widget-strings.json).
       './withQariahNativeStrings.js',
     ],
   },

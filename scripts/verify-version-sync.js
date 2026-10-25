@@ -84,8 +84,7 @@ function readVersionFromGenerator() {
   const out = execFileSync(
     'node',
     [path.join(__dirname, 'generate-version.js'), '--json-only'],
-    // generate-version.js runs git with `-C <its own repo>`, so cwd does not
-    // change the result. REPO here only keeps the child in the same tree.
+    // generate-version.js ignores cwd. REPO only keeps the child in the same tree.
     {encoding: 'utf8', cwd: REPO},
   );
   const json = JSON.parse(out);

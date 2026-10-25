@@ -128,10 +128,7 @@ android {
     }
     buildTypes {
         debug {
-            // Qariah: use the embedded debug.keystore for dev builds. Original
-            // template pointed at signingConfigs.release, which only works
-            // when QARIAH_UPLOAD_STORE_FILE is set — fine for CI release builds,
-            // breaks local emu/sim boot-gate on a clean checkout.
+            // Qariah: the debug keystore, so a clean checkout builds without QARIAH_UPLOAD_STORE_FILE.
             signingConfig signingConfigs.debug
         }
         release {

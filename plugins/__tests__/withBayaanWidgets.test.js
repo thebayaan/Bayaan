@@ -91,9 +91,7 @@ describe('applyWidgetBuildSettings', () => {
     expect(out).toBe(PBXPROJ);
   });
 
-  // @ai Qariah (Sprint 46): the widget reads the app's App Group, so a
-  // `.beta` extension bundle id (scripts/ios-archive.sh --beta) does not
-  // derive a group that its entitlement does not allow.
+  // @ai Qariah: the widget reads the app's App Group, so a `.beta` extension id derives no other group.
   it("writes the app's App Group into both widget configurations", () => {
     const out = applyWidgetBuildSettings(
       PBXPROJ,
@@ -149,8 +147,7 @@ describe('applyWidgetBuildSettings', () => {
   });
 });
 
-// Qariah's flag values with upstream's widget list (every widget). Qariah's
-// own list is config/nativeWidgets.config.js (loadForkSources above).
+// Qariah's flag values with upstream's widget list (every widget).
 const QARIAH_FLAGS = {
   widgets: undefined,
   flags: {adhkar: false, ambientAudioOverlay: false, sleepTimer: true},
@@ -165,8 +162,7 @@ function swiftSources(dir) {
 }
 
 describe('enabled widgets', () => {
-  // @ai Qariah: the fork's seam values, not Bayaan's defaults (adhkar and the
-  // ambient overlay are off in config/featureFlags.ts).
+  // @ai Qariah: the fork's seam values (adhkar and ambient are off in config/featureFlags.ts).
   it('reads nativeWidgets.config.js and featureFlags.ts', () => {
     const sources = loadForkSources(ROOT);
     const {featureFlags} = require('../../config/featureFlags');

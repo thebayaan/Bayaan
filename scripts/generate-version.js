@@ -17,16 +17,7 @@ const {execFileSync} = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-/**
- * The repository that holds THIS script. Every git call below runs with
- * `git -C REPO_ROOT`, so the version never depends on `process.cwd()`.
- *
- * Why: git resolves the repository from the working directory. A build for
- * one worktree, started from a shell in another checkout, read the OTHER
- * checkout's commit count. On 2026-09-27 that wrote versionCode 2428 /
- * versionName 3.2.2 into the native files where 2027 / 3.2.1 was correct
- * (the 2026-08-15 CLAUDE.md standing rule records the first occurrence).
- */
+/** The repository of THIS script. Every git call runs `git -C REPO_ROOT`: a cwd in another checkout gave a wrong version. */
 const SCRIPT_DIR = __dirname; // == path.dirname(__filename)
 const REPO_ROOT = (() => {
   try {
@@ -43,7 +34,7 @@ const REPO_ROOT = (() => {
 })();
 
 /**
- * Safely executes a Git command in REPO_ROOT and returns the result
+ * Safely executes a Git command and returns the result
  * Returns fallback value if command fails
  */
 function safeGit(args, fallback = '') {
@@ -72,9 +63,7 @@ function getSemanticVersion() {
     'v[0-9]*.[0-9]*.[0-9]*',
     '--match',
     '[0-9]*.[0-9]*.[0-9]*',
-    // Qariah (Sprint 48): never count a prerelease or test tag. Upstream's
-    // `v2.3.0-1809-test` sits on a merged upstream commit (5a813e23), so it
-    // was nearer than `v3.2.2` and the derive gave 2.3.0.
+    // Qariah: never count a prerelease or test tag (upstream's `v2.3.0-1809-test` gave 2.3.0).
     '--exclude',
     '*-*',
   ]);
@@ -97,24 +86,17 @@ function getSemanticVersion() {
   return tag.replace(/^v/, '');
 }
 
-/**
- * Floor offset added to every auto-derived build number, so that iOS and
- * Android share `git rev-list --count HEAD + VERSION_CODE_OFFSET` and stay above
- * Google Play's global versionCode floor of the package. Why it exists, how to
- * bump it, and every past bump: docs/operations/version-numbering.md ("The fix
- * — `VERSION_CODE_OFFSET`" and "Offset history").
- */
+/** Added to every derived build number to stay above the Play versionCode floor. History: docs/operations/version-numbering.md. */
 const VERSION_CODE_OFFSET = 385;
 
 /**
- * Get build number from total commit count + VERSION_CODE_OFFSET.
- * This ensures build numbers always increase AND always stay above
- * Google Play's global per-package floor (see VERSION_CODE_OFFSET).
+ * Get build number from total commit count
+ * This ensures build numbers always increase
+ * Qariah: plus VERSION_CODE_OFFSET.
  */
 function getBuildNumber() {
-  // Override from env var if provided (useful for CI/CD or one-off
-  // recovery — applies as-is without the offset, on the assumption
-  // that callers know the floor when overriding).
+  // Override from env var if provided (useful for CI/CD)
+  // Qariah: it applies as-is, without the offset.
   if (process.env.BUILD_NUMBER) {
     return process.env.BUILD_NUMBER;
   }

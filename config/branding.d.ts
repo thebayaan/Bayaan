@@ -376,12 +376,7 @@ export interface QariahBranding extends Branding {
   bundleId: {ios: 'com.qariah.app'; android: 'com.qariah.app'};
   catalog: QariahBrandingCatalogConfig;
 
-  /**
-   * Sprint 28 — asset access gating. When `enabled`, audio and reciter-photo
-   * URLs on `legacyHost` are rewritten to `host` (the media-proxy Worker) at
-   * catalog load and in the audio URL builder. Env-driven; undefined or
-   * `enabled: false` leaves every URL unchanged.
-   */
+  /** Rewrites audio and photo URLs on `legacyHost` to the media-proxy `host`. Off leaves URLs unchanged. */
   audioStreamProxy?: {
     enabled: boolean;
     /** Proxy Worker host, e.g. `media.cdn.example.com`. Undefined → rewrite is a no-op. */
@@ -393,18 +388,10 @@ export interface QariahBranding extends Branding {
   /** Universal-link host. Set when DNS + apple-app-site-association are wired. */
   associatedDomain: string | undefined;
 
-  /**
-   * User-facing support contact email. Settings → Support / Feature
-   * Request fire `mailto:<supportEmail>` intents pointed here.
-   */
+  /** Support email for the Settings `mailto:` links. */
   supportEmail: string;
 
-  /**
-   * Apple App Store numeric ID for this app's listing (the `id######`
-   * segment of the App Store URL). Drives the "Write a Review" deep link.
-   * Qariah-only for now; multi-tenant XF candidate (companion to Bayaan
-   * #271 which lifted PLAY_STORE_ID / RATED_KEY to branding.appSlug).
-   */
+  /** App Store numeric id (the `id######` segment) for the "Write a Review" link. */
   appStoreId: string;
 
   /** Extra URLs beyond upstream's flat support/terms/privacy/share fields. */
@@ -433,21 +420,12 @@ export interface QariahBranding extends Branding {
     };
   };
 
-  /** Sprint 8 — pre-aggregated stats served as static JSON from R2. */
+  /** Pre-aggregated stats served as static JSON from R2. */
   stats: {
     readonly topRecitersUrl: string;
   };
 
-  /**
-   * Sprint 23 RFC-011 (drafted upstream as a `Branding` field via
-   * doc-PR thebayaan/Bayaan#264; lives on QariahBranding while the
-   * upstream code-PR is in review). Maximum number of recent reading
-   * positions the Surahs-tab "Continue Reading" hero shows. `1` (or
-   * omitted) preserves Bayaan's single-card behavior; values > 1 render
-   * a horizontal carousel of the last N stopping points. Clamped to
-   * [1, 10] at read time. Lifts to upstream `Branding` once the
-   * RFC-011 code-PR merges, retiring this fork-only declaration.
-   */
+  /** RFC-011: the number of "Continue Reading" hero cards (1 = one card). Clamped to [1, 10] at read time. */
   continueReadingHistorySize?: number;
 }
 
