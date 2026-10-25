@@ -127,6 +127,7 @@ describe('renderHeader', () => {
     date: '2026-10-11',
     weekday: 'Sun',
     windowLabel: 'since rollout start (2026-09-28)',
+    windowEnd: '11:00',
     builds,
     ios: '3.2.1 (1718) phased release COMPLETE 100%',
     android: 'vc2027 40% staged, 182 h, DECISION DUE (see report)',
@@ -141,6 +142,8 @@ describe('renderHeader', () => {
     assert.ok(lines.includes('  Android 1717 (3.2.0), 2027 (3.2.1)'));
     assert.ok(lines.includes('Active and use: all versions'));
     assert.ok(lines.includes('Never counted: lab devices'));
+    // the fixed end of the PostHog windows (owner decision A, 2026-10-25)
+    assert.ok(lines.includes('Counts end 11:00 Los Angeles time'));
   });
   it('prints the rollout, wrapped to the phone width', () => {
     assert.ok(lines.includes('Rollout'));
@@ -150,6 +153,8 @@ describe('renderHeader', () => {
   it('leaves the rollout out when the loop passes none', () => {
     const l = renderHeader({date: 'd', windowLabel: 'w', builds});
     assert.ok(!l.includes('Rollout'));
+    // no window end given: no line
+    assert.ok(!l.some(x => x.startsWith('Counts end')));
   });
 });
 

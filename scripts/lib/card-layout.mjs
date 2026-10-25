@@ -111,6 +111,7 @@ export function renderHeader({
   date,
   weekday,
   windowLabel,
+  windowEnd,
   builds,
   ios,
   android,
@@ -120,6 +121,8 @@ export function renderHeader({
   for (const l of buildLines(builds)) L.push(...wrap(`  ${l}`, WIDTH, '    '));
   L.push('Active and use: all versions');
   L.push('Never counted: lab devices');
+  // Since 2026-10-25 the PostHog numbers end at a fixed time (daily-card.mjs AT).
+  if (windowEnd) L.push(`Counts end ${windowEnd} Los Angeles time`);
   if (ios || android) {
     L.push('', 'Rollout');
     if (ios) L.push(...wrap(`  iOS ${ios}`, WIDTH, '    '));
@@ -154,7 +157,7 @@ export function renderJourney({total, byPlatform, installed, steps}) {
 const cell = (v, w) => String(v == null ? '—' : v).padStart(w);
 
 /**
- * ACTIVE: unique people in the trailing 24 h, 7 days and 30 days, ending now,
+ * ACTIVE: unique people in the trailing 24 h, 7 days and 30 days, ending at the card's window end (11:00 LA),
  * a day ago and two days ago. rows: [{label, dau, wau, mau}] or null.
  */
 export function renderActive(rows) {

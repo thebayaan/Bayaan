@@ -89,6 +89,7 @@ import {
 } from './lib/anr-card.mjs';
 import {labExclusionSQL, sqlList} from './lib/lab-exclusion.mjs';
 import {STEPS, stepCond} from './lib/journey-steps.mjs';
+import {asOfFor, laDate} from './signals/lib/rules.mjs';
 import {createPosthogClient, posthogConfig} from './lib/posthog-client.mjs';
 import {
   abConfig,
@@ -130,6 +131,34 @@ const ARGS = Object.fromEntries(
     return m ? [m[1], m[2] ?? true] : [a, true];
   }),
 );
+
+// --- the end of the windows --------------------------------------------------
+//
+// Since 2026-10-25 (owner decision A) the PostHog numbers of the card (people,
+// the journey, the journey lines of FAILURES, ACTIVE and USE) end at one
+// instant, AT: 11:00 in Los Angeles on the LA date of the run, or the run time
+// when that is earlier (the signals snapshot's asOf, rules.mjs asOfFor). They
+// count only the events that PostHog received by AT (created_at). The
+// snapshot passes its own asOf (--at), so the card and the snapshot give the
+// same numbers whenever each runs. Before, the windows ended at run time, and
+// PostHog still receives old events for hours: a snapshot that ran 2 to 8
+// hours after the card missed the 3% match on the 1-day windows (the checks of
+// 2026-10-18 to 2026-10-23).
+function windowEnd() {
+  const at = ARGS.at ? new Date(String(ARGS.at)) : new Date(asOfFor(laDate()));
+  if (Number.isNaN(at.getTime()))
+    throw new Error(`--at must be an ISO time, got "${ARGS.at}"`);
+  return at;
+}
+const AT = windowEnd();
+const AT_SQL = `toDateTime('${AT.toISOString().slice(0, 19).replace('T', ' ')}')`;
+const RECEIVED = `created_at <= ${AT_SQL}`;
+/** "11:00": the end of the windows on the Los Angeles clock. */
+const AT_LA = AT.toLocaleTimeString('en-GB', {
+  timeZone: 'America/Los_Angeles', // the asOf rule is a Los Angeles time
+  hour: '2-digit',
+  minute: '2-digit',
+});
 
 const PH = posthogConfig();
 const {token: PH_TOKEN, project: PH_PROJECT} = PH;
@@ -195,11 +224,11 @@ function windowClause(cfg) {
     const days = Math.max(
       1,
       Math.ceil(
-        (Date.now() - new Date(`${start}T00:00:00`).getTime()) / 86_400_000,
+        (AT.getTime() - new Date(`${start}T00:00:00`).getTime()) / 86_400_000,
       ),
     );
     return {
-      sql: `timestamp >= toDateTime('${start} 00:00:00')`,
+      sql: `timestamp >= toDateTime('${start} 00:00:00') AND timestamp <= ${AT_SQL}`,
       // startedAt is the start of the current rollout (3.2.1, vc2027, on
       // 2026-09-28), not the v2 launch (2026-08-02): the label said "launch"
       // until 2026-10-25.
@@ -210,23 +239,23 @@ function windowClause(cfg) {
   const m = since.match(/^(\d+)d$/);
   if (!m) throw new Error(`--since must be "launch" or "<N>d", got "${since}"`);
   return {
-    sql: `timestamp > now() - INTERVAL ${m[1]} DAY`,
+    sql: `timestamp > ${AT_SQL} - INTERVAL ${m[1]} DAY AND timestamp <= ${AT_SQL}`,
     label: `last ${m[1]} days`,
     days: Number(m[1]),
   };
 }
 
-// The three trailing windows of ACTIVE and USE, ending now, one day ago and
-// two days ago. Trailing windows, not calendar days: "Today" is the last 24 h
-// before the run, so it is a full day at any hour.
+// The three trailing windows of ACTIVE and USE, ending at AT, one day before
+// and two days before. Trailing windows, not calendar days: "Today" is the 24 h
+// to AT (11:00 LA), so it is a full day at any hour.
 const ACTIVE_ROWS = [
   {label: 'Today', shift: 0},
   {label: 'Yesterday', shift: 1},
   {label: 'Day before', shift: 2},
 ];
 const trailing = (days, shift = 0) =>
-  `timestamp > now() - INTERVAL ${days + shift} DAY` +
-  (shift ? ` AND timestamp <= now() - INTERVAL ${shift} DAY` : '');
+  `timestamp > ${AT_SQL} - INTERVAL ${days + shift} DAY AND timestamp <= ` +
+  (shift ? `${AT_SQL} - INTERVAL ${shift} DAY` : AT_SQL);
 
 async function collect(cfg) {
   const builds = cardBuilds(cfg);
@@ -253,7 +282,7 @@ async function collect(cfg) {
   const PER_USER = `SELECT person_id,
          multiIf(any(properties.$os_name) IN ('iOS', 'iPadOS'), 'iOS', 'Android') AS platform,
          ${perUserCols}
-       FROM events WHERE ${win.sql} AND ${scope}
+       FROM events WHERE ${win.sql} AND ${scope} AND ${RECEIVED}
        GROUP BY person_id`;
 
   // ACTIVE and USE count EVERY version, unlike the rest of the card. Scoping
@@ -270,14 +299,16 @@ async function collect(cfg) {
   ).join(',\n       ');
   const activeQuery = `SELECT ${activeCols}
      FROM events
-     WHERE timestamp > now() - INTERVAL 32 DAY AND ${labExclusionSQL()}`;
+     WHERE timestamp > ${AT_SQL} - INTERVAL 32 DAY AND timestamp <= ${AT_SQL}
+       AND ${RECEIVED} AND ${labExclusionSQL()}`;
 
   // USE is a straight event count, so grouping raw events is CORRECT here (we
   // want every occurrence).
   const usageQuery = `SELECT event,
        countIf(${trailing(1)}), countIf(${trailing(7)}), count()
      FROM events
-     WHERE timestamp > now() - INTERVAL 30 DAY AND ${labExclusionSQL()}
+     WHERE timestamp > ${AT_SQL} - INTERVAL 30 DAY AND timestamp <= ${AT_SQL}
+       AND ${RECEIVED} AND ${labExclusionSQL()}
        AND event IN (${sqlList(USAGE.flatMap(u => u.events))})
      GROUP BY event LIMIT ${ROW_CAP}`;
 
@@ -358,7 +389,8 @@ async function collect(cfg) {
            stalled = 0 AND span_ms < ${STALL_MS}, '${LEFT_DURING_SPLASH}',
            opened = 0, 'never got in',
            'stuck on loading') AS kind
-       FROM events WHERE timestamp > now() - INTERVAL ${STUCK_DAYS} DAY AND ${scope}
+       FROM events WHERE timestamp > ${AT_SQL} - INTERVAL ${STUCK_DAYS} DAY AND timestamp <= ${AT_SQL}
+         AND ${RECEIVED} AND ${scope}
        GROUP BY person_id
        HAVING installed > 0
           AND span_ms >= ${MIN_HUMAN_SESSION_MS}
@@ -1000,6 +1032,7 @@ function render(
       date: today,
       weekday,
       windowLabel: win.label,
+      windowEnd: AT_LA,
       builds,
       ios: ARGS.ios || (cfg && cfg._cardIos),
       android: ARGS.android || (cfg && cfg._cardAndroid),
@@ -1120,6 +1153,8 @@ async function main() {
       JSON.stringify(
         {
           ...data,
+          // The end of the windows (ISO, UTC): the snapshot's header.measuredAt.
+          at: AT.toISOString(),
           failures,
           leftDuringSplash: leftDuringSplash(data.stuck),
           crashes,
