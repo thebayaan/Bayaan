@@ -49,7 +49,6 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useHeaderHeight} from 'expo-router/react-navigation';
 import branding from '@/config/branding';
 import {reciterMatchesCountry} from '@/data/countryCollections';
-import {reciterMatchesTranslation} from '@/data/translationCollections';
 import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useBottomInset} from '@/hooks/useBottomInset';
@@ -66,8 +65,6 @@ interface BrowseRecitersProps {
   initialStudent?: string;
   /** Filter to reciters whose country slug matches (`data/countryCollections.ts`). */
   country?: string;
-  /** Filter to reciters whose translation language slug matches (`data/translationCollections.ts`). */
-  translation?: string;
   /**
    * RFC-012 — initial value for the `has-photo` filter chip. When the
    * chip is enabled in `branding.searchFilters`, this prop seeds its
@@ -140,7 +137,6 @@ export default function BrowseReciters({
   initialTeacher,
   initialStudent,
   country,
-  translation,
   initialHasPhoto = false,
 }: BrowseRecitersProps) {
   const router = useRouter();
@@ -283,12 +279,9 @@ export default function BrowseReciters({
       });
     }
 
-    // Qariah: country and translation-language filters (S14, S15.5).
+    // Qariah: the country filter (S14).
     if (country) {
       result = result.filter(r => reciterMatchesCountry(r, country));
-    }
-    if (translation) {
-      result = result.filter(r => reciterMatchesTranslation(r, translation));
     }
 
     // @ai-start
@@ -383,7 +376,6 @@ export default function BrowseReciters({
     searchQuery,
     surahId,
     country,
-    translation,
     advancedFilters,
     hasPhoto,
     hasPhotoEnabled,

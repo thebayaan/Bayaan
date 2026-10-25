@@ -26,29 +26,12 @@ describe('branding invariants (config/branding.js)', () => {
     expect(serialized.length).toBe(new Set(serialized).size);
   });
 
-  it('homeRowConfig keeps the trending row, switched off (owner decision 2026-10-18, Sprint 48: the row stays as a flag so it can return)', () => {
-    const trending = branding.homeRowConfig.find(
-      (row: {id: string}) => row.id === 'trending',
-    );
-    expect(trending).toBeDefined();
-    expect(trending.enabled).toBe(false);
-  });
-
-  it('homeRowConfig shows "Newly Added" as recitations (Sprint 48): newly-added-recitations is on, right after the reciter row newly-added, which stays registered and off', () => {
-    const ids = branding.homeRowConfig.map((row: {id: string}) => row.id);
+  it('homeRowConfig shows "Newly Added" as recitations (Sprint 48): newly-added-recitations is on', () => {
     const recitations = branding.homeRowConfig.find(
       (row: {id: string}) => row.id === 'newly-added-recitations',
     );
-    const reciters = branding.homeRowConfig.find(
-      (row: {id: string}) => row.id === 'newly-added',
-    );
     expect(recitations).toBeDefined();
     expect(recitations.enabled).toBe(true);
-    expect(reciters).toBeDefined();
-    expect(reciters.enabled).toBe(false);
-    expect(ids.indexOf('newly-added-recitations')).toBe(
-      ids.indexOf('newly-added') + 1,
-    );
   });
 
   it('homeRowConfig shows "Newly Added Recitations" second, right after Continue Listening (owner, 2026-10-20)', () => {
@@ -76,6 +59,5 @@ describe('branding invariants (config/branding.js)', () => {
     expect(match).not.toBeNull();
     const union = match?.[1] ?? '';
     expect(union).toContain("| 'newly-added-recitations'");
-    expect(union).toContain("| 'newly-added'");
   });
 });

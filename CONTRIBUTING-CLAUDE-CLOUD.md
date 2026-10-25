@@ -98,7 +98,7 @@ of [`.env.example`](./.env.example), never section **[4]** (signing/store/R2):
 | `EXPO_TOKEN` | **scoped robot token** — lets you `eas build`/`eas update` on *this project only*, non-production. Not a personal token. |
 | `EXPO_PUBLIC_EAS_PROJECT_ID` | `9da1070a-0852-40df-ac56-6f97a1dce359` — gates OTA on in `app.config.js` and tells eas-cli which project. |
 | `EXPO_PUBLIC_QF_*` | shared QF **prelive** dev client (sign-in / sync). |
-| `EXPO_PUBLIC_CATALOG_*`, `TOP_RECITERS`, `TIMESTAMP_CDN_BASE` | Qariah CDN URLs (or leave blank → bundled fallback catalog). |
+| `EXPO_PUBLIC_CATALOG_*`, `TIMESTAMP_CDN_BASE` | Qariah CDN URLs (or leave blank → bundled fallback catalog). |
 | `BROWSERSTACK_USERNAME`, `BROWSERSTACK_ACCESS_KEY` | **scoped, revocable** device-cloud creds so you can self-run the Maestro smoke suite (§4). Worst case if leaked = burned BrowserStack minutes — no signing/store reach. Not a `.env.example` section; provisioned separately by the owner. |
 
 You will **never** be given: the Android upload keystore, the App Store Connect
