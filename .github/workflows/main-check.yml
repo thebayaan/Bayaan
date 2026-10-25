@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   decide:
+    # scripts/main-check-decide.mjs (DECIDE_JOB) knows this job by its name.
     name: New commits since the last check?
     runs-on: ubuntu-latest
     outputs:
