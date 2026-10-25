@@ -200,7 +200,10 @@ function windowClause(cfg) {
     );
     return {
       sql: `timestamp >= toDateTime('${start} 00:00:00')`,
-      label: `since launch (${start})`,
+      // startedAt is the start of the current rollout (3.2.1, vc2027, on
+      // 2026-09-28), not the v2 launch (2026-08-02): the label said "launch"
+      // until 2026-10-25.
+      label: `since rollout start (${start})`,
       days,
     };
   }

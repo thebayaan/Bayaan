@@ -126,14 +126,14 @@ describe('renderHeader', () => {
   const lines = renderHeader({
     date: '2026-10-11',
     weekday: 'Sun',
-    windowLabel: 'since launch (2026-09-28)',
+    windowLabel: 'since rollout start (2026-09-28)',
     builds,
     ios: '3.2.1 (1718) phased release COMPLETE 100%',
     android: 'vc2027 40% staged, 182 h, DECISION DUE (see report)',
   });
   it('names the date, the window and each counted build', () => {
     assert.equal(lines[0], 'QARIAH · Sun 2026-10-11');
-    assert.equal(lines[1], 'Counted since launch (2026-09-28):');
+    assert.equal(lines[1], 'Counted since rollout start (2026-09-28):');
     assert.deepEqual(buildLines(builds), [
       'iOS 1718 (3.2.1)',
       'Android 1717 (3.2.0), 2027 (3.2.1)',
