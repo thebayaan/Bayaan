@@ -347,7 +347,7 @@ export default function FilterModal({
                 showsVerticalScrollIndicator={false}
                 nestedScrollEnabled={Platform.OS === 'android'}
                 scrollEventThrottle={16}>
-                {/* Recitation Styles — hidden for Qariah (qariahRecitationStyleFilter=false) */}
+                {/* Recitation Styles */}
                 {isQariahFeatureEnabled('qariahRecitationStyleFilter') && (
                   <View style={styles.section}>
                     <Text style={styles.sectionTitle}>

@@ -30,7 +30,7 @@ import {
 } from '@/services/adhkar/playback/trackControls';
 import branding from '@/config/branding';
 import i18n from '@/i18n';
-// Qariah: lock screen names in the UI language (Sprint 47 Tier-2 fix).
+// Qariah: lock screen names in the UI language.
 import {
   getReciterDisplayName,
   getTrackArtistDisplay,
@@ -292,8 +292,7 @@ class LockScreenService {
 
   private mainMetadata(track: LockScreenTrack): AudioMetadata {
     const label = this.carMode ? this.carAyahLabel : null;
-    // Qariah: the surah and reciter names in the UI language, as the players
-    // show them (Arabic in Arabic; English text is unchanged).
+    // Qariah: the surah and reciter names in the UI language, as the players show them.
     const artist = getTrackArtistDisplay(track);
     return {
       title: getTrackDisplayTitle(track),
@@ -389,15 +388,8 @@ class LockScreenService {
         this.activateMainPlayer(currentTrack);
       }
 
-      // @ai The queue has no current track any more: playerStore.cleanup()
-      // (Settings -> Clear cache), a removeFromQueue() of the last tracks,
-      // or an updateQueue() with no track to load. Each of those pauses the
-      // main player before it writes the queue. Clear the main player's lock
-      // screen and notification controls once. Without this, a remote Play
-      // there resumed the old source while the app showed no player. A
-      // track change cannot get here: every queue write sets the tracks and
-      // the index together. The Mushaf player is not touched (see the
-      // isMushafActive return above).
+      // @ai No current track any more: clear the main player's lock-screen controls once, or a remote
+      // Play resumes the old source while the app shows no player.
       if (!currentTrack && this.lastTrackId !== null) {
         this.clearPlayer(expoAudioService.getPlayer());
         this.lastTrackId = null;
@@ -436,8 +428,7 @@ class LockScreenService {
           if (player) {
             player.updateLockScreenMetadata({
               title,
-              // @ai Qariah (TECH_DEBT #311): the reciter's name in the UI
-              // language, found through the recitation id.
+              // @ai Qariah (TECH_DEBT #311): the reciter's name in the UI language.
               artist: reciterName
                 ? getReciterDisplayName({
                     id:
@@ -466,9 +457,7 @@ class LockScreenService {
         this.lastTrackId = null;
         if (!this.adhkarPlayer) {
           this.syncCurrentState();
-          // @ai The main queue lost its current track while the Mushaf played
-          // (the main-store subscription skips that time). Clear the main
-          // player's controls now, as the subscription does.
+          // @ai The main queue lost its track while the Mushaf played: clear the main controls now.
           if (hadMainTrack && this.lastTrackId === null) {
             this.clearPlayer(expoAudioService.getPlayer());
           }

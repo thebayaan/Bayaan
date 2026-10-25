@@ -265,8 +265,7 @@ const PlayerContent: React.FC<PlayerContentProps> = ({
               queueTitle={
                 currentTrack ? getTrackArtistDisplay(currentTrack) : undefined
               }
-              // @ai TECH_DEBT #295: the space under the top bar and under the
-              // controls (each overlay's offset from the edge plus its height).
+              // @ai TECH_DEBT #295: the space under the top bar and under the controls.
               contentPaddingTop={insets.top + moderateScale(4) + headerHeight}
               contentPaddingBottom={CONTROLS_BOTTOM_OFFSET + controlsHeight}
             />

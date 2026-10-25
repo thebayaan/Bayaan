@@ -20,12 +20,7 @@ export default function SettingsLayout() {
   const {theme} = useTheme();
   const {t} = useTranslation(['settings', 'common']);
 
-  // Qariah divergence — use the bolder Feather `arrow-left` glyph (matching
-  // the Collection sub-screens' fixed-back-button affordance) instead of the
-  // thin iOS system chevron the default Stack header would draw. Upstreaming
-  // would require a `branding.headerBackIcon` config seam, which is heavier
-  // than the one-line styling change is worth. The arrow mirrors in RTL
-  // (`flipX`) and its label is localized.
+  // Qariah: the Feather arrow-left back button of the Collection screens, mirrored in RTL.
   const headerLeft = () =>
     router.canGoBack() ? (
       <Pressable
@@ -84,9 +79,7 @@ export default function SettingsLayout() {
           name="reciter-choice"
           options={{title: t('layout.reciterChoice')}}
         />
-        {/* Sprint 27 — upstream-introduced `account` route doesn't exist in
-         * Qariah (we expose sign-in + your-data directly under settings).
-         * Drop the Stack.Screen entry to silence the dev WARN. */}
+        {/* Qariah has no `account` route: no Stack.Screen entry (it warns in dev). */}
         <Stack.Screen
           name="translations"
           options={{title: t('layout.translations')}}

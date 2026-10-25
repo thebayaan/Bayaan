@@ -1,22 +1,18 @@
 name: Test
 
-# Inherited from Bayaan, where the branches are main/develop. Qariah's are
-# qariah-main and release/**, so this gate silently never ran on this fork —
-# which is how a test importing an undeclared dependency sat unnoticed.
+# Qariah branches: upstream's main/develop never run on the fork.
 on:
   push:
     branches: [qariah-main, 'release/**', 'hotfix/**']
     paths-ignore:
-      # Docs-only changes run no CI: no test, lint or branding check reads them
-      # (checked 2026-10-20). Each skipped run saves 1–8 billable minutes.
+      # Docs-only changes: no check reads them.
       - 'planning/**'
       - '**/*.md'
       - 'docs/**/*.html'
   pull_request:
     branches: [qariah-main, 'release/**', 'hotfix/**']
     paths-ignore:
-      # Docs-only changes run no CI: no test, lint or branding check reads them
-      # (checked 2026-10-20). Each skipped run saves 1–8 billable minutes.
+      # Docs-only changes: no check reads them.
       - 'planning/**'
       - '**/*.md'
       - 'docs/**/*.html'
@@ -40,8 +36,7 @@ jobs:
         uses: actions/setup-node@v5
         with:
           # @ai-start
-          # Qariah runs Node 24. Upstream needs Node >= 22.13 here: the *.alldbs
-          # suites read the words DBs with node:sqlite. 24 meets that.
+          # >= 22.13: the *.alldbs suites read the words DBs with node:sqlite.
           node-version: 24
           # @ai-end
           cache: npm
@@ -60,13 +55,10 @@ jobs:
         env:
           NODE_OPTIONS: --max-old-space-size=4096
           BAYAAN_OVERLAY_DB_DIR: bundled # @ai
-        # A private-repo runner has 2 cores; Jest's default (cores - 1) used one.
+        # A private-repo runner has 2 cores.
         run: npm run test:ci -- --maxWorkers=2
 
-      # The scripts/ tests that use node:test (*.test.mjs). Jest does not
-      # collect .mjs files, so without this step they never run in CI.
-      # The npm script `test:scripts` holds the command, so a local run and
-      # this step use the same glob (TECH_DEBT #175).
+      # Jest does not collect the node:test *.test.mjs files (TECH_DEBT #175).
       - name: Script tests (node --test)
         if: success() || failure()
         run: npm run test:scripts

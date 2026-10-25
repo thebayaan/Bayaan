@@ -13,8 +13,7 @@ import {useTranslation} from 'react-i18next'; // Qariah: the slider label
 import {Platform, type AccessibilityActionEvent} from 'react-native'; // Qariah
 // @ai-end
 
-// Qariah: one VoiceOver swipe on the slider moves the position by this many
-// seconds (the same step as the skip buttons).
+// Qariah: the seconds that one VoiceOver swipe on the slider moves.
 const A11Y_SEEK_STEP = 15; // @ai
 
 // @ai-start
@@ -69,12 +68,7 @@ export const ProgressBar = React.memo(() => {
   }, []);
 
   // @ai-start
-  // Qariah (iOS): on Fabric, React Native puts the label and the testID of
-  // the Slider on its wrapper view, which is not an accessibility element.
-  // VoiceOver focuses the UISlider inside, which has no label. So on iOS the
-  // wrapper is the accessibility element: it says the position and moves it
-  // by A11Y_SEEK_STEP for each swipe up or down. Android puts the props on
-  // the SeekBar itself, so it keeps the native behavior.
+  // Qariah (iOS): Fabric puts the Slider's label on a wrapper; make the wrapper the adjustable element.
   const handleAccessibilityAction = useCallback(
     async (event: AccessibilityActionEvent) => {
       const {actionName} = event.nativeEvent;

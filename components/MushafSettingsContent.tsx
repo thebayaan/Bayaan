@@ -561,8 +561,7 @@ interface MushafSettingsContentProps {
 }
 
 // @ai-start
-// @ai Qariah (#234): show the Arabic size and the translation and
-// transliteration controls in page view too, so users can find them.
+// @ai Qariah (#234): show the Arabic size and the text-aid controls in page view too.
 const ALWAYS_SHOW_TEXT_CONTROLS = true;
 
 export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
@@ -944,8 +943,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
         <Pressable
           accessibilityRole="checkbox"
           accessibilityState={{checked: wbwShowTranslation}}
-          // @ai TECH_DEBT #316: on iOS the checkbox had no label of its own
-          // (VoiceOver read only "checkbox"). Use the visible title.
+          // @ai TECH_DEBT #316: give VoiceOver the visible title, not only "checkbox".
           accessibilityLabel={t('mushafSettings.translation')}
           style={({pressed}) => [
             styles.settingRow,

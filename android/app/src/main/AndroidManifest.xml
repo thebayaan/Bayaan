@@ -4,9 +4,7 @@
   <uses-permission android:name="android.permission.INTERNET"/>
   <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
   <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" tools:replace="android:maxSdkVersion"/>
-  <!-- RECORD_AUDIO intentionally NOT declared: Qariah is playback-only. expo-audio
-       is configured with recordAudioAndroid:false (app.config.js) so prebuild
-       won't re-add it. (Sprint 32 — privacy hygiene.) -->
+  <!-- RECORD_AUDIO not declared: playback only (recordAudioAndroid:false in app.config.js). -->
 
   <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
   <uses-permission android:name="android.permission.VIBRATE"/>
@@ -57,14 +55,8 @@
         <category android:name="android.intent.category.BROWSABLE"/>
         <category android:name="android.intent.category.DEFAULT"/>
       </intent-filter>
-      <!-- Audio share-intent target (expo-share-intent: androidIntentFilters +
-           androidMultiIntentFilters = ['audio/*'], one pair each). Older non-clean
-           prebuilds appended a copy of the pair on each run (TECH_DEBT #169).
-           patches/expo-share-intent+8.0.1.patch now drops an identical existing
-           filter before it adds the pair (TECH_DEBT #291), and the SDK 57 prebuild
-           recreates the native folders unless it gets the no-clean flag. So a
-           prebuild writes exactly one pair. A clean prebuild regenerates the whole
-           file: re-apply the Qariah annotations in this file after it. -->
+      <!-- Audio share target: exactly one SEND pair (patches/expo-share-intent+8.0.1.patch, TECH_DEBT #291).
+           A clean prebuild regenerates this file: re-apply the Qariah comments after it. -->
       <intent-filter>
         <action android:name="android.intent.action.SEND"/>
         <data android:mimeType="audio/*"/>

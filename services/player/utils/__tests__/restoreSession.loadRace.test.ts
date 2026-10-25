@@ -3,10 +3,7 @@ import {loadAudioInBackground, pendingRestoreLoad} from '../restoreSession';
 let mockOpId = 0;
 const mockLoadTrack = jest.fn<Promise<void>, [string]>();
 const mockSeekTo = jest.fn<Promise<void>, [number]>();
-// @ai Qariah: the restore also checks that it still owns the player (the
-// shown track and the service load generation, TECH_DEBT #218). The queue
-// shows the restored track, and each loadTrack() moves the generation once,
-// as the real service does.
+// @ai Qariah: each loadTrack() moves the load generation once, as the real service does (TECH_DEBT #218).
 let mockLoadGeneration = 0;
 
 jest.mock('@/services/player/store/playerStore', () => ({

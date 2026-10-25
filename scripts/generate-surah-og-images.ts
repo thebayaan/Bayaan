@@ -17,8 +17,7 @@ import {chromium} from 'playwright';
 import {S3Client, PutObjectCommand} from '@aws-sdk/client-s3';
 import dotenv from 'dotenv';
 
-// Dry-run output honours TMPDIR; a hardcoded /tmp is world-writable and is
-// denied under the agent sandbox.
+// Dry-run output honours TMPDIR: the agent sandbox denies a hardcoded temp path.
 const DRY_RUN_DIR = os.tmpdir();
 
 // ── Config ──────────────────────────────────────────────────────────────────

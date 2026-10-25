@@ -381,21 +381,11 @@ export const PlayerSheet = () => {
         handleComponent={renderHandleComponent}
         enableContentPanningGesture
         enableOverDrag={false}
-        // @ai Sprint 50: gorhom makes the whole sheet ONE accessibility element
-        // ("Bottom Sheet") by default, so VoiceOver, TalkBack and UI tests cannot
-        // reach the player controls. Expose the content instead.
+        // @ai gorhom makes the sheet ONE accessibility element by default: expose the controls.
         accessible={false}
         style={[styles.sheet, sheetMode !== 'full' && styles.sheetUntouchable]}
         backgroundStyle={[styles.background, {backgroundColor: 'transparent'}]}>
-        {/* Play-path UI-freeze fix (companion to the SurahItem selector narrowing —
-            QARIAHV2-J / incident #184): only MOUNT the heavy Skia player content
-            (PlayerContent → QuranView mushaf) when the sheet is actually expanded. On
-            play the sheet stays at index={-1} and the mini-player renders via a SEPARATE
-            component (tabs/_layout), so mounting the full mushaf behind a hidden sheet
-            paid a Skia render/allocation cost on every play with nothing visible. Keyed
-            off the LOGICAL `sheetMode` (immune to gorhom's internal position race — same
-            signal `sheetUntouchable` uses). Audio + the mini-player live outside
-            PlayerContent, so they are unaffected. */}
+        {/* Mount the heavy Skia content only when the LOGICAL `sheetMode` is full (play-path freeze, #184). */}
         {sheetMode !== 'full' ? null : showTabletSplit ? (
           <View style={styles.tabletSplitRoot}>
             <View

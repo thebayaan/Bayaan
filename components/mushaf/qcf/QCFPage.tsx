@@ -91,17 +91,10 @@ interface QCFPageProps {
   dividerColor: string;
   contentMarginLeft?: number;
   onReady?: () => void;
-  /**
-   * @ai — called after each commit but the first: the page drew again
-   * (TECH_DEBT #272, components/mushaf/pageDrawReport.ts).
-   */
+  /** @ai — called after each commit but the first: the page drew again (TECH_DEBT #272). */
   onDraw?: () => void;
   onTap?: () => void;
-  /**
-   * #358 — set false when the page is wrapped in a scroll viewport shorter
-   * than the page (phone landscape): centering pages 1-2 inside the full
-   * content box would put the whole block below the fold. Mirrors SkiaPage.
-   */
+  /** #358 — false inside a scroll viewport shorter than the page (phone landscape). Mirrors SkiaPage. */
   centerShortPages?: boolean;
 }
 
@@ -216,10 +209,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
       dividerFont: Skia.Font(qcTypeface, scaledSize),
       nameFontSize: scaledSize * 0.4,
     };
-    // `fontMgr` is not read here, but it is the observable signal that the
-    // preload finished: without it a memo that ran before the QuranCommon
-    // typeface arrived would cache the null divider for the life of the mount.
-    // SkiaPage keeps the same dependency for the same reason.
+    // `fontMgr` signals that the preload finished; without it the memo can cache a null divider (as SkiaPage).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [CONTENT_WIDTH, fontMgr]); // @ai
   // @ai-start
@@ -338,8 +328,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
         ? sortedDesc[1]
         : sortedDesc[0];
 
-    // @ai Qariah: a zero reference width is a failed measurement, not a
-    // layout. Never cache it (the font size would be Infinity).
+    // @ai Qariah: a zero reference width is a failed measurement. Never cache it (the size is Infinity).
     if (!(widestRef > 0)) return null;
 
     const measured = {
@@ -438,9 +427,7 @@ const QCFPage: React.FC<QCFPageProps> = ({
     if (!fontMgr) return;
     let cancelled = false;
     setError(null);
-    // @ai — #272: a page whose font was ready is ready already. Keep the same
-    // state object (no render), and skip the second set after `ensure`: the
-    // rotation stage counts each commit of the page as a draw.
+    // @ai — #272: a ready font keeps the same state object; the rotation stage counts each commit as a draw.
     const wasReady = qcfFontLoader.isReady(pageNumber, fontMgr, fontVariant);
     setLoadedFont(prev =>
       wasReady

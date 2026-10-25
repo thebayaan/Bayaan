@@ -168,10 +168,6 @@ export const FloatingPlayer: React.FC = React.memo(function FloatingPlayer() {
 // @ai-start
 const styles = StyleSheet.create({
   content: {
-    // #270 — symmetric horizontal insets (was 14) + even 12px rhythm so the
-    // play control isn't cramped against the right edge. Vertical padding is
-    // already symmetric here (the Android pill is a normal component; its
-    // bottom clearance is handled by the container's safe-area inset).
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: moderateScale(16, 0.2),

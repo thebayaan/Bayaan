@@ -119,19 +119,7 @@ export const MiniPlayer: React.FC = React.memo(MiniPlayerInner);
 // @ai-start
 const styles = StyleSheet.create({
   row: {
-    // #270 — symmetric horizontal insets (was 14) so the artwork and the play
-    // control sit the same distance from each pill edge (the play control read
-    // cramped against the right edge), even 12px rhythm between
-    // every element, and balanced top/bottom padding (was 8/20) so the content
-    // is vertically centred in the native BottomAccessory (see #421 below for
-    // why the row must fill the accessory frame).
-    // @ai #421 — fill the accessory height. The accessory does NOT size to
-    // content: its content view is absoluteFill inside a native frame of a
-    // fixed height (about 46pt on iOS 26.5), which is shorter than this row's
-    // 60pt. Without flex: 1 the row sits at the top of that frame, so the
-    // content reads low and the bottom of the artwork clips. With flex: 1 the
-    // row takes the frame height, and the symmetric padding plus
-    // alignItems: 'center' centre the content in it.
+    // @ai #421 — fill the accessory height: the native frame (about 46pt) does not size to content.
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',

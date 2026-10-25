@@ -18,8 +18,7 @@ jest.mock('expo-audio', () => ({
   setAudioModeAsync: jest.fn(() => Promise.resolve()),
 }));
 
-// @ai Qariah: the playback-health hooks are report-only and have their own
-// suite (services/diagnostics/__tests__/playbackHealth.test.ts).
+// @ai Qariah: the report-only playback-health hooks have their own suite.
 jest.mock('@/services/diagnostics/playbackHealth', () => ({
   notePlaybackLoad: jest.fn(),
   notePlaybackPaused: jest.fn(),
@@ -30,9 +29,7 @@ import {setAudioModeAsync} from 'expo-audio';
 import {ExpoAudioService} from '../ExpoAudioService';
 import type {ExpoAudioServiceState} from '../ExpoAudioService';
 
-// @ai Qariah: the subset of expo-audio's playbackStatusUpdate payload that the
-// event-driven waitForLoaded() reads. Qariah-only cases:
-// ExpoAudioService.qariah.test.ts.
+// @ai Qariah: the playbackStatusUpdate fields that waitForLoaded() reads.
 type FakeStatus = {
   isLoaded: boolean;
   duration: number;
@@ -216,9 +213,7 @@ describe('ExpoAudioService — Group A characterization', () => {
       expect(service.getLastError()).toBe(networkErr);
       expect(states[states.length - 1]).toBe('error');
     } finally {
-      // @ai Qariah: a rejected replace() leaves the waitForLoaded() listener
-      // and its 5 s timer running; end them, or Jest reports "Cannot log after
-      // tests are done" (TECH_DEBT #207).
+      // @ai Qariah: end the waitForLoaded() listener and timer, or Jest logs after the test (#207).
       player.simulateLoaded(0);
     }
   });

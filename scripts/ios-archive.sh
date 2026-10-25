@@ -10,11 +10,7 @@
 #
 # Companion: ios/ExportOptions.example.plist — copy to ios/ExportOptions.plist
 # (gitignored — it contains your team ID) and fill in your APPLE_TEAM_ID.
-#
-# Qariah (divergence batch C7, TL-S5): a direct call runs
-# scripts/qariah-ios-archive.sh, which holds the Qariah variants (--beta,
-# --public-beta, --prod, --dry-run, -y). It calls this script as a child
-# (QARIAH_IOS_ARCHIVE_CHILD=1) with EXPORT_OPTIONS and ARCHIVE_PATH set.
+# Qariah: a direct call runs scripts/qariah-ios-archive.sh (the variants); it calls this script as a child.
 
 set -e
 # Qariah: a failing `xcodebuild | xcpretty` must stop the script.
@@ -92,10 +88,7 @@ if [ ! -f "$EXPORT_OPTIONS" ]; then
     exit 1
 fi
 
-# Qariah (TECH_DEBT #32, #28): with the App Store Connect API key in the env
-# (.env.local), xcodebuild can regenerate provisioning profiles with no Xcode
-# account session. DEVELOPMENT_TEAM=$APPLE_TEAM_ID overrides the team id that
-# a prebuild on another machine baked into the pbxproj.
+# Qariah (TECH_DEBT #32): the ASC API key lets xcodebuild regenerate profiles; APPLE_TEAM_ID overrides the baked team id.
 XCODEBUILD_EXTRA_ARGS=()
 ASC_API_KEY_PATH="$HOME/.appstoreconnect/private_keys/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
 if [ -n "$APP_STORE_CONNECT_API_KEY_ID" ] && [ -n "$APP_STORE_CONNECT_ISSUER_ID" ] && [ -f "$ASC_API_KEY_PATH" ]; then
@@ -150,16 +143,14 @@ else
 fi
 
 # Clean build folder
-# Qariah: export only. The archive is in Xcode's Archives folder, and the main
-# checkout's build/ holds the upload records (scripts/qariah-ios-archive.sh).
+# Qariah: export only. The main checkout's build/ holds the upload records.
 echo -e "\n${YELLOW}📁 Cleaning build folder...${NC}"
 rm -rf build/export
 mkdir -p build/
 
 # Run pod install
 echo -e "\n${YELLOW}📦 Running pod install...${NC}"
-# Qariah (TECH_DEBT #178 b): a subshell plus an explicit check. Under `set -e`
-# a failure inside an `&&` list does not exit, and the script went on from ios/.
+# Qariah (TECH_DEBT #178): under `set -e` a failed `&&` list does not exit, so check it.
 if ! (cd ios && pod install); then
     echo -e "${RED}❌ pod install failed (output above). Fix CocoaPods first; not archiving.${NC}"
     echo -e "${RED}   A pod 'differs from Pods/Local Podspecs' error: check node_modules against package-lock.json first (npm ci).${NC}"
@@ -172,9 +163,7 @@ fi
 
 # Archive
 echo -e "\n${YELLOW}📦 Archiving...${NC}"
-# Qariah (TECH_DEBT #27, #32): pipe through xcpretty only when it is
-# installed. Without xcpretty the `|| xcodebuild` fallback ran the archive a
-# second time. -allowProvisioningUpdates and the extra args refresh profiles.
+# Qariah (TECH_DEBT #27): use xcpretty only when installed; a `|| xcodebuild` fallback archived twice.
 ARCHIVE_CMD=(xcodebuild -workspace "$WORKSPACE"
     -scheme "$SCHEME"
     -configuration "$CONFIGURATION"
