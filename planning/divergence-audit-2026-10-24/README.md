@@ -18,14 +18,13 @@
      don't ask you to sign in" and "The only network calls Qariah makes are to fetch audio and to report
      anonymous crash reports". Both have been false since Sprint 11 (QF sign-in, PostHog, the catalog).
      The live Play listing: not checked (this audit read only the repo copy).
+   - SEM-S3 (the unused OAuth scopes) needs one prelive sign-in by you before it can merge (TECH_DEBT #359).
 3. **Where each thing is.**
-   - This report: `planning/divergence-audit-2026-10-24/README.md`.
+   - This report: `planning/divergence-audit-2026-10-24/README.md`. Execution status: §12.
    - The adversarial review (the plan): `planning/divergence-audit-2026-10-24/adversarial.md`.
    - The ten phase-1 reports, the agents' brief and the script reference table: the same folder (§11).
-   - The ledger update: `DIVERGENCE_LEDGER.md` (stale rows corrected, missing rows added, audit-log
-     entry for 2026-10-24).
-   - Branch: `claude/divergence-audit-adversarial-65f6e7`, in the worktree `repo-audit-cleanup-83b6b0`.
-     Nothing is committed or pushed. Nothing went to upstream.
+   - The upstream waves: `planning/upstream-drafts/waves.md`.
+   - The ledger: `DIVERGENCE_LEDGER.md` (the audit entry, one entry for each batch, and the execution entry).
 
 ## 1. Impact in five sentences
 
@@ -239,3 +238,41 @@ The orchestrator checked these claims again with read-only calls:
 
 Some reports name `(session scratch list)` files. Rebuild them with
 `git diff --name-status -M upstream/develop 11f77f38`.
+
+## 12. Execution status (2026-10-24)
+
+The owner decided on 2026-10-24: post wave 1 now, post wave 2 when wave 1 closes, run the downstream
+batches, and keep thebayaan/Bayaan#317 open.
+
+### Upstream
+
+| Wave | State | Where |
+|---|---|---|
+| 1 | Posted, CI green, waiting for review | [thebayaan/Bayaan#390](https://github.com/thebayaan/Bayaan/pull/390) (B1), [#391](https://github.com/thebayaan/Bayaan/pull/391) (B2), [#392](https://github.com/thebayaan/Bayaan/pull/392) (B3) |
+| 2 | Nine branches on `omar-zarka/Bayaan`, not posted | `planning/upstream-drafts/waves.md`; the scheduled task `qariah-upstream-wave2-trigger` (daily 10:17) posts each clean branch when #390–#392 are all merged, and asks the owner if one closes without a merge |
+
+### Downstream
+
+| Batch | PR | Gate |
+|---|---|---|
+| C1 reverts and moves | [#685](https://github.com/omar-zarka/qariah-v2/pull/685) merged | Tier 1 |
+| C2–C5 (QCF + native, QF dead code + Settings, verse notes, player telemetry) | [#686](https://github.com/omar-zarka/qariah-v2/pull/686) merged | Tier 1 + device gate on the Pixel 3 and the test iPhone |
+| C7 `app.config.js` and tooling | [#687](https://github.com/omar-zarka/qariah-v2/pull/687) merged | Tier 1 + `expo config` equivalence + both archive scripts + device gate |
+| C6 comment diet | [#688](https://github.com/omar-zarka/qariah-v2/pull/688) | Tier 1 + AST equality for 113 files + the device gate of #687 on the same head |
+
+Metric (modified inherited text files): **211 files, 12,257 lines → 193 files, 7,147 lines (−42%)**.
+The plan's target for the end of the quarter was about 165 files and 7,500–8,000 lines.
+
+### Deferred (TECH_DEBT #359)
+
+- C8 (D1–D3) waits for the owner's decisions.
+- C9 waits for Bayaan #380.
+- SEM-S3 needs an owner prelive sign-in.
+- NAT-S2 (React Compiler) needs PERF-01 and a Tier-2 run.
+- TL-S6 must keep the CI check names.
+- PLY-S9 and PLY-S10 wait for a device probe and for upstream #389.
+
+### Side effects to know
+
+- `scripts/android-archive.sh` uploaded JS source maps to Sentry for release 3594, which never shipped.
+- The test iPhone stayed signed in to the owner's QF prelive account, so the signed-in note checks did not run on iOS.
