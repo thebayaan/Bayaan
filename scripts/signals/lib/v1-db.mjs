@@ -224,6 +224,45 @@ export const playPipeline = w => [
   },
 ];
 
+/**
+ * Play rows (recitationstatistics) from `start` to `end` (UTC instants, end
+ * exclusive), by the LA day of created_at: events, and distinct non-empty
+ * client IPs on that day. Only created_at and clientIp are read.
+ */
+export const dailyPlayPipeline = (start, end) => [
+  {$match: {created_at: {$gte: start, $lt: end}}},
+  {
+    $group: {
+      _id: {
+        day: {
+          $dateToString: {
+            format: '%Y-%m-%d',
+            date: '$created_at',
+            timezone: OWNER_TZ,
+          },
+        },
+        ip: '$clientIp',
+      },
+      n: {$sum: 1},
+    },
+  },
+  {
+    $group: {
+      _id: '$_id.day',
+      events: {$sum: '$n'},
+      ips: {
+        $sum: {
+          $cond: [
+            {$or: [{$eq: ['$_id.ip', null]}, {$eq: ['$_id.ip', '']}]},
+            0,
+            1,
+          ],
+        },
+      },
+    },
+  },
+];
+
 /** Accounts (users) with updatedAt OR updated_at in the window. */
 export const accountsFilter = w => ({
   $or: [{updatedAt: range(w)}, {updated_at: range(w)}],
