@@ -1941,3 +1941,15 @@ The internal beta (`com.qariah.app.beta`) used the production App Group `group.c
 - Skipped: TL-S6. `qariah-main` has no branch protection, and a step in a new workflow reports under a new check
   name, so the required check names cannot stay the same. Deferred: NAT-S2 (React Compiler; needs PERF-01 and Tier 2).
 - Check owed: one `--beta` archive on each platform (no native build ran in this batch).
+
+### 2026-10-24 — Divergence batch C6 (comment diet)
+
+- Scope: batch C6 of `planning/divergence-audit-2026-10-24/adversarial.md` §C, on branch `qariah/divergence-c6`
+  (based on `qariah/divergence-c7`). Comment lines only: no code token and no app behavior changed.
+- Rule: a narrative comment that Qariah added to an inherited file now gives the hazard or the reason in one line,
+  with at most one reference; the history stays in git and in this ledger. Every "DO NOT DROP", `@ai`, `@ai-start`
+  and `@ai-end` marker stays. Some upstream comment text is back (two `@ai` pairs in `components/ErrorBoundary.tsx`).
+- Trend (the 2026-10-24 audit method): 193 files, 8,784 lines (+7,162/−1,622) → 193 files, 7,147 lines
+  (+5,549/−1,598). All M paths: 9,928 → 8,224 lines. Qariah comment lines in M files: 2,379 → 733.
+- Proof: 123 files in 7 commits. For the 113 JS/TS files, the TypeScript printer with comments removed gives the
+  same output before and after; the other 10 files change only comment lines. No file became byte-identical.
