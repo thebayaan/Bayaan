@@ -5,6 +5,9 @@
 // label of the phone player (the same i18n key) and check its testID.
 // jsdom cannot build the iOS accessibility tree, so the tests lock the props
 // that the platform reads.
+//
+// TECH_DEBT #356: the last test checks that the reciter column gives
+// ReciterImage the catalog photo, as the mini players do since #262.
 
 import React from 'react';
 import {Platform} from 'react-native';
@@ -117,13 +120,14 @@ jest.mock('@/components/player/v2/recitationStyle', () => ({
   getRecitationStyleLabel: () => 'Murattal',
 }));
 
+let mockImageUrl: string | null = null;
 jest.mock('@/services/dataService', () => ({
   getReciterById: () => Promise.resolve(null),
   getReciterByIdSync: () => ({
     id: 'r1',
     name: 'Reciter',
     date: null,
-    image_url: null,
+    image_url: mockImageUrl,
     rewayat: [
       {id: 'w1', name: 'Hafs A Asim', style: 'murattal', surah_list: [1]},
       {id: 'w2', name: 'Warsh A Nafi', style: 'murattal', surah_list: [1]},
@@ -198,7 +202,13 @@ jest.mock('@/components/player/v2/PlayerContent/UploadPlaceholder', () => ({
   UploadPlaceholder: () => null,
 }));
 
-jest.mock('@/components/ReciterImage', () => ({ReciterImage: () => null}));
+// The mock keeps the props, so a test can read the photo URL.
+jest.mock('@/components/ReciterImage', () => {
+  const {View} = require('react-native');
+  // @ts-expect-error jest.mock() factory: TS annotations are banned by babel-jest
+  const ReciterImage = props => <View testID="reciter-image" {...props} />;
+  return {ReciterImage};
+});
 
 jest.mock('@/components/Icons', () => {
   const {View} = require('react-native');
@@ -434,5 +444,24 @@ describe('TabletPlayerReciterColumn labels (TECH_DEBT #339)', () => {
     expect(
       getByRole('button', {name: 'Warsh A Nafi · Murattal', selected: true}),
     ).toBeTruthy();
+  });
+});
+
+describe('TabletPlayerReciterColumn photo (TECH_DEBT #356)', () => {
+  afterEach(() => {
+    mockImageUrl = null;
+  });
+
+  it('gives ReciterImage the catalog photo of the reciter', () => {
+    mockImageUrl = 'https://example.test/reciters/r1/photo.jpg?v=1';
+    const {getByTestId} = render(<TabletPlayerReciterColumn reciterId="r1" />);
+    const image = getByTestId('reciter-image');
+    expect(image.props.imageUrl).toBe(mockImageUrl);
+    expect(image.props.reciterName).toBe('Reciter');
+  });
+
+  it('gives no URL for a reciter with no photo, so the fallback stays', () => {
+    const {getByTestId} = render(<TabletPlayerReciterColumn reciterId="r1" />);
+    expect(getByTestId('reciter-image').props.imageUrl).toBeUndefined();
   });
 });

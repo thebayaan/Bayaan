@@ -233,6 +233,7 @@ export const TabletPlayerReciterColumn: React.FC<{
         style={[styles.header, {paddingTop: insets.top + moderateScale(8)}]}>
         <View style={styles.headerMain}>
           <ReciterImage
+            imageUrl={reciter.image_url || undefined} // @ai TECH_DEBT #356: the catalog photo
             reciterName={reciter.name}
             style={styles.avatar}
             profileIconSize={moderateScale(18)}
