@@ -379,7 +379,8 @@
     }
   },
   "mushafSettings": {
-    "arabicOnly": "Arabic text only"
+    "arabicOnly": "Arabic text only",
+    "arabicOnlyPageView": "The Mushaf view shows the Arabic text only. Choose List to see the translation."
   },
   "countries": {
     "DZ": "Algeria",

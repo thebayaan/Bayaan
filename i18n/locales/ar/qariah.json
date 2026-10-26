@@ -475,7 +475,8 @@
     }
   },
   "mushafSettings": {
-    "arabicOnly": "النص العربي فقط"
+    "arabicOnly": "النص العربي فقط",
+    "arabicOnlyPageView": "The Mushaf view shows the Arabic text only. Choose List to see the translation."
   },
   "countries": {
     "DZ": "الجزائر",

@@ -5,13 +5,13 @@ A native speaker must review it before the Pass C Arabic beta. Claude drafted it
 
 ## Sprint 51 pack (TECH_DEBT #308, GitHub #535), 2026-10-25
 
-**Give the reviewer `sprint-51-pack.csv` only.** It holds the Arabic that no reviewer saw, and the #535 question. It has 225 rows in five sections:
+**Give the reviewer `sprint-51-pack.csv` only.** It holds the Arabic that no reviewer saw, and the #535 question. It has 226 rows in five sections:
 
 | Section | What the reviewer does | Rows |
 |---|---|---|
 | A | Decide one word: the Arabic for "Qariah" / "Qariahs". The English now says "Qariahs" where it said "Reciters" (owner decision on #535). The draft keeps القارئة / القارئات (glossary rows 1–2). | 1 |
 | B | Check Samia Mubarak's Arabic name and bio (`reciter-names.csv` row 68, `reciter-bios.csv` row 63). | 2 |
-| C | Check the app text added after the reviewed workbook: `ui-strings.csv` rows 300–373 (Sprints 47–51). | 72 |
+| C | Check the app text added after the reviewed workbook: `ui-strings.csv` rows 300–374 (Sprints 47–51). Row 374 has no Arabic yet: its Arabic cell holds the English, so write the Arabic in `Reviewer: correction`. | 73 |
 | D | Check each native string where the generator placed it (String Catalog keys, the home-screen name, the Android widget picker). | 53 |
 | E | Look at each key whose English now says "Qariah(s)", and the Arabic the app shows today. Write a word in the last column only when the Arabic must change. | 97 |
 
