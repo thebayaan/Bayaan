@@ -7,7 +7,8 @@
 // with one line each, so the upstream file stays close to upstream:
 //
 //   qariahBootStarted(source)    first thing, before any await (also
-//                                applies services/qariahInitConfig.ts)
+//                                applies services/qariahInitConfig.ts; a
+//                                car boot first inits Sentry, #287)
 //   qariahBootStep(step)         in markBoot(), for every boot step
 //   qariahSlowBootThresholdMs()  the slow-cold-start budget
 //   qariahReportSlowColdStart()  the slow-cold-start watchdog body
@@ -34,6 +35,7 @@ import {initCatalogVersionPolling} from '@/services/catalogVersionPoll';
 // Qariah (Sprint 48, S48.6): the boot hook of the local notifications.
 import {startQariahNotifications} from '@/services/notifications/backgroundTask';
 import {DIAGNOSTIC_BUILD_FLAG} from '@/services/diagnostics/diagnostics';
+import {initSentryForCarRoot} from '@/services/diagnostics/sentryInit'; // @ai TECH_DEBT #287
 import {
   markBootStarted,
   markBootStep,
@@ -91,6 +93,9 @@ function readBootVersion(): {version: string; build: string} {
  * the runtime as car-first, and no later boot in it sets the sentinel.
  */
 export function qariahBootStarted(source: 'phone' | 'car' = 'phone'): void {
+  // @ai TECH_DEBT #287: a car-first process never loads app/_layout.tsx, where Sentry.init runs.
+  // First, so the boot's breadcrumbs and reports reach Sentry. Once per process (getClient).
+  if (source === 'car') guardHook('carRootSentry', initSentryForCarRoot);
   // Qariah's skips and overrides of the AppInitializer services (TECH_DEBT
   // #243), for every boot (a car boot too), before runBoot() can call
   // initialize(). Idempotent, so a retried boot can apply it again. A throw
@@ -107,8 +112,9 @@ export function qariahBootStarted(source: 'phone' | 'car' = 'phone'): void {
 
 // @ai Qariah (Sprint 46, Pass B review): the boot-not-completed sentinel is
 // for the phone boot only. The headless Android Auto root (CarRoot) can boot
-// first, has no Sentry, and Android can stop a car service process during the
-// boot: its sentinel would read as a phone hang on the next launch (#187).
+// first, and Android can stop a car service process during the boot: its
+// sentinel would read as a phone hang on the next launch (#187). (A car boot
+// has its own Sentry since TECH_DEBT #287: initSentryForCarRoot above.)
 let carRootBootsFirst = false;
 let sentinelActive = false;
 

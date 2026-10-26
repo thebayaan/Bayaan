@@ -8,11 +8,6 @@ import {
 } from './services/car/CarRoot';
 // Qariah: the call is below.
 import {defineQariahCatalogTask} from './services/notifications/backgroundTask';
-// Qariah (TECH_DEBT #287): the call is below.
-import {initSentry} from './services/diagnostics/sentryInit';
-
-// Qariah (TECH_DEBT #287): Sentry for both roots, before the car root can boot. Once per process.
-initSentry();
 
 // Android Auto starts this headless root when the phone app is not open, and
 // runs the keep-alive task while connected so JS timers keep running.
