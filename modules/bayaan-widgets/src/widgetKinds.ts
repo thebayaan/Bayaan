@@ -86,7 +86,8 @@ export function changedWidgetKinds(
   prev: WidgetSnapshot | null,
   next: WidgetSnapshot,
 ): WidgetKind[] {
-  if (!prev || prev.theme !== next.theme) return [...ALL_WIDGET_KINDS];
+  if (!prev || prev.theme !== next.theme || prev.language !== next.language)
+    return [...ALL_WIDGET_KINDS];
   return ALL_WIDGET_KINDS.filter(
     kind =>
       JSON.stringify(sliceFor(kind, prev)) !==

@@ -20,6 +20,8 @@ import {
   SnapshotInput,
 } from './buildSnapshot';
 import {isWidgetEnabled} from './enabledWidgets';
+// @ai Qariah (TECH_DEBT #357): widgets follow the app language.
+import {currentLanguage} from '@/i18n/language';
 
 const OPENING_WORDS = 6;
 const countsForToday = createCountDayTracker();
@@ -76,5 +78,6 @@ export function collectSnapshotInput(now: Date): SnapshotInput {
       return hasArtwork(file) ? file : null;
     },
     surahOfTheDayId: getSurahOfTheDay(now).id,
+    language: currentLanguage,
   };
 }
