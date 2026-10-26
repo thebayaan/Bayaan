@@ -128,7 +128,7 @@ These are the go/no-go criteria for a production promotion. They merge the earli
 10. No rise in the main-thread stall RATE vs the prior build: Android `cold_start_began` with `prev_process_main_thread_stalls` > 0 ÷ Android `cold_start_began` with `prev_process_watchdog_ran`, grouped by `prev_process_build` (not by the event's own build: after an update, the first cold start reports the old build's process) (or `main-thread-stall` events on builds before #217). The first build with #217 has no baseline, because the build before it sent events and no record. Do not use the count of Sentry events tagged `main_thread_stall_seen:true` as a rate: the tag stays on for the whole process, so it counts other events, and zero tagged events does not mean zero stalls
 11. Play vitals at each staged-rollout step: the user-perceived ANR rate stays below 0.47%, and the crash rate below 1.09%, for the candidate versionCode. Neither is above the current production versionCode in the same window. Otherwise, stop the ramp.
 12. PERF-01 to PERF-05, PERF-07 and the ROT-01 time bar pass on the Pixel 3 and on one iPhone.
-13. `node scripts/asc-phased-release.mjs status --require` exits 0 for the new iOS version: it has a phased release (TECH_DEBT #188). Run it before the version goes to App Store review. It exits 1 when the version has none, and `--allow-no-phased-release` passes it on purpose.
+13. For an App Store (production) submission only: `node scripts/asc-phased-release.mjs status --require` exits 0 for the new iOS version, because it has a phased release (TECH_DEBT #188). Run it before the version goes to App Store review. It exits 1 when the version has none, and 2 when the check could not run (a read error, a missing key); neither is a pass. A TestFlight public beta has no App Store version to submit, so this criterion does not apply to it. For a public beta, skip the check, or run it with `--allow-no-phased-release`: it then passes with a WARNING when no version is waiting. The same flag also passes a waiting version that has no phased release, on purpose, as a 100% release.
 14. When the minimum OS changed: the owner recorded a decision on DEV-02.
 15. The tester checklist (3a) passed, or the owner accepted each gap in writing.
 16. The owner closed the GATE 2 items that the release test plan lists.
@@ -149,7 +149,7 @@ Do these steps in this order:
 4. Run the **RC only** cases. Also run each "Run on the RC" list in the handoffs of the sprints since the last production release (`qariah-post-sprint` Step 6.6).
 5. Soak the candidate on internal testers. Then check the Stage 3 exit criteria (3c).
 6. Give the result to the owner. The promotion is an owner decision. A sprint run never promotes: `qariah-sprint-run` stops at the internal beta.
-7. Before the iOS version goes to App Store review, run `node scripts/asc-phased-release.mjs status --require` (exit 0 needed; criterion 13 of 3c).
+7. Before an iOS version goes to App Store review (production only, not a TestFlight public beta), run `node scripts/asc-phased-release.mjs status --require` (exit 0 needed; criterion 13 of 3c).
 8. At the promotion (public beta or production), publish the source mirror and check the privacy policy: `qariah-post-sprint` → "After GATE 2 — a public-beta or production release".
 
 Write the result in the release test plan (`planning/test-plan-<version>.md`, see the [template](#release-test-plan-template)): a verdict for each case id and one go/no-go line.

@@ -14,6 +14,13 @@
 // App Store version that is not released yet and refuses when one of them has
 // no phased-release record.
 //
+// Exit codes: 0 = pass, 1 = refused, 2 = the check did not run (a read error, a
+// missing key, a page that may hide a waiting version). A thrown error is always
+// exit 2: it must never look like a refusal.
+//
+// A TestFlight public beta has no App Store version. With no waiting version the
+// gate refuses, and --allow-no-phased-release turns that into a WARNING and a pass.
+//
 // This file has no network and no process exit, so a test can run it.
 
 // Apple's states for a version that is already out. Any other state, and any
@@ -70,23 +77,47 @@ export function parseArgs(argv) {
  *
  * `versions` is a list of {versionString, state, phased}. `phased` is the
  * phased-release record of the version, or null when there is none.
- * Returns {exitCode, lines}: 0 = pass, 1 = refuse. The caller prints `lines`
- * (to stderr when the exit code is not 0) and exits.
+ * `hasNextPage` is true when the list of versions has a page after this one.
+ * Returns {exitCode, lines}: 0 = pass, 1 = refuse, 2 = the check cannot say.
+ * The caller prints `lines` (to stderr when the exit code is not 0) and exits.
  */
-export function evaluateRequire(versions, {allowNone = false} = {}) {
+export function evaluateRequire(
+  versions,
+  {allowNone = false, hasNextPage = false} = {},
+) {
   const lines = [];
+
+  // A page with no released version and a next page: an older version that is
+  // not released yet may be on a later page. We did not read it, so we cannot
+  // say that every waiting version has a phased release.
+  if (hasNextPage && !versions.some(v => isReleasedState(v.state))) {
+    return didNotRun(
+      'the first page of versions has no released version and more pages exist, ' +
+        'so a waiting version may be on a page that was not read',
+    );
+  }
+
   const pending = versions.filter(v => !isReleasedState(v.state));
 
   if (pending.length === 0) {
     const newest = versions[0];
+    const none = `no App Store version is waiting for release${
+      newest ? ` (newest: ${newest.versionString}, state=${newest.state})` : ''
+    }.`;
+    if (allowNone) {
+      // A TestFlight public beta has no App Store version to submit.
+      lines.push(
+        `WARNING: ${none}`,
+        '  --allow-no-phased-release is set, so this check passes. There is no',
+        '  App Store version to check. This is right for a TestFlight public beta.',
+      );
+      return {exitCode: 0, lines};
+    }
     lines.push(
-      `REFUSED: no App Store version is waiting for release${
-        newest
-          ? ` (newest: ${newest.versionString}, state=${newest.state})`
-          : ''
-      }.`,
+      `REFUSED: ${none}`,
       '  Create the new version in App Store Connect, turn on "Phased Release for',
       '  Automatic Updates" on it, then run this check again.',
+      '  For a TestFlight public beta (no App Store submission), add --allow-no-phased-release.',
     );
     return {exitCode: 1, lines};
   }
@@ -125,4 +156,65 @@ export function evaluateRequire(versions, {allowNone = false} = {}) {
     '  To release to 100% on purpose, add --allow-no-phased-release.',
   );
   return {exitCode: 1, lines};
+}
+
+/** The verdict when the check could not run. Exit 2: never a pass, never a refusal. */
+export function didNotRun(reason) {
+  return {exitCode: 2, lines: [`the check did not run: ${reason}`]};
+}
+
+/** The text of a thrown value. A failed `fetch` keeps its reason in `cause`. */
+export function errorText(e) {
+  if (!(e instanceof Error)) return String(e);
+  const cause = e.cause && (e.cause.code || e.cause.message);
+  return cause ? `${e.message} (${cause})` : e.message;
+}
+
+/**
+ * Run the whole `status --require` check.
+ *
+ * `get(path)` returns {status, body} for a path under the API root. It may
+ * throw (no key, a network error, a body that is not JSON): any throw ends the
+ * check with exit 2, "the check did not run", and never with exit 1, which
+ * means "refused".
+ */
+export async function runRequire(get, {appId, allowNone = false} = {}) {
+  try {
+    const list = await get(
+      `apps/${appId}/appStoreVersions?filter[platform]=IOS&limit=10`,
+    );
+    if (list.status !== 200 || !Array.isArray(list.body?.data)) {
+      return didNotRun(
+        `cannot read the App Store versions (HTTP ${list.status})`,
+      );
+    }
+    const versions = [];
+    for (const v of list.body.data) {
+      const state = v.attributes.appStoreState ?? v.attributes.appVersionState;
+      let phased = null;
+      if (!isReleasedState(state)) {
+        const r = await get(
+          `appStoreVersions/${v.id}/appStoreVersionPhasedRelease`,
+        );
+        if (r.status === 200) {
+          phased = r.body?.data ?? null;
+        } else if (r.status !== 404) {
+          return didNotRun(
+            `cannot read the phased release of ${v.attributes.versionString} (HTTP ${r.status})`,
+          );
+        }
+      }
+      versions.push({
+        versionString: v.attributes.versionString,
+        state,
+        phased,
+      });
+    }
+    return evaluateRequire(versions, {
+      allowNone,
+      hasNextPage: Boolean(list.body.links?.next),
+    });
+  } catch (e) {
+    return didNotRun(errorText(e));
+  }
 }

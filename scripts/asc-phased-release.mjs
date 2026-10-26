@@ -22,8 +22,10 @@
 //
 // `status --require` exits 1 when an App Store version that is not released yet
 // has no phased release (it would go to 100% at once on approval). Add
-// --allow-no-phased-release to pass on purpose. Exit 2 = the check could not run.
-// The rules are in scripts/lib/asc-phased-gate.mjs.
+// --allow-no-phased-release to pass on purpose, and to pass with a WARNING when
+// no version is waiting (a TestFlight public beta). Exit 2 = the check could not
+// run (any error, or a page that may hide a waiting version); it is never a pass
+// and never a refusal. The rules are in scripts/lib/asc-phased-gate.mjs.
 //
 // Env (from .env.local): APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_ISSUER_ID,
 //   and ~/.appstoreconnect/private_keys/AuthKey_<KID>.p8
@@ -36,9 +38,10 @@ import {createSign} from 'node:crypto';
 import {ANDROID_PACKAGE_NAME, APP_STORE_ID} from './lib/app-ids.mjs';
 import {loadServiceAccount, mintPlayToken} from './lib/google-play-auth.mjs';
 import {
-  evaluateRequire,
-  isReleasedState,
+  didNotRun,
+  errorText,
   parseArgs,
+  runRequire,
 } from './lib/asc-phased-gate.mjs';
 
 const APP_ID = APP_STORE_ID;
@@ -55,28 +58,35 @@ const cmd = cli.cmd;
 const KID = process.env.APP_STORE_CONNECT_API_KEY_ID;
 const ISS = process.env.APP_STORE_CONNECT_ISSUER_ID;
 if (!KID || !ISS) {
-  console.error(
-    '❌ APP_STORE_CONNECT_API_KEY_ID / _ISSUER_ID not set (source .env.local)',
-  );
+  const why =
+    'APP_STORE_CONNECT_API_KEY_ID / _ISSUER_ID not set (source .env.local)';
+  console.error(cli.require ? `the check did not run: ${why}` : `❌ ${why}`);
   process.exit(2);
 }
-const key = readFileSync(
-  `${process.env.HOME}/.appstoreconnect/private_keys/AuthKey_${KID}.p8`,
-  'utf8',
-);
-const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
-const now = Math.floor(Date.now() / 1000);
-const unsigned = `${b64({alg: 'ES256', kid: KID, typ: 'JWT'})}.${b64({iss: ISS, iat: now, exp: now + 1200, aud: 'appstoreconnect-v1'})}`;
-const sig = createSign('SHA256')
-  .update(unsigned)
-  .sign({key, dsaEncoding: 'ieee-p1363'});
-const H = {
-  authorization: `Bearer ${unsigned}.${Buffer.from(sig).toString('base64url')}`,
-  'content-type': 'application/json',
-};
+// The key is read and the token signed at the first request, not at import.
+// `status --require` then catches a missing key like any other error (exit 2).
+let authHeaders = null;
+function headers() {
+  if (authHeaders) return authHeaders;
+  const key = readFileSync(
+    `${process.env.HOME}/.appstoreconnect/private_keys/AuthKey_${KID}.p8`,
+    'utf8',
+  );
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+  const now = Math.floor(Date.now() / 1000);
+  const unsigned = `${b64({alg: 'ES256', kid: KID, typ: 'JWT'})}.${b64({iss: ISS, iat: now, exp: now + 1200, aud: 'appstoreconnect-v1'})}`;
+  const sig = createSign('SHA256')
+    .update(unsigned)
+    .sign({key, dsaEncoding: 'ieee-p1363'});
+  authHeaders = {
+    authorization: `Bearer ${unsigned}.${Buffer.from(sig).toString('base64url')}`,
+    'content-type': 'application/json',
+  };
+  return authHeaders;
+}
 const asc = async (p, opts = {}) => {
   const r = await fetch(`https://api.appstoreconnect.apple.com/v1/${p}`, {
-    headers: H,
+    headers: headers(),
     ...opts,
   });
   const t = await r.text();
@@ -85,41 +95,16 @@ const asc = async (p, opts = {}) => {
 
 // status --require: the gate before a submit (TECH_DEBT #188). Read the recent
 // versions; each one that is not released yet needs a phased-release record.
-// A read error is exit 2, never a pass and never "NOT CONFIGURED".
+// Exit 0 = pass, 1 = refused, 2 = the check did not run. Any thrown error (no
+// key file, a network error, a body that is not JSON) is exit 2: it must never
+// look like a refusal. The rules and the error handling are in the lib.
 if (cli.require) {
-  const list = await asc(
-    `apps/${APP_ID}/appStoreVersions?filter[platform]=IOS&limit=10`,
-  );
-  if (list.status !== 200 || !Array.isArray(list.body?.data)) {
-    console.error(
-      `❌ cannot read the App Store versions (HTTP ${list.status}). The check did not run.`,
-    );
-    process.exit(2);
+  let verdict;
+  try {
+    verdict = await runRequire(asc, {appId: APP_ID, allowNone: cli.allowNone});
+  } catch (e) {
+    verdict = didNotRun(errorText(e));
   }
-  const versions = [];
-  for (const v of list.body.data) {
-    const state = v.attributes.appStoreState ?? v.attributes.appVersionState;
-    let phasedRecord = null;
-    if (!isReleasedState(state)) {
-      const r = await asc(
-        `appStoreVersions/${v.id}/appStoreVersionPhasedRelease`,
-      );
-      if (r.status === 200) {
-        phasedRecord = r.body?.data ?? null;
-      } else if (r.status !== 404) {
-        console.error(
-          `❌ cannot read the phased release of ${v.attributes.versionString} (HTTP ${r.status}). The check did not run.`,
-        );
-        process.exit(2);
-      }
-    }
-    versions.push({
-      versionString: v.attributes.versionString,
-      state,
-      phased: phasedRecord,
-    });
-  }
-  const verdict = evaluateRequire(versions, {allowNone: cli.allowNone});
   (verdict.exitCode === 0 ? console.log : console.error)(
     verdict.lines.join('\n'),
   );
