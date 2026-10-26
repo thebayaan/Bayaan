@@ -61,7 +61,8 @@ export {localDay};
 // "continue listening" at its time. A day is taken when the app posted a
 // notice that day (`lastNotifiedDay`), or when a scheduled notice falls on it.
 // - The app posts nothing on a taken day (`scheduledNoticeOnDay`); the
-//   recitations come again at the next check.
+//   recitations come again at the next check. After
+//   `CATALOG_NOTICE_HOLD_CAP_DAYS` of waits, they post on a taken day too.
 // - "Continue listening" moves to the next day, at the same local time, when
 //   its day is a Friday with the Al-Kahf reminder on, or the day of the app's
 //   notice (`continueNoticeTime`). The Al-Kahf reminder never moves: it is the
@@ -91,6 +92,37 @@ export interface ScheduledNoticeDayInput {
 export function scheduledNoticeOnDay(input: ScheduledNoticeDayInput): boolean {
   if (input.kahfFridayOn && isKahfDay(input.now)) return true;
   return input.continueNoticeDays.includes(localDay(input.now));
+}
+
+/**
+ * A catalog notice that taken days have held back for this many days or more
+ * posts on a taken day too (review of Sprint 51, Lane N). Without the cap, a
+ * user who opens the app only on Fridays, with Al-Kahf on, never gets one.
+ * The app still posts at most one notice that day (`lastNotifiedDay`).
+ */
+export const CATALOG_NOTICE_HOLD_CAP_DAYS = 7;
+
+const LOCAL_DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** The calendar days from the local day `from` to `to` (`YYYY-MM-DD`), or null. */
+export function daysBetweenLocalDays(from: string, to: string): number | null {
+  const a = LOCAL_DAY_PATTERN.exec(from);
+  const b = LOCAL_DAY_PATTERN.exec(to);
+  if (!a || !b) return null;
+  // Noon, so that a change to or from summer time does not change the count.
+  const start = new Date(+a[1], +a[2] - 1, +a[3], 12).getTime();
+  const end = new Date(+b[1], +b[2] - 1, +b[3], 12).getTime();
+  return Math.round((end - start) / (24 * 60 * 60_000));
+}
+
+/** The catalog notice first held back on `heldSince` has waited long enough. */
+export function holdCapReached(
+  heldSince: string | null,
+  todayLocal: string,
+): boolean {
+  if (heldSince === null) return false;
+  const days = daysBetweenLocalDays(heldSince, todayLocal);
+  return days !== null && days >= CATALOG_NOTICE_HOLD_CAP_DAYS;
 }
 
 export interface ContinueNoticeDayRules {

@@ -4,7 +4,11 @@
 // does not save) → post → record today.
 import type {Reciter, Rewayat} from '@/data/reciterData';
 import {whatsNewCandidate} from '../announcement';
-import {runCatalogCheck, type CatalogCheckDeps} from '../catalogCheck';
+import {
+  CATALOG_NOTICE_HELD_SINCE_KEY,
+  runCatalogCheck,
+  type CatalogCheckDeps,
+} from '../catalogCheck';
 import {
   CATALOG_SNAPSHOT_KEY,
   createCatalogSnapshotStore,
@@ -135,6 +139,7 @@ function device(
       holdout: false,
       notifier,
       snapshotStore: createCatalogSnapshotStore(storage),
+      heldSinceStorage: storage,
       prefs,
       now,
       ...extra,
@@ -506,5 +511,66 @@ describe('one notice a day in total (TECH_DEBT #328)', () => {
     expect(taken.status).toBe('not_posted');
     const next = await d.check(WITH_NEW, DAY3, continueDays);
     expect(next.status).toBe('posted');
+  });
+
+  describe('the cap of a held catalog notice (CATALOG_NOTICE_HOLD_CAP_DAYS)', () => {
+    const NEXT_FRIDAY = new Date(2026, 9, 30, 15, 0);
+    const heldSince = (d: ReturnType<typeof device>) =>
+      d.storage.data.get(CATALOG_NOTICE_HELD_SINCE_KEY);
+
+    it('held Friday after Friday: it posts on the second Friday', async () => {
+      const d = await deviceWithBaseline();
+      const first = await d.check(WITH_NEW, FRIDAY_1500, noContinue);
+      expect(first.status).toBe('not_posted');
+      expect(heldSince(d)).toBe('2026-10-23');
+
+      const second = await d.check(WITH_NEW, NEXT_FRIDAY, noContinue);
+      expect(second.status).toBe('posted');
+      expect(second.posted?.type).toBe('new_recitation');
+      expect(d.notifier.schedule).toHaveBeenCalledTimes(1);
+      // The post ends the wait.
+      expect(heldSince(d)).toBeUndefined();
+    });
+
+    it('a second hold keeps the first day', async () => {
+      const d = await deviceWithBaseline();
+      await d.check(WITH_NEW, FRIDAY_0700, noContinue);
+      // The same Friday, later: still held, and the day stays the first one.
+      await d.check(WITH_NEW, FRIDAY_1500, noContinue);
+      // Six days later (a Thursday with a "continue listening" notice): held.
+      const thursday = new Date(2026, 9, 29, 15, 0);
+      const sixDays = await d.check(WITH_NEW, thursday, {
+        continueNoticeDays: () => ['2026-10-29'],
+      });
+      expect(sixDays.status).toBe('not_posted');
+      expect(heldSince(d)).toBe('2026-10-23');
+    });
+
+    it('the cap still posts at most one app notice that day', async () => {
+      const d = await deviceWithBaseline();
+      await d.check(WITH_NEW, FRIDAY_1500, noContinue);
+      d.prefs.state.lastNotifiedDay = '2026-10-30';
+      const second = await d.check(WITH_NEW, NEXT_FRIDAY, noContinue);
+      expect(second.status).toBe('not_posted');
+      expect(d.notifier.schedule).not.toHaveBeenCalled();
+    });
+
+    it('a recitation that arrives on a Thursday, and the app opens on Saturday: it posts on Saturday, as before', async () => {
+      const d = await deviceWithBaseline();
+      const saturday = await d.check(WITH_NEW, SATURDAY, noContinue);
+      expect(saturday.status).toBe('posted');
+      expect(heldSince(d)).toBeUndefined();
+    });
+
+    it('a check with nothing held back removes the day', async () => {
+      const d = await deviceWithBaseline();
+      await d.check(WITH_NEW, FRIDAY_1500, noContinue);
+      expect(heldSince(d)).toBe('2026-10-23');
+      // The user turned the type off: nothing waits now.
+      d.prefs.state.new_recitation = false;
+      const off = await d.check(WITH_NEW, SATURDAY, noContinue);
+      expect(off.heldBackKeys).toEqual([]);
+      expect(heldSince(d)).toBeUndefined();
+    });
   });
 });

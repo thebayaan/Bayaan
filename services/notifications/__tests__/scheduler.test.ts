@@ -13,9 +13,12 @@ import {
   buildRecitationCandidates,
   continueListeningCandidate,
   continueListeningTrigger,
+  CATALOG_NOTICE_HOLD_CAP_DAYS,
   KAHF_JS_WEEKDAY,
   continueNoticeTime,
+  daysBetweenLocalDays,
   heldBackKeys,
+  holdCapReached,
   isKahfDay,
   kahfFridayCandidate,
   localDay,
@@ -541,6 +544,24 @@ describe('one notice a day in total (TECH_DEBT #328)', () => {
         ),
       ),
     ).toBe('2026-10-24');
+  });
+
+  it('daysBetweenLocalDays counts calendar days, also across summer time', () => {
+    expect(daysBetweenLocalDays('2026-10-23', '2026-10-30')).toBe(7);
+    expect(daysBetweenLocalDays('2026-10-23', '2026-10-23')).toBe(0);
+    // A month end and the end of summer time in Europe (2026-10-25).
+    expect(daysBetweenLocalDays('2026-10-24', '2026-11-02')).toBe(9);
+    expect(daysBetweenLocalDays('2026-10-30', '2026-10-23')).toBe(-7);
+    expect(daysBetweenLocalDays('bad', '2026-10-23')).toBeNull();
+  });
+
+  it('holdCapReached: from CATALOG_NOTICE_HOLD_CAP_DAYS (7) days after the first hold', () => {
+    expect(CATALOG_NOTICE_HOLD_CAP_DAYS).toBe(7);
+    expect(holdCapReached(null, '2026-10-30')).toBe(false);
+    expect(holdCapReached('2026-10-23', '2026-10-29')).toBe(false);
+    expect(holdCapReached('2026-10-23', '2026-10-30')).toBe(true);
+    expect(holdCapReached('2026-10-23', '2026-11-06')).toBe(true);
+    expect(holdCapReached('not a day', '2026-10-30')).toBe(false);
   });
 });
 
