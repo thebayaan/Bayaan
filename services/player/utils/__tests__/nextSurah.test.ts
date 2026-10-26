@@ -1,5 +1,5 @@
 // @ai Qariah (GitHub #557): the surah that plays when the queue ends.
-import {nextSurahId} from '../nextSurah';
+import {isSurahRun, nextSurahId} from '../nextSurah';
 
 describe('nextSurahId (#557)', () => {
   it('gives the next surah when the rewayah has it', () => {
@@ -36,5 +36,31 @@ describe('nextSurahId (#557)', () => {
   it('continues after a surah that is not in the list', () => {
     // A surah played from another source; the next one that the rewayah has.
     expect(nextSurahId(10, [1, 12, 20])).toBe(12);
+  });
+});
+
+describe('isSurahRun (#557, PR #700 review)', () => {
+  const all = Array.from({length: 114}, (_, i) => i + 1);
+
+  it('a single surah is a run', () => {
+    expect(isSurahRun([36], all)).toBe(true);
+  });
+
+  it('consecutive surahs of the rewayah are a run, across surahs it does not have', () => {
+    expect(isSurahRun([1, 18, 36], [1, 18, 36, 67])).toBe(true);
+  });
+
+  it('the reciter profile queue (78 to 114, then 1 to 77) is a run', () => {
+    const queue = [...all.slice(77), ...all.slice(0, 77)];
+    expect(isSurahRun(queue, all)).toBe(true);
+  });
+
+  it('a playlist of one reciter (36, 55, 56, 67) is not a run', () => {
+    expect(isSurahRun([36, 55, 56, 67], all)).toBe(false);
+  });
+
+  it('a sorted (descending) list and a repeated surah are not runs', () => {
+    expect(isSurahRun([3, 2, 1], all)).toBe(false);
+    expect(isSurahRun([2, 2], all)).toBe(false);
   });
 });

@@ -23,26 +23,41 @@ jest.mock('@/services/dataService', () => ({
     id >= 1 && id <= 114 ? {id, name: `Surah ${id}`} : undefined,
 }));
 
-// The surahs with a download: generateSmartAudioUrl gives the local file.
+// The surahs with a download: createTrack gives the local file (generateSmartAudioUrl).
 const mockDownloaded = new Set<string>();
-jest.mock('@/utils/audioUtils', () => ({
-  generateSmartAudioUrl: (
-    reciter: {id: string},
-    surahId: string,
+/** Runs inside createTrack's await: a test can change the queue there. */
+const mockDuringCreate = {run: () => undefined as void};
+const mockCreateTrack = jest.fn(
+  async (
+    reciter: {id: string; name: string},
+    surah: {id: number; name: string},
     rewayatId: string,
-  ) =>
-    mockDownloaded.has(surahId)
-      ? `file:///Documents/${reciter.id}-${surahId}.mp3`
-      : `https://cdn.example.com/${reciter.id}/${rewayatId}/${surahId}.mp3`,
+  ) => {
+    mockDuringCreate.run();
+    return {
+      id: `${reciter.id}-${surah.id}`,
+      url: mockDownloaded.has(String(surah.id))
+        ? `file:///Documents/${reciter.id}-${surah.id}.mp3`
+        : `https://cdn.example.com/${reciter.id}/${rewayatId}/${surah.id}.mp3`,
+      title: surah.name,
+      artist: reciter.name,
+      artwork: 'https://cdn.example.com/photo.jpg',
+      surahId: String(surah.id),
+      reciterId: reciter.id,
+      reciterName: reciter.name,
+      duration: 0,
+      rewayatId,
+    };
+  },
+);
+jest.mock('@/utils/track', () => ({
+  createTrack: (...args: Parameters<typeof mockCreateTrack>) =>
+    mockCreateTrack(...args),
 }));
 
 const mockNetwork = {isOnline: true};
 jest.mock('@/store/networkStore', () => ({
   useNetworkStore: {getState: () => mockNetwork},
-}));
-
-jest.mock('@/utils/artworkUtils', () => ({
-  getReciterArtwork: () => 'https://cdn.example.com/photo.jpg',
 }));
 
 import {queueNextSurah} from '../queueNextSurah';
@@ -51,9 +66,11 @@ function rewayah(id: string, surahList: number[]) {
   return {id, reciter_id: 'r1', surah_list: surahList};
 }
 
+const ALL_SURAHS = Array.from({length: 114}, (_, i) => i + 1);
+
 function track(surahId: string, extra: Partial<Track> = {}): Track {
   return {
-    id: `r1:${surahId}`,
+    id: `r1-${surahId}`,
     url: `https://cdn.example.com/r1/hafs/${surahId}.mp3`,
     title: `Surah ${surahId}`,
     artist: 'Reciter One',
@@ -80,6 +97,8 @@ function appended(): Track {
 describe('queueNextSurah (#557)', () => {
   beforeEach(() => {
     mockState.addToQueue = jest.fn(() => Promise.resolve());
+    mockCreateTrack.mockClear();
+    mockDuringCreate.run = () => undefined;
     mockDownloaded.clear();
     mockNetwork.isOnline = true;
     for (const key of Object.keys(mockReciters)) delete mockReciters[key];
@@ -88,22 +107,33 @@ describe('queueNextSurah (#557)', () => {
       name: 'Reciter One',
       rewayat: [rewayah('hafs', [1, 2, 78, 79, 114]), rewayah('warsh', [1, 3])],
     };
+    mockReciters.r2 = {
+      id: 'r2',
+      name: 'Reciter Two',
+      rewayat: [rewayah('r2-hafs', ALL_SURAHS)],
+    };
   });
 
-  it('appends the next surah by the same reciter and rewayah', async () => {
+  it('a one-surah play continues: it appends the next surah, built by createTrack', async () => {
     setQueue([track('78')]);
 
     await expect(queueNextSurah()).resolves.toBe(true);
 
+    expect(mockCreateTrack).toHaveBeenCalledWith(
+      expect.objectContaining({id: 'r1'}),
+      {id: 79, name: 'Surah 79'},
+      'hafs',
+    );
     expect(appended()).toEqual({
-      id: 'r1:79',
+      id: 'r1-79',
       url: 'https://cdn.example.com/r1/hafs/79.mp3',
       title: 'Surah 79',
       artist: 'Reciter One',
-      reciterId: 'r1',
       artwork: 'https://cdn.example.com/photo.jpg',
       surahId: '79',
+      reciterId: 'r1',
       reciterName: 'Reciter One',
+      duration: 0,
       rewayatId: 'hafs',
     });
   });
@@ -134,15 +164,65 @@ describe('queueNextSurah (#557)', () => {
     expect(mockState.addToQueue).not.toHaveBeenCalled();
   });
 
-  it('skips a surah that the queue already played', async () => {
-    setQueue([track('79'), track('1'), track('78')]);
+  it('a reciter-profile queue (78 to 114, then 1 to 77) stops after its last item: it holds every surah', async () => {
+    setQueue([track('78'), track('79'), track('114'), track('1'), track('2')]);
+    await expect(queueNextSurah()).resolves.toBe(false);
+  });
+
+  it('a run that wrapped continues where the rewayah has a surah that the queue does not hold', async () => {
+    setQueue([track('79'), track('114'), track('1')]);
+    await queueNextSurah();
+    expect(appended().surahId).toBe('2');
+  });
+
+  it('a queue that the continuation built (78, 79) continues', async () => {
+    setQueue([track('78'), track('79')]);
     await queueNextSurah();
     expect(appended().surahId).toBe('114');
   });
 
-  it('stops when the queue already holds every later surah', async () => {
-    setQueue([track('78'), track('79'), track('114'), track('1'), track('2')]);
+  // PR #700 review: the owner asked for a single surah play, not for every queue.
+  it('a two-reciter playlist stops at its end', async () => {
+    setQueue([
+      track('36', {reciterId: 'r2', rewayatId: 'r2-hafs'}),
+      track('78'),
+    ]);
     await expect(queueNextSurah()).resolves.toBe(false);
+    expect(mockState.addToQueue).not.toHaveBeenCalled();
+  });
+
+  it('a curated-playlist Play All (one reciter, 36, 55, 56, 67) stops at its end', async () => {
+    const r2 = {reciterId: 'r2', rewayatId: 'r2-hafs'};
+    setQueue([
+      track('36', r2),
+      track('55', r2),
+      track('56', r2),
+      track('67', r2),
+    ]);
+    await expect(queueNextSurah()).resolves.toBe(false);
+    expect(mockState.addToQueue).not.toHaveBeenCalled();
+  });
+
+  it('a profile list sorted in descending order stops at its end', async () => {
+    setQueue([track('114'), track('79'), track('78')]);
+    await expect(queueNextSurah()).resolves.toBe(false);
+  });
+
+  it('a queue of two rewayat of the same reciter stops at its end', async () => {
+    setQueue([track('1', {rewayatId: 'warsh'}), track('78')]);
+    await expect(queueNextSurah()).resolves.toBe(false);
+  });
+
+  it('a queue with an upload stops at its end', async () => {
+    setQueue([track('1', {isUserUpload: true}), track('2')]);
+    await expect(queueNextSurah()).resolves.toBe(false);
+  });
+
+  it('(safety) the queue changed during createTrack: nothing is appended', async () => {
+    setQueue([track('78')]);
+    mockDuringCreate.run = () => setQueue([track('1')]);
+    await expect(queueNextSurah()).resolves.toBe(false);
+    expect(mockState.addToQueue).not.toHaveBeenCalled();
   });
 
   it('does not continue an upload', async () => {

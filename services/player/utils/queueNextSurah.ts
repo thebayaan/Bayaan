@@ -6,10 +6,9 @@ import type {Rewayat, Reciter} from '@/data/reciterData';
 import type {Track} from '@/types/audio';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {getReciterByIdSync, getSurahById} from '@/services/dataService';
-import {generateSmartAudioUrl} from '@/utils/audioUtils';
-import {getReciterArtwork} from '@/utils/artworkUtils';
+import {createTrack} from '@/utils/track';
 import {useNetworkStore} from '@/store/networkStore';
-import {nextSurahId} from './nextSurah';
+import {isSurahRun, nextSurahId} from './nextSurah';
 
 /** The rewayah of the track; with no rewayah id, only a reciter's single rewayah. */
 function rewayahOf(
@@ -24,11 +23,18 @@ function rewayahOf(
  * Appends the next surah by the reciter and rewayah of the last queue item.
  * Returns true when it appended a track; the caller then skips to it.
  *
- * Returns false (the player stops, as before) when the current track is not
- * the last queue item (a real queue item plays first), when it is an upload
- * or has no surah, when the catalog does not know the reciter or the rewayah,
- * after the rewayah's last surah, and offline when the next surah is not
- * downloaded.
+ * It continues only a play of one reciter's surahs in surah order: a single
+ * surah, or a run as the reciter profile queues it. The player keeps no queue
+ * source, so the queue itself decides. Returns false (the player stops, as
+ * before):
+ * - when the current track is not the last queue item (a real queue item plays first);
+ * - when a queue track is an upload, has no surah, or has another reciter or
+ *   rewayah (a user playlist, a curated playlist, Loved, a mixed queue);
+ * - when the queue is not a run of the rewayah's surahs (a curated Play All
+ *   with one reciter, a sorted or filtered profile list);
+ * - when the catalog does not know the reciter or the rewayah;
+ * - after the rewayah's last surah;
+ * - offline, when the next surah is not downloaded.
  */
 export async function queueNextSurah(): Promise<boolean> {
   const {queue, addToQueue} = usePlayerStore.getState();
@@ -41,50 +47,41 @@ export async function queueNextSurah(): Promise<boolean> {
   const rewayah = rewayahOf(reciter, last.rewayatId);
   if (!rewayah) return false;
 
-  const queued = new Set(
-    queue.tracks
-      .filter(
-        t =>
-          !t.isUserUpload &&
-          t.reciterId === reciter.id &&
-          rewayahOf(reciter, t.rewayatId)?.id === rewayah.id,
-      )
-      .map(t => Number(t.surahId)),
+  const oneRecitation = queue.tracks.every(
+    t =>
+      !t.isUserUpload &&
+      !!t.surahId &&
+      t.reciterId === reciter.id &&
+      rewayahOf(reciter, t.rewayatId)?.id === rewayah.id,
   );
+  if (!oneRecitation) return false;
+  const available = rewayah.surah_list ?? [];
+  const queueSurahs = queue.tracks.map(t => Number(t.surahId));
+  if (!isSurahRun(queueSurahs, available)) return false;
+
   const next = nextSurahId(
     Number(last.surahId),
-    rewayah.surah_list ?? [],
-    queued,
+    available,
+    new Set(queueSurahs),
   );
   if (next === null) return false;
   const surah = getSurahById(next);
   if (!surah) return false;
 
-  let url: string;
+  let track: Track;
   try {
-    url = generateSmartAudioUrl(reciter, String(next), rewayah.id);
+    track = await createTrack(reciter, surah, rewayah.id);
   } catch {
     // generateAudioUrl() throws when the rewayah is not in the catalog.
     return false;
   }
   // Offline, a stream cannot play: stop, as at the end of the queue, and do not queue (and persist) a
   // surah that cannot play. A downloaded next surah (a local file) still plays.
-  if (!useNetworkStore.getState().isOnline && /^https?:/.test(url)) {
+  if (!useNetworkStore.getState().isOnline && /^https?:/.test(track.url)) {
     return false;
   }
-
-  const track: Track = {
-    id: `${reciter.id}:${next}`,
-    url,
-    title: surah.name,
-    artist: reciter.name,
-    reciterId: reciter.id,
-    artwork: getReciterArtwork(reciter),
-    surahId: String(next),
-    reciterName: reciter.name,
-    rewayatId: rewayah.id,
-  };
-  // No await before this point: the queue that was read is the queue that grows.
+  // The await above: append only to the queue that was read.
+  if (usePlayerStore.getState().queue.tracks !== queue.tracks) return false;
   await addToQueue([track]);
   return true;
 }
