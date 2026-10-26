@@ -10,7 +10,7 @@ import {
   View,
   Text,
   FlatList,
-  useWindowDimensions,
+  Dimensions,
   ViewToken,
   Pressable,
 } from 'react-native';
@@ -53,6 +53,8 @@ import {useTranslation} from 'react-i18next';
 import {appLayoutDirection} from '@/utils/rtl';
 // @ai-end
 
+const {width: SCREEN_WIDTH} = Dimensions.get('window');
+
 const DhikrPage = React.memo(function DhikrPage({
   dhikr,
   isSaved,
@@ -62,9 +64,8 @@ const DhikrPage = React.memo(function DhikrPage({
   isSaved: boolean;
   onSaveToggle: () => void;
 }) {
-  const {width: screenWidth} = useWindowDimensions(); // @ai TECH_DEBT #278
   return (
-    <View style={{width: screenWidth, flex: 1}}>
+    <View style={{width: SCREEN_WIDTH, flex: 1}}>
       <DhikrReader
         dhikr={dhikr}
         isSaved={isSaved}
@@ -99,7 +100,6 @@ const DhikrReaderScreen: React.FC = () => {
   const {theme} = useTheme();
   const {t} = useTranslation('home');
   const insets = useSafeAreaInsets();
-  const {width: screenWidth} = useWindowDimensions(); // TECH_DEBT #278
   const styles = useMemo(() => createStyles(theme), [theme]);
   const headerHeight = useHeaderHeight();
   // Glass headers are transparent, so content is padded below them. The
@@ -387,11 +387,11 @@ const DhikrReaderScreen: React.FC = () => {
 
   const getItemLayout = useCallback(
     (_: unknown, index: number) => ({
-      length: screenWidth,
-      offset: screenWidth * index,
+      length: SCREEN_WIDTH,
+      offset: SCREEN_WIDTH * index,
       index,
     }),
-    [screenWidth],
+    [],
   );
 
   const renderItem = useCallback(
@@ -461,7 +461,7 @@ const DhikrReaderScreen: React.FC = () => {
             removeClippedSubviews={true}
             initialNumToRender={1}
             decelerationRate="fast"
-            snapToInterval={screenWidth}
+            snapToInterval={SCREEN_WIDTH}
             snapToAlignment="start"
           />
         </View>

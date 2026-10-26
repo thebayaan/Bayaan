@@ -38,10 +38,23 @@ const ALLOWED: Record<string, string> = {
   'styles/theme.ts': 'type imports only',
   // MAX_PLAYER_CONTENT_HEIGHT, the only value from the read, has no consumer.
   'utils/constants.ts': 'the value has no consumer',
-  // The documented phone-portrait snapshot plus a live Dimensions subscription;
-  // the reader views get live metrics from getMushafLayout()/useMushafLayout().
-  'components/mushaf/constants.ts': 'snapshot API; readers pass live metrics',
+  // The phone-portrait snapshot. Some readers still use the snapshot
+  // PAGE_PADDING_TOP / PAGE_PADDING_BOTTOM (reading/ReadingPageView.tsx,
+  // qcf/QCFPage.tsx). The reader rarely loads in landscape, so we accept it.
+  'components/mushaf/constants.ts':
+    'snapshot paddings in ReadingPageView and QCFPage; accepted',
+  // The horizontal paged FlatList has no key: with a live width, a turn shows
+  // a page between two (and Play All dispatches swipedTo).
+  'app/(tabs)/(a.home)/adhkar/[superId]/[dhikrId].tsx':
+    'hidden in Qariah (adhkar: false); upstream fix needs the orientation key remount (CLAUDE.md RN gotchas)',
+  'app/(tabs)/(a.home)/adhkar/saved/[dhikrId].tsx':
+    'hidden in Qariah (adhkar: false); upstream fix needs the orientation key remount (CLAUDE.md RN gotchas)',
 };
+
+const NEW_READ_HELP =
+  'A new module-level window read. If it came from upstream: add an ALLOWED ' +
+  'line with a reason; do not edit the upstream file. If it is Qariah code: ' +
+  'read the size in render (useWindowDimensions()) or when the value is used.';
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -118,7 +131,9 @@ describe('window size reads (TECH_DEBT #278)', () => {
     const unexpected = Object.entries(found)
       .filter(([file]) => !(file in ALLOWED))
       .map(([file, lines]) => `${file}:${lines.join(',')}`);
-    expect(unexpected).toEqual([]);
+    if (unexpected.length) {
+      throw new Error(`${NEW_READ_HELP}\n${unexpected.join('\n')}`);
+    }
   });
 
   // This also proves that the scan finds a module-load read.
