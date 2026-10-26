@@ -121,7 +121,7 @@ them. **Detection is cloud + durable; remediation is local + device-gated.**
 
 | Job | Script | What it files |
 |---|---|---|
-| `sentry` | `scripts/sentry-triage.mjs` | NEW production crash-class issues (error/fatal), deduped, capped, with device/OS/release breakdown + correlation note. Labels: `sentry` `bug` `severity:*`. |
+| `sentry` | `scripts/sentry-triage.mjs` | NEW production crash-class issues (error/fatal), deduped, capped, with device/OS/release breakdown + correlation note. A warning-level message issue whose events all come from lab devices (`scripts/lib/lab-exclusion.mjs`) is skipped; a mixed one gets a "Lab devices: n of m events" line (`scripts/lib/triage-lab-gate.mjs`, #646). Crashes are never gated. Labels: `sentry` `bug` `severity:*`. |
 | `posthog` | `scripts/posthog-triage.mjs` | PRODUCT-HEALTH regressions that never crash. Labels: `posthog` `investigate`/`regression` `severity:*`. |
 | `playstore` | `scripts/play-vitals-triage.mjs` | Android **ANR + native CRASH** issues pulled from the **Google Play Developer Reporting API** — the kernel-level / pre-JS-bridge / OEM-killed hangs Sentry can't see. Each issue carries the distinct-user count, the device/OEM + API-level spread, and the main-thread head of a sample thread dump. Labels: `play-store` `anr`/`crash` `investigate` `severity:*`. |
 | `play-reviews` | `scripts/play-reviews-triage.mjs` | Google Play user reviews (≤3★ with text, or any explicit feature ask). Labels: `play-store` `user-review` `bug`/`enhancement` `severity:*` `android`. |

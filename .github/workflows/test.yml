@@ -1,13 +1,24 @@
 name: Test
 
-# Inherited from Bayaan, where the branches are main/develop. Qariah's are
-# qariah-main and release/**, so this gate silently never ran on this fork —
-# which is how a test importing an undeclared dependency sat unnoticed.
+# Qariah branches: upstream's main/develop never run on the fork.
+# A merge to qariah-main does not run it again: main-check.yml calls it on the
+# qariah-main head three times a day (2026-10-25, to save Actions minutes).
 on:
+  workflow_call:
   push:
-    branches: [qariah-main, 'release/**', 'hotfix/**']
+    branches: ['release/**', 'hotfix/**']
+    paths-ignore:
+      # Docs-only changes: no check reads them.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
   pull_request:
     branches: [qariah-main, 'release/**', 'hotfix/**']
+    paths-ignore:
+      # Docs-only changes: no check reads them.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
 
 permissions:
   contents: read
@@ -27,7 +38,10 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
+          # @ai-start
+          # >= 22.13: the *.alldbs suites read the words DBs with node:sqlite.
           node-version: 24
+          # @ai-end
           cache: npm
 
       - name: Install dependencies
@@ -36,12 +50,25 @@ jobs:
       - name: Jest
         # jest-expo eagerly loads Metro's transform cache; the default ~1.7 GB
         # heap is enough today but very tight. Match lint.yml's bump for headroom.
+        # @ai-start
+        # BAYAAN_OVERLAY_DB_DIR=bundled also runs the *.alldbs suites on the
+        # bundled words DBs (every verse of every rewayah, a few minutes);
+        # test-utils/__tests__/allDbSuitesInCi.test.ts fails if they can't run.
+        # @ai-end
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-        run: npm run test:ci
+          BAYAAN_OVERLAY_DB_DIR: bundled # @ai
+          EVENT: ${{ github.event_name }}
+        # A private-repo runner has 2 cores.
+        # Qariah: a pull request skips the *.alldbs suites and their CI guard
+        # (about half of the Jest time); main-check.yml runs them on qariah-main.
+        run: |
+          if [ "$EVENT" = pull_request ]; then
+            set -- --testPathIgnorePatterns /node_modules/ '\.alldbs\.' allDbSuitesInCi
+          fi
+          npm run test:ci -- --maxWorkers=2 "$@"
 
-      # The scripts/ tests that use node:test (*.test.mjs). Jest does not
-      # collect .mjs files, so without this step they never run in CI.
+      # Jest does not collect the node:test *.test.mjs files (TECH_DEBT #175).
       - name: Script tests (node --test)
         if: success() || failure()
-        run: node --test scripts/__tests__/*.test.mjs
+        run: npm run test:scripts

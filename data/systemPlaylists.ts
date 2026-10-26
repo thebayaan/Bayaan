@@ -2,23 +2,22 @@
  * System Playlists - Curated playlists shipped with the app.
  * These are read-only playlists that provide themed collections of Quranic recitations.
  *
- * Qariah-curated: items carry reciterId so each tile plays a specific
- * Qariah-catalog recitation rather than falling through to the user's default.
- * Sprint 12/13/14 curation work. Sprint 14 round-3 added Al-A'raf to Surahs
- * of the Prophets; Sprint 12 D2 expanded Stories of the Prophets 6→13.
- *
- * Sprint 25 (#283) — converted to `getSystemPlaylists()` factory so
- * `branding.appName` resolves at call time (not module load). Qariah's
- * curated reciterIds + expanded surah lists preserved verbatim inside
- * the factory.
+ * The data lives behind `getSystemPlaylists()` (not a top-level const) so that
+ * brand strings inside the array — e.g. the "Bayaan Essentials" trending tile —
+ * resolve `branding.appName` at call time. Top-level const arrays evaluate
+ * before any `branding` resolution, baking the upstream brand name into the
+ * bundle.
  */
 
 import branding from '@/config/branding';
+// @ai-start
+import i18n from '@/i18n';
+// @ai-end
 
 export interface SystemPlaylistItem {
   surahId: number;
   reciterId?: string; // Optional - if not provided, user chooses reciter
-  rewayatId?: string; // Optional - if not provided, default rewayat is used
+  rewayatId?: string; // Optional - if not provided, use default rewayat
 }
 
 export interface SystemPlaylist {
@@ -26,10 +25,10 @@ export interface SystemPlaylist {
   title: string;
   subtitle?: string;
   description: string;
-  backgroundColor: string; // Solid color
+  backgroundColor: string;
   type: 'surah-only' | 'fully-curated';
   items: SystemPlaylistItem[];
-  heightMultiplier: 1 | 2; // 1 for single row, 2 for double row
+  heightMultiplier: number;
   column: 'left' | 'right';
   order: number;
 }
@@ -39,6 +38,7 @@ export interface SystemPlaylist {
  * inside the array resolve `branding.appName` at call time.
  * Total: 12 playlists (6 per column).
  */
+// @ai-start
 export function getSystemPlaylists(): SystemPlaylist[] {
   return [
     // ========== LEFT COLUMN ==========
@@ -46,9 +46,10 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Time-based: Morning Reflections
     {
       id: 'morning-reflections',
-      title: 'Morning Reflections',
-      description:
-        'Start your day with uplifting surahs that inspire gratitude and hope',
+      title: i18n.t('content:systemPlaylists.morningReflections.title'),
+      description: i18n.t(
+        'content:systemPlaylists.morningReflections.description',
+      ),
       backgroundColor: '#F59E0B', // Warm amber
       type: 'surah-only',
       items: [
@@ -67,10 +68,9 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Duration: Quick Listen
     {
       id: 'quick-listen',
-      title: 'Quick Listen',
-      subtitle: '5-15 minutes',
-      description:
-        'Perfect for short listening sessions during your commute or breaks',
+      title: i18n.t('content:systemPlaylists.quickListen.title'),
+      subtitle: i18n.t('content:systemPlaylists.quickListen.title'),
+      description: i18n.t('content:systemPlaylists.quickListen.description'),
       backgroundColor: '#8B5CF6', // Purple
       type: 'surah-only',
       items: [
@@ -88,9 +88,8 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Purpose: Heart Softeners
     {
       id: 'heart-softeners',
-      title: 'Heart Softeners',
-      description:
-        'Emotional and touching recitations that deeply move the soul',
+      title: i18n.t('content:systemPlaylists.heartSofteners.title'),
+      description: i18n.t('content:systemPlaylists.heartSofteners.description'),
       backgroundColor: '#EC4899', // Pink
       type: 'surah-only',
       items: [
@@ -109,14 +108,13 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Educational: Stories of the Prophets
     {
       id: 'stories-prophets',
-      title: 'Stories of the Prophets',
-      description: 'Surahs featuring narratives of the messengers of Allah',
+      title: i18n.t('content:systemPlaylists.storiesProphets.title'),
+      description: i18n.t(
+        'content:systemPlaylists.storiesProphets.description',
+      ),
       backgroundColor: '#0EA5E9', // Sky blue
       type: 'surah-only',
       items: [
-        // Sprint 14 — expanded per user feedback to include Al-A'raf
-        // (id=7) alongside the existing 13. Surah ordered by id for
-        // consistency with the listening flow.
         {surahId: 7, reciterId: 'ee1dc6c7-18ac-54f5-9b08-9b5f07e75620'}, // Al-A'raf — Farah Amchichou
         {surahId: 10, reciterId: 'ee1dc6c7-18ac-54f5-9b08-9b5f07e75620'}, // Yunus — Farah Amchichou (Warsh)
         {surahId: 11, reciterId: '5159dfa7-bbfb-556f-87ed-708edbecace7'}, // Hud — Soumia Almir (Warsh)
@@ -140,8 +138,10 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Special: Protection & Healing
     {
       id: 'protection-healing',
-      title: 'Protection & Healing',
-      description: 'Surahs for ruqyah and seeking refuge in Allah',
+      title: i18n.t('content:systemPlaylists.protectionHealing.title'),
+      description: i18n.t(
+        'content:systemPlaylists.protectionHealing.description',
+      ),
       backgroundColor: '#10B981', // Emerald
       type: 'surah-only',
       items: [
@@ -159,8 +159,8 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Trending: Most Loved
     {
       id: 'most-loved',
-      title: 'Most Loved',
-      description: 'Community favorites that resonate with listeners worldwide',
+      title: i18n.t('content:systemPlaylists.mostLoved.title'),
+      description: i18n.t('content:systemPlaylists.mostLoved.description'),
       backgroundColor: '#EF4444', // Red
       type: 'surah-only',
       items: [
@@ -180,8 +180,10 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Time-based: Evening Serenity
     {
       id: 'evening-serenity',
-      title: 'Evening Serenity',
-      description: 'Calm and peaceful surahs perfect for evening reflection',
+      title: i18n.t('content:systemPlaylists.eveningSerenity.title'),
+      description: i18n.t(
+        'content:systemPlaylists.eveningSerenity.description',
+      ),
       backgroundColor: '#6366F1', // Indigo
       type: 'surah-only',
       items: [
@@ -199,8 +201,10 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Time-based: Friday Essentials
     {
       id: 'friday-essentials',
-      title: 'Friday Essentials',
-      description: 'Al-Kahf and other recommended Friday recitations',
+      title: i18n.t('content:systemPlaylists.fridayEssentials.title'),
+      description: i18n.t(
+        'content:systemPlaylists.fridayEssentials.description',
+      ),
       backgroundColor: '#059669', // Green
       type: 'surah-only',
       items: [
@@ -217,8 +221,8 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Purpose: Focus & Study
     {
       id: 'focus-study',
-      title: 'Focus & Study',
-      description: 'Measured, clear recitations ideal for background listening',
+      title: i18n.t('content:systemPlaylists.focusStudy.title'),
+      description: i18n.t('content:systemPlaylists.focusStudy.description'),
       backgroundColor: '#14B8A6', // Teal
       type: 'surah-only',
       items: [
@@ -235,9 +239,9 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Special: Juz Amma
     {
       id: 'juz-amma',
-      title: 'Juz Amma',
-      subtitle: 'The 30th Juz',
-      description: 'Complete collection of short surahs from the last juz',
+      title: i18n.t('content:systemPlaylists.juzAmma.title'),
+      subtitle: i18n.t('content:systemPlaylists.juzAmma.title'),
+      description: i18n.t('content:systemPlaylists.juzAmma.description'),
       backgroundColor: '#F97316', // Orange
       type: 'surah-only',
       items: [
@@ -287,9 +291,10 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Special: Memorization Station
     {
       id: 'memorization-station',
-      title: 'Memorization Station',
-      description:
-        'Short surahs perfect for those beginning their memorization',
+      title: i18n.t('content:systemPlaylists.memorizationStation.title'),
+      description: i18n.t(
+        'content:systemPlaylists.memorizationStation.description',
+      ),
       backgroundColor: '#7C3AED', // Violet
       type: 'surah-only',
       items: [
@@ -311,8 +316,10 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     // Trending: Qariah Essentials
     {
       id: 'bayaan-essentials',
-      title: `${branding.appName} Essentials`,
-      description: 'Our top recommendations for every listener',
+      title: i18n.t('content:systemPlaylists.appEssentials.title', {
+        appName: branding.appName,
+      }),
+      description: i18n.t('content:systemPlaylists.appEssentials.description'),
       backgroundColor: '#DC2626', // Deep red
       type: 'surah-only',
       items: [
@@ -329,6 +336,7 @@ export function getSystemPlaylists(): SystemPlaylist[] {
     },
   ];
 }
+// @ai-end
 
 /**
  * Get a system playlist by ID

@@ -1,14 +1,5 @@
-import React, {useMemo, useState, useEffect} from 'react';
-import {
-  Text,
-  Pressable,
-  ScrollView,
-  View,
-  Linking,
-  Switch,
-  Alert,
-  Platform,
-} from 'react-native';
+import React, {useMemo} from 'react';
+import {Text, Pressable, ScrollView, View, Linking, Switch} from 'react-native';
 import {useRouter} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
 import {ScaledSheet, moderateScale} from 'react-native-size-matters';
@@ -21,9 +12,6 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {GlassView} from 'expo-glass-effect';
 import {openAppStoreForReview, markAsRated} from '@/utils/reviewUtils';
-import {useAuth} from '@/services/auth';
-import {fetchQfUserInfo} from '@/services/userState/qfUserInfo';
-import {SignOutConfirmModal} from '@/components/auth/SignOutConfirmModal';
 import {
   QuranIcon,
   DualPagesIcon,
@@ -42,32 +30,26 @@ import {
 import {useDevSettingsStore} from '@/store/devSettingsStore';
 import {useAnalyticsConsentStore} from '@/store/analyticsConsentStore';
 import {ThemePicker} from '@/components/settings/ThemePicker';
-import {showBackgroundPlaybackGuide} from '@/hooks/useBackgroundPlaybackPrompt';
 import branding from '@/config/branding';
-import * as Clipboard from 'expo-clipboard';
-import {getDebugId, getDebugIdBlock} from '@/services/diagnostics/debugId';
-import {showToast} from '@/utils/toastUtils';
-
-// Opens the user's mail composer pre-addressed to branding.supportEmail.
-// Calls Linking.openURL('mailto:…') directly instead of gating on
-// Linking.canOpenURL: on iOS canOpenURL('mailto:') returns false unless the
-// scheme is whitelisted in LSApplicationQueriesSchemes, which made the old
-// code fall back to branding.supportUrl (the marketing homepage) and read as
-// a dead link. If no mail handler exists, surface the address in an Alert so
-// the user can still reach us — never bounce to a web page.
-// The body carries the anonymous diagnostic block, so a report arrives with the
-// debug ID that finds the sender's telemetry in Sentry and PostHog. The user
-// sees the text in the composer before they send it — it is never hidden.
-const openSupportEmail = async (subjectSuffix: string): Promise<void> => {
-  const subject = encodeURIComponent(`${branding.appName} ${subjectSuffix}`);
-  const body = encodeURIComponent(`\n\n${getDebugIdBlock()}\n`);
-  const mailto = `mailto:${branding.supportEmail}?subject=${subject}&body=${body}`;
-  try {
-    await Linking.openURL(mailto);
-  } catch {
-    Alert.alert('Email us', `Please reach us at ${branding.supportEmail}`);
-  }
-};
+// @ai-start
+import {flipX, latinLetterSpacing} from '@/utils/rtl';
+import {useTranslation} from 'react-i18next';
+import type {TFunction} from 'i18next';
+import {
+  getNotificationsSettingsItems,
+  NOTIFICATIONS_SETTINGS_ROUTE,
+  NOTIFICATIONS_SETTINGS_TYPE,
+  useNotificationsHoldout,
+} from '@/components/settings/notificationsSettingsItem';
+// Qariah rows and sections (divergence batch C3, SHT-S6).
+import {openSupportEmail} from '@/utils/openSupportEmail';
+import {
+  getBackgroundPlaybackSettingsItems,
+  handleQariahSettingPress,
+} from '@/components/settings/backgroundPlaybackSettingsItem';
+import {DebugIdRow} from '@/components/settings/DebugIdRow';
+import {useQariahAccountSettings} from '@/components/auth/QariahAccountSection';
+// @ai-end
 
 const isExternalLink = (type: string): boolean => {
   return [
@@ -80,145 +62,149 @@ const isExternalLink = (type: string): boolean => {
   ].includes(type);
 };
 
-const settingsItems = [
-  {
-    section: 'Quran',
-    items: [
-      {
-        title: 'Mushaf Settings',
-        type: 'mushafSettings',
-        description: 'Customize Quran display options',
-        icon: 'quran',
-        iconType: 'custom',
-      },
-      {
-        title: 'Translations & Tafaseer',
-        type: 'translations',
-        description: 'Manage Quran translations and commentary',
-        icon: 'dualPages',
-        iconType: 'custom',
-      },
-    ],
-  },
-  {
-    section: 'Audio & Playback',
-    items: [
-      {
-        title: 'Default Reciter',
-        type: 'defaultReciter',
-        description: 'Choose your preferred reciter',
-        icon: 'personAudio',
-        iconType: 'custom',
-      },
-      {
-        title: 'Reciter Choice',
-        type: 'reciterChoice',
-        description: 'Customize reciter selection',
-        icon: 'selectionList',
-        iconType: 'custom',
-      },
-      // Android-only: OEM battery restriction (Samsung "Sleeping apps" etc.)
-      // can stop background audio. This row keeps the fix discoverable beyond
-      // the bounded kill-triggered prompt (hooks/useBackgroundPlaybackPrompt).
-      ...(Platform.OS === 'android'
-        ? [
-            {
-              title: 'Background Playback',
-              type: 'backgroundPlayback',
-              description: 'Keep audio playing when the screen is off',
-              icon: 'battery-charging',
-              iconType: 'feather',
-            },
-          ]
-        : []),
-    ],
-  },
-  {
-    section: 'App & Data',
-    items: [
-      {
-        title: 'Storage',
-        type: 'storage',
-        description: 'View and manage storage usage',
-        icon: 'database',
-        iconType: 'custom',
-      },
-    ],
-  },
-  {
-    section: 'Feedback',
-    items: [
-      {
-        title: 'Write a Review',
-        type: 'rateApp',
-        description: 'Share your experience with others',
-        icon: 'star',
-        iconType: 'custom',
-      },
-      {
-        title: 'Feature Requests',
-        type: 'featureRequest',
-        description: 'Suggest improvements and new features',
-        icon: 'lightbulb',
-        iconType: 'custom',
-      },
-      {
-        title: 'Help & Support',
-        type: 'support',
-        description: `Get assistance with using ${branding.appName}`,
-        icon: 'chatBubble',
-        iconType: 'custom',
-      },
-    ],
-  },
-  {
-    section: `About ${branding.appName}`,
-    items: [
-      {
-        title: "What's New",
-        type: 'whatsNew',
-        description: "See what's new in this version",
-        icon: 'giftBox',
-        iconType: 'custom',
-      },
-      {
-        title: `About ${branding.appName}`,
-        type: 'about',
-        description: 'Learn more about our mission',
-        icon: 'infoRounded',
-        iconType: 'custom',
-      },
-      {
-        title: 'Credits',
-        type: 'credits',
-        description: 'View contributors and acknowledgments',
-        icon: 'medal',
-        iconType: 'custom',
-      },
-      {
-        title: 'Contribute on GitHub',
-        type: 'github',
-        description: `${branding.appName} is open source. Star, report issues, or submit a PR`,
-        icon: 'github',
-        iconType: 'feather',
-      },
-      {
-        title: 'Terms of Service',
-        type: 'terms',
-        description: 'Read our terms of service',
-        icon: 'docCheck',
-        iconType: 'custom',
-      },
-      {
-        title: 'Privacy Policy',
-        type: 'privacy',
-        description: 'View our privacy policy',
-        icon: 'shieldLock',
-        iconType: 'custom',
-      },
-    ],
-  },
-];
+// @ai-start
+const getSettingsSections = (
+  t: TFunction<['settings', 'common', 'qariah']>,
+  notificationsHoldout?: boolean, // @ai Qariah (S48.7)
+) => {
+  const appName = branding.appName;
+  return [
+    {
+      section: t('settings:index.sections.quran'),
+      items: [
+        {
+          title: t('settings:index.items.mushafSettings.title'),
+          type: 'mushafSettings',
+          description: t('settings:index.items.mushafSettings.description'),
+          icon: 'quran',
+          iconType: 'custom',
+        },
+        {
+          title: t('settings:index.items.translations.title'),
+          type: 'translations',
+          description: t('settings:index.items.translations.description'),
+          icon: 'dualPages',
+          iconType: 'custom',
+        },
+      ],
+    },
+    {
+      section: t('settings:index.sections.audio'),
+      items: [
+        {
+          title: t('settings:index.items.defaultReciter.title'),
+          type: 'defaultReciter',
+          description: t('settings:index.items.defaultReciter.description'),
+          icon: 'personAudio',
+          iconType: 'custom',
+        },
+        {
+          title: t('settings:index.items.reciterChoice.title'),
+          type: 'reciterChoice',
+          description: t('settings:index.items.reciterChoice.description'),
+          icon: 'selectionList',
+          iconType: 'custom',
+        },
+        ...getBackgroundPlaybackSettingsItems(t), // @ai Qariah (S33)
+      ],
+    },
+    {
+      section: t('settings:index.sections.appData'),
+      items: [
+        {
+          title: t('common:language.title'),
+          type: 'language',
+          description: t('common:language.description'),
+          icon: 'globe',
+          iconType: 'feather',
+        },
+        // @ai Qariah (S48.7): the Notifications page; no row in the holdout.
+        ...getNotificationsSettingsItems(t, notificationsHoldout),
+        {
+          title: t('settings:index.items.storage.title'),
+          type: 'storage',
+          description: t('settings:index.items.storage.description'),
+          icon: 'database',
+          iconType: 'custom',
+        },
+      ],
+    },
+    {
+      section: t('settings:index.sections.feedback'),
+      items: [
+        {
+          title: t('settings:index.items.rateApp.title'),
+          type: 'rateApp',
+          description: t('settings:index.items.rateApp.description'),
+          icon: 'star',
+          iconType: 'custom',
+        },
+        {
+          title: t('settings:index.items.featureRequest.title'),
+          type: 'featureRequest',
+          description: t('settings:index.items.featureRequest.description'),
+          icon: 'lightbulb',
+          iconType: 'custom',
+        },
+        {
+          title: t('settings:index.items.support.title'),
+          type: 'support',
+          description: t('settings:index.items.support.description', {appName}),
+          icon: 'chatBubble',
+          iconType: 'custom',
+        },
+      ],
+    },
+    {
+      section: t('settings:index.sections.about', {appName}),
+      items: [
+        {
+          title: t('settings:index.items.whatsNew.title'),
+          type: 'whatsNew',
+          description: t('settings:index.items.whatsNew.description'),
+          icon: 'giftBox',
+          iconType: 'custom',
+        },
+        {
+          title: t('settings:index.items.about.title', {appName}),
+          type: 'about',
+          description: t('settings:index.items.about.description'),
+          icon: 'infoRounded',
+          iconType: 'custom',
+        },
+        {
+          title: t('settings:index.items.credits.title'),
+          type: 'credits',
+          description: t('settings:index.items.credits.description'),
+          icon: 'medal',
+          iconType: 'custom',
+        },
+        {
+          title: t('settings:index.items.github.title'),
+          type: 'github',
+          description: t('settings:index.items.github.description', {appName}),
+          icon: 'github',
+          iconType: 'feather',
+        },
+        {
+          title: t('settings:index.items.terms.title'),
+          type: 'terms',
+          description: t('settings:index.items.terms.description'),
+          icon: 'docCheck',
+          iconType: 'custom',
+        },
+        {
+          title: t('settings:index.items.privacy.title'),
+          type: 'privacy',
+          description: t('settings:index.items.privacy.description'),
+          icon: 'shieldLock',
+          iconType: 'custom',
+        },
+      ],
+    },
+  ];
+};
+// @ai-end
 
 const customIconMap: Record<string, React.FC<{size: number; color: string}>> = {
   quran: QuranIcon,
@@ -264,6 +250,7 @@ const renderIcon = (
   );
 };
 
+// @ai-start
 export default function SettingsScreen() {
   const router = useRouter();
   const {theme} = useTheme();
@@ -272,56 +259,19 @@ export default function SettingsScreen() {
   const styles = useMemo(() => createStyles(theme), [theme]);
   const glassColorScheme = useGlassColorScheme();
   const {showFloatingDevMenu, toggleFloatingDevMenu} = useDevSettingsStore();
+  const {t} = useTranslation(['settings', 'common', 'qariah']);
+  // @ai Qariah (S48.7): the holdout is read again on each focus.
+  const notificationsHoldout = useNotificationsHoldout();
+  const settingsSections = useMemo(
+    () => getSettingsSections(t, notificationsHoldout),
+    [t, notificationsHoldout],
+  );
   const {analyticsEnabled, setAnalyticsEnabled} = useAnalyticsConsentStore();
-  const {status, signOut} = useAuth();
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [signOutModalOpen, setSignOutModalOpen] = useState(false);
-
-  // Pull the signed-in user's email for display. Best-effort — silent on
-  // failure (network blip just hides the line; chevron and rows still work).
-  useEffect(() => {
-    let cancelled = false;
-    if (status !== 'authenticated') {
-      setUserEmail(null);
-      return;
-    }
-    fetchQfUserInfo()
-      .then(info => {
-        if (cancelled) return;
-        setUserEmail(info?.email ?? null);
-      })
-      .catch(() => {
-        if (!cancelled) setUserEmail(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [status]);
-
-  // The debug ID is stable for the install, so read it once per mount.
-  const debugId = useMemo(() => getDebugId(), []);
-
-  // Copies the full diagnostic block. The toast repeats the ID, so the user
-  // sees the value even if the paste target is another app. Never rejects: a
-  // clipboard failure falls back to an Alert that shows the ID to read or type.
-  const handleCopyDebugId = async (): Promise<void> => {
-    try {
-      await Clipboard.setStringAsync(getDebugIdBlock());
-      showToast('Debug ID copied', debugId);
-    } catch {
-      Alert.alert('Debug ID', debugId);
-    }
-  };
 
   const handleAnalyticsToggle = (value: boolean): void => {
     // The analytics service subscribes to this store and pushes the choice
     // straight to the PostHog SDK, so flipping the flag is all we do here.
     setAnalyticsEnabled(value);
-  };
-
-  const handleSignOutConfirm = async () => {
-    setSignOutModalOpen(false);
-    await signOut();
   };
 
   const iconColor = theme.colors.text;
@@ -349,11 +299,14 @@ export default function SettingsScreen() {
       case 'reciterChoice':
         router.push('/(d.settings)/reciter-choice');
         break;
+      case 'language':
+        router.push('/(d.settings)/language');
+        break;
+      case NOTIFICATIONS_SETTINGS_TYPE: // @ai Qariah (S48.7)
+        router.push(NOTIFICATIONS_SETTINGS_ROUTE);
+        break;
       case 'storage':
         router.push('/(d.settings)/storage');
-        break;
-      case 'backgroundPlayback':
-        showBackgroundPlaybackGuide();
         break;
       case 'clearCache':
         await clearPlayerCache();
@@ -366,10 +319,10 @@ export default function SettingsScreen() {
         router.push('/(d.settings)/whats-new');
         break;
       case 'support':
-        await openSupportEmail('support');
+        await openSupportEmail('support'); // @ai Qariah (Sprint 32)
         break;
       case 'featureRequest':
-        await openSupportEmail('feature request');
+        await openSupportEmail('featureRequest'); // @ai Qariah (Sprint 32)
         break;
       case 'terms':
         await Linking.openURL(branding.termsUrl);
@@ -387,6 +340,7 @@ export default function SettingsScreen() {
         await Linking.openURL(branding.urls.github);
         break;
       default:
+        handleQariahSettingPress(type); // @ai Qariah (S33)
         break;
     }
   };
@@ -401,17 +355,28 @@ export default function SettingsScreen() {
         paddingBottom: bottomInset,
       };
 
-  const renderCard = (children: React.ReactNode) =>
+  const renderCard = (
+    children: React.ReactNode,
+    qariahFooter?: React.ReactNode, // @ai Qariah: the debug-ID row (SHT-S6)
+  ) =>
     USE_GLASS ? (
       <GlassView
         style={styles.card}
         glassEffectStyle="regular"
         colorScheme={glassColorScheme}>
         {children}
+        {qariahFooter}
       </GlassView>
     ) : (
-      <View style={styles.card}>{children}</View>
+      <View style={styles.card}>
+        {children}
+        {qariahFooter}
+      </View>
     );
+
+  // @ai Qariah (Sprint 11): the Account section and its sign-out sheet.
+  const qariahSlot = {styles, renderCard, iconColor, chevronColor};
+  const qariahAccount = useQariahAccountSettings(qariahSlot);
 
   return (
     <View style={styles.container}>
@@ -419,119 +384,17 @@ export default function SettingsScreen() {
         contentInsetAdjustmentBehavior={USE_GLASS ? 'automatic' : 'never'}
         contentContainerStyle={[styles.scrollContent, contentPadding]}
         showsVerticalScrollIndicator={false}>
-        {/* Account (Sprint 11) */}
-        <View style={styles.section}>
-          <Text style={styles.sectionHeader}>ACCOUNT</Text>
-          {renderCard(
-            status === 'authenticated' ? (
-              <>
-                <View style={styles.settingsRow}>
-                  <View style={styles.settingsItemIcon}>
-                    <Feather
-                      name="user-check"
-                      size={moderateScale(20)}
-                      color={iconColor}
-                    />
-                  </View>
-                  <View style={styles.settingsTextContainer}>
-                    <Text style={styles.settingsTitle}>Signed in</Text>
-                    <Text style={styles.settingsDescription}>
-                      {userEmail ?? 'Quran Foundation account'}
-                    </Text>
-                  </View>
-                </View>
-                <View style={styles.divider} />
-                <Pressable
-                  style={({pressed}) => [
-                    styles.settingsRow,
-                    pressed && styles.pressed,
-                  ]}
-                  onPress={() => router.push('/(d.settings)/data')}>
-                  <View style={styles.settingsItemIcon}>
-                    <Feather
-                      name="download-cloud"
-                      size={moderateScale(20)}
-                      color={iconColor}
-                    />
-                  </View>
-                  <View style={styles.settingsTextContainer}>
-                    <Text style={styles.settingsTitle}>Your data</Text>
-                    <Text style={styles.settingsDescription}>
-                      Export, import, or restore favorites from the original
-                      Qariah app
-                    </Text>
-                  </View>
-                  <Feather
-                    name="chevron-right"
-                    size={moderateScale(16)}
-                    color={chevronColor}
-                  />
-                </Pressable>
-                <View style={styles.divider} />
-                <Pressable
-                  style={({pressed}) => [
-                    styles.settingsRow,
-                    pressed && styles.pressed,
-                  ]}
-                  onPress={() => setSignOutModalOpen(true)}>
-                  <View style={styles.settingsItemIcon}>
-                    <Feather
-                      name="log-out"
-                      size={moderateScale(20)}
-                      color={iconColor}
-                    />
-                  </View>
-                  <View style={styles.settingsTextContainer}>
-                    <Text style={styles.settingsTitle}>Sign out</Text>
-                    <Text style={styles.settingsDescription}>
-                      Your data stays on this device
-                    </Text>
-                  </View>
-                  <Feather
-                    name="chevron-right"
-                    size={moderateScale(16)}
-                    color={chevronColor}
-                  />
-                </Pressable>
-              </>
-            ) : (
-              <Pressable
-                style={({pressed}) => [
-                  styles.settingsRow,
-                  pressed && styles.pressed,
-                ]}
-                onPress={() => router.push('/(d.settings)/sign-in')}>
-                <View style={styles.settingsItemIcon}>
-                  <Feather
-                    name="log-in"
-                    size={moderateScale(20)}
-                    color={iconColor}
-                  />
-                </View>
-                <View style={styles.settingsTextContainer}>
-                  <Text style={styles.settingsTitle}>Sign in to Qariah</Text>
-                  <Text style={styles.settingsDescription}>
-                    Restore your favorites from the original Qariah app
-                  </Text>
-                </View>
-                <Feather
-                  name="chevron-right"
-                  size={moderateScale(16)}
-                  color={chevronColor}
-                />
-              </Pressable>
-            ),
-          )}
-        </View>
-
+        {qariahAccount.section}
         {/* Appearance */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>APPEARANCE</Text>
+          <Text style={styles.sectionHeader}>
+            {t('settings:index.appearance')}
+          </Text>
           <ThemePicker />
         </View>
 
         {/* Settings Sections */}
-        {settingsItems.map(section => (
+        {settingsSections.map(section => (
           <View key={section.section} style={styles.section}>
             <Text style={styles.sectionHeader}>
               {section.section.toUpperCase()}
@@ -563,6 +426,7 @@ export default function SettingsScreen() {
                       }
                       size={moderateScale(16)}
                       color={chevronColor}
+                      style={isExternalLink(item.type) ? undefined : flipX}
                     />
                   </Pressable>
                 </React.Fragment>
@@ -573,75 +437,45 @@ export default function SettingsScreen() {
 
         {/* Privacy Section */}
         <View style={styles.section}>
-          <Text style={styles.sectionHeader}>PRIVACY</Text>
+          <Text style={styles.sectionHeader}>
+            {t('settings:index.analytics.section')}
+          </Text>
           {renderCard(
-            <>
-              <View style={styles.settingsRow}>
-                <View style={styles.settingsItemIcon}>
-                  <Feather
-                    name="bar-chart-2"
-                    size={moderateScale(20)}
-                    color={iconColor}
-                  />
-                </View>
-                <View style={styles.settingsTextContainer}>
-                  <Text style={styles.settingsTitle}>
-                    Share anonymous usage data
-                  </Text>
-                  <Text style={styles.settingsDescription}>
-                    Help improve {branding.appName} with anonymous, non-personal
-                    analytics. Your name and account are never shared.
-                  </Text>
-                </View>
-                <Switch
-                  value={analyticsEnabled}
-                  onValueChange={handleAnalyticsToggle}
-                  trackColor={trackColor}
-                  thumbColor="#FFFFFF"
-                  ios_backgroundColor={trackColor.false}
-                  style={styles.switchStyle}
+            <View style={styles.settingsRow}>
+              <View style={styles.settingsItemIcon}>
+                <Feather
+                  name="bar-chart-2"
+                  size={moderateScale(20)}
+                  color={iconColor}
                 />
               </View>
-              <View style={styles.divider} />
-              {/*
-               * Copy debug ID. The subtitle shows the ID itself, so a user who
-               * cannot paste can read it aloud or type it. The tap copies the
-               * full diagnostic block. The ID is the anonymous device UUID —
-               * it holds no name, no email, and no account link.
-               */}
-              <Pressable
-                style={({pressed}) => [
-                  styles.settingsRow,
-                  pressed && styles.pressed,
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel="Copy debug ID"
-                onPress={handleCopyDebugId}>
-                <View style={styles.settingsItemIcon}>
-                  <Feather
-                    name="hash"
-                    size={moderateScale(20)}
-                    color={iconColor}
-                  />
-                </View>
-                <View style={styles.settingsTextContainer}>
-                  <Text style={styles.settingsTitle}>Copy debug ID</Text>
-                  <Text style={styles.settingsDescription} selectable>
-                    {debugId}
-                  </Text>
-                </View>
-                <Feather
-                  name="copy"
-                  size={moderateScale(16)}
-                  color={chevronColor}
-                />
-              </Pressable>
-            </>,
+              <View style={styles.settingsTextContainer}>
+                <Text style={styles.settingsTitle}>
+                  {t('settings:index.analytics.title')}
+                </Text>
+                <Text style={styles.settingsDescription}>
+                  {t('settings:index.analytics.description', {
+                    appName: branding.appName,
+                  })}
+                </Text>
+              </View>
+              <Switch
+                value={analyticsEnabled}
+                onValueChange={handleAnalyticsToggle}
+                trackColor={trackColor}
+                thumbColor="#FFFFFF"
+                ios_backgroundColor={trackColor.false}
+                style={styles.switchStyle}
+              />
+            </View>,
+            <DebugIdRow {...qariahSlot} />,
           )}
         </View>
 
         {/* Developer Section */}
         {__DEV__ && (
+          // Dev-only tools stay in English. // @ai
+          // i18next-instrument-ignore
           <View style={styles.section}>
             <Text style={styles.sectionHeader}>DEVELOPER</Text>
             {renderCard(
@@ -672,15 +506,13 @@ export default function SettingsScreen() {
           </View>
         )}
       </ScrollView>
-      <SignOutConfirmModal
-        isVisible={signOutModalOpen}
-        onConfirm={handleSignOutConfirm}
-        onCancel={() => setSignOutModalOpen(false)}
-      />
+      {qariahAccount.signOutSheet}
     </View>
   );
 }
+// @ai-end
 
+// @ai-start
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
     container: {
@@ -694,10 +526,11 @@ const createStyles = (theme: Theme) =>
       marginBottom: moderateScale(14),
     },
     sectionHeader: {
+      textAlign: 'left',
       fontSize: moderateScale(10.5),
       fontFamily: 'Manrope-SemiBold',
       color: theme.colors.textSecondary,
-      letterSpacing: 1.2,
+      letterSpacing: latinLetterSpacing(1.2),
       textTransform: 'uppercase',
       marginBottom: moderateScale(6),
       marginLeft: moderateScale(2),
@@ -743,11 +576,13 @@ const createStyles = (theme: Theme) =>
       marginRight: moderateScale(10),
     },
     settingsTitle: {
+      textAlign: 'left',
       fontSize: moderateScale(13.5),
       fontFamily: 'Manrope-Medium',
       color: theme.colors.text,
     },
     settingsDescription: {
+      textAlign: 'left',
       fontSize: moderateScale(11),
       fontFamily: 'Manrope-Regular',
       color: theme.colors.textSecondary,
@@ -759,3 +594,4 @@ const createStyles = (theme: Theme) =>
       transform: [{scaleX: 0.8}, {scaleY: 0.8}],
     },
   });
+// @ai-end

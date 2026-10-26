@@ -1,0 +1,116 @@
+# Signals: the daily snapshot
+#
+# Signals plan, Phase 1 (planning/signals-phase1-design.md). Runs
+# `scripts/signals/snapshot.mjs` once a day: it computes every number of the
+# engagement page and the daily brief, checks the file (schema, small cells,
+# size, required sections), and writes snapshots/daily/<date>.json and
+# snapshots/latest.json to the private signals bucket. Then
+# `scripts/signals/check.mjs` compares YESTERDAY's snapshot with yesterday's
+# Daily card (the card posts about 40 minutes after this job) and writes
+# checks/<date>.json. Phase 1 is done when `check.mjs --streak` reaches 7.
+#
+# SECRETS (repository): POSTHOG_PERSONAL_API_TOKEN, POSTHOG_PROJECT_ID,
+# SENTRY_READ_TOKEN, GOOGLE_PLAY_SA_JSON, APP_STORE_CONNECT_API_KEY_ID,
+# APP_STORE_CONNECT_API_KEY_P8_B64, APP_STORE_CONNECT_ISSUER_ID, SIGNALS_R2_*
+# (4, the Phase 0 bucket key), and the optional V1_DB_RO_URL (a READ-ONLY v1
+# database login; the section refuses a login that can write). Without the
+# PostHog key the job prints a notice and passes.
+#
+# POSTHOG_HOST is intentionally unset: the query API is on the app host (the
+# script default), not the ingestion host that the app build uses.
+#
+# Manual run: Actions tab → this workflow → Run workflow (optional date).
+
+name: Signals snapshot
+
+on:
+  schedule:
+    - cron: '30 19 * * *'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'LA date of the run (YYYY-MM-DD); empty = today in Los Angeles'
+        required: false
+        default: ''
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  snapshot:
+    name: Snapshot → signals bucket
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # A flag, not a secret: lets a step condition see whether the key exists.
+      HAS_POSTHOG: ${{ secrets.POSTHOG_PERSONAL_API_TOKEN != '' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          # The failures section compares a fix build with the production
+          # builds on their release lines (scripts/lib/build-lines.mjs), which
+          # needs the full history.
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # The keys reach only the two steps that need them, not checkout or
+      # npm ci (package install scripts run there).
+      - name: Snapshot
+        env:
+          POSTHOG_PERSONAL_API_TOKEN: ${{ secrets.POSTHOG_PERSONAL_API_TOKEN }}
+          POSTHOG_PROJECT_ID: ${{ secrets.POSTHOG_PROJECT_ID }}
+          SENTRY_READ_TOKEN: ${{ secrets.SENTRY_READ_TOKEN }}
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+          SENTRY_REGION_HOST: ${{ vars.SENTRY_REGION_HOST }}
+          GOOGLE_PLAY_SA_JSON: ${{ secrets.GOOGLE_PLAY_SA_JSON }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_KEY_P8_B64: ${{ secrets.APP_STORE_CONNECT_API_KEY_P8_B64 }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
+          SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
+          SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
+          SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+          V1_DB_RO_URL: ${{ secrets.V1_DB_RO_URL }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_DATE: ${{ inputs.date }}
+        run: |
+          node --dns-result-order=ipv4first scripts/signals/snapshot.mjs --upload ${RUN_DATE:+--date=$RUN_DATE}
+
+      - name: Check yesterday against its Daily card
+        if: ${{ !cancelled() && env.HAS_POSTHOG == 'true' }}
+        env:
+          SIGNALS_R2_ACCOUNT_ID: ${{ secrets.SIGNALS_R2_ACCOUNT_ID }}
+          SIGNALS_R2_ACCESS_KEY_ID: ${{ secrets.SIGNALS_R2_ACCESS_KEY_ID }}
+          SIGNALS_R2_SECRET_ACCESS_KEY: ${{ secrets.SIGNALS_R2_SECRET_ACCESS_KEY }}
+          SIGNALS_R2_BUCKET: ${{ secrets.SIGNALS_R2_BUCKET }}
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          YESTERDAY=$(TZ=America/Los_Angeles date -d 'yesterday' +%F)
+          node --dns-result-order=ipv4first scripts/signals/check.mjs --date="$YESTERDAY" --upload --allow-missing
+          node --dns-result-order=ipv4first scripts/signals/check.mjs --streak --days=14
+
+      - name: Keep the file as an artifact
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: signals-snapshot
+          path: build/signals/
+          if-no-files-found: ignore
+          retention-days: 14

@@ -1,34 +1,20 @@
-import {Stack, router} from 'expo-router';
-import {Pressable} from 'react-native';
-import {Feather} from '@expo/vector-icons';
-import {moderateScale} from 'react-native-size-matters';
+import {Stack} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {MaxWidthContainer} from '@/components/layout/MaxWidthContainer';
 import branding from '@/config/branding';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+// @ai-end
 
+// A deep link (widget, Live Activity, App Link) that opens a screen in this
+// stack lands on top of its first screen, so back always has a target.
+export const unstable_settings = {initialRouteName: 'index'};
+
+// @ai-start
 export default function SettingsLayout() {
   const {theme} = useTheme();
-
-  // Qariah divergence — use the bolder Feather `arrow-left` glyph (matching
-  // the Collection sub-screens' fixed-back-button affordance) instead of the
-  // thin iOS system chevron the default Stack header would draw. Upstreaming
-  // would require a `branding.headerBackIcon` config seam, which is heavier
-  // than the one-line styling change is worth.
-  const headerLeft = () =>
-    router.canGoBack() ? (
-      <Pressable
-        onPress={() => router.back()}
-        hitSlop={12}
-        accessibilityRole="button"
-        accessibilityLabel="Back">
-        <Feather
-          name="arrow-left"
-          size={moderateScale(22)}
-          color={theme.colors.text}
-        />
-      </Pressable>
-    ) : null;
+  const {t} = useTranslation(['settings', 'common']);
 
   return (
     <MaxWidthContainer>
@@ -51,39 +37,45 @@ export default function SettingsLayout() {
           },
           headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
-          headerLeft,
         }}>
         <Stack.Screen name="index" options={{headerShown: false}} />
-        <Stack.Screen name="storage" options={{title: 'Storage'}} />
+        <Stack.Screen name="storage" options={{title: t('layout.storage')}} />
         <Stack.Screen
           name="about"
-          options={{title: `About ${branding.appName}`}}
+          options={{title: t('layout.about', {appName: branding.appName})}}
         />
-        <Stack.Screen name="credits" options={{title: 'Credits'}} />
+        <Stack.Screen name="credits" options={{title: t('layout.credits')}} />
         <Stack.Screen
           name="mushaf-settings"
-          options={{title: 'Mushaf Settings'}}
+          options={{title: t('layout.mushafSettings')}}
         />
         <Stack.Screen
           name="default-reciter"
-          options={{title: 'Default Reciter'}}
+          options={{title: t('layout.defaultReciter')}}
         />
         <Stack.Screen
           name="reciter-choice"
-          options={{title: 'Reciter Choice'}}
+          options={{title: t('layout.reciterChoice')}}
         />
-        {/* Sprint 27 — upstream-introduced `account` route doesn't exist in
-         * Qariah (we expose sign-in + your-data directly under settings).
-         * Drop the Stack.Screen entry to silence the dev WARN. */}
+        {/* Qariah has no `account` route: no Stack.Screen entry (it warns in dev). */}
         <Stack.Screen
           name="translations"
-          options={{title: 'Translations & Tafaseer'}}
+          options={{title: t('layout.translations')}}
         />
-        <Stack.Screen name="reading-theme" options={{title: 'Reading Theme'}} />
-        <Stack.Screen name="whats-new" options={{title: "What's New"}} />
-        <Stack.Screen name="sign-in" options={{title: 'Sign in'}} />
-        <Stack.Screen name="data" options={{title: 'Your Data'}} />
+        <Stack.Screen
+          name="reading-theme"
+          options={{title: t('layout.readingTheme')}}
+        />
+        <Stack.Screen
+          name="whats-new"
+          options={{title: t('layout.whatsNew')}}
+        />
+        <Stack.Screen
+          name="language"
+          options={{title: t('common:language.title')}}
+        />
       </Stack>
     </MaxWidthContainer>
   );
 }
+// @ai-end

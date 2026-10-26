@@ -2,69 +2,77 @@ import React, {
   useEffect,
   useMemo,
   useCallback,
-  useSyncExternalStore,
+  useState, // @ai
+  useSyncExternalStore, // @ai
 } from 'react';
-import {View, ActivityIndicator, StyleSheet} from 'react-native';
+import {
+  View,
+  ActivityIndicator,
+  StyleSheet,
+  Pressable, // @ai
+  Text, // @ai
+} from 'react-native';
 import {Stack, useLocalSearchParams} from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {useTheme} from '@/hooks/useTheme';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService'; // @ai
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
+// @ai-start
+import {
+  mushafVerseMapService,
+  selectionForAnchor,
+  whenShownVerseUnitsResolved,
+} from '@/services/mushaf/MushafVerseMapService';
+// @ai-end
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
-import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
+import {
+  formatPlaybackInfo, // @ai
+  getPlaybackNotice, // @ai
+  useMushafPlayerStore,
+} from '@/store/mushafPlayerStore';
+import {useMushafSettingsStore} from '@/store/mushafSettingsStore'; // @ai
+import {showToast} from '@/utils/toastUtils'; // @ai
 import {mushafAudioService} from '@/services/audio/MushafAudioService';
 import {SheetManager} from 'react-native-actions-sheet';
 import {SURAHS} from '@/data/surahData';
 import MushafViewer from '@/components/mushaf/main';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useContentReadyWatchdog} from '@/hooks/useContentReadyWatchdog';
+// @ai-start
+import {playbackNoticeText} from '@/i18n/playback';
+import {useTranslation} from 'react-i18next';
+import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
+import {useReaderLinkPage} from '@/hooks/useReaderLinkPage';
+// @ai-end
 
 export type MushafScreenParams = {
   surah?: string;
   page?: string;
   ayah?: string;
-  /** '1' when this mount is the cold-start session-restore push (app/_layout
-   *  prepare()). Marks the content-stall as the cold-start "won't open" variant. */
+  /** '1' on the cold-start session-restore push: a content stall is then the cold-start variant. */
   restored?: string;
+  // @ai-start
+  // A stored Hafs anchor ('S:A' or 'S:A:W': a bookmark / note / highlight
+  // row's verse_key). When given, the flash selects exactly the shown
+  // rewayah's verse holding that slot (verse-units contract 4.4) instead of
+  // every verse holding Hafs `surah`:`ayah`. Never a rewayah verse number.
+  anchor?: string;
+  // @ai-end
 };
 
 export default function MushafScreen() {
-  const {surah, page, ayah, restored} =
-    useLocalSearchParams<MushafScreenParams>();
+  const {surah, page, ayah, anchor, restored} =
+    useLocalSearchParams<MushafScreenParams>(); // @ai
   const {theme} = useTheme();
+  const {t} = useTranslation(['reader', 'common']); // @ai
 
-  // DigitalKhatt readiness must be REACTIVE. `initialized` is a plain property
-  // with no subscription; the old comment here claimed it's "always true by the
-  // time MushafScreen mounts" (DK ran as a blocking AppInitializer service).
-  // That stopped being true at Sprint 30 (`deferMushafPreload`): DK now inits
-  // NON-AWAITED off the splash path (app/_layout.tsx prepare()), so a cold-start
-  // session-restore push to /mushaf can mount THIS screen before DK finishes —
-  // and on a fresh update-install (DBs re-imported from assets = the slowest DK
-  // path, e.g. the very first boot after downloading a new build) it reliably
-  // loses that race. A non-reactive read then leaves the `!dkReady` spinner up
-  // FOREVER because nothing re-renders when DK completes (the iOS SDK-56 "white
-  // screen + spinner + back button on first boot" report). Subscribe to the
-  // service's cacheVersion — bumped in _doInit() right after `_initialized`
-  // flips true — so this screen re-renders the instant DK becomes ready.
-  useSyncExternalStore(
-    digitalKhattDataService.subscribeCacheChanges,
-    digitalKhattDataService.getCacheVersion,
-  );
+  // @ai Re-render on the DK cache signal too: the preload can settle before the DK commit notifies.
+  useSyncExternalStore(subscribeDkCache, getDkCacheVersion);
   const dkReady = digitalKhattDataService.initialized;
   const surahStartPages = dkReady
     ? digitalKhattDataService.getSurahStartPages()
     : {};
-
-  // Defensive: if DK isn't ready at mount (deferred preload still in flight, or
-  // it lost/failed the race above), kick initialize() so this screen drives its
-  // own readiness instead of depending solely on the fire-and-forget boot
-  // preload. initialize() is idempotent (guards on _initialized / _initializing),
-  // so this is a no-op when the preload already ran or is in progress.
-  useEffect(() => {
-    if (!digitalKhattDataService.initialized) {
-      void digitalKhattDataService.initialize();
-    }
-  }, []);
 
   // Resolve page number from params
   const pageNumber = useMemo(() => {
@@ -79,6 +87,21 @@ export default function MushafScreen() {
     return 1;
   }, [page, surah, surahStartPages]);
 
+  // @ai-start
+  // The surah the user asked for, when the page was resolved from it. A page
+  // can hold the end of one surah and the start of another (or three, on
+  // 601-604), so the page number alone cannot name the surah — this keeps
+  // the header honest until the reader turns the page.
+  const initialSurahId = useMemo(() => {
+    if (page || !surah) return undefined;
+    const s = parseInt(surah, 10);
+    return !isNaN(s) && surahStartPages[s] ? s : undefined;
+  }, [page, surah, surahStartPages]);
+  // @ai-end
+
+  // @ai Qariah (#281): a link to this open reader turns it to the link's page and surah.
+  useReaderLinkPage(pageNumber, dkReady, initialSurahId);
+
   // Build initial verse key for highlight
   const initialVerseKey = useMemo(() => {
     if (surah && ayah) return `${surah}:${ayah}`;
@@ -86,18 +109,15 @@ export default function MushafScreen() {
   }, [surah, ayah]);
 
   // Allow landscape while the mushaf screen is open; re-lock portrait on exit.
-  // QARIAHV2-C (#54) — both calls guarded: the unmount-time re-lock especially
-  // races OEM Activity teardown (Samsung kills the Activity during playback →
-  // cleanup runs → ExpoScreenOrientation rejects with "current activity is no
-  // longer available"). Benign — there is nothing to orient anymore.
+  // QARIAHV2-C (#54): both calls reject when an OEM killed the Activity (benign). `?.`: tests stub them.
   useEffect(() => {
-    ScreenOrientation.unlockAsync().catch(() => {
+    ScreenOrientation.unlockAsync()?.catch(() => {
       /* Activity may be gone (OEM-killed); benign, swallow it. */
     });
     return () => {
       ScreenOrientation.lockAsync(
         ScreenOrientation.OrientationLock.PORTRAIT_UP,
-      ).catch(() => {
+      )?.catch(() => {
         /* Activity may be gone (OEM-killed); benign, swallow it. */
       });
     };
@@ -116,31 +136,89 @@ export default function MushafScreen() {
     };
   }, []);
 
+  // @ai-start
+  // Mushaf 1440 (qcf_v2) draws Hafs only and the settings store pins the
+  // rewayah to Hafs there. The DigitalKhatt data service must agree: its
+  // words feed the QCF Allah-name highlights now, and the DigitalKhatt pages
+  // and their saved layouts after a later switch back. A path that switched
+  // the service without the store (opening a bookmark saved in another
+  // rewayah used to) would otherwise leave that rewayah's text under a Hafs
+  // header, so put the service back on the store's rewayah.
+  const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
+  const settingsRewayah = useMushafSettingsStore(s => s.rewayah);
+  useEffect(() => {
+    if (mushafRenderer !== 'qcf_v2') return;
+    if (!digitalKhattDataService.initialized) return;
+    if (digitalKhattDataService.rewayah === settingsRewayah) return;
+    digitalKhattDataService.switchRewayah(settingsRewayah).catch(error => {
+      console.error('[MushafScreen] Failed to resync rewayah:', error);
+    });
+  }, [mushafRenderer, settingsRewayah]);
+  // @ai-end
+
+  // @ai-start
+  // When the mushaf text cannot be loaded at all (e.g. no storage left to
+  // copy it to the device), say so and offer a retry instead of an endless
+  // spinner. The preload retries both the text and the fonts.
+  const preloadState = useSyncExternalStore(subscribePreload, getPreloadState);
+  const [retrying, setRetrying] = useState(false);
+  const retryLoad = useCallback(() => {
+    setRetrying(true);
+    mushafPreloadService
+      .initialize()
+      .catch(() => undefined)
+      .finally(() => setRetrying(false));
+  }, []);
+  // @ai-end
+
   // Set verse highlight on mount, auto-clear after 3s, clear on unmount
   useEffect(() => {
-    if (initialVerseKey) {
-      useMushafVerseSelectionStore
-        .getState()
-        .selectVerse(initialVerseKey, pageNumber);
-      const timer = setTimeout(() => {
+    // @ai-start
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const flash = () => {
+      // The unit a stored anchor names, in the shown rewayah's numbering.
+      const unitSelection = anchor ? selectionForAnchor(anchor) : null;
+      if (!unitSelection && !initialVerseKey) return;
+      const selection = useMushafVerseSelectionStore.getState();
+      if (unitSelection) {
+        selection.selectUnits(
+          unitSelection.rewayah,
+          unitSelection.units,
+          pageNumber,
+        );
+      } else if (initialVerseKey) {
+        selection.selectVerse(initialVerseKey, pageNumber);
+      }
+      timer = setTimeout(() => {
         useMushafVerseSelectionStore.getState().clearSelection();
       }, 3000);
-      return () => {
-        clearTimeout(timer);
-        useMushafVerseSelectionStore.getState().clearSelection();
-      };
+    };
+    // Verse units are built after interactions, never here: right after a
+    // rewayah switch (a bookmark saved in another rewayah) they may still
+    // be building. Wait for them, so an anchor selects exactly its verse
+    // rather than every verse holding its Hafs verse, and so the 3 s flash
+    // of a Hafs verse starts once the pages can paint it (no verse layer is
+    // painted while the units build) instead of running out unseen.
+    if (
+      (anchor || initialVerseKey) &&
+      mushafVerseMapService.isShownVerseUnitsPending()
+    ) {
+      whenShownVerseUnitsResolved().then(() => {
+        if (!cancelled) flash();
+      });
+    } else {
+      flash();
     }
     return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
       useMushafVerseSelectionStore.getState().clearSelection();
     };
-  }, [initialVerseKey, pageNumber]);
+    // @ai-end
+  }, [anchor, initialVerseKey, pageNumber]); // @ai: anchor
 
-  // @ai REPORT-ONLY content-stall watchdog (the post-boot "spinner forever"
-  // class). The `!dkReady` spinner below is exactly what an iOS tester saw stuck
-  // for ~7 min on a cold-start restore — DigitalKhatt init never resolved, yet
-  // boot + splash had already reported success so nothing else was blind to it.
-  // Fires `screen-content-stalled` after the budget if dkReady never flips, and
-  // a companion success when it does. Telemetry only; does not touch the gate.
+  // @ai REPORT-ONLY content-stall watchdog: no boot instrument sees a stuck `!dkReady` spinner.
   useContentReadyWatchdog({
     screen: 'mushaf',
     ready: dkReady,
@@ -149,6 +227,35 @@ export default function MushafScreen() {
   });
 
   if (!dkReady) {
+    // @ai-start
+    if (preloadState === 'failed' && !retrying) {
+      return (
+        <View
+          style={[styles.loading, {backgroundColor: theme.colors.background}]}
+          accessibilityRole="alert">
+          <Text style={[styles.errorTitle, {color: theme.colors.text}]}>
+            {t('reader:mushaf.loadFailedTitle')}
+          </Text>
+          <Text style={[styles.errorBody, {color: theme.colors.text}]}>
+            {t('reader:mushaf.loadFailedBody')}
+          </Text>
+          <Pressable
+            onPress={retryLoad}
+            accessibilityRole="button"
+            hitSlop={8}
+            style={({pressed}) => [
+              styles.retryButton,
+              {borderColor: theme.colors.text},
+              pressed && styles.retryButtonPressed,
+            ]}>
+            <Text style={[styles.retryText, {color: theme.colors.text}]}>
+              {t('common:actions.tryAgain')}
+            </Text>
+          </Pressable>
+        </View>
+      );
+    }
+    // @ai-end
     return (
       <View
         style={[styles.loading, {backgroundColor: theme.colors.background}]}>
@@ -161,7 +268,11 @@ export default function MushafScreen() {
     <View
       style={[styles.container, {backgroundColor: theme.colors.background}]}>
       {USE_GLASS && <MushafToolbar />}
-      <MushafViewer pageNumber={pageNumber} initialVerseKey={initialVerseKey} />
+      <MushafViewer
+        pageNumber={pageNumber}
+        initialSurahId={initialSurahId} // @ai
+        initialVerseKey={initialVerseKey}
+      />
     </View>
   );
 }
@@ -170,11 +281,31 @@ export default function MushafScreen() {
 // iOS Native Toolbar (Stack.Toolbar)
 // ============================================================================
 
-function MushafToolbar() {
+// @ai-start
+const subscribePreload = (listener: () => void): (() => void) =>
+  mushafPreloadService.subscribe(listener);
+const getPreloadState = () => mushafPreloadService.state;
+const subscribeDkCache = (listener: () => void): (() => void) =>
+  digitalKhattDataService.subscribeCacheChanges(listener);
+const getDkCacheVersion = () => digitalKhattDataService.getCacheVersion();
+
+const surahNameOf = (surah: number): string =>
+  surah >= 1 && surah <= 114 ? getSurahDisplayName(SURAHS[surah - 1]) : '';
+// @ai-end
+
+// On iOS 26 this toolbar replaces MushafPlayerBar, so it carries what the bar
+// shows: the verse label in the numbering of the mushaf on screen, "Verse
+// tracking unavailable" (with prev / next disabled), and, as one-off notices,
+// refused playback requests.
+export function MushafToolbar() {
+  const {t} = useTranslation(['reader', 'common']);
   const playbackState = useMushafPlayerStore(s => s.playbackState);
   const currentPage = useMushafPlayerStore(s => s.currentPage);
   const currentSurah = useMushafPlayerStore(s => s.currentSurah);
-  const currentAyah = useMushafPlayerStore(s => s.currentAyah);
+  // @ai-start
+  const currentVerseLabel = useMushafPlayerStore(s => s.currentVerseLabel);
+  const numberingMode = useMushafPlayerStore(s => s.numberingMode);
+  // @ai-end
   const isImmersive = useMushafPlayerStore(s => s.isImmersive);
   const isSearchMode = useMushafPlayerStore(s => s.isSearchMode);
 
@@ -182,12 +313,36 @@ function MushafToolbar() {
   const isPlaying = playbackState === 'playing';
   const isLoading = playbackState === 'loading';
 
-  const surahName =
-    currentSurah >= 1 && currentSurah <= 114
-      ? SURAHS[currentSurah - 1].name
-      : '';
+  // @ai-start
+  const surahName = surahNameOf(currentSurah);
   const verseLabel =
-    !isIdle && surahName ? `${surahName} ${currentSurah}:${currentAyah}` : '';
+    !isIdle && surahName
+      ? localizeDigits(
+          formatPlaybackInfo(
+            surahName,
+            {currentVerseLabel, numberingMode},
+            t('playback.trackingUnavailable'),
+          ),
+        )
+      : '';
+  const verseNavDisabled = numberingMode === 'disabled';
+
+  // The player bar shows refusals and the tracking notice inline; this
+  // toolbar has no room for text, so they surface as toasts.
+  useEffect(
+    () =>
+      useMushafPlayerStore.subscribe((state, prev) => {
+        const notice = getPlaybackNotice(
+          prev,
+          state,
+          surahNameOf,
+          playbackNoticeText(),
+        );
+        if (notice) showToast(notice.title, notice.message, notice.preset);
+      }),
+    [],
+  );
+  // @ai-end
 
   const handlePlay = useCallback(() => {
     const page = useMushafPlayerStore.getState().currentPage || 1;
@@ -238,15 +393,15 @@ function MushafToolbar() {
     return (
       <Stack.Toolbar>
         <Stack.Toolbar.Button icon="magnifyingglass" onPress={handleSearch}>
-          Search
+          {t('common:actions.search')}
         </Stack.Toolbar.Button>
         <Stack.Toolbar.Spacer />
         <Stack.Toolbar.Button icon="play.fill" onPress={handlePlay}>
-          Play
+          {t('common:actions.play')}
         </Stack.Toolbar.Button>
         <Stack.Toolbar.Spacer />
         <Stack.Toolbar.Button icon="ellipsis.circle" onPress={handleOptions}>
-          Options
+          {t('toolbar.options')}
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
     );
@@ -256,24 +411,33 @@ function MushafToolbar() {
   return (
     <Stack.Toolbar>
       <Stack.Toolbar.Button icon="stop.fill" onPress={handleStop}>
-        Stop
+        {t('toolbar.stop')}
       </Stack.Toolbar.Button>
       <Stack.Toolbar.Spacer />
-      <Stack.Toolbar.Button icon="backward.end.fill" onPress={handlePrev} />
+      <Stack.Toolbar.Button
+        icon="backward.end.fill"
+        onPress={handlePrev}
+        disabled={verseNavDisabled} // @ai
+      />
       <Stack.Toolbar.Button
         icon={isPlaying ? 'pause.fill' : 'play.fill'}
         onPress={handlePlayPause}
         disabled={isLoading}>
         {verseLabel}
       </Stack.Toolbar.Button>
-      <Stack.Toolbar.Button icon="forward.end.fill" onPress={handleNext} />
+      <Stack.Toolbar.Button
+        icon="forward.end.fill"
+        onPress={handleNext}
+        disabled={verseNavDisabled} // @ai
+      />
       <Stack.Toolbar.Spacer />
       <Stack.Toolbar.Button icon="ellipsis.circle" onPress={handleOptions}>
-        Options
+        {t('toolbar.options')}
       </Stack.Toolbar.Button>
     </Stack.Toolbar>
   );
 }
+// @ai-end
 
 const styles = StyleSheet.create({
   container: {
@@ -284,4 +448,34 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // @ai-start
+  errorTitle: {
+    fontSize: 17,
+    fontFamily: 'Manrope-SemiBold',
+    textAlign: 'center',
+    marginHorizontal: 24,
+  },
+  errorBody: {
+    fontSize: 14,
+    fontFamily: 'Manrope-Regular',
+    textAlign: 'center',
+    opacity: 0.7,
+    marginTop: 8,
+    marginHorizontal: 32,
+  },
+  retryButton: {
+    marginTop: 20,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  retryButtonPressed: {
+    opacity: 0.6,
+  },
+  retryText: {
+    fontSize: 15,
+    fontFamily: 'Manrope-SemiBold',
+  },
+  // @ai-end
 });

@@ -232,7 +232,7 @@ else
     echo -e "             ${YELLOW}$QF_REASON${NC}"
 fi
 
-# Assert version sync (app.config.ts source-of-truth vs Info.plist +
+# Assert version sync (app.config.js source-of-truth vs Info.plist +
 # android/app/build.gradle) BEFORE the expensive build. --fix auto-patches
 # the working tree on drift. Same step ios-archive.sh runs.
 echo -e "\n${YELLOW}🔍 Verifying version sync (auto-fix on drift)...${NC}"
@@ -240,6 +240,16 @@ node "$SCRIPT_DIR/verify-version-sync.js" --fix || {
     echo -e "${RED}❌ Version sync patch failed — manual fix needed (see output above).${NC}"
     exit 1
 }
+
+# Bundled fallback catalog freshness. The app shows assets/data/catalog.json on
+# a first launch with an empty cache; the ops console writes only the live R2
+# catalog, so the bundle goes stale unless it is refreshed before a release.
+# Warning only: an offline build still runs.
+echo -e "\n${YELLOW}🔍 Checking the bundled catalog against the live catalog...${NC}"
+if ! node "$SCRIPT_DIR/sync-bundled-catalog.mjs" --check; then
+    echo -e "${YELLOW}⚠️  assets/data/catalog.json is not the live catalog, or the check could not run (see above).${NC}"
+    echo -e "${YELLOW}   Before a release build: node scripts/sync-bundled-catalog.mjs --apply, then commit it.${NC}"
+fi
 
 # Ensure android/local.properties points at the Android SDK. Gradle needs
 # this before any build; the file is gitignored, so fresh worktrees don't

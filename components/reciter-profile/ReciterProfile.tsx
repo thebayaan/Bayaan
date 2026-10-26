@@ -16,6 +16,7 @@ import {
   NativeSyntheticEvent,
   useWindowDimensions,
   InteractionManager,
+  PixelRatio, // @ai
   Platform,
   StyleSheet,
   Alert,
@@ -75,7 +76,18 @@ import {reciterShareUrl, shareUrl} from '@/utils/shareUtils';
 import branding from '@/config/branding';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
-import * as Sentry from '@sentry/react-native';
+import {useReciterProfileSurahsWatchdog} from '@/hooks/useContentReadyWatchdog';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
+import {currentLanguage} from '@/i18n/language';
+import {SOURCE_LANGUAGE} from '@/i18n/languages';
+import {forceLTR, isRTL} from '@/utils/rtl';
+import {getRecitationStyleLabel} from '@/components/player/v2/recitationStyle';
+import {rankSurahs} from '@/utils/search/catalog'; // @ai
+// @ai-end
+import {hasPagerReachedInitialPage} from './utils/pagerLayout'; // @ai
+import {NAVIGATION_TITLE_INSET} from './components/NavigationButtons'; // @ai
 
 interface ReciterProfileProps {
   id: string;
@@ -196,12 +208,14 @@ const SurahListSkeleton: React.FC<{theme: any}> = React.memo(({theme}) => {
 // devices get the same custom header/nav buttons as Android.
 const isGlass = USE_GLASS;
 
+// @ai-start
 const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   id: currentReciterId,
   showLoved = false,
   initialRewayatId: initialRewayatIdProp,
 }) => {
   const {theme} = useTheme();
+  const {t} = useTranslation('player');
   const styles = createSharedStyles(theme);
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
@@ -228,18 +242,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   const [reciter, setReciter] = useState<Reciter | null>(initialReciter);
   const surahs = SURAHS;
 
-  // Qariah (#67 Bug A — Samsung skeleton hang). Single-tab readiness must be
-  // RENDER-DERIVED, not effect-derived. The skeleton gate (`neighborsReady`)
-  // used to lift for single-tab reciters only via an after-commit one-shot
-  // useEffect; Android skips `onContentSizeChange` for a single-tab pager
-  // (the PR #48 class), and the effect itself loses its race window on a slow
-  // OEM device under a cold-reinstall catalog upgrade (A55 tester repro,
-  // 2026-05-30 + 2026-06-08, three sessions — incl. a reciter that rendered
-  // fine in a warm session). For ≤1 tab there is nothing to pre-scroll or
-  // lazy-hide, so the profile mounts READY — the race ceases to exist by
-  // construction. Computed from the same synchronous data the first render
-  // uses; `userUploads` adds a tab when enabled (upstream ships it enabled and
-  // is therefore never single-tab — this is the Qariah-dominant case).
+  // #67: single-tab readiness is render-derived; an effect loses its race on slow Android devices.
   const singleTabAtMount =
     (isFeatureEnabled('userUploads') ? 1 : 0) +
       (initialReciter?.rewayat.length ?? 0) <=
@@ -265,9 +268,8 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     new RNAnimated.Value(
       initialReciter
         ? (() => {
-            // When userUploads is enabled, "My Uploads" occupies index 0
-            // and rewayat start at index 1; when disabled, rewayat start
-            // at index 0 (no leading-tab offset).
+            // "My Uploads" is at index 0 only when userUploads is on; rewayat follow it.
+            // Find the index of the initial rewayat to set the correct scroll position.
             const offset = isFeatureEnabled('userUploads') ? 1 : 0;
             if (!initialRewayatId) return offset * screenWidth;
             const rewayatIndex = initialReciter.rewayat.findIndex(
@@ -282,7 +284,6 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   ).current;
   const iconsOpacity = useRef(new RNAnimated.Value(1)).current;
   const iconsZIndex = useRef(new RNAnimated.Value(20)).current;
-  // #67: visible immediately for single-tab (matches neighborsReady init).
   const pagerOpacity = useRef(
     new RNAnimated.Value(singleTabAtMount ? 1 : 0),
   ).current;
@@ -317,9 +318,12 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                   const slug = reciter?.slug ?? currentReciterId;
                   shareUrl(
                     reciterShareUrl(slug),
-                    `Listen to ${reciter?.name ?? 'this reciter'} on ${
-                      branding.appName
-                    }`,
+                    t('reciterProfile.shareMessage', {
+                      name: reciter
+                        ? getReciterDisplayName(reciter)
+                        : t('reciterProfile.thisReciter'),
+                      appName: branding.appName,
+                    }),
                   );
                 }}
                 hitSlop={8}>
@@ -339,7 +343,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
             </View>
           ),
     });
-  }, [navigation, theme, showSearch]);
+  }, [navigation, theme, showSearch, t]);
 
   const [viewMode, setViewMode] = useState<ReciterProfileViewMode>(
     useSettings(state => state.reciterProfileViewMode),
@@ -349,16 +353,12 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   );
   const [showLovedOnly, setShowLovedOnly] = useState(showLoved);
   const [activeTab, setActiveTab] = useState<string>(initialRewayatId ?? '');
-  // #67: ready-at-mount for single-tab (see singleTabAtMount above).
   const [neighborsReady, setNeighborsReady] = useState(singleTabAtMount);
   const outerScrollRef = useRef<ScrollView>(null);
   const horizontalRef = useRef<ScrollView>(null);
   const currentScrollYRef = useRef(0);
   const renderedTabsRef = useRef(new Set<string>());
-  // #67: single-tab needs no initial pager scroll — marking it scrolled also
-  // closes the poison path where a partial reciter (empty rewayat while the
-  // catalog upgrade is in flight) initialized this ref true and thereby
-  // disabled BOTH neighborsReady lift paths forever.
+  // #67: single-tab needs no initial pager scroll (this also closes the empty-rewayat poison path).
   const pagerScrolledRef = useRef(singleTabAtMount);
   const scrollTargetRef = useRef<string | null>(null);
   const activeTabRef = useRef(initialRewayatId ?? '');
@@ -397,9 +397,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     };
   }, []);
   // @ai-end
-  // Qariah B3 (Sprint 30): narrowed selector, not whole-store — avoids the
-  // playback-tick re-render of the reciter profile. Upstream uses the whole-store
-  // destructure; keep the selector form (only startNewChain is needed here).
+  // Keep the narrowed selector: the whole-store form re-renders the profile on each playback tick.
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const {reciterPreferences, setReciterPreference} = useSettings();
 
@@ -438,15 +436,10 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
         );
       }
 
-      // 3. Filter by search query
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        available = available.filter(
-          surah =>
-            surah.name.toLowerCase().includes(q) ||
-            surah.translated_name_english.toLowerCase().includes(q),
-        );
-      }
+      // 3. A query ranks by relevance; sorting only applies without one
+      // @ai-start
+      if (searchQuery.trim()) return [...rankSurahs(searchQuery, available)];
+      // @ai-end
 
       // 4. Sort
       return [...available].sort((a, b) => {
@@ -533,7 +526,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
             s.id.toString(),
             selectedRewayat.id,
           ),
-          title: s.name,
+          title: getSurahDisplayName(s),
           artist: reciter.name,
           reciterId: reciter.id,
           artwork,
@@ -565,7 +558,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
           s.id.toString(),
           selectedRewayat.id,
         ),
-        title: s.name,
+        title: getSurahDisplayName(s),
         artist: reciter.name,
         reciterId: reciter.id,
         artwork,
@@ -601,7 +594,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
           s.id.toString(),
           selectedRewayat.id,
         ),
-        title: s.name,
+        title: getSurahDisplayName(s),
         artist: reciter.name,
         reciterId: reciter.id,
         artwork,
@@ -869,25 +862,21 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   );
   const hasUploads = reciterUploads.length > 0;
 
-  // Qariah doesn't ship the user-uploads feature today; the "My Uploads"
-  // tab is hidden behind `featureFlags.userUploads`. Sprint 26 S26.0's
-  // wholesale absorption of upstream Bayaan dropped this gate (the tab
-  // was rendering unconditionally for every reciter despite the flag
-  // being false). Restored 2026-05-25 — see TECH_DEBT row tracking the
-  // S26.0 divergence-loss pattern.
+  // Qariah does not ship user uploads: keep this gate (an upstream take dropped it once).
   const uploadsTabEnabled = isFeatureEnabled('userUploads');
 
-  // Build tabs array: when `userUploads` is enabled, "My Uploads" is at
-  // index 0 and rewayat start at index 1; otherwise rewayat start at 0.
+  // Build tabs array: "My Uploads" first (leftmost), then rewayat tabs.
   const tabs = useMemo(() => {
     const result: Array<{id: string; label: string}> = [];
     if (uploadsTabEnabled) {
-      result.push({id: 'uploads', label: 'My Uploads'});
+      result.push({id: 'uploads', label: t('reciterProfile.myUploads')});
     }
     if (reciter?.rewayat) {
       reciter.rewayat.forEach(r => {
         const style =
-          r.style.charAt(0).toUpperCase() + r.style.slice(1).toLowerCase();
+          currentLanguage === SOURCE_LANGUAGE
+            ? r.style.charAt(0).toUpperCase() + r.style.slice(1).toLowerCase()
+            : getRecitationStyleLabel(r.style);
         result.push({
           id: r.id,
           label: `${getDisplayLabelFromName(r.name)} · ${style}`,
@@ -895,7 +884,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
       });
     }
     return result;
-  }, [reciter?.rewayat, uploadsTabEnabled]);
+  }, [reciter?.rewayat, uploadsTabEnabled, t]);
 
   const handleTabChange = useCallback(
     (tabId: string) => {
@@ -978,8 +967,8 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   );
 
   // Opacity-gated reveal: scroll pager to initial rewayat tab before showing.
-  // When userUploads is enabled, first rewayat is at index 1 (uploads at 0);
-  // when disabled, first rewayat is at index 0.
+  // Defaults to the first rewayat (index 1 after "My Uploads", else index 0),
+  // but honours initialRewayatId when navigating from a rewayah-specific context.
   const initialTabIndex = useMemo(() => {
     const firstRewayatIndex = uploadsTabEnabled ? 1 : 0;
     if (!initialRewayatId) return firstRewayatIndex;
@@ -991,7 +980,14 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     (contentWidth: number) => {
       if (pagerScrolledRef.current) return;
       const targetX = initialTabIndex * screenWidth;
-      if (contentWidth >= targetX + screenWidth) {
+      // @ai-start
+      const initialPageReady = hasPagerReachedInitialPage(
+        contentWidth,
+        screenWidth,
+        initialTabIndex,
+        PixelRatio.get(),
+      );
+      if (initialPageReady) {
         pagerScrolledRef.current = true;
         // Set scrollX so the tab bar indicator lands on the correct tab immediately
         scrollX.setValue(targetX);
@@ -1005,30 +1001,14 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
           setNeighborsReady(true);
         });
       }
+      // @ai-end
     },
     [screenWidth, pagerOpacity, initialTabIndex, scrollX],
   );
 
-  // Android single-tab skeleton-gate fallback (Qariah divergence — DO NOT DROP
-  // on upstream-absorption of this file; see Sprint 24 standing rule #4).
-  // When there's only one tab (or none), the horizontal pager's content width
-  // equals the viewport width exactly. Android's native ScrollView skips the
-  // `onContentSizeChange` callback for content that's both opacity:0 AND
-  // non-scrollable, so the dismissal in handlePagerContentSizeChange never
-  // fires and the skeleton overlay stays mounted forever. iOS's UIScrollView
-  // fires the callback regardless (which is why iOS-only sim verification has
-  // repeatedly missed this). Upstream Bayaan ships userUploads=true so
-  // tabs.length >= 2 always and never hits this edge case; Qariah ships
-  // userUploads=false and most reciters have a single rewayah. (Originally
-  // added Sprint 21; silently lost in Sprint 24's wholesale upstream-take of
-  // ReciterProfile.tsx; restored 2026-06-04.) Since #67 the PRIMARY defense is
-  // render-derived: `neighborsReady` initializes true via `singleTabAtMount`,
-  // so this effect is the self-healing layer for the dynamic case (reciter
-  // resolves single-tab only after mount, e.g. mid-catalog-upgrade).
+  // DO NOT DROP: Android single-tab pagers never fire onContentSizeChange, so lift the gate here (TECH_DEBT #115).
   useEffect(() => {
-    // #67: guard on the OUTCOME (neighborsReady), not on pagerScrolledRef —
-    // a true pagerScrolledRef with a false neighborsReady used to dead-end
-    // this effect permanently (the skeleton-forever poison state).
+    // #67: guard on neighborsReady, not pagerScrolledRef (that state dead-ended this effect).
     if (tabs.length <= 1 && !neighborsReady) {
       pagerScrolledRef.current = true;
       pagerOpacity.setValue(1);
@@ -1036,11 +1016,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     }
   }, [tabs.length, neighborsReady, pagerOpacity]);
 
-  // #67: multi-tab backstop. `handlePagerContentSizeChange` is the only lift
-  // path for ≥2 tabs and Android can skip/miss it; the surah list must never
-  // be gated on a one-shot native callback with no fallback. After the
-  // deadline, position the pager on the initial tab and lift the gate — in
-  // the healthy path the callback wins long before this fires.
+  // #67: multi-tab backstop: Android can miss onContentSizeChange, so lift the gate after a deadline.
   useEffect(() => {
     if (neighborsReady) return;
     const t = setTimeout(() => {
@@ -1054,70 +1030,15 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     return () => clearTimeout(t);
   }, [neighborsReady, initialTabIndex, screenWidth, scrollX, pagerOpacity]);
 
-  // @ai REPORT-ONLY render/skeleton watchdog
-  // (planning/observability-gap-samsung-hang-2026-06-08.md §1). The surah list is
-  // gated behind `neighborsReady`, lifted by either handlePagerContentSizeChange
-  // (multi-tab) or the single-tab useEffect above. The 2026-06-04 hotfix bug was
-  // exactly that single-tab path being dropped → on Android single-tab reciters
-  // the gate never lifted → skeleton FOREVER (a silent hang: no throw, no crash,
-  // so both Sentry and PostHog were blind). This watchdog observes the OUTCOME
-  // (gate still false after the budget) regardless of WHICH lift path failed, and
-  // emits ONE discrete fault signal per mount. It does NOT touch the gate or
-  // change how it lifts (hard constraint) — purely making the hang queryable.
-  const RECITER_SURAHS_STALL_MS = 5000;
-  const stallFiredRef = useRef(false);
-  useEffect(() => {
-    if (neighborsReady) return; // already rendered — nothing to watch
-    const t = setTimeout(() => {
-      if (stallFiredRef.current) return;
-      stallFiredRef.current = true;
-      const ctx = {
-        reciter_id: currentReciterId,
-        reciter_name: reciter?.name ?? null,
-        rewaya_id: selectedRewayatId ?? null,
-        tabs_count: tabs.length,
-        neighbors_ready: neighborsReady, // expected false here
-        pager_scrolled: pagerScrolledRef.current,
-        platform: Platform.OS,
-      };
-      // Sentry — warning-level message (NOT an exception; nothing threw).
-      // release/dist come from Sentry.init; device_tier from diagnostics context.
-      Sentry.captureMessage('reciter-profile-surahs-stalled', {
-        level: 'warning',
-        tags: {
-          scope: 'reciter-profile',
-          tabs_count: String(tabs.length),
-          rp_platform: Platform.OS,
-        },
-        extra: ctx,
-      });
-      // PostHog — discrete product-fault event (drives the per-build tripwire).
-      analyticsService.trackReciterProfileSurahsStalled(ctx);
-    }, RECITER_SURAHS_STALL_MS);
-    return () => clearTimeout(t);
-  }, [
+  // @ai REPORT-ONLY surah-list stall watchdog (TECH_DEBT #243).
+  useReciterProfileSurahsWatchdog({
     neighborsReady,
-    currentReciterId,
+    reciterId: currentReciterId,
     reciter,
-    selectedRewayatId,
-    tabs.length,
-  ]);
-
-  // @ai REPORT-ONLY companion SUCCESS event — fire once when the gate DOES lift,
-  // so PostHog can compute a stall RATE (stalled / (stalled + rendered)) per
-  // build and the tripwire has a denominator proving the screen is reached at
-  // all (§1). Telemetry only.
-  const renderedFiredRef = useRef(false);
-  useEffect(() => {
-    if (!neighborsReady || renderedFiredRef.current) return;
-    renderedFiredRef.current = true;
-    analyticsService.trackReciterProfileSurahsRendered({
-      reciter_id: currentReciterId,
-      rewaya_id: selectedRewayatId ?? null,
-      tabs_count: tabs.length,
-      platform: Platform.OS,
-    });
-  }, [neighborsReady, currentReciterId, selectedRewayatId, tabs.length]);
+    rewayaId: selectedRewayatId,
+    tabsCount: tabs.length,
+    pagerScrolledRef,
+  });
 
   // Sticky title bar opacity — fades in as the outer scroll collapses the header
   // With negative margin on header, the actual collapse point is reduced
@@ -1182,7 +1103,9 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                     if (shouldShow !== headerTitleShownRef.current) {
                       headerTitleShownRef.current = shouldShow;
                       navigation.setOptions({
-                        headerTitle: shouldShow ? reciter.name : '',
+                        headerTitle: shouldShow
+                          ? getReciterDisplayName(reciter)
+                          : '',
                         headerStyle: {
                           backgroundColor: shouldShow
                             ? theme.colors.background
@@ -1254,7 +1177,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                             styles.optionButtonText,
                             sortOption === 'asc' && styles.activeOptionText,
                           ]}>
-                          Asc
+                          {t('reciterProfile.sort.asc')}
                         </Text>
                       </Pressable>
                       <Pressable
@@ -1268,7 +1191,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                             styles.optionButtonText,
                             sortOption === 'desc' && styles.activeOptionText,
                           ]}>
-                          Desc
+                          {t('reciterProfile.sort.desc')}
                         </Text>
                       </Pressable>
                       <Pressable
@@ -1284,7 +1207,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                             sortOption === 'revelation' &&
                               styles.activeOptionText,
                           ]}>
-                          Rev
+                          {t('reciterProfile.sort.revelation')}
                         </Text>
                       </Pressable>
                     </View>
@@ -1343,7 +1266,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                 directionalLockEnabled
                 showsHorizontalScrollIndicator={false}
                 scrollEventThrottle={16}
-                style={{opacity: pagerOpacity}}
+                style={[{opacity: pagerOpacity}, forceLTR]}
                 onContentSizeChange={handlePagerContentSizeChange}
                 onScrollBeginDrag={() => {
                   scrollTargetRef.current = null;
@@ -1360,6 +1283,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                       width: screenWidth,
                       minHeight: contentMinHeight,
                       paddingBottom: bottomInset,
+                      direction: isRTL ? 'rtl' : 'ltr',
                     }}>
                     {renderedTabsRef.current.has(tab.id) ? (
                       tab.id === 'uploads' ? (
@@ -1403,9 +1327,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                   </View>
                 ))}
               </RNAnimated.ScrollView>
-              {/* #67: skeleton is a multi-tab affordance only — single-tab
-                  profiles mount ready (singleTabAtMount) and must never be
-                  able to show (or get stuck on) the skeleton overlay. */}
+              {/* #67: only multi-tab profiles show the skeleton; single-tab ones mount ready. */}
               {!neighborsReady && tabs.length > 1 && (
                 <RNAnimated.View
                   style={{
@@ -1438,19 +1360,24 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                 zIndex: 15,
                 paddingTop: insets.top,
                 paddingBottom: moderateScale(10),
+                // @ai Qariah (TECH_DEBT #320): the title stays between the icons.
+                paddingHorizontal: NAVIGATION_TITLE_INSET,
                 backgroundColor: theme.colors.background,
                 alignItems: 'center',
                 justifyContent: 'center',
                 opacity: stickyTitleOpacity,
               }}>
+              {/* @ai Qariah (TECH_DEBT #320): one line; a long name ends in "…". */}
               <Text
+                numberOfLines={1}
+                ellipsizeMode="tail"
                 style={{
                   fontSize: moderateScale(16),
                   fontFamily: 'Manrope-Bold',
                   color: theme.colors.text,
                   textAlign: 'center',
                 }}>
-                {reciter.name}
+                {getReciterDisplayName(reciter)}
               </Text>
             </RNAnimated.View>
           )}
@@ -1464,9 +1391,12 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                 const slug = reciter?.slug ?? currentReciterId;
                 shareUrl(
                   reciterShareUrl(slug),
-                  `Listen to ${reciter?.name ?? 'this reciter'} on ${
-                    branding.appName
-                  }`,
+                  t('reciterProfile.shareMessage', {
+                    name: reciter
+                      ? getReciterDisplayName(reciter)
+                      : t('reciterProfile.thisReciter'),
+                    appName: branding.appName,
+                  }),
                 );
               }}
             />
@@ -1502,7 +1432,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
             selectedRewayatId={selectedRewayatId}
             onRewayatSelect={handleRewayatChange}
             isDarkMode={theme.isDarkMode}
-            reciterName={reciter.name}
+            reciterName={getReciterDisplayName(reciter)}
             viewMode={viewMode}
             getColorForSurah={getColorForSurah}
           />
@@ -1511,6 +1441,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     </View>
   );
 };
+// @ai-end
 
 // Lightweight wrapper — defers mounting the heavy content until the navigation
 // transition finishes so the screen push feels instant.

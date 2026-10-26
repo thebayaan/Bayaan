@@ -103,17 +103,27 @@ fails, say so at the top of the report and use status `FAILED` in step 6.
 
 ## 5. The report
 
+The card's `FREEZES (ANR) · last 7 days` block replaces the old ANR sections and the A/B
+section (since 2026-10-20, `planning/signals-anr-listens-design.md`). The card that you paste
+carries it; do not rewrite its numbers or its verdicts.
+
 When `docs/operations/active-rollout.json` has `active: true` and a `rampCheck`, the first
-lines of the report are the ramp lines from Step 1.5 item 9: a blocking stop condition that
-FAILED, and, at or after `rampCheck.decisionDueAtUtc`, the `NEEDS YOU` ramp question. Then the
-card's `BLOCKING` block (the three blocking conditions and its totals line, copied, never
-counted by hand), then the report-only conditions, each with its denominator. Put the ramp
-state, without stop-condition counts, in the card's `--android` value, for example
-`--android='vc2027 40% staged, 30 h of 48'` (the card's `BLOCKING` block carries the counts), and
-after the due time add `, DECISION DUE (see report)`. When `rampCheck.hold.status` is
+lines of the report are the ramp lines from Step 1.5 item 9:
+- Each stop line that the card prints directly under `FREEZES (ANR) · last 7 days`, copied
+  word for word: `⛔ A/B: <label> FAILED · see page` (one line for each blocking condition that
+  FAILED) and `A/B check: no data` (a blocking condition has no data).
+- When the card prints neither line, write `A/B · no blocking condition failed`.
+- At or after `rampCheck.decisionDueAtUtc`, the `NEEDS YOU` ramp question.
+
+Then the blocking conditions with their counts: the card no longer prints them, so run
+`node scripts/daily-card.mjs --ab` and copy its `BLOCKING` block (the totals line and the three
+blocking conditions, never counted by hand). Then the report-only conditions, each with its
+denominator. Put the ramp state, without stop-condition counts, in the card's `--android` value,
+for example `--android='vc2027 40% staged, 30 h of 48'` (the `--ab` output carries the counts),
+and after the due time add `, DECISION DUE (see report)`. When `rampCheck.hold.status` is
 `HOLDING`, print the `DELIBERATE HOLD` line of `rampCheck.hold.reportAs` instead of the
-question, and add `, HOLDING (owner)` to `--android` instead of `DECISION DUE`. Never change
-the rollout.
+question, and add `, HOLDING (owner)` to `--android` instead of `DECISION DUE`. When `active` is
+false, write no ramp lines and do not run `--ab`. Never change the rollout.
 
 The card has a `NEEDS YOU` section (the owner's next steps, `docs/operations/owner-actions.json`,
 checked against live state every day). Copy each numbered `NEEDS YOU` line to the next lines of

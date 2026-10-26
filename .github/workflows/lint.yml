@@ -1,14 +1,24 @@
 name: Lint & Typecheck
 
-# Inherited from Bayaan, where the branches are main/develop. Qariah's are
-# qariah-main and release/**, so GitHub never ran this gate on the fork (the
-# same bug test.yml had). TypeScript and the JS duplicate-key check block;
-# Prettier and the full ESLint run stay advisory below.
+# Qariah branches: upstream's main/develop never run on the fork.
+# A merge to qariah-main does not run it again: main-check.yml calls it on the
+# qariah-main head three times a day (2026-10-25, to save Actions minutes).
 on:
+  workflow_call:
   push:
-    branches: [qariah-main, 'release/**', 'hotfix/**']
+    branches: ['release/**', 'hotfix/**']
+    paths-ignore:
+      # Docs-only changes: no check reads them.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
   pull_request:
     branches: [qariah-main, 'release/**', 'hotfix/**']
+    paths-ignore:
+      # Docs-only changes: no check reads them.
+      - 'planning/**'
+      - '**/*.md'
+      - 'docs/**/*.html'
 
 permissions:
   contents: read
@@ -19,8 +29,7 @@ concurrency:
 
 jobs:
   check:
-    # Only TypeScript and the duplicate-key check block. Prettier and the full
-    # ESLint run are advisory (see below), so the name says so.
+    # Do not rename: a required status check (scripts/configure-branch-protection.sh).
     name: TypeScript + duplicate keys (blocking); Prettier, ESLint (advisory)
     runs-on: ubuntu-latest
     steps:
@@ -44,24 +53,18 @@ jobs:
       # local runs even with matched node/prettier versions — root cause
       # unknown, tracked separately from the OSS-readiness work.
       - name: Prettier
-        if: success() || failure()
+        # Advisory: on pull requests only.
+        if: github.event_name == 'pull_request' && (success() || failure())
         continue-on-error: true
         run: npx prettier --check .
 
       - name: ESLint
-        if: success() || failure()
+        # Advisory: on pull requests only.
+        if: github.event_name == 'pull_request' && (success() || failure())
         continue-on-error: true
         run: npm run lint
 
-      # Blocking. A duplicate key in an object literal (JS keeps the last one)
-      # shipped a broken Listen tab in 3 builds (Sprint 26). tsc reports a
-      # duplicate key in a TS file (TS1117), but it does not check JS files,
-      # and the full ESLint run above is advisory. So this step checks the JS
-      # files only, with ESLint's default parser and this one rule.
-      # ESLint skips dot-folders, so `.claude/hooks` is a separate argument.
-      # Each file parses as an ES module; today all of them parse.
-      # --no-inline-config ignores disable comments for rules that this
-      # minimal config does not load.
+      # Blocking: tsc does not check JS files for duplicate keys. ESLint skips dot-folders: hence `.claude/hooks`.
       - name: Duplicate object keys (JS)
         if: success() || failure()
         run: >-
@@ -78,10 +81,32 @@ jobs:
           --ignore-pattern '.claude/worktrees/'
           . .claude/hooks
 
+      # Blocking (TECH_DEBT #236): ESLint on the files absent from the upstream tree at the pinned SHA
+      # (scripts/lint-qariah-owned.upstream-sha; each absorption PR updates it). A failed fetch fails the step.
+      - name: Fetch the upstream file names
+        if: success() || failure()
+        run: |
+          PIN="$(node scripts/lint-qariah-owned.mjs --print-pin)"
+          git remote add upstream https://github.com/thebayaan/Bayaan.git
+          for attempt in 1 2 3; do
+            git fetch --no-tags --depth=1 --filter=blob:none upstream "$PIN" && exit 0
+            echo "Fetch attempt $attempt failed." >&2
+            sleep $((attempt * 5))
+          done
+          exit 1
+
+      - name: ESLint (Qariah-owned files)
+        if: success() || failure()
+        run: node scripts/lint-qariah-owned.mjs
+
       - name: TypeScript
         if: success() || failure()
         # The full-project typecheck needs >2GB heap; bump from the default
-        # ~1.7GB to avoid OOM on GitHub-hosted runners.
-        env:
-          NODE_OPTIONS: --max-old-space-size=4096
-        run: npx tsc --noEmit
+        # ~1.7GB to avoid OOM on GitHub-hosted runners (4GB stopped being enough once CarPlay landed).
+        # Qariah: `npm run typecheck` carries the 8 GB heap, so a local run and CI use one command.
+        run: npm run typecheck
+
+      # Qariah (hard rule #4). A step, not a workflow: a job costs a billable minute.
+      - name: Branding (no hardcoded Bayaan brand strings)
+        if: success() || failure()
+        run: bash scripts/check-branding.sh

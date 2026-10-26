@@ -23,7 +23,7 @@
 #     hit the second one); the old subflow assumed "Skip" → "Get started" → "Skip for now"
 #     and failed 4/4 there.
 # Two more surfaces race the same way: the Android 13+ POST_NOTIFICATIONS system dialog
-# ("Allow", requested at player init, S24.1) came up ~10 s after launch over the splash on a
+# ("Allow", requested at launch, services/notifications/launchPermission.ts) came up ~10 s after launch over the splash on a
 # fresh API-34 emulator, and the S33 background-playback prompt ("NOT NOW") came up over the
 # welcome screen. A fixed chain of one-shot `when:` guards (they check once, never wait)
 # missed whichever overlay arrived a moment late, and that overlay then hid every other
@@ -45,9 +45,12 @@ appId: com.qariah.app
     times: 8
     commands:
       # First Release launch on a fresh simulator/emulator can sit on splash for 10+ s.
+      # On 2026-10-20 the loaded API-34 emulator (2 GB guest RAM, swap in use) showed
+      # the first screen 39 s after a clearState launch ("Displayed … +38s546ms"), so
+      # the wait is 60 s. It costs time only when a surface never shows.
       - extendedWaitUntil:
           visible: "Get started|Skip|Skip( sign-in)? for now|Allow|NOT NOW|Mushaf"
-          timeout: 30000
+          timeout: 60000
       # Overlays first — each one hides the screen under it.
       - runFlow:
           when:

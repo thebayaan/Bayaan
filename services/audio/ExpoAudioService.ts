@@ -34,25 +34,30 @@ interface ExpoAudioServiceState {
 
 type StateListener = (state: ExpoAudioServiceState) => void;
 
-/**
- * @ai How long loadTrack() waits for setPlayer() before it gives up. On a cold
- * start, restoreSession can reach loadTrack() before ExpoAudioProvider mounts
- * and injects the player (planning/boot-restore-player-order-plan.md). The
- * mount takes well under a second on a Pixel 3. The limit only stops a hang
- * when the provider never mounts.
- */
+/** @ai Cold-start loads and taps can arrive before ExpoAudioProvider injects the player: wait this long. */
 export const PLAYER_WAIT_MS = 10000;
+
+/** @ai The end of a load wait. */
+type LoadWaitResult = 'loaded' | 'error' | 'timeout';
 
 class ExpoAudioService {
   private static instance: ExpoAudioService;
   private player: AudioPlayer | null = null;
-  // @ai Loads that wait for setPlayer(). Each entry clears its own timer.
-  private playerWaiters: Set<() => void> = new Set();
-  // @ai Increments on each loadTrack() and each cleanup(). A load that waited
-  // for the player compares it after the wait, to learn if it is stale.
+  private playerWaiters: Array<() => void> = [];
+  // @ai Bumped by each loadTrack() and cleanup(): a load that waited for the player is stale if it changed.
   private loadGeneration = 0;
+  // @ai Bumped by each pause(): a play() that waited for the player is stale if it changed.
+  private pauseGeneration = 0;
   private isInitialized = false;
+  // @ai The source the player holds; cleared on a load error (TECH_DEBT #271).
   private currentUrl: string | null = null;
+  // @ai The running load and its settle promise, for runningLoad().
+  private loadingUrl: string | null = null;
+  private loadingDone: Promise<void> | null = null;
+  // @ai Players that already had a source; a status for a new player cannot be stale (QP-07).
+  private sourcedPlayers = new WeakSet<AudioPlayer>();
+  // @ai Called when a timed-out load reports an error later. cleanup() keeps it.
+  private sourceLostHandler: ((url: string) => void) | null = null;
   private stateListeners: Set<StateListener> = new Set();
   private playbackState: PlaybackState = 'idle';
   private lastError: Error | null = null;
@@ -113,27 +118,25 @@ class ExpoAudioService {
    */
   setPlayer(player: AudioPlayer): void {
     this.player = player;
+    const waiters = this.playerWaiters;
+    this.playerWaiters = [];
+    waiters.forEach(resolve => resolve());
     if (__DEV__) console.log('[ExpoAudioService] Player instance set');
-    // @ai Release every load that arrived before the player (boot order).
-    const waiters = [...this.playerWaiters];
-    this.playerWaiters.clear();
-    waiters.forEach(release => release());
   }
 
-  /**
-   * @ai Resolve when a player exists, or after `timeoutMs`. Never rejects.
-   * The caller re-checks `this.player`. A resolved wait leaves no timer.
-   */
-  private waitForPlayer(timeoutMs: number): Promise<void> {
+  /** Resolves once a player is set, or after timeoutMs at the latest. */
+  waitForPlayer(timeoutMs: number): Promise<void> {
     if (this.player) return Promise.resolve();
     return new Promise<void>(resolve => {
-      const release = (): void => {
+      const done = (): void => {
         clearTimeout(timer);
-        this.playerWaiters.delete(release);
         resolve();
       };
-      const timer = setTimeout(release, timeoutMs);
-      this.playerWaiters.add(release);
+      const timer = setTimeout(() => {
+        this.playerWaiters = this.playerWaiters.filter(w => w !== done);
+        resolve();
+      }, timeoutMs);
+      this.playerWaiters.push(done);
     });
   }
 
@@ -151,11 +154,7 @@ class ExpoAudioService {
     return this.player !== null;
   }
 
-  /**
-   * @ai The current load generation. restoreSession reads it when it schedules
-   * its load, and compares it later to learn if another load or a cleanup()
-   * started after that point.
-   */
+  /** @ai The current load generation; restoreSession compares it to detect a newer load or a cleanup(). */
   getLoadGeneration(): number {
     return this.loadGeneration;
   }
@@ -166,26 +165,31 @@ class ExpoAudioService {
    * Load a track from a URL.
    * Uses the player's replace method to load new audio.
    */
-  async loadTrack(url: string): Promise<void> {
-    // @ai REPORT-ONLY playback-health: a new source ends the previous attempt.
-    // Before the player check, so a load that throws still spends the store's
-    // load-then-play mark.
+  loadTrack(url: string): Promise<void> {
+    const load = this.loadSource(url);
+    // @ai For runningLoad(): settles when the load ends, never rejects.
+    this.loadingDone = load.then(
+      () => undefined,
+      () => undefined,
+    );
+    return load;
+  }
+
+  private async loadSource(url: string): Promise<void> {
+    // @ai REPORT-ONLY playback-health. Before the player check, so a load that throws still counts.
     notePlaybackLoad(url);
 
-    // @ai Boot order: wait for ExpoAudioProvider to inject the player instead
-    // of failing a load that arrived first. A caller that supersedes the load
-    // meanwhile (playerStore playOpId) re-checks after this await as before.
+    // @ai Boot order: wait for ExpoAudioProvider to inject the player instead of failing the load.
     const generation = ++this.loadGeneration;
+    this.loadingUrl = url; // @ai
     if (!this.player) {
       await this.waitForPlayer(PLAYER_WAIT_MS);
-      // @ai A newer loadTrack() or a cleanup() started during the wait. The
-      // newer work owns the player, so this stale load must not replace() its
-      // source. The callers stop their next step on their own: playerStore
-      // through playOpId, restoreSession through restoreStillOwnsPlayer().
+      // @ai A newer loadTrack() or cleanup() owns the player now: this stale load must not replace().
       if (generation !== this.loadGeneration) return;
     }
 
     if (!this.player) {
+      this.loadingUrl = null; // @ai
       throw new Error(
         '[ExpoAudioService] Player not set. Call setPlayer first.',
       );
@@ -200,31 +204,44 @@ class ExpoAudioService {
       // Create the audio source
       const source: AudioSource = {uri: url};
 
-      // Arm the event-driven readiness wait BEFORE replace() so the
-      // load->ready transition can't be missed. CRITICAL: never poll
-      // this.player.isLoaded — that synchronous getter round-trips through
-      // expo-audio's runOnMain -> runBlocking(mainQueue) on the JS thread, and
-      // on a slow device with a busy main thread the old poll loop (~110 reads)
-      // turned into a multi-second JS-thread hard-lock at play, while audio kept
-      // playing on its own native thread (Redmi Note 9 freeze, 2026-06-19).
-      const ready = this.waitForLoaded(5000);
+      // Arm the readiness wait BEFORE replace(). Never poll player.isLoaded: it blocks the JS thread.
+      // @ai QP-07: record before replace() whether this is the player's first source.
+      const firstSource = !this.sourcedPlayers.has(this.player);
+      this.sourcedPlayers.add(this.player);
+      // @ai A late load error forgets the source, so a later play() loads it again (TECH_DEBT #271).
+      const ready = this.waitForLoaded(
+        5000,
+        () => {
+          if (generation === this.loadGeneration && this.currentUrl === url) {
+            this.currentUrl = null;
+            this.sourceLostHandler?.(url);
+          }
+        },
+        firstSource, // @ai QP-07
+      );
 
       // Replace current audio with new source
       await this.player.replace(source);
 
-      // Wait for the player to report the new source is loaded (event-driven)
-      await ready;
+      // Wait for the player to be fully loaded (with timeout)
+      const result = await ready; // @ai
 
-      // @ai A newer loadTrack() or a cleanup() started during this load. The
-      // newer work owns the service state, so this stale load writes nothing.
+      // @ai A newer loadTrack() or cleanup() owns the state: this stale load writes nothing.
       if (generation !== this.loadGeneration) return;
 
+      this.loadingUrl = null; // @ai
+      // @ai-start A load error: record no source so the next play() reloads (TECH_DEBT #271). Do not throw.
+      if (result === 'error') {
+        this.currentUrl = null;
+        this.playbackState = 'error';
+        this.lastError = new Error(`[ExpoAudioService] Load failed: ${url}`);
+        this.notifyListeners();
+        return;
+      }
+      // @ai-end
+
       this.currentUrl = url;
-      // @ai A play() that landed during the load already set 'playing' (for
-      // example a tap on the restored track during the boot restore load).
-      // Do not report the playing source as only 'ready'. Read through the
-      // getter: play() can change the field during the awaits above, which
-      // TypeScript's narrowing from the 'loading' write does not model.
+      // @ai Keep 'playing' if a play() landed during the load. Use the getter: TS narrowing misses that write.
       if (this.getPlaybackState() !== 'playing') this.playbackState = 'ready';
       this.lastError = null;
       this.notifyListeners();
@@ -236,8 +253,9 @@ class ExpoAudioService {
         );
     } catch (error) {
       console.error('[ExpoAudioService] Failed to load track:', error);
-      // @ai Only the current load reports its failure in the service state.
+      // @ai Only the current load reports its failure.
       if (generation === this.loadGeneration) {
+        this.loadingUrl = null;
         this.playbackState = 'error';
         this.lastError =
           error instanceof Error ? error : new Error(String(error));
@@ -248,67 +266,88 @@ class ExpoAudioService {
   }
 
   /**
-   * Resolve once the player reports the new source is loaded, driven by the
-   * native-pushed `playbackStatusUpdate` event. Falls back to a timeout so a
-   * failed/slow load can't hang the caller.
-   *
-   * MUST be called BEFORE `replace()` so the load->ready transition isn't
-   * missed. Deliberately does NOT read `this.player.isLoaded`: that synchronous
-   * getter round-trips through expo-audio's `runOnMain` -> `runBlocking(
-   * mainQueue)` on the JS thread, so the previous busy-poll implementation
-   * blocked the JS thread ~110 times against a saturated main thread on slow
-   * devices and hard-locked the UI at play (Redmi Note 9, root-caused
-   * 2026-06-19). The event is delivered native->JS and never blocks.
+   * Wait for the player to be loaded with a timeout.
+   * @ai Event-driven: call it BEFORE `replace()`. Never read `player.isLoaded`: the sync getter blocks
+   * the JS thread. After a timeout it keeps listening and calls `onLateError` on a late error.
    */
-  private waitForLoaded(timeoutMs = 5000): Promise<void> {
+  private waitForLoaded(
+    timeoutMs = 5000,
+    onLateError?: () => void,
+    firstSource = false, // @ai QP-07
+  ): Promise<LoadWaitResult> {
     const player = this.player;
-    if (!player) return Promise.resolve();
+    if (!player) return Promise.resolve('timeout'); // @ai
 
-    return new Promise<void>(resolve => {
+    return new Promise<LoadWaitResult>(resolve => {
       let settled = false;
-      let seenUnloaded = false;
-      let sub: {remove: () => void} | undefined;
+      // @ai-start QP-07: a first source needs no isLoaded:false first (iOS never sends one after replace()).
+      let seenUnloaded = firstSource;
+      // @ai-end
+      // @ai After a timeout the listener stays for a late error.
+      let watchLate = false;
+      // @ai An error inside the grace window, before isLoaded:false, can belong to the PREVIOUS source.
+      let earlyError = false;
       const armedAt = Date.now();
-      // Prefer to observe an isLoaded:false (the new source has begun loading)
-      // before accepting isLoaded:true — otherwise a stale periodic status
-      // update carrying the PREVIOUS track's isLoaded:true (expo-audio's ~500ms
-      // timer) could resolve us before replace() takes effect, and play() would
-      // run on a half-swapped source. This is the old Phase-1 "wait for false
-      // first" intent, now event-driven. If no false arrives within the grace
-      // window (fast/cached/same-source load that skips BUFFERING), accept the
-      // next true anyway rather than stalling until the timeout.
+      // Wait for isLoaded:false before isLoaded:true (a stale status can carry the PREVIOUS
+      // track's isLoaded:true); after this grace window, accept the next true anyway.
       const acceptStaleAfterMs = 500;
 
-      const finish = (): void => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
+      const removeListener = (): void => {
+        watchLate = false;
         try {
-          sub?.remove();
+          sub.remove();
         } catch {
           // listener already gone; ignore
         }
-        resolve();
+      };
+
+      const finish = (result: LoadWaitResult): void => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (result === 'timeout' && onLateError) watchLate = true;
+        else removeListener();
+        resolve(result);
       };
 
       const timer = setTimeout(() => {
         if (__DEV__) {
           console.warn('[ExpoAudioService] Timeout waiting for track to load');
         }
-        finish();
+        finish(earlyError ? 'error' : 'timeout'); // @ai
       }, timeoutMs);
 
-      sub = player.addListener(
+      const sub = player.addListener(
         'playbackStatusUpdate',
         (status: AudioStatus) => {
-          if (!status?.isLoaded) {
-            seenUnloaded = true;
+          // @ai-start expo-audio sends an untyped `error` key when the source fails to load.
+          const failed = !!(status as {error?: unknown} | undefined)?.error;
+          if (watchLate) {
+            // The load timed out: a later error or isLoaded ends the watch.
+            if (failed) {
+              removeListener();
+              onLateError?.();
+            } else if (status?.isLoaded) {
+              removeListener();
+            }
             return;
           }
-          // isLoaded === true: accept once the new source has confirmed loading
-          // (seenUnloaded), or once the stale-status grace window has elapsed.
+          if (failed) {
+            if (!seenUnloaded && Date.now() - armedAt < acceptStaleAfterMs) {
+              earlyError = true;
+              return;
+            }
+            finish('error');
+            return;
+          }
+          // @ai-end
+          if (!status?.isLoaded) {
+            seenUnloaded = true;
+            earlyError = false; // @ai The new source loads: that error was old.
+            return;
+          }
           if (seenUnloaded || Date.now() - armedAt >= acceptStaleAfterMs) {
-            finish();
+            finish('loaded');
           }
         },
       );
@@ -322,19 +361,47 @@ class ExpoAudioService {
     return this.currentUrl;
   }
 
+  /** @ai Hears of a source lost after its load timed out (#271). It must not reload the source (#207). */
+  setSourceLostHandler(handler: ((url: string) => void) | null): void {
+    this.sourceLostHandler = handler;
+  }
+
+  /** @ai True when `url` loaded with no error (TECH_DEBT #271); false while it still loads. */
+  holdsSource(url: string): boolean {
+    return this.currentUrl === url;
+  }
+
+  /** @ai While a load of `url` runs, a promise that settles when it ends; otherwise null (TECH_DEBT #271). */
+  runningLoad(url: string): Promise<void> | null {
+    return this.loadingUrl === url ? this.loadingDone : null;
+  }
+
   // ========== PLAYBACK CONTROLS ==========
 
   /**
-   * Start playback
+   * Start playback.
+   * @ai False when no player came or the play was cancelled during the wait: check it before 'playing'.
    */
-  async play(): Promise<void> {
+  async play(): Promise<boolean> {
     if (!this.player) {
-      if (__DEV__) console.warn('[ExpoAudioService] Cannot play: no player');
-      return;
+      // @ai Early tap: the UI renders before setPlayer(), so wait for the player as loadTrack() does.
+      const loadGeneration = this.loadGeneration;
+      const pauseGeneration = this.pauseGeneration;
+      await this.waitForPlayer(PLAYER_WAIT_MS);
+      // @ai A pause, cleanup() or newer loadTrack() during the wait cancels this play.
+      if (
+        loadGeneration !== this.loadGeneration ||
+        pauseGeneration !== this.pauseGeneration
+      ) {
+        return false;
+      }
+      if (!this.player) {
+        if (__DEV__) console.warn('[ExpoAudioService] Cannot play: no player');
+        return false;
+      }
     }
 
-    // @ai REPORT-ONLY playback-health: the first play after a load is an
-    // attempt. The reader returns a field, never a native player property.
+    // @ai REPORT-ONLY playback-health. The reader returns a field, never a native player property.
     notePlaybackPlayRequested(() => this.playbackState);
 
     try {
@@ -342,6 +409,7 @@ class ExpoAudioService {
       this.playbackState = 'playing';
       this.notifyListeners();
       if (__DEV__) console.log('[ExpoAudioService] Playing');
+      return true;
     } catch (error) {
       console.error('[ExpoAudioService] Play failed:', error);
       this.playbackState = 'error';
@@ -356,6 +424,8 @@ class ExpoAudioService {
    * Pause playback
    */
   async pause(): Promise<void> {
+    // @ai Before the player check: a pause must still cancel a play() that waits for the player.
+    this.pauseGeneration++;
     if (!this.player) {
       if (__DEV__) console.warn('[ExpoAudioService] Cannot pause: no player');
       return;
@@ -576,13 +646,10 @@ class ExpoAudioService {
   cleanup(): void {
     // @ai REPORT-ONLY playback-health: a torn-down player ends the attempt.
     notePlaybackPaused();
-    // @ai Keep the injected player. It is the persistent useAudioPlayer()
-    // instance that ExpoAudioProvider owns. The provider injects it only once,
-    // on mount, so a null here made every later load fail until a restart
-    // (Settings -> Clear cache calls playerStore.cleanup()). A load that waits
-    // for the player is now stale, so end its claim.
+    // @ai Keep the player: ExpoAudioProvider injects it only once, on mount. End a waiting load's claim.
     this.loadGeneration++;
     this.currentUrl = null;
+    this.loadingUrl = null; // @ai
     this.playbackState = 'idle';
     this.lastError = null;
     this.stateListeners.clear();
@@ -595,10 +662,11 @@ class ExpoAudioService {
   reset(): void {
     this.cleanup();
     this.isInitialized = false;
-    // @ai Test isolation only: drop the player (cleanup() keeps it) and end
-    // any waiting load now. That load then returns as stale.
+    // @ai Test isolation only: drop the player and release any waiting load.
     this.player = null;
-    [...this.playerWaiters].forEach(release => release());
+    const waiters = this.playerWaiters;
+    this.playerWaiters = [];
+    waiters.forEach(release => release());
   }
 }
 

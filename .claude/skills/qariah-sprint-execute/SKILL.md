@@ -33,6 +33,7 @@ Each task gets a checkbox and this shape — **no placeholders, no "TBD", no "ad
 **Change:** <what to do, concretely — enough that a fresh subagent with no session history can execute it>
 **Acceptance (Tier 0):** <the per-task check — e.g. `tsc` clean + `npx jest components/__tests__/Foo.test.tsx` green + (if it touches render) debug launch still reaches Listen>
 **Functional acceptance:** <HOW the behavior is proven — name the method, never assume it from a green boot-gate. `jest` / data-contract (Bucket A: logic, data, config) · `RNTL` component test · `adb-device-step` (Bucket B: render, native, device behavior — the boot-gate's tap/screencap/logcat mechanism) · `boot-gate`. See Step 4.>
+**Test cases:** <the catalog case ids this task touches, each marked `agent`, `owner` or `both` — copy them from the story's Test cases section in `sprint-{N}-plan.md`. Keep every case of each area that the files of this task map to, plus the row's extra cases (`docs/operations/regression-test-plan.md` → "Choose the cases for a change"). `none` for a task with no user-facing effect.>
 **Fork-discipline flags:** <none | divergence → run upstream-first-refactor-check first | new file under services|config|assets → owes a DIVERGENCE_LEDGER row at close | branding string → must read from config/branding | external-state write → check ACTIVE_SPRINTS HEAD per hard-rule #14>
 
 - [ ] Task N
@@ -91,7 +92,7 @@ Work the task list **in order, one task at a time**. Per task:
 
 ## Step 4 — Per-task verification is Tier 0
 
-The "done" bar for a task is **Tier 0** in `docs/operations/verification-tiers.md`: `npx tsc --noEmit` over the changed scope + **`eslint --fix` on the changed files** + targeted Jest + boot-gate-lite (a single debug launch on the booted platform) **only if the task touched the boot/render/native path**. (The `eslint --fix` step was added after the Sprint-trial dogfood found prettier errors surfacing only at the Tier-1 close — catch formatting per task, not at merge.)
+The "done" bar for a task is **Tier 0** in `docs/operations/verification-tiers.md`: `npm run typecheck` (tsc with an 8 GB heap) over the changed scope + **`eslint --fix` on the changed files** + targeted Jest + boot-gate-lite (a single debug launch on the booted platform) **only if the task touched the boot/render/native path**. (The `eslint --fix` step was added after the Sprint-trial dogfood found prettier errors surfacing only at the Tier-1 close — catch formatting per task, not at merge.)
 
 - Add or extend a Jest suite when the task adds/changes pure logic that has a natural test (a util, a store reducer, a parser). This is *not* TDD-first — write the test with or after the code, whatever's faster; the test is the regression guard, not a ceremony.
 - **boot-gate-lite is not the boot gate.** It catches "I obviously broke launch" early. The real hard-rule-#5 gate (`qariah-boot-gate-verify` release/both) runs at close in `qariah-post-sprint` — a green Tier-0 never substitutes for it.
@@ -105,6 +106,15 @@ The boot-gate proves the app launches + renders; it does **not** prove behavior.
 - **Bucket B — RN render / native / device behavior** (scroll position, background audio, foreground-service kill, cold-start race): an **ADB-driven device check** is the bar — the same mechanism `qariah-boot-gate-verify` already uses (`adb shell input tap`, `adb exec-out screencap`, assert the rendered state, `adb logcat`), scripted for the behavior the change touches (e.g. tap a partial recitation → screencap → assert the Mushaf opened at the right ayah). Add an **RNTL** component test where the behavior is assertable off-device (e.g. "partial track → the verse list's `initialScrollIndex` is N" — assert the prop even when you can't assert the native scroll). *(Maestro E2E is the future maturation once these device scripts get repetitive — not needed yet.)*
 
 A task is not DONE until its Functional-acceptance method actually ran — or, for a device-only behavior that can't run per-task, until it's queued as a **named ADB device step for the Tier-2 gate** at close. Never leave functionality merely assumed because the boot-gate was green.
+
+**Run the task's agent cases (Bucket B).** For each `agent` or `both` id on the task's `**Test cases:**` line (for `both`, run the agent part only):
+
+1. Read the case in `docs/operations/regression-test-plan.md` → "Case catalog".
+2. Run it on the emulator or the booted simulator: the Maestro flow in its Maestro column when it has one, else its steps with `adb` or `simctl`. Android: get the serial from `adb devices`, then run `scripts/with-device-lock.sh --serial=<serial> --label="<task>" -- maestro test <flow>`. iOS: `maestro --device <udid> test <flow>`. A known flow fault (#219, #259) is `KNOWN`, not a FAIL: run the case by its steps (catalog rule R6).
+3. Write the result after the id on the task line: `QP-05 agent PASS` or `FAIL — <one line>`. A FAIL goes to the fix loop (Step 3, item 5). It is not a DONE.
+4. A case that needs a release build (the PERF cases, rule R1) or a physical device: write `queued for Tier 2` after the id. `qariah-post-sprint` Step 5 runs it.
+
+Do not run `owner` ids or the owner part of a `both` id. `qariah-post-sprint` Step 6.6 lists them for the owner.
 
 ## Step 5 — When to stop the loop and surface to the user
 

@@ -14,38 +14,66 @@ import ActionSheet, {
 } from 'react-native-actions-sheet';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
-import type {VerseNote} from '@/types/verse-annotations';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
-import {useAuth} from '@/services/auth/AuthContext';
-import {
-  pushLocalNoteToQf,
-  setNotePublishState,
-  syncDeleteToQf,
-} from '@/services/userState/notesSync';
-import * as qfNotes from '@/services/userState/notes';
 import SkiaVersePreview from '@/components/share/SkiaVersePreview';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import type {RewayahId} from '@/store/mushafSettingsStore'; // @ai
+// @ai-start
+import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
+import {useRewayahVerseUnits} from '@/hooks/useRewayahVerseUnits';
+import {
+  describeStoredVerses,
+  readUnitTexts,
+  type ReadyVerseSelection,
+  type VerseSelectionRequest,
+} from '@/components/share/rewayahVerseSelection';
+import {
+  useRequireSelection,
+  useVerseSelection,
+} from '@/components/share/useVerseSelection';
+import {addSelectionNote} from './verse-actions/selectionAnnotations';
+// @ai-end
+import {useQariahNoteEditor} from '@/components/notes/useQariahNoteEditor';
+import {QariahPublishHint} from '@/components/notes/QariahPublishHint';
 
+// @ai-start
 export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
+  const {t} = useTranslation('sheets');
 
   const verseKey = props.payload?.verseKey ?? '';
   const surahNumber = props.payload?.surahNumber ?? 0;
   const ayahNumber = props.payload?.ayahNumber ?? 0;
   const verseKeys = props.payload?.verseKeys;
+  const unitKeys = props.payload?.unitKeys; // @ai
   const isRange = verseKeys && verseKeys.length > 1;
   const noteId = props.payload?.noteId;
   const rewayah = props.payload?.rewayah;
 
   const [noteText, setNoteText] = useState('');
   const [isEditMode, setIsEditMode] = useState(false);
-  const [loadedNote, setLoadedNote] = useState<VerseNote | null>(null);
-  const [publish, setPublish] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const {status: authStatus} = useAuth();
-  const signedIn = authStatus === 'authenticated';
+  // Qariah: QF note sync and the Reflection state (components/notes).
+  const qariah = useQariahNoteEditor({source: 'VerseNoteSheet'});
+  const {onNoteLoaded} = qariah;
+  // @ai-start
+  // An existing note opened from the Notes list carries no rewayah in the
+  // payload; preview it in the rewayah it was saved in (legacy notes without
+  // one follow the active rewayah). Hold the preview until the note loads so
+  // it never flashes another rewayah's text first.
+  const [savedNoteRewayah, setSavedNoteRewayah] = useState<
+    RewayahId | undefined
+  >(undefined);
+  // The saved note's own anchors (notes.verse_keys of a note on several
+  // verses; the Notes list sends only verse_key).
+  const [savedNoteKeys, setSavedNoteKeys] = useState<string[] | undefined>(
+    undefined,
+  );
+  const [noteLoaded, setNoteLoaded] = useState(!noteId);
+  const previewRewayah = rewayah ?? savedNoteRewayah;
+  // @ai-end
 
   // Compute range-aware reference text
   const verseRefText = useMemo(() => {
@@ -60,95 +88,146 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
     return `${firstSurah}:${firstAyah} - ${lastSurah}:${lastAyah}`;
   }, [isRange, verseKeys, surahNumber, ayahNumber]);
 
+  // @ai-start
+  // Decision 3: the note's verses are named in the numbering of the rewayah
+  // it belongs to: the payload's, else (a saved note opened from the Notes
+  // list) the note's own once it has loaded; a legacy note without one
+  // counts as Hafs (verse-units contract section 3). Null while a saved
+  // note's rewayah is not known yet. Hafs keeps the label and preview above,
+  // exactly as before.
+  const mushafRewayah = useMushafSettingsStore(s => s.rewayah);
+  const noteRewayah: RewayahId | null = noteId
+    ? (rewayah ?? (noteLoaded ? (savedNoteRewayah ?? 'hafs') : null))
+    : (rewayah ?? mushafRewayah);
+  const isHafsNote = noteRewayah === 'hafs';
+
+  // A new note: the payload's verses (verse-units contract 4.1), as the
+  // verse actions sheet names them.
+  const selectionRequest = useMemo<VerseSelectionRequest>(
+    () => ({
+      rewayah: noteRewayah ?? 'hafs',
+      verseKey,
+      surahNumber,
+      ayahNumber,
+      verseKeys,
+      unitKeys,
+    }),
+    [noteRewayah, verseKey, surahNumber, ayahNumber, verseKeys, unitKeys],
+  );
+  const newNoteSelection = useVerseSelection(selectionRequest);
+  const requireSelection = useRequireSelection(
+    newNoteSelection,
+    selectionRequest,
+  );
+
+  // A saved note: its stored anchors ("S:A" or "S:A:W", Hafs locations),
+  // named in its rewayah's own verses once it has loaded (its verse_keys
+  // name every verse of a note on several verses).
+  const savedUnits = useRewayahVerseUnits(
+    noteId && noteRewayah && !isHafsNote ? noteRewayah : null,
+  );
+  const verses = useMemo((): {
+    label: string;
+    selection: ReadyVerseSelection | null;
+  } | null => {
+    if (noteRewayah === null) return null;
+    if (isHafsNote) return {label: verseRefText, selection: null};
+    if (!noteId) {
+      return newNoteSelection.status === 'ready'
+        ? {label: newNoteSelection.label, selection: newNoteSelection}
+        : null;
+    }
+    if (!noteLoaded) return null;
+    const anchorKeys =
+      savedNoteKeys && savedNoteKeys.length > 0
+        ? savedNoteKeys
+        : isRange
+          ? verseKeys
+          : [verseKey];
+    const described = describeStoredVerses(
+      savedUnits.units,
+      savedUnits.status,
+      anchorKeys,
+    );
+    if (described.status === 'loading') return null;
+    if (described.status === 'unnumbered') {
+      return {label: described.label, selection: null};
+    }
+    return {label: described.selection.label, selection: described.selection};
+  }, [
+    noteRewayah,
+    isHafsNote,
+    verseRefText,
+    noteId,
+    newNoteSelection,
+    noteLoaded,
+    savedNoteKeys,
+    isRange,
+    verseKeys,
+    verseKey,
+    savedUnits,
+  ]);
+  // Another rewayah's verses are drawn from their own text (each with its
+  // own marker); '' draws nothing (not nameable, or still loading).
+  const previewText = isHafsNote
+    ? undefined
+    : verses?.selection
+      ? (readUnitTexts(verses.selection) ?? []).join(' ')
+      : '';
+  // @ai-end
+
   useEffect(() => {
     if (!verseKey) return;
 
     if (noteId) {
-      verseAnnotationService.getNoteById(noteId).then(note => {
-        if (note) {
-          setLoadedNote(note);
-          setNoteText(note.content);
-          setIsEditMode(true);
-          // Seed the publish toggle from the persisted state — a note
-          // with a qfPostId is currently a Reflection.
-          setPublish(!!note.qfPostId);
-        }
-      });
+      // @ai-start
+      verseAnnotationService
+        .getNoteById(noteId)
+        .then(note => {
+          if (note) {
+            onNoteLoaded(note); // Qariah
+            setNoteText(note.content);
+            setIsEditMode(true);
+            setSavedNoteRewayah(note.rewayahId ?? undefined);
+            setSavedNoteKeys(note.verseKeys);
+          }
+        })
+        .finally(() => setNoteLoaded(true));
+      // @ai-end
     }
-  }, [verseKey, noteId]);
+  }, [verseKey, noteId, onNoteLoaded]);
 
   const handleSave = useCallback(async () => {
-    if (!noteText.trim() || saving) return;
-    setSaving(true);
+    if (!noteText.trim()) return;
 
-    // Sprint 21 round-5.4 — fire-and-forget QF round-trips so the sheet
-    // closes immediately. QF's publish + update endpoints can take
-    // 15-20 seconds; awaiting them froze the UI. The local SQLite
-    // writes are still awaited (they're synchronous-ish + needed for
-    // store hydration), only the QF network calls go to the background.
-    try {
-      if (isEditMode && noteId) {
-        const trimmed = noteText.trim();
-        await verseAnnotationService.updateNote(noteId, trimmed);
-
-        if (signedIn && loadedNote?.qfNoteId) {
-          (async () => {
-            try {
-              if (loadedNote.content !== trimmed) {
-                await qfNotes.updateNote(loadedNote.qfNoteId!, {body: trimmed});
-              }
-              await setNotePublishState(
-                {...loadedNote, content: trimmed},
-                publish,
-              );
-            } catch (err) {
-              if (__DEV__)
-                console.warn(
-                  '[VerseNoteSheet] QF body update or publish toggle failed',
-                  err,
-                );
-            }
-          })();
-        } else if (signedIn && !loadedNote?.qfNoteId) {
-          // Note pre-dates QF sync; push it up on first edit.
-          (async () => {
-            try {
-              const refreshed =
-                await verseAnnotationService.getNoteById(noteId);
-              if (refreshed) {
-                await pushLocalNoteToQf(refreshed, {publish});
-              }
-            } catch (err) {
-              if (__DEV__)
-                console.warn('[VerseNoteSheet] late QF push failed', err);
-            }
-          })();
-        }
-      } else {
-        const allKeys = isRange ? verseKeys : [verseKey];
-        const localNote = await verseAnnotationService.addNote(
-          verseKey,
-          surahNumber,
-          ayahNumber,
-          noteText.trim(),
-          isRange ? verseKeys : undefined,
-          rewayah,
-        );
-        const store = useVerseAnnotationsStore.getState();
-        for (const vk of allKeys) {
-          store.addNote(vk);
-        }
-
-        if (signedIn) {
-          pushLocalNoteToQf(localNote, {publish}).catch(err => {
-            if (__DEV__) console.warn('[VerseNoteSheet] QF push failed', err);
-          });
-        }
+    if (isEditMode && noteId) {
+      await verseAnnotationService.updateNote(noteId, noteText.trim());
+      qariah.onNoteUpdated(noteId, noteText.trim());
+    } else if (isHafsNote || !noteRewayah) {
+      const allKeys = isRange ? verseKeys : [verseKey];
+      const localNote = await verseAnnotationService.addNote(
+        verseKey,
+        surahNumber,
+        ayahNumber,
+        noteText.trim(),
+        isRange ? verseKeys : undefined,
+        rewayah,
+      );
+      const store = useVerseAnnotationsStore.getState();
+      for (const vk of allKeys) {
+        store.addNote(vk, rewayah); // @ai: the rewayah the row is saved in
       }
-    } finally {
-      setSaving(false);
-      SheetManager.hideAll();
+      qariah.onNoteCreated(localNote, {keys: allKeys, rewayahId: noteRewayah});
+    } else {
+      // @ai-start
+      // Another rewayah: stored by its verses' Hafs anchors (verse-units
+      // contract section 3), verse_keys = every anchor of a range.
+      const ready = await requireSelection('saved');
+      if (!ready || ready.anchors.length === 0) return;
+      qariah.onNoteCreated(await addSelectionNote(ready, noteText.trim()));
+      // @ai-end
     }
+    SheetManager.hideAll();
   }, [
     verseKey,
     verseKeys,
@@ -159,28 +238,26 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
     isEditMode,
     noteId,
     rewayah,
-    signedIn,
-    loadedNote,
-    publish,
-    saving,
+    isHafsNote, // @ai
+    noteRewayah, // @ai
+    requireSelection, // @ai
+    qariah, // @ai
   ]);
 
   const handleDelete = useCallback(async () => {
     if (!noteId) return;
-    // Best-effort QF delete first — local delete is authoritative either way.
-    if (loadedNote) {
-      await syncDeleteToQf(loadedNote);
-    }
+    await qariah.beforeDelete(); // Qariah: QF delete first
     await verseAnnotationService.deleteNoteById(noteId);
+    qariah.afterDelete(verseKey); // Qariah: TECH_DEBT #297
     const remaining =
       await verseAnnotationService.getNotesCountForVerse(verseKey);
     if (remaining === 0) {
       useVerseAnnotationsStore.getState().removeNote(verseKey);
     }
     SheetManager.hideAll();
-  }, [verseKey, noteId, loadedNote]);
+  }, [verseKey, noteId, qariah]);
 
-  const canSave = noteText.trim().length > 0 && !saving;
+  const canSave = noteText.trim().length > 0 && !qariah.saving;
 
   return (
     <ActionSheet
@@ -193,54 +270,53 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
+        {/* @ai: the verses in the note's own rewayah numbering, once known */}
         <Text style={styles.title}>
-          {isEditMode ? 'Edit Note' : 'Note'} for {verseRefText}
+          {isEditMode
+            ? verses?.label
+              ? t('note.editTitle', {ref: verses.label})
+              : t('note.editTitleWithoutRef')
+            : verses?.label
+              ? t('note.title', {ref: verses.label})
+              : t('note.titleWithoutRef')}
         </Text>
 
         <View style={styles.ayahContainer}>
-          <SkiaVersePreview
-            verseKey={verseKey}
-            verseKeys={verseKeys}
-            numberOfLines={isRange ? 3 : 2}
-            rewayah={rewayah}
-          />
+          {/* @ai-start */}
+          {noteLoaded ? (
+            <SkiaVersePreview
+              verseKey={verseKey}
+              verseKeys={verseKeys}
+              numberOfLines={isRange || verses?.selection?.isRange ? 3 : 2} // @ai
+              rewayah={previewRewayah}
+              text={previewText} // @ai
+            />
+          ) : null}
+          {/* @ai-end */}
         </View>
 
         <TextInput
           style={styles.textInput}
           value={noteText}
           onChangeText={setNoteText}
-          placeholder="Write your note here..."
+          placeholder={t('note.placeholder')}
           placeholderTextColor={theme.colors.textSecondary}
           multiline
           textAlignVertical="top"
           autoFocus
         />
 
-        {/* Sprint 21 round-4 — toggle removed; the entry-point on the
-            long-press menu defines the type. For an existing
-            Reflection we still show a static hint so the user knows
-            the save will republish + update QuranReflect. */}
-        {publish && signedIn ? (
-          <View style={styles.publishHint}>
-            <Feather
-              name="users"
-              size={moderateScale(14)}
-              color={theme.colors.textSecondary}
-            />
-            <Text style={styles.publishHintText}>
-              Publishing to QuranReflect — visible on QF community surfaces
-              under your name.
-            </Text>
-          </View>
-        ) : null}
+        <QariahPublishHint
+          visible={qariah.publishing}
+          marginBottom={verticalScale(14)}
+        />
 
         <Pressable
           style={[styles.saveButton, !canSave && styles.saveButtonDisabled]}
-          onPress={handleSave}
+          onPress={() => qariah.guardSave(noteText, handleSave)}
           disabled={!canSave}>
           <Feather
-            name={publish && signedIn ? 'users' : 'save'}
+            name={qariah.saveIcon}
             size={moderateScale(18)}
             color={canSave ? theme.colors.text : theme.colors.textSecondary}
           />
@@ -249,15 +325,8 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
               styles.saveButtonText,
               !canSave && styles.saveButtonTextDisabled,
             ]}>
-            {saving
-              ? 'Saving…'
-              : isEditMode
-                ? publish && signedIn
-                  ? 'Update Reflection'
-                  : 'Update Note'
-                : publish && signedIn
-                  ? 'Publish Reflection'
-                  : 'Save Note'}
+            {qariah.saveLabel(isEditMode) ??
+              (isEditMode ? t('note.update') : t('note.save'))}
           </Text>
         </Pressable>
 
@@ -268,13 +337,14 @@ export const VerseNoteSheet = (props: SheetProps<'verse-note'>) => {
               size={moderateScale(18)}
               color="#ff4444"
             />
-            <Text style={styles.deleteButtonText}>Delete Note</Text>
+            <Text style={styles.deleteButtonText}>{t('note.delete')}</Text>
           </Pressable>
         ) : null}
       </ScrollView>
     </ActionSheet>
   );
 };
+// @ai-end
 
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
@@ -307,25 +377,6 @@ const createStyles = (theme: Theme) =>
       borderRadius: moderateScale(12),
       padding: moderateScale(16),
       marginBottom: verticalScale(16),
-    },
-    publishHint: {
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: moderateScale(8),
-      backgroundColor: Color(theme.colors.text).alpha(0.04).toString(),
-      borderRadius: moderateScale(12),
-      borderWidth: 1,
-      borderColor: Color(theme.colors.text).alpha(0.06).toString(),
-      paddingVertical: moderateScale(10),
-      paddingHorizontal: moderateScale(14),
-      marginBottom: verticalScale(14),
-    },
-    publishHintText: {
-      flex: 1,
-      fontSize: moderateScale(12),
-      lineHeight: moderateScale(17),
-      fontFamily: theme.fonts.regular,
-      color: theme.colors.textSecondary,
     },
     textInput: {
       backgroundColor: theme.colors.card,

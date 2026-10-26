@@ -25,27 +25,29 @@
 // (lovedStore → analyticsService) and v1Restore's own `digestStringAsync`,
 // neither of which has a native module in the jest env. Same stubs as
 // services/analytics/__tests__/AnalyticsService.test.ts.
-const mockMmkvStorage = new Map<string, string>();
-jest.mock('react-native-mmkv', () => ({
-  createMMKV: () => ({
-    getString: (key: string) => mockMmkvStorage.get(key),
-    set: (key: string, value: string) => mockMmkvStorage.set(key, value),
-    delete: (key: string) => mockMmkvStorage.delete(key),
-    getAllKeys: () => Array.from(mockMmkvStorage.keys()),
-  }),
-}));
+// The store lives inside the factory: since Pass C (Sprint 47) the import
+// chain reaches i18n/language.ts, which reads MMKV at import time, before a
+// module-scope `const` here is initialised.
+jest.mock('react-native-mmkv', () => {
+  const mockMmkvStorage = new Map<string, string>();
+  return {
+    createMMKV: () => ({
+      getString: (key: string) => mockMmkvStorage.get(key),
+      set: (key: string, value: string) => mockMmkvStorage.set(key, value),
+      delete: (key: string) => mockMmkvStorage.delete(key),
+      getAllKeys: () => Array.from(mockMmkvStorage.keys()),
+    }),
+  };
+});
 
 jest.mock('expo-crypto', () => ({
   randomUUID: () => 'test-device-id',
 }));
 
-// The favorites store mirrors additions to QF via the services/userState
-// barrel. The barrel pulls the whole user-state stack (db, syncQueue, QF SDK);
-// the merge ledger does not depend on any of it.
-jest.mock('@/services/userState', () => ({
+// The v1 restore pushes the merged favourites through syncBus, which pulls in
+// the user-state SQLite queue; the merge ledger does not depend on it.
+jest.mock('@/services/userState/syncBus', () => ({
   enqueueFavoritesSync: jest.fn(),
-  enqueueReadingSessionSync: jest.fn(),
-  enqueuePreferenceSync: jest.fn(),
 }));
 
 // RECITERS is an empty array until dataService populates it in-place at

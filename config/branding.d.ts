@@ -1,30 +1,15 @@
-/**
- * Qariah v2 — Branding type declarations.
- *
- * Extends upstream's `Branding` interface (RFC-007 onward) with Qariah-specific
- * fields. Upstream's shape is preserved verbatim so call-site changes drop in
- * cleanly on weekly sync. Everything else (urls.github, assets,
- * storageKeyPrefix, associatedDomain and others) is a Qariah-only extension.
- *
- * Values live in `branding.js` (CJS, runtime-loadable from app.config.ts).
- * This file gives TypeScript callers literal-narrow types.
- */
-
 import type {ComponentType} from 'react';
 import type {Track} from '@/types/audio';
 import type {TranslationProvider} from '@/types/TranslationProvider';
 import type {TafsirProvider} from '@/types/TafsirProvider';
-import type {AyahReflection} from '@/services/userState/communityReflections';
+import type {CommunityReflectionsProvider} from '@/types/CommunityReflection';
 import type {AyahTimestamp} from '@/types/timestamps';
 
-/** Catalog source config (upstream RFC-007 shape, with Qariah `liveUrl` extension). */
+/** Catalog source config for the active branding. */
 export interface BrandingCatalogConfig {
-  /** Where the active catalog comes from at runtime. */
   source: 'bundled' | 'remote';
   /** Path to bundled JSON catalog file; undefined = use data/reciters-fallback.json. */
   fallbackPath?: string;
-  /** Qariah extension: live-update URL when source = 'remote'. */
-  liveUrl?: string;
 }
 
 /**
@@ -34,12 +19,8 @@ export interface BrandingCatalogConfig {
  * Forks select which rows to show and in what order by listing ids in
  * `Branding.homeRowConfig`. Unknown ids are ignored (forward-compat for forks
  * that haven't been updated when a new row is added upstream).
- *
- * Qariah extends the upstream base set (12 ids, PR #260) with 8 fork-only ids
- * covering its curated catalog surfaces.
  */
 export type HomeRowId =
-  // Upstream base 12 (PR #260)
   | 'continue-listening'
   | 'new-to-quran'
   | 'favorites'
@@ -52,16 +33,12 @@ export type HomeRowId =
   | 'memorization'
   | 'rewayat'
   | 'collection'
-  // Qariah extensions — additive only; Qariah relabels 'rewayat' in the title
-  // string rather than introducing a separate id.
+  // @ai Qariah rows (additive).
   | 'country'
-  | 'translations'
   | 'honored'
   | 'paradise'
-  | 'newly-added'
-  | 'full-recording'
-  | 'trending'
-  | 'most-played';
+  | 'newly-added-recitations'
+  | 'full-recording';
 
 /** Per-row toggle for the Listen-tab home rows. */
 export interface HomeRow {
@@ -148,28 +125,6 @@ export interface Branding {
    */
   catalogVersionEndpoint?: string;
   /**
-   * Sprint 28 — asset access gating. When `enabled`, audio + reciter-photo
-   * URLs whose host is `legacyHost` are rewritten to `host` (a media-proxy
-   * Worker fronting the private asset bucket) at catalog load time + on the
-   * audio URL builder.
-   *
-   * Env-driven (no storage origins in source): real values in `.env.local`,
-   * placeholders in `.env.example`. Undefined / `enabled: false` / missing
-   * `host`/`legacyHost` (default) → URLs pass through unchanged (byte-identical
-   * to pre-Sprint-28 behavior). Bayaan ships undefined.
-   *
-   * The live catalog's `server`/`image_url` fields are the primary migration
-   * lever for already-installed builds; this seam covers new builds without a
-   * catalog write and is the Tier-2 HMAC injection point.
-   */
-  audioStreamProxy?: {
-    enabled: boolean;
-    /** Proxy Worker host, e.g. `media.cdn.example.com`. Undefined → rewrite is a no-op. */
-    host?: string;
-    /** Legacy public storage host to rewrite from, e.g. `cdn.example.com`. Undefined → no-op. */
-    legacyHost?: string;
-  };
-  /**
    * RFC-008 — optional component that replaces the Listen-tab top
    * region (the default `RecitersHero`). Forks return a React
    * component; `undefined` keeps Bayaan's `RecitersHero` verbatim.
@@ -244,6 +199,54 @@ export interface Branding {
    */
   tafsirProvider?: TafsirProvider;
   /**
+   * RFC-018 — optional fetcher for community-authored reflections on an
+   * ayah. Paired with `ayahCommunityReflectionsComponent` below.
+   *
+   * `undefined` (Bayaan default) → the entire community-reflections
+   * surface is off: the Mushaf-settings toggle row never renders, the
+   * inline slot returns nothing, and the action-sheet row is hidden.
+   * A fork supplies a provider (e.g. Qariah's QuranReflect-backed
+   * fetcher) to light it up without forking the verse-render path.
+   *
+   * Resolves to a possibly-empty array of reflections for the
+   * (surahNumber, ayahNumber). The provider owns filtering/sorting and
+   * caching — the consuming component calls it freely. Throws/rejects on
+   * network or auth/scope errors; the consumer renders an empty/error
+   * state silently.
+   *
+   * See docs/rfcs/018-community-reflections-provider.md.
+   */
+  communityReflectionsProvider?: CommunityReflectionsProvider;
+  /**
+   * RFC-018 — optional render slot (RFC-008 component-slot pattern)
+   * mounted under the Arabic line in the verse list when the user's
+   * `MushafSettingsStore.showCommunityReflections` toggle is on.
+   *
+   * `undefined` (Bayaan default) → nothing renders even if
+   * `communityReflectionsProvider` is set (a fork can supply data
+   * without inline UI, e.g. to power only the action-sheet popup). The
+   * upstream default-noop `<AyahCommunityReflections />` wrapper checks
+   * this field and returns null when unset, so mounting it in `VerseItem`
+   * is free for Bayaan.
+   *
+   * The component is responsible for calling
+   * `communityReflectionsProvider` itself (provider-internal caching is
+   * what keeps that from being a second fetch). It runs per-ayah on a
+   * recycling FlashList, so it must be non-blocking and tolerate rapid
+   * mount/unmount/key churn; the upstream wrapper additionally guards it
+   * with an error boundary at the mount site.
+   *
+   * Props start at `{surahNumber, ayahNumber}` only; future additions
+   * (theme context, an open-popup callback) must default to optional so
+   * existing implementations keep compiling.
+   *
+   * See docs/rfcs/018-community-reflections-provider.md.
+   */
+  ayahCommunityReflectionsComponent?: ComponentType<{
+    surahNumber: number;
+    ayahNumber: number;
+  }>;
+  /**
    * RFC-014 — strategy for wiring the player Mushaf FlashList's scroll
    * handling.
    *
@@ -265,19 +268,42 @@ export interface Branding {
    * Field absent from `config/branding.js` → consumer applies
    * `?? 'gorhom'` at the call site, byte-equivalent to today's behavior.
    *
+   * Applies identically on iOS and Android — forks don't need
+   * platform-conditional branding. A future strategy (e.g.
+   * `'gesture-handler-v3'`) is an additive change to this union.
+   *
    * See docs/rfcs/014-player-scroll-strategy-seam.md.
    */
   playerMushafScrollBehavior?: 'gorhom' | 'native';
   /**
    * RFC-015 — base URL for ayah-timestamp JSONs served from a fork's
-   * R2 bucket (or any CDN with the same `{base}/{rewayatId}/{NNN}.json`
-   * layout `TimestampFetchService` constructs). Field absent → consumer
-   * applies `?? 'https://cdn.thebayaan.com/timestamps'`. No trailing
-   * slash; consumer composes `${timestampCdnBase}/${rewayatId}/${paddedSurah}.json`.
+   * R2 bucket (or any CDN with the same
+   * `{base}/{rewayatId}/{NNN}.json` layout `TimestampFetchService`
+   * constructs).
+   *
+   * Field absent → consumer applies `?? 'https://cdn.thebayaan.com/timestamps'`
+   * at the call site → byte-equivalent to today's behavior.
+   *
+   * Forks set this to their own mirror's base when the `has_timestamps`
+   * flag is true for any reciter in their catalog and the timestamp
+   * JSONs live somewhere other than the Bayaan production CDN. No
+   * trailing slash; consumer composes
+   * `${timestampCdnBase}/${rewayatId}/${paddedSurah}.json`.
    *
    * See docs/rfcs/015-timestamp-cdn-seam.md.
    */
   timestampCdnBase?: string;
+  /**
+   * Base URL for the surah cards CarPlay, Android Auto and the native widgets
+   * show, laid out as `{base}{surahId}.png` (dark) and
+   * `{base}{surahId}-light.png` (light; car only). Follows the RFC-015
+   * pattern; RFC-021 extended it to the widgets.
+   *
+   * Field absent → `'https://cdn.thebayaan.com/assets/car/surah/'`.
+   * Must be https; a trailing slash is optional. A non-https value falls
+   * back to the default (see utils/surahArtworkBase.ts).
+   */
+  surahArtworkCdnBase?: string;
   /**
    * RFC-019 — optional provider for **bundled** ayah-timing data, for forks
    * that ship their own offline-authored timestamps for a reciter rather than
@@ -332,28 +358,36 @@ export interface Branding {
   timestampLocalSurahList?: (rewayatId: string) => number[] | null;
 }
 
+/** Qariah's catalog config: upstream's fields plus the live catalog URL. */
+export interface QariahBrandingCatalogConfig extends BrandingCatalogConfig {
+  /** Live catalog URL (`EXPO_PUBLIC_CATALOG_URL`); see services/dataService.ts. */
+  liveUrl?: string;
+}
+
 /** Qariah-specific extensions on top of upstream's Branding interface. */
 export interface QariahBranding extends Branding {
   appName: 'Qariah';
   appSlug: 'qariah';
   urlScheme: 'qariah';
   bundleId: {ios: 'com.qariah.app'; android: 'com.qariah.app'};
+  catalog: QariahBrandingCatalogConfig;
+
+  /** Rewrites audio and photo URLs on `legacyHost` to the media-proxy `host`. Off leaves URLs unchanged. */
+  audioStreamProxy?: {
+    enabled: boolean;
+    /** Proxy Worker host, e.g. `media.cdn.example.com`. Undefined → rewrite is a no-op. */
+    host?: string;
+    /** Legacy public storage host to rewrite from, e.g. `cdn.example.com`. Undefined → no-op. */
+    legacyHost?: string;
+  };
 
   /** Universal-link host. Set when DNS + apple-app-site-association are wired. */
   associatedDomain: string | undefined;
 
-  /**
-   * User-facing support contact email. Settings → Support / Feature
-   * Request fire `mailto:<supportEmail>` intents pointed here.
-   */
+  /** Support email for the Settings `mailto:` links. */
   supportEmail: string;
 
-  /**
-   * Apple App Store numeric ID for this app's listing (the `id######`
-   * segment of the App Store URL). Drives the "Write a Review" deep link.
-   * Qariah-only for now; multi-tenant XF candidate (companion to Bayaan
-   * #271 which lifted PLAY_STORE_ID / RATED_KEY to branding.appSlug).
-   */
+  /** App Store numeric id (the `id######` segment) for the "Write a Review" link. */
   appStoreId: string;
 
   /** Extra URLs beyond upstream's flat support/terms/privacy/share fields. */
@@ -361,12 +395,8 @@ export interface QariahBranding extends Branding {
     readonly github: string;
   };
 
-  /** AsyncStorage key prefix for user-data keys. */
-  storageKeyPrefix: string;
-
   assets: {
     readonly appIcon: {
-      readonly iosLegacy: string;
       readonly ios: {
         readonly dark: string;
         readonly light: string;
@@ -386,66 +416,8 @@ export interface QariahBranding extends Branding {
     };
   };
 
-  /** Sprint 8 — pre-aggregated stats served as static JSON from R2. */
-  stats: {
-    readonly topRecitersUrl: string;
-  };
-
-  /**
-   * Sprint 16 RFC-010 (drafted upstream as a Branding field; lives on
-   * QariahBranding while the upstream RFC is in review). Points at a small
-   * JSON containing `{version: number, url?: string}` — version is a
-   * monotonically incrementing counter (catalog mutations), url is an
-   * immutable per-version snapshot. Polled on cold-start + AppState
-   * 'active'; triggers a catalog refetch when server > last-seen.
-   */
-  catalogVersionEndpoint?: string;
-
-  /**
-   * Sprint 23 RFC-011 (drafted upstream as a `Branding` field via
-   * doc-PR thebayaan/Bayaan#264; lives on QariahBranding while the
-   * upstream code-PR is in review). Maximum number of recent reading
-   * positions the Surahs-tab "Continue Reading" hero shows. `1` (or
-   * omitted) preserves Bayaan's single-card behavior; values > 1 render
-   * a horizontal carousel of the last N stopping points. Clamped to
-   * [1, 10] at read time. Lifts to upstream `Branding` once the
-   * RFC-011 code-PR merges, retiring this fork-only declaration.
-   */
+  /** RFC-011: the number of "Continue Reading" hero cards (1 = one card). Clamped to [1, 10] at read time. */
   continueReadingHistorySize?: number;
-
-  // RFC-014 (playerMushafScrollBehavior) + RFC-015 (timestampCdnBase) lifted
-  // to upstream `Branding` via PRs #285 / #286 (absorbed Sprint 27). Both
-  // declarations retired here; values still set in `branding.js`.
-
-  /**
-   * Sprint 27 — fork-supplied community-reflections fetcher used by the
-   * Mushaf-tab inline "Community Reflections" toggle
-   * (`store/mushafSettingsStore.showCommunityReflections`). Called per
-   * verse render when the toggle is on AND the user is authenticated;
-   * `undefined` keeps the toggle off entirely (Bayaan upstream has no
-   * community surface to plug in here).
-   *
-   * Resolves to an array (possibly empty) of verified, popular reflections
-   * for the given (chapterId, verseNumber). Caller is responsible for
-   * caching — the seam expects to be called freely. Throws/rejects on
-   * network or scope errors; the consuming subcomponent renders an
-   * empty/error state silently.
-   *
-   * `locale` should match the user's translation preference (`en`, `ar`,
-   * `id`, …) — the impl combines `${locale},en` to surface English
-   * fallbacks when the local-language pool is sparse. `undefined` defaults
-   * to `'en'`.
-   *
-   * Lives on `QariahBranding` (not base `Branding`) because Bayaan has no
-   * QF/QuranReflect integration today. If/when Bayaan opts in, this lifts
-   * to upstream as an RFC the same way RFC-009 lifted translation/tafsir
-   * providers.
-   */
-  communityReflectionsProvider?: (
-    chapterId: number,
-    verseNumber: number,
-    locale?: string,
-  ) => Promise<AyahReflection[]>;
 }
 
 declare const branding: QariahBranding;

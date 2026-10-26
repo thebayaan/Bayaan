@@ -1,19 +1,28 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Surah, SURAHS} from '../data/surahData';
-import {Reciter, Rewayat, RECITERS, SurahMetadata} from '../data/reciterData';
+import {
+  Reciter,
+  Rewayat,
+  RECITERS,
+  markRecitersUpdated, // @ai
+} from '../data/reciterData';
 import {usePlayerStore} from './player/store/playerStore';
 import {useReciterStore} from '../store/reciterStore';
 import {useApiHealthStore} from '../store/apiHealthStore';
 // @ai bundled fallback is now Qariah's catalog; path driven by branding.catalog.fallbackPath
 import catalogFallback from '../assets/data/catalog.json';
 import branding from '@/config/branding';
-import {isFeatureEnabled} from '@/config/featureFlags';
+import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
+// @ai-start
+import {rankSurahs} from '@/utils/search/catalog';
+import {recitationAudioUrl} from '@/utils/recitationAudioUrl'; // Qariah (TECH_DEBT #70)
+// Qariah (Sprint 48): the network fills, for the notification check.
+import {markLiveCatalogLoaded} from '@/services/liveCatalogSignal';
+// @ai-end
 
 const BAYAAN_API_URL = process.env.EXPO_PUBLIC_BAYAAN_API_URL;
 const BAYAAN_API_KEY = process.env.EXPO_PUBLIC_BAYAAN_API_KEY;
-// Non-empty → fetch a static catalog JSON array from this URL (Qariah path).
-// Empty/absent → fall back to the Bayaan paginated API (BAYAAN_API_URL).
-// Update this URL in config/branding.js once the audio CDN is finalised. // @ai
+// Set → fetch a static catalog JSON array from this URL; unset → the paginated API. // @ai
 const CATALOG_LIVE_URL: string | undefined = branding.catalog.liveUrl;
 
 // ── Killswitch ───────────────────────────────────────────────────────────────
@@ -41,7 +50,7 @@ async function isBackendEnabled(): Promise<boolean> {
 
 const RECITERS_KEY = 'bayaan_reciters';
 const RECITER_SERVERS_KEY = 'bayaan_reciter_servers';
-const DATA_VERSION = '9'; // Sprint 28: bust cache for the Wasabi→R2 photo migration (4 reciters' image_url repointed off their old Wasabi origin onto the R2 asset host at reciters/{slug}/photo.jpg; catalog v12→v13)
+const DATA_VERSION = '11'; // Increment: bust cache on each catalog field change ('11': `surah_metadata[].added_at`)
 
 // ── Storage helpers ───────────────────────────────────────────────────────────
 
@@ -72,13 +81,8 @@ async function setStoredData<T>(key: string, data: T): Promise<void> {
 // We mutate it in-place so every importer automatically sees the data
 // without needing import changes anywhere.
 
-// ── Asset access gating (Sprint 28 S28.2) ─────────────────────────────────────
-// When branding.audioStreamProxy.enabled, rewrite the legacy public storage
-// host → the qariah-media-proxy Worker host on audio + photo URLs. Applied to
-// the in-memory RECITERS view at populate time (AsyncStorage keeps the canonical
-// legacy-host catalog, so the flag is a clean toggle) and idempotently on the
-// audio URL builder. Default-off → no-op. See config/branding.js +
-// docs/operations/asset-gating-cloudflare-runbook.md.
+// ── Asset access gating ───────────────────────────────────────────────────────
+// branding.audioStreamProxy (default off): rewrite the legacy host in memory only; the cache keeps it.
 function rewriteAssetHost(url: string): string {
   const proxy = branding.audioStreamProxy;
   if (!proxy?.enabled || !proxy.host || !proxy.legacyHost) return url;
@@ -104,6 +108,7 @@ function applyAssetProxy(data: Reciter[]): Reciter[] {
 
 function populateReciters(data: Reciter[]): void {
   RECITERS.splice(0, RECITERS.length, ...applyAssetProxy(data));
+  markRecitersUpdated(); // @ai
   // Refresh the store's default reciter now that RECITERS is populated
   useReciterStore.getState().refreshDefaultReciter();
   useReciterStore.setState({isInitialized: true});
@@ -114,6 +119,7 @@ function populateReciters(data: Reciter[]): void {
 const API_BASE = BAYAAN_API_URL;
 const API_KEY = BAYAAN_API_KEY;
 
+// @ai-start
 async function fetchAllRecitersFromApi(): Promise<Reciter[]> {
   const PAGE_SIZE = 200;
   let page = 1;
@@ -123,7 +129,7 @@ async function fetchAllRecitersFromApi(): Promise<Reciter[]> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
-    if (API_KEY) headers['Authorization'] = `Bearer ${API_KEY}`;
+    if (API_KEY) headers.Authorization = `Bearer ${API_KEY}`;
 
     const res = await fetch(
       `${API_BASE}/v1/reciters?page=${page}&limit=${PAGE_SIZE}`,
@@ -149,9 +155,9 @@ async function fetchAllRecitersFromApi(): Promise<Reciter[]> {
 
   return allReciters;
 }
+// @ai-end
 
-// @ai fetches a static catalog JSON (Qariah's CDN) — simpler than the Bayaan
-// paginated API; expects a top-level array matching the Reciter[] schema.
+// @ai Fetch a static catalog JSON: a top-level Reciter[] array.
 async function fetchCatalogFromLiveUrl(url: string): Promise<Reciter[]> {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 10000);
@@ -177,17 +183,11 @@ export function getSurahById(id: number): Surah | undefined {
   return SURAHS.find(surah => surah.id === id);
 }
 
+// @ai-start
 export function searchSurahs(query: string): Surah[] {
-  return SURAHS.filter(
-    surah =>
-      surah.name.toLowerCase().includes(query.toLowerCase()) ||
-      surah.name_arabic.includes(query) ||
-      surah.translated_name_english
-        .toLowerCase()
-        .includes(query.toLowerCase()) ||
-      surah.id.toString() === query,
-  );
+  return [...rankSurahs(query)]; // @ai
 }
+// @ai-end
 
 // ── Reciter functions ─────────────────────────────────────────────────────────
 
@@ -242,14 +242,9 @@ export async function getAllReciters(): Promise<Reciter[]> {
     return cached.data;
   }
 
-  // Sprint 30 (B2) — bundle-first on first launch. Instead of blocking the
-  // splash on the live catalog fetch (up to a 10s ceiling on a cold cache),
-  // populate from the bundled catalog immediately and upgrade live in the
-  // background. The RFC-010 version poll + this background refresh converge to
-  // the live catalog within a moment; the bundled catalog is regenerated each
-  // build so it is current as of the release. Flip `bundleFirstCatalog` off to
-  // restore the blocking first-launch fetch below.
-  if (canFetch && isFeatureEnabled('bundleFirstCatalog')) {
+  // Bundle-first: seed from the bundled catalog, then refresh live in the background (not on the splash).
+  // Refresh the bundle before each release build: `node scripts/sync-bundled-catalog.mjs --apply`.
+  if (canFetch && isQariahFeatureEnabled('bundleFirstCatalog')) {
     const seed = catalogFallback as Reciter[];
     if (seed.length > 0) {
       populateReciters(seed);
@@ -269,6 +264,7 @@ export async function getAllReciters(): Promise<Reciter[]> {
       if (liveReciters.length > 0) {
         await setStoredData(RECITERS_KEY, liveReciters);
         populateReciters(liveReciters);
+        markLiveCatalogLoaded(); // Qariah (Sprint 48)
         clearDisruption();
         return liveReciters;
       }
@@ -308,6 +304,7 @@ async function refreshRecitersInBackground(): Promise<void> {
     if (freshReciters.length > 0) {
       await setStoredData(RECITERS_KEY, freshReciters);
       populateReciters(freshReciters);
+      markLiveCatalogLoaded(); // Qariah (Sprint 48)
       clearDisruption();
     }
   } catch {
@@ -315,12 +312,7 @@ async function refreshRecitersInBackground(): Promise<void> {
   }
 }
 
-// Sprint 17 (S17.6) — RFC-010 callback. The version-poll module hands us
-// the new server version + (optionally) the immutable per-version URL.
-// We prefer the versioned URL when present (CDN-cacheable forever);
-// otherwise fall back to the mutable liveUrl. Catalog version is informational
-// here — the AsyncStorage cache is keyed on DATA_VERSION (schema), and the
-// last-seen catalog version is tracked separately by the poll module.
+// RFC-010 version-poll callback: prefer the immutable versioned URL. The cache keys on DATA_VERSION.
 export async function refetchCatalogToVersion(
   _newVersion: number,
   versionedUrl?: string,
@@ -332,6 +324,7 @@ export async function refetchCatalogToVersion(
     if (fresh.length > 0) {
       await setStoredData(RECITERS_KEY, fresh);
       populateReciters(fresh);
+      markLiveCatalogLoaded(); // Qariah (Sprint 48)
     }
   } catch (err) {
     if (__DEV__)
@@ -345,25 +338,6 @@ export async function getReciterById(id: string): Promise<Reciter | undefined> {
 }
 
 // Sync version reads from the in-memory RECITERS array (populated after first load)
-export function getSurahMetadataSync(
-  reciterId: string,
-  rewayatId: string | undefined,
-  surahId: number,
-): SurahMetadata | undefined {
-  const reciter = RECITERS.find(r => r.id === reciterId);
-  if (!reciter) return undefined;
-  const rewayat = rewayatId
-    ? reciter.rewayat.find(rw => rw.id === rewayatId)
-    : reciter.rewayat[0];
-  return rewayat?.surah_metadata?.find(sm => sm.surah === surahId);
-}
-
-export function formatAyahRange(metadata: SurahMetadata): string | undefined {
-  if (metadata.is_full || !metadata.range) return undefined;
-  const {from, to} = metadata.range;
-  return from === to ? `ayah ${from}` : `ayahs ${from}–${to}`;
-}
-
 export function getReciterByIdSync(id: string): Reciter | undefined {
   return RECITERS.find(reciter => reciter.id === id);
 }
@@ -419,46 +393,6 @@ export async function getAvailableSurahsForRewayat(
   return [];
 }
 
-export async function filterReciters(options: {
-  style?: string;
-  hasSurah?: number;
-  query?: string;
-}): Promise<Reciter[]> {
-  const reciters = await getAllReciters();
-  const normalizedQuery = options.query?.toLowerCase() ?? '';
-
-  return reciters.filter(reciter => {
-    if (options.style) {
-      const hasStyle = reciter.rewayat.some(r => r.style === options.style);
-      if (!hasStyle) return false;
-    }
-
-    if (options.hasSurah !== undefined) {
-      const hasSurah = reciter.rewayat.some(
-        r =>
-          !r.surah_list ||
-          r.surah_list
-            .filter((id): id is number => id !== null)
-            .includes(options.hasSurah ?? 0),
-      );
-      if (!hasSurah) return false;
-    }
-
-    if (normalizedQuery) {
-      const matchesQuery =
-        reciter.name.toLowerCase().includes(normalizedQuery) ||
-        reciter.rewayat.some(
-          r =>
-            r.name.toLowerCase().includes(normalizedQuery) ||
-            r.style.toLowerCase().includes(normalizedQuery),
-        );
-      if (!matchesQuery) return false;
-    }
-
-    return true;
-  });
-}
-
 // ── Audio URL ─────────────────────────────────────────────────────────────────
 
 export async function fetchAudioUrl(
@@ -491,28 +425,8 @@ export async function fetchAudioUrl(
     }
   }
 
-  const surahStr = surahId.toString().padStart(3, '0');
-
-  // NOTE: All 326 of today's partial recordings are stored at the unsuffixed
-  // path `{server}/{surah}.mp3` (legacy v1-migration convention — the v1 audio
-  // migration to R2 didn't preserve the range distinction in the key). The
-  // Sprint-19 ops console added a single-upload mode that *writes* partial
-  // uploads to the new suffixed path `{server}/{surah}-{from}-{to}.mp3`, but
-  // no production rows reference that path yet. When the first ops-console-
-  // uploaded partial lands in the live catalog, add an `audio_path?:
-  // 'suffixed'` flag on `SurahMetadata` and branch here on it — see
-  // TECH_DEBT #70 for the staged migration plan.
-  return rewriteAssetHost(`${rewayat.server}/${surahStr}.mp3`);
-}
-
-// ── Search ────────────────────────────────────────────────────────────────────
-
-export async function searchReciters(query: string): Promise<Reciter[]> {
-  const reciters = await getAllReciters();
-  const normalizedQuery = query.toLowerCase();
-  return reciters.filter(reciter =>
-    reciter.name.toLowerCase().includes(normalizedQuery),
-  );
+  // Qariah (TECH_DEBT #70): a 'suffixed' partial has its own path.
+  return rewriteAssetHost(recitationAudioUrl(rewayat, surahId));
 }
 
 // ── Utility ───────────────────────────────────────────────────────────────────

@@ -1,0 +1,73 @@
+﻿#,Section,Key / where it appears (file:line),English,Suggested Arabic,Notes / alternatives,Confidence,Reviewer: approved? (Y/N),Reviewer: correction
+1,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Warsh""]
+data/rewayatArabic.ts",Warsh,ورش,Existing. Upstream Arabic is the same (ورش).,high,,
+2,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Qalun""]
+data/rewayatArabic.ts",Qalun,قالون,Existing. Upstream Arabic is the same (قالون).,high,,
+3,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Al-Bazzi""]
+data/rewayatArabic.ts",Al-Bazzi,البزي,Existing. Upstream Arabic is the same (البزي).,high,,
+4,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Qunbul""]
+data/rewayatArabic.ts",Qunbul,قنبل,Existing. Upstream Arabic is the same (قنبل).,high,,
+5,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Al-Duri""]
+data/rewayatArabic.ts",Al-Duri,الدوري,Existing. Upstream Arabic is the same (الدوري).,high,,
+6,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Al-Susi""]
+data/rewayatArabic.ts",Al-Susi,السوسي,Existing. Upstream Arabic is the same (السوسي).,high,,
+7,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Ibn Dhakwan""]
+data/rewayatArabic.ts",Ibn Dhakwan,ابن ذكوان,Existing. Upstream Arabic is the same (ابن ذكوان).,high,,
+8,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Hisham""]
+data/rewayatArabic.ts",Hisham,هشام,Existing. Upstream Arabic is the same (هشام).,high,,
+9,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Hafs""]
+data/rewayatArabic.ts",Hafs,حفص,Existing. Upstream Arabic is the same (حفص).,high,,
+10,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Shu'bah""]
+data/rewayatArabic.ts",Shu'bah,شعبة,Existing. Upstream Arabic is the same (شعبة).,high,,
+11,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Khalaf""]
+data/rewayatArabic.ts",Khalaf,خلف,Existing. Upstream Arabic is the same (خلف).,high,,
+12,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Khallad""]
+data/rewayatArabic.ts",Khallad,خلاد,Existing. Upstream Arabic is the same (خلاد).,high,,
+13,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Abu al-Harith""]
+data/rewayatArabic.ts",Abu al-Harith,أبو الحارث,Existing. Upstream Arabic is the same (أبو الحارث).,high,,
+14,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Ibn Jammaz""]
+data/rewayatArabic.ts",Ibn Jammaz,ابن جماز,Existing. Upstream Arabic is the same (ابن جماز).,high,,
+15,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Ibn Wardan""]
+data/rewayatArabic.ts",Ibn Wardan,ابن وردان,Existing. Upstream Arabic is the same (ابن وردان).,high,,
+16,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Rawh""]
+data/rewayatArabic.ts",Rawh,روح,Existing. Upstream Arabic is the same (روح).,high,,
+17,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Ruwais""]
+data/rewayatArabic.ts",Ruwais,رويس,Existing. Upstream Arabic is the same (رويس).,high,,
+18,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Al-Duri (Abu Amr)""]
+data/rewayatArabic.ts",Al-Duri (Abu Amr),الدوري,"Existing. DIFFERS from upstream ""الدوري (أبو عمرو)"". Qariah drops the teacher in brackets because the card shows this text as a large decorative glyph; the card title already shows upstream's full name.",medium,,
+19,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Al-Duri (al-Kisa'i)""]
+data/rewayatArabic.ts",Al-Duri (al-Kisa'i),الدوري,"Existing. DIFFERS from upstream ""الدوري (الكسائي)"". Qariah drops the teacher in brackets because the card shows this text as a large decorative glyph; the card title already shows upstream's full name.",medium,,
+20,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Khalaf (Hamzah)""]
+data/rewayatArabic.ts",Khalaf (Hamzah),خلف,"Existing. DIFFERS from upstream ""خلف (حمزة)"". Qariah drops the teacher in brackets because the card shows this text as a large decorative glyph; the card title already shows upstream's full name.",medium,,
+21,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Ruwais & Rawh""]
+data/rewayatArabic.ts",Ruwais & Rawh,رويس وروح,Existing. Upstream Arabic is the same (رويس وروح).,high,,
+22,1. Existing Qariah map — please check,"REWAYAT_ARABIC[""Ruwais and Rawh""]
+data/rewayatArabic.ts",Ruwais and Rawh,رويس وروح,Existing. Upstream Arabic is the same (رويس وروح).,high,,
+23,1. Existing Qariah map — please check,"REWAYAT_ARABIC (missing)
+data/rewayatArabic.ts",Idris / Ishaq,إدريس / إسحاق,NOT in the Qariah map; upstream has them (content:rewayah.short.idris / .ishaq). No Qariah reciter uses them today,high,,
+24,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Hafs A'n Assem""
+assets/data/catalog.json",Hafs A'n Assem,حفص عن عاصم,40 rewayat. Upstream content:rewayah.long.hafs,high,,
+25,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Hafs 'an 'Asim""
+assets/data/catalog.json",Hafs 'an 'Asim,حفص عن عاصم,"1 rewayah (Hayrunnisa Yengilmes). Same rewayah, other spelling",high,,
+26,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Warsh A'n Nafi'""
+assets/data/catalog.json",Warsh A'n Nafi',ورش عن نافع,21. Upstream long.warsh,high,,
+27,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Qalon A'n Nafi'""
+assets/data/catalog.json",Qalon A'n Nafi',قالون عن نافع,5. Upstream long.qalun,high,,
+28,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Shu'bah A'n Assem""
+assets/data/catalog.json",Shu'bah A'n Assem,شعبة عن عاصم,2. Upstream long.shubah,high,,
+29,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Assosi A'n Abi Amr""
+assets/data/catalog.json",Assosi A'n Abi Amr,السوسي عن أبي عمرو,2. Upstream long.al-susi,high,,
+30,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Al-Doori A'n Abi Amr""
+assets/data/catalog.json",Al-Doori A'n Abi Amr,الدوري عن أبي عمرو,1. Upstream long.al-duri-abi-amr,high,,
+31,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Bazzi A'n Ibn Kathir""
+assets/data/catalog.json",Bazzi A'n Ibn Kathir,البزي عن ابن كثير,1. Upstream long.al-bazzi,high,,
+32,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Khalaf A'n Hamza""
+assets/data/catalog.json",Khalaf A'n Hamza,خلف عن حمزة,1. Upstream long.khalaf-an-hamzah,high,,
+33,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Al-Kisa'i""
+assets/data/catalog.json",Al-Kisa'i,قراءة الكسائي,"AMBIGUOUS (Saima Yaqoob). The catalog names the imam, not the rawi. It is ""الدوري عن الكسائي"" or ""أبو الحارث عن الكسائي"". Please check the recording",low,,
+34,2. Rewayah names in the catalog,"catalog rewayat[].name = ""English Translation""
+assets/data/catalog.json",English Translation,ترجمة معاني القرآن بالإنجليزية,"Not a rewayah (Ameera Al-Mutawakil). README decision 6. Shorter: ""الترجمة الإنجليزية""",medium,,
+35,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Spanish Translation""
+assets/data/catalog.json",Spanish Translation,ترجمة معاني القرآن بالإسبانية,"Not a rewayah (Maryam, Elgo Academy). Shorter: ""الترجمة الإسبانية""",medium,,
+36,2. Rewayah names in the catalog,"catalog rewayat[].name = ""Russian Translation""
+assets/data/catalog.json",Russian Translation,ترجمة معاني القرآن بالروسية,"Not a rewayah (Elizaveta Skulskaia). Shorter: ""الترجمة الروسية""",medium,,

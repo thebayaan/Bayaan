@@ -9,6 +9,7 @@
 
 import {describe, it} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {
   AB_ROW_CAP,
   MIN_ENROLLED_TO_JUDGE,
@@ -16,6 +17,7 @@ import {
   REPEAT_USERS,
   abQueries,
   blockingStopConditions,
+  clearByOwner,
   buildAbModel,
   collectAbModel,
   eventFacts,
@@ -63,7 +65,15 @@ describe('abConfig', () => {
       baseSha: null,
       buildSha: null,
       minEnrolled: MIN_ENROLLED_TO_JUDGE,
+      since: null,
+      cleared: [],
     });
+  });
+  it('carries the launch date (startedAt) as the query lower bound', () => {
+    assert.equal(
+      abConfig({...CFG, startedAt: '2026-09-28'}).since,
+      '2026-09-28',
+    );
   });
   it('returns null when the rollout is not active', () => {
     assert.equal(abConfig({...CFG, active: false}), null);
@@ -93,6 +103,15 @@ describe('abQueries', () => {
     assert.match(q.perDevice, /JSONExtractString\(properties, 'value'\)/);
     assert.match(q.perDevice, /\$feature_flag = 'nonblocking_splash_v2'/);
   });
+  it('counts a device past the splash when a first screen rendered', () => {
+    // ColdStartBeganProps (services/analytics/qariahEvents.ts): completion is
+    // splash_hidden OR screen_content_rendered. splash_hidden alone counted
+    // short onboarding bounces as splash hangs.
+    assert.match(
+      q.perDevice,
+      /max\(event IN \('splash_hidden', 'screen_content_rendered'\)\) AS past_splash/,
+    );
+  });
   it('follows plan Q1/Q2: boot_risk, prev_process_known, uniq(uuid)', () => {
     assert.match(q.perProcessArm, /properties\.boot_risk = true/);
     assert.match(q.perProcessArm, /prev_process_known = true/);
@@ -107,6 +126,26 @@ describe('abQueries', () => {
       q.perProcessArm,
       /AND ifNull\(properties\.prev_reached_reveal = true, false\)\) AS anr_after_splash/,
     );
+  });
+  it('bounds BOTH queries from the launch date (the PostHog 504 fix)', () => {
+    const b = abQueries(abConfig({...CFG, startedAt: '2026-09-28'}));
+    for (const sql of [b.perDevice, b.perProcessArm])
+      assert.match(sql, /timestamp >= toDateTime\('2026-09-28 00:00:00'\)/);
+  });
+  it('leaves the queries unbounded without a valid ISO date', () => {
+    for (const since of [
+      undefined,
+      null,
+      '',
+      "2026-09-28') OR 1=1 --",
+      '28/09/2026',
+    ]) {
+      const b = abQueries({build: '2027', flag: 'f', since});
+      for (const sql of [b.perDevice, b.perProcessArm]) {
+        assert.doesNotMatch(sql, /timestamp >=/);
+        assert.doesNotMatch(sql, /OR 1=1/);
+      }
+    }
   });
   it('quotes a hostile flag key', () => {
     const sql = abQueries({build: '2027', flag: "x' OR 1=1 --"}).perDevice;
@@ -207,7 +246,8 @@ describe('renderAbCard', () => {
   it('lists what does not block under OTHER', () => {
     assert.match(text, /OTHER · does not block/);
     assert.match(text, /treatment ANR after the splash: 0 of 1$/m);
-    assert.match(text, /never got past the splash: 2 devices/);
+    assert.match(text, /no first screen rendered: 2 devices/);
+    assert.doesNotMatch(text, /never got past the splash/);
     assert.match(text, /^ {2}QARIAHV2-58 · 1 user$/m);
     assert.match(text, /crash-free rate, past-splash: see report/);
   });
@@ -330,6 +370,44 @@ describe('stopVerdict / issueKind (new-crash-class-on-2027)', () => {
     );
     assert.equal(stopVerdict([{users: 1}]).state, 'NO DATA');
     assert.equal(stopVerdict([]).state, 'PASS');
+  });
+});
+
+describe('clearByOwner (abTest.ownerCleared)', () => {
+  const CLEARED = [
+    {id: 'QARIAHV2-5K', users: 2, date: '2026-10-17', reason: 'hwui abort'},
+  ];
+  const repeat = users => ({
+    id: 'QARIAHV2-5K',
+    users,
+    verdict: {fromBuild: null, tag: 'unknown', reason: 'no app frame'},
+  });
+  it('clears a ruled issue while it stays within the ruled users', () => {
+    const i = repeat(2);
+    i.verdict = clearByOwner(i, CLEARED);
+    assert.equal(i.verdict.tag, 'cleared');
+    assert.match(i.verdict.reason, /owner 2026-10-17: hwui abort/);
+    assert.equal(issueKind(i), 'clear');
+    assert.equal(stopVerdict([i]).state, 'PASS');
+  });
+  it('judges it again when it spreads past the ruled users', () => {
+    const i = repeat(3);
+    i.verdict = clearByOwner(i, CLEARED);
+    assert.equal(issueKind(i), 'against');
+    assert.match(i.verdict.reason, /cleared at 2 users, now 3/);
+  });
+  it('leaves other issues and missing verdicts alone', () => {
+    const other = {...repeat(5), id: 'QARIAHV2-99'};
+    assert.equal(clearByOwner(other, CLEARED), other.verdict);
+    assert.equal(
+      clearByOwner({id: 'QARIAHV2-5K', users: 1}, CLEARED),
+      undefined,
+    );
+    assert.equal(clearByOwner(repeat(2), undefined).tag, 'unknown');
+  });
+  it('abConfig carries the list', () => {
+    const c = {...CFG, abTest: {...CFG.abTest, ownerCleared: CLEARED}};
+    assert.deepEqual(abConfig(c).cleared, CLEARED);
   });
 });
 
@@ -583,5 +661,21 @@ describe('PostHog busy retry', () => {
     });
     assert.equal(m.error, undefined);
     assert.equal(m.users, 0);
+  });
+});
+
+describe('the engagement funnel uses the same first-screen definition', () => {
+  it('past_splash in active-rollout.json is splash_hidden or screen_content_rendered', () => {
+    const rollout = JSON.parse(
+      readFileSync(
+        new URL('../../docs/operations/active-rollout.json', import.meta.url),
+        'utf8',
+      ),
+    );
+    const step = rollout.engagement.funnel.find(s => s.step === 'past_splash');
+    assert.deepEqual([...step.events].sort(), [
+      'screen_content_rendered',
+      'splash_hidden',
+    ]);
   });
 });

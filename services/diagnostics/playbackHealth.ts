@@ -31,7 +31,9 @@
 // waited PLAYER_WAIT_MS for setPlayer and gave up (ExpoAudioService). A boot
 // restore that reaches loadTrack before setPlayer now waits for the player
 // (planning/boot-restore-player-order-plan.md), so that case no longer shows
-// here. The silence is real; the cause is not a network stall.
+// here. The silence is real; the cause is not a network stall. A play() that
+// waits for setPlayer and never gets a player, or that a pause, cleanup or
+// newer load cancels during that wait, starts no attempt.
 //
 // KNOWN BLIND SPOT: an iOS player that drops its rate to 0 on a network failure
 // while the item stays loaded looks like a remote pause, so it sends nothing.
@@ -42,7 +44,7 @@
 // other diagnostics.
 //
 // GATED, FAIL CLOSED:
-//   - build flag `playbackHealthTelemetry` (config/featureFlags.ts) = hard off;
+//   - build flag `playbackHealthTelemetry` (config/qariahFeatureFlags.ts) = hard off;
 //   - remote PostHog boolean flag `playback_health`, pushed in through
 //     setPlaybackHealthEnabled(). It starts OFF and every change applies at
 //     once — a flag turned off mid-attempt cancels the pending timer.
@@ -61,7 +63,7 @@
 import {AppState, type AppStateStatus} from 'react-native';
 import * as Sentry from '@sentry/react-native';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
-import {isFeatureEnabled} from '@/config/featureFlags';
+import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {consumeDeviceDailyBudget} from './deviceDailyBudget';
 
 /** Event names. Defined here, not in the upstream-shared analytics/events.ts. */
@@ -138,7 +140,7 @@ let timer: ReturnType<typeof setTimeout> | null = null;
 let appStateSub: {remove(): void} | null = null;
 
 function isEnabled(): boolean {
-  return remoteEnabled && isFeatureEnabled('playbackHealthTelemetry');
+  return remoteEnabled && isQariahFeatureEnabled('playbackHealthTelemetry');
 }
 
 function sourceOf(url: string): PlaybackSource {
@@ -379,8 +381,9 @@ export function notePlaybackPaused(): void {
 }
 
 /**
- * A native status update arrived (ExpoAudioProvider). The first time the
- * position moves forward while playing, the attempt has audio.
+ * A native status update arrived (ExpoAudioProvider, via playbackObserver.ts).
+ * The first time the position moves forward while playing, the attempt has
+ * audio.
  */
 export function notePlaybackProgress(
   positionSec: number,

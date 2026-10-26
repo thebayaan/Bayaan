@@ -1,6 +1,5 @@
 import React, {useState, useCallback, useEffect, useMemo} from 'react';
 import {View, StyleSheet, LayoutChangeEvent} from 'react-native';
-import {diagBreadcrumb} from '@/services/diagnostics/diagnostics';
 import {GlassView} from 'expo-glass-effect';
 import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
 import {FrostedView} from '@/components/FrostedView';
@@ -36,6 +35,7 @@ import {useAyahTracker} from '@/hooks/useAyahTracker';
 import {useTimestampStore} from '@/store/timestampStore';
 import {findAyahTimestamp} from '@/utils/timestampUtils';
 import {useRewayatFollowAlong} from '@/hooks/useFollowAlong';
+import {getTrackArtistDisplay} from '@/i18n/format'; // Qariah: queue title
 
 interface PlayerContentProps {
   onSpeedPress: () => void;
@@ -49,7 +49,10 @@ interface PlayerContentProps {
 const ANIMATION_DURATION = 300;
 const DEFAULT_HEADER_HEIGHT = 100;
 const DEFAULT_CONTROLS_HEIGHT = 250;
+// @ai TECH_DEBT #295: the controls overlay's offset from the bottom edge.
+const CONTROLS_BOTTOM_OFFSET = moderateScale(20);
 
+// @ai-start
 const PlayerContent: React.FC<PlayerContentProps> = ({
   onSpeedPress,
   onSleepTimerPress,
@@ -58,18 +61,6 @@ const PlayerContent: React.FC<PlayerContentProps> = ({
   onOptionsPress,
   onFollowAlongPress,
 }) => {
-  // @ai diag — Redmi play-time JS-thread freeze: PlayerContent mounts QuranView
-  // (Skia mushaf) + many hooks the instant a track plays, even with the sheet
-  // closed (index=-1). Bracket its first render→mount commit so a diagnostic
-  // build's breadcrumbs reveal if THIS is the synchronous JS block. No-op in prod.
-  const diagFirstRenderRef = React.useRef(true);
-  if (diagFirstRenderRef.current) {
-    diagFirstRenderRef.current = false;
-    diagBreadcrumb('play:PlayerContent-render-start');
-  }
-  useEffect(() => {
-    diagBreadcrumb('play:PlayerContent-mounted');
-  }, []);
   const {theme} = useTheme();
   const readingColors = useReadingThemeColors();
   const glassColorScheme = useGlassColorScheme();
@@ -271,7 +262,12 @@ const PlayerContent: React.FC<PlayerContentProps> = ({
             <QueueList
               onQueueItemPress={handleQueueItemPress}
               onRemoveQueueItem={handleRemoveQueueItem}
-              queueTitle={currentTrack?.artist || undefined}
+              queueTitle={
+                currentTrack ? getTrackArtistDisplay(currentTrack) : undefined
+              }
+              // @ai TECH_DEBT #295: the space under the top bar and under the controls.
+              contentPaddingTop={insets.top + moderateScale(4) + headerHeight}
+              contentPaddingBottom={CONTROLS_BOTTOM_OFFSET + controlsHeight}
             />
           </View>
         ) : (
@@ -364,6 +360,7 @@ const PlayerContent: React.FC<PlayerContentProps> = ({
     </View>
   );
 };
+// @ai-end
 
 const styles = StyleSheet.create({
   container: {
@@ -387,7 +384,7 @@ const styles = StyleSheet.create({
   },
   controlsOverlay: {
     position: 'absolute',
-    bottom: moderateScale(20),
+    bottom: CONTROLS_BOTTOM_OFFSET, // @ai TECH_DEBT #295
     left: moderateScale(16),
     right: moderateScale(16),
     borderRadius: moderateScale(38),

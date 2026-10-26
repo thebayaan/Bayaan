@@ -12,6 +12,11 @@ import {
   SurahGradientMesh,
   paletteForKey,
 } from '@/components/hero/SurahGradientMesh';
+// @ai-start
+import {latinLetterSpacing} from '@/utils/rtl';
+import {getRewayatPersonLabel} from '@/data/rewayat';
+import {useTranslation} from 'react-i18next';
+// @ai-end
 
 interface RewayatCardProps {
   rewayat: RewayatInfo;
@@ -20,6 +25,7 @@ interface RewayatCardProps {
   height?: number;
 }
 
+// @ai-start
 function RewayatCard({
   rewayat,
   onPress,
@@ -27,15 +33,14 @@ function RewayatCard({
   height = moderateScale(92),
 }: RewayatCardProps) {
   const {theme} = useTheme();
+  const {t} = useTranslation(['home', 'common']);
   const glassColorScheme = useGlassColorScheme();
   const styles = useMemo(
     () => createStyles(theme, width, height),
     [theme, width, height],
   );
 
-  // Sprint 21 round-4 — per-tile mesh palette matching the Mushaf
-  // surah-tile treatment. Seed on the rewaya's display name so each
-  // rewaya gets a stable, distinct color across reloads.
+  // A stable mesh palette for each rewaya, seeded on its display name.
   const meshPalette = useMemo(
     () => paletteForKey(rewayat.displayName),
     [rewayat.displayName],
@@ -50,9 +55,7 @@ function RewayatCard({
     },
   };
 
-  // Sprint 14 — large Arabic calligraphic glyph (ScheherazadeNew) replaces
-  // the previous grey-square card treatment. Falls back to displayName
-  // (Latin transliteration) when no Arabic mapping exists.
+  // The Arabic glyph; without an Arabic mapping, show the Latin display name.
   const arabicGlyph =
     getRewayatArabic(rewayat.student) ?? getRewayatArabic(rewayat.displayName);
 
@@ -65,7 +68,7 @@ function RewayatCard({
         viewBoxHeight={height}
       />
       <Text style={styles.teacherLabel} numberOfLines={1}>
-        {rewayat.teacher}
+        {getRewayatPersonLabel(rewayat.teacher)}
       </Text>
       <View style={styles.glyphContainer}>
         {arabicGlyph ? (
@@ -87,7 +90,7 @@ function RewayatCard({
           {rewayat.displayName}
         </Text>
         <Text style={styles.subtitle}>
-          {rewayat.reciterCount} reciter{rewayat.reciterCount !== 1 && 's'}
+          {t('common:counts.reciters', {count: rewayat.reciterCount})}
         </Text>
       </View>
     </View>
@@ -119,7 +122,9 @@ function RewayatCard({
     </Link>
   );
 }
+// @ai-end
 
+// @ai-start
 function createStyles(
   theme: {
     colors: {
@@ -159,7 +164,7 @@ function createStyles(
       fontFamily: 'Manrope-SemiBold',
       color: Color(theme.colors.textSecondary).alpha(0.45).toString(),
       textTransform: 'uppercase',
-      letterSpacing: 0.8,
+      letterSpacing: latinLetterSpacing(0.8),
     },
     glyphContainer: {
       flex: 1,
@@ -172,12 +177,8 @@ function createStyles(
       fontFamily: 'ScheherazadeNew-Bold',
       color: theme.colors.text,
       textAlign: 'center',
-      // Arabic shaping reads right-to-left; align center so single-word
-      // glyphs sit visually centered in the card.
       writingDirection: 'rtl',
-      // Sprint 14 round 3 fix — give the glyph horizontal breathing room
-      // and let it auto-shrink (adjustsFontSizeToFit on the Text element)
-      // so longer transliterations like السوسي / الدوري don't clip.
+      // Room to shrink (adjustsFontSizeToFit) so long names like السوسي do not clip.
       paddingHorizontal: moderateScale(4),
       width: '100%',
     },
@@ -188,7 +189,7 @@ function createStyles(
       fontSize: moderateScale(14),
       fontFamily: theme.fonts.semiBold,
       color: theme.colors.text,
-      letterSpacing: -0.3,
+      letterSpacing: latinLetterSpacing(-0.3),
       lineHeight: moderateScale(18),
     },
     subtitleName: {
@@ -207,5 +208,6 @@ function createStyles(
     },
   });
 }
+// @ai-end
 
 export default React.memo(RewayatCard);

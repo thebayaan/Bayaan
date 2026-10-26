@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  FlatList,
-  Keyboard,
-  type ListRenderItemInfo,
-} from 'react-native';
+import {View, Text, TouchableOpacity, FlatList, Keyboard} from 'react-native';
 import {ScaledSheet, moderateScale} from 'react-native-size-matters';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
@@ -21,6 +14,10 @@ import {StyleSheet} from 'react-native';
 import {StatusBar} from 'expo-status-bar';
 import {SurahCard} from '@/components/cards/SurahCard';
 import {getDisplayLabelFromName} from '@/services/rewayah/RewayahIdentity';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import {getRecitationStyleLabel} from '@/components/player/v2/recitationStyle';
+// @ai-end
 
 // Define view mode type
 type ReciterProfileViewMode = 'card' | 'list';
@@ -43,6 +40,7 @@ interface SearchViewProps {
   getColorForSurah: (id: number) => string;
 }
 
+// @ai-start
 export const SearchView: React.FC<SearchViewProps> = ({
   surahs,
   onSurahPress,
@@ -61,12 +59,13 @@ export const SearchView: React.FC<SearchViewProps> = ({
   getColorForSurah,
 }) => {
   const {theme} = useTheme();
+  const {t} = useTranslation('player');
   const styles = createStyles(theme);
   const insets = useSafeAreaInsets();
 
   // Render list item
   const renderListItem = React.useCallback(
-    ({item}: ListRenderItemInfo<Surah>) => (
+    ({item}: {item: Surah}) => (
       <SurahItem
         item={item}
         onPress={surah => {
@@ -84,7 +83,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
 
   // Render card item
   const renderCardItem = React.useCallback(
-    ({item}: ListRenderItemInfo<Surah>) => (
+    ({item}: {item: Surah}) => (
       <SurahCard
         id={item.id}
         name={item.name}
@@ -146,7 +145,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
                   selectedRewayatId === item.id &&
                     styles.selectedRewayatButtonSubText,
                 ]}>
-                {item.style}
+                {getRecitationStyleLabel(item.style)}
               </Text>
             </View>
           </TouchableOpacity>
@@ -177,7 +176,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
         </Text>
         <View style={styles.searchBoxContainer}>
           <SearchInput
-            placeholder="Search surahs"
+            placeholder={t('reciterProfile.searchPlaceholder')}
             value={searchQuery}
             onChangeText={onSearchChange}
             onCancel={onCloseSearch}
@@ -214,7 +213,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
             <View style={styles.emptyContainer}>
               <Text
                 style={[styles.emptyText, {color: theme.colors.textSecondary}]}>
-                No surahs found
+                {t('reciterProfile.noSurahsFound')}
               </Text>
             </View>
           }
@@ -227,6 +226,7 @@ export const SearchView: React.FC<SearchViewProps> = ({
     </Animated.View>
   );
 };
+// @ai-end
 
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({

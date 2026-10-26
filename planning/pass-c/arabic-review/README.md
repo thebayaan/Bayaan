@@ -1,0 +1,116 @@
+# Qariah Arabic review pack (owner item O8), 2026-10-18
+
+This folder holds a draft Arabic translation of the Qariah text that upstream Bayaan does not translate.
+A native speaker must review it before the Pass C Arabic beta. Claude drafted it; nobody has reviewed it yet.
+
+## The files
+
+| File | What it holds | Rows |
+|---|---|---|
+| `arabic-review-2026-10-18.xlsx` | All sheets in one workbook, plus a "Start here" sheet. Use this file. | 570 |
+| `ui-strings.csv` | App text. Sections A–P: Qariah text (183 rows). Section U: upstream strings that Qariah needs in the feminine (72 rows). Section Z: Qariah text that equals an upstream key, no review needed (44 rows). | 299 |
+| `native-strings.csv` | Home-screen name, iOS Shortcuts text, widget text that Qariah ships | 30 |
+| `reciter-names.csv` | The 67 catalog reciters, with a source URL where one exists (Sprint 47 added row 68) | 68 |
+| `reciter-bios.csv` | The bio line on each reciter profile (extra: 62 reciters have a bio; Sprint 47 added row 63) | 63 |
+| `countries.csv` | The 27 catalog countries | 27 |
+| `rewayat.csv` | Qariah's existing Arabic rewayah map (please check) and the rewayah names in the catalog | 36 |
+| `glossary.csv` | The terms that every sheet uses, with upstream Bayaan's Arabic beside them | 49 |
+
+Every CSV is UTF-8 with a BOM, so Excel and Google Sheets show the Arabic correctly.
+Every sheet has the same columns: `#`, `Section`, `Key / where it appears (file:line)`, `English`, `Suggested Arabic`, `Notes / alternatives`, `Confidence`, `Reviewer: approved? (Y/N)`, `Reviewer: correction`.
+
+## How to review
+
+1. Read the ten decisions below first. Each one changes many rows.
+2. Write `Y` or `N` in the yellow column `Reviewer: approved? (Y/N)`.
+3. If you write `N`, write your Arabic in `Reviewer: correction`.
+4. Keep every placeholder exactly as it is: `{{count}}`, `{{appName}}`, `{{language}}`, `{{list}}`, `{{email}}`, `{n}`, `{surah}`.
+5. Check each line of a plural cell. Arabic needs six count forms: zero, one, two, few (3–10), many (11–99), other (100+). Upstream Bayaan gives only "one" and "other".
+
+## Conventions in this draft
+
+- **A reciter is always feminine.** قارئة, قارئات, القارئة الافتراضية, "تتلو". Upstream uses the masculine (قارئ, قرّاء) in 70 strings; section U overrides all of them except two that must stay masculine (the MP3Quran credit and the labels for a user's own uploads).
+- **The user is addressed in the generic masculine**, like upstream (اختر، ابدأ، سجّل). Buttons use a neutral verbal noun where that is natural (تسجيل الدخول، استعادة المفضلة).
+- **Terms come from upstream's Arabic** (Bayaan #349, commit `6d0e9807`), so Qariah text reads like the rest of the app. See `glossary.csv`.
+- **Brand names stay in Latin script**: Quran Foundation, QuranReflect, Bayaan, Elgo. "Qariah" becomes قارئة.
+- Quranic text and Arabic surah names are not translated.
+
+## Owner decision (2026-10-18)
+
+The owner accepts this draft **as is** as the Arabic baseline for Pass C, including decision 1 (the app name: "قارئة" alone, "تطبيق قارئة" inside a sentence) and decision 9 ("East Turkistan" = "تركستان الشرقية", option A; a decision request went to the content owner, and any change is picked up in a later sprint). A later native-speaker review can change rows; those changes go into a later sprint. O8 no longer blocks the Pass C beta.
+
+## Rows added after the review (Sprint 47)
+
+Sprint 47 Task 6 added rows 300–304 to `ui-strings.csv` (section P). The workbook does not have them.
+
+- Rows 300–302: the list words (`qariah:list.*`), because Hermes has no `Intl.ListFormat`.
+- Row 303: "Get started" for the welcome button. Upstream's key says "Get Started" on upstream's own screens.
+- Row 304: the welcome headline with its full stop. The Arabic of rows 303 and 304 copies reviewed text (upstream's "لنبدأ" and row 169).
+
+`scripts/i18n-qariah-from-review.mjs` also writes three parts of `i18n/overrides/ar.json` from rules, not from rows: the two renamed upstream keys of rows 228 and 229 (now `sheets:reciterPicker.*`), the Arabic for the English restorations in `i18n/overrides/en.json`, and decision 1 ("تطبيق" before the app name inside a sentence).
+
+Sprint 47 Task 8 added one reciter, Samia Mubarak (slug `samia-mubarak`). She joined the catalog after the pack was drafted.
+The workbook does not have her rows, and the owner's reviewer did not check them.
+
+- `reciter-names.csv` row 68: "سامية مبارك", a standard transliteration of an Arabic name.
+- `reciter-bios.csv` row 63: "Hafidha, Ijaza, Quran Teacher". The Arabic joins the Arabic that the other bios give each term. "Hafidha" is another spelling of "Hafitha".
+
+Where the catalog sheets go (Sprint 47 Task 8):
+
+- `scripts/catalog-arabic-names.mjs` writes `name_arabic` (from `reciter-names.csv`) and `bio_ar` (from `reciter-bios.csv`) into a catalog file.
+- `scripts/i18n-qariah-from-review.mjs` writes `qariah:countries.*` from `countries.csv`, and `qariah:rewayat.*` from the rows of `rewayat.csv` that upstream's Arabic does not cover.
+
+## The ten decisions to confirm first
+
+1. **The app name in Arabic.** The draft uses "قارئة" alone in brand places (sidebar, home screen) and "تطبيق قارئة" inside a sentence. Reason: "مرحبًا بك في قارئة" can read as "welcome to a female reciter". Alternative: keep the Latin "Qariah" everywhere, as upstream keeps "Bayaan".
+2. **The tagline "Hear the Qurʾan in her voice".** Draft: "القرآن بصوتها" (neutral). Alternatives: "استمع إلى القرآن بصوتها" (masculine "you"), "استمعي إلى القرآن بصوتها" (feminine "you"). The same choice applies to the whole app: confirm the generic masculine "you".
+3. **"Paradise Reciters" (religious).** Draft: "قارئات راحلات رحمهنّ الله". A literal "قارئات الجنة" states that named women are in Paradise. Muslim etiquette does not say that about a named person.
+4. **"Honored Reciters".** Draft: "قارئات مكرَّمات". The row lists five reciters who are blind or have Down syndrome. Alternative: "قارئات من أصحاب الهمم" (the respectful term, but it names the reason).
+5. **"Reflection" (a note that the user publishes to QuranReflect).** Draft: "تدبّر" / "التدبّرات", to match upstream "تدبّرات المجتمع". Alternatives: "خواطر", "تأمّلات".
+6. **Translation reciters (religious).** Three catalog "rewayat" are translations. Draft: "ترجمة معاني القرآن بالإنجليزية", because the Quran itself is not translated; only its meanings are. Shorter alternative: "الترجمة الإنجليزية".
+7. **The feminine overrides of upstream text (section U, 72 rows).** Approve the approach once, then check the rows quickly. Pass C needs an Arabic override bundle that loads after upstream's resources.
+8. **"The original Qariah app" (version 1).** Draft: "تطبيق قارئة السابق" (the previous app). A literal "الأصلي" can suggest that the new app is not genuine.
+9. **"East Turkistan" (political).** Draft: "تركستان الشرقية", the usual term in Arabic Muslim media. A neutral alternative is "شينجيانغ (الصين)". This is an owner decision, as it was for the English.
+10. **Names of deceased reciters.** Draft: the Arabic name, then "رحمها الله", then the decade in words, for example "منيرة عبده رحمها الله (عشرينيات القرن العشرين)". The short form is "(~1920م)". It is better to move the decade out of the name field.
+
+## Reciter names with low confidence (20 rows)
+
+These names are phonetic guesses or have an unclear origin. Ask the reciter, her academy or her channel when possible.
+
+| # | English | Draft Arabic | Doubt |
+|---|---|---|---|
+| 2 | Zeina Chewaf | زينة الشواف | Surname form; "Zeina" can be زينب |
+| 3 | Assiatou Jallow | آسية جالو | West African name; phonetic |
+| 9 | A'tii Qah Suhaimi | عتيقة سهيمي | The English is probably a typo for "A'tiiqah"; surname form |
+| 10 | Sa'adah bint Mufadil | سعادة بنت مفضل | "Mufadil" can be مفضّل or مفاضل |
+| 14 | Hajar Hniti | هاجر الحنيطي | Surname form unclear |
+| 17 | Soumia Almir | سمية المير | "Almir" can be المير or الأمير |
+| 22 | Khadija Azdad | خديجة أزداد | Amazigh surname |
+| 25 | Somaya Ait Iguize | سمية آيت إكيز | Amazigh surname |
+| 27 | Chaymae Belhadri | شيماء بلحضري | Surname form unclear |
+| 32 | Chaima Belmerabta | شيماء بلمرابطة | Surname form unclear |
+| 34 | Fatima Ezzahrae Zabouga | فاطمة الزهراء زبوقة | "g" can be ق, ك or ڭ |
+| 40 | Rogayah Sulang | رقية سولونغ | Probably Rogayah Sulong; the English may be a typo |
+| 41 | Rahmas Abdullah | رحمس عبد الله | "Rahmas" has no standard Arabic form |
+| 47 | Nor Azrah Ayub | نور عزرة أيوب | Origin of "Azrah" unclear |
+| 49 | Sabaha Salik | صباحة سالك | Filipino name; phonetic |
+| 54 | Zainab Tanimu Zailani | زينب تانيمو زيلاني | Hausa; alternative زينب تميم الجيلاني |
+| 63 | Safa Ghoulem | صفاء غلام | Surname can be غلام, قلام or غولام |
+| 64 | Maryam from Elgo Academy | مريم من أكاديمية Elgo | Not a full name |
+| 66 | Hayrunnisa Yengilmes | خير النساء ينغيلمس | Uyghur surname; phonetic |
+| 67 | Elizaveta Mikhailovna Skulskaia | إليزافيتا ميخائيلوفنا سكولسكايا | Russian; short form إليزافيتا سكولسكايا |
+
+Twelve names have a published Arabic spelling about the same woman (the source URL is in the notes). Thirty-five are standard transliterations of Arabic names.
+
+## Other low-confidence or open rows
+
+- `ui-strings.csv`: "Honored Reciters" and "Paradise Reciters" (decisions 3 and 4).
+- `rewayat.csv`: the catalog rewayah "Al-Kisa'i" (Saima Yaqoob) names the imam, not the rawi. It is الدوري عن الكسائي or أبو الحارث عن الكسائي. Check the recording.
+- `native-strings.csv`: Android battery text must match the Arabic system labels («استخدام البطارية», «غير مقيَّد»). Check them on an Arabic Android phone.
+
+## Not in this pack
+
+- `data/changelog.json` (What's New, 20 KB). Upstream also keeps its changelog in English.
+- CarPlay and Android Auto text (about 40 strings in `services/car/` and `modules/bayaan-car/`). It is upstream text with no upstream Arabic yet. Ask upstream to localize it, then override the reciter forms.
+- `data/reciters-fallback.json`. It holds 224 Bayaan reciters and none of the 67 Qariah reciters. Qariah uses `assets/data/catalog.json` instead.
+- Developer-only text: logs, Sentry messages, analytics names, test IDs, and the hidden "synthetic crash" alert.

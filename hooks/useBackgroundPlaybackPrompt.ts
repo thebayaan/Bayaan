@@ -2,6 +2,7 @@ import {useEffect, useRef} from 'react';
 import {Alert, Linking, Platform} from 'react-native';
 import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
 import branding from '@/config/branding';
+import i18n from '@/i18n';
 
 /** Re-prompt only after a NEW kill at least this long after the last prompt. */
 const REPROMPT_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
@@ -15,13 +16,14 @@ const MAX_PROMPTS = 3;
  */
 export function showBackgroundPlaybackGuide(): void {
   Alert.alert(
-    'Keep audio playing in the background',
-    `On some phones the system stops ${branding.appName}’s audio when the ` +
-      'screen is off or the app is in the background. To fix it, open ' +
-      `Settings and set ${branding.appName}’s Battery usage to “Unrestricted”.`,
+    i18n.t('qariah:battery.title'),
+    i18n.t('qariah:battery.body', {appName: branding.appName}),
     [
-      {text: 'Not now', style: 'cancel'},
-      {text: 'Open Settings', onPress: () => void Linking.openSettings()},
+      {text: i18n.t('qariah:common.notNow'), style: 'cancel'},
+      {
+        text: i18n.t('qariah:common.openSettings'),
+        onPress: () => void Linking.openSettings(),
+      },
     ],
   );
 }
@@ -31,8 +33,9 @@ export function showBackgroundPlaybackGuide(): void {
  * prompt. Shown only to users who actually hit an OEM background-audio kill:
  * the audio pipeline records kills in `backgroundPlaybackStore` from the
  * reliably-caught process-death path (`playback-killed-in-background`,
- * consumed in `app/_layout.tsx`) and the best-effort silent player-death path
- * (`ExpoAudioProvider`). Root cause + repro:
+ * consumed in `components/QariahRootEffects.tsx`) and the best-effort silent
+ * player-death path
+ * (`services/diagnostics/playbackObserver.ts`). Root cause + repro:
  * planning/background-audio-kill-diagnosis-2026-06-10.md.
  *
  * BOUNDED, not one-shot: the first kill prompts immediately; afterwards only
@@ -81,22 +84,23 @@ export function useBackgroundPlaybackPrompt(): void {
  */
 export function showNotificationsBlockedGuide(): void {
   Alert.alert(
-    'Allow notifications to play in the background',
-    `${branding.appName} uses a playback notification to keep audio running ` +
-      'when the screen is off or the app is in the background. Notifications ' +
-      'are currently blocked, so background audio may stop. Open Settings to ' +
-      'allow notifications.',
+    i18n.t('qariah:notifications.title'),
+    i18n.t('qariah:notifications.body', {appName: branding.appName}),
     [
-      {text: 'Not now', style: 'cancel'},
-      {text: 'Open Settings', onPress: () => void Linking.openSettings()},
+      {text: i18n.t('qariah:common.notNow'), style: 'cancel'},
+      {
+        text: i18n.t('qariah:common.openSettings'),
+        onPress: () => void Linking.openSettings(),
+      },
     ],
   );
 }
 
 /**
  * S39.2 (#104) — one-time "allow notifications" prompt, shown only when the
- * audio provider observed that POST_NOTIFICATIONS is denied (Android 13+). The
- * provider records the denial in `backgroundPlaybackStore.notificationsDenied`
+ * launch request saw that POST_NOTIFICATIONS is denied (Android 13+). The
+ * request (`services/notifications/launchPermission.ts`) records the denial
+ * in `backgroundPlaybackStore.notificationsDenied`
  * (and clears it if the permission is later granted), so this fires whether
  * the denial was hydrated from a prior session or recorded live.
  *
@@ -124,7 +128,7 @@ export function useNotificationsDeniedPrompt(): void {
 
     let cancelled = false;
     void (async () => {
-      // The persisted `notificationsDenied` can be stale: the audio provider
+      // The persisted `notificationsDenied` can be stale: the launch request
       // clears it async on a later cold start if the user granted in the
       // meantime, but this effect may fire first. Re-check live so we never
       // show a "notifications are blocked" Alert to a user who just granted.

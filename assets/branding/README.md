@@ -2,7 +2,7 @@
 
 This directory holds every image referenced by `config/branding.js`. Replacing
 a file here is the only thing the design team needs to do to swap Qariah's
-brand artwork — `app.config.ts` reads paths from `config/branding.js`, so no
+brand artwork — `app.config.js` reads paths from `config/branding.js`, so no
 code changes are required to ship a redesign.
 
 ## Status — production artwork (Sprint 10)

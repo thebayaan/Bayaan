@@ -1,0 +1,38 @@
+name: URL Leak Guard
+
+# Run scripts/check-url-leaks.sh on every pull request (TECH_DEBT #189).
+# Before this workflow, the script ran only at sprint close. The daily loop
+# edits docs and ops state files outside a sprint, and those files are where a
+# real storage host got into prose.
+#
+# This workflow has NO paths-ignore, on purpose. The other gates skip a
+# docs-only change. A docs-only change is the case that this guard exists for.
+# The script is one git grep. It needs no secret and no install, so a run costs
+# about one billable minute.
+#
+# Since 2026-10-25 a push to qariah-main does not run it again. Every commit on
+# qariah-main comes from a pull request (85 of 85 in October 2026), and a merge
+# of two clean changes cannot add a new token.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  url-leaks:
+    name: No storage-origin URL in OSS-bound source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Scan for storage-origin tokens
+        # The token list and the exclude set live in the script, so a local
+        # run gives the same result: ./scripts/check-url-leaks.sh
+        run: bash scripts/check-url-leaks.sh

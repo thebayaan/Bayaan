@@ -30,25 +30,31 @@ import {useRouter} from 'expo-router';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {createTracksForReciter} from '@/utils/track';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
-import {
-  getSurahById,
-  getSurahMetadataSync,
-  formatAyahRange,
-} from '@/services/dataService';
+import {getSurahById} from '@/services/dataService';
+import {formatAyahRange, getSurahMetadataSync} from '@/utils/surahMetadata';
 import {expandPlayerSheet} from '@/services/player/sheetRef';
 import {reciterImages} from '@/utils/reciterImages';
 import Header from '@/components/Header';
 import {useSettings} from '@/hooks/useSettings';
-import {QIRAAT_TEACHERS, resolveRewayatName} from '@/data/rewayat';
+// @ai-start
+import {
+  QIRAAT_TEACHERS,
+  resolveRewayatName,
+  getRewayatPersonLabel,
+} from '@/data/rewayat';
+import {rankReciters} from '@/utils/search/catalog'; // @ai
+// @ai-end
 import {resolveRewayahFromName} from '@/services/rewayah/RewayahIdentity';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useHeaderHeight} from 'expo-router/react-navigation';
 import branding from '@/config/branding';
 import {reciterMatchesCountry} from '@/data/countryCollections';
-import {reciterMatchesTranslation} from '@/data/translationCollections';
-import {isFeatureEnabled} from '@/config/featureFlags';
+import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {USE_GLASS} from '@/hooks/useGlassProps';
-import {useBottomInset} from '@/hooks/useBottomInset'; // @ai B1: mini-player-aware bottom padding
+import {useBottomInset} from '@/hooks/useBottomInset';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+// @ai-end
 
 interface BrowseRecitersProps {
   theme: Theme;
@@ -57,19 +63,8 @@ interface BrowseRecitersProps {
   title?: string;
   initialTeacher?: string;
   initialStudent?: string;
-  /**
-   * Sprint 14 — when set, the reciter list is filtered to entries whose
-   * `country` slug matches. Slug shape matches `slugify(reciter.country)`
-   * from `data/countryCollections.ts`.
-   */
+  /** Filter to reciters whose country slug matches (`data/countryCollections.ts`). */
   country?: string;
-  /**
-   * Sprint 15 (S15.5) — when set, the reciter list is filtered to entries
-   * whose `translation` language slug matches. Slug shape matches
-   * `slugifyLanguage(reciter.translation)` from
-   * `data/translationCollections.ts` (lowercase + dash-separated).
-   */
-  translation?: string;
   /**
    * RFC-012 — initial value for the `has-photo` filter chip. When the
    * chip is enabled in `branding.searchFilters`, this prop seeds its
@@ -133,23 +128,24 @@ interface Chip {
   isSelected: boolean;
 }
 
+// @ai-start
 export default function BrowseReciters({
   theme,
   onBack,
   surahId,
-  title = 'Browse All',
+  title,
   initialTeacher,
   initialStudent,
   country,
-  translation,
   initialHasPhoto = false,
 }: BrowseRecitersProps) {
   const router = useRouter();
+  const {t} = useTranslation(['home', 'qariah']);
   const {updateQueue, play} = usePlayerActions();
   const startNewChain = useRecentlyPlayedStore(s => s.startNewChain);
   const {setReciterPreference} = useSettings();
   const insets = useSafeAreaInsets();
-  const bottomInset = useBottomInset(); // @ai B1: clears mini-player when playing
+  const bottomInset = useBottomInset();
   const styles = useMemo(() => createStyles(theme), [theme]);
 
   // On iOS, the native Stack header handles the top area; on Android, use custom Header
@@ -202,7 +198,11 @@ export default function BrowseReciters({
     const chips: Chip[] = [];
     const isAllSelected = !selectedTeacher && !selectedStudent;
 
-    chips.push({label: 'All', type: 'all', isSelected: isAllSelected});
+    chips.push({
+      label: t('browse.allChip'),
+      type: 'all',
+      isSelected: isAllSelected,
+    });
 
     if (!selectedTeacher) {
       primaryTeachers.forEach(teacher => {
@@ -220,7 +220,11 @@ export default function BrowseReciters({
         });
 
         if (studentsOfSelectedTeacher.length > 0) {
-          chips.push({label: "A'n", type: 'separator', isSelected: false});
+          chips.push({
+            label: t('browse.rewayahSeparator'),
+            type: 'separator',
+            isSelected: false,
+          });
         }
 
         chips.push({
@@ -235,7 +239,11 @@ export default function BrowseReciters({
             type: 'student',
             isSelected: true,
           });
-          chips.push({label: "A'n", type: 'separator', isSelected: false});
+          chips.push({
+            label: t('browse.rewayahSeparator'),
+            type: 'separator',
+            isSelected: false,
+          });
           chips.push({
             label: selectedTeacher,
             type: 'teacher',
@@ -245,7 +253,7 @@ export default function BrowseReciters({
       }
     }
     return chips;
-  }, [selectedTeacher, selectedStudent, primaryTeachers]);
+  }, [selectedTeacher, selectedStudent, primaryTeachers, t]);
 
   const filteredReciters = useMemo(() => {
     // Hoisted above the filter chain so the RFC-012 `has-photo` filter
@@ -271,23 +279,19 @@ export default function BrowseReciters({
       });
     }
 
-    // Qariah: country and translation-language filters (S14, S15.5).
+    // Qariah: the country filter (S14).
     if (country) {
       result = result.filter(r => reciterMatchesCountry(r, country));
     }
-    if (translation) {
-      result = result.filter(r => reciterMatchesTranslation(r, translation));
-    }
 
-    if (searchQuery.trim()) {
-      const query = searchQuery.toLowerCase().trim();
-      result = result.filter(reciter => {
-        if (reciter.name.toLowerCase().includes(query)) return true;
-        return reciter.rewayat.some(rewaya =>
-          rewaya.name?.toLowerCase().includes(query),
-        );
-      });
+    // @ai-start
+    const searchRank = searchQuery.trim()
+      ? new Map(rankReciters(searchQuery).map((reciter, i) => [reciter.id, i]))
+      : null;
+    if (searchRank) {
+      result = result.filter(reciter => searchRank.has(reciter.id));
     }
+    // @ai-end
 
     if (selectedTeacher) {
       result = result.filter(reciter =>
@@ -306,7 +310,7 @@ export default function BrowseReciters({
 
     // @ai Qariah-only: styles filter is no-op when qariahRecitationStyleFilter is off
     if (
-      isFeatureEnabled('qariahRecitationStyleFilter') &&
+      isQariahFeatureEnabled('qariahRecitationStyleFilter') &&
       advancedFilters.styles.length > 0
     ) {
       result = result.filter(reciter =>
@@ -351,6 +355,11 @@ export default function BrowseReciters({
     const featuredIds = new Set(featuredRecitersData.map(r => r.id));
 
     result.sort((a, b) => {
+      // @ai-start
+      if (searchRank) {
+        return (searchRank.get(a.id) ?? 0) - (searchRank.get(b.id) ?? 0);
+      }
+      // @ai-end
       if (featuredIds.has(a.id) && !featuredIds.has(b.id)) return -1;
       if (!featuredIds.has(a.id) && featuredIds.has(b.id)) return 1;
       const aHasImage = hasImage(a);
@@ -367,17 +376,12 @@ export default function BrowseReciters({
     searchQuery,
     surahId,
     country,
-    translation,
     advancedFilters,
     hasPhoto,
     hasPhotoEnabled,
   ]);
 
-  // Sprint 21 S21.U1 — when filtered to a specific surahId, expand each
-  // reciter into one row per rewaya that has this surah. Lets the user pick
-  // a recitation (reciter + narration) directly rather than tapping the
-  // reciter card and falling through to a default rewaya. Single-rewaya
-  // reciters still get one row each.
+  // With a surahId, show one row for each reciter rewaya that has this surah.
   const recitationRows = useMemo(() => {
     if (!surahId) return [];
     type Row = {key: string; reciter: Reciter; rewaya: Rewayat};
@@ -415,14 +419,7 @@ export default function BrowseReciters({
         await play();
         await startNewChain(reciter, surah, 0, 0, rewayatId);
 
-        // Sprint 22 S22.2 (revised) — expand the now-playing PlayerSheet
-        // (the ayah-list-style player surface the mini-player itself opens
-        // on tap). The original S22.2 routed to /mushaf, but the Listen
-        // surface's expected destination is the PlayerSheet, not the
-        // Mushaf-tab page renderer — those are two separate views with
-        // different player controls. The PlayerSheet's TrackInfo already
-        // shows the rewaya + ayah-range subtitle (Sprint 20 S20.1), so
-        // partial-recitation context is preserved.
+        // Open the PlayerSheet, not /mushaf: it is the player of the Listen surface.
         expandPlayerSheet();
       } catch (error) {
         console.error('Error playing recitation:', error);
@@ -492,7 +489,7 @@ export default function BrowseReciters({
       selectedTeacher !== null ||
       selectedStudent !== null ||
       searchQuery.trim() !== '' ||
-      (isFeatureEnabled('qariahRecitationStyleFilter') &&
+      (isQariahFeatureEnabled('qariahRecitationStyleFilter') &&
         advancedFilters.styles.length > 0) ||
       advancedFilters.rewayat.length > 0 ||
       advancedFilters.sortBy !== 'featured' ||
@@ -615,12 +612,13 @@ export default function BrowseReciters({
   const topOffset = useNativeHeader ? iosHeaderHeight : 0;
 
   return (
-    <TouchableWithoutFeedback onPress={handleOutsidePress}>
+    // @ai accessible={false}: otherwise VoiceOver reads the whole screen as one element.
+    <TouchableWithoutFeedback onPress={handleOutsidePress} accessible={false}>
       <View style={styles.container}>
         {/* Android: custom Header; iOS: native Stack header handles this */}
         {!useNativeHeader && (
           <Header
-            title={title}
+            title={title ?? t('browse.browseAll')}
             onBack={onBack}
             showBlur={true}
             containerStyle={{zIndex: 2}}
@@ -638,7 +636,7 @@ export default function BrowseReciters({
             },
           ]}>
           <SearchInput
-            placeholder="Search reciters..."
+            placeholder={t('browse.searchReciters')}
             value={searchQuery}
             onChangeText={setSearchQuery}
             onCancel={handleSearchCancel}
@@ -692,7 +690,7 @@ export default function BrowseReciters({
                 ) : (
                   <Pressable
                     accessibilityRole="togglebutton"
-                    accessibilityLabel={chip.label}
+                    accessibilityLabel={getRewayatPersonLabel(chip.label)}
                     accessibilityState={{selected: chip.isSelected}}
                     style={({pressed}) => [
                       styles.filterChip,
@@ -708,7 +706,7 @@ export default function BrowseReciters({
                         styles.filterChipText,
                         chip.isSelected && styles.filterChipTextActive,
                       ]}>
-                      {chip.label}
+                      {getRewayatPersonLabel(chip.label)}
                     </Text>
                   </Pressable>
                 )}
@@ -723,7 +721,7 @@ export default function BrowseReciters({
                 layout={LinearTransition.duration(300)}>
                 <Pressable
                   accessibilityRole="togglebutton"
-                  accessibilityLabel="Has photo"
+                  accessibilityLabel={t('browse.hasPhoto')}
                   accessibilityState={{selected: hasPhoto}}
                   style={({pressed}) => [
                     styles.filterChip,
@@ -739,7 +737,7 @@ export default function BrowseReciters({
                       styles.filterChipText,
                       hasPhoto && styles.filterChipTextActive,
                     ]}>
-                    Has photo
+                    {t('browse.hasPhoto')}
                   </Text>
                 </Pressable>
               </Animated.View>
@@ -752,10 +750,11 @@ export default function BrowseReciters({
           <View style={styles.activeFiltersContainer}>
             <Text style={styles.activeFiltersText}>
               {surahId
-                ? `${recitationRows.length} recitation${
-                    recitationRows.length === 1 ? '' : 's'
-                  } found with current filters`
-                : `${filteredReciters.length} reciters found with current filters`}
+                ? // @ai Qariah surah-filtered recitation rows (S21 U1).
+                  t('qariah:browse.recitationsFound', {
+                    count: recitationRows.length,
+                  })
+                : t('browse.recitersFound', {count: filteredReciters.length})}
             </Text>
             <Pressable
               style={({pressed}) => [
@@ -766,7 +765,9 @@ export default function BrowseReciters({
                 Keyboard.dismiss();
                 handleClearFilters();
               }}>
-              <Text style={styles.clearFiltersText}>Clear All</Text>
+              <Text style={styles.clearFiltersText}>
+                {t('browse.clearAll')}
+              </Text>
             </Pressable>
           </View>
         )}
@@ -774,11 +775,7 @@ export default function BrowseReciters({
         {/* Content */}
         <View style={styles.contentContainer}>
           {surahId ? (
-            // Sprint 21 S21.U1 — Listen → Surah tile shows recitations
-            // (reciter + rewaya rows) instead of the grid of reciters; each
-            // row is one tap-to-play. Closes the user-feedback complaint
-            // that tapping a surah dumped users into a reciter list that
-            // they then had to drill into to find the surah again.
+            // With a surahId, show tap-to-play recitation rows instead of the reciter grid.
             <LegendList
               data={recitationRows}
               keyExtractor={row => row.key}
@@ -794,10 +791,7 @@ export default function BrowseReciters({
                   ? (getDisplayLabelFromName(item.rewaya.name) ??
                     item.rewaya.name)
                   : undefined;
-                // Sprint 22 S22.1 — append the ayah range for a partial
-                // recitation of this surah, same line after the rewaya
-                // label (e.g. "Warsh · ayahs 1–45"). Full recitations
-                // (or rows with no surah_metadata) show the label alone.
+                // Append the ayah range of a partial recitation (e.g. "Warsh · ayahs 1–45").
                 const meta = surahId
                   ? getSurahMetadataSync(
                       item.reciter.id,
@@ -824,14 +818,11 @@ export default function BrowseReciters({
               onScrollBeginDrag={() => Keyboard.dismiss()}
             />
           ) : (
-            // TECH_DEBT #81 — BrowseGrid hardcodes
-            // keyboardShouldPersistTaps="handled" on its inner LegendList
-            // and doesn't expose the prop on its interface, so passing it
-            // here would be a silent no-op. Upstream chore PR pending.
             <BrowseGrid
               reciters={filteredReciters}
               onReciterPress={handleReciterPress}
               theme={theme}
+              keyboardShouldPersistTaps="handled"
               onScrollBeginDrag={() => Keyboard.dismiss()}
               getRewayatIdForReciter={getRewayatIdForReciter}
               bottomInset={bottomInset}
@@ -854,6 +845,7 @@ export default function BrowseReciters({
     </TouchableWithoutFeedback>
   );
 }
+// @ai-end
 
 const createStyles = (theme: Theme) =>
   StyleSheet.create({

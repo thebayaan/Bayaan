@@ -26,35 +26,25 @@ import {PlaylistCard} from '@/components/cards/PlaylistCard';
 import {UserPlaylist} from '@/services/playlist/PlaylistService';
 import {Theme} from '@/utils/themeUtils';
 import {RecitersHero} from '@/components/hero/RecitersHero';
-// Sprint 25 (S25.2) — ListenTabTopGrid is now consumed via
-// `branding.listenTabTopComponent` (RFC-008 seam); no direct import needed.
 import {
   getTajweedReciters,
   getMemorizationReciters,
   getBeginnerFriendlyReciters,
   getFeaturedReciters,
-  getCuratedReciters,
+  getBayaanOriginalsReciters,
   getFollowAlongReciters,
+} from '@/data/reciterCollections';
+import {
   getHonoredReciters,
   getParadiseReciters,
-  getNewlyAddedReciters,
   getFullRecordingReciters,
-} from '@/data/reciterCollections';
-// Sprint 14 — SURAHS / SurahCard / GRADIENT_COLORS imports dropped along with
-// the Sprint-13 standalone "Explore by Surah" row.
+} from '@/data/qariahReciterCollections';
 import {useTimestampStore} from '@/store/timestampStore';
 import {useReciterStore} from '@/store/reciterStore';
 import {getAllRewayatTypes, RewayatInfo} from '@/data/rewayatCollections';
 import RewayatCard from '@/components/cards/RewayatCard';
 import {getAllCountries, CountryInfo} from '@/data/countryCollections';
 import CountryCard from '@/components/cards/CountryCard';
-import {
-  getAllTranslations,
-  TranslationInfo,
-} from '@/data/translationCollections';
-import TranslationCard from '@/components/cards/TranslationCard';
-import {useMostPlayedReciters} from '@/hooks/useMostPlayedReciters';
-import {useTrendingReciters} from '@/hooks/useTrendingReciters';
 import {useSettings} from '@/hooks/useSettings';
 import {useRouter} from 'expo-router';
 import Color from 'color';
@@ -64,16 +54,28 @@ import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAdhkarStore} from '@/store/adhkarStore';
 import {AdhkarBentoCard} from '@/components/adhkar/AdhkarBentoCard';
+import {
+  ADHKAR_TILE_GAP,
+  ADHKAR_TILE_WIDTH,
+  AdhkarNowPlayingCard,
+  useHasAdhkarSession,
+} from '@/components/adhkar/AdhkarNowPlayingCard';
 import {SuperCategory} from '@/types/adhkar';
-import {isFeatureEnabled} from '@/config/featureFlags';
 import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
+import {NewlyAddedRecitationsRow} from '@/components/listen/NewlyAddedRecitationsRow';
+// Qariah (TECH_DEBT #314): RTL-correct rows with the real item layout.
+import {RtlRowFlatList} from '@/components/listen/RtlRowFlatList';
+import {rowItemLayout} from '@/components/listen/rowItemLayout';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
+// @ai-end
 
 /**
  * Fallback row order used when `branding.homeRowConfig` is undefined.
- * Matches the historical hardcoded Bayaan order so behavior is unchanged
- * for any branding that omits the field. Forks declare their own array
- * in `config/branding.js` to reorder, hide, or omit rows entirely.
- * Qariah's curated order lives in `config/branding.js` → `homeRowConfig`.
+ * Matches the historical hardcoded order so behavior is unchanged for any
+ * branding that omits the field. Forks declare their own array in
+ * `config/branding.js` to reorder, hide, or omit rows entirely.
  */
 const DEFAULT_HOME_ROW_CONFIG: readonly HomeRow[] = [
   {id: 'continue-listening', enabled: true},
@@ -99,8 +101,7 @@ type SectionItem =
   | RecentlyPlayedTrack
   | RewayatInfo
   | UserPlaylist
-  | CountryInfo
-  | TranslationInfo;
+  | CountryInfo;
 
 // Memoize the FlatList component
 const MemoizedFlatList = React.memo(
@@ -111,7 +112,7 @@ const MemoizedFlatList = React.memo(
     onRewayatPress,
     onPlaylistPress,
     onCountryPress,
-    onTranslationPress,
+    showAdhkarTile,
   }: {
     data: SectionItem[];
     variant:
@@ -121,15 +122,15 @@ const MemoizedFlatList = React.memo(
       | 'featured'
       | 'rewayat'
       | 'playlist'
-      | 'country'
-      | 'translation';
+      | 'country';
     onReciterPress: (reciter: Reciter) => void;
     onRewayatPress?: (rewayat: RewayatInfo) => void;
     onPlaylistPress?: (playlist: UserPlaylist) => void;
     onCountryPress?: (country: CountryInfo) => void;
-    onTranslationPress?: (translation: TranslationInfo) => void;
+    showAdhkarTile?: boolean;
+    theme: Theme;
   }) => (
-    <FlatList
+    <RtlRowFlatList
       data={data}
       renderItem={({item, index}) => (
         <RenderSectionItem
@@ -140,7 +141,6 @@ const MemoizedFlatList = React.memo(
           onRewayatPress={onRewayatPress}
           onPlaylistPress={onPlaylistPress}
           onCountryPress={onCountryPress}
-          onTranslationPress={onTranslationPress}
         />
       )}
       keyExtractor={item =>
@@ -152,36 +152,34 @@ const MemoizedFlatList = React.memo(
             ? item.id
             : 'itemCount' in item && 'color' in item
               ? item.id
-              : 'languageCode' in item
-                ? item.id
-                : 'reciterCount' in item && 'flag' in item
-                  ? `country-${item.id}`
-                  : item.id
+              : 'reciterCount' in item && 'flag' in item
+                ? `country-${item.id}`
+                : item.id
       }
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={styles.sectionContent}
+      ListHeaderComponent={
+        showAdhkarTile ? (
+          <View style={{flex: 1}}>
+            <AdhkarNowPlayingCard variant="tile" />
+          </View>
+        ) : null
+      }
       removeClippedSubviews={true}
       maxToRenderPerBatch={5}
       windowSize={3}
       initialNumToRender={5}
-      getItemLayout={(_, index) => {
-        const length =
-          variant === 'circular'
-            ? 80
-            : variant === 'recent'
-              ? 200
-              : variant === 'featured'
-                ? 140
-                : variant === 'rewayat' ||
-                    variant === 'country' ||
-                    variant === 'translation'
-                  ? 130
-                  : variant === 'playlist'
-                    ? 120
-                    : 140;
-        return {length, offset: length * index, index};
-      }}
+      // Qariah (TECH_DEBT #314): the real card width and gap (rowItemLayout.ts).
+      getItemLayout={(_, index) =>
+        rowItemLayout(
+          variant,
+          index,
+          showAdhkarTile && variant === 'recent'
+            ? ADHKAR_TILE_WIDTH + ADHKAR_TILE_GAP
+            : 0,
+        )
+      }
     />
   ),
   (prevProps, nextProps) =>
@@ -191,11 +189,13 @@ const MemoizedFlatList = React.memo(
     prevProps.onRewayatPress === nextProps.onRewayatPress &&
     prevProps.onPlaylistPress === nextProps.onPlaylistPress &&
     prevProps.onCountryPress === nextProps.onCountryPress &&
-    prevProps.onTranslationPress === nextProps.onTranslationPress,
+    prevProps.showAdhkarTile === nextProps.showAdhkarTile &&
+    prevProps.theme === nextProps.theme,
 );
 
 MemoizedFlatList.displayName = 'MemoizedFlatList';
 
+// @ai-start
 const RenderSectionItem = React.memo(
   ({
     item,
@@ -205,7 +205,6 @@ const RenderSectionItem = React.memo(
     onRewayatPress,
     onPlaylistPress,
     onCountryPress,
-    onTranslationPress,
   }: {
     item: SectionItem;
     variant:
@@ -215,16 +214,15 @@ const RenderSectionItem = React.memo(
       | 'featured'
       | 'rewayat'
       | 'playlist'
-      | 'country'
-      | 'translation';
+      | 'country';
     index: number;
     onReciterPress: (reciter: Reciter) => void;
     onRewayatPress?: (rewayat: RewayatInfo) => void;
     onPlaylistPress?: (playlist: UserPlaylist) => void;
     onCountryPress?: (country: CountryInfo) => void;
-    onTranslationPress?: (translation: TranslationInfo) => void;
   }) => {
     const {theme} = useTheme();
+    const {t} = useTranslation(['home', 'common']);
 
     // Derive reciter ID for follow-along badge
     const reciterId =
@@ -244,8 +242,8 @@ const RenderSectionItem = React.memo(
                 ? (item.reciter?.image_url ?? undefined)
                 : undefined
             }
-            reciterName={item.uploadArtist || 'My Recitations'}
-            surahName={item.uploadTitle || 'Upload'}
+            reciterName={item.uploadArtist || t('home.myRecitations')}
+            surahName={item.uploadTitle || t('home.upload')}
             trackId={`upload:${item.userRecitationId}`}
             reciterId={item.reciter?.id || '__uploads__'}
             surahId={item.surah?.id || 0}
@@ -265,8 +263,8 @@ const RenderSectionItem = React.memo(
       return (
         <RecentReciterCard
           imageUrl={item.reciter.image_url ?? undefined}
-          reciterName={item.reciter.name}
-          surahName={item.surah.name}
+          reciterName={getReciterDisplayName(item.reciter)}
+          surahName={getSurahDisplayName(item.surah)}
           trackId={`${item.reciter.id}:${item.surah.id}`}
           reciterId={item.reciter.id}
           surahId={item.surah.id}
@@ -283,7 +281,7 @@ const RenderSectionItem = React.memo(
       return (
         <CircularReciterCard
           imageUrl={reciter.image_url ?? undefined}
-          name={reciter.name}
+          name={getReciterDisplayName(reciter)}
           onPress={() => onReciterPress(reciter)}
           showFollowAlong={showFollowAlong}
         />
@@ -347,18 +345,6 @@ const RenderSectionItem = React.memo(
       );
     }
 
-    if (variant === 'translation' && 'languageCode' in item) {
-      const translation = item as TranslationInfo;
-      return (
-        <TranslationCard
-          translation={translation}
-          onPress={() => onTranslationPress?.(translation)}
-          width={moderateScale(130)}
-          height={moderateScale(110)}
-        />
-      );
-    }
-
     const reciter = item as Reciter;
     return (
       <BrowseReciterCard
@@ -372,10 +358,12 @@ const RenderSectionItem = React.memo(
     );
   },
 );
+// @ai-end
 
 RenderSectionItem.displayName = 'RenderSectionItem';
 
 // Memoize the section component
+// @ai-start
 const Section = React.memo(
   ({
     title,
@@ -385,8 +373,8 @@ const Section = React.memo(
     onRewayatPress,
     onPlaylistPress,
     onCountryPress,
-    onTranslationPress,
     onClear,
+    showAdhkarTile,
     theme,
   }: {
     title: string;
@@ -398,17 +386,17 @@ const Section = React.memo(
       | 'featured'
       | 'rewayat'
       | 'playlist'
-      | 'country'
-      | 'translation';
+      | 'country';
     onReciterPress: (reciter: Reciter) => void;
     onRewayatPress?: (rewayat: RewayatInfo) => void;
     onPlaylistPress?: (playlist: UserPlaylist) => void;
     onCountryPress?: (country: CountryInfo) => void;
-    onTranslationPress?: (translation: TranslationInfo) => void;
     onClear?: () => void;
+    showAdhkarTile?: boolean;
     theme: Theme;
   }) => {
-    if (!data.length) return null;
+    const {t} = useTranslation(['home', 'common']);
+    if (!data.length && !showAdhkarTile) return null;
 
     return (
       <View style={styles.section}>
@@ -416,7 +404,7 @@ const Section = React.memo(
           <Text style={[styles.sectionTitle, {color: theme.colors.text}]}>
             {title}
           </Text>
-          {onClear && (
+          {onClear && data.length > 0 && (
             <Pressable onPress={onClear} hitSlop={8}>
               <Text
                 style={[
@@ -427,7 +415,7 @@ const Section = React.memo(
                       .toString(),
                   },
                 ]}>
-                Clear
+                {t('common:actions.clear')}
               </Text>
             </Pressable>
           )}
@@ -439,7 +427,8 @@ const Section = React.memo(
           onRewayatPress={onRewayatPress}
           onPlaylistPress={onPlaylistPress}
           onCountryPress={onCountryPress}
-          onTranslationPress={onTranslationPress}
+          showAdhkarTile={showAdhkarTile}
+          theme={theme}
         />
       </View>
     );
@@ -451,10 +440,11 @@ const Section = React.memo(
     prevProps.onRewayatPress === nextProps.onRewayatPress &&
     prevProps.onPlaylistPress === nextProps.onPlaylistPress &&
     prevProps.onCountryPress === nextProps.onCountryPress &&
-    prevProps.onTranslationPress === nextProps.onTranslationPress &&
     prevProps.onClear === nextProps.onClear &&
+    prevProps.showAdhkarTile === nextProps.showAdhkarTile &&
     prevProps.theme === nextProps.theme,
 );
+// @ai-end
 
 Section.displayName = 'Section';
 
@@ -476,23 +466,22 @@ function seededShuffle<T>(array: T[], seed: number): T[] {
   return shuffled;
 }
 
+// @ai-start
 function RecitersView({onReciterPress}: RecitersViewProps) {
   const {theme} = useTheme();
+  const {t} = useTranslation(['home', 'common', 'qariah']);
   const bottomInset = useBottomInset();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const recentTracks = useRecentlyPlayedStore(s => s.recentTracks);
+  const showAdhkarTile = useHasAdhkarSession();
   const {favoriteReciters} = useFavoriteReciters();
   const {lovedTracks} = useLoved();
   const downloads = useDownloadStore(state => state.downloads);
   const {playlists} = usePlaylists();
   const {incrementRecitersViewOpenCount, shouldShowNewToQuran} = useSettings();
 
-  // TECH_DEBT #154 — content-ready watchdog for the Listen tab. The catalog
-  // gates every catalog-dependent row; if `isInitialized` never flips, this
-  // self-reports `screen-content-stalled` (field-only, full-fleet). Mirrors the
-  // Mushaf wiring (app/mushaf.tsx). Report-only — no behaviour change. This is
-  // the instrument-don't-cold-pressure-gate posture (regression-test-plan.md).
+  // REPORT-ONLY content-ready watchdog for the Listen tab catalog (TECH_DEBT #154).
   const catalogReady = useReciterStore(s => s.isInitialized);
   useContentReadyWatchdog({
     screen: 'listen',
@@ -562,7 +551,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     [sessionSeed],
   );
   const bayaanOriginalsReciters = useMemo(
-    () => seededShuffle(getCuratedReciters(10), sessionSeed + 3),
+    () => seededShuffle(getBayaanOriginalsReciters(10), sessionSeed + 3),
     [sessionSeed],
   );
   const beginnerFriendlyReciters = useMemo(
@@ -587,39 +576,17 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
   );
   const rewayatTypes = useMemo(() => getAllRewayatTypes(), []);
 
-  // Sprint 13 — Qariah-specific reciter collections.
-  // Honored + Paradise are curated lists (driven by the Sprint 13 CSV);
-  // they return empty arrays until the CSV is filled in and auto-hide.
-  // Newly Added is algorithmic (catalog `added_at` window) and Full
-  // Recording is algorithmic (catalog flag) — both return non-empty data
-  // today and render whenever data exists.
+  // Qariah reciter collections. A curated row hides while its list is empty.
   const honoredReciters = useMemo(
-    () =>
-      isFeatureEnabled('qariahHonoredRecitersRow')
-        ? seededShuffle(getHonoredReciters(), sessionSeed + 10)
-        : [],
+    () => seededShuffle(getHonoredReciters(), sessionSeed + 10),
     [sessionSeed],
   );
   const paradiseReciters = useMemo(
-    () =>
-      isFeatureEnabled('qariahParadiseRecitersRow')
-        ? seededShuffle(getParadiseReciters(), sessionSeed + 11)
-        : [],
+    () => seededShuffle(getParadiseReciters(), sessionSeed + 11),
     [sessionSeed],
   );
-  const newlyAddedReciters = useMemo(
-    () =>
-      isFeatureEnabled('qariahNewlyAddedRow') ? getNewlyAddedReciters(30) : [],
-    [],
-  );
   const fullRecordingReciters = useMemo(() => {
-    if (!isFeatureEnabled('qariahFullRecordingRow')) return [];
-    // Sprint 26 user-feedback — Translation reciters (e.g. Maryam from
-    // Elgo Academy, Spanish) satisfy the 114-surah `getFullRecordingReciters`
-    // filter because their translation tracks span the whole Quran. Anchor
-    // them to the END of the row so the Arabic recitations always lead;
-    // shuffle only within each group so the Arabic carousel still rotates
-    // per session.
+    // Translation reciters also pass the 114-surah filter: put them after the Arabic recitations.
     const all = getFullRecordingReciters();
     const arabic = all.filter(r => !r.translation);
     const translations = all.filter(r => !!r.translation);
@@ -629,51 +596,15 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     ];
   }, [sessionSeed]);
 
-  // Sprint 14 — Sprint-13's `exploreSurahs` row is removed; the Surahs
-  // tile in `ListenTabTopGrid` (Sprint 19 V1) is its replacement entry
-  // point.
+  // `branding.homeRowConfig` decides if each row shows.
+  const countries = useMemo(() => getAllCountries(), []);
 
-  // Sprint 8 — feedback-driven home rows.
-  // Country + translation rows live behind feature flags; their data is
-  // computed once per session (cheap, no network). Most-played is hooked
-  // from MMKV daily aggregates and recomputes on listening events.
-  const countries = useMemo(
-    () => (isFeatureEnabled('qariahCountryRow') ? getAllCountries() : []),
-    [],
-  );
-  const translations = useMemo(
-    () =>
-      isFeatureEnabled('qariahTranslationsRow') ? getAllTranslations() : [],
-    [],
-  );
-  const mostPlayedReciters = useMostPlayedReciters({windowDays: 30, limit: 10});
-  const {reciters: trendingReciters} = useTrendingReciters({limit: 10});
-
-  // Handler for country card press — routes to the existing reciter browse
-  // screen with a `country` param. The browse screen accepts arbitrary
-  // params and ignores unknown ones, so this degrades to "no filter" if
-  // the screen hasn't been updated yet.
+  // Handler for country card press
   const handleCountryPress = useCallback(
     (country: CountryInfo) => {
       router.push({
         pathname: '/(tabs)/(a.home)/reciter/browse',
         params: {country: country.id, countryName: country.name},
-      });
-    },
-    [router],
-  );
-
-  // Handler for translation card press (Sprint 15 S15.5). Routes to the
-  // same reciter-browse screen as country/rewaya, filtered by
-  // `Reciter.translation`. Mirrors `handleCountryPress` shape.
-  const handleTranslationPress = useCallback(
-    (translation: TranslationInfo) => {
-      router.push({
-        pathname: '/(tabs)/(a.home)/reciter/browse',
-        params: {
-          translation: translation.id,
-          translationName: translation.name,
-        },
       });
     },
     [router],
@@ -738,24 +669,17 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
    * `react/no-unstable-nested-components`; runtime cost is identical to
    * inline conditional rendering (each branch's null-return is what
    * Bayaan already did with `{cond && <Section …/>}`).
-   *
-   * Sprint 15 — Row order + visibility driven entirely by
-   * `branding.homeRowConfig` (XF-NNN RFC, upstream PR #260). Each row's
-   * data-empty check stays inline; `enabled: false` rows are registered
-   * but skipped at the `.filter()` step below. The legacy `qariah*Row`
-   * flag-gates were superseded by `enabled` and removed from this file
-   * (the flags themselves stay in featureFlags.ts as deprecation
-   * telegraphs for one sprint).
    */
   const rowNodes: Record<HomeRowId, React.ReactNode> = {
     'continue-listening':
-      validRecentTracks.length > 0 ? (
+      validRecentTracks.length > 0 || showAdhkarTile ? (
         <Section
-          title="Continue Listening"
+          title={t('home.continueListening')}
           data={validRecentTracks}
           variant="recent"
           onReciterPress={onReciterPress}
           onClear={handleClearRecentTracks}
+          showAdhkarTile={showAdhkarTile}
           theme={theme}
         />
       ) : null,
@@ -763,7 +687,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     'new-to-quran':
       showNewToQuran && beginnerFriendlyReciters.length > 0 ? (
         <Section
-          title="New to Quran? Start Here"
+          title={t('home.newToQuran')}
           data={beginnerFriendlyReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -774,7 +698,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     favorites:
       favoriteRecitersSection.length > 0 ? (
         <Section
-          title="Your Favorites"
+          title={t('home.yourFavorites')}
           data={favoriteRecitersSection}
           variant="circular"
           onReciterPress={onReciterPress}
@@ -785,7 +709,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     featured:
       featuredReciters.length > 0 ? (
         <Section
-          title="Featured Reciters"
+          title={t('home.featuredReciters')}
           data={featuredReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -794,13 +718,11 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       ) : null,
 
     adhkar:
-      isFeatureEnabled('adhkar') &&
-      adhkarLoaded &&
-      adhkarCategories.length > 0 ? (
+      adhkarLoaded && adhkarCategories.length > 0 ? (
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, {color: theme.colors.text}]}>
-              Adhkar
+              {t('common:terms.adhkar')}
             </Text>
             <Pressable
               onPress={() => router.push('/(tabs)/(a.home)/adhkar')}
@@ -814,7 +736,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
                       .toString(),
                   },
                 ]}>
-                See More
+                {t('home.seeMore')}
               </Text>
             </Pressable>
           </View>
@@ -832,7 +754,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     'follow-along':
       followAlongReciters.length > 0 ? (
         <Section
-          title="Follow Along"
+          title={t('home.followAlong')}
           data={followAlongReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -843,7 +765,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     playlists:
       playlists.length > 0 ? (
         <Section
-          title="Your Playlists"
+          title={t('home.yourPlaylists')}
           data={seededShuffle(playlists, sessionSeed + 8).slice(0, 10)}
           variant="playlist"
           onReciterPress={onReciterPress}
@@ -855,7 +777,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     exclusives:
       bayaanOriginalsReciters.length > 0 ? (
         <Section
-          title="Exclusives"
+          title={t('home.exclusives')}
           data={bayaanOriginalsReciters}
           variant="featured"
           onReciterPress={onReciterPress}
@@ -866,7 +788,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     tajweed:
       tajweedReciters.length > 0 ? (
         <Section
-          title="Best for Tajweed"
+          title={t('home.bestForTajweed')}
           data={tajweedReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -877,7 +799,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     memorization:
       memorizationReciters.length > 0 ? (
         <Section
-          title="Best for Memorization"
+          title={t('home.bestForMemorization')}
           data={memorizationReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -885,13 +807,10 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       ) : null,
 
-    // Bayaan titles this row "Explore by Rewayah"; Qariah uses
-    // "Browse by Rewaya" (no trailing h, "Browse" not "Explore" for
-    // header consistency with Country / Translation / Surahs).
     rewayat:
       rewayatTypes.length > 0 ? (
         <Section
-          title="Browse by Rewaya"
+          title={t('home.exploreByRewayah')}
           data={rewayatTypes}
           variant="rewayat"
           onReciterPress={onReciterPress}
@@ -903,7 +822,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     collection:
       collectionReciters.length > 0 ? (
         <Section
-          title="From your Collection"
+          title={t('home.fromYourCollection')}
           data={collectionReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -915,7 +834,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     country:
       countries.length > 0 ? (
         <Section
-          title="Browse by Country"
+          title={t('qariah:homeRows.country')}
           data={countries}
           variant="country"
           onReciterPress={onReciterPress}
@@ -924,22 +843,10 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       ) : null,
 
-    translations:
-      translations.length > 0 ? (
-        <Section
-          title="Browse by Translation"
-          data={translations}
-          variant="translation"
-          onReciterPress={onReciterPress}
-          onTranslationPress={handleTranslationPress}
-          theme={theme}
-        />
-      ) : null,
-
     honored:
       honoredReciters.length > 0 ? (
         <Section
-          title="Honored Reciters"
+          title={t('qariah:homeRows.honored')}
           data={honoredReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -950,7 +857,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     paradise:
       paradiseReciters.length > 0 ? (
         <Section
-          title="Paradise Reciters"
+          title={t('qariah:homeRows.paradise')}
           data={paradiseReciters}
           variant="default"
           onReciterPress={onReciterPress}
@@ -958,44 +865,14 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
         />
       ) : null,
 
-    'newly-added':
-      newlyAddedReciters.length > 0 ? (
-        <Section
-          title="Newly Added"
-          data={newlyAddedReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      ) : null,
+    // Recitations, not reciters: the row renders nothing when no recitation is dated.
+    'newly-added-recitations': <NewlyAddedRecitationsRow />,
 
     'full-recording':
       fullRecordingReciters.length > 0 ? (
         <Section
-          title="Full Quran"
+          title={t('qariah:homeRows.fullQuran')}
           data={fullRecordingReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      ) : null,
-
-    trending:
-      trendingReciters.length > 0 ? (
-        <Section
-          title="Trending This Week"
-          data={trendingReciters}
-          variant="default"
-          onReciterPress={onReciterPress}
-          theme={theme}
-        />
-      ) : null,
-
-    'most-played':
-      mostPlayedReciters.length > 0 ? (
-        <Section
-          title="Most Played by You"
-          data={mostPlayedReciters}
           variant="default"
           onReciterPress={onReciterPress}
           theme={theme}
@@ -1007,9 +884,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
 
   // RFC-008 — Listen-tab top-region slot. Forks may replace the default
   // `RecitersHero` via `branding.listenTabTopComponent`; capitalised here
-  // so it can be used as a JSX element. Qariah ships `ListenTabTopGrid`
-  // here. Sprint 25 (S25.2) retired the Sprint-19 `qariahListenTabTopGrid`
-  // flag in favor of this seam. `undefined` keeps Bayaan's hero.
+  // so it can be used as a JSX element. `undefined` keeps Bayaan's hero.
   const ListenTabTopComponent = branding.listenTabTopComponent;
 
   return (
@@ -1025,16 +900,8 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
       removeClippedSubviews={true}>
       {/* RFC-008 — Listen-tab top region. Default is the unified
        * `RecitersHero`; forks may substitute their own via
-       * `branding.listenTabTopComponent`. Qariah wraps in a marginBottom
-       * View so the curated grid sits with consistent vertical rhythm
-       * above the first row. */}
-      {ListenTabTopComponent ? (
-        <View style={{marginBottom: moderateScale(16)}}>
-          <ListenTabTopComponent />
-        </View>
-      ) : (
-        <RecitersHero />
-      )}
+       * `branding.listenTabTopComponent`. */}
+      {ListenTabTopComponent ? <ListenTabTopComponent /> : <RecitersHero />}
 
       {homeRowConfig
         .filter(row => row.enabled)
@@ -1046,6 +913,7 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
     </ScrollView>
   );
 }
+// @ai-end
 
 // Module-level helpers to keep the renderItem/keyExtractor references
 // stable across renders (avoids react/no-unstable-nested-components).

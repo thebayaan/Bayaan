@@ -28,6 +28,16 @@ const LIST = JSON.parse(
     'utf8',
   ),
 );
+// The tests apply the phase 2 replies, so they need the item unanswered; the
+// live file records the real answer.
+Object.assign(
+  LIST.items.find(i => i.id === 'phase2-decision'),
+  {
+    status: null,
+    statusDate: null,
+    answer: null,
+  },
+);
 
 const comment = (body, at = '2026-10-11T15:53:41Z', login = 'omar-zarka') => ({
   body,

@@ -1,6 +1,5 @@
 import React, {useCallback, useMemo, useRef} from 'react';
 import {View, Text, Pressable, StyleSheet} from 'react-native';
-import {Feather} from '@expo/vector-icons';
 import {useTheme} from '@/hooks/useTheme';
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {usePlayerStore} from '@/services/player/store/playerStore';
@@ -9,10 +8,18 @@ import {PlayIcon, PauseIcon} from '@/components/Icons';
 import {LoadingIndicator} from '@/components/LoadingIndicator';
 import {ReciterImage} from '@/components/ReciterImage';
 import Color from 'color';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import {getTrackDisplayTitle, getTrackArtistDisplay} from '@/i18n/format';
+import {appLayoutDirection} from '@/utils/rtl';
+import {trackArtworkUrl} from '@/utils/trackArtworkUrl'; // TECH_DEBT #262
+// @ai-end
 
+// @ai-start
 function MiniPlayerInner() {
   const {theme} = useTheme();
-  const {play, pause, stop} = usePlayerActions();
+  const {t} = useTranslation(['player', 'common']);
+  const {play, pause} = usePlayerActions();
   const playbackState = usePlayerStore(state => state.playback.state);
   const queueTracks = usePlayerStore(state => state.queue.tracks);
   const currentIndex = usePlayerStore(state => state.queue.currentIndex);
@@ -45,37 +52,31 @@ function MiniPlayerInner() {
     expandPlayerSheet();
   }, []);
 
-  const handleDismiss = useCallback(() => {
-    stop();
-  }, [stop]);
-
   if (stateRestoring || !currentTrack) return null;
 
   const textColor = theme.colors.text;
 
   return (
-    // #179 / #401 a11y -- plain View row (not a grouping Pressable) so the
-    // play/pause control and the x are INDIVIDUALLY focusable. A Pressable is
-    // `accessible` by default, and on iOS an accessible container ABSORBS its
-    // children into one composed label ("Ad-Dukhan, <reciter>, Close player")
-    // -- which is why neither VoiceOver nor Maestro could reach the x on its
-    // own. The expand action lives on the inner body only.
-    <View style={styles.row} testID="mini-player-bar">
+    // a11y — plain View row (not a grouping Pressable) so the play/pause
+    // control is INDIVIDUALLY focusable by VoiceOver; the expand action lives
+    // on the inner body only.
+    <View style={[styles.row, appLayoutDirection]} testID="mini-player-bar">
       <Pressable
         onPress={handlePress}
         style={styles.body}
         accessibilityRole="button"
-        accessibilityLabel={`${currentTrack.title}, ${currentTrack.artist}`}
-        accessibilityHint="Opens the full player"
+        accessibilityLabel={`${getTrackDisplayTitle(currentTrack)}, ${getTrackArtistDisplay(currentTrack)}`}
+        accessibilityHint={t('a11y.openPlayer')}
         testID="mini-player-expand">
         <ReciterImage
+          imageUrl={trackArtworkUrl(currentTrack)} // @ai TECH_DEBT #262
           reciterName={currentTrack.reciterName}
           style={styles.artwork}
         />
 
         <View style={styles.trackInfo}>
           <Text style={[styles.title, {color: textColor}]} numberOfLines={1}>
-            {currentTrack.title}
+            {getTrackDisplayTitle(currentTrack)}
           </Text>
           <Text
             style={[
@@ -83,7 +84,7 @@ function MiniPlayerInner() {
               {color: Color(textColor).alpha(0.5).toString()},
             ]}
             numberOfLines={1}>
-            {currentTrack.artist}
+            {getTrackArtistDisplay(currentTrack)}
           </Text>
         </View>
       </Pressable>
@@ -93,7 +94,11 @@ function MiniPlayerInner() {
         style={styles.playButton}
         hitSlop={10}
         accessibilityRole="button"
-        accessibilityLabel={playbackState === 'playing' ? 'Pause' : 'Play'}
+        accessibilityLabel={t(
+          playbackState === 'playing'
+            ? 'common:actions.pause'
+            : 'common:actions.play',
+        )}
         accessibilityState={{busy: isLoadingNewTrack}}
         testID="mini-player-play-pause">
         {isLoadingNewTrack ? (
@@ -104,41 +109,17 @@ function MiniPlayerInner() {
           <PlayIcon color={textColor} size={22} />
         )}
       </Pressable>
-
-      <Pressable
-        onPress={handleDismiss}
-        style={styles.closeButton}
-        hitSlop={10}
-        accessibilityRole="button"
-        accessibilityLabel="Close player"
-        testID="mini-player-close">
-        <Feather
-          name="x"
-          size={18}
-          color={Color(textColor).alpha(0.5).toString()}
-        />
-      </Pressable>
     </View>
   );
 }
+// @ai-end
 
 export const MiniPlayer: React.FC = React.memo(MiniPlayerInner);
 
+// @ai-start
 const styles = StyleSheet.create({
   row: {
-    // #270 — symmetric horizontal insets (was 14) so the artwork and the
-    // play/close cluster sit the same distance from each pill edge (the play
-    // control read cramped against the right edge), even 12px rhythm between
-    // every element, and balanced top/bottom padding (was 8/20) so the content
-    // is vertically centred in the native BottomAccessory (see #421 below for
-    // why the row must fill the accessory frame).
-    // @ai #421 — fill the accessory height. The accessory does NOT size to
-    // content: its content view is absoluteFill inside a native frame of a
-    // fixed height (about 46pt on iOS 26.5), which is shorter than this row's
-    // 60pt. Without flex: 1 the row sits at the top of that frame, so the
-    // content reads low and the bottom of the artwork clips. With flex: 1 the
-    // row takes the frame height, and the symmetric padding plus
-    // alignItems: 'center' centre the content in it.
+    // @ai #421 — fill the accessory height: the native frame (about 46pt) does not size to content.
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -147,14 +128,10 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     gap: 12,
   },
-  // #401 — the expand target. It carries the artwork + the two text lines, so
-  // it reproduces exactly the row spacing those elements had as direct
-  // children of `row` (same 12px gap, same flex:1 growth): the bar looks
-  // identical, it just gained its own accessibility element.
   body: {
-    // #179 / #401 a11y -- the expand-to-full-player hit target (artwork +
-    // track info). Preserves the artwork|trackInfo rhythm of the old grouping
-    // row, so the layout is visually unchanged.
+    // a11y — expand-to-full-player hit target (artwork + track info). Same
+    // `gap` as the row it was split out of, so the artwork|trackInfo rhythm is
+    // unchanged: this refactor is a11y-only, with no visual delta.
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -173,10 +150,12 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   title: {
+    textAlign: 'left',
     fontSize: 13,
     fontFamily: 'Manrope-SemiBold',
   },
   subtitle: {
+    textAlign: 'left',
     fontSize: 11,
     fontFamily: 'Manrope-Medium',
   },
@@ -187,11 +166,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  closeButton: {
-    width: 32,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-  },
 });
+// @ai-end

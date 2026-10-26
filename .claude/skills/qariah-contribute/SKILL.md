@@ -84,7 +84,7 @@ skill defines:
   on a pushed commit; Conventional Commits; small, focused commits.
 - **If a task needs an owner-gated change** (`config/branding.*`,
   `config/featureFlags.ts`, `package.json` deps, `ios/`/`android/`,
-  `app.config.ts` plugins, `eas.json`, `.github/workflows/*`, CLAUDE.md, ledgers)
+  `app.config.js` plugins, `eas.json`, `.github/workflows/*`, CLAUDE.md, ledgers)
   — **stop and surface it in the PR** rather than doing it. Those need a native
   rebuild and/or maintainer curation (CONTRIBUTING-CLAUDE-CLOUD.md §6).
 
@@ -112,7 +112,7 @@ Per `docs/operations/verification-tiers.md` → **Contributor (cloud) profile:**
 - **Feature area you touched** — run the relevant `flows/regression/*` flow if one
   exists. **If your change adds or changes a user-facing feature, add or update its
   Maestro flow** (`.maestro/README.md` for the selector gotchas; the
-  `regression-test-plan.md` coverage matrix for where it belongs) — a flow your
+  `regression-test-plan.md` case catalog for where it belongs) — a flow your
   change makes stale is a coverage gap, not a green suite. That's the contributor
   analog of the owner's `qariah-post-sprint` Step 6.5.
 

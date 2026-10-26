@@ -38,11 +38,11 @@
       "EAS Update Preview"
     ],
     "requiredWorkflows": [
-      "Branding Conformance",
       "Lint & Typecheck",
       "Test"
     ],
-    "_requiredComment": "A PR is green only when each of these gates has a check run on it. A draft whose last push came before a gate existed has no run of that gate. scripts/local-pr-checks.mjs then reports NOT GREEN. Triage-loop Step 3.5 merges qariah-main into the draft and pushes, and that push starts the gate. scripts/check-ci-health.mjs reads the same list.",
+    "_requiredComment": "A PR is green only when each of these gates has a check run on it. A draft whose last push came before a gate existed has no run of that gate. scripts/local-pr-checks.mjs then reports NOT GREEN. Triage-loop Step 3.5 merges qariah-main into the draft and pushes, and that push starts the gate. scripts/check-ci-health.mjs reads the same list. Since 2026-10-25 the branding check is a step of Lint & Typecheck (the Branding Conformance workflow is gone), and a merge to qariah-main does not run these gates again: trunkWorkflow (main-check.yml) runs them on the qariah-main head three times a day, and check-ci-health.mjs reads its newest run as the state of qariah-main.",
+    "trunkWorkflow": "Main check",
     "_advisoryComment": "A failed check of an advisory workflow does not block adoption (the same set check-ci-health.mjs reports as WARN, not ALERT). Both run only on demand since 2026-09-27.",
     "requireMergeableAgainstBase": true,
     "max": 8
@@ -83,7 +83,7 @@
       "external-state collision (hard-rule #14 HEAD-check)",
       "/security-review High finding",
       "/code-review High finding that is not a trivial self-fix",
-      "Tier-2 regression red (full Jest, branding, URL-leak, ADB device checks)",
+      "Tier-2 regression red (full Jest, branding, URL-leak, ADB device checks, an agent P0 case FAIL)",
       "publish-guard hook denial",
       "unanticipated divergence (run upstream-first-refactor-check, then stop)"
     ]
@@ -100,7 +100,15 @@
       "OSS-mirror-bound files"
     ],
     "tier2": "qariah-boot-gate-verify variant: release, platforms: both",
-    "stage2": "not automatable today (BrowserStack entitlement is App Live, not App Automate) — record as skipped"
+    "cases": {
+      "_comment": "The case catalog is docs/operations/regression-test-plan.md → Case catalog. Owner decision 2026-10-17: the auto-sprint runs agent cases only; owner cases never block its internal beta or its merge. qariah-post-sprint Steps 5 and 6.6 hold the procedure.",
+      "run": "agent cases only: Stage 1 (the smoke suite, then QP-05 on both platforms — iOS through maestro --device <udid> on the simulator — and QP-08 on Android) and the agent cases of the areas that the changed paths map to (the Test cases section of the plan file). Pass --serial=<serial> to every scripts/with-device-lock.sh call",
+      "blockOn": "an agent P0 case FAIL is a Tier-2 hard stop; a P1 or P2 FAIL gets a TECH_DEBT row and does not block; a known flow fault (#219, #259) is KNOWN, not a FAIL",
+      "notRun": "an agent P0 case whose device is absent is 'NOT RUN — no device'; it holds the PR for the owner (merge.requiresAll)",
+      "ownerCases": "never run and never block the internal beta; write the owner, runOnRc and stage2Held lists to ownerCases in build/auto-sprint-last.json and print them under the card; a production promotion needs them",
+      "conversion": "qariah-post-sprint Step 6.5 owner-case conversion does not run in policy mode (owner decision 2026-10-17)"
+    },
+    "stage2": "owner decision 2026-10-17: when any Stage 2 risk trigger fires (docs/operations/verification-tiers.md → When to run the full regression (Stage 2)), the run does NOT run the full regression and does NOT auto-merge. It runs Stage 1 and the mapped agent cases it can run, publishes the internal beta, opens the PR, and holds it for the owner with the Stage 2 case list (stage2Held, and mergeBlockedBy in build/auto-sprint-last.json). BrowserStack App Automate has no minutes (since 2026-09-07)"
   },
   "publish": {
     "ios": "scripts/ios-archive.sh --upload  (sprint branch → com.qariah.app.beta, TestFlight internal)",
@@ -110,7 +118,7 @@
   "afterPublish": {
     "fixedInLedger": "docs/operations/triage-state.md → Fixed in build: `#n — fixed-in:<build> — <PR>` for every Refs #n in adopted PRs + pickups",
     "buildsToWatch": "docs/operations/active-rollout.json → engagement.buildsToWatch += <build>",
-    "label": "fixed-in:<build> on each issue"
+    "label": "fixed-in:<build> on each issue — in policy mode Step 14b runs scripts/stamp-fixed-in.mjs as a dry run only, and Step 16 runs it with --apply after the merge; a held PR gets no stamp until it merges"
   },
   "merge": {
     "target": "qariah-main",
@@ -122,7 +130,9 @@
       "tier2 PASS on both platforms",
       "iOS upload succeeded",
       "Android upload succeeded",
-      "no hard stop fired"
+      "no hard stop fired",
+      "no Stage 2 risk trigger fired (else hold the PR for the owner)",
+      "no agent P0 case is NOT RUN — no device (else hold the PR for the owner)"
     ],
     "onFailure": "leave the sprint PR open, do not merge, say why in the daily card"
   },

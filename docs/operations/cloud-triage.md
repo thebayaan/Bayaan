@@ -39,7 +39,8 @@ Already in the default list (`*.googleapis.com`): `oauth2.googleapis.com` (Googl
 (Play vitals). `api.github.com` goes through the GitHub proxy, not the allowlist.
 
 **Setup script field: leave it empty.** Node 22 is on the VM, and the triage scripts need
-Node 20 or later and no `npm ci` (they import Node built-in modules only). The routine runs
+Node 20 or later and no `npm ci` (they import Node built-in modules, files under `scripts/`,
+and `config/branding.js`, which has no top-level import). The routine runs
 `scripts/cloud/setup-triage-env.sh` at the start of each session instead, because a setup
 script result is cached for about 7 days and the repository may not be present when the
 field runs.

@@ -55,12 +55,31 @@ export function abConfig(cfg) {
     baseSha: ab.baseSha || null,
     buildSha: cfg.sha || null,
     minEnrolled: Number(ab.minEnrolledToJudge) || MIN_ENROLLED_TO_JUDGE,
+    // The launch date the card's other sections count from (`startedAt`, the
+    // same value daily-card.mjs's windowClause() reads). The A/B queries start
+    // there; see abQueries().
+    since: cfg.startedAt || null,
+    // Issues the owner ruled are not 2027's (abTest.ownerCleared); see
+    // clearByOwner().
+    cleared: Array.isArray(ab.ownerCleared) ? ab.ownerCleared : [],
   };
 }
 
+// An ISO calendar date, YYYY-MM-DD: the only shape abQueries() puts into SQL.
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
  * HogQL for the section. Both queries are organic only (lab-exclusion.mjs) and
- * scoped to the build, over the build's whole life.
+ * scoped to the build, over the build's whole life: from `since` (the rollout's
+ * `startedAt`, an ISO date) onward.
+ *
+ * THE TIME BOUND IS LOAD-BEARING. Without it PostHog scans the project's whole
+ * event history for the build filter and hits its max execution time: on
+ * 2026-10-16 perDevice answered HTTP 504 after 19.5 s, and the three BLOCKING
+ * conditions printed NO DATA. With `timestamp >= 2026-09-28` the same query ran
+ * in about 7 s. It loses no data: build 2027's only events before 2026-09-29
+ * are lab traffic (checked 2026-10-16), which the lab exclusion drops anyway.
+ * A missing or malformed `since` leaves the query unbounded rather than guess.
  *
  *  perDevice — one row for each device: enrolled?, last assigned arm, and the
  *    problem flags. The arm is the newest `treatment`/`control` value from
@@ -73,13 +92,21 @@ export function abConfig(cfg) {
  *    splash of that arm was still running; after it, the boot was done. A
  *    missing value counts as before the reveal (it cannot clear the arm).
  */
-export function abQueries({build, flag}) {
-  const scope = `properties.$app_build = ${sqlList([build])} AND ${labExclusionSQL()}`;
+export function abQueries({build, flag, since}) {
+  const bound =
+    since && ISO_DATE.test(String(since))
+      ? ` AND timestamp >= toDateTime('${since} 00:00:00')`
+      : '';
+  const scope = `properties.$app_build = ${sqlList([build])}${bound} AND ${labExclusionSQL()}`;
   const assigned = `multiIf(
       event = 'boot_splash_flag_resolved', JSONExtractString(properties, 'value'),
       event = '$feature_flag_called' AND properties.$feature_flag = ${sqlList([flag])},
         toString(properties.$feature_flag_response),
       '')`;
+  // past_splash = a first screen rendered: splash_hidden OR
+  // screen_content_rendered, the cold-start completion that ColdStartBeganProps
+  // (services/analytics/qariahEvents.ts) defines. splash_hidden alone counted
+  // short onboarding bounces as splash hangs (7 devices on build 2027).
   const perDevice = `SELECT distinct_id,
        max(event = 'boot_risk_enrolled') AS enrolled,
        argMaxIf(${assigned}, timestamp, ${assigned} IN ('treatment', 'control')) AS arm,
@@ -88,7 +115,7 @@ export function abQueries({build, flag}) {
            OR properties.prev_process_boot_splash_mode = 'fallback') AS fallback,
        max(event = 'splash_stalled') AS stalled,
        max(event = 'cold_start_began') AS opened,
-       max(event = 'splash_hidden') AS past_splash
+       max(event IN ('splash_hidden', 'screen_content_rendered')) AS past_splash
      FROM events
      WHERE ${scope}
      GROUP BY distinct_id
@@ -228,7 +255,7 @@ export function renderAbCard(model) {
     ),
   );
   const noBoot = Object.values(g).reduce((n, x) => n + x.noBoot, 0);
-  if (noBoot) L.push(`  never got past the splash: ${noBoot} devices`);
+  if (noBoot) L.push(`  no first screen rendered: ${noBoot} devices`);
   L.push(...renderAbSentry(model.sentry));
   L.push('  crash-free rate, past-splash: see report');
   return L;
@@ -310,6 +337,32 @@ export function judgeFirstSeen(issue, changedFiles) {
     fromBuild: null,
     tag: 'unknown',
     reason: named.length ? 'bundle frame only' : 'no app frame',
+  };
+}
+
+/**
+ * The owner's ruling on one judged issue (active-rollout.json →
+ * abTest.ownerCleared: [{id, users, date, reason}]). A cleared issue is
+ * `clear` while no more than `users` users hit it; when it spreads past that,
+ * the rules judge it again and the reason says so.
+ * Origin: 2026-10-17, QARIAHV2-5K (a libhwui render-thread abort with no app
+ * frame, one device model, two Sentry user ids within 3 min) read as a
+ * `repeat` FAIL every day; the owner ruled it does not block.
+ */
+export function clearByOwner(issue, cleared) {
+  const c = (cleared || []).find(x => x && x.id === issue.id);
+  if (!c || !issue.verdict) return issue.verdict;
+  const users = Number(issue.users) || 0;
+  const cap = Number(c.users) || 0;
+  if (users <= cap)
+    return {
+      fromBuild: false,
+      tag: 'cleared',
+      reason: `owner ${c.date || ''}: ${c.reason || 'does not block'}`.trim(),
+    };
+  return {
+    ...issue.verdict,
+    reason: `${issue.verdict.reason} (cleared at ${cap} users, now ${users})`,
   };
 }
 
@@ -562,8 +615,10 @@ export async function collectAbModel(
         : null,
     ]);
     if (s && s.firstSeen)
-      for (const i of s.firstSeen)
+      for (const i of s.firstSeen) {
         i.verdict = judgeFirstSeen(i, Array.isArray(changed) ? changed : null);
+        i.verdict = clearByOwner(i, ab.cleared);
+      }
     return {ab, ...buildAbModel(rows, processRows), sentry: s};
   } catch (e) {
     return {ab, error: String(e.message || e).slice(0, 60)};

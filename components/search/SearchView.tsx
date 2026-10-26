@@ -15,7 +15,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {getAllReciters, getAllSurahs} from '@/services/dataService';
 import {Surah} from '@/data/surahData';
 import {Reciter} from '@/data/reciterData';
-import Fuse from 'fuse.js';
+// @ai-start
+import {
+  createCatalogSearch,
+  type CatalogSearchResult,
+} from '@/utils/search/catalog';
+// @ai-end
 import {Feather} from '@expo/vector-icons';
 import {ReciterItem} from '@/components/ReciterItem';
 import {SurahItem} from '@/components/SurahItem';
@@ -31,16 +36,15 @@ import {SheetManager} from 'react-native-actions-sheet';
 import {ExploreView} from '@/components/search/ExploreView';
 import {useBottomInset} from '@/hooks/useBottomInset';
 import {analyticsService} from '@/services/analytics/AnalyticsService';
+// @ai-start
+import {latinLetterSpacing} from '@/utils/rtl';
+import {useTranslation} from 'react-i18next';
+// @ai-end
 
 const RECENT_SEARCHES_KEY = 'recentSearches';
 const MAX_RECENT_SEARCHES = 10;
 const SEARCH_DEBOUNCE_MS = 300;
-// Analytics fires on the FINAL settled query, not on every intermediate
-// keystroke. Live results still update at SEARCH_DEBOUNCE_MS; the
-// search_performed EVENT waits a longer idle window so typing "omar" emits one
-// event (the final value), not four ("o","om","oma","omar"). One tester typing
-// an email produced ~1,900 search_performed events under the old per-debounce
-// firing — this protects any future search funnel + general data hygiene.
+// search_performed fires once on the final settled query, not on each keystroke.
 const SEARCH_ANALYTICS_DEBOUNCE_MS = 1200;
 
 interface RecentSearchItem {
@@ -49,11 +53,9 @@ interface RecentSearchItem {
   timestamp: number;
 }
 
-interface SearchResult {
-  type: 'surah' | 'reciter';
-  item: Surah | Reciter;
-  score: number;
-}
+// @ai-start
+type SearchResult = CatalogSearchResult;
+// @ai-end
 
 interface SearchViewProps {
   onClose: () => void;
@@ -66,6 +68,7 @@ interface SearchViewProps {
   skipTopInset?: boolean;
 }
 
+// @ai-start
 export function SearchView({
   onClose,
   visible,
@@ -76,21 +79,22 @@ export function SearchView({
   const bottomInset = useBottomInset();
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
-  // Last query we already reported to analytics — dedupes the final-query event
-  // so re-settling on an unchanged value never re-fires.
+  // The last query reported to analytics (dedupe).
   const lastReportedQueryRef = useRef('');
   const [, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
   const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>([]);
   const router = useRouter();
-  const [reciterFuse, setReciterFuse] = useState<Fuse<Reciter> | null>(null);
-  const [surahFuse, setSurahFuse] = useState<Fuse<Surah> | null>(null);
+  const [catalogSearch, setCatalogSearch] = useState<ReturnType<
+    typeof createCatalogSearch
+  > | null>(null);
 
   // Fade animation — both views always mounted
   const browseOpacity = useRef(new RNAnimated.Value(1)).current;
   const searchOpacity = useRef(new RNAnimated.Value(0)).current;
 
   const {theme} = useTheme();
+  const {t} = useTranslation(['home', 'common']);
   const {askEveryTime, defaultReciterSelection} = useSettings();
   const defaultReciter = useReciterStore(state => state.defaultReciter);
   const insets = useSafeAreaInsets();
@@ -177,43 +181,7 @@ export function SearchView({
           getAllSurahs(),
         ]);
 
-        setReciterFuse(
-          new Fuse(reciterData, {
-            keys: [
-              {name: 'name', weight: 2},
-              {name: 'translated_name', weight: 1.5},
-              {name: 'arabic_name', weight: 2},
-              {name: 'description', weight: 0.7},
-              {name: 'style', weight: 0.5},
-            ],
-            threshold: 0.4,
-            distance: 200,
-            minMatchCharLength: 2,
-            useExtendedSearch: true,
-            ignoreLocation: true,
-            findAllMatches: true,
-            includeScore: true,
-          }),
-        );
-
-        setSurahFuse(
-          new Fuse(surahData, {
-            keys: [
-              {name: 'name', weight: 2},
-              {name: 'name_arabic', weight: 2},
-              {name: 'translated_name_english', weight: 1.5},
-              {name: 'id', weight: 1},
-              {name: 'revelation_type', weight: 0.5},
-            ],
-            threshold: 0.4,
-            distance: 200,
-            minMatchCharLength: 2,
-            useExtendedSearch: true,
-            ignoreLocation: true,
-            findAllMatches: true,
-            includeScore: true,
-          }),
-        );
+        setCatalogSearch(createCatalogSearch(reciterData, surahData)); // @ai
 
         const storedSearches = await AsyncStorage.getItem(RECENT_SEARCHES_KEY);
         if (storedSearches) {
@@ -240,7 +208,7 @@ export function SearchView({
   }, [visible, isSearchMode]);
 
   const performSearch = useCallback(() => {
-    if (!reciterFuse || !surahFuse || !debouncedQuery.trim()) {
+    if (!catalogSearch || !debouncedQuery.trim()) {
       setSearchResults([]);
       setSearching(false);
       return;
@@ -249,43 +217,23 @@ export function SearchView({
     setSearching(true);
 
     try {
-      const surahResults = surahFuse.search(debouncedQuery).map(result => ({
-        type: 'surah' as const,
-        item: result.item,
-        score: result.score || 1,
-      }));
-
-      const reciterResults = reciterFuse.search(debouncedQuery).map(result => ({
-        type: 'reciter' as const,
-        item: result.item,
-        score: result.score || 1,
-      }));
-
-      const combinedResults = [...surahResults, ...reciterResults].sort(
-        (a, b) => a.score - b.score,
-      );
+      const combinedResults = catalogSearch.search(debouncedQuery);
 
       setSearchResults(combinedResults);
-      // NOTE: search_performed is NOT fired here — firing per debounced query
-      // emits an event for every intermediate keystroke. The dedicated
-      // long-idle effect below fires it once on the final settled query.
+      // search_performed fires in the long-idle effect below, not here.
     } catch (error) {
       console.error('Search error:', error);
       setSearchResults([]);
     }
 
     setSearching(false);
-  }, [debouncedQuery, reciterFuse, surahFuse]);
+  }, [debouncedQuery, catalogSearch]);
 
   useEffect(() => {
     performSearch();
   }, [performSearch]);
 
-  // Fire search_performed once on the FINAL settled query (submit / long-idle),
-  // not per keystroke. Resets on every `query` change, so only the value the
-  // user lands on after they stop typing is reported — and only when the live
-  // results already correspond to it (debouncedQuery === final query). Deduped
-  // against the last reported value.
+  // Fire search_performed once on the final settled query, when the live results match it.
   useEffect(() => {
     const finalQuery = query.trim();
     if (finalQuery.length === 0) {
@@ -508,7 +456,7 @@ export function SearchView({
                           .toString(),
                       },
                     ]}>
-                    Recent searches
+                    {t('search.recentSearches')}
                   </Text>
                   <Pressable onPress={clearRecentSearches}>
                     <Text
@@ -520,7 +468,7 @@ export function SearchView({
                             .toString(),
                         },
                       ]}>
-                      Clear
+                      {t('common:actions.clear')}
                     </Text>
                   </Pressable>
                 </View>
@@ -557,7 +505,7 @@ export function SearchView({
                         .toString(),
                     },
                   ]}>
-                  No recent searches
+                  {t('search.noRecent')}
                 </Text>
                 <Text
                   style={[
@@ -568,7 +516,7 @@ export function SearchView({
                         .toString(),
                     },
                   ]}>
-                  Your search history will appear here
+                  {t('search.noRecentHint')}
                 </Text>
               </View>
             )}
@@ -609,7 +557,7 @@ export function SearchView({
                           .toString(),
                       },
                     ]}>
-                    No results found
+                    {t('common:status.noResults')}
                   </Text>
                   <Text
                     style={[
@@ -620,7 +568,7 @@ export function SearchView({
                           .toString(),
                       },
                     ]}>
-                    Try different keywords or check the spelling
+                    {t('search.noResultsHint')}
                   </Text>
                 </View>
               ) : null
@@ -632,7 +580,9 @@ export function SearchView({
     </View>
   );
 }
+// @ai-end
 
+// @ai-start
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -658,7 +608,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: moderateScale(10.5),
     fontFamily: 'Manrope-SemiBold',
-    letterSpacing: 1.0,
+    letterSpacing: latinLetterSpacing(1.0),
     textTransform: 'uppercase',
   },
   clearButton: {
@@ -691,3 +641,4 @@ const styles = StyleSheet.create({
     fontFamily: 'Manrope-Medium',
   },
 });
+// @ai-end

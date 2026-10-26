@@ -10,7 +10,7 @@
  *
  * Consumed by `AuthTelemetry.tsx`, which is a thin dispatcher over this.
  */
-import type {SignInFailureReason} from './events';
+import type {SignInFailureReason} from './qariahEvents';
 
 /** What a single status transition means, or `null` for "emit nothing". */
 export type SignInFunnelEvent =

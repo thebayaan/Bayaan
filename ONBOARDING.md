@@ -49,13 +49,15 @@ cp .env.example .env.local   # then fill in — see §4
 
 ## 4. Secrets — what you get vs what you don't
 
-`.env.example` is grouped into four sections. **As a collaborator you fill in
-sections [1]–[3]; you do NOT receive section [4] (maintainer/publishing).**
+`.env.example` has upstream Bayaan's lines first, then a Qariah block. The
+Qariah block groups every key into four sections (upstream's sections belong to
+[2] and [3]). **As a collaborator you fill in sections [1]–[3]; you do NOT
+receive section [4] (maintainer/publishing).**
 
 | You need | Where it comes from |
 |---|---|
 | `EXPO_PUBLIC_QF_*` (sign-in) | **shared dev secret** — maintainer shares the prelive client id + secret from the 1Password vault |
-| `EXPO_PUBLIC_CATALOG_*` / `TOP_RECITERS` / `TIMESTAMP_CDN_BASE` | shared — the live Qariah CDN URLs (vault, or just use the bundled fallback by leaving blank) |
+| `EXPO_PUBLIC_CATALOG_*` / `TIMESTAMP_CDN_BASE` | shared — the live Qariah CDN URLs (vault, or just use the bundled fallback by leaving blank) |
 | `EXPO_PUBLIC_POSTHOG_API_KEY` / `SENTRY_DSN` | optional — leave blank for a dev build (analytics no-op) |
 | `APPLE_TEAM_ID` | **your own** Apple Developer team (for your own iOS sim/device builds), or leave blank to use the bundled fallback path |
 

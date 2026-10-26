@@ -244,7 +244,9 @@ for (const m of claude.matchAll(/~\/\.claude\/projects\/(-[A-Za-z0-9-]+)\/memory
 }
 
 // ---------------------------------------------------------------- 7. Feature flags
-const flagsSrc = show('config/featureFlags.ts', { required: true });
+// The Qariah-only flags live in config/qariahFeatureFlags.ts since 2026-10-24.
+const flagsSrc =
+  show('config/featureFlags.ts', { required: true }) + '\n' + show('config/qariahFeatureFlags.ts');
 const declared = new Set([...flagsSrc.matchAll(/^\s{2,}([a-zA-Z][A-Za-z0-9]*)\s*:/gm)].map((m) => m[1]));
 
 // ---------------------------------------------------------------- 8. Skills cross-references

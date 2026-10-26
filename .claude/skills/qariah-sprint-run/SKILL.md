@@ -20,7 +20,9 @@ A thin wrapper that drives the three sprint skills as one pipeline so you interv
    │                                           Tier-0 + functional-acceptance, looped to completion
    ├─ qariah-post-sprint Steps 0.6–13       — adopt loop-drafted fixes (0.6) · land PR · /code-review
    │                                           (+ /security-review if flagged) · fixes · Tier-2 release boot-gate
-   │                                           BOTH platforms (Maestro smoke = Stage 1) · regression-suite update (6.5) ·
+   │                                           BOTH platforms (Maestro smoke = Stage 1) + the agent cases (Stage 1,
+   │                                           the tasks' Test cases, Stage 2 on a risk trigger) · regression-suite
+   │                                           update (6.5) · owner case list (6.6) ·
    │                                           retro · CLAUDE.md · memory · divergence ledger · TECH_DEBT · branding ·
    │                                           URL-leak · handoff
    ├─ qariah-post-sprint Step 14 PUBLISH    — ⚠️ INTERNAL/BETA ONLY (sprint branch → TestFlight beta;
@@ -35,7 +37,7 @@ A thin wrapper that drives the three sprint skills as one pipeline so you interv
 ## The two gates — the only PLANNED stops
 
 1. **GATE 1 — scope approval (hard stop).** Run kickoff Steps 0–4, then present the scope with **`AskUserQuestion`** (goal, story list, divergences, upstream-PR targets, TECH_DEBT rows, **filed-issue pickups (feature requests / incident root-causes — with `#ref`s)**, **loop-drafted PR adoptions (the daily fix-loop's draft PRs — `#ref`s + PR links — to land at close)**, branching strategy). **Wait for the user.** This is the one gate the user must answer before the pipeline proceeds. If they adjust scope, re-present.
-2. **GATE 2 — outcome review (stop + report).** After the beta publish + manifest close, stop and report: PR link, what landed vs deferred, both build numbers + iOS delivery UUID + Play track, boot-gate + Tier-2 evidence, and any "Send for review" action the user still owes in Play Console. Do **not** promote to public-beta or prod — that's the user's separate decision.
+2. **GATE 2 — outcome review (stop + report).** After the beta publish + manifest close, stop and report: PR link, what landed vs deferred, both build numbers + iOS delivery UUID + Play track, boot-gate + Tier-2 evidence, and any "Send for review" action the user still owes in Play Console. Also report the fired risk triggers, the agent case results, and **the owner case lists from `qariah-post-sprint` Step 6.6** (case ids, the time estimate, and the "Run on the RC" list). Never list the whole catalog. Report the privacy-impact result (`qariah-post-sprint` Step 12c) and the open site PR, if any. Do **not** promote to public-beta or prod — that's the user's separate decision. When the user promotes a build, run `qariah-post-sprint` → "After GATE 2 — a public-beta or production release" (publish the source mirror, check the privacy policy).
 
 ## Policy mode — the DAILY AUTO-SPRINT (no GATE 1 prompt)
 
@@ -65,6 +67,17 @@ unchanged, including the marker, the publish ceiling, and every hard-stop.
    internal uploads have succeeded. Never squash (the build number is the commit count).
    If any condition fails, the PR stays open and the card says why. The run ends by
    printing the card's `SHIPPED` / `HELD` / `REPLY DRAFTS` / `CI FOLLOW-UP` sections.
+   **The run executes agent cases only** (`verify.cases` in the policy file): Stage 1 and the
+   agent cases of the mapped areas. Owner cases never block the internal beta. The run does
+   not convert owner cases to flows (post-sprint Step 6.5 is for interactive sprints only).
+   **When a Stage 2 risk trigger fires, the run does not run the full regression, and it does
+   not merge** (`verify.stage2`). It still publishes the internal beta and opens the PR. Then
+   it holds the PR for the owner with the Stage 2 case list. An agent P0 case whose device is
+   absent is `NOT RUN — no device`, and it also holds the PR. Post-sprint Step 16 sets
+   `mergeBlockedBy`, so the card's `SHIPPED` line names the reason.
+   Print the Step 6.6 lists under the card: `OWNER CASES <build>: <ids> — about <N> min ·
+   RUN ON THE RC: <ids> · STAGE 2 HELD (<triggers>): <ids>`. (`scripts/daily-card.mjs` does
+   not print `ownerCases` yet.) A production promotion still needs these cases.
 
 4. **Teardown (policy mode only).** After the card, shut down every device the run
    started: `adb -s <serial> emu kill` for an emulator it booted, `xcrun simctl shutdown
@@ -91,7 +104,7 @@ Even mid-autonomy, **stop and surface to the user** on any of:
 - A task is `BLOCKED` on a genuine product / design / UX decision (use `AskUserQuestion`; don't guess — the Sprint 27 lesson).
 - An **unanticipated divergence** is required that kickoff didn't scope (run `upstream-first-refactor-check`, then surface).
 - A **High** finding from `/security-review` or `/code-review` that isn't a trivial self-fix.
-- **Tier-2 regression red** (full-Jest, branding, URL-leak, or the ADB device checks).
+- **Tier-2 regression red** (full-Jest, branding, URL-leak, the ADB device checks, or an agent P0 case FAIL from `qariah-post-sprint` Step 5).
 - The publish-guard **hook denies** a command.
 - You're near a stated token budget for the run.
 

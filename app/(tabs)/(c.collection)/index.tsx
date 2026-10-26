@@ -26,6 +26,11 @@ import {useFocusEffect} from 'expo-router';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {useBottomInset} from '@/hooks/useBottomInset';
 import {USE_GLASS} from '@/hooks/useGlassProps';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import {flipX} from '@/utils/rtl';
+// @ai-end
+import {useQariahNoteEntries} from '@/components/notes/useQariahNoteEntries';
 
 interface CategoryItem {
   id: string;
@@ -37,12 +42,14 @@ interface CategoryItem {
   route: string;
 }
 
+// @ai-start
 export default function CollectionScreen() {
   const {theme} = useTheme();
   const styles = createStyles(theme);
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
   const router = useRouter();
+  const {t} = useTranslation(['collection', 'common']);
   const {lovedTracks} = useLoved();
   const {favoriteReciters} = useFavoriteReciters();
   const downloads = useDownloads();
@@ -50,8 +57,8 @@ export default function CollectionScreen() {
   const {totalCount: uploadsTotalCount} = useUploadsStore();
 
   const [bookmarkCount, setBookmarkCount] = useState(0);
-  const [personalNoteCount, setPersonalNoteCount] = useState(0);
-  const [reflectionCount, setReflectionCount] = useState(0);
+  // Qariah: Personal Notes and Reflections cards (components/notes).
+  const {noteEntries, countNotes} = useQariahNoteEntries();
 
   useFocusEffect(
     useCallback(() => {
@@ -61,22 +68,9 @@ export default function CollectionScreen() {
         .catch(() => {});
       verseAnnotationService
         .getAllNotes()
-        .then(n => {
-          // Sprint 21 round-3 — split count by Personal vs Reflection.
-          // Reflections are notes synced to QF with a published post id;
-          // everything else is a Personal Note (including signed-out
-          // local-only entries).
-          let reflections = 0;
-          let personals = 0;
-          for (const note of n) {
-            if (note.qfPostId) reflections += 1;
-            else personals += 1;
-          }
-          setPersonalNoteCount(personals);
-          setReflectionCount(reflections);
-        })
+        .then(n => countNotes(n))
         .catch(() => {});
-    }, []),
+    }, [countNotes]),
   );
 
   const handleAddPress = useCallback(() => {
@@ -86,94 +80,65 @@ export default function CollectionScreen() {
   const categories: CategoryItem[] = [
     {
       id: 'playlists',
-      label: 'Playlists',
+      label: t('common:terms.playlists'),
       icon: <PlaylistIcon color="#6366F1" size={moderateScale(22)} />,
       color: '#6366F1',
       count: playlists.length,
-      emptyText: 'Create your first playlist',
+      emptyText: t('collectionScreen.empty.playlists'),
       route: '/collection/playlists',
     },
     {
       id: 'reciters',
-      label: 'Reciters',
+      label: t('common:terms.reciters'),
       icon: (
         <ProfileIcon color="#3B82F6" size={moderateScale(22)} filled={true} />
       ),
       color: '#3B82F6',
       count: favoriteReciters.length,
-      emptyText: 'No favorites yet',
+      emptyText: t('collectionScreen.empty.reciters'),
       route: '/collection/favorite-reciters',
     },
     {
       id: 'downloads',
-      label: 'Downloads',
+      label: t('common:terms.downloads'),
       icon: <DownloadIcon color="#10AC84" size={moderateScale(22)} />,
       color: '#10AC84',
       count: downloads.length,
-      emptyText: 'No downloads yet',
+      emptyText: t('collectionScreen.empty.downloads'),
       route: '/collection/downloads',
     },
     {
       id: 'loved',
-      label: 'Loved',
+      label: t('collectionScreen.loved'),
       icon: (
         <HeartIcon color="#FF6B6B" size={moderateScale(22)} filled={true} />
       ),
       color: '#FF6B6B',
       count: lovedTracks.length,
-      emptyText: 'No loved surahs yet',
+      emptyText: t('collectionScreen.empty.loved'),
       route: '/collection/loved',
     },
     {
       id: 'bookmarks',
-      label: 'Bookmarks',
+      label: t('common:terms.bookmarks'),
       icon: (
         <Feather name="bookmark" size={moderateScale(22)} color="#F59E0B" />
       ),
       color: '#F59E0B',
       count: bookmarkCount,
-      emptyText: 'No bookmarks yet',
+      emptyText: t('collectionScreen.empty.bookmarks'),
       route: '/collection/bookmarks',
     },
-    ...(isFeatureEnabled('verseNotes')
-      ? [
-          {
-            id: 'personal-notes',
-            label: 'Personal Notes',
-            icon: (
-              <Feather
-                name="file-text"
-                size={moderateScale(22)}
-                color="#3B82F6"
-              />
-            ),
-            color: '#3B82F6',
-            count: personalNoteCount,
-            emptyText: 'No personal notes yet',
-            route: '/collection/notes?type=personal',
-          },
-          {
-            id: 'reflections',
-            label: 'Reflections',
-            icon: (
-              <Feather name="users" size={moderateScale(22)} color="#5645a1" />
-            ),
-            color: '#5645a1',
-            count: reflectionCount,
-            emptyText: 'No reflections yet',
-            route: '/collection/notes?type=reflection',
-          },
-        ]
-      : []),
+    ...noteEntries,
     ...(isFeatureEnabled('userUploads')
       ? [
           {
             id: 'uploads',
-            label: 'Uploads',
+            label: t('common:terms.uploads'),
             icon: <MicrophoneIcon color="#8B5CF6" size={moderateScale(22)} />,
             color: '#8B5CF6',
             count: uploadsTotalCount,
-            emptyText: 'No uploads yet',
+            emptyText: t('collectionScreen.empty.uploads'),
             route: '/collection/uploads',
           },
         ]
@@ -202,7 +167,7 @@ export default function CollectionScreen() {
           />
           <Text
             style={[styles.addBarText, {color: theme.colors.textSecondary}]}>
-            Add to Collection
+            {t('collectionScreen.addToCollection')}
           </Text>
         </Pressable>
 
@@ -236,9 +201,7 @@ export default function CollectionScreen() {
                   ]}
                   numberOfLines={1}>
                   {category.count > 0
-                    ? `${category.count} ${
-                        category.count === 1 ? 'item' : 'items'
-                      }`
+                    ? t('collectionScreen.itemsCount', {count: category.count})
                     : category.emptyText}
                 </Text>
               </View>
@@ -246,6 +209,7 @@ export default function CollectionScreen() {
                 name="chevron-right"
                 size={moderateScale(18)}
                 color={theme.colors.textSecondary}
+                style={flipX}
               />
             </Pressable>
           ))}
@@ -256,6 +220,7 @@ export default function CollectionScreen() {
     </View>
   );
 }
+// @ai-end
 
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({

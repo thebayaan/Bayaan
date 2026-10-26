@@ -10,25 +10,35 @@ import {useTheme} from '@/hooks/useTheme';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useReciterNavigation} from '@/hooks/useReciterNavigation';
 import {ReciterImage} from '@/components/ReciterImage';
-import {
-  formatAyahRange,
-  getReciterById,
-  getSurahMetadataSync,
-} from '@/services/dataService';
+import {getReciterById} from '@/services/dataService';
+import {formatAyahRange, getSurahMetadataSync} from '@/utils/surahMetadata'; // @ai Qariah
 import {useReciterStore} from '@/store/reciterStore';
 import {Reciter, Rewayat} from '@/data/reciterData';
 import {useLoved} from '@/hooks/useLoved';
 import {HeartIcon, MicrophoneIcon} from '@/components/Icons';
 import {getShortLabel} from '@/services/rewayah/RewayahIdentity';
 import {useCurrentTrackResolvedRewayah} from '@/hooks/useCurrentTrackRewayah';
+// @ai-start
+import {getRecitationStyleLabel} from '@/components/player/v2/recitationStyle';
+// @ai-end
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
   withSpring,
 } from 'react-native-reanimated';
+// @ai-start
+import {
+  getTrackDisplayTitle,
+  getTrackArtistDisplay,
+  localizeDigits,
+} from '@/i18n/format';
+import {useTranslation} from 'react-i18next'; // Qariah: the love label
+// @ai-end
 
+// @ai-start
 export const TrackInfo = () => {
   const {theme} = useTheme();
+  const {t} = useTranslation(['sheets']); // @ai Qariah: the love label
   const glassColorScheme = useGlassColorScheme();
   const queue = usePlayerStore(s => s.queue);
   const {navigateToReciterProfile} = useReciterNavigation();
@@ -94,6 +104,12 @@ export const TrackInfo = () => {
   }, [currentTrack, loveScale, toggleTrackLoved]);
 
   const isLoved = currentTrack ? isTrackLoved(currentTrack) : false;
+  // @ai-start
+  // Qariah: the label says what a tap does.
+  const loveLabel = isLoved
+    ? t('homeCardOptions.removeFromLoved')
+    : t('homeCardOptions.addToLoved');
+  // @ai-end
 
   const recitersInitialized = useReciterStore(s => s.isInitialized);
   const ayahRangeLabel = React.useMemo(() => {
@@ -146,12 +162,12 @@ export const TrackInfo = () => {
             <Text
               style={[styles.surahName, {color: theme.colors.text}]}
               numberOfLines={1}>
-              {currentTrack?.title || ''}
+              {currentTrack ? getTrackDisplayTitle(currentTrack) : ''}
             </Text>
             <Text
               style={[styles.reciterName, {color: theme.colors.text}]}
               numberOfLines={1}>
-              {currentTrack?.artist || ''}
+              {currentTrack ? getTrackArtistDisplay(currentTrack) : ''}
             </Text>
             {resolvedRewayah && (rewayat || currentTrack?.rewayahName) && (
               <Text
@@ -160,8 +176,10 @@ export const TrackInfo = () => {
                   {color: theme.colors.textSecondary},
                 ]}>
                 {`${getShortLabel(resolvedRewayah.id)}${
-                  rewayat?.style ? ` • ${rewayat.style}` : ''
-                }${ayahRangeLabel ? ` • ${ayahRangeLabel}` : ''}`}
+                  rewayat?.style
+                    ? ` • ${getRecitationStyleLabel(rewayat.style)}`
+                    : ''
+                }${ayahRangeLabel ? ` • ${localizeDigits(ayahRangeLabel)}` : ''}`}
               </Text>
             )}
             {!resolvedRewayah && ayahRangeLabel && (
@@ -170,7 +188,7 @@ export const TrackInfo = () => {
                   styles.rewayatText,
                   {color: theme.colors.textSecondary},
                 ]}>
-                {ayahRangeLabel}
+                {localizeDigits(ayahRangeLabel)}
               </Text>
             )}
           </View>
@@ -187,6 +205,9 @@ export const TrackInfo = () => {
                 styles.loveButtonInner,
                 {opacity: pressed ? 0.7 : 1},
               ]}
+              accessibilityRole="button" // @ai
+              accessibilityLabel={loveLabel} // @ai
+              testID="player-love" // @ai
               onPress={handleToggleLoved}>
               <SymbolView
                 name={isLoved ? 'heart.fill' : 'heart'}
@@ -203,6 +224,9 @@ export const TrackInfo = () => {
                 styles.loveButtonInner,
                 {opacity: pressed ? 0.7 : 1},
               ]}
+              accessibilityRole="button" // @ai
+              accessibilityLabel={loveLabel} // @ai
+              testID="player-love" // @ai
               onPress={handleToggleLoved}>
               <Animated.View style={loveAnimatedStyle}>
                 <HeartIcon
@@ -218,6 +242,7 @@ export const TrackInfo = () => {
     </View>
   );
 };
+// @ai-end
 
 const styles = StyleSheet.create({
   container: {

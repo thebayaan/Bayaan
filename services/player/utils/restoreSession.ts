@@ -1,7 +1,11 @@
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
-import {usePlayerStore} from '@/services/player/store/playerStore';
+import {
+  usePlayerStore,
+  currentPlayOpId,
+} from '@/services/player/store/playerStore';
 import {
   getAvailableSurahsForRewayat,
+  getReciterByIdSync,
   getSurahById,
 } from '@/services/dataService';
 import {Surah} from '@/data/surahData';
@@ -11,6 +15,9 @@ import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {Track} from '@/types/audio';
 import {useUploadsStore} from '@/store/uploadsStore';
 import {createUserUploadTrack} from '@/utils/track';
+import * as FileSystem from 'expo-file-system/legacy';
+import {resolveFilePath} from '@/services/downloadService';
+import {hasCarReplacedQueue} from '@/services/car/sessionGate';
 
 /**
  * Waits for playerStore to finish hydrating from AsyncStorage.
@@ -54,6 +61,7 @@ function waitForPlayerStoreHydration(timeoutMs = 3000): Promise<void> {
  * Phase 1: Populates the player store queue and playback state from
  * persisted recentTracks[0]. This makes the floating player render
  * immediately showing the last track. Does NOT load audio.
+ * @ai The persisted queue comes first; recentTracks[0] is the fallback (TECH_DEBT #271).
  *
  * Phase 2: Loads the audio source and seeks to the saved position
  * so that tapping play works. Run this after app is ready.
@@ -68,34 +76,16 @@ export async function restoreSession(): Promise<void> {
     const persistedTrack =
       persistedState.queue.tracks[persistedState.queue.currentIndex];
 
-    // Upload tracks aren't tracked in recentlyPlayedStore, so restore from
-    // the persisted playerStore queue directly.
-    if (persistedTrack?.isUserUpload) {
-      const startPosition =
-        persistedState.playback.position > 0
-          ? persistedState.playback.position
-          : 0;
+    // A car request (CarPlay / Android Auto) already replaced the queue.
+    if (hasCarReplacedQueue()) return;
 
-      persistedState.updatePlaybackState({
-        state: 'paused',
-        position: startPosition,
-        duration: persistedState.playback.duration,
-      });
-
-      if (__DEV__) {
-        console.log(
-          '[RestoreSession] Restored upload track from persisted queue',
-          {
-            title: persistedTrack.title,
-            position: Math.round(startPosition),
-          },
-        );
-      }
-
-      loadAudioInBackground(persistedTrack.url, startPosition);
+    // @ai The saved queue is the session: the recent tracks miss plays and keep one per reciter (TECH_DEBT #271).
+    if (persistedTrack?.url) {
+      await restorePersistedQueue();
       return;
     }
 
+    // @ai No saved queue: rebuild it from the most recent track.
     const recentTracks = useRecentlyPlayedStore.getState().recentTracks;
     if (recentTracks.length === 0) return;
 
@@ -181,6 +171,9 @@ export async function restoreSession(): Promise<void> {
       ];
     }
 
+    // The await above gave a car request time to take over the queue.
+    if (hasCarReplacedQueue()) return;
+
     // Phase 1: Populate store state (floating player renders immediately)
     const playerStore = usePlayerStore.getState();
     playerStore.updateQueueState({tracks, currentIndex: 0});
@@ -206,19 +199,123 @@ export async function restoreSession(): Promise<void> {
   }
 }
 
+// @ai-start
 /**
- * @ai True while the restore still owns the player. Two conditions:
- * - the queue's current track is still the restored track, and
- * - the ExpoAudioService load generation is still `expectedGeneration`.
- *
- * loadTrack() can wait for the player on a cold start
- * (planning/boot-restore-player-order-plan.md). A user pick in that window
- * starts a newer load, and Settings -> Clear cache runs cleanup(). Both move
- * the generation. The generation check is necessary because the user can
- * pick the SAME surah: the URL check alone then stays true, and the restore
- * would seek the user's track. The check uses the generation, not the store
- * playback state, because the provider can set 'buffering' during a normal
- * restore load, and a state check would then skip a real resume.
+ * Restores the persisted queue and loads its current track at the saved position (TECH_DEBT #271).
+ * Without the load, a tap on Play shows Pause and no audio plays.
+ */
+async function restorePersistedQueue(): Promise<void> {
+  const {tracks, currentIndex} = usePlayerStore.getState().queue;
+  const saved = tracks[currentIndex];
+  if (!saved) return;
+
+  const current = withCurrentLabels(await withPlayableUrl(saved));
+
+  // The await above gave a car request time to take over the queue.
+  if (hasCarReplacedQueue()) return;
+
+  // The await above is a file check. Write only if the queue did not change.
+  const playerStore = usePlayerStore.getState();
+  if (
+    playerStore.queue.tracks !== tracks ||
+    playerStore.queue.currentIndex !== currentIndex
+  ) {
+    return;
+  }
+
+  const freshTracks = tracks.map((t, i) =>
+    i === currentIndex ? current : withCurrentContainer(t),
+  );
+  const {position, duration} = playerStore.playback;
+  const atEnd = duration > 0 && position >= duration - END_MARGIN_SEC;
+  const startPosition = position > 0 && !atEnd ? position : 0;
+
+  playerStore.updateQueueState({tracks: freshTracks});
+  playerStore.updatePlaybackState({
+    state: 'paused',
+    position: startPosition,
+    duration,
+  });
+
+  if (__DEV__) {
+    console.log('[RestoreSession] Restored the persisted queue', {
+      title: current.title,
+      position: Math.round(startPosition),
+      queueSize: freshTracks.length,
+    });
+  }
+
+  loadAudioInBackground(current.url, startPosition);
+}
+
+/** A saved position this close to the end starts the track at 0. */
+const END_MARGIN_SEC = 2;
+
+function isLocalFile(url: string): boolean {
+  return url.startsWith('file://') || url.startsWith('/');
+}
+
+/**
+ * A playable URL for the restored track: the upload's file, the download in the current app container
+ * (iOS can move it on an update; do not use the download record), else generateSmartAudioUrl.
+ */
+async function withPlayableUrl(track: Track): Promise<Track> {
+  try {
+    if (track.isUserUpload) {
+      const recitation = useUploadsStore
+        .getState()
+        .recitations.find(r => r.id === track.userRecitationId);
+      return recitation
+        ? {...track, url: createUserUploadTrack(recitation).url}
+        : track;
+    }
+    if (isLocalFile(track.url)) {
+      const local = resolveFilePath(track.url);
+      if ((await FileSystem.getInfoAsync(local)).exists) {
+        return {...track, url: local};
+      }
+    }
+    const reciter = getReciterByIdSync(track.reciterId);
+    if (!reciter || !track.surahId) return track;
+    return {
+      ...track,
+      url: generateSmartAudioUrl(reciter, track.surahId, track.rewayatId),
+    };
+  } catch {
+    // generateAudioUrl() throws when the rewayah is not in the catalog.
+    return track;
+  }
+}
+
+/** Moves only a download path to the current app container (no file check: it would slow the splash). */
+function withCurrentContainer(track: Track): Track {
+  return !track.isUserUpload && isLocalFile(track.url)
+    ? {...track, url: resolveFilePath(track.url)}
+    : track;
+}
+
+/** The title, artist and artwork in the current language and catalog. An upload keeps its labels. */
+function withCurrentLabels(track: Track): Track {
+  if (track.isUserUpload) return track;
+  const reciter = getReciterByIdSync(track.reciterId);
+  const surah = track.surahId ? getSurahById(Number(track.surahId)) : undefined;
+  return {
+    ...track,
+    ...(surah ? {title: surah.name} : {}),
+    ...(reciter
+      ? {
+          artist: reciter.name,
+          reciterName: reciter.name,
+          artwork: getReciterArtwork(reciter),
+        }
+      : {}),
+  };
+}
+// @ai-end
+
+/**
+ * @ai True while the queue still shows the restored track AND the load generation is unchanged.
+ * The URL alone is not enough: the user can pick the SAME surah while loadTrack() waits.
  */
 function restoreStillOwnsPlayer(
   url: string,
@@ -231,21 +328,65 @@ function restoreStillOwnsPlayer(
   );
 }
 
-/** Loads the audio source and seeks to position. Runs after store is populated. */
-function loadAudioInBackground(url: string, startPosition: number) {
-  // @ai The load generation when the restore scheduled its load. A load or a
-  // cleanup() after this point belongs to newer work.
+// The in-flight phase 2 load, if any.
+let restoreLoad: Promise<void> | null = null;
+
+// @ai-start TECH_DEBT #285
+/** The restore's load and seek: until the seek lands, the reported position 0 must not be saved. */
+let restoreSeek: {url: string; opId: number; generation: number} | null = null;
+
+/** True while the restore seeks and still owns the player: ExpoAudioProvider saves no position then. */
+export function isRestoreSeekPending(): boolean {
+  if (!restoreSeek) return false;
+  const {url, opId, generation} = restoreSeek;
+  return (
+    currentPlayOpId() === opId &&
+    (restoreStillOwnsPlayer(url, generation) ||
+      restoreStillOwnsPlayer(url, generation + 1))
+  );
+}
+// @ai-end
+
+/** Resolves once restoreSession's background load (if any) has settled. */
+export function pendingRestoreLoad(): Promise<void> {
+  return restoreLoad ?? Promise.resolve();
+}
+
+/**
+ * Loads the audio source and seeks to position. Runs after store is populated.
+ * Skips the load and seek once a newer play claimed a playOpId, so it cannot
+ * replace or rewind a source that play started. Exported for tests.
+ * @ai It also skips them when the restore no longer owns the player (TECH_DEBT #218).
+ */
+export function loadAudioInBackground(
+  url: string,
+  startPosition: number,
+): void {
+  const opId = currentPlayOpId();
+  // @ai A load or cleanup() after this generation belongs to newer work.
   const scheduledGeneration = expoAudioService.getLoadGeneration();
+  let settle: () => void = () => undefined;
+  const load = new Promise<void>(resolve => {
+    settle = resolve;
+  });
+  restoreLoad = load;
+  // @ai The restore owns the position until its seek lands (TECH_DEBT #285).
+  const seek =
+    startPosition > 0 ? {url, opId, generation: scheduledGeneration} : null;
+  restoreSeek = seek;
   // Use setTimeout to defer off the critical startup path
   setTimeout(async () => {
     try {
+      // @ai Inside the try, so the finally settles pendingRestoreLoad().
+      if (hasCarReplacedQueue()) return;
       // Newer work started before the timer fired: do not start a load.
+      if (currentPlayOpId() !== opId) return;
       if (!restoreStillOwnsPlayer(url, scheduledGeneration)) return;
       await expoAudioService.loadTrack(url);
-      // loadTrack() increments the generation once. Any other change means
-      // newer work started during the load: do not seek over it.
+      if (currentPlayOpId() !== opId) return;
+      // @ai loadTrack() adds one to the generation; any other change is newer work: do not seek.
       if (!restoreStillOwnsPlayer(url, scheduledGeneration + 1)) return;
-      if (startPosition > 0) {
+      if (startPosition > 0 && !hasCarReplacedQueue()) {
         await expoAudioService.seekTo(startPosition);
       }
       if (__DEV__) {
@@ -256,6 +397,10 @@ function loadAudioInBackground(url: string, startPosition: number) {
       if (__DEV__) {
         console.debug('[RestoreSession] Background audio load failed:', error);
       }
+    } finally {
+      if (restoreLoad === load) restoreLoad = null;
+      if (restoreSeek === seek) restoreSeek = null; // @ai
+      settle();
     }
   }, 100);
 }

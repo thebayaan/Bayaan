@@ -7,7 +7,7 @@
 //      one-off diagnostic APK (available at Sentry.init time, before remote
 //      flags load). The escape hatch that doesn't need a network round-trip.
 //   2. Remote flag — a PostHog `diagnostics_mode` boolean (read in
-//      AnalyticsConnector once flags load) calls enableDiagnostics(payload).
+//      QariahRootEffects once flags load) calls enableDiagnostics(payload).
 //      The payload is the no-rebuild control surface, applied once per process
 //      (first call wins; a change applies at a later cold start):
 //        { "sampleRate": 0.2, "heartbeatOverrunMs": 3000,
@@ -35,7 +35,7 @@
 
 import * as Sentry from '@sentry/react-native';
 import {AppState, Platform} from 'react-native';
-import {isFeatureEnabled} from '@/config/featureFlags';
+import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 // S-PR2 — native main-thread (UI-thread) freeze watchdog (Android-only; iOS/web
 // no-op). Catches the native main-thread block class the JS heartbeat is blind to.
 import {
@@ -54,7 +54,7 @@ export const DIAGNOSTIC_BUILD_FLAG =
 
 /** Sentry session replay is a Sentry.init-time setting (can't wait for PostHog
  *  flags), so it's gated at PUBLISH time via env, or on in any diagnostic
- *  build. Sample rates are env-driven (see app/_layout.tsx). */
+ *  build. Sample rates are env-driven (see qariahSentryOptions.ts). */
 export const SENTRY_REPLAY_ENABLED =
   DIAGNOSTIC_BUILD_FLAG || process.env.EXPO_PUBLIC_SENTRY_REPLAY === 'true';
 
@@ -148,7 +148,9 @@ export function setDiagnosticsConfigListener(fn: (() => void) | null): void {
 
 /** Single source of truth for whether the S35.2 memory probe should run. */
 export function isMemoryProbeEnabled(): boolean {
-  return enabled && cfg.memoryProbe && isFeatureEnabled('memoryPressureProbe');
+  return (
+    enabled && cfg.memoryProbe && isQariahFeatureEnabled('memoryPressureProbe')
+  );
 }
 
 /** Per-source, per-UTC-day emit budget for the memory probe. Applied once per
@@ -381,7 +383,9 @@ let watchdogSub: {remove(): void} | null = null;
  *  local build flag is on. */
 export function isMainThreadWatchdogEnabled(): boolean {
   return (
-    enabled && cfg.mainThreadWatchdog && isFeatureEnabled('mainThreadWatchdog')
+    enabled &&
+    cfg.mainThreadWatchdog &&
+    isQariahFeatureEnabled('mainThreadWatchdog')
   );
 }
 

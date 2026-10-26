@@ -25,4 +25,39 @@ describe('branding invariants (config/branding.js)', () => {
     );
     expect(serialized.length).toBe(new Set(serialized).size);
   });
+
+  it('homeRowConfig shows "Newly Added" as recitations (Sprint 48): newly-added-recitations is on', () => {
+    const recitations = branding.homeRowConfig.find(
+      (row: {id: string}) => row.id === 'newly-added-recitations',
+    );
+    expect(recitations).toBeDefined();
+    expect(recitations.enabled).toBe(true);
+  });
+
+  it('homeRowConfig shows "Newly Added Recitations" second, right after Continue Listening (owner, 2026-10-20)', () => {
+    const visible = branding.homeRowConfig
+      .filter((row: {enabled: boolean}) => row.enabled)
+      .map((row: {id: string}) => row.id);
+    expect(visible.slice(0, 2)).toEqual([
+      'continue-listening',
+      'newly-added-recitations',
+    ]);
+  });
+
+  it('the HomeRowId type has the newly-added-recitations id (config/branding.d.ts)', () => {
+    // RecitersView's `rowNodes` is a Record<HomeRowId, …>, so tsc then
+    // requires a node for the id; this test keeps the id in the type.
+    const {readFileSync} = require('node:fs');
+    const {join} = require('node:path');
+    const dts: string = readFileSync(
+      join(__dirname, '..', 'branding.d.ts'),
+      'utf8',
+    );
+    // The union: `export type HomeRowId =` up to the first `;` that ends a
+    // line (the comments inside the union have `;` in them too).
+    const match = /export type HomeRowId =([\s\S]*?);\s*$/m.exec(dts);
+    expect(match).not.toBeNull();
+    const union = match?.[1] ?? '';
+    expect(union).toContain("| 'newly-added-recitations'");
+  });
 });

@@ -10,15 +10,13 @@ import {
 import {useTheme} from '@/hooks/useTheme';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {useLocalSearchParams, useRouter} from 'expo-router';
+import {useRouter} from 'expo-router';
 import {useFocusEffect} from 'expo-router';
 import {moderateScale} from 'react-native-size-matters';
 import {Feather} from '@expo/vector-icons';
 import {ListRenderItem} from 'react-native';
 import {getSurahById} from '@/services/dataService';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
-import {syncDeleteToQf} from '@/services/userState/notesSync';
-import {syncQfPostsToLocal} from '@/services/userState/postsRestore';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {NoteItem} from '@/components/collection/NoteItem';
 import {CollectionStickyHeader} from '@/components/collection/CollectionStickyHeader';
@@ -26,37 +24,37 @@ import {SheetManager} from 'react-native-actions-sheet';
 import Color from 'color';
 import {useCollectionNativeHeader} from '@/hooks/useCollectionNativeHeader';
 import type {VerseNote} from '@/types/verse-annotations';
-import {isFeatureEnabled} from '@/config/featureFlags';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import i18n from '@/i18n';
+import {getSurahDisplayName} from '@/i18n/format';
+import {flipX} from '@/utils/rtl';
+import {describeSavedVerseNow} from '@/hooks/useSavedVerseDescription';
+import {savedVerseSubtitle} from '@/services/verse-annotations/unitAnnotations';
+// @ai-end
+import {useQariahNotesView} from '@/components/notes/useQariahNotesView';
+import {afterNoteDelete, beforeNoteDelete} from '@/components/notes/qfNoteSync';
 
 interface NoteData {
   note: VerseNote;
   surahName: string;
 }
 
+// @ai-start
 const NotesScreen = () => {
-  if (!isFeatureEnabled('verseNotes')) return null;
   const {theme} = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-
-  // Sprint 21 round-3 — `?type=personal` or `?type=reflection` partitions
-  // the list into the two collection surfaces (Personal Notes vs
-  // Reflections). Omitted/unrecognized → falls back to Personal so the
-  // screen never lands empty by default.
-  const params = useLocalSearchParams<{type?: string}>();
-  const viewMode: 'personal' | 'reflection' =
-    params.type === 'reflection' ? 'reflection' : 'personal';
-  const isReflectionView = viewMode === 'reflection';
-  const screenTitle = isReflectionView ? 'Reflections' : 'Personal Notes';
-  const noun = isReflectionView ? 'reflection' : 'note';
-  const nounPlural = isReflectionView ? 'reflections' : 'notes';
+  const {t} = useTranslation(['collection', 'common']);
+  // Qariah: the Personal Notes or Reflections view (components/notes).
+  const {notesView, filterNotes, backfillOnFocus} = useQariahNotesView();
 
   const [notes, setNotes] = useState<NoteData[]>([]);
   const [loading, setLoading] = useState(true);
   const scrollY = useRef(new RNAnimated.Value(0)).current;
 
   useCollectionNativeHeader({
-    title: screenTitle,
+    title: notesView.title,
     scrollY,
     hasContent: notes.length > 0 && !loading,
   });
@@ -64,15 +62,14 @@ const NotesScreen = () => {
   const loadNotes = useCallback(async () => {
     try {
       setLoading(true);
-      const allNotes = await verseAnnotationService.getAllNotes();
-      const filtered = allNotes.filter(n =>
-        isReflectionView ? !!n.qfPostId : !n.qfPostId,
-      );
-      const enriched = filtered.map(note => {
+      const allNotes = filterNotes(await verseAnnotationService.getAllNotes());
+      const enriched = allNotes.map(note => {
         const surah = getSurahById(note.surahNumber);
         return {
           note,
-          surahName: surah?.name ?? `Surah ${note.surahNumber}`,
+          surahName: surah
+            ? getSurahDisplayName(surah)
+            : i18n.t('common:labels.surahNumber', {number: note.surahNumber}),
         };
       });
       setNotes(enriched);
@@ -81,47 +78,19 @@ const NotesScreen = () => {
     } finally {
       setLoading(false);
     }
-  }, [isReflectionView]);
+  }, [filterNotes]);
 
-  // Sprint 21 round-5.2 — when entering the Reflections view, kick off
-  // a fire-and-forget backfill from `quranReflect.v1.posts.myPosts` so
-  // the collection shows every reflection the user has ever published
-  // (including those from QuranReflect web or other QF-backed surfaces,
-  // not just locally-published ones). The backfill is idempotent —
-  // posts already linked by `qf_post_id` are no-ops, so safe to call
-  // on every focus. We re-run `loadNotes` after the sync resolves so
-  // any newly-inserted/patched rows appear without a manual refresh.
-  // Personal Notes view skips this — it doesn't read QR posts.
   useFocusEffect(
     useCallback(() => {
       loadNotes();
-      if (!isReflectionView) return;
-      let cancelled = false;
-      syncQfPostsToLocal()
-        .then(result => {
-          if (cancelled) return;
-          if (
-            result.kind === 'ok' &&
-            (result.matched > 0 || result.created > 0)
-          ) {
-            loadNotes();
-          }
-        })
-        .catch(err => {
-          if (__DEV__) console.warn('[notes] posts backfill failed', err);
-        });
-      return () => {
-        cancelled = true;
-      };
-    }, [loadNotes, isReflectionView]),
+      return backfillOnFocus(loadNotes); // Qariah: Reflections backfill
+    }, [loadNotes, backfillOnFocus]),
   );
 
   const handleDeleteNote = useCallback(async (note: VerseNote) => {
-    // Best-effort QF delete first; local delete stays authoritative.
-    // Without this, a fresh-install restore pulls back the deleted note
-    // because QF never received the delete (sprint-20 round-2 bug B).
-    await syncDeleteToQf(note);
+    await beforeNoteDelete(note); // Qariah: QF delete first
     await verseAnnotationService.deleteNoteById(note.id);
+    afterNoteDelete(note); // Qariah: TECH_DEBT #297
     const remaining = await verseAnnotationService.getNotesCountForVerse(
       note.verseKey,
     );
@@ -132,10 +101,7 @@ const NotesScreen = () => {
   }, []);
 
   const handleNotePress = useCallback((item: NoteData) => {
-    // Defer one frame so the row's press-out animation completes before the
-    // sheet mounts. Without this, the gesture-end can fall through onto the
-    // freshly-mounted sheet's backdrop and dismiss it (a sheet that briefly
-    // flashes open then closes is the visible symptom).
+    // Defer one frame: the row's gesture end can otherwise hit the new sheet's backdrop and close it.
     requestAnimationFrame(() => {
       SheetManager.show('verse-note', {
         payload: {
@@ -143,8 +109,12 @@ const NotesScreen = () => {
           surahNumber: item.note.surahNumber,
           ayahNumber: item.note.ayahNumber,
           verseKeys: item.note.verseKeys,
-          rewayah: item.note.rewayahId,
           noteId: item.note.id,
+          // The note's own rewayah names its verses (decision 3): the sheet
+          // labels them at once instead of after loading the note. A legacy
+          // note without one is a Hafs note (verse-units contract section 3),
+          // labelled from the first render as before Release 1. @ai
+          rewayah: item.note.rewayahId ?? 'hafs',
         },
       });
     });
@@ -155,15 +125,20 @@ const NotesScreen = () => {
       SheetManager.show('collection-options', {
         payload: {
           title: item.surahName,
-          subtitle: `Ayah ${item.note.ayahNumber}`,
+          // @ai: the ayah in the numbering of the rewayah it was saved in
+          subtitle: savedVerseSubtitle(
+            describeSavedVerseNow(item.note),
+            item.note.ayahNumber,
+            number => t('common:labels.ayahNumber', {number}),
+          ),
           options: [
             {
-              label: 'Edit Note',
+              label: t('notesScreen.editNote'),
               icon: 'edit-2',
               onPress: () => handleNotePress(item),
             },
             {
-              label: 'Delete Note',
+              label: t('notesScreen.deleteNote'),
               icon: 'minus-circle',
               destructive: true,
               onPress: () => handleDeleteNote(item.note),
@@ -172,7 +147,7 @@ const NotesScreen = () => {
         },
       });
     },
-    [handleDeleteNote, handleNotePress],
+    [handleDeleteNote, handleNotePress, t],
   );
 
   const heroOuterBg = Color(theme.colors.textSecondary).alpha(0.1).toString();
@@ -188,36 +163,26 @@ const NotesScreen = () => {
             <View
               style={[styles.heroIconInner, {backgroundColor: heroInnerBg}]}>
               <Feather
-                name={isReflectionView ? 'users' : 'file-text'}
+                name={notesView.icon}
                 size={moderateScale(30)}
                 color={theme.colors.text}
               />
             </View>
           </View>
           <Text style={[styles.headerTitle, {color: theme.colors.text}]}>
-            {screenTitle}
+            {notesView.title}
           </Text>
           <Text
             style={[
               styles.headerSubtitle,
               {color: theme.colors.textSecondary},
             ]}>
-            {notes.length} {notes.length === 1 ? noun : nounPlural}
+            {notesView.countLabel(notes.length)}
           </Text>
         </View>
       </View>
     );
-  }, [
-    notes.length,
-    insets.top,
-    theme,
-    heroOuterBg,
-    heroInnerBg,
-    isReflectionView,
-    screenTitle,
-    noun,
-    nounPlural,
-  ]);
+  }, [notes.length, insets.top, theme, heroOuterBg, heroInnerBg, notesView]);
 
   const renderItem: ListRenderItem<NoteData> = ({item}) => (
     <NoteItem
@@ -249,10 +214,11 @@ const NotesScreen = () => {
                 name="arrow-left"
                 size={moderateScale(22)}
                 color={theme.colors.text}
+                style={flipX}
               />
             </Pressable>
             <Text style={[styles.emptyHeaderTitle, {color: theme.colors.text}]}>
-              Notes
+              {t('collectionScreen.notes')}
             </Text>
             <View style={styles.emptyHeaderBack} />
           </View>
@@ -260,7 +226,7 @@ const NotesScreen = () => {
         <View style={styles.emptyContent}>
           <Text
             style={[styles.loadingText, {color: theme.colors.textSecondary}]}>
-            Loading...
+            {t('common:status.loading')}
           </Text>
         </View>
       </View>
@@ -281,10 +247,11 @@ const NotesScreen = () => {
                 name="arrow-left"
                 size={moderateScale(22)}
                 color={theme.colors.text}
+                style={flipX}
               />
             </Pressable>
             <Text style={[styles.emptyHeaderTitle, {color: theme.colors.text}]}>
-              {screenTitle}
+              {notesView.title}
             </Text>
             <View style={styles.emptyHeaderBack} />
           </View>
@@ -292,19 +259,17 @@ const NotesScreen = () => {
         <View style={styles.emptyContent}>
           <View style={styles.emptyIcon}>
             <Feather
-              name={isReflectionView ? 'users' : 'file-text'}
+              name={notesView.icon}
               size={moderateScale(48)}
               color={theme.colors.textSecondary}
             />
           </View>
           <Text style={[styles.emptyTitle, {color: theme.colors.text}]}>
-            {isReflectionView ? 'No reflections yet' : 'No personal notes yet'}
+            {notesView.emptyTitle}
           </Text>
           <Text
             style={[styles.emptySubtitle, {color: theme.colors.textSecondary}]}>
-            {isReflectionView
-              ? 'Publish reflections from a verse long-press to share them on QuranReflect.'
-              : 'Add personal notes to verses to see them here.'}
+            {notesView.emptySubtitle}
           </Text>
         </View>
       </View>
@@ -334,6 +299,7 @@ const NotesScreen = () => {
               name="arrow-left"
               size={moderateScale(24)}
               color={theme.colors.text}
+              style={flipX}
             />
           </Pressable>
         </RNAnimated.View>
@@ -354,11 +320,12 @@ const NotesScreen = () => {
         contentInsetAdjustmentBehavior="automatic"
       />
       {!USE_GLASS && (
-        <CollectionStickyHeader title={screenTitle} scrollY={scrollY} />
+        <CollectionStickyHeader title={notesView.title} scrollY={scrollY} />
       )}
     </View>
   );
 };
+// @ai-end
 
 export default NotesScreen;
 

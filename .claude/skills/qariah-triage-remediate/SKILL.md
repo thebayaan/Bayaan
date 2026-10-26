@@ -114,14 +114,11 @@ that addresses the root cause. Follow fork discipline:
 All must pass before a PR. Record each result for the PR body.
 
 ```bash
-npx tsc --noEmit                                   # BLOCKING
+npm run typecheck                                  # BLOCKING (tsc, 8 GB heap)
 npx eslint <changed files>
 ./scripts/check-url-leaks.sh                        # storage-origin leak guard
-# branding-conformance (the CI filter, run locally):
-grep -rEn 'Bayaan|thebayaan' --include='*.ts' --include='*.tsx' \
-  --include='*.js' --include='*.jsx' --exclude-dir=node_modules \
-  --exclude-dir=ios --exclude-dir=android . \
-  | grep -vE 'config/branding|DIVERGENCE_LEDGER|planning/|docs/|README' || echo "✓ clean"
+# branding-conformance (the same script that CI runs):
+bash scripts/check-branding.sh
 ```
 
 ## Step 5 — Pixel-3 RELEASE smoke (the gate CI cannot give)

@@ -1,25 +1,22 @@
+// @ai-start
 import {createMMKV, type MMKV} from 'react-native-mmkv';
 
 const SCHEMA_VERSION = 2;
 
 export interface QCFPageLayoutMetrics {
-  /**
-   * Width (at `REF_FONT_SIZE`) of the line the page font is calibrated
-   * against. Deliberately orientation-independent: the render font size is
-   * derived from this and the LIVE content width at render time. Caching a
-   * concrete `fontSize` here would be wrong, because the cache key is
-   * `(fontFamily, pageNumber)` only — a page measured in portrait would
-   * hand a portrait font size back to a landscape render.
-   */
-  widestRef: number;
+  fontSize: number;
   lineWidthsAtRef: Array<{
     lineIndex: number;
     width: number;
   }>;
 }
 
-function mmkvKey(fontFamily: string, pageNumber: number): string {
-  return `qcf:${fontFamily}:${pageNumber}`;
+function mmkvKey(
+  fontFamily: string,
+  pageNumber: number,
+  contentWidth: number,
+): string {
+  return `qcf:${fontFamily}:${pageNumber}:${contentWidth}`;
 }
 
 class QCFLayoutCacheService {
@@ -39,8 +36,9 @@ class QCFLayoutCacheService {
   getPageLayout(
     pageNumber: number,
     fontFamily: string,
+    contentWidth: number,
   ): QCFPageLayoutMetrics | undefined {
-    const key = mmkvKey(fontFamily, pageNumber);
+    const key = mmkvKey(fontFamily, pageNumber, contentWidth);
     const memHit = this.memCache.get(key);
     if (memHit) return memHit;
 
@@ -51,7 +49,7 @@ class QCFLayoutCacheService {
       const parsed = JSON.parse(json) as QCFPageLayoutMetrics;
       if (
         !parsed ||
-        !(parsed.widestRef > 0) || // a 0/NaN/non-number ref is a failed measurement, not a layout
+        typeof parsed.fontSize !== 'number' ||
         !Array.isArray(parsed.lineWidthsAtRef) ||
         parsed.lineWidthsAtRef.length === 0
       ) {
@@ -67,9 +65,10 @@ class QCFLayoutCacheService {
   setPageLayout(
     pageNumber: number,
     fontFamily: string,
+    contentWidth: number,
     data: QCFPageLayoutMetrics,
   ): void {
-    const key = mmkvKey(fontFamily, pageNumber);
+    const key = mmkvKey(fontFamily, pageNumber, contentWidth);
     this.memCache.set(key, data);
     this.mmkv.set(key, JSON.stringify(data));
   }
@@ -82,3 +81,4 @@ class QCFLayoutCacheService {
 }
 
 export const qcfLayoutCacheService = new QCFLayoutCacheService();
+// @ai-end

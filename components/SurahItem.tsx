@@ -13,7 +13,7 @@ import * as Haptics from 'expo-haptics';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 
 import {NowPlayingIndicator} from './NowPlayingIndicator';
-import {formatAyahRange, getSurahMetadataSync} from '@/services/dataService';
+import {formatAyahRange, getSurahMetadataSync} from '@/utils/surahMetadata';
 import {useReciterStore} from '@/store/reciterStore';
 import {
   useDownloadProgress,
@@ -23,6 +23,14 @@ import {
 } from '@/services/player/store/downloadSelectors';
 import {CircularProgress} from '@/components/CircularProgress';
 import {GradientText} from '@/components/GradientText';
+// @ai-start
+import {useTranslation} from 'react-i18next';
+import {
+  getSurahDisplayName,
+  getSurahMeaning,
+  localizeDigits,
+} from '@/i18n/format';
+// @ai-end
 
 interface SurahItemProps {
   item: Surah;
@@ -37,6 +45,7 @@ interface SurahItemProps {
   rewayatName?: string;
 }
 
+// @ai-start
 export const SurahItem: React.FC<SurahItemProps> = React.memo(
   ({
     item,
@@ -50,7 +59,12 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
     rewayatName,
   }) => {
     const {theme} = useTheme();
+    const {t} = useTranslation(['home', 'common']);
     const styles = createStyles(theme);
+    const displayName = getSurahDisplayName(item);
+    const meaning = getSurahMeaning(item);
+    const versesLabel = t('surahItem.verses', {count: item.verses_count});
+    const titleText = `${localizeDigits(item.id)}. ${displayName}`;
     const downloadId = React.useMemo(
       () =>
         reciterId
@@ -81,16 +95,7 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
     // Get download progress
     const downloadProgress = useDownloadProgress(downloadId);
 
-    // Play-path UI-freeze fix (QARIAHV2-J / incident #184, 69 events / 27 users):
-    // derive each row's playing/current state with a NARROW selector that returns a
-    // scalar boolean, instead of subscribing to the whole `queue.tracks` array +
-    // `currentIndex` + playback state and recomputing in a useMemo. `updateQueue(...)`
-    // assigns a NEW tracks array on every play, so the old array-reference
-    // subscription re-rendered EVERY inline (unvirtualized) profile row inside the
-    // play-tap commit — a synchronous JS-thread block that scales with recitation
-    // count (3–5 s at 14 rows → 20 s+ at 114-row reciters). With a boolean selector,
-    // zustand's Object.is equality means a row only re-renders when ITS OWN
-    // playing/current state flips.
+    // Boolean selectors: a subscription to the tracks array re-rendered every row on each play (QARIAHV2-J).
     const isCurrentlyPlaying = usePlayerStore(state => {
       const status = state.playback.state;
       if ((status !== 'playing' && status !== 'buffering') || !reciterId) {
@@ -102,8 +107,7 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
           ? state.queue.tracks[idx]
           : null;
       if (!currentTrack) return false;
-      // Match rewayatId too (consistent with isCurrentTrack below) so a different
-      // rewayat of the same reciter+surah doesn't read as playing.
+      // Match rewayatId too, so another rewayat of the same surah does not read as playing.
       const rewayatMatches =
         rewayatId && currentTrack.rewayatId
           ? rewayatId === currentTrack.rewayatId
@@ -115,7 +119,7 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
       );
     });
 
-    // Whether this is the current track regardless of play state.
+    // Check if this is the current track (regardless of play state)
     const isCurrentTrack = usePlayerStore(state => {
       const idx = state.queue.currentIndex;
       const currentTrack =
@@ -170,9 +174,11 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
       return md ? formatAyahRange(md) : undefined;
     }, [reciterId, rewayatId, item.id, recitersInitialized]);
 
+    // @ai Qariah: the translated ayah range ("ayahs 1–7") after the meaning line.
+    const baseSecondary = meaning ?? versesLabel;
     const secondaryLabel = ayahRangeLabel
-      ? `${item.translated_name_english} · ${ayahRangeLabel}`
-      : item.translated_name_english;
+      ? `${baseSecondary} · ${localizeDigits(ayahRangeLabel)}`
+      : baseSecondary;
 
     const revelationPlace = item.revelation_place.toLowerCase() as
       | 'makkah'
@@ -186,12 +192,15 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
           onPress={handlePress}
           onLongPress={onLongPress ? handleLongPress : undefined}
           accessibilityRole="button"
-          accessibilityLabel={`Surah ${item.name}, ${
-            item.translated_name_english
-          }, ${item.verses_count} verses${
-            isCurrentlyPlaying ? ', currently playing' : ''
-          }`}
-          accessibilityHint="Tap to play Surah">
+          accessibilityLabel={[
+            t('surahItem.a11yName', {name: displayName}),
+            meaning,
+            versesLabel,
+            isCurrentlyPlaying ? t('surahItem.a11yPlaying') : null,
+          ]
+            .filter(Boolean)
+            .join(t('surahItem.a11ySeparator'))}
+          accessibilityHint={t('surahItem.a11yPlayHint')}>
           <View
             style={styles.surahGlyphContainer}
             accessibilityElementsHidden={true}>
@@ -210,11 +219,10 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
                 <GradientText
                   style={styles.surahName}
                   surahId={Number(item.id)}>
-                  {`${item.id}. ${item.name}`}
+                  {titleText}
                 </GradientText>
               ) : (
-                <Text
-                  style={styles.surahName}>{`${item.id}. ${item.name}`}</Text>
+                <Text style={styles.surahName}>{titleText}</Text>
               )}
               {isLoved && (
                 <HeartIcon
@@ -269,8 +277,11 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
                   />
                 )}
                 <Text style={styles.locationText}>
-                  {revelationPlace.charAt(0).toUpperCase() +
-                    revelationPlace.slice(1)}
+                  {t(
+                    revelationPlace === 'makkah'
+                      ? 'surahItem.makkah'
+                      : 'surahItem.madinah',
+                  )}
                 </Text>
               </View>
             )}
@@ -283,8 +294,8 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
             style={styles.optionsZone}
             onPress={handleOptionsPress}
             accessibilityRole="button"
-            accessibilityLabel="More options"
-            accessibilityHint="Opens menu with additional actions for this Surah">
+            accessibilityLabel={t('surahItem.moreOptions')}
+            accessibilityHint={t('surahItem.moreOptionsHint')}>
             {isCurrentTrack ? (
               <NowPlayingIndicator
                 isPlaying={isCurrentlyPlaying}
@@ -304,9 +315,11 @@ export const SurahItem: React.FC<SurahItemProps> = React.memo(
     );
   },
 );
+// @ai-end
 
 SurahItem.displayName = 'SurahItem';
 
+// @ai-start
 const createStyles = (theme: Theme) =>
   ScaledSheet.create({
     surahItem: {
@@ -319,7 +332,7 @@ const createStyles = (theme: Theme) =>
       flexDirection: 'row',
       alignItems: 'center',
       paddingVertical: moderateScale(8),
-      paddingLeft: moderateScale(12),
+      paddingStart: moderateScale(12),
     },
     optionsZone: {
       width: '20%',
@@ -328,7 +341,7 @@ const createStyles = (theme: Theme) =>
       alignItems: 'center',
       justifyContent: 'center',
       paddingVertical: moderateScale(8),
-      paddingRight: moderateScale(12),
+      paddingEnd: moderateScale(12),
       alignSelf: 'stretch',
     },
     surahGlyphContainer: {
@@ -336,11 +349,11 @@ const createStyles = (theme: Theme) =>
       height: moderateScale(45),
       alignItems: 'center',
       justifyContent: 'center',
-      marginRight: moderateScale(4),
+      marginEnd: moderateScale(4),
     },
     surahInfoContainer: {
       flex: 1,
-      marginLeft: moderateScale(4),
+      marginStart: moderateScale(4),
     },
     nameContainer: {
       flexDirection: 'row',
@@ -396,3 +409,4 @@ const createStyles = (theme: Theme) =>
       marginTop: moderateScale(2),
     },
   });
+// @ai-end
