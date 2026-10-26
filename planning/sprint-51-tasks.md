@@ -26,49 +26,49 @@ agent over each lane's commits, commit by commit.
 **Change:** Before any App Store version submission, read the version's phased-release state; refuse (exit 1, clear message) when it is NOT CONFIGURED, unless `--allow-no-phased-release`. If no script submits a version, add the check as a `status --require` mode and call it from the release docs step.
 **Acceptance (Tier 0):** `npm run test:scripts` green with a new test of the refuse rule.
 **Functional acceptance:** jest/node test. **Test cases:** none.
-- [ ] Task 1
+- [x] Task 1
 
 ### Task 2: Rename the CI ESLint job (TECH_DEBT #344)
 **Story:** S51.4 · **Files:** `.github/workflows/lint.yml`, `scripts/configure-branch-protection.sh`, `scripts/ci-local.mjs` (if it prints the job name)
 **Change:** The job name says ESLint is advisory; since Sprint 50 it blocks on Qariah-owned files. Rename it in every place in one commit, so no required check name is left behind.
 **Acceptance:** `grep -rn "advisory" .github/workflows/lint.yml` shows no stale claim about ESLint; the branch-protection contexts match the new name.
 **Functional acceptance:** config read. **Test cases:** none.
-- [ ] Task 2
+- [x] Task 2
 
 ### Task 3: The weekly sync updates the lint pin (TECH_DEBT #345)
 **Story:** S51.4 · **Files:** `.github/workflows/upstream-sync.yml`, `scripts/lint-qariah-owned.upstream-sha`
 **Change:** After the sync merge, the workflow writes the absorbed upstream SHA into `scripts/lint-qariah-owned.upstream-sha` in the same sync PR.
 **Acceptance:** YAML parses (`node -e "require('js-yaml')"` or `ruby -ryaml`); `on:` keys intact.
 **Functional acceptance:** config read. **Test cases:** none.
-- [ ] Task 3
+- [x] Task 3
 
 ### Task 4: `verify-catalog-urls.ts` uses the app's URL builder (TECH_DEBT #346)
 **Story:** S51.4 · **Files:** `scripts/verify-catalog-urls.ts`, `services/dataService.ts` (export only, if needed)
 **Change:** Build each audio URL with the same rule as `fetchAudioUrl` (honour `audio_path: 'suffixed'`, #70). Extract a pure builder if the app code is not importable from a script.
 **Acceptance:** a unit test for a suffixed partial upload and a legacy path.
 **Functional acceptance:** jest. **Test cases:** none.
-- [ ] Task 4
+- [x] Task 4
 
 ### Task 5: Fix the flaky persisted-queue test (TECH_DEBT #358)
 **Story:** S51.4 · **Files:** the `restoreSession.persistedQueue.test.ts` suite
 **Change:** Replace the fixed 150 ms wait with a wait for the condition (`waitFor` or fake timers).
 **Acceptance:** the suite passes 10 times in a row next to the `*.alldbs` suites (`BAYAAN_OVERLAY_DB_DIR=bundled`).
 **Functional acceptance:** jest. **Test cases:** none.
-- [ ] Task 5
+- [x] Task 5
 
 ### Task 6: Declare `@testing-library/react-native` (TECH_DEBT #176)
 **Story:** S51.4 · **Files:** `package.json`, `package-lock.json`
 **Change:** Add it as a devDependency at the version that already resolves (13.3.3) with a lockfile-exact install (`npm install --save-dev --save-exact @testing-library/react-native@13.3.3`, never `--no-package-lock`). Check that the lockfile diff touches only that package.
 **Acceptance:** `npm ci` in a clean clone passes; the `BottomSheetModal` RNTL test passes.
 **Functional acceptance:** jest. **Test cases:** none.
-- [ ] Task 6
+- [x] Task 6
 
 ### Task 7: Stamp the unclaimed builds; correct the card text (S51.8)
 **Story:** S51.8 · **Files:** `docs/operations/triage-state.md` and/or `docs/operations/active-rollout.json` (`noFixBuilds`), `scripts/owner-actions.mjs` or `scripts/daily-card.mjs` (the "The Mac loop records it itself" text)
 **Change:** Builds 2579, 2877, 2881, 3369, 3371, 3490, 3506: read each build's notes (retros, handoffs) and record either the issues it fixed (`node scripts/stamp-fixed-in.mjs … --apply` only for a real fixed issue) or a `noFixBuilds` entry with a one-line reason. Change the WAITING line so it does not claim that the Mac loop records builds while `qariah-daily-triage-fix-loop` is disabled; say what records them instead (a sprint's Step 14b).
 **Acceptance:** `node scripts/owner-actions.mjs` prints no "has no fix record" line; script tests green.
 **Functional acceptance:** script run. **Test cases:** none.
-- [ ] Task 7
+- [x] Task 7
 
 ## Lane B — Listen and browse
 
