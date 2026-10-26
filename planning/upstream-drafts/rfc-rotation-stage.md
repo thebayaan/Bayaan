@@ -37,8 +37,8 @@ text.
    the code PR. Run the leak check on that PR too.
 6. **The `pageForSpread` fix is a separate PR.** It is a bug fix that does not need the stage (the helper, three
    lines in `onViewableItemsChanged`, one test). The fork's debt row for this upstream work asks for it first.
-   Today the helper sits in `rotationTurnState.ts`; a separate PR needs the helper in a file of its own. The RFC names the fix and says it
-   does not depend on this RFC.
+   Today the helper sits in `rotationTurnState.ts`; a separate PR needs the helper in a file of its own. The RFC
+   names the fix and says it does not depend on this RFC.
 7. **Known limits are in the RFC.** List and Vertical modes still show 3 to 5 frames of an empty page on a turn
    back to portrait (it was about 9 blank frames before the stage). Android has no stage. The RFC says both.
 8. **The wireframe** (rule 5) is in Appendix A. Save it as the SVG file of the RFC PR.
@@ -179,7 +179,7 @@ The source is about 1,600 lines. The iOS pod links one new static framework. The
 - **Neutral:** Android and web behave as today. At rest the reader looks and acts the same.
 - **Negative / risks:**
   - About 1,600 lines of source, a small change in `main.tsx`, and a Swift file that Bayaan must keep working across iOS releases. iOS 26 changed how UIKit adds the rotation animations, and the stage had to handle it.
-  - The stage depends on UIKit's behaviour during a rotation: that every animation of the turn has the same begin time, duration and curve (measured on iOS 26.5, iPhone and iPad: 120 to 145 animations a turn, none different). A new iOS release can change this. The cover then lifts by its timeout, and the user sees the old behaviour for 0.3 s.
+  - The stage depends on UIKit's behaviour during a rotation: that every animation of the turn has the same begin time, duration and curve (measured on iOS 26.5, iPhone and iPad: 120 to 145 animations a turn, none different). A new iOS release can change this. The stage would then show artifacts again until it is adapted; the cover still lifts when the page is ready, or at the timeout.
   - **Known limits.** In List and Vertical modes, a turn back to portrait still shows the shrinking snapshot over an empty page for 3 to 5 frames (about 9 blank frames before the stage). The stage does not cover Android. It was tested in simulators (iPhone and iPad) and on one physical iPhone. A physical iPad is not confirmed. A resize with no animation (a free window in Stage Manager) lifts the cover at once, which is today's behaviour.
 
 ## How we'll know it worked
