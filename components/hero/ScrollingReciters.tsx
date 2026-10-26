@@ -143,6 +143,7 @@ function useDistributedReciters(reciters: Reciter[]) {
 interface ColumnProps {
   config: ColumnConfig;
   styles: ReturnType<typeof createStyles>;
+  // eslint-disable-next-line react/no-unused-prop-types -- the memo comparator of Column reads it, the render does not (TECH_DEBT #35)
   theme: Theme;
 }
 

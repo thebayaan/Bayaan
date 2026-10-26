@@ -61,6 +61,7 @@ interface SurahCardProps {
   style?: StyleProp<ViewStyle>;
   isLoved?: boolean;
   isDownloaded?: boolean;
+  // eslint-disable-next-line react/no-unused-prop-types -- no caller passes it; the card has no loading state (TECH_DEBT #35)
   isLoading?: boolean;
   enableHaptics?: boolean;
   enableAnimation?: boolean;

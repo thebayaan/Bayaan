@@ -10,9 +10,11 @@ import {LinearGradient} from 'expo-linear-gradient';
 import Color from 'color';
 
 export interface CategoryCardProps {
+  // eslint-disable-next-line react/no-unused-prop-types -- no module imports this card, so no caller passes it (TECH_DEBT #35)
   id: string;
   title: string;
   backgroundColor: string;
+  // eslint-disable-next-line react/no-unused-prop-types -- no module imports this card, so no caller passes it (TECH_DEBT #35)
   icon: {
     name: string;
     type: string;

@@ -8,6 +8,7 @@ import {latinLetterSpacing} from '@/utils/rtl';
 // @ai-end
 
 interface SectionHeaderProps {
+  // eslint-disable-next-line react/no-unused-prop-types -- the title Text below is commented out, and no module imports this header (TECH_DEBT #35)
   title: string;
   onViewToggle?: () => void;
   isGridView?: boolean;

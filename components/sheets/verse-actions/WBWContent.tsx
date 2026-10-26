@@ -36,6 +36,7 @@ interface WBWContentProps {
    *  Absent for Hafs (unchanged). */
   unitStart?: UnitStart;
   // @ai-end
+  // eslint-disable-next-line react/no-unused-prop-types -- the back row of VerseActionsSheet goes back; the prop keeps the contract of the other sub-screens (TECH_DEBT #35)
   onBack: () => void;
 }
 

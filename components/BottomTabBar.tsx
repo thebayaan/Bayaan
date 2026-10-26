@@ -59,6 +59,7 @@ function getIcon(
 
 interface TabItemProps {
   routeName: string;
+  // eslint-disable-next-line react/no-unused-prop-types -- unused: the caller passes route.key, which is also the React key of the item (TECH_DEBT #35)
   routeKey: string;
   label: string;
   isFocused: boolean;
