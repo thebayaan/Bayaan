@@ -101,35 +101,35 @@ agent over each lane's commits, commit by commit.
 **Change:** When a surah ends and the queue has no next item, load the next surah number that the same reciter (same rewayah) has; skip surahs the reciter does not have; stop after the reciter's last surah. Run `upstream-first-refactor-check` (upstream has the same behaviour gap; prefer a generic option).
 **Acceptance:** Jest for the resolver (gaps, the last surah, a real queue item first); tsc.
 **Functional acceptance:** jest + `queued for Tier 2` (play An-Naba's last ayat; the next surah starts). **Test cases:** PLY, BGA.
-- [ ] Task 11
+- [x] Task 11
 
 ### Task 12: Clear cache clears the iOS Now Playing entry (TECH_DEBT #350 (1))
 **Story:** S51.3 · **Files:** `services/player/utils/storage.ts` (`clearPlayerCache`), `LockScreenService`
 **Change:** After the pause and cleanup, clear the Now Playing info (the same call a stop uses).
 **Acceptance:** a Jest test that Clear cache calls the clear; tsc.
 **Functional acceptance:** jest + `queued for Tier 2` (iPhone: Clear cache while audio plays → Control Center has no Qariah entry). **Test cases:** PLY, BGA.
-- [ ] Task 12
+- [x] Task 12
 
 ### Task 13: A remote Play goes through `playerStore.play()` (TECH_DEBT #277)
 **Story:** S51.3 · **Files:** the remote-command handlers (lock screen, notification, headset) in `services/audio/` or `services/player/`
 **Change:** Route remote Play through `playerStore.play()`, which loads a track that has no source.
 **Acceptance:** a Jest test: a remote Play on a player with no source loads the current track.
 **Functional acceptance:** jest + `queued for Tier 2`. **Test cases:** PLY, BGA.
-- [ ] Task 13
+- [x] Task 13
 
 ### Task 14: A restored queue checks every track URL (TECH_DEBT #276)
 **Story:** S51.4 · **Files:** the restore path from the #271 fix (`restoreSession`, `services/player/`)
 **Change:** Give each restored track the same file check and URL rebuild as the current track (lazily at load time is fine).
 **Acceptance:** a Jest test with a deleted download in the queue.
 **Functional acceptance:** jest. **Test cases:** PLY, BGA, DLD-04.
-- [ ] Task 14
+- [x] Task 14
 
 ### Task 15: Sentry in the headless Android Auto root (TECH_DEBT #287)
 **Story:** S51.4 · **Files:** `entry.ts`, the car root, the Sentry init helper
 **Change:** Initialize Sentry (same options as `app/_layout.tsx`, once per process) before `CarRoot` boots.
 **Acceptance:** a Jest test that the car entry calls the shared init; tsc.
 **Functional acceptance:** jest. **Test cases:** CAR, STB, PERF-01, UPG-06, EDG-04.
-- [ ] Task 15
+- [x] Task 15
 
 ## Lane R — reciter profile and iPad UI
 
@@ -221,14 +221,15 @@ agent over each lane's commits, commit by commit.
 **Change:** Read QF's contract for editing a post (the `@quranjs/api` client code and the QF docs, not a generic section). If an edit endpoint exists, edit the post in place and fall back to today's create-then-delete on a 404/405. The live prelive check is an owner case at GATE 2 (no agent token).
 **Acceptance:** Jest for both paths; tsc.
 **Functional acceptance:** jest; owner case AUTH-07 on the beta. **Test cases:** AUTH, RFL, UPG-05, AUTH-07.
-- [ ] Task 27
+- [x] Task 27
 
 ### Task 28: Remove the unused QF OAuth scopes (SEM-S3) — OWN BRANCH, held
 **Story:** S51.6 · **Files:** `services/auth/` scope list; branch `s51/sem-s3` from the sprint base, its own draft PR to `qariah-main`
 **Change:** Follow `planning/divergence-audit-2026-10-24/seams_qariah_only.md` SEM-S3. Keep every scope a call still needs (grep each API call).
 **Acceptance:** tsc; auth tests.
 **Functional acceptance:** owner prelive sign-in at GATE 2. **Test cases:** AUTH, UPG-05.
-- [ ] Task 28
+**Result:** draft PR #699 (`d6e1c4fe`, base: the sprint branch), held for the owner check.
+- [x] Task 28
 
 ## Lane W — widgets (uses devices)
 
