@@ -310,7 +310,8 @@ Read `docs/operations/triage-state.md`; close only the issues its rules allow (f
 ### Task 42: Lint candidates and window-size reads (TECH_DEBT #35, #278) — after all lanes merge
 Wide footprint, so last. #35: the 13 real-bug candidates (wire, drop or suppress with a reason). #278: the 22 files that read the window size at module load → read it in render (`useWindowDimensions`).
 **Test cases:** the areas of the touched screens; `queued for Tier 2`.
-- [ ] Task 42
+**Result:** #278 in 15 files (`4cca7bde`, `1263de54`); #35: no real bug, reasons in TECH_DEBT #35 (the disable-line commit was reverted).
+- [x] Task 42
 
 ### Task 43: TECH_DEBT archive pass (S51.9)
 At close (post-sprint Step 11): archive the rows of inventory §5, plus #139, #140, #151, #22, and every row this sprint closed.
