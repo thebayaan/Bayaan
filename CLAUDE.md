@@ -304,6 +304,19 @@ The durable operational rules distilled + deduplicated from every dated entry th
 
 ## Last updated
 
+2026-10-26 — **Sprint 51 (the release set) closed. PR [#700](https://github.com/omar-zarka/qariah-v2/pull/700) is open (draft); the owner merges it after GATE 2.** Retro: `planning/retro-sprint-51.md`. Handoff: `planning/handoffs/handoff-sprint-51.md`. Inventory: `planning/sprint-51-backlog-inventory.md`.
+
+Production did not change: Android 3.2.1 (vc2027) at 100%, iOS 3.2.1 (1718) at 100%. The first production release from `qariah-main` is 3.2.2 (owner, 2026-10-25); it waits for the owner cases.
+
+1. **Release blockers:** iOS small and medium widgets render (#353: the brand mark was an 1800×1500 px bitmap); widgets follow the app language (#357); iPad rows (#354), sidebar mark (#355, seam `branding.sidebarLogo`), player labels (#339); Arabic sticky title (#351); `asc-phased-release.mjs status --require` (#188).
+2. **Tester requests:** complete recitations first (#532); a curated surah opens its reciter list (#555, seam `systemPlaylistSurahPress`); the next surah by the same reciter, for a one-reciter run only (#557, `continueToNextSurah`); "Arabic text only" first in Mushaf Settings (#680); the English UI says "Qariah(s)" (#535; the Arabic waits for the #308 reviewer).
+3. **Fixes:** #350 (Android; iOS → #371), #277 (no remote controls without a source), #256 (edit a reflection in place), #276, #287, #278, #342 (the beta scheme `qariah-beta`), #348, #328, #344, #345, #346, #358, #603 (fingerprints). Betas 3203, 3490 and 3506 shipped widgets with no Quran font: the archive scripts now copy and check them.
+4. **Operations:** ops-console PR #25 merged and deployed; landing PR Qariah/qariah-landingpage#8 (share links) for the owner; #662 and #592 merged; the #600 store reply posted; 35 TECH_DEBT rows archived; SEM-S3 held in PR #699.
+5. **Verification:** Tier 1 local (GitHub Actions starts no job until 2026-11-01) all PASS; `/code-review` 3 findings, 2 fixed, 1 → #368; `/security-review` none. Tier 2 at `01b2731c`: Android (Pixel 3, 3716) smoke 4/4, regression 13/13; iOS (test iPhone) smoke 4/4, regression 15/15 after a flow fix; iPad simulator cases PASS; new debt #371–#373; the Control Center A/B: not reproduced.
+6. **Betas 3.2.2 (3718), from `16372e7d`, QF prelive:** TestFlight `com.qariah.app.beta`, Delivery UUID `bfd66063-7287-4104-ae64-11d9aabf15d8`; Play internal versionCode 3718, Edit `09834643063813610754`. The Play global versionCode floor is now 3718. TECH_DEBT next id #374.
+
+New standing rules (2026-10-26), folded into "Versioning & publishing", "iOS build & toolchain", "Verification & testing" and "Process, agents & docs" above.
+
 2026-10-22 — **Sprint 50 (an agent drives the physical test iPhone) closed. PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) MERGED 2026-10-23 with a merge commit (`6af73748`).** Retro: `planning/retro-sprint-50.md`. Handoff: `planning/handoffs/handoff-sprint-50.md`.
 
 Production did not change: Android 3.2.1 (vc2027) at 100%, iOS 3.2.1 (1718) at 100%.
@@ -318,26 +331,14 @@ Production did not change: Android 3.2.1 (vc2027) at 100%, iOS 3.2.1 (1718) at 1
 
 New standing rules (2026-10-22), folded into "iOS build & toolchain", "Verification & testing", "RN / UI component gotchas" and "Process, agents & docs" above.
 
-2026-10-20 — **Sprint 48 (Listen tab: new recitations, and Phase 1 local notifications) closed. PR [#653](https://github.com/omar-zarka/qariah-v2/pull/653) MERGED 2026-10-20 with a merge commit (`6f3c620b`). The ops console change (qariah-ops-console#20) is merged and deployed (production `96bab7e`, 2026-10-20).** Retro: `planning/retro-sprint-48.md`. Handoff: `planning/handoffs/handoff-sprint-48.md`.
-
-Production did not change: Android 3.2.1 (vc2027) at 100% (since 2026-10-19), iOS 3.2.1 (1718) at 100%.
-
-1. **Upstream absorption** at Bayaan `5a813e23` (2 conflicts); the version-derive fix for upstream test tags (`6496c0a3`). PR #284 (Sprint 43, RFC-020) was closed unmerged by the owner (2026-10-20): it leaves the 3.3.0 bundle; RFC-020 is to be done again on upstream's new search. 3.3.0 release date: TBD (owner).
-2. **Catalog `added_at`:** live R2 catalog v92 → v93 (2026-10-20) dates every listed recitation (82 from history versions, 1,513 from the rewayah `created_at`) and adds 140 explicit complete rows; bundled catalog synced, `DATA_VERSION` 11; the contract test requires the field. Transform `scripts/catalog-added-at.mjs`. The ops console stamps it on uploads after qariah-ops-console#20 deploys.
-3. **Listen tab:** "Trending This Week" off (row, schedule and fetch); "Newly Added" lists recitations (30 days, 10–20 cards, at most 3 per reciter); #314 fixed (`components/listen/RtlRowFlatList.tsx`).
-4. **Local notifications (Phase 1)** in `services/notifications/`: five types (followed / new recitation, Friday Al-Kahf, continue listening, new features), `expo-background-task` (12 h), Settings → Notifications, the iOS card after the first completed play, PostHog holdout flag `local_notifications_holdout` (id 976784, 15%), analytics events in `services/analytics/qariahEvents.ts`. The iOS background run is not proven yet (TECH_DEBT #324).
-5. **Owner decisions (GATE 2, 2026-10-20):** NTF-06 accepted (the first notification release does not announce itself to a user who updates without opening the app). **Verification:** Tier 1 green; `/code-review` (high) 4 findings, 3 fixed, 1 → #319; `/security-review` no findings. Tier-2 release gate PASS on both platforms at `86cb24f8`, 3.2.2 (3356); regression 9/9 both; PERF-01 +6.9% (bar 10%). NTF-06 for the first release is an owner decision (GATE 2).
-6. **Betas:** TestFlight `com.qariah.app.beta` 3.2.2 (3358), Delivery UUID `23d3179f-a561-4632-9000-2124a895244b`; Play internal: see the handoff. TECH_DEBT next id: #331.
-7. **Follow-up (owner, 2026-10-20 night; PR [#656](https://github.com/omar-zarka/qariah-v2/pull/656)):** the notification card lists the five types, and Android shows it too (no permission request: "Choose notifications" opens Settings → Notifications, "OK" closes it; analytics source `intro_card`; case NTF-11). "Newly Added Recitations" is the second Listen row. Betas 3.2.2 (3369), built from `e42e6d1b`, QF prelive: TestFlight `com.qariah.app.beta`, Delivery UUID `400f9646-74f1-473b-b052-ffb8cd53919a`; Play internal versionCode 3369, Edit `03878311983273008476` committed. The Play global versionCode floor is now 3369. **Public beta (owner, 2026-10-21):** 3.2.2 (3371) from `qariah-main` `58993c58`, `--public-beta` (bundle id `com.qariah.app`, the "PUBLIC BETA" icon, "Qariah PB", QF production), Delivery UUID `b900c573-d4d1-4819-a5f0-789d6bf741bc`; added to the external TestFlight group "Public Beta" (public link, 33 testers; it served 3.2.0 (1705) before) and submitted to Beta App Review (2026-10-21 08:00 PDT, `WAITING_FOR_REVIEW`). The internal group "Qariah v2 Pre-prod" gets each build by itself. The written public-beta gate (`regression-test-plan.md` 3c) was not met; the owner chose to ship.
-
-New standing rules (2026-10-20), folded into "Versioning & publishing", "Catalog, R2 & external state", "Verification & testing" and "Process, agents & docs" above.
 
 ---
 
-## Dated history (collapsed 2026-07-19; extended 2026-09-01, 2026-10-04, 2026-10-18, 2026-10-19, 2026-10-20 and 2026-10-22)
+## Dated history (collapsed 2026-07-19; extended 2026-09-01, 2026-10-04, 2026-10-18, 2026-10-19, 2026-10-20, 2026-10-22 and 2026-10-26)
 
 One line per closed entry, newest first; full narrative lives in `planning/retro-*` + `planning/handoffs/*` (+ each sprint's plan). Standing rules from these entries live in the consolidated section above. When an entry rotates out of "Last updated", it gets one line here.
 
+- 2026-10-20 — **Sprint 48 (Listen tab: new recitations, and Phase 1 local notifications) closed; PR #653 MERGED 2026-10-20 (`6f3c620b`); follow-up PR #656 merged 2026-10-21** — upstream absorption at `5a813e23`; catalog `added_at` (R2 v93, `DATA_VERSION` 11); "Newly Added" lists recitations; local notifications Phase 1 (`services/notifications/`, holdout flag 976784); betas 3358, then 3369; public beta 3371. Rules folded above. → retro/handoff-sprint-48.
 - 2026-10-21 — **Sprint 49 (a beta build of Bayaan's "Follow my recitation") closed, beta only** — the branch `sprint-49-qariah-follow-along-beta` never merges; TestFlight `com.qariah.app.beta` 3.2.2 (3402). Records PR #662 merged after the owner chose to keep the feature (2026-10-25: absorb it when upstream merges it). TECH_DEBT #331–#337. Rules folded above. → retro/handoff-sprint-49.
 - 2026-10-19 — **Sprint 47 (Pass C: Expo SDK 57 and the Arabic UI) closed; PR #628 MERGED 2026-10-19 (`79511c29`); the Arabic follow-up PR #638 MERGED 2026-10-19 (`c8821263`)** — Pass C (merge `5b63e227` of upstream `91c63554`: Expo SDK 57, React Native 0.86.3, upstream's Arabic UI and RTL, 25 more upstream PRs; no lost Qariah piece); the `qariah` i18n namespace and the Arabic overrides of upstream keys; the Arabic names and bios in the catalog (live R2 v89); fixes #281, #282, #283, #284, #285, #292, #293, #295, #296, #297; betas TestFlight and Play internal 3.2.2 (3203). Rules folded above. → retro/handoff-sprint-47.
 - 2026-10-18 — **Sprint 46 (Pass B: CarPlay, Android Auto and native widgets) closed; PR #617 MERGED 2026-10-18 (`ee9d4fdd`)** — Pass B (merge `c2cddd43` of upstream `fca03eed`; Qariah boot steps as guarded hooks in `services/appBoot.ts`; the UIScene lifecycle), six core widgets, Siri off, CarPlay/Android Auto in the code but not reaching users, fixes #153, #178, #250, #253, #254, #258, #259, #265, #267, #270; betas TestFlight 3.2.2 (2881) and Play internal vc2877. Rules folded above. → retro/handoff-sprint-46.

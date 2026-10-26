@@ -39,7 +39,7 @@ Every active sprint declares the following at kickoff:
 - **File footprint:** `modules/bayaan-widgets/`, `targets/widgets/`, `services/widgets/`, `components/reciter-profile/`, `components/SurahItem.tsx`, `components/tablet/`, `components/player/v2/`, `components/browse/`, `components/system-playlist/`, `components/mushaf/` (settings entry only), `services/player/`, `services/audio/`, `services/userState/`, `services/auth/` (SEM-S3, own branch), `services/notifications/`, `i18n/overrides/`, `data/translationCollections.ts`, `app.config.js` (scheme), `scripts/`, `.github/workflows/lint.yml`, `.github/workflows/upstream-sync.yml`, `TECH_DEBT.md`, `TECH_DEBT_ARCHIVE.md`, `DIVERGENCE_LEDGER.md`, `docs/operations/`.
 - **External-state-write claims:** TestFlight `com.qariah.app.beta` + Play internal (one build each, above 3506); qariah-ops-console production deploy (PR #21); GitHub issue closes and labels; App Store review reply #600. No R2. No production change.
 - **Reserved counters:** TECH_DEBT #360–#379. DATA_VERSION 11 (unchanged). VERSION_CODE_OFFSET unchanged.
-- **TestFlight beta:** pending.
+- **Betas:** 3.2.2 (3718) from `16372e7d`: TestFlight `com.qariah.app.beta`, Delivery UUID `bfd66063-7287-4104-ae64-11d9aabf15d8`; Play internal versionCode 3718, Edit `09834643063813610754`. **The Play global versionCode floor is now 3718.** Other external writes done: qariah-ops-console PR #25 deployed (`146c8451`); the #600 store reply.
 
 ---
 

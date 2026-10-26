@@ -6,7 +6,7 @@
   merged: the owner merges it after GATE 2 (GitHub Actions starts no job until 2026-11-01; the gates ran locally).
 - Held apart: draft PR [#699](https://github.com/omar-zarka/qariah-v2/pull/699) (SEM-S3, the unused QF OAuth scopes;
   base: the sprint branch), until the owner's prelive sign-in.
-- Betas: BUILDS_LINE.
+- Betas 3.2.2 (3718), built from `16372e7d`, QF prelive: TestFlight `com.qariah.app.beta`, Delivery UUID `bfd66063-7287-4104-ae64-11d9aabf15d8`; Play internal versionCode 3718, Edit `09834643063813610754` committed (no "NOT in review" warning). The Play global versionCode floor is now 3718.
 - Production did not change: iOS 3.2.1 (1718), Android 3.2.1 (vc2027), both at 100%.
 - Plan `planning/sprint-51-plan.md`, tasks `planning/sprint-51-tasks.md`, retro `planning/retro-sprint-51.md`, inventory
   `planning/sprint-51-backlog-inventory.md`, data `planning/sprint-51-data.md`.
@@ -76,7 +76,7 @@ QP-05–QP-08; iPad simulator RCP-06, #355, #339. Failures recorded as #371, #37
 
 ## Owner test cases
 
-Owner test cases for BUILD_NO — the sprint's own checks first (about 1 h 15 min):
+Owner test cases for 3.2.2 (3718) — the sprint's own checks first (about 1 h 15 min):
 - **#277 (iOS):** airplane mode, cold start with a restored queue: the lock screen and Control Center show no Qariah
   controls; online, tap Play in the app: they come back.
 - **LNK-07 step 2:** with the production app and the beta on one iPhone: share an audio file to "Qariah Beta", tap a
@@ -99,7 +99,16 @@ Owner test cases for BUILD_NO — the sprint's own checks first (about 1 h 15 mi
 
 ## Builds
 
-BUILDS_DETAIL
+- **iOS:** TestFlight `com.qariah.app.beta` 3.2.2 (3718), Delivery UUID `bfd66063-7287-4104-ae64-11d9aabf15d8`, QF
+  prelive, built from `16372e7d` (`VERIFY_FIX=1`: the committed native files still say 3367; the patch stayed out of git).
+  Archive `~/Library/Developer/Xcode/Archives/2026-10-26/Qariah-beta-3.2.2-3718.xcarchive`. The widget-font guard: 3 fonts
+  in the widget extension. LNK-07 step 1 on the IPA: URL types `qariah-beta` and `exp+qariah-beta` only;
+  `BayaanURLScheme` `qariah-beta`.
+- **Android:** Play internal versionCode 3718, Edit `09834643063813610754` committed, QF prelive, built from `16372e7d`.
+  The widget-font guard: 2 fonts in the AAB. The Play global versionCode floor is now 3718, so a future
+  `hotfix/3.2.0-anr-splash` build must derive above 3718.
+- **Stamp (Step 14b):** `fixed-in:3718` on #532, #535, #555, #557, #603, #680; ledger lines in
+  `docs/operations/triage-state.md`; 3718 is in `engagement.buildsToWatch`.
 
 ## External writes
 
@@ -107,5 +116,5 @@ BUILDS_DETAIL
 - qariah-ops-console PR #25 merged and deployed to production (deployment `146c8451`, 2026-10-26).
 - GitHub: PRs #662 and #592 merged; #536, #452, #453 closed; 6 issues closed (v1-only Play crashes); finding comments on
   #593, #594, #601, #677, #678, #603, #350; draft PRs #699, #700; landing PR Qariah/qariah-landingpage#8.
-- BETA_WRITES
+- TestFlight `com.qariah.app.beta` 3718 and Play internal 3718 (above); `fixed-in:3718` labels and comments on six issues.
 - No R2 write, no upstream post, no production change.
