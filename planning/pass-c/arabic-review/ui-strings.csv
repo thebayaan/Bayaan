@@ -869,3 +869,5 @@ data/onboardingPages.ts (mushaf, translations, themes, indopak, downloads, playl
 data/onboardingPages.ts:73, :83",Follow Along / Listen to Memorize (titles),المتابعة مع التلاوة / الاستماع للحفظ,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
 299,Z. Same as an upstream key: no review needed,"home:home.continueListening
 components/RecitersView.tsx (continue-listening row)",Continue Listening,متابعة الاستماع,Qariah code uses the same English as this upstream key. Reuse the key; the Arabic is upstream's,upstream,,
+373,P. Proposed new strings,"qariah:mushafSettings.arabicOnly (NEW)
+components/mushaf/ArabicOnlySwitch.tsx (the switch at the top of Mushaf Settings)",Arabic text only,النص العربي فقط,"Added in Sprint 51 Task 21 (#680); nobody reviewed it. The switch at the top of Mushaf Settings hides the translation, the transliteration and word by word. The Arabic joins two upstream strings: ""النص العربي"" (sheets:copy.arabic) and ""فقط"" (settings:mushafSettings.hafsOnlyFont).",medium,,

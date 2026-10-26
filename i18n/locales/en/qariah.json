@@ -378,6 +378,9 @@
       "body": "Arabic, Home Screen widgets and new recitations. Tap to see what's new."
     }
   },
+  "mushafSettings": {
+    "arabicOnly": "Arabic text only"
+  },
   "countries": {
     "DZ": "Algeria",
     "AU": "Australia",
