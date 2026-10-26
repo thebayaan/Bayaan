@@ -150,6 +150,7 @@ import {
 import {RECITERS, type Reciter} from '@/data/reciterData';
 import {SURAHS} from '@/data/surahData';
 import type {Track} from '@/types/audio';
+import {isFromPlaylist, markPlaylistTracks} from '../queueSource'; // @ai Qariah (PLY-13)
 
 /** How the next replace() of the fake player ends. */
 type LoadFailure = 'throw' | 'error-status' | 'silent';
@@ -591,6 +592,22 @@ describe('restoreSession — the saved queue is the session (each entry point)',
 
     expect(queueIds()).toEqual(['reciter-b-11', 'reciter-a-7']);
     await expectTapOnPlayPlaysShownTrack(p, 18);
+  });
+
+  // @ai Qariah (PLY-13): the playlist mark stops the next-surah step after a restart too.
+  it('E6b: a one-surah playlist play -> after a restart, the restored track keeps the playlist mark', async () => {
+    startFirstSession();
+    await usePlayerStore
+      .getState()
+      .updateQueue(markPlaylistTracks([catalogTrack('reciter-a', 7)]), 0);
+    progressTick(18);
+    await usePlayerStore.getState().pause();
+
+    await restartAndRestore();
+
+    const {tracks} = usePlayerStore.getState().queue;
+    expect(tracks.map(t => t.id)).toEqual(['reciter-a-7']);
+    expect(isFromPlaylist(tracks[0])).toBe(true);
   });
 
   it('E7: the user cleared the recent tracks (RecitersView) after a play -> the shown track plays', async () => {

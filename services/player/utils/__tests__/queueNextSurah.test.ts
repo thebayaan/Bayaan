@@ -61,6 +61,7 @@ jest.mock('@/store/networkStore', () => ({
 }));
 
 import {queueNextSurah} from '../queueNextSurah';
+import {markPlaylistTracks} from '../queueSource';
 
 function rewayah(id: string, surahList: number[]) {
   return {id, reciter_id: 'r1', surah_list: surahList};
@@ -112,6 +113,23 @@ describe('queueNextSurah (#557)', () => {
       name: 'Reciter Two',
       rewayat: [rewayah('r2-hafs', ALL_SURAHS)],
     };
+  });
+
+  it('a one-surah user playlist stops (PLY-13): its track carries the playlist mark', async () => {
+    setQueue(markPlaylistTracks([track('78')]));
+
+    await expect(queueNextSurah()).resolves.toBe(false);
+
+    expect(mockCreateTrack).not.toHaveBeenCalled();
+    expect(mockState.addToQueue).not.toHaveBeenCalled();
+  });
+
+  it('a playlist queue stops also when the user added a surah to it (PLY-13)', async () => {
+    setQueue([...markPlaylistTracks([track('1')]), track('2')]);
+
+    await expect(queueNextSurah()).resolves.toBe(false);
+
+    expect(mockState.addToQueue).not.toHaveBeenCalled();
   });
 
   it('a one-surah play continues: it appends the next surah, built by createTrack', async () => {
