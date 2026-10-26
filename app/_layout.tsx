@@ -57,16 +57,12 @@ import {SheetManager} from 'react-native-actions-sheet';
 import {showToast} from '@/utils/toastUtils';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
 import {USE_GLASS} from '@/hooks/useGlassProps';
-import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
 import * as ScreenOrientation from 'expo-screen-orientation';
 // Qariah: the Qariah-only imports sit in this one block (TECH_DEBT #243).
 import {AuthTelemetry} from '@/services/analytics/AuthTelemetry';
 import {createQariahPostHogClient} from '@/services/analytics/qariahPostHogClient';
-import {
-  qariahSentryOptions,
-  initQariahSentryScope,
-} from '@/services/diagnostics/qariahSentryOptions';
+import {initSentry} from '@/services/diagnostics/sentryInit';
 import {whenColdStartDeepLinkKnown} from '@/services/diagnostics/deepLinkColdStartReplay';
 import {markMushafRestoreHandled} from '@/services/mushafRestoreSignal';
 import {QariahRootEffects} from '@/components/QariahRootEffects';
@@ -100,54 +96,9 @@ void SystemUI.setBackgroundColorAsync(
 
 const analyticsEnabled = process.env.EXPO_PUBLIC_ANALYTICS_ENABLED !== 'false';
 
-// Narrows the `any`-typed expoConfig.extra.version without an `as` cast.
-function isVersionInfo(
-  value: unknown,
-): value is {semanticVersion: string; buildNumber: string | number} {
-  if (value == null || typeof value !== 'object') return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.semanticVersion === 'string' &&
-    (typeof v.buildNumber === 'string' || typeof v.buildNumber === 'number')
-  );
-}
-
-if (analyticsEnabled) {
-  // Explicit release + dist tagging. Android events were landing with no
-  // release (`release: None`), so crashes/ANRs couldn't be tied to a build.
-  // Derive both from the build-time version injected into
-  // expoConfig.extra.version by scripts/generate-version.js — reliable on both
-  // platforms, unlike Sentry's native auto-detection. `undefined` is a safe
-  // no-op (Sentry falls back to auto-detect), so a missing manifest can't
-  // regress the current behavior.
-  const rawVersion: unknown = Constants.expoConfig?.extra?.version;
-  const versionInfo = isVersionInfo(rawVersion) ? rawVersion : undefined;
-  const appId =
-    Constants.expoConfig?.ios?.bundleIdentifier ??
-    Constants.expoConfig?.android?.package;
-  // Require appId too — without it the template literal would stringify
-  // `undefined` into the release name (e.g. "undefined@2.2.1+935"). Falling
-  // back to an undefined release is the safe no-op (Sentry auto-detects).
-  const sentryRelease =
-    versionInfo != null && appId != null
-      ? `${appId}@${versionInfo.semanticVersion}+${versionInfo.buildNumber}`
-      : undefined;
-  const sentryDist =
-    versionInfo?.buildNumber != null
-      ? String(versionInfo.buildNumber)
-      : undefined;
-
-  Sentry.init({
-    dsn: process.env.EXPO_PUBLIC_SENTRY_DSN ?? '',
-    tracesSampleRate: 0.2,
-    enableAutoSessionTracking: true,
-    release: sentryRelease,
-    dist: sentryDist,
-    // Qariah: the Qariah options win (services/diagnostics/qariahSentryOptions.ts).
-    ...qariahSentryOptions(),
-  });
-  initQariahSentryScope();
-}
+// Qariah (TECH_DEBT #287): upstream's Sentry.init block moved to services/diagnostics/sentryInit.ts,
+// which entry.ts also calls for the headless Android Auto root. Once per process.
+initSentry();
 
 // Qariah (ANR hotfix v2): create the PostHog client at module scope, before React mounts.
 const posthogClient = createQariahPostHogClient(analyticsEnabled);
