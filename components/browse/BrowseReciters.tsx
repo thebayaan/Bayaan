@@ -31,7 +31,11 @@ import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {createTracksForReciter} from '@/utils/track';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {getSurahById} from '@/services/dataService';
-import {formatAyahRange, getSurahMetadataSync} from '@/utils/surahMetadata';
+import {
+  completeRecitationsFirst,
+  formatAyahRange,
+  getSurahMetadataSync,
+} from '@/utils/surahMetadata';
 import {expandPlayerSheet} from '@/services/player/sheetRef';
 import {reciterImages} from '@/utils/reciterImages';
 import Header from '@/components/Header';
@@ -396,7 +400,8 @@ export default function BrowseReciters({
         });
       }
     }
-    return rows;
+    // Complete recitations first, then the partial ones (#532).
+    return completeRecitationsFirst(rows, surahId);
   }, [filteredReciters, surahId]);
 
   const handleRecitationPress = useCallback(
