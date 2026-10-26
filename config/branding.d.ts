@@ -418,6 +418,13 @@ export interface QariahBranding extends Branding {
 
   /** RFC-011: the number of "Continue Reading" hero cards (1 = one card). Clamped to [1, 10] at read time. */
   continueReadingHistorySize?: number;
+
+  /**
+   * GitHub #557: when the queue ends (no repeat), play the next surah by the same reciter and rewayah,
+   * skipping surahs it does not have, and stop after its last surah. Absent or false: the player stops
+   * at the end of the queue (upstream's behavior). Upstream candidate (a `Branding` field, default off).
+   */
+  continueToNextSurah?: boolean;
 }
 
 declare const branding: QariahBranding;

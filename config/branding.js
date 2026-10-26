@@ -86,6 +86,9 @@ const branding = {
   /** RFC-011: the number of Continue-Reading hero cards. Clamped to [1, 10] at read time. */
   continueReadingHistorySize: 5,
 
+  /** GitHub #557: at the end of the queue, play the next surah by the same reciter (services/player/utils/queueNextSurah.ts). */
+  continueToNextSurah: true,
+
   /** Listen-tab home-row order and visibility (upstream PR #260). The array order is the visual order. */
   homeRowConfig: [
     // ----- Visible rows -----
