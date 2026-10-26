@@ -20,7 +20,6 @@ const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
 
 interface NowPlayingIndicatorProps {
   isPlaying: boolean;
-  // eslint-disable-next-line react/no-unused-prop-types -- no caller passes it; the bars take the colors of getRandomColors (TECH_DEBT #35)
   color?: string;
   barCount?: number;
   gap?: number;

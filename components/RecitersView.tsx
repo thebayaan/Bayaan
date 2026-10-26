@@ -128,7 +128,6 @@ const MemoizedFlatList = React.memo(
     onPlaylistPress?: (playlist: UserPlaylist) => void;
     onCountryPress?: (country: CountryInfo) => void;
     showAdhkarTile?: boolean;
-    // eslint-disable-next-line react/no-unused-prop-types -- not read, but a new theme re-renders this memoized row (TECH_DEBT #35)
     theme: Theme;
   }) => (
     <RtlRowFlatList
