@@ -175,21 +175,21 @@ agent over each lane's commits, commit by commit.
 **Change:** First find what "Arabic only" means in the reader today (the translation/reading-aid toggle, `showTranslation`, the view modes) and where it lives. Then make it reachable in one obvious place from the reader (for example a labelled toggle at the top of the reader settings). If this needs a product or layout choice beyond that, stop and report BLOCKED with two options.
 **Acceptance:** tsc; an RNTL test of the toggle if one is added.
 **Functional acceptance:** `queued for Tier 2`. **Test cases:** MSH, ROT.
-- [ ] Task 21
+- [x] Task 21
 
 ### Task 22: The app says "Qariahs" (GitHub #535)
 **Story:** S51.2 · **Files:** `i18n/overrides/en.json`, `i18n/locales/en/qariah.json`; never an upstream locale file
 **Change:** Override every English string that says "Reciter"/"Reciters"/"reciter(s)" in the UI with "Qariah"/"Qariahs" (keep case). List each overridden key in the commit body. Do not change the Arabic here: write the list of keys whose Arabic needs the new word into `planning/pass-c/arabic-review/` (Task 23 makes the pack).
 **Acceptance:** the i18n tests; a scan that no English UI string still says "reciter" (allow-list the exceptions with a reason).
 **Functional acceptance:** jest + `queued for Tier 2` (screenshots of Listen, Search, a profile). **Test cases:** I18N-08, I18N-09, LST, SRC, RCP, PLY.
-- [ ] Task 22
+- [x] Task 22
 
 ### Task 23: One Arabic review pack (TECH_DEBT #308)
 **Story:** S51.1 · **Files:** `planning/pass-c/arabic-review/sprint-51-pack.*` (follow the format of the existing pack)
 **Change:** Collect only the Arabic that no reviewer saw: the #308 items (Samia Mubarak's name and bio, the unreviewed UI strings) and the #535 keys. One file the owner's reviewer can read in one sitting, with the English beside each line.
 **Acceptance:** the file exists; each row names its key and file.
 **Functional acceptance:** doc. **Test cases:** none.
-- [ ] Task 23
+- [x] Task 23
 
 ## Lane N — notifications and links
 
