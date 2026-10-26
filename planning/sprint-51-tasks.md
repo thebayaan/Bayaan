@@ -138,35 +138,35 @@ agent over each lane's commits, commit by commit.
 **Change:** The row must fit the width of its container in the sidebar layout (find the fixed width or the window-width read; size from the container).
 **Acceptance:** tsc; an RNTL test if the width is a prop.
 **Functional acceptance:** `queued for Tier 2` (iPad Pro 13-inch simulator: the "More options" button is on screen, English and Arabic). **Test cases:** RCP, DEV-03, UPG-07.
-- [ ] Task 16
+- [x] Task 16
 
 ### Task 17: The Arabic sticky title keeps its first letter (TECH_DEBT #351)
 **Story:** S51.1 · **Files:** the reciter-profile sticky header
 **Change:** Fix the truncation so the start of an RTL name stays (for example `numberOfLines={1}` with `ellipsizeMode="tail"` and the right `writingDirection`/alignment).
 **Acceptance:** tsc.
 **Functional acceptance:** `queued for Tier 2` (Android, Arabic UI, Anwar Mansour's profile). **Test cases:** RCP, I18N.
-- [ ] Task 17
+- [x] Task 17
 
 ### Task 18: The iPad sidebar shows the Qariah mark (TECH_DEBT #355)
 **Story:** S51.1 · **Files:** `components/tablet/TabletSidebar.tsx`, `config/branding.js` + `config/branding.d.ts`
 **Change:** Read the sidebar logo from a branding seam (an image source from `assets/branding/_source/qariah-logo-short-transparent.png` or an existing branding field); keep Bayaan's `LogoIcon` as the upstream default. Run `upstream-first-refactor-check` (a `branding.sidebarLogo` seam is generic).
 **Acceptance:** tsc; `bash scripts/check-branding.sh`; `config/__tests__/branding-invariants.test.ts`.
 **Functional acceptance:** `queued for Tier 2` (iPad simulator screenshot). **Test cases:** FLG, DEV-03, ROT-04, ROT-06, UPG-07.
-- [ ] Task 18
+- [x] Task 18
 
 ### Task 19: iPad player controls get accessibility labels (TECH_DEBT #339)
 **Story:** S51.1 · **Files:** `components/player/v2/TabletPlayer.tsx`, `components/tablet/TabletPlayerReciterColumn.tsx`, `components/tablet/TabletPlayerControlsColumn.tsx`
 **Change:** Give each control the same label (and i18n key) as the phone player (Sprint 50 Task 20).
 **Acceptance:** an RNTL test that finds each control by label.
 **Functional acceptance:** RNTL. **Test cases:** PLY, DEV-03.
-- [ ] Task 19
+- [x] Task 19
 
 ### Task 20: The mini player shows the reciter photo (TECH_DEBT #356)
 **Story:** S51.1 · **Files:** `components/player/v2/MiniPlayer/index.tsx`, `components/player/v2/FloatingPlayer/index.tsx`
 **Change:** Pass the reciter's `imageUrl` to `ReciterImage`, as the full player does.
 **Acceptance:** an RNTL test that the image gets the URL.
 **Functional acceptance:** RNTL + `queued for Tier 2` (screenshot of the mini player). **Test cases:** PLY.
-- [ ] Task 20
+- [x] Task 20
 
 ## Lane M — Mushaf and wording
 
@@ -253,7 +253,7 @@ agent over each lane's commits, commit by commit.
 **Change:** For each issue: read the Sentry event (build, OS, device, stack, breadcrumbs), decide v1 or v2 lineage and whether the build is still served. Fix only a clear root cause in a separate commit with a test; otherwise post the finding on the issue and label it.
 **Acceptance:** a finding on each issue.
 **Functional acceptance:** per fix. **Test cases:** per fix (MSH, ROT, RCP).
-- [ ] Task 31
+- [x] Task 31
 
 ### Task 32: Investigate the pink madd stroke (GitHub #350)
 **Story:** S51.5 · **Files:** the Mushaf glyph renderer (read first)
