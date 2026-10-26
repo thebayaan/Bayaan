@@ -298,10 +298,10 @@ agent over each lane's commits, commit by commit.
 
 ### Task 39: Merge the Sprint 49 records PR #662 (R2 keep)
 Merge `qariah-main` into `docs/sprint-49-records` (no force-push), resolve the conflicts, run `node scripts/ci-local.mjs --pr`, merge with `--merge`.
-- [ ] Task 39
+- [x] Task 39
 
 ### Task 40: Merge the hygiene PR #592 after a local check
-- [ ] Task 40
+- [x] Task 40
 
 ### Task 41: Close the stale crash issues
 Read `docs/operations/triage-state.md`; close only the issues its rules allow (for example no event for N days on a build that is no longer served), with a comment each.
