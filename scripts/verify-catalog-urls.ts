@@ -7,6 +7,9 @@
  * (see services/audio/*): `${rewayat.server}/${paddedSurahNumber}.mp3`. The
  * server URL is a per-rewaya base path (with trailing slash) and the file
  * name is a 3-digit zero-padded surah number.
+ * Qariah (TECH_DEBT #346): the URL comes from the app's own builder, so a
+ * partial upload with `audio_path: 'suffixed'` is checked at its suffixed
+ * file. See scripts/lib/catalog-audio-url.ts.
  *
  * Why this exists:
  *   HEAD-200 with Content-Type: audio/mpeg is necessary but NOT sufficient.
@@ -33,6 +36,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as https from 'https';
 import * as http from 'http';
+import type {SurahMetadata} from '../data/reciterData';
+import {catalogAudioUrl} from './lib/catalog-audio-url'; // Qariah (TECH_DEBT #346)
 
 interface Rewayat {
   id?: string;
@@ -40,6 +45,7 @@ interface Rewayat {
   server: string;
   surah_list: (number | null)[] | null;
   surah_total?: number;
+  surah_metadata?: SurahMetadata[];
 }
 
 interface Reciter {
@@ -70,12 +76,6 @@ function parseArgs() {
 
 function pad3(n: number): string {
   return String(n).padStart(3, '0');
-}
-
-function audioUrl(server: string, surah: number): string {
-  // Tolerate servers with or without trailing slash.
-  const trimmed = server.endsWith('/') ? server.slice(0, -1) : server;
-  return `${trimmed}/${pad3(surah)}.mp3`;
 }
 
 function pickClient(url: string): typeof https | typeof http {
@@ -234,7 +234,7 @@ async function main() {
           reciterName: reciter.name,
           rewayatName: rewayat.name,
           surah,
-          url: audioUrl(rewayat.server, surah),
+          url: catalogAudioUrl(rewayat, surah),
         });
       }
     }
