@@ -121,6 +121,47 @@ async function pauseForEmptyQueue(): Promise<number> {
   return opId;
 }
 
+// @ai-start TECH_DEBT #276
+/**
+ * The URL to load for a queued track, or null to keep the queued URL. A queued URL can go stale while
+ * the track waits (a deleted download, a stream host that the catalog retired). It must be synchronous:
+ * an await before loadTrack() would open a window in which play() sees no running load.
+ * restoreSession registers it; with no resolver (the default) the queued URL loads, as before.
+ */
+export type TrackUrlResolver = (track: Track) => string | null;
+let trackUrlResolver: TrackUrlResolver | null = null;
+
+export function setTrackUrlResolver(resolver: TrackUrlResolver | null): void {
+  trackUrlResolver = resolver;
+}
+
+/**
+ * The track at `index` with its playable URL. A new URL also goes into the queue, so that
+ * holdsSource() of the shown track matches the loaded source: into the store when `tracks` is the
+ * store's queue, else into the caller's own copy (removeFromQueue writes that copy after the load).
+ */
+function playableTrackAt(tracks: Track[], index: number): Track {
+  const queued = tracks[index];
+  let url: string | null = null;
+  try {
+    url = trackUrlResolver?.(queued) ?? null;
+  } catch {
+    url = null;
+  }
+  if (!url || url === queued.url) return queued;
+  const track = {...queued, url};
+  const {queue} = usePlayerStore.getState();
+  if (queue.tracks === tracks) {
+    const updated = [...tracks];
+    updated[index] = track;
+    usePlayerStore.setState({queue: {...queue, tracks: updated}});
+  } else {
+    tracks[index] = track;
+  }
+  return track;
+}
+// @ai-end
+
 // @ai-start
 /** The result of loadTrackAtIndex. `false`: superseded. 'loaded': loaded and did not play. */
 type LoadOutcome = false | 'loaded' | 'played';
@@ -149,8 +190,7 @@ async function loadTrackAtIndex(
   startAt: number | (() => number) = 0,
   autoPlay = false,
 ): Promise<LoadOutcome> {
-  const track = tracks[index];
-  if (!track?.url) {
+  if (!tracks[index]?.url) {
     if (__DEV__) console.warn('[PlayerStore] No track at index:', index);
     // Not superseded — nothing was loaded, but the caller's op is still the
     // current one, so let it finalize its loading flags as before.
@@ -160,6 +200,7 @@ async function loadTrackAtIndex(
   // Claim the op: any older load still awaiting the network is now stale
   // (last legitimate operation wins — matches the optimistic-set ordering).
   const opId = ++playOpId;
+  const track = playableTrackAt(tracks, index); // @ai TECH_DEBT #276: no await before loadTrack()
 
   if (__DEV__)
     console.log('[PlayerStore] Loading track:', {
@@ -285,9 +326,12 @@ export const usePlayerStore = create<PlayerStoreState>()(
               );
               if (!loaded) return; // superseded by cleanup()/a newer load
             }
+            // @ai The load can give the shown track a new URL (TECH_DEBT #276): check the queue's URL now.
+            const shownUrl = get().queue.tracks[get().queue.currentIndex]?.url;
             if (
               get().playback.state !== 'loading' ||
-              !expoAudioService.holdsSource(shown.url)
+              !shownUrl ||
+              !expoAudioService.holdsSource(shownUrl)
             ) {
               // A pause during the wait, or the load failed: no play.
               settleNoPlay();

@@ -108,6 +108,13 @@ jest.mock('@/services/downloadService', () => ({
   removeDownload: jest.fn(),
 }));
 
+// @ai TECH_DEBT #276: the synchronous file check when a queued track loads.
+// A file exists unless a test puts it in mockMissingFiles.
+const mockMissingFiles = new Set<string>();
+jest.mock('expo-file-system', () => ({
+  File: jest.fn((uri: string) => ({exists: !mockMissingFiles.has(uri)})),
+}));
+
 jest.mock('@/utils/artworkUtils', () => ({
   getReciterArtwork: (r: {id: string}) => `artwork:${r.id}`,
 }));
@@ -383,6 +390,7 @@ beforeEach(async () => {
     .mocked(FileSystem.getInfoAsync)
     .mockResolvedValue({exists: true, isDirectory: false} as never);
   mockRecitations.splice(0);
+  mockMissingFiles.clear(); // @ai TECH_DEBT #276
   expoAudioService.reset();
   usePlayerStore.getState().reset();
   useRecentlyPlayedStore.getState().reset();
@@ -835,6 +843,109 @@ describe('restoreSession — local files (the real URL builder and download stor
     // The file check runs for the current track only.
     expect(FileSystem.getInfoAsync).toHaveBeenCalledTimes(1);
   });
+
+  // @ai-start TECH_DEBT #276: the other restored tracks get the same file check and URL rebuild as
+  // the current track, when they load.
+  const STALE_HOST = 'https://retired.example.test/rw-a/019.mp3';
+
+  /** Play [18 (stream), 19] in the first session, then the user deletes the download of 19. */
+  async function queueThenDeleteDownload(): Promise<void> {
+    useDownloadStore.setState({
+      downloads: [download('reciter-a', 19, 'rw-a', 'a-19.mp3')],
+    });
+    startFirstSession();
+    await usePlayerStore
+      .getState()
+      .updateQueue(
+        [
+          catalogTrack('reciter-a', 18),
+          downloadedTrack(19, 'a-19.mp3', 'rw-a'),
+        ],
+        0,
+      );
+    await usePlayerStore.getState().pause();
+    // The delete removes the record and the file.
+    useDownloadStore.setState({downloads: []});
+    mockMissingFiles.add('file:///container-new/Documents/a-19.mp3');
+  }
+
+  it('D1: a download deleted after the play -> Next streams that surah, and the queue shows the stream URL', async () => {
+    await queueThenDeleteDownload();
+
+    const p = await restartAndRestore();
+    await usePlayerStore.getState().skipToNext();
+
+    expect(p.sources).toEqual([cdnUrl('rw-a', 18), cdnUrl('rw-a', 19)]);
+    expect(shownTrack()?.url).toBe(cdnUrl('rw-a', 19));
+    expect(usePlayerStore.getState().playback.state).toBe('playing');
+  });
+
+  it('D2: a stream host that the catalog retired -> Next loads the URL that the catalog gives now', async () => {
+    startFirstSession();
+    await usePlayerStore
+      .getState()
+      .updateQueue(
+        [
+          catalogTrack('reciter-a', 18),
+          catalogTrack('reciter-a', 19, STALE_HOST),
+        ],
+        0,
+      );
+    await usePlayerStore.getState().pause();
+
+    const p = await restartAndRestore();
+    await usePlayerStore.getState().skipToNext();
+
+    expect(p.sources).toEqual([cdnUrl('rw-a', 18), cdnUrl('rw-a', 19)]);
+    expect(shownTrack()?.url).toBe(cdnUrl('rw-a', 19));
+  });
+
+  it('D3: after Next loaded a new URL, Pause then Play resumes the same source (no second load)', async () => {
+    await queueThenDeleteDownload();
+    const p = await restartAndRestore();
+    await usePlayerStore.getState().skipToNext();
+    await usePlayerStore.getState().pause();
+
+    await usePlayerStore.getState().play();
+
+    expect(p.replace).toHaveBeenCalledTimes(2);
+    expect(usePlayerStore.getState().playback.state).toBe('playing');
+  });
+
+  it('D4: removing the current track makes the deleted download current -> it streams, and the queue keeps the stream URL', async () => {
+    await queueThenDeleteDownload();
+    const p = await restartAndRestore();
+
+    await usePlayerStore.getState().removeFromQueue([0]);
+
+    expect(p.sources).toEqual([cdnUrl('rw-a', 18), cdnUrl('rw-a', 19)]);
+    expect(usePlayerStore.getState().queue.tracks.map(t => t.url)).toEqual([
+      cdnUrl('rw-a', 19),
+    ]);
+  });
+
+  it('D5: a download whose file still exists keeps its local file at Next', async () => {
+    useDownloadStore.setState({
+      downloads: [download('reciter-a', 19, '', 'a-19.mp3')],
+    });
+    startFirstSession();
+    await usePlayerStore
+      .getState()
+      .updateQueue(
+        [catalogTrack('reciter-a', 18), downloadedTrack(19, 'a-19.mp3', '')],
+        0,
+      );
+    await usePlayerStore.getState().pause();
+
+    const p = await restartAndRestore();
+    await usePlayerStore.getState().skipToNext();
+
+    expect(p.sources).toEqual([
+      cdnUrl('rw-a', 18),
+      'file:///container-new/Documents/a-19.mp3',
+    ]);
+  });
+  // @ai-end
 });
 
 describe('playerStore.play() — the shown track has no source (TECH_DEBT #271)', () => {
