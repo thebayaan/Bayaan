@@ -1,0 +1,571 @@
+﻿#,Section,Key / where it appears (file:line),English,Suggested Arabic,Notes / alternatives,Confidence,Reviewer: approved? (Y/N),Reviewer: correction,"Reviewer: word for ""Qariah(s)"""
+1,"A. Decide first: the Arabic word for ""Qariah(s)""","glossary.csv rows 1-3
+i18n/overrides/ar.json common:terms.reciter / common:terms.reciters",Qariah / Qariahs (one woman reciter / women reciters),القارئة / القارئات,"The English now says ""Qariah"" and ""Qariahs"" where it said ""Reciter"" and ""Reciters"" (owner decision on #535). The Arabic already uses the feminine words of glossary rows 1 and 2, which the reviewer approved, so the draft keeps them. Write another word in the last column only if the Arabic should change; section E then gets it in every row. Note: the app name is قارئة (brand) / تطبيق قارئة (in a sentence) (glossary row 3, README decision 1), the same word.",high,,,
+2,B. Not reviewed: Samia Mubarak (TECH_DEBT #308),"reciter-names.csv row 68
+id: 553d737c-6633-4ccc-811b-ff1759ac8cd6
+slug: samia-mubarak
+assets/data/catalog.json (proposed field name_arabic)",Samia Mubarak,سامية مبارك,reciter-names.csv row 68. Added in Sprint 47 (the reciter joined the catalog after the pack was drafted). Standard transliteration of an Arabic name. Not reviewed by the owner's reviewer. Live in R2 catalog v89 and the bundled catalog.,high,,,
+3,B. Not reviewed: Samia Mubarak (TECH_DEBT #308),"reciter-bios.csv row 63
+slug: samia-mubarak
+assets/data/catalog.json bio_en (proposed field bio_ar); shown by ReciterHeader/index.tsx:130","Hafidha, Ijaza, Quran Teacher",حافظة، حاصلة على إجازة، معلّمة قرآن,"reciter-bios.csv row 63. Built from shared bio terms: the same English term gets the same Arabic in every bio. Added in Sprint 47 (the reciter joined the catalog after the pack was drafted). ""Hafidha"" is another spelling of ""Hafitha"" (glossary row 40). Not reviewed by the owner's reviewer. Live in R2 catalog v89 and the bundled catalog.",high,,,
+4,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 300
+qariah:list.two (NEW)
+components/auth/V1RestoreModal.tsx (the v1 restore count list)",{{first}} and {{second}},{{first}} و{{second}},"ui-strings.csv row 300 (P. Proposed new strings). Added in Sprint 47 Task 6 (not in the reviewed workbook). A list of two items. Hermes has no Intl.ListFormat, so the app joins lists with these three keys. The Arabic attaches و to the last item.",high,,,
+5,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 301
+qariah:list.more (NEW)
+components/auth/V1RestoreModal.tsx (the v1 restore count list)","{{first}}, {{second}}",{{first}}، {{second}},ui-strings.csv row 301 (P. Proposed new strings). Added in Sprint 47 Task 6. Joins every item before the last in a list of three or more. The Arabic comma is ،.,high,,,
+6,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 302
+qariah:list.last (NEW)
+components/auth/V1RestoreModal.tsx (the v1 restore count list)","{{items}}, and {{last}}",{{items}}، و{{last}},"ui-strings.csv row 302 (P. Proposed new strings). Added in Sprint 47 Task 6. Adds the last item of a list of three or more. The English keeps the Qariah wording before Sprint 47 (""a, b, and c"").",high,,,
+7,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 303
+qariah:onboarding.getStarted (NEW)
+app/onboarding/index.tsx:61",Get started,لنبدأ,"ui-strings.csv row 303 (P. Proposed new strings). Added in Sprint 47 Task 6. Qariah's welcome button says ""Get started""; upstream settings:onboarding.getStarted says ""Get Started"" on upstream's own screens. The Arabic is upstream's.",high,,,
+8,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 304
+qariah:onboarding.welcomeHeadline (NEW)
+app/onboarding/index.tsx:46",Hear the Qurʾan in her voice.,القرآن بصوتها.,"ui-strings.csv row 304 (P. Proposed new strings). Added in Sprint 47 Task 6. The welcome screen headline: row 169 (qariah:onboarding.tagline) with its full stop, as the English had it. The What's New page subtitle keeps row 169 without one.",high,,,
+9,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 305
+qariah:reciter.readMore (NEW)
+components/reciter-profile/components/ReciterHeader/index.tsx:168",Read more,اقرأ المزيد,"ui-strings.csv row 305 (P. Proposed new strings). Added in the Sprint 47 Task 6 review. The bio toggle used upstream's sheets:rewayatInfo.readMore, whose English is lowercase (""read more"") next to ""Show less"". The Arabic is upstream's for that key.",high,,,
+10,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 306
+sheets:mushafPlayer.reciterPickerSubtitle
+upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciters with verse-by-verse audio,قارئات يدعمن التشغيل آيةً بآية,ui-strings.csv row 306 (U. Upstream strings: feminine override). Added in the Sprint 47 Task 6 review. Upstream Arabic: قرّاء يدعمون التشغيل آيةً بآية (masculine). Shown under the feminine title of the Mushaf reciter picker.,high,,,
+11,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 307
+qariah:reciter.downloadAllA11y (NEW)
+components/reciter-profile/components/ActionButtons/index.tsx:73",Download all surahs,تنزيل جميع السور,ui-strings.csv row 307 (P. Proposed new strings). Added after Sprint 47 (TECH_DEBT #311). An accessibility label of the Download All button; upstream has the English text and no key. Download term as upstream common:actions.download (تنزيل).,high,,,
+12,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 308
+qariah:reciter.cancelDownloadAllA11y (NEW)
+components/reciter-profile/components/ActionButtons/index.tsx:73",Cancel downloading all surahs,إلغاء تنزيل جميع السور,ui-strings.csv row 308 (P. Proposed new strings). Added after Sprint 47 (TECH_DEBT #311). An accessibility label of the Download All button; upstream has the English text and no key. Download term as upstream common:actions.download (تنزيل).,high,,,
+13,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 309
+qariah:reciter.allDownloadedA11y (NEW)
+components/reciter-profile/components/ActionButtons/index.tsx:73",All surahs downloaded,تم تنزيل جميع السور,ui-strings.csv row 309 (P. Proposed new strings). Added after Sprint 47 (TECH_DEBT #311). An accessibility label of the Download All button; upstream has the English text and no key. Download term as upstream common:actions.download (تنزيل).,high,,,
+14,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 310
+qariah:languages.english (NEW)
+i18n/qariahCatalog.ts getTranslationLanguageName",English,الإنجليزية,"ui-strings.csv row 310 (P. Proposed new strings). Added after Sprint 47 (TECH_DEBT #304). A catalog Reciter.translation value on the translation cards, the Browse title and the reciter chip (الترجمة {{language}}"").""",high,,,
+15,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 311
+qariah:languages.spanish (NEW)
+i18n/qariahCatalog.ts getTranslationLanguageName",Spanish,الإسبانية,"ui-strings.csv row 311 (P. Proposed new strings). Added after Sprint 47 (TECH_DEBT #304). A catalog Reciter.translation value on the translation cards, the Browse title and the reciter chip (الترجمة {{language}}"").""",high,,,
+16,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 312
+qariah:languages.russian (NEW)
+i18n/qariahCatalog.ts getTranslationLanguageName",Russian,الروسية,"ui-strings.csv row 312 (P. Proposed new strings). Added after Sprint 47 (TECH_DEBT #304). A catalog Reciter.translation value on the translation cards, the Browse title and the reciter chip (الترجمة {{language}}"").""",high,,,
+17,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 313
+qariah:a11y.playRecitation (NEW)
+components/cards/RecitationCard.tsx",Play {{surah}} by {{reciter}},تشغيل سورة {{surah}} بصوت {{reciter}},"ui-strings.csv row 313 (P. Proposed new strings). Added in Sprint 48 Task 9. The accessibility label of a recitation card on the ""Newly Added"" Listen row. The wording of upstream home:randomHero.playing (""تشغيل سورة {{surah}} بصوت {{reciter}}""); بصوت is the same for a woman or a man.",high,,,
+18,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 314
+qariah:a11y.playRecitationRange (NEW)
+components/cards/RecitationCard.tsx","Play {{surah}}, {{range}}, by {{reciter}}",تشغيل سورة {{surah}}، {{range}}، بصوت {{reciter}},"ui-strings.csv row 314 (P. Proposed new strings). Added in Sprint 48 Task 9. The accessibility label of a recitation card on the ""Newly Added"" Listen row. The wording of upstream home:randomHero.playing (""تشغيل سورة {{surah}} بصوت {{reciter}}""); بصوت is the same for a woman or a man. A partial recording: {{range}} is qariah:ayahRange.single or .range (for example ""الآيات {{from}}–{{to}}""). The Arabic comma is ،.",high,,,
+19,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 315
+qariah:settings.screens.notifications (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (header); app/(tabs)/(d.settings)/index.tsx (the Settings row title)",Notifications,الإشعارات,"ui-strings.csv row 315 (P. Proposed new strings). Added in Sprint 48 Task 17. The title of the new Notifications page and of its row in Settings, APP & DATA. The same word as qariah:notifications.title (السماح بالإشعارات …).",high,,,
+20,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 316
+qariah:settings.notifications.rowDesc (NEW)
+app/(tabs)/(d.settings)/index.tsx (the Settings row description)",Choose the notifications you get,اختر الإشعارات التي تصلك,ui-strings.csv row 316 (P. Proposed new strings). Added in Sprint 48 Task 17. The description under the Notifications row in Settings. Imperative as the other row descriptions (اختر …).,high,,,
+21,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 317
+qariah:settings.notifications.typesSection (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (section header)",Notification types,أنواع الإشعارات,ui-strings.csv row 317 (P. Proposed new strings). Added in Sprint 48 Task 17. The section header above the five switches. The app shows it in capitals in English; Arabic has no capitals.,high,,,
+22,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 318
+qariah:settings.notifications.followedRecitation (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch title)",New from qariahs you follow,الجديد من قارئاتك المفضّلات,"ui-strings.csv row 318 (P. Proposed new strings). Added in Sprint 48 Task 17. The switch of the type followed_recitation. In Qariah a reciter that you ""follow"" is a reciter in your Favorite Reciters list, so the Arabic names that list (upstream overrides: القارئات المفضّلات). Alternative: الجديد من القارئات اللواتي تتابعهنّ.",medium,,,
+23,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 319
+qariah:settings.notifications.followedRecitationDesc (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch description)",When one of your favorite qariahs adds a recitation,عند إضافة تلاوة جديدة لإحدى قارئاتك المفضّلات,"ui-strings.csv row 319 (P. Proposed new strings). Added in Sprint 48 Task 17. The Arabic uses the verbal noun (إضافة), so no verb has to agree with the reciter.",high,,,
+24,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 320
+qariah:settings.notifications.newRecitation (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch title)",New recitations,التلاوات الجديدة,ui-strings.csv row 320 (P. Proposed new strings). Added in Sprint 48 Task 17. The switch of the type new_recitation (any reciter).,high,,,
+25,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 321
+qariah:settings.notifications.newRecitationDesc (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch description)",When {{appName}} adds a new recitation,عند إضافة تلاوة جديدة إلى تطبيق {{appName}},ui-strings.csv row 321 (P. Proposed new strings). Added in Sprint 48 Task 17. The app name inside a sentence takes تطبيق before it (README decision 1).,high,,,
+26,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 322
+qariah:settings.notifications.kahfFriday (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch title)",Friday Al-Kahf reminder,تذكير سورة الكهف يوم الجمعة,ui-strings.csv row 322 (P. Proposed new strings). Added in Sprint 48 Task 17. The switch of the type kahf_friday. Upstream content: سورة الكهف … يوم الجمعة. Alternative: تذكير الجمعة بسورة الكهف.,high,,,
+27,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 323
+qariah:settings.notifications.kahfFridayDesc (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch description)","Each Friday morning, a reminder to listen to Surah Al-Kahf",تذكير صباح كل جمعة بالاستماع إلى سورة الكهف,"ui-strings.csv row 323 (P. Proposed new strings). Added in Sprint 48 Task 17. The reminder fires each Friday at 09:00 local time (scheduler.ts), so the text says ""morning"", not the hour.",high,,,
+28,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 324
+qariah:settings.notifications.continueListening (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch title)",Continue listening,متابعة الاستماع,ui-strings.csv row 324 (P. Proposed new strings). Added in Sprint 48 Task 17. The switch of the type continue_listening. The Arabic is upstream home:home.continueListening (متابعة الاستماع).,high,,,
+29,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 325
+qariah:settings.notifications.continueListeningDesc (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch description)","A few days after you last listened, a reminder to continue where you stopped",تذكير بمتابعة الاستماع من حيث توقفت، بعد بضعة أيام من آخر استماع,"ui-strings.csv row 325 (P. Proposed new strings). Added in Sprint 48 Task 17. The notice fires 3 days after the last play (scheduler.ts); the text says ""a few days"", so a change of the delay needs no new text. The Arabic comma is ،.",high,,,
+30,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 326
+qariah:settings.notifications.whatsNew (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch title)",New features,الميزات الجديدة,ui-strings.csv row 326 (P. Proposed new strings). Added in Sprint 48 Task 17. The switch of the type whats_new (the S48.8 announcement of a new build).,high,,,
+31,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 327
+qariah:settings.notifications.whatsNewDesc (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (switch description)",When an update brings new features,عند صدور تحديث يضم ميزات جديدة,ui-strings.csv row 327 (P. Proposed new strings). Added in Sprint 48 Task 17.,high,,,
+32,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 328
+qariah:settings.notifications.permissionOff (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (the banner when the system permission is off)",Notifications are off for {{appName}} in your phone settings.,الإشعارات معطّلة لتطبيق {{appName}} في إعدادات هاتفك.,"ui-strings.csv row 328 (P. Proposed new strings). Added in Sprint 48 Task 17. معطّلة (turned off), not محظورة (blocked, qariah:notifications.body): the user turned them off, or did not allow them yet. The button under it is qariah:common.openSettings (فتح الإعدادات) or qariah:settings.notifications.allow.",high,,,
+33,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 329
+qariah:settings.notifications.allow (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (the banner button when the system can still ask)",Allow notifications,السماح بالإشعارات,ui-strings.csv row 329 (P. Proposed new strings). Added in Sprint 48 Task 17. The banner button that shows the system dialog (iOS before the first answer; Android 13+ before the second denial). The words of qariah:notifications.title (السماح بالإشعارات …).,high,,,
+34,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 330
+qariah:onboarding.release_3_3.arabicTitle (NEW)
+data/qariahReleasePages.ts (update page 1, title)",Qariah in Arabic,تطبيق قارئة بالعربية,"ui-strings.csv row 330 (P. Proposed new strings). Added in Sprint 48 Task 18. An update page (updateOnly; shown after the upgrade to 3.3.0, a draft version). README decision 1: ""تطبيق قارئة"", because ""قارئة بالعربية"" alone reads as ""a reciter in Arabic"". Upstream's own page title is content:onboarding.arabic.title (الآن بالعربية).",high,,,
+35,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 331
+qariah:onboarding.release_3_3.arabicBody (NEW)
+data/qariahReleasePages.ts (update page 1, text)","Most of the app is now in Arabic, with a right-to-left layout and the qariahs' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language.",أصبح معظم التطبيق متاحًا بالعربية، بتخطيط من اليمين إلى اليسار، مع أسماء القارئات ونبذاتهنّ بالعربية. يتبع لغة هاتفك، ويمكنك تغييرها في أي وقت من الإعدادات › اللغة.,"ui-strings.csv row 331 (P. Proposed new strings). Added in Sprint 48 Task 18. The second sentence follows upstream content:onboarding.arabic.description (… ويمكنك تغييرها في أي وقت من الإعدادات › اللغة). نبذة (bio) as in qariah:reciter.expandBio. ""Most of the app"", not ""the whole app"": some upstream and native text is not in Arabic yet. English changed 2026-10-20 (review of 9d285bd7): re-review this Arabic.",high,,,
+36,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 332
+qariah:onboarding.release_3_3.widgetsTitle (NEW)
+data/qariahReleasePages.ts (update page 2, title)",Home Screen Widgets,أدوات مصغّرة للشاشة الرئيسية,"ui-strings.csv row 332 (P. Proposed new strings). Added in Sprint 48 Task 18. Upstream's term for widgets: الأدوات المصغّرة (content:onboarding.widgets.title); ""شاشتك الرئيسية"" for the Home Screen, as in upstream content:onboarding.widgets.description. Alternative: ""الأدوات المصغّرة"".",high,,,
+37,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 333
+qariah:onboarding.release_3_3.widgetsBody (NEW)
+data/qariahReleasePages.ts (update page 2, text)","Add Qariah widgets to your Home Screen on iPhone and Android: continue listening or reading, play a surah, and see the ayah of the day.",أضف الأدوات المصغّرة لتطبيق قارئة إلى شاشتك الرئيسية على iPhone وAndroid: تابع الاستماع أو القراءة، وشغّل سورة، واطّلع على آية اليوم.,"ui-strings.csv row 333 (P. Proposed new strings). Added in Sprint 48 Task 18. The four Home Screen widgets that Qariah ships (config/nativeWidgets.config.js): Continue Listening, Continue Reading, Quick Surah, Ayah of the Day. ""آية اليوم"" as in upstream. iPhone and Android stay in Latin script (brand names).",high,,,
+38,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 334
+qariah:onboarding.release_3_3.recitationsTitle (NEW)
+data/qariahReleasePages.ts (update page 3, title)",New Recitations,تلاوات جديدة,"ui-strings.csv row 334 (P. Proposed new strings). Added in Sprint 48 Task 18. Indefinite, as a page title. The switch of row 320 is the definite ""التلاوات الجديدة"".",high,,,
+39,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 335
+qariah:onboarding.release_3_3.recitationsBody (NEW)
+data/qariahReleasePages.ts (update page 3, text)","The Newly Added Recitations row on the Listen tab now shows the newest recitations: the surah, the qariah and the range of a partial recitation.",يعرض صف «التلاوات المضافة حديثًا» في تبويب الاستماع الآن أحدث التلاوات: السورة، والقارئة، ونطاق الآيات في التلاوة الجزئية.,"ui-strings.csv row 335 (P. Proposed new strings). Added in Sprint 48 Task 18. «أُضيفت حديثًا» = qariah:homeRows.newlyAdded; الاستماع = qariah:tabs.listen; ""الآيات"" as in qariah:ayahRange.range. ""تبويب الاستماع"" (the Listen tab); alternative: ""صفحة الاستماع"". The page does not name the notifications (controller decision 2026-10-20), so the old row 336 (the text for the notifications holdout) is removed. English changed 2026-10-20 (review of 9d285bd7): re-review this Arabic. 2026-10-20: the row is renamed ""Newly Added Recitations"" (row 364), so the quoted title changed: re-review this Arabic.",medium,,,
+40,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 337
+qariah:announcement.2026-10-sprint48.title (NEW)
+config/qariahAnnouncement.ts (the ""new features"" notification, title)",New in this update,الجديد في هذا التحديث,"ui-strings.csv row 337 (P. Proposed new strings). Added in Sprint 48 Task 18. The title of the S48.8 notification (type whats_new). The system shows the app name above it, so the title does not repeat the name. Keep it short (about 40 characters at most).",high,,,
+41,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 338
+qariah:announcement.2026-10-sprint48.body (NEW)
+config/qariahAnnouncement.ts (the ""new features"" notification, text)","Arabic, Home Screen widgets and new recitations. Tap to see what's new.",التطبيق بالعربية، وأدوات مصغّرة للشاشة الرئيسية، وتلاوات جديدة. اضغط لمعرفة الجديد.,"ui-strings.csv row 338 (P. Proposed new strings). Added in Sprint 48 Task 18. A tap opens the app; after the upgrade, the update pages (rows 330–335) show. ""التطبيق بالعربية"" (the app in Arabic), not ""العربية"" alone (the language). اضغط as in upstream (اضغط لتشغيل السورة). Keep it short (about 100 characters at most).",high,,,
+42,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 339
+qariah:settings.notifications.readFailed (NEW)
+app/(tabs)/(d.settings)/notifications.tsx (the line above the switches when the stored choices cannot be read)",We could not read your notification choices. Try again later.,تعذّرت قراءة اختياراتك للإشعارات. حاول مرة أخرى لاحقًا.,ui-strings.csv row 339 (P. Proposed new strings). Added in the Sprint 48 Task 17 review. The switches stay disabled while this line shows. The words of qariah:data.cannotRead (تعذّرت قراءة الملف) and qariah:data.tryLater (حاول مرة أخرى لاحقًا).,high,,,
+43,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 340
+qariah:notifications.followedRecitation.title (NEW)
+services/notifications/scheduler.ts (the notice of one new recitation of a favorite reciter, title)",New from {{reciterName}},جديد من {{reciterName}},"ui-strings.csv row 340 (P. Proposed new strings). Added in Sprint 48 Task 16. The title of the followed_recitation notice (type 1: a reciter in your Favorite Reciters list). {{reciterName}} is the reciter name in the app language (getReciterDisplayName). Indefinite, as a title (row 334). Alternative: تلاوة جديدة بصوت {{reciterName}}. Keep it short (about 40 characters at most).",high,,,
+44,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 341
+qariah:notifications.followedRecitation.body (NEW)
+services/notifications/scheduler.ts (the same notice, text)",Surah {{surahName}} is ready to listen.,سورة {{surahName}} متاحة الآن للاستماع.,"ui-strings.csv row 341 (P. Proposed new strings). Added in Sprint 48 Task 16. {{surahName}} is the surah name in the app language (getSurahDisplayName: الكهف in Arabic), so سورة goes before it, as in row 313. A tap plays the recitation.",high,,,
+45,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 342
+qariah:notifications.followedRecitation.bodyRange (NEW)
+services/notifications/scheduler.ts (the same notice for a partial recording, text)","Surah {{surahName}}, ayahs {{from}}–{{to}}, is ready to listen.",سورة {{surahName}}، الآيات {{from}}–{{to}}، متاحة الآن للاستماع.,"ui-strings.csv row 342 (P. Proposed new strings). Added in Sprint 48 Task 16. A partial recording names its ayah range. ""الآيات {{from}}–{{to}}"" as in qariah:ayahRange.range. The Arabic comma is ،.",high,,,
+46,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 343
+qariah:notifications.followedRecitationSummary.title (NEW)
+services/notifications/scheduler.ts (the summary of 2 or more new recitations of favorite reciters, title)",New from your favorite qariahs,الجديد من قارئاتك المفضّلات,ui-strings.csv row 343 (P. Proposed new strings). Added in Sprint 48 Task 16. The same Arabic as the switch of row 318. A tap opens the Listen tab.,high,,,
+47,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 344
+qariah:notifications.followedRecitationSummary.body (NEW)
+services/notifications/scheduler.ts (the same summary, text; plural on the count, always 2 or more)","{n} new recitation, including {{reciterName}}. / {n} new recitations, including {{reciterName}}.","zero: —
+one: تلاوة جديدة بصوت {{reciterName}}.
+two: تلاوتان جديدتان، منهما تلاوة بصوت {{reciterName}}.
+few: {{count}} تلاوات جديدة، منها تلاوة بصوت {{reciterName}}.
+many: {{count}} تلاوة جديدة، منها تلاوة بصوت {{reciterName}}.
+other: {{count}} تلاوة جديدة، منها تلاوة بصوت {{reciterName}}.","ui-strings.csv row 344 (P. Proposed new strings). Added in Sprint 48 Task 16. Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. The summary shows for 2 or more new recitations, so zero and one never show. {{reciterName}} is the reciter of the newest recitation. منها تلاوة بصوت … = ""among them a recitation by …"" (the English ""including …"").",medium,,,
+48,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 345
+qariah:notifications.newRecitation.title (NEW)
+services/notifications/scheduler.ts (the notice of one new recitation of any reciter, title)",New recitation,تلاوة جديدة,"ui-strings.csv row 345 (P. Proposed new strings). Added in Sprint 48 Task 16. The title of the new_recitation notice (type 2). Indefinite, as row 334.",high,,,
+49,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 346
+qariah:notifications.newRecitation.body (NEW)
+services/notifications/scheduler.ts (the same notice, text)",Surah {{surahName}} by {{reciterName}}.,سورة {{surahName}} بصوت {{reciterName}}.,ui-strings.csv row 346 (P. Proposed new strings). Added in Sprint 48 Task 16. بصوت as in row 313 (the same for a woman or a man). A tap plays the recitation.,high,,,
+50,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 347
+qariah:notifications.newRecitation.bodyRange (NEW)
+services/notifications/scheduler.ts (the same notice for a partial recording, text)","Surah {{surahName}}, ayahs {{from}}–{{to}}, by {{reciterName}}.",سورة {{surahName}}، الآيات {{from}}–{{to}}، بصوت {{reciterName}}.,"ui-strings.csv row 347 (P. Proposed new strings). Added in Sprint 48 Task 16. The order of row 314 (the surah, the range, the reciter). The Arabic comma is ،.",high,,,
+51,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 348
+qariah:notifications.newRecitationSummary.title (NEW)
+services/notifications/scheduler.ts (the summary of 2 or more new recitations, title)",New recitations,تلاوات جديدة,ui-strings.csv row 348 (P. Proposed new strings). Added in Sprint 48 Task 16. The same Arabic as row 334. A tap opens the Listen tab.,high,,,
+52,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 349
+qariah:notifications.newRecitationSummary.body (NEW)
+services/notifications/scheduler.ts (the same summary, text; plural on the count, always 2 or more)",{n} new recitation on {{appName}}. / {n} new recitations on {{appName}}.,"zero: —
+one: تلاوة جديدة في تطبيق {{appName}}.
+two: تلاوتان جديدتان في تطبيق {{appName}}.
+few: {{count}} تلاوات جديدة في تطبيق {{appName}}.
+many: {{count}} تلاوة جديدة في تطبيق {{appName}}.
+other: {{count}} تلاوة جديدة في تطبيق {{appName}}.","ui-strings.csv row 349 (P. Proposed new strings). Added in Sprint 48 Task 16. Plural: give the six forms as i18next keys _zero, _one, _two, _few, _many, _other. The summary shows for 2 or more, so zero and one never show. The app name inside a sentence takes تطبيق before it (README decision 1). The notice also passes {{reciterName}} (the newest reciter); this text does not use it.",high,,,
+53,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 350
+qariah:notifications.kahfFriday.title (NEW)
+services/notifications/scheduler.ts (the Friday Al-Kahf reminder, title)",It's Friday,اليوم الجمعة,"ui-strings.csv row 350 (P. Proposed new strings). Added in Sprint 48 Task 16. The reminder fires each Friday at 09:00 local time. Alternative: جمعة مباركة (""Blessed Friday"", a common greeting; it adds a meaning that the English does not have).",medium,,,
+54,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 351
+qariah:notifications.kahfFriday.body (NEW)
+services/notifications/scheduler.ts (the Friday Al-Kahf reminder, text)",Listen to Surah Al-Kahf.,استمع إلى سورة الكهف.,ui-strings.csv row 351 (P. Proposed new strings). Added in Sprint 48 Task 16. A tap opens the recitations of surah 18 (Browse by Surah). The imperative as in rows 333 and 338. سورة الكهف as upstream content.,high,,,
+55,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 352
+qariah:notifications.continueListening.title (NEW)
+services/notifications/scheduler.ts (the """"continue listening"""" notice, title)",Continue listening,متابعة الاستماع,ui-strings.csv row 352 (P. Proposed new strings). Added in Sprint 48 Task 16. The same Arabic as row 324 (upstream home:home.continueListening).,high,,,
+56,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 353
+qariah:notifications.continueListening.body (NEW)
+services/notifications/scheduler.ts (the """"continue listening"""" notice, text)",Surah {{surahName}} by {{reciterName}} is waiting for you.,سورة {{surahName}} بصوت {{reciterName}} بانتظارك.,ui-strings.csv row 353 (P. Proposed new strings). Added in Sprint 48 Task 16. The track of the last play. The notice fires 3 days after the last play; a tap restores the session. بانتظارك (is waiting for you); alternative: في انتظارك.,high,,,
+57,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 354
+qariah:notifications.channels.followedRecitation (NEW)
+services/notifications/expoNotifier.ts (the Android notification category in the system settings)",New from qariahs you follow,الجديد من قارئاتك المفضّلات,ui-strings.csv row 354 (P. Proposed new strings). Added in Sprint 48 Task 16. The name of the Android notification channel of followed_recitation (Settings › Apps › Qariah › Notifications). The same text as the switch of row 318.,medium,,,
+58,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 355
+qariah:notifications.channels.newRecitation (NEW)
+services/notifications/expoNotifier.ts (the Android notification category in the system settings)",New recitations,التلاوات الجديدة,ui-strings.csv row 355 (P. Proposed new strings). Added in Sprint 48 Task 16. The channel of new_recitation. The same text as the switch of row 320.,high,,,
+59,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 356
+qariah:notifications.channels.kahfFriday (NEW)
+services/notifications/expoNotifier.ts (the Android notification category in the system settings)",Friday Al-Kahf reminder,تذكير سورة الكهف يوم الجمعة,ui-strings.csv row 356 (P. Proposed new strings). Added in Sprint 48 Task 16. The channel of kahf_friday. The same text as the switch of row 322.,high,,,
+60,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 357
+qariah:notifications.channels.continueListening (NEW)
+services/notifications/expoNotifier.ts (the Android notification category in the system settings)",Continue listening,متابعة الاستماع,ui-strings.csv row 357 (P. Proposed new strings). Added in Sprint 48 Task 16. The channel of continue_listening. The same text as the switch of row 324.,high,,,
+61,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 358
+qariah:notifications.channels.whatsNew (NEW)
+services/notifications/expoNotifier.ts (the Android notification category in the system settings)",New features,الميزات الجديدة,ui-strings.csv row 358 (P. Proposed new strings). Added in Sprint 48 Task 16. The channel of whats_new. The same text as the switch of row 326.,high,,,
+62,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 360
+qariah:notifications.softPrompt.allow (NEW)
+components/notifications/NotificationSoftPrompt.tsx (the card button that shows the system dialog)",Allow,السماح,ui-strings.csv row 360 (P. Proposed new strings). Added in Sprint 48 Task 16. The button of the iOS card; the system dialog follows. Android shows row 363 and common:actions.ok (حسنًا) instead. The word of row 329 (السماح بالإشعارات).,high,,,
+63,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 361
+qariah:notifications.softPrompt.title (NEW)
+components/notifications/NotificationSoftPrompt.tsx (the title of the notification card, iOS and Android)",Notifications from {{appName}},إشعارات تطبيق {{appName}},"ui-strings.csv row 361 (P. Proposed new strings). Added 2026-10-20 (owner: the card names every type). The card lists the five types under this title, with the switch titles of rows 318, 320, 322, 324 and 326. Replaces row 359. ""تطبيق {{appName}}"" as in README decision 1 (the name inside a phrase); alternative: ""إشعارات {{appName}}"".",medium,,,
+64,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 362
+qariah:notifications.softPrompt.footer (NEW)
+components/notifications/NotificationSoftPrompt.tsx (the line under the list of types)",You choose which ones you get in Settings.,يمكنك اختيار الإشعارات التي تصلك من الإعدادات.,"ui-strings.csv row 362 (P. Proposed new strings). Added 2026-10-20. ""الإعدادات"" = the Settings tab (qariah:tabs.settings). ""التي تصلك"" as in row 328 (اختر الإشعارات التي تصلك).",high,,,
+65,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 363
+qariah:notifications.softPrompt.choose (NEW)
+components/notifications/NotificationSoftPrompt.tsx (Android: the card button that opens Settings → Notifications)",Choose notifications,اختيار الإشعارات,"ui-strings.csv row 363 (P. Proposed new strings). Added 2026-10-20. Android only: the card asks for nothing (Android asks at the first launch); this button opens the Notifications page. The other button is common:actions.ok (حسنًا). Verbal noun, as row 360 (السماح).",high,,,
+66,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 364
+qariah:homeRows.newlyAddedRecitations (NEW)
+components/listen/NewlyAddedRecitationsRow.tsx (the Listen row title)",Newly Added Recitations,التلاوات المضافة حديثًا,"ui-strings.csv row 364 (P. Proposed new strings). Added 2026-10-20 (owner renamed the row). Row 27 (أُضيفت حديثًا) stays for the reciter row, which is off. ""التلاوات"" as in row 320 (التلاوات الجديدة). Alternative: ""تلاوات أُضيفت حديثًا"".",medium,,,
+67,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 365
+qariah:a11y.player.previous (NEW)
+components/player/v2/PlayerContent/PlaybackControls/Controls.tsx (the screen-reader label of the previous-track button of the full player)",Previous,السابق,"ui-strings.csv row 365 (P. Proposed new strings). Added in Sprint 50 Task 20 (VoiceOver and TalkBack labels of the full player). The partner of upstream common:actions.next (التالي), which labels the next-track button. Masculine, as التالي. Not reviewed by a native speaker yet (#308).",high,,,
+68,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 366
+qariah:a11y.player.skipBack (NEW)
+components/player/v2/PlayerContent/PlaybackControls/Controls.tsx (the screen-reader label of the button that goes back 15 seconds)",Skip back {{seconds}} seconds,الرجوع {{seconds}} ثانية,"ui-strings.csv row 366 (P. Proposed new strings). Added in Sprint 50 Task 20. {{seconds}} is always 15 (SEEK_INTERVAL), in the digits of the app language (localizeDigits), so ثانية (singular after 11–99) is correct. If the interval changes to 3–10, this needs a plural key. Alternative: ترجيع {{seconds}} ثانية. Not reviewed by a native speaker yet (#308).",medium,,,
+69,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 367
+qariah:a11y.player.skipForward (NEW)
+components/player/v2/PlayerContent/PlaybackControls/Controls.tsx (the screen-reader label of the button that goes forward 15 seconds)",Skip forward {{seconds}} seconds,التقدّم {{seconds}} ثانية,"ui-strings.csv row 367 (P. Proposed new strings). Added in Sprint 50 Task 20. The partner of row 366, with the same number rule. Alternative: تقديم {{seconds}} ثانية. Not reviewed by a native speaker yet (#308).",medium,,,
+70,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 368
+qariah:a11y.player.position (NEW)
+components/player/v2/PlayerContent/PlaybackControls/ProgressBar.tsx (the screen-reader label of the playback slider of the full player)",Playback position,موضع التشغيل,ui-strings.csv row 368 (P. Proposed new strings). Added in Sprint 50 Task 20. The system reads the slider value after this label. التشغيل as in upstream reader:playerBar.playbackOptions (خيارات التشغيل). Not reviewed by a native speaker yet (#308).,medium,,,
+71,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 369
+qariah:a11y.player.repeatOff (NEW)
+components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode that the screen reader says after ""Repeat"": no repeat)",Off,معطّل,ui-strings.csv row 369 (P. Proposed new strings). Added in Sprint 50 Task 20. The label of the button is upstream sheets:verseActions.repeat (تكرار); this value follows it. The same Arabic as upstream settings:mushafSettings.off. Not reviewed by a native speaker yet (#308).,high,,,
+72,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 370
+qariah:a11y.player.repeatQueue (NEW)
+components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: the whole queue repeats)",Queue,قائمة الانتظار,"ui-strings.csv row 370 (P. Proposed new strings). Added in Sprint 50 Task 20. The same Arabic as upstream common:terms.queue, the label of the queue button beside it. Not reviewed by a native speaker yet (#308).",high,,,
+73,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 371
+qariah:a11y.player.repeatTrack (NEW)
+components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: the current recitation repeats)",Current recitation,التلاوة الحالية,ui-strings.csv row 371 (P. Proposed new strings). Added in Sprint 50 Task 20. التلاوة as in rows 345 and 364. Alternative: هذه التلاوة. Not reviewed by a native speaker yet (#308).,medium,,,
+74,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 372
+qariah:a11y.player.positionValue (NEW)
+components/player/v2/PlayerContent/PlaybackControls/ProgressBar.tsx (iOS: the value that VoiceOver says after the slider label ""Playback position"")",{{position}} of {{duration}},{{position}} من {{duration}},"ui-strings.csv row 372 (P. Proposed new strings). Added in Sprint 50 (review follow-up of Task 20). {{position}} and {{duration}} are times such as 1:23 and 4:56, in the digits of the app language. The same pattern as upstream home:adhkar.position ({{current}} من {{total}}). Not reviewed by a native speaker yet (#308).",high,,,
+75,C. Not reviewed: app text added after the workbook,"ui-strings.csv row 373
+qariah:mushafSettings.arabicOnly (NEW)
+components/mushaf/ArabicOnlySwitch.tsx (the switch at the top of Mushaf Settings)",Arabic text only,النص العربي فقط,"ui-strings.csv row 373 (P. Proposed new strings). Added in Sprint 51 Task 21 (#680); nobody reviewed it. The switch at the top of Mushaf Settings hides the translation, the transliteration and word by word. The Arabic joins two upstream strings: ""النص العربي"" (sheets:copy.arabic) and ""فقط"" (settings:mushafSettings.hafsOnlyFont).",medium,,,
+76,D. Not reviewed in place: native strings the generator placed,"%@ · Juz %lld
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",%@ · Juz %lld,%@ · الجزء %lld,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+77,D. Not reviewed in place: native strings the generator placed,"A new ayah every day, in Digital Khatt.
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)","A new ayah every day, in Digital Khatt.",آية جديدة كل يوم، بخط Digital Khatt.,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+78,D. Not reviewed in place: native strings the generator placed,"Ayah
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Ayah,الآية,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+79,D. Not reviewed in place: native strings the generator placed,"Ayah %lld of %lld
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Ayah %lld of %lld,الآية %lld من %lld,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+80,D. Not reviewed in place: native strings the generator placed,"Ayah of the Day
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Ayah of the Day,آية اليوم,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+81,D. Not reviewed in place: native strings the generator placed,"Choose the surah this control plays.
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Choose the surah this control plays.,اختر السورة التي يشغّلها هذا الزر.,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+82,D. Not reviewed in place: native strings the generator placed,"Continue Listening
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Continue Listening,متابعة الاستماع,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+83,D. Not reviewed in place: native strings the generator placed,"Continue Reading
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Continue Reading,متابعة القراءة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+84,D. Not reviewed in place: native strings the generator placed,"Continue reading
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Continue reading,تابع القراءة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+85,D. Not reviewed in place: native strings the generator placed,"Fourth surah
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Fourth surah,السورة الرابعة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+86,D. Not reviewed in place: native strings the generator placed,"Open %@
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Open %@,افتح تطبيق قارئة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+87,D. Not reviewed in place: native strings the generator placed,"Open %@ to set up
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Open %@ to set up,افتح تطبيق قارئة للإعداد,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+88,D. Not reviewed in place: native strings the generator placed,"Page %lld
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Page %lld,صفحة %lld,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+89,D. Not reviewed in place: native strings the generator placed,"Pause
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Pause,إيقاف مؤقت,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+90,D. Not reviewed in place: native strings the generator placed,"Pause Recitation
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Pause Recitation,إيقاف التلاوة مؤقتًا,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+91,D. Not reviewed in place: native strings the generator placed,"Pauses the recitation playing in Bayaan.
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Pauses the recitation playing in Qariah.,يوقف التلاوة الجارية في تطبيق قارئة مؤقتًا.,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+92,D. Not reviewed in place: native strings the generator placed,"Pick up where you left off.
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Pick up where you left off.,تابع من حيث توقفت.,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+93,D. Not reviewed in place: native strings the generator placed,"Play
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Play,تشغيل,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+94,D. Not reviewed in place: native strings the generator placed,"Play ${surah}
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Play ${surah},تشغيل ${surah},scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+95,D. Not reviewed in place: native strings the generator placed,"Play %@
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Play %@,تشغيل %@,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+96,D. Not reviewed in place: native strings the generator placed,"Play Reciter
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Play Qariah,تشغيل قارئة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+97,D. Not reviewed in place: native strings the generator placed,"Play Surah
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Play Surah,تشغيل سورة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+98,D. Not reviewed in place: native strings the generator placed,"Play a chosen surah with your default reciter.
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Play a chosen surah with your default qariah.,شغّل سورة تختارها بصوت قارئتك الافتراضية.,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+99,D. Not reviewed in place: native strings the generator placed,"Play a favorite surah in one tap.
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Play a favorite surah in one tap.,شغّل سورتك المفضلة بلمسة واحدة.,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+100,D. Not reviewed in place: native strings the generator placed,"Play a surah in one tap.
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Play a surah in one tap.,شغّل سورة بلمسة واحدة.,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+101,D. Not reviewed in place: native strings the generator placed,"Play or Pause
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Play or Pause,تشغيل أو إيقاف مؤقت,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+102,D. Not reviewed in place: native strings the generator placed,"Play or Pause Bayaan
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Play or Pause Qariah,تشغيل قارئة أو إيقافها مؤقتًا,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+103,D. Not reviewed in place: native strings the generator placed,"Play or pause your recitation.
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Play or pause your recitation.,شغّل تلاوتك أو أوقفها مؤقتًا.,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+104,D. Not reviewed in place: native strings the generator placed,"Playing
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Playing,قيد التشغيل,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+105,D. Not reviewed in place: native strings the generator placed,"Plays a surah in Bayaan with your default reciter.
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Plays a surah in Qariah with your default qariah.,يشغّل سورة في تطبيق قارئة بصوت قارئتك الافتراضية.,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+106,D. Not reviewed in place: native strings the generator placed,"Quick Surah
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Quick Surah,سورة سريعة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+107,D. Not reviewed in place: native strings the generator placed,"Reciter
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Qariah,القارئة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+108,D. Not reviewed in place: native strings the generator placed,"Resume Recitation
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Resume Recitation,استئناف التلاوة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+109,D. Not reviewed in place: native strings the generator placed,"Resumes your recitation in Bayaan, or plays your most recent surah.
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)","Resumes your recitation in Qariah, or plays your most recent surah.",يستأنف التلاوة التي كنت تستمع إليها في تطبيق قارئة، أو يشغّل آخر سورة استمعت إليها.,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+110,D. Not reviewed in place: native strings the generator placed,"Return to the page you were reading.
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Return to the page you were reading.,عُد إلى الصفحة التي كنت تقرؤها.,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+111,D. Not reviewed in place: native strings the generator placed,"Rewayah
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Rewayah,الرواية,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+112,D. Not reviewed in place: native strings the generator placed,"Second surah
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Second surah,السورة الثانية,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+113,D. Not reviewed in place: native strings the generator placed,"Start listening
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Start listening,ابدأ الاستماع,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+114,D. Not reviewed in place: native strings the generator placed,"Start reading
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Start reading,ابدأ القراءة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+115,D. Not reviewed in place: native strings the generator placed,"Surah
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Surah,السورة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+116,D. Not reviewed in place: native strings the generator placed,"Third surah
+targets/widgets/_shared/Localizable.xcstrings (iOS widgets, Live Activity, controls, App Intents)",Third surah,السورة الثالثة,scripts/native-strings-from-review.mjs placed it from native-strings.csv. Check that the Arabic fits this place: a key can serve more than one screen (%@ and %lld are the values the app fills in).,high,,,
+117,D. Not reviewed in place: native strings the generator placed,"CFBundleDisplayName
+i18n/native/ar.json (ios); Expo writes it into Info.plist (the home-screen name on iPhone)",Qariah,قارئة,native-strings.csv row 1.,high,,,
+118,D. Not reviewed in place: native strings the generator placed,"app_name
+i18n/native/ar.json (android); Expo writes it into res/values-b+ar/strings.xml (the home-screen name on Android)",Qariah,قارئة,native-strings.csv row 1.,high,,,
+119,D. Not reviewed in place: native strings the generator placed,"bayaan_widget_now_label
+i18n/native/widget-strings.json; plugins write res/values-ar/bayaan_widgets.xml (the Android widget picker)",Qariah Now,قارئة الآن,native-strings.csv rows 8-23.,high,,,
+120,D. Not reviewed in place: native strings the generator placed,"bayaan_widget_now_desc
+i18n/native/widget-strings.json; plugins write res/values-ar/bayaan_widgets.xml (the Android widget picker)",What fits this moment: listening or bedtime.,ما يناسب هذه اللحظة: الاستماع أو وقت النوم.,native-strings.csv rows 8-23.,high,,,
+121,D. Not reviewed in place: native strings the generator placed,"bayaan_widget_continue_listening_label
+i18n/native/widget-strings.json; plugins write res/values-ar/bayaan_widgets.xml (the Android widget picker)",Continue Listening,متابعة الاستماع,native-strings.csv rows 8-23.,high,,,
+122,D. Not reviewed in place: native strings the generator placed,"bayaan_widget_continue_listening_desc
+i18n/native/widget-strings.json; plugins write res/values-ar/bayaan_widgets.xml (the Android widget picker)",Resume your recitation and see what plays next.,استأنف تلاوتك واعرف ما سيُشغَّل بعدها.,native-strings.csv rows 8-23.,high,,,
+123,D. Not reviewed in place: native strings the generator placed,"bayaan_widget_continue_reading_label
+i18n/native/widget-strings.json; plugins write res/values-ar/bayaan_widgets.xml (the Android widget picker)",Continue Reading,متابعة القراءة,native-strings.csv rows 8-23.,high,,,
+124,D. Not reviewed in place: native strings the generator placed,"bayaan_widget_continue_reading_desc
+i18n/native/widget-strings.json; plugins write res/values-ar/bayaan_widgets.xml (the Android widget picker)",Return to the page you were reading.,عُد إلى الصفحة التي كنت تقرؤها.,native-strings.csv rows 8-23.,high,,,
+125,D. Not reviewed in place: native strings the generator placed,"bayaan_widget_quick_surah_label
+i18n/native/widget-strings.json; plugins write res/values-ar/bayaan_widgets.xml (the Android widget picker)",Quick Surah,سورة سريعة,native-strings.csv rows 8-23.,high,,,
+126,D. Not reviewed in place: native strings the generator placed,"bayaan_widget_quick_surah_desc
+i18n/native/widget-strings.json; plugins write res/values-ar/bayaan_widgets.xml (the Android widget picker)",Play a favorite surah in one tap.,شغّل سورتك المفضلة بلمسة واحدة.,native-strings.csv rows 8-23.,high,,,
+127,D. Not reviewed in place: native strings the generator placed,"bayaan_widget_ayah_label
+i18n/native/widget-strings.json; plugins write res/values-ar/bayaan_widgets.xml (the Android widget picker)",Ayah of the Day,آية اليوم,native-strings.csv rows 8-23.,high,,,
+128,D. Not reviewed in place: native strings the generator placed,"bayaan_widget_ayah_desc
+i18n/native/widget-strings.json; plugins write res/values-ar/bayaan_widgets.xml (the Android widget picker)","A new ayah every day, in Digital Khatt.",آية جديدة كل يوم، بخط Digital Khatt.,native-strings.csv rows 8-23.,high,,,
+129,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","collection:favoriteRecitersScreen.addReciters
+i18n/overrides/ar.json",Add Qariahs,إضافة قارئات,"Before: ""Add Reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 212 (reviewed).",reviewed,,,
+130,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","collection:favoriteRecitersScreen.emptySubtitle
+i18n/overrides/ar.json",Add qariahs to see them here,أضف قارئات ليظهرن هنا,"Before: ""Add reciters to see them here"". Arabic source: Qariah feminine override, ui-strings.csv row 211 (reviewed).",reviewed,,,
+131,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","collection:favoriteRecitersScreen.emptyTitle
+i18n/overrides/ar.json",No favorite qariahs yet,لا توجد قارئات مفضلات بعد,"Before: ""No favorite reciters yet"". Arabic source: Qariah feminine override, ui-strings.csv row 210 (reviewed).",reviewed,,,
+132,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","collection:favoriteRecitersScreen.searchPlaceholder
+i18n/overrides/ar.json",Search favorite qariahs,ابحث في القارئات المفضلات,"Before: ""Search favorite reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 213 (reviewed).",reviewed,,,
+133,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","collection:favoriteRecitersScreen.title
+i18n/overrides/ar.json",Favorite Qariahs,القارئات المفضلات,"Before: ""Favorite Reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 209 (reviewed).",reviewed,,,
+134,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","collection:reciterDownloads.empty
+i18n/overrides/ar.json",No downloads for this qariah,لا توجد تنزيلات لهذه القارئة,"Before: ""No downloads for this reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 217 (reviewed).",reviewed,,,
+135,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","collection:searchModal.emptySubtitle
+i18n/overrides/ar.json","Search playlists, qariahs, surahs, rewayat, and downloads",ابحث في قوائم التشغيل والقارئات والسور والروايات والتنزيلات,"Before: ""Search playlists, reciters, surahs, rewayat, and downloads"". Arabic source: Qariah feminine override, ui-strings.csv row 215 (reviewed).",reviewed,,,
+136,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","collection:searchModal.placeholder
+i18n/overrides/ar.json","Search playlists, qariahs, surahs, rewayat...",ابحث في قوائم التشغيل والقارئات والسور والروايات…,"Before: ""Search playlists, reciters, surahs, rewayat..."". Arabic source: Qariah feminine override, ui-strings.csv row 214 (reviewed).",reviewed,,,
+137,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","collection:searchModal.unknownReciter
+i18n/overrides/ar.json",Unknown Qariah,قارئة غير معروفة,"Before: ""Unknown Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 216 (reviewed).",reviewed,,,
+138,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","collection:systemPlaylist.noReciterMessage
+i18n/overrides/ar.json",Could not find a qariah with all surahs in this playlist. Please try a different playlist.,تعذّر العثور على قارئة لديها جميع سور قائمة التشغيل هذه. يُرجى تجربة قائمة أخرى.,"Before: ""Could not find a reciter with all surahs in this playlist. Please try a different playlist."". Arabic source: Qariah feminine override, ui-strings.csv row 219 (reviewed).",reviewed,,,
+139,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","collection:systemPlaylist.noReciterTitle
+i18n/overrides/ar.json",No Qariah Available,لا توجد قارئة متاحة,"Before: ""No Reciter Available"". Arabic source: Qariah feminine override, ui-strings.csv row 218 (reviewed).",reviewed,,,
+140,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","common:counts.reciters
+i18n/overrides/ar.json",{{count}} qariah / {{count}} qariahs,"zero: لا توجد قارئات
+one: قارئة واحدة
+two: قارئتان
+few: {{count}} قارئات
+many: {{count}} قارئة
+other: {{count}} قارئة","Before: ""{{count}} reciter / {{count}} reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 186 (reviewed).",reviewed,,,
+141,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","common:terms.reciter
+i18n/overrides/ar.json",Qariah,القارئة,"Before: ""Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 184 (reviewed).",reviewed,,,
+142,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","common:terms.reciters
+i18n/overrides/ar.json",Qariahs,القارئات,"Before: ""Reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 185 (reviewed).",reviewed,,,
+143,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","content:errors.timestampsUnavailable
+i18n/overrides/ar.json",Timestamps unavailable for this qariah on this surah. Try a different qariah.,التوقيتات غير متوفرة لهذه القارئة في هذه السورة. جرّب قارئة أخرى.,"Before: ""Timestamps unavailable for this reciter on this surah. Try a different reciter."". Arabic source: Qariah feminine override, ui-strings.csv row 208 (reviewed).",reviewed,,,
+144,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","content:onboarding.carplay.description
+i18n/locales/ar/content.json (upstream)","Play your qariahs, surahs, playlists and downloads from your car’s screen, or just ask with your voice.",شغّل قرّاءك وسورك وقوائم التشغيل والتنزيلات من شاشة سيارتك، أو اطلب ما تريد بصوتك.,"Before: ""Play your reciters, surahs, playlists and downloads from your car’s screen, or just ask with your voice."". Arabic source: upstream Arabic as it is: Qariah has no override, so check the gender of the word.",upstream,,,
+145,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","content:onboarding.highlighting.description
+i18n/locales/ar/content.json (upstream)","Each ayah highlights in sync with the recitation so you never lose your place. Available for most of your favorite qariahs, and coming to all qariahs soon.",تُظلَّل كل آية بالتزامن مع التلاوة فلا تفقد موضعك أبدًا. متاحة لمعظم قرّائك المفضلين، وقريبًا لجميع القرّاء.,"Before: ""Each ayah highlights in sync with the recitation so you never lose your place. Available for most of your favorite reciters, and coming to all reciters soon."". Arabic source: upstream Arabic as it is: Qariah has no override, so check the gender of the word.",upstream,,,
+146,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","content:systemPlaylists.selectReciters
+i18n/overrides/ar.json",Select qariahs to play,اختر القارئات للتشغيل,"Before: ""Select reciters to play"". Arabic source: Qariah feminine override, ui-strings.csv row 253 (reviewed).",reviewed,,,
+147,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:browse.browseRecitersForSurah
+i18n/overrides/ar.json",Browse Qariahs - {{surah}},تصفّح القارئات - {{surah}},"Before: ""Browse Reciters - {{surah}}"". Arabic source: Qariah feminine override, ui-strings.csv row 187 (reviewed).",reviewed,,,
+148,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:browse.recitersFound
+i18n/overrides/ar.json",{{count}} qariah found with current filters / {{count}} qariahs found with current filters,"zero: لا توجد قارئات مطابقة للفلاتر الحالية
+one: قارئة واحدة مطابقة للفلاتر الحالية
+two: قارئتان مطابقتان للفلاتر الحالية
+few: {{count}} قارئات مطابقات للفلاتر الحالية
+many: {{count}} قارئة مطابقة للفلاتر الحالية
+other: {{count}} قارئة مطابقة للفلاتر الحالية","Before: ""{{count}} reciters found with current filters"". Arabic source: Qariah feminine override, ui-strings.csv row 189 (reviewed).",reviewed,,,
+149,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:browse.searchReciters
+i18n/overrides/ar.json",Search qariahs...,ابحث عن قارئة…,"Before: ""Search reciters..."". Arabic source: Qariah feminine override, ui-strings.csv row 188 (reviewed).",reviewed,,,
+150,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:browseAllHero.labels.allReciters
+i18n/overrides/ar.json",All Qariahs,جميع القارئات,"Before: ""All Reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 195 (reviewed).",reviewed,,,
+151,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:browseAllHero.titles.allRecitersAwait
+i18n/overrides/ar.json",All Qariahs Await,جميع القارئات بانتظارك,"Before: ""All Reciters Await"". Arabic source: Qariah feminine override, ui-strings.csv row 193 (reviewed).",reviewed,,,
+152,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:browseAllHero.titles.everyReciter
+i18n/overrides/ar.json",Explore Every Qariah,استكشف جميع القارئات,"Before: ""Explore Every Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 192 (reviewed).",reviewed,,,
+153,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:browseAllHero.titles.oneTap
+i18n/overrides/ar.json","Every Qariah, One Tap",كل القارئات بلمسة واحدة,"Before: ""Every Reciter, One Tap"". Arabic source: Qariah feminine override, ui-strings.csv row 194 (reviewed).",reviewed,,,
+154,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:filters.title
+i18n/overrides/ar.json",Filter Qariahs,تصفية القارئات,"Before: ""Filter Reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 196 (reviewed).",reviewed,,,
+155,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:home.featuredReciters
+i18n/overrides/ar.json",Featured Qariahs,قارئات مميّزات,"Before: ""Featured Reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 197 (reviewed).",reviewed,,,
+156,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:randomHero.finding
+i18n/overrides/ar.json",Finding random recitations from different qariahs...,جارٍ البحث عن تلاوات عشوائية لقارئات مختلفات…,"Before: ""Finding random recitations from different reciters..."". Arabic source: Qariah feminine override, ui-strings.csv row 191 (reviewed).",reviewed,,,
+157,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:reciterBrowse.noneFound
+i18n/overrides/ar.json",No qariahs found,لم يتم العثور على قارئات,"Before: ""No reciters found"". Arabic source: Qariah feminine override, ui-strings.csv row 199 (reviewed).",reviewed,,,
+158,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:reciterBrowse.title
+i18n/overrides/ar.json",Browse Qariahs,تصفّح القارئات,"Before: ""Browse Reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 198 (reviewed).",reviewed,,,
+159,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","home:search.placeholder
+i18n/overrides/ar.json",Search surahs or qariahs,ابحث عن سورة أو قارئة,"Before: ""Search surahs or reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 190 (reviewed).",reviewed,,,
+160,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","player:reciterProfile.thisReciter
+i18n/overrides/ar.json",this qariah,هذه القارئة,"Before: ""this reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 200 (reviewed).",reviewed,,,
+161,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","reader:playback.fromBeginning
+i18n/overrides/ar.json",{{surah}} plays from the beginning without verse tracking for this qariah.,تُشغّل {{surah}} من البداية دون تتبّع الآيات لهذه القارئة.,"Before: ""{{surah}} plays from the beginning without verse tracking for this reciter."". Arabic source: Qariah feminine override, ui-strings.csv row 203 (reviewed).",reviewed,,,
+162,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","reader:playback.rangeUnplayable
+i18n/overrides/ar.json",This selection has no verses to play for this qariah. Try a different qariah or range.,لا توجد آيات قابلة للتشغيل في هذا النطاق لهذه القارئة. جرّب قارئة أخرى أو نطاقًا آخر.,"Before: ""This selection has no verses to play for this reciter. Try a different reciter or range."". Arabic source: Qariah feminine override, ui-strings.csv row 207 (reviewed).",reviewed,,,
+163,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","reader:playback.timestampsUnavailable
+i18n/overrides/ar.json",Timestamps unavailable for this qariah on this surah. Try a different qariah.,توقيت الآيات غير متاح لهذه القارئة في هذه السورة. جرّب قارئة أخرى.,"Before: ""Timestamps unavailable for this reciter on this surah. Try a different reciter."". Arabic source: Qariah feminine override, ui-strings.csv row 205 (reviewed).",reviewed,,,
+164,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","reader:playback.untracked
+i18n/overrides/ar.json",{{surah}} plays without verse highlighting for this qariah.,تُشغّل {{surah}} دون تمييز الآيات لهذه القارئة.,"Before: ""{{surah}} plays without verse highlighting for this reciter."". Arabic source: Qariah feminine override, ui-strings.csv row 204 (reviewed).",reviewed,,,
+165,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","reader:playback.verseTimingUnavailable
+i18n/overrides/ar.json",Verse-by-verse playback isn't available for this qariah on this surah. Try a different qariah.,التشغيل آيةً بآية غير متاح لهذه القارئة في هذه السورة. جرّب قارئة أخرى.,"Before: ""Verse-by-verse playback isn't available for this reciter on this surah. Try a different reciter."". Arabic source: Qariah feminine override, ui-strings.csv row 206 (reviewed).",reviewed,,,
+166,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","reader:playerBar.changeReciter
+i18n/overrides/ar.json",Change qariah,تغيير القارئة,"Before: ""Change reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 201 (reviewed).",reviewed,,,
+167,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","reader:playerBar.changeReciterButton
+i18n/overrides/ar.json",Change Qariah,تغيير القارئة,"Before: ""Change Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 202 (reviewed).",reviewed,,,
+168,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:about.commitmentBody
+i18n/overrides/ar.json","We're committed to honoring these qariahs, and the Book they recite, with the care it deserves. {{appName}} will stay a respectful, thoughtfully curated home for the Qur'an, and we'll keep adding qariahs and refining the experience, insha'Allah. Thank you for being part of this journey. May Allah accept it from us all.",نلتزم بأن نمنح هؤلاء القارئات، والكتاب الذي يتلونه، ما يستحقان من عناية وتقدير. سيبقى تطبيق {{appName}} بيتًا للقرآن الكريم يليق به، يُنتقى محتواه بعناية، وسنواصل إضافة القارئات وتحسين التجربة، إن شاء الله. شكرًا لكونك جزءًا من هذه الرحلة. تقبّل الله منا ومنكم.,"Before: ""We're committed to honoring these reciters, and the Book they recite, with the care it deserves. {{appName}} will stay a respectful, thoughtfully curated home for the Qur'an, and we'll keep adding reciters and refining the experience, insha'Allah. Thank you for being part of this journey. May Allah accept it from us all."". Arabic source: Qariah override (i18n/overrides/ar.json).",override,,,
+169,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:about.features.highQualityAudio.description
+i18n/overrides/ar.json",Crystal clear recitations from the world's best Qariahs with optimized streaming,تلاوات واضحة نقية لأفضل القارئات في العالم مع بث محسّن,"Before: ""Crystal clear recitations from the world's best Qaris with optimized streaming"". Arabic source: Qariah feminine override, ui-strings.csv row 242 (reviewed).",reviewed,,,
+170,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:about.missionBody
+i18n/overrides/ar.json","{{appName}} celebrates the recitation of the Holy Qur'an by women — contemporary and historical, gathered from across the world and across many narrations. We've brought over 60 qariahs into one calm, beautiful space, so that every listener — and especially the next generation of girls — can hear the Qur'an in a voice that feels like their own.",يحتفي تطبيق {{appName}} بتلاوة النساء للقرآن الكريم، من المعاصرات ومن الأجيال السابقة، من شتّى أنحاء العالم وبروايات متعددة. جمعنا أكثر من 60 قارئة في مساحة واحدة هادئة وجميلة، حتى يجد كل من يستمع — ولا سيما فتيات الجيل القادم — في تلاوة القرآن صوتًا يشبهه.,"Before: ""{{appName}} celebrates the recitation of the Holy Qur'an by women — contemporary and historical, gathered from across the world and across many narrations. We've brought over 60 reciters into one calm, beautiful space, so that every listener — and especially the next generation of girls — can hear the Qur'an in a voice that feels like their own."". Arabic source: Qariah override (i18n/overrides/ar.json).",override,,,
+171,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:defaultReciter.changeHeader
+i18n/overrides/ar.json",Change Default Qariah,تغيير القارئة الافتراضية,"Before: ""Change Default Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 243 (reviewed).",reviewed,,,
+172,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:defaultReciter.completeOnly
+i18n/overrides/ar.json",Only qariahs with the complete Quran are shown,تُعرض فقط القارئات اللواتي لديهن تلاوة كاملة للقرآن,"Before: ""Only reciters with the complete Quran are shown"". Arabic source: Qariah feminine override, ui-strings.csv row 245 (reviewed).",reviewed,,,
+173,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:defaultReciter.noResults
+i18n/overrides/ar.json",No qariahs found,لم يُعثر على قارئات,"Before: ""No reciters found"". Arabic source: Qariah feminine override, ui-strings.csv row 246 (reviewed).",reviewed,,,
+174,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:defaultReciter.searchPlaceholder
+i18n/overrides/ar.json",Search qariahs...,ابحث عن القارئات…,"Before: ""Search reciters..."". Arabic source: Qariah feminine override, ui-strings.csv row 244 (reviewed).",reviewed,,,
+175,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:index.items.defaultReciter.description
+i18n/overrides/ar.json",Choose your preferred qariah,اختر القارئة المفضّلة لديك,"Before: ""Choose your preferred reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 239 (reviewed).",reviewed,,,
+176,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:index.items.defaultReciter.title
+i18n/overrides/ar.json",Default Qariah,القارئة الافتراضية,"Before: ""Default Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 238 (reviewed).",reviewed,,,
+177,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:index.items.reciterChoice.description
+i18n/overrides/ar.json",Customize qariah selection,تخصيص طريقة اختيار القارئة,"Before: ""Customize reciter selection"". Arabic source: Qariah feminine override, ui-strings.csv row 241 (reviewed).",reviewed,,,
+178,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:index.items.reciterChoice.title
+i18n/overrides/ar.json",Qariah Choice,اختيار القارئة,"Before: ""Reciter Choice"". Arabic source: Qariah feminine override, ui-strings.csv row 240 (reviewed).",reviewed,,,
+179,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:layout.defaultReciter
+i18n/overrides/ar.json",Default Qariah,القارئة الافتراضية,"Before: ""Default Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 236 (reviewed).",reviewed,,,
+180,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:layout.reciterChoice
+i18n/overrides/ar.json",Qariah Choice,اختيار القارئة,"Before: ""Reciter Choice"". Arabic source: Qariah feminine override, ui-strings.csv row 237 (reviewed).",reviewed,,,
+181,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:reciterChoice.askEveryTimeDescription
+i18n/overrides/ar.json",Choose a qariah each time you play,اختر قارئة في كل مرة تشغّل فيها,"Before: ""Choose a reciter each time you play"". Arabic source: Qariah feminine override, ui-strings.csv row 248 (reviewed).",reviewed,,,
+182,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:reciterChoice.browseAll
+i18n/overrides/ar.json",Browse All Qariahs,تصفّح جميع القارئات,"Before: ""Browse All Reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 249 (reviewed).",reviewed,,,
+183,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:reciterChoice.browseAllDescription
+i18n/overrides/ar.json",Search through our complete collection of qariahs,ابحث في مجموعتنا الكاملة من القارئات,"Before: ""Search through our complete collection of reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 250 (reviewed).",reviewed,,,
+184,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:reciterChoice.subtitle
+i18n/overrides/ar.json",Choose how you want to select qariahs when playing Surahs,اختر طريقة اختيار القارئة عند تشغيل السور,"Before: ""Choose how you want to select reciters when playing Surahs"". Arabic source: Qariah feminine override, ui-strings.csv row 247 (reviewed).",reviewed,,,
+185,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:reciterChoice.useDefault
+i18n/overrides/ar.json",Use Default Qariah,استخدام القارئة الافتراضية,"Before: ""Use Default Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 251 (reviewed).",reviewed,,,
+186,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","settings:reciterChoice.useDefaultDescription
+i18n/overrides/ar.json",Always use your selected default qariah,استخدم دائمًا القارئة الافتراضية التي اخترتها,"Before: ""Always use your selected default reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 252 (reviewed).",reviewed,,,
+187,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:addToCollection.addFavoriteReciter
+i18n/overrides/ar.json",Add Favorite Qariah,إضافة قارئة مفضّلة,"Before: ""Add Favorite Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 221 (reviewed).",reviewed,,,
+188,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:favoriteReciters.title
+i18n/overrides/ar.json",Favorite Qariahs,القارئات المفضّلات,"Before: ""Favorite Reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 226 (reviewed).",reviewed,,,
+189,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:followAlong.description
+i18n/overrides/ar.json",Verse-by-verse playback is not supported by the current qariah. Try one of these qariahs instead:,القارئة الحالية لا تدعم التشغيل آيةً بآية. جرّب إحدى هؤلاء القارئات بدلًا منها:,"Before: ""Verse-by-verse playback is not supported by the current reciter. Try one of these reciters instead:"". Arabic source: Qariah feminine override, ui-strings.csv row 220 (reviewed).",reviewed,,,
+190,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:homeCardOptions.addReciterToFavorites
+i18n/overrides/ar.json",Add qariah to favorites,إضافة القارئة إلى المفضلة,"Before: ""Add reciter to favorites"". Arabic source: Qariah feminine override, ui-strings.csv row 233 (reviewed).",reviewed,,,
+191,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:homeCardOptions.goToReciter
+i18n/overrides/ar.json",Go to qariah,الانتقال إلى القارئة,"Before: ""Go to reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 232 (reviewed).",reviewed,,,
+192,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:homeCardOptions.removeReciterFromFavorites
+i18n/overrides/ar.json",Remove qariah from favorites,إزالة القارئة من المفضلة,"Before: ""Remove reciter from favorites"". Arabic source: Qariah feminine override, ui-strings.csv row 234 (reviewed).",reviewed,,,
+193,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:mushafPlayer.reciter
+i18n/overrides/ar.json",Qariah,القارئة,"Before: ""Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 231 (reviewed).",reviewed,,,
+194,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:mushafPlayer.reciterPickerSubtitle
+i18n/overrides/ar.json",Qariahs with verse-by-verse audio,قارئات يدعمن التشغيل آيةً بآية,"Before: ""Reciters with verse-by-verse audio"". Arabic source: Qariah feminine override, ui-strings.csv row 306 (reviewed).",reviewed,,,
+195,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:options.goToReciter
+i18n/overrides/ar.json",Go to Qariah,الانتقال إلى القارئة,"Before: ""Go to Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 230 (reviewed).",reviewed,,,
+196,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:reciterPicker.empty
+i18n/overrides/ar.json",No qariahs found,لم يُعثر على قارئات,"Before: ""No reciters found"". Arabic source: Qariah feminine override, ui-strings.csv row 229 (reviewed).",reviewed,,,
+197,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:reciterPicker.searchPlaceholder
+i18n/overrides/ar.json",Search qariahs...,ابحث عن قارئة…,"Before: ""Search reciters..."". Arabic source: Qariah feminine override, ui-strings.csv row 228 (reviewed).",reviewed,,,
+198,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:selectReciter.browseAll
+i18n/overrides/ar.json",Browse All Qariahs,تصفّح جميع القارئات,"Before: ""Browse All Reciters"". Arabic source: Qariah feminine override, ui-strings.csv row 225 (reviewed).",reviewed,,,
+199,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:selectReciter.random
+i18n/overrides/ar.json",Random Qariah,قارئة عشوائية,"Before: ""Random Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 224 (reviewed).",reviewed,,,
+200,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:selectReciter.title
+i18n/overrides/ar.json",Select Qariah,اختيار القارئة,"Before: ""Select Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 222 (reviewed).",reviewed,,,
+201,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","sheets:selectReciter.useDefault
+i18n/overrides/ar.json",Use Default Qariah,القارئة الافتراضية,"Before: ""Use Default Reciter"". Arabic source: Qariah feminine override, ui-strings.csv row 223 (reviewed).",reviewed,,,
+202,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:about.commitmentBody
+i18n/locales/ar/qariah.json (ui-strings.csv row 163)","We're committed to honoring these qariahs, and the Book they recite, with the care it deserves. Qariah will stay a respectful, thoughtfully curated home for the Qur'an, and we'll keep adding qariahs and refining the experience, insha'Allah. Thank you for being part of this journey. May Allah accept it from us all.",نلتزم بأن نمنح هؤلاء القارئات، والكتاب الذي يتلونه، ما يستحقان من عناية وتقدير. سيبقى تطبيق قارئة بيتًا للقرآن الكريم يليق به، يُنتقى محتواه بعناية، وسنواصل إضافة القارئات وتحسين التجربة، إن شاء الله. شكرًا لكونك جزءًا من هذه الرحلة. تقبّل الله منا ومنكم.,"Before: ""We're committed to honoring these reciters, and the Book they recite, with the care it deserves. Qariah will stay a respectful, thoughtfully curated home for the Qur'an, and we'll keep adding reciters and refining the experience, insha'Allah. Thank you for being part of this journey. May Allah accept it from us all."". Arabic source: ui-strings.csv row 163 (reviewed).",reviewed,,,
+203,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:about.highQualityAudioDesc
+i18n/locales/ar/qariah.json (ui-strings.csv row 164)",Crystal clear recitations from the world's best Qariahs with optimized streaming,تلاوات واضحة نقية لأفضل القارئات في العالم مع بث محسّن,"Before: ""Crystal clear recitations from the world's best Qaris with optimized streaming"". Arabic source: ui-strings.csv row 164 (reviewed).",reviewed,,,
+204,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:about.missionBody
+i18n/locales/ar/qariah.json (ui-strings.csv row 162)","Qariah celebrates the recitation of the Holy Qur'an by women — contemporary and historical, gathered from across the world and across many narrations. We've brought over 60 qariahs into one calm, beautiful space, so that every listener — and especially the next generation of girls — can hear the Qur'an in a voice that feels like their own.",يحتفي تطبيق قارئة بتلاوة النساء للقرآن الكريم، من المعاصرات ومن الأجيال السابقة، من شتّى أنحاء العالم وبروايات متعددة. جمعنا أكثر من 60 قارئة في مساحة واحدة هادئة وجميلة، حتى يجد كل من يستمع — ولا سيما فتيات الجيل القادم — في تلاوة القرآن صوتًا يشبهه.,"Before: ""Qariah celebrates the recitation of the Holy Qur'an by women — contemporary and historical, gathered from across the world and across many narrations. We've brought over 60 reciters into one calm, beautiful space, so that every listener — and especially the next generation of girls — can hear the Qur'an in a voice that feels like their own."". Arabic source: ui-strings.csv row 162 (reviewed).",reviewed,,,
+205,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:browse.recitersFound
+i18n/locales/ar/qariah.json (ui-strings.csv row 39)",{{count}} qariah found with current filters / {{count}} qariahs found with current filters,"zero: لا توجد قارئات مطابقة للفلاتر الحالية
+one: قارئة واحدة مطابقة للفلاتر الحالية
+two: قارئتان مطابقتان للفلاتر الحالية
+few: {{count}} قارئات مطابقات للفلاتر الحالية
+many: {{count}} قارئة مطابقة للفلاتر الحالية
+other: {{count}} قارئة مطابقة للفلاتر الحالية","Before: ""{{count}} reciter found with current filters / {{count}} reciters found with current filters"". Arabic source: ui-strings.csv row 39 (reviewed).",reviewed,,,
+206,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:countryCard.reciters
+i18n/locales/ar/qariah.json (ui-strings.csv row 31)",{{count}} qariah / {{count}} qariahs,"zero: لا توجد قارئات
+one: قارئة واحدة
+two: قارئتان
+few: {{count}} قارئات
+many: {{count}} قارئة
+other: {{count}} قارئة","Before: ""{{count}} reciter / {{count}} reciters"". Arabic source: ui-strings.csv row 31 (reviewed).",reviewed,,,
+207,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:counts.reciterFavorites
+i18n/locales/ar/qariah.json (ui-strings.csv row 179)",{{count}} qariah favorite / {{count}} qariah favorites,"zero: لا توجد قارئات مفضلات
+one: قارئة مفضلة واحدة
+two: قارئتان مفضلتان
+few: {{count}} قارئات مفضلات
+many: {{count}} قارئة مفضلة
+other: {{count}} قارئة مفضلة","Before: ""{{count}} reciter favorite / {{count}} reciter favorites"". Arabic source: ui-strings.csv row 179 (reviewed).",reviewed,,,
+208,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:counts.reciters
+i18n/locales/ar/qariah.json (ui-strings.csv row 175)",{{count}} qariah / {{count}} qariahs,"zero: لا توجد قارئات
+one: قارئة واحدة
+two: قارئتان
+few: {{count}} قارئات
+many: {{count}} قارئة
+other: {{count}} قارئة","Before: ""{{count}} reciter / {{count}} reciters"". Arabic source: ui-strings.csv row 175 (reviewed).",reviewed,,,
+209,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:homeRows.honored
+i18n/locales/ar/qariah.json (ui-strings.csv row 25)",Honored Qariahs,قارئات مكرَّمات,"Before: ""Honored Reciters"". Arabic source: ui-strings.csv row 25 (reviewed).",reviewed,,,
+210,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:homeRows.paradise
+i18n/locales/ar/qariah.json (ui-strings.csv row 26)",Paradise Qariahs,قارئات راحلات رحمهنّ الله,"Before: ""Paradise Reciters"". Arabic source: ui-strings.csv row 26 (reviewed).",reviewed,,,
+211,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:listenTop.finding
+i18n/locales/ar/qariah.json (ui-strings.csv row 14)",Finding random recitations from different qariahs...,جارٍ البحث عن تلاوات عشوائية لقارئات مختلفات…,"Before: ""Finding random recitations from different reciters..."". Arabic source: ui-strings.csv row 14 (reviewed).",reviewed,,,
+212,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:listenTop.reciters
+i18n/locales/ar/qariah.json (ui-strings.csv row 11)",Qariahs,القارئات,"Before: ""Reciters"". Arabic source: ui-strings.csv row 11 (reviewed).",reviewed,,,
+213,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:notifications.channels.followedRecitation
+i18n/locales/ar/qariah.json (ui-strings.csv row 354)",New from qariahs you follow,الجديد من قارئاتك المفضّلات,"Before: ""New from reciters you follow"". Arabic source: ui-strings.csv row 354 (not reviewed, also in section C).",not reviewed,,,
+214,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:notifications.followedRecitationSummary.title
+i18n/locales/ar/qariah.json (ui-strings.csv row 343)",New from your favorite qariahs,الجديد من قارئاتك المفضّلات,"Before: ""New from your favorite reciters"". Arabic source: ui-strings.csv row 343 (not reviewed, also in section C).",not reviewed,,,
+215,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:onboarding.catalogBody
+i18n/locales/ar/qariah.json (ui-strings.csv row 172)",Curated with over 60 qariahs across the world and across several narrations. And more on the way.,اخترنا بعناية أكثر من 60 قارئة من أنحاء العالم، بروايات متعددة. والمزيد في الطريق.,"Before: ""Curated with over 60 women reciters across the world and across several narrations. And more on the way."". Arabic source: ui-strings.csv row 172 (reviewed).",reviewed,,,
+216,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:onboarding.release_3_3.arabicBody
+i18n/locales/ar/qariah.json (ui-strings.csv row 331)","Most of the app is now in Arabic, with a right-to-left layout and the qariahs' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language.",أصبح معظم التطبيق متاحًا بالعربية، بتخطيط من اليمين إلى اليسار، مع أسماء القارئات ونبذاتهنّ بالعربية. يتبع لغة هاتفك، ويمكنك تغييرها في أي وقت من الإعدادات › اللغة.,"Before: ""Most of the app is now in Arabic, with a right-to-left layout and the reciters' names and bios in Arabic. It follows your phone's language, and you can change it anytime in Settings › Language."". Arabic source: ui-strings.csv row 331 (not reviewed, also in section C).",not reviewed,,,
+217,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:onboarding.release_3_3.recitationsBody
+i18n/locales/ar/qariah.json (ui-strings.csv row 335)","The Newly Added Recitations row on the Listen tab now shows the newest recitations: the surah, the qariah and the range of a partial recitation.",يعرض صف «التلاوات المضافة حديثًا» في تبويب الاستماع الآن أحدث التلاوات: السورة، والقارئة، ونطاق الآيات في التلاوة الجزئية.,"Before: ""The Newly Added Recitations row on the Listen tab now shows the newest recitations: the surah, the reciter and the range of a partial recitation."". Arabic source: ui-strings.csv row 335 (not reviewed, also in section C).",not reviewed,,,
+218,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:onboarding.welcomeBody
+i18n/locales/ar/qariah.json (ui-strings.csv row 170)",The first Qurʾan app celebrating contemporary and historical qariahs — bringing voices long unheard to a global audience.,أول تطبيق للقرآن الكريم يحتفي بالقارئات المعاصرات والسابقات، ويوصل أصواتًا طال غيابها إلى جمهور في أنحاء العالم.,"Before: ""The first Qurʾan app celebrating contemporary and historical women reciters — bringing voices long unheard to a global audience."". Arabic source: ui-strings.csv row 170 (reviewed).",reviewed,,,
+219,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:settings.notifications.followedRecitation
+i18n/locales/ar/qariah.json (ui-strings.csv row 318)",New from qariahs you follow,الجديد من قارئاتك المفضّلات,"Before: ""New from reciters you follow"". Arabic source: ui-strings.csv row 318 (not reviewed, also in section C).",not reviewed,,,
+220,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:settings.notifications.followedRecitationDesc
+i18n/locales/ar/qariah.json (ui-strings.csv row 319)",When one of your favorite qariahs adds a recitation,عند إضافة تلاوة جديدة لإحدى قارئاتك المفضّلات,"Before: ""When one of your favorite reciters adds a recitation"". Arabic source: ui-strings.csv row 319 (not reviewed, also in section C).",not reviewed,,,
+221,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","qariah:v1.skippedNote
+i18n/locales/ar/qariah.json (ui-strings.csv row 129)",Note: {{count}} recitation references a qariah that isn't available in the new app yet — it will be skipped. / Note: {{count}} recitations reference a qariah that isn't available in the new app yet — these will be skipped.,"zero: ملاحظة: {{count}} تلاوة تعود لقارئات لم يُضَفن إلى التطبيق الجديد بعد، ولن تُستعاد.
+one: ملاحظة: تلاوة واحدة تعود لقارئة لم تُضَف إلى التطبيق الجديد بعد، ولن تُستعاد.
+two: ملاحظة: تلاوتان تعودان لقارئات لم يُضَفن إلى التطبيق الجديد بعد، ولن تُستعادا.
+few: ملاحظة: {{count}} تلاوات تعود لقارئات لم يُضَفن إلى التطبيق الجديد بعد، ولن تُستعاد.
+many: ملاحظة: {{count}} تلاوة تعود لقارئات لم يُضَفن إلى التطبيق الجديد بعد، ولن تُستعاد.
+other: ملاحظة: {{count}} تلاوة تعود لقارئات لم يُضَفن إلى التطبيق الجديد بعد، ولن تُستعاد.","Before: ""Note: {{count}} recitation references a reciter that isn't available in the new app yet — it will be skipped. / Note: {{count}} recitations reference a reciter that isn't available in the new app yet — these will be skipped."". Arabic source: ui-strings.csv row 129 (reviewed).",reviewed,,,
+222,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","Reciter
+targets/widgets/_shared/Localizable.xcstrings (iOS App Intents, widgets)",Qariah,القارئة,"Before: ""Reciter"". Arabic source: native-strings.csv (reviewed).",reviewed,,,
+223,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","Play Reciter
+targets/widgets/_shared/Localizable.xcstrings (iOS App Intents, widgets)",Play Qariah,تشغيل قارئة,"Before: ""Play Reciter"". Arabic source: native-strings.csv (reviewed).",reviewed,,,
+224,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","Play a chosen surah with your default reciter.
+targets/widgets/_shared/Localizable.xcstrings (iOS App Intents, widgets)",Play a chosen surah with your default qariah.,شغّل سورة تختارها بصوت قارئتك الافتراضية.,"Before: ""Play a chosen surah with your default reciter."". Arabic source: native-strings.csv (reviewed).",reviewed,,,
+225,"E. #535: the English says ""Qariah(s)""; the Arabic the app shows today","Plays a surah in Bayaan with your default reciter.
+targets/widgets/_shared/Localizable.xcstrings (iOS App Intents, widgets)",Plays a surah in Qariah with your default qariah.,يشغّل سورة في تطبيق قارئة بصوت قارئتك الافتراضية.,"Before: ""Plays a surah in Qariah with your default reciter."" (the Qariah English of this key). Arabic source: native-strings.csv row 6 (reviewed).",reviewed,,,
