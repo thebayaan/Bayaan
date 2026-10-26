@@ -1,4 +1,5 @@
 import type {ComponentType} from 'react';
+import type {ImageSourcePropType} from 'react-native';
 import type {Track} from '@/types/audio';
 import type {TranslationProvider} from '@/types/TranslationProvider';
 import type {TafsirProvider} from '@/types/TafsirProvider';
@@ -356,6 +357,24 @@ export interface Branding {
    * See docs/rfcs/019-timestamp-local-provider.md.
    */
   timestampLocalSurahList?: (rewayatId: string) => number[] | null;
+  /**
+   * @ai Qariah (TECH_DEBT #355): proposed upstream seam, no RFC yet.
+   *
+   * Optional brand mark at the top of the tablet sidebar
+   * (`components/tablet/TabletSidebar.tsx`), shown at 40 x 40 with
+   * `resizeMode="contain"`. `light` shows on the light theme, `dark` on the
+   * dark theme (`dark` absent → `light`).
+   *
+   * Field absent → the default `LogoIcon` SVG, byte-equivalent to today's
+   * behavior. Bayaan ships this unset.
+   *
+   * A fork sets it with a getter that `require()`s its images on access:
+   * the `app.config.js` Node eval cannot `require()` an image.
+   */
+  sidebarLogo?: {
+    light: ImageSourcePropType;
+    dark?: ImageSourcePropType;
+  };
 }
 
 /** Qariah's catalog config: upstream's fields plus the live catalog URL. */
