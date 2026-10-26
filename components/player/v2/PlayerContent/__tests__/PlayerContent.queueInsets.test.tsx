@@ -94,6 +94,8 @@ jest.mock('react-native-gesture-handler', () => {
     'onEnd',
     'onFinalize',
     'shouldCancelWhenOutside',
+    'activeOffsetY',
+    'failOffsetX',
     'runOnJS',
   ]) {
     chain[name] = () => chain;
