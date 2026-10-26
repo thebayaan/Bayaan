@@ -1,5 +1,5 @@
 import {useMemo} from 'react';
-import {Dimensions, Platform, useWindowDimensions} from 'react-native';
+import {Dimensions, useWindowDimensions} from 'react-native';
 import type {EdgeInsets} from 'react-native-safe-area-context';
 import {getIsTablet} from '@/utils/responsive';
 
@@ -194,11 +194,9 @@ export function getMushafLayout(
   const height = opts.containerHeight ?? opts.height ?? _liveHeight;
   const insetTop = opts.insets?.top ?? 0;
   const insetBottom = opts.insets?.bottom ?? 0;
-  // Horizontal insets on iOS ONLY: there they are the sensor housing (#349); on Android
-  // they are the navigation bar. An Android fix needs a cutout API, not these insets.
-  const insetsAreCutout = Platform.OS === 'ios';
-  const insetLeft = insetsAreCutout ? (opts.insets?.left ?? 0) : 0;
-  const insetRight = insetsAreCutout ? (opts.insets?.right ?? 0) : 0;
+  // Horizontal insets: the iOS sensor housing (#349); on edge-to-edge Android the side navigation bar and the cutout, which hide text too (TECH_DEBT #377).
+  const insetLeft = opts.insets?.left ?? 0; // @ai
+  const insetRight = opts.insets?.right ?? 0; // @ai
   const headerHeight = opts.headerHeight ?? 0;
   const toolbarHeight = opts.toolbarHeight ?? 0;
   const isTablet = opts.isTablet ?? getIsTablet();
