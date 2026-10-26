@@ -260,7 +260,7 @@ agent over each lane's commits, commit by commit.
 **Change:** Find why the madd mark over ٱلسَّمَآءُ renders in pink and offset (a colour layer, a font feature, a highlight). Fix it if the cause is clear; else post the finding.
 **Acceptance:** a finding or a fix with a before/after screenshot.
 **Functional acceptance:** `queued for Tier 2` when fixed. **Test cases:** MSH.
-- [ ] Task 32
+- [x] Task 32
 
 ## Lane U — upstream drafts, operations, data
 
@@ -304,7 +304,7 @@ Merge `qariah-main` into `docs/sprint-49-records` (no force-push), resolve the c
 
 ### Task 41: Close the stale crash issues
 Read `docs/operations/triage-state.md`; close only the issues its rules allow (for example no event for N days on a build that is no longer served), with a comment each.
-- [ ] Task 41
+- [x] Task 41
 
 ### Task 42: Lint candidates and window-size reads (TECH_DEBT #35, #278) — after all lanes merge
 Wide footprint, so last. #35: the 13 real-bug candidates (wire, drop or suppress with a reason). #278: the 22 files that read the window size at module load → read it in render (`useWindowDimensions`).
