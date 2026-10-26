@@ -218,3 +218,55 @@ The owner step (from the description of #16): My Profile, API Tokens, Create Tok
 `CLOUDFLARE_ACCOUNT_ID` (the id that `wrangler whoami` shows). The owner step is still needed: `gh secret list -R
 omar-zarka/qariah-ops-console` (names only) printed no name on 2026-10-25, so the repository has no Actions secret, and
 the first deploy job of the pull request would fail with "Set the repository secrets ..." (as its description says).
+
+## D8: kill dates (Task 38; text for the controller to paste into `TECH_DEBT.md`)
+
+Owner decision D8 (2026-10-25): review-by **2027-01-15** for the boot-splash experiment (#223) and for the three
+report-only probes. `TECH_DEBT.md` is not edited in this lane. The controller pastes the text below and assigns the ids
+(`#360` to `#379` are reserved for the sprint; the rows use `#36X-a`, `#36X-b` and `#36X-c` as placeholders).
+
+**Which three probes.** The divergence audit means the three flags of `config/qariahFeatureFlags.ts` that carry
+`review-by: 2027-01-15` (`seams_qariah_only.md`: "the 3 probes"; `adversarial.md`, D8): `memoryPressureProbe` (line 87),
+`mainThreadWatchdog` (line 167) and `playbackHealthTelemetry` (line 180). `shell_boot_obs.md` names no probe by flag; it
+calls only the splash watchdog hooks "report-only telemetry". The archived row #234 lists a fourth probe, the init-timing
+probe (`AppInitializer.completedTimings`, `services/AppInitializer.ts:77`), and it has the same `review-by` comment. The
+audit does not count it. The controller can add a fourth row of the same shape, or leave it out as the audit does.
+
+### Text to append to the status cell of row #223 (the boot-splash experiment)
+
+> **2026-10-25 (Sprint 51, owner decision D8): review-by 2027-01-15.** The root-cause analysis of 2026-10-24
+> (`planning/android-anr-boot-stall-rca-2026-10-24.md`) found no difference between vc2027 and vc1717 in the share of users
+> with an ANR (1.01% against 0.83%; Fisher exact test p = 0.80). The experiment has no proof of effect. **On 2027-01-15**
+> read the two arms of the PostHog flag `nonblocking_splash_v2` (id 914347; `boot_risk` devices): the users with an ANR in
+> each arm (Sentry, `error.type:ApplicationNotResponding`, production), `boot_splash_flag_resolved` for each arm, and the
+> Play vitals user-perceived ANR rate. **If the treatment arm shows no lower ANR rate than the control arm, delete the
+> experiment in one pull request:** `modules/qariah-boot-splash/`, `withNonBlockingSplash.js` and its line in
+> `app.config.js`, `services/bootSplash/`, `utils/bootSplash.ts` (its import of `dismissBootOverlay`), the flag
+> `nonBlockingSplash` in `config/qariahFeatureFlags.ts`, and the entry in `DIVERGENCE_LEDGER.md`. Set the PostHog flag off
+> before the pull request merges. The production hotfix line (`hotfix/3.2.0-anr-splash`) still has the code: the flag
+> off is its only switch, and hard-rule #16 does not ask to port the deletion to it. If the treatment arm shows a lower
+> rate, item (e) (the Expo issue and the Bayaan pull request) becomes the next step. **No answer on 2027-01-15 is an
+> answer: delete.** Do not move the date without a new owner decision.
+
+### Row 1 (`memoryPressureProbe`)
+
+```
+| #36X-a | **Review or delete the memory-pressure field probe (`memoryPressureProbe`) by 2027-01-15.** A report-only probe: `services/diagnostics/memoryWatch.ts` and `modules/qariah-memory/` send a Sentry message (`onMemoryPressure`) on a device where the remote key `memoryProbe` is true (it fails closed, and applies on a later cold start). Baseline 2026-10-25 (Sentry, project qariahv2, the issues of that message): QARIAHV2-17 11,732 events, 28 users, last seen 2026-10-16 (1 event in the last 14 days); QARIAHV2-1P 38 events, 2 users; QARIAHV2-1X 128 events, 2 users, last seen 2026-09-13; QARIAHV2-1W 2 events, 1 user. **On 2027-01-15:** count the events of the last 90 days in these issues and list each fix or decision that used them. If none led to a fix or a decision, delete the probe in one pull request: the flag in `config/qariahFeatureFlags.ts`, `services/diagnostics/memoryWatch.ts` and its use in `services/diagnostics/diagnostics.ts`, `modules/qariah-memory/`, their tests, the PostHog key `memoryProbe`, and the `DIVERGENCE_LEDGER.md` entry. No answer is an answer: delete. | Owner decision D8 (2026-10-25); `review-by` comment in `config/qariahFeatureFlags.ts` (archived row #234) | Low — cleanup of Qariah-only code. | N | **OPEN — review-by 2027-01-15.** |
+```
+
+### Row 2 (`mainThreadWatchdog`)
+
+```
+| #36X-b | **Review or delete the main-thread watchdog (`mainThreadWatchdog`) by 2027-01-15.** A report-only probe: `modules/qariah-anr-watchdog/` (Android, cohort-gated, remote kill switch `{"mainThreadWatchdog": false}`) records a main-thread stall. The last 5 stalls ride on other Sentry events as the `main_thread_stalls` context, and the count rides on the next `cold_start_began` as `prev_process_main_thread_stalls`. Baseline 2026-10-25 (PostHog, real devices, 90 days): 61,046 `cold_start_began` events; 1 has the property `prev_process_watchdog_ran` (2026-10-21, the first one), and 1 (from one person) has stalls greater than 0. So the probe has hardly reported at all: the watchdog runs only for the diagnostics cohort. **On 2027-01-15:** count the `cold_start_began` events with `prev_process_main_thread_stalls > 0`, and the Sentry events with the tag `main_thread_stall_seen:true`, in the last 90 days, and list each fix or decision that used them. If none led to a fix or a decision, delete the probe in one pull request: the flag, `modules/qariah-anr-watchdog/`, `services/diagnostics/mainThreadStallCount.ts`, its use in `services/diagnostics/diagnostics.ts`, the property on `cold_start_began`, their tests and the `DIVERGENCE_LEDGER.md` entry. No answer is an answer: delete. | Owner decision D8 (2026-10-25); `review-by` comment in `config/qariahFeatureFlags.ts` (archived row #234) | Low — cleanup of Qariah-only code. | N | **OPEN — review-by 2027-01-15.** |
+```
+
+### Row 3 (`playbackHealthTelemetry`)
+
+```
+| #36X-c | **Review or delete the playback-health events (`playbackHealthTelemetry`) by 2027-01-15.** A report-only probe: `services/diagnostics/playbackHealth.ts` sends `playback_health_attempt`, `playback_health_first_audio` and `playback_health_no_audio` when the build flag and the PostHog flag `playback_health` (id 883663, active) are both on. Baseline 2026-10-25 (PostHog, real devices, 90 days): `playback_health_attempt` 68 events from 7 people, `playback_health_first_audio` 63 from 7, `playback_health_no_audio` 3 from 1 person (2026-09-23). **On 2027-01-15:** count the three events in the last 90 days, and list each fix or decision that used them. If none led to a fix or a decision, delete the probe in one pull request: the flag, `services/diagnostics/playbackHealth.ts`, its call sites, their tests, the PostHog flag `playback_health`, and the `DIVERGENCE_LEDGER.md` entry. No answer is an answer: delete. | Owner decision D8 (2026-10-25); `review-by` comment in `config/qariahFeatureFlags.ts` (archived row #234) | Low — cleanup of Qariah-only code. | N | **OPEN — review-by 2027-01-15.** |
+```
+
+How the baselines were read (2026-10-25, read only): PostHog with the `<REAL>` rule above (`cold_start_began` with
+`toFloat(properties.prev_process_main_thread_stalls) > 0`; the three `playback_health_*` events by name); Sentry with the
+read token (`GET /projects/qariah/qariahv2/issues/?query=memory-pressure&statsPeriod=14d`; the issues API accepts no
+longer `statsPeriod` than 14 days, so the 90-day count is a task for the review day: use the events API then).
