@@ -37,7 +37,7 @@ import * as path from 'path';
 import * as https from 'https';
 import * as http from 'http';
 import type {SurahMetadata} from '../data/reciterData';
-import {catalogAudioUrl} from './lib/catalog-audio-url'; // Qariah (TECH_DEBT #346)
+import {catalogAudioUrl, serverProblem} from './lib/catalog-audio-url'; // Qariah (TECH_DEBT #346)
 
 interface Rewayat {
   id?: string;
@@ -224,8 +224,22 @@ async function main() {
     surah: number;
     url: string;
   }> = [];
+  // Qariah (TECH_DEBT #346): a row with no `server` fails alone; a final slash is a warning.
+  const rowFailures: string[] = [];
+  const warnings: string[] = [];
   for (const reciter of catalog) {
     for (const rewayat of reciter.rewayat ?? []) {
+      const problem = serverProblem(rewayat);
+      if (problem === 'missing') {
+        rowFailures.push(`${reciter.name} · ${rewayat?.name} → no server URL`);
+        continue;
+      }
+      if (problem === 'final-slash') {
+        warnings.push(
+          `${reciter.name} · ${rewayat.name}: server "${rewayat.server}" ends with "/". ` +
+            `The app requests server//NNN.mp3; this check requests server/NNN.mp3.`,
+        );
+      }
       const surahs = (rewayat.surah_list ?? []).filter(
         (n): n is number => typeof n === 'number',
       );
@@ -260,10 +274,12 @@ async function main() {
   console.log(
     `  Magic-byte sniff: ${sniff ? 'ON (default)' : 'OFF (--no-sniff)'}\n`,
   );
+  warnings.forEach(w => console.log(`  ⚠ ${w}`));
+  rowFailures.forEach(f => console.log(`  ✗ ${f}`));
 
   let passed = 0;
-  let failed = 0;
-  const failures: string[] = [];
+  let failed = rowFailures.length;
+  const failures: string[] = [...rowFailures];
 
   for (let i = 0; i < checks.length; i++) {
     const {reciterName, rewayatName, surah, url} = checks[i];
@@ -308,8 +324,11 @@ async function main() {
   }
 
   console.log(`\n─────────────────────────────────────────`);
-  console.log(`  Passed: ${passed} / ${totalUrls}`);
-  console.log(`  Failed: ${failed} / ${totalUrls}`);
+  console.log(`  Passed: ${passed} / ${totalUrls + rowFailures.length}`);
+  console.log(`  Failed: ${failed} / ${totalUrls + rowFailures.length}`);
+  if (warnings.length > 0) {
+    console.log(`  Warnings: ${warnings.length} (server with a final slash)`);
+  }
 
   if (failed > 0) {
     console.log(`\nFailed URLs:`);
