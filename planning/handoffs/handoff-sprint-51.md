@@ -76,6 +76,15 @@ QP-05–QP-08; iPad simulator RCP-06, #355, #339. Failures recorded as #371, #37
 
 ## Owner test cases
 
+**Agent run, 2026-10-26** (`~/claude/.scratch/sprint-51/ed-guide/`): an agent ran the owner parts of 18 of
+these cases on the Pixel 3 (the 3718 APK) and the test iPhone (`01b2731c`): #277, WID-02, WID-03, WID-11 on the iPhone,
+UPG-01 (Android, from vc2027), QP-06, QP-07, QP-10, QP-12, BGA-01, BGA-02, PLY-03, PLY-07, ROT-05, ROT-07, STB-03,
+STB-07, AUTH-12 step 1 (Android). LNK-07 step 2 is checked from the beta archive: the share extension and the widgets
+use `qariah-beta`. Failures: #374–#377, none caused by Sprint 51 (A/B against production and 3602). A person still
+checks QP-11 and AUTH-01 to AUTH-05 (a password, a second account), BGA-04 and PLY-12 (headphones, the ear), and the
+iOS lock-screen artwork; the tester guide: https://claude.ai/artifact/D6RraGszNEND76629VEDuZ. The list below is the
+list before that run.
+
 Owner test cases for 3.2.2 (3718) — the sprint's own checks first (about 1 h 15 min):
 - **#277 (iOS):** airplane mode, cold start with a restored queue: the lock screen and Control Center show no Qariah
   controls; online, tap Play in the app: they come back.
