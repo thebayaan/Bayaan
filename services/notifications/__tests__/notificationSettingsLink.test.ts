@@ -3,6 +3,7 @@
 // fallback to Linking.openSettings().
 import {
   IOS_NOTIFICATION_SETTINGS_URL,
+  NOTIFICATION_SETTINGS_URL_MIN_IOS,
   iosMajorVersion,
   notificationSettingsUrl,
   openNotificationSettings,
@@ -28,17 +29,22 @@ describe('iosMajorVersion', () => {
 });
 
 describe('notificationSettingsUrl', () => {
-  it('opens the notification settings URL on iOS 26 and later', () => {
-    expect(notificationSettingsUrl('ios', '26.0')).toBe(
+  it('opens the notification settings URL on iOS 27 and later', () => {
+    expect(NOTIFICATION_SETTINGS_URL_MIN_IOS).toBe(27);
+    expect(notificationSettingsUrl('ios', '27.0')).toBe(
       'app-settings:notifications',
     );
     expect(notificationSettingsUrl('ios', '27.0.1')).toBe(
       IOS_NOTIFICATION_SETTINGS_URL,
     );
+    expect(notificationSettingsUrl('ios', '28.1')).toBe(
+      IOS_NOTIFICATION_SETTINGS_URL,
+    );
   });
 
-  it('keeps Linking.openSettings() on iOS 25 and earlier', () => {
-    expect(notificationSettingsUrl('ios', '25.9')).toBeNull();
+  it('keeps Linking.openSettings() on iOS 26 and earlier (the defect was seen on iOS 27 only)', () => {
+    expect(notificationSettingsUrl('ios', '26.0')).toBeNull();
+    expect(notificationSettingsUrl('ios', '26.5')).toBeNull();
     expect(notificationSettingsUrl('ios', '18.6')).toBeNull();
   });
 
@@ -71,12 +77,15 @@ describe('openNotificationSettings', () => {
     expect(d.openSettings).not.toHaveBeenCalled();
   });
 
-  it('iOS 18: opens the settings of the app', async () => {
-    const d = deps('ios', '18.6');
-    await openNotificationSettings(d);
-    expect(d.openURL).not.toHaveBeenCalled();
-    expect(d.openSettings).toHaveBeenCalledTimes(1);
-  });
+  it.each([['26.5'], ['18.6']])(
+    'iOS %s: opens the settings of the app',
+    async version => {
+      const d = deps('ios', version);
+      await openNotificationSettings(d);
+      expect(d.openURL).not.toHaveBeenCalled();
+      expect(d.openSettings).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('Android: opens the settings of the app', async () => {
     const d = deps('android', 34);
@@ -86,7 +95,7 @@ describe('openNotificationSettings', () => {
   });
 
   it('falls back to openSettings() when the system declines the URL', async () => {
-    const d = deps('ios', '26.1');
+    const d = deps('ios', '27.1');
     d.openURL.mockRejectedValue(new Error('declined'));
     await openNotificationSettings(d);
     expect(d.openURL).toHaveBeenCalledTimes(1);

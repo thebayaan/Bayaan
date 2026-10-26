@@ -287,7 +287,7 @@ describe('Notifications settings page', () => {
     expect(mockPrompted).not.toHaveBeenCalled();
   });
 
-  it('iOS 26+: opens the notification settings URL, not openSettings() (TECH_DEBT #348)', async () => {
+  it('iOS 27+: opens the notification settings URL, not openSettings() (TECH_DEBT #348)', async () => {
     jest.spyOn(Platform, 'Version', 'get').mockReturnValue('27.0');
     const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
     mockGetPermissions.mockResolvedValue(DENIED);

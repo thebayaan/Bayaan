@@ -4,20 +4,26 @@
 //
 // iOS 27 (the test iPhone, Sprint 50, NTF-01): when the Settings app is not
 // running, `Linking.openSettings()` opens the "Apps" list, and only a second
-// call opens the page of the app. On iOS 26 and later this module opens the
+// call opens the page of the app. On iOS 27 and later this module opens the
 // notification settings URL of the app instead
 // (`UIApplication.openNotificationSettingsURLString`; its value in UIKitCore
-// is `app-settings:notifications`). Android, iOS 25 and earlier, and a URL
+// is `app-settings:notifications`). Android, iOS 26 and earlier, and a URL
 // that the system declines keep `Linking.openSettings()`.
+//
+// Only iOS 27 and later (review of Sprint 51, Lane N): the defect was seen on
+// iOS 27 only, and the URL string is not public API (the app writes the value,
+// not the UIKit constant). On an older iOS, `openURL` could resolve and open
+// another page, and no fallback would run. Lower the minimum only after a test
+// on that iOS version.
 //
 // The OS-version choice is the pure `notificationSettingsUrl`.
 import {Linking, Platform} from 'react-native';
 
-/** `UIApplication.openNotificationSettingsURLString` (iOS 15.4+). */
+/** The value of `UIApplication.openNotificationSettingsURLString` (iOS 15.4+). */
 export const IOS_NOTIFICATION_SETTINGS_URL = 'app-settings:notifications';
 
 /** The first iOS major version that opens the notification settings URL. */
-export const NOTIFICATION_SETTINGS_URL_MIN_IOS = 26;
+export const NOTIFICATION_SETTINGS_URL_MIN_IOS = 27;
 
 /** The major version of an iOS `Platform.Version` ("27.0.1" -> 27), or null. */
 export function iosMajorVersion(version: unknown): number | null {

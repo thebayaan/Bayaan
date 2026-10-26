@@ -10,7 +10,7 @@
  * foreground (the user can change it in the system settings and return).
  * When it is off, a banner shows at the top. Its button shows the system
  * dialog while the system can still ask (iOS before the first answer), else
- * it opens the system settings of the app (on iOS 26+ its notification
+ * it opens the system settings of the app (on iOS 27+ its notification
  * settings, `notificationSettingsLink.ts`). The switches stay usable while the
  * permission is off, but they look secondary.
  *
@@ -269,7 +269,7 @@ export default function NotificationsSettingsScreen() {
       }
     }
     try {
-      // iOS 26+: the notification settings URL (TECH_DEBT #348); else openSettings().
+      // iOS 27+: the notification settings URL (TECH_DEBT #348); else openSettings().
       await openNotificationSettings();
     } catch (error) {
       if (__DEV__) {

@@ -25,7 +25,7 @@ const IOS_PROVISIONAL = 3;
  *   (`requestPermissionsAsync()`).
  * - `openSettings`: show the banner; its button opens the system settings of
  *   the app (`openNotificationSettings()`: the notification settings on iOS
- *   26+, else `Linking.openSettings()`), because the system shows no dialog.
+ *   27+, else `Linking.openSettings()`), because the system shows no dialog.
  */
 export type NotificationPermissionAction = 'none' | 'ask' | 'openSettings';
 
