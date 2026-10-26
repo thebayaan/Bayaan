@@ -77,21 +77,22 @@ agent over each lane's commits, commit by commit.
 **Change:** In the reciter lists that a surah filters, reciters with the COMPLETE surah come first, then the partial ones; keep the current order inside each group. Run `upstream-first-refactor-check` first (default: an upstream-shaped sort option; else a small Qariah seam).
 **Acceptance:** a Jest test of the sort; tsc.
 **Functional acceptance:** jest + `queued for Tier 2` (open Al-Mulk in Browse; complete first). **Test cases:** LST (all, agent part), SRC (all), LST-04.
-- [ ] Task 8
+- [x] Task 8
 
 ### Task 9: A curated-category surah opens the reciter list (GitHub #555)
 **Story:** S51.2 · **Files:** the curated category screen (find "Evening" in `data/` and its renderer, likely `components/system-playlist/` or `components/listen/`)
 **Change:** A tap on a surah in a curated category opens the surah-filtered reciter list (Task 8 order), not one fixed reciter. Keep the category's other actions.
 **Acceptance:** a test of the route params; tsc.
 **Functional acceptance:** RNTL or jest + `queued for Tier 2` (Evening → Al-Mulk opens the list). **Test cases:** SRC, LST, LST-04.
-- [ ] Task 9
+- [x] Task 9
 
 ### Task 10: Stable tie order in translation collections (TECH_DEBT #340)
 **Story:** S51.1 · **Files:** `data/translationCollections.ts` and its test
 **Change:** Break the tie with a stable, locale-independent key (the id), as the #323 fix did.
 **Acceptance:** a Jest test with two equal names in Arabic.
 **Functional acceptance:** jest. **Test cases:** LST, I18N-02.
-- [ ] Task 10
+**Result:** no change needed — `c47e685b` (sprint base) removed `data/translationCollections.ts`; archive #340.
+- [x] Task 10
 
 ## Lane P — player and audio
 
