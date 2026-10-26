@@ -1394,6 +1394,8 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                 numberOfLines={1}
                 ellipsizeMode="tail"
                 style={{
+                  // @ai Qariah (TECH_DEBT #351): the full row width, so Android cuts an RTL name at its end, not its start.
+                  alignSelf: 'stretch',
                   fontSize: moderateScale(16),
                   fontFamily: 'Manrope-Bold',
                   color: theme.colors.text,
