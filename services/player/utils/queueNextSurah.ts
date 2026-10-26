@@ -26,8 +26,8 @@ function rewayahOf(
  *
  * It continues only a play of one reciter's surahs in surah order: a single
  * surah, or a run as the reciter profile queues it. The player keeps no queue
- * source, so the queue itself decides. Returns false (the player stops, as
- * before):
+ * source; the queue itself decides, with the playlist mark on its tracks
+ * (`queueSource.ts`). Returns false (the player stops, as before):
  * - when the current track is not the last queue item (a real queue item plays first);
  * - when a user playlist queued the tracks, also a playlist of one surah (PLY-13);
  * - when a queue track is an upload, has no surah, or has another reciter or
