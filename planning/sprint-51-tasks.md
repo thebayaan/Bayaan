@@ -267,31 +267,31 @@ agent over each lane's commits, commit by commit.
 ### Task 33: Draft the doc-only rotation-stage RFC (D5)
 **Story:** S51.7 · **Files:** `planning/upstream-drafts/rfc-rotation-stage.md`
 **Change:** Use the `qariah-rfc-author` skill. A short doc-only RFC: the defect Bayaan shares, the stage design, its size, the question "does Bayaan want it?". The small `pageForSpread` fix is named as a separate PR. Nothing is posted.
-- [ ] Task 33
+- [x] Task 33
 
 ### Task 34: The final round-up comment and the #294 bug text
 **Story:** S51.7 · **Files:** `planning/upstream-drafts/roundup-380.md`, `planning/upstream-drafts/apple-targets-294.md`
 **Change:** Round-up: `adversarial.md` §B.0 without item 3 (#317 stays open), plus the local-notifications question; check every PR number against `gh pr list -R thebayaan/Bayaan --author omar-zarka --state all`. #294: a minimal bug report for `@bacons/apple-targets` 5.0.0 with the repro and the patch. Nothing is posted.
-- [ ] Task 34
+- [x] Task 34
 
 ### Task 35: Share links open the app (GitHub #516)
 **Story:** S51.8 · **Files:** a PR in `Qariah/qariah-landingpage`
 **Change:** Get the Play app-signing SHA-256 through the Play Developer API (`generatedapks.list` for a recent versionCode: `certificateSha256Hash`), or report that the API does not give it. Add `/.well-known/apple-app-site-association` (team id from the iOS signing identity; `com.qariah.app` and `com.qariah.app.beta`; the paths the app handles: `/quran`, `/reciter`, `/mushaf`, `/adhkar`) and `/.well-known/assetlinks.json`, served as `application/json` (check the site's host config). Open the PR; the owner merges (a merge deploys qariah.org).
-- [ ] Task 35
+- [x] Task 35
 
 ### Task 36: Ops console: delete files after the catalog write (TECH_DEBT #343)
 **Story:** S51.8 · **Files:** a PR in `omar-zarka/qariah-ops-console`
 **Change:** "Remove from app": write the catalog first, then delete the served files; delete a replaced partial range file after its catalog write. Run the repo's own tests.
-- [ ] Task 36
+- [x] Task 36
 
 ### Task 37: Data for GATE 2 (D6, #329) and the token check (#16)
 **Story:** S51.8 · **Files:** `planning/sprint-51-data.md`
 **Change:** PostHog: how many people published or edited a QuranReflect reflection from the app in the last 90 days (D6); the `local_notifications_holdout` result: retention of `notify` vs `holdout` (#329). Cloudflare: with a read-only call, report whether the `.env.local` token can create API tokens (ops-console #16). No writes.
-- [ ] Task 37
+- [x] Task 37
 
 ### Task 38: Record D8 and the Galaxy A10s
 **Story:** S51.8 · **Files:** TECH_DEBT #223 and the probe rows (review-by 2027-01-15), `docs/operations/regression-test-plan.md` "Device inventory" (the Galaxy A10s SM-A107F/DS: arriving; release builds only; check `ro.product.cpu.abilist`; cases #126, #127, #157, STB-07)
-- [ ] Task 38
+- [x] Task 38
 
 ## Controller tasks
 
