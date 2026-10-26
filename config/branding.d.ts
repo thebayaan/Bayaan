@@ -444,6 +444,13 @@ export interface QariahBranding extends Branding {
    * of the surah. Absent → `'play'`. Upstream-shaped: it moves to `Branding` if upstream adopts it.
    */
   systemPlaylistSurahPress?: 'play' | 'browse-reciters';
+
+  /**
+   * GitHub #557: when the queue ends (no repeat), play the next surah by the same reciter and rewayah,
+   * skipping surahs it does not have, and stop after its last surah. Absent or false: the player stops
+   * at the end of the queue (upstream's behavior). Upstream candidate (a `Branding` field, default off).
+   */
+  continueToNextSurah?: boolean;
 }
 
 declare const branding: QariahBranding;

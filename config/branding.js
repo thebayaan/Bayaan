@@ -89,6 +89,9 @@ const branding = {
   /** #555: a tap on a surah of a curated playlist opens the reciter list of that surah (absent → 'play'). */
   systemPlaylistSurahPress: 'browse-reciters',
 
+  /** GitHub #557: at the end of the queue, play the next surah by the same reciter (services/player/utils/queueNextSurah.ts). */
+  continueToNextSurah: true,
+
   /** Listen-tab home-row order and visibility (upstream PR #260). The array order is the visual order. */
   homeRowConfig: [
     // ----- Visible rows -----
