@@ -61,4 +61,5 @@ The Qariah hunk does the same as #46020 for these lines, and nothing else: it ke
 
 ## Notes for the owner
 
-- The device result in the two texts above must match the result in TECH_DEBT #371 before anybody posts them.
+- The device result in the two texts above comes from the test iPhone run of 2026-10-26
+  (`~/claude/.scratch/3718-fixes/ios/371-fix/`): "Not Playing" after Clear cache, 4 of 4.
