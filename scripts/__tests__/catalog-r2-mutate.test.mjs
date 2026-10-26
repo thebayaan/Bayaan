@@ -2,6 +2,9 @@
 // Tests for scripts/catalog-r2-mutate.mjs. Run with node --test.
 //   - The field guard (Sprint 47 Task 8): the live-catalog write refuses a
 //     transform that changes more than its allowed fields.
+//   - The nested field guard (Sprint 50, TECH_DEBT #326): a transform may
+//     declare `allowedRewayahFields`, and any other changed field inside a
+//     rewayah is a problem.
 //   - The audit-log append (Sprint 48 Task 4, TECH_DEBT #302): a re-check of
 //     the ETag before the PUT, a conditional PUT, a new try when another
 //     writer changed the log, time limits and errors that the caller can tell
@@ -47,6 +50,179 @@ test('fieldProblems refuses any change outside the allowed fields', () => {
       ['bio_ar', 'name_arabic'],
     ),
     {bio_ar: 1, name_arabic: 0},
+  );
+});
+
+// ---------------------------------------------------------------------------
+// The nested field guard (TECH_DEBT #326)
+
+const rewayah = (id, extra = {}) => ({
+  id,
+  name: `Rewayah ${id}`,
+  server: `https://cdn.example/${id}`,
+  surah_list: [1, 2],
+  surah_metadata: [{surah: 1, is_full: true}],
+  ...extra,
+});
+const reciterRow = (id, rewayat, extra = {}) => ({
+  id,
+  name: `Reciter ${id}`,
+  rewayat,
+  ...extra,
+});
+const clone = value => JSON.parse(JSON.stringify(value));
+
+test('without allowedRewayahFields, any change inside rewayat is allowed (as before)', () => {
+  const before = [reciterRow('a', [rewayah('w1')])];
+  const after = clone(before);
+  after[0].rewayat[0].surah_list = [1];
+  after[0].rewayat.push(rewayah('w2'));
+  assert.deepEqual(fieldProblems(before, after, ['rewayat']), []);
+  assert.deepEqual(fieldProblems(before, after, ['rewayat'], undefined), []);
+});
+
+test('with allowedRewayahFields, a change in an allowed rewayah field passes', () => {
+  const before = [reciterRow('a', [rewayah('w1'), rewayah('w2')])];
+  const after = clone(before);
+  after[0].rewayat[0].surah_metadata[0].added_at = '2026-10-20';
+  after[0].rewayat[1].surah_metadata.push({surah: 2, is_full: true});
+  assert.deepEqual(
+    fieldProblems(before, after, ['rewayat'], ['surah_metadata']),
+    [],
+  );
+  // The guard also accepts a catalog that did not change at all.
+  assert.deepEqual(
+    fieldProblems(before, clone(before), ['rewayat'], ['surah_metadata']),
+    [],
+  );
+});
+
+test('with allowedRewayahFields, a changed surah_list is a problem (the #326 case)', () => {
+  const before = [reciterRow('a', [rewayah('w1'), rewayah('w2')])];
+  const after = clone(before);
+  after[0].rewayat[1].surah_list = [1, 2, 3];
+  after[0].rewayat[1].surah_metadata[0].added_at = '2026-10-20';
+  assert.deepEqual(
+    fieldProblems(before, after, ['rewayat'], ['surah_metadata']),
+    ['a: rewayah w2: field "surah_list" changed'],
+  );
+});
+
+test('with allowedRewayahFields, an added or removed rewayah field is a problem', () => {
+  const before = [reciterRow('a', [rewayah('w1')])];
+  const added = clone(before);
+  added[0].rewayat[0].created_at = '2026-10-20';
+  assert.deepEqual(
+    fieldProblems(before, added, ['rewayat'], ['surah_metadata']),
+    ['a: rewayah w1: field "created_at" changed'],
+  );
+  const removed = clone(before);
+  delete removed[0].rewayat[0].server;
+  assert.deepEqual(
+    fieldProblems(before, removed, ['rewayat'], ['surah_metadata']),
+    ['a: rewayah w1: field "server" changed'],
+  );
+});
+
+test('with allowedRewayahFields, the rewayah count, order and ids must not change', () => {
+  const before = [reciterRow('a', [rewayah('w1'), rewayah('w2')])];
+  const dropped = clone(before);
+  dropped[0].rewayat.pop();
+  assert.deepEqual(
+    fieldProblems(before, dropped, ['rewayat'], ['surah_metadata']),
+    ['a: rewayat count 2 → 1'],
+  );
+  const swapped = clone(before);
+  swapped[0].rewayat.reverse();
+  assert.deepEqual(
+    fieldProblems(before, swapped, ['rewayat'], ['surah_metadata']),
+    ['a: rewayah 0: id w1 → w2', 'a: rewayah 1: id w2 → w1'],
+  );
+});
+
+test('with allowedRewayahFields, a rewayat that is not a list is a problem', () => {
+  const before = [reciterRow('a', [rewayah('w1')])];
+  const after = clone(before);
+  after[0].rewayat = {w1: rewayah('w1')};
+  assert.deepEqual(
+    fieldProblems(before, after, ['rewayat'], ['surah_metadata']),
+    ['a: field "rewayat" changed'],
+  );
+});
+
+test('allowedRewayahFields does not open other reciter fields, or rewayat when it is not allowed', () => {
+  const before = [reciterRow('a', [rewayah('w1')], {bio_en: 'x'})];
+  const after = clone(before);
+  after[0].bio_en = 'y';
+  after[0].rewayat[0].surah_metadata[0].added_at = '2026-10-20';
+  assert.deepEqual(
+    fieldProblems(before, after, ['rewayat'], ['surah_metadata']),
+    ['a: field "bio_en" changed'],
+  );
+  // `rewayat` is not in the allowed list: the nested list does not matter.
+  assert.deepEqual(
+    fieldProblems(before, after, ['bio_en'], ['surah_metadata']),
+    ['a: field "rewayat" changed'],
+  );
+});
+
+test('allowedRewayahFields must be a list of field names', () => {
+  const before = [reciterRow('a', [rewayah('w1')])];
+  for (const bad of ['surah_metadata', [1], null, {}]) {
+    assert.deepEqual(fieldProblems(before, clone(before), ['rewayat'], bad), [
+      'allowedRewayahFields is not a list of field names',
+    ]);
+  }
+  // An empty list is valid: no rewayah field may change.
+  const after = clone(before);
+  after[0].rewayat[0].surah_metadata[0].added_at = '2026-10-20';
+  assert.deepEqual(fieldProblems(before, after, ['rewayat'], []), [
+    'a: rewayah w1: field "surah_metadata" changed',
+  ]);
+});
+
+// A fixture transform with the shape of the Sprint 48 added_at backfill (a
+// transform that may change only `rewayat`, and inside a rewayah only
+// `surah_metadata`). The backfill itself ran on catalog v93 and was deleted in
+// divergence batch C7 (TL-S14); the ops console now stamps added_at.
+const ADDED_AT_FIELDS = ['rewayat'];
+const ADDED_AT_REWAYAH_FIELDS = ['surah_metadata'];
+const addSurahMetadata = (reciters, today) =>
+  reciters.map(reciter => ({
+    ...reciter,
+    rewayat: reciter.rewayat.map(w => ({
+      ...w,
+      surah_metadata: w.surah_list.map(surah => ({
+        surah,
+        is_full: true,
+        added_at: today,
+      })),
+    })),
+  }));
+
+test('the added_at transform output passes its own guard, and the guard sees a wrong change', () => {
+  // A rewayah with no surah_metadata yet: the transform adds the rows.
+  const w1 = rewayah('w1', {created_at: '2020-01-02T03:04:05.000Z'});
+  delete w1.surah_metadata;
+  const live = [reciterRow('a', [w1])];
+  const reciters = addSurahMetadata(clone(live), '2026-10-20');
+  assert.ok(
+    reciters[0].rewayat[0].surah_metadata.length > 0,
+    'the fixture produces rows',
+  );
+  assert.deepEqual(ADDED_AT_REWAYAH_FIELDS, ['surah_metadata']);
+  assert.deepEqual(
+    fieldProblems(live, reciters, ADDED_AT_FIELDS, ADDED_AT_REWAYAH_FIELDS),
+    [],
+  );
+
+  // A transform bug inside a rewayah: the old guard cannot see it.
+  const wrong = clone(reciters);
+  wrong[0].rewayat[0].surah_list = [1];
+  assert.deepEqual(fieldProblems(live, wrong, ADDED_AT_FIELDS), []);
+  assert.deepEqual(
+    fieldProblems(live, wrong, ADDED_AT_FIELDS, ADDED_AT_REWAYAH_FIELDS),
+    ['a: rewayah w1: field "surah_list" changed'],
   );
 });
 

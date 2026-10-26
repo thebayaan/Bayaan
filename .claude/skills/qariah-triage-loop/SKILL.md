@@ -826,16 +826,17 @@ grace) / `idle` (event-gated, e.g. the `@claude` workflow) — separating **gate
 failures + stalled crons (ALERT)** from **advisory failures (WARN)**. The advisory
 set (`Claude Code Review`, `EAS Update Preview`) can error transiently (a
 review-agent usage-limit / oversized diff) without CI being broken, so those are a
-WARN, not an ALERT. A required gate (`adopt.requiredWorkflows`: `Branding Conformance`,
-`Lint & Typecheck`, `Test`) gets its own query of push runs on each production line.
-It is an ALERT when it is disabled or not found (`gate-disabled`), when it has no push
-run on `qariah-main`, or its newest trunk run is more than 24 h older than the newest
-`qariah-main` commit (`gate-silent`), or when its newest push run on any production line
-failed. A gate whose runs could not be read is "not checked", and the headline then never
+WARN, not an ALERT. A required gate (`adopt.requiredWorkflows`: `Lint & Typecheck`, `Test`; the branding
+check is a step of Lint) gets its own query of push runs on each release line. The trunk
+gate (`adopt.trunkWorkflow`: `Main check`) runs both on the `qariah-main` head three
+times a day. It is an ALERT when a gate is disabled or not found (`gate-disabled`), when
+Main check has no completed run on `qariah-main` or its newest run is more than 24 h
+older than the newest `qariah-main` commit (`gate-silent`), or when the newest Main check
+run, or the newest push run of a gate on a release line in use, failed. A gate whose runs could not be read is "not checked", and the headline then never
 says healthy. Other disabled workflows are listed, not flagged.
 
 Fold the one-line 🩺 verdict into the Step 4 report. For any **ALERT** — a hard
-gate like Branding Conformance failing, or a cron that stopped — name the workflow
+gate like Main check failing, or a cron that stopped — name the workflow
 + run URL prominently so the owner sees it the same day.
 
 **Surface, never fix.** A broken workflow is like a native crash or a store review:
@@ -868,13 +869,15 @@ in one bucket:
 |---|---|---|
 | `neither` | The file is missing at both keys. | **ALERT** — name each row |
 | `suffixedOnly` | A net-new ops-console upload the app cannot read. | **ALERT** — name each row |
-| `indeterminate` | The CDN answered 429 or 5xx on every try. | note the count, never an alert |
+| `unknown` | A probe got no clear answer after the retries (429, 5xx, a network error, or another status that does not show whether the file exists). | report `🔊 catalog audio: incomplete (N unknown)`. Never report it as clean, and never as broken |
 | `bothExist` / `unsuffixedOnly` | The app plays it. | the count only |
 | `notOffered` | A stray catalog row: its surah is not in `surah_list`, so the app never asks for it. Not probed. | one line naming each row, never an alert |
 
-The script exits 1 when one row or more is broken. An `indeterminate` or a
-`notOffered` row does not change the exit code, so do not read it as a fault.
-Re-run the audit to resolve an `indeterminate` row. A `notOffered` row needs a
+The script exits 1 when one row or more is broken (`neither`). It exits 3 when no
+row is broken but one row or more is `unknown`: the audit is **incomplete**, so
+it does not show that the catalog is clean (TECH_DEBT #224). Re-run the audit to
+resolve an `unknown` row; the JSON has `complete: false` and the last HTTP status
+of each probe. A `notOffered` row does not change the exit code: it needs a
 catalog fix in the ops console, not an R2 copy.
 
 The script exits 2 when it cannot read the catalog. Report

@@ -22,8 +22,8 @@ This file documents the **Qariah-specific** rules layered on top.
 ## Pull request discipline
 
 - **PR target is `qariah-main`**, not `main`.
-- Before opening a Qariah PR: run `npx prettier --write` and `npx tsc --noEmit` (same as Bayaan).
-- **Branding check:** if your PR adds any hardcoded brand string, the `branding-conformance.yml` CI workflow will fail. Move the string to `config/branding.js` or, if it's genuinely allowed (a docs file, a comment, etc.), add the file path to the allowlist in `scripts/check-branding.sh` (the workflow runs that script; run it locally with `bash scripts/check-branding.sh`).
+- Before opening a Qariah PR: run `npx prettier --write` and `npm run typecheck` (`tsc --noEmit` with an 8 GB heap; TECH_DEBT #321).
+- **Branding check:** if your PR adds any hardcoded brand string, the Branding step of the `lint.yml` CI workflow will fail. Move the string to `config/branding.js` or, if it's genuinely allowed (a docs file, a comment, etc.), add the file path to the allowlist in `scripts/check-branding.sh` (the step runs that script; run it locally with `bash scripts/check-branding.sh`).
 - **Divergence-ledger update:** if your PR introduces or removes a divergence from upstream Bayaan, update `DIVERGENCE_LEDGER.md` in the same PR.
 - **Boot-gate verification:** PR description must include confirmation that you ran `npm run ios` and `npm run android`, the app launched past splash, and the changed surface works end-to-end. Typecheck-passing alone is not sufficient.
 - **Multi-tenant discipline:** if your PR is the *implementation* side of a multi-tenant refactor that should be upstreamed, link the upstream Bayaan PR in your description.
@@ -118,13 +118,13 @@ git checkout qariah-main
 ./scripts/ios-archive.sh --upload
 ```
 
-iOS uses the bundle id as the unique app identity, so the two variants don't collide on tester devices. `scripts/ios-archive.sh` patches `ios/Qariah.xcodeproj/project.pbxproj` (bundle ids + `CFBundleDisplayName` → "Qariah Beta" + the BETA-banded AppIcon) in place before xcodebuild and restores it via an `EXIT` trap on beta runs — working tree stays clean regardless of success or failure.
+iOS uses the bundle id as the unique app identity, so the two variants don't collide on tester devices. `scripts/ios-archive.sh` hands each call to the Qariah wrapper `scripts/qariah-ios-archive.sh`, which runs the inherited script as a child for the archive. The wrapper patches `ios/Qariah.xcodeproj/project.pbxproj` (bundle ids + `CFBundleDisplayName` → "Qariah Beta" + the BETA-banded AppIcon + the beta App Group in the entitlements, the Info.plist files and the share extension) in place before xcodebuild and restores it via an `EXIT` trap on beta runs — working tree stays clean regardless of success or failure.
 
 Each `--upload` writes `build/last-beta-build.json` or `build/last-prod-build.json` (gitignored) and appends to `build/testflight-uploads.ndjson` — audit trail for which SHA shipped which variant when.
 
 ### One-time portal setup (do once per Apple developer account)
 
-1. **Apple Developer → Identifiers**: register `com.qariah.app.beta` and `com.qariah.app.beta.share-extension` as App IDs. Match the capabilities of the production identifiers (Push Notifications, Sign in with Apple if used, App Groups containing `group.com.qariah.app`, Background Modes if relevant). Group capability sharing is intentional — beta and prod read the same share-extension drop folder so testers don't need extra setup.
+1. **Apple Developer → Identifiers**: register `com.qariah.app.beta`, `com.qariah.app.beta.share-extension` and `com.qariah.app.beta.widget` as App IDs. Match the capabilities of the production identifiers (Push Notifications, Sign in with Apple if used, App Groups, Background Modes if relevant). Since Sprint 50 (TECH_DEBT #289) the beta has its own App Group: register `group.com.qariah.app.beta` (Identifiers → App Groups) and tick it on all three beta App IDs. For one release the beta app also needs `group.com.qariah.app` (it moves its old data from that group at the first launch), so keep that group ticked on `com.qariah.app.beta`. `./scripts/ios-archive.sh --dry-run --beta` reads the portal (read only) and prints the exact owner step when a group is missing.
 2. **Apple Developer → Profiles**: with automatic signing in `ExportOptions.beta.plist`, xcodebuild's `-allowProvisioningUpdates` + the App Store Connect API key flags will mint the profiles on first archive. Manual signing? Generate a TestFlight distribution profile for each of the two new App IDs.
 3. **App Store Connect → My Apps → +**: create a new app record for `com.qariah.app.beta`. Reuse the production icon and description for TestFlight-only delivery; no App Store review needed. Enable TestFlight.
 4. **Local config**: copy `ios/ExportOptions.beta.example.plist` to `ios/ExportOptions.beta.plist` (gitignored — contains your team id) and fill in `teamID`. Same for `ios/ExportOptions.plist` for the prod variant. The script refuses to archive if the relevant export plist is missing.
@@ -138,11 +138,11 @@ If you specifically need to ship the exact byte-for-byte build that testers vali
 ### Open caveats
 
 - **OAuth callback scheme (resolved 2026-06-17).** The OAuth callback scheme `com.qariah.app` is an Android URL scheme only. The iOS `CFBundleURLTypes` must not contain it, because it breaks `ASWebAuthenticationSession`. After a change to iOS auth or to the `scheme` array, check that the shipped IPA has only the `qariah` and `exp+qariah` URL schemes.
-- **Shared app group.** Beta and prod read the same `group.com.qariah.app` container, so share-extension drops land in both. Splitting requires a separate registered app group + entitlement patch.
+- **App Group (changed in Sprint 50, TECH_DEBT #289).** Each archive uses `group.<app bundle id>` (`config/iosAppGroup.js`). Production and `--public-beta` keep `group.com.qariah.app`; `--beta` uses `group.com.qariah.app.beta` for the app, the share extension and the widget (`scripts/ios-app-group.mjs`, restored by the `EXIT` trap). Before, the beta shared the production container: a beta widget command could run in the production app, and the two apps shared their MMKV data. For one release the beta app also lists `group.com.qariah.app` and copies its MMKV and widget files from it at the first launch (`modules/qariah-app-group`, which only reads the old group). The next release sets `MOVE_DATA_FROM_PRODUCTION_GROUP` in `config/iosAppGroup.js` to `false`.
 
 ## Where things live
 
-- `config/branding.js` + `config/branding.d.ts` — every brand string, link, color, asset path. The file is CommonJS so that `app.config.ts` can `require()` it; the `.d.ts` gives the types.
+- `config/branding.js` + `config/branding.d.ts` — every brand string, link, color, asset path. The file is CommonJS so that `app.config.js` can `require()` it; the `.d.ts` gives the types.
 - `config/featureFlags.ts` — every feature gate.
 - `services/auth/` — Qariah-only (Bayaan has no auth).
 - `services/userState/` — Qariah-only (QF user-store sync layer).

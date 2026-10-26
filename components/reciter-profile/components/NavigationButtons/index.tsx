@@ -9,6 +9,10 @@ import {useRouter} from 'expo-router';
 import {flipX} from '@/utils/rtl';
 // @ai-end
 
+// @ai-start Qariah (TECH_DEBT #320): edge 15 + two icons 20 + gap 16 + title gap 8. Keep equal to the icons below.
+export const NAVIGATION_TITLE_INSET = moderateScale(15 + 20 + 16 + 20 + 8);
+// @ai-end
+
 interface NavigationButtonsProps {
   insets: {
     top: number;

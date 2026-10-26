@@ -15,7 +15,7 @@ That's it. The rest of this doc is just unpacking that rule.
 
 - Marketing version comes from the latest `v*.*.*` git tag (falls back to `package.json` if no tag).
 - Build number comes from `git rev-list --count HEAD + VERSION_CODE_OFFSET` (the offset lives as a constant in `scripts/generate-version.js`; it exists so iOS and Android can share the same auto-derived number — see "Why this rule" below).
-- **You never type a build number.** Both platforms auto-derive symmetrically. The only sanctioned exception is bumping the `VERSION_CODE_OFFSET` constant when a one-off Android upload moves Play's global floor above the current auto-derive (rare; see the procedure in `scripts/generate-version.js`).
+- **You never type a build number.** Both platforms auto-derive symmetrically. The only sanctioned exception is bumping the `VERSION_CODE_OFFSET` constant when a one-off Android upload moves Play's global floor above the current auto-derive (rare; see "The fix — `VERSION_CODE_OFFSET`" below).
 
 ---
 
@@ -70,13 +70,24 @@ Without a fix, this means: if you uploaded `3.1.6 (1115)` to the Play beta track
 
 `scripts/generate-version.js` defines a `VERSION_CODE_OFFSET` constant. The auto-derived build number is `git rev-list --count HEAD + VERSION_CODE_OFFSET`. The offset is sized so the result always lands above Play's per-package floor.
 
-Today (2026-05-27): offset = `120`, count = `997`, output = `1117`. That clears Play's 1116 floor (Sprint 26 leapfrog) and is above the last iOS beta (`3.1.7 (995)`) on its (bundle_id, marketing_version) train. **Both platforms now auto-derive to the same number.** No `BUILD_NUMBER` override needed at archive time.
+On 2026-05-27 (the first value; later bumps are in "Offset history" below): offset = `120`, count = `997`, output = `1117`. That clears Play's 1116 floor (Sprint 26 leapfrog) and is above the last iOS beta (`3.1.7 (995)`) on its (bundle_id, marketing_version) train. **Both platforms now auto-derive to the same number.** No `BUILD_NUMBER` override needed at archive time.
 
 **When to bump the offset (rare):** only if a manual one-off Android upload moves Play's floor above the current auto-derive again. New value = `(highest Play versionCode ever uploaded) - (current git rev-list --count HEAD) + 1`. Record the bump in `planning/ACTIVE_SPRINTS.md`. Don't bump it for normal sprint cuts — the count keeps growing past the floor on its own.
 
 **Why iOS gets the offset too:** symmetric is simpler than asymmetric. iOS isn't strictly bound by Play's floor (different bundle IDs, per-(bundle, marketing) counters), but using the offset on iOS too means iOS and Android always ship with the same `(version, build)` pair, which makes bug reporting unambiguous. The cost on iOS is zero — `count + offset` still strictly increases on every commit, still resets per marketing-version bump from App Store Connect's POV.
 
 **Long-term cure (deferred):** giving Android its own beta package name (e.g. `com.qariah.app.beta`) would let Android's beta + prod counters separate, mirroring iOS, after which the offset could go to 0. One-time migration cost: new Play Console app for the beta package, existing testers reinstall. See `TECH_DEBT #96` (filed alongside this change).
+
+### Offset history
+
+Each bump of `VERSION_CODE_OFFSET`, newest last. The constant in `scripts/generate-version.js` holds the current value (moved here from the script comment in divergence batch C7, TL-S2).
+
+- 2026-05-27 — set to 120 after Sprint 27 republish. At that time `git rev-list --count HEAD` = 997, Play floor on `com.qariah.app` = 1116 (Sprint 26's manual leapfrog beta upload). 997 + 120 = 1117, one above the floor. iOS beta most recently shipped as `3.1.7 (995)` on `com.qariah.app.beta`; the next iOS beta build at 1117 satisfies the (com.qariah.app.beta, 3.1.7) monotonic constraint because 1117 > 995.
+- 2026-06-04 — bumped 120 → 242 for the Sprint 29 public-beta cut. The Sprint 29 internal verification beta uploaded `3.1.8 (1257)` to the Play beta track (a one-off that moved the `com.qariah.app` global floor to 1257), while the post-squash-merge `qariah-main` count had fallen to 1016 → auto-derive 1136 < 1257 would be rejected by Play. New value = 1257 (highest Play versionCode) − 1016 (count) + 1 = 242. 1016 + 242 = 1258 (floor+1); after the offset-bump commit, count 1017 + 242 = 1259, clearing Play's 1257 floor and the iOS (com.qariah.app, 3.1.8) floor of 1135 (Sprint 28 public beta), both platforms symmetric. See planning/ACTIVE_SPRINTS.md.
+- 2026-06-06 — bumped 242 → 246 for the off-sprint Ambient-overlay-off beta (PR #51). Sprint 30 shipped `3.1.8 (1270)` to BOTH beta tracks (iOS `com.qariah.app.beta` + Play beta), setting the floor at 1270. The squash-merge of PR #50 (CI fix) + #51 (ambient) collapsed the Sprint-30 branch commits → post-merge `qariah-main` count fell to 1024 → auto-derive 1266 < 1270 would be rejected by both Play and TestFlight. New value = 1270 (highest shipped versionCode) − 1025 (count after this offset-bump commit) + 1 = 246. 1025 + 246 = 1271, clearing the 1270 floor on both platforms, symmetric.
+- 2026-06-20 (Redmi play-freeze hotfix): the squash-merge of PR #214 dropped `qariah-main` count to 1094 → auto-derive 1340, below Play's floor of 1348 (Sprint-36 internal beta vc1348). Bumped 246 → 255 so the count after the offset-bump commit (1095) derives 1350, clearing 1348 on both platforms, symmetric. Recorded in planning/ACTIVE_SPRINTS.md.
+- 2026-09-07 (first daily auto-sprint): the 3.2.x line shipped from release/3.2.0-pre-sdk56, whose commit count ran ahead of qariah-main; the last uploads were Play internal vc1767 + TestFlight 3.2.1 (1767) on 2026-09-05, while qariah-main derived 1663. New value = 1767 (highest shipped versionCode) − 1409 (count after this offset-bump commit) + 1 = 359. 1409 + 359 = 1768, clearing 1767 on both platforms, symmetric. Recorded in planning/ACTIVE_SPRINTS.md (auto/2026-09-07 row).
+- 2026-10-21 (Sprint 50, TECH_DEBT #336): the beta-only Sprint 49 branch uploaded TestFlight `com.qariah.app.beta` 3.2.2 (3402); its count ran about 32 commits ahead of qariah-main, which derived 3375. App Store Connect refuses a later 3.2.2 build with a lower number on that app. New value = 3402 (highest shipped build) − 3018 (count after this offset-bump commit) + 1 = 385. 3018 + 385 = 3403, above the TestFlight floor 3402 and the Play floor 3369. Recorded in planning/ACTIVE_SPRINTS.md (Sprint 50 row).
 
 ---
 

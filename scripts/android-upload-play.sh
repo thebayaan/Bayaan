@@ -43,7 +43,7 @@
 # Mirror PR candidate: this script is fork-generic — the package name
 # `com.qariah.app` is the only Qariah-specific bit. Lift to upstream
 # Bayaan as `scripts/android-upload-play.sh` with `PACKAGE_NAME` sourced
-# from `app.config.ts` (or a CLI flag) when convenient.
+# from `app.config.js` (or a CLI flag) when convenient.
 
 set -euo pipefail
 

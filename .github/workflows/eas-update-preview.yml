@@ -97,30 +97,6 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Pre-compile app.config.ts for eas-cli compatibility
-        # eas-cli's bundled config loader (in this version) does not
-        # transparently handle TypeScript in app.config.ts — neither
-        # ts-node + TS_NODE_COMPILER_OPTIONS nor NODE_OPTIONS pre-
-        # registration propagates into the loader's process. Workaround:
-        # compile app.config.ts → app.config.js with tsc, then move the
-        # .ts aside so eas-cli falls back to the .js file.
-        # CI checkouts are ephemeral so we do not restore.
-        run: |
-          npx tsc app.config.ts \
-            --module CommonJS \
-            --moduleResolution Node \
-            --target ES2020 \
-            --esModuleInterop \
-            --skipLibCheck \
-            --resolveJsonModule \
-            --ignoreConfig \
-            || true   # Suppress non-fatal type errors; emit still produced.
-          # --ignoreConfig: TS 6 hard-errors (TS5112, no emit) when files are
-          # passed on the CLI while tsconfig.json exists; this restores the
-          # standalone-compile behavior the step has always relied on.
-          test -f app.config.js
-          mv app.config.ts app.config.ts.bak
-
       - name: Setup EAS CLI
         uses: expo/expo-github-action@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8, pinned 2026-10-03
         with:

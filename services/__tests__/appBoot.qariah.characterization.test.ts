@@ -14,8 +14,8 @@
 // services/car (index) and CarSnapshotService. Every other module is mocked
 // at its boundary and writes its call into `mockCalls`.
 // services/__tests__/qariahInitConfig.test.ts pins the AppInitializer list.
-// Upstream's AppInitializer.characterization.test.ts runs with upstream's flag
-// values (test-utils/upstreamBootFeatureFlags.ts).
+// Upstream's AppInitializer.characterization.test.ts pins upstream's list:
+// AppInitializer.ts alone applies no Qariah skip (qariahBootStarted() does).
 
 const mockCalls: string[] = [];
 /** The font keys of each Font.loadAsync call, in call order. */
@@ -69,6 +69,20 @@ jest.mock('@/config/featureFlags', () => {
       flag in mockFlagOverrides
         ? mockFlagOverrides[flag]
         : actual.isFeatureEnabled(flag),
+  };
+});
+jest.mock('@/config/qariahFeatureFlags', () => {
+  const actual = jest.requireActual<
+    typeof import('@/config/qariahFeatureFlags')
+  >('@/config/qariahFeatureFlags');
+  return {
+    ...actual,
+    isQariahFeatureEnabled: (
+      flag: keyof typeof actual.qariahFeatureFlags,
+    ): boolean =>
+      flag in mockFlagOverrides
+        ? mockFlagOverrides[flag]
+        : actual.isQariahFeatureEnabled(flag),
   };
 });
 
@@ -355,9 +369,14 @@ describe('Qariah boot (characterization, shipping flags)', () => {
     const {featureFlags} = jest.requireActual<
       typeof import('@/config/featureFlags')
     >('@/config/featureFlags');
+    const {qariahFeatureFlags} = jest.requireActual<
+      typeof import('@/config/qariahFeatureFlags')
+    >('@/config/qariahFeatureFlags');
     expect(featureFlags).toMatchObject({
       adhkar: false,
       userUploads: false,
+    });
+    expect(qariahFeatureFlags).toMatchObject({
       deferMushafPreload: true,
       deferNonCriticalBootServices: true,
       lazyOpenFeatureDbs: true,
@@ -681,17 +700,17 @@ describe('the boot sentinel and the Android Auto root (Sprint 46 review)', () =>
     mockCalls.filter(call => call.startsWith('sentinel.'));
 
   it('writes no sentinel when the car root boots first', async () => {
-    const {boot, qariah} = freshPair();
-    qariah.markCarRootBoot();
-    await boot();
+    const {boot} = freshPair();
+    await boot('car');
     await settle();
     expect(sentinelCalls()).toEqual([]);
   });
 
   it('keeps the phone sentinel when the car root mounts during a phone boot', async () => {
-    const {boot, qariah} = freshPair();
+    const {boot} = freshPair();
     const running = boot();
-    qariah.markCarRootBoot();
+    // The car root reuses the running phone boot.
+    void boot('car');
     await running;
     await settle();
     expect(sentinelCalls()[0]).toBe('sentinel.started 3.2.2 (2620)');

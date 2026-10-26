@@ -35,6 +35,8 @@ concurrency:
 jobs:
   android:
     name: ${{ inputs.preview_apk && (inputs.debug_preview && 'Debug preview APK' || 'Standalone preview APK') || 'Gradle assembleDebug' }} # @ai
+    # Qariah (TECH_DEBT #252): a private repo pays 25-35 min a run; run it by hand.
+    if: github.event_name == 'workflow_dispatch' || !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # No secrets are used. android/ is committed, so no prebuild step is needed.
@@ -44,11 +46,7 @@ jobs:
     env:
       SENTRY_DISABLE_AUTO_UPLOAD: 'true'
     steps:
-      # Qariah (TECH_DEBT #252, Sprint 46): the runner ran out of disk in the
-      # Gradle step ("No space left on device") once the CarPlay and widget
-      # modules came in. Remove large preinstalled toolchains that this job
-      # does not use. Keep the Android SDK (/usr/local/lib/android): Gradle
-      # needs it.
+      # Qariah (TECH_DEBT #252): Gradle ran out of disk. Keep the Android SDK (/usr/local/lib/android).
       - name: Free disk space
         run: |
           df -h /

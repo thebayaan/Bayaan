@@ -88,22 +88,14 @@ hypothesis + suggested code area + next debugging steps. It only comments;
 it never creates, labels, or closes issues. Off by default — the
 deterministic triage is complete without it.
 
-## Dashboard hygiene (one-shot, write-scoped)
+## Dashboard hygiene (one-shot, done)
 
-[`scripts/sentry-hygiene.mjs`](../scripts/sentry-hygiene.mjs) is the write-scoped
-companion: it resolves already-fixed issues (`QARIAHV2-A/B/6`) and mutes the
-sync/dev noise cluster (`-7/-8/-E/-D/-4/-5`) so the dashboard shows real signal.
-It needs a token with `event:read` + `event:write` (the read token can't
-write) as `SENTRY_WRITE_TOKEN`:
-
-```bash
-node scripts/sentry-hygiene.mjs --dry-run   # preview
-node scripts/sentry-hygiene.mjs             # apply (idempotent)
-```
-
-The `beforeSend` filter in `app/_layout.tsx` keeps the QF-sync noise from
-recurring; this script clears the existing backlog. Curated lists live at the
-top of the script — edit them as issues are fixed.
+`scripts/sentry-hygiene.mjs` resolved the fixed issues (`QARIAHV2-A/B/6`) and
+muted the sync/dev noise cluster (`-7/-8/-E/-D/-4/-5`). A read-only check on
+2026-10-24 found `-7`, `-D` and `-E` archived forever and the others gone, so
+divergence batch C7 deleted the script (git history keeps it). The
+`beforeSend` filter in `app/_layout.tsx` keeps the QF-sync noise from
+recurring.
 
 ## Tuning
 

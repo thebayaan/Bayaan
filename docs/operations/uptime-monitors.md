@@ -20,7 +20,7 @@ domain). Real hosts stay out of the repository (`scripts/check-url-leaks.sh`).
 ## Important
 
 6. Content API — `https://api.quran.com/api/v4/chapters/1`
-7. Top reciters — `https://<STORAGE_HOST>/stats/top-reciters.json`
+7. Top reciters — `https://<STORAGE_HOST>/stats/top-reciters.json` (only production 3.2.1 reads it; `qariah-main` dropped the Trending row on 2026-10-25)
 8. Reciter photo — `https://<STORAGE_HOST>/reciters/maryam-amir/photo.jpg`
 9. Privacy policy — `https://qariah.org/privacy` (both stores require it)
 10. Support — `https://qariah.org/support`

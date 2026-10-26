@@ -84,7 +84,7 @@ skill defines:
   on a pushed commit; Conventional Commits; small, focused commits.
 - **If a task needs an owner-gated change** (`config/branding.*`,
   `config/featureFlags.ts`, `package.json` deps, `ios/`/`android/`,
-  `app.config.ts` plugins, `eas.json`, `.github/workflows/*`, CLAUDE.md, ledgers)
+  `app.config.js` plugins, `eas.json`, `.github/workflows/*`, CLAUDE.md, ledgers)
   — **stop and surface it in the PR** rather than doing it. Those need a native
   rebuild and/or maintainer curation (CONTRIBUTING-CLAUDE-CLOUD.md §6).
 

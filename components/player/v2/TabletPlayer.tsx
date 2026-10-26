@@ -336,8 +336,7 @@ const TabletPlayer: React.FC<TabletPlayerProps> = ({
     try {
       if (next) await play();
       else await pause();
-      // @ai Re-sync with the store: play() can return with no audio and no
-      // state change (an early tap that got no player).
+      // @ai Re-sync with the store: play() can return with no audio and no state change.
       setOptimisticIsPlaying(
         usePlayerStore.getState().playback.state === 'playing',
       );

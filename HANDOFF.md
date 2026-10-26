@@ -8,16 +8,16 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 ## Latest handoff
 
-> **Updated 2026-10-21.** The newest handoff is Sprint 49 (a beta build of Bayaan's "Follow my recitation", beta only; the branch never merges): [`planning/handoffs/handoff-sprint-49.md`](./planning/handoffs/handoff-sprint-49.md). It took none of the carryover below. The Sprint 48 handoff (`planning/handoffs/handoff-sprint-48.md`) still holds the pickup list. Before the next TestFlight beta of 3.2.2, read TECH_DEBT #336 (the beta app's build floor is now 3402). For the production state, read "Last updated" in `CLAUDE.md` first.
+> **Updated 2026-10-22.** The newest handoff is Sprint 50 (an agent drives the physical test iPhone): [`planning/handoffs/handoff-sprint-50.md`](./planning/handoffs/handoff-sprint-50.md). Its PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) MERGED 2026-10-23 (`6af73748`). Sprint 49 (the follow-along beta) never merges; its records PR #662 is a draft on hold. The Sprint 48 handoff (`planning/handoffs/handoff-sprint-48.md`) is on `qariah-main`. For the production state, read "Last updated" in `CLAUDE.md` first.
 
 ### Deferred to the next sprint (carryover — primary scope input)
 
-> **Updated 2026-10-20 (Sprint 48 close).** The full pickup list, with the owner items, is "Deferred to Sprint 49" in [`planning/handoffs/handoff-sprint-48.md`](./planning/handoffs/handoff-sprint-48.md). Remove an item here when a sprint closes it.
+> **Updated 2026-10-22 (Sprint 50 close).** The full pickup list, with the owner items, is "Deferred to Sprint 51" in [`planning/handoffs/handoff-sprint-50.md`](./planning/handoffs/handoff-sprint-50.md). Remove an item here when a sprint closes it.
 
-- **Owner first (GATE 2 of Sprint 48):** PR #653 merged, qariah-ops-console#20 merged and deployed, NTF-06 accepted (2026-10-20). Still open: test the 3358 betas (owner cases in the handoff); decide the Arabic rows 313–360, the release version, the RFC-023 questions; onboard the test iPhone and allow notifications for the overnight background check (#324).
-- **Bucket A:** #318, #320, #321, #322, #323, #326, #330 (`TECH_DEBT.md` → "Sprint 48 additions").
-- **Still owed from Sprint 47:** #308 (the native-speaker review), #300, #305, #291, #294, the upstream candidates.
-- **Later:** #325, #327, #328, #329, #315, #316, #309; server push (Phase 2) only if Phase 1 moves retention; #516 share links; the tester requests #531, #532, #535, #555, #557; #233 after a `qariah-main` production release.
+- **Owner first (GATE 2 of Sprint 50):** #289 is on branch `qariah/289-beta-app-group` (the portal step is done, the data move passed on the iPhone); merge and deploy qariah-ops-console PR #21; test the 3490 betas (owner cases in the handoff).
+- **Bucket A:** #340, #344, #351; #341 after the first beta release that moves the #289 data.
+- **Still owed from Sprints 47–48:** #308 (the native-speaker review), #324 (the iOS background run), #300, #305, #291, #294, the upstream candidates.
+- **Later:** #352 (driver speed), #339, #342, #343, #345–#350, #325, #327–#329, #309; server push (Phase 2) only if Phase 1 moves retention; #516 share links; the tester requests #531, #532, #535, #555, #557; #233 after a `qariah-main` production release.
 
 ## Cold-start bootstrap
 

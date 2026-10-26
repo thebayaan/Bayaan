@@ -70,6 +70,7 @@ jest.mock('expo-router', () => ({
     useEffect(callback, [callback]);
   },
   Redirect: (props: {href: string}) => mockRedirect(props),
+  Stack: {Screen: () => null},
 }));
 
 jest.mock('@/hooks/useTheme', () => ({

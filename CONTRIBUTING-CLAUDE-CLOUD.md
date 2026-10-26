@@ -96,9 +96,9 @@ of [`.env.example`](./.env.example), never section **[4]** (signing/store/R2):
 | Secret | Purpose |
 |---|---|
 | `EXPO_TOKEN` | **scoped robot token** — lets you `eas build`/`eas update` on *this project only*, non-production. Not a personal token. |
-| `EXPO_PUBLIC_EAS_PROJECT_ID` | `9da1070a-0852-40df-ac56-6f97a1dce359` — gates OTA on in `app.config.ts` and tells eas-cli which project. |
+| `EXPO_PUBLIC_EAS_PROJECT_ID` | `9da1070a-0852-40df-ac56-6f97a1dce359` — gates OTA on in `app.config.js` and tells eas-cli which project. |
 | `EXPO_PUBLIC_QF_*` | shared QF **prelive** dev client (sign-in / sync). |
-| `EXPO_PUBLIC_CATALOG_*`, `TOP_RECITERS`, `TIMESTAMP_CDN_BASE` | Qariah CDN URLs (or leave blank → bundled fallback catalog). |
+| `EXPO_PUBLIC_CATALOG_*`, `TIMESTAMP_CDN_BASE` | Qariah CDN URLs (or leave blank → bundled fallback catalog). |
 | `BROWSERSTACK_USERNAME`, `BROWSERSTACK_ACCESS_KEY` | **scoped, revocable** device-cloud creds so you can self-run the Maestro smoke suite (§4). Worst case if leaked = burned BrowserStack minutes — no signing/store reach. Not a `.env.example` section; provisioned separately by the owner. |
 
 You will **never** be given: the Android upload keystore, the App Store Connect
@@ -134,10 +134,10 @@ create --base qariah-main --head "$(git branch --show-current)"` (same-repo PR).
 
 ## 4. Build + test loop (the part that's yours)
 
-You build and test your **own** Android previews. Because eas-cli can't load our
-TypeScript `app.config.ts`, **always go through the wrapper**
-[`scripts/eas-cloud.sh`](./scripts/eas-cloud.sh) — it compiles the config first,
-runs the eas command, then restores. (It also refuses the owner-only commands.)
+You build and test your **own** Android previews. **Always go through the wrapper**
+[`scripts/eas-cloud.sh`](./scripts/eas-cloud.sh): it refuses the owner-only
+commands (`submit`, the `production` profile, `--platform all`), then runs the
+eas command.
 
 ### 4a. JS/TS-only change → OTA update (instant, no native build)
 
@@ -236,7 +236,7 @@ dev-client rebuild, and several are owner-curated. **Stop and ask the owner**
 - `config/branding.{js,d.ts}` — brand palette/name/URLs (owner-only; CI-gated)
 - `config/featureFlags.ts` — production UX flips (ask before flipping)
 - `package.json` / `package-lock.json` — new deps need a dev-client rebuild
-- `ios/`, `android/`, `Podfile`, `app.config.ts` plugins, `eas.json` — native config
+- `ios/`, `android/`, `Podfile`, `app.config.js` plugins, `eas.json` — native config
 - `.github/workflows/*`, `DIVERGENCE_LEDGER.md`, `CLAUDE.md` — owner-curated
 
 If your change needs a new native dev client, say so in the PR — the owner

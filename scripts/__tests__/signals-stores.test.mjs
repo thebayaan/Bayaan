@@ -699,7 +699,17 @@ test('v1-db: LA midnight, windows, db name, scrub and the pipeline guard', () =>
 // ---------------------------------------------------------------------------
 
 const ASOF = '2026-10-17';
-function fakeMongo({privileges = READ_ROLE, users} = {}) {
+// Daily rows as the pipeline returns them: unsorted, a gap on 10-14, a small
+// day, and a row after dataThrough (today so far).
+const DAILY_ROWS = [
+  {_id: '2026-10-16', events: 260, ips: 51},
+  {_id: '2026-10-12', events: 300, ips: 60},
+  {_id: '2026-10-13', events: 3, ips: 2},
+  {_id: '2026-10-15', events: 41, ips: 9},
+  {_id: '2026-10-17', events: 199, ips: 40},
+  {_id: '2026-10-18', events: 90, ips: 20},
+];
+function fakeMongo({privileges = READ_ROLE, users, daily = DAILY_ROWS} = {}) {
   const calls = [];
   const w7 = v1db.laWindow(ASOF, 7);
   const is7 = filterOrMatch =>
@@ -713,8 +723,10 @@ function fakeMongo({privileges = READ_ROLE, users} = {}) {
       aggregate: (pipeline, o) => {
         calls.push(['aggregate', name, o?.maxTimeMS]);
         const d7 = is7(pipeline[0]);
-        const out =
-          name === 'recitationstatistics'
+        const isDaily = !!pipeline[1]?.$group?._id?.day;
+        const out = isDaily
+          ? daily
+          : name === 'recitationstatistics'
             ? [{_id: null, events: d7 ? 1797 : 8549, ips: d7 ? 390 : 1677}]
             : d7
               ? []
@@ -842,12 +854,99 @@ test('v1Backend: a read-only login → counts for 7 and 30 days, small cells, sc
   });
   assert.equal(r.data.newestSignup, '2026-09-30');
   assert.equal(r.data.newestFavourite, '2026-10-07');
+  assert.deepEqual(r.data.daily, {
+    from: '2026-10-12',
+    to: ASOF,
+    days: [
+      '2026-10-12',
+      '2026-10-13',
+      '2026-10-14',
+      '2026-10-15',
+      '2026-10-16',
+      '2026-10-17',
+    ],
+    playEvents: [300, SMALL, 0, 41, 260, 199],
+    estDevices: [60, SMALL, 0, 9, 51, 40],
+  });
   assert.ok(m.calls.some(c => c[0] === 'db' && c[1] === 'qariah-prod'));
   // a find reads one date field only, never a document
   for (const c of m.calls.filter(x => x[0] === 'find'))
     assert.match(c[3], /^\{"_id":0,"(created_at|createdAt)":1\}$/);
   assert.deepEqual(validate(v1Backend, r), []);
   assert.deepEqual(findSmallCells(r.data), []);
+});
+
+test('v1Backend: no daily rows → no daily series, and the file still validates', async () => {
+  const m = fakeMongo({daily: []});
+  const r = await v1Backend.collect(v1Ctx({V1_DB_RO_URL: URL_}), {
+    connect: m.connect,
+  });
+  assert.equal(r.status, 'ok');
+  assert.equal('daily' in r.data, false);
+  assert.deepEqual(validate(v1Backend, r), []);
+});
+
+test('v1Backend: shapeDaily fills the gaps, keeps the small-cell rule, stops at dataThrough', () => {
+  assert.equal(v1Backend.shapeDaily([], ASOF), null);
+  assert.equal(
+    v1Backend.shapeDaily([{_id: '2026-10-18', events: 5, ips: 5}], ASOF),
+    null,
+  );
+  const d = v1Backend.shapeDaily(
+    [
+      {_id: '2026-10-15', events: 8, ips: 4},
+      {_id: null, events: 99, ips: 9},
+      {_id: '2026-10-17', events: 12, ips: 7},
+    ],
+    ASOF,
+  );
+  assert.deepEqual(d, {
+    from: '2026-10-15',
+    to: ASOF,
+    days: ['2026-10-15', '2026-10-16', '2026-10-17'],
+    // 8 reports from 4 IPs: the reports are small too
+    playEvents: [SMALL, 0, 12],
+    estDevices: [SMALL, 0, 7],
+  });
+  // the days cross the daylight-saving change and month ends without a gap
+  const long = v1Backend.shapeDaily(
+    [
+      {_id: '2026-10-30', events: 10, ips: 6},
+      {_id: '2026-11-03', events: 10, ips: 6},
+    ],
+    '2026-11-03',
+  );
+  assert.deepEqual(long.days, [
+    '2026-10-30',
+    '2026-10-31',
+    '2026-11-01',
+    '2026-11-02',
+    '2026-11-03',
+  ]);
+});
+
+test('v1Backend: the daily pipeline reads created_at and clientIp only, by LA day, and never writes', () => {
+  const start = v1db.laMidnightUtc(v1Backend.DAILY_START);
+  const end = v1db.laMidnightUtc('2026-10-18');
+  const p = v1db.dailyPlayPipeline(start, end);
+  assert.deepEqual(p[0], {$match: {created_at: {$gte: start, $lt: end}}});
+  assert.equal(
+    p[1].$group._id.day.$dateToString.timezone,
+    'America/Los_Angeles',
+  );
+  assert.equal(p[1].$group._id.ip, '$clientIp');
+  // field paths are the "$…" string values (a "$…" key is an operator)
+  const fields = JSON.stringify(p)
+    .match(/(?<=[:,[])"\$[\w.]+"(?!:)/g)
+    .map(f => f.slice(2, -1));
+  assert.deepEqual([...new Set(fields)].sort(), [
+    '_id.day',
+    '_id.ip',
+    'clientIp',
+    'created_at',
+    'n',
+  ]);
+  assert.equal(v1db.assertReadPipeline(p), p);
 });
 
 test('v1Backend: a driver error is scrubbed of the login and the host', async () => {

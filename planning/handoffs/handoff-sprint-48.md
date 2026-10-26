@@ -162,6 +162,22 @@ Betas 3.2.2 (3369), built from `e42e6d1b`, QF prelive:
 - Play internal versionCode 3369, Edit `03878311983273008476` committed, no "NOT in review" warning. AAB
   `~/qariah-releases/qariah-3.2.2-3369-e42e6d1b.aab` (APK beside it). The Play global versionCode floor is now 3369.
 
+Public beta (owner decision 2026-10-21): 3.2.2 (3371), built from `qariah-main` `58993c58` with
+`scripts/ios-archive.sh --upload --public-beta` (bundle id `com.qariah.app`, the "PUBLIC BETA" icon, home-screen name
+"Qariah PB", QF production). Delivery UUID `b900c573-d4d1-4819-a5f0-789d6bf741bc`; archive
+`~/Library/Developer/Xcode/Archives/2026-10-21/Qariah-public-beta-3.2.2-3371.xcarchive`.
+- TestFlight group "Public Beta" (external, public link, 33 testers; before this it served 3.2.0 (1705)): build added,
+  Beta App Review submitted 2026-10-21 about 08:00 PDT (`WAITING_FOR_REVIEW`). TestFlight notifies the testers when
+  Apple approves it. "What to Test" names the notifications, the Newly Added Recitations row, Arabic and the widgets.
+- The internal group "Qariah v2 Pre-prod" (9 testers) gets each build by itself (the API refused a manual add with
+  "Cannot add internal group to a build"); the build is `READY_FOR_BETA_TESTING` there.
+- Not met: the written public-beta gate (`docs/operations/regression-test-plan.md` 3c: a 3-day internal soak, the
+  phone upgrade cases UPG-01 to UPG-05 on iOS). The owner chose to ship it to the public beta now.
+- The PostHog flag `playback_health` (id 883663) is on for builds 1941 and above, so the public beta testers send the
+  playback-health events. That is about 40 people; lower the flag before a production release from `qariah-main`.
+- The worktree had no `ios/ExportOptions.plist` (gitignored; the production and public-beta export options). It was
+  copied from the main checkout. `scripts/bootstrap-worktree.sh` copies only the beta file.
+
 ## External writes
 
 - Live R2 catalog v92 → v93 (2026-10-20 16:22 UTC): the `added_at` backfill (four keys and the audit line).

@@ -39,7 +39,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import {Redirect, useFocusEffect} from 'expo-router';
+import {Redirect, Stack, useFocusEffect} from 'expo-router';
 import type {NotificationPermissionsStatus} from 'expo-notifications';
 import {Feather} from '@expo/vector-icons';
 import {moderateScale, ScaledSheet} from 'react-native-size-matters';
@@ -63,8 +63,9 @@ import type {NotificationType} from '@/services/notifications/types';
 /**
  * expo-notifications, required on first use: expo-router loads each route
  * module at startup, and the page must not add the native module to the cold
- * start (PERF-01). services/audio/ExpoAudioProvider.tsx loads it on demand
- * too. A `require`, not `import()`: Jest runs without ESM dynamic imports.
+ * start (PERF-01). services/notifications/launchPermission.ts loads it on
+ * demand too. A `require`, not `import()`: Jest runs without ESM dynamic
+ * imports.
  */
 function notificationsModule(): typeof import('expo-notifications') {
   return require('expo-notifications') as typeof import('expo-notifications');
@@ -302,6 +303,9 @@ export default function NotificationsSettingsScreen() {
 
   return (
     <View style={styles.container}>
+      <Stack.Screen
+        options={{title: t('qariah:settings.screens.notifications')}}
+      />
       <ScrollView
         style={styles.scroll}
         contentInsetAdjustmentBehavior="automatic"
