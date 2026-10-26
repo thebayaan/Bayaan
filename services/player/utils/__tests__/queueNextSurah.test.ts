@@ -23,12 +23,22 @@ jest.mock('@/services/dataService', () => ({
     id >= 1 && id <= 114 ? {id, name: `Surah ${id}`} : undefined,
 }));
 
+// The surahs with a download: generateSmartAudioUrl gives the local file.
+const mockDownloaded = new Set<string>();
 jest.mock('@/utils/audioUtils', () => ({
   generateSmartAudioUrl: (
     reciter: {id: string},
     surahId: string,
     rewayatId: string,
-  ) => `https://cdn.example.com/${reciter.id}/${rewayatId}/${surahId}.mp3`,
+  ) =>
+    mockDownloaded.has(surahId)
+      ? `file:///Documents/${reciter.id}-${surahId}.mp3`
+      : `https://cdn.example.com/${reciter.id}/${rewayatId}/${surahId}.mp3`,
+}));
+
+const mockNetwork = {isOnline: true};
+jest.mock('@/store/networkStore', () => ({
+  useNetworkStore: {getState: () => mockNetwork},
 }));
 
 jest.mock('@/utils/artworkUtils', () => ({
@@ -70,6 +80,8 @@ function appended(): Track {
 describe('queueNextSurah (#557)', () => {
   beforeEach(() => {
     mockState.addToQueue = jest.fn(() => Promise.resolve());
+    mockDownloaded.clear();
+    mockNetwork.isOnline = true;
     for (const key of Object.keys(mockReciters)) delete mockReciters[key];
     mockReciters.r1 = {
       id: 'r1',
@@ -157,6 +169,24 @@ describe('queueNextSurah (#557)', () => {
     setQueue([track('1', {rewayatId: undefined})]);
     await queueNextSurah();
     expect(appended().rewayatId).toBe('hafs');
+  });
+
+  // Review M2: offline, a stream would settle the player on a surah that cannot play.
+  it('offline: does not queue a next surah that would stream', async () => {
+    mockNetwork.isOnline = false;
+    setQueue([track('78')]);
+
+    await expect(queueNextSurah()).resolves.toBe(false);
+    expect(mockState.addToQueue).not.toHaveBeenCalled();
+  });
+
+  it('offline: a downloaded next surah still plays', async () => {
+    mockNetwork.isOnline = false;
+    mockDownloaded.add('79');
+    setQueue([track('78')]);
+
+    await expect(queueNextSurah()).resolves.toBe(true);
+    expect(appended().url).toBe('file:///Documents/r1-79.mp3');
   });
 
   it('does nothing with an empty queue', async () => {

@@ -8,6 +8,7 @@ import {usePlayerStore} from '@/services/player/store/playerStore';
 import {getReciterByIdSync, getSurahById} from '@/services/dataService';
 import {generateSmartAudioUrl} from '@/utils/audioUtils';
 import {getReciterArtwork} from '@/utils/artworkUtils';
+import {useNetworkStore} from '@/store/networkStore';
 import {nextSurahId} from './nextSurah';
 
 /** The rewayah of the track; with no rewayah id, only a reciter's single rewayah. */
@@ -26,7 +27,8 @@ function rewayahOf(
  * Returns false (the player stops, as before) when the current track is not
  * the last queue item (a real queue item plays first), when it is an upload
  * or has no surah, when the catalog does not know the reciter or the rewayah,
- * and after the rewayah's last surah.
+ * after the rewayah's last surah, and offline when the next surah is not
+ * downloaded.
  */
 export async function queueNextSurah(): Promise<boolean> {
   const {queue, addToQueue} = usePlayerStore.getState();
@@ -63,6 +65,11 @@ export async function queueNextSurah(): Promise<boolean> {
     url = generateSmartAudioUrl(reciter, String(next), rewayah.id);
   } catch {
     // generateAudioUrl() throws when the rewayah is not in the catalog.
+    return false;
+  }
+  // Offline, a stream cannot play: stop, as at the end of the queue, and do not queue (and persist) a
+  // surah that cannot play. A downloaded next surah (a local file) still plays.
+  if (!useNetworkStore.getState().isOnline && /^https?:/.test(url)) {
     return false;
   }
 
