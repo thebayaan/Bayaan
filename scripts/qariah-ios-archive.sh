@@ -46,6 +46,9 @@
 #     archiving (TECH_DEBT #25).
 #   - records uploaded build metadata in `build/last-{beta,public-beta,prod}-
 #     build.json` + appends to `build/testflight-uploads.ndjson` (audit trail).
+#   - copies the widget fonts (scripts/sync-widget-fonts.js) before the archive.
+#     The child script then fails the archive when the widget extension lacks
+#     the fonts (scripts/check-widget-fonts.mjs), before the export (Sprint 51).
 #
 # Branch-driven variant selection (added 2026-05-20):
 #   - On `qariah-main` (the protected production branch) → archives as PROD
@@ -717,6 +720,13 @@ if [ "$DRY_RUN" = true ]; then
     fi
     exit 0
 fi
+
+# Copy the widget fonts into targets/widgets (Sprint 51). Git ignores these
+# copies, and only `npm run prebuild` made them before. Xcode adds every file of
+# that folder to the widget extension at build time. The child archive script
+# checks the finished archive for the fonts, before the export and the upload.
+echo -e "\n${YELLOW}🔤 Copying the widget fonts...${NC}"
+node "$SCRIPT_DIR/sync-widget-fonts.js"
 
 # Run the inherited archive script as a child. This shell keeps its EXIT trap
 # (the variant restore) while the child archives, exports and uploads. The child

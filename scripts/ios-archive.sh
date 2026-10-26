@@ -185,6 +185,9 @@ fi
 
 echo -e "${GREEN}✅ Archive created at $ARCHIVE_PATH${NC}"
 
+# Qariah (Sprint 51): stop before the export and the upload when the widget has no fonts.
+node "$(dirname "${BASH_SOURCE[0]}")/check-widget-fonts.mjs" "$ARCHIVE_PATH" || exit 1
+
 # Export
 #
 # -allowProvisioningUpdates lets Xcode refresh the App Store distribution

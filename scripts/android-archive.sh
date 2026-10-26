@@ -21,6 +21,10 @@
 #      QARIAH_UPLOAD_STORE_FILE itself is a project property in
 #      ~/.gradle/gradle.properties.
 #
+# The script also copies the widget fonts (scripts/sync-widget-fonts.js) before
+# Gradle, and fails when the APK or the AAB lacks them (scripts/check-widget-fonts.mjs).
+# Git ignores the font copies, so a fresh checkout has none (Sprint 51).
+#
 # Branch-driven QF environment (mirrors scripts/ios-archive.sh):
 #   - On `qariah-main` → QF production (EXPO_PUBLIC_QF_* sourced from
 #     .env.local's QF_PROD_*). This is the build that represents the
@@ -261,6 +265,12 @@ if [ ! -f "$REPO_ROOT/android/local.properties" ]; then
     exit 1
 fi
 
+# Copy the widget fonts into the widget module (Sprint 51). Git ignores these
+# copies, and only `npm run prebuild` made them before. A build without them
+# has no Quran font in the Home Screen widgets (the builds 3490 and 3506).
+echo -e "\n${YELLOW}🔤 Copying the widget fonts...${NC}"
+node "$SCRIPT_DIR/sync-widget-fonts.js"
+
 cd "$REPO_ROOT/android"
 
 if [ "$CLEAN" = true ]; then
@@ -296,6 +306,13 @@ if [ ! -f "$APK_PATH" ]; then
 fi
 echo -e "${GREEN}✅ Signed APK: $APK_PATH${NC}"
 
+# Stop when the APK has no widget fonts. This runs before the durable archive
+# copy and before the AAB build (Sprint 51).
+if ! node "$SCRIPT_DIR/check-widget-fonts.mjs" "$APK_PATH"; then
+    echo -e "${RED}❌ The APK has no widget fonts. Not archiving.${NC}"
+    exit 1
+fi
+
 if [ "$BUNDLE" = true ]; then
     echo -e "\n${YELLOW}📦 Building Release AAB (bundleRelease)...${NC}"
     ./gradlew bundleRelease
@@ -305,6 +322,11 @@ if [ "$BUNDLE" = true ]; then
         exit 1
     fi
     echo -e "${GREEN}✅ Signed AAB: $AAB_PATH${NC}"
+    # Stop before the upload when the AAB has no widget fonts (Sprint 51).
+    if ! node "$SCRIPT_DIR/check-widget-fonts.mjs" "$AAB_PATH"; then
+        echo -e "${RED}❌ The AAB has no widget fonts. Not uploading.${NC}"
+        exit 1
+    fi
 fi
 
 # Sprint 34 (S34.4, TECH_DEBT #141) — durable archive of every release APK.
