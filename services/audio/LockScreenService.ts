@@ -259,6 +259,17 @@ class LockScreenService {
     }
   }
 
+  /**
+   * @ai Remove the main player's lock-screen controls and Now Playing entry (TECH_DEBT #350).
+   * Settings → Clear cache calls it after `playerStore.cleanup()`, so the entry goes also when the
+   * store subscription did not clear it (the Mushaf override flag, a held adhkar entry). Natively a
+   * no-op while another player holds the entry. The next track activates the main player again.
+   */
+  clearMainPlayer(): void {
+    this.clearPlayer(expoAudioService.getPlayer());
+    this.lastTrackId = null;
+  }
+
   /** True while the adhkar session holds the lock screen entry. */
   isAdhkarHeld(): boolean {
     return this.adhkarPlayer !== null;
