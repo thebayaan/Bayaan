@@ -418,6 +418,13 @@ export interface QariahBranding extends Branding {
 
   /** RFC-011: the number of "Continue Reading" hero cards (1 = one card). Clamped to [1, 10] at read time. */
   continueReadingHistorySize?: number;
+
+  /**
+   * The tap on a surah row of a `surah-only` system playlist (#555). `'play'` (upstream) plays the
+   * playlist from that surah with the suggested reciter; `'browse-reciters'` opens the reciter list
+   * of the surah. Absent → `'play'`. Upstream-shaped: it moves to `Branding` if upstream adopts it.
+   */
+  systemPlaylistSurahPress?: 'play' | 'browse-reciters';
 }
 
 declare const branding: QariahBranding;

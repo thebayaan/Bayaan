@@ -86,6 +86,9 @@ const branding = {
   /** RFC-011: the number of Continue-Reading hero cards. Clamped to [1, 10] at read time. */
   continueReadingHistorySize: 5,
 
+  /** #555: a tap on a surah of a curated playlist opens the reciter list of that surah (absent → 'play'). */
+  systemPlaylistSurahPress: 'browse-reciters',
+
   /** Listen-tab home-row order and visibility (upstream PR #260). The array order is the visual order. */
   homeRowConfig: [
     // ----- Visible rows -----
