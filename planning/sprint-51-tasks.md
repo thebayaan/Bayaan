@@ -238,14 +238,14 @@ agent over each lane's commits, commit by commit.
 **Change:** Find why every small and medium widget renders a grey placeholder (the row says the large sizes render) and fix it. Prove it on the iOS simulator (a Release build, the Home Screen with each widget).
 **Acceptance:** a simulator screenshot of each small and medium widget with content.
 **Functional acceptance:** device (simulator). **Test cases:** WID, LNK-02, STB, PERF.
-- [ ] Task 29
+- [x] Task 29
 
 ### Task 30: Android widgets follow the app language (TECH_DEBT #357)
 **Story:** S51.1 · **Files:** `modules/bayaan-widgets/` (Android), `services/widgets/`
 **Change:** Find where the widget text and data pick a language; use the app language. Check iOS once #353 renders.
 **Acceptance:** emulator screenshot with the app in Arabic on an English device.
 **Functional acceptance:** device (emulator, through the device lock). **Test cases:** WID, I18N-07.
-- [ ] Task 30
+- [x] Task 30
 
 ## Lane I — field-crash investigations (read first)
 
