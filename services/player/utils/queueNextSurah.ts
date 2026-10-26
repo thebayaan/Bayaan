@@ -9,6 +9,7 @@ import {getReciterByIdSync, getSurahById} from '@/services/dataService';
 import {createTrack} from '@/utils/track';
 import {useNetworkStore} from '@/store/networkStore';
 import {isSurahRun, nextSurahId} from './nextSurah';
+import {isFromPlaylist} from './queueSource';
 
 /** The rewayah of the track; with no rewayah id, only a reciter's single rewayah. */
 function rewayahOf(
@@ -28,6 +29,7 @@ function rewayahOf(
  * source, so the queue itself decides. Returns false (the player stops, as
  * before):
  * - when the current track is not the last queue item (a real queue item plays first);
+ * - when a user playlist queued the tracks, also a playlist of one surah (PLY-13);
  * - when a queue track is an upload, has no surah, or has another reciter or
  *   rewayah (a user playlist, a curated playlist, Loved, a mixed queue);
  * - when the queue is not a run of the rewayah's surahs (a curated Play All
@@ -41,6 +43,7 @@ export async function queueNextSurah(): Promise<boolean> {
   const last = queue.tracks[queue.currentIndex];
   if (!last || queue.currentIndex !== queue.tracks.length - 1) return false;
   if (last.isUserUpload || !last.surahId) return false;
+  if (queue.tracks.some(isFromPlaylist)) return false;
 
   const reciter = getReciterByIdSync(last.reciterId);
   if (!reciter) return false;
