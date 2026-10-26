@@ -78,7 +78,6 @@ jest.mock('@/hooks/usePlayerActions', () => ({
   usePlayerActions: () => mockActions,
 }));
 jest.mock('@/utils/track', () => ({
-  // @ts-expect-error jest.mock() factory: TS annotations are banned by babel-jest
   createTrack: jest.fn(async (reciter, surah) => ({
     id: `${reciter.id}:${surah.id}`,
     surahId: String(surah.id),
