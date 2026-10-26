@@ -30,7 +30,7 @@ concurrency:
 jobs:
   check:
     # Do not rename: a required status check (scripts/configure-branch-protection.sh).
-    name: TypeScript + duplicate keys (blocking); Prettier, ESLint (advisory)
+    name: TypeScript, duplicate keys, Qariah-owned ESLint, branding (blocking); Prettier, full ESLint (advisory)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -45,9 +45,11 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      # Prettier and ESLint are non-blocking while we work down pre-existing
-      # formatting and lint debt. Both steps surface issues but don't fail the
-      # job. TODO: once the codebase is clean, flip `continue-on-error: false`.
+      # Prettier and the full ESLint run are non-blocking while we work down
+      # pre-existing formatting and lint debt. Both steps surface issues but
+      # don't fail the job. TODO: once the codebase is clean, flip
+      # `continue-on-error: false`. ESLint on the Qariah-owned files is a
+      # separate step below, and it blocks.
       #
       # Prettier specifically shows a ~44-file discrepancy between CI and
       # local runs even with matched node/prettier versions — root cause

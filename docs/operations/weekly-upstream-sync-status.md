@@ -105,8 +105,11 @@ that is not in the upstream tree at the pinned commit. The pin is the SHA in
 `scripts/lint-qariah-owned.upstream-sha`: the newest `upstream/develop` commit
 that `qariah-main` contains.
 
-Each PR that merges upstream into `qariah-main` must update the pin. After the
-merge, run these commands and commit the pin file in the same PR:
+Each PR that merges upstream into `qariah-main` must update the pin. The
+`upstream-sync.yml` workflow does it for a clean weekly merge: it adds a second
+commit to the sync PR that moves the pin to the absorbed commit (TECH_DEBT #345).
+For a merge that you make by hand (a sprint absorption, a conflict resolution),
+run these commands after the merge and commit the pin file in the same PR:
 
 ```bash
 git fetch upstream develop
@@ -115,5 +118,4 @@ node scripts/lint-qariah-owned.mjs --update-pin
 
 If you do not update the pin, the files that the merge brought in look
 Qariah-owned. A lint error in one of them then blocks the PR. The script warns
-about a stale pin when it runs on a full clone. The `upstream-sync.yml` workflow
-does not update the pin. The person who reviews the sync PR does.
+about a stale pin when it runs on a full clone.

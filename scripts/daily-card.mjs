@@ -847,7 +847,7 @@ function releaseWatchLines(cfg) {
     }
     if (!n)
       L.push(
-        `Build ${b} has no fix record yet. The Mac loop records it itself (Step 1.6).`,
+        `Build ${b} has no fix record yet. Post-sprint Step 14b records it when a sprint closes, and triage-loop Step 1.6 records it by hand.`,
       );
   }
   return L;
