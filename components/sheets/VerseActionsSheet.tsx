@@ -4,7 +4,7 @@ import {
   Text,
   Pressable,
   StyleSheet,
-  Dimensions,
+  useWindowDimensions, // @ai
   BackHandler,
   Platform,
   LayoutAnimation,
@@ -133,8 +133,6 @@ const SCREEN_TITLE_KEYS = {
 } as const;
 // @ai-end
 
-const SHEET_HEIGHT = Dimensions.get('window').height * 0.85;
-
 // Enable LayoutAnimation on Android
 if (
   Platform.OS === 'android' &&
@@ -200,6 +198,7 @@ const pendingStyles = StyleSheet.create({
 
 export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const {theme} = useTheme();
+  const {height: windowHeight} = useWindowDimensions(); // @ai TECH_DEBT #278
   const styles = createStyles(theme);
   const {t} = useTranslation(['sheets', 'common']);
   const [activeScreen, setActiveScreenRaw] = useState<ActiveScreen>(null);
@@ -755,7 +754,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       id={props.sheetId}
       containerStyle={[
         styles.sheetContainer,
-        activeScreen && {height: SHEET_HEIGHT},
+        activeScreen && {height: windowHeight * 0.85}, // @ai
       ]}
       indicatorStyle={activeScreen ? {height: 0} : styles.indicator}
       gestureEnabled={true}
