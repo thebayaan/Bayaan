@@ -44,6 +44,21 @@ describe('branding invariants (config/branding.js)', () => {
     ]);
   });
 
+  it('the tablet sidebar shows the Qariah mark, not the inherited starburst (TECH_DEBT #355: the 3.2.2 iPad screenshots)', () => {
+    const {existsSync} = require('node:fs');
+    const {join} = require('node:path');
+    const descriptor = Object.getOwnPropertyDescriptor(branding, 'sidebarLogo');
+    // A getter: a top-level PNG require() would crash the app.config.js eval.
+    expect(typeof descriptor?.get).toBe('function');
+    expect(branding.sidebarLogo.light).toBeTruthy();
+    expect(branding.sidebarLogo.dark).toBeTruthy();
+    for (const file of ['sidebar-logo.png', 'sidebar-logo-dark.png']) {
+      expect(
+        existsSync(join(__dirname, '..', '..', 'assets', 'branding', file)),
+      ).toBe(true);
+    }
+  });
+
   it('the HomeRowId type has the newly-added-recitations id (config/branding.d.ts)', () => {
     // RecitersView's `rowNodes` is a Record<HomeRowId, …>, so tsc then
     // requires a node for the id; this test keeps the id in the type.

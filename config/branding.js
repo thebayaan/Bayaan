@@ -186,4 +186,19 @@ Object.defineProperty(branding, 'ayahCommunityReflectionsComponent', {
   },
 });
 
+/**
+ * The tablet sidebar mark (TECH_DEBT #355): the Q of the splash images, teal on the light theme and
+ * sage on the dark theme. A getter, because the app.config.js Node eval cannot `require()` a PNG.
+ */
+Object.defineProperty(branding, 'sidebarLogo', {
+  enumerable: true,
+  configurable: true,
+  get() {
+    return {
+      light: require('../assets/branding/sidebar-logo.png'),
+      dark: require('../assets/branding/sidebar-logo-dark.png'),
+    };
+  },
+});
+
 module.exports = branding;
