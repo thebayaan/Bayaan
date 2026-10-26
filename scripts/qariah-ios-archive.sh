@@ -78,6 +78,18 @@
 # restores these files. Every run then checks, read only through the App
 # Store Connect API, that the portal allows these groups
 # (SKIP_ASC_GROUP_CHECK=1 skips the check).
+#
+# URL scheme (TECH_DEBT #342, Sprint 51): every archive uses the scheme of its
+# app bundle id (config/appUrlScheme.js). Production and --public-beta keep
+# `qariah` (the committed files). --beta rewrites the app URL types to
+# `qariah-beta` and `exp+qariah-beta`, the BayaanURLScheme key, the widget
+# BAYAAN_URL_SCHEME setting and the share extension hand-off
+# (scripts/ios-url-scheme.mjs apply), so a link that the beta starts never
+# opens the production app. The same EXIT trap restores these files. The child
+# gets QARIAH_IOS_ARCHIVE_BUNDLE_ID, so the app config that the build embeds
+# (Constants.expoConfig.scheme, read by expo-share-intent) names the same
+# scheme. Every run checks both, and that the QF OAuth callback scheme is not
+# an iOS URL type.
 
 set -e
 # Make `set -e` honor pipeline failures (2026-05-20 PR-#36 code review).
@@ -264,6 +276,10 @@ PUBLIC_BETA_DISPLAY_NAME="Qariah PB"
 APP_GROUP_TOOL="$SCRIPT_DIR/ios-app-group.mjs"
 BETA_APP_GROUP="$(node "$APP_GROUP_TOOL" resolve --bundle-id "$BETA_BUNDLE_ID" --field group)"
 LEGACY_GROUP_KEY="QariahLegacyAppGroup"
+# TECH_DEBT #342 (Sprint 51): the URL scheme tool and the beta's own scheme,
+# from the one rule in config/appUrlScheme.js.
+URL_SCHEME_TOOL="$SCRIPT_DIR/ios-url-scheme.mjs"
+BETA_URL_SCHEME="$(node "$URL_SCHEME_TOOL" resolve --bundle-id "$BETA_BUNDLE_ID")"
 
 # Absolute, because the EXIT trap below restores these files and a trap can fire
 # from a different working directory than the one that set it (a failing
@@ -341,7 +357,21 @@ identity_problems() {
     done
     grep -qF "<key>$LEGACY_GROUP_KEY</key>" "$INFO_PLIST" 2>/dev/null &&
         echo "  - ios/Qariah/Info.plist has the beta key $LEGACY_GROUP_KEY"
+    # TECH_DEBT #342: the beta URL scheme.
+    for file in "$INFO_PLIST" "$SHARE_SWIFT" "$PBXPROJ"; do
+        grep -qF "$BETA_URL_SCHEME" "$file" 2>/dev/null &&
+            echo "  - ${file#$REPO_ROOT/} has the beta URL scheme $BETA_URL_SCHEME"
+    done
     return 0
+}
+
+# TECH_DEBT #342: the app URL types, the BayaanURLScheme key, the widget
+# setting, the share extension hand-off and app.config.js (read with the
+# archive's environment) must all use the scheme of the archive's app bundle
+# id, and no iOS URL type may be the QF OAuth callback scheme. Prints one line
+# for each mismatch, and returns 1 when there is one.
+check_url_schemes() {
+    node "$URL_SCHEME_TOOL" check --root "$REPO_ROOT" --bundle-id "$1"
 }
 
 # Sprint 46 (B2) and TECH_DEBT #289: the app, the share extension and the
@@ -637,6 +667,12 @@ if [ "$BETA" = true ] || [ "$PUBLIC_BETA" = true ]; then
         # key, so it moves its old data at the first launch.
         echo -e "${YELLOW}🧬 App Group → ${BETA_APP_GROUP}:${NC}"
         node "$APP_GROUP_TOOL" apply --root "$REPO_ROOT" --bundle-id "$BETA_BUNDLE_ID"
+
+        # TECH_DEBT #342 (Sprint 51): the beta's own URL scheme, so a link
+        # that the beta starts (the share extension hand-off) never opens the
+        # production app.
+        echo -e "${YELLOW}🧬 URL scheme → ${BETA_URL_SCHEME}:${NC}"
+        node "$URL_SCHEME_TOOL" apply --root "$REPO_ROOT" --bundle-id "$BETA_BUNDLE_ID"
     fi
 
     cp "$REPO_ROOT/assets/branding/ios-light-${ICON_VARIANT_SUFFIX}.png" "$ICON_LIGHT"
@@ -682,6 +718,17 @@ if [ -n "$LEGACY_APP_GROUP" ]; then
     echo -e "             ${YELLOW}+ $LEGACY_APP_GROUP for the app only (read only: the first launch moves the old data)${NC}"
 fi
 
+# TECH_DEBT #342: one URL scheme for the app, its extensions and the embedded
+# app config (see check_url_schemes above).
+if ! SCHEME_PROBLEMS="$(check_url_schemes "$ARCHIVE_BUNDLE_ID")"; then
+    echo -e "${RED}❌ The app and its extensions do not use the URL scheme of ${ARCHIVE_BUNDLE_ID}:${NC}"
+    echo "$SCHEME_PROBLEMS"
+    exit 1
+fi
+APP_URL_SCHEME="$(node "$URL_SCHEME_TOOL" resolve --bundle-id "$ARCHIVE_BUNDLE_ID")"
+APP_DEV_CLIENT_SCHEME="$(node "$URL_SCHEME_TOOL" resolve --bundle-id "$ARCHIVE_BUNDLE_ID" --field dev-client)"
+echo -e "  URL scheme: ${GREEN}$APP_URL_SCHEME${NC} (+ $APP_DEV_CLIENT_SCHEME; the OAuth callback scheme is not an iOS URL type)"
+
 # TECH_DEBT #289: the developer portal must allow every group that the
 # entitlements ask for, or the signing step fails after a long build. Read
 # only (App Store Connect API GET calls). Exit status of the tool: 0 OK,
@@ -710,6 +757,8 @@ if [ "$DRY_RUN" = true ]; then
     done
     echo "    App Group entitlements:"
     node "$APP_GROUP_TOOL" show --root "$REPO_ROOT"
+    echo "    URL schemes:"
+    node "$URL_SCHEME_TOOL" show --root "$REPO_ROOT"
     echo -e "${YELLOW}   No pod install, no archive, no upload.${NC}"
     if [ "$PORTAL_STATUS" = 1 ]; then
         echo -e "${RED}❌ The real archive stops here until the owner step above is done.${NC}"
@@ -724,12 +773,15 @@ fi
 # exported above) and the QF env exported above. VERIFY_FIX is not passed: the
 # version sync ran above, before the variant backups, so the fix stays in the
 # tree after the restore; the child only checks it again.
+# QARIAH_IOS_ARCHIVE_BUNDLE_ID (TECH_DEBT #342): the expo-constants build phase
+# evaluates app.config.js, so the embedded app config gets the archive's scheme.
 CHILD_ARGS=()
 if [ "$UPLOAD" = true ]; then
     CHILD_ARGS+=(--upload)
 fi
 env -u VERIFY_FIX \
     QARIAH_IOS_ARCHIVE_CHILD=1 \
+    QARIAH_IOS_ARCHIVE_BUNDLE_ID="$ARCHIVE_BUNDLE_ID" \
     EXPORT_OPTIONS="$EXPORT_OPTIONS" \
     ARCHIVE_PATH="$ARCHIVE_PATH" \
     bash "$SCRIPT_DIR/ios-archive.sh" "${CHILD_ARGS[@]}"
