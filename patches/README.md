@@ -82,3 +82,20 @@ The patch:
 installed `RecyclerViewManager` without React and fails when the patch is not
 there. When FlashList moves to 2.3.0 or later, regenerate the patch with item
 1 only, or remove it if the test passes without it.
+
+# expo-audio remote command targets (Qariah, TECH_DEBT #371)
+
+Qariah adds one more hunk to the `ios/MediaController.swift` section of
+`expo-audio+57.0.5.patch`. In expo-audio 57.0.5, `enableRemoteCommands()`
+adds block targets to the play, pause, seek and skip commands, and
+`disableRemoteCommands()` calls `removeTarget(self)`, which does not remove a
+block target. After Settings → Storage → "Clear cache" cleared the lock screen
+entry, iOS kept an empty "Qariah" card in Control Center. Each activation also
+added one more set of handlers.
+
+The hunk keeps each target by token, removes the earlier set before it adds a
+new one, and removes all of them in `disableRemoteCommands()`. expo-audio 58
+does the same (expo/expo#46020). Remove the hunk when expo-audio is 58 or
+later. `patches/__tests__/expo-audio-remote-command-targets.test.ts` reads the
+installed source and fails when the fix is not there; it still passes for 58.
+When a Bayaan sync changes `expo-audio+57.0.5.patch`, keep this hunk.
