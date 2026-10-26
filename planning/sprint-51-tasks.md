@@ -198,21 +198,21 @@ agent over each lane's commits, commit by commit.
 **Change:** The beta app (`com.qariah.app.beta`) registers `qariah-beta://` (and `exp+qariah-beta`) instead of `qariah://`; links the app builds use the scheme of the running app. Keep the OAuth rule: the callback scheme is not an iOS URL scheme.
 **Acceptance:** `npx expo config --type public` for both variants shows the right schemes; tsc.
 **Functional acceptance:** config read + `queued for Tier 2` (`unzip -p … Info.plist` of the beta build). **Test cases:** LNK, AUTH-01.
-- [ ] Task 24
+- [x] Task 24
 
 ### Task 25: The notification card opens the notification settings on iOS 26+ (TECH_DEBT #348)
 **Story:** S51.4 · **Files:** the notification card and Settings item (`components/notifications/`, `components/settings/notificationsSettingsItem.ts`)
 **Change:** On iOS 26 and later, open the notification-settings URL; keep `Linking.openSettings()` elsewhere.
 **Acceptance:** a Jest test of the URL choice by OS version.
 **Functional acceptance:** jest + `queued for Tier 2` (iPhone, iOS 27). **Test cases:** NTF, SET-01.
-- [ ] Task 25
+- [x] Task 25
 
 ### Task 26: One daily notice in total (TECH_DEBT #328)
 **Story:** S51.4 · **Files:** `services/notifications/`
 **Change:** When the app posts a notice on a day that also has a scheduled one (Friday Al-Kahf, continue listening), move or drop one, so a user gets at most one notice a day.
 **Acceptance:** a Jest test for a Friday.
 **Functional acceptance:** jest. **Test cases:** NTF, SET-01.
-- [ ] Task 26
+- [x] Task 26
 
 ## Lane Q — QF
 
