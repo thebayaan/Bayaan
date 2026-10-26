@@ -34,7 +34,7 @@ Every active sprint declares the following at kickoff:
 ## Active
 
 ### Sprint 51 — the release set (release blockers, tester requests, small fixes, operations, housekeeping)
-- **Status:** Active · Branch `sprint-51-qariah-release-set` · Worktree `~/claude/qariah-v2/.claude/worktrees/sprint-scope-blocked-items-bd4757` · Kickoff 2026-10-25 (`qariah-sprint-run`, GATE 1 approved by the owner) · Base `qariah-main @ 8a8bb9e2`
+- **Status:** Closing (PR [#700](https://github.com/omar-zarka/qariah-v2/pull/700), draft; Tier 2 PASS both platforms at `01b2731c`) · Branch `sprint-51-qariah-release-set` · Worktree `~/claude/qariah-v2/.claude/worktrees/sprint-scope-blocked-items-bd4757` · Kickoff 2026-10-25 (`qariah-sprint-run`, GATE 1 approved by the owner) · Base `qariah-main @ 8a8bb9e2`
 - **Stories:** S51.1–S51.9 (`planning/sprint-51-plan.md`).
 - **File footprint:** `modules/bayaan-widgets/`, `targets/widgets/`, `services/widgets/`, `components/reciter-profile/`, `components/SurahItem.tsx`, `components/tablet/`, `components/player/v2/`, `components/browse/`, `components/system-playlist/`, `components/mushaf/` (settings entry only), `services/player/`, `services/audio/`, `services/userState/`, `services/auth/` (SEM-S3, own branch), `services/notifications/`, `i18n/overrides/`, `data/translationCollections.ts`, `app.config.js` (scheme), `scripts/`, `.github/workflows/lint.yml`, `.github/workflows/upstream-sync.yml`, `TECH_DEBT.md`, `TECH_DEBT_ARCHIVE.md`, `DIVERGENCE_LEDGER.md`, `docs/operations/`.
 - **External-state-write claims:** TestFlight `com.qariah.app.beta` + Play internal (one build each, above 3506); qariah-ops-console production deploy (PR #21); GitHub issue closes and labels; App Store review reply #600. No R2. No production change.
