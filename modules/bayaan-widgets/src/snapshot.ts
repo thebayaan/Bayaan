@@ -57,7 +57,8 @@ export interface WidgetSnapshot {
   /**
    * The app's UI language (a BCP 47 tag, e.g. "en" or "ar"). Widget text,
    * surah names and the ayah translation follow it, not the device language.
-   * Absent in a snapshot from an older app build: widgets then follow the device.
+   * Absent when the app keeps "System default" (and in a snapshot from an
+   * older app build): widgets then follow the device language.
    */
   language?: string;
 }

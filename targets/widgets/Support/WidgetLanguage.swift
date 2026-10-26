@@ -4,9 +4,10 @@ import SwiftUI
 
 /// Widget text in the app's UI language, not the device language. The app
 /// writes its language into the snapshot (`language`), so a person who picks
-/// Arabic in the app on an English iPhone also gets Arabic widgets. A snapshot
-/// from an older app build has no language: the widgets then follow the
-/// device, as before. Mirrors WidgetLanguage.kt on Android.
+/// Arabic in the app on an English iPhone also gets Arabic widgets. A
+/// snapshot with no language (the app keeps "System default", or an older app
+/// build) makes the widgets follow the device language, also right after a
+/// change of it. Mirrors WidgetLanguage.kt on Android.
 enum WidgetLanguage {
   /// Languages whose readers see Arabic surah names and no English ayah
   /// translation in the app (`bilingualContent` and `understandsArabic` in
@@ -24,8 +25,14 @@ enum WidgetLanguage {
     return primary?.isEmpty == false ? primary : nil
   }
 
+  /// `language`, or the device language (the language of the extension's
+  /// own strings) when the snapshot has none.
+  static func resolve(_ language: String?) -> String? {
+    code(language) ?? code(Bundle.main.preferredLocalizations.first)
+  }
+
   static func arabicContent(_ language: String?) -> Bool {
-    code(language).map(arabicContentCodes.contains) ?? false
+    resolve(language).map(arabicContentCodes.contains) ?? false
   }
 
   /// The surah name a widget shows in `language`: the Arabic name for Arabic content.
@@ -42,7 +49,7 @@ enum WidgetLanguage {
 
   /// A whole number in the digits of `language` (Arabic-Indic for Arabic).
   static func number(_ value: Int, _ language: String?) -> String {
-    guard let code = code(language) else { return String(value) }
+    guard let code = resolve(language) else { return String(value) }
     return value.formatted(.number.grouping(.never).locale(locale(code)))
   }
 }

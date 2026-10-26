@@ -4,6 +4,7 @@ import {
   artworkFileName,
   surahArtworkFileName,
   SnapshotInput,
+  widgetLanguageFor,
 } from '../buildSnapshot';
 import {isWidgetSnapshot} from 'bayaan-widgets';
 import type {Track} from '@/types/audio';
@@ -231,6 +232,20 @@ describe('buildSnapshot', () => {
       );
       expect(snap.nowPlaying?.track.surahName).toBe('My recitation');
       expect(snap.nowPlaying?.track.reciterName).toBe('My name');
+    });
+
+    it('writes no language when the app follows the device', () => {
+      const snap = buildSnapshot(input({queueTracks: [track(18)]}));
+      expect(isWidgetSnapshot(snap)).toBe(true);
+      expect('language' in snap).toBe(false);
+      // The names are in the session language (English in the tests).
+      expect(snap.nowPlaying?.track.surahName).toBe(SURAHS[17].name);
+    });
+
+    it('gives the widgets a language only for an explicit choice', () => {
+      expect(widgetLanguageFor('system', 'ar')).toBeUndefined();
+      expect(widgetLanguageFor('ar', 'ar')).toBe('ar');
+      expect(widgetLanguageFor('en', 'en')).toBe('en');
     });
 
     it('names the surah of the day in the app language', () => {

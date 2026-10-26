@@ -5,7 +5,11 @@ import type {RecentlyPlayedTrack} from '@/services/player/store/recentlyPlayedSt
 import {SURAHS} from '@/data/surahData';
 import {getJuzForPage, getSurahForPage} from '@/utils/quranPages';
 // @ai Qariah (TECH_DEBT #357): widget names follow the app language, not the device language.
-import {currentLanguage, type AppLanguage} from '@/i18n/language';
+import {
+  currentLanguage,
+  type AppLanguage,
+  type LanguagePreference,
+} from '@/i18n/language';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
 import {
   WIDGET_SNAPSHOT_VERSION,
@@ -43,7 +47,12 @@ export interface SnapshotInput {
   artworkFileFor: (reciterId: string) => string | null;
   surahArtworkFileFor: (surahId: number) => string | null;
   surahOfTheDayId: number;
-  /** The app's UI language for widget names and text. Defaults to this session's language. */
+  /**
+   * The app language that the widgets must use (`language` in the snapshot).
+   * Absent when the app follows the device language: the widgets then follow
+   * the device too, also after a device language change. The names are in
+   * this session's language either way, as the app shows them.
+   */
   language?: AppLanguage;
 }
 
@@ -95,6 +104,17 @@ function reciterName(
 
 function languageOf(input: SnapshotInput): AppLanguage {
   return input.language ?? currentLanguage;
+}
+
+/**
+ * The language that the snapshot gives the widgets: none when the person
+ * keeps "System default", so the widgets follow the device language.
+ */
+export function widgetLanguageFor(
+  preference: LanguagePreference,
+  language: AppLanguage,
+): AppLanguage | undefined {
+  return preference === 'system' ? undefined : language;
 }
 
 function finiteOr(value: number, fallback: number): number {
@@ -248,6 +268,6 @@ export function buildSnapshot(input: SnapshotInput): WidgetSnapshot {
     reciterRecents: buildReciterRecents(allRecent),
     lastRead: buildLastRead(input),
     tasbeeh: input.tasbeeh,
-    language: languageOf(input),
+    ...(input.language === undefined ? {} : {language: input.language}),
   };
 }

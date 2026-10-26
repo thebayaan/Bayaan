@@ -61,7 +61,9 @@ class AyahOfTheDayWidget : GlanceAppWidget() {
       // Read state so a midnight push recomposes; the ayah itself depends only on today's date.
       val inputs = GlanceState.current(currentState(), stored)
       // @ai Qariah (TECH_DEBT #357): the text follows the app language.
-      val language = remember(inputs.snapshotJson) { inputs.snapshotJson?.let { SnapshotModels.decode(it) }?.language }
+      val language = remember(inputs.snapshotJson) {
+        WidgetLanguage.resolve(context, inputs.snapshotJson?.let { SnapshotModels.decode(it) }?.language)
+      }
       val strings = remember(language) { WidgetLanguage.context(context, language) }
       Content(context, strings, language, StaticData.ayahOfTheDay(context, System.currentTimeMillis(), TimeZone.getDefault()))
     }

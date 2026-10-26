@@ -10,8 +10,9 @@ import java.util.Locale
  * Widget text in the app's UI language, not the device language. The app
  * writes its language into the snapshot (`language`), so a person who picks
  * Arabic in the app on an English phone also gets Arabic widgets. A snapshot
- * from an older app build has no language: the widgets then follow the device,
- * as before. Mirrored by WidgetLanguage.swift.
+ * with no language (the app keeps "System default", or an older app build)
+ * makes the widgets follow the device language, also right after a change of
+ * it. Mirrored by WidgetLanguage.swift.
  */
 object WidgetLanguage {
   /**
@@ -24,6 +25,10 @@ object WidgetLanguage {
   /** The primary language subtag ("ar" for "ar-EG"), or null. */
   fun code(language: String?): String? =
     language?.trim()?.substringBefore('-')?.substringBefore('_')?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+
+  /** [language], or the device language when the snapshot has none. */
+  fun resolve(context: Context, language: String?): String? =
+    code(language) ?: code(context.resources.configuration.locales[0]?.language)
 
   fun arabicContent(language: String?): Boolean = code(language) in ARABIC_CONTENT
 

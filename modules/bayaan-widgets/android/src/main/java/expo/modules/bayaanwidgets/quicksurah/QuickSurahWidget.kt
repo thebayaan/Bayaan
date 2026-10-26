@@ -68,7 +68,7 @@ class QuickSurahWidget : GlanceAppWidget() {
       val snapshot = remember(inputs.snapshotJson) { inputs.snapshotJson?.let { SnapshotModels.decode(it) } }
       val reciter = catalog?.reciter(config.reciterId)
       // @ai Qariah (TECH_DEBT #357): the text follows the app language.
-      val language = snapshot?.language
+      val language = WidgetLanguage.resolve(context, snapshot?.language)
       val strings = remember(language) { WidgetLanguage.context(context, language) }
       // A push after new artwork lands must redraw cards whose inputs did not change.
       key(inputs.pushedAt) {

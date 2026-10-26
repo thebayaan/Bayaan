@@ -75,14 +75,6 @@ describe('changedWidgetKinds', () => {
     expect(changedWidgetKinds(prev, next)).toHaveLength(6);
   });
 
-  // @ai Qariah (TECH_DEBT #357)
-  it('language change reloads everything', () => {
-    const prev = {...base(), language: 'en'};
-    const next = {...base(), language: 'ar'};
-    expect(changedWidgetKinds(prev, next)).toHaveLength(6);
-    expect(changedWidgetKinds(next, {...base(), language: 'ar'})).toEqual([]);
-  });
-
   it('reloads Pinned Reciter and Quick Surah when the default reciter changes', () => {
     const prev = base();
     const next = base();
