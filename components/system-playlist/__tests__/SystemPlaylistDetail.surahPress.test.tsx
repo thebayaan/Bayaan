@@ -130,6 +130,8 @@ describe('SystemPlaylistDetail — a surah tap (#555)', () => {
     const mulk = await screen.findByText(/^67\. Al-Mulk/);
     expect(screen.queryByText('with Test Reciter')).toBeNull();
     expect(screen.queryByText('Play')).toBeNull();
+    // A screen reader hears that each row is a button.
+    expect(screen.getAllByRole('button')).toHaveLength(2);
 
     fireEvent.press(mulk);
 
@@ -147,6 +149,8 @@ describe('SystemPlaylistDetail — a surah tap (#555)', () => {
 
     const mulk = await screen.findByText(/^67\. Al-Mulk/);
     expect(screen.getAllByText('with Test Reciter')).toHaveLength(2);
+    // Play mode keeps the upstream row: no role.
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
 
     fireEvent.press(mulk);
 

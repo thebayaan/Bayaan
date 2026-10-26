@@ -47,6 +47,20 @@ describe('isPartialRecitation', () => {
       false,
     );
   });
+
+  // Bad catalog data must not crash Browse: the check runs for every row.
+  it('skips a null entry and still reads the others', () => {
+    const surah_metadata = [null, partialMulk] as unknown as SurahMetadata[];
+    expect(isPartialRecitation({surah_metadata}, MULK)).toBe(true);
+  });
+
+  it('is false when surah_metadata is not an array', () => {
+    const surah_metadata = {
+      surah: MULK,
+      is_full: false,
+    } as unknown as SurahMetadata[];
+    expect(isPartialRecitation({surah_metadata}, MULK)).toBe(false);
+  });
 });
 
 describe('completeRecitationsFirst', () => {

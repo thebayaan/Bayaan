@@ -620,6 +620,7 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
         return (
           <Pressable
             style={styles.surahOnlyItem}
+            accessibilityRole={surahOpensReciterList ? 'button' : undefined}
             onPress={() => handleSurahPress(track, index)}>
             <View style={styles.surahOnlyContent}>
               <Text style={styles.surahOnlyTitle}>
@@ -645,6 +646,7 @@ const SystemPlaylistDetail: React.FC<SystemPlaylistDetailProps> = ({
                 size={moderateScale(18)}
                 color={Color(theme.colors.text).alpha(0.3).toString()}
                 style={flipX}
+                accessible={false}
               />
             ) : (
               <View style={styles.playButton}>

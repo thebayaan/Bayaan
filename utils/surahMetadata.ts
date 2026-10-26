@@ -43,9 +43,11 @@ export function isPartialRecitation(
   rewaya: Pick<Rewayat, 'surah_metadata'>,
   surahId: number,
 ): boolean {
-  return (
-    rewaya.surah_metadata?.find(sm => sm.surah === surahId)?.is_full === false
-  );
+  // Guard bad catalog data (a non-array, a null entry): this runs for every row.
+  const meta = Array.isArray(rewaya.surah_metadata)
+    ? rewaya.surah_metadata
+    : undefined;
+  return meta?.find(sm => sm?.surah === surahId)?.is_full === false;
 }
 
 /**
