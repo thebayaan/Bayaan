@@ -23,7 +23,8 @@
 #
 # The script also copies the widget fonts (scripts/sync-widget-fonts.js) before
 # Gradle, and fails when the APK or the AAB lacks them (scripts/check-widget-fonts.mjs).
-# Git ignores the font copies, so a fresh checkout has none (Sprint 51).
+# It deletes the failed build. Git ignores the font copies, so a fresh checkout
+# has none (Sprint 51). SKIP_WIDGET_FONT_CHECK=1 turns the check off (a WARNING).
 #
 # Branch-driven QF environment (mirrors scripts/ios-archive.sh):
 #   - On `qariah-main` → QF production (EXPO_PUBLIC_QF_* sourced from
@@ -307,9 +308,12 @@ fi
 echo -e "${GREEN}✅ Signed APK: $APK_PATH${NC}"
 
 # Stop when the APK has no widget fonts. This runs before the durable archive
-# copy and before the AAB build (Sprint 51).
-if ! node "$SCRIPT_DIR/check-widget-fonts.mjs" "$APK_PATH"; then
-    echo -e "${RED}❌ The APK has no widget fonts. Not archiving.${NC}"
+# copy and before the AAB build (Sprint 51). --root: this tree holds the widget
+# module, so the APK must hold the widget assets too. The failed APK is deleted:
+# android-upload-play.sh and a person who sideloads look at the default path.
+if ! node "$SCRIPT_DIR/check-widget-fonts.mjs" --root "$REPO_ROOT" "$APK_PATH"; then
+    rm -f "$APK_PATH"
+    echo -e "${RED}❌ The APK has no widget fonts. Deleted $APK_PATH. Not archiving.${NC}"
     exit 1
 fi
 
@@ -322,9 +326,12 @@ if [ "$BUNDLE" = true ]; then
         exit 1
     fi
     echo -e "${GREEN}✅ Signed AAB: $AAB_PATH${NC}"
-    # Stop before the upload when the AAB has no widget fonts (Sprint 51).
-    if ! node "$SCRIPT_DIR/check-widget-fonts.mjs" "$AAB_PATH"; then
-        echo -e "${RED}❌ The AAB has no widget fonts. Not uploading.${NC}"
+    # Stop before the upload when the AAB has no widget fonts (Sprint 51). The
+    # failed AAB is deleted, because a later run of only android-upload-play.sh
+    # would take it from this default path.
+    if ! node "$SCRIPT_DIR/check-widget-fonts.mjs" --root "$REPO_ROOT" "$AAB_PATH"; then
+        rm -f "$AAB_PATH"
+        echo -e "${RED}❌ The AAB has no widget fonts. Deleted $AAB_PATH. Not uploading.${NC}"
         exit 1
     fi
 fi
