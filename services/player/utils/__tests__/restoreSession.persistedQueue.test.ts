@@ -132,7 +132,7 @@ jest.mock('@/utils/track', () => ({
 }));
 
 import * as FileSystem from 'expo-file-system/legacy';
-import {restoreSession} from '../restoreSession';
+import {pendingRestoreLoad, restoreSession} from '../restoreSession';
 import {expoAudioService} from '@/services/audio/ExpoAudioService';
 import {usePlayerStore} from '@/services/player/store/playerStore';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
@@ -211,10 +211,37 @@ class FakeAudioPlayer {
 
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 
+/**
+ * Poll until `condition` is true, with real timers. A test waits for the state
+ * it needs, not for a fixed time (TECH_DEBT #358). Fails after `timeoutMs`.
+ */
+async function waitUntil(
+  condition: () => boolean,
+  what: string,
+  timeoutMs = 4000,
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+    await sleep(2);
+  }
+}
+
 function inject(player: FakeAudioPlayer): void {
   expoAudioService.setPlayer(
     player as unknown as Parameters<typeof expoAudioService.setPlayer>[0],
   );
+}
+
+/**
+ * Block the event loop for `ms`, `afterMs` from now: the timers that fall due
+ * meanwhile run late and together, as on a busy CI runner. Atomics.wait does
+ * not depend on the (fake) clock.
+ */
+function stallEventLoop(afterMs: number, ms: number): void {
+  setTimeout(() => {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  }, afterMs);
 }
 
 function catalogReciter(id: string): Reciter {
@@ -313,21 +340,31 @@ async function restart(): Promise<void> {
  */
 async function restartAndRestore(
   failures: LoadFailure[] = [],
+  stall?: {afterMs: number; ms: number},
 ): Promise<FakeAudioPlayer> {
   await restart();
   await restoreSession();
   const next = new FakeAudioPlayer();
   next.failures = failures;
   inject(next);
-  await sleep(150);
+  if (stall) stallEventLoop(stall.afterMs, stall.ms);
+  // TECH_DEBT #358: wait for the restore load to settle, not for a fixed time.
+  // On a busy runner the 100 ms restore timer and a 150 ms sleep both ran
+  // late, in that order, and the sleep ended before the load and the seek.
+  await pendingRestoreLoad();
   return next;
 }
 
 /** The restore load runs before setPlayer and waits for the player. */
 async function restartWithoutPlayer(): Promise<void> {
   await restart();
+  const generation = expoAudioService.getLoadGeneration();
   await restoreSession();
-  await sleep(150);
+  // The restore timer has fired when its load has started: it waits for the player.
+  await waitUntil(
+    () => expoAudioService.getLoadGeneration() > generation,
+    'the restore load to start',
+  );
 }
 
 /** The track that the mini player shows (FloatingPlayer / MiniPlayer). */
@@ -412,6 +449,16 @@ describe('restoreSession — TECH_DEBT #271 (the device repro)', () => {
     await expectTapOnPlayPlaysShownTrack(p, 18);
     // The restore keeps the user's session: the playlist queue and its order.
     expect(queueIds()).toEqual(['reciter-b-11', 'reciter-a-2']);
+  });
+
+  it('P2: the event loop stalls while the restore load runs (a busy runner) -> the wait still ends after the load and the seek (TECH_DEBT #358)', async () => {
+    await playlistSessionPaused();
+
+    // The stall falls due after the 100 ms restore timer is set and before it
+    // fires. The restore timer and any fixed sleep then run late, together.
+    const p = await restartAndRestore([], {afterMs: 50, ms: 130});
+
+    await expectTapOnPlayPlaysShownTrack(p, 18);
   });
 });
 
@@ -796,7 +843,7 @@ describe('restoreSession — local files (the real URL builder and download stor
     useDownloadStore.setState({downloads: saved}); // the hydration lands
     const p = new FakeAudioPlayer();
     inject(p);
-    await sleep(150);
+    await pendingRestoreLoad();
 
     expect(p.sources).toEqual(['file:///container-new/Documents/a-18.mp3']);
   });
