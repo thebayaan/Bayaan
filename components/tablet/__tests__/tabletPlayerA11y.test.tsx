@@ -428,7 +428,8 @@ describe('TabletPlayerReciterColumn labels (TECH_DEBT #339)', () => {
     const {getByLabelText} = render(
       <TabletPlayerReciterColumn reciterId="r1" initialRewayatId="w1" />,
     );
-    const button = getByLabelText('Go to Reciter');
+    // #535: the English label says Qariah.
+    const button = getByLabelText('Go to Qariah');
     expect(button.props.testID).toBe('player-open-reciter-profile');
     expect(button.props.accessibilityRole).toBe('button');
   });
