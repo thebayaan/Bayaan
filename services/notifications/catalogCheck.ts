@@ -15,7 +15,12 @@
 //   5. Post the picked candidate. When the post fails, save the snapshot again
 //      with its keys held back, so the next check tries again.
 //   6. Record today (`markNotifiedToday`).
+//
+// The daily limit counts the OS-scheduled notices too (TECH_DEBT #328): on a
+// Friday with the Al-Kahf reminder on, and on the day of a "continue
+// listening" notice, step 3 picks nothing (`scheduledNoticeOnDay`).
 import type {Reciter} from '@/data/reciterData';
+import {continueNoticeDays} from './continueListeningStore';
 import {
   createCatalogSnapshotStore,
   diffCatalog,
@@ -29,6 +34,7 @@ import {
   buildRecitationCandidates,
   heldBackKeys,
   pickNotification,
+  scheduledNoticeOnDay,
   type PickNotificationInput,
 } from './scheduler';
 import type {
@@ -49,7 +55,8 @@ import type {
  * - `first_check`: the first snapshot is saved; no recitation is announced.
  * - `nothing_new`: no new recitation, and no other candidate posted.
  * - `not_posted`: new recitations, but no notice today (the toggles, the
- *   holdout, no permission, the daily limit). The held-back keys come again.
+ *   holdout, no permission, the daily limit, an OS-scheduled notice today).
+ *   The held-back keys come again.
  * - `post_failed`: `notifier.schedule()` failed.
  * - `posted`: one notice posted.
  */
@@ -91,6 +98,11 @@ export interface CatalogCheckDeps {
   extraCandidates?: readonly NotificationCandidate[];
   formatReciterName?: (reciter: Reciter) => string;
   formatSurahName?: (surah: number) => string;
+  /**
+   * The local days of the "continue listening" notices (TECH_DEBT #328).
+   * Default: `continueNoticeDays()` (the MMKV record).
+   */
+  continueNoticeDays?: () => readonly string[];
 }
 
 export interface CatalogCheckResult {
@@ -166,6 +178,11 @@ export async function runCatalogCheck(
     holdout: deps.holdout,
     todayLocal: localDay(now),
     lastNotifiedDay: prefs.lastNotifiedDay,
+    scheduledNoticeToday: scheduledNoticeOnDay({
+      now,
+      kahfFridayOn: prefs.kahf_friday === true,
+      continueNoticeDays: (deps.continueNoticeDays ?? continueNoticeDays)(),
+    }),
   };
   const picked = pickNotification(input);
   const held = heldBackKeys(input, picked);
