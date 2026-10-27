@@ -1,0 +1,154 @@
+# Samsung Galaxy A10s — the low-end test phone plan (2026-10-26)
+
+**Status.** The A10s is attached by USB and an agent controls it over adb. On 2026-10-26 the telemetry-off release build of `qariah-main` installed, launched and passed the Stage 1 smoke suite (4 of 4). The first cold-start numbers already show the field defect class: the splash holds for 14 s.
+
+This plan says how we use the phone in three tracks:
+
+1. **Field issues** — reproduce or rule out the defects that real low-end users report.
+2. **Edge cases and performance limits** — find the floor of the app on 2 GB, 32-bit, Android 10 hardware.
+3. **The test plan** — run the case catalog on the phone to find defects that nobody reported yet.
+
+The case ids are from [`docs/operations/regression-test-plan.md`](../docs/operations/regression-test-plan.md) ("Case catalog").
+
+---
+
+## 1. The device
+
+| Property | Value | Why it matters |
+|---|---|---|
+| Model | Samsung Galaxy A10s, `SM-A107F`, adb serial **`R9AR20A7FPJ`** | The exact model of 5 open Play ANRs on production vc2027 (#587, #590, #604, #606, #614) |
+| OS | Android 10 (API 29), One UI Core 2.1 (SEP 110100), security patch 2020-12-01 | The oldest OS in the lab. No `POST_NOTIFICATIONS` permission, no RESTRICTED standby bucket, `ApplicationExitInfo` absent (API 30+) |
+| SoC | MediaTek Helio P22 (MT6762), 8 × Cortex-A53, PowerVR GE8320 GPU | MediaTek has the higher Play ANR rate (1.34% against 1.01% for Qualcomm). The GPU driver family is new to the lab |
+| ABI | **32-bit only** (`armeabi-v7a,armeabi`) | An arm64-only APK does not install. No lab device ran the 32-bit build before |
+| RAM | 1.8 GB (about 0.54–0.6 GB available at idle), Dalvik heap growth limit 256 MB | Below the 3 GB line of the `ram_tier` tag. The Pixel 3 has 4 GB |
+| Screen | 720 × 1520 at 280 dpi; font scale **1.1** (not the default) | The smallest screen in the lab. Set the font scale to 1.0 for a baseline |
+| Storage | eMMC, 23 GB free of 24 GB | Slow I/O widens the SQLite and AsyncStorage race windows |
+| Browser | Chrome and WebView 81 (2020) | QF sign-in opens in a Custom Tab on this old Chrome |
+| Accounts and network | No Google account. Wi-Fi is on a phone hotspot (`172.20.10.x`), not on the Mac's network | No Play Store installs. No adb over Wi-Fi until the phone joins the Mac's network |
+
+**System app baseline:** Settings opens cold in 1.3 s. Any app is slow on this phone; compare the A10s only with the A10s.
+
+## 2. Why this phone matters (fleet data, 2026-10-26)
+
+| Source | Finding |
+|---|---|
+| PostHog, 30 days, lab devices excluded | 3,757 Android users. Samsung has 1,671 (44%). The top models are low-end Samsung A-series (A16 `SM-A165F`, A15 `SM-A155F`, A06 `SM-A065F`). 211 users (5.6%) are on Android 10 or older: 136 on 10, 40 on 9, 32 on 8.x, 3 on 7.x. 3 users are on `SM-A107F` |
+| Sentry, 30 days, Android production | 95 users have `ram_tier: low` (< 3 GB), 613 have `normal`, 479 have no tag. **`splash-hide-timeout` (QARIAHV2-S) reached 51% of low-RAM users (48 of 95) and 8% of normal-RAM users (49 of 613).** `diagnostic-js-stall` (QARIAHV2-1T): 35% against 22% |
+| Play vitals, 2026-09-21 to 2026-10-19 | ANR rate 2.57% in the 4 GB RAM bucket and 0.60% in the 8 GB bucket (Google's bar is 0.47%). The privacy floor hides the 2 GB bucket |
+
+**Correction.** The Sprint 34 analysis (`planning/v1-v2-fleet-compatibility-analysis-2026-06-12.md`) said "no measurable ≤2 GB cohort". The Play privacy floor caused that result. Sentry's `ram_tier` tag now measures the cohort directly: about 13% of tagged Android users have less than 3 GB.
+
+## 3. First results (2026-10-26)
+
+Build: `~/qariah-releases/qariah-3.2.2-3632-78b70538-lab.apk` (`qariah-main` `78b70538`, `--lab`, QF prelive, `armeabi-v7a` only). The first 7 launches went to the onboarding screen (not onboarded). The Maestro smoke flows then completed onboarding, so the `perf-measure-android.sh` runs below start on the Listen tab.
+
+| Check | Result |
+|---|---|
+| `android-device-smoke.sh` (30 s) | PASS: the process is alive, no crash marker |
+| Maestro smoke (`.maestro/flows/smoke/`) | PASS 4 of 4 in 4 min 16 s |
+| Cold start (`Displayed`) | 11.9 s (first launch after the install), 18.5 s, 14.7 s, 14.7 s. After `cmd package compile -m speed-profile -f`: 14.7 s, 14.8 s, 15.0 s |
+| Splash hold (`QariahBootSplash` mode → dismissed) | 14.1–14.4 s. The Pixel 3 holds it about 4.2 s |
+| Boot timeline (one compiled launch) | Activity create → JS init: 5.6 s. All `AppInitializer` services: 133 ms. Splash hide: 8.9 s after JS init, and 0.3 s after the log line `DigitalKhattDataService Loaded hafs` |
+| Memory (PSS) | 275 MB on onboarding; 364 MB after the smoke flows opened the Mushaf. 541 MB available. The system killed empty background processes during the run |
+| `perf-measure-android.sh --runs 3` (onboarded, Listen) | Cold start median **14.4 s** (14.3–14.4 s, from the `Displayed` line: `am start -W` gives up at 10 s on this phone). Listen PSS 293 MB. Listen scroll: 21% and 40% janky frames in two runs, p99 48 ms and 53 ms (Pixel 3 floor: about 6% and 40 ms). Listen shows at the 16 s screenshot |
+| Crash and ANR | 0 in the crash buffer and in the event log |
+
+**Hypothesis H1 (not proven).** `qariahAfterAudioReady()` (`services/qariahBoot.ts`) starts the "deferred" Mushaf preload when the player is ready. Nothing awaits it, but it runs on the JS thread. On this CPU it holds the JS thread for about 6 s, so the splash-hide effect in `app/_layout.tsx` runs late. This fits the low-RAM `splash-hide-timeout` rate. A key press during a splash that holds more than 5 s causes the "No focused window" ANR (TECH_DEBT #223). Experiment F1 below tests H1.
+
+## 4. Rules for this phone
+
+1. **Name the device in every command.** Three devices are attached (Pixel 3, A10s, emulator). Use `export ANDROID_SERIAL=R9AR20A7FPJ`, `--serial=R9AR20A7FPJ`, and `maestro --device R9AR20A7FPJ`. Maestro does not read `ANDROID_SERIAL`.
+2. **Lock the device:** `scripts/with-device-lock.sh --serial=R9AR20A7FPJ --label=<what> -- <command>`. Without a serial, the lock now stops and lists the devices.
+3. **Use the lab build by default:** `SIDELOAD_ARCHS=armeabi-v7a bash scripts/android-archive.sh --lab`. It has no Sentry and no PostHog. The lab-device filter (`scripts/lib/lab-exclusion.mjs`) cannot exclude this phone, because 3 real users own the same model (TECH_DEBT #222).
+4. **Use a production-telemetry build only when the test needs the shipped binary** (vc2027, a store candidate) or a Sentry or PostHog event. Write the start and end time of the run in the run log, so that triage can discount it.
+5. **Use release builds only** (hard rule #15). A debug build over Metro on a 2 GB phone gives no usable signal.
+6. **Compare the A10s with the A10s.** Measure production and the candidate on the same day, at the same font scale (1.0), with the same app state. Never compare with the Pixel 3 floors.
+7. **Run background-kill and Doze tests on battery power.** USB power stops Doze. Use adb over Wi-Fi (`adb tcpip 5555`, then `adb connect <ip>:5555`; Android 10 has no wireless pairing), or disconnect and read `dumpsys dropbox` and the event log after you connect again. Set a large log buffer first: `adb logcat -G 16M`.
+8. **A freeze needs a physical finger** (standing rule, Redmi). Injected taps hid the play-path freeze before.
+9. **Reset after each run:** `pm clear com.qariah.app`; `settings put system font_scale 1.0`; `svc wifi enable`; `cmd appops reset com.qariah.app`; `am set-standby-bucket com.qariah.app active`; `dumpsys deviceidle unforce`; delete any fill file in `/sdcard/Download/`.
+10. **Record each run** in `planning/regression-test-results.md` with the build, the device, the case ids and the result.
+
+## 5. Track 1 — field issues
+
+Ranked by user impact and by how well the A10s fits.
+
+| # | Field issue | Impact | Experiment on the A10s | Proves or kills |
+|---|---|---|---|---|
+| F1 | **Splash hold and splash ANR** — QARIAHV2-S `splash-hide-timeout`, QARIAHV2-G `slow-cold-start`, TECH_DEBT #223, Play "No focused window" ANRs under #187 | 51% of low-RAM users hit the splash timeout | (a) Test H1: make a lab build that starts the Mushaf preload after the splash hides, and compare the splash hold over 10 cold starts each. (b) The non-blocking splash A/B: build with `ORG_GRADLE_PROJECT_qariahLab=true`, launch with `--ez qariah_lab_nonblocking_splash false` (control) and `true` (treatment), press BACK 1 s after the launch, 20 launches per arm, count `am_anr`. (c) Repeat on the onboarded path | H1, and whether the non-blocking splash stops the ANR on API 29 (the lab A/B covered API 31 and 34 only) |
+| F2 | **Foreground-service start ANR** (`startForegroundService() did not then call startForeground()`) — #587, #590, #604, #606, #614, all Galaxy A10s on vc2027 | 1.82% ANR rate on vc2027 | Install vc2027 from its AAB with bundletool (`~/qariah-releases/3.2.1-2027-anr-hotfix-v2/*.aab`; the sideload APK there is arm64 only). Play, press HOME, pause and resume from the notification, swipe the app away while it plays, toggle play fast; repeat with CPU load. Watch `logcat -b events` for `am_anr`, and `dumpsys dropbox --print data_app_anr`. Repeat on the lab build (expo-audio 57.0.5) | Whether expo-audio 55.0.8 causes it, and whether the 3.2.2 release fixes it |
+| F3 | **JS and main-thread stalls** — QARIAHV2-1T `diagnostic-js-stall`, QARIAHV2-1C `main-thread-stall`, 32-bit boot ANRs in `ReadableNativeMap.importKeys` (#602, #571) | 585 and 332 users (Sentry, all time) | 10 cold starts with Chrome, YouTube and the camera open in the background. Capture a 20 s Perfetto trace of a boot (`setprop persist.traced.enable 1` first). Grep logcat for `Waiting for a blocking GC` | Whether GC pressure in a 32-bit process causes the stalls |
+| F4 | **Background playback killed** — QARIAHV2-X `playback-killed-in-background`, QARIAHV2-1N, #54 (QARIAHV2-C), TECH_DEBT #126 | 1,327 and 578 users (Sentry, all time) | On battery: play, press HOME, screen off for 30 min, then open three heavy apps. Repeat with Samsung "Sleeping apps", `cmd appops set com.qariah.app RUN_ANY_IN_BACKGROUND ignore`, `am set-standby-bucket com.qariah.app rare`, `dumpsys deviceidle force-idle`. Read the process `adj` in `dumpsys activity processes`, and `am_kill` | Whether a 2 GB phone kills an unrestricted audio service; where the battery prompt lands on One UI 2.1 |
+| F5 | **Memory pressure** — QARIAHV2-17, #279, #632, TECH_DEBT #149, #199 | 29 users (Sentry, all time) | Build with `EXPO_PUBLIC_DIAGNOSTIC_MODE=true` and `--lab`. Listen → photo collage → Mushaf Al-Baqarah, 30 page turns while playing. Sample `dumpsys meminfo` every 10 s. Send `am send-trim-memory com.qariah.app RUNNING_CRITICAL` | The Mushaf peak (about 620 MB on the Pixel 3) against about 540 MB available; whether the low-memory killer stops playback |
+| F6 | **Storage full** — QARIAHV2-20 (the Android `SQLITE_FULL` half), #329, #398, #457, TECH_DEBT #215 (d), (e) | 64 users on both platforms (Sentry, all time) | Fill the disk with `dd` to 50 MB free, then to 0. Change a setting and a favourite; cold start. For #457, change a setting within 1 s of the splash hide, force-stop, relaunch | The device check that #398 still owes; the silent `Database Error` path |
+| F7 | **Play-path freeze** (Redmi Note 9 class: MediaTek, Android 10) — TECH_DEBT #157, #184 | Fixed in 1361; not checked since React Native 0.86 | **Owner, physical finger:** play a surah, tap pause or back within 2 s, 10 times, on vc2027 and on the lab build. The agent reads `Slow Looper` and `Choreographer` in logcat | Whether the backdrop fix still holds on `qariah-main` |
+| F8 | **Reciter profile stays on the skeleton** — #677 (QARIAHV2-6J), #678 | New in Sprint 51 | Double and triple tap a reciter card during and after a cold start. Watch for `reciter_profile_surahs_stalled` (needs a telemetry build) or the skeleton on screen | The `freezeOnBlur` hypothesis |
+| F9 | **Draw ANRs** in SVG and Skia — #665, #674, #657, #517, #562, #566, #612, #556 | Spread over low-end GPUs | `dumpsys gfxinfo com.qariah.app framestats` on the Browse-by-Rewaya rows and the Mushaf | First data on a PowerVR GPU |
+
+**Output of each experiment:** a comment on the issue with a valid `### Evidence` block (`scripts/lib/evidence-block.mjs`), so that the fix loop can act on it. An experiment that kills a hypothesis is a result too.
+
+## 6. Track 2 — edge cases and performance limits
+
+### 6.1 Baseline (do this first)
+
+Measure production (vc2027 from the AAB) and the `qariah-main` lab build on the same day, at font scale 1.0, onboarded:
+
+| Case | Command | Record |
+|---|---|---|
+| PERF-01, PERF-02 | `TTI_SHOTS="4 8 12 16 20" scripts/with-device-lock.sh --serial=R9AR20A7FPJ -- scripts/perf-measure-android.sh --serial R9AR20A7FPJ --label a10s-<build> --runs 10` | Cold and warm start, median and worst |
+| PERF-04, PERF-05 | the same script, section 4 (the swipe points now come from the screen size), and 20 reader swipes with `dumpsys gfxinfo` | Jank %, p90, p99 |
+| PERF-07, STB-05 | `dumpsys meminfo com.qariah.app` on Listen, and at Mushaf pages 20, 50, 100 | PSS |
+| STB-02 | 2 h playback soak, `meminfo` at the start and the end | PSS growth |
+| STB-03 | the F5 memory walk | Kills, restarts |
+| STB-07 | 10 cold starts, grep `ANR in com.qariah.app` | ANR count |
+
+Write the result as the **A10s floor** in the regression test plan (section B1), next to the Pixel 3 floor. From then on, a candidate build that is more than 10% slower than production on the A10s fails PERF-01.
+
+### 6.2 Edge cases that this phone covers best
+
+- **32-bit build:** every native module loads (MMKV, SQLite, Skia, Reanimated, Hermes, the boot splash, the ANR watchdog). Today's run passed the smoke flows; the full regression suite is next. Add a catalog case for it (proposed `DEV-04`).
+- **Android 10 behavior:** notifications without a runtime permission (NTF-01, NTF-08, NTF-11); `expo-background-task` and WorkManager on API 29 (NTF-02, NTF-03); a clock change by hand in Settings for NTF-04 and NTF-05 (no `adb root`).
+- **Old Chrome:** QF sign-in in a Custom Tab on Chrome 81 (AUTH-01). Use a QF prelive test account, not a real one.
+- **Small screen and large text:** font scale 1.3 (`settings put system font_scale 1.3`) and the largest display size; Arabic UI and RTL (I18N cases, #351). Look for clipped text and overlaps on 720 × 1520.
+- **One UI 2.1:** home-screen widgets on hardware (WID-02 to WID-05); the media notification and the lock screen (QP-06, BGA-01); Samsung "Sleeping apps" (EDG-13); the Arabic boot path (EDG-17).
+- **Process death:** play, press HOME, `am kill com.qariah.app`, reopen; and the developer option "Don't keep activities" (`settings put global always_finish_activities 1`) for QARIAHV2-C.
+- **Network:** first launch with Wi-Fi off (`svc wifi disable`); Wi-Fi off during a download (DLD cases); Wi-Fi off during sign-in.
+- **Thermal:** 1 h of playback with the screen on; read `dumpsys thermalservice` and the battery temperature.
+
+## 7. Track 3 — run the test plan to find unknown defects
+
+| Step | What | Command or method |
+|---|---|---|
+| 1 | Stage 1 smoke on every build that the A10s tests | `scripts/with-device-lock.sh --serial=R9AR20A7FPJ -- maestro --device R9AR20A7FPJ test .maestro/flows/smoke/` |
+| 2 | Stage 2 regression flows (13) | `… maestro --device R9AR20A7FPJ test --include-tags=regression .maestro/` |
+| 3 | The catalog cases of the "low-end Android test phone" and "Samsung One UI" rows of the inventory | PERF, STB, WID-02 to WID-05, EDG-13, BGA-01, EDG-17, and the Android owner cases |
+| 4 | The upgrade path over production | Install vc2027 from its AAB (bundletool, signed with the upload key), make data set D, then install the lab build over it (the same key). Run UPG-01 to UPG-04 by their steps. Do not run Maestro on data set D (`clearState`) |
+| 5 | Random input (monkey), fixed seeds | `adb shell monkey -p com.qariah.app -s <seed> --throttle 300 --pct-syskeys 0 -v 5000`. On a crash or an ANR, run the same seed again to reproduce it |
+| 6 | Charter sessions, 30 min each | "Low memory while playing", "Rotate, RTL and large text", "First launch offline", "Interrupt everything" (a call, an alarm, other audio, a headset) |
+
+A new defect gets an issue with an Evidence block and a catalog case, so that the next run checks it.
+
+## 8. Phases
+
+| Phase | When | Work | Who |
+|---|---|---|---|
+| 0 | 2026-10-26 (done) | adb access; the multi-device script fixes; the `--lab` build; smoke 4 of 4; first cold-start numbers | Agent |
+| 1 | Next session (about half a day) | Install bundletool; the 6.1 baseline on vc2027 and on the lab build; F1 (H1 and the splash A/B); F2; regression flows | Agent |
+| 2 | The next sprint | F3 to F6, F8, F9; section 6.2; the upgrade path; the first monkey and charter runs; new catalog cases | Agent; owner for F7 |
+| 3 | Every sprint after that | The A10s joins Tier 2 for any change to the boot, the player, memory, native code or the Mushaf (smoke, then the PERF-01 check against the A10s floor). A 2 h soak before each release candidate | Agent |
+
+## 9. Owner items
+
+- **Put the A10s on the same Wi-Fi as the Mac.** It is on a phone hotspot now (`172.20.10.x`; the Mac is on `192.168.4.x`). The F4 battery tests need adb over Wi-Fi. Not checked: whether the hotspot is intended.
+- **F7 needs your finger** for about 15 minutes, when the agent prepares the two builds.
+- **Decide on production-telemetry runs** on this phone (rule 4). Recommended: allow them for F2 and the upgrade path, with the time window in the run log. The lasting fix is TECH_DEBT #222 (an `is_internal` tag at init), which does not help the shipped vc2027 binary.
+
+## 10. Tooling changed with this plan
+
+- `scripts/with-device-lock.sh` — takes `ANDROID_SERIAL` when no `--serial` is given; with several devices and no serial it stops and lists them; it never exports `ANDROID_SERIAL=default`.
+- `scripts/android-device-smoke.sh` — gives `--serial` to the lock; refuses to guess with several devices; one install log for each device; names the package in the deep-link intent.
+- `scripts/perf-measure-android.sh` — takes `ANDROID_SERIAL`; refuses to guess; computes the swipe points from `wm size` (the old fixed points were off-screen on 720 × 1520); reads the cold start from the logcat `Displayed` line when `am start -W` gives up (it does at 10 s on the A10s); waits for the first frame before it reads memory; reads the Android 10 `TOTAL:` line; `TTI_SHOTS` sets the screenshot times; one APK folder for each device.
+- `scripts/android-archive.sh --lab` — empty `EXPO_PUBLIC_SENTRY_DSN` and `EXPO_PUBLIC_POSTHOG_API_KEY` after `.env.local` loads, no source-map upload, a `-lab` suffix on the archive name. It refuses `--bundle` and `--upload`. Checked: the lab bundle holds neither the Sentry host nor the PostHog key; the normal build holds one of each.
+
+- `.maestro/README.md` and the Agent tools section of the regression test plan — `maestro --device <serial>` in each locked command.
+
+**Still to fix (skill text, not scripts):** `qariah-boot-gate-verify`, `qariah-post-sprint` and `qariah-sprint-execute` show `with-device-lock.sh … -- maestro test` without `--device`, which does not target the locked device. `qariah-triage-remediate` passes `--apk`, which `android-archive.sh` does not accept, and an arm64-only APK.

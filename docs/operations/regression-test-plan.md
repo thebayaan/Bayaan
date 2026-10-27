@@ -174,6 +174,8 @@ So the freeze / hang / leak / perf class is handled by **continuous instrumentat
 
 Grounded in the live fleet (CLAUDE.md S34: Android 11 ≈40%, 14 ≈33%; OnePlus/Samsung/Xiaomi ≈87%; 3 GB+ RAM; nobody < Android 10; minSdk 24).
 
+> **Correction (2026-10-26).** Two of the S34 figures are wrong now. PostHog (30 days, lab excluded) shows 211 of 3,757 Android users (5.6%) on Android 10 or older. Sentry's `ram_tier` tag shows 95 Android users below 3 GB RAM (about 13% of the tagged users), and 51% of them hit `splash-hide-timeout`. The Play privacy floor hid this cohort from S34. Details: [`planning/samsung-a10s-device-plan.md`](../../planning/samsung-a10s-device-plan.md).
+
 **What the team has (2026-10-18):**
 
 | Device | Status | Catalog cases that need it |
@@ -181,7 +183,7 @@ Grounded in the live fleet (CLAUDE.md S34: Android 11 ≈40%, 14 ≈33%; OnePlus
 | Android emulator `qariah_pixel_7` (API 34, Google APIs image, no Play Store) | Yes, on the Mac. The default agent device, and the only AVD. It also has `com.qariah.app.alpha` installed, so name the package in a link intent (see [Agent tools](#agent-tools)). | Most Android `agent` cases; BGA-03 (the Android 13+ dialog); EDG-01, EDG-11, EDG-12, STB-05, STB-06; the Android part of WID-01 to WID-05 (home-screen widgets) |
 | Android tablet emulator | Not made yet. An agent can make a `pixel_tablet` AVD on the installed android-34 image. | ROT-06, DEV-03 |
 | Pixel 3 (Android 12, 4 GB RAM, `8BNX1CU9Z`) | Yes, when it is attached by USB. The low-RAM reference, and the Android test phone for owner cases. | PERF-01, PERF-02, PERF-04, PERF-05, PERF-07, STB-03, STB-07 |
-| Low-end Android test phone | Planned. The owner is buying one (2026-10-18). | A second low-end reference for the PERF and STB cases; the Android owner cases, including WID-02 to WID-05 on hardware |
+| Low-end Android test phone: Samsung Galaxy A10s (`SM-A107F`, `R9AR20A7FPJ`; Android 10, One UI Core 2.1, MediaTek Helio P22, **32-bit only**, 1.8 GB RAM, 720 × 1520) | Yes, when it is attached by USB (since 2026-10-26). It installs only an `armeabi-v7a` APK: build it with `SIDELOAD_ARCHS=armeabi-v7a bash scripts/android-archive.sh --lab` (telemetry off; real users own this model, so the lab filter cannot exclude it). Its own PERF floor; never compare it with the Pixel 3. Plan: [`planning/samsung-a10s-device-plan.md`](../../planning/samsung-a10s-device-plan.md) | A second low-end reference for the PERF and STB cases; the Android owner cases, including WID-02 to WID-05 on hardware; the Android 10 parts of NTF and BGA |
 | iOS simulators | Yes: iPhone on iOS 18.2, 18.4, 18.6 and 26.5 (the iPhone 17 Pro on iOS 26.5 has a Dynamic Island); iPad Pro 11-inch (M5), iPad Pro 13-inch (M5), iPad mini, iPad Air. No runtime below 18.2. Maestro `setOrientation` does not turn the iPhone 17 Pro iOS 26.5 simulator (Sprint 46), so the iPhone ROT cases need another way to turn it. | All iOS `agent` cases; PLY-01 (`FloatingPlayer` on iOS 18, `MiniPlayer` on iOS 26); UPG-07, ROT-02, ROT-04 (iPad Pro 11-inch (M5) in Sprint 46), DEV-01, DEV-03; the iOS part of WID-01 to WID-03; WID-06 (the compact view) |
 | The agent test iPhone (iPhone 15 Pro, iOS 27.0, USB) | Yes, when it is attached by USB (ready 2026-10-18). An agent builds a Release build, installs it, and drives it with the iPhone driver (Sprint 50): taps, text, swipes, system alerts, the screen tree, screenshots, screen frames, rotation, lock and Control Center (see "Agent tools" and `qariah-boot-gate-verify`, "Physical test iPhone"). The agent build has no Sentry and no PostHog, so take telemetry cases (rule R2) from a TestFlight beta. | Agent: the Stage 1 flows, and every iOS case whose Who column says `agent` or `both`, on iOS 27. Owner, by hand: the iOS cases that stay `owner` (sign-in with a real account, the UPG cases on production, the lock-screen look of WID-06, WID-07, WID-08) |
 | The owner's own iPhone | TestFlight betas only. An agent never installs a local build on it and never uses it for an agent case. Do not run the UPG cases on it (rule R3). | — |
@@ -190,7 +192,7 @@ Grounded in the live fleet (CLAUDE.md S34: Android 11 ≈40%, 14 ≈33%; OnePlus
 | Android Auto Desktop Head Unit (DHU) | Not installed (checked 2026-10-18). Optional: Qariah has no Android Auto opt-in in the Play Console (owner item O4). | CAR-02, CAR-03 |
 | iPhone on the minimum iOS (16.4) | No physical device and no simulator runtime | DEV-01, DEV-02 |
 | Android 15 or 16 phone | No. The Mac has only the android-34 image. | EDG-15, EDG-16 on the OS where Play reports most ANRs |
-| Samsung One UI (A-series) | No. Beta testers on the roster have an A55 and an A35. | EDG-13, BGA-01, EDG-17 (RTL #140) |
+| Samsung One UI (A-series) | Partly: the A10s (One UI Core 2.1 on Android 10). No One UI 6 or 7 phone; beta testers on the roster have an A55 and an A35. | EDG-13, BGA-01, EDG-17 (RTL #140) |
 | Xiaomi / Redmi | No. A tester on the roster has a Redmi Note 9. | EDG-13, STB-03 |
 | itel / TECNO | No (the `vc1717` ANR cluster hardware) | STB-07 |
 
@@ -267,10 +269,10 @@ iOS checks on the agent test iPhone (`<udid>` from `xcrun devicectl list devices
   - The locked screen: iOS blanks every screenshot of it. Read the system media controls in Control Center instead (the same remote commands as the lock screen); the case scripts reach the Now Playing page through the page indicator and never tap a Connectivity control.
   - `clearState` uninstalls and installs the app again. The keychain survives, so a QF sign-in survives too.
 
-Maestro commands. Get the Android serial from `adb devices` (for example `emulator-5554`). Always pass it: with two devices attached, `with-device-lock.sh` locks a device called `default`.
+Maestro commands. Get the Android serial from `adb devices` (for example `emulator-5554`, the Pixel 3 `8BNX1CU9Z`, the A10s `R9AR20A7FPJ`). Pass it twice: to the lock, and to Maestro with `--device`. Maestro does not read `ANDROID_SERIAL`, so without `--device` it can run on a device that another run holds. With several devices attached and no serial, `with-device-lock.sh` stops and lists them.
 
-- Android smoke: `scripts/with-device-lock.sh --serial=<serial> --label="smoke" -- maestro test .maestro/flows/smoke/`.
-- Android regression: `scripts/with-device-lock.sh --serial=<serial> --label="regression" -- maestro test --include-tags=regression .maestro/`.
+- Android smoke: `scripts/with-device-lock.sh --serial=<serial> --label="smoke" -- maestro --device <serial> test .maestro/flows/smoke/`.
+- Android regression: `scripts/with-device-lock.sh --serial=<serial> --label="regression" -- maestro --device <serial> test --include-tags=regression .maestro/`.
 - iOS simulator: `maestro --device <sim-udid> test .maestro/flows/smoke/`. Get the udid from `xcrun simctl list devices booted`. Use a Release simulator build of the commit under test.
 - iOS regression: `maestro --device <sim-udid> test --include-tags=regression .maestro/`. All 9 flows pass on iOS 26.5 (Sprint 46), and on iOS 18.2 (Sprint 48 Tier 2). Sprint 48 added `listen/newly-added.yaml` and `settings/notifications.yaml` (11 flows); both pass on iOS 18.2 with build 3356 and are not run on iOS 26.5 yet. On iOS, `player/queue-remove.yaml` runs only its setup, and `player/playlist-session-restore.yaml` does not read the time: the full player sheet was one accessibility element to Maestro. Sprint 50 exposes the content of the sheets (`accessible={false}` on the gorhom sheets) and gives the player controls labels and testIDs, so a later sprint can make these two flows complete on iOS.
 
