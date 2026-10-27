@@ -55,6 +55,11 @@ the widget-font guard, the store-reply footer fix; ops-console PR #25 deployed; 
 3. Carried: #308 review, #324 (iOS background run), #300, #294, the upstream wave 3 (§4.5 drafts + #35 reasons +
    RFC-024 if Osman says yes), server push (Phase 2) only with retention data, #233 after a `qariah-main` production
    release.
+4. **#385 iPad layout — an owner decision at the Sprint 52 scope gate** (owner, 2026-10-26: decide from the number of
+   iPad users). Option 2: remove or raise upstream's 720 pt tab column so each screen fills the area beside the sidebar
+   (simulator screenshots for the owner first). Option 3: a full iPad design, mocks first, then a sprint of its own.
+   iPad share on 2026-10-26: 7.1% of iOS installs, 6.0% of all installs with Android tablets
+   (`~/claude/.scratch/ipad-usage/report.md`). #384 (the cut-off grid column) is fixed on `qariah/3718-fixes`.
 
 ## New standing rules
 
