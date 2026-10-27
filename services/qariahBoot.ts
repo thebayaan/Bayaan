@@ -28,6 +28,7 @@ import Constants from 'expo-constants';
 import {appInitializer} from '@/services/AppInitializer';
 import {applyQariahInitConfig} from '@/services/qariahInitConfig';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
+import {whenSplashHidden} from '@/utils/bootSplash';
 import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {refetchCatalogToVersion} from '@/services/dataService';
 import {initCatalogVersionPolling} from '@/services/catalogVersionPoll';
@@ -168,12 +169,23 @@ export function qariahReportSlowColdStart(lastBootStep: string): void {
  * (no crash — null fontMgr is guarded; initialize() is idempotent). When the
  * flag is off, the preload stays a blocking AppInitializer step and the OTFs
  * load in its 'Arabic Fonts' service (services/qariahInitConfig.ts).
+ *
+ * The preload starts only after the splash has gone (whenSplashHidden()). Not
+ * awaited was not enough: on a Samsung A10s (Android 10, 32-bit, 2 GB) its
+ * SQLite reads held the shared Expo native queue for about 7 s, so the native
+ * calls behind the splash's Mushaf-restore gate waited for them, and the
+ * splash watchdog revealed the app at 12 s (`splash-hide-timeout`). Started
+ * after the hide, the same build was ready in 10.5-10.9 s instead of 16.7 s
+ * (planning/samsung-a10s-device-plan.md, F1). The Mushaf screens show their
+ * loading state until the preload is done; a launch that never hides the
+ * splash (the headless Android Auto root) never needs it.
  */
 export function qariahAfterAudioReady(): void {
   guardHook('qariahAfterAudioReady', () => {
     if (!isQariahFeatureEnabled('deferMushafPreload')) return;
     void (async () => {
       try {
+        await whenSplashHidden();
         await Promise.all([
           mushafPreloadService.initialize(),
           Font.loadAsync({

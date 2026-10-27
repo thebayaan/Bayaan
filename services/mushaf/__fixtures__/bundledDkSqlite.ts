@@ -30,7 +30,9 @@ export interface BundledDkSqliteFake {
 }
 
 interface SqliteDb {
-  prepare(sql: string): {all(): Record<string, unknown>[]};
+  prepare(sql: string): {
+    all(...params: unknown[]): Record<string, unknown>[];
+  };
   close(): void;
 }
 
@@ -83,14 +85,16 @@ export function bundledDkSqliteModule() {
           if (!fake.files.has(name)) return null;
           return {name: /name='(\w+)'/.exec(sql)?.[1]};
         },
-        async getAllAsync(sql: string) {
+        // @ai Qariah (A10s plan F1): binds params, as expo-sqlite does (the
+        // words table is read in rowid pages).
+        async getAllAsync(sql: string, params: unknown[] = []) {
           if (fake.broken.has(base)) {
             throw new Error('database disk image is malformed');
           }
           fake.reads.push(base);
           const db = new DatabaseSync(bundledDkFile(base), {readOnly: true});
           try {
-            return db.prepare(sql).all();
+            return db.prepare(sql).all(...params);
           } finally {
             db.close();
           }

@@ -19,7 +19,24 @@ import {dismissBootOverlay} from '../modules/qariah-boot-splash';
 
 export const preventAutoHideAsync = ExpoSplashScreen.preventAutoHideAsync;
 
+// Qariah (A10s plan F1) — boot work that the first screen does not need waits
+// for the splash to go: whenSplashHidden() settles once the first hide has
+// finished, so that work cannot hold the splash (services/qariahBoot.ts).
+let markSplashHidden: () => void = () => undefined;
+const splashHidden = new Promise<void>(resolve => {
+  markSplashHidden = resolve;
+});
+
+export function whenSplashHidden(): Promise<void> {
+  return splashHidden;
+}
+
 export function hideAsync(): Promise<void> {
   dismissBootOverlay();
-  return ExpoSplashScreen.hideAsync();
+  const hidden = ExpoSplashScreen.hideAsync();
+  hidden.then(
+    () => markSplashHidden(),
+    () => markSplashHidden(),
+  );
+  return hidden;
 }

@@ -514,13 +514,32 @@ function groupByVerse(infos: Iterable<DKWordInfo>): Map<string, DKWordInfo[]> {
   return byVerse;
 }
 
-function buildWordsData(rows: readonly WordRow[]): WordsData {
+// @ai-start
+// Qariah (A10s plan F1): the words table is read in pages of WORDS_PAGE_ROWS
+// rows, with a yield to the event loop between pages. One read of all 83,668
+// rows held the shared Expo native queue for about 7 s on a Samsung A10s
+// (Android 10, 32-bit, 2 GB RAM), so every other native call waited, and
+// turning the rows into JS objects blocked the JS thread for seconds. A page
+// is a rowid range: `id` has no index, and rowid order is the order of the
+// old single read in every bundled words database.
+export const WORDS_PAGE_ROWS = 8000;
+
+/** Lets queued native calls, timers and touches run between pages. */
+const yieldToEventLoop = (): Promise<void> =>
+  new Promise(resolve => setTimeout(resolve, 0));
+// @ai-end
+
+// @ai Qariah (A10s plan F1): async, with a yield every WORDS_PAGE_ROWS rows,
+// so the 1.5 s build on a Samsung A10s does not block the JS thread at once.
+async function buildWordsData(rows: readonly WordRow[]): Promise<WordsData> {
   const wordsById = new Map<number, string>();
   const wordInfoById = new Map<number, DKWordInfo>();
-  for (const row of rows) {
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
     wordsById.set(row.id, row.text);
     const info = parseWordInfo(row);
     if (info) wordInfoById.set(row.id, info);
+    if ((i + 1) % WORDS_PAGE_ROWS === 0) await yieldToEventLoop();
   }
   return {
     wordsById,
@@ -613,9 +632,23 @@ async function hasTable(
 }
 
 async function readWordRows(db: SQLite.SQLiteDatabase): Promise<WordRow[]> {
-  const rows = await db.getAllAsync<WordRow>(
-    'SELECT id, text, location FROM words;',
-  );
+  // @ai-start
+  const rows: WordRow[] = [];
+  let afterRowid = 0;
+  for (;;) {
+    // LIMIT is a literal: a bound number can arrive as a double (iOS, the
+    // jest driver), and SQLite rejects a double LIMIT ("datatype mismatch").
+    const page = await db.getAllAsync<WordRow & {rowid?: number}>(
+      `SELECT rowid, id, text, location FROM words WHERE rowid > ? ORDER BY rowid LIMIT ${WORDS_PAGE_ROWS};`,
+      [afterRowid],
+    );
+    for (const row of page) rows.push(row);
+    const lastRowid = page[page.length - 1]?.rowid;
+    if (page.length < WORDS_PAGE_ROWS || typeof lastRowid !== 'number') break;
+    afterRowid = lastRowid;
+    await yieldToEventLoop();
+  }
+  // @ai-end
   if (rows.length === 0) throw new Error('words table is empty');
   // @ai-start
   // A damaged copy (e.g. cut short inside its last page) can still return
