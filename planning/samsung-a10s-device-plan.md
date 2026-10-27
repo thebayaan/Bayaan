@@ -57,6 +57,10 @@ Build: `~/qariah-releases/qariah-3.2.2-3632-78b70538-lab.apk` (`qariah-main` `78
 
 **Fix: [PR #703](https://github.com/omar-zarka/qariah-v2/pull/703) (2026-10-26).** A second timing build found the real block. Every splash gate except the Mushaf-restore gate was open 8.7 s after the process started. The single read of the 83,668-row words table held the shared Expo native queue for about 7 s: a trivial `FileSystem.getInfoAsync` issued during it waited 3.8 s. The restore gate's native calls waited behind that read, so the splash watchdog forced the reveal at 12 s. The fix starts the preload after the splash hides, and reads the words table in rowid pages of 8,000 rows with a yield between pages. Same data, 5 cold starts each: ready 16.7 s → 10.5–10.6 s (control arm), 17.0 s → 11.0–11.3 s (treatment arm). A Settings-tab tap 0.5 s after the hide: 6.0–8.3 s with one read, 3.6–3.8 s with paged reads, 3.4–3.5 s on an idle app (each includes a 2.3 s UI dump). Maestro smoke and the Mushaf flows pass on the A10s. iOS is not run yet.
 
+### Performance review (2026-10-27)
+
+`planning/a10s-performance-review-2026-10-27.md`: 9 stock apps for calibration, about 20 Qariah journeys, 28 system traces, 11 ranked recommendations and a verdict on PR #703 ("change it, then merge"). The largest single item, the tajweed preload at boot, is proven: without it the splash hides at 7.1–7.4 s instead of 10.6–10.8 s.
+
 ### Phase 1 results (2026-10-26)
 
 | Check | Result |
