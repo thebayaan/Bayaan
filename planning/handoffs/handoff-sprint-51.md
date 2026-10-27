@@ -60,6 +60,18 @@ the widget-font guard, the store-reply footer fix; ops-console PR #25 deployed; 
    (simulator screenshots for the owner first). Option 3: a full iPad design, mocks first, then a sprint of its own.
    iPad share on 2026-10-26: 7.1% of iOS installs, 6.0% of all installs with Android tablets
    (`~/claude/.scratch/ipad-usage/report.md`). #384 (the cut-off grid column) is fixed on `qariah/3718-fixes`.
+5. **#531 "Memorize with me" reciter tag — build it in Sprint 52** (owner, 2026-10-27). The owner accepted the mocks
+   (2026-10-26) and chose icon **A, "Recite aloud"**: a person with two sound waves, "a voice to repeat after". It
+   replaces the repeat-arrows icon of the mocks, which looked like Shuffle or Repeat. Design:
+   https://claude.ai/artifact/TF4JEPwBmeU9jTwscMHjUV (board 5, "Icon options"). Icon: 24 × 24 viewBox, no fill,
+   stroke 2 (2.4–2.6 at pill sizes), round caps and joins, path
+   `M12.5 8a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16.5 5.5a3 3 0 0 1 0 5M19.5 3a7.5 7.5 0 0 1 0 10`.
+   Scope from the mocks: a yes/no catalog field that a curator sets in the ops console; the badge on the Listen cards,
+   in the reciter lists and search (beside Follow Along), in the profile header and in the full player; the sheet that
+   explains the tags, and a Settings row that opens it; two Listen-tab rows. At the scope gate, confirm the four open
+   questions of the mocks (the name, a badge for "Listen with me", both tags on one Qariah, two rows or one). Run
+   `upstream-first-refactor-check` before the catalog field and the rows; the field also needs the ops console and the
+   four-key catalog write.
 
 ## New standing rules
 

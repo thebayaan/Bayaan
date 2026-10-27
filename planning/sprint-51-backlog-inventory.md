@@ -61,7 +61,7 @@ Also decide: the version name (3.2.2 or 3.3.0) and a target date. CLAUDE.md says
 | #532 | List the reciters with full surahs first, then the partial ones | Small (sort order) | Yes |
 | #535 | Say "Qariahs", not "reciters" | Copy only (`qariah` i18n namespace or overrides), but it touches many strings | Your call |
 | #555 | Mix the reciters in the categories (now three reciters in each) | Catalog curation | Your call |
-| #531 | Tag reciters as "memorize with me", and show two home rows for them | Feature, needs a design | Later |
+| #531 | Tag reciters as "memorize with me", and show two home rows for them | Feature, needs a design | **Sprint 52** — the owner accepted the mocks (2026-10-26) and chose icon A, "Recite aloud" (2026-10-27); see `planning/handoffs/handoff-sprint-51.md` |
 
 ### R4. Divergence audit leftovers (`planning/divergence-audit-2026-10-24/README.md` §6, TECH_DEBT #359)
 
