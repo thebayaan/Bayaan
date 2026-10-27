@@ -254,7 +254,11 @@ if [ "$LAB" = true ]; then
     export EXPO_PUBLIC_SENTRY_DSN=
     export EXPO_PUBLIC_POSTHOG_API_KEY=
     export SENTRY_DISABLE_AUTO_UPLOAD=true
-    echo -e "  Telemetry: ${YELLOW}OFF (--lab)${NC} — no Sentry, no PostHog, no source-map upload"
+    # BuildConfig.QARIAH_LAB: the launch extra qariah_lab_nonblocking_splash
+    # picks the splash arm (control/treatment) for an A/B in one build.
+    # Without the extra, the build behaves as production.
+    export ORG_GRADLE_PROJECT_qariahLab=true
+    echo -e "  Telemetry: ${YELLOW}OFF (--lab)${NC} — no Sentry, no PostHog, no source-map upload; splash A/B extra on"
 fi
 
 # Assert version sync (app.config.js source-of-truth vs Info.plist +
