@@ -48,6 +48,7 @@ import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
 import {useForegroundAnnouncementRecord} from '@/services/notifications/useForegroundAnnouncementRecord';
 import {useQariahNotifications} from '@/services/notifications/useQariahNotifications';
 import {useLiteOnDemandData} from '@/hooks/useLiteOnDemandData';
+import {useTajweedOnDemand} from '@/hooks/useTajweedOnDemand';
 import {isLiteMode} from '@/services/lite/liteMode';
 import {NotificationSoftPrompt} from '@/components/notifications/NotificationSoftPrompt';
 
@@ -174,9 +175,10 @@ function QariahPreConnectEffects(): null {
   // analytics consent, then the PostHog flag), written once.
   useQariahNotifications();
 
-  // @ai Qariah (Lite mode, step 1): the Mushaf and tajweed data load when a
-  // screen needs them, not at boot.
+  // @ai Qariah (Lite mode, step 1): the Mushaf data loads when a screen needs
+  // it, not at boot (Lite mode); tajweed loads when the reader has it on.
   useLiteOnDemandData();
+  useTajweedOnDemand();
 
   return null;
 }

@@ -35,11 +35,11 @@ import {
 } from '@/components/modals/WhatsNewOnboarding';
 import {DevMenu} from '@/components/DevMenu';
 import {SheetProvider} from 'react-native-actions-sheet';
+import '@/components/sheets/sheets'; // Register action sheets
 import {
   configureReanimatedLogger,
   ReanimatedLogLevel,
 } from 'react-native-reanimated';
-import {preloadTajweedData} from '@/utils/tajweedLoader';
 import {bootApp} from '@/services/appBoot';
 import {NetworkStatusMonitor} from '@/components/NetworkStatusMonitor';
 import {useNetworkMonitor} from '@/hooks/useNetworkMonitor';
@@ -87,17 +87,6 @@ let NavigationBarModule: any = null;
 
 // @ai Qariah (Lite step 1c): lab timing mark; the root module has loaded.
 bootMark('root-module');
-
-// Register action sheets. @ai Qariah (Lite option lazyModules): in Lite mode
-// the 28 sheet modules load after the splash hides; nothing opens a sheet
-// before the app shows.
-if (isLiteOption('lazyModules')) {
-  SplashScreen.whenSplashHidden().then(() =>
-    require('@/components/sheets/sheets'),
-  );
-} else {
-  require('@/components/sheets/sheets');
-}
 
 // Prevent the splash screen from auto-hiding
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -275,16 +264,10 @@ function RootLayout() {
     };
   }, [appIsReady]);
 
-  // Tajweed data — defer until after first frame + interactions complete
-  useEffect(() => {
-    // @ai Qariah (Lite mode): no tajweed load at boot (3.4 s on a Samsung
-    // A10s); QariahRootEffects loads it when the reader turns tajweed on.
-    if (isLiteMode()) return;
-    InteractionManager.runAfterInteractions(() => {
-      if (__DEV__) console.log('[App] Preloading tajweed data...');
-      preloadTajweedData();
-    });
-  }, []);
+  // @ai Qariah: no tajweed load at boot. It held the JS thread for 3.4 s on a
+  // Samsung A10s, for a setting that is off by default (and React Native 0.86
+  // runs runAfterInteractions at once). hooks/useTajweedOnDemand.ts loads it
+  // after the splash when the reader has tajweed on.
 
   // Qariah: splash TTI watchdog + the #53 force-reveal (useSplashRevealWatchdog).
   const {forceReveal, recordSplashHidden} = useSplashRevealWatchdog({

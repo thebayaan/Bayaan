@@ -1,5 +1,5 @@
 import React from 'react';
-import {Text, View, InteractionManager} from 'react-native';
+import {Text, View} from 'react-native';
 import {
   FlashList,
   type FlashListRef,
@@ -17,6 +17,7 @@ import {Surah} from '@/data/surahData';
 import {getJuzForSurah} from '@/data/juzData';
 import {latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
+import {runAfterFirstPaint} from '@/utils/runAfterFirstPaint'; // @ai Qariah
 // @ai-end
 
 // Define types matching useSettings and ReciterProfile
@@ -291,7 +292,9 @@ export const SurahList = React.forwardRef<
 
     React.useEffect(() => {
       if (!inline) return;
-      const handle = InteractionManager.runAfterInteractions(() => {
+      // @ai Qariah: after the first batch is on screen (runAfterInteractions
+      // runs at once in React Native 0.86).
+      const handle = runAfterFirstPaint(() => {
         setExpandedCards(true);
         setExpandedList(true);
       });

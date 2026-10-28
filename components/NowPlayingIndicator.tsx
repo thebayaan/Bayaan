@@ -1,5 +1,5 @@
 import React, {useEffect} from 'react';
-import {View, StyleSheet} from 'react-native';
+import {AppState, View, StyleSheet} from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -10,14 +10,48 @@ import Animated, {
   interpolate,
   Easing,
   Extrapolation,
+  cancelAnimation,
 } from 'react-native-reanimated';
 import {moderateScale} from 'react-native-size-matters';
 import {LinearGradient} from 'expo-linear-gradient';
 import {getRandomColors} from '@/utils/gradientColors';
+import {NavigationContext} from 'expo-router/build/react-navigation/core'; // @ai Qariah
 import {isLiteMode} from '@/services/lite/liteMode'; // @ai Qariah (Lite mode)
 
-// Create an animatable version of LinearGradient
-const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
+// @ai-start
+// Qariah (A10s performance review, recommendation 4): the bars animate only
+// transform and opacity (not width, a layout prop that kept Reanimated on its
+// slow commit path), the gradient is a static child, and the animation runs
+// only while the bars can be seen. While audio played, the old bars kept the
+// UI thread 57-74% busy on a Samsung A10s, also on hidden screens.
+// The bars also render outside a screen (the player sheet): there they count
+// as focused.
+function useBarsOnScreen(): boolean {
+  const navigation = React.useContext(NavigationContext);
+  const [focused, setFocused] = React.useState(
+    () => navigation?.isFocused?.() ?? true,
+  );
+  const [active, setActive] = React.useState(
+    AppState.currentState === 'active',
+  );
+  useEffect(() => {
+    if (!navigation) return;
+    const offFocus = navigation.addListener('focus', () => setFocused(true));
+    const offBlur = navigation.addListener('blur', () => setFocused(false));
+    return () => {
+      offFocus();
+      offBlur();
+    };
+  }, [navigation]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state =>
+      setActive(state === 'active'),
+    );
+    return () => sub.remove();
+  }, []);
+  return focused && active;
+}
+// @ai-end
 
 interface NowPlayingIndicatorProps {
   isPlaying: boolean;
@@ -58,8 +92,13 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
     return [progress1, progress2, progress3].slice(0, barCount);
   }, [barCount, progress1, progress2, progress3]);
 
+  // @ai Qariah: animate only while the bars can be seen; hold them still
+  // (at their last height) while playing off screen.
+  const onScreen = useBarsOnScreen();
+  const animating = isPlaying && onScreen;
+
   useEffect(() => {
-    if (isPlaying) {
+    if (animating) {
       progressArray.forEach((progress, index) => {
         const baseDuration = animationDuration;
         const smoothEasing = Easing.inOut(Easing.cubic);
@@ -142,12 +181,14 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
           withRepeat(withSequence(...sequence), -1, false),
         );
       });
+    } else if (isPlaying) {
+      progressArray.forEach(progress => cancelAnimation(progress)); // @ai Qariah
     } else {
       progressArray.forEach(progress => {
         progress.value = withTiming(0, {duration: animationDuration / 3});
       });
     }
-  }, [isPlaying, animationDuration, progressArray]);
+  }, [animating, isPlaying, animationDuration, progressArray]);
 
   // Pre-create animated styles
   const animatedStyle1 = useAnimatedStyle(() => {
@@ -177,7 +218,6 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
     return {
       transform: [{scaleY: isPlaying ? scaleY : minScale}],
       opacity,
-      width: barWidth,
     };
   });
 
@@ -208,7 +248,6 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
     return {
       transform: [{scaleY: isPlaying ? scaleY : minScale}],
       opacity,
-      width: barWidth,
     };
   });
 
@@ -239,7 +278,6 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
     return {
       transform: [{scaleY: isPlaying ? scaleY : minScale}],
       opacity,
-      width: barWidth,
     };
   });
 
@@ -252,17 +290,22 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
   const renderBars = () => {
     return progressArray.map((_, i) => {
       return (
-        <AnimatedLinearGradient
+        // @ai Qariah: a static gradient inside an animated view; the width is
+        // a static style.
+        <Animated.View
           key={i}
-          colors={[gradientColors[0], gradientColors[1]]}
-          start={{x: 0, y: 0}}
-          end={{x: 0, y: 1}}
           style={[
             styles.bar, // Base styles (height, borderRadius)
-            {marginRight: i < barCount - 1 ? gap : 0},
-            animatedStyles[i], // Animated styles (transform: scaleY, opacity, width)
-          ]}
-        />
+            {width: barWidth, marginRight: i < barCount - 1 ? gap : 0},
+            animatedStyles[i], // Animated styles (transform: scaleY, opacity)
+          ]}>
+          <LinearGradient
+            colors={[gradientColors[0], gradientColors[1]]}
+            start={{x: 0, y: 0}}
+            end={{x: 0, y: 1}}
+            style={StyleSheet.absoluteFill}
+          />
+        </Animated.View>
       );
     });
   };
@@ -324,5 +367,6 @@ const createStyles = () =>
     bar: {
       height: MAX_BAR_HEIGHT,
       borderRadius: moderateScale(2),
+      overflow: 'hidden', // @ai Qariah: clips the static gradient
     },
   });
