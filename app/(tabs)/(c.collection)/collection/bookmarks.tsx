@@ -116,7 +116,8 @@ const BookmarksScreen = () => {
       try {
         const verseKey = `${bookmark.surahNumber}:${bookmark.ayahNumber}`;
         // Qariah (A10s plan F1, Lite mode): the page lookups need the Mushaf
-        // data. Without it they return nothing and the reader opens at page 1.
+        // data, which loads after the splash (in Lite mode, on demand).
+        // Without it they return nothing, and the reader opened at page 1.
         if (!digitalKhattDataService.initialized) {
           await mushafPreloadService.initialize().catch(() => undefined);
         }
