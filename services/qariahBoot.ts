@@ -200,7 +200,10 @@ export function qariahAfterAudioReady(): void {
     if (isLiteMode()) {
       if (wasMushafUsedRecently()) {
         void whenSplashHidden().then(() => {
-          setTimeout(() => startMushafDataLoad(false), LITE_MUSHAF_LOAD_DELAY_MS);
+          setTimeout(
+            () => startMushafDataLoad(false),
+            LITE_MUSHAF_LOAD_DELAY_MS,
+          );
         });
       }
       return;

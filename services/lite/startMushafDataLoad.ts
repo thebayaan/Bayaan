@@ -9,7 +9,7 @@
 import {markMushafUsed} from '@/services/lite/liteMode';
 
 /** `opened` is false when the boot starts the load, not a Mushaf screen. */
-export function startMushafDataLoad(opened: boolean = true): void {
+export function startMushafDataLoad(opened = true): void {
   if (opened) markMushafUsed();
   const {mushafPreloadService} =
     require('@/services/mushaf/MushafPreloadService') as typeof import('@/services/mushaf/MushafPreloadService');
