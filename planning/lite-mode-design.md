@@ -48,16 +48,35 @@
 
 | Item | What changes in Lite mode | Where | Cost it removes (A10s, from the review) |
 |---|---|---|---|
-| Startup diet: tajweed | No tajweed load at boot. It loads when the reader turns tajweed on. | `app/_layout.tsx` (upstream), `hooks/useLiteOnDemandData.ts` | 3.4 s of JS at every cold start (proven on the phone) and about 57 MB of heap |
+| Startup diet: tajweed (now every phone, section 5b) | No tajweed load at boot. It loads when the reader turns tajweed on. | `app/_layout.tsx` (upstream), `hooks/useTajweedOnDemand.ts` | 3.4 s of JS at every cold start (proven on the phone) and about 57 MB of heap |
 | Startup diet: Mushaf data | No Mushaf data at boot. It loads when the Mushaf tab, the reader, a `quran/` link, Bookmarks, Mushaf settings or Reading theme opens, or when the player's "Show text" is pressed. | `services/qariahBoot.ts`, `hooks/useLiteOnDemandData.ts`, `services/lite/startMushafDataLoad.ts` | about 7 s of JS after every cold start, 33 MB of heap |
 | Startup diet: no Mushaf restore | The app always opens on Listen, never on the reader. | `app/_layout.tsx` (upstream) | the 22 s path to a readable page |
 | Flat cards | The gradient mesh behind Surah, rewaya, country and top-grid cards becomes one flat tint. No shadows on Surah cards and on the top tiles. | `components/hero/SurahGradientMesh.tsx` (upstream), `components/cards/SurahCard.tsx`, `components/hero/ListenTabTopGrid.tsx` | GPU-bound scrolling (4 SVG radial gradients per card) |
 | Photos | No 100 ms cross-fade per photo; 16-bit colour on Android (half the bitmap memory and GPU upload). | `components/ReciterImage.tsx` (upstream) | decode, upload and fade work while scrolling |
-| Still "now playing" bars | Plain views at fixed heights instead of three animated gradients. | `components/NowPlayingIndicator.tsx` (upstream) | 57–74% UI-thread load while audio plays |
+| Still "now playing" bars | Plain views at fixed heights instead of three animated gradients. | `components/QariahNowPlayingBars.tsx`, picked in `components/NowPlayingIndicator.tsx` (upstream) | 57–74% UI-thread load while audio plays |
 | Lite player | The full player shows the surah, the reciter and a "Show text" button instead of the verse text. The text appears on request. | `components/player/v2/PlayerContent/index.tsx` (upstream), `components/lite/LitePlayerTextCard.tsx` | about 4 s to show the text and 5 s of JS work at each opening |
 | Bookmark guard (all devices) | Opening a bookmark waits for the Mushaf data, instead of opening page 1 when the data is not loaded yet. | `app/(tabs)/(c.collection)/collection/bookmarks.tsx` (upstream) | a wrong page, found in the PR #703 review |
 
 **Not in step 1:** fewer Listen rows, plain reciter rows, lazy sheets, real thumbnails, the page-image Mushaf (section 8).
+
+## 5b. Changes for every phone (owner decision 5)
+
+These have no switch. They apply to iOS and Android, full mode and Lite mode.
+
+| Change | Where | Why |
+|---|---|---|
+| **Tajweed on demand.** The tajweed data loads after the splash hides, and only when the reader has tajweed on. The old code loaded it at every cold start. | `hooks/useTajweedOnDemand.ts`; the boot effect in `app/_layout.tsx` (upstream) is removed | 3.4 s of JS and about 57 MB at every A10s start, for the 31% of users who open the Mushaf, and fewer with tajweed on |
+| **Cheaper "now playing" bars (Android).** The bars use React Native's native animation driver: it sets `transform` and `opacity` on the views directly. Reanimated sends each animated frame through a React Native commit on Android (its `ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS` flag is off), so a "transform only" Reanimated version did not help (60% on a Pixel 3). The bars stop when their screen is not focused or the app is in the background. iOS keeps the upstream bars (owner decision 2026-10-28): the cost comes from an Android setting, and no iPhone measurement shows a problem. | `components/QariahNowPlayingBars.tsx`; `components/NowPlayingIndicator.tsx` (upstream) keeps its Reanimated bars and picks the Qariah bars | Pixel 3, playing on Listen: UI thread 61% → 15–16%; 4.5% on another tab |
+| **A real deferral.** `runAfterFirstPaint` (2 animation frames, then a timer) replaces `InteractionManager.runAfterInteractions`, which React Native 0.86 runs at once. | `utils/runAfterFirstPaint.ts`; 4 call sites (`components/reciter-profile/ReciterProfile.tsx`, `components/reciter-profile/components/SurahList/index.tsx`, `components/hero/BrowseAllHero.tsx`, `components/hero/ScrollingReciters.tsx`) | the deferred work ran in the same frame as the screen it was meant to wait for |
+| **Words while the reader loads.** The reader's spinner gets "Preparing the Mushaf…" after 1.5 s and a second line after 5 s. | `components/QariahMushafLoading.tsx`; one line each in `app/mushaf.tsx` and `app/quran/[surah].tsx` (upstream) | a slow phone can wait about 12 s on a bare spinner (section 7c) |
+| **The bookmark guard.** Opening a bookmark waits for the Mushaf data. | `app/(tabs)/(c.collection)/collection/bookmarks.tsx` (upstream) | a bookmark opened before the data loaded went to page 1 |
+
+**The step 1 finish (from the PR #703 review):**
+- The Mushaf data loads when the reader or a `quran/` link opens, also when the restore path skipped the boot load (`app/mushaf.tsx`, `app/quran/[surah].tsx`).
+- The words read uses smaller slices: 2,000 rows a page, and a yield to the event loop every 40 ms while the maps build.
+- The paging reads by `rowid`, checks that each full page has a rowid, and checks the total against `COUNT(*)`. A short read fails, so the copy is imported again.
+- The mechanism text in the code and the ledger is corrected: the JS thread was held for about 6.7 s; the SQLite read itself ran on an IO thread.
+- `lazyModules` is dropped (section 7b). The action sheets load at boot as before.
 
 **Small photos need a server change.** The photo host cannot resize on request (`/cdn-cgi/image/…` returns 404), and the app must not write to R2 from a prototype (hard rule #14). Real 256 and 512 px variants need the ops console to make them and the catalog to carry them (step 1b, section 8).
 
@@ -128,9 +147,75 @@ Script: `lite-measure.sh`, kept with the raw logs in `~/claude/.scratch/a10s-per
 - **Option 4 is worth more than the review estimated** (−0.84 s against −0.3 to −0.4 s). Once JS no longer blocks the start, Java and Kotlin start-up code (expo-audio set-up, React Native start) is a larger share. The way to ship it is a Baseline Profile (Macrobenchmark, effort M). Play's cloud profiles give part of it to Play installs after some days.
 
 **Risks:**
-- **`lazyModules`:** a sheet opened in the first moment after the splash hides (for example by a notification tap at a cold start) could find the registry not loaded yet. For 0.08 s, either drop it or make each sheet load on first open (28 lines in `components/sheets/sheets.tsx`). Recommended: drop it from step 1, and do the per-sheet version with step 2.
+- **`lazyModules`:** a sheet opened in the first moment after the splash hides (for example by a notification tap at a cold start) could find the registry not loaded yet. It saved only 0.08 s, so it is **dropped** from step 1. The per-sheet version is in step 2.
 - **`firstScreen`:** the other rows render about 0.25 s after the hide, while the user may already scroll. That is about 0.5 s of JS work.
 - **`singlePassReveal`:** none found. It skips only the second render, and the Mushaf restore that it skips is already off in Lite mode.
+
+## 7c. The first reader open in Lite mode (found in testing, 2026-10-28)
+
+**The problem.** Lite mode loads the Mushaf data when a Mushaf screen opens. On the A10s the reader then showed a spinner for 11.5–13.1 s (4 runs: a tap on a Search result, until the reader controls showed). `qariah-main` opened the same reader in 0.2 s (2 runs), because its boot had loaded the data. The Maestro flow `search-results` failed on its 8 s limit.
+
+**The fix** (`services/lite/liteMode.ts`, `services/lite/startMushafDataLoad.ts`, `services/qariahBoot.ts`):
+- A Mushaf screen, or "Show text" in the player, records the time in the Lite store.
+- When that record is less than 14 days old, the Lite boot starts the Mushaf data load 3 s after the splash hides. The load is sliced (PR #703), so it does not block the JS thread for long.
+- A phone that only listens never loads the data. About 31% of Android users open the Mushaf (section 2).
+- The on-demand load also loads the DigitalKhatt fonts for React Native text, as the full boot does.
+
+**Results** (A10s, build 3643, Lite mode):
+
+| Case | Reader open (a tap until the reader controls show) |
+|---|---|
+| `qariah-main` (data loaded at boot) | 0.2 s (2 runs) |
+| Lite before the fix | 11.5–13.1 s (4 runs) |
+| Lite with the fix, the first use after an install (no record yet) | 12.4 s |
+| Lite with the fix, from Search, later launches | 0.17–0.19 s (2 runs) |
+| Lite with the fix, the Mushaf tab right after the launch | 0.7–1.3 s (2 runs) |
+
+The cold start with the record set stays at 3.47 s (3 runs): the load starts after the splash.
+
+**What stays:** the first reader open on a phone with no recent Mushaf use still waits for the data (about 12 s on the A10s). This happens once per new install, and again only after 14 days without the Mushaf. During the wait the reader now says "Preparing the Mushaf…" after 1.5 s and "This can take a few seconds on this phone." after 5 s (`components/QariahMushafLoading.tsx`, every phone; review pack rows 383–384).
+
+## 7d. The Baseline Profile (step 1d, measured 2026-10-28, not shipped)
+
+**The method.** On the Android 14 emulator, a fresh install of build 3641 ran the onboarding, 6 cold starts and the smoke journeys. `pm dump-profiles --dump-classes-and-methods` then gave 64,614 method rules and 13,929 class rules (most are Compose code that runs at start-up). As `android/app/src/main/baseline-prof.txt`, AGP built them into the APK: `assets/dexopt/baseline.prof` grew from 12 KB (library profiles only) to 54 KB (build 3643). The APK size did not change.
+
+**The A10s results** (each build installed with its own profile in a `.dm` file, as Play installs it; 5 cold starts each):
+
+| Case | Build 3641 (library profile) | Build 3643 (app profile) |
+|---|---|---|
+| Fresh install, then measure (2 rounds) | 3.75 s, 3.68 s | 3.71 s, 3.69 s |
+| Onboarding, then measure | 3.36 s | 3.33 s |
+
+**Why there is no difference.** On this Samsung, `BackgroundDexOptService` compiled the app from its own use about 1 minute after the first launch, in every run. After that, both builds start equally fast. Before that compile, an `install -r` build started in 4.73 s; a forced profile-guided compile gave 3.34 s. So on the A10s the profile can help only the first launch or two after an install or an update.
+
+**Decision:** not shipped. The profile is 78,788 lines of text that must be made again after each native change, for no measured gain. The profile, the generation script and the logs are in `~/claude/.scratch/a10s-perf-review-2026-10-27/baseline-profile/`. Measure it again on a phone where the background compile does not run soon (not a Samsung, or not charging) before you ship it.
+
+## 7e. The test matrix (2026-10-28)
+
+Release lab builds, telemetry off. Android regression = the 13 Android flows of `.maestro/flows/regression/` (the 2 iOS-only flows are left out); iOS regression = all 16 flows with `scripts/iphone-device-test.sh`.
+
+| Device | Mode | Build | Smoke | Regression | Notes |
+|---|---|---|---|---|---|
+| Samsung A10s (Android 10, 32-bit, 1.8 GiB) | Lite (automatic) | 3641 | 4/4 | 11/13 | Fails by design: `mushaf-session-restore` (Lite does not restore the reader), `search-results` (the first reader open waited 12 s; section 7c) |
+| Samsung A10s | Lite | 3643 | 4/4 | 10/13 | The same two, and `play-pause` (see below) |
+| Samsung A10s | Lite | 3644 | 4/4 | — | `play-pause` 0/2 |
+| Samsung A10s | Lite forced Off | 3641 | — | — | Lab flow PASS: the setting saves, a reciter profile, the reader, the reader restore at the next launch (23.9 s on this phone) |
+| Pixel 3 (Android 12, 3.5 GiB) | full | 3641 | 4/4 | 13/13 | |
+| Pixel 3 | full | 3644 | 4/4 | 13/13 | Native-driver bars |
+| Pixel 3 | Lite forced On | 3641 | — | — | Lab flow PASS: the setting saves, a reciter profile, the reader, no restore at the next launch |
+| Emulator (API 34, 3.8 GiB) | full | 3641 | 4/4 | 13/13 | |
+| Emulator | full | 3643 | 4/4 | 13/13 | |
+| iPhone 15 Pro (iOS 27.0) | full (Lite is Android only) | 3641 | 4/4 | 16/16 | QP-07 and QP-08 PASS |
+
+**`play-pause` on the A10s is an old test fault, not a regression.** It fails at the same step on `qariah-main` (`edacdc50`) and on 3641 on this phone: the flow scrolls to "Zaynab Talha", the last row of the list, with `centerElement`, and the list cannot scroll far enough to center it. It passes on the Pixel 3 and the emulator.
+
+**Manual checks on the A10s (Lite):**
+- A cold deep link `qariah://quran/2?ayah=255`: the reader opens at page 42, with verse 255 on the page (a spinner at 8 s, the page by 24 s).
+- Tajweed on demand: the switch colours the page at once; after a cold start with tajweed on, the start stays at 3.36 s and the page shows the colours.
+
+**Not checked on a device:** opening a bookmark before the Mushaf data loads (the guard has no device test), the iPhone on the final head (iOS shows the same bars as `qariah-main`; the other iOS changes were in build 3641), and a physical finger.
+
+**Builds:** 3641 = `c413b127`; 3643 = `030328c8` with an app Baseline Profile (not committed); 3644 = `8f736b20`; 3646 = `5794670f` (the reader loading message).
 
 ## 8. Next steps
 
@@ -139,37 +224,39 @@ Script: `lite-measure.sh`, kept with the raw logs in `~/claude/.scratch/a10s-per
 - Thumbnails: the ops console makes 256 and 512 px variants of each reciter photo in R2, and the catalog gets a thumbnail field (needs an owner-run ops-console change). The photos are a median 1000×1000 px, and up to 3213×5712 px.
 - Arabic review of the 10 new strings (section P of `planning/pass-c/arabic-review/ui-strings.csv`, rows 373–382).
 
-**Step 1d (small):** a Baseline Profile for start-up (option 4, up to −0.84 s on the A10s).
+**Step 1d:** measured, not shipped (section 7d). On the A10s the system compiles the app from its own use about 1 minute after the first launch.
 
 **Step 2 (one sprint):**
 - Listen in Lite mode: 3 rows (Continue Listening, Newly Added, the Browse tiles); country, rewaya and the collections become plain lists behind the tiles.
 - Plain reciter rows (a small photo and the name), and a virtualized surah list (Browse → Surahs mounts about 1,750 views today).
 - Load the 28 sheets lazily.
+- The reader on first use in Lite mode: a "Loading the Mushaf" line under the spinner, and a faster first load (step 3).
+- Reanimated's `ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS`: it would make every Reanimated transform and opacity animation on Android cheaper. It changes all animations, so it needs its own test pass.
 - Release the player's foreground service soon after a long pause (memory, and kills of other apps).
 
 **Step 3 (larger):** a Mushaf that does not build all 83,668 words: per-page data, or pre-drawn page images (the approach of quran.com's Android app), Hafs first.
 
 ## 9. Fork notes
 
-The seams in upstream files are small `isLiteMode()` reads:
-- `app/_layout.tsx`
-- `components/hero/SurahGradientMesh.tsx`
-- `components/NowPlayingIndicator.tsx`
-- `components/ReciterImage.tsx`
-- `components/player/v2/PlayerContent/index.tsx`
-- `app/(tabs)/(c.collection)/collection/bookmarks.tsx`
-- `app/(tabs)/(d.settings)/index.tsx` (one row)
+The seams in upstream files are small:
+- `isLiteMode()` reads: `app/_layout.tsx`, `components/hero/SurahGradientMesh.tsx`, `components/ReciterImage.tsx`, `components/player/v2/PlayerContent/index.tsx`, `app/(tabs)/(d.settings)/index.tsx` (one row).
+- `components/NowPlayingIndicator.tsx`: upstream's Reanimated bars stay as they are (renamed export); a wrapper at the end picks the Qariah bars.
+- `app/mushaf.tsx`, `app/quran/[surah].tsx`: one line each for the loading message, and the load start on the restore path.
+- `app/(tabs)/(c.collection)/collection/bookmarks.tsx`: the bookmark guard.
+- Four call sites of `runAfterFirstPaint()`.
 
-A "performance tier" seam would help Bayaan users on the same phones, so it is an upstream RFC candidate (owner decision). Four of the changes help **every** phone and need no switch at all:
+A "performance tier" seam would help Bayaan users on the same phones, so it is an upstream RFC candidate (owner decision). These changes help **every** phone and need no switch; they are the upstream candidates for after a Qariah beta (owner decision 6):
 - tajweed on demand;
 - a real deferral instead of `InteractionManager.runAfterInteractions` (React Native 0.86 runs it at once);
-- a playing indicator that animates only transform and opacity;
-- the bookmark guard.
+- the native-driver playing bars on Android (UI thread 61% → 15–16% on a Pixel 3 while playing);
+- the bookmark guard;
+- the words under the reader's loading spinner.
 
-## 10. Owner decisions
+## 10. Owner decisions (accepted 2026-10-27)
 
-1. **The threshold.** Below 3 GiB reported (includes most 3 GB phones; about 13% of tagged Android users), or below 2.5 GiB (2 GB-class phones only).
-2. **Automatic on by default** for those phones, or opt-in only.
-3. **The name and the wording** ("Lite mode") and the Arabic review of the strings.
-4. **iOS:** out of scope for step 1 (no low-end iOS cohort is measured).
-5. **Which of the "every phone" changes in section 9 to make for all users now.**
+1. **The threshold:** below 3 GiB of RAM as reported, or no 64-bit ABI. This includes most 3 GB phones, about 13% of tagged Android users.
+2. **Automatic is on by default** for those phones. Settings → Lite mode can force it on or off.
+3. **The name is "Lite mode".** The 10 strings go to the Arabic review (section P of `planning/pass-c/arabic-review/ui-strings.csv`, rows 373–382). The Arabic in the app is generated from that file, as for every other `qariah` string.
+4. **Android only.** iOS has no measured low-end cohort.
+5. **All four "every phone" changes of section 9 apply to all users now** (section 5b).
+6. **Upstream:** offer the "every phone" changes to Bayaan after a Qariah beta has them. That is a later owner decision; nothing goes upstream from this PR.
