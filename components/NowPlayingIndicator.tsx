@@ -20,6 +20,7 @@ import {
   NowPlayingBarsStill,
 } from '@/components/QariahNowPlayingBars';
 import {isLiteMode} from '@/services/lite/liteMode';
+import {Platform} from 'react-native';
 // @ai-end
 
 // Create an animatable version of LinearGradient
@@ -296,13 +297,15 @@ const createStyles = () =>
   });
 
 // @ai-start
-// Qariah: still bars in Lite mode; otherwise the bars on React Native's native
-// animation driver. The Reanimated bars above kept the Android UI thread about
-// 55% busy while audio played (planning/lite-mode-design.md, section 5b).
-export const NowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = props =>
-  isLiteMode() ? (
-    <NowPlayingBarsStill {...props} />
-  ) : (
-    <NowPlayingBarsNative {...props} />
-  );
+// Qariah: still bars in Lite mode; on other Android phones the bars on React
+// Native's native animation driver. The Reanimated bars above kept the Android
+// UI thread about 55% busy while audio played (planning/lite-mode-design.md,
+// section 5b). iOS keeps the upstream bars.
+export const NowPlayingIndicator: React.FC<
+  NowPlayingIndicatorProps
+> = props => {
+  if (isLiteMode()) return <NowPlayingBarsStill {...props} />;
+  if (Platform.OS === 'android') return <NowPlayingBarsNative {...props} />;
+  return <ReanimatedNowPlayingIndicator {...props} />;
+};
 // @ai-end
