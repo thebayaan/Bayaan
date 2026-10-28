@@ -7,11 +7,11 @@ import React, {
 } from 'react';
 import {
   View,
-  ActivityIndicator,
   StyleSheet,
   Pressable, // @ai
   Text, // @ai
 } from 'react-native';
+import {QariahMushafLoading} from '@/components/QariahMushafLoading'; // @ai Qariah
 import {Stack, useLocalSearchParams} from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import {useTheme} from '@/hooks/useTheme';
@@ -267,7 +267,7 @@ export default function MushafScreen() {
     return (
       <View
         style={[styles.loading, {backgroundColor: theme.colors.background}]}>
-        <ActivityIndicator size="large" color={theme.colors.text} />
+        <QariahMushafLoading color={theme.colors.text} />
       </View>
     );
   }
