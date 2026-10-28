@@ -515,23 +515,55 @@ function groupByVerse(infos: Iterable<DKWordInfo>): Map<string, DKWordInfo[]> {
 }
 
 // @ai-start
-// Qariah (A10s plan F1): the words table is read in pages of WORDS_PAGE_ROWS
-// rows, with a yield to the event loop between pages. One read of all 83,668
-// rows held the shared Expo native queue for about 7 s on a Samsung A10s
-// (Android 10, 32-bit, 2 GB RAM), so every other native call waited, and
-// turning the rows into JS objects blocked the JS thread for seconds. A page
-// is a rowid range: `id` has no index, and rowid order is the order of the
-// old single read in every bundled words database.
-export const WORDS_PAGE_ROWS = 8000;
+// Qariah (A10s plan F1): the words load gives the JS thread back often. On a
+// Samsung A10s (Android 10, 32-bit, 2 GB RAM), one read of all 83,668 rows
+// and the word maps built from it held the JS thread for about 6.7 s in one
+// piece; the SQLite read itself ran on an IO thread for 1.8 s. So the table
+// is read in rowid pages of WORDS_PAGE_ROWS rows, and the builds yield to the
+// event loop whenever a slice has run SLICE_MS. A page is a rowid range: `id`
+// has no index, and rowid order is the order of the old single read in every
+// bundled words database.
+export const WORDS_PAGE_ROWS = 2000;
+const SLICE_MS = 40;
 
-/** Lets queued native calls, timers and touches run between pages. */
+/** Lets queued native calls, timers and touches run. */
 const yieldToEventLoop = (): Promise<void> =>
   new Promise(resolve => setTimeout(resolve, 0));
+
+/** A yield point that gives the thread back once a slice has run SLICE_MS. */
+function createSlicer(): () => Promise<void> {
+  let sliceStart = Date.now();
+  return async () => {
+    if (Date.now() - sliceStart < SLICE_MS) return;
+    await yieldToEventLoop();
+    sliceStart = Date.now();
+  };
+}
+
+/** groupByVerse in slices (the main load; 83,668 words, 6,236 verses). */
+async function groupByVerseSliced(
+  infos: Iterable<DKWordInfo>,
+  slice: () => Promise<void>,
+): Promise<Map<string, DKWordInfo[]>> {
+  const byVerse = new Map<string, DKWordInfo[]>();
+  let n = 0;
+  for (const info of infos) {
+    const existing = byVerse.get(info.verseKey);
+    if (existing) existing.push(info);
+    else byVerse.set(info.verseKey, [info]);
+    if ((++n & 255) === 0) await slice();
+  }
+  for (const words of byVerse.values()) {
+    words.sort((a, b) => a.wordPositionInVerse - b.wordPositionInVerse);
+    if ((++n & 255) === 0) await slice();
+  }
+  return byVerse;
+}
 // @ai-end
 
-// @ai Qariah (A10s plan F1): async, with a yield every WORDS_PAGE_ROWS rows,
-// so the 1.5 s build on a Samsung A10s does not block the JS thread at once.
+// @ai Qariah (A10s plan F1): async and sliced (createSlicer above).
 async function buildWordsData(rows: readonly WordRow[]): Promise<WordsData> {
+  const slice = createSlicer();
   const wordsById = new Map<number, string>();
   const wordInfoById = new Map<number, DKWordInfo>();
   for (let i = 0; i < rows.length; i++) {
@@ -539,12 +571,12 @@ async function buildWordsData(rows: readonly WordRow[]): Promise<WordsData> {
     wordsById.set(row.id, row.text);
     const info = parseWordInfo(row);
     if (info) wordInfoById.set(row.id, info);
-    if ((i + 1) % WORDS_PAGE_ROWS === 0) await yieldToEventLoop();
+    if ((i & 255) === 255) await slice();
   }
   return {
     wordsById,
     wordInfoById,
-    verseWords: groupByVerse(wordInfoById.values()),
+    verseWords: await groupByVerseSliced(wordInfoById.values(), slice),
   };
 }
 
@@ -631,22 +663,36 @@ async function hasTable(
   return row != null;
 }
 
-async function readWordRows(db: SQLite.SQLiteDatabase): Promise<WordRow[]> {
+export async function readWordRows(
+  db: SQLite.SQLiteDatabase,
+): Promise<WordRow[]> {
   // @ai-start
   const rows: WordRow[] = [];
   let afterRowid = 0;
   for (;;) {
     // LIMIT is a literal: a bound number can arrive as a double (iOS, the
     // jest driver), and SQLite rejects a double LIMIT ("datatype mismatch").
-    const page = await db.getAllAsync<WordRow & {rowid?: number}>(
-      `SELECT rowid, id, text, location FROM words WHERE rowid > ? ORDER BY rowid LIMIT ${WORDS_PAGE_ROWS};`,
+    // `rid` names the rowid also in a table whose INTEGER PRIMARY KEY takes
+    // the rowid's place (there `rowid` would come back as that column).
+    const page = await db.getAllAsync<WordRow & {rid?: number}>(
+      `SELECT rowid AS rid, id, text, location FROM words WHERE rowid > ? ORDER BY rowid LIMIT ${WORDS_PAGE_ROWS};`,
       [afterRowid],
     );
     for (const row of page) rows.push(row);
-    const lastRowid = page[page.length - 1]?.rowid;
-    if (page.length < WORDS_PAGE_ROWS || typeof lastRowid !== 'number') break;
-    afterRowid = lastRowid;
+    if (page.length < WORDS_PAGE_ROWS) break;
+    const lastRid = page[page.length - 1].rid;
+    if (typeof lastRid !== 'number') {
+      throw new Error('words page has no rowid');
+    }
+    afterRowid = lastRid;
     await yieldToEventLoop();
+  }
+  // A short read must fail like a damaged copy, never drop words.
+  const total = await db
+    .getFirstAsync<{n: number}>('SELECT COUNT(*) AS n FROM words;')
+    .catch(() => null);
+  if (typeof total?.n === 'number' && total.n !== rows.length) {
+    throw new Error(`words read ${rows.length} of ${total.n} rows`);
   }
   // @ai-end
   if (rows.length === 0) throw new Error('words table is empty');

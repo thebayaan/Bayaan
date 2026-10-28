@@ -162,6 +162,14 @@ export default function MushafScreen() {
   // spinner. The preload retries both the text and the fonts.
   const preloadState = useSyncExternalStore(subscribePreload, getPreloadState);
   const [retrying, setRetrying] = useState(false);
+  // Qariah (A10s plan F1): the boot starts the Mushaf load only after the
+  // splash hides, so a reader that opens first (a restored session, a link)
+  // starts it here. initialize() is idempotent.
+  useEffect(() => {
+    if (mushafPreloadService.state === 'idle') {
+      mushafPreloadService.initialize().catch(() => undefined);
+    }
+  }, []);
   const retryLoad = useCallback(() => {
     setRetrying(true);
     mushafPreloadService
