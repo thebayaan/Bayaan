@@ -16,6 +16,7 @@
 
 import * as ExpoSplashScreen from 'expo-splash-screen';
 import {dismissBootOverlay} from '../modules/qariah-boot-splash';
+import {bootMark} from '../services/diagnostics/bootMarks';
 
 export const preventAutoHideAsync = ExpoSplashScreen.preventAutoHideAsync;
 
@@ -32,10 +33,14 @@ export function whenSplashHidden(): Promise<void> {
 }
 
 export function hideAsync(): Promise<void> {
+  bootMark('splash-hide-call'); // Lite step 1c: lab timing marks.
   dismissBootOverlay();
   const hidden = ExpoSplashScreen.hideAsync();
   hidden.then(
-    () => markSplashHidden(),
+    () => {
+      bootMark('splash-hidden');
+      markSplashHidden();
+    },
     () => markSplashHidden(),
   );
   return hidden;
