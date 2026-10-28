@@ -119,6 +119,24 @@ export function isLiteModeAutoOn(): boolean {
   }
 }
 
+/**
+ * The step 1c start-up options (planning/lite-mode-design.md). Each is on in
+ * Lite mode. A lab build can turn single options off to measure each one:
+ * EXPO_PUBLIC_LITE_LAB_OFF="firstScreen,singlePassReveal,lazyModules".
+ */
+export type LiteOption = 'firstScreen' | 'singlePassReveal' | 'lazyModules';
+
+const LAB_OFF: ReadonlySet<string> = new Set(
+  String(process.env.EXPO_PUBLIC_LITE_LAB_OFF ?? '')
+    .split(',')
+    .map((option: string) => option.trim())
+    .filter(Boolean),
+);
+
+export function isLiteOption(option: LiteOption): boolean {
+  return isLiteMode() && !LAB_OFF.has(option);
+}
+
 /** Tests only: forget the resolved mode. */
 export function resetLiteModeForTests(): void {
   resolved = null;

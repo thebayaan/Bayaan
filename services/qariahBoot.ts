@@ -29,6 +29,7 @@ import {appInitializer} from '@/services/AppInitializer';
 import {applyQariahInitConfig} from '@/services/qariahInitConfig';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {whenSplashHidden} from '@/utils/bootSplash';
+import {bootMark} from '@/services/diagnostics/bootMarks';
 import {isLiteMode} from '@/services/lite/liteMode';
 import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {refetchCatalogToVersion} from '@/services/dataService';
@@ -119,6 +120,7 @@ let sentinelActive = false;
  * is named in the NEXT launch's boot-not-completed report (a cheap MMKV set).
  */
 export function qariahBootStep(step: string): void {
+  bootMark(`boot:${step}`); // Lite step 1c: lab timing marks.
   guardHook('qariahBootStep', () => {
     if (sentinelActive) markBootStep(step);
   });

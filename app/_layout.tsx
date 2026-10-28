@@ -35,7 +35,6 @@ import {
 } from '@/components/modals/WhatsNewOnboarding';
 import {DevMenu} from '@/components/DevMenu';
 import {SheetProvider} from 'react-native-actions-sheet';
-import '@/components/sheets/sheets'; // Register action sheets
 import {
   configureReanimatedLogger,
   ReanimatedLogLevel,
@@ -70,7 +69,8 @@ import {
 import {whenColdStartDeepLinkKnown} from '@/services/diagnostics/deepLinkColdStartReplay';
 import {markMushafRestoreHandled} from '@/services/mushafRestoreSignal';
 import {QariahRootEffects} from '@/components/QariahRootEffects';
-import {isLiteMode} from '@/services/lite/liteMode'; // @ai Qariah (Lite mode)
+import {isLiteMode, isLiteOption} from '@/services/lite/liteMode'; // @ai Qariah (Lite mode)
+import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai Qariah
 import {useSplashRevealWatchdog} from '@/hooks/useSplashRevealWatchdog';
 import {AuthProvider} from '@/services/auth';
 import {UserStateProvider} from '@/services/userState';
@@ -84,6 +84,20 @@ configureReanimatedLogger({
 
 // Cache for expo-navigation-bar module (Android only)
 let NavigationBarModule: any = null;
+
+// @ai Qariah (Lite step 1c): lab timing mark; the root module has loaded.
+bootMark('root-module');
+
+// Register action sheets. @ai Qariah (Lite option lazyModules): in Lite mode
+// the 28 sheet modules load after the splash hides; nothing opens a sheet
+// before the app shows.
+if (isLiteOption('lazyModules')) {
+  SplashScreen.whenSplashHidden().then(() =>
+    require('@/components/sheets/sheets'),
+  );
+} else {
+  require('@/components/sheets/sheets');
+}
 
 // Prevent the splash screen from auto-hiding
 SplashScreen.preventAutoHideAsync().catch(() => {
@@ -186,6 +200,7 @@ function AnalyticsConnector(): null {
 
 // @ai-start
 function RootLayout() {
+  bootMark('root-render'); // @ai Qariah (Lite step 1c): lab timing mark.
   // Start reloads after the root has mounted, when native reload listeners are
   // ready, rather than as a side effect of importing translation resources.
   useEffect(bootstrapDirection, []);
@@ -290,6 +305,7 @@ function RootLayout() {
           mushafRestoreHandled) ||
         forceReveal
       ) {
+        bootMark('layout-root-ready'); // @ai Qariah (Lite step 1c): lab mark.
         await SplashScreen.hideAsync();
         // @ai REPORT-ONLY — splash actually hidden; record TTI success (§3).
         recordSplashHidden();
@@ -316,9 +332,19 @@ function RootLayout() {
     async function prepare() {
       // @ai Qariah (Pass B): bootApp() runs the Qariah boot steps through services/qariahBoot.ts.
       try {
+        // @ai Qariah (Lite option singlePassReveal): read the onboarding flag
+        // during the boot, so the first render of the tree can already hide
+        // the splash. Lite mode never restores the reader, so an onboarded
+        // launch has nothing else to wait for; the restore effect below then
+        // sets the same value and does not render again.
+        const onboardedRead = isLiteOption('singlePassReveal')
+          ? isOnboarded()
+          : null;
         await bootApp();
+        const revealOnFirstRender = (await onboardedRead) === true;
 
         // Mark app as ready
+        if (revealOnFirstRender) setMushafRestoreHandled(true);
         setIsPlayerReady(true);
         setAppIsReady(true);
         initializationRef.current = true;
@@ -550,6 +576,7 @@ function RootLayout() {
   if (!forceReveal && (!fontsLoaded || !isPlayerReady || !appIsReady)) {
     return null;
   }
+  bootMark('tree-render'); // @ai Qariah (Lite step 1c): lab timing mark.
 
   return (
     <ErrorBoundary>

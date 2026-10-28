@@ -65,6 +65,11 @@ import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
 import {NewlyAddedRecitationsRow} from '@/components/listen/NewlyAddedRecitationsRow';
 // Qariah (TECH_DEBT #314): RTL-correct rows with the real item layout.
 import {RtlRowFlatList} from '@/components/listen/RtlRowFlatList';
+import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai Qariah
+import {
+  LITE_FIRST_SCREEN_ROWS,
+  useLiteFirstScreenOnly,
+} from '@/hooks/useLiteFirstScreen'; // @ai Qariah (Lite)
 import {rowItemLayout} from '@/components/listen/rowItemLayout';
 // @ai-start
 import {useTranslation} from 'react-i18next';
@@ -468,6 +473,9 @@ function seededShuffle<T>(array: T[], seed: number): T[] {
 
 // @ai-start
 function RecitersView({onReciterPress}: RecitersViewProps) {
+  bootMark('listen-render'); // @ai Qariah (Lite step 1c): lab timing mark.
+  useEffect(() => bootMark('listen-mounted'), []); // @ai Qariah
+  const liteFirstScreenOnly = useLiteFirstScreenOnly(); // @ai Qariah (Lite)
   const {theme} = useTheme();
   const {t} = useTranslation(['home', 'common', 'qariah']);
   const bottomInset = useBottomInset();
@@ -905,6 +913,8 @@ function RecitersView({onReciterPress}: RecitersViewProps) {
 
       {homeRowConfig
         .filter(row => row.enabled)
+        // @ai Qariah (Lite option firstScreen): the first screen first.
+        .slice(0, liteFirstScreenOnly ? LITE_FIRST_SCREEN_ROWS : undefined)
         .map(row => (
           <React.Fragment key={row.id}>
             {rowNodes[row.id] ?? null}
