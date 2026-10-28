@@ -30,7 +30,8 @@ import {applyQariahInitConfig} from '@/services/qariahInitConfig';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {whenSplashHidden} from '@/utils/bootSplash';
 import {bootMark} from '@/services/diagnostics/bootMarks';
-import {isLiteMode} from '@/services/lite/liteMode';
+import {isLiteMode, wasMushafUsedRecently} from '@/services/lite/liteMode';
+import {startMushafDataLoad} from '@/services/lite/startMushafDataLoad';
 import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {refetchCatalogToVersion} from '@/services/dataService';
 import {initCatalogVersionPolling} from '@/services/catalogVersionPoll';
@@ -185,12 +186,25 @@ export function qariahReportSlowColdStart(lastBootStep: string): void {
  * screens show their loading state until it is done. A launch that never
  * hides the splash (the headless Android Auto root) never needs it.
  */
+// The Listen screen finishes its first rows and photos in about 2 s on a
+// Samsung A10s; the Lite Mushaf load starts after that.
+const LITE_MUSHAF_LOAD_DELAY_MS = 3000;
+
 export function qariahAfterAudioReady(): void {
   guardHook('qariahAfterAudioReady', () => {
     if (!isQariahFeatureEnabled('deferMushafPreload')) return;
-    // Lite mode: no Mushaf data at boot at all. QariahRootEffects starts the
-    // load when a screen that needs it opens (planning/lite-mode-design.md).
-    if (isLiteMode()) return;
+    // Lite mode: no Mushaf data on the boot path. QariahRootEffects starts the
+    // load when a screen that needs it opens. A phone that opened one in the
+    // last 14 days starts it a few seconds after the splash hides, so its
+    // reader opens at once (planning/lite-mode-design.md, section 7c).
+    if (isLiteMode()) {
+      if (wasMushafUsedRecently()) {
+        void whenSplashHidden().then(() => {
+          setTimeout(() => startMushafDataLoad(false), LITE_MUSHAF_LOAD_DELAY_MS);
+        });
+      }
+      return;
+    }
     void (async () => {
       try {
         await whenSplashHidden();

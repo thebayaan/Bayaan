@@ -187,9 +187,14 @@ jest.mock('@/services/mushaf/MushafPreloadService', () => ({
 jest.mock('@/utils/bootSplash', () => ({
   whenSplashHidden: () => mockSplash.hidden,
 }));
-const mockLite = {on: false};
+const mockLite = {on: false, readsMushaf: false};
 jest.mock('@/services/lite/liteMode', () => ({
   isLiteMode: () => mockLite.on,
+  wasMushafUsedRecently: () => mockLite.readsMushaf,
+}));
+jest.mock('@/services/lite/startMushafDataLoad', () => ({
+  startMushafDataLoad: (opened: boolean) =>
+    mockCalls.push(`liteMushafLoad:${opened}`),
 }));
 jest.mock('@/services/mushaf/QulDataService', () => ({
   qulDataService: {initialize: mockAsync('qul.initialize')},
@@ -369,6 +374,7 @@ beforeEach(() => {
   mockCalls.length = 0;
   mockResetSplash();
   mockLite.on = false;
+  mockLite.readsMushaf = false;
   mockFontKeys.length = 0;
   mockThrowAt.clear();
   mockPending.clear();
@@ -507,7 +513,25 @@ describe('Qariah boot (characterization, shipping flags)', () => {
     await settle();
     expect(mockCalls).toContain('sentinel.completed');
     expect(mockCalls).not.toContain('mushafPreload.initialize');
+    expect(mockCalls.filter(c => c.startsWith('liteMushafLoad'))).toEqual([]);
     expect(mockFontKeys).toEqual([UPSTREAM_FONTS]);
+  });
+
+  // A phone that opened a Mushaf screen in the last 14 days gets the data
+  // 3 s after the splash hides, so its reader opens at once (section 7c).
+  it('starts the Lite Mushaf load 3 s after the hide for a Mushaf reader', async () => {
+    jest.useFakeTimers();
+    mockLite.on = true;
+    mockLite.readsMushaf = true;
+    await freshBoot()();
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(mockCalls).not.toContain('liteMushafLoad:false');
+    mockSplash.hide();
+    await jest.advanceTimersByTimeAsync(2999);
+    expect(mockCalls).not.toContain('liteMushafLoad:false');
+    await jest.advanceTimersByTimeAsync(1);
+    expect(mockCalls).toContain('liteMushafLoad:false');
+    expect(mockCalls).not.toContain('mushafPreload.initialize');
   });
 
   it('does not wait for the deferred Mushaf preload', async () => {

@@ -19,14 +19,21 @@ jest.mock('expo-device', () => ({
   },
 }));
 
-const mockStore = new Map<string, string>();
+const mockStore = new Map<string, string | number>();
 const mockCreate = {fail: false};
 jest.mock('react-native-mmkv', () => ({
   createMMKV: () => {
     if (mockCreate.fail) throw new Error('mmkv unavailable');
     return {
-      getString: (key: string) => mockStore.get(key),
-      set: (key: string, value: string) => mockStore.set(key, value),
+      getString: (key: string) => {
+        const value = mockStore.get(key);
+        return typeof value === 'string' ? value : undefined;
+      },
+      getNumber: (key: string) => {
+        const value = mockStore.get(key);
+        return typeof value === 'number' ? value : undefined;
+      },
+      set: (key: string, value: string | number) => mockStore.set(key, value),
     };
   },
 }));
@@ -43,9 +50,11 @@ import {
   isLiteMode,
   isLowEndDevice,
   liteImageProps,
+  markMushafUsed,
   resetLiteModeForTests,
   resolveLiteMode,
   setLiteModeSetting,
+  wasMushafUsedRecently,
   withoutShadowInLite,
 } from '../liteMode';
 
@@ -147,5 +156,25 @@ describe('the Lite helpers', () => {
     mockDevice.totalMemory = 1.8 * GB;
     expect(liteImageProps()).toEqual({transition: 0, decodeFormat: 'rgb'});
     expect(withoutShadowInLite(card)).toEqual({borderRadius: 8});
+  });
+});
+
+describe('the Mushaf-reader record', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('is recent for 14 days after a Mushaf screen opened', () => {
+    const opened = 1_800_000_000_000;
+    expect(wasMushafUsedRecently(opened)).toBe(false);
+    markMushafUsed(opened);
+    expect(wasMushafUsedRecently(opened + 13 * DAY)).toBe(true);
+    expect(wasMushafUsedRecently(opened + 14 * DAY)).toBe(false);
+    // A clock set back before the record does not count as recent.
+    expect(wasMushafUsedRecently(opened - DAY)).toBe(false);
+  });
+
+  it('reads false, and does not throw, when the store cannot open', () => {
+    mockCreate.fail = true;
+    expect(() => markMushafUsed()).not.toThrow();
+    expect(wasMushafUsedRecently()).toBe(false);
   });
 });

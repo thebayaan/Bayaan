@@ -110,6 +110,32 @@ export function isLiteMode(): boolean {
   return resolved;
 }
 
+// A phone that opened a Mushaf screen recently gets the Mushaf data shortly
+// after the splash, so its reader opens at once. Without it, the first reader
+// open after a launch waited about 12 s on a Samsung A10s (planning/lite-mode-
+// design.md, section 7c). A phone that only listens never pays for the data.
+const MUSHAF_USED_KEY = 'lite:mushafUsedAt';
+const MUSHAF_RECENT_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Records that a Mushaf screen opened (Lite mode). */
+export function markMushafUsed(now: number = Date.now()): void {
+  try {
+    settingsStore()?.set(MUSHAF_USED_KEY, now);
+  } catch {
+    // Without the record the next launch loads the data on demand.
+  }
+}
+
+/** True when a Mushaf screen opened in the last 14 days. */
+export function wasMushafUsedRecently(now: number = Date.now()): boolean {
+  try {
+    const at = settingsStore()?.getNumber(MUSHAF_USED_KEY);
+    return typeof at === 'number' && at <= now && now - at < MUSHAF_RECENT_MS;
+  } catch {
+    return false;
+  }
+}
+
 /** True when this device turns Lite on by itself (for the Settings label). */
 export function isLiteModeAutoOn(): boolean {
   try {
