@@ -1,5 +1,5 @@
 import React, {useEffect} from 'react';
-import {AppState, View, StyleSheet} from 'react-native';
+import {View, StyleSheet} from 'react-native';
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -10,48 +10,20 @@ import Animated, {
   interpolate,
   Easing,
   Extrapolation,
-  cancelAnimation,
 } from 'react-native-reanimated';
 import {moderateScale} from 'react-native-size-matters';
 import {LinearGradient} from 'expo-linear-gradient';
 import {getRandomColors} from '@/utils/gradientColors';
-import {NavigationContext} from 'expo-router/build/react-navigation/core'; // @ai Qariah
-import {isLiteMode} from '@/services/lite/liteMode'; // @ai Qariah (Lite mode)
-
-// @ai-start
-// Qariah (A10s performance review, recommendation 4): the bars animate only
-// transform and opacity (not width, a layout prop that kept Reanimated on its
-// slow commit path), the gradient is a static child, and the animation runs
-// only while the bars can be seen. While audio played, the old bars kept the
-// UI thread 57-74% busy on a Samsung A10s, also on hidden screens.
-// The bars also render outside a screen (the player sheet): there they count
-// as focused.
-function useBarsOnScreen(): boolean {
-  const navigation = React.useContext(NavigationContext);
-  const [focused, setFocused] = React.useState(
-    () => navigation?.isFocused?.() ?? true,
-  );
-  const [active, setActive] = React.useState(
-    AppState.currentState === 'active',
-  );
-  useEffect(() => {
-    if (!navigation) return;
-    const offFocus = navigation.addListener('focus', () => setFocused(true));
-    const offBlur = navigation.addListener('blur', () => setFocused(false));
-    return () => {
-      offFocus();
-      offBlur();
-    };
-  }, [navigation]);
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', state =>
-      setActive(state === 'active'),
-    );
-    return () => sub.remove();
-  }, []);
-  return focused && active;
-}
+// @ai-start Qariah
+import {
+  NowPlayingBarsNative,
+  NowPlayingBarsStill,
+} from '@/components/QariahNowPlayingBars';
+import {isLiteMode} from '@/services/lite/liteMode';
 // @ai-end
+
+// Create an animatable version of LinearGradient
+const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
 
 interface NowPlayingIndicatorProps {
   isPlaying: boolean;
@@ -66,7 +38,11 @@ interface NowPlayingIndicatorProps {
 const MAX_BAR_HEIGHT = moderateScale(16);
 const MIN_BAR_HEIGHT = moderateScale(3);
 
-const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
+// @ai Qariah: the upstream bars, kept as they are; Qariah shows the bars of
+// components/QariahNowPlayingBars.tsx (the wrapper at the end of this file).
+export const ReanimatedNowPlayingIndicator: React.FC<
+  NowPlayingIndicatorProps
+> = ({
   isPlaying,
   barCount = 3,
   gap = moderateScale(2),
@@ -92,13 +68,8 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
     return [progress1, progress2, progress3].slice(0, barCount);
   }, [barCount, progress1, progress2, progress3]);
 
-  // @ai Qariah: animate only while the bars can be seen; hold them still
-  // (at their last height) while playing off screen.
-  const onScreen = useBarsOnScreen();
-  const animating = isPlaying && onScreen;
-
   useEffect(() => {
-    if (animating) {
+    if (isPlaying) {
       progressArray.forEach((progress, index) => {
         const baseDuration = animationDuration;
         const smoothEasing = Easing.inOut(Easing.cubic);
@@ -181,14 +152,12 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
           withRepeat(withSequence(...sequence), -1, false),
         );
       });
-    } else if (isPlaying) {
-      progressArray.forEach(progress => cancelAnimation(progress)); // @ai Qariah
     } else {
       progressArray.forEach(progress => {
         progress.value = withTiming(0, {duration: animationDuration / 3});
       });
     }
-  }, [animating, isPlaying, animationDuration, progressArray]);
+  }, [isPlaying, animationDuration, progressArray]);
 
   // Pre-create animated styles
   const animatedStyle1 = useAnimatedStyle(() => {
@@ -218,6 +187,7 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
     return {
       transform: [{scaleY: isPlaying ? scaleY : minScale}],
       opacity,
+      width: barWidth,
     };
   });
 
@@ -248,6 +218,7 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
     return {
       transform: [{scaleY: isPlaying ? scaleY : minScale}],
       opacity,
+      width: barWidth,
     };
   });
 
@@ -278,6 +249,7 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
     return {
       transform: [{scaleY: isPlaying ? scaleY : minScale}],
       opacity,
+      width: barWidth,
     };
   });
 
@@ -290,70 +262,23 @@ const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
   const renderBars = () => {
     return progressArray.map((_, i) => {
       return (
-        // @ai Qariah: a static gradient inside an animated view; the width is
-        // a static style.
-        <Animated.View
+        <AnimatedLinearGradient
           key={i}
+          colors={[gradientColors[0], gradientColors[1]]}
+          start={{x: 0, y: 0}}
+          end={{x: 0, y: 1}}
           style={[
             styles.bar, // Base styles (height, borderRadius)
-            {width: barWidth, marginRight: i < barCount - 1 ? gap : 0},
-            animatedStyles[i], // Animated styles (transform: scaleY, opacity)
-          ]}>
-          <LinearGradient
-            colors={[gradientColors[0], gradientColors[1]]}
-            start={{x: 0, y: 0}}
-            end={{x: 0, y: 1}}
-            style={StyleSheet.absoluteFill}
-          />
-        </Animated.View>
+            {marginRight: i < barCount - 1 ? gap : 0},
+            animatedStyles[i], // Animated styles (transform: scaleY, opacity, width)
+          ]}
+        />
       );
     });
   };
 
   return <View style={styles.container}>{renderBars()}</View>;
 };
-
-// @ai-start
-// Qariah (Lite mode, step 1): still bars. The animated bars cost the UI
-// thread about 8 ms of every frame while audio plays, also on hidden screens
-// (57-74% busy on a Samsung A10s; planning/lite-mode-design.md).
-const BAR_HEIGHTS = [0.5, 1, 0.5];
-
-const StaticNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
-  isPlaying,
-  barCount = 3,
-  gap = moderateScale(2),
-  barWidth = moderateScale(3),
-  surahId,
-}) => {
-  const styles = createStyles();
-  const color = React.useMemo(() => getRandomColors(surahId)[0], [surahId]);
-  return (
-    <View style={styles.container}>
-      {BAR_HEIGHTS.slice(0, barCount).map((height, i) => (
-        <View
-          key={i}
-          style={{
-            width: barWidth,
-            height: isPlaying ? MAX_BAR_HEIGHT * height : MIN_BAR_HEIGHT,
-            marginRight: i < barCount - 1 ? gap : 0,
-            borderRadius: moderateScale(2),
-            backgroundColor: color,
-            opacity: 0.85,
-          }}
-        />
-      ))}
-    </View>
-  );
-};
-
-export const NowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = props =>
-  isLiteMode() ? (
-    <StaticNowPlayingIndicator {...props} />
-  ) : (
-    <AnimatedNowPlayingIndicator {...props} />
-  );
-// @ai-end
 
 const createStyles = () =>
   StyleSheet.create({
@@ -367,6 +292,17 @@ const createStyles = () =>
     bar: {
       height: MAX_BAR_HEIGHT,
       borderRadius: moderateScale(2),
-      overflow: 'hidden', // @ai Qariah: clips the static gradient
     },
   });
+
+// @ai-start
+// Qariah: still bars in Lite mode; otherwise the bars on React Native's native
+// animation driver. The Reanimated bars above kept the Android UI thread about
+// 55% busy while audio played (planning/lite-mode-design.md, section 5b).
+export const NowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = props =>
+  isLiteMode() ? (
+    <NowPlayingBarsStill {...props} />
+  ) : (
+    <NowPlayingBarsNative {...props} />
+  );
+// @ai-end
