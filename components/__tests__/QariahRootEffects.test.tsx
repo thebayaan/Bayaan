@@ -22,6 +22,7 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('@sentry/react-native', () => ({
   captureMessage: (name: string) => mockLog.push(`sentry:${name}`),
+  setTag: () => undefined,
 }));
 jest.mock('@/config/qariahFeatureFlags', () => ({
   isQariahFeatureEnabled: () => true,

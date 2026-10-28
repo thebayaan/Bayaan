@@ -48,6 +48,7 @@ import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
 import {useForegroundAnnouncementRecord} from '@/services/notifications/useForegroundAnnouncementRecord';
 import {useQariahNotifications} from '@/services/notifications/useQariahNotifications';
 import {useLiteOnDemandData} from '@/hooks/useLiteOnDemandData';
+import {isLiteMode} from '@/services/lite/liteMode';
 import {NotificationSoftPrompt} from '@/components/notifications/NotificationSoftPrompt';
 
 /**
@@ -75,6 +76,15 @@ function QariahPreConnectEffects(): null {
     const mode = getBootSplashMode();
     if (mode !== 'unavailable') posthog.register({boot_splash_mode: mode});
   }, [posthog]);
+  // @ai Qariah (Lite mode, step 1): tag events with the mode of this process,
+  // so field data can compare Lite and full users of the same RAM tier.
+  useEffect(() => {
+    if (!posthog) return;
+    posthog.register({lite_mode: isLiteMode()});
+  }, [posthog]);
+  useEffect(() => {
+    Sentry.setTag('lite_mode', String(isLiteMode()));
+  }, []);
   useEffect(() => {
     // iOS (or no native module): the experiment is inactive. Emit nothing.
     if (!posthog || !bootSplashExperiment.active) return;

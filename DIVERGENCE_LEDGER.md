@@ -2011,3 +2011,19 @@ On a Samsung Galaxy A10s (Android 10, 32-bit, 2 GB RAM) the splash held 16.7 s a
 | `services/mushaf/__fixtures__/bundledDkSqlite.ts` (upstream) | `getAllAsync(sql, params)` binds `params`, as expo-sqlite does | The paged read binds the last rowid | ✅ Yes — with the row above | Local-only | — |
 | `utils/bootSplash.ts` (Qariah) | `whenSplashHidden()` settles after the first `hideAsync()` finishes (also when it fails) | The seam the deferred preload waits on | n/a | Local-only | — |
 | `services/qariahBoot.ts` (Qariah) | `qariahAfterAudioReady()` awaits `whenSplashHidden()` before the deferred Mushaf preload | Boot work that the first screen does not need must not hold the splash. The Mushaf screens show their loading state until the preload ends; the headless Android Auto root never hides a splash and never needs the data. | n/a | Local-only | — |
+
+### 2026-10-27 — Lite mode step 1 (prototype, branch `qariah/lite-mode-step1`)
+
+A switch for low-end Android phones (`planning/lite-mode-design.md`): automatic below 3 GiB of RAM or without a 64-bit ABI, or forced in Settings → Lite mode; fixed for the process. Each upstream file gets a small `isLiteMode()` read, and nothing changes when the switch is off.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `services/lite/liteMode.ts`, `services/lite/startMushafDataLoad.ts`, `hooks/useLiteOnDemandData.ts`, `components/lite/LitePlayerTextCard.tsx`, `components/settings/liteModeSettingsItem.ts` (NEW, Qariah) | The switch, the on-demand Mushaf and tajweed loads, the Lite player card, the Settings row | Lite mode | ✅ Maybe — a "performance tier" seam would help Bayaan users on the same phones (RFC candidate, owner decision) | Prototype | — |
+| `app/_layout.tsx` (upstream) | In Lite mode: no tajweed preload at boot; no Mushaf restore at launch | 3.4 s of JS at boot; the 22 s restore path | ✅ Tajweed on demand helps every phone | Prototype | — |
+| `components/hero/SurahGradientMesh.tsx` (upstream) | In Lite mode: one flat tint instead of four SVG radial gradients | GPU-bound card scrolling | ✅ With the tier seam | Prototype | — |
+| `components/NowPlayingIndicator.tsx` (upstream) | In Lite mode: still bars (a wrapper picks the static or the animated component) | 57–74% UI-thread load while playing | ✅ A transform-only animation helps every phone | Prototype | — |
+| `components/ReciterImage.tsx` (upstream) | In Lite mode: `transition={0}`, `decodeFormat="rgb"` | Photo decode and upload cost | ✅ With the tier seam | Prototype | — |
+| `components/player/v2/PlayerContent/index.tsx` (upstream) | In Lite mode: the Lite player card until "Show text" | 4 s and 5 s of JS work at each opening | ✅ With the tier seam | Prototype | — |
+| `app/(tabs)/(c.collection)/collection/bookmarks.tsx` (upstream) | Opening a bookmark awaits the Mushaf data when it is not loaded (all devices) | Without the data the reader opened at page 1 (PR #703 review) | ✅ Yes, if upstream defers the Mushaf data | Prototype | — |
+| `app/(tabs)/(d.settings)/index.tsx` (upstream) | One `...getLiteModeSettingsItems(t)` line | The Lite mode row | ❌ Qariah row | Prototype | — |
+| `components/cards/SurahCard.tsx`, `components/hero/ListenTabTopGrid.tsx`, `components/settings/backgroundPlaybackSettingsItem.ts`, `services/qariahBoot.ts`, `components/QariahRootEffects.tsx` (Qariah or Qariah-modified) | No shadows in Lite mode; the Settings press routing; no Mushaf preload at boot in Lite mode; the on-demand hook and the `lite_mode` analytics property | Lite mode | n/a | Prototype | — |

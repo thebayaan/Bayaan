@@ -1,0 +1,133 @@
+# Lite mode — design (2026-10-27)
+
+**Status: step 1 is a prototype.** Branch `qariah/lite-mode-step1`, built on PR #703 (`qariah/mushaf-boot-load`). It was measured on the Samsung Galaxy A10s (section 7). Nothing is merged. The owner decisions are in section 10.
+
+**What it is:** one switch that makes Qariah fast enough on low-end Android phones. It keeps the core of the app: listening, reciter profiles, downloads, background audio, and Mushaf reading. It removes or delays the work that the core does not need.
+
+---
+
+## 1. Why
+
+- **The phones are real and many.** In the last 30 days (PostHog, lab devices excluded), 44% of 3,757 Android users had a Samsung, and the largest model group was low-end Galaxy A. Sentry's `ram_tier` tag counts 95 Android users with less than 3 GB of RAM, about 13% of the tagged users.
+- **They have the worst experience.** 51% of them hit `splash-hide-timeout` (QARIAHV2-S), against 8% of the other Android users. Play's ANR rate is 2.57% for 4 GB phones against 0.60% for 8 GB phones.
+- **Qariah is an outlier on such a phone.** On the A10s, the built-in apps show content in 0.7–1.7 s, and YouTube, Maps and Play Store in 2.2–2.8 s. Qariah needed 17 s before PR #703 and 9.9 s with it. Google Play's Android vitals counts 5 s as slow (`planning/a10s-performance-review-2026-10-27.md`).
+
+## 2. What users do (PostHog, Android, 30 days, 3,802 users)
+
+| Feature | Users | In Lite mode |
+|---|---|---|
+| Play a recitation | 65% | Kept |
+| Open a reciter profile | 62% | Kept |
+| Open a Mushaf page | 31% | Kept; the Mushaf data loads when the Mushaf opens |
+| Favourites | 9% | Kept |
+| Downloads | 8% | **Kept** (owner decision, 2026-10-27: offline listening matters on these phones) |
+| Search | 8% | Kept |
+| Sign-in completed | 8% | Kept |
+| Share | 5% | Kept |
+| Playback speed | 4% | Kept |
+| Translations | 2% | Kept, loaded on demand (as today) |
+| Playlists | 1% | Kept |
+| Tajweed colours | not tracked; off by default | Kept; the data loads only when the reader turns tajweed on |
+
+## 3. Principles
+
+1. **Keep the core.** Lite mode removes cost, not features. A feature that stays must still work, perhaps after a short wait.
+2. **Load heavy data when a screen needs it, not at startup.**
+3. **Draw less:** flat colours instead of SVG gradients, no shadows, no animations that run all the time.
+4. **One switch, fixed for the process.** Components switch on it during render. If the mode changed in the middle of a session, a component could change its hooks, so a change in Settings applies at the next launch.
+5. **Fork discipline.** Nothing is deleted. The code reads `isLiteMode()` at small seams. The upstream files that change are listed in section 9.
+
+## 4. The switch (`services/lite/liteMode.ts`)
+
+- **Automatic (default):** on for an Android phone with less than 3 GiB of RAM as reported by the system (the same line as the `ram_tier: low` Sentry tag), or with no 64-bit ABI. Off on iOS in step 1.
+- **Override:** Settings → Lite mode → Automatic / On / Off (Android only in step 1). The row shows the current value, for example "Automatic (on for this phone)". The choice applies at the next launch.
+- **Storage:** MMKV id `qariah-lite`. It opens lazily and never throws into the boot path (a module-level MMKV once crashed boot on the iOS Simulator).
+- **Telemetry:** every PostHog event carries `lite_mode`, and Sentry has a `lite_mode` tag, so field data can compare Lite and full users of the same RAM tier.
+
+## 5. Step 1 contents (the prototype)
+
+| Item | What changes in Lite mode | Where | Cost it removes (A10s, from the review) |
+|---|---|---|---|
+| Startup diet: tajweed | No tajweed load at boot. It loads when the reader turns tajweed on. | `app/_layout.tsx` (upstream), `hooks/useLiteOnDemandData.ts` | 3.4 s of JS at every cold start (proven on the phone) and about 57 MB of heap |
+| Startup diet: Mushaf data | No Mushaf data at boot. It loads when the Mushaf tab, the reader, a `quran/` link, Bookmarks, Mushaf settings or Reading theme opens, or when the player's "Show text" is pressed. | `services/qariahBoot.ts`, `hooks/useLiteOnDemandData.ts`, `services/lite/startMushafDataLoad.ts` | about 7 s of JS after every cold start, 33 MB of heap |
+| Startup diet: no Mushaf restore | The app always opens on Listen, never on the reader. | `app/_layout.tsx` (upstream) | the 22 s path to a readable page |
+| Flat cards | The gradient mesh behind Surah, rewaya, country and top-grid cards becomes one flat tint. No shadows on Surah cards and on the top tiles. | `components/hero/SurahGradientMesh.tsx` (upstream), `components/cards/SurahCard.tsx`, `components/hero/ListenTabTopGrid.tsx` | GPU-bound scrolling (4 SVG radial gradients per card) |
+| Photos | No 100 ms cross-fade per photo; 16-bit colour on Android (half the bitmap memory and GPU upload). | `components/ReciterImage.tsx` (upstream) | decode, upload and fade work while scrolling |
+| Still "now playing" bars | Plain views at fixed heights instead of three animated gradients. | `components/NowPlayingIndicator.tsx` (upstream) | 57–74% UI-thread load while audio plays |
+| Lite player | The full player shows the surah, the reciter and a "Show text" button instead of the verse text. The text appears on request. | `components/player/v2/PlayerContent/index.tsx` (upstream), `components/lite/LitePlayerTextCard.tsx` | about 4 s to show the text and 5 s of JS work at each opening |
+| Bookmark guard (all devices) | Opening a bookmark waits for the Mushaf data, instead of opening page 1 when the data is not loaded yet. | `app/(tabs)/(c.collection)/collection/bookmarks.tsx` (upstream) | a wrong page, found in the PR #703 review |
+
+**Not in step 1:** fewer Listen rows, plain reciter rows, lazy sheets, real thumbnails, the page-image Mushaf (section 8).
+
+**Small photos need a server change.** The photo host cannot resize on request (`/cdn-cgi/image/…` returns 404), and the app must not write to R2 from a prototype (hard rule #14). Real 256 and 512 px variants need the ops console to make them and the catalog to carry them (step 1b, section 8).
+
+## 6. What Lite mode keeps
+
+Listening and the full player controls, the queue, sleep timer, speed and repeat; background audio and the lock-screen controls; **downloads**; reciter profiles, favourites and search; the Mushaf with bookmarks, notes and settings; tajweed, translations and tafsir on request; sign-in and sync; notifications; widgets.
+
+## 7. Measurements (Samsung A10s, release lab builds, telemetry off, control splash arm)
+
+Same phone, same session, the builds installed over each other (the same app data), control splash arm, release lab builds (telemetry off, QF prelive, `armeabi-v7a`):
+- **Today:** `qariah-main` (`edacdc50`).
+- **PR #703:** `c473a180`.
+- **Lite step 1:** this branch, on PR #703.
+
+Script: `lite-measure.sh`, kept with the raw logs in `~/claude/.scratch/a10s-perf-review-2026-10-27/lite-step1/`.
+
+| Measure | Today | PR #703 | **Lite step 1** |
+|---|---|---|---|
+| Cold start: process start → splash hidden (5 runs) | 16.9 s | 10.7 s (10.7–11.3) | **7.0 s (6.9–7.1)** |
+| First tap: Settings tab 0.5 s after the splash hides (3 runs; each includes a 2.3 s UI dump) | 3.5–4.7 s | 3.6–4.7 s | 3.4–3.9 s |
+| Browse → Surahs, app idle (3 runs; each includes a 2.3 s UI dump) | 7.0–7.5 s | 6.9–7.2 s | **4.2–6.2 s** |
+| Listen scroll: janky frames, 8 swipes (2 runs) | 70–72%, p99 53–57 ms | 44–68%, p99 53–57 ms | **22–43%, p99 27–32 ms** |
+| Memory (PSS on Listen, 25 s after launch) | 320 MB | 347 MB | **219 MB** |
+| While audio plays, idle on Listen: UI thread / RenderThread / JS (share of one core, 10 s) | 79% / 94% / 15% | 78% / 92% / 15% | **9.5% / 1.2% / 13%** |
+| Opening the full player: JS CPU in the next 8 s | 5.4 s | 5.4 s | **2.2 s** (the text card; the text on request) |
+
+**Function checks on the Lite build (A10s):**
+- Maestro smoke 4 of 4, and `mushaf-open-reader` pass: the Mushaf data loads when the reader opens.
+- `mushaf-session-restore` fails **by design**: Lite mode never reopens the reader. The suite needs a Lite-aware skip for that flow (step 1b).
+- The player card shows the surah, the reciter and "Show text". After a press, the Mushaf data loaded on demand and the verse text of Surah Muhammad rendered.
+- Settings → Lite mode shows "Now: Automatic (on for this phone)", and its chooser (Automatic / On / Off) opens.
+
+**Not measured:** a physical finger, iOS (Lite mode is Android only in step 1), and a field cohort. The first-tap numbers are inside the noise of the UI-dump method; the review's trace method would separate them.
+
+## 8. Next steps
+
+**Step 1b (small):**
+- Maestro: skip `mushaf-session-restore` when Lite mode is on (it tests a restore that Lite mode turns off).
+- Thumbnails: the ops console makes 256 and 512 px variants of each reciter photo in R2, and the catalog gets a thumbnail field (needs an owner-run ops-console change). The photos are a median 1000×1000 px, and up to 3213×5712 px.
+- Arabic review of the 10 new strings (section P of `planning/pass-c/arabic-review/ui-strings.csv`, rows 373–382).
+
+**Step 2 (one sprint):**
+- Listen in Lite mode: 3 rows (Continue Listening, Newly Added, the Browse tiles); country, rewaya and the collections become plain lists behind the tiles.
+- Plain reciter rows (a small photo and the name), and a virtualized surah list (Browse → Surahs mounts about 1,750 views today).
+- Load the 28 sheets lazily.
+- Release the player's foreground service soon after a long pause (memory, and kills of other apps).
+
+**Step 3 (larger):** a Mushaf that does not build all 83,668 words: per-page data, or pre-drawn page images (the approach of quran.com's Android app), Hafs first.
+
+## 9. Fork notes
+
+The seams in upstream files are small `isLiteMode()` reads:
+- `app/_layout.tsx`
+- `components/hero/SurahGradientMesh.tsx`
+- `components/NowPlayingIndicator.tsx`
+- `components/ReciterImage.tsx`
+- `components/player/v2/PlayerContent/index.tsx`
+- `app/(tabs)/(c.collection)/collection/bookmarks.tsx`
+- `app/(tabs)/(d.settings)/index.tsx` (one row)
+
+A "performance tier" seam would help Bayaan users on the same phones, so it is an upstream RFC candidate (owner decision). Four of the changes help **every** phone and need no switch at all:
+- tajweed on demand;
+- a real deferral instead of `InteractionManager.runAfterInteractions` (React Native 0.86 runs it at once);
+- a playing indicator that animates only transform and opacity;
+- the bookmark guard.
+
+## 10. Owner decisions
+
+1. **The threshold.** Below 3 GiB reported (includes most 3 GB phones; about 13% of tagged Android users), or below 2.5 GiB (2 GB-class phones only).
+2. **Automatic on by default** for those phones, or opt-in only.
+3. **The name and the wording** ("Lite mode") and the Arabic review of the strings.
+4. **iOS:** out of scope for step 1 (no low-end iOS cohort is measured).
+5. **Which of the "every phone" changes in section 9 to make for all users now.**
