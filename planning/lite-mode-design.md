@@ -92,12 +92,54 @@ Script: `lite-measure.sh`, kept with the raw logs in `~/claude/.scratch/a10s-per
 
 **Not measured:** a physical finger, iOS (Lite mode is Android only in step 1), and a field cohort. The first-tap numbers are inside the noise of the UI-dump method; the review's trace method would separate them.
 
+## 7b. Step 1c — cold start under 5 s (2026-10-27)
+
+**Boot timing marks.** A lab build with `EXPO_PUBLIC_BOOT_MARKS=1` logs one line, `[BOOT] <name>`, at each phase. In every other build `bootMark()` returns at once (`services/diagnostics/bootMarks.ts`). Lite step 1 on the A10s (5 cold starts, medians from process start):
+
+| Phase | Ends at | Time |
+|---|---|---|
+| Android starts the app and draws the splash | 0.60 s | 0.60 s |
+| React Native and Hermes start; the first JS runs | 1.44 s | 0.84 s |
+| The root modules load (with the 28 action sheets) | 2.85 s | 1.41 s |
+| The first root render | 3.13 s | 0.28 s |
+| Boot: audio 0.39 s, catalog 0.03 s, services 0.18 s, session restore ~0 s | 3.77 s | 0.60 s |
+| The app tree renders, until Listen renders | 4.16 s | 0.39 s |
+| Listen renders and mounts (JS) | 5.15 s | 0.99 s |
+| Waiting before the splash hide call: the onboarding read, then a second render of the whole tree | 6.11 s | 0.96 s |
+| The UI thread mounts the tree, then dismisses the splash | 6.99 s | 0.88 s |
+
+**The options.** In Lite mode each is on. A lab build can turn single options off with `EXPO_PUBLIC_LITE_LAB_OFF`.
+1. **`firstScreen`** (`hooks/useLiteFirstScreen.ts`): Listen draws its first 2 rows below the top grid before the splash hides, and the others 250 ms after.
+2. **`singlePassReveal`** (`app/_layout.tsx`): the onboarding flag is read during the boot, and all the splash gates are set in one batch. The first render of the tree can then hide the splash; there is no second render. A launch that is not onboarded keeps the old path.
+3. **`lazyModules`** (`app/_layout.tsx`): the action-sheet registry loads after the splash hides. The Arabic reciter-name map in `i18n/format.ts` is built on first use (every build).
+
+**Results** (A10s, 5 cold starts each, the time when the UI thread dismisses the splash):
+
+| Build | Splash dismissed | What it shows |
+|---|---|---|
+| Lite step 1 | 6.99 s | — |
+| **All three options** | **4.75 s** (4.72–4.77) | −2.24 s |
+| All but `firstScreen` | 5.21 s | `firstScreen` is worth 0.46 s |
+| All but `singlePassReveal` | 6.04 s | `singlePassReveal` is worth 1.29 s |
+| All but `lazyModules` | 4.83 s | `lazyModules` is worth 0.08 s (the sheets cost 0.24 s, and most of it overlaps other work) |
+| All three + a full ahead-of-time compile (`cmd package compile -m speed`) | **3.91 s** (3.90–4.46) | the upper bound of option 4: −0.84 s more |
+
+- **What the user sees at 4.75 s:** the Listen layout and its text, with grey placeholders for the photos and the three tile icons. They fill in within 2 s, and the other rows render by then too (screenshots in `~/claude/.scratch/a10s-perf-review-2026-10-27/lite-step1/`).
+- **Option 4 is worth more than the review estimated** (−0.84 s against −0.3 to −0.4 s). Once JS no longer blocks the start, Java and Kotlin start-up code (expo-audio set-up, React Native start) is a larger share. The way to ship it is a Baseline Profile (Macrobenchmark, effort M). Play's cloud profiles give part of it to Play installs after some days.
+
+**Risks:**
+- **`lazyModules`:** a sheet opened in the first moment after the splash hides (for example by a notification tap at a cold start) could find the registry not loaded yet. For 0.08 s, either drop it or make each sheet load on first open (28 lines in `components/sheets/sheets.tsx`). Recommended: drop it from step 1, and do the per-sheet version with step 2.
+- **`firstScreen`:** the other rows render about 0.25 s after the hide, while the user may already scroll. That is about 0.5 s of JS work.
+- **`singlePassReveal`:** none found. It skips only the second render, and the Mushaf restore that it skips is already off in Lite mode.
+
 ## 8. Next steps
 
 **Step 1b (small):**
 - Maestro: skip `mushaf-session-restore` when Lite mode is on (it tests a restore that Lite mode turns off).
 - Thumbnails: the ops console makes 256 and 512 px variants of each reciter photo in R2, and the catalog gets a thumbnail field (needs an owner-run ops-console change). The photos are a median 1000×1000 px, and up to 3213×5712 px.
 - Arabic review of the 10 new strings (section P of `planning/pass-c/arabic-review/ui-strings.csv`, rows 373–382).
+
+**Step 1d (small):** a Baseline Profile for start-up (option 4, up to −0.84 s on the A10s).
 
 **Step 2 (one sprint):**
 - Listen in Lite mode: 3 rows (Continue Listening, Newly Added, the Browse tiles); country, rewaya and the collections become plain lists behind the tiles.
