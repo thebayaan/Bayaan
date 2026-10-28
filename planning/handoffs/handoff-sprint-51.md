@@ -102,6 +102,11 @@ checks QP-11 and AUTH-01 to AUTH-05 (a password, a second account), BGA-04 and P
 iOS lock-screen artwork; the tester guide: https://claude.ai/artifact/D6RraGszNEND76629VEDuZ. The list below is the
 list before that run.
 
+**Owner run, 2026-10-28** (the tester guide, iPhone, TestFlight 3718, QF prelive): 4 of 4 checks PASS, no notes.
+QP-11, AUTH-01 to AUTH-05 (the AUTH-04 part with 51 or more notes stays for the RC), PLY-12 (owner part), BGA-04 and
+the iOS lock-screen artwork. With the agent run above, every owner case for 3718 except the Stage 3 soak and the
+"Run on the RC" list has a result. One more finding from the iPad: #384 (fixed on `qariah/3718-fixes`).
+
 Owner test cases for 3.2.2 (3718) — the sprint's own checks first (about 1 h 15 min):
 - **#277 (iOS):** airplane mode, cold start with a restored queue: the lock screen and Control Center show no Qariah
   controls; online, tap Play in the app: they come back.
