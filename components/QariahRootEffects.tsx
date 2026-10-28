@@ -47,6 +47,7 @@ import {
 import {useBackgroundPlaybackStore} from '@/store/backgroundPlaybackStore';
 import {useForegroundAnnouncementRecord} from '@/services/notifications/useForegroundAnnouncementRecord';
 import {useQariahNotifications} from '@/services/notifications/useQariahNotifications';
+import {useLiteOnDemandData} from '@/hooks/useLiteOnDemandData';
 import {NotificationSoftPrompt} from '@/components/notifications/NotificationSoftPrompt';
 
 /**
@@ -162,6 +163,10 @@ function QariahPreConnectEffects(): null {
   // @ai Sprint 48 (S48.6) — the local notifications: the holdout arm (the
   // analytics consent, then the PostHog flag), written once.
   useQariahNotifications();
+
+  // @ai Qariah (Lite mode, step 1): the Mushaf and tajweed data load when a
+  // screen needs them, not at boot.
+  useLiteOnDemandData();
 
   return null;
 }

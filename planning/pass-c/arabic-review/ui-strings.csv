@@ -627,6 +627,26 @@ components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: th
 components/player/v2/PlayerContent/ControlButtons/index.tsx (the repeat mode: the current recitation repeats)",Current recitation,التلاوة الحالية,Added in Sprint 50 Task 20. التلاوة as in rows 345 and 364. Alternative: هذه التلاوة. Not reviewed by a native speaker yet (#308).,medium,,
 372,P. Proposed new strings,"qariah:a11y.player.positionValue (NEW)
 components/player/v2/PlayerContent/PlaybackControls/ProgressBar.tsx (iOS: the value that VoiceOver says after the slider label ""Playback position"")",{{position}} of {{duration}},{{position}} من {{duration}},"Added in Sprint 50 (review follow-up of Task 20). {{position}} and {{duration}} are times such as 1:23 and 4:56, in the digits of the app language. The same pattern as upstream home:adhkar.position ({{current}} من {{total}}). Not reviewed by a native speaker yet (#308).",high,,
+373,P. Proposed new strings,"qariah:lite.settingsTitle (NEW)
+components/settings/liteModeSettingsItem.ts (Settings row title and chooser title)",Lite mode,الوضع الخفيف,"Added for Lite mode step 1 (planning/lite-mode-design.md). The name of the mode. Alternative: ""الوضع المبسّط"".",medium,,
+374,P. Proposed new strings,"qariah:lite.current (NEW)
+components/settings/liteModeSettingsItem.ts (Settings row description)",Now: {{value}},الآن: {{value}},Added for Lite mode step 1 (planning/lite-mode-design.md). {{value}} is one of the four values below.,high,,
+375,P. Proposed new strings,"qariah:lite.autoOnForPhone (NEW)
+components/settings/liteModeSettingsItem.ts (row value)",Automatic (on for this phone),تلقائي (مفعّل لهذا الهاتف),"Added for Lite mode step 1 (planning/lite-mode-design.md). ""تلقائي"" is upstream settings:themePicker.system.",high,,
+376,P. Proposed new strings,"qariah:lite.autoOffForPhone (NEW)
+components/settings/liteModeSettingsItem.ts (row value)",Automatic (off for this phone),تلقائي (معطّل لهذا الهاتف),"Added for Lite mode step 1 (planning/lite-mode-design.md). ""معطّل"" as qariah:a11y.player.repeatOff.",high,,
+377,P. Proposed new strings,"qariah:lite.auto (NEW)
+components/settings/liteModeSettingsItem.ts (chooser button)",Automatic,تلقائي,Added for Lite mode step 1 (planning/lite-mode-design.md). Upstream settings:themePicker.system.,high,,
+378,P. Proposed new strings,"qariah:lite.on (NEW)
+components/settings/liteModeSettingsItem.ts (chooser button, row value)",On,مفعّل,Added for Lite mode step 1 (planning/lite-mode-design.md).,high,,
+379,P. Proposed new strings,"qariah:lite.off (NEW)
+components/settings/liteModeSettingsItem.ts (chooser button, row value)",Off,معطّل,Added for Lite mode step 1 (planning/lite-mode-design.md). As qariah:a11y.player.repeatOff.,high,,
+380,P. Proposed new strings,"qariah:lite.chooserBody (NEW)
+components/settings/liteModeSettingsItem.ts (chooser text)","Lite mode keeps listening, downloads and the Mushaf. It makes the screens simpler and faster on phones with less memory. Your choice applies the next time you open the app.",يحتفظ الوضع الخفيف بالاستماع والتنزيلات والمصحف، ويجعل الشاشات أبسط وأسرع على الهواتف ذات الذاكرة الأقل. يُطبَّق اختيارك عند فتح التطبيق في المرة القادمة.,Added for Lite mode step 1 (planning/lite-mode-design.md).,medium,,
+381,P. Proposed new strings,"qariah:lite.showText (NEW)
+components/lite/LitePlayerTextCard.tsx (button in the full player)",Show text,إظهار النص,Added for Lite mode step 1 (planning/lite-mode-design.md).,high,,
+382,P. Proposed new strings,"qariah:lite.textHidden (NEW)
+components/lite/LitePlayerTextCard.tsx (note in the full player)",Lite mode hides the verse text to keep playback smooth.,يُخفي الوضع الخفيف نص الآيات لتبقى التلاوة سلسة.,Added for Lite mode step 1 (planning/lite-mode-design.md).,medium,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters

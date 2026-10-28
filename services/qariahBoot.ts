@@ -29,6 +29,7 @@ import {appInitializer} from '@/services/AppInitializer';
 import {applyQariahInitConfig} from '@/services/qariahInitConfig';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {whenSplashHidden} from '@/utils/bootSplash';
+import {isLiteMode} from '@/services/lite/liteMode';
 import {isQariahFeatureEnabled} from '@/config/qariahFeatureFlags';
 import {refetchCatalogToVersion} from '@/services/dataService';
 import {initCatalogVersionPolling} from '@/services/catalogVersionPoll';
@@ -183,6 +184,9 @@ export function qariahReportSlowColdStart(lastBootStep: string): void {
 export function qariahAfterAudioReady(): void {
   guardHook('qariahAfterAudioReady', () => {
     if (!isQariahFeatureEnabled('deferMushafPreload')) return;
+    // Lite mode: no Mushaf data at boot at all. QariahRootEffects starts the
+    // load when a screen that needs it opens (planning/lite-mode-design.md).
+    if (isLiteMode()) return;
     void (async () => {
       try {
         await whenSplashHidden();

@@ -52,6 +52,7 @@ import {
   SurahGradientMesh,
   MESH_PALETTES,
 } from '@/components/hero/SurahGradientMesh';
+import {withoutShadowInLite} from '@/services/lite/liteMode';
 import {SESSION_SEED, pickHeroTheme} from '@/components/hero/heroThemes';
 import {useTranslation} from 'react-i18next';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
@@ -258,7 +259,8 @@ const createStyles = (theme: Theme) =>
 
 const createTileStyles = (theme: Theme) =>
   StyleSheet.create({
-    tile: {
+    // Lite mode: no shadow (planning/lite-mode-design.md).
+    tile: withoutShadowInLite({
       flex: 1,
       backgroundColor: theme.isDarkMode ? theme.colors.light : '#ffffff',
       borderRadius: moderateScale(16),
@@ -267,7 +269,7 @@ const createTileStyles = (theme: Theme) =>
       shadowOffset: {width: 0, height: 2},
       shadowRadius: 6,
       elevation: 2,
-    },
+    }),
     pressable: {
       paddingTop: moderateScale(18),
       paddingBottom: moderateScale(16),

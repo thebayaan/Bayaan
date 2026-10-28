@@ -378,6 +378,18 @@
       "body": "Arabic, Home Screen widgets and new recitations. Tap to see what's new."
     }
   },
+  "lite": {
+    "settingsTitle": "Lite mode",
+    "current": "Now: {{value}}",
+    "autoOnForPhone": "Automatic (on for this phone)",
+    "autoOffForPhone": "Automatic (off for this phone)",
+    "auto": "Automatic",
+    "on": "On",
+    "off": "Off",
+    "chooserBody": "Lite mode keeps listening, downloads and the Mushaf. It makes the screens simpler and faster on phones with less memory. Your choice applies the next time you open the app.",
+    "showText": "Show text",
+    "textHidden": "Lite mode hides the verse text to keep playback smooth."
+  },
   "countries": {
     "DZ": "Algeria",
     "AU": "Australia",

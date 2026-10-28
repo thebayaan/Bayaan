@@ -19,6 +19,7 @@ import {getSurahById} from '@/services/dataService';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService'; // @ai Qariah
 import {BookmarkItem} from '@/components/collection/BookmarkItem';
 import {CollectionStickyHeader} from '@/components/collection/CollectionStickyHeader';
 import {SheetManager} from 'react-native-actions-sheet';
@@ -114,6 +115,11 @@ const BookmarksScreen = () => {
       openingRef.current = true;
       try {
         const verseKey = `${bookmark.surahNumber}:${bookmark.ayahNumber}`;
+        // Qariah (A10s plan F1, Lite mode): the page lookups need the Mushaf
+        // data. Without it they return nothing and the reader opens at page 1.
+        if (!digitalKhattDataService.initialized) {
+          await mushafPreloadService.initialize().catch(() => undefined);
+        }
         const surahStartPages = digitalKhattDataService.getSurahStartPages();
         const fallbackPage = surahStartPages[bookmark.surahNumber] || 1;
         // Restore the rewayah the bookmark was saved in so the opened verse

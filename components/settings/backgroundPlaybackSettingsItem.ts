@@ -9,6 +9,10 @@
 import {Platform} from 'react-native';
 import type {TFunction} from 'i18next';
 import {showBackgroundPlaybackGuide} from '@/hooks/useBackgroundPlaybackPrompt';
+import {
+  LITE_MODE_SETTINGS_TYPE,
+  showLiteModeChooser,
+} from '@/components/settings/liteModeSettingsItem';
 
 /** The `type` of the row. */
 export const BACKGROUND_PLAYBACK_SETTINGS_TYPE = 'backgroundPlayback';
@@ -45,4 +49,6 @@ export function getBackgroundPlaybackSettingsItems(
  */
 export function handleQariahSettingPress(type: string): void {
   if (type === BACKGROUND_PLAYBACK_SETTINGS_TYPE) showBackgroundPlaybackGuide();
+  // Lite mode (step 1): Automatic / On / Off.
+  if (type === LITE_MODE_SETTINGS_TYPE) showLiteModeChooser();
 }

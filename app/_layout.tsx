@@ -70,6 +70,7 @@ import {
 import {whenColdStartDeepLinkKnown} from '@/services/diagnostics/deepLinkColdStartReplay';
 import {markMushafRestoreHandled} from '@/services/mushafRestoreSignal';
 import {QariahRootEffects} from '@/components/QariahRootEffects';
+import {isLiteMode} from '@/services/lite/liteMode'; // @ai Qariah (Lite mode)
 import {useSplashRevealWatchdog} from '@/hooks/useSplashRevealWatchdog';
 import {AuthProvider} from '@/services/auth';
 import {UserStateProvider} from '@/services/userState';
@@ -261,6 +262,9 @@ function RootLayout() {
 
   // Tajweed data — defer until after first frame + interactions complete
   useEffect(() => {
+    // @ai Qariah (Lite mode): no tajweed load at boot (3.4 s on a Samsung
+    // A10s); QariahRootEffects loads it when the reader turns tajweed on.
+    if (isLiteMode()) return;
     InteractionManager.runAfterInteractions(() => {
       if (__DEV__) console.log('[App] Preloading tajweed data...');
       preloadTajweedData();
@@ -469,7 +473,8 @@ function RootLayout() {
       const lastScreenWasMushaf = mushafSessionStore.getLastScreenWasMushaf();
       const lastReadPage = mushafSessionStore.getLastReadPage();
 
-      if (lastScreenWasMushaf && !hasColdStartDeepLink) {
+      // @ai Qariah (Lite mode): open on Listen, never restore the reader.
+      if (lastScreenWasMushaf && !hasColdStartDeepLink && !isLiteMode()) {
         router.push({
           pathname: '/mushaf',
           // restored:'1' tags a hang here as the "won't open" variant for the content-stall watchdog.

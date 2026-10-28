@@ -14,6 +14,7 @@ import Animated, {
 import {moderateScale} from 'react-native-size-matters';
 import {LinearGradient} from 'expo-linear-gradient';
 import {getRandomColors} from '@/utils/gradientColors';
+import {isLiteMode} from '@/services/lite/liteMode'; // @ai Qariah (Lite mode)
 
 // Create an animatable version of LinearGradient
 const AnimatedLinearGradient = Animated.createAnimatedComponent(LinearGradient);
@@ -31,7 +32,7 @@ interface NowPlayingIndicatorProps {
 const MAX_BAR_HEIGHT = moderateScale(16);
 const MIN_BAR_HEIGHT = moderateScale(3);
 
-export const NowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
+const AnimatedNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
   isPlaying,
   barCount = 3,
   gap = moderateScale(2),
@@ -268,6 +269,48 @@ export const NowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
 
   return <View style={styles.container}>{renderBars()}</View>;
 };
+
+// @ai-start
+// Qariah (Lite mode, step 1): still bars. The animated bars cost the UI
+// thread about 8 ms of every frame while audio plays, also on hidden screens
+// (57-74% busy on a Samsung A10s; planning/lite-mode-design.md).
+const BAR_HEIGHTS = [0.5, 1, 0.5];
+
+const StaticNowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = ({
+  isPlaying,
+  barCount = 3,
+  gap = moderateScale(2),
+  barWidth = moderateScale(3),
+  surahId,
+}) => {
+  const styles = createStyles();
+  const color = React.useMemo(() => getRandomColors(surahId)[0], [surahId]);
+  return (
+    <View style={styles.container}>
+      {BAR_HEIGHTS.slice(0, barCount).map((height, i) => (
+        <View
+          key={i}
+          style={{
+            width: barWidth,
+            height: isPlaying ? MAX_BAR_HEIGHT * height : MIN_BAR_HEIGHT,
+            marginRight: i < barCount - 1 ? gap : 0,
+            borderRadius: moderateScale(2),
+            backgroundColor: color,
+            opacity: 0.85,
+          }}
+        />
+      ))}
+    </View>
+  );
+};
+
+export const NowPlayingIndicator: React.FC<NowPlayingIndicatorProps> = props =>
+  isLiteMode() ? (
+    <StaticNowPlayingIndicator {...props} />
+  ) : (
+    <AnimatedNowPlayingIndicator {...props} />
+  );
+// @ai-end
 
 const createStyles = () =>
   StyleSheet.create({

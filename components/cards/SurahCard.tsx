@@ -47,6 +47,7 @@ import {
   localizeDigits,
 } from '@/i18n/format';
 // @ai-end
+import {withoutShadowInLite} from '@/services/lite/liteMode'; // @ai Qariah (Lite mode)
 
 interface SurahCardProps {
   id: number;
@@ -265,7 +266,7 @@ export const SurahCard: React.FC<SurahCardProps> = ({
       opacity: 0.9,
       letterSpacing: latinLetterSpacing(0.1),
     },
-    placeIcon: {
+    placeIcon: withoutShadowInLite({
       position: 'absolute',
       top: moderateScale(4),
       right: moderateScale(4),
@@ -282,8 +283,8 @@ export const SurahCard: React.FC<SurahCardProps> = ({
       shadowRadius: 2,
       shadowOpacity: 0.5,
       elevation: 1,
-    },
-    numberBadge: {
+    }),
+    numberBadge: withoutShadowInLite({
       position: 'absolute',
       top: moderateScale(4),
       left: moderateScale(4),
@@ -304,7 +305,7 @@ export const SurahCard: React.FC<SurahCardProps> = ({
       shadowRadius: 2,
       shadowOpacity: 0.5,
       elevation: 1,
-    },
+    }),
     numberText: {
       fontSize: moderateScale(10),
       fontFamily: 'Manrope-Bold',

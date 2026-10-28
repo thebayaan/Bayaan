@@ -187,6 +187,10 @@ jest.mock('@/services/mushaf/MushafPreloadService', () => ({
 jest.mock('@/utils/bootSplash', () => ({
   whenSplashHidden: () => mockSplash.hidden,
 }));
+const mockLite = {on: false};
+jest.mock('@/services/lite/liteMode', () => ({
+  isLiteMode: () => mockLite.on,
+}));
 jest.mock('@/services/mushaf/QulDataService', () => ({
   qulDataService: {initialize: mockAsync('qul.initialize')},
 }));
@@ -364,6 +368,7 @@ const SKIPPED_AT_BOOT: Record<string, string[]> = {
 beforeEach(() => {
   mockCalls.length = 0;
   mockResetSplash();
+  mockLite.on = false;
   mockFontKeys.length = 0;
   mockThrowAt.clear();
   mockPending.clear();
@@ -490,6 +495,19 @@ describe('Qariah boot (characterization, shipping flags)', () => {
       UPSTREAM_FONTS,
       ['DigitalKhattV1', 'DigitalKhattV2'],
     ]);
+  });
+
+  // Lite mode (planning/lite-mode-design.md): no Mushaf data at boot; the
+  // route hook starts it when a screen needs it.
+  it('starts no Mushaf preload in Lite mode, also after the splash hides', async () => {
+    mockLite.on = true;
+    await freshBoot()();
+    await settle();
+    mockSplash.hide();
+    await settle();
+    expect(mockCalls).toContain('sentinel.completed');
+    expect(mockCalls).not.toContain('mushafPreload.initialize');
+    expect(mockFontKeys).toEqual([UPSTREAM_FONTS]);
   });
 
   it('does not wait for the deferred Mushaf preload', async () => {
