@@ -55,6 +55,23 @@ the widget-font guard, the store-reply footer fix; ops-console PR #25 deployed; 
 3. Carried: #308 review, #324 (iOS background run), #300, #294, the upstream wave 3 (§4.5 drafts + #35 reasons +
    RFC-024 if Osman says yes), server push (Phase 2) only with retention data, #233 after a `qariah-main` production
    release.
+4. **#385 iPad layout — an owner decision at the Sprint 52 scope gate** (owner, 2026-10-26: decide from the number of
+   iPad users). Option 2: remove or raise upstream's 720 pt tab column so each screen fills the area beside the sidebar
+   (simulator screenshots for the owner first). Option 3: a full iPad design, mocks first, then a sprint of its own.
+   iPad share on 2026-10-26: 7.1% of iOS installs, 6.0% of all installs with Android tablets
+   (`~/claude/.scratch/ipad-usage/report.md`). #384 (the cut-off grid column) is fixed on `qariah/3718-fixes`.
+5. **#531 "Memorize with me" reciter tag — build it in Sprint 52** (owner, 2026-10-27). The owner accepted the mocks
+   (2026-10-26) and chose icon **A, "Recite aloud"**: a person with two sound waves, "a voice to repeat after". It
+   replaces the repeat-arrows icon of the mocks, which looked like Shuffle or Repeat. Design:
+   https://claude.ai/artifact/TF4JEPwBmeU9jTwscMHjUV (board 5, "Icon options"). Icon: 24 × 24 viewBox, no fill,
+   stroke 2 (2.4–2.6 at pill sizes), round caps and joins, path
+   `M12.5 8a3.5 3.5 0 1 1-7 0a3.5 3.5 0 1 1 7 0zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M16.5 5.5a3 3 0 0 1 0 5M19.5 3a7.5 7.5 0 0 1 0 10`.
+   Scope from the mocks: a yes/no catalog field that a curator sets in the ops console; the badge on the Listen cards,
+   in the reciter lists and search (beside Follow Along), in the profile header and in the full player; the sheet that
+   explains the tags, and a Settings row that opens it; two Listen-tab rows. At the scope gate, confirm the four open
+   questions of the mocks (the name, a badge for "Listen with me", both tags on one Qariah, two rows or one). Run
+   `upstream-first-refactor-check` before the catalog field and the rows; the field also needs the ops console and the
+   four-key catalog write.
 
 ## New standing rules
 
@@ -84,6 +101,11 @@ use `qariah-beta`. Failures: #374–#377, none caused by Sprint 51 (A/B against 
 checks QP-11 and AUTH-01 to AUTH-05 (a password, a second account), BGA-04 and PLY-12 (headphones, the ear), and the
 iOS lock-screen artwork; the tester guide: https://claude.ai/artifact/D6RraGszNEND76629VEDuZ. The list below is the
 list before that run.
+
+**Owner run, 2026-10-28** (the tester guide, iPhone, TestFlight 3718, QF prelive): 4 of 4 checks PASS, no notes.
+QP-11, AUTH-01 to AUTH-05 (the AUTH-04 part with 51 or more notes stays for the RC), PLY-12 (owner part), BGA-04 and
+the iOS lock-screen artwork. With the agent run above, every owner case for 3718 except the Stage 3 soak and the
+"Run on the RC" list has a result. One more finding from the iPad: #384 (fixed on `qariah/3718-fixes`).
 
 Owner test cases for 3.2.2 (3718) — the sprint's own checks first (about 1 h 15 min):
 - **#277 (iOS):** airplane mode, cold start with a restored queue: the lock screen and Control Center show no Qariah
