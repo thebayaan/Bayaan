@@ -53,12 +53,16 @@ Owner decision 2026-10-28: a public beta now; production after a few days if it 
 - **Fixed in 3747 (beyond 3718):** #220, #371, #374, #376, #377, #380, #384, PLY-13 (archived in `TECH_DEBT_ARCHIVE.md`,
   "3718 fix set closes").
 
-Owner test cases for 3747 (the fix set, on the public beta; about 20 min): the Shuffle message (iOS, #220); Clear cache
-leaves no Control Center card (iOS, #371); a widget play button with the app closed (iOS, #374); a one-surah user
-playlist stops at its end (PLY-13); an iPad country page shows every column, in landscape too (#384, LST-08).
-Run on this build, because it is QF production on `com.qariah.app` (about 45 min, a real QF account): UPG-05 (TestFlight
-over the App Store app keeps the data), AUTH-04 with 51 or more notes, AUTH-07 (#256 edit in place), AUTH-10, RFL-02,
-RFL-03. Stage 3 soak: STB-01, STB-02 (2 h), STB-08; NTF-10 (two nights).
+Owner test cases for 3747: the tester guide https://claude.ai/artifact/BTRVaEYqofP21YHWVKvN8D (results saved in the page).
+Only the checks that need a person stay there, about 36 min: UPG-05 with UPG-01 on iOS (your App Store app and data),
+AUTH-04 with 51 or more notes, AUTH-07, AUTH-10 (your real account), BGA-05 (a phone call), LST-08 in landscape on a
+real iPad (#384), and a finger scroll of the reflections popup (#387).
+Agents ran the rest on 3747 (2026-10-29; evidence `~/claude/.scratch/3718-fixes/public-beta/owner-cases/`): test iPhone
+#220 2/2, #374 Quick Surah and Continue Listening 2/2 each, PLY-13, RFL-03 list PASS; Pixel 3 PLY-13 (one- and two-surah
+playlists), RFL-02, RFL-03 (list, offline) and STB-02 (2 h, PSS +8.9%, no crash) PASS. The RFL-03 empty message could
+not show: every verse tried (44) has reflections on production. Found: #387, #388, #389.
+Soak: STB-01 (agents, daily); STB-08 and NTF-10 wait for the PostHog reset on 2026-11-01 (the free plan is over its
+event limit and drops new events).
 
 Before production (`docs/operations/regression-test-plan.md` → "Production promotion gate"):
 - iOS needs a new archive with `--prod` (the clean icon and the name "Qariah"). TestFlight refuses a second 3747 for
