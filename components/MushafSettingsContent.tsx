@@ -70,6 +70,7 @@ import {
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import {localizeDigits} from '@/i18n/format';
+import {ArabicOnlySwitch} from '@/components/mushaf/ArabicOnlySwitch'; // Qariah (#680)
 // @ai-end
 
 // --- Pre-cache Translation/Transliteration Data --- //
@@ -731,6 +732,12 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
       )}
       {/* @ai-start */}
       <RewayahFallbackBanner />
+      {/* @ai Qariah (#680): one clear switch for the Arabic text alone, first in the sheet. */}
+      <ArabicOnlySwitch
+        context={context}
+        styles={styles}
+        trackColor={trackColor}
+      />
       {/* @ai-end */}
 
       {/* VIEW TYPE Section (hidden from player context) */}

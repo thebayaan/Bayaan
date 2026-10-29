@@ -33,7 +33,13 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-(none)
+### Sprint 51 — the release set (release blockers, tester requests, small fixes, operations, housekeeping)
+- **Status:** Closing (PR [#700](https://github.com/omar-zarka/qariah-v2/pull/700), draft; Tier 2 PASS both platforms at `01b2731c`) · Branch `sprint-51-qariah-release-set` · Worktree `~/claude/qariah-v2/.claude/worktrees/sprint-scope-blocked-items-bd4757` · Kickoff 2026-10-25 (`qariah-sprint-run`, GATE 1 approved by the owner) · Base `qariah-main @ 8a8bb9e2`
+- **Stories:** S51.1–S51.9 (`planning/sprint-51-plan.md`).
+- **File footprint:** `modules/bayaan-widgets/`, `targets/widgets/`, `services/widgets/`, `components/reciter-profile/`, `components/SurahItem.tsx`, `components/tablet/`, `components/player/v2/`, `components/browse/`, `components/system-playlist/`, `components/mushaf/` (settings entry only), `services/player/`, `services/audio/`, `services/userState/`, `services/auth/` (SEM-S3, own branch), `services/notifications/`, `i18n/overrides/`, `data/translationCollections.ts`, `app.config.js` (scheme), `scripts/`, `.github/workflows/lint.yml`, `.github/workflows/upstream-sync.yml`, `TECH_DEBT.md`, `TECH_DEBT_ARCHIVE.md`, `DIVERGENCE_LEDGER.md`, `docs/operations/`.
+- **External-state-write claims:** TestFlight `com.qariah.app.beta` + Play internal (one build each, above 3506); qariah-ops-console production deploy (PR #21); GitHub issue closes and labels; App Store review reply #600. No R2. No production change.
+- **Reserved counters:** TECH_DEBT #360–#379. DATA_VERSION 11 (unchanged). VERSION_CODE_OFFSET unchanged.
+- **Betas:** 3.2.2 (3718) from `16372e7d`: TestFlight `com.qariah.app.beta`, Delivery UUID `bfd66063-7287-4104-ae64-11d9aabf15d8`; Play internal versionCode 3718, Edit `09834643063813610754`. **The Play global versionCode floor is now 3718.** Other external writes done: qariah-ops-console PR #25 deployed (`146c8451`); the #600 store reply.
 
 ---
 

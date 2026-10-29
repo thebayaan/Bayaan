@@ -58,6 +58,9 @@ class ExpoAudioService {
   private sourcedPlayers = new WeakSet<AudioPlayer>();
   // @ai Called when a timed-out load reports an error later. cleanup() keeps it.
   private sourceLostHandler: ((url: string) => void) | null = null;
+  // @ai TECH_DEBT #277: told when a load of a URL ends (with or without a source) and on a late error.
+  // cleanup() keeps them: LockScreenService subscribes once, at startSync().
+  private sourceListeners = new Set<(url: string) => void>();
   private stateListeners: Set<StateListener> = new Set();
   private playbackState: PlaybackState = 'idle';
   private lastError: Error | null = null;
@@ -190,6 +193,7 @@ class ExpoAudioService {
 
     if (!this.player) {
       this.loadingUrl = null; // @ai
+      this.notifySource(url); // @ai TECH_DEBT #277
       throw new Error(
         '[ExpoAudioService] Player not set. Call setPlayer first.',
       );
@@ -215,6 +219,7 @@ class ExpoAudioService {
           if (generation === this.loadGeneration && this.currentUrl === url) {
             this.currentUrl = null;
             this.sourceLostHandler?.(url);
+            this.notifySource(url); // @ai TECH_DEBT #277
           }
         },
         firstSource, // @ai QP-07
@@ -236,6 +241,7 @@ class ExpoAudioService {
         this.playbackState = 'error';
         this.lastError = new Error(`[ExpoAudioService] Load failed: ${url}`);
         this.notifyListeners();
+        this.notifySource(url); // @ai TECH_DEBT #277
         return;
       }
       // @ai-end
@@ -245,6 +251,7 @@ class ExpoAudioService {
       if (this.getPlaybackState() !== 'playing') this.playbackState = 'ready';
       this.lastError = null;
       this.notifyListeners();
+      this.notifySource(url); // @ai TECH_DEBT #277
 
       if (__DEV__)
         console.log(
@@ -260,6 +267,7 @@ class ExpoAudioService {
         this.lastError =
           error instanceof Error ? error : new Error(String(error));
         this.notifyListeners();
+        this.notifySource(url); // @ai TECH_DEBT #277
       }
       throw error;
     }
@@ -374,6 +382,29 @@ class ExpoAudioService {
   /** @ai While a load of `url` runs, a promise that settles when it ends; otherwise null (TECH_DEBT #271). */
   runningLoad(url: string): Promise<void> | null {
     return this.loadingUrl === url ? this.loadingDone : null;
+  }
+
+  /**
+   * @ai TECH_DEBT #277: hears when a load of a URL ends, with a source or without one, and when a late
+   * error loses the source. The listener reads holdsSource() for the result. Returns the unsubscribe.
+   */
+  addSourceListener(listener: (url: string) => void): () => void {
+    this.sourceListeners.add(listener);
+    return () => {
+      this.sourceListeners.delete(listener);
+    };
+  }
+
+  private notifySource(url: string): void {
+    this.sourceListeners.forEach(listener => {
+      try {
+        listener(url);
+      } catch (error) {
+        // A listener must not break the load.
+        if (__DEV__)
+          console.warn('[ExpoAudioService] Source listener failed:', error);
+      }
+    });
   }
 
   // ========== PLAYBACK CONTROLS ==========

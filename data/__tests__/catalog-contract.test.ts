@@ -42,12 +42,16 @@ describe('catalog data contract (assets/data/catalog.json)', () => {
     expect(dupes).toEqual([]);
   });
 
-  it('every rewaya server is an https origin, never wasabi/http (S15: wasabi 403 silently broke audio)', () => {
+  it('every rewaya server is an https origin with no final slash, never wasabi/http (S15: wasabi 403 silently broke audio; the app requests server//018.mp3 for a final slash)', () => {
     const offenders: string[] = [];
     for (const r of catalog) {
       for (const rw of r.rewayat ?? []) {
         const server = String(rw.server ?? '');
-        if (!/^https:\/\//.test(server) || /wasabi/i.test(server)) {
+        if (
+          !/^https:\/\//.test(server) ||
+          server.endsWith('/') ||
+          /wasabi/i.test(server)
+        ) {
           offenders.push(`${r.slug} / ${rw.name}: ${server || '(empty)'}`);
         }
       }

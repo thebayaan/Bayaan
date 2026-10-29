@@ -10,7 +10,8 @@
  * foreground (the user can change it in the system settings and return).
  * When it is off, a banner shows at the top. Its button shows the system
  * dialog while the system can still ask (iOS before the first answer), else
- * it opens the system settings of the app. The switches stay usable while the
+ * it opens the system settings of the app (on iOS 27+ its notification
+ * settings, `notificationSettingsLink.ts`). The switches stay usable while the
  * permission is off, but they look secondary.
  *
  * The switches stay disabled until the stored choices are read
@@ -32,7 +33,6 @@
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AppState,
-  Linking,
   Pressable,
   ScrollView,
   Switch,
@@ -58,6 +58,7 @@ import {
 } from '@/services/notifications/prefsStore';
 import {useNotificationsHoldout} from '@/components/settings/notificationsSettingsItem';
 import {notificationPermissionAction} from '@/services/notifications/permissionAction';
+import {openNotificationSettings} from '@/services/notifications/notificationSettingsLink';
 import type {NotificationType} from '@/services/notifications/types';
 
 /**
@@ -268,7 +269,8 @@ export default function NotificationsSettingsScreen() {
       }
     }
     try {
-      await Linking.openSettings();
+      // iOS 27+: the notification settings URL (TECH_DEBT #348); else openSettings().
+      await openNotificationSettings();
     } catch (error) {
       if (__DEV__) {
         console.warn('[notifications] openSettings failed', error);

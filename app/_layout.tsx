@@ -112,7 +112,7 @@ function isVersionInfo(
   );
 }
 
-if (analyticsEnabled) {
+if (analyticsEnabled && !Sentry.getClient()) {
   // Explicit release + dist tagging. Android events were landing with no
   // release (`release: None`), so crashes/ANRs couldn't be tied to a build.
   // Derive both from the build-time version injected into
