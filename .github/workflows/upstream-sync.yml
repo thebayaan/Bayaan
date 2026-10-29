@@ -9,6 +9,9 @@ name: Weekly upstream sync
 # Replaces the dead declarative .claude/scheduled-tasks/qariah-upstream-sync/SKILL.md
 # (it never had a runtime — docs/operations/weekly-upstream-sync-status.md).
 #
+# On a clean merge the workflow also moves the lint pin (scripts/lint-qariah-owned.upstream-sha)
+# to the absorbed upstream commit, in a second commit on the same branch (TECH_DEBT #345).
+#
 # Optional: set repo secret UPSTREAM_SYNC_PAT (a fine-grained PAT with contents +
 # pull-requests write) so the opened PR triggers the normal CI checks. Without it,
 # the default GITHUB_TOKEN opens the PR but bot-authored events don't trigger
@@ -87,6 +90,26 @@ jobs:
             echo "result=clean" >> "$GITHUB_OUTPUT"
           fi
 
+      # The blocking ESLint step lints the files that are not in the upstream tree at the pin
+      # (scripts/lint-qariah-owned.mjs). After this merge the tree holds the new upstream files, so
+      # the pin must move to the absorbed commit. Without it, those files look Qariah-owned and a
+      # lint error in one of them blocks the PR. The script needs the full history (fetch-depth: 0
+      # above) and the upstream/develop ref (fetched above); it needs no node_modules.
+      - name: Move the lint pin to the absorbed upstream commit (clean merge)
+        if: steps.merge.outputs.result == 'clean'
+        id: pin
+        run: |
+          node scripts/lint-qariah-owned.mjs --update-pin
+          PIN=$(node scripts/lint-qariah-owned.mjs --print-pin)
+          if git diff --quiet -- scripts/lint-qariah-owned.upstream-sha; then
+            echo "The lint pin already names $PIN."
+          else
+            git add scripts/lint-qariah-owned.upstream-sha
+            git commit -m "chore(lint): move the Qariah-owned lint pin to the absorbed upstream commit" \
+              -m "scripts/lint-qariah-owned.upstream-sha now names $PIN. TECH_DEBT #345."
+          fi
+          echo "sha=$PIN" >> "$GITHUB_OUTPUT"
+
       - name: Branding-conformance quick grep (clean case — no deps)
         if: steps.merge.outputs.result == 'clean'
         id: brand
@@ -122,6 +145,7 @@ jobs:
           SYNC_DATE: ${{ steps.merge.outputs.date }}
           SYNC_BRANCH: ${{ steps.merge.outputs.branch }}
           BRAND_STATUS: ${{ steps.brand.outputs.status }}
+          LINT_PIN: ${{ steps.pin.outputs.sha }}
         with:
           script: |
             const body = [
@@ -129,6 +153,7 @@ jobs:
               '',
               '- **Files changed:** see the diff tab.',
               '- **Branding-conformance (quick grep):** ' + process.env.BRAND_STATUS,
+              '- **Lint pin:** `scripts/lint-qariah-owned.upstream-sha` now names `' + process.env.LINT_PIN + '` (second commit of this PR).',
               '',
               '> ⚠️ If this PR was opened by the default `GITHUB_TOKEN`, the normal CI checks did **not** auto-run (bot-authored events don\'t trigger workflows). Push any commit to the branch to trigger them, or set the `UPSTREAM_SYNC_PAT` secret.',
               '',

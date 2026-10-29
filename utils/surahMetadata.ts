@@ -2,7 +2,7 @@
 // Qariah (Sprint 20): the per-surah metadata of a partial recitation
 // (`surah_metadata`, Qariah's catalog schema). Upstream Bayaan's catalog has
 // no partial recitations, so these helpers live outside services/dataService.ts.
-import {RECITERS, SurahMetadata} from '@/data/reciterData';
+import {RECITERS, Rewayat, SurahMetadata} from '@/data/reciterData';
 import i18n from '@/i18n';
 
 /**
@@ -33,4 +33,34 @@ export function formatAyahRange(metadata: SurahMetadata): string | undefined {
   return from === to
     ? i18n.t('qariah:ayahRange.single', {from})
     : i18n.t('qariah:ayahRange.range', {from, to});
+}
+
+/**
+ * True when a rewayah has only part of a surah (`is_full: false`). A missing
+ * `surah_metadata` entry means the complete surah.
+ */
+export function isPartialRecitation(
+  rewaya: Pick<Rewayat, 'surah_metadata'>,
+  surahId: number,
+): boolean {
+  // Guard bad catalog data (a non-array, a null entry): this runs for every row.
+  const meta = Array.isArray(rewaya.surah_metadata)
+    ? rewaya.surah_metadata
+    : undefined;
+  return meta?.find(sm => sm?.surah === surahId)?.is_full === false;
+}
+
+/**
+ * The recitation rows of one surah, the complete recitations first and then
+ * the partial ones (#532). Each group keeps the order of `rows`.
+ */
+export function completeRecitationsFirst<
+  T extends {rewaya: Pick<Rewayat, 'surah_metadata'>},
+>(rows: readonly T[], surahId: number): T[] {
+  const complete: T[] = [];
+  const partial: T[] = [];
+  for (const row of rows) {
+    (isPartialRecitation(row.rewaya, surahId) ? partial : complete).push(row);
+  }
+  return [...complete, ...partial];
 }

@@ -173,7 +173,7 @@ Script: `lite-measure.sh`, kept with the raw logs in `~/claude/.scratch/a10s-per
 
 The cold start with the record set stays at 3.47 s (3 runs): the load starts after the splash.
 
-**What stays:** the first reader open on a phone with no recent Mushaf use still waits for the data (about 12 s on the A10s). This happens once per new install, and again only after 14 days without the Mushaf. When the wait passes 3 s, the reader now says "Preparing the Mushaf. This may take a few seconds." (`components/QariahMushafLoading.tsx`, every phone, any launch; review pack row 383; wording by the owner, 2026-10-28).
+**What stays:** the first reader open on a phone with no recent Mushaf use still waits for the data (about 12 s on the A10s). This happens once per new install, and again only after 14 days without the Mushaf. When the wait passes 3 s, the reader now says "Preparing the Mushaf. This may take a few seconds." (`components/QariahMushafLoading.tsx`, every phone, any launch; review pack row 385; wording by the owner, 2026-10-28).
 
 ## 7d. The Baseline Profile (step 1d, measured 2026-10-28, not shipped)
 
@@ -222,7 +222,7 @@ Release lab builds, telemetry off. Android regression = the 13 Android flows of 
 **Step 1b (small):**
 - Maestro: skip `mushaf-session-restore` when Lite mode is on (it tests a restore that Lite mode turns off).
 - Thumbnails: the ops console makes 256 and 512 px variants of each reciter photo in R2, and the catalog gets a thumbnail field (needs an owner-run ops-console change). The photos are a median 1000×1000 px, and up to 3213×5712 px.
-- Arabic review of the 10 new strings (section P of `planning/pass-c/arabic-review/ui-strings.csv`, rows 373–382).
+- Arabic review of the 10 new strings (section P of `planning/pass-c/arabic-review/ui-strings.csv`, rows 375–384).
 
 **Step 1d:** measured, not shipped (section 7d). On the A10s the system compiles the app from its own use about 1 minute after the first launch.
 
@@ -256,7 +256,7 @@ A "performance tier" seam would help Bayaan users on the same phones, so it is a
 
 1. **The threshold:** below 3 GiB of RAM as reported, or no 64-bit ABI. This includes most 3 GB phones, about 13% of tagged Android users.
 2. **Automatic is on by default** for those phones. Settings → Lite mode can force it on or off.
-3. **The name is "Lite mode".** The 10 strings go to the Arabic review (section P of `planning/pass-c/arabic-review/ui-strings.csv`, rows 373–382). The Arabic in the app is generated from that file, as for every other `qariah` string.
+3. **The name is "Lite mode".** The 10 strings go to the Arabic review (section P of `planning/pass-c/arabic-review/ui-strings.csv`, rows 375–384). The Arabic in the app is generated from that file, as for every other `qariah` string.
 4. **Android only.** iOS has no measured low-end cohort.
 5. **All four "every phone" changes of section 9 apply to all users now** (section 5b).
 6. **Upstream:** offer the "every phone" changes to Bayaan after a Qariah beta has them. That is a later owner decision; nothing goes upstream from this PR.

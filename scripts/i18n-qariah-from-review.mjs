@@ -115,8 +115,9 @@ const ENGLISH_FIXUPS = {
   },
   'browse.recitersFound': {
     en: {
-      one: '{{count}} reciter found with current filters',
-      other: '{{count}} reciters found with current filters',
+      // #535: the English says "qariah(s)" where it said "reciter(s)".
+      one: '{{count}} qariah found with current filters',
+      other: '{{count}} qariahs found with current filters',
     },
   },
   'reflections.viewMoreA11y': {
@@ -139,9 +140,9 @@ const ENGLISH_FIXUPS = {
   'data.importAdded': {en: '{{reciters}}, {{recitations}}, {{surahs}} added'},
   'v1.skippedNote': {
     en: {
-      one: "Note: {{count}} recitation references a reciter that isn't available in the new app yet — it will be skipped.",
+      one: "Note: {{count}} recitation references a qariah that isn't available in the new app yet — it will be skipped.",
       other:
-        "Note: {{count}} recitations reference a reciter that isn't available in the new app yet — these will be skipped.",
+        "Note: {{count}} recitations reference a qariah that isn't available in the new app yet — these will be skipped.",
     },
   },
   'support.emailUsBody': {en: 'Please reach us at {{email}}'},

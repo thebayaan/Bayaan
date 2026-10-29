@@ -126,6 +126,9 @@ const PlayerContent: React.FC<PlayerContentProps> = ({
           }
         })
         .shouldCancelWhenOutside(false)
+        // @ai Qariah (#380): only a vertical drag moves the sheet; a side-to-side drag stays with the progress bar.
+        .activeOffsetY([-10, 10])
+        .failOffsetX([-10, 10])
         .runOnJS(false),
     [
       handlePanGestureHandler,

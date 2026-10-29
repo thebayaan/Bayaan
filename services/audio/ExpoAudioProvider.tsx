@@ -17,6 +17,9 @@ import {AppState, Platform} from 'react-native';
 // @ai Qariah: report-only playback telemetry, completed-play signal (S48.6).
 import {usePlaybackObserver} from '@/services/diagnostics/playbackObserver';
 import {notePlaybackCompleted} from '@/services/notifications/playbackEvents';
+// @ai Qariah (#557): continue with the next surah at the end of the queue.
+import branding from '@/config/branding';
+import {queueNextSurah} from '@/services/player/utils/queueNextSurah';
 import {AudioPlayer, createAudioPlayer, useAudioPlayerStatus} from 'expo-audio';
 import {expoAudioService} from './ExpoAudioService';
 import {lockScreenService} from './LockScreenService';
@@ -473,6 +476,9 @@ export function ExpoAudioProvider({
         // Auto-advance to next track
         if (__DEV__)
           console.log('[ExpoAudioProvider] Auto-advancing to next track');
+        await skipToNext();
+      } else if (branding.continueToNextSurah && (await queueNextSurah())) {
+        // @ai Qariah (#557): the queue ended; the next surah by the same reciter is now queued.
         await skipToNext();
       } else {
         // End of queue, no repeat

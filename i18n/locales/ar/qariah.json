@@ -489,6 +489,10 @@
   "mushafLoading": {
     "text": "جارٍ تجهيز المصحف. قد يستغرق ذلك بضع ثوانٍ."
   },
+  "mushafSettings": {
+    "arabicOnly": "النص العربي فقط",
+    "arabicOnlyPageView": "The Mushaf view shows the Arabic text only. Choose List to see the translation."
+  },
   "countries": {
     "DZ": "الجزائر",
     "AU": "أستراليا",

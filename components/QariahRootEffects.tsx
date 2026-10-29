@@ -268,6 +268,10 @@ function QariahPostConnectEffects(): null {
         furthest_step: prev.furthestStep ?? 'unknown',
       },
       extra: {...prev, detected_at_ms: Date.now()},
+      // Group by the message, not by the call site. Without it, a build with
+      // no source map collapses both next-launch reports into one Sentry issue
+      // (QARIAHV2-1V, GitHub #603).
+      fingerprint: ['boot-not-completed'],
     });
     qariahAnalytics.trackBootNotCompleted({
       failed_version: prev.version,
@@ -293,6 +297,7 @@ function QariahPostConnectEffects(): null {
       level: 'warning',
       tags: {scope: 'audio'},
       extra: {...killed, detected_at_ms: Date.now()},
+      fingerprint: ['playback-killed-in-background'],
     });
     qariahAnalytics.trackPlaybackKilledInBackground({
       surah_id: killed.surahId,

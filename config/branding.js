@@ -86,6 +86,12 @@ const branding = {
   /** RFC-011: the number of Continue-Reading hero cards. Clamped to [1, 10] at read time. */
   continueReadingHistorySize: 5,
 
+  /** #555: a tap on a surah of a curated playlist opens the reciter list of that surah (absent → 'play'). */
+  systemPlaylistSurahPress: 'browse-reciters',
+
+  /** GitHub #557: at the end of the queue, play the next surah by the same reciter (services/player/utils/queueNextSurah.ts). */
+  continueToNextSurah: true,
+
   /** Listen-tab home-row order and visibility (upstream PR #260). The array order is the visual order. */
   homeRowConfig: [
     // ----- Visible rows -----
@@ -183,6 +189,21 @@ Object.defineProperty(branding, 'ayahCommunityReflectionsComponent', {
   get() {
     return require('../components/mushaf/QuranReflectAyahReflections')
       .QuranReflectAyahReflections;
+  },
+});
+
+/**
+ * The tablet sidebar mark (TECH_DEBT #355): the Q of the splash images, teal on the light theme and
+ * sage on the dark theme. A getter, because the app.config.js Node eval cannot `require()` a PNG.
+ */
+Object.defineProperty(branding, 'sidebarLogo', {
+  enumerable: true,
+  configurable: true,
+  get() {
+    return {
+      light: require('../assets/branding/sidebar-logo.png'),
+      dark: require('../assets/branding/sidebar-logo-dark.png'),
+    };
   },
 });
 

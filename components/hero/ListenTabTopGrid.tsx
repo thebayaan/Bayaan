@@ -25,14 +25,7 @@
  */
 
 import React, {useCallback, useMemo} from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Pressable,
-  ToastAndroid,
-  Platform,
-} from 'react-native';
+import {View, Text, StyleSheet, Pressable} from 'react-native';
 import {Feather} from '@expo/vector-icons';
 import {Link} from 'expo-router';
 import {moderateScale} from 'react-native-size-matters';
@@ -57,16 +50,11 @@ import {SESSION_SEED, pickHeroTheme} from '@/components/hero/heroThemes';
 import {useTranslation} from 'react-i18next';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
 import {latinLetterSpacing} from '@/utils/rtl';
+import {showToast} from '@/utils/toastUtils'; // @ai TECH_DEBT #220: the cross-platform toast (burnt)
 
 const RECITERS_ACCENT = '#2f5059'; // Sage/Teal — Qariah brand
 const SURAHS_ACCENT = '#5645a1'; // lightColors.accent (purple)
 const SHUFFLE_ACCENT = '#c97a3b'; // warm amber
-
-function showToast(message: string) {
-  if (Platform.OS === 'android') {
-    ToastAndroid.show(message, ToastAndroid.SHORT);
-  }
-}
 
 interface TileProps {
   iconName: React.ComponentProps<typeof Feather>['name'];
@@ -147,14 +135,16 @@ export function ListenTabTopGrid() {
   // RandomRecitationHero.handleRandomPlay so upstream Bayaan's file stays
   // untouched. If Bayaan ever adopts a shared `useRandomRecitation` hook,
   // this collapses to a one-line call.
+  // @ai-start TECH_DEBT #220: one cross-platform toast says what started, on iOS too.
+  // The pick is synchronous, so the old "Finding…" toast never covered a wait:
+  // on Android it only delayed this message, and on iOS two toasts would overlap.
   const handleShuffle = useCallback(async () => {
     try {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      showToast(t('qariah:listenTop.finding'));
 
       const picks = pickRandomRecitations(15);
       if (picks.length === 0) {
-        showToast(t('home:randomHero.findFailed'));
+        showToast(t('home:randomHero.findFailed'), undefined, 'error');
         return;
       }
 
@@ -178,9 +168,10 @@ export function ListenTabTopGrid() {
       await startNewChain(reciter, surah, 0, 0, rewayatId);
     } catch (error) {
       console.error('Error playing random recitation:', error);
-      showToast(t('home:randomHero.playFailed'));
+      showToast(t('home:randomHero.playFailed'), undefined, 'error');
     }
   }, [updateQueue, play, startNewChain, t]);
+  // @ai-end
 
   return (
     <View style={styles.card}>

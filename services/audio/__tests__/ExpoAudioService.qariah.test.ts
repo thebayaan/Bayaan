@@ -563,3 +563,88 @@ describe('ExpoAudioService — Qariah boot order and load readiness', () => {
   });
   // @ai-end
 });
+
+// @ai TECH_DEBT #277: LockScreenService hides the main controls while the
+// player holds no source; it hears the end of each load through these.
+describe('ExpoAudioService — source listeners (TECH_DEBT #277)', () => {
+  it('S1: a good load tells the listener after the source is held; the listener survives cleanup()', async () => {
+    jest.useFakeTimers();
+    try {
+      const {service, player} = makeService();
+      const url = 'https://cdn.example.test/a.mp3';
+      const heldAtCall: boolean[] = [];
+      const unsubscribe = service.addSourceListener(u => {
+        if (u === url) heldAtCall.push(service.holdsSource(url));
+      });
+      player.replace.mockImplementation(async () => {
+        setTimeout(() => player.simulateLoaded(60), 0);
+      });
+
+      const first = service.loadTrack(url);
+      await jest.advanceTimersByTimeAsync(1);
+      await first;
+      expect(heldAtCall).toEqual([true]);
+
+      service.cleanup();
+      const second = service.loadTrack(url);
+      await jest.advanceTimersByTimeAsync(1);
+      await second;
+      expect(heldAtCall).toEqual([true, true]);
+      unsubscribe();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('S2: a load that ends on an error status tells the listener, with no source', async () => {
+    jest.useFakeTimers();
+    try {
+      const {service, player} = makeService();
+      const url = 'https://cdn.example.test/missing.mp3';
+      const heldAtCall: boolean[] = [];
+      const unsubscribe = service.addSourceListener(u =>
+        heldAtCall.push(service.holdsSource(u)),
+      );
+      player.replace.mockImplementationOnce(async () => {
+        setTimeout(() => player.simulateErrorStatus(), 50);
+      });
+
+      const load = service.loadTrack(url);
+      load.catch(() => undefined);
+      await jest.advanceTimersByTimeAsync(60);
+
+      expect(heldAtCall).toEqual([false]);
+      expect(service.runningLoad(url)).toBeNull();
+      unsubscribe();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('S3: a listener that throws does not break the load; an unsubscribed listener hears nothing', async () => {
+    jest.useFakeTimers();
+    try {
+      const {service, player} = makeService();
+      const url = 'https://cdn.example.test/a.mp3';
+      const heard = jest.fn();
+      const unsubscribe = service.addSourceListener(heard);
+      unsubscribe();
+      const unsubscribeThrowing = service.addSourceListener(() => {
+        throw new Error('listener bug');
+      });
+      player.replace.mockImplementationOnce(async () => {
+        setTimeout(() => player.simulateLoaded(60), 0);
+      });
+
+      const load = service.loadTrack(url);
+      await jest.advanceTimersByTimeAsync(1);
+      await expect(load).resolves.toBeUndefined();
+
+      expect(service.holdsSource(url)).toBe(true);
+      expect(heard).not.toHaveBeenCalled();
+      unsubscribeThrowing();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});

@@ -219,7 +219,14 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   const styles = createSharedStyles(theme);
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
-  const {height: screenHeight, width: screenWidth} = useWindowDimensions();
+  const {height: screenHeight, width: windowWidth} = useWindowDimensions();
+  // @ai Qariah (TECH_DEBT #354): a page is as wide as the pager, not the window (the iPad sidebar).
+  // Under 1 pt of difference (Android float layout) keeps the window width, so a phone does not change.
+  const [pagerWidth, setPagerWidth] = useState(0);
+  const screenWidth =
+    pagerWidth > 0 && Math.abs(pagerWidth - windowWidth) >= 1
+      ? pagerWidth
+      : windowWidth;
   const navigation = useNavigation();
   const headerHeight = isGlass ? useHeaderHeight() : 0;
 
@@ -1030,6 +1037,19 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     return () => clearTimeout(t);
   }, [neighborsReady, initialTabIndex, screenWidth, scrollX, pagerOpacity]);
 
+  // @ai Qariah (TECH_DEBT #354): a new page width (the first pager layout, an iPad rotation)
+  // keeps the active page in view. Before the reveal, onContentSizeChange scrolls with the new width.
+  const lastPageWidthRef = useRef(screenWidth);
+  useEffect(() => {
+    if (lastPageWidthRef.current === screenWidth) return;
+    lastPageWidthRef.current = screenWidth;
+    if (!pagerScrolledRef.current) return;
+    const idx = tabs.findIndex(tab => tab.id === activeTabRef.current);
+    const targetX = (idx >= 0 ? idx : initialTabIndex) * screenWidth;
+    scrollX.setValue(targetX);
+    horizontalRef.current?.scrollTo({x: targetX, y: 0, animated: false});
+  }, [screenWidth, tabs, initialTabIndex, scrollX]);
+
   // @ai REPORT-ONLY surah-list stall watchdog (TECH_DEBT #243).
   useReciterProfileSurahsWatchdog({
     neighborsReady,
@@ -1253,6 +1273,8 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
             {/* When uploads is active, cap height to viewport so the tall rewayat pages */}
             {/* don't inflate the scrollable area with empty space */}
             <View
+              // @ai Qariah (TECH_DEBT #354): the page width comes from this layout.
+              onLayout={e => setPagerWidth(e.nativeEvent.layout.width)}
               style={
                 activeTab === 'uploads'
                   ? {height: contentMinHeight, overflow: 'hidden'}
@@ -1372,6 +1394,8 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                 numberOfLines={1}
                 ellipsizeMode="tail"
                 style={{
+                  // @ai Qariah (TECH_DEBT #351): the full row width, so Android cuts an RTL name at its end, not its start.
+                  alignSelf: 'stretch',
                   fontSize: moderateScale(16),
                   fontFamily: 'Manrope-Bold',
                   color: theme.colors.text,
