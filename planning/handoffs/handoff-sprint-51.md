@@ -2,8 +2,12 @@
 
 ## Status
 
-- PR [#700](https://github.com/omar-zarka/qariah-v2/pull/700) (draft): `sprint-51-qariah-release-set` → `qariah-main`. Not
-  merged: the owner merges it after GATE 2 (GitHub Actions starts no job until 2026-11-01; the gates ran locally).
+- PR [#700](https://github.com/omar-zarka/qariah-v2/pull/700): `sprint-51-qariah-release-set` → `qariah-main`, **MERGED
+  2026-10-28** with a merge commit (`7179314b`), after PR [#701](https://github.com/omar-zarka/qariah-v2/pull/701) (the 3718
+  fix set) merged into the sprint branch (`e6fc8184`). Owner approval 2026-10-28. The gates ran locally (GitHub Actions
+  starts no job until 2026-11-01).
+- **Public beta 3.2.2 (3747), 2026-10-28**, from `qariah-main` `7179314b`, QF production: see "Public beta 3.2.2 (3747)"
+  below. The Play global versionCode floor is now 3747.
 - Held apart: draft PR [#699](https://github.com/omar-zarka/qariah-v2/pull/699) (SEM-S3, the unused QF OAuth scopes;
   base: the sprint branch), until the owner's prelive sign-in.
 - Betas 3.2.2 (3718), built from `16372e7d`, QF prelive: TestFlight `com.qariah.app.beta`, Delivery UUID `bfd66063-7287-4104-ae64-11d9aabf15d8`; Play internal versionCode 3718, Edit `09834643063813610754` committed (no "NOT in review" warning). The Play global versionCode floor is now 3718.
@@ -30,11 +34,44 @@ the widget-font guard, the store-reply footer fix; ops-console PR #25 deployed; 
 - SEM-S3: PR #699 held. Upstream posts: none (drafts in `planning/upstream-drafts/`).
 - Sprint 52 (Bucket B of the inventory, §4.4) starts when #700 merges.
 
+## Public beta 3.2.2 (3747) (2026-10-28)
+
+Owner decision 2026-10-28: a public beta now; production after a few days if it looks good.
+
+- **Source:** `qariah-main` `7179314b` (Sprint 51 + the 3718 fix set), QF production. Review, gates and case results:
+  the retro addendum.
+- **Android:** Play **beta** (open testing) track, versionCode 3747, Edit `16785842217446428822` committed and sent for
+  review. AAB `~/qariah-releases/qariah-3.2.2-3747-7179314b.aab`, APK beside it. It goes live after Play review.
+- **iOS:** `scripts/ios-archive.sh --upload --public-beta` (bundle id `com.qariah.app`, the "PUBLIC BETA" icon, home-screen
+  name "Qariah PB"), Delivery UUID `d289d3af-4325-4cec-9a41-0a42e7c38479`; archive
+  `~/Library/Developer/Xcode/Archives/2026-10-28/Qariah-public-beta-3.2.2-3747.xcarchive` (3 widget fonts). The IPA has
+  only the `qariah` and `exp+qariah` URL schemes (LNK-07 step 1 checked on this IPA). TestFlight group "Public Beta":
+  the build is added, "What to Test" set, Beta App Review submitted 2026-10-28 (`WAITING_FOR_REVIEW`; TestFlight
+  notifies the testers when Apple approves it). The internal group "Qariah v2 Pre-prod" gets the build by itself.
+- **Source mirror:** `Qariah/mobile-app` `main` → `f7a5e15` (public; Gate 4 ✓). **Privacy policy:** qariah.org/privacy
+  "Last updated: October 21, 2026" covers the notifications; Sprints 50 and 51 and the fix set have no privacy impact.
+- **Fixed in 3747 (beyond 3718):** #220, #371, #374, #376, #377, #380, #384, PLY-13 (archived in `TECH_DEBT_ARCHIVE.md`,
+  "3718 fix set closes").
+
+Owner test cases for 3747 (the fix set, on the public beta; about 20 min): the Shuffle message (iOS, #220); Clear cache
+leaves no Control Center card (iOS, #371); a widget play button with the app closed (iOS, #374); a one-surah user
+playlist stops at its end (PLY-13); an iPad country page shows every column, in landscape too (#384, LST-08).
+Run on this build, because it is QF production on `com.qariah.app` (about 45 min, a real QF account): UPG-05 (TestFlight
+over the App Store app keeps the data), AUTH-04 with 51 or more notes, AUTH-07 (#256 edit in place), AUTH-10, RFL-02,
+RFL-03. Stage 3 soak: STB-01, STB-02 (2 h), STB-08; NTF-10 (two nights).
+
+Before production (`docs/operations/regression-test-plan.md` → "Production promotion gate"):
+- iOS needs a new archive with `--prod` (the clean icon and the name "Qariah"). TestFlight refuses a second 3747 for
+  3.2.2, so build it from a later `qariah-main` commit (the records PR adds commits) and say what changed since
+  `7179314b`. Run `node scripts/asc-phased-release.mjs status --require` before the version goes to review.
+- Android can promote the same AAB (3747) from beta to production with a staged rollout.
+- Lower the PostHog flag `playback_health` (id 883663) first: it targets builds 1941 and above.
+- Publish the source mirror again and check qariah.org/privacy at the production release.
+
 ## Owner decisions (GATE 2)
 
-1. **PLY-13:** a one-item user playlist continues to the next surah (the app cannot tell it from a single surah play;
-   other playlists stop). Keep, or stop it?
-2. **Merge PR #700** (after your look at the betas) — a merge commit, never squash.
+1. ~~**PLY-13:**~~ Decided 2026-10-26: stop, like other playlists. Done in the fix set.
+2. ~~**Merge PR #700**~~ Done 2026-10-28 (`7179314b`).
 3. **SEM-S3 (PR #699):** sign in on a prelive beta (the consent screen lists 9 fewer scopes), create/edit/publish a
    note, edit the reflection, favorite a reciter; then merge #699.
 4. **Upstream texts:** approve `planning/upstream-drafts/roundup-380.md` (the wave-2 task posts it when wave 1 merges;
@@ -51,7 +88,8 @@ the widget-font guard, the store-reply footer fix; ops-console PR #25 deployed; 
 
 1. Bucket B of the inventory (§4.4): #192, #215, #216, #221, #196, #222, #154, #164, #247, #290, #347, #264, #266, #214,
    #279, #288, #352, #291, #80, #305, #325, #260; #341 (after this beta, the first internal beta with the #289 move).
-2. From this sprint: #371 (iOS Control Center, native patch), #372 (iPad open sheet on a turn), #373, #363–#370.
+2. From this sprint: #372 (iPad open sheet on a turn), #373, #363–#370; from the fix set: #378, #379, #381, #382, #383,
+   #386 (the #377 insets in an Arabic reader, from the review).
 3. Carried: #308 review, #324 (iOS background run), #300, #294, the upstream wave 3 (§4.5 drafts + #35 reasons +
    RFC-024 if Osman says yes), server push (Phase 2) only with retention data, #233 after a `qariah-main` production
    release.

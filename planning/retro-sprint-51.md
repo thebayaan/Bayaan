@@ -87,3 +87,48 @@ no setting).
 6. **Parallel device lanes eat disk.** One lane's own DerivedData (9 GB) and the Gradle transforms took the disk from
    47 GB to 12 GB. Check `df` before a device lane, and remove each merged lane worktree at once.
 7. **The publish guard reads `-f` next to `git push` as a force-push.** Keep `rm -f` and `git push` in separate commands.
+
+## Addendum — the 3718 fix set and the public beta 3.2.2 (3747) (2026-10-26 to 2026-10-28)
+
+**Outcome.** Testing of the 3718 betas found nine fixes, which landed on `qariah/3718-fixes` (PR #701):
+- #220: the Shuffle message on iOS.
+- #371: Clear cache removes the iOS remote command targets.
+- #374: a widget play button starts a stopped app.
+- #376: List + Vertical keeps its page at a restore.
+- #377: the Android landscape page stays clear of the navigation bar.
+- PLY-13: a one-surah user playlist stops at its end.
+- #380: a side-to-side drag on the progress bar seeks on Android. This took two commits.
+- #384: the iPad grid measures its own width.
+
+The owner run of 3718 passed 4 of 4 on the iPhone. The owner approved the merges and a public beta (2026-10-28). PR #701 merged into the Sprint 51 branch (`e6fc8184`), then PR #700 into `qariah-main` (`7179314b`). Both merges are merge commits.
+
+**Review (Step 2).** A `feature-dev:code-reviewer` pass over the whole fix set found no High finding. It found two Medium and two Low findings:
+- PLY-13 missed the playlist widget command and a CarPlay or Android Auto user playlist. Fixed in `0df66b50`; 2 of 3 new tests fail without the fix. Neither path reaches users today: Qariah ships no Library Shelf widget, and CarPlay and Android Auto wait for approvals.
+- The #377 insets can land on the wrong side in an Arabic (RTL) reader tree. Deferred to Sprint 52 as #386, with the List + Vertical gap (Low).
+- No test checked the #380 pan offsets. Fixed: the PlayerContent test now asserts them.
+
+No `/security-review` ran. The fix set touches no auth, secret, signing or external-state code.
+
+**Verification.** Tier 1: the local CI passed 7 of 7 on `3ec3dc64` (the PR head) and on `7179314b` (`qariah-main`, with the `*.alldbs` suites). GitHub Actions starts no job until 2026-11-01. Tier 2 ran on the release builds of `7179314b`, 3.2.2 (3747), QF production.
+
+| Case | Android (Pixel 3, release APK) | iOS (test iPhone, iOS 27, Release, telemetry off) |
+|---|---|---|
+| Stage 1 smoke (QP-01, QP-03, QP-04, QP-09) | 4/4 PASS | 4/4 PASS |
+| QP-05 play and pause | PASS (media session state 3) | PASS |
+| QP-06, QP-07 | — | PASS, PASS |
+| QP-08 Clear cache while playing | PASS (no session, no notification, no mini player; a new play works) | PASS (#371) |
+| #380 drag on the progress bar | PASS, 3 of 3 drags in each direction | — |
+| #114 single-rewayah profile rows | PASS (smoke 02) | — |
+| Logs | 0 FATAL, 0 underrun lines | 0 crash logs |
+
+Not run again on 3747, because each has a release-build PASS on 3736 or 3737 with the same code: #220 and #374 (the test iPhone), #376, #377 and PLY-13 in `PlaylistDetail` (the Pixel). The #384 check ran on the iPad (A16) simulator in portrait, with the branch JS in a 3367 Release app. Landscape and an Android tablet were not checked. BrowserStack: not run (no minutes). Evidence: `~/claude/.scratch/3718-fixes/public-beta/`, `~/claude/.scratch/3718-fixes/verify-384/`.
+
+**Regression suite (Step 6.5).** New catalog case LST-08 (the iPad grid, agent on the iPad simulator, by its steps). It has no flow: on the iOS 26 iPad simulator in landscape, Maestro could not tap or turn the device. No owner case became an agent case. The remaining owner cases need a password, a second account, headphones, or a person's ears.
+
+**Privacy impact:** none. No permission, data, SDK or App Group change.
+
+**Lessons.**
+1. **A JS-only device check needs no native build.** Export the bundle (`npx expo export:embed`), compile it with `hermesc`, copy it into a copy of an installed Release `.app`, re-sign the copy ad hoc, and install it again. The native layer must match: check `git diff <app commit> HEAD -- package.json patches/ modules/*/ios`.
+2. **An iOS 26 iPad simulator in landscape defeats Maestro.** Taps land in the wrong place, and `setOrientation` does not turn the device. Boot a second iPad simulator; it starts in portrait.
+3. **A gate check for telemetry must look for our DSN, not the Sentry host.** The Sentry SDK carries its own `ingest.sentry.io` constant (`diagnose-sdk`). Search the bundle for our DSN's org id instead.
+4. **The Android Clear-cache dialog button is "CLEAR".** Maestro text is full-match and case-insensitive, so `tapOn: "Clear"` hits the screen's own Clear button first. Tap the dialog button by its id or its position.
