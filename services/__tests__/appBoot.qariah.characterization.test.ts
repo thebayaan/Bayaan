@@ -118,6 +118,10 @@ jest.mock('@/services/diagnostics/diagnostics', () => ({
 jest.mock('@/services/audio/ExpoAudioService', () => ({
   expoAudioService: {initialize: mockAsync('expoAudio.initialize')},
 }));
+// @ai TECH_DEBT #287: Sentry for a car-first process.
+jest.mock('@/services/diagnostics/sentryInit', () => ({
+  initSentryForCarRoot: () => mockRecord('sentry.carRootInit'),
+}));
 jest.mock('@/services/dataService', () => ({
   getAllReciters: mockAsync('catalog.getAllReciters'),
   refetchCatalogToVersion: jest.fn(),
@@ -704,6 +708,34 @@ describe('the boot sentinel and the Android Auto root (Sprint 46 review)', () =>
     await boot('car');
     await settle();
     expect(sentinelCalls()).toEqual([]);
+  });
+
+  // @ai TECH_DEBT #287: a car-first process never loads app/_layout.tsx.
+  it('a car-first boot inits Sentry first, once', async () => {
+    const {boot} = freshPair();
+    await boot('car');
+    await boot('car'); // The same runtime: the boot runs once.
+    await settle();
+    expect(mockCalls.filter(c => c === 'sentry.carRootInit')).toHaveLength(1);
+    expect(mockCalls[0]).toBe('sentry.carRootInit');
+  });
+
+  it('(safety) a phone boot does not init Sentry here (app/_layout.tsx does), also when the car root mounts during it', async () => {
+    const {boot} = freshPair();
+    const running = boot();
+    void boot('car');
+    await running;
+    await settle();
+    expect(mockCalls).not.toContain('sentry.carRootInit');
+  });
+
+  it('(safety) a throw in the car Sentry init does not stop the car boot', async () => {
+    mockThrowAt.add('sentry.carRootInit');
+    const {boot} = freshPair();
+    await boot('car');
+    await settle();
+    expect(mockCalls).toContain('sentry.carRootInit');
+    expect(mockCalls).toContain('restoreSession');
   });
 
   it('keeps the phone sentinel when the car root mounts during a phone boot', async () => {

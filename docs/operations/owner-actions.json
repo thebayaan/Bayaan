@@ -63,15 +63,29 @@
       "phase": "0.4",
       "notBefore": null,
       "check": "unclaimed-builds",
-      "promptWhenDue": "Build {build} has no fix record yet. The Mac loop records it itself (triage-loop Step 1.6); nothing for Omar to do.",
+      "promptWhenDue": "Build {build} has no fix record yet. Post-sprint Step 14b records it when a sprint closes, and triage-loop Step 1.6 records it by hand; nothing for Omar to do.",
       "doneWhen": "Each build in engagement.buildsToWatch above both production builds has an issue labelled fixed-in:<build>, a row under Fixed in build in docs/operations/triage-state.md, or an entry in noFixBuilds.",
       "noFixBuilds": [
         "1726",
-        "2027"
+        "2027",
+        "2579",
+        "2877",
+        "2881",
+        "3369",
+        "3371",
+        "3490",
+        "3506"
       ],
       "noFixNotes": {
         "1726": "2026-09-27: beta 3.2.1 (1726) from release/3.2.0-pre-sdk56 (fee54a65, 2026-08-26). Its fixes (no-audio root cause, debug ID) came from direct user reports; no commit carries a Refs line and no GitHub issue exists for them. Superseded by later betas.",
-        "2027": "2026-09-28: Android hotfix 3.2.1 (2027) from hotfix/3.2.0-anr-splash (b5b032f9), in Play production at 20% since 2026-09-28. Its fix (non-blocking splash v2, TECH_DEBT #223) targets the 32 'No focused window' ANR issues of incident #187. Those already carry fixed-in:1975 + behind-flag:nonblocking_splash, and stamp-fixed-in keeps the lower build, so no issue can carry fixed-in:2027. PR #506 has no Refs line; stamp-fixed-in --build=2027 --pr=506 stamped 0."
+        "2027": "2026-09-28: Android hotfix 3.2.1 (2027) from hotfix/3.2.0-anr-splash (b5b032f9), in Play production at 20% since 2026-09-28. Its fix (non-blocking splash v2, TECH_DEBT #223) targets the 32 'No focused window' ANR issues of incident #187. Those already carry fixed-in:1975 + behind-flag:nonblocking_splash, and stamp-fixed-in keeps the lower build, so no issue can carry fixed-in:2027. PR #506 has no Refs line; stamp-fixed-in --build=2027 --pr=506 stamped 0.",
+        "2579": "2026-10-25: internal beta 3.2.2 (2579) from f6f8df93 (Sprint 45 follow-up, 2026-10-17). It carries the iOS Mushaf rotation stage (TECH_DEBT #263; GitHub issue #263 is an unrelated Sentry issue). No commit between 2562 and 2579 has a Refs line, and handoff-sprint-45 names no GitHub issue for it.",
+        "2877": "2026-10-25: Android internal beta 3.2.2 (2877) from 7d5b5ec6 (Sprint 46, Pass B: CarPlay, Android Auto, widgets). handoff-sprint-46 (Fixed-in stamp): no Sprint 46 commit or PR refers to a GitHub issue; its Refs lines name TECH_DEBT rows (#250, #258, #259, #265, #267), and stamp-fixed-in would read them as issue numbers.",
+        "2881": "2026-10-25: TestFlight beta 3.2.2 (2881) from f2120f29, the Sprint 46 tip. Its code is identical to 7d5b5ec6 (build 2877), so the 2877 reason applies.",
+        "3369": "2026-10-25: internal beta 3.2.2 (3369) from e42e6d1b (PR #656, owner requests of 2026-10-20: the Newly Added Recitations row and the notification card). PR #656 has no linked issue and no Refs line.",
+        "3371": "2026-10-25: public beta 3.2.2 (3371) from qariah-main 58993c58, the PR #656 merge. It has the code of 3369 with the production config, so the 3369 reason applies.",
+        "3490": "2026-10-25: internal beta 3.2.2 (3490) from 28ee3e00 (Sprint 50). handoff-sprint-50 (Stamp): the build fixes no filed GitHub issue; its fixes are TECH_DEBT rows and defects that the iPhone driver found. The one Refs line in the range (Refs #324, 74944a63) names TECH_DEBT #324 in a docs commit; GitHub issue #324 is an unrelated Play ANR.",
+        "3506": "2026-10-25: public beta 3.2.2 (3506) from qariah-main 2f94cecb (Sprint 50 plus TECH_DEBT #289, the beta App Group). No commit between 3490 and 3506 has a Refs line, and TECH_DEBT #289 has no GitHub issue (GitHub issue #289 is an unrelated Play ANR)."
       }
     },
     {

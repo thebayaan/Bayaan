@@ -44,6 +44,12 @@ delete it) once its fix lands + verifies.
 `#<num> — fixed-in:<versionCode> — <what fixed it>`. The `close-on-fix` pass closes
 these once the signal is quiet on builds ≥ that versionCode (and reopens on a newer-build recurrence).
 
+- #532 — fixed-in:3718 — a surah's reciter list shows complete recitations first (Sprint 51, PR #700); internal beta 3.2.2 (3718). Close at production via prod-close.mjs.
+- #535 — fixed-in:3718 — the English UI says "Qariah(s)" (Sprint 51); the Arabic word waits for the reviewer (TECH_DEBT #308). Close at production.
+- #555 — fixed-in:3718 — a curated-playlist surah opens its reciter list (Sprint 51). Close at production.
+- #557 — fixed-in:3718 — a one-reciter run of surahs continues with the next surah by the same reciter; playlists stop (Sprint 51). Close at production.
+- #680 — fixed-in:3718 — "Arabic text only" is the first control of Mushaf Settings (Sprint 51). Close at production.
+- #603 — fixed-in:3718 — `boot-not-completed`, `playback-killed-in-background`, `screen-content-stalled` and `reciter-profile-surahs-stalled` pass `fingerprint: [message]` (`c7571290`). QARIAHV2-1V held only lab and internal-beta events; the production signal stays on #122 / #187. **Sentry note:** from 3718 these four messages open NEW Sentry issues; the old ones (QARIAHV2-W / #122 for `boot-not-completed`, #213 for `playback-killed-in-background`) stop receiving events from 3718 on — compare across both ids.
 - #637 — fixed-in:3358 — upstream-sync conflicts covered by the Sprint 48 absorption of `5a813e23` (PR #653)
 - #533 — fixed-in:3358 — "Newly Added" lists recitations, newest first (PR #653, Sprint 48 S48.3)
 - #534 — fixed-in:3358 — "Trending This Week" removed by owner decision 2026-10-18 (PR #653, Sprint 48 S48.1)

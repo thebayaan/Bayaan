@@ -3,6 +3,11 @@ const versionInfo = require('./scripts/generate-version');
 // Qariah: app identity (config/branding.js, RFC-007) and the iOS App Group rule (TECH_DEBT #289).
 const branding = require('./config/branding');
 const {appGroupForBundleId} = require('./config/iosAppGroup');
+const {
+  ARCHIVE_BUNDLE_ID_ENV,
+  OAUTH_CALLBACK_SCHEME,
+  urlSchemeForBundleId,
+} = require('./config/appUrlScheme');
 
 // Get version string
 const getVersionString = () => versionInfo.semanticVersion;
@@ -25,9 +30,17 @@ const ASSOCIATED_DOMAIN =
 const PRIVACY_POLICY_URL =
   process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL ?? branding.privacyUrl;
 
-// The OAuth callback scheme (`com.qariah.app:/quranoauth2redirect`). Android needs it as an app scheme.
-// On iOS it breaks ASWebAuthenticationSession, so withIosRemoveOAuthCallbackScheme.js strips it there.
-const OAUTH_CALLBACK_SCHEME = 'com.qariah.app';
+// The OAuth callback scheme (`com.qariah.app:/quranoauth2redirect`, config/appUrlScheme.js). Android needs it as an
+// app scheme. On iOS it breaks ASWebAuthenticationSession, so withIosRemoveOAuthCallbackScheme.js strips it there.
+
+// @ai Qariah (TECH_DEBT #342): the app's own scheme. Only scripts/qariah-ios-archive.sh sets ARCHIVE_BUNDLE_ID_ENV
+// (the internal beta gets `qariah-beta`), so the embedded app config names the scheme of that app. Unset: `qariah`.
+// Do not set it for a prebuild: the committed ios/ and android/ trees keep the production scheme.
+const APP_URL_SCHEME = urlSchemeForBundleId(
+  process.env[ARCHIVE_BUNDLE_ID_ENV] || branding.bundleId.ios,
+  branding.bundleId.ios,
+  branding.urlScheme,
+);
 
 // Qariah (TECH_DEBT #289): the App Group of the app, share extension and widget. ios-archive.sh --beta swaps it.
 const IOS_APP_GROUP = appGroupForBundleId(branding.bundleId.ios);
@@ -37,7 +50,7 @@ module.exports = {
   expo: {
     name: branding.appName,
     slug: branding.appSlug,
-    scheme: [branding.urlScheme, OAUTH_CALLBACK_SCHEME],
+    scheme: [APP_URL_SCHEME, OAUTH_CALLBACK_SCHEME],
     version: getVersionString(),
     orientation: 'portrait',
     cli: {
@@ -282,7 +295,7 @@ module.exports = {
       // Qariah (ANR WS-C, H1): Android non-blocking boot splash and lab BuildConfig.
       './withNonBlockingSplash.js',
       // Qariah: no CarPlay audio entitlement until Apple grants it, and Siri off (owner decisions O1, O2).
-      // withBayaanWidgets reads scheme[0], so `scheme` must keep branding.urlScheme first.
+      // withBayaanWidgets reads scheme[0], so `scheme` must keep the app scheme (APP_URL_SCHEME) first.
       [
         './plugins/withBayaanCar.js',
         {carPlayAudioEntitlement: false, siri: false},

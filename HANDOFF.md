@@ -8,16 +8,16 @@ This file is the stable pointer + cold-start bootstrap. Per-sprint handoff bodie
 
 ## Latest handoff
 
-> **Updated 2026-10-22.** The newest handoff is Sprint 50 (an agent drives the physical test iPhone): [`planning/handoffs/handoff-sprint-50.md`](./planning/handoffs/handoff-sprint-50.md). Its PR [#668](https://github.com/omar-zarka/qariah-v2/pull/668) MERGED 2026-10-23 (`6af73748`). Sprint 49 (the follow-along beta) never merges; its records PR #662 is a draft on hold. The Sprint 48 handoff (`planning/handoffs/handoff-sprint-48.md`) is on `qariah-main`. For the production state, read "Last updated" in `CLAUDE.md` first.
+> **Updated 2026-10-26.** The newest handoff is Sprint 51 (the release set): [`planning/handoffs/handoff-sprint-51.md`](./planning/handoffs/handoff-sprint-51.md). Its PR [#700](https://github.com/omar-zarka/qariah-v2/pull/700) is open (draft), for the owner after GATE 2. Sprint 52 is Bucket B of `planning/sprint-51-backlog-inventory.md` (§4.4). For the production state, read "Last updated" in `CLAUDE.md` first.
 
 ### Deferred to the next sprint (carryover — primary scope input)
 
-> **Updated 2026-10-22 (Sprint 50 close).** The full pickup list, with the owner items, is "Deferred to Sprint 51" in [`planning/handoffs/handoff-sprint-50.md`](./planning/handoffs/handoff-sprint-50.md). Remove an item here when a sprint closes it.
+> **Updated 2026-10-26 (Sprint 51 close).** The full list is "Deferred to Sprint 52" in [`planning/handoffs/handoff-sprint-51.md`](./planning/handoffs/handoff-sprint-51.md). Remove an item here when a sprint closes it.
 
-- **Owner first (GATE 2 of Sprint 50):** #289 is on branch `qariah/289-beta-app-group` (the portal step is done, the data move passed on the iPhone); merge and deploy qariah-ops-console PR #21; test the 3490 betas (owner cases in the handoff).
-- **Bucket A:** #340, #344, #351; #341 after the first beta release that moves the #289 data.
-- **Still owed from Sprints 47–48:** #308 (the native-speaker review), #324 (the iOS background run), #300, #305, #291, #294, the upstream candidates.
-- **Later:** #352 (driver speed), #339, #342, #343, #345–#350, #325, #327–#329, #309; server push (Phase 2) only if Phase 1 moves retention; #516 share links; the tester requests #531, #532, #535, #555, #557; #233 after a `qariah-main` production release.
+- **Owner first (GATE 2 of Sprint 51):** merge PR #700; the SEM-S3 prelive sign-in, then PR #699; merge Qariah/qariah-landingpage#8; approve the three upstream texts in `planning/upstream-drafts/`; the #308 review pack; the owner cases of 3.2.2 (3718).
+- **Sprint 52 (Bucket B):** #192, #215, #216, #221, #196, #222, #154, #164, #247, #290, #347, #264, #266, #214, #279, #288, #352, #291, #80, #305, #325, #260; #341 (after 3718).
+- **From Sprint 51:** #371 (iOS Control Center, native), #372, #373, #363–#370.
+- **Carried:** #324, #300, #294, the upstream wave 3, server push only with retention data, #233 after a `qariah-main` production release.
 
 ## Cold-start bootstrap
 

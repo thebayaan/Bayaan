@@ -10,7 +10,7 @@ targets/widgets/_shared/Localizable.xcstrings",Pauses the recitation playing in 
 5,"2. iOS App Intent strings (Qariah wording, RFC-021 seam)","Play or Pause Bayaan
 targets/widgets/_shared/Localizable.xcstrings",Play or Pause Qariah,تشغيل قارئة أو إيقافها مؤقتًا,"Control Center control title; keep it short. Alternative: ""تشغيل/إيقاف قارئة""",medium,,
 6,"2. iOS App Intent strings (Qariah wording, RFC-021 seam)","Plays a surah in Bayaan with your default reciter.
-targets/widgets/_shared/Localizable.xcstrings",Plays a surah in Qariah with your default reciter.,يشغّل سورة في تطبيق قارئة بصوت قارئتك الافتراضية.,"Shortcuts description. Feminine ""قارئتك الافتراضية""",high,,
+targets/widgets/_shared/Localizable.xcstrings",Plays a surah in Qariah with your default qariah.,يشغّل سورة في تطبيق قارئة بصوت قارئتك الافتراضية.,"Shortcuts description. Feminine ""قارئتك الافتراضية""",high,,
 7,"2. iOS App Intent strings (Qariah wording, RFC-021 seam)","Resumes your recitation in Bayaan, or plays your most recent surah.
 targets/widgets/_shared/Localizable.xcstrings","Resumes your recitation in Qariah, or plays your most recent surah.",يستأنف التلاوة التي كنت تستمع إليها في تطبيق قارئة، أو يشغّل آخر سورة استمعت إليها.,Shortcuts description,high,,
 8,3. Android widget strings Qariah generates,"bayaan_widget_now_label

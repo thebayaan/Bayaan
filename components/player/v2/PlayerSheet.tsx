@@ -33,6 +33,10 @@ import {TabletPlayerReciterColumn} from '@/components/tablet/TabletPlayerReciter
 import {TabletPlayerControlsColumn} from '@/components/tablet/TabletPlayerControlsColumn';
 import {isFeatureEnabled} from '@/config/featureFlags';
 
+// @ai Qariah: the sheet pan starts after 10 px up or down and fails after 10 px to the side.
+const SHEET_PAN_ACTIVE_Y: [number, number] = [-10, 10];
+const SHEET_PAN_FAIL_X: [number, number] = [-10, 10];
+
 export const PlayerSheet = () => {
   const {theme} = useTheme();
   const {isTablet, orientation} = useResponsive();
@@ -380,6 +384,9 @@ export const PlayerSheet = () => {
         animateOnMount={false}
         handleComponent={renderHandleComponent}
         enableContentPanningGesture
+        // @ai Qariah: a side-to-side drag stays with the progress bar; only a vertical drag moves the sheet.
+        activeOffsetY={SHEET_PAN_ACTIVE_Y}
+        failOffsetX={SHEET_PAN_FAIL_X}
         enableOverDrag={false}
         // @ai gorhom makes the sheet ONE accessibility element by default: expose the controls.
         accessible={false}
