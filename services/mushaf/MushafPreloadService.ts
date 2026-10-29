@@ -13,6 +13,7 @@ import {
   type RewayahId,
 } from '@/store/mushafSettingsStore';
 import {migratePersistedId} from '@/services/rewayah/RewayahIdentity';
+import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai
 
 // @ai-start
 const FONT_ASSETS: Record<string, number> = {
@@ -158,13 +159,20 @@ class MushafPreloadService {
         );
       }
 
+      // @ai-start
+      // Qariah (Lite mode plan, step 3): the fonts need no DK data, so they
+      // load while the data loads (loadSkiaFonts handles its own errors).
+      bootMark('mushaf:load-start');
+      const fonts = this.loadSkiaFonts().then(() => bootMark('mushaf:fonts'));
+      // @ai-end
       // DK data must be ready first; page lines are needed for layout computation
       await digitalKhattDataService.initialize();
+      bootMark('mushaf:words'); // @ai
 
       // Hafs (the service's starting rewayah) commits without a change event.
       this._loadDiffsFor(digitalKhattDataService.rewayah);
 
-      await this.loadSkiaFonts();
+      await fonts; // @ai
 
       // `loadSkiaFonts` swallows its own errors and leaves `_fontMgr` null on
       // failure. Treat a null fontMgr after the load completes as a failure

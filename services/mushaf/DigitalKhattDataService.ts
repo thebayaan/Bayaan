@@ -458,12 +458,6 @@ interface WordRow {
   location: string;
 }
 
-interface WordsData {
-  wordsById: Map<number, string>;
-  wordInfoById: Map<number, DKWordInfo>;
-  verseWords: Map<string, DKWordInfo[]>;
-}
-
 interface LayoutData {
   pageLines: Map<number, DKLine[]>;
   surahStartPages: Record<number, number>;
@@ -476,7 +470,7 @@ interface LayoutData {
 
 interface MainSnapshot {
   rewayah: RewayahId;
-  words: WordsData;
+  words: WordStore; // @ai: read on demand (WordStore)
   // null: the active layout is reused (same layout DB copy).
   layout: LayoutData | null;
   layoutDbName: string;
@@ -501,97 +495,9 @@ function parseWordInfo(row: WordRow): DKWordInfo | null {
   };
 }
 
-function groupByVerse(infos: Iterable<DKWordInfo>): Map<string, DKWordInfo[]> {
-  const byVerse = new Map<string, DKWordInfo[]>();
-  for (const info of infos) {
-    const existing = byVerse.get(info.verseKey);
-    if (existing) existing.push(info);
-    else byVerse.set(info.verseKey, [info]);
-  }
-  for (const words of byVerse.values()) {
-    words.sort((a, b) => a.wordPositionInVerse - b.wordPositionInVerse);
-  }
-  return byVerse;
-}
-
-// @ai-start
-// Qariah (A10s plan F1): the words load gives the JS thread back often. On a
-// Samsung A10s (Android 10, 32-bit, 2 GB RAM), one read of all 83,668 rows
-// and the word maps built from it held the JS thread for about 6.7 s in one
-// piece; the SQLite read itself ran on an IO thread for 1.8 s. So the table
-// is read in rowid pages of WORDS_PAGE_ROWS rows, and the builds yield to the
-// event loop whenever a slice has run SLICE_MS. A page is a rowid range: `id`
-// has no index, and rowid order is the order of the old single read in every
-// bundled words database.
-export const WORDS_PAGE_ROWS = 2000;
-const SLICE_MS = 40;
-
-/** Lets queued native calls, timers and touches run. */
-const yieldToEventLoop = (): Promise<void> =>
-  new Promise(resolve => setTimeout(resolve, 0));
-
-/** A yield point that gives the thread back once a slice has run SLICE_MS. */
-function createSlicer(): () => Promise<void> {
-  let sliceStart = Date.now();
-  return async () => {
-    if (Date.now() - sliceStart < SLICE_MS) return;
-    await yieldToEventLoop();
-    sliceStart = Date.now();
-  };
-}
-
-/** groupByVerse in slices (the main load; 83,668 words, 6,236 verses). */
-async function groupByVerseSliced(
-  infos: Iterable<DKWordInfo>,
-  slice: () => Promise<void>,
-): Promise<Map<string, DKWordInfo[]>> {
-  const byVerse = new Map<string, DKWordInfo[]>();
-  let n = 0;
-  for (const info of infos) {
-    const existing = byVerse.get(info.verseKey);
-    if (existing) existing.push(info);
-    else byVerse.set(info.verseKey, [info]);
-    if ((++n & 255) === 0) await slice();
-  }
-  for (const words of byVerse.values()) {
-    words.sort((a, b) => a.wordPositionInVerse - b.wordPositionInVerse);
-    if ((++n & 255) === 0) await slice();
-  }
-  return byVerse;
-}
-// @ai-end
-
-// @ai Qariah (A10s plan F1): async and sliced (createSlicer above).
-async function buildWordsData(rows: readonly WordRow[]): Promise<WordsData> {
-  const slice = createSlicer();
-  const wordsById = new Map<number, string>();
-  const wordInfoById = new Map<number, DKWordInfo>();
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    wordsById.set(row.id, row.text);
-    const info = parseWordInfo(row);
-    if (info) wordInfoById.set(row.id, info);
-    if ((i & 255) === 255) await slice();
-  }
-  return {
-    wordsById,
-    wordInfoById,
-    verseWords: await groupByVerseSliced(wordInfoById.values(), slice),
-  };
-}
-
-function buildVerseWords(rows: readonly WordRow[]): Map<string, DKWordInfo[]> {
-  const infos: DKWordInfo[] = [];
-  for (const row of rows) {
-    const info = parseWordInfo(row);
-    if (info) infos.push(info);
-  }
-  return groupByVerse(infos);
-}
-
 function buildLayoutData(
   rows: readonly DKLine[],
-  wordInfoById: ReadonlyMap<number, DKWordInfo>,
+  surahOfWord: (wordId: number) => number | undefined, // @ai: WordStore
 ): LayoutData {
   const pageLines = new Map<number, DKLine[]>();
   const surahStartPages: Record<number, number> = {};
@@ -608,9 +514,7 @@ function buildLayoutData(
   // surah to the page where its actual verse content begins.
   for (const row of rows) {
     if (row.line_type !== 'ayah') continue;
-    const info = wordInfoById.get(row.first_word_id);
-    if (!info) continue;
-    const surahId = parseInt(info.verseKey.split(':')[0], 10);
+    const surahId = surahOfWord(row.first_word_id); // @ai
     if (surahId && !surahStartPages[surahId]) {
       surahStartPages[surahId] = row.page_number;
     }
@@ -663,56 +567,264 @@ async function hasTable(
   return row != null;
 }
 
-export async function readWordRows(
-  db: SQLite.SQLiteDatabase,
-): Promise<WordRow[]> {
-  // @ai-start
-  const rows: WordRow[] = [];
-  let afterRowid = 0;
-  for (;;) {
-    // LIMIT is a literal: a bound number can arrive as a double (iOS, the
-    // jest driver), and SQLite rejects a double LIMIT ("datatype mismatch").
-    // `rid` names the rowid also in a table whose INTEGER PRIMARY KEY takes
-    // the rowid's place (there `rowid` would come back as that column).
-    const page = await db.getAllAsync<WordRow & {rid?: number}>(
-      `SELECT rowid AS rid, id, text, location FROM words WHERE rowid > ? ORDER BY rowid LIMIT ${WORDS_PAGE_ROWS};`,
-      [afterRowid],
-    );
-    for (const row of page) rows.push(row);
-    if (page.length < WORDS_PAGE_ROWS) break;
-    const lastRid = page[page.length - 1].rid;
-    if (typeof lastRid !== 'number') {
-      throw new Error('words page has no rowid');
-    }
-    afterRowid = lastRid;
-    await yieldToEventLoop();
-  }
-  // A short read must fail like a damaged copy, never drop words.
-  const total = await db
-    .getFirstAsync<{n: number}>('SELECT COUNT(*) AS n FROM words;')
-    .catch(() => null);
-  if (typeof total?.n === 'number' && total.n !== rows.length) {
-    throw new Error(`words read ${rows.length} of ${total.n} rows`);
-  }
-  // @ai-end
-  if (rows.length === 0) throw new Error('words table is empty');
-  // @ai-start
-  // A damaged copy (e.g. cut short inside its last page) can still return
-  // every row, some with NULL fields. Reject it here, inside the read, so the
-  // copy is deleted, re-imported and read again instead of failing (or
-  // dropping a word) later.
-  for (const row of rows) {
-    if (
-      typeof row.id !== 'number' ||
-      typeof row.location !== 'string' ||
-      typeof row.text !== 'string'
-    ) {
-      throw new Error(`words table has a malformed row (id ${row.id})`);
-    }
-  }
-  // @ai-end
-  return rows;
+// @ai-start
+// Qariah (Lite mode plan, step 3; planning/lite-mode-design.md, section 7f):
+// the words are read when a page or a verse needs them, not all at load.
+// Building all 83,668 words into maps took about 12 s on a Samsung A10s
+// before the first page could show, at every launch. A load now reads only
+// a verse index (one native GROUP BY: the first and last word id of each of
+// the 6,236 verses) after native integrity counts, and keeps the connection
+// open. A getter reads the WORD_CHUNK ids around a word with getAllSync, so
+// every getter stays synchronous. In every bundled words DB the ids run
+// 1..83,668 and each verse is one id range (contract C1); the *.alldbs test
+// checks that, and that every getter gives what the old full build gave.
+const WORD_CHUNK = 2048;
+// Chunks kept per words DB (about 49k words; least recently used go first).
+const MAX_WORD_CHUNKS = 24;
+const MAX_VERSE_SLOTS = 1024;
+
+interface VerseIndex {
+  /** Verse keys ("2:255") in word-id order. */
+  keys: string[];
+  first: Int32Array;
+  last: Int32Array;
+  surah: Int32Array;
+  byKey: Map<string, number>;
 }
+
+interface WordChunk {
+  start: number;
+  texts: (string | undefined)[];
+  infos: (DKWordInfo | undefined)[];
+}
+
+/** Integrity counts and the verse index of a words table. */
+async function readVerseIndex(db: SQLite.SQLiteDatabase): Promise<VerseIndex> {
+  const rows = await db.getAllAsync<{
+    surah: number;
+    ayah: number;
+    first: number;
+    last: number;
+  }>(
+    'SELECT surah, ayah, MIN(id) AS first, MAX(id) AS last FROM words GROUP BY surah, ayah ORDER BY first;',
+  );
+  // A damaged copy (cut short, NULL fields) must fail here, inside the read,
+  // so the copy is deleted, re-imported and read again (as the full read's
+  // row checks did).
+  const counts = await db.getFirstAsync<{
+    n: number;
+    ids: number;
+    texts: number;
+    locations: number;
+  }>(
+    'SELECT COUNT(*) AS n, COUNT(id) AS ids, COUNT(text) AS texts, COUNT(location) AS locations FROM words;',
+  );
+  if (!counts || !counts.n) throw new Error('words table is empty');
+  if (
+    counts.ids !== counts.n ||
+    counts.texts !== counts.n ||
+    counts.locations !== counts.n
+  ) {
+    throw new Error('words table has a malformed row');
+  }
+  const n = rows.length;
+  const index: VerseIndex = {
+    keys: new Array<string>(n),
+    first: new Int32Array(n),
+    last: new Int32Array(n),
+    surah: new Int32Array(n),
+    byKey: new Map(),
+  };
+  let previousLast = 0;
+  for (let i = 0; i < n; i++) {
+    const row = rows[i];
+    if (
+      !isWholeNumber(row.surah) ||
+      !isWholeNumber(row.ayah) ||
+      !isWholeNumber(row.first) ||
+      !isWholeNumber(row.last) ||
+      row.first <= previousLast ||
+      row.last < row.first
+    ) {
+      throw new Error(`words table has a malformed verse (row ${i})`);
+    }
+    const key = `${row.surah}:${row.ayah}`;
+    index.keys[i] = key;
+    index.first[i] = row.first;
+    index.last[i] = row.last;
+    index.surah[i] = row.surah;
+    index.byKey.set(key, i);
+    previousLast = row.last;
+  }
+  return index;
+}
+
+/** The index of the verse that holds `wordId`, or -1. */
+function verseIndexOfWord(index: VerseIndex, wordId: number): number {
+  let lo = 0;
+  let hi = index.keys.length - 1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (wordId < index.first[mid]) hi = mid - 1;
+    else if (wordId > index.last[mid]) lo = mid + 1;
+    else return mid;
+  }
+  return -1;
+}
+
+/**
+ * The words of one words DB, read on demand from an open connection. The
+ * service owns it: close() releases the connection (and the DB name's open
+ * count), after which every read returns nothing.
+ */
+class WordStore {
+  private chunks = new Map<number, WordChunk>();
+  private verseSlots = new Map<string, DKWordInfo[]>();
+  private closed = false;
+  private warned = false;
+
+  constructor(
+    readonly dbName: string,
+    private readonly db: SQLite.SQLiteDatabase,
+    readonly index: VerseIndex,
+    private readonly release: (
+      name: string,
+      db: SQLite.SQLiteDatabase,
+    ) => Promise<void>,
+  ) {}
+
+  get wordCount(): number {
+    const n = this.index.keys.length;
+    return n === 0 ? 0 : this.index.last[n - 1];
+  }
+
+  text(wordId: number): string {
+    const chunk = this.chunkFor(wordId);
+    return (chunk && chunk.texts[wordId - chunk.start]) || '';
+  }
+
+  info(wordId: number): DKWordInfo | undefined {
+    const chunk = this.chunkFor(wordId);
+    return chunk ? chunk.infos[wordId - chunk.start] : undefined;
+  }
+
+  /** The verse's slots (blank ones too) by word position, or undefined. */
+  verseWords(verseKey: string): DKWordInfo[] | undefined {
+    const cached = this.verseSlots.get(verseKey);
+    if (cached) {
+      this.verseSlots.delete(verseKey);
+      this.verseSlots.set(verseKey, cached);
+      return cached;
+    }
+    const i = this.index.byKey.get(verseKey);
+    if (i === undefined || this.closed) return undefined;
+    const slots: DKWordInfo[] = [];
+    for (let id = this.index.first[i]; id <= this.index.last[i]; id++) {
+      const info = this.info(id);
+      if (info && info.verseKey === verseKey) slots.push(info);
+    }
+    slots.sort((a, b) => a.wordPositionInVerse - b.wordPositionInVerse);
+    this.verseSlots.set(verseKey, slots);
+    if (this.verseSlots.size > MAX_VERSE_SLOTS) {
+      const oldest = this.verseSlots.keys().next().value;
+      if (oldest !== undefined) this.verseSlots.delete(oldest);
+    }
+    return slots;
+  }
+
+  /** The surah of the verse that holds `wordId`. */
+  surahOfWord(wordId: number): number | undefined {
+    const i = verseIndexOfWord(this.index, wordId);
+    return i < 0 ? undefined : this.index.surah[i];
+  }
+
+  close(): Promise<void> {
+    if (this.closed) return Promise.resolve();
+    this.closed = true;
+    this.chunks.clear();
+    this.verseSlots.clear();
+    return this.release(this.dbName, this.db);
+  }
+
+  private chunkFor(wordId: number): WordChunk | null {
+    if (!Number.isInteger(wordId) || wordId < 1) return null;
+    const k = Math.floor((wordId - 1) / WORD_CHUNK);
+    const hit = this.chunks.get(k);
+    if (hit) {
+      this.chunks.delete(k);
+      this.chunks.set(k, hit);
+      return hit;
+    }
+    if (this.closed) return null;
+    const start = k * WORD_CHUNK + 1;
+    let rows: WordRow[];
+    try {
+      rows = this.db.getAllSync<WordRow>(
+        'SELECT id, text, location FROM words WHERE id BETWEEN ? AND ?;',
+        [start, start + WORD_CHUNK - 1],
+      );
+    } catch (error) {
+      // Not cached: a later read tries again.
+      if (!this.warned) {
+        this.warned = true;
+        console.warn(
+          `[DigitalKhattDataService] Reading words from ${this.dbName} failed:`,
+          error,
+        );
+      }
+      return null;
+    }
+    const chunk: WordChunk = {
+      start,
+      texts: new Array(WORD_CHUNK),
+      infos: new Array(WORD_CHUNK),
+    };
+    for (const row of rows) {
+      const offset = Number(row.id) - start;
+      if (offset < 0 || offset >= WORD_CHUNK) continue;
+      chunk.texts[offset] = row.text;
+      chunk.infos[offset] = parseWordInfo(row) ?? undefined;
+    }
+    this.chunks.set(k, chunk);
+    if (this.chunks.size > MAX_WORD_CHUNKS) {
+      const oldest = this.chunks.keys().next().value;
+      if (oldest !== undefined) this.chunks.delete(oldest);
+    }
+    return chunk;
+  }
+}
+
+/** Verse key → the page of its first word (getPageForVerse). */
+function buildVerseToPage(
+  pageLines: ReadonlyMap<number, DKLine[]>,
+  index: VerseIndex,
+): Map<string, number> {
+  const lines: DKLine[] = [];
+  for (const pageRows of pageLines.values()) {
+    for (const line of pageRows) {
+      if (line.line_type === 'ayah') lines.push(line);
+    }
+  }
+  lines.sort((a, b) => a.first_word_id - b.first_word_id);
+  const verseToPage = new Map<string, number>();
+  for (let i = 0; i < index.keys.length; i++) {
+    const wordId = index.first[i];
+    let lo = 0;
+    let hi = lines.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const line = lines[mid];
+      if (wordId < line.first_word_id) hi = mid - 1;
+      else if (wordId > line.last_word_id) lo = mid + 1;
+      else {
+        verseToPage.set(index.keys[i], line.page_number);
+        break;
+      }
+    }
+  }
+  return verseToPage;
+}
+// @ai-end
 
 // @ai-start
 const LINE_TYPES: ReadonlySet<unknown> = new Set<DKLine['line_type']>([
@@ -731,7 +843,7 @@ async function readLayoutRows(db: SQLite.SQLiteDatabase): Promise<DKLine[]> {
   );
   if (rows.length === 0) throw new Error('pages table is empty');
   // @ai-start
-  // Same check as readWordRows: a damaged copy must not drop a line.
+  // Same check as readVerseIndex: a damaged copy must not drop a line.
   for (const row of rows) {
     if (
       !isWholeNumber(row.page_number) ||
@@ -770,9 +882,8 @@ const MAX_IDLE_SIDE_ENTRIES = 1;
 export class DigitalKhattDataService {
   // Main cache: the active rewayah (what the mushaf renders). Replaced as a
   // whole by swapMain(); never cleared or partially filled in place.
-  private wordsById: Map<number, string> = new Map();
-  private wordInfoById: Map<number, DKWordInfo> = new Map();
-  private verseWords: Map<string, DKWordInfo[]> = new Map();
+  // @ai: its words are a WordStore, read on demand.
+  private words: WordStore | null = null;
   private pageLines: Map<number, DKLine[]> = new Map();
   private surahStartPages: Record<number, number> = {};
   private pageToSurah: Record<number, number> = {};
@@ -790,8 +901,8 @@ export class DigitalKhattDataService {
   // Lets the player render text from a reciter's rewayah without mutating
   // currentRewayah (which the mushaf page follows). Populated lazily via
   // ensureRewayahLoaded(), plus the previously active rewayah after a switch.
-  // Each inner map mirrors `verseWords`.
-  private sideVerseWords: Map<RewayahId, Map<string, DKWordInfo[]>> = new Map();
+  // @ai: each entry is that rewayah's WordStore (an open connection).
+  private sideVerseWords: Map<RewayahId, WordStore> = new Map();
   private sideLoading: Map<RewayahId, Promise<void>> = new Map();
   private _initialized = false;
   private _initializing: Promise<void> | null = null;
@@ -1017,9 +1128,11 @@ export class DigitalKhattDataService {
     this.desiredRewayah = null;
     this._initialized = false;
     this._initializing = null;
-    this.wordsById = new Map();
-    this.wordInfoById = new Map();
-    this.verseWords = new Map();
+    // @ai-start
+    // Open words connections close before their files are deleted.
+    const stores = [this.words, ...this.sideVerseWords.values()];
+    this.words = null;
+    // @ai-end
     this.pageLines = new Map();
     this.surahStartPages = {};
     this.pageToSurah = {};
@@ -1033,6 +1146,7 @@ export class DigitalKhattDataService {
     this.sweptBases.clear();
     this.sweepsInFlight.clear(); // @ai
     this.verifiedCopies.clear(); // @ai
+    await Promise.all(stores.map(store => store?.close())); // @ai
 
     const currentByBase = getCurrentDbNamesByBase();
     const names = new Set<string>();
@@ -1216,11 +1330,21 @@ export class DigitalKhattDataService {
           failure = error;
         }
 
+        // @ai: a snapshot that is not committed releases its connection.
+        const discard = (): void => {
+          if (snapshot) this.releaseStore(snapshot.words);
+        };
         try {
           // resetDatabases ran meanwhile and already rejected the waiters.
-          if (epoch !== this.epoch) continue;
+          if (epoch !== this.epoch) {
+            discard(); // @ai
+            continue;
+          }
           // Superseded: the newer request's waiter is queued; loop to it.
-          if ((this.desiredRewayah ?? this.currentRewayah) !== target) continue;
+          if ((this.desiredRewayah ?? this.currentRewayah) !== target) {
+            discard(); // @ai
+            continue;
+          }
           if (!snapshot) {
             this.desiredRewayah = null;
             this.loadErrors.set(target, failure);
@@ -1240,6 +1364,7 @@ export class DigitalKhattDataService {
           // Mushaf 1440 pinned the store to Hafs while this load ran: never
           // commit another rewayah under the Hafs label; Hafs overtakes it.
           if (target !== 'hafs' && this.hafsPinned()) {
+            discard();
             this.followHafsPin();
             continue;
           }
@@ -1288,26 +1413,32 @@ export class DigitalKhattDataService {
       this._initialized &&
       this.activeLayoutDbName === layoutSpec.name &&
       this.pageLines.size > 0;
-    const [words, layoutRows] = await Promise.all([
-      // @ai-start
-      // Built inside the read: a copy whose rows cannot be used is deleted,
-      // re-imported and read again like any unreadable copy (as the side
-      // cache's read does).
-      this.readBundledDb(wordsSpec, async db =>
-        buildWordsData(await readWordRows(db)),
-      ),
-      // @ai-end
-      reuseLayout ? null : this.readBundledDb(layoutSpec, readLayoutRows),
-    ]);
+    // @ai-start
+    // The words open as a WordStore (checked inside the read: a copy that
+    // fails the checks is deleted, re-imported and read again like any
+    // unreadable copy). If the layout fails, the store's connection closes.
+    const wordsLoad = this.openWordStore(wordsSpec);
+    let words: WordStore;
+    let layoutRows: DKLine[] | null;
+    try {
+      [words, layoutRows] = await Promise.all([
+        wordsLoad,
+        reuseLayout ? null : this.readBundledDb(layoutSpec, readLayoutRows),
+      ]);
+    } catch (error) {
+      wordsLoad.then(store => this.releaseStore(store)).catch(() => undefined);
+      throw error;
+    }
     // Surah start pages come from the words' verse keys, so build the layout
     // after the words.
     const layout = layoutRows
-      ? buildLayoutData(layoutRows, words.wordInfoById)
+      ? buildLayoutData(layoutRows, wordId => words.surahOfWord(wordId))
       : null;
     console.log(
-      `[DigitalKhattDataService] Loaded ${target}: ${words.wordsById.size} words, ${words.verseWords.size} verses` +
+      `[DigitalKhattDataService] Loaded ${target}: ${words.wordCount} words, ${words.index.keys.length} verses` +
         (layout ? `, layout for ${layout.pageLines.size} pages` : ''),
     );
+    // @ai-end
     return {
       rewayah: target,
       words,
@@ -1322,12 +1453,10 @@ export class DigitalKhattDataService {
   // follow in the same synchronous block.
   private swapMain(next: MainSnapshot): void {
     const prevRewayah = this.currentRewayah;
-    const prevVerseWords = this.verseWords;
+    const prevWords = this.words; // @ai
     const wasInitialized = this._initialized;
 
-    this.wordsById = next.words.wordsById;
-    this.wordInfoById = next.words.wordInfoById;
-    this.verseWords = next.words.verseWords;
+    this.words = next.words; // @ai
     if (next.layout) {
       this.pageLines = next.layout.pageLines;
       this.surahStartPages = next.layout.surahStartPages;
@@ -1342,18 +1471,27 @@ export class DigitalKhattDataService {
     this.loadErrors.delete(next.rewayah);
 
     // The new active rewayah reads from the main cache now.
+    // @ai-start
+    const sideCopy = this.sideVerseWords.get(next.rewayah);
     this.sideVerseWords.delete(next.rewayah);
+    if (sideCopy) this.releaseStore(sideCopy);
+    let keptPrev = false;
+    // @ai-end
     // Keep the outgoing rewayah readable (e.g. the player still showing a
     // track in it) instead of dropping it.
     if (wasInitialized && prevRewayah !== next.rewayah) {
-      if (prevVerseWords.size > 0 && !this.sideVerseWords.has(prevRewayah)) {
-        this.sideVerseWords.set(prevRewayah, prevVerseWords);
+      if (prevWords && !this.sideVerseWords.has(prevRewayah)) {
+        this.sideVerseWords.set(prevRewayah, prevWords);
+        keptPrev = true; // @ai
       }
       // @ai-start
       // It is the most recent copy nothing retains; older ones go unless a
       // surface shows them.
       this.trimSideCache();
       // @ai-end
+    }
+    if (prevWords && !keptPrev && prevWords !== next.words) {
+      this.releaseStore(prevWords); // @ai
     }
 
     // @ai-start
@@ -1438,12 +1576,15 @@ export class DigitalKhattDataService {
   // Reads a bundled DB through its content-addressed on-device copy, under
   // the per-name lock. If the copy is missing it is imported; if reading fails
   // the copy is deleted, re-imported and read once more before giving up.
+  // @ai: keepOpen leaves the connection open after a successful read (the
+  // read hands it to a WordStore, which closes it).
   private readBundledDb<T>(
     spec: BundledDbSpec,
     read: (db: SQLite.SQLiteDatabase) => Promise<T>,
+    keepOpen = false,
   ): Promise<T> {
     return this.withDbLock(spec.name, () =>
-      this.readBundledDbLocked(spec, read),
+      this.readBundledDbLocked(spec, read, keepOpen),
     ).then(result => {
       runInBackground('Stale-copy sweep', this.sweepStaleCopies([spec.base]));
       return result;
@@ -1453,6 +1594,7 @@ export class DigitalKhattDataService {
   private async readBundledDbLocked<T>(
     spec: BundledDbSpec,
     read: (db: SQLite.SQLiteDatabase) => Promise<T>,
+    keepOpen: boolean, // @ai
   ): Promise<T> {
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= 2; attempt++) {
@@ -1464,7 +1606,7 @@ export class DigitalKhattDataService {
         await deleteDatabaseQuietly(spec.name);
       }
       try {
-        return await this.openAndRead(spec, read);
+        return await this.openAndRead(spec, read, keepOpen);
       } catch (error) {
         lastError = error;
       }
@@ -1478,9 +1620,11 @@ export class DigitalKhattDataService {
   private async openAndRead<T>(
     spec: BundledDbSpec,
     read: (db: SQLite.SQLiteDatabase) => Promise<T>,
+    keepOpen: boolean, // @ai
   ): Promise<T> {
     let db: SQLite.SQLiteDatabase | null = await this.openDb(spec.name);
     let imported = false; // @ai
+    let kept = false; // @ai
     try {
       if (!(await hasTable(db, spec.table))) {
         // First use of this data version (or a damaged copy): import the
@@ -1514,10 +1658,14 @@ export class DigitalKhattDataService {
         imported = true; // @ai
       }
       await this.verifyCopy(spec, imported); // @ai
-      return await read(db);
+      // @ai-start
+      const result = await read(db);
+      kept = keepOpen;
+      return result;
     } finally {
-      if (db) await this.closeDb(spec.name, db);
+      if (db && !kept) await this.closeDb(spec.name, db);
     }
+    // @ai-end
   }
 
   // @ai-start
@@ -1650,12 +1798,31 @@ export class DigitalKhattDataService {
     }
   }
 
+  // @ai-start
+  /** Opens `spec`'s words as a WordStore (see readVerseIndex). */
+  private openWordStore(spec: BundledDbSpec): Promise<WordStore> {
+    return this.readBundledDb(
+      spec,
+      async db =>
+        new WordStore(spec.name, db, await readVerseIndex(db), (name, open) =>
+          this.closeDb(name, open),
+        ),
+      true,
+    );
+  }
+
+  /** Closes a store nothing reads any more. */
+  private releaseStore(store: WordStore): void {
+    runInBackground(`Closing ${store.dbName}`, store.close());
+  }
+  // @ai-end
+
   getPageLines(pageNum: number): DKLine[] {
     return this.pageLines.get(pageNum) || [];
   }
 
   getWordText(wordId: number): string {
-    return this.wordsById.get(wordId) || '';
+    return this.words?.text(wordId) ?? ''; // @ai
   }
 
   /**
@@ -1697,7 +1864,7 @@ export class DigitalKhattDataService {
   // @ai-end
 
   getWordInfo(wordId: number): DKWordInfo | undefined {
-    return this.wordInfoById.get(wordId);
+    return this.words?.info(wordId); // @ai
   }
 
   getSurahStartPages(): Record<number, number> {
@@ -1716,10 +1883,12 @@ export class DigitalKhattDataService {
    * word unit (see lineWordSpans.ts).
    */
   getVerseWords(verseKey: string, rewayah?: RewayahId): DKWordInfo[] {
-    const slots =
+    // @ai: from the WordStore of the main or the side cache.
+    const store =
       !rewayah || rewayah === this.currentRewayah
-        ? this.verseWords.get(verseKey)
-        : this.sideVerseWords.get(rewayah)?.get(verseKey);
+        ? this.words
+        : this.sideVerseWords.get(rewayah);
+    const slots = store?.verseWords(verseKey);
     return slots ? visibleWords(slots) : [];
   }
 
@@ -1818,11 +1987,9 @@ export class DigitalKhattDataService {
     spec: BundledDbSpec,
     epoch: number,
   ): Promise<void> {
-    let verseWords: Map<string, DKWordInfo[]>;
+    let words: WordStore; // @ai
     try {
-      verseWords = await this.readBundledDb(spec, async db =>
-        buildVerseWords(await readWordRows(db)),
-      );
+      words = await this.openWordStore(spec); // @ai
     } catch (error) {
       if (epoch === this.epoch) {
         this.sideLoading.delete(rewayah);
@@ -1835,7 +2002,10 @@ export class DigitalKhattDataService {
       }
       throw error;
     }
-    if (epoch !== this.epoch) return;
+    if (epoch !== this.epoch) {
+      this.releaseStore(words); // @ai
+      return;
+    }
     this.sideLoading.delete(rewayah);
     this.loadErrors.delete(rewayah);
     // If it became the active rewayah meanwhile, the main cache has it.
@@ -1843,10 +2013,14 @@ export class DigitalKhattDataService {
       // @ai-start
       // The newest copy (re-inserted: map order is recency); older copies
       // nothing retains are dropped beyond the bound.
+      const previous = this.sideVerseWords.get(rewayah);
       this.sideVerseWords.delete(rewayah);
-      this.sideVerseWords.set(rewayah, verseWords);
+      if (previous && previous !== words) this.releaseStore(previous);
+      this.sideVerseWords.set(rewayah, words);
       this.trimSideCache();
       // @ai-end
+    } else {
+      this.releaseStore(words); // @ai
     }
     // Side cache for this rewayah is now ready; wake any consumer reading
     // it (e.g. SkiaVerseText on the player screen rendering a non-mushaf
@@ -1892,7 +2066,11 @@ export class DigitalKhattDataService {
     for (const rewayah of [...this.sideVerseWords.keys()].reverse()) {
       if ((this.sideRetainCounts.get(rewayah) ?? 0) > 0) continue;
       idle += 1;
-      if (idle > MAX_IDLE_SIDE_ENTRIES) this.sideVerseWords.delete(rewayah);
+      if (idle > MAX_IDLE_SIDE_ENTRIES) {
+        const store = this.sideVerseWords.get(rewayah);
+        this.sideVerseWords.delete(rewayah);
+        if (store) this.releaseStore(store);
+      }
     }
   }
   // @ai-end
@@ -1944,26 +2122,14 @@ export class DigitalKhattDataService {
     if (!this.verseToPage) {
       // Never cache a map built from an empty cache (before the first load);
       // commits replace the maps atomically, so a built map is never partial.
-      if (
-        !this._initialized ||
-        this.wordInfoById.size === 0 ||
-        this.pageLines.size === 0
-      ) {
+      // @ai-start
+      // From the verse index and the layout: no word is read.
+      const words = this.words;
+      if (!this._initialized || !words || this.pageLines.size === 0) {
         return undefined;
       }
-      const verseToPage = new Map<string, number>();
-      for (const [pageNum, lines] of this.pageLines) {
-        for (const line of lines) {
-          if (line.line_type !== 'ayah') continue;
-          for (let wid = line.first_word_id; wid <= line.last_word_id; wid++) {
-            const info = this.wordInfoById.get(wid);
-            if (info && !verseToPage.has(info.verseKey)) {
-              verseToPage.set(info.verseKey, pageNum);
-            }
-          }
-        }
-      }
-      this.verseToPage = verseToPage;
+      this.verseToPage = buildVerseToPage(this.pageLines, words.index);
+      // @ai-end
     }
     return this.verseToPage.get(verseKey);
   }

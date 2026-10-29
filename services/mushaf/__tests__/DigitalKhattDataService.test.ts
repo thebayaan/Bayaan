@@ -71,10 +71,25 @@ jest.mock('expo-sqlite', () => {
       }
       state.open.set(name, openCount(name) + 1);
       let closed = false;
+      // @ai-start
+      // The words of an open copy (the WordStore's synchronous reads and its
+      // integrity counts).
+      const wordsOf = () => {
+        const file = state.files.get(name);
+        if (!file || file.state !== 'ok') throw new Error('no such table');
+        return mockWordRows(file.base, file.version);
+      };
+      // @ai-end
       return {
         async getFirstAsync(sql: string) {
           const file = state.files.get(name);
           if (!file || file.state === 'empty') return null;
+          // @ai-start
+          if (sql.includes('COUNT(*)')) {
+            const n = wordsOf().length;
+            return {n, ids: n, texts: n, locations: n};
+          }
+          // @ai-end
           const table = /name='(\w+)'/.exec(sql)?.[1];
           const has =
             file.base === 'dk_layout' ? table === 'pages' : table === 'words';
@@ -92,10 +107,22 @@ jest.mock('expo-sqlite', () => {
           }
           if (file.state !== 'ok') throw new Error('no such table');
           state.log.push(`read:${name}`);
+          // @ai-start
+          if (sql.includes('GROUP BY')) {
+            return mockVerseIndexRows(mockWordRows(file.base, file.version));
+          }
+          // @ai-end
           return sql.includes('FROM pages')
             ? mockPageRows()
             : mockWordRows(file.base, file.version);
         },
+        // @ai-start
+        getAllSync(_sql: string, params: unknown[] = []) {
+          if (closed) throw new Error('database is closed');
+          const [from, to] = params.map(Number);
+          return wordsOf().filter(row => row.id >= from && row.id <= to);
+        },
+        // @ai-end
         async closeAsync() {
           if (closed) throw new Error('already closed');
           closed = true;
@@ -213,6 +240,28 @@ function mockWordRows(base: string, version: string) {
     location,
   }));
 }
+
+// @ai-start
+// What readVerseIndex's GROUP BY returns: the first and last id of each verse.
+function mockVerseIndexRows(rows: {id: number; location: string}[]) {
+  const verses = new Map<
+    string,
+    {surah: number; ayah: number; first: number; last: number}
+  >();
+  for (const row of rows) {
+    const [surah, ayah] = row.location.split(':').map(Number);
+    const key = `${surah}:${ayah}`;
+    const verse = verses.get(key);
+    if (verse) {
+      verse.first = Math.min(verse.first, row.id);
+      verse.last = Math.max(verse.last, row.id);
+    } else {
+      verses.set(key, {surah, ayah, first: row.id, last: row.id});
+    }
+  }
+  return [...verses.values()].sort((a, b) => a.first - b.first);
+}
+// @ai-end
 
 function line(
   page: number,
