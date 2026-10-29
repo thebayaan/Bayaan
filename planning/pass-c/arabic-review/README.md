@@ -3,6 +3,24 @@
 This folder holds a draft Arabic translation of the Qariah text that upstream Bayaan does not translate.
 A native speaker must review it before the Pass C Arabic beta. Claude drafted it; nobody has reviewed it yet.
 
+## Sprint 51 pack (TECH_DEBT #308, GitHub #535), 2026-10-25
+
+**Give the reviewer `sprint-51-pack.csv` only.** It holds the Arabic that no reviewer saw, and the #535 question. It has 226 rows in five sections:
+
+| Section | What the reviewer does | Rows |
+|---|---|---|
+| A | Decide one word: the Arabic for "Qariah" / "Qariahs". The English now says "Qariahs" where it said "Reciters" (owner decision on #535). The draft keeps القارئة / القارئات (glossary rows 1–2). | 1 |
+| B | Check Samia Mubarak's Arabic name and bio (`reciter-names.csv` row 68, `reciter-bios.csv` row 63). | 2 |
+| C | Check the app text added after the reviewed workbook: `ui-strings.csv` rows 300–374 (Sprints 47–51). Row 374 has no Arabic yet: its Arabic cell holds the English, so write the Arabic in `Reviewer: correction`. | 73 |
+| D | Check each native string where the generator placed it (String Catalog keys, the home-screen name, the Android widget picker). | 53 |
+| E | Look at each key whose English now says "Qariah(s)", and the Arabic the app shows today. Write a word in the last column only when the Arabic must change. | 97 |
+
+- The pack has one more column than the other sheets: `Reviewer: word for "Qariah(s)"`.
+- In section E, `Suggested Arabic` is the Arabic that the app shows today, and `Confidence` says where it comes from (`reviewed`, `not reviewed`, `upstream`).
+- Two upstream strings in section E still use the masculine words قرّاء and قرّائك, because Qariah has no override for them: `content:onboarding.highlighting.description` (an onboarding page that Qariah shows) and `content:onboarding.carplay.description`.
+- An agent built the pack with a script that copies each cell from the file that the row names. Nobody typed the Arabic.
+- After the review, an agent copies each correction into its source sheet (the row names it), then runs the generators (`scripts/i18n-qariah-from-review.mjs` and `--section=U`, `scripts/native-strings-from-review.mjs`, `scripts/catalog-arabic-names.mjs`). For a name or a bio, it also writes the live catalog with `scripts/catalog-r2-mutate.mjs` (hard-rule #14).
+
 ## The files
 
 | File | What it holds | Rows |

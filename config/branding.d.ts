@@ -1,4 +1,5 @@
 import type {ComponentType} from 'react';
+import type {ImageSourcePropType} from 'react-native';
 import type {Track} from '@/types/audio';
 import type {TranslationProvider} from '@/types/TranslationProvider';
 import type {TafsirProvider} from '@/types/TafsirProvider';
@@ -356,6 +357,24 @@ export interface Branding {
    * See docs/rfcs/019-timestamp-local-provider.md.
    */
   timestampLocalSurahList?: (rewayatId: string) => number[] | null;
+  /**
+   * @ai Qariah (TECH_DEBT #355): proposed upstream seam, no RFC yet.
+   *
+   * Optional brand mark at the top of the tablet sidebar
+   * (`components/tablet/TabletSidebar.tsx`), shown at 40 x 40 with
+   * `resizeMode="contain"`. `light` shows on the light theme, `dark` on the
+   * dark theme (`dark` absent → `light`).
+   *
+   * Field absent → the default `LogoIcon` SVG, byte-equivalent to today's
+   * behavior. Bayaan ships this unset.
+   *
+   * A fork sets it with a getter that `require()`s its images on access:
+   * the `app.config.js` Node eval cannot `require()` an image.
+   */
+  sidebarLogo?: {
+    light: ImageSourcePropType;
+    dark?: ImageSourcePropType;
+  };
 }
 
 /** Qariah's catalog config: upstream's fields plus the live catalog URL. */
@@ -418,6 +437,20 @@ export interface QariahBranding extends Branding {
 
   /** RFC-011: the number of "Continue Reading" hero cards (1 = one card). Clamped to [1, 10] at read time. */
   continueReadingHistorySize?: number;
+
+  /**
+   * The tap on a surah row of a `surah-only` system playlist (#555). `'play'` (upstream) plays the
+   * playlist from that surah with the suggested reciter; `'browse-reciters'` opens the reciter list
+   * of the surah. Absent → `'play'`. Upstream-shaped: it moves to `Branding` if upstream adopts it.
+   */
+  systemPlaylistSurahPress?: 'play' | 'browse-reciters';
+
+  /**
+   * GitHub #557: when the queue ends (no repeat), play the next surah by the same reciter and rewayah,
+   * skipping surahs it does not have, and stop after its last surah. Absent or false: the player stops
+   * at the end of the queue (upstream's behavior). Upstream candidate (a `Branding` field, default off).
+   */
+  continueToNextSurah?: boolean;
 }
 
 declare const branding: QariahBranding;
