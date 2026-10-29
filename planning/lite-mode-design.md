@@ -206,6 +206,10 @@ Release lab builds, telemetry off. Android regression = the 13 Android flows of 
 | Emulator (API 34, 3.8 GiB) | full | 3641 | 4/4 | 13/13 | |
 | Emulator | full | 3643 | 4/4 | 13/13 | |
 | iPhone 15 Pro (iOS 27.0) | full (Lite is Android only) | 3641 | 4/4 | 16/16 | QP-07 and QP-08 PASS |
+| Pixel 3 | full | 3649 (per-page) | 4/4 | 13/13 | |
+| Emulator | full | 3649 (per-page) | 4/4 | 13/13 | |
+| Samsung A10s | Lite | 3768 (per-page + `qariah-main` 2026-10-28) | 4/4 | 12/13 | Only `mushaf-session-restore` fails (by design). `search-results` passes now: the reader opens in about 2 s. `play-pause` passes. The rewayah switch Hafs → Warsh → Hafs renders the right text both ways (lab flow) |
+| iPhone 15 Pro (iOS 27.0) | full | 3768 | 4/4 | 16/16 | QP-07 and QP-08 PASS. The two playlist flows failed once because the driver's typing dropped a letter ("PTest"); both passed on the rerun |
 
 **`play-pause` on the A10s is an old test fault, not a regression.** It fails at the same step on `qariah-main` (`edacdc50`) and on 3641 on this phone: the flow scrolls to "Zaynab Talha", the last row of the list, with `centerElement`, and the list cannot scroll far enough to center it. It passes on the Pixel 3 and the emulator.
 
@@ -215,7 +219,45 @@ Release lab builds, telemetry off. Android regression = the 13 Android flows of 
 
 **Not checked on a device:** opening a bookmark before the Mushaf data loads (the guard has no device test), the iPhone on the final head (iOS shows the same bars as `qariah-main`; the other iOS changes were in build 3641), and a physical finger.
 
-**Builds:** 3641 = `c413b127`; 3643 = `030328c8` with an app Baseline Profile (not committed); 3644 = `8f736b20`; 3646 = `5794670f` (the reader loading message).
+**Builds:** 3641 = `c413b127`; 3643 = `030328c8` with an app Baseline Profile (not committed); 3644 = `8f736b20`; 3646 = `5794670f` (the reader loading message); 3649 = `adb681d6` (the words read on demand); 3768 = `6973684a` (that, merged with PR #703 and `qariah-main` `a0784773`). All-DB suites on 3768's tree: 14 passed, 1 skipped (as before).
+
+## 7f. The words read on demand (every phone, 2026-10-29)
+
+**The change** (`services/mushaf/DigitalKhattDataService.ts`, upstream file): the reader no longer builds all 83,668 words at load.
+- A `WordStore` per words DB keeps the connection open. The load reads only a verse index (one native `GROUP BY`: the first and last word id of the 6,236 verses) and integrity counts.
+- A getter reads the 2,048 ids around a word with `getAllSync`, so every getter stays synchronous and no caller changed. The store keeps 24 chunks and 1,024 verses.
+- Surah start pages and verse-to-page come from the verse index and the layout.
+- The Skia fonts load while the data loads (`MushafPreloadService.ts`).
+- PR #703's paged full read (`readWordRows`) is gone.
+
+**Facts it rests on** (checked on all 8 bundled words DBs): ids run 1..83,668 with no gaps, each verse is one id range, `location` equals `surah:ayah:word`, and no field is NULL. The Hafs DB stores its rows in a shuffled order (rowid ≠ id for 83,663 rows), so a chunk read there is a table scan: 1.6 ms on the Mac, an estimated 40 ms on the A10s, once per 2,048 words.
+
+**Correctness:** `DigitalKhattDataService.perPage.alldbs.test.ts` compares every getter with the old full build on all 8 words DBs: each word text and info, each verse's words and text, each verse's page, the surah start pages, page-to-surah, and every ayah line's text; and a side rewayah. The 39 service unit tests (switching, side copies, supersede, reset, re-import) pass unchanged.
+
+**Results** (Samsung A10s, Lite mode, fresh start each run):
+
+| Measure | Before (build 3648) | Per-page (3649) |
+|---|---|---|
+| First reader open from Search, no Mushaf record | 11.6–13.3 s | **2.0–2.9 s** |
+| First reader open from the Mushaf tab | 8.9–10.0 s | **0.21 s** |
+| Words ready after the load starts | about 12 s | 2.0–2.4 s (fonts: 0.35–0.44 s, in parallel) |
+| Memory on Listen, Mushaf user | 230 MB | 216 MB |
+| Full mode: reader restore after a relaunch | 23.9 s | 9.1 s |
+| Reader page swipes, janky frames (4 runs each) | 23–37% | 28–41% (no chunk read in these swipes: noise) |
+
+## 7g. Lite and full mode on the same build (A10s, build 3768, 2026-10-29)
+
+Build 3768 has everything above and `qariah-main` of 2026-10-28. The same phone, Lite (automatic) and then Lite forced Off:
+
+| Measure | Lite | Full |
+|---|---|---|
+| Cold start to splash hidden (5 runs) | **4.9–5.0 s** | 7.2–7.4 s |
+| Listen scroll, janky frames (2 runs) | **18–21%**, p99 32 ms | 73–75%, p99 57 ms |
+| Memory on Listen | **227 MB** | 253 MB (`qariah-main`: 320 MB) |
+| Opening the full player: JS work in 8 s | **2.6 s** | 5.3 s |
+| Browse → Surahs (includes a 2.3 s UI dump) | 4.1–6.2 s | 6.8–7.2 s |
+
+The Mushaf no longer separates the two modes. What still does is drawing: the gradient meshes, shadows, photo fades, the animated bars and the full player's verse text.
 
 ## 8. Next steps
 
@@ -260,3 +302,14 @@ A "performance tier" seam would help Bayaan users on the same phones, so it is a
 4. **Android only.** iOS has no measured low-end cohort.
 5. **All four "every phone" changes of section 9 apply to all users now** (section 5b).
 6. **Upstream:** offer the "every phone" changes to Bayaan after a Qariah beta has them. That is a later owner decision; nothing goes upstream from this PR.
+
+## 11. How Lite mode evolves (recommendation, 2026-10-29)
+
+**Keep Lite mode, but make it smaller.** The per-page load fixed the Mushaf part of the slow-phone problem for every phone. What still separates Lite from full mode on the A10s is drawing (section 7g): full mode scrolls Listen with 73–75% janky frames and spends 5.3 s of JS when the full player opens. Those costs come from the visual design, not from data, so removing Lite mode now would make the app slow again on 2 GB phones.
+
+1. **Retire the Mushaf parts of Lite mode** (the per-page load makes them unneeded):
+   - Give Lite users the reader restore at launch back. In full mode on the A10s the restore took 9.1 s after a relaunch, and most of that is the cold start.
+   - Replace the 14-day Mushaf record and the 3 s preload with one rule for every phone: the verse index loads after the splash (about 2 s, mostly native work, a few MB).
+2. **Move one start-up option to every phone after a check on the Pixel 3 and the iPhone:** `singlePassReveal` (−1.3 s on the A10s). It only drops a second render of the whole tree before the splash hides.
+3. **Keep these in Lite mode only:** flat cards and no shadows, photos without a fade and in 16-bit colour, still bars, the Lite player text card, and `firstScreen`. They save GPU and JS work that only slow phones feel, and they change the look. The flat tint is a stronger colour than the full-mode gradient (see the screenshots); a softer tint is a small change.
+4. **To remove Lite mode later**, make those drawing costs small for everyone: gradient backgrounds as pre-drawn images instead of SVG meshes, no card shadows, the full player's verse text drawn after the player opens, and the animated bars only on screens that need them. That is a design project with the owner, not an engineering switch.
