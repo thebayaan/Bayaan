@@ -647,10 +647,8 @@ components/settings/liteModeSettingsItem.ts (chooser text)","Lite mode keeps lis
 components/lite/LitePlayerTextCard.tsx (button in the full player)",Show text,إظهار النص,Added for Lite mode step 1 (planning/lite-mode-design.md).,high,,
 382,P. Proposed new strings,"qariah:lite.textHidden (NEW)
 components/lite/LitePlayerTextCard.tsx (note in the full player)",Lite mode hides the verse text to keep playback smooth.,يُخفي الوضع الخفيف نص الآيات لتبقى التلاوة سلسة.,Added for Lite mode step 1 (planning/lite-mode-design.md).,medium,,
-383,P. Proposed new strings,"qariah:mushafLoading.title (NEW)
-components/QariahMushafLoading.tsx (under the reader spinner, after 1.5 s)",Preparing the Mushaf…,جارٍ تجهيز المصحف…,Added 2026-10-28 (Lite mode testing): on a slow phone the first reader open waits about 12 s with only a spinner.,high,,
-384,P. Proposed new strings,"qariah:mushafLoading.slow (NEW)
-components/QariahMushafLoading.tsx (second line, after 5 s)",This can take a few seconds on this phone.,قد يستغرق ذلك بضع ثوانٍ على هذا الهاتف.,"Added 2026-10-28. Says why the wait is long, so the reader does not give up.",medium,,
+383,P. Proposed new strings,"qariah:mushafLoading.text (NEW)
+components/QariahMushafLoading.tsx (under the reader spinner, after 3 s)",Preparing the Mushaf. This may take a few seconds.,جارٍ تجهيز المصحف. قد يستغرق ذلك بضع ثوانٍ.,"Added 2026-10-28 (Lite mode testing; wording by the owner). On a slow phone the reader can wait about 12 s with only a spinner; the line shows when the wait passes 3 s, on any launch.",high,,
 184,U. Upstream strings: feminine override,"common:terms.reciter
 upstream i18n/locales/ar (Bayaan #349, 6d0e9807)",Reciter,القارئة,Upstream Arabic: القارئ. Core term,high,,
 185,U. Upstream strings: feminine override,"common:terms.reciters

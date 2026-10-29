@@ -391,8 +391,7 @@
     "textHidden": "Lite mode hides the verse text to keep playback smooth."
   },
   "mushafLoading": {
-    "title": "Preparing the Mushaf…",
-    "slow": "This can take a few seconds on this phone."
+    "text": "Preparing the Mushaf. This may take a few seconds."
   },
   "countries": {
     "DZ": "Algeria",

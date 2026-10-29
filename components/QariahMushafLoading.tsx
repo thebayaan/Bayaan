@@ -3,41 +3,32 @@
 // On a slow phone the reader can wait for the Mushaf data for about 12 s:
 // the first open in Lite mode on a Samsung A10s, or a full-mode phone that
 // restores the reader at launch (planning/lite-mode-design.md, section 7c).
-// A spinner alone looks stuck, so a line of text comes after 1.5 s, and a
-// second line after 5 s. Used by app/mushaf.tsx and app/quran/[surah].tsx.
+// A spinner alone looks stuck, so one line of text comes when the wait passes
+// 3 s. A shorter wait shows only the spinner. Used by app/mushaf.tsx and
+// app/quran/[surah].tsx.
 import React, {useEffect, useState} from 'react';
 import {ActivityIndicator, StyleSheet, Text} from 'react-native';
 import {useTranslation} from 'react-i18next';
 import {moderateScale} from 'react-native-size-matters';
 
-const TITLE_AFTER_MS = 1500;
-const SLOW_AFTER_MS = 5000;
+const TEXT_AFTER_MS = 3000;
 
 export function QariahMushafLoading({color}: {color: string}) {
   const {t} = useTranslation('qariah');
-  const [stage, setStage] = useState(0);
+  const [showText, setShowText] = useState(false);
   useEffect(() => {
-    const title = setTimeout(() => setStage(1), TITLE_AFTER_MS);
-    const slow = setTimeout(() => setStage(2), SLOW_AFTER_MS);
-    return () => {
-      clearTimeout(title);
-      clearTimeout(slow);
-    };
+    const timer = setTimeout(() => setShowText(true), TEXT_AFTER_MS);
+    return () => clearTimeout(timer);
   }, []);
   return (
     <>
       <ActivityIndicator size="large" color={color} />
-      {stage >= 1 && (
+      {showText && (
         <Text
-          style={[styles.title, {color}]}
+          style={[styles.text, {color}]}
           accessibilityLiveRegion="polite"
-          testID="mushaf-loading-title">
-          {t('mushafLoading.title')}
-        </Text>
-      )}
-      {stage >= 2 && (
-        <Text style={[styles.slow, {color}]} testID="mushaf-loading-slow">
-          {t('mushafLoading.slow')}
+          testID="mushaf-loading-text">
+          {t('mushafLoading.text')}
         </Text>
       )}
     </>
@@ -45,17 +36,10 @@ export function QariahMushafLoading({color}: {color: string}) {
 }
 
 const styles = StyleSheet.create({
-  title: {
+  text: {
     marginTop: moderateScale(16),
-    fontSize: moderateScale(16),
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  slow: {
-    marginTop: moderateScale(6),
     marginHorizontal: moderateScale(32),
-    fontSize: moderateScale(14),
-    opacity: 0.7,
+    fontSize: moderateScale(15),
     textAlign: 'center',
   },
 });

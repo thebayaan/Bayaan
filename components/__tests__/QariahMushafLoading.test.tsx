@@ -8,13 +8,11 @@ describe('QariahMushafLoading', () => {
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
 
-  it('shows a spinner, then a line after 1.5 s, then a second line after 5 s', () => {
+  it('shows only a spinner for 3 s, then one line of text', () => {
     render(<QariahMushafLoading color="#000" />);
-    expect(screen.queryByTestId('mushaf-loading-title')).toBeNull();
-    act(() => jest.advanceTimersByTime(1500));
-    expect(screen.getByTestId('mushaf-loading-title')).toBeTruthy();
-    expect(screen.queryByTestId('mushaf-loading-slow')).toBeNull();
-    act(() => jest.advanceTimersByTime(3500));
-    expect(screen.getByTestId('mushaf-loading-slow')).toBeTruthy();
+    act(() => jest.advanceTimersByTime(2999));
+    expect(screen.queryByTestId('mushaf-loading-text')).toBeNull();
+    act(() => jest.advanceTimersByTime(1));
+    expect(screen.getByTestId('mushaf-loading-text')).toBeTruthy();
   });
 });
