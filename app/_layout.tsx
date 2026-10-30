@@ -198,6 +198,8 @@ function RootLayout() {
   const [setupError, setSetupError] = useState<Error | null>(null);
   const router = useRouter();
   const initializationRef = useRef(false);
+  // @ai Qariah: the onboarding flag, read during the boot (see prepare()).
+  const onboardedReadRef = useRef<Promise<boolean> | null>(null);
   const whatsNewModalRef = useRef<WhatsNewModalRef>(null);
   const {theme, isDarkMode} = useTheme();
   useNetworkMonitor();
@@ -320,12 +322,14 @@ function RootLayout() {
         // the splash when there is nothing to restore. The restore effect
         // below then sets the same value and does not render again. A launch
         // whose last screen was the reader keeps the old path: the splash
-        // waits until the reader is pushed.
-        const onboardedRead = mushafSessionStore.getLastScreenWasMushaf()
-          ? null
-          : isOnboarded();
+        // waits until the reader is pushed. The restore effect takes the same
+        // read, so its push does not wait for storage after the first render.
+        const onboardedRead = isOnboarded();
+        onboardedReadRef.current = onboardedRead;
         await bootApp();
-        const revealOnFirstRender = (await onboardedRead) === true;
+        const revealOnFirstRender =
+          !mushafSessionStore.getLastScreenWasMushaf() &&
+          (await onboardedRead) === true;
 
         // Mark app as ready
         if (revealOnFirstRender) setMushafRestoreHandled(true);
@@ -466,7 +470,9 @@ function RootLayout() {
       if (!cancelled) setMushafRestoreHandled(true);
     }, 4000);
     (async () => {
-      const onboarded = await isOnboarded();
+      bootMark('restore:effect'); // @ai Qariah: lab timing marks
+      const onboarded = await (onboardedReadRef.current ?? isOnboarded()); // @ai
+      bootMark('restore:onboarded'); // @ai
       if (cancelled) return;
       if (!onboarded) {
         router.replace('/onboarding');
@@ -478,6 +484,7 @@ function RootLayout() {
 
       // #105: skip the restore after a cold-start deep link (an OAuth or share launch still restores).
       const hasColdStartDeepLink = await whenColdStartDeepLinkKnown();
+      bootMark('restore:deeplink-known'); // @ai Qariah: lab timing marks
       if (cancelled) return;
 
       const lastScreenWasMushaf = mushafSessionStore.getLastScreenWasMushaf();
