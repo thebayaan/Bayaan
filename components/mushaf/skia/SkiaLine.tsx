@@ -45,6 +45,10 @@ import {
   getArabicTextWeightStrokeWidth,
 } from '@/utils/skiaTextWeight';
 import {disposeAfterPendingDraws} from '@/utils/skiaDeferredDispose';
+import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai Qariah: lab timing marks
+
+// @ai Qariah: lab timing marks — lines built since the launch.
+let linesBuilt = 0;
 
 const lineParStyle = {
   textHeightBehavior: TextHeightBehavior.DisableAll,
@@ -106,6 +110,7 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
     const lineTextInfo = quranTextService.analyzeText(pageNumber, lineIndex);
 
     if (!lineText) return null;
+    bootMark('line:build-start'); // @ai Qariah: lab timing marks
 
     // @ai-start
     // A line the layout centres without a width of its own (the last line of
@@ -278,6 +283,11 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
       arabicTextWeight,
       wordSize,
     );
+    // @ai Qariah: lab timing marks.
+    linesBuilt += 1;
+    if (linesBuilt === 1 || linesBuilt === 8 || linesBuilt === 14) {
+      bootMark(`line:built-${linesBuilt}`);
+    }
     return {
       paragraph,
       strokeParagraph:

@@ -360,6 +360,10 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   bootMark('page:mount'); // @ai Qariah: lab timing marks
   if (fontMgr) bootMark('page:font-mgr'); // @ai
   if (fontMgr && justResults) bootMark('page:inputs-ready'); // @ai
+  // @ai Qariah: lab timing marks — the commit of a page with its inputs.
+  React.useLayoutEffect(() => {
+    if (fontMgr && justResults) bootMark('page:commit');
+  });
   // @ai-end
 
   // Get page lines for layout calculation
