@@ -110,32 +110,6 @@ export function isLiteMode(): boolean {
   return resolved;
 }
 
-// A phone that opened a Mushaf screen recently gets the Mushaf data shortly
-// after the splash, so its reader opens at once. Without it, the first reader
-// open after a launch waited about 12 s on a Samsung A10s (planning/lite-mode-
-// design.md, section 7c). A phone that only listens never pays for the data.
-const MUSHAF_USED_KEY = 'lite:mushafUsedAt';
-const MUSHAF_RECENT_MS = 14 * 24 * 60 * 60 * 1000;
-
-/** Records that a Mushaf screen opened (Lite mode). */
-export function markMushafUsed(now: number = Date.now()): void {
-  try {
-    settingsStore()?.set(MUSHAF_USED_KEY, now);
-  } catch {
-    // Without the record the next launch loads the data on demand.
-  }
-}
-
-/** True when a Mushaf screen opened in the last 14 days. */
-export function wasMushafUsedRecently(now: number = Date.now()): boolean {
-  try {
-    const at = settingsStore()?.getNumber(MUSHAF_USED_KEY);
-    return typeof at === 'number' && at <= now && now - at < MUSHAF_RECENT_MS;
-  } catch {
-    return false;
-  }
-}
-
 /** True when this device turns Lite on by itself (for the Settings label). */
 export function isLiteModeAutoOn(): boolean {
   try {
@@ -146,12 +120,14 @@ export function isLiteModeAutoOn(): boolean {
 }
 
 /**
- * The step 1c start-up options (planning/lite-mode-design.md). Each is on in
- * Lite mode. A lab build can turn single options off to measure each one:
- * EXPO_PUBLIC_LITE_LAB_OFF="firstScreen,singlePassReveal". (A third option,
- * the action sheets after the splash, saved 0.08 s and was dropped.)
+ * The step 1c start-up option (planning/lite-mode-design.md, section 7b): in
+ * Lite mode Listen draws its first rows before the splash hides. A lab build
+ * can turn it off to measure it: EXPO_PUBLIC_LITE_LAB_OFF="firstScreen". The
+ * other step 1c option, singlePassReveal, applies to every phone since
+ * 2026-10-29 (app/_layout.tsx); the action sheets after the splash saved
+ * 0.08 s and were dropped.
  */
-export type LiteOption = 'firstScreen' | 'singlePassReveal';
+export type LiteOption = 'firstScreen';
 
 const LAB_OFF: ReadonlySet<string> = new Set(
   String(process.env.EXPO_PUBLIC_LITE_LAB_OFF ?? '')

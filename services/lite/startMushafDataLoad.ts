@@ -2,15 +2,11 @@
 //
 // Required when a load starts, not at import: the Mushaf service pulls in
 // Skia, which does not belong on the Lite boot path. Callers: the route hook
-// (hooks/useLiteOnDemandData.ts), the player's "Show text" button, and the
-// Lite boot step for a phone that reads the Mushaf (services/qariahBoot.ts).
-// It loads what the full boot loads after the splash: the Mushaf data and the
-// DigitalKhatt fonts for React Native text.
-import {markMushafUsed} from '@/services/lite/liteMode';
-
-/** `opened` is false when the boot starts the load, not a Mushaf screen. */
-export function startMushafDataLoad(opened = true): void {
-  if (opened) markMushafUsed();
+// (hooks/useLiteOnDemandData.ts) and the player's "Show text" button, when a
+// Mushaf screen is needed before the boot's own load after the splash
+// (services/qariahBoot.ts). It loads what that boot load loads: the Mushaf
+// data and the DigitalKhatt fonts for React Native text.
+export function startMushafDataLoad(): void {
   const {mushafPreloadService} =
     require('@/services/mushaf/MushafPreloadService') as typeof import('@/services/mushaf/MushafPreloadService');
   const Font = require('expo-font') as typeof import('expo-font');

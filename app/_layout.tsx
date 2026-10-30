@@ -69,7 +69,6 @@ import {
 import {whenColdStartDeepLinkKnown} from '@/services/diagnostics/deepLinkColdStartReplay';
 import {markMushafRestoreHandled} from '@/services/mushafRestoreSignal';
 import {QariahRootEffects} from '@/components/QariahRootEffects';
-import {isLiteMode, isLiteOption} from '@/services/lite/liteMode'; // @ai Qariah (Lite mode)
 import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai Qariah
 import {useSplashRevealWatchdog} from '@/hooks/useSplashRevealWatchdog';
 import {AuthProvider} from '@/services/auth';
@@ -315,14 +314,16 @@ function RootLayout() {
     async function prepare() {
       // @ai Qariah (Pass B): bootApp() runs the Qariah boot steps through services/qariahBoot.ts.
       try {
-        // @ai Qariah (Lite option singlePassReveal): read the onboarding flag
+        // @ai Qariah (singlePassReveal; every phone since 2026-10-29, see
+        // planning/lite-mode-design.md section 11): read the onboarding flag
         // during the boot, so the first render of the tree can already hide
-        // the splash. Lite mode never restores the reader, so an onboarded
-        // launch has nothing else to wait for; the restore effect below then
-        // sets the same value and does not render again.
-        const onboardedRead = isLiteOption('singlePassReveal')
-          ? isOnboarded()
-          : null;
+        // the splash when there is nothing to restore. The restore effect
+        // below then sets the same value and does not render again. A launch
+        // whose last screen was the reader keeps the old path: the splash
+        // waits until the reader is pushed.
+        const onboardedRead = mushafSessionStore.getLastScreenWasMushaf()
+          ? null
+          : isOnboarded();
         await bootApp();
         const revealOnFirstRender = (await onboardedRead) === true;
 
@@ -482,8 +483,7 @@ function RootLayout() {
       const lastScreenWasMushaf = mushafSessionStore.getLastScreenWasMushaf();
       const lastReadPage = mushafSessionStore.getLastReadPage();
 
-      // @ai Qariah (Lite mode): open on Listen, never restore the reader.
-      if (lastScreenWasMushaf && !hasColdStartDeepLink && !isLiteMode()) {
+      if (lastScreenWasMushaf && !hasColdStartDeepLink) {
         router.push({
           pathname: '/mushaf',
           // restored:'1' tags a hang here as the "won't open" variant for the content-stall watchdog.

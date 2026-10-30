@@ -1,12 +1,11 @@
-// @ai Qariah (Lite mode, step 1) — the Mushaf data loads when a screen needs it.
+// @ai Qariah (Lite mode) — a Mushaf screen starts the Mushaf data load.
 //
-// In Lite mode the boot does not load the Mushaf data (about 7 s of JS work on
-// a Samsung A10s). This hook starts the load when a screen that reads it
-// opens. Outside Lite mode it does nothing; the boot loads the data after the
-// splash (services/qariahBoot.ts). Tajweed loads on demand on every phone
-// (hooks/useTajweedOnDemand.ts).
-// The full player starts the Mushaf load from its "Show text" button
-// (components/lite/LitePlayerTextCard.tsx).
+// Every phone loads the Mushaf data after the splash; Lite mode waits 3 s
+// more, so its first screen can finish (services/qariahBoot.ts). A Mushaf
+// screen opened in that time starts the load itself through this hook.
+// Outside Lite mode it does nothing. Tajweed loads on demand on every phone
+// (hooks/useTajweedOnDemand.ts). The full player starts the load from its
+// "Show text" button (components/lite/LitePlayerTextCard.tsx).
 import {useEffect} from 'react';
 import {useSegments} from 'expo-router';
 import {isLiteMode} from '@/services/lite/liteMode';

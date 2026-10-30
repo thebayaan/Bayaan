@@ -191,14 +191,9 @@ jest.mock('@/services/mushaf/MushafPreloadService', () => ({
 jest.mock('@/utils/bootSplash', () => ({
   whenSplashHidden: () => mockSplash.hidden,
 }));
-const mockLite = {on: false, readsMushaf: false};
+const mockLite = {on: false};
 jest.mock('@/services/lite/liteMode', () => ({
   isLiteMode: () => mockLite.on,
-  wasMushafUsedRecently: () => mockLite.readsMushaf,
-}));
-jest.mock('@/services/lite/startMushafDataLoad', () => ({
-  startMushafDataLoad: (opened: boolean) =>
-    mockCalls.push(`liteMushafLoad:${opened}`),
 }));
 jest.mock('@/services/mushaf/QulDataService', () => ({
   qulDataService: {initialize: mockAsync('qul.initialize')},
@@ -378,7 +373,6 @@ beforeEach(() => {
   mockCalls.length = 0;
   mockResetSplash();
   mockLite.on = false;
-  mockLite.readsMushaf = false;
   mockFontKeys.length = 0;
   mockThrowAt.clear();
   mockPending.clear();
@@ -507,35 +501,25 @@ describe('Qariah boot (characterization, shipping flags)', () => {
     ]);
   });
 
-  // Lite mode (planning/lite-mode-design.md): no Mushaf data at boot; the
-  // route hook starts it when a screen needs it.
-  it('starts no Mushaf preload in Lite mode, also after the splash hides', async () => {
-    mockLite.on = true;
-    await freshBoot()();
-    await settle();
-    mockSplash.hide();
-    await settle();
-    expect(mockCalls).toContain('sentinel.completed');
-    expect(mockCalls).not.toContain('mushafPreload.initialize');
-    expect(mockCalls.filter(c => c.startsWith('liteMushafLoad'))).toEqual([]);
-    expect(mockFontKeys).toEqual([UPSTREAM_FONTS]);
-  });
-
-  // A phone that opened a Mushaf screen in the last 14 days gets the data
-  // 3 s after the splash hides, so its reader opens at once (section 7c).
-  it('starts the Lite Mushaf load 3 s after the hide for a Mushaf reader', async () => {
+  // Lite mode (planning/lite-mode-design.md, section 11): the same deferred
+  // preload as every phone, 3 s after the splash hides, so Lite's first
+  // screen can finish first.
+  it('starts the Lite Mushaf preload 3 s after the splash hides', async () => {
     jest.useFakeTimers();
     mockLite.on = true;
-    mockLite.readsMushaf = true;
     await freshBoot()();
     await jest.advanceTimersByTimeAsync(10_000);
-    expect(mockCalls).not.toContain('liteMushafLoad:false');
+    expect(mockCalls).toContain('sentinel.completed');
+    expect(mockCalls).not.toContain('mushafPreload.initialize');
     mockSplash.hide();
     await jest.advanceTimersByTimeAsync(2999);
-    expect(mockCalls).not.toContain('liteMushafLoad:false');
-    await jest.advanceTimersByTimeAsync(1);
-    expect(mockCalls).toContain('liteMushafLoad:false');
     expect(mockCalls).not.toContain('mushafPreload.initialize');
+    await jest.advanceTimersByTimeAsync(1);
+    expect(mockCalls).toContain('mushafPreload.initialize');
+    expect(mockFontKeys).toEqual([
+      UPSTREAM_FONTS,
+      ['DigitalKhattV1', 'DigitalKhattV2'],
+    ]);
   });
 
   it('does not wait for the deferred Mushaf preload', async () => {
