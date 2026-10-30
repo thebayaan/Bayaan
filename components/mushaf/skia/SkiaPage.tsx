@@ -75,6 +75,7 @@ import {
   calculateLineYPositions,
   canvasBottomOverflow, // @ai
 } from '../constants';
+import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai Qariah: lab timing marks
 
 interface ParagraphInfo {
   paragraph: SkParagraph;
@@ -108,18 +109,23 @@ function resolvePageLayout(
   fontMgr: SkTypefaceFontProvider,
   fontFamily: string,
 ): JustResultByLine[] {
+  bootMark('page:layout-start'); // @ai Qariah: lab timing marks
   const cached = JustService.getCachedPageLayout(
     fontSizeLineWidthRatio,
     pageNumber,
     fontFamily,
   );
-  if (cached) return cached;
+  if (cached) {
+    bootMark('page:layout-cached'); // @ai
+    return cached;
+  }
   const result = JustService.getPageLayout(
     pageNumber,
     fontSizeLineWidthRatio,
     fontMgr,
     fontFamily,
   );
+  bootMark('page:layout-computed'); // @ai
   if (result.length > 0) {
     mushafLayoutCacheService.setPageLayout(pageNumber, fontFamily, result);
   }
@@ -522,6 +528,7 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
         paragraphMapRef.current.size >= expectedLineCountRef.current
       ) {
         readyFiredRef.current = true;
+        bootMark('page:ready'); // @ai Qariah: lab timing marks
         onReadyRef.current?.();
       }
     },

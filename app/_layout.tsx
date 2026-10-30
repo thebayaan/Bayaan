@@ -484,6 +484,7 @@ function RootLayout() {
       const lastReadPage = mushafSessionStore.getLastReadPage();
 
       if (lastScreenWasMushaf && !hasColdStartDeepLink) {
+        bootMark('restore:push'); // @ai Qariah: lab timing marks
         router.push({
           pathname: '/mushaf',
           // restored:'1' tags a hang here as the "won't open" variant for the content-stall watchdog.
