@@ -50,7 +50,7 @@
 |---|---|---|---|
 | Startup diet: tajweed (now every phone, section 5b) | No tajweed load at boot. It loads when the reader turns tajweed on. | `app/_layout.tsx` (upstream), `hooks/useTajweedOnDemand.ts` | 3.4 s of JS at every cold start (proven on the phone) and about 57 MB of heap |
 | Startup diet: Mushaf data | No Mushaf data at boot. It loads when the Mushaf tab, the reader, a `quran/` link, Bookmarks, Mushaf settings or Reading theme opens, or when the player's "Show text" is pressed. | `services/qariahBoot.ts`, `hooks/useLiteOnDemandData.ts`, `services/lite/startMushafDataLoad.ts` | about 7 s of JS after every cold start, 33 MB of heap |
-| Startup diet: no Mushaf restore | The app always opens on Listen, never on the reader. | `app/_layout.tsx` (upstream) | the 22 s path to a readable page |
+| ~~Startup diet: no Mushaf restore~~ | **Retired 2026-10-29 (section 11b):** Lite mode restores the reader again; the per-page load made it cheap. | `app/_layout.tsx` (upstream) | was: the 22 s path to a readable page |
 | Flat cards | The gradient mesh behind Surah, rewaya, country and top-grid cards becomes one flat tint. No shadows on Surah cards and on the top tiles. | `components/hero/SurahGradientMesh.tsx` (upstream), `components/cards/SurahCard.tsx`, `components/hero/ListenTabTopGrid.tsx` | GPU-bound scrolling (4 SVG radial gradients per card) |
 | Photos | No 100 ms cross-fade per photo; 16-bit colour on Android (half the bitmap memory and GPU upload). | `components/ReciterImage.tsx` (upstream) | decode, upload and fade work while scrolling |
 | Still "now playing" bars | Plain views at fixed heights instead of three animated gradients. | `components/QariahNowPlayingBars.tsx`, picked in `components/NowPlayingIndicator.tsx` (upstream) | 57–74% UI-thread load while audio plays |
@@ -303,7 +303,7 @@ A "performance tier" seam would help Bayaan users on the same phones, so it is a
 5. **All four "every phone" changes of section 9 apply to all users now** (section 5b).
 6. **Upstream:** offer the "every phone" changes to Bayaan after a Qariah beta has them. That is a later owner decision; nothing goes upstream from this PR.
 
-## 11. How Lite mode evolves (recommendation, 2026-10-29)
+## 11. How Lite mode evolves (recommendation, 2026-10-29; done the same day, see 11b)
 
 **Keep Lite mode, but make it smaller.** The per-page load fixed the Mushaf part of the slow-phone problem for every phone. What still separates Lite from full mode on the A10s is drawing (section 7g): full mode scrolls Listen with 73–75% janky frames and spends 5.3 s of JS when the full player opens. Those costs come from the visual design, not from data, so removing Lite mode now would make the app slow again on 2 GB phones.
 
@@ -313,3 +313,24 @@ A "performance tier" seam would help Bayaan users on the same phones, so it is a
 2. **Move one start-up option to every phone after a check on the Pixel 3 and the iPhone:** `singlePassReveal` (−1.3 s on the A10s). It only drops a second render of the whole tree before the splash hides.
 3. **Keep these in Lite mode only:** flat cards and no shadows, photos without a fade and in 16-bit colour, still bars, the Lite player text card, and `firstScreen`. They save GPU and JS work that only slow phones feel, and they change the look. The flat tint is a stronger colour than the full-mode gradient (see the screenshots); a softer tint is a small change.
 4. **To remove Lite mode later**, make those drawing costs small for everyone: gradient backgrounds as pre-drawn images instead of SVG meshes, no card shadows, the full player's verse text drawn after the player opens, and the animated bars only on screens that need them. That is a design project with the owner, not an engineering switch.
+
+## 11b. The smaller Lite mode (done 2026-10-29, build 3770)
+
+The owner accepted section 11, points 1 to 3.
+
+**What changed:**
+- `app/_layout.tsx`: Lite mode restores the reader at launch again. `singlePassReveal` applies to every phone, for an onboarded launch whose last screen was not the reader; a launch that restores the reader keeps the old path (the splash waits for the push), so Listen never flashes before the reader.
+- `services/qariahBoot.ts`: every phone loads the Mushaf data after the splash; Lite mode waits 3 s more for its first screen. A Mushaf screen opened sooner starts the load itself (`hooks/useLiteOnDemandData.ts`, Lite only).
+- The 14-day Mushaf record is gone (`services/lite/liteMode.ts`, `startMushafDataLoad.ts`). `LiteOption` is now only `firstScreen`.
+
+**Results:**
+
+| Measure | Before (3768) | After (3770) |
+|---|---|---|
+| A10s, full mode (Lite forced Off), cold start on Listen (5 runs) | 6.62 s | **5.39 s** |
+| Pixel 3, full mode, cold start on Listen (5 runs) | 2.71 s | **2.38 s** |
+| A10s, Lite, cold start on Listen (5 runs) | 4.73–4.9 s | 4.82 s (no change) |
+| A10s, Lite: a reader restore at launch, until the reader controls show (2 runs) | no restore in Lite | 10.5–10.9 s |
+| A10s, Lite regression | 12/13 (`mushaf-session-restore` failed by design) | **13/13** |
+
+**Tests on build 3770:** A10s (Lite) smoke 4/4 and regression 13/13; Pixel 3 (full) 4/4 and 13/13; emulator (full) 4/4 and 13/13; iPhone 15 Pro 22/22 (smoke, the 16 regression flows, QP-07, QP-08). Local CI at `654bd80d`: all 7 gates pass.
