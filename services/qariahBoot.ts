@@ -29,7 +29,6 @@ import Constants from 'expo-constants';
 import {appInitializer} from '@/services/AppInitializer';
 import {applyQariahInitConfig} from '@/services/qariahInitConfig';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
-import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore'; // @ai
 import {whenSplashHidden} from '@/utils/bootSplash';
 import {bootMark} from '@/services/diagnostics/bootMarks';
 import {isLiteMode} from '@/services/lite/liteMode';
@@ -206,21 +205,15 @@ export function qariahAfterAudioReady(): void {
     // 7f and 11). Lite mode waits LITE_MUSHAF_LOAD_DELAY_MS more; a Mushaf
     // screen opened before that starts the load itself (useLiteOnDemandData).
     const lite = isLiteMode();
-    // A launch that reopens the reader (its last screen was the reader) needs
-    // the data first: its load starts now, during the boot, not after the
-    // splash (the splash waits for the reader anyway).
-    const restoring = mushafSessionStore.getLastScreenWasMushaf();
     // @ai-end
     void (async () => {
       try {
+        await whenSplashHidden();
         // @ai-start
-        if (!restoring) {
-          await whenSplashHidden();
-          if (lite) {
-            await new Promise(resolve =>
-              setTimeout(resolve, LITE_MUSHAF_LOAD_DELAY_MS),
-            );
-          }
+        if (lite) {
+          await new Promise(resolve =>
+            setTimeout(resolve, LITE_MUSHAF_LOAD_DELAY_MS),
+          );
         }
         // @ai-end
         await Promise.all([

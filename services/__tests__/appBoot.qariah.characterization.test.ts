@@ -195,12 +195,6 @@ const mockLite = {on: false};
 jest.mock('@/services/lite/liteMode', () => ({
   isLiteMode: () => mockLite.on,
 }));
-const mockSession = {lastScreenWasMushaf: false};
-jest.mock('@/services/mushaf/MushafSessionStore', () => ({
-  mushafSessionStore: {
-    getLastScreenWasMushaf: () => mockSession.lastScreenWasMushaf,
-  },
-}));
 jest.mock('@/services/mushaf/QulDataService', () => ({
   qulDataService: {initialize: mockAsync('qul.initialize')},
 }));
@@ -379,7 +373,6 @@ beforeEach(() => {
   mockCalls.length = 0;
   mockResetSplash();
   mockLite.on = false;
-  mockSession.lastScreenWasMushaf = false;
   mockFontKeys.length = 0;
   mockThrowAt.clear();
   mockPending.clear();
@@ -528,20 +521,6 @@ describe('Qariah boot (characterization, shipping flags)', () => {
       ['DigitalKhattV1', 'DigitalKhattV2'],
     ]);
   });
-
-  // A launch that reopens the reader needs the data first: the preload
-  // starts during the boot, before the splash hides (Lite mode too).
-  it.each([false, true])(
-    'starts the preload during the boot when the reader will be restored (Lite %s)',
-    async lite => {
-      mockLite.on = lite;
-      mockSession.lastScreenWasMushaf = true;
-      await freshBoot()();
-      await settle();
-      expect(mockCalls).toContain('mushafPreload.initialize');
-      expect(mockCalls).not.toContain('splash.hidden');
-    },
-  );
 
   it('does not wait for the deferred Mushaf preload', async () => {
     mockPending.set('mushafPreload.initialize', new Promise(() => undefined));
