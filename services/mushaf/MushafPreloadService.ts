@@ -221,6 +221,7 @@ class MushafPreloadService {
         if (family === 'QuranCommon') this._quranCommonTypeface = typeface;
         if (family === 'SurahNameV4') this._surahNameTypeface = typeface;
         fontMgr.registerFont(typeface, family);
+        bootMark(`mushaf:font:${family}`); // @ai Qariah: lab timing marks
       }
 
       // Only publish the fontMgr if every critical family registered. A
