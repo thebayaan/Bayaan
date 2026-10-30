@@ -259,6 +259,48 @@ Build 3768 has everything above and `qariah-main` of 2026-10-28. The same phone,
 
 The Mushaf no longer separates the two modes. What still does is drawing: the gradient meshes, shadows, photo fades, the animated bars and the full player's verse text.
 
+## 7h. The reader restore at launch (every phone, 2026-10-30)
+
+A launch whose last screen was the reader opens the reader again at the last page (`app/_layout.tsx` pushes `/mushaf` over the Listen tab). On the Samsung A10s the first page of a restored reader appeared at 10.24 s (Lite) and 11.00 s (full mode) after the process start.
+
+**Where the time went** (lab marks, build 3775, Lite, median of 4 launches):
+
+| Step | Time |
+|---|---|
+| Boot ready | 4.74 s |
+| Listen renders and mounts under the reader, then the restore push | 6.25 s |
+| The DB copies open and pass the md5 check | +0.4 s |
+| The verse index and the page lines queries | **+2.3 s** (on the Mac: 17 ms and 5 ms; on the phone the async calls wait behind the other launch work) |
+| The reader renders, the page waits for the font manager | +0.6 s |
+| The paragraphs of the first page (each justified line built twice) | +0.7 s |
+| First page ready | 10.35 s |
+
+**The changes:**
+1. **A query cache** (`services/mushaf/dkQueryCache.ts`): the verse index and the page lines are stored in MMKV under the content-addressed name of the DB copy. A copy whose md5 matched its asset writes the entry. The page lines then need no DB work, and the verse index waits only for the md5 check of the words copy. A damaged entry falls back to the query.
+2. **The Mushaf load starts during the boot on a restore launch** (`services/qariahBoot.ts`). The first try, before the cache, gave no gain: the queries' JS work competed with the boot and moved the push 1.3 s later (build 3773). With the cache, the data and the fonts are ready before the push.
+3. **The onboarding flag is read during the boot for a restore too** (`app/_layout.tsx`), so the push does not wait for a storage read after the first render.
+4. **The line fits stay across launches** (`services/mushaf/lineFitStore.ts`, a 2-line seam in `justifiedSpace.ts`): the first page builds each justified line once. Every app build starts with an empty store.
+5. **Listen waits for the restored reader** (`services/mushaf/readerRestoreGate.ts`, `hooks/useListenWaitsForReader.tsx`). The Listen route draws an empty screen until 1 s after the reader's first page, a return to Listen, a launch that does not push the reader, or 15 s.
+6. **The splash stays until the reader draws its first page**, and the restore hides it at that draw. The 4 s gate deadline still reveals a reader that never draws. A first try that hid the splash through the root re-render kept it 1–2 s too long (build 3783): the re-render waited behind the next pages' paragraph builds.
+
+**Results** (A10s, release lab builds, median of 4 restore launches; the page shows when the splash hides):
+
+| Build | Change | First page, Lite | First page, full |
+|---|---|---|---|
+| 3772 | before | 10.24 s | 11.00 s |
+| 3777 | 1, 3 | 9.26 s | 9.52 s |
+| 3779 | 1–3 | 9.10 s | 9.06 s |
+| 3782 | 1–5 | 7.61 s | 7.44 s |
+| 3784 | 1–6 | **7.72 s** (splash hidden 7.94 s) | **6.90 s** (splash hidden 6.90 s) |
+
+What is left: about 1 s from the boot to the push (the tree renders and its effects run), and about 1.1 s from the push to the page (the reader render, the page commit, the paragraphs).
+
+**Trade-offs:**
+- On a restore launch the splash stays until the page draws, so the user sees the page with no empty reader frame. The report-only splash watchdog sees a later hide on these launches.
+- Listen renders about 1 s after the page. A user who goes back at once sees an empty Listen screen while it renders.
+- The first launch after an install or an update runs the two queries once and starts with no line fits.
+- MMKV holds about 100 KB of verse index for each rewayah used, 250 KB of page lines, and a few hundred KB of line fits.
+
 ## 8. Next steps
 
 **Step 1b (small):**
