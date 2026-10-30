@@ -8,6 +8,16 @@ import {
 import {migratePersistedId} from '@/services/rewayah/RewayahIdentity';
 import {REWAYAH_DATA_MANIFEST, REWAYAH_DATA_MD5} from './rewayahDataManifest';
 import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai
+import {
+  clearDkQueries,
+  decodeLineRows,
+  decodeVerseRows,
+  encodeLineRows,
+  encodeVerseRows,
+  readDkQuery,
+  writeDkQuery,
+  type VerseRangeRow,
+} from './dkQueryCache'; // @ai
 import {joinSlotTexts, layoutLineSlots, visibleWords} from './lineWordSpans';
 // @ai-start
 import {
@@ -337,6 +347,12 @@ export function getCurrentDbNamesByBase(): Map<string, string> {
   return byBase;
 }
 
+// @ai `trusted`: the copy's md5 matched its bundled asset this session.
+type ReadBundledDb<T> = (
+  db: SQLite.SQLiteDatabase,
+  trusted: boolean,
+) => Promise<T>;
+
 interface BundledDbSpec {
   name: string; // content-addressed on-device file name
   base: string; // e.g. dk_words_warsh
@@ -599,14 +615,39 @@ interface WordChunk {
   infos: (DKWordInfo | undefined)[];
 }
 
-/** Integrity counts and the verse index of a words table. */
-async function readVerseIndex(db: SQLite.SQLiteDatabase): Promise<VerseIndex> {
-  const rows = await db.getAllAsync<{
-    surah: number;
-    ayah: number;
-    first: number;
-    last: number;
-  }>(
+/**
+ * The verse index of a words table. A copy whose md5 matched its asset
+ * (`trusted`) takes it from the query cache (dkQueryCache.ts) and stores it
+ * there after a query.
+ */
+async function readVerseIndex(
+  db: SQLite.SQLiteDatabase,
+  spec: BundledDbSpec,
+  trusted: boolean,
+): Promise<VerseIndex> {
+  const cached = trusted ? readDkQuery('verses', spec.base, spec.name) : null;
+  const cachedRows = cached ? decodeVerseRows(cached) : null;
+  if (cachedRows) {
+    try {
+      const index = buildVerseIndex(cachedRows);
+      bootMark('dk:words:index-cached'); // @ai
+      return index;
+    } catch {
+      // A damaged entry: run the query below and store it again.
+    }
+  }
+  const rows = await queryVerseRows(db);
+  const index = buildVerseIndex(rows);
+  if (trusted)
+    writeDkQuery('verses', spec.base, spec.name, encodeVerseRows(rows));
+  return index;
+}
+
+/** Integrity counts and the verse rows of a words table. */
+async function queryVerseRows(
+  db: SQLite.SQLiteDatabase,
+): Promise<VerseRangeRow[]> {
+  const rows = await db.getAllAsync<VerseRangeRow>(
     'SELECT surah, ayah, MIN(id) AS first, MAX(id) AS last FROM words GROUP BY surah, ayah ORDER BY first;',
   );
   bootMark('dk:words:index-rows'); // @ai
@@ -630,6 +671,11 @@ async function readVerseIndex(db: SQLite.SQLiteDatabase): Promise<VerseIndex> {
   ) {
     throw new Error('words table has a malformed row');
   }
+  return rows;
+}
+
+/** The verse index of `rows`; throws on a malformed or out-of-order row. */
+function buildVerseIndex(rows: readonly VerseRangeRow[]): VerseIndex {
   const n = rows.length;
   const index: VerseIndex = {
     keys: new Array<string>(n),
@@ -845,9 +891,15 @@ async function readLayoutRows(db: SQLite.SQLiteDatabase): Promise<DKLine[]> {
     'SELECT * FROM pages ORDER BY page_number, line_number;',
   );
   bootMark('dk:pages:rows'); // @ai
+  checkLayoutRows(rows); // @ai
+  return rows;
+}
+
+// @ai-start
+// Same check as readVerseIndex: a damaged copy (or query cache entry) must
+// not drop a line.
+function checkLayoutRows(rows: readonly DKLine[]): void {
   if (rows.length === 0) throw new Error('pages table is empty');
-  // @ai-start
-  // Same check as readVerseIndex: a damaged copy must not drop a line.
   for (const row of rows) {
     if (
       !isWholeNumber(row.page_number) ||
@@ -861,9 +913,8 @@ async function readLayoutRows(db: SQLite.SQLiteDatabase): Promise<DKLine[]> {
       );
     }
   }
-  // @ai-end
-  return rows;
 }
+// @ai-end
 
 // Background work (worker loop, stale-copy sweeps) handles its own errors;
 // this only keeps an unexpected bug from becoming an unhandled rejection.
@@ -937,6 +988,8 @@ export class DigitalKhattDataService {
   private sweepsInFlight: Map<string, Promise<void>> = new Map(); // @ai
   // On-device copies whose bytes matched the bundled asset this session.
   private verifiedCopies: Set<string> = new Set(); // @ai
+  // @ai Copies whose md5 matched the bundled asset this session (verifyCopy).
+  private md5MatchedCopies: Set<string> = new Set();
   // Bumped by resetDatabases so in-flight loads drop their results.
   private epoch = 0;
   // @ai-start
@@ -1150,6 +1203,8 @@ export class DigitalKhattDataService {
     this.sweptBases.clear();
     this.sweepsInFlight.clear(); // @ai
     this.verifiedCopies.clear(); // @ai
+    this.md5MatchedCopies.clear(); // @ai
+    clearDkQueries(); // @ai
     await Promise.all(stores.map(store => store?.close())); // @ai
 
     const currentByBase = getCurrentDbNamesByBase();
@@ -1428,7 +1483,7 @@ export class DigitalKhattDataService {
     try {
       [words, layoutRows] = await Promise.all([
         wordsLoad,
-        reuseLayout ? null : this.readBundledDb(layoutSpec, readLayoutRows),
+        reuseLayout ? null : this.readLayout(layoutSpec), // @ai
       ]);
     } catch (error) {
       wordsLoad.then(store => this.releaseStore(store)).catch(() => undefined);
@@ -1587,7 +1642,7 @@ export class DigitalKhattDataService {
   // read hands it to a WordStore, which closes it).
   private readBundledDb<T>(
     spec: BundledDbSpec,
-    read: (db: SQLite.SQLiteDatabase) => Promise<T>,
+    read: ReadBundledDb<T>, // @ai
     keepOpen = false,
   ): Promise<T> {
     return this.withDbLock(spec.name, () =>
@@ -1600,7 +1655,7 @@ export class DigitalKhattDataService {
 
   private async readBundledDbLocked<T>(
     spec: BundledDbSpec,
-    read: (db: SQLite.SQLiteDatabase) => Promise<T>,
+    read: ReadBundledDb<T>, // @ai
     keepOpen: boolean, // @ai
   ): Promise<T> {
     let lastError: unknown = null;
@@ -1626,7 +1681,7 @@ export class DigitalKhattDataService {
 
   private async openAndRead<T>(
     spec: BundledDbSpec,
-    read: (db: SQLite.SQLiteDatabase) => Promise<T>,
+    read: ReadBundledDb<T>, // @ai
     keepOpen: boolean, // @ai
   ): Promise<T> {
     bootMark(`dk:${spec.table}:lock`); // @ai
@@ -1670,7 +1725,7 @@ export class DigitalKhattDataService {
       await this.verifyCopy(spec, imported); // @ai
       bootMark(`dk:${spec.table}:verified`); // @ai
       // @ai-start
-      const result = await read(db);
+      const result = await read(db, this.md5MatchedCopies.has(spec.name));
       kept = keepOpen;
       return result;
     } finally {
@@ -1721,6 +1776,8 @@ export class DigitalKhattDataService {
       console.warn(
         `[DigitalKhattDataService] ${spec.name} was just imported but its md5 ${md5} is not ${expected}; reading it anyway`,
       );
+    } else {
+      this.md5MatchedCopies.add(spec.name);
     }
     this.verifiedCopies.add(spec.name);
   }
@@ -1814,12 +1871,40 @@ export class DigitalKhattDataService {
   private openWordStore(spec: BundledDbSpec): Promise<WordStore> {
     return this.readBundledDb(
       spec,
-      async db =>
-        new WordStore(spec.name, db, await readVerseIndex(db), (name, open) =>
-          this.closeDb(name, open),
+      async (db, trusted) =>
+        new WordStore(
+          spec.name,
+          db,
+          await readVerseIndex(db, spec, trusted),
+          (name, open) => this.closeDb(name, open),
         ),
       true,
     );
+  }
+
+  /**
+   * The page lines of `spec`. An entry of the query cache (written from a
+   * copy whose md5 matched the asset) needs no DB work; else the copy is
+   * read, and stored in the cache when its md5 matched.
+   */
+  private async readLayout(spec: BundledDbSpec): Promise<DKLine[]> {
+    const cached = readDkQuery('lines', spec.base, spec.name);
+    const cachedRows = cached ? decodeLineRows<DKLine>(cached) : null;
+    if (cachedRows) {
+      try {
+        checkLayoutRows(cachedRows);
+        bootMark('dk:pages:cached');
+        return cachedRows;
+      } catch {
+        // A damaged entry: read the copy below and store it again.
+      }
+    }
+    return this.readBundledDb(spec, async (db, trusted) => {
+      const rows = await readLayoutRows(db);
+      const encoded = trusted ? encodeLineRows(rows) : null;
+      if (encoded) writeDkQuery('lines', spec.base, spec.name, encoded);
+      return rows;
+    });
   }
 
   /** Closes a store nothing reads any more. */
