@@ -521,9 +521,13 @@ function RootLayout() {
         // its text, and the root re-render and the splash fade do not
         // compete with the page. gateDeadline above still reveals a reader
         // that never draws.
+        // The hide runs here, at the draw: the root re-render below waits
+        // behind the next pages' paragraph builds (1-2 s on a Samsung A10s).
         whenReaderPageDrawn().then(() => {
           bootMark('restore:handled'); // @ai Qariah: lab timing marks
-          if (!cancelled) setMushafRestoreHandled(true);
+          if (cancelled) return;
+          SplashScreen.hideAsync().catch(() => undefined);
+          setMushafRestoreHandled(true);
         });
         // @ai-end
       } else {
