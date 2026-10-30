@@ -13,6 +13,7 @@ import {
   isListenWaitingForReader,
   noteReaderPageDrawn,
   resetReaderRestoreGateForTests,
+  whenReaderPageDrawn,
 } from '../readerRestoreGate';
 
 beforeEach(() => {
@@ -58,4 +59,20 @@ it('ends the wait at once on request, and at the latest after SAFETY_MS', () => 
   expect(isListenWaitingForReader()).toBe(true);
   jest.advanceTimersByTime(SAFETY_MS);
   expect(isListenWaitingForReader()).toBe(false);
+});
+
+it('settles the page promise at the first page draw, or at once with no restore', async () => {
+  let drawn = false;
+  void whenReaderPageDrawn().then(() => {
+    drawn = true;
+  });
+  await Promise.resolve();
+  expect(drawn).toBe(false);
+  noteReaderPageDrawn();
+  await Promise.resolve();
+  expect(drawn).toBe(true);
+
+  resetReaderRestoreGateForTests();
+  mockSession.lastScreenWasMushaf = false;
+  await expect(whenReaderPageDrawn()).resolves.toBeUndefined();
 });

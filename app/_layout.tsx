@@ -67,7 +67,10 @@ import {
   initQariahSentryScope,
 } from '@/services/diagnostics/qariahSentryOptions';
 import {whenColdStartDeepLinkKnown} from '@/services/diagnostics/deepLinkColdStartReplay';
-import {endReaderRestore} from '@/services/mushaf/readerRestoreGate'; // @ai
+import {
+  endReaderRestore,
+  whenReaderPageDrawn,
+} from '@/services/mushaf/readerRestoreGate'; // @ai
 import {markMushafRestoreHandled} from '@/services/mushafRestoreSignal';
 import {QariahRootEffects} from '@/components/QariahRootEffects';
 import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai Qariah
@@ -199,6 +202,10 @@ function RootLayout() {
   const [setupError, setSetupError] = useState<Error | null>(null);
   const router = useRouter();
   const initializationRef = useRef(false);
+  // @ai Qariah: lab timing mark — the commit of the tree after the boot.
+  React.useLayoutEffect(() => {
+    if (appIsReady && isPlayerReady) bootMark('tree-commit');
+  });
   // @ai Qariah: the onboarding flag, read during the boot (see prepare()).
   const onboardedReadRef = useRef<Promise<boolean> | null>(null);
   const whatsNewModalRef = useRef<WhatsNewModalRef>(null);
@@ -508,11 +515,17 @@ function RootLayout() {
             ? {page: String(lastReadPage), restored: '1'}
             : {restored: '1'},
         });
-        // Let the navigation animation finish behind the splash before revealing
-        InteractionManager.runAfterInteractions(() => {
+        // @ai-start
+        // Qariah: the splash stays until the reader has drawn its first page
+        // (services/mushaf/readerRestoreGate.ts), so the reader appears with
+        // its text, and the root re-render and the splash fade do not
+        // compete with the page. gateDeadline above still reveals a reader
+        // that never draws.
+        whenReaderPageDrawn().then(() => {
           bootMark('restore:handled'); // @ai Qariah: lab timing marks
           if (!cancelled) setMushafRestoreHandled(true);
         });
+        // @ai-end
       } else {
         endReaderRestore(); // @ai
         setMushafRestoreHandled(true);

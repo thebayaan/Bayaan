@@ -23,6 +23,14 @@ let pending: boolean | null = null;
 let safetyTimer: ReturnType<typeof setTimeout> | null = null;
 let pageTimer: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
+let pageDrawn = false;
+const pageWaiters = new Set<() => void>();
+
+function settlePageWaiters(): void {
+  pageDrawn = true;
+  for (const resolve of pageWaiters) resolve();
+  pageWaiters.clear();
+}
 
 function isPending(): boolean {
   if (pending === null) {
@@ -51,13 +59,25 @@ export function endReaderRestore(): void {
   if (pageTimer) clearTimeout(pageTimer);
   safetyTimer = null;
   pageTimer = null;
+  settlePageWaiters();
   for (const listener of listeners) listener();
 }
 
 /** The reader drew a page: Listen follows LISTEN_AFTER_PAGE_MS later. */
 export function noteReaderPageDrawn(): void {
   if (!isPending() || pageTimer) return;
+  settlePageWaiters();
   pageTimer = setTimeout(endReaderRestore, LISTEN_AFTER_PAGE_MS);
+}
+
+/**
+ * Settles when the restored reader has drawn its first page, or when the
+ * wait ends (at once when there is no restore). The splash stays until then
+ * (app/_layout.tsx), so the reader shows its page and no empty frame.
+ */
+export function whenReaderPageDrawn(): Promise<void> {
+  if (!isPending() || pageDrawn) return Promise.resolve();
+  return new Promise(resolve => pageWaiters.add(resolve));
 }
 
 function subscribe(listener: () => void): () => void {
@@ -82,4 +102,6 @@ export function resetReaderRestoreGateForTests(): void {
   safetyTimer = null;
   pageTimer = null;
   listeners.clear();
+  pageDrawn = false;
+  pageWaiters.clear();
 }
