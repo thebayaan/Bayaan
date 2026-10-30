@@ -357,6 +357,9 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
     });
   }
   const justResults = layout?.key === layoutKey ? layout.results : null;
+  bootMark('page:mount'); // @ai Qariah: lab timing marks
+  if (fontMgr) bootMark('page:font-mgr'); // @ai
+  if (fontMgr && justResults) bootMark('page:inputs-ready'); // @ai
   // @ai-end
 
   // Get page lines for layout calculation
@@ -521,6 +524,7 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   const handleParagraphReady = useCallback(
     (lineIndex: number, paragraph: SkParagraph, xPos: number) => {
       paragraphMapRef.current.set(lineIndex, {paragraph, xPos});
+      bootMark('page:first-paragraph'); // @ai Qariah: lab timing marks
 
       // Fire onReady once all expected paragraphs have reported in
       if (

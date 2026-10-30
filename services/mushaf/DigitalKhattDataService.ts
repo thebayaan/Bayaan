@@ -7,6 +7,7 @@ import {
 } from '@/store/mushafSettingsStore';
 import {migratePersistedId} from '@/services/rewayah/RewayahIdentity';
 import {REWAYAH_DATA_MANIFEST, REWAYAH_DATA_MD5} from './rewayahDataManifest';
+import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai
 import {joinSlotTexts, layoutLineSlots, visibleWords} from './lineWordSpans';
 // @ai-start
 import {
@@ -608,6 +609,7 @@ async function readVerseIndex(db: SQLite.SQLiteDatabase): Promise<VerseIndex> {
   }>(
     'SELECT surah, ayah, MIN(id) AS first, MAX(id) AS last FROM words GROUP BY surah, ayah ORDER BY first;',
   );
+  bootMark('dk:words:index-rows'); // @ai
   // A damaged copy (cut short, NULL fields) must fail here, inside the read,
   // so the copy is deleted, re-imported and read again (as the full read's
   // row checks did).
@@ -619,6 +621,7 @@ async function readVerseIndex(db: SQLite.SQLiteDatabase): Promise<VerseIndex> {
   }>(
     'SELECT COUNT(*) AS n, COUNT(id) AS ids, COUNT(text) AS texts, COUNT(location) AS locations FROM words;',
   );
+  bootMark('dk:words:counts'); // @ai
   if (!counts || !counts.n) throw new Error('words table is empty');
   if (
     counts.ids !== counts.n ||
@@ -841,6 +844,7 @@ async function readLayoutRows(db: SQLite.SQLiteDatabase): Promise<DKLine[]> {
   const rows = await db.getAllAsync<DKLine>(
     'SELECT * FROM pages ORDER BY page_number, line_number;',
   );
+  bootMark('dk:pages:rows'); // @ai
   if (rows.length === 0) throw new Error('pages table is empty');
   // @ai-start
   // Same check as readVerseIndex: a damaged copy must not drop a line.
@@ -1378,6 +1382,7 @@ export class DigitalKhattDataService {
           // superseded.
           this.settleMainWaiters(target, null);
           this.announceMainCommit(prevRewayah);
+          bootMark('dk:committed'); // @ai
           if (firstCommit) {
             // Reclaim space from copies of every base, including rewayat this
             // session may never open (older releases' unversioned files).
@@ -1431,9 +1436,11 @@ export class DigitalKhattDataService {
     }
     // Surah start pages come from the words' verse keys, so build the layout
     // after the words.
+    bootMark('dk:loaded'); // @ai
     const layout = layoutRows
       ? buildLayoutData(layoutRows, wordId => words.surahOfWord(wordId))
       : null;
+    bootMark('dk:layout-built'); // @ai
     console.log(
       `[DigitalKhattDataService] Loaded ${target}: ${words.wordCount} words, ${words.index.keys.length} verses` +
         (layout ? `, layout for ${layout.pageLines.size} pages` : ''),
@@ -1622,7 +1629,9 @@ export class DigitalKhattDataService {
     read: (db: SQLite.SQLiteDatabase) => Promise<T>,
     keepOpen: boolean, // @ai
   ): Promise<T> {
+    bootMark(`dk:${spec.table}:lock`); // @ai
     let db: SQLite.SQLiteDatabase | null = await this.openDb(spec.name);
+    bootMark(`dk:${spec.table}:open`); // @ai
     let imported = false; // @ai
     let kept = false; // @ai
     try {
@@ -1657,7 +1666,9 @@ export class DigitalKhattDataService {
         }
         imported = true; // @ai
       }
+      bootMark(`dk:${spec.table}:has-table`); // @ai
       await this.verifyCopy(spec, imported); // @ai
+      bootMark(`dk:${spec.table}:verified`); // @ai
       // @ai-start
       const result = await read(db);
       kept = keepOpen;
