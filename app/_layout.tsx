@@ -67,6 +67,7 @@ import {
   initQariahSentryScope,
 } from '@/services/diagnostics/qariahSentryOptions';
 import {whenColdStartDeepLinkKnown} from '@/services/diagnostics/deepLinkColdStartReplay';
+import {endReaderRestore} from '@/services/mushaf/readerRestoreGate'; // @ai
 import {markMushafRestoreHandled} from '@/services/mushafRestoreSignal';
 import {QariahRootEffects} from '@/components/QariahRootEffects';
 import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai Qariah
@@ -462,19 +463,27 @@ function RootLayout() {
   // Restore mushaf screen if it was open when the app was killed.
   // Qariah: the first-launch onboarding redirect wins over the restore.
   useEffect(() => {
-    if (!appIsReady || !isPlayerReady || hasShareIntent) return;
+    if (!appIsReady || !isPlayerReady) return;
+    // @ai Qariah: a share launch never pushes the reader; Listen renders.
+    if (hasShareIntent) {
+      endReaderRestore();
+      return;
+    }
 
     let cancelled = false;
     // Qariah (#53/#71): the flag gates the splash; the deadline flips it if a step below stalls.
     const gateDeadline = setTimeout(() => {
       if (!cancelled) setMushafRestoreHandled(true);
     }, 4000);
+    // @ai Qariah: Listen waits only for a reader that this effect pushes
+    // (services/mushaf/readerRestoreGate.ts); every other path ends the wait.
     (async () => {
       bootMark('restore:effect'); // @ai Qariah: lab timing marks
       const onboarded = await (onboardedReadRef.current ?? isOnboarded()); // @ai
       bootMark('restore:onboarded'); // @ai
       if (cancelled) return;
       if (!onboarded) {
+        endReaderRestore(); // @ai
         router.replace('/onboarding');
         InteractionManager.runAfterInteractions(() => {
           if (!cancelled) setMushafRestoreHandled(true);
@@ -501,9 +510,11 @@ function RootLayout() {
         });
         // Let the navigation animation finish behind the splash before revealing
         InteractionManager.runAfterInteractions(() => {
+          bootMark('restore:handled'); // @ai Qariah: lab timing marks
           if (!cancelled) setMushafRestoreHandled(true);
         });
       } else {
+        endReaderRestore(); // @ai
         setMushafRestoreHandled(true);
       }
     })();
