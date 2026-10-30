@@ -81,8 +81,9 @@ Before production (`docs/operations/regression-test-plan.md` → "Production pro
 4. **Upstream texts:** approve `planning/upstream-drafts/roundup-380.md` (the wave-2 task posts it when wave 1 merges;
    it needs a change to allow a comment), `rfc-rotation-stage.md` (RFC-024, doc-only) and `apple-targets-294.md`
    (a comment on @bacons/apple-targets issue #201).
-5. **Landing PR [Qariah/qariah-landingpage#8](https://github.com/Qariah/qariah-landingpage/pull/8):** merge it (a merge
-   deploys qariah.org); share links then open the app.
+5. ~~**Landing PR [Qariah/qariah-landingpage#8](https://github.com/Qariah/qariah-landingpage/pull/8)**~~ Merged and
+   deployed 2026-10-30 (`19b23533`, owner request). Share links open the app: Android verified on the Pixel 3 (3747),
+   iOS checked on the test iPhone after a fresh install. Issue #516 closed.
 6. **D6 (Reflections publish):** not measurable — the app sends no event (#369). Add an event first, or decide now.
 7. **#308:** give `planning/pass-c/arabic-review/sprint-51-pack.csv` to the Arabic reviewer (226 rows; the word for
    "Qariah(s)" is row 1).
