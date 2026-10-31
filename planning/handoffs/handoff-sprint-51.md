@@ -8,6 +8,8 @@
   starts no job until 2026-11-01).
 - **Public beta 3.2.2 (3747), 2026-10-28**, from `qariah-main` `7179314b`, QF production: see "Public beta 3.2.2 (3747)"
   below. The Play global versionCode floor is now 3747.
+- **Public beta 3.2.3 (3763), 2026-10-30**, from `qariah-main` `cfaa0c8e` (PR [#711](https://github.com/omar-zarka/qariah-v2/pull/711),
+  tag `v3.2.3`), QF production: see "Public beta 3.2.3 (3763)" below. The Play global versionCode floor is now 3763.
 - Held apart: draft PR [#699](https://github.com/omar-zarka/qariah-v2/pull/699) (SEM-S3, the unused QF OAuth scopes;
   base: the sprint branch), until the owner's prelive sign-in.
 - Betas 3.2.2 (3718), built from `16372e7d`, QF prelive: TestFlight `com.qariah.app.beta`, Delivery UUID `bfd66063-7287-4104-ae64-11d9aabf15d8`; Play internal versionCode 3718, Edit `09834643063813610754` committed (no "NOT in review" warning). The Play global versionCode floor is now 3718.
@@ -71,6 +73,40 @@ Before production (`docs/operations/regression-test-plan.md` → "Production pro
 - Android can promote the same AAB (3747) from beta to production with a staged rollout.
 - Lower the PostHog flag `playback_health` (id 883663) first: it targets builds 1941 and above.
 - Publish the source mirror again and check qariah.org/privacy at the production release.
+
+## Public beta 3.2.3 (3763) (2026-10-30)
+
+Owner decisions 2026-10-30: the first production release from `qariah-main` is **3.2.3**; the release notes are approved
+(the update pages in chat, "LGTM"; What's New and the store text on the sign-off page
+https://claude.ai/artifact/QAM8CXYCFBwaTiTBgYF6V1); a public beta now.
+
+- **Source:** `qariah-main` `cfaa0c8e` (the PR #711 merge, tag `v3.2.3`), QF production. The app code is 3747 plus the
+  release notes: the update pages show after a patch update (`branding.whatsNewOnPatchUpdate`), a fourth page points to
+  Settings › Feedback › Help & Support, and What's New lists the changes since 3.2.1 (TECH_DEBT #390, resolved).
+- **Android:** Play **beta** track, versionCode 3763, Edit `17968224134245911246` committed; it goes live after Play review.
+  AAB and APK: `~/qariah-releases/qariah-3.2.3-3763-cfaa0c8e6.{aab,apk}`.
+- **iOS:** `scripts/ios-archive.sh --upload --public-beta` (`com.qariah.app`, "Qariah PB"), Delivery UUID
+  `3008d5ab-c04c-4052-81d6-1bae5152fd98`; archive
+  `~/Library/Developer/Xcode/Archives/2026-10-30/Qariah-public-beta-3.2.3-3763.xcarchive` (3 widget fonts). The IPA has
+  only the `qariah` and `exp+qariah` URL schemes. TestFlight group "Public Beta": see "External writes" for the review state.
+- **Gates:** local CI on `cfaa0c8e` 7/7 (Jest: a worker crashed with SIGSEGV in `dkDeliveryFailures.test.ts`; the suite
+  passes alone, 15/15). Android: the 3763 APK on the Pixel 3, smoke 4/4, 0 FATAL. iOS: a Release 3763 (telemetry off) on
+  the test iPhone, smoke 4/4, no new crash log. The update pages opened by themselves after 3747 → 3.2.3 (Pixel), 3718 →
+  3.2.3 and 3.2.2 → 3.2.3 in Arabic (emulator), and 3.2.2 → 3.2.3 (test iPhone).
+- **Source mirror:** `Qariah/mobile-app` `main` → `6d86a00` (Gate 4 ✓). **Privacy:** no new data; qariah.org/privacy
+  (October 21, 2026) covers it.
+- **PostHog:** a drop filter for `Application Backgrounded`, `Application Became Active` and `Application Opened` (hog
+  function `01a18fc6-1788-0000-2a84-ac05919585e7`) is live since 2026-10-30, for every build. The rest of the cut is a
+  proposal: `planning/posthog-event-cut-proposal.md` (TECH_DEBT #391, Sprint 52 item 7).
+- **Not run:** `stamp-fixed-in.mjs`: PR #711 names no GitHub issue (TECH_DEBT #390 only).
+
+Owner test cases for 3763: the 7 checks of the 3747 guide (https://claude.ai/artifact/BTRVaEYqofP21YHWVKvN8D) apply to
+3763 unchanged (the same app code plus the release notes); run them on 3763.
+
+Before production: the owner cases; lower the PostHog flag `playback_health` (id 883663); an iOS `--prod` archive
+from a later `qariah-main` commit (TestFlight refuses 3763 again for `com.qariah.app`) and the App Store 3.2.3 version
+with phased release (`node scripts/asc-phased-release.mjs status --require`) and the approved store text; Android can
+promote 3763 from beta to production with a staged rollout; publish the mirror again at the production commit.
 
 ## Owner decisions (GATE 2)
 
@@ -201,4 +237,8 @@ Owner test cases for 3.2.2 (3718) — the sprint's own checks first (about 1 h 1
 - GitHub: PRs #662 and #592 merged; #536, #452, #453 closed; 6 issues closed (v1-only Play crashes); finding comments on
   #593, #594, #601, #677, #678, #603, #350; draft PRs #699, #700; landing PR Qariah/qariah-landingpage#8.
 - TestFlight `com.qariah.app.beta` 3718 and Play internal 3718 (above); `fixed-in:3718` labels and comments on six issues.
+- 2026-10-30, release 3.2.3: tag `v3.2.3` on `cfaa0c8e`; Play beta track 3763 (Edit `17968224134245911246`, in Play review);
+  TestFlight `com.qariah.app` 3763 in the "Public Beta" group, What to Test set, Beta App Review submitted
+  (`WAITING_FOR_BETA_REVIEW`; the internal group "Qariah v2 Pre-prod" has it now); source mirror `main` → `6d86a00`;
+  PostHog transformation `01a18fc6-1788-0000-2a84-ac05919585e7` (drops the three SDK lifecycle events).
 - No R2 write, no upstream post, no production change.
