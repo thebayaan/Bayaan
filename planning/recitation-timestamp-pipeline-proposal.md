@@ -80,11 +80,20 @@ Two different properties. Each gets its own number.
 | Verifier recall on injected faults (section 5.3) | ≥ 99% |
 | Ayah start error after a pause (waqf): median / P95 | ≤ 30 ms / ≤ 100 ms |
 | Ayah start error with no pause (wasl): P95 | ≤ 150 ms |
-| Word start within 100 ms (gold set, auto-approved files) | ≥ 95% |
-| Word start within 250 ms (gold set, auto-approved files) | ≥ 99.5% |
+| W1: word starts inside the "not noticed" window, from 125 ms early to 45 ms late, after the app's fixed lead | ≥ 95% |
+| W2: word starts inside the "acceptable" window, from 185 ms early to 90 ms late, after the same lead | ≥ 99.5% |
+| W3: word starts more than 250 ms wrong, or on the wrong word, with no verifier flag | 0 |
+| W4: words with a verifier flag (more means too much review work) | ≤ 2% |
+| W5: labelled word starts in each group, from two labellers | ≥ 2,000 |
 | Failures in the spot check of auto-approved surahs | < 1% |
 
-**The word-highlight gate (proposed; the owner marked this item "Change" in the review on 2026-10-31, note pending):** the app ships a word highlight only when the two word rows pass on the gold set at the Phase 1 exit. If they fail, the app ships the ayah highlight, and the word segments stay in the files for a later attempt. A reciter says two to three words per second, so a word start that is 250 ms wrong is on the wrong word. The gate can also pass for one group (Hafs studio recordings) and fail for another (old recordings); the catalog then enables the word highlight for each rewayah on its own.
+**The word-highlight gate (new numbers, 2026-10-31; the owner asked for new ones in the review):** the app ships a word highlight for a group only when W1 to W5 pass on the gold set at the Phase 1 exit. A group is one rewayah and one recording type (studio, old, live). If a group fails, it keeps the ayah highlight, and the word segments stay in its files for a later attempt.
+
+- **Why the windows are not symmetric.** The windows are the detection and acceptability limits for sound and picture out of step (ITU-R BT.1359). People notice a picture that is 45 ms late, but a picture that is early only at 125 ms. A highlight is a picture, so it may be early by more than it may be late.
+- **The lead.** The app applies one fixed lead for each platform (section 8.3), so that the error falls inside the window. The data keeps the true onset (the rule below). Phase 0 measures the lead together with the decoder offset (section 6.5).
+- **Why the old numbers changed.** The old gate (95% within 100 ms, 99.5% within 250 ms) was symmetric. It let 5% of words light up to 100 ms late, and people notice 45 ms. It also did not count unflagged wrong words or set a sample size.
+- **Why 2,000 words.** With 2,000 labelled starts and 0 gross errors, the true rate is below 0.15% (95% confidence). With fewer words, a pass can be chance.
+- **A limit of the source.** ITU-R BT.1359 measures lip-sync on television, not a text highlight. The pilot (section 6.2) checks the windows: the labeller also marks each word highlight that looks early or late in a replay with the lead applied.
 
 **Rule for the data:** a file holds the true onset. If the app must switch a little before the voice, the app applies that offset. The data does not. The Quran-Lab MFA card measured QUL word starts about 245 ms before the physical onset, so agreement with QUL or quran.com is not a precision measure. The gold set labels the physical onset.
 
@@ -212,7 +221,7 @@ Prove the pipeline end to end on two Hafs surahs before anybody labels the full 
 
 - About 25 Hafs recordings, 4–5 hours, from our catalog; the pilot recordings count. Include: studio recordings, old and noisy recordings, live or mujawwad recordings with repeats, partials, and short and long surahs.
 - Warsh, Qalun and the other rewayat get their own gold-set recordings (about 15, 2–3 hours) before Phase 4 starts, not now.
-- Two people label every ayah start, and word starts on a subset, in the same review tool. A difference of more than 100 ms goes to a third person. The agreement between the two people is the floor of what we can measure.
+- Two people label every ayah start, and word starts on a subset of at least 2,000 words in each group (W5, section 3), in the same review tool. A difference of more than 100 ms goes to a third person. The agreement between the two people is the floor of what we can measure.
 - Zaynab Talha's 114 surahs are a free check: compare the pipeline output with the legacy file, then listen at each large difference.
 
 ### 6.4 Candidates
@@ -263,7 +272,7 @@ A table: each candidate × each group of the gold set → median, P95, gross err
 
 1. **Timing revision.** The catalog carries a revision for each covered surah. The SQLite cache stores it and fetches again when it changes. Without this, a correction never reaches a device that already cached the surah. **Until this ships, a file must be correct when it is first published.** That makes the review gate stricter in Phase 1.
 2. **Explicit numbering.** The catalog or the meta file declares the numbering (Hafs slots or rewayah verses) and the first ayah. The app stops the inference from the entry count. This unlocks partials for every non-Hafs rewayah.
-3. **Exact switch time.** Set a timer for the next known `from` instead of the 200 ms poll (or poll at 50 ms). This removes up to 200 ms of lag, which is larger than all of the alignment error.
+3. **Exact switch time.** Set a timer for the next known `from` instead of the 200 ms poll (or poll at 50 ms). This removes up to 200 ms of lag, which is larger than all of the alignment error. Apply one fixed lead for each platform, which Phase 0 measures (section 3, W1 and W2).
 4. **Word highlight** from `segments`, if the gate in section 3 passes. It depends on 8.3: a 200 ms poll cannot follow two to three words per second. The Mushaf already lays out and draws each word on its own (`components/mushaf/skia/SkiaLine.tsx`, `wordInfos`), so this is a highlight-state change, not a layout change. The catalog enables it for each rewayah (`has_word_timestamps`), so a rewayah that fails the gate keeps the ayah highlight.
 
 Known limit outside this work: Bluetooth output adds about 150–250 ms that the player position does not include.
@@ -332,13 +341,12 @@ Taken 2026-10-31:
 | 7 | **Hafs first** (review comment, 2026-10-31). | Sections 6.3 and 10: the gold set and Phases 0 to 3 are Hafs only; the other rewayat get their gold-set labels and a named reader before Phase 4. |
 | 8 | **Prove it on one or two surahs before the full set** (review comment, 2026-10-31). | Section 6.2: a pilot on an-Naba and Ya-Sin with 5 Hafs rewayat, before any gold-set labelling. |
 
-In the review of 2026-10-31 the owner approved the plan as a whole, the licence policy (3), the Mac (2) and the open-source release (5), and marked the word-highlight gate "Change".
+In the review of 2026-10-31 the owner approved the plan as a whole, the licence policy (3), the Mac (2) and the open-source release (5), and marked the word-highlight gate "Change". The owner then asked for new numbers, a merge and the start of the pilot. The new gate is W1 to W5 in section 3.
 
 Still open:
 
-1. **The gate numbers.** 95% of word starts within 100 ms and 99.5% within 250 ms (section 3). The owner marked this item "Change" with no note; the new numbers wait for the note.
-2. **The rewayah reader.** Deferred by decision 7. Name the person on the ops team who reads Warsh and Qalun before Phase 4 starts. If nobody, a flagged non-Hafs file waits for a named outside reader.
-3. **Tilawa.** Not for this pipeline (section 2.1). It fits a later "recite along" feature (the user recites; the app follows). Decide then, with its NPL-1.2 licence in view.
+1. **The rewayah reader.** Deferred by decision 7. Name the person on the ops team who reads Warsh and Qalun before Phase 4 starts. If nobody, a flagged non-Hafs file waits for a named outside reader.
+2. **Tilawa.** Not for this pipeline (section 2.1). It fits a later "recite along" feature (the user recites; the app follows). Decide then, with its NPL-1.2 licence in view.
 
 ---
 
@@ -359,3 +367,4 @@ Still open:
 - `its3li/quran-word-timings`: https://github.com/its3li/quran-word-timings
 - Tadabur: https://arxiv.org/abs/2604.18932, https://github.com/fherran/tadabur
 - `quranic-phonemizer` (QUD): https://pypi.org/project/quranic-phonemizer/, https://github.com/QUD-Technologies/quranic-phonemizer
+- ITU-R BT.1359-1, relative timing of sound and vision for broadcasting (detection +45 ms / −125 ms, acceptability +90 ms / −185 ms): https://www.itu.int/rec/R-REC-BT.1359
