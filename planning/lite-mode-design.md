@@ -301,6 +301,8 @@ What is left: about 1 s from the boot to the push (the tree renders and its effe
 - The first launch after an install or an update runs the two queries once and starts with no line fits.
 - MMKV holds about 100 KB of verse index for each rewayah used, 250 KB of page lines, and a few hundred KB of line fits.
 
+**Lab marks removed (2026-10-30).** The restore-path marks of this section (in `app/_layout.tsx`, `app/mushaf.tsx`, the two Skia files and the two Mushaf services) are gone. The step 1c boot timeline (section 7b) stays. To measure the restore path again, revert the removal commit in a lab branch.
+
 ## 8. Next steps
 
 **Step 1b (small):**

@@ -44,7 +44,6 @@ import {playbackNoticeText} from '@/i18n/playback';
 import {useTranslation} from 'react-i18next';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 import {useReaderLinkPage} from '@/hooks/useReaderLinkPage';
-import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai Qariah: lab timing marks
 // @ai-end
 
 export type MushafScreenParams = {
@@ -71,9 +70,6 @@ export default function MushafScreen() {
   // @ai Re-render on the DK cache signal too: the preload can settle before the DK commit notifies.
   useSyncExternalStore(subscribeDkCache, getDkCacheVersion);
   const dkReady = digitalKhattDataService.initialized;
-  // @ai Qariah: lab timing marks (services/diagnostics/bootMarks.ts).
-  bootMark('reader:mount');
-  if (dkReady) bootMark('reader:dk-ready');
   const surahStartPages = dkReady
     ? digitalKhattDataService.getSurahStartPages()
     : {};

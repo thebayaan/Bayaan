@@ -13,7 +13,6 @@ import {
   type RewayahId,
 } from '@/store/mushafSettingsStore';
 import {migratePersistedId} from '@/services/rewayah/RewayahIdentity';
-import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai
 
 // @ai-start
 const FONT_ASSETS: Record<string, number> = {
@@ -162,12 +161,10 @@ class MushafPreloadService {
       // @ai-start
       // Qariah (Lite mode plan, step 3): the fonts need no DK data, so they
       // load while the data loads (loadSkiaFonts handles its own errors).
-      bootMark('mushaf:load-start');
-      const fonts = this.loadSkiaFonts().then(() => bootMark('mushaf:fonts'));
+      const fonts = this.loadSkiaFonts();
       // @ai-end
       // DK data must be ready first; page lines are needed for layout computation
       await digitalKhattDataService.initialize();
-      bootMark('mushaf:words'); // @ai
 
       // Hafs (the service's starting rewayah) commits without a change event.
       this._loadDiffsFor(digitalKhattDataService.rewayah);
@@ -221,7 +218,6 @@ class MushafPreloadService {
         if (family === 'QuranCommon') this._quranCommonTypeface = typeface;
         if (family === 'SurahNameV4') this._surahNameTypeface = typeface;
         fontMgr.registerFont(typeface, family);
-        bootMark(`mushaf:font:${family}`); // @ai Qariah: lab timing marks
       }
 
       // Only publish the fontMgr if every critical family registered. A

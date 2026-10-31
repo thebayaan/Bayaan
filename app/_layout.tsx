@@ -202,10 +202,6 @@ function RootLayout() {
   const [setupError, setSetupError] = useState<Error | null>(null);
   const router = useRouter();
   const initializationRef = useRef(false);
-  // @ai Qariah: lab timing mark — the commit of the tree after the boot.
-  React.useLayoutEffect(() => {
-    if (appIsReady && isPlayerReady) bootMark('tree-commit');
-  });
   // @ai Qariah: the onboarding flag, read during the boot (see prepare()).
   const onboardedReadRef = useRef<Promise<boolean> | null>(null);
   const whatsNewModalRef = useRef<WhatsNewModalRef>(null);
@@ -485,9 +481,7 @@ function RootLayout() {
     // @ai Qariah: Listen waits only for a reader that this effect pushes
     // (services/mushaf/readerRestoreGate.ts); every other path ends the wait.
     (async () => {
-      bootMark('restore:effect'); // @ai Qariah: lab timing marks
       const onboarded = await (onboardedReadRef.current ?? isOnboarded()); // @ai
-      bootMark('restore:onboarded'); // @ai
       if (cancelled) return;
       if (!onboarded) {
         endReaderRestore(); // @ai
@@ -500,14 +494,12 @@ function RootLayout() {
 
       // #105: skip the restore after a cold-start deep link (an OAuth or share launch still restores).
       const hasColdStartDeepLink = await whenColdStartDeepLinkKnown();
-      bootMark('restore:deeplink-known'); // @ai Qariah: lab timing marks
       if (cancelled) return;
 
       const lastScreenWasMushaf = mushafSessionStore.getLastScreenWasMushaf();
       const lastReadPage = mushafSessionStore.getLastReadPage();
 
       if (lastScreenWasMushaf && !hasColdStartDeepLink) {
-        bootMark('restore:push'); // @ai Qariah: lab timing marks
         router.push({
           pathname: '/mushaf',
           // restored:'1' tags a hang here as the "won't open" variant for the content-stall watchdog.
@@ -524,7 +516,6 @@ function RootLayout() {
         // The hide runs here, at the draw: the root re-render below waits
         // behind the next pages' paragraph builds (1-2 s on a Samsung A10s).
         whenReaderPageDrawn().then(() => {
-          bootMark('restore:handled'); // @ai Qariah: lab timing marks
           if (cancelled) return;
           SplashScreen.hideAsync().catch(() => undefined);
           setMushafRestoreHandled(true);

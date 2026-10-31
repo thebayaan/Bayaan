@@ -75,7 +75,6 @@ import {
   calculateLineYPositions,
   canvasBottomOverflow, // @ai
 } from '../constants';
-import {bootMark} from '@/services/diagnostics/bootMarks'; // @ai Qariah: lab timing marks
 
 interface ParagraphInfo {
   paragraph: SkParagraph;
@@ -109,23 +108,18 @@ function resolvePageLayout(
   fontMgr: SkTypefaceFontProvider,
   fontFamily: string,
 ): JustResultByLine[] {
-  bootMark('page:layout-start'); // @ai Qariah: lab timing marks
   const cached = JustService.getCachedPageLayout(
     fontSizeLineWidthRatio,
     pageNumber,
     fontFamily,
   );
-  if (cached) {
-    bootMark('page:layout-cached'); // @ai
-    return cached;
-  }
+  if (cached) return cached;
   const result = JustService.getPageLayout(
     pageNumber,
     fontSizeLineWidthRatio,
     fontMgr,
     fontFamily,
   );
-  bootMark('page:layout-computed'); // @ai
   if (result.length > 0) {
     mushafLayoutCacheService.setPageLayout(pageNumber, fontFamily, result);
   }
@@ -357,13 +351,6 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
     });
   }
   const justResults = layout?.key === layoutKey ? layout.results : null;
-  bootMark('page:mount'); // @ai Qariah: lab timing marks
-  if (fontMgr) bootMark('page:font-mgr'); // @ai
-  if (fontMgr && justResults) bootMark('page:inputs-ready'); // @ai
-  // @ai Qariah: lab timing marks — the commit of a page with its inputs.
-  React.useLayoutEffect(() => {
-    if (fontMgr && justResults) bootMark('page:commit');
-  });
   // @ai-end
 
   // Get page lines for layout calculation
@@ -528,7 +515,6 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   const handleParagraphReady = useCallback(
     (lineIndex: number, paragraph: SkParagraph, xPos: number) => {
       paragraphMapRef.current.set(lineIndex, {paragraph, xPos});
-      bootMark('page:first-paragraph'); // @ai Qariah: lab timing marks
 
       // Fire onReady once all expected paragraphs have reported in
       if (
@@ -536,7 +522,6 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
         paragraphMapRef.current.size >= expectedLineCountRef.current
       ) {
         readyFiredRef.current = true;
-        bootMark('page:ready'); // @ai Qariah: lab timing marks
         onReadyRef.current?.();
       }
     },
