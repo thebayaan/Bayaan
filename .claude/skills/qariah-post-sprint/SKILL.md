@@ -103,9 +103,31 @@ The owner runs the owner cases on the published beta. Give the owner only the ca
 4. Keep only the cases whose Who is `owner`, `both`, or a split value with an owner part. Remove duplicates.
 5. Find the build's QF environment. A build that is not from `qariah-main` uses QF prelive, and it is not the production candidate. For such a build, move each **RC only** case to a deferred list, "Run on the RC". Also move each case that the release test plan marks RC only. Do not put these cases in this build's owner list or in its time estimate, so the owner does not run them twice.
 6. Policy mode, when a trigger fired: add a third list, "Stage 2 held (<triggers>)", with the agent and owner case ids that the trigger adds.
-7. Estimate the owner time with the catalog rule ("Owner time estimate").
+7. **Run every case that an agent can run, before the owner sees the list (owner rule, 2026-10-29).** Use the attached devices: the test iPhone (`scripts/iphone-device-test.sh`, `scripts/iphone.sh`), the Pixel (`adb`, Maestro), the simulators and emulators, and read-only API checks (for example STB-01 and STB-08 read Sentry, PostHog and Play vitals). A case marked `owner` in the catalog is still the agent's job when no part of it needs a person. Record each result (id, platform, PASS / FAIL / NOT RUN — reason) in the retro. Keep for the owner only the cases that need one of these:
+   - a password or a real account (a QF sign-in, a v1 restore, a reflection published from the user's account);
+   - a physical action on the owner's own device (an upgrade from the App Store app, a TestFlight install, a second phone);
+   - a device that is not attached (for example a real iPad, an OEM phone);
+   - a person's ears or eyes for a quality judgment (a stutter, a crackle, the look of the lock screen);
+   - an agent tool limit that the case says (for example an iPad simulator in landscape: Maestro cannot drive it).
+   Say beside each owner case why an agent cannot run it.
+8. Estimate the owner time with the catalog rule ("Owner time estimate").
+
+**Publish the owner list as a tester-guide Artifact, every time there are owner cases** (owner rule, 2026-10-29; a beta, a public beta or a release candidate). Model it on the 3718 guide (https://claude.ai/artifact/D6RraGszNEND76629VEDuZ): the build and how to install it, the set-up (accounts, headphones), one card per owner check with its steps and "Pass when", Pass / Fail / Skip and a note per device, saved for the team (the `db` and `user` capabilities), a "Copy results" fallback, the known issues each with its label (fix in the next build, fix later), and a list of what the agents already ran on our devices with the results. Give the link in GATE 2 and in the handoff.
 
 Write the lists into the handoff (Step 13, "Owner test cases") in this form: `Owner test cases for <build>: QP-00 to QP-12, AUTH-01 (iOS), … — about <N> min. Run on the RC: UPG-05, …`. In policy mode, also write the ids to `ownerCases` in `build/auto-sprint-last.json` (Step 14b, item 5). Owner cases never block the beta upload. A production promotion needs them, and the "Run on the RC" lists too (`regression-test-plan.md` → "Production promotion gate").
+
+### Step 6.7 — The release notes and their screenshot (owner sign-off, every sprint)
+
+Every sprint writes release notes, and the owner signs off the screen that users see (owner rule, 2026-10-30). The model is the TestFlight "What to Test" screen of 3.2.2 (3747): a short list of what changed for the user, then one line that says how to send feedback.
+
+1. **Write the notes.** Write 3 to 6 lines in the user's words. Do not use TECH_DEBT ids, issue numbers or code names. Use the same text in each place below:
+   - **In the app:** a new entry at the top of `data/changelog.json` (`version`, `releaseDate`, `title`, `highlights`, `fullChangelog`; `data/__tests__/changelog.test.ts` checks the shape). Make the last highlight the feedback pointer: the title "Tell us what you think", and the text "Send feedback in Settings › Feedback › Help & Support." Use the labels that the Settings screen shows.
+   - **TestFlight "What to Test"** (every beta): end with "Please send feedback from TestFlight (take a screenshot, then tap Share Beta Feedback) and say what you did and what you saw."
+   - **App Store "What's New" and Play "What's new"** (a production release): end with the Settings feedback line.
+2. **Take the screenshots on the release build** that Step 5 installed. On the test iPhone and on the Pixel, open the release-notes screen as a user meets it after the update (the What's New sheet, the update pages when the build has them), and also Settings › What's New. Use `scripts/iphone.sh screenshot` and `adb exec-out screencap -p`. Check each screen in English and in Arabic.
+3. **Put them in the tester-guide Artifact** (Step 6.6) as its first card, "Release notes: sign off": the screenshots, the TestFlight text and the store text, with Approve / Change and a note. When there are no owner cases, publish the Artifact with this card only. Give the link in GATE 2.
+4. **The gate.** An internal beta does not wait for the sign-off. A public beta or a production upload waits for "Approve". When the owner asks for a change, change the text, take the screenshots again and update the Artifact.
+5. **Say what users will see.** The What's New sheet opens by itself only after a minor or major version change, and only for an entry at or below the app version (TECH_DEBT #390). Read the version that the build gets (`node scripts/generate-version.js`). When the sheet will not open by itself, say so in GATE 2: users then see the notes only in Settings › What's New.
 8. **Update CLAUDE.md — rotation discipline (2026-07-19).** Prepend the new dated entry under `## Last updated`, then:
    - Fold the sprint's new standing rules into the themed **"Standing rules (consolidated)"** section — dedupe against what's already there (extend an existing rule rather than adding a near-duplicate). The themed section is the canonical home; the dated entry may still narrate them.
    - Keep only the **2–3 newest** dated entries in full: collapse the now-oldest full entry into a one-liner in **"Dated history (collapsed)"** (date — title + PR — outcome clause — pointer to retro/handoff), after verifying its rules made it into the themed section.
@@ -379,7 +401,9 @@ A sprint ends at the internal betas. When the owner promotes a build to the publ
 
    Each publish adds one snapshot commit on top of the mirror branch, as a fast-forward (hard rule #6). The snapshot message names the source line and the commit. Write the mirror commit in the handoff. Production lines on the mirror (2026-10-21): `release/3.2.0-pre-sdk56` at `beb35bb3` (iOS 3.2.1 (1718)) and `hotfix/3.2.0-anr-splash` at `b5b032f9` (Android 3.2.1 (vc2027)).
 2. **Check the privacy policy.** qariah.org/privacy must cover each sprint since the last release (Step 12c). Every site PR from Step 12c must be merged. The page is a single-page app, so `curl` gets the same shell for every path: compare the text in the site's built JavaScript, or open the page in a browser.
-3. Write the release in the newest handoff and in `CLAUDE.md` (the build, the mirror commit, the policy date), and add the build to `engagement.buildsToWatch`.
+3. **The release notes for this release:** follow Step 6.7. The App Store and Play text ends with the Settings feedback line, and the owner approves the screenshots before the upload.
+4. **The owner cases for this release:** follow Step 6.6. Run every case that an agent can run on the attached devices first (on a QF production build, the reflection reads RFL-02 and RFL-03 need no sign-in), then publish the tester-guide Artifact with only the cases that need the owner.
+5. Write the release in the newest handoff and in `CLAUDE.md` (the build, the mirror commit, the policy date, the Artifact link), and add the build to `engagement.buildsToWatch`.
 
 ## When to use this skill
 
