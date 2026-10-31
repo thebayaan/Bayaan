@@ -338,6 +338,8 @@ A "performance tier" seam would help Bayaan users on the same phones, so it is a
 - the bookmark guard;
 - the words under the reader's loading spinner.
 
+**Posted 2026-10-30 (owner):** RFC-023, "A cheaper Mushaf start-up for every phone" ([thebayaan/Bayaan#481](https://github.com/thebayaan/Bayaan/pull/481)). It covers the words on demand (7f), the query cache, the line fits across launches and the restore-launch order (7h). Lite mode itself is not in it: the owner chose to propose the performance tier in a later RFC, with the field data of a Qariah beta.
+
 ## 10. Owner decisions (accepted 2026-10-27)
 
 1. **The threshold:** below 3 GiB of RAM as reported, or no 64-bit ABI. This includes most 3 GB phones, about 13% of tagged Android users.
