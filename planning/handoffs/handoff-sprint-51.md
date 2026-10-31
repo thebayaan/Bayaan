@@ -96,8 +96,10 @@ https://claude.ai/artifact/QAM8CXYCFBwaTiTBgYF6V1); a public beta now.
 - **Source mirror:** `Qariah/mobile-app` `main` → `6d86a00` (Gate 4 ✓). **Privacy:** no new data; qariah.org/privacy
   (October 21, 2026) covers it.
 - **PostHog:** a drop filter for `Application Backgrounded`, `Application Became Active` and `Application Opened` (hog
-  function `01a18fc6-1788-0000-2a84-ac05919585e7`) is live since 2026-10-30, for every build. The rest of the cut is a
-  proposal: `planning/posthog-event-cut-proposal.md` (TECH_DEBT #391, Sprint 52 item 7).
+  function `01a18fc6-1788-0000-2a84-ac05919585e7`) is live since 2026-10-30, for every build. Since 2026-10-31 three more
+  drop filters are live: `$feature_flag_called` of `diagnostics_mode`, `reciter_profile_surahs_rendered`, and
+  `app_backgrounded` under 3 s (ids in `planning/posthog-event-cut-proposal.md`). The source fixes are Sprint 52 item 7
+  (TECH_DEBT #391).
 - **Not run:** `stamp-fixed-in.mjs`: PR #711 names no GitHub issue (TECH_DEBT #390 only).
 
 Owner test cases for 3763: the 7 checks of the 3747 guide (https://claude.ai/artifact/BTRVaEYqofP21YHWVKvN8D) apply to
@@ -160,7 +162,7 @@ promote 3763 from beta to production with a staged rollout; publish the mirror a
    - [#705](https://github.com/omar-zarka/qariah-v2/pull/705) the daily card judges Android freezes by build (scripts
      only).
 7. **The in-app PostHog event cut** (TECH_DEBT #391), as the owner decides on the 2026-10-30 proposal. The server
-   filter for the duplicate lifecycle events is live since 2026-10-30.
+   The four server filters (proposal steps 1, 7, 8 and the old-build part of 5) are live since 2026-10-31.
 
 ## New standing rules
 
