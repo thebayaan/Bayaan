@@ -2073,3 +2073,13 @@ On a Samsung Galaxy A10s (Android 10, 32-bit, 2 GB RAM) the splash held 16.7 s a
 | `utils/bootSplash.ts` (Qariah) | `whenSplashHidden()` settles after the first `hideAsync()` finishes (also when it fails) | The seam the deferred preload waits on | n/a | Local-only | — |
 | `app/mushaf.tsx`, `app/quran/[surah].tsx`, `app/(tabs)/(c.collection)/collection/bookmarks.tsx` (upstream) | The reader and the Quran-link route start the Mushaf load when it has not started; a bookmark open waits for the data | The data now loads after the splash; a restored reader opened first, and a bookmark opened page 1 | ✅ Yes, with the deferral | Local-only | — |
 | `services/qariahBoot.ts` (Qariah) | `qariahAfterAudioReady()` awaits `whenSplashHidden()` before the deferred Mushaf preload | Boot work that the first screen does not need must not hold the splash. The Mushaf screens show their loading state until the preload ends; the headless Android Auto root never hides a splash and never needs the data. | n/a | Local-only | — |
+
+## Release 3.2.3: the release notes show after a patch update (2026-10-30)
+
+Branch `qariah/release-3.2.3`, cut from `qariah-main` `d2a90a67`. TECH_DEBT #390: a patch update (3.2.1 → 3.2.3) showed
+no update pages, because upstream's gate shows them only after a minor or major update. `data/qariahReleasePages.ts`,
+the changelog and the review pack are Qariah files, so they have no row here.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `utils/versionUtils.ts` (`hasVersionChanged`) + `components/modals/WhatsNewOnboarding/index.tsx` (1 call) + `config/branding.{js,d.ts}` `whatsNewOnPatchUpdate` | `hasVersionChanged({includePatch})` also reports a patch update; the update-page modal passes `branding.whatsNewOnPatchUpdate` (Qariah: `true`). Absent → upstream's rule (minor or major only) | Owner rule 2026-10-30: every release shows its release notes, with a feedback pointer | ✅ Yes — an additive option and a seam with upstream's default | Planned (upstream-able) | 3.2.3 |

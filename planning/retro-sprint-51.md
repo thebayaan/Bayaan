@@ -123,6 +123,8 @@ No `/security-review` ran. The fix set touches no auth, secret, signing or exter
 
 Not run again on 3747, because each has a release-build PASS on 3736 or 3737 with the same code: #220 and #374 (the test iPhone), #376, #377 and PLY-13 in `PlaylistDetail` (the Pixel). The #384 check ran on the iPad (A16) simulator in portrait, with the branch JS in a 3367 Release app. Landscape and an Android tablet were not checked. BrowserStack: not run (no minutes). Evidence: `~/claude/.scratch/3718-fixes/public-beta/`, `~/claude/.scratch/3718-fixes/verify-384/`.
 
+**Owner cases, agent run (2026-10-29, after the owner asked).** The first owner list for 3747 still held cases that an agent can run. Agents ran them on 3747: test iPhone #220, #374, PLY-13, RFL-03 (list) PASS; Pixel 3 PLY-13, RFL-02, RFL-03 (list and offline) and STB-02 (2 h) PASS. The owner keeps 7 checks in the tester guide https://claude.ai/artifact/BTRVaEYqofP21YHWVKvN8D. New debt: #387 (the reflections popup did not scroll for either driver; a finger check is in the guide), #388, #389. The post-sprint skill now makes this run and the guide a standard step (Step 6.6).
+
 **Regression suite (Step 6.5).** New catalog case LST-08 (the iPad grid, agent on the iPad simulator, by its steps). It has no flow: on the iOS 26 iPad simulator in landscape, Maestro could not tap or turn the device. No owner case became an agent case. The remaining owner cases need a password, a second account, headphones, or a person's ears.
 
 **Privacy impact:** none. No permission, data, SDK or App Group change.
