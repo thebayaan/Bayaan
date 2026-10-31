@@ -2061,3 +2061,13 @@ draft is `planning/upstream-drafts/shuffle-toast-220.md`.
 | `patches/__tests__/expo-audio-remote-command-targets.test.ts` (NEW) + a section in `patches/README.md` | Reads the installed `MediaController.swift`: targets removed by token, removed in `disableRemoteCommands()`, no discarded token in `enableRemoteCommands()` | Regression guard: a sync that drops the hunk fails the test. It passes for expo-audio 58 | ❌ No | Local-only | fix |
 | `modules/bayaan-car/ios/BayaanCarSceneBridge.swift` (upstream; byte-identical before) | `configure()` calls `observeWidgetCommands()`: an observer of the in-process "BayaanWidgetCommandQueued" notification starts React offscreen (`ensureStarted()`) when no React host exists, with a 25 s `UIApplication` background task (`holdBackgroundTime`) for the JS boot. One `@ai-start` / `@ai-end` block and one line in `configure()` | TECH_DEBT #374: a widget play button (an AudioPlaybackIntent) launches a stopped app in the background with no scene; since the UIScene lifecycle, React starts only from a scene delegate or a Siri launch, so the queued command expired and nothing played | ✅ Yes — Bayaan has the same files and the same defect. Draft: `planning/upstream-drafts/widget-cold-start-374.md` | Upstream candidate | fix |
 | `modules/bayaan-car/__tests__/widgetCommandColdStart.test.ts` (NEW) | Reads the Swift sources: `configure()` observes the widget commands; the bridge, `WidgetCommandQueue.swift` and `BayaanWidgetsModule.swift` use the same notification name; the observer starts React only with no host, with background time | Regression guard: a sync that drops the bridge block, or a rename of the notification, fails the test | ❌ No | Local-only | fix |
+
+## Release 3.2.3: the release notes show after a patch update (2026-10-30)
+
+Branch `qariah/release-3.2.3`, cut from `qariah-main` `d2a90a67`. TECH_DEBT #390: a patch update (3.2.1 → 3.2.3) showed
+no update pages, because upstream's gate shows them only after a minor or major update. `data/qariahReleasePages.ts`,
+the changelog and the review pack are Qariah files, so they have no row here.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `utils/versionUtils.ts` (`hasVersionChanged`) + `components/modals/WhatsNewOnboarding/index.tsx` (1 call) + `config/branding.{js,d.ts}` `whatsNewOnPatchUpdate` | `hasVersionChanged({includePatch})` also reports a patch update; the update-page modal passes `branding.whatsNewOnPatchUpdate` (Qariah: `true`). Absent → upstream's rule (minor or major only) | Owner rule 2026-10-30: every release shows its release notes, with a feedback pointer | ✅ Yes — an additive option and a seam with upstream's default | Planned (upstream-able) | 3.2.3 |

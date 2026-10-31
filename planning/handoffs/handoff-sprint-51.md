@@ -115,6 +115,16 @@ Before production (`docs/operations/regression-test-plan.md` → "Production pro
    questions of the mocks (the name, a badge for "Listen with me", both tags on one Qariah, two rows or one). Run
    `upstream-first-refactor-check` before the catalog field and the rows; the field also needs the ops console and the
    four-key catalog write.
+6. **Adopt and test four open PRs** (owner, 2026-10-30). Each one gets the sprint's Tier 2 gate and its own cases:
+   - [#699](https://github.com/omar-zarka/qariah-v2/pull/699) SEM-S3, the unused QF OAuth scopes (draft). It needs a
+     QF prelive sign-in on a build that has it.
+   - [#703](https://github.com/omar-zarka/qariah-v2/pull/703) the Mushaf data load off the splash path.
+   - [#704](https://github.com/omar-zarka/qariah-v2/pull/704) Lite mode step 1 for low-end Android phones (draft; its
+     base is #703, so it merges after #703).
+   - [#705](https://github.com/omar-zarka/qariah-v2/pull/705) the daily card judges Android freezes by build (scripts
+     only).
+7. **The in-app PostHog event cut** (TECH_DEBT #391), as the owner decides on the 2026-10-30 proposal. The server
+   filter for the duplicate lifecycle events is live since 2026-10-30.
 
 ## New standing rules
 
