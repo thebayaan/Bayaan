@@ -2,6 +2,7 @@ import React, {
   useEffect,
   useMemo,
   useCallback,
+  useRef, // @ai
   useState, // @ai
   useSyncExternalStore, // @ai
 } from 'react';
@@ -64,11 +65,14 @@ export type MushafScreenParams = {
   // with no page. The screen restores it when the Mushaf data is ready and
   // then opens the page of the verse (savedVerseOpenParams).
   rewayah?: string;
+  // Qariah (RFC-023 step 1): '1' from the player's Repeat, sent with no page.
+  // The screen shows the player options when the page of the verse is known.
+  playerOptions?: string;
   // @ai-end
 };
 
 export default function MushafScreen() {
-  const {surah, page, ayah, anchor, restored, rewayah} =
+  const {surah, page, ayah, anchor, restored, rewayah, playerOptions} =
     useLocalSearchParams<MushafScreenParams>(); // @ai
   const {theme} = useTheme();
   const {t} = useTranslation(['reader', 'common']); // @ai
@@ -145,6 +149,21 @@ export default function MushafScreen() {
 
   // @ai Qariah (#281): a link to this open reader turns it to the link's page and surah.
   useReaderLinkPage(pageNumber, contentReady, initialSurahId);
+
+  // @ai-start
+  // RFC-023 step 1: the options of the player's Repeat need the page, so they
+  // open here, once, when the page of the verse is known (VerseActionsSheet).
+  const playerOptionsShownRef = useRef(false);
+  useEffect(() => {
+    if (playerOptions !== '1' || !contentReady) return;
+    if (playerOptionsShownRef.current) return;
+    playerOptionsShownRef.current = true;
+    useMushafPlayerStore.setState({currentPage: pageNumber});
+    SheetManager.show('mushaf-player-options', {
+      payload: {currentPage: pageNumber},
+    });
+  }, [playerOptions, contentReady, pageNumber]);
+  // @ai-end
 
   // Build initial verse key for highlight
   const initialVerseKey = useMemo(() => {

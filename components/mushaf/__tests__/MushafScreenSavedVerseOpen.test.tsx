@@ -6,6 +6,7 @@
  * restores the rewayah when the data is ready, and then opens the page of
  * the verse. Before, the list looked the page up at the tap: with no data the
  * reader opened at page 1, and a wait for the data held the tap for seconds.
+ * The options of the player's Repeat wait for the same point.
  * Lives outside app/ because every file there is bundled as a route.
  */
 import React, {act} from 'react';
@@ -134,6 +135,8 @@ jest.mock('@/services/mushaf/MushafVerseMapService', () => ({
 
 import MushafScreen from '@/app/mushaf';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {SheetManager} from 'react-native-actions-sheet';
+import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
 import {savedVerseOpenParams} from '@/services/verse-annotations/savedVerseOpenParams';
@@ -173,6 +176,8 @@ beforeEach(() => {
   mockDk.finishSwitch = null;
   mockDk.listeners.clear();
   switchRewayah.mockClear();
+  (SheetManager.show as jest.Mock).mockClear();
+  useMushafPlayerStore.setState({currentPage: 1});
   useMushafSettingsStore.setState({rewayah: 'hafs', mushafRenderer: 'dk_v2'});
   useMushafVerseSelectionStore.getState().clearSelection();
   // react-test-renderer prints a deprecation notice under React 19.
@@ -254,4 +259,43 @@ it('an unknown rewayah param is ignored', async () => {
   await dataReady();
   expect(switchRewayah).not.toHaveBeenCalled();
   expect(shownPage()).toBe(42);
+});
+
+// The player's Repeat (VerseActionsSheet) can open this screen before the data
+// loads. Its options need the page, so they wait for the page of the verse.
+describe('the player options', () => {
+  const REPEAT = {surah: '2', ayah: '255', playerOptions: '1'};
+  const optionsShown = () =>
+    (SheetManager.show as jest.Mock).mock.calls.filter(
+      ([name]) => name === 'mushaf-player-options',
+    );
+
+  it('wait for the load, then open at the page of the verse', async () => {
+    useMushafPlayerStore.setState({currentPage: 7});
+    open(REPEAT);
+    expect(optionsShown()).toEqual([]);
+    expect(useMushafPlayerStore.getState().currentPage).toBe(7);
+
+    await dataReady();
+    expect(shownPage()).toBe(42);
+    expect(optionsShown()).toEqual([
+      ['mushaf-player-options', {payload: {currentPage: 42}}],
+    ]);
+    expect(useMushafPlayerStore.getState().currentPage).toBe(42);
+  });
+
+  it('open at once with the data ready, and only once', async () => {
+    mockDk.initialized = true;
+    open(REPEAT);
+    expect(optionsShown()).toHaveLength(1);
+
+    await act(async () => mockNotify());
+    expect(optionsShown()).toHaveLength(1);
+  });
+
+  it('do not open with no playerOptions param', async () => {
+    open(HAFS_BOOKMARK);
+    await dataReady();
+    expect(optionsShown()).toEqual([]);
+  });
 });
