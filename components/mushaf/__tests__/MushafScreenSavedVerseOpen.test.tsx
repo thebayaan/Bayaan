@@ -73,6 +73,7 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
     get rewayah() {
       return mockDk.rewayah;
     },
+    getRewayahLoadState: () => 'loading',
     getSurahStartPages: () => ({1: 1, 2: 2}),
     getPageForVerse: (key: string) => mockVersePages[mockDk.rewayah]?.[key],
     switchRewayah: jest.fn(
