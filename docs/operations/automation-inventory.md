@@ -95,6 +95,12 @@ The 1pm loop runs as task `drafts` (it can draft code). The 3pm auto-sprint runs
 |---|---|---|---|
 | `qariah-daily-triage` (Claude Cloud, environment `qariah-triage`) | daily 13:07 PT | `.claude/routines/qariah-daily-triage.md`: the triage loop in Cloud mode (rollout watch, prod-close, investigate, review-reply drafts, CI health, the card with an INTAKE line) → posts the card on the pinned issue. Read-only keys; writes no code. | ✅ live since the 2026-10-03 cutover (PR #526: `SHADOW=0`, `triageRunsInCloud: true`); posts the card on "Daily card". Routine `trig_018UMSSoSwR8W1C3GQLCpKMe`. Setup and rollback: `docs/operations/cloud-triage.md`. |
 
+### Mac launch agents (no model; plain scripts)
+
+| Agent | Schedule | Does | Status |
+|---|---|---|---|
+| `com.qariah.play-rollout-mirror` (`scripts/play-rollout-mirror-local.sh --install`) | 00:20, 06:20, 12:20, 18:20 local | `node scripts/play-rollout-mirror.mjs mirror --apply` from its own detached worktree at `origin/qariah-main`: the Android production fraction follows the iOS phased release (`active-rollout.json` → `androidMirror`). It runs on the Mac because only the Mac's Play key can change a rollout. Logs: `~/claude/.scratch/android-ramp/logs/`. | ✅ live from 2026-11-01 for 3.2.3 (iOS 3.2.3, Android vc3763). It removes itself when the Android release is completed. |
+
 > Upstream-sync is NOT a scheduled-task — it's the `upstream-sync.yml` GitHub
 > Action (above). The scheduled-task option was considered + declined in favor of
 > the reliable server-side cron.
