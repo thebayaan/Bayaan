@@ -10,7 +10,7 @@
  * The verse-index read (its GROUP BY) goes through the fake's own
  * getAllAsync, so read counts, gates and broken-file failures stay as they
  * were; its rows are kept, and the integrity counts and the synchronous id
- * range reads are answered from them. Not imported by app code.
+ * range reads (getFirstSync) are answered from them. Not imported by app code.
  */
 export interface FakeWordRow {
   id: number;
@@ -25,7 +25,10 @@ interface FakeDb {
 
 export function withWordStoreQueries<T extends FakeDb>(
   db: T,
-): T & {getAllSync(sql: string, params?: unknown[]): FakeWordRow[]} {
+): T & {
+  getAllSync(sql: string, params?: unknown[]): FakeWordRow[];
+  getFirstSync(sql: string, params?: unknown[]): {texts: string | null};
+} {
   let rows: FakeWordRow[] = [];
   return {
     ...db,
@@ -43,6 +46,15 @@ export function withWordStoreQueries<T extends FakeDb>(
     getAllSync(_sql: string, params: unknown[] = []) {
       const [from, to] = params.map(Number);
       return rows.filter(row => row.id >= from && row.id <= to);
+    },
+    // The chunk read: the texts of an id range in id order, joined by U+001F.
+    getFirstSync(_sql: string, params: unknown[] = []) {
+      const [from, to] = params.map(Number);
+      const texts = rows
+        .filter(row => row.id >= from && row.id <= to)
+        .sort((a, b) => a.id - b.id)
+        .map(row => row.text);
+      return {texts: texts.length ? texts.join('\u001f') : null};
     },
   };
 }

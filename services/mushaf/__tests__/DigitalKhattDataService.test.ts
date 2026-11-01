@@ -43,6 +43,8 @@ interface FakeSqliteState {
   violations: string[];
   gates: Map<string, Promise<void>>;
   readFailures: Map<string, number>;
+  // @ai The next chunk read of a base throws, or drops its last text.
+  chunkFaults: Map<string, 'throw' | 'short'>;
 }
 
 jest.mock('expo-sqlite', () => {
@@ -53,6 +55,7 @@ jest.mock('expo-sqlite', () => {
     violations: [],
     gates: new Map(),
     readFailures: new Map(),
+    chunkFaults: new Map(), // @ai
   };
   const baseOf = (name: string) =>
     name.replace(/\.db$/, '').replace(/\.[0-9a-f]{8}$/, '');
@@ -117,10 +120,20 @@ jest.mock('expo-sqlite', () => {
             : mockWordRows(file.base, file.version);
         },
         // @ai-start
-        getAllSync(_sql: string, params: unknown[] = []) {
+        // The WordStore's chunk read: the texts in id order, joined by U+001F.
+        getFirstSync(_sql: string, params: unknown[] = []) {
           if (closed) throw new Error('database is closed');
+          const base = state.files.get(name)?.base ?? '';
+          const fault = state.chunkFaults.get(base);
+          state.chunkFaults.delete(base);
+          if (fault === 'throw') throw new Error('disk I/O error');
           const [from, to] = params.map(Number);
-          return wordsOf().filter(row => row.id >= from && row.id <= to);
+          const inRange = wordsOf()
+            .filter(row => row.id >= from && row.id <= to)
+            .sort((a, b) => a.id - b.id)
+            .map(row => row.text);
+          if (fault === 'short') inRange.pop();
+          return {texts: inRange.length ? inRange.join('\u001f') : null};
         },
         // @ai-end
         async closeAsync() {
@@ -394,6 +407,7 @@ beforeEach(() => {
   fake.violations.length = 0;
   fake.gates.clear();
   fake.readFailures.clear();
+  fake.chunkFaults.clear(); // @ai
   store.rewayah = 'hafs';
   store.mushafRenderer = 'dk_v2';
   store.setRewayah.mockClear();
@@ -999,6 +1013,41 @@ describe('side cache', () => {
     expect(service.tryGetVerseWords('1:1', 'hafs')).toHaveLength(4);
   });
 });
+
+// @ai-start
+describe('chunk reads (WordStore)', () => {
+  it('gives each word its verse and position from the verse index', async () => {
+    const service = await initialized();
+    expect(service.getWordInfo(7)).toEqual({
+      text: 'H7',
+      verseKey: '1:2',
+      wordPositionInVerse: 3,
+    });
+    expect(service.getWordText(12)).toBe('H12');
+    expect(service.getWordInfo(13)).toBeUndefined();
+  });
+
+  it.each(['throw', 'short'] as const)(
+    'a chunk read that fails (%s) gives no word, keeps nothing and tries again',
+    async fault => {
+      const service = await initialized();
+      fake.chunkFaults.set('dk_words', fault);
+      expect(service.getWordText(1)).toBe('');
+      expect(service.getWordInfo(1)).toEqual({
+        text: 'H1',
+        verseKey: '1:1',
+        wordPositionInVerse: 1,
+      });
+      expect(service.getVerseWords('1:1').map(w => w.text)).toEqual([
+        'H1',
+        'H2',
+        'H3',
+        'H4',
+      ]);
+    },
+  );
+});
+// @ai-end
 
 describe('resetDatabases', () => {
   it('deletes every managed copy, empties the caches and notifies', async () => {

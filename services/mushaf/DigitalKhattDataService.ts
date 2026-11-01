@@ -468,12 +468,6 @@ export type RewayahLoadState =
 
 // ── Row → cache builders ────────────────────────────────────────────────────
 
-interface WordRow {
-  id: number;
-  text: string;
-  location: string;
-}
-
 interface LayoutData {
   pageLines: Map<number, DKLine[]>;
   surahStartPages: Record<number, number>;
@@ -498,17 +492,6 @@ interface MainWaiter {
   target: RewayahId | null;
   resolve: () => void;
   reject: (error: unknown) => void;
-}
-
-function parseWordInfo(row: WordRow): DKWordInfo | null {
-  // location is "surah:ayah:word"
-  const parts = row.location.split(':');
-  if (parts.length < 3) return null;
-  return {
-    text: row.text,
-    verseKey: `${parts[0]}:${parts[1]}`,
-    wordPositionInVerse: parseInt(parts[2], 10),
-  };
 }
 
 function buildLayoutData(
@@ -590,11 +573,20 @@ async function hasTable(
 // before the first page could show, at every launch. A load now reads only
 // a verse index (one native GROUP BY: the first and last word id of each of
 // the 6,236 verses) after native integrity counts, and keeps the connection
-// open. A getter reads the WORD_CHUNK ids around a word with getAllSync, so
+// open. A getter reads the WORD_CHUNK ids around a word with getFirstSync, so
 // every getter stays synchronous. In every bundled words DB the ids run
 // 1..83,668 and each verse is one id range (contract C1); the *.alldbs test
 // checks that, and that every getter gives what the old full build gave.
+//
+// A chunk read asks for one string: the texts in id order, joined by U+001F
+// (no text holds it). words.id is the INTEGER PRIMARY KEY, so the read seeks.
+// On a Samsung A10s, 2,048 rows as objects (getAllSync) took 119-151 ms; the
+// joined string takes 7-11 ms. A word's verse and position come from the
+// verse index (WordStore.info), so the read needs no location column.
 const WORD_CHUNK = 2048;
+const WORD_SEPARATOR = '\u001f';
+const WORD_CHUNK_QUERY =
+  'SELECT group_concat(text, char(31) ORDER BY id) AS texts FROM words WHERE id BETWEEN ? AND ?;';
 // Chunks kept per words DB (about 49k words; least recently used go first).
 const MAX_WORD_CHUNKS = 24;
 const MAX_VERSE_SLOTS = 1024;
@@ -610,7 +602,8 @@ interface VerseIndex {
 
 interface WordChunk {
   start: number;
-  texts: (string | undefined)[];
+  texts: string[];
+  /** Built on first use (WordStore.info). */
   infos: (DKWordInfo | undefined)[];
 }
 
@@ -749,7 +742,23 @@ class WordStore {
 
   info(wordId: number): DKWordInfo | undefined {
     const chunk = this.chunkFor(wordId);
-    return chunk ? chunk.infos[wordId - chunk.start] : undefined;
+    if (!chunk) return undefined;
+    const offset = wordId - chunk.start;
+    if (offset >= chunk.texts.length) return undefined;
+    let info = chunk.infos[offset];
+    if (!info) {
+      // The verse and the word position come from the verse index: in every
+      // words DB, location is "surah:ayah:(id - first id of the verse + 1)".
+      const i = verseIndexOfWord(this.index, wordId);
+      if (i < 0) return undefined;
+      info = {
+        text: chunk.texts[offset],
+        verseKey: this.index.keys[i],
+        wordPositionInVerse: wordId - this.index.first[i] + 1,
+      };
+      chunk.infos[offset] = info;
+    }
+    return info;
   }
 
   /** The verse's slots (blank ones too) by word position, or undefined. */
@@ -799,14 +808,20 @@ class WordStore {
       this.chunks.set(k, hit);
       return hit;
     }
-    if (this.closed) return null;
     const start = k * WORD_CHUNK + 1;
-    let rows: WordRow[];
+    if (this.closed || start > this.wordCount) return null;
+    const end = Math.min(start + WORD_CHUNK - 1, this.wordCount);
+    let texts: string[];
     try {
-      rows = this.db.getAllSync<WordRow>(
-        'SELECT id, text, location FROM words WHERE id BETWEEN ? AND ?;',
-        [start, start + WORD_CHUNK - 1],
+      const row = this.db.getFirstSync<{texts: string | null}>(
+        WORD_CHUNK_QUERY,
+        [start, end],
       );
+      texts = row?.texts == null ? [] : row.texts.split(WORD_SEPARATOR);
+      // The ids of a chunk are contiguous (contract C1): one text for each.
+      if (texts.length !== end - start + 1) {
+        throw new Error(`${texts.length} texts for ids ${start}..${end}`);
+      }
     } catch (error) {
       // Not cached: a later read tries again.
       if (!this.warned) {
@@ -820,15 +835,9 @@ class WordStore {
     }
     const chunk: WordChunk = {
       start,
-      texts: new Array(WORD_CHUNK),
-      infos: new Array(WORD_CHUNK),
+      texts,
+      infos: new Array(texts.length),
     };
-    for (const row of rows) {
-      const offset = Number(row.id) - start;
-      if (offset < 0 || offset >= WORD_CHUNK) continue;
-      chunk.texts[offset] = row.text;
-      chunk.infos[offset] = parseWordInfo(row) ?? undefined;
-    }
     this.chunks.set(k, chunk);
     if (this.chunks.size > MAX_WORD_CHUNKS) {
       const oldest = this.chunks.keys().next().value;

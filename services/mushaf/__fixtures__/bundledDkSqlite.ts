@@ -83,7 +83,7 @@ export function bundledDkSqliteModule() {
       // @ai-start
       // Qariah (Lite mode plan, step 3): real SQL with bound params, also
       // the integrity counts (getFirstAsync) and the WordStore's synchronous
-      // chunk reads (getAllSync, which counts no read).
+      // chunk reads (getFirstSync, which counts no read).
       const query = (sql: string, params: unknown[]) => {
         const db = new DatabaseSync(bundledDkFile(base), {readOnly: true});
         try {
@@ -112,6 +112,9 @@ export function bundledDkSqliteModule() {
         },
         getAllSync(sql: string, params: unknown[] = []) {
           return query(sql, params);
+        },
+        getFirstSync(sql: string, params: unknown[] = []) {
+          return query(sql, params)[0] ?? null;
         },
         closeAsync: async () => undefined,
       };
