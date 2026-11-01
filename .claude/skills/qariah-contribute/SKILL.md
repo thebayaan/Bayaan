@@ -124,7 +124,7 @@ ship decision.
 
 ## Step 4 — Open the PR to `qariah-main` and STOP
 
-- `gh pr create --base qariah-main --head "$(git branch --show-current)"`.
+- `gh pr create --draft --base qariah-main --head "$(git branch --show-current)"`. A draft runs no CI. When the work is complete, run `gh pr ready`: CI runs then.
 - Fill **Summary** (what + why) and **Test plan** (what you verified + the EAS
   build URL + the BrowserStack smoke-run result/link + any flow you added). Flag
   any owner-gated escalation from Step 2.

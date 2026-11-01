@@ -13,6 +13,7 @@ on:
       - '**/*.md'
       - 'docs/**/*.html'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [qariah-main, 'release/**', 'hotfix/**']
     paths-ignore:
       # Docs-only changes: no check reads them.
@@ -29,6 +30,9 @@ concurrency:
 
 jobs:
   check:
+    # A draft pull request runs nothing: it reports this job as skipped. The job
+    # runs when the PR is ready, and on each later push (owner, 2026-11-01).
+    if: github.event.pull_request.draft != true
     # Do not rename: a required status check (scripts/configure-branch-protection.sh).
     name: TypeScript, duplicate keys, Qariah-owned ESLint, branding (blocking); Prettier, full ESLint (advisory)
     runs-on: ubuntu-latest
