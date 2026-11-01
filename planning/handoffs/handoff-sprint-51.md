@@ -13,7 +13,9 @@
 - Held apart: draft PR [#699](https://github.com/omar-zarka/qariah-v2/pull/699) (SEM-S3, the unused QF OAuth scopes;
   base: the sprint branch), until the owner's prelive sign-in.
 - Betas 3.2.2 (3718), built from `16372e7d`, QF prelive: TestFlight `com.qariah.app.beta`, Delivery UUID `bfd66063-7287-4104-ae64-11d9aabf15d8`; Play internal versionCode 3718, Edit `09834643063813610754` committed (no "NOT in review" warning). The Play global versionCode floor is now 3718.
-- Production did not change: iOS 3.2.1 (1718), Android 3.2.1 (vc2027), both at 100%.
+- **Production 3.2.3, 2026-11-01**, on both stores: iOS 3.2.3 (3772) in App Review with the 7-day phased release;
+  Android vc3763 on Play production at 1% (in Play review), mirrored to the iOS rung. See "Production 3.2.3" below.
+  Until then: iOS 3.2.1 (1718), Android 3.2.1 (vc2027), both at 100%.
 - Plan `planning/sprint-51-plan.md`, tasks `planning/sprint-51-tasks.md`, retro `planning/retro-sprint-51.md`, inventory
   `planning/sprint-51-backlog-inventory.md`, data `planning/sprint-51-data.md`.
 
@@ -109,6 +111,41 @@ Before production: the owner cases; lower the PostHog flag `playback_health` (id
 from a later `qariah-main` commit (TestFlight refuses 3763 again for `com.qariah.app`) and the App Store 3.2.3 version
 with phased release (`node scripts/asc-phased-release.mjs status --require`) and the approved store text; Android can
 promote 3763 from beta to production with a staged rollout; publish the mirror again at the production commit.
+
+## Production 3.2.3 (2026-11-01)
+
+Owner, in chat 2026-11-01: "publish to all users. Use the 7 day ramp for iOS. Mirror it in Android", and "Push the
+build once the quota resets". The release started after the PostHog quota reset (13:08 UTC).
+
+- **PostHog:** events arrive again (13:10 UTC: 33 events in 30 min). The drop filters work: no SDK lifecycle events, no
+  `$feature_flag_called`, no `reciter_profile_surahs_rendered`. The flag `playback_health` (883663) is at 10% (was
+  100%), with the condition `$app_build gte 1941` kept; read back.
+- **iOS:** a `--prod` archive of `qariah-main` `7bec559c`: 3.2.3 (3772) (the public beta 3763 took 3763 on the shared
+  app record `com.qariah.app`). Since `cfaa0c8e` (3763), `7bec559c` adds only the rollout-mirror tooling (PR #715) and
+  planning docs. Boot gate: smoke 4/4 on the test iPhone (Release, telemetry off). The IPA: name "Qariah", the URL
+  schemes `qariah` and `exp+qariah` only, 3 widget fonts, telemetry on. IPA
+  `~/qariah-releases/qariah-3.2.3-3772-7bec559c.ipa`; archive
+  `~/Library/Developer/Xcode/Archives/2026-11-01/Qariah-3.2.3-3772.xcarchive`. Delivery UUID
+  `c30aac56-09b6-4295-84a7-847b9b011c63`. App Store version 3.2.3 (`1268aff4-fdcf-407d-8faf-7f1093c375d2`): What's New
+  is the approved store text, phased release created (INACTIVE), releaseType AFTER_APPROVAL;
+  `asc-phased-release.mjs status --require` exit 0; review submission `e59bb7f2-2bfc-4247-b237-ecc1f76bfb76`,
+  `WAITING_FOR_REVIEW`. Day 1 (1%) starts when Apple approves.
+- **Android:** `scripts/play-rollout-mirror.mjs promote --from=beta --fraction=0.01` with the approved store text: Play
+  production vc3763 `inProgress` 1%, vc2027 `completed` under it. Edit `06248358679598113796`, a plain commit (Play sent
+  it for review itself). Read back in a new edit. Play serves it after Google approves it. No new boot gate: it is the
+  same AAB as the public beta (smoke 4/4 on the Pixel 3, 2026-10-30).
+- **The 7-day ramp on Android:** `androidMirror` in `docs/operations/active-rollout.json`. The Mac launch agent
+  `com.qariah.play-rollout-mirror` runs `mirror --apply` every 6 hours and raises Android to the iOS rung (1, 2, 5, 10,
+  20, 50, 100%), only up. Controls: `node scripts/asc-phased-release.mjs pause` holds both; halt in the Play Console
+  stops Android at once.
+- **Source mirror:** `Qariah/mobile-app` `main` → `9748013` (from `7bec559c`; Gate 4 ✓). **Privacy:** no new data since
+  `cfaa0c8e`; qariah.org/privacy (October 21, 2026) covers it.
+- **Not run:** the owner cases of the 3747/3763 guide have no saved results; the owner chose to publish. `stamp-fixed-in.mjs`:
+  PR #711 names no GitHub issue.
+
+At 100% on both stores: set `active` false and `completedAt` in `active-rollout.json`; run
+`prod-close.mjs --from-rollout --dry-run` first; retire `release/3.2.0-pre-sdk56` and `hotfix/3.2.0-anr-splash` as
+production lines (CLAUDE.md "Branch model").
 
 ## Owner decisions (GATE 2)
 
