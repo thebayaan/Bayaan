@@ -130,8 +130,8 @@ This section is the delta from the graph above. The graph above stays the as-bui
 | exists | The cloud triage routine runs every day and posts the card. `owner-reply:` comments on the `Daily card` issue (#510) reach the next run. |
 | exists | The agent drives the Pixel 3 and the test iPhone: 13 P0 and 45 P1 agent cases, plus the agent half of 37 `both` cases. The Play rollout mirror follows iOS every 6 hours. |
 | off | The Mac fix loop (`qariah-daily-triage-fix-loop`) is disabled on the `omarzarka` account. The auto-sprint (`qariah-daily-auto-sprint`) is disabled since the vc2027 soak; its last plan is 2026-09-24. The soak reason is gone: 3.2.3 from `qariah-main` is in production on both stores. |
-| broken | The collectors (`diagnostics-watch.yml`) fail every day; the card says `INTAKE starved` since at least 2026-10-28. L1 gives L2 nothing. |
-| missing | A fix record for builds 3402, 3747 and 3763 (`stamp-fixed-in.mjs`), so L7 cannot tell which issues 3.2.3 fixed. |
+| broken → fixed | The collectors (`diagnostics-watch.yml`) failed from 2026-10-25 to 2026-10-31: GitHub Actions did not start the job ("recent account payments have failed or your spending limit needs to be increased"), not code. The 2026-11-01 run succeeded and filed 8 issues (#717–#724). The card's `INTAKE starved` line clears with the next card. Follow-up: `check-ci-health.mjs` should read the job annotation and say `billing` instead of `failure`. |
+| missing → done | A fix record for builds 3402, 3747 and 3763. Done 2026-11-01: `stamp-fixed-in.mjs` stamps 0 for each (the Sprint 51 issues are recorded at 3718; PR #701 and #711 name TECH_DEBT rows, not issues), so the three builds are in `noFixBuilds` with a reason each (`owner-actions.json`). |
 | missing | 44 owner-only device cases (11 P0, 25 P1, 8 P2) and the owner part of 37 `both` cases. The production gate needs every P0 and P1. |
 | missing | A release auditor that verifies a candidate build independently of the agent that built it. |
 | missing | A promoter that reads the owner's approval and publishes public beta or production without a live session. |
@@ -209,7 +209,7 @@ Rule R7 already says: try the driver before you mark a case `owner`. Phase 1 run
 
 | Phase | Outcome | Changes | Owner does |
 |---|---|---|---|
-| **0** (days) | Signal and the daily internal beta run again | fix `diagnostics-watch.yml`; stamp 3402, 3747, 3763; enable both Mac tasks; one supervised Integrator run; a week of daily internal betas measured | reply `enable the loops` |
+| **0** (started 2026-11-01) | Signal and the daily internal beta run again | ~~fix `diagnostics-watch.yml`~~ (a billing block, cleared by itself 2026-11-01); ~~stamp 3402, 3747, 3763~~ (`noFixBuilds`, 2026-11-01); ~~enable both Mac tasks~~ (the fix loop enabled and the auto-sprint registered at 3pm PT, 2026-11-01); the first firings of 2026-11-01 are the supervised run; a week of daily internal betas measured | ~~reply `enable the loops`~~ ("Yes, start Phase 0", 2026-11-01) |
 | **1** (1–2 weeks) | A public beta every two days on an approval reply | the Release Auditor skill and task; `owner-reply.mjs promotion`; the guard check; the Promoter skill and task (`--public-beta` only); the R7 pass over the owner cases; the A10s in the matrix; `verify.stage2` → run locally | QF test accounts; store accounts on the test phones; `go public-beta <build>` replies |
 | **2** (2 weeks) | Weekly production on an approval reply, with the 3-day ramp | the Promoter `--prod` path (phased-release check, submission, Play 1 %, mirror, privacy, stamps); `rollout-health-gate.mjs`; pause and complete authority in the Watcher; `ramp` in `active-rollout.json`; `prod-close.mjs` after `complete` | `go prod <build>` replies; `resume <build>` after a pause |
 | **3** (later) | More throughput | a second runner for the device lanes, or the Auditor on a second Mac; cloud drafting for the Fixer | budget |
