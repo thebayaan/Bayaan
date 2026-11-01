@@ -182,6 +182,18 @@ run('the words read on demand (local only)', () => {
     useMushafSettingsStore.setState({rewayah: 'hafs'});
   });
 
+  // A chunk read must seek, not scan the table: words.id is the INTEGER
+  // PRIMARY KEY of every words DB (a page turn can need a chunk).
+  it.each(REWAYAT)('%s: a chunk read seeks by id', (_rewayah, base) => {
+    const plan = readAll(
+      base,
+      'EXPLAIN QUERY PLAN SELECT id, text, location FROM words WHERE id BETWEEN 1 AND 2048;',
+    ).map(row => String(row.detail));
+    expect(plan).toEqual([
+      expect.stringContaining('USING INTEGER PRIMARY KEY'),
+    ]);
+  });
+
   it.each(REWAYAT)(
     '%s: every getter gives what the old full build gave',
     async (rewayah, base) => {
