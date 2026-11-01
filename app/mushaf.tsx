@@ -45,6 +45,7 @@ import {playbackNoticeText} from '@/i18n/playback';
 import {useTranslation} from 'react-i18next';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 import {useReaderLinkPage} from '@/hooks/useReaderLinkPage';
+import {useMushafData} from '@/hooks/useMushafData';
 import {isRewayahId, type RewayahId} from '@/services/rewayah/RewayahIdentity';
 import {restoreSavedRewayah} from '@/services/verse-annotations/restoreSavedRewayah';
 // @ai-end
@@ -82,7 +83,9 @@ export default function MushafScreen() {
     subscribeDkCache,
     getDkCacheVersion,
   );
-  const dkReady = digitalKhattDataService.initialized;
+  // @ai Qariah (RFC-023 step 1): one data state, with one retry that knows which load to redo.
+  const {state: dataState, retry: retryLoad} = useMushafData();
+  const dkReady = dataState === 'ready';
   const surahStartPages = dkReady
     ? digitalKhattDataService.getSurahStartPages()
     : {};
@@ -220,11 +223,6 @@ export default function MushafScreen() {
   // @ai-end
 
   // @ai-start
-  // When the mushaf text cannot be loaded at all (e.g. no storage left to
-  // copy it to the device), say so and offer a retry instead of an endless
-  // spinner. The preload retries both the text and the fonts.
-  const preloadState = useSyncExternalStore(subscribePreload, getPreloadState);
-  const [retrying, setRetrying] = useState(false);
   // Qariah (A10s plan F1): the boot starts the Mushaf load only after the
   // splash hides, so a reader that opens first (a restored session, a link)
   // starts it here. initialize() is idempotent.
@@ -232,24 +230,6 @@ export default function MushafScreen() {
     if (mushafPreloadService.state === 'idle') {
       mushafPreloadService.initialize().catch(() => undefined);
     }
-  }, []);
-  // A words read can also fail after the load (WordStore): the text is gone,
-  // and the preload stays 'ready', so a retry asks the data service.
-  const wordsFailed =
-    !dkReady &&
-    digitalKhattDataService.getRewayahLoadState(
-      digitalKhattDataService.rewayah,
-    ) === 'error';
-  const retryLoad = useCallback(() => {
-    setRetrying(true);
-    const load =
-      mushafPreloadService.state === 'failed'
-        ? mushafPreloadService.initialize()
-        : digitalKhattDataService.ensureRewayahLoaded(
-            digitalKhattDataService.rewayah,
-            {retry: true},
-          );
-    load.catch(() => undefined).finally(() => setRetrying(false));
   }, []);
   // @ai-end
 
@@ -312,7 +292,9 @@ export default function MushafScreen() {
 
   if (!contentReady) {
     // @ai-start
-    if ((preloadState === 'failed' || wordsFailed) && !retrying) {
+    // When the mushaf text cannot be loaded (e.g. no storage left to copy it to
+    // the device), say so and offer a retry, not an endless spinner.
+    if (dataState === 'failed') {
       return (
         <View
           style={[styles.loading, {backgroundColor: theme.colors.background}]}
@@ -366,9 +348,6 @@ export default function MushafScreen() {
 // ============================================================================
 
 // @ai-start
-const subscribePreload = (listener: () => void): (() => void) =>
-  mushafPreloadService.subscribe(listener);
-const getPreloadState = () => mushafPreloadService.state;
 const subscribeDkCache = (listener: () => void): (() => void) =>
   digitalKhattDataService.subscribeCacheChanges(listener);
 const getDkCacheVersion = () => digitalKhattDataService.getCacheVersion();

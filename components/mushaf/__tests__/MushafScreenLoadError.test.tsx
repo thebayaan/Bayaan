@@ -181,9 +181,10 @@ it('says the mushaf could not be loaded and retries the preload', async () => {
   expect(mockPreload.initialize).toHaveBeenCalledTimes(1);
 });
 
-// RFC-023: a words read that fails after the load drops the text. The preload
-// stays 'ready', so a retry goes to the data service (WordStore).
-it('a words read that fails after the load offers the same retry', async () => {
+// One data state, with one retry that knows which load to redo (Osman, RFC-023
+// review). The preload stays 'ready' after the rewayah fails: a words read that
+// fails after the load does that, on PR #704. Its initialize() would do nothing.
+it('the rewayah failed after the preload: the retry goes to the data', async () => {
   mockPreload.state = 'ready';
   mockDk.initialized = true;
   render();
