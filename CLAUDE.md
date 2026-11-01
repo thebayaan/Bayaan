@@ -36,6 +36,9 @@ For the full reasoning, see `planning/adr-qariah-0001-fork-and-rebrand.md` and `
 
 - `qariah-main` — primary working branch. Tracks `origin/qariah-main`. Periodically merges `upstream/develop`.
 - `release/{version}` and `hotfix/{version}-{topic}` — cut when a release must ship off a base that is NOT current `qariah-main`.
+  **Since 2026-11-01, 3.2.3 from `qariah-main` rolls out on both stores** (iOS 3772 from `7bec559c`, Android vc3763
+  from `cfaa0c8e`; the 7-day ramp, `docs/operations/active-rollout.json`). Until it reaches 100%, the two lines below
+  still serve most users. At 100%, production is `qariah-main`, and the two lines retire.
   **Two production lines are live (2026-10-13), one for each store:**
   - **`release/3.2.0-pre-sdk56`** — **iOS** production: 3.2.1 (1718), phased release COMPLETE (100%)
     since 2026-09-04. Built from `beb35bb3`, which is on this branch. The branch HEAD also carries the
@@ -281,7 +284,6 @@ The durable operational rules distilled + deduplicated from every dated entry th
 - Run `check-url-leaks.sh` at close even on doc-only sprints — runbooks + `.env.example` are exactly where bucket names creep in; upstream RFC docs legitimately carry forks' real URLs as examples, so a wholesale `--theirs` on docs can re-introduce them (S31, S29).
 
 ### Process, agents & docs
-- **UNTIL 2026-11-01 (owner decision 2026-10-25): GitHub Actions starts no job, so check a PR locally and then merge it.** The October minutes passed the spending limit, and every check fails with "The job was not started because recent account payments have failed or your spending limit needs to be increased". On the PR head, run `node scripts/ci-local.mjs --pr` (the blocking steps of `url-leak-guard.yml`, `lint.yml` and `test.yml`, with the commands of the workflow files). Merge with `--merge` only when every line says PASS, and write the result in a PR comment. This replaces "merge only after `gh pr checks` shows every check pass" for a check that failed with that message only. Main check does not run either: after a merge, run `node scripts/ci-local.mjs` on `qariah-main` (with the `*.alldbs` suites). Delete this bullet on 2026-11-01, when CI runs again.
 - **Read a component's tests before you change its callback contract.** The obvious Sprint 46 fix for a sheet race ("ignore `onClose` while `isVisible`") would have broken the pan-down close; the existing test named that case (#288) (S46). In this repository, parallel implementers need a worktree each with its own 8 GB `node_modules`. Make each one an APFS clone (`cp -cR <main>/node_modules <worktree>/`): a clone costs almost no disk until a file changes. Remove a merged agent worktree and its DerivedData at once; when the disk has less than about 30 GB free, run them serially (S50). A device lane with its own DerivedData (9 GB) and the Gradle transforms took the disk from 47 GB to 12 GB in Sprint 51: check `df` before each device lane (S51).
 
 - **A beta-only branch keeps its code on the branch, and its records reach `qariah-main` in a docs-only PR.** Use it to try an upstream feature branch that upstream has not merged: merge it into a sprint branch, publish a TestFlight beta, and never merge the branch. List the branch under "Not a sprint — in flight" in `ACTIVE_SPRINTS.md`. If Qariah takes the feature, absorb it from `upstream/develop` after upstream merges it (S49).
@@ -309,6 +311,13 @@ The durable operational rules distilled + deduplicated from every dated entry th
 
 ## Last updated
 
+2026-11-01 — **Production 3.2.3 from `qariah-main` on both stores, with the 7-day ramp; the Android ramp follows iOS.** Owner, in chat: "publish to all users. Use the 7 day ramp for iOS. Mirror it in Android." PR [#715](https://github.com/omar-zarka/qariah-v2/pull/715) merged (`7bec559c`, the mirror tooling). Handoff: `planning/handoffs/handoff-sprint-51.md` ("Production 3.2.3").
+
+1. **iOS:** App Store 3.2.3 (3772), a `--prod` archive of `7bec559c`, smoke 4/4 on the test iPhone. Phased release (INACTIVE until approval), releaseType AFTER_APPROVAL, `asc-phased-release.mjs status --require` exit 0; `WAITING_FOR_REVIEW` since 2026-11-01. Delivery UUID `c30aac56-09b6-4295-84a7-847b9b011c63`.
+2. **Android:** Play production vc3763 (the public-beta AAB, `cfaa0c8e`) at 1%, in Play review, vc2027 completed under it; Edit `06248358679598113796`. `scripts/play-rollout-mirror.mjs` (a Mac launch agent, every 6 hours) raises it to the iOS rung, only up. `asc-phased-release.mjs pause` holds both; a halt in the Play Console stops Android.
+3. **Before the release:** PostHog ingests again after the quota reset (the drop filters work); the flag `playback_health` (883663) is at 10%. Source mirror `main` → `9748013`. GitHub Actions runs again: the local-CI merge rule is deleted.
+4. **Not done:** the owner cases of the 3747/3763 guide have no saved results (the owner chose to publish).
+
 2026-10-30 — **Release 3.2.3: the release notes show after the update; public beta 3.2.3 (3763) from `qariah-main`.** PR [#711](https://github.com/omar-zarka/qariah-v2/pull/711) merged (`cfaa0c8e`, tag `v3.2.3`); records PR on `qariah/release-3.2.3-records`. Handoff: `planning/handoffs/handoff-sprint-51.md` ("Public beta 3.2.3 (3763)").
 
 Production did not change: Android 3.2.1 (vc2027) at 100%, iOS 3.2.1 (1718) at 100%. The first production release from `qariah-main` is 3.2.3 (owner, 2026-10-30); it waits for the owner cases.
@@ -331,24 +340,13 @@ Production did not change: Android 3.2.1 (vc2027) at 100%, iOS 3.2.1 (1718) at 1
 
 New standing rules (2026-10-28), folded into "iOS build & toolchain", "Versioning & publishing" and "Verification & testing" above.
 
-2026-10-26 — **Sprint 51 (the release set) closed. PR [#700](https://github.com/omar-zarka/qariah-v2/pull/700) MERGED 2026-10-28 (`7179314b`; see the 2026-10-28 entry).** Retro: `planning/retro-sprint-51.md`. Handoff: `planning/handoffs/handoff-sprint-51.md`. Inventory: `planning/sprint-51-backlog-inventory.md`.
-
-Production did not change: Android 3.2.1 (vc2027) at 100%, iOS 3.2.1 (1718) at 100%. The first production release from `qariah-main` is 3.2.2 (owner, 2026-10-25); it waits for the owner cases.
-
-1. **Release blockers:** iOS small and medium widgets render (#353: the brand mark was an 1800×1500 px bitmap); widgets follow the app language (#357); iPad rows (#354), sidebar mark (#355, seam `branding.sidebarLogo`), player labels (#339); Arabic sticky title (#351); `asc-phased-release.mjs status --require` (#188).
-2. **Tester requests:** complete recitations first (#532); a curated surah opens its reciter list (#555, seam `systemPlaylistSurahPress`); the next surah by the same reciter, for a one-reciter run only (#557, `continueToNextSurah`); "Arabic text only" first in Mushaf Settings (#680); the English UI says "Qariah(s)" (#535; the Arabic waits for the #308 reviewer).
-3. **Fixes:** #350 (Android; iOS → #371), #277 (no remote controls without a source), #256 (edit a reflection in place), #276, #287, #278, #342 (the beta scheme `qariah-beta`), #348, #328, #344, #345, #346, #358, #603 (fingerprints). Betas 3203, 3490 and 3506 shipped widgets with no Quran font: the archive scripts now copy and check them.
-4. **Operations:** ops-console PR #25 merged and deployed; landing PR Qariah/qariah-landingpage#8 (share links; merged and deployed 2026-10-30, #516 closed); #662 and #592 merged; the #600 store reply posted; 35 TECH_DEBT rows archived; SEM-S3 held in PR #699.
-5. **Verification:** Tier 1 local (GitHub Actions starts no job until 2026-11-01) all PASS; `/code-review` 3 findings, 2 fixed, 1 → #368; `/security-review` none. Tier 2 at `01b2731c`: Android (Pixel 3, 3716) smoke 4/4, regression 13/13; iOS (test iPhone) smoke 4/4, regression 15/15 after a flow fix; iPad simulator cases PASS; new debt #371–#373; the Control Center A/B: not reproduced.
-6. **Betas 3.2.2 (3718), from `16372e7d`, QF prelive:** TestFlight `com.qariah.app.beta`, Delivery UUID `bfd66063-7287-4104-ae64-11d9aabf15d8`; Play internal versionCode 3718, Edit `09834643063813610754`. The Play global versionCode floor is now 3718. TECH_DEBT next id #374.
-
-New standing rules (2026-10-26), folded into "Versioning & publishing", "iOS build & toolchain", "Verification & testing" and "Process, agents & docs" above.
-
 ---
 
-## Dated history (collapsed 2026-07-19; extended 2026-09-01, 2026-10-04, 2026-10-18, 2026-10-19, 2026-10-20, 2026-10-22, 2026-10-26 and 2026-10-30)
+## Dated history (collapsed 2026-07-19; extended 2026-09-01, 2026-10-04, 2026-10-18, 2026-10-19, 2026-10-20, 2026-10-22, 2026-10-26, 2026-10-30 and 2026-11-01)
 
 One line per closed entry, newest first; full narrative lives in `planning/retro-*` + `planning/handoffs/*` (+ each sprint's plan). Standing rules from these entries live in the consolidated section above. When an entry rotates out of "Last updated", it gets one line here.
+
+- 2026-10-26 — **Sprint 51 (the release set) closed; PR #700 MERGED 2026-10-28 (`7179314b`)** — iOS widgets render (#353) and follow the app language (#357); iPad fixes (#354, #355, #339); `asc-phased-release.mjs status --require` (#188); tester requests #532, #555, #557, #680, #535; the widget-font guard; Tier 2 on both platforms; betas 3.2.2 (3718). Rules folded above. → retro/handoff-sprint-51.
 
 - 2026-10-22 — **Sprint 50 (an agent drives the physical test iPhone) closed; PR #668 MERGED 2026-10-23 (`6af73748`)** — the iPhone driver (WebDriverAgent; `scripts/iphone-device-test.sh`, `scripts/iphone.sh`); fixes QP-07, QP-08 (react-native-screens patch), #315 and three VoiceOver gaps; betas 3.2.2 (3490); #289 (the beta App Group) followed; public beta 3.2.2 (3506). Rules folded above. → retro/handoff-sprint-50.
 - 2026-10-20 — **Sprint 48 (Listen tab: new recitations, and Phase 1 local notifications) closed; PR #653 MERGED 2026-10-20 (`6f3c620b`); follow-up PR #656 merged 2026-10-21** — upstream absorption at `5a813e23`; catalog `added_at` (R2 v93, `DATA_VERSION` 11); "Newly Added" lists recitations; local notifications Phase 1 (`services/notifications/`, holdout flag 976784); betas 3358, then 3369; public beta 3371. Rules folded above. → retro/handoff-sprint-48.
