@@ -718,7 +718,7 @@ class WordStore {
   private chunks = new Map<number, WordChunk>();
   private verseSlots = new Map<string, DKWordInfo[]>();
   private closed = false;
-  private warned = false;
+  private failed = false;
 
   constructor(
     readonly dbName: string,
@@ -728,6 +728,7 @@ class WordStore {
       name: string,
       db: SQLite.SQLiteDatabase,
     ) => Promise<void>,
+    private readonly onReadFailed: (store: WordStore, error: unknown) => void,
   ) {}
 
   get wordCount(): number {
@@ -776,6 +777,7 @@ class WordStore {
       const info = this.info(id);
       if (info && info.verseKey === verseKey) slots.push(info);
     }
+    if (this.failed) return undefined; // Never keep a verse with words missing.
     slots.sort((a, b) => a.wordPositionInVerse - b.wordPositionInVerse);
     this.verseSlots.set(verseKey, slots);
     if (this.verseSlots.size > MAX_VERSE_SLOTS) {
@@ -809,7 +811,7 @@ class WordStore {
       return hit;
     }
     const start = k * WORD_CHUNK + 1;
-    if (this.closed || start > this.wordCount) return null;
+    if (this.closed || this.failed || start > this.wordCount) return null;
     const end = Math.min(start + WORD_CHUNK - 1, this.wordCount);
     let texts: string[];
     try {
@@ -823,14 +825,10 @@ class WordStore {
         throw new Error(`${texts.length} texts for ids ${start}..${end}`);
       }
     } catch (error) {
-      // Not cached: a later read tries again.
-      if (!this.warned) {
-        this.warned = true;
-        console.warn(
-          `[DigitalKhattDataService] Reading words from ${this.dbName} failed:`,
-          error,
-        );
-      }
+      // No retry on the next call: a broken copy would read again on every
+      // getter of a render. The service drops this store (dropFailedStore).
+      this.failed = true;
+      this.onReadFailed(this, error);
       return null;
     }
     const chunk: WordChunk = {
@@ -1873,6 +1871,7 @@ export class DigitalKhattDataService {
           db,
           await readVerseIndex(db, spec, trusted),
           (name, open) => this.closeDb(name, open),
+          (store, error) => this.onWordReadFailed(store, error),
         ),
       true,
     );
@@ -1905,6 +1904,48 @@ export class DigitalKhattDataService {
   /** Closes a store nothing reads any more. */
   private releaseStore(store: WordStore): void {
     runInBackground(`Closing ${store.dbName}`, store.close());
+  }
+
+  // A chunk read failed. Its getter gave '', but '' is also a real word text
+  // (7 of the 8 words DBs have such words), so a page would draw as valid with
+  // words missing. Deferred: the read ran inside a render, and this wakes
+  // subscribers.
+  private onWordReadFailed(store: WordStore, error: unknown): void {
+    console.warn(
+      `[DigitalKhattDataService] Reading words from ${store.dbName} failed:`,
+      error,
+    );
+    Promise.resolve().then(() => this.dropFailedStore(store, error));
+  }
+
+  // The rewayah of `store` reads 'error', so its surfaces offer their retry,
+  // and its copy goes, so that retry imports the bundled asset again.
+  private dropFailedStore(store: WordStore, error: unknown): void {
+    let rewayah: RewayahId | null = null;
+    if (store === this.words) {
+      rewayah = this.currentRewayah;
+      this.words = null;
+      this._initialized = false;
+      this._initializing = null; // initialize() must load it again.
+    } else {
+      for (const [side, words] of this.sideVerseWords) {
+        if (words === store) rewayah = side;
+      }
+      if (rewayah !== null) this.sideVerseWords.delete(rewayah);
+    }
+    // A switch or a reset already dropped it.
+    if (rewayah === null) return;
+    this.loadErrors.set(rewayah, new RewayahLoadError(rewayah, error));
+    runInBackground(
+      `Replacing ${store.dbName}`,
+      this.withDbLock(store.dbName, async () => {
+        await store.close();
+        this.verifiedCopies.delete(store.dbName);
+        this.md5MatchedCopies.delete(store.dbName);
+        await deleteDatabaseQuietly(store.dbName);
+      }),
+    );
+    this.notifyCacheChange();
   }
   // @ai-end
 

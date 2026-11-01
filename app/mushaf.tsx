@@ -233,12 +233,23 @@ export default function MushafScreen() {
       mushafPreloadService.initialize().catch(() => undefined);
     }
   }, []);
+  // A words read can also fail after the load (WordStore): the text is gone,
+  // and the preload stays 'ready', so a retry asks the data service.
+  const wordsFailed =
+    !dkReady &&
+    digitalKhattDataService.getRewayahLoadState(
+      digitalKhattDataService.rewayah,
+    ) === 'error';
   const retryLoad = useCallback(() => {
     setRetrying(true);
-    mushafPreloadService
-      .initialize()
-      .catch(() => undefined)
-      .finally(() => setRetrying(false));
+    const load =
+      mushafPreloadService.state === 'failed'
+        ? mushafPreloadService.initialize()
+        : digitalKhattDataService.ensureRewayahLoaded(
+            digitalKhattDataService.rewayah,
+            {retry: true},
+          );
+    load.catch(() => undefined).finally(() => setRetrying(false));
   }, []);
   // @ai-end
 
@@ -301,7 +312,7 @@ export default function MushafScreen() {
 
   if (!contentReady) {
     // @ai-start
-    if (preloadState === 'failed' && !retrying) {
+    if ((preloadState === 'failed' || wordsFailed) && !retrying) {
       return (
         <View
           style={[styles.loading, {backgroundColor: theme.colors.background}]}

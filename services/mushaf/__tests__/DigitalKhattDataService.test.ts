@@ -43,8 +43,9 @@ interface FakeSqliteState {
   violations: string[];
   gates: Map<string, Promise<void>>;
   readFailures: Map<string, number>;
-  // @ai The next chunk read of a base throws, or drops its last text.
-  chunkFaults: Map<string, 'throw' | 'short'>;
+  // @ai The next chunk read of a base throws, drops its last text, or holds a
+  // word whose text is empty (a real value in 7 of the 8 words DBs).
+  chunkFaults: Map<string, 'throw' | 'short' | 'blank'>;
 }
 
 jest.mock('expo-sqlite', () => {
@@ -133,6 +134,7 @@ jest.mock('expo-sqlite', () => {
             .sort((a, b) => a.id - b.id)
             .map(row => row.text);
           if (fault === 'short') inRange.pop();
+          if (fault === 'blank') inRange[0] = '';
           return {texts: inRange.length ? inRange.join('\u001f') : null};
         },
         // @ai-end
@@ -1027,25 +1029,91 @@ describe('chunk reads (WordStore)', () => {
     expect(service.getWordInfo(13)).toBeUndefined();
   });
 
-  it.each(['throw', 'short'] as const)(
-    'a chunk read that fails (%s) gives no word, keeps nothing and tries again',
-    async fault => {
+  describe.each(['throw', 'short'] as const)('a failed read (%s)', fault => {
+    it('gives no word on the next getter and reads no more', async () => {
       const service = await initialized();
       fake.chunkFaults.set('dk_words', fault);
       expect(service.getWordText(1)).toBe('');
-      expect(service.getWordInfo(1)).toEqual({
-        text: 'H1',
-        verseKey: '1:1',
-        wordPositionInVerse: 1,
-      });
-      expect(service.getVerseWords('1:1').map(w => w.text)).toEqual([
-        'H1',
-        'H2',
-        'H3',
-        'H4',
-      ]);
-    },
-  );
+      // No retry: the fault is spent, so a second read would give H2.
+      expect(service.getWordText(2)).toBe('');
+      expect(service.getWordInfo(1)).toBeUndefined();
+    });
+
+    it('makes the rewayah read error and deletes its copy', async () => {
+      const service = await initialized();
+      const listener = jest.fn();
+      service.subscribeCacheChanges(listener);
+      fake.chunkFaults.set('dk_words', fault);
+      service.getWordText(1);
+      expect(listener).not.toHaveBeenCalled(); // Not inside the render.
+      await flush();
+
+      expect(service.initialized).toBe(false);
+      expect(service.getRewayahLoadState('hafs')).toBe('error');
+      expect(service.getRewayahLoadError('hafs')).toBeInstanceOf(
+        RewayahLoadError,
+      );
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect(fake.files.has(N.hafs)).toBe(false);
+      expect(fake.violations).toEqual([]);
+    });
+
+    it('a retry imports the copy again and reads', async () => {
+      const service = await initialized();
+      fake.chunkFaults.set('dk_words', fault);
+      service.getWordText(1);
+      await flush();
+      fake.log.length = 0;
+
+      await service.ensureRewayahLoaded('hafs', {retry: true});
+      expect(count(`import:${N.hafs}`)).toBe(1);
+      expect(service.initialized).toBe(true);
+      expect(service.getRewayahLoadState('hafs')).toBe('ready');
+      expect(service.getWordText(1)).toBe('H1');
+    });
+  });
+
+  it('a failed read of a side rewayah leaves the main rewayah as it is', async () => {
+    const service = await initialized();
+    await service.ensureRewayahLoaded('warsh');
+    fake.chunkFaults.set('dk_words_warsh', 'throw');
+    expect(service.getVerseWords('1:1', 'warsh')).toEqual([]);
+    await flush();
+
+    expect(service.getRewayahLoadState('warsh')).toBe('error');
+    expect(service.tryGetVerseWords('1:1', 'warsh')).toBeNull();
+    expect(service.initialized).toBe(true);
+    expect(service.getWordText(1)).toBe('H1');
+    expect(fake.violations).toEqual([]);
+
+    await service.ensureRewayahLoaded('warsh', {retry: true});
+    expect(service.getRewayahLoadState('warsh')).toBe('ready');
+    expect(service.getVerseWords('1:1', 'warsh').map(w => w.text)).toEqual([
+      'W1',
+      'W2',
+      'W3',
+      'W4',
+    ]);
+  });
+
+  it('a word whose text is empty is no failure', async () => {
+    const service = await initialized();
+    fake.chunkFaults.set('dk_words', 'blank');
+    expect(service.getWordText(1)).toBe('');
+    expect(service.getWordText(2)).toBe('H2');
+    await flush();
+    expect(service.getRewayahLoadState('hafs')).toBe('ready');
+  });
+
+  it('a reset in the same turn wins over the failed read', async () => {
+    const service = await initialized();
+    fake.chunkFaults.set('dk_words', 'throw');
+    service.getWordText(1);
+    await service.resetDatabases();
+    await flush();
+    expect(service.getRewayahLoadError('hafs')).toBeNull();
+    expect(fake.violations).toEqual([]);
+  });
 });
 // @ai-end
 
