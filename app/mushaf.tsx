@@ -44,6 +44,8 @@ import {playbackNoticeText} from '@/i18n/playback';
 import {useTranslation} from 'react-i18next';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 import {useReaderLinkPage} from '@/hooks/useReaderLinkPage';
+import {isRewayahId, type RewayahId} from '@/services/rewayah/RewayahIdentity';
+import {restoreSavedRewayah} from '@/services/verse-annotations/restoreSavedRewayah';
 // @ai-end
 
 export type MushafScreenParams = {
@@ -58,21 +60,50 @@ export type MushafScreenParams = {
   // rewayah's verse holding that slot (verse-units contract 4.4) instead of
   // every verse holding Hafs `surah`:`ayah`. Never a rewayah verse number.
   anchor?: string;
+  // Qariah (RFC-023 step 1): the rewayah a saved verse was saved in, sent
+  // with no page. The screen restores it when the Mushaf data is ready and
+  // then opens the page of the verse (savedVerseOpenParams).
+  rewayah?: string;
   // @ai-end
 };
 
 export default function MushafScreen() {
-  const {surah, page, ayah, anchor, restored} =
+  const {surah, page, ayah, anchor, restored, rewayah} =
     useLocalSearchParams<MushafScreenParams>(); // @ai
   const {theme} = useTheme();
   const {t} = useTranslation(['reader', 'common']); // @ai
 
   // @ai Re-render on the DK cache signal too: the preload can settle before the DK commit notifies.
-  useSyncExternalStore(subscribeDkCache, getDkCacheVersion);
+  const dkCacheVersion = useSyncExternalStore(
+    subscribeDkCache,
+    getDkCacheVersion,
+  );
   const dkReady = digitalKhattDataService.initialized;
   const surahStartPages = dkReady
     ? digitalKhattDataService.getSurahStartPages()
     : {};
+
+  // @ai-start
+  // Qariah (RFC-023 step 1): a saved verse opens this screen at once, before
+  // the Mushaf data is ready, and names the rewayah it was saved in. Restore
+  // that rewayah when the data is ready (a switch before the first load
+  // would compete with it), and show the loading view until then.
+  const savedRewayah = isRewayahId(rewayah) ? rewayah : undefined;
+  const [restoringRewayah, setRestoringRewayah] = useState(() =>
+    needsRewayahRestore(savedRewayah),
+  );
+  useEffect(() => {
+    if (!restoringRewayah || !dkReady) return;
+    let cancelled = false;
+    restoreSavedRewayah(savedRewayah).finally(() => {
+      if (!cancelled) setRestoringRewayah(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [restoringRewayah, dkReady, savedRewayah]);
+  const contentReady = dkReady && !restoringRewayah;
+  // @ai-end
 
   // Resolve page number from params
   const pageNumber = useMemo(() => {
@@ -80,12 +111,25 @@ export default function MushafScreen() {
       const p = parseInt(page, 10);
       if (!isNaN(p) && p >= 1 && p <= 604) return p;
     }
+    // @ai-start
+    // Qariah (RFC-023 step 1): with no page (a saved verse opened before the
+    // data was ready), the page of the verse in the rewayah on screen, not
+    // the start page of its surah.
+    if (contentReady && surah && ayah) {
+      const versePage = digitalKhattDataService.getPageForVerse(
+        `${parseInt(surah, 10)}:${parseInt(ayah, 10)}`,
+      );
+      if (versePage) return versePage;
+    }
+    // @ai-end
     if (surah) {
       const s = parseInt(surah, 10);
       if (!isNaN(s) && surahStartPages[s]) return surahStartPages[s];
     }
     return 1;
-  }, [page, surah, surahStartPages]);
+    // @ai dkCacheVersion: the page of a verse changes with the rewayah.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, surah, ayah, surahStartPages, contentReady, dkCacheVersion]);
 
   // @ai-start
   // The surah the user asked for, when the page was resolved from it. A page
@@ -100,7 +144,7 @@ export default function MushafScreen() {
   // @ai-end
 
   // @ai Qariah (#281): a link to this open reader turns it to the link's page and surah.
-  useReaderLinkPage(pageNumber, dkReady, initialSurahId);
+  useReaderLinkPage(pageNumber, contentReady, initialSurahId);
 
   // Build initial verse key for highlight
   const initialVerseKey = useMemo(() => {
@@ -182,6 +226,8 @@ export default function MushafScreen() {
   // Set verse highlight on mount, auto-clear after 3s, clear on unmount
   useEffect(() => {
     // @ai-start
+    // RFC-023 step 1: not before the page is known and on screen.
+    if (!contentReady) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const flash = () => {
@@ -224,17 +270,17 @@ export default function MushafScreen() {
       useMushafVerseSelectionStore.getState().clearSelection();
     };
     // @ai-end
-  }, [anchor, initialVerseKey, pageNumber]); // @ai: anchor
+  }, [anchor, initialVerseKey, pageNumber, contentReady]); // @ai: anchor, contentReady
 
   // @ai REPORT-ONLY content-stall watchdog: no boot instrument sees a stuck `!dkReady` spinner.
   useContentReadyWatchdog({
     screen: 'mushaf',
-    ready: dkReady,
+    ready: contentReady, // @ai RFC-023 step 1: the rewayah restore too
     awaiting: 'digital-khatt-init',
     cold: restored === '1',
   });
 
-  if (!dkReady) {
+  if (!contentReady) {
     // @ai-start
     if (preloadState === 'failed' && !retrying) {
       return (
@@ -296,6 +342,19 @@ const getPreloadState = () => mushafPreloadService.state;
 const subscribeDkCache = (listener: () => void): (() => void) =>
   digitalKhattDataService.subscribeCacheChanges(listener);
 const getDkCacheVersion = () => digitalKhattDataService.getCacheVersion();
+
+/**
+ * True when restoreSavedRewayah() would switch the rewayah (its own early
+ * return, read before the screen mounts): a saved verse in the rewayah on
+ * screen shows no loading view.
+ */
+function needsRewayahRestore(saved: RewayahId | undefined): boolean {
+  if (!saved) return false;
+  return (
+    saved !== useMushafSettingsStore.getState().rewayah ||
+    saved !== digitalKhattDataService.rewayah
+  );
+}
 
 const surahNameOf = (surah: number): string =>
   surah >= 1 && surah <= 114 ? getSurahDisplayName(SURAHS[surah - 1]) : '';
