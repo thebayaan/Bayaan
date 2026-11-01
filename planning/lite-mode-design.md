@@ -340,6 +340,15 @@ A "performance tier" seam would help Bayaan users on the same phones, so it is a
 
 **Posted 2026-10-30 (owner):** RFC-023, "A cheaper Mushaf start-up for every phone" ([thebayaan/Bayaan#481](https://github.com/thebayaan/Bayaan/pull/481)). It covers the words on demand (7f), the query cache, the line fits across launches and the restore-launch order (7h). Lite mode itself is not in it: the owner chose to propose the performance tier in a later RFC, with the field data of a Qariah beta.
 
+**Revision 2 (2026-10-31), after Osman's review:** five steps in this order: (1) the Mushaf load leaves the splash path, with the reader waiting for the data; (2) words on demand from words DBs rebuilt with `id INTEGER PRIMARY KEY`, a chunk read as one joined string, a streaming read for the verse-units build; (3) the verse index and the page lines generated at build time (replaces the query cache); (4) the line-fit store keyed on the update id and a format constant; (5) one restore state machine with `onFirstContent` on every surface. It carries a `develop` baseline (`9271fb3`, A10s and Pixel 3, 10 launches each). This branch took two of the changes at once: the DB rebuild (`eb0a6327`) and the joined-string read (`8b34784c`); the reading view's restore signal (`898b9f8b`) closes the gap Osman named. Steps 3–5 stay in their revision-1 form here until the upstream code PRs land.
+
+| Galaxy A10s, release, median of 10 (min–p90) | `develop` | This branch (full mode) |
+|---|---|---|
+| Cold launch to Home/Listen: the splash hides | 13.95 s (13.88–14.05) | 4.04 s (4.01–4.23) |
+| Restore launch, Hafs: the user sees the page | 15.22 s (14.59–15.80) | 5.94 s (5.62–7.60), n=8 |
+| Memory with the reader open → after 40 page turns | 417 → 713 MB | 322 → 393 MB |
+| A chunk read (2,048 ids) | — (all words at load) | 8–54 ms (row objects: 119–151 ms) |
+
 ## 10. Owner decisions (accepted 2026-10-27)
 
 1. **The threshold:** below 3 GiB of RAM as reported, or no 64-bit ABI. This includes most 3 GB phones, about 13% of tagged Android users.
