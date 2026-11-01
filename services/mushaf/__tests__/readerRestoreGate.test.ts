@@ -12,6 +12,7 @@ import {
   endReaderRestore,
   isListenWaitingForReader,
   noteReaderPageDrawn,
+  readerViewReportsNoDraw,
   resetReaderRestoreGateForTests,
   whenReaderPageDrawn,
 } from '../readerRestoreGate';
@@ -75,4 +76,12 @@ it('settles the page promise at the first page draw, or at once with no restore'
   resetReaderRestoreGateForTests();
   mockSession.lastScreenWasMushaf = false;
   await expect(whenReaderPageDrawn()).resolves.toBeUndefined();
+});
+
+it('names the views that note the page at mount', () => {
+  // Only the Mushaf pages (also inside a spread) report their draw.
+  expect(readerViewReportsNoDraw('horizontal', 'mushaf')).toBe(false);
+  expect(readerViewReportsNoDraw('horizontal', 'list')).toBe(true);
+  expect(readerViewReportsNoDraw('vertical', 'mushaf')).toBe(true);
+  expect(readerViewReportsNoDraw('vertical', 'list')).toBe(true);
 });

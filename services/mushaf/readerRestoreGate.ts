@@ -63,6 +63,19 @@ export function endReaderRestore(): void {
   for (const listener of listeners) listener();
 }
 
+/**
+ * True for a reader view with no page draw report: the continuous views
+ * (vertical) and the horizontal reading view (ReadingPageView). Only the
+ * Mushaf pages (DKPageView, also inside a spread) report their draw, so these
+ * views note the page when they mount.
+ */
+export function readerViewReportsNoDraw(
+  scrollDirection: string,
+  viewMode: string,
+): boolean {
+  return scrollDirection === 'vertical' || viewMode === 'list';
+}
+
 /** The reader drew a page: Listen follows LISTEN_AFTER_PAGE_MS later. */
 export function noteReaderPageDrawn(): void {
   if (!isPending() || pageTimer) return;

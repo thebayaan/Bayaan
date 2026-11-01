@@ -93,7 +93,10 @@ import {
 import {pageForSpread} from './rotationTurnState'; // @ai
 import {readerListKey} from './readerListKey'; // @ai
 import {pageFrameKey, usePageDrawReport} from './pageDrawReport'; // @ai
-import {noteReaderPageDrawn} from '@/services/mushaf/readerRestoreGate'; // @ai
+import {
+  noteReaderPageDrawn,
+  readerViewReportsNoDraw,
+} from '@/services/mushaf/readerRestoreGate'; // @ai
 
 const TOTAL_PAGES = 604;
 const ANIMATION_DURATION = 300;
@@ -640,11 +643,12 @@ export default function MushafViewer({
     s => s.rewayahFallbackFrom,
   ); // @ai
   const isVertical = scrollDirection === 'vertical';
-  // @ai Qariah: the continuous views report no page draw; Listen renders after
-  // them (services/mushaf/readerRestoreGate.ts).
+  // @ai Qariah: the continuous views and the reading view report no page draw;
+  // Listen renders after them (services/mushaf/readerRestoreGate.ts).
+  const reportsNoDraw = readerViewReportsNoDraw(scrollDirection, viewMode);
   useEffect(() => {
-    if (isVertical) noteReaderPageDrawn();
-  }, [isVertical]);
+    if (reportsNoDraw) noteReaderPageDrawn();
+  }, [reportsNoDraw]);
   const isBookLayout = pageLayout === 'book';
   const edgeBg = isDarkMode ? '#000' : readingColors.card;
   const pageBg = isDarkMode ? readingColors.card : readingColors.background;
