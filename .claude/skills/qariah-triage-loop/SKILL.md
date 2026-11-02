@@ -788,9 +788,9 @@ set (`Claude Code Review`, `EAS Update Preview`) can error transiently (a
 review-agent usage-limit / oversized diff) without CI being broken, so those are a
 WARN, not an ALERT. A required gate (`adopt.requiredWorkflows`: `Lint & Typecheck`, `Test`; the branding
 check is a step of Lint) gets its own query of push runs on each release line. The trunk
-gate (`adopt.trunkWorkflow`: `Main check`) runs both on the `qariah-main` head three
-times a day. It is an ALERT when a gate is disabled or not found (`gate-disabled`), when
-Main check has no completed run on `qariah-main` or its newest run is more than 24 h
+gate (`adopt.trunkWorkflow`: `Main check`) runs both on the `qariah-main` head once
+a day. It is an ALERT when a gate is disabled or not found (`gate-disabled`), when
+Main check has no completed run on `qariah-main` or its newest run is more than 36 h
 older than the newest `qariah-main` commit (`gate-silent`), or when the newest Main check
 run, or the newest push run of a gate on a release line in use, failed. A gate whose runs could not be read is "not checked", and the headline then never
 says healthy. Other disabled workflows are listed, not flagged.
