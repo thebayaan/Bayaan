@@ -2071,3 +2071,16 @@ the changelog and the review pack are Qariah files, so they have no row here.
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
 | `utils/versionUtils.ts` (`hasVersionChanged`) + `components/modals/WhatsNewOnboarding/index.tsx` (1 call) + `config/branding.{js,d.ts}` `whatsNewOnPatchUpdate` | `hasVersionChanged({includePatch})` also reports a patch update; the update-page modal passes `branding.whatsNewOnPatchUpdate` (Qariah: `true`). Absent → upstream's rule (minor or major only) | Owner rule 2026-10-30: every release shows its release notes, with a feedback pointer | ✅ Yes — an additive option and a seam with upstream's default | Planned (upstream-able) | 3.2.3 |
+
+## Fix #731: the "Share as Image" file carries the Qariah name (2026-11-02)
+
+Branch `qariah/fix-share-image-file-name`, cut from `qariah-main` `17e11e5dd`. GitHub #731: the iOS share
+sheet shows the file name of the PNG as its title, and `components/share/captureShareCard.ts` (byte-identical
+to upstream before this fix) wrote `bayaan-share.png`. `scripts/check-branding.sh` did not catch it: the lowercase
+name is not the word "Bayaan". The script (a Qariah file, no row) now also fails a `bayaan-<name>.<ext>` literal
+with a user-visible extension; `scripts/__tests__/check-branding.test.mjs` covers both sides.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/share/captureShareCard.ts` (1 import + 1 line, `@ai`) + `config/branding.{js,d.ts}` `shareImageFileName` | The capture writes `${cacheDirectory}${branding.shareImageFileName}` (Qariah: `qariah-share.png`) instead of the literal `bayaan-share.png` | GitHub #731: the share sheet title read "bayaan-share" | ✅ Yes — the RFC-007 shape of the other brand values: a `Branding` field whose upstream default is `bayaan-share.png` | Planned (upstream-able) | fix |
+| `components/share/__tests__/captureShareCard.test.ts` (NEW) + one case in `config/__tests__/branding-invariants.test.ts` | The written URI ends in `branding.shareImageFileName`, and the field carries no upstream brand | Regression guard: a sync that restores the literal, or a branding edit that loses the field, fails | ❌ No | Local-only | fix |
