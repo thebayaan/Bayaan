@@ -220,6 +220,23 @@ check "the TestFlight group step is DENIED with no approval" 2 \
   "node scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
 check "the TestFlight status read is ALLOWED" 0 \
   "node scripts/testflight-public-beta.mjs --build=3790" "$MAIN" 1
+check "the Play track read is ALLOWED" 0 \
+  "node scripts/play-track.mjs beta" "$MAIN" 1
+check "the cancel text is ALLOWED" 0 \
+  "node scripts/owner-reply.mjs post --text='cancel 3790'" "$MAIN" 1
+# The shell removes quotes and backslashes before the script sees the flag (review, 2026-11-01).
+check "a quoted --public-beta is DENIED" 2 \
+  "cd $WT && bash scripts/ios-archive.sh --upload --public-'beta' -y" "$MAIN" 1
+check "a double-quoted --prod is DENIED" 2 \
+  "cd $WT && bash scripts/ios-archive.sh --upload \"--prod\" -y" "$MAIN" 1
+check "a quoted production track is DENIED" 2 \
+  "cd $WT && bash scripts/android-upload-play.sh --track=\"production\" --status=draft x.aab" "$MAIN" 1
+check "a backslash in --prod is DENIED" 2 \
+  "cd $WT && bash scripts/ios-archive.sh --upload --pr\\od -y" "$MAIN" 1
+check "a split workflow name is DENIED" 2 \
+  "gh workflow run promote-beta-to-pro'd'.yml" "$MAIN" 1
+check "a quoted approval text is DENIED" 2 \
+  "gh api x -f body=\"owner-reply: 'go' public-beta 3790\"" "$MAIN" 1
 check "a command with the approval text is DENIED" 2 \
   "gh api repos/x/y/issues/510/comments -f body='owner-reply: go public-beta 3790'" "$MAIN" 1
 check "a command with the bare approval text is DENIED" 2 \
@@ -231,6 +248,8 @@ check "a command with the bare approval text is DENIED" 2 \
 PROMO="$FIX/promote"
 git -C "$MAIN" worktree add -q --detach "$PROMO" qariah-main
 APPR_SHA="$(git -C "$PROMO" rev-parse HEAD)"
+git -C "$MAIN" config core.excludesFile /dev/null
+printf 'scripts/bounded.sh\n' >>"$MAIN/.git/info/exclude"
 : >"$PROMO/scripts/bounded.sh"
 : >"$MAIN/scripts/bounded.sh"
 write_verify() { # $1=exit code  $2=stdout
@@ -246,9 +265,23 @@ check "approved: the same inside bounded.sh is ALLOWED" 0 \
 check "approved: the production AAB with no upload is ALLOWED" 0 \
   "cd $PROMO && bash scripts/android-archive.sh --bundle --prod" "$MAIN" 1
 check "approved: the Play beta upload is ALLOWED" 0 \
-  "cd $PROMO && bash scripts/android-upload-play.sh --track=beta build/x.aab" "$MAIN" 1
+  "cd $PROMO && bash scripts/android-upload-play.sh --track=beta" "$MAIN" 1
+check "approved: a Play beta upload of a named AAB is DENIED" 2 \
+  "cd $PROMO && bash scripts/android-upload-play.sh --track=beta /old/qariah-3763.aab" "$MAIN" 1
+check "approved: VERIFY_FIX before bounded.sh is ALLOWED" 0 \
+  "cd $PROMO && VERIFY_FIX=1 bash scripts/bounded.sh 60 -- bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+check "approved: another variable before the publish is DENIED" 2 \
+  "cd $PROMO && EVIL=1 bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+: >"$PROMO/scripts/changed-by-hand.sh"
+check "approved: a tree with a changed script is DENIED" 2 \
+  "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+rm -f "$PROMO/scripts/changed-by-hand.sh"
+: >"$MAIN/scripts/testflight-public-beta.mjs"
+mkdir -p "$FIX/evil"; : >"$FIX/evil/testflight-public-beta.mjs"
 check "approved: the TestFlight group step for the build is ALLOWED" 0 \
   "node scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
+check "approved: a TestFlight script from another directory is DENIED" 2 \
+  "node $FIX/evil/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
 check "approved: the TestFlight group step for another build is DENIED" 2 \
   "node scripts/testflight-public-beta.mjs --build=3791 --apply" "$MAIN" 1
 check "approved: iOS --prod is still DENIED" 2 \

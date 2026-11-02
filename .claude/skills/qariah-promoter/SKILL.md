@@ -13,53 +13,54 @@ You publish one build that Omar named. You do not judge it: the Release Auditor 
 
 ## 1. Is there work?
 
-```bash
-node scripts/owner-reply.mjs promotion next --action=public-beta --write --json
-```
+The scheduled task ran `promotion next`. The exit code decides:
 
-Exit 3 means no approved build. Stop now, with one line. Do not call `run-start.sh`: this task fires every two hours, and a line for each empty firing would fill the Daily card.
+- **3:** no approved build. Stop now, with one line. Do not call `run-start.sh`: this task fires every two hours, and a line for each empty firing would fill the Daily card.
+- **4:** a publish died with no end line. The script posted the FAILED line. Send the notice (step 7), report it, and stop.
+- **0:** go on. If `.claude/.autonomous-run` exists and it is younger than `runLimits.staleMarkerHours`, another release run holds the Mac: stop with one line. The next firing tries again, and the reply stays valid.
 
-If `.claude/.autonomous-run` exists and it is younger than `runLimits.staleMarkerHours`, another release run holds the Mac. Stop with one line. The next firing tries again, and the reply stays valid.
+## 2. Prepare, then start
 
-## 2. Start
+A failure in this list uses up nothing: run `run-end.sh promoter FAILED`, and the next firing tries again. Set `build` and `sha` from `node scripts/owner-reply.mjs promotion next --action=public-beta --write --json`.
 
-The first command is the reply's point of no return. After it, every failure ends in a `FAILED` line, and Omar's new reply is the retry. This stops a broken publish from running again every two hours.
+1. `bash scripts/run-start.sh promoter`, then arm the guard. The `noclobber` makes the arm fail when another run holds the marker. Then stop with `SKIPPED`.
 
-1. `bash scripts/run-start.sh promoter`, then `printf promoter > .claude/.autonomous-run` in the main checkout.
-2. `git worktree add --detach ../qariah-v2-promote-<build> <sha>`, with `<sha>` from step 1.
-3. In the tree, `node scripts/generate-version.js` must print the approved build. If it does not, run step 4 of this list, then `promotion end --state=FAILED --note="version mismatch"`.
-4. `node scripts/owner-reply.mjs promotion start`.
-5. Prepare the tree: `bash scripts/disk-floor.sh build`, `npm ci`, `scripts/bootstrap-worktree.sh --ios`, and copy `ios/ExportOptions.plist` from the main checkout.
+   ```bash
+   ( set -o noclobber; printf promoter > .claude/.autonomous-run )
+   ```
+2. `git worktree add --detach ../qariah-v2-promote-<build> <sha>`.
+3. In the tree: `bash scripts/disk-floor.sh build`, `npm ci`, `scripts/bootstrap-worktree.sh --ios`, and copy `ios/ExportOptions.plist` from the main checkout.
+4. In the tree, `node scripts/generate-version.js` must print the approved build. If it does not, stop with `FAILED`, and say so: this is not a fault that a retry fixes.
+5. `node scripts/owner-reply.mjs promotion start`. This is the point of no return. After it, every failure ends in a `FAILED` line (step 7), and Omar's new reply is the retry. This stops a broken publish from running again every two hours.
 
 ## 3. Publish
 
-Run each from the main checkout's session, with the tree as the first word. Replace `<tree>`.
+Run each command as written, with the tree as the first word. Never run iOS and Android builds at the same time.
+
+**Skip a store that already has the build** (a retry after a partial publish). `node scripts/testflight-public-beta.mjs --build=<build>` says `found`, and `node scripts/play-track.mjs beta` lists the versionCode.
 
 ```bash
 cd <tree> && bash scripts/bounded.sh 60 -- bash scripts/ios-archive.sh --upload --public-beta -y
 ```
 
-Check the IPA: `unzip -p <tree>/build/export/Qariah.ipa 'Payload/*.app/Info.plist' | plutil -p -`. The bundle id is `com.qariah.app`, the URL schemes are only `qariah` and `exp+qariah`, and the display name is `Qariah PB`.
+When this stops on version drift, use the documented recovery: put `VERIFY_FIX=1` before `bash scripts/bounded.sh`. Check the IPA: `unzip -p <tree>/build/export/Qariah.ipa 'Payload/*.app/Info.plist' | plutil -p -`. The bundle id is `com.qariah.app`, the URL schemes are only `qariah` and `exp+qariah`, and the display name is `Qariah PB`.
 
 ```bash
 cd <tree> && bash scripts/bounded.sh 60 -- bash scripts/android-archive.sh --bundle --prod
 ```
 
-The log must say QF production. Run `node scripts/check-widget-fonts.mjs --root <tree> <aab>`. The AAB is in `~/qariah-releases/`; check that its name has the approved build.
+The log must say QF production. Install the APK from this run (`~/qariah-releases/`, the name has the build and the short sha) on the Pixel 3, and run Stage 1 on it: `scripts/with-device-lock.sh --serial=8BNX1CU9Z --label=promote -- maestro test .maestro/flows/smoke/`. This is the binary that goes out. A FAIL ends the run before the upload. The upload takes the AAB of the tree, so name no path:
 
 ```bash
-cd <tree> && bash scripts/bounded.sh 60 -- bash scripts/android-upload-play.sh --track=beta <aab>
+cd <tree> && bash scripts/bounded.sh 60 -- bash scripts/android-upload-play.sh --track=beta
 ```
-
-Never run iOS and Android builds at the same time.
 
 ## 4. Put the build in front of testers
 
-Copy the `### What to Test` section of the READY comment (`readyUrl` in the approval file) into a file. Wait for Apple to process the build: run the status form every few minutes, up to 45 minutes, until `processing` is `VALID`.
-
 ```bash
-node scripts/testflight-public-beta.mjs --build=<build>
-node scripts/testflight-public-beta.mjs --build=<build> --apply --whats-new-file=<file>
+node scripts/release-audit.mjs what-to-test --build=<build> --out=<scratch file>
+node scripts/testflight-public-beta.mjs --build=<build> --wait-minutes=45
+node scripts/testflight-public-beta.mjs --build=<build> --apply --whats-new-file=<scratch file>
 ```
 
 ## 5. Read back
@@ -67,11 +68,11 @@ node scripts/testflight-public-beta.mjs --build=<build> --apply --whats-new-file
 A publish is done when the stores say so, not when the scripts exit 0.
 
 - TestFlight: the last command prints `groups` with `Public Beta`, and a `review` state.
-- Play: `node scripts/play-track.mjs --track=beta` shows the approved versionCode. "In review" is a normal state.
+- Play: `node scripts/play-track.mjs beta` shows the approved versionCode. "In review" is a normal state.
 
 ## 6. Records
 
-1. Source mirror: `scripts/publish-to-public.sh --dry-run`. Gate 4 must print its ✓. Then `scripts/publish-to-public.sh --note="Public beta <version> (<build>)."`.
+1. Source mirror, at the commit that shipped: `bash scripts/bounded.sh 15 -- scripts/publish-to-public.sh --ref=<sha> --dry-run`. Gate 4 must print its ✓. Then the same command with `--note="Public beta <version> (<build>)."` and no `--dry-run`.
 2. Fixed-in stamps: `node scripts/stamp-fixed-in.mjs --build=<build> --pr=<each fix PR since the last public beta> --apply`.
 3. Add the build to `engagement.buildsToWatch` in `docs/operations/active-rollout.json`, in a docs-only PR. Merge it with `--merge` when `gh pr checks` shows every check as pass.
 
@@ -83,6 +84,8 @@ A failure in this section does not undo the publish. Say what did not run in the
 node scripts/owner-reply.mjs promotion end --state=DONE --note="<version>: TestFlight <review state>, Play beta <track state>"
 ```
 
-On any failure in steps 2.4 to 5, use `--state=FAILED --note="<what failed, and which store already has the build>"`. Then remove the tree: `git worktree remove --force ../qariah-v2-promote-<build>`. Then `bash scripts/run-end.sh promoter DONE <build>`, or `FAILED`.
+On any failure after `promotion start`, use `--state=FAILED --note="<what failed, and which store already has the build>"`. A `RUN LIMIT` denial allows this command, then `run-end.sh`. Do not put the text of an approval in a note: the guard denies it. Then remove the tree: `git worktree remove --force ../qariah-v2-promote-<build>`. Then `bash scripts/run-end.sh promoter DONE <build>`, or `FAILED`.
+
+**Tell Omar.** A comment from his own login sends him no GitHub notice. Load `PushNotification` with `ToolSearch` (`select:PushNotification`) and send one line: `public beta <build> is out`, or `public beta <build> failed: <what>. Reply to retry`. The `RELEASE` section of the next Daily card says the same, if the tool is absent.
 
 Start the report with the three answers from the global reporting rule: the status, what Omar must do, and where each thing is. After a FAILED line, the exact comment for a retry is `owner-reply: go public-beta <build>`.

@@ -8,8 +8,11 @@
 //
 //   node scripts/release-audit.mjs candidate --action=public-beta [--json]
 //       exit 0 = audit this commit; exit 3 = skip, with the reason.
-//   node scripts/release-audit.mjs sample --items-file=<path> [--n=5]
-//       prints n lines of the file, chosen by crypto.randomInt, not by the agent.
+//   node scripts/release-audit.mjs sample --kind=artifacts|cases [--since=YYYY-MM-DD] [--n=5]
+//       reads ~/qariah-releases/evidence/*/results.ndjson since the last public beta,
+//       and prints n claims, chosen by crypto.randomInt, not by the agent.
+//   node scripts/release-audit.mjs what-to-test --build=<n> --out=<path>
+//       writes the tester text of the newest READY comment for that build.
 //   node scripts/release-audit.mjs post --verdict=READY|NOT-READY --action=public-beta
 //       --build=<n> --commit=<sha> --version=<x.y.z> --report-file=<path> [--dry-run]
 //       posts the verdict on the Daily card. Omar's reply is what publishes.
@@ -21,7 +24,8 @@
 
 import {execFileSync} from 'node:child_process';
 import {randomInt} from 'node:crypto';
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
+import {homedir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {dailyCardIssue} from './lib/owner-actions-facts.mjs';
@@ -32,16 +36,22 @@ import {
   notReadyLine,
   parseEvents,
   readyLine,
+  whatToTest,
 } from './lib/promotion-approval.mjs';
 import {ascJwt} from './lib/asc-client.mjs';
-import {decideCandidate} from './lib/release-audit.mjs';
+import {
+  claimsFrom,
+  decideCandidate,
+  readyReportProblems,
+} from './lib/release-audit.mjs';
 import {GH_REPO, commentOnIssue, ghApi} from './lib/triage-common.mjs';
 import {latestBuildNumber, trainState} from './testflight-public-beta.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const git = (...a) =>
   execFileSync('git', ['-C', here, ...a], {encoding: 'utf8'}).trim();
-const root = () => dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir'));
+const root = () =>
+  dirname(git('rev-parse', '--path-format=absolute', '--git-common-dir'));
 
 const argv = process.argv.slice(2);
 const flags = Object.fromEntries(
@@ -57,7 +67,7 @@ const [cmd] = argv.filter(a => !a.startsWith('--'));
 function usage(msg) {
   console.error(`❌ ${msg}`);
   console.error(
-    'usage: release-audit.mjs candidate --action=<a> | sample --items-file=<f> [--n=5] | post --verdict=<v> --action=<a> --build=<n> --commit=<sha> --version=<x.y.z> --report-file=<f> [--dry-run]',
+    'usage: release-audit.mjs candidate --action=<a> | sample --kind=<artifacts|cases> [--since=<date>] [--n=5] | what-to-test --build=<n> --out=<f> | post --verdict=<v> --action=<a> --build=<n> --commit=<sha> --version=<x.y.z> --report-file=<f> [--dry-run]',
   );
   process.exit(2);
 }
@@ -65,30 +75,56 @@ function usage(msg) {
 function readEvents() {
   const issue = dailyCardIssue();
   if (!issue) throw new Error('no open Daily card issue');
+  const since = new Date(Date.now() - 60 * 864e5).toISOString();
   const comments = ghApi(`repos/${GH_REPO}/issues/${issue.number}/comments`, {
-    query: {per_page: 100},
+    query: {per_page: 100, since},
     paginate: true,
   });
-  return {issue, events: parseEvents(comments, {owner: ownerOf(GH_REPO)})};
+  return {
+    issue,
+    comments,
+    events: parseEvents(comments, {owner: ownerOf(GH_REPO)}),
+  };
 }
 
 /** The newest public beta: its STARTED line, followed by DONE, holds the commit. */
 function lastPublicBeta(events) {
-  const done = events.filter(
-    e => e.kind === 'promotion' && e.state === 'DONE' && e.action === 'public-beta',
-  ).pop();
+  const done = events
+    .filter(
+      e =>
+        e.kind === 'promotion' &&
+        e.state === 'DONE' &&
+        e.action === 'public-beta',
+    )
+    .pop();
   if (done) {
-    const started = events.filter(
-      e => e.kind === 'promotion' && e.state === 'STARTED' && e.action === 'public-beta' && e.build === done.build,
-    ).pop();
-    if (started && started.sha) return {sha: started.sha, build: done.build};
+    const started = events
+      .filter(
+        e =>
+          e.kind === 'promotion' &&
+          e.state === 'STARTED' &&
+          e.action === 'public-beta' &&
+          e.build === done.build,
+      )
+      .pop();
+    if (started && started.sha)
+      return {sha: started.sha, build: done.build, date: done.at.slice(0, 10)};
   }
   // Before the Promoter: the record that ios-archive.sh writes in the main checkout.
   try {
     const j = JSON.parse(
-      readFileSync(join(root(), 'build', 'last-public-beta-build.json'), 'utf8'),
+      readFileSync(
+        join(root(), 'build', 'last-public-beta-build.json'),
+        'utf8',
+      ),
     );
-    return j.sha ? {sha: j.sha, build: j.build} : null;
+    return j.sha
+      ? {
+          sha: j.sha,
+          build: j.build,
+          date: String(j.uploaded_at || '').slice(0, 10),
+        }
+      : null;
   } catch {
     return null;
   }
@@ -96,7 +132,10 @@ function lastPublicBeta(events) {
 
 function policy() {
   const p = JSON.parse(
-    readFileSync(join(here, '..', 'docs/operations/auto-sprint-policy.json'), 'utf8'),
+    readFileSync(
+      join(here, '..', 'docs/operations/auto-sprint-policy.json'),
+      'utf8',
+    ),
   );
   return p.promotion || {};
 }
@@ -109,14 +148,16 @@ async function main() {
     const {events} = readEvents();
     const base = lastPublicBeta(events);
     const changed = base
-      ? git('diff', '--name-only', `${base.sha}..${head}`).split('\n').filter(Boolean)
+      ? git('diff', '--name-only', `${base.sha}..${head}`)
+          .split('\n')
+          .filter(Boolean)
       : null;
     const r = decideCandidate({
       action: flags.action,
       head,
       changed,
       events,
-      everyDays: (policy().publicBetaEveryDays ?? 2),
+      everyDays: policy().publicBetaEveryDays ?? 2,
     });
     console.log(
       flags.json
@@ -125,24 +166,54 @@ async function main() {
     );
     process.exit(r.audit ? 0 : 3);
   } else if (cmd === 'sample') {
-    if (typeof flags['items-file'] !== 'string') usage('--items-file is required');
-    const items = readFileSync(flags['items-file'], 'utf8').split('\n').filter(Boolean);
+    if (!['artifacts', 'cases'].includes(flags.kind))
+      usage('--kind must be artifacts or cases');
+    const since =
+      typeof flags.since === 'string'
+        ? flags.since
+        : (lastPublicBeta(readEvents().events) || {}).date || '';
+    const dir = join(homedir(), 'qariah-releases', 'evidence');
+    const lines = [];
+    for (const d of existsSync(dir) ? readdirSync(dir).sort() : []) {
+      const f = join(dir, d, 'results.ndjson');
+      if (d.replace(/^auto-/, '') >= since && existsSync(f))
+        lines.push(...readFileSync(f, 'utf8').split('\n').filter(Boolean));
+    }
+    const items = claimsFrom(lines, flags.kind);
+    if (!items.length) console.log('no claims to sample');
     const n = Math.min(Number(flags.n || 5), items.length);
     for (let i = 0; i < n; i++) {
       const j = i + randomInt(items.length - i);
       [items[i], items[j]] = [items[j], items[i]];
       console.log(items[i]);
     }
+  } else if (cmd === 'what-to-test') {
+    if (typeof flags.out !== 'string' || !/^\d+$/.test(String(flags.build)))
+      usage('what-to-test needs --build=<n> and --out=<path>');
+    const {comments, events} = readEvents();
+    const ready = events
+      .filter(e => e.kind === 'ready' && e.build === String(flags.build))
+      .pop();
+    const text =
+      ready && whatToTest((comments.find(c => c.id === ready.id) || {}).body);
+    if (!text) throw new Error(`no What to Test text for build ${flags.build}`);
+    writeFileSync(flags.out, `${text}\n`);
+    console.log(`✓ ${flags.out}`);
   } else if (cmd === 'post') {
     const {verdict, action, build, commit, version} = flags;
-    if (!['READY', 'NOT-READY'].includes(verdict)) usage('--verdict must be READY or NOT-READY');
+    if (!['READY', 'NOT-READY'].includes(verdict))
+      usage('--verdict must be READY or NOT-READY');
     if (!ACTIONS.includes(action)) usage('--action is required');
     if (!/^\d+$/.test(String(build))) usage('--build must be a number');
-    if (!/^[0-9a-f]{40}$/.test(String(commit))) usage('--commit must be a full sha');
-    if (typeof flags['report-file'] !== 'string') usage('--report-file is required');
+    if (!/^[0-9a-f]{40}$/.test(String(commit)))
+      usage('--commit must be a full sha');
+    if (typeof flags['report-file'] !== 'string')
+      usage('--report-file is required');
     const report = readFileSync(flags['report-file'], 'utf8').trim();
     if (!report) usage('the report is empty');
     if (verdict === 'READY') {
+      const problems = readyReportProblems(report);
+      if (problems.length) throw new Error(`refused: ${problems.join('; ')}`);
       git('fetch', '-q', 'origin', 'qariah-main');
       try {
         git('merge-base', '--is-ancestor', commit, 'origin/qariah-main');
@@ -169,7 +240,7 @@ async function main() {
         : `${notReadyLine({action, build})} commit=${commit}`;
     const ask =
       verdict === 'READY'
-        ? `\n\n**To publish, add this exact comment on this issue:**\n\n\`\`\`\n${approvalReply({action, build})}\n\`\`\`\n\nThe reply is valid for 7 days. The Promoter reads it within 2 hours (7am to 11pm PT). To stop after a reply: \`owner-reply: cancel ${build}\`.`
+        ? `\n\n---\n\n**To publish, add this exact comment on this issue:**\n\n\`\`\`\n${approvalReply({action, build})}\n\`\`\`\n\nThe reply is valid for 7 days. The Promoter reads it within 2 hours (7am to 11pm PT). To stop after a reply: \`owner-reply: cancel ${build}\`.`
         : '';
     const body = `${first}\n\n${report}${ask}`;
     if (flags['dry-run']) {

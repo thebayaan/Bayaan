@@ -28,7 +28,8 @@
 //   node scripts/owner-reply.mjs promotion verify
 //
 // `next` finds the newest approved build (exit 3 = none) and, with --write,
-// writes <main checkout>/.claude/.promotion-approval. `start` posts the STARTED
+// writes <main checkout>/.claude/.promotion-approval. It also closes a publish
+// whose run died: it posts the FAILED line, and exits 4, so that Omar hears. `start` posts the STARTED
 // line, which uses up the reply. `verify` is the publish guard's check: it reads
 // the file, reads GitHub again, and prints `<action> <build> <sha>`. `post`
 // refuses the approval text: Omar writes that comment himself.
@@ -107,8 +108,10 @@ function readApproval() {
 
 function readEvents() {
   const issue = cardIssueOrExit(dailyCardIssue());
+  // The approval is valid for 7 days, so 60 days of comments hold every event that counts.
+  const since = new Date(Date.now() - 60 * 864e5).toISOString();
   const comments = ghApi(`repos/${GH_REPO}/issues/${issue.number}/comments`, {
-    query: {per_page: 100},
+    query: {per_page: 100, since},
     paginate: true,
   });
   return {issue, events: parseEvents(comments, {owner: ownerOf(GH_REPO)})};
@@ -131,7 +134,21 @@ function promotion() {
   } else if (sub === 'next') {
     if (!ACTIONS.includes(flags.action))
       usage(`--action must be one of ${ACTIONS.join(', ')}`);
-    const {events} = readEvents();
+    const {issue, events} = readEvents();
+    const stale = candidates(events).find(
+      c => c.action === flags.action && c.state === 'stale',
+    );
+    if (stale) {
+      const url = commentOnIssue(
+        issue.number,
+        `${promotionLine({state: 'FAILED', action: stale.action, build: stale.build})} the run stopped with no end line (${stale.reason}). Check which store has the build.`,
+      );
+      rmSync(approvalPath(), {force: true});
+      console.log(
+        `FAILED ${stale.action} ${stale.build}: the run died. ${url}`,
+      );
+      process.exit(4);
+    }
     const next = nextApproved(events, {action: flags.action});
     if (!next) {
       if (flags.json) console.log('null');
@@ -156,10 +173,15 @@ function promotion() {
     );
   } else if (sub === 'start') {
     const file = readApproval();
-    if (!file) throw new Error('no approval file: run `promotion next --write`');
+    if (!file)
+      throw new Error('no approval file: run `promotion next --write`');
     const {issue, events} = readEvents();
     const next = nextApproved(events, {action: file.action});
-    if (!next || next.build !== String(file.build) || next.approval.id !== file.approvalId)
+    if (
+      !next ||
+      next.build !== String(file.build) ||
+      next.approval.id !== file.approvalId
+    )
       throw new Error(`${file.action} ${file.build} is no longer approved`);
     const posted = ghApi(`repos/${GH_REPO}/issues/${issue.number}/comments`, {
       method: 'POST',

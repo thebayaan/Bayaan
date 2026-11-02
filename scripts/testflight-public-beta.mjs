@@ -12,6 +12,8 @@
 //
 //   node scripts/testflight-public-beta.mjs --build=3790
 //       read only: the build state, its groups, its review state.
+//   node scripts/testflight-public-beta.mjs --build=3790 --wait-minutes=45
+//       read only: waits until Apple has processed the build. Exit 1 when it has not.
 //   node scripts/testflight-public-beta.mjs --build=3790 --apply [--whats-new-file=<path>]
 //       does the three steps, then reads the state back. Each step is skipped
 //       when it is already done, so a second run after a failure is safe.
@@ -23,9 +25,10 @@
 
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
+import {IOS_BUNDLE_ID} from './lib/app-ids.mjs';
 import {ascGet, ascJwt, ascPost, resolveAppId} from './lib/asc-client.mjs';
 
-const BUNDLE_ID = 'com.qariah.app';
+const BUNDLE_ID = IOS_BUNDLE_ID;
 const GROUP = 'Public Beta';
 const API = 'https://api.appstoreconnect.apple.com';
 
@@ -47,7 +50,10 @@ export const trainClosed = state => Boolean(state) && !OPEN_STATES.has(state);
 async function ascPatch(path, data, jwt) {
   const r = await fetch(`${API}${path}`, {
     method: 'PATCH',
-    headers: {Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json'},
+    headers: {
+      Authorization: `Bearer ${jwt}`,
+      'Content-Type': 'application/json',
+    },
     body: JSON.stringify(data),
   });
   if (!r.ok) throw new Error(`ASC ${r.status} on PATCH ${path.split('?')[0]}`);
@@ -70,7 +76,10 @@ export async function latestBuildNumber(jwt) {
     `/v1/builds?filter[app]=${appId}&sort=-uploadedDate&limit=20&fields[builds]=version`,
     jwt,
   );
-  return Math.max(0, ...(res.data || []).map(b => Number(b.attributes?.version) || 0));
+  return Math.max(
+    0,
+    ...(res.data || []).map(b => Number(b.attributes?.version) || 0),
+  );
 }
 
 async function readState(build, jwt) {
@@ -84,10 +93,14 @@ async function readState(build, jwt) {
   if (!b) return {appId, found: false};
   // /v1/builds/{id}/betaGroups answers empty for a build in a group: use include.
   const withGroups = await ascGet(`/v1/builds/${b.id}?include=betaGroups`, jwt);
-  const review = await ascGet(`/v1/builds/${b.id}/betaAppReviewSubmission`, jwt).catch(
-    () => ({data: null}),
+  const review = await ascGet(
+    `/v1/builds/${b.id}/betaAppReviewSubmission`,
+    jwt,
+  ).catch(() => ({data: null}));
+  const loc = await ascGet(
+    `/v1/builds/${b.id}/betaBuildLocalizations?limit=10`,
+    jwt,
   );
-  const loc = await ascGet(`/v1/builds/${b.id}/betaBuildLocalizations?limit=10`, jwt);
   return {
     appId,
     found: true,
@@ -105,15 +118,24 @@ async function readState(build, jwt) {
 
 async function apply(build, whatsNew, jwt) {
   const s = await readState(build, jwt);
-  if (!s.found) throw new Error(`build ${build} is not on App Store Connect yet`);
+  if (!s.found)
+    throw new Error(`build ${build} is not on App Store Connect yet`);
   if (s.processing !== 'VALID')
-    throw new Error(`build ${build} is ${s.processing}, not VALID. Run again later.`);
+    throw new Error(
+      `build ${build} is ${s.processing}, not VALID. Run again later.`,
+    );
 
   if (whatsNew && s.whatsNew !== whatsNew) {
     if (s.localizationId) {
       await ascPatch(
         `/v1/betaBuildLocalizations/${s.localizationId}`,
-        {data: {type: 'betaBuildLocalizations', id: s.localizationId, attributes: {whatsNew}}},
+        {
+          data: {
+            type: 'betaBuildLocalizations',
+            id: s.localizationId,
+            attributes: {whatsNew},
+          },
+        },
         jwt,
       );
     } else {
@@ -139,12 +161,19 @@ async function apply(build, whatsNew, jwt) {
     );
     const group = (g.data || []).find(x => x.attributes?.name === GROUP);
     if (!group) throw new Error(`no TestFlight group "${GROUP}"`);
-    const r = await fetch(`${API}/v1/betaGroups/${group.id}/relationships/builds`, {
-      method: 'POST',
-      headers: {Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json'},
-      body: JSON.stringify({data: [{type: 'builds', id: s.id}]}),
-    });
-    if (!r.ok) throw new Error(`ASC ${r.status} when it added the build to "${GROUP}"`);
+    const r = await fetch(
+      `${API}/v1/betaGroups/${group.id}/relationships/builds`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${jwt}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({data: [{type: 'builds', id: s.id}]}),
+      },
+    );
+    if (!r.ok)
+      throw new Error(`ASC ${r.status} when it added the build to "${GROUP}"`);
     console.log(`  group "${GROUP}": added`);
   }
 
@@ -177,8 +206,24 @@ async function main() {
     return;
   }
   if (!/^\d+$/.test(String(flags.build))) {
-    console.error('usage: testflight-public-beta.mjs --build=<n> [--apply] [--whats-new-file=<path>] | --train=<version>');
+    console.error(
+      'usage: testflight-public-beta.mjs --build=<n> [--wait-minutes=<m>] [--apply] [--whats-new-file=<path>] | --train=<version>',
+    );
     process.exit(2);
+  }
+  if (flags['wait-minutes']) {
+    const end = Date.now() + Number(flags['wait-minutes']) * 60000;
+    for (;;) {
+      const s = await readState(flags.build, ascJwt());
+      if (s.found && s.processing === 'VALID') break;
+      if (Date.now() > end) {
+        console.error(
+          `build ${flags.build} is ${s.found ? s.processing : 'not on App Store Connect'} after the wait`,
+        );
+        process.exit(1);
+      }
+      await new Promise(r => setTimeout(r, 60000));
+    }
   }
   if (flags.apply) {
     const text =
@@ -188,7 +233,8 @@ async function main() {
     await apply(flags.build, text, jwt);
   }
   const s = await readState(flags.build, jwt);
-  const {appId: _a, id: _i, localizationId: _l, ...shown} = s;
+  const shown = {...s};
+  for (const k of ['appId', 'id', 'localizationId']) delete shown[k];
   console.log(JSON.stringify(shown));
   if (flags.apply && (!s.groups.includes(GROUP) || !s.review)) {
     console.error('the read back does not show the group and the review');

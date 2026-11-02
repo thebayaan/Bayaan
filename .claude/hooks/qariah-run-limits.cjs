@@ -402,6 +402,10 @@ function decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd) {
   st.last[agent] = hist;
   writeJson(file, st);
 
+  // A published build with no end line would look in progress for days. Let the Promoter
+  // write that line at a cap. Then run-end.sh ends the run.
+  if (cmd && /^\s*node\s+\S*owner-reply\.mjs\s+promotion\s+end\b[^;&|]*$/.test(cmd))
+    return {};
   const stop = which => ({
     deny: `RUN LIMIT: ${which} reached. Run scripts/run-end.sh ${st.task} STOPPED-LIMIT, then write the report.`,
   });

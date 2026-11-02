@@ -194,7 +194,7 @@ PY
 # upload to the beta track, and the TestFlight group step. Every other shape falls through to
 # the old deny.
 promotion_command() {
-  QP_CMD="$1" python3 - <<'PY'
+  QP_CMD="$1" QP_CWD="$2" QP_PROJ="${CLAUDE_PROJECT_DIR:-}" python3 - <<'PY'
 import os, re, shlex
 cmd = os.environ.get('QP_CMD', '').strip()
 if any(t in cmd for t in ('`', '$(', '<', '>', '|', ';', '\n', '(', ')', '{', '}')):
@@ -212,6 +212,10 @@ try:
     toks = shlex.split(inv)
 except ValueError:
     raise SystemExit(0)
+# `VERIFY_FIX=1` is the documented recovery for a version-drift abort. It may stand before
+# bounded.sh or before the script.
+if toks and toks[0] == 'VERIFY_FIX=1':
+    toks = toks[1:]
 if len(toks) >= 2 and toks[0] in ('bash', 'sh', 'zsh') and toks[1].endswith('bounded.sh'):
     toks = toks[1:]
 if toks and toks[0].endswith('bounded.sh'):
@@ -231,12 +235,18 @@ if script == 'ios-archive.sh':
 elif script == 'android-archive.sh':
     ok = sorted(args) == sorted(['--bundle', '--prod'])
 elif script == 'android-upload-play.sh':
-    ok = len(args) == 2 and '--track=beta' in args and \
-        [a for a in args if a != '--track=beta'][0].endswith('.aab')
+    # No path: the script then takes the AAB of its own tree, the one that was just built.
+    ok = args == ['--track=beta']
 elif script == 'testflight-public-beta.mjs':
     m = [a for a in args if re.fullmatch(r'--build=\d+', a)]
     rest = [a for a in args if a not in m and a != '--apply' and not a.startswith('--whats-new-file=')]
     ok = '--apply' in args and len(m) == 1 and not rest
+    # It must be the committed script of the project, not a file of the same name.
+    proj = os.environ.get('QP_PROJ', '')
+    cwd = os.environ.get('QP_CWD', '') or proj
+    real = os.path.realpath(os.path.join(cwd, toks[0]))
+    ok = ok and len(parts) == 1 and bool(proj) and \
+        real == os.path.realpath(os.path.join(proj, 'scripts', script))
     if ok:
         print('BUILD|' + m[0].split('=')[1])
 if ok:
@@ -249,7 +259,8 @@ PY
 verified_promotion() {
   local proj="${CLAUDE_PROJECT_DIR:-}"
   [ -n "$proj" ] && [ -f "$proj/scripts/owner-reply.mjs" ] || return 1
-  node "$proj/scripts/owner-reply.mjs" promotion verify 2>/dev/null
+  # A hook that hangs can count as a non-blocking error, so end the check here and deny.
+  perl -e 'alarm shift; exec @ARGV' 45 node "$proj/scripts/owner-reply.mjs" promotion verify 2>/dev/null
 }
 
 deny() { echo "BLOCKED by qariah-publish-guard: $1" >&2; exit 2; }
@@ -278,17 +289,21 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   # Also the TestFlight step that puts a build in front of the external group.
   publish_re='--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod|beta)([[:space:]]|$)|--upload[[:space:]=](production|prod|beta)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh|testflight-public-beta\.mjs[^;&|]*--apply'
 
+  # The shell removes quotes and backslashes, and these greps read text. So read the text
+  # with them removed too: `--public-'beta'` is `--public-beta` when it runs.
+  cmd_flat="$(printf '%s' "$cmd" | tr -d "'\"\\\\")"
+
   # A session must not write Omar's approval. This stops an accident or an injected
   # instruction. It does not stop a determined forger: see scripts/lib/promotion-approval.mjs.
-  printf '%s' "$cmd" | grep -Eqi -- 'owner-reply:[[:space:]]*(go|cancel)[[:space:]]|(^|[^a-z-])go[[:space:]]+(public-beta|prod)[[:space:]]+[0-9]+' \
+  printf '%s' "$cmd_flat" | grep -Eqi -- 'owner-reply:[[:space:]]*go[[:space:]]|(^|[^a-z-])go[[:space:]]+(public-beta|prod)[[:space:]]+[0-9]+' \
     && deny "AUTONOMOUS MODE: only Omar writes a release approval. Do not put the text of one in a command."
 
   # The one way through: the exact publish commands, with a started publish that GitHub
   # confirms, in a tree whose HEAD is the commit that the READY line named. Public beta only:
   # the production path is Phase 2.
   promo_admitted=0
-  if printf '%s' "$cmd" | grep -Eq -- "$publish_re"; then
-    promo="$(promotion_command "$cmd")"
+  if printf '%s' "$cmd_flat" | grep -Eq -- "$publish_re"; then
+    promo="$(promotion_command "$cmd" "$hook_cwd")"
     if [ -n "$promo" ]; then
       approved="$(verified_promotion)" \
         || deny "AUTONOMOUS MODE: no started public-beta publish that GitHub confirms. Run 'owner-reply.mjs promotion next --action=public-beta --write', then 'promotion start'. Only Omar's reply makes one."
@@ -309,6 +324,9 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
           tree="${_line#TREE|}"
           [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" = "$appr_sha" ] \
             || deny "AUTONOMOUS MODE: $tree is not at the approved commit $appr_sha."
+          # A publish changes version files in the tree, so those may differ. The scripts may not.
+          [ -z "$(git -C "$tree" status --porcelain -- scripts .claude 2>/dev/null)" ] \
+            || deny "AUTONOMOUS MODE: $tree has changed files under scripts/ or .claude/, so it is not the approved commit."
         done <<< "$verdict"
       fi
       promo_admitted=1
@@ -316,7 +334,7 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   fi
   [ "$promo_admitted" = 1 ] && exit 0
 
-  printf '%s' "$cmd" | grep -Eq -- "$publish_re" \
+  printf '%s' "$cmd_flat" | grep -Eq -- "$publish_re" \
     && deny "AUTONOMOUS MODE: public-beta / production publishing needs human approval. An autonomous sprint may publish to internal TestFlight + Play internal ONLY. The wrapper stops at the final gate for you to promote wider."
 
   # A command that merely READS or STAGES one of those scripts is not a publish.
