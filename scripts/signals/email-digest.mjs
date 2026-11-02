@@ -181,7 +181,7 @@ function model(snap, byBuild) {
       return v.length ? Math.round(sum(v) / v.length) : null;
     });
     groups.push({
-      title: 'ACTIVE',
+      title: 'ACTIVE (people)',
       rows: [
         {label: 'Daily', sub: 'average of the week', values: dau},
         {label: 'Weekly', sub: 'on the last day', values: at('wau')},
@@ -195,7 +195,7 @@ function model(snap, byBuild) {
       warnings.push(
         'WARNING: a day had 0 people. Check the PostHog event limit.',
       );
-  } else groups.push({title: 'ACTIVE', status: missing(snap, 'active')});
+  } else groups.push({title: 'ACTIVE (people)', status: missing(snap, 'active')});
 
   const listens = dataOf(snap, 'listens');
   let totalListens = null;
@@ -211,14 +211,14 @@ function model(snap, byBuild) {
         : 0) +
       sum([listens.cumulative?.v1?.at(-1), listens.cumulative?.v2?.at(-1)]);
     groups.push({
-      title: 'LISTENS',
+      title: 'LISTENS (plays started)',
       rows: [
         {label: 'All listens', values: listenWeeks},
-        {label: 'v1', values: v1, complete: true},
-        {label: 'v2', values: v2},
+        {label: 'v1 app', values: v1, complete: true},
+        {label: 'v2 app', values: v2},
       ],
     });
-  } else groups.push({title: 'LISTENS', status: missing(snap, 'listens')});
+  } else groups.push({title: 'LISTENS (plays started)', status: missing(snap, 'listens')});
 
   if (byBuild?.rows) {
     const rows = byBuild.rows.map(b => ({
@@ -302,7 +302,7 @@ function model(snap, byBuild) {
     .map(([k, s]) => `${k} (${s.status})`);
 
   const newest = groups
-    .find(g => g.title === 'ACTIVE')
+    .find(g => g.title === 'ACTIVE (people)')
     ?.rows?.find(r => r.label === 'Weekly')
     ?.values?.at(-1);
   const head = [];
