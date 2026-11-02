@@ -328,52 +328,12 @@ failure here (the v1→v2 data migration) never files an issue at all.
    as *fixed* recurring IS a real regression: escalate it.
 
 9. **Stop conditions and the ramp decision** — only when the JSON has `stopConditions` and
-   `rampCheck` (added 2026-09-28 for the Android 3.2.1 (2027) ramp). Do this on every run,
-   on the Mac and in the cloud:
-   - Only a condition with `blocking: true` can FAIL the ramp (owner, 2026-10-11:
-     `ownerDecision2026_10_11_blocking`). There are three: `treatment-anr` (an ANR in a
-     treatment process before it reached the reveal, while the non-blocking splash ran),
-     `new-crash-class-on-2027` (a crash that 2027 caused)
-     and `crash-guard-fallback-launches` (the treatment boot failed). Since 2026-10-20 the card
-     prints only stop lines for them, directly under `FREEZES (ANR) · last 7 days`:
-     `⛔ A/B: <label> FAILED · see page` for each condition that FAILED, and `A/B check: no data`
-     when a condition has no data. Copy those lines word for word (none: write
-     `A/B · no blocking condition failed`). For the counts, run `node scripts/daily-card.mjs --ab`:
-     its `BLOCKING` lines are a totals line (`BLOCKING · <n> pass · <n> fail · <n> not judged`),
-     then each condition with `PASS`, `FAIL`, `TOO FEW` or `NO DATA` and its denominator. Copy
-     those lines. Never count the conditions by hand: on 2026-10-10 a hand count put "2 pass
-     2 fail" on the card.
-   - Report every other finding separately, under the blocking lines: the `OTHER`
-     lines of the `--ab` output (a treatment ANR after the reveal, for example QARIAHV2-3J on
-     2026-10-11), each Sentry issue that is not a FAIL with its tag, and the conditions with
-     `blocking: false` (`crash-free-gate`, `past-splash-rate-vs-1717`), as `OK`, `BELOW` or `TOO FEW` with
-     the denominator. They never FAIL the ramp and never count in the ramp question. Exclude
-     lab devices. Read `stopConditions.notAStopCondition` first: a `splash_stalled` rise on
-     2027 is expected, not a failure.
-   - A blocking `FAIL` goes to the first line of the report the same day, with the question
-     "halt 2027?". Do not wait for the decision date.
-   - `new-crash-class-on-2027` judges cause, not timing (`scripts/lib/ab-card.mjs`
-     `judgeFirstSeen`). The `--ab` output tags each Sentry issue first seen on 2027: `2027` (a frame in a
-     file 2027 changed) and `repeat` (no in-app frame, 2 or more users) block; `not 2027` (old
-     code that 1717 also runs), `ANR` (an ANR: `treatment-anr` judges it) and `watch` (no
-     in-app frame, one user) do not. Name each one on its own line with its tag. On
-     2026-10-08 a run reported QARIAHV2-58 and -52 as a FAIL: the first was old code, and the
-     second froze in a control process before its device enrolled.
-   - Before `rampCheck.decisionDueAtUtc`: report the soak hours and the checks. Ask nothing.
-   - At or after `rampCheck.decisionDueAtUtc`: open the report with the `NEEDS YOU` line of
-     `rampCheck.atOrAfterDue`, filled in. Repeat it on every run until the owner answers.
-   - When `rampCheck.hold.status` is `HOLDING`, the owner has answered: report the hold as
-     `rampCheck.hold.reportAs` says (a DELIBERATE HOLD with the sample so far) instead of the
-     `NEEDS YOU` question, until both `rampCheck.hold.reviewWhen` minimums are met. A `FAIL`
-     still goes to the top of the report at once.
-   - Count lab devices out of every denominator, the Sentry session count too: Sentry release
-     health includes them (2026-10-05: 101 sessions for 2027, 32 of them real).
-   - Count the A/B arms only over devices with a `boot_risk_enrolled` event (flag
-     `nonblocking_splash_v2`), and report the non-enrolled devices on a separate line.
-     `boot_splash_mode = 'control'` is also the default for every device that is not
-     enrolled. On 2026-10-06 a run reported "56 control, 1 treatment"; the truth was 5
-     enrolled devices (1 treatment, 4 control) and about 60 non-enrolled devices.
-   - Never change the rollout. The owner's replies go to a session (`rampCheck.ownerReplies`).
+   `rampCheck` at the top level. The Android 3.2.1 (2027) ramp completed on 2026-10-19, and its
+   A/B (`nonblocking_splash_v2`) ended on 2026-10-30 with treatment at 100%. Its stop
+   conditions, ramp check and A/B settings are history: `previousRollout_3_2_1_vc2027` in the
+   JSON. The card has no A/B section and no `--ab` option any more (owner, 2026-10-30). For a
+   new staged rollout, write its stop conditions and ramp check into the JSON first. Never
+   change the rollout.
 
 ### The pause gate
 
@@ -828,9 +788,9 @@ set (`Claude Code Review`, `EAS Update Preview`) can error transiently (a
 review-agent usage-limit / oversized diff) without CI being broken, so those are a
 WARN, not an ALERT. A required gate (`adopt.requiredWorkflows`: `Lint & Typecheck`, `Test`; the branding
 check is a step of Lint) gets its own query of push runs on each release line. The trunk
-gate (`adopt.trunkWorkflow`: `Main check`) runs both on the `qariah-main` head three
-times a day. It is an ALERT when a gate is disabled or not found (`gate-disabled`), when
-Main check has no completed run on `qariah-main` or its newest run is more than 24 h
+gate (`adopt.trunkWorkflow`: `Main check`) runs both on the `qariah-main` head once
+a day. It is an ALERT when a gate is disabled or not found (`gate-disabled`), when
+Main check has no completed run on `qariah-main` or its newest run is more than 36 h
 older than the newest `qariah-main` commit (`gate-silent`), or when the newest Main check
 run, or the newest push run of a gate on a release line in use, failed. A gate whose runs could not be read is "not checked", and the headline then never
 says healthy. Other disabled workflows are listed, not flagged.

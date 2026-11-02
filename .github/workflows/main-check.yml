@@ -2,8 +2,8 @@ name: Main check
 
 # Since 2026-10-25 a merge to qariah-main does not run Test and Lint again: the
 # pull request ran them on the same code. This workflow runs them on the
-# qariah-main head three times a day, and only when the head has a commit that
-# no earlier run checked (scripts/main-check-decide.mjs). It finds two green
+# qariah-main head once a day (three times until 2026-11-02; owner, to save
+# GitHub minutes), and only when the head has a commit that no earlier run checked (scripts/main-check-decide.mjs). It finds two green
 # pull requests that break each other. Its Jest run also runs the *.alldbs
 # suites (every verse of every rewayah), which pull requests skip.
 #
@@ -13,7 +13,7 @@ name: Main check
 
 on:
   schedule:
-    - cron: '0 7,15,23 * * *' # 00:00, 08:00 and 16:00 PDT
+    - cron: '0 15 * * *' # 08:00 PDT; before the Daily card (about 20:12 UTC)
   workflow_dispatch:
 
 permissions:

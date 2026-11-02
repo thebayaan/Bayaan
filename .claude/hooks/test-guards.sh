@@ -92,6 +92,8 @@ cat >"$QARIAH_POLICY_FILE" <<'JSON'
   "triage": { "maxToolCalls": 150, "maxWallMinutes": 90 },
   "drafts": { "maxToolCalls": 6, "maxWallMinutes": 180 },
   "autoSprint": { "maxToolCalls": 350, "maxWallMinutes": 360 },
+  "auditor": { "maxToolCalls": 500, "maxWallMinutes": 480 },
+  "promoter": { "maxToolCalls": 250, "maxWallMinutes": 300 },
   "commandMinutes": { "default": 15, "build": 45, "upload": 60 },
   "boundedCommands": "xcodebuild|gradlew|maestro|eslint|jest|npm (run|test)|pod install|expo export",
   "repeatStop": { "sameCallInARow": 3, "sameAgentResultInARow": 3 },
@@ -116,6 +118,8 @@ expect allow "other session is not limited" "$LIMITS" other-session Bash "npx es
 expect allow "call 6 = the cap, still allowed" "$LIMITS" "$S" Read '{"file_path":"/y"}'
 expect deny "call 7 > cap 6 → run limit" "$LIMITS" "$S" Read '{"file_path":"/w"}' "" "RUN LIMIT: the tool-call cap"
 expect deny "at the cap, other tools denied too" "$LIMITS" "$S" Grep '{"pattern":"z"}' "" "STOPPED-LIMIT"
+expect allow "at the cap, the promotion end line is allowed" "$LIMITS" "$S" Bash "node scripts/owner-reply.mjs promotion end --state=FAILED --note=limit"
+expect deny "at the cap, a second command behind it is denied" "$LIMITS" "$S" Bash "node scripts/owner-reply.mjs promotion end --state=FAILED; rm x" "" "RUN LIMIT"
 expect allow "at the cap, run-end.sh allowed" "$LIMITS" "$S" Bash "bash scripts/run-end.sh drafts STOPPED-LIMIT"
 [ ! -f "$QARIAH_RUN_STATE_DIR/$S.json" ] && ok "state file removed at run-end" || bad "state file removed at run-end" "still there"
 [ -f "$QARIAH_RUN_STATE_DIR/$S.last.json" ] && ok ".last.json written" || bad ".last.json written" "missing"
@@ -141,6 +145,13 @@ expect allow "heredoc body is not a command" "$LIMITS" "$S" Bash "git commit -F 
 jest passes
 EOF"
 expect allow "run-end drafts" "$LIMITS" "$S" Bash "bash scripts/run-end.sh drafts DONE"
+
+S=test-sched-6
+expect allow "run-start auditor" "$LIMITS" "$S" Bash "bash scripts/run-start.sh auditor"
+grep -q '"task": "auditor"' "$QARIAH_RUN_STATE_DIR/$S.json" && ok "auditor state file" || bad "auditor state file" "missing"
+expect allow "run-end auditor" "$LIMITS" "$S" Bash "bash scripts/run-end.sh auditor SKIPPED"
+expect allow "run-start promoter" "$LIMITS" "$S" Bash "bash scripts/run-start.sh promoter"
+expect allow "run-end promoter" "$LIMITS" "$S" Bash "bash scripts/run-end.sh promoter DONE 3790"
 
 S=test-sched-5
 QARIAH_POLICY_FILE="$work/missing.json" expect deny "no policy → run-start denied (fail closed)" "$LIMITS" "$S" Bash "bash scripts/run-start.sh drafts" "" "cannot read runLimits"

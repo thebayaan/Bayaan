@@ -16,6 +16,7 @@ name: URL Leak Guard
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -26,6 +27,9 @@ concurrency:
 
 jobs:
   url-leaks:
+    # A draft pull request runs nothing: it reports this job as skipped. The job
+    # runs when the PR is ready, and on each later push (owner, 2026-11-01).
+    if: github.event.pull_request.draft != true
     name: No storage-origin URL in OSS-bound source
     runs-on: ubuntu-latest
     steps:

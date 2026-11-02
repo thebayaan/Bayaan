@@ -37,7 +37,7 @@ A thin wrapper that drives the three sprint skills as one pipeline so you interv
 ## The two gates — the only PLANNED stops
 
 1. **GATE 1 — scope approval (hard stop).** Run kickoff Steps 0–4, then present the scope with **`AskUserQuestion`** (goal, story list, divergences, upstream-PR targets, TECH_DEBT rows, **filed-issue pickups (feature requests / incident root-causes — with `#ref`s)**, **loop-drafted PR adoptions (the daily fix-loop's draft PRs — `#ref`s + PR links — to land at close)**, branching strategy). **Wait for the user.** This is the one gate the user must answer before the pipeline proceeds. If they adjust scope, re-present.
-2. **GATE 2 — outcome review (stop + report).** After the beta publish + manifest close, stop and report: PR link, what landed vs deferred, both build numbers + iOS delivery UUID + Play track, boot-gate + Tier-2 evidence, and any "Send for review" action the user still owes in Play Console. Also report the fired risk triggers, the agent case results, and **the owner case lists from `qariah-post-sprint` Step 6.6** (case ids, the time estimate, and the "Run on the RC" list). Never list the whole catalog. Report the privacy-impact result (`qariah-post-sprint` Step 12c) and the open site PR, if any. Do **not** promote to public-beta or prod — that's the user's separate decision. When the user promotes a build, run `qariah-post-sprint` → "After GATE 2 — a public-beta or production release" (publish the source mirror, check the privacy policy).
+2. **GATE 2 — outcome review (stop + report).** After the beta publish + manifest close, stop and report: PR link, what landed vs deferred, both build numbers + iOS delivery UUID + Play track, boot-gate + Tier-2 evidence, and any "Send for review" action the user still owes in Play Console. Also report the fired risk triggers, the agent case results, and **the owner case lists from `qariah-post-sprint` Step 6.6** (case ids, the time estimate, and the "Run on the RC" list). Never list the whole catalog. Give the link of the tester-guide Artifact, with the release-notes screenshots for sign-off (`qariah-post-sprint` Step 6.7), and say whether users will see the notes by themselves after the update. Report the privacy-impact result (`qariah-post-sprint` Step 12c) and the open site PR, if any. Do **not** promote to public-beta or prod — that's the user's separate decision. When the user promotes a build, run `qariah-post-sprint` → "After GATE 2 — a public-beta or production release" (publish the source mirror, check the privacy policy).
 
 ## Policy mode — the DAILY AUTO-SPRINT (no GATE 1 prompt)
 
@@ -70,13 +70,14 @@ unchanged, including the marker, the publish ceiling, and every hard-stop.
    **The run executes agent cases only** (`verify.cases` in the policy file): Stage 1 and the
    agent cases of the mapped areas. Owner cases never block the internal beta. The run does
    not convert owner cases to flows (post-sprint Step 6.5 is for interactive sprints only).
-   **When a Stage 2 risk trigger fires, the run does not run the full regression, and it does
-   not merge** (`verify.stage2`). It still publishes the internal beta and opens the PR. Then
-   it holds the PR for the owner with the Stage 2 case list. An agent P0 case whose device is
-   absent is `NOT RUN — no device`, and it also holds the PR. Post-sprint Step 16 sets
-   `mergeBlockedBy`, so the card's `SHIPPED` line names the reason.
+   **When a Stage 2 risk trigger fires, the run executes the agent cases of the areas that the
+   trigger adds, on the attached devices** (`verify.stage2`). BrowserStack is out (owner,
+   2026-11-01). The run holds the PR for the owner only when it cannot finish those cases
+   inside its limits. An agent P0 case whose device is absent is `NOT RUN — no device`, and it
+   also holds the PR. Post-sprint Step 16 sets `mergeBlockedBy`, so the card's `SHIPPED` line
+   names the reason.
    Print the Step 6.6 lists under the card: `OWNER CASES <build>: <ids> — about <N> min ·
-   RUN ON THE RC: <ids> · STAGE 2 HELD (<triggers>): <ids>`. (`scripts/daily-card.mjs` does
+   RUN ON THE RC: <ids>`. (`scripts/daily-card.mjs` does
    not print `ownerCases` yet.) A production promotion still needs these cases.
 
 4. **Teardown (policy mode only).** After the card, shut down every device the run
@@ -87,8 +88,9 @@ unchanged, including the marker, the publish ceiling, and every hard-stop.
 Sprint identity in policy mode: branch `auto/<YYYY-MM-DD>`, worktree
 `../qariah-v2-auto-<YYYY-MM-DD>`, one `ACTIVE_SPRINTS.md` row (one line; pruned at 30 days
 like any other), plan at `planning/auto-sprints/<date>-plan.md`. Remove the worktree after the
-merge. The ceiling is unchanged: internal TestFlight + Play internal only; production
-promotion, public beta, and rollout percentages stay owner actions.
+merge. The ceiling is unchanged: internal TestFlight + Play internal only. A public beta goes through
+the Release Auditor and the Promoter, on Omar's reply (`qariah-release-auditor`,
+`qariah-promoter`). Production and rollout percentages stay owner actions.
 
 ## Autonomous-mode marker + the publish ceiling (hard-enforced)
 

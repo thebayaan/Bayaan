@@ -8,10 +8,14 @@
   starts no job until 2026-11-01).
 - **Public beta 3.2.2 (3747), 2026-10-28**, from `qariah-main` `7179314b`, QF production: see "Public beta 3.2.2 (3747)"
   below. The Play global versionCode floor is now 3747.
+- **Public beta 3.2.3 (3763), 2026-10-30**, from `qariah-main` `cfaa0c8e` (PR [#711](https://github.com/omar-zarka/qariah-v2/pull/711),
+  tag `v3.2.3`), QF production: see "Public beta 3.2.3 (3763)" below. The Play global versionCode floor is now 3763.
 - Held apart: draft PR [#699](https://github.com/omar-zarka/qariah-v2/pull/699) (SEM-S3, the unused QF OAuth scopes;
   base: the sprint branch), until the owner's prelive sign-in.
 - Betas 3.2.2 (3718), built from `16372e7d`, QF prelive: TestFlight `com.qariah.app.beta`, Delivery UUID `bfd66063-7287-4104-ae64-11d9aabf15d8`; Play internal versionCode 3718, Edit `09834643063813610754` committed (no "NOT in review" warning). The Play global versionCode floor is now 3718.
-- Production did not change: iOS 3.2.1 (1718), Android 3.2.1 (vc2027), both at 100%.
+- **Production 3.2.3, 2026-11-01**, on both stores: iOS 3.2.3 (3772) in App Review with the 7-day phased release;
+  Android vc3763 on Play production at 1% (in Play review), mirrored to the iOS rung. See "Production 3.2.3" below.
+  Until then: iOS 3.2.1 (1718), Android 3.2.1 (vc2027), both at 100%.
 - Plan `planning/sprint-51-plan.md`, tasks `planning/sprint-51-tasks.md`, retro `planning/retro-sprint-51.md`, inventory
   `planning/sprint-51-backlog-inventory.md`, data `planning/sprint-51-data.md`.
 
@@ -53,12 +57,16 @@ Owner decision 2026-10-28: a public beta now; production after a few days if it 
 - **Fixed in 3747 (beyond 3718):** #220, #371, #374, #376, #377, #380, #384, PLY-13 (archived in `TECH_DEBT_ARCHIVE.md`,
   "3718 fix set closes").
 
-Owner test cases for 3747 (the fix set, on the public beta; about 20 min): the Shuffle message (iOS, #220); Clear cache
-leaves no Control Center card (iOS, #371); a widget play button with the app closed (iOS, #374); a one-surah user
-playlist stops at its end (PLY-13); an iPad country page shows every column, in landscape too (#384, LST-08).
-Run on this build, because it is QF production on `com.qariah.app` (about 45 min, a real QF account): UPG-05 (TestFlight
-over the App Store app keeps the data), AUTH-04 with 51 or more notes, AUTH-07 (#256 edit in place), AUTH-10, RFL-02,
-RFL-03. Stage 3 soak: STB-01, STB-02 (2 h), STB-08; NTF-10 (two nights).
+Owner test cases for 3747: the tester guide https://claude.ai/artifact/BTRVaEYqofP21YHWVKvN8D (results saved in the page).
+Only the checks that need a person stay there, about 36 min: UPG-05 with UPG-01 on iOS (your App Store app and data),
+AUTH-04 with 51 or more notes, AUTH-07, AUTH-10 (your real account), BGA-05 (a phone call), LST-08 in landscape on a
+real iPad (#384), and a finger scroll of the reflections popup (#387).
+Agents ran the rest on 3747 (2026-10-29; evidence `~/claude/.scratch/3718-fixes/public-beta/owner-cases/`): test iPhone
+#220 2/2, #374 Quick Surah and Continue Listening 2/2 each, PLY-13, RFL-03 list PASS; Pixel 3 PLY-13 (one- and two-surah
+playlists), RFL-02, RFL-03 (list, offline) and STB-02 (2 h, PSS +8.9%, no crash) PASS. The RFL-03 empty message could
+not show: every verse tried (44) has reflections on production. Found: #387, #388, #389.
+Soak: STB-01 (agents, daily); STB-08 and NTF-10 wait for the PostHog reset on 2026-11-01 (the free plan is over its
+event limit and drops new events).
 
 Before production (`docs/operations/regression-test-plan.md` → "Production promotion gate"):
 - iOS needs a new archive with `--prod` (the clean icon and the name "Qariah"). TestFlight refuses a second 3747 for
@@ -67,6 +75,77 @@ Before production (`docs/operations/regression-test-plan.md` → "Production pro
 - Android can promote the same AAB (3747) from beta to production with a staged rollout.
 - Lower the PostHog flag `playback_health` (id 883663) first: it targets builds 1941 and above.
 - Publish the source mirror again and check qariah.org/privacy at the production release.
+
+## Public beta 3.2.3 (3763) (2026-10-30)
+
+Owner decisions 2026-10-30: the first production release from `qariah-main` is **3.2.3**; the release notes are approved
+(the update pages in chat, "LGTM"; What's New and the store text on the sign-off page
+https://claude.ai/artifact/QAM8CXYCFBwaTiTBgYF6V1); a public beta now.
+
+- **Source:** `qariah-main` `cfaa0c8e` (the PR #711 merge, tag `v3.2.3`), QF production. The app code is 3747 plus the
+  release notes: the update pages show after a patch update (`branding.whatsNewOnPatchUpdate`), a fourth page points to
+  Settings › Feedback › Help & Support, and What's New lists the changes since 3.2.1 (TECH_DEBT #390, resolved).
+- **Android:** Play **beta** track, versionCode 3763, Edit `17968224134245911246` committed; it goes live after Play review.
+  AAB and APK: `~/qariah-releases/qariah-3.2.3-3763-cfaa0c8e6.{aab,apk}`.
+- **iOS:** `scripts/ios-archive.sh --upload --public-beta` (`com.qariah.app`, "Qariah PB"), Delivery UUID
+  `3008d5ab-c04c-4052-81d6-1bae5152fd98`; archive
+  `~/Library/Developer/Xcode/Archives/2026-10-30/Qariah-public-beta-3.2.3-3763.xcarchive` (3 widget fonts). The IPA has
+  only the `qariah` and `exp+qariah` URL schemes. TestFlight group "Public Beta": see "External writes" for the review state.
+- **Gates:** local CI on `cfaa0c8e` 7/7 (Jest: a worker crashed with SIGSEGV in `dkDeliveryFailures.test.ts`; the suite
+  passes alone, 15/15). Android: the 3763 APK on the Pixel 3, smoke 4/4, 0 FATAL. iOS: a Release 3763 (telemetry off) on
+  the test iPhone, smoke 4/4, no new crash log. The update pages opened by themselves after 3747 → 3.2.3 (Pixel), 3718 →
+  3.2.3 and 3.2.2 → 3.2.3 in Arabic (emulator), and 3.2.2 → 3.2.3 (test iPhone).
+- **Source mirror:** `Qariah/mobile-app` `main` → `6d86a00` (Gate 4 ✓). **Privacy:** no new data; qariah.org/privacy
+  (October 21, 2026) covers it.
+- **PostHog:** a drop filter for `Application Backgrounded`, `Application Became Active` and `Application Opened` (hog
+  function `01a18fc6-1788-0000-2a84-ac05919585e7`) is live since 2026-10-30, for every build. Since 2026-10-31 three more
+  drop filters are live: `$feature_flag_called` of `diagnostics_mode`, `reciter_profile_surahs_rendered`, and
+  `app_backgrounded` under 3 s (ids in `planning/posthog-event-cut-proposal.md`). The source fixes are Sprint 52 item 7
+  (TECH_DEBT #391).
+- **Not run:** `stamp-fixed-in.mjs`: PR #711 names no GitHub issue (TECH_DEBT #390 only).
+
+Owner test cases for 3763: the 7 checks of the 3747 guide (https://claude.ai/artifact/BTRVaEYqofP21YHWVKvN8D) apply to
+3763 unchanged (the same app code plus the release notes); run them on 3763.
+
+Before production: the owner cases; lower the PostHog flag `playback_health` (id 883663); an iOS `--prod` archive
+from a later `qariah-main` commit (TestFlight refuses 3763 again for `com.qariah.app`) and the App Store 3.2.3 version
+with phased release (`node scripts/asc-phased-release.mjs status --require`) and the approved store text; Android can
+promote 3763 from beta to production with a staged rollout; publish the mirror again at the production commit.
+
+## Production 3.2.3 (2026-11-01)
+
+Owner, in chat 2026-11-01: "publish to all users. Use the 7 day ramp for iOS. Mirror it in Android", and "Push the
+build once the quota resets". The release started after the PostHog quota reset (13:08 UTC).
+
+- **PostHog:** events arrive again (13:10 UTC: 33 events in 30 min). The drop filters work: no SDK lifecycle events, no
+  `$feature_flag_called`, no `reciter_profile_surahs_rendered`. The flag `playback_health` (883663) is at 10% (was
+  100%), with the condition `$app_build gte 1941` kept; read back.
+- **iOS:** a `--prod` archive of `qariah-main` `7bec559c`: 3.2.3 (3772) (the public beta 3763 took 3763 on the shared
+  app record `com.qariah.app`). Since `cfaa0c8e` (3763), `7bec559c` adds only the rollout-mirror tooling (PR #715) and
+  planning docs. Boot gate: smoke 4/4 on the test iPhone (Release, telemetry off). The IPA: name "Qariah", the URL
+  schemes `qariah` and `exp+qariah` only, 3 widget fonts, telemetry on. IPA
+  `~/qariah-releases/qariah-3.2.3-3772-7bec559c.ipa`; archive
+  `~/Library/Developer/Xcode/Archives/2026-11-01/Qariah-3.2.3-3772.xcarchive`. Delivery UUID
+  `c30aac56-09b6-4295-84a7-847b9b011c63`. App Store version 3.2.3 (`1268aff4-fdcf-407d-8faf-7f1093c375d2`): What's New
+  is the approved store text, phased release created (INACTIVE), releaseType AFTER_APPROVAL;
+  `asc-phased-release.mjs status --require` exit 0; review submission `e59bb7f2-2bfc-4247-b237-ecc1f76bfb76`,
+  `WAITING_FOR_REVIEW`. Day 1 (1%) starts when Apple approves.
+- **Android:** `scripts/play-rollout-mirror.mjs promote --from=beta --fraction=0.01` with the approved store text: Play
+  production vc3763 `inProgress` 1%, vc2027 `completed` under it. Edit `06248358679598113796`, a plain commit (Play sent
+  it for review itself). Read back in a new edit. Play serves it after Google approves it. No new boot gate: it is the
+  same AAB as the public beta (smoke 4/4 on the Pixel 3, 2026-10-30).
+- **The 7-day ramp on Android:** `androidMirror` in `docs/operations/active-rollout.json`. The Mac launch agent
+  `com.qariah.play-rollout-mirror` runs `mirror --apply` every 6 hours and raises Android to the iOS rung (1, 2, 5, 10,
+  20, 50, 100%), only up. Controls: `node scripts/asc-phased-release.mjs pause` holds both; halt in the Play Console
+  stops Android at once.
+- **Source mirror:** `Qariah/mobile-app` `main` → `9748013` (from `7bec559c`; Gate 4 ✓). **Privacy:** no new data since
+  `cfaa0c8e`; qariah.org/privacy (October 21, 2026) covers it.
+- **Not run:** the owner cases of the 3747/3763 guide have no saved results; the owner chose to publish. `stamp-fixed-in.mjs`:
+  PR #711 names no GitHub issue.
+
+At 100% on both stores: set `active` false and `completedAt` in `active-rollout.json`; run
+`prod-close.mjs --from-rollout --dry-run` first; retire `release/3.2.0-pre-sdk56` and `hotfix/3.2.0-anr-splash` as
+production lines (CLAUDE.md "Branch model").
 
 ## Owner decisions (GATE 2)
 
@@ -77,8 +156,9 @@ Before production (`docs/operations/regression-test-plan.md` → "Production pro
 4. **Upstream texts:** approve `planning/upstream-drafts/roundup-380.md` (the wave-2 task posts it when wave 1 merges;
    it needs a change to allow a comment), `rfc-rotation-stage.md` (RFC-024, doc-only) and `apple-targets-294.md`
    (a comment on @bacons/apple-targets issue #201).
-5. **Landing PR [Qariah/qariah-landingpage#8](https://github.com/Qariah/qariah-landingpage/pull/8):** merge it (a merge
-   deploys qariah.org); share links then open the app.
+5. ~~**Landing PR [Qariah/qariah-landingpage#8](https://github.com/Qariah/qariah-landingpage/pull/8)**~~ Merged and
+   deployed 2026-10-30 (`19b23533`, owner request). Share links open the app: Android verified on the Pixel 3 (3747),
+   iOS checked on the test iPhone after a fresh install. Issue #516 closed.
 6. **D6 (Reflections publish):** not measurable — the app sends no event (#369). Add an event first, or decide now.
 7. **#308:** give `planning/pass-c/arabic-review/sprint-51-pack.csv` to the Arabic reviewer (226 rows; the word for
    "Qariah(s)" is row 1).
@@ -110,6 +190,16 @@ Before production (`docs/operations/regression-test-plan.md` → "Production pro
    questions of the mocks (the name, a badge for "Listen with me", both tags on one Qariah, two rows or one). Run
    `upstream-first-refactor-check` before the catalog field and the rows; the field also needs the ops console and the
    four-key catalog write.
+6. **Adopt and test four open PRs** (owner, 2026-10-30). Each one gets the sprint's Tier 2 gate and its own cases:
+   - [#699](https://github.com/omar-zarka/qariah-v2/pull/699) SEM-S3, the unused QF OAuth scopes (draft). It needs a
+     QF prelive sign-in on a build that has it.
+   - [#703](https://github.com/omar-zarka/qariah-v2/pull/703) the Mushaf data load off the splash path.
+   - [#704](https://github.com/omar-zarka/qariah-v2/pull/704) Lite mode step 1 for low-end Android phones (draft; its
+     base is #703, so it merges after #703).
+   - [#705](https://github.com/omar-zarka/qariah-v2/pull/705) the daily card judges Android freezes by build (scripts
+     only).
+7. **The in-app PostHog event cut** (TECH_DEBT #391), as the owner decides on the 2026-10-30 proposal. The server
+   The four server filters (proposal steps 1, 7, 8 and the old-build part of 5) are live since 2026-10-31.
 
 ## New standing rules
 
@@ -186,4 +276,8 @@ Owner test cases for 3.2.2 (3718) — the sprint's own checks first (about 1 h 1
 - GitHub: PRs #662 and #592 merged; #536, #452, #453 closed; 6 issues closed (v1-only Play crashes); finding comments on
   #593, #594, #601, #677, #678, #603, #350; draft PRs #699, #700; landing PR Qariah/qariah-landingpage#8.
 - TestFlight `com.qariah.app.beta` 3718 and Play internal 3718 (above); `fixed-in:3718` labels and comments on six issues.
+- 2026-10-30, release 3.2.3: tag `v3.2.3` on `cfaa0c8e`; Play beta track 3763 (Edit `17968224134245911246`, in Play review);
+  TestFlight `com.qariah.app` 3763 in the "Public Beta" group, What to Test set, Beta App Review submitted
+  (`WAITING_FOR_BETA_REVIEW`; the internal group "Qariah v2 Pre-prod" has it now); source mirror `main` → `6d86a00`;
+  PostHog transformation `01a18fc6-1788-0000-2a84-ac05919585e7` (drops the three SDK lifecycle events).
 - No R2 write, no upstream post, no production change.
