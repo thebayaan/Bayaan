@@ -2,7 +2,7 @@
 # run-start.sh — the FIRST action of every scheduled run.
 #
 # Usage:
-#   bash scripts/run-start.sh <triage|drafts|autoSprint> [--shadow]
+#   bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter> [--shadow]
 #
 #   --shadow (triage only): the shadow week of the cloud routine. Writes the marker
 #   <root>/.claude/.shadow-run. While it exists, the REST write helpers in
@@ -34,9 +34,9 @@ set -uo pipefail
 task="${1:-}"
 shadow="${2:-}"
 case "$task" in
-  triage | drafts | autoSprint) ;;
+  triage | drafts | autoSprint | auditor | promoter) ;;
   *)
-    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint> [--shadow]" >&2
+    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter> [--shadow]" >&2
     exit 2
     ;;
 esac
@@ -49,7 +49,7 @@ case "$shadow" in
     }
     ;;
   *)
-    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint> [--shadow]" >&2
+    echo "usage: bash scripts/run-start.sh <triage|drafts|autoSprint|auditor|promoter> [--shadow]" >&2
     exit 2
     ;;
 esac
@@ -118,7 +118,7 @@ fi
 # disk:home is left out on purpose: step 4 checks disk against the policy floor.
 need="tool:git tool:gh tool:node tool:npm tool:python3 auth:gh repo:qariah-v2 secret:qariah-v2/.env.local"
 case "$task" in
-  autoSprint) need="$need tool:adb xcode jdk:17 jdk:21 gradle:java-paths" ;;
+  autoSprint | auditor | promoter) need="$need tool:adb xcode jdk:17 jdk:21 gradle:java-paths" ;;
 esac
 pf="$HOME/.claude/skills/machine-preflight/preflight.sh"
 if [ ! -f "$pf" ]; then

@@ -12,9 +12,17 @@ The node-and-edge contract for how a piece of feedback becomes a shipped, verifi
 - The loop may push follow-up commits to its own draft PRs after a red CI check.
 - Free-form email intake is deferred until the owner provides a mailbox. The contract is kept in §L1.
 
+**Owner decisions added 2026-11-01** (the target, §[Target 2026-11-01]):
+
+- Cadence: an internal beta every day, a public beta every two days, production every week.
+- The owner confirms two things only: a public-beta release and a production release, each by an `owner-reply:` comment that names the build. Everything else runs unattended, the rollout ramp included.
+- The ramp for a weekly release is three days (1 %, 2 %, 5 %, then 100 %), not Apple's seven. A health gate holds it.
+- The device matrix is the Pixel 3, the test iPhone and the Samsung Galaxy A10s. BrowserStack is out.
+- Every role verifies its own work on devices. An adversarial Release Auditor stands between the internal beta and every promotion.
+
 **Terms.** *Build number* = the Android versionCode = the iOS build number (for example 1717). *Loop* = the 1pm daily fix loop (`qariah-triage-loop`). *Auto-sprint* = the 3pm daily `qariah-sprint-run` in policy mode. *Owner* = only Omar does it.
 
-**Legend.** `exists` works today · `new` added 2026-09-07 (PRs #380 phase A, #381 phase B, #383 phase C) · `owner` never automated · `blocked` cannot run today · `deferred` designed, not built.
+**Legend.** `exists` works today · `new` added 2026-09-07 (PRs #380 phase A, #381 phase B, #383 phase C) · `owner` never automated · `blocked` cannot run today · `deferred` designed, not built · `target` the 2026-11-01 plan, not built.
 
 ---
 
@@ -108,6 +116,112 @@ L7 CLOSE THE LOOP
 
 ---
 
+## [Target 2026-11-01] — the autonomous pipeline
+
+The owner's target (2026-11-01, in chat): a daily internal beta, a public beta every two days, production every week. Agents with confined duties hand off to each other. Each agent verifies its own work end to end, on devices. Adversarial reviews sit between the stages. The owner confirms exactly two things: a public-beta release and a production release. Everything else runs unattended.
+
+This section is the delta from the graph above. The graph above stays the as-built record of L0–L7.
+
+### What exists, what is off, what is missing (2026-11-01)
+
+| State | Fact |
+|---|---|
+| exists | L1–L6 as drawn: collectors, triage, the Evidence gate, the draft loop, the policy-mode auto-sprint with its two-stage review per task, the internal publish, the self-merge (Step 16), the publish-guard hook. Clean runs on 2026-09-10 and 2026-09-24. |
+| exists | The cloud triage routine runs every day and posts the card. `owner-reply:` comments on the `Daily card` issue (#510) reach the next run. |
+| exists | The agent drives the Pixel 3, the Galaxy A10s and the test iPhone. Since the R7 pass (2026-11-01), the Who column gives agents 83 of the 91 former owner cases; 36 of the 83 wait for an account or a first run (`planning/owner-cases-r7-pass-2026-11-01.md`). The Play rollout mirror follows iOS every 6 hours. |
+| off | The Mac fix loop (`qariah-daily-triage-fix-loop`) is disabled on the `omarzarka` account. The auto-sprint (`qariah-daily-auto-sprint`) is disabled since the vc2027 soak; its last plan is 2026-09-24. The soak reason is gone: 3.2.3 from `qariah-main` is in production on both stores. |
+| broken → fixed | The collectors (`diagnostics-watch.yml`) failed from 2026-10-25 to 2026-10-31: GitHub Actions did not start the job ("recent account payments have failed or your spending limit needs to be increased"), not code. The 2026-11-01 run succeeded and filed 8 issues (#717–#724). The card's `INTAKE starved` line clears with the next card. Follow-up: `check-ci-health.mjs` should read the job annotation and say `billing` instead of `failure`. |
+| missing → done | A fix record for builds 3402, 3747 and 3763. Done 2026-11-01: `stamp-fixed-in.mjs` stamps 0 for each (the Sprint 51 issues are recorded at 3718; PR #701 and #711 name TECH_DEBT rows, not issues), so the three builds are in `noFixBuilds` with a reason each (`owner-actions.json`). |
+| missing | 3 cases keep a person (AUTH-05 until a second QF test account exists, BGA-04, PLY-12) and 3 CAR cases wait for O1 or O4. AUTH-10 does not run, and EDG-20 runs on an iPad Simulator (owner, 2026-11-01). The production gate needs every P0 and P1. |
+| built, not yet run | A release auditor that verifies a candidate build independently of the agent that built it (`qariah-release-auditor`, 2026-11-01). |
+| built, not yet run | A promoter that reads the owner's approval and publishes a public beta without a live session (`qariah-promoter`, 2026-11-01). Production is Phase 2. |
+| missing | A ramp that fits a weekly production release. |
+
+### Roles
+
+Each role is one scheduled run with one skill. It reads the reports of the roles before it. It writes one report. It never reads another role's transcript. A role that cannot verify its own output stops and says so.
+
+| Role | Where, when | Reads | Writes | Verifies its own work by | State |
+|---|---|---|---|---|---|
+| **Triage** | cloud routine, daily | the collectors' issues, the replies | buckets, incident keys, the card | `triage-digest.mjs --json` round trip; the run-health line | exists |
+| **Fixer** | Mac task 1pm (or a cloud session with no device step) | `loopQueue`, Evidence blocks | one draft PR per fix | Tier 0, the Pixel-3 release smoke with the signature | exists, off |
+| **Reviewer** (adversarial) | per draft PR and per sprint task, a fresh subagent | the diff, the Evidence, the tests | a verdict comment; `blocked` on a second red | it runs the tests it names; it does not trust the fixer's gate table | exists |
+| **Integrator** | Mac task 3pm, `qariah-sprint-run` policy mode | green drafts, evidence-backed pickups | the `auto/<date>` PR, the internal beta, the merge | Tier 1, `/code-review`, Tier 2 on the Pixel 3 and the test iPhone, the agent cases of the mapped areas | exists, off |
+| **Device Verifier** | inside the Integrator and the Auditor; `qariah-boot-gate-verify` and the case scripts | a build, the case ids | PASS/FAIL per case id, screenshots, logs | the Maestro flows and the iPhone driver assert the screen tree; a FAIL carries the debug id | exists |
+| **Release Auditor** (adversarial) | Mac task after the Integrator; every two days for a public-beta candidate, Monday for a production candidate | the candidate build, its evidence directory, the telemetry of the builds in `buildsToWatch` | `READY` or `NOT READY` on the card, with the case verdicts | it installs the candidate fresh on all three devices and runs Stage 1 again; it opens five claimed screenshots and logs at random; it reruns five claimed cases | new |
+| **Promoter** | Mac task every 2 hours, 7am–11pm PT | `owner-reply:` comments on the card | the public beta, or the production submission; the source mirror; the privacy check; the fixed-in stamps | the store read-back (TestFlight build state, Play track state), the IPA plist check, the APK/AAB font check | new |
+| **Rollout Watcher** | the mirror launch agent every 6 hours, plus triage Step 1.5 | `active-rollout.json`, Sentry release health, Play vitals | the Android fraction; a pause; the ramp completion; `prod-close.mjs` | the store read-back after every write | exists; pause and complete are new authority |
+
+### The weekly cycle
+
+```
+every day     08:13 UTC collectors → cloud Triage → card
+              1pm   Fixer → draft PRs
+              3pm   Integrator → auto/<date> → internal beta (both stores) → self-merge
+              after Integrator: Release Auditor on the merged qariah-main build
+every 2 days  Auditor: READY public beta <build> on the card
+              owner reply  `go public-beta <build>`
+              Promoter: --public-beta on both stores · mirror · privacy check · stamp
+Monday        Auditor: production gate on the public beta that soaked ≥ 2 days
+              READY production <build> on the card (with the owner residual cases)
+              owner reply  `go prod <build>`
+              Promoter: --prod archive · asc-phased-release.mjs status --require · submit · Play 1%
+Tue–Thu       Rollout Watcher: Apple days 1–3 (1 %, 2 %, 5 %); Android mirrors the rung
+Friday        Rollout Watcher: health gate green → `asc-phased-release.mjs complete` and Android 100%
+              → prod-close.mjs closes the fixed issues, resolves Sentry
+```
+
+### The ramp (replaces the 7-day ramp for a weekly release)
+
+Apple's phased ladder is fixed at seven daily rungs, and a new iOS version ends the previous version's ramp. A weekly release and a 7-day ramp therefore never reach 100 % through the ladder. The ramp for a weekly release is three days:
+
+| Day after approval | iOS | Android (mirror) | Who |
+|---|---|---|---|
+| 1 | 1 % (Apple) | 1 % | Apple, the mirror |
+| 2 | 2 % (Apple) | 2 % | Apple, the mirror |
+| 3 | 5 % (Apple) | 5 % | Apple, the mirror |
+| 4 | `complete` → 100 % | `complete` → 100 % | Rollout Watcher, when the health gate is green |
+
+**Health gate (every rung, and before `complete`):** crash-free sessions ≥ 99.5 % and crash-free users ≥ 99.0 % on the new build above `minSessionsToTrust`; the Play user-perceived ANR rate of the new versionCode not above the previous production versionCode on the same day window; no new `incident:*` umbrella whose events are only on the new build. A red gate pauses iOS (`asc-phased-release.mjs pause`), which holds Android, and the card says why under `ROLLOUT`. A resume is an owner reply (`resume <build>`). The health gate is a script with a dry run (`scripts/rollout-health-gate.mjs`, phase 2); the Watcher never judges by prose.
+
+`active-rollout.json` gains `ramp: "weekly-3-day"` and the health thresholds; `play-rollout-mirror.mjs` reads the ladder from it; `asc-phased-release.mjs complete` leaves the guard's block list for a run that holds a production approval.
+
+### The approval (why there is one, and what it is)
+
+Today the owner approves a public beta or a production release in a chat message to a live session. The Promoter runs on a schedule with no session open. It must find the approval somewhere. The approval is the channel that already exists: an `owner-reply:` comment on the `Daily card` issue, such as `go prod 3790`. The publish-guard hook then allows `--public-beta` or `--prod` only when:
+
+1. the comment's author is the owner's GitHub account;
+2. the comment names the build number that the Promoter is about to publish;
+3. the comment is newer than the Auditor's `READY` line for that build;
+4. the comment is not older than 7 days.
+
+`scripts/owner-reply.mjs` already lists the comments. The new part is small: a `promotion` command that writes `.claude/.promotion-approval` (build, comment URL, time), and a guard check that reads it. Without that file the guard blocks exactly as today. The guard does not trust the file alone: it reads GitHub again for each publish command, and it requires a `promotion: STARTED` line for that reply, so one reply gives one publish. The whole comment must be the approval, and an edited comment does not count. `owner-reply: cancel <build>` (or stop, or hold) stops an approval that has not started. A cancel counts with more words and after an edit, because a missed cancel is the worse fault.
+
+**A limit that remains.** A session on the Mac uses the owner's `gh` login, so GitHub shows the same author for a session's comment and for the owner's. `owner-reply.mjs post` and the guard refuse the approval text, which stops an accident or an injected instruction. They do not stop an agent that sets out to forge a reply. A separate GitHub login for the agents closes this gap; it is an owner decision. This keeps the hard rule "no production promote from an automated node" true in substance: the node publishes, but only the owner's named build, after the owner's named reply.
+
+### Devices
+
+The device matrix is the Pixel 3, the test iPhone (iPhone 15 Pro) and the Samsung Galaxy A10s (the owner's low-end phone, 2026-10-18). BrowserStack is out of the graph (owner, 2026-11-01): build item 7 is withdrawn, and a fired Stage 2 risk trigger no longer holds the PR for the owner; the Integrator runs the triggered areas on the three devices. Every device command runs under `scripts/with-device-lock.sh --serial=<serial>`. The A10s is 32-bit (`armeabi-v7a`) only if `getprop ro.product.cpu.abilist` says so; record that on its row in `regression-test-plan.md` on the day it attaches.
+
+### The owner cases
+
+Rule R7 says: try the driver before you mark a case `owner`. The Phase 1 pass (2026-11-01, `planning/owner-cases-r7-pass-2026-11-01.md`) decided all 91 cases. 83 became `agent`, 5 kept a person, and 3 CAR cases wait for O1 or O4. Owner decisions the same day: EDG-20 moves to an agent on a simulator, and AUTH-10 does not run, so 3 keep a person. The target was ten cases or fewer. 25 of the agent cases need a QF test account or a store account on the test phone; the owner creates those accounts. 37 cases did not run in the pass. The residual list is printed under the `READY production` line. The owner's `go prod` reply is the sign-off for the residual cases; the agent never runs them and never blocks on them.
+
+### Phases
+
+| Phase | Outcome | Changes | Owner does |
+|---|---|---|---|
+| **0** (started 2026-11-01) | Signal and the daily internal beta run again | ~~fix `diagnostics-watch.yml`~~ (a billing block, cleared by itself 2026-11-01); ~~stamp 3402, 3747, 3763~~ (`noFixBuilds`, 2026-11-01); ~~enable both Mac tasks~~ (the fix loop enabled and the auto-sprint registered at 3pm PT, 2026-11-01); the first firings of 2026-11-01 are the supervised run; a week of daily internal betas measured | ~~reply `enable the loops`~~ ("Yes, start Phase 0", 2026-11-01) |
+| **1** (started 2026-11-01) | A public beta every two days on an approval reply | ~~the Release Auditor skill and task~~ (`qariah-release-auditor`, `scripts/release-audit.mjs`); ~~`owner-reply.mjs promotion`~~; ~~the guard check~~; ~~the Promoter skill and task (`--public-beta` only)~~ (`qariah-promoter`, `scripts/testflight-public-beta.mjs`, `scripts/play-track.mjs`); the R7 pass over the owner cases; ~~the A10s in the matrix~~; ~~`verify.stage2` → run locally~~. The first run of the Auditor and the Promoter on a real candidate proves them | QF test accounts; store accounts on the test phones; `go public-beta <build>` replies |
+| **2** (2 weeks) | Weekly production on an approval reply, with the 3-day ramp | the Promoter `--prod` path (phased-release check, submission, Play 1 %, mirror, privacy, stamps); `rollout-health-gate.mjs`; pause and complete authority in the Watcher; `ramp` in `active-rollout.json`; `prod-close.mjs` after `complete` | `go prod <build>` replies; `resume <build>` after a pause |
+| **3** (later) | More throughput | a second runner for the device lanes, or the Auditor on a second Mac; cloud drafting for the Fixer | budget |
+
+**Constraints that stay.** One Mac, one Pixel, one iPhone, one A10s: the device lanes are serial. The production archive comes from a commit after the public beta's commit (the two share the app record `com.qariah.app`); the Auditor checks that the diff between them touches only `planning/`, `docs/` and `.claude/`. A production candidate is a `qariah-main` build (QF production). The Integrator's run limit stays 6 hours; the Auditor gets its own block in `runLimits` (`auditor`, 8 hours, since a production gate runs about 120 P0/P1 agent cases on three devices).
+
+**Negative constraints that change.** "Production, public beta, and rollout percentages stay owner actions" becomes: a public-beta or production publish needs the owner's approval reply for that build; the ramp rungs and the completion are the Watcher's, under the health gate; a pause is the Watcher's; a resume is the owner's.
+
+---
+
 ## [Node Execution]
 
 Each node: inputs, outputs, owner, guards, tooling, gaps.
@@ -146,7 +260,7 @@ Guards: Sentry `beforeSend` drops `environment === 'development'` and simulator 
 - **State stores:** `docs/operations/triage-state.md` (Pinned open / Fixed in build / Do not reopen; hand-edited, machine-parsed) · `docs/operations/active-rollout.json` (rollout watch, `buildsToWatch`) · the pinned digest issue.
 - **Attribution checklist before any escalation:** v1 vs v2 by frame content, `environment`, `device.simulator`, virtualized model ids (`iPhone99,7`, `VPHONE300AP`), the error code and platform (QARIAHV2-20 lesson).
 - **Exits that are not fixes:** feature-request → sprint scoping (kickoff GATE 1 for human sprints; HELD for the auto-sprint) · support/how-to → reply · distribution (Play enrollment) → owner Play Console · content judgment → owner (`needs-decision`).
-- **Gaps:** `user-feedback` label is orphaned (map to `feedback`). Stage-2 device breadth cannot inform triage while BrowserStack is App Live only.
+- **Gaps:** `user-feedback` label is orphaned (map to `feedback`). Stage-2 device breadth is the three local devices (BrowserStack is out, 2026-11-01).
 
 ### L3 — Root cause (the promotion edge)
 
@@ -172,9 +286,9 @@ Guards: Sentry `beforeSend` drops `environment === 'development'` and simulator 
 - **Owner:** scheduled task `qariah-daily-auto-sprint` (3pm PT) → `qariah-sprint-run` policy mode → kickoff Step 3.5 → execute → post-sprint. `docs/operations/auto-sprint-policy.json` is GATE 1.
 - **Policy:** adopt ≤ 8 · pick up ≤ 3 · hold `feature-request`, `decision`, `investigation`, `feedback`, `review`, `native-crash`, `release-health`, `incident`, `wontfix`, `other` and labels `needs-decision`, `blocked`, `deferred` · `skipWhenEmpty` → `nothing to ship` before any build.
 - **Gates in order:** Tier 1 (`tsc`, `test:ci`, `lint`, branding grep, `check-url-leaks.sh`) → `/code-review` (ultra for native deps or auth) → `/security-review` when `services/auth/`, secrets, signing, external-state writes, `qariah-media-proxy`, or OSS-mirror files change; High = stop → **Tier 2** = `qariah-boot-gate-verify variant: release, platforms: both` (= Stage 1 `.maestro/flows/smoke/`) → bucket-routed checks (A: `data/__tests__/catalog-contract.test.ts`, `config/__tests__/branding-invariants.test.ts`; B: `.maestro/flows/regression/*`, ADB device steps, RNTL) → Step 6.5 regression-suite update.
-- **Stage 2:** the run executes Stage 1 and the agent cases of the mapped areas (`regression-test-plan.md` → "Choose the cases for a change"). When a Stage 2 risk trigger fires, the run does not run the full regression and does not merge. It publishes the internal beta, opens the PR, and holds it for the owner with the Stage 2 case list (`auto-sprint-policy.json` → `verify.stage2`). An agent P0 case with no device also holds the PR. The BrowserStack runner has no minutes (`regression-test-plan.md` § Stage 2).
+- **Stage 2:** the run executes Stage 1 and the agent cases of the mapped areas (`regression-test-plan.md` → "Choose the cases for a change"). When a Stage 2 risk trigger fires, the run does not run the full regression and does not merge. It publishes the internal beta, opens the PR, and holds it for the owner with the Stage 2 case list (`auto-sprint-policy.json` → `verify.stage2`). An agent P0 case with no device also holds the PR. **Target (phase 1):** the run executes the triggered areas on the three local devices and does not hold; BrowserStack is out of the graph.
 - **Hard stops (unchanged):** boot-gate FAIL · external-state collision · security/code-review High · Tier-2 red · hook denial · unanticipated divergence. A BLOCKED product decision → `needs-decision`, drop the task, continue.
-- **Device:** both platforms must be reachable at 3pm PT; the task boots the `qariah_pixel_7` emulator and an iPhone simulator itself when nothing is attached, and skips when it cannot. Every device command under `scripts/with-device-lock.sh`. **Teardown:** the run shuts down the emulator and simulator it booted (never one the owner had running) and removes its worktree after the merge.
+- **Device:** both platforms must be reachable at 3pm PT (target: the Pixel 3, the test iPhone and the A10s, each under `with-device-lock.sh --serial`); the task boots the `qariah_pixel_7` emulator and an iPhone simulator itself when nothing is attached, and skips when it cannot. Every device command under `scripts/with-device-lock.sh`. **Teardown:** the run shuts down the emulator and simulator it booted (never one the owner had running) and removes its worktree after the merge.
 
 ### L6 — Publish
 
@@ -191,14 +305,14 @@ Guards: Sentry `beforeSend` drops `environment === 'development'` and simulator 
 - **Machine lanes:** `triage-lifecycle.mjs` close-on-fix when the signal is quiet on builds ≥ the `fixed-in` build (label or ledger line). exists.
 - **Production close (new):** `scripts/prod-close.mjs --from-rollout` (or `--build=N`) when `active-rollout.json` shows `completedAt` and `active:false`. Closes every open issue with `fixed-in ≤ prod build` as completed, comments build/version/date, resolves the Sentry issue by shortId when `SENTRY_WRITE_TOKEN` is set, appends `build/prod-close.ndjson`. Human-reported issues close the same way. Issues fixed in a newer beta are listed as waiting. Run from loop Step 1.5 or by hand.
 - **Review replies (new):** `scripts/review-reply.mjs list` → the loop writes one reply per review (in the review's language, no dates, no links, ≤ 350 chars for Play) → `draft --issue=n` posts a `<!-- reply-draft -->` comment + label → the daily card lists them → the owner says which numbers → `post --issue=n` (Play `reviews:reply` or ASC `customerReviewResponses`) → `replied`, `build/review-replies.ndjson`. Posting never runs on a schedule.
-- **Stage 3 soak → promote:** tester checklist + telemetry probes (`regression-test-plan.md` 3a–3c) → public beta / production. owner.
+- **Stage 3 soak → promote:** tester checklist + telemetry probes (`regression-test-plan.md` 3a–3c) → public beta / production. owner today; target: the Release Auditor writes `READY`, the owner replies `go public-beta <build>` or `go prod <build>`, the Promoter publishes (§[Target 2026-11-01]).
 - **Reporter notification:** keyed on install source. A TestFlight or internal tester has the fix after L6; a Play-production reporter has nothing until the owner promotes. The store reply and the prod-close comment are the two channels today; email replies are deferred with the lane.
 - **Learning:** retro + standing rule (CLAUDE.md), Step 6.5 regression flow, `triage-state.md` ledger.
 
 ### Side nodes
 
 - **Graph meta-health:** `scripts/check-ci-health.mjs` (loop Step 4b) — failing workflows and stalled crons, surfaced never fixed.
-- **Rollout watch:** loop Step 1.5 over `active-rollout.json`. Report-only. The iOS pause authority is per-rollout and currently retired (2026-09-04).
+- **Rollout watch:** loop Step 1.5 over `active-rollout.json`. Report-only today; the iOS pause authority is per-rollout and currently retired (2026-09-04). Target (phase 2): the Rollout Watcher pauses on a red health gate and completes the 3-day ramp on a green one; a resume is the owner's reply.
 - **Daily card:** `scripts/daily-card.mjs` — funnel, failures, ANR (v2 only: Play, Sentry, App Store Connect), then `SHIPPED`, `HELD`, `REPLY DRAFTS`, `CI FOLLOW-UP`. The card is GATE 2. Never hand-write it.
 
 ---
@@ -242,19 +356,24 @@ Who performs each transition: `classify()` (machine) · Step 2.5 (loop, read-onl
 | 3 | Email lane (fetch adapter + deterministic filer + `MARKERS` entry + lane close rule) | owner will provide a mailbox |
 | 4 | Reply templates file `docs/operations/feedback-reply-templates.md` | reviewable wording for review replies and, later, email |
 | 5 | Digest aging for `awaiting-merge` and `investigating` (days since) | the card should show what is stuck |
-| 6 | `qariah-boot-gate-verify` text: local-first, BrowserStack fallback (flagged in `regression-test-plan.md`) | doc drift |
-| 7 | Stage 2 fleet automation when App Automate has minutes | the BrowserStack runner is the only blocked gate; a fired trigger holds a policy-mode PR for the owner |
+| 6 | `qariah-boot-gate-verify` and `regression-test-plan.md` text: three local devices, no BrowserStack fallback | doc drift; owner decision 2026-11-01 |
+| ~~7~~ | ~~Stage 2 fleet automation when App Automate has minutes~~ | withdrawn 2026-11-01: BrowserStack is out; the A10s is the breadth device |
+| 8 | Phase 0: repair `diagnostics-watch.yml`, stamp 3402 / 3747 / 3763, enable both Mac tasks | the intake is starved and the daily engine is off |
+| 9 | Phase 1: Release Auditor, `owner-reply.mjs promotion`, the guard check, the Promoter (`--public-beta`), the R7 pass, the A10s row | a public beta every two days on a reply |
+| 10 | Phase 2: the Promoter `--prod` path, `rollout-health-gate.mjs`, Watcher pause and complete, `ramp` in `active-rollout.json` | weekly production on a reply |
 
 ### Negative constraints
 
-The graph will not: publish beyond internal TestFlight + Play internal · promote or change a production rollout · merge anything except a policy-mode auto-sprint PR with every gate green, no fired Stage 2 trigger and no P0 case `NOT RUN — no device` · draft code from an issue without a valid Evidence block · let a collector or template add `bug`/`crash`/`sentry` · post a review reply without the owner's numbers · close an issue or resolve a Sentry issue before the fix is in production (lifecycle close-on-fix on quiet machine lanes excepted) · use an LLM in the filing path · edit or re-run CI workflows (a new commit on its own draft is the only re-trigger) · automate Stage 2 or Stage 3 sign-off · send email or read a mailbox until the lane is built.
+The graph will not: publish beyond internal TestFlight + Play internal without the owner's approval reply for that build (target; today: never) · change a production rollout except a pause, or a rung of the approved ramp under a green health gate (target; today: never) · merge anything except a policy-mode auto-sprint PR with every gate green, no fired Stage 2 trigger and no P0 case `NOT RUN — no device` · draft code from an issue without a valid Evidence block · let a collector or template add `bug`/`crash`/`sentry` · post a review reply without the owner's numbers · close an issue or resolve a Sentry issue before the fix is in production (lifecycle close-on-fix on quiet machine lanes excepted) · use an LLM in the filing path · edit or re-run CI workflows (a new commit on its own draft is the only re-trigger) · automate Stage 3 sign-off beyond the Auditor's `READY` line (the owner's reply is the sign-off) · send email or read a mailbox until the lane is built.
 
 ### Open questions
 
 - Mailbox type for the email lane (Google Workspace vs consumer forwarder) — decides the fetch adapter.
 - Reply policy for email (per-send permission vs scoped standing authorization).
 - Whether a `needs-info` question that expires closes as not planned or stays `investigating`.
+- Phase 1: which QF test accounts (prelive, production) and which store accounts go on the test phones. The owner brings them on the weekend of 2026-11-07. The public-beta gates do not need them.
+- Phase 2: the exact health-gate thresholds for the A10s-class population (the Play ANR rate sits near its privacy floor).
 
 ---
 
-*Grounded in the live repo, 2026-09-07. Phase PRs: #380 (A), #381 (B), #383 (C), this doc (D).*
+*Grounded in the live repo, 2026-09-07. Phase PRs: #380 (A), #381 (B), #383 (C), this doc (D). Target section added 2026-11-01.*

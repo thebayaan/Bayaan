@@ -59,6 +59,8 @@ import {execFileSync} from 'node:child_process';
 import {classifyIntake, INTAKE_WINDOW_HOURS} from './lib/intake.mjs';
 import {shallowWatchBuilds} from './lib/release-watch.mjs';
 import {cardSection, evaluateOwnerActions} from './lib/owner-actions.mjs';
+import {ownerOf} from './lib/owner-replies.mjs';
+import {approvalReply, candidates, parseEvents} from './lib/promotion-approval.mjs';
 import {
   fixedInLabelled,
   loadOwnerActions,
@@ -703,6 +705,36 @@ function heldLines() {
   }
 }
 
+// The READY lines and the publish results (scripts/lib/promotion-approval.mjs). A
+// comment from the owner's own login sends no GitHub notice, so the card names them.
+function releaseLines() {
+  try {
+    const issue = listIssues({state: 'open', labels: 'ops'}).find(
+      i => i.title === 'Daily card',
+    );
+    if (!issue) return ['none'];
+    const since = new Date(Date.now() - 14 * 864e5).toISOString();
+    const comments = ghApi(`repos/${GH_REPO}/issues/${issue.number}/comments`, {
+      query: {per_page: 100, since},
+      paginate: true,
+    });
+    const events = parseEvents(comments, {owner: ownerOf(GH_REPO)});
+    const out = [];
+    for (const c of candidates(events)) {
+      if (c.state === 'no-approval' && c.action) {
+        out.push(`READY ${c.action} ${c.build}: to publish, comment on this issue: ${approvalReply(c)}`);
+      } else if (['approved', 'in-progress'].includes(c.state)) {
+        out.push(`${c.action} ${c.build}: ${c.state}, the Promoter has it`);
+      } else if (['failed', 'stale'].includes(c.state)) {
+        out.push(`FAILED ${c.action} ${c.build}: ${c.reason}`);
+      }
+    }
+    return out.length ? out : ['none'];
+  } catch {
+    return ['unavailable (gh offline or unauthenticated)'];
+  }
+}
+
 function replyDraftLines() {
   try {
     const rows = listIssues({state: 'open', labels: 'reply-draft', limit: 20});
@@ -934,6 +966,7 @@ function opsBlock(cfg) {
     'INTAKE',
     intakeLines().map(l => l.replace(/^Intake: /, '')),
   );
+  section('RELEASE', releaseLines());
   section('HELD (needs your decision)', heldLines(), {cut: true});
   section('REPLY DRAFTS', replyDraftLines());
   section('CI FOLLOW-UP', ciFollowUpLines());

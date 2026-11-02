@@ -71,12 +71,14 @@ These nine steps are the spine of every close-out, defined in full here (no exte
    **Commands.** Android: get the serial from `adb devices`, then run `scripts/with-device-lock.sh --serial=<serial> --label="<what>" -- maestro test <flow or dir>`. iOS on the test iPhone (preferred when attached, Sprint 50): `scripts/iphone-device-test.sh --app <Qariah.app> <flow | dir | CASE-ID>…` (the device lock and WebDriverAgent are inside; a case id runs its flows or a device case script). iOS simulator: get the udid from `xcrun simctl list devices booted`, then run `maestro --device <udid> test <flow or dir>`. A case with no flow runs by its steps (`adb`, `scripts/iphone.sh`, `simctl`).
    - **Stage 1 agent cases that the smoke suite does not automate:** QP-05 on both platforms, and QP-08 on Android. Android QP-05: read `adb shell dumpsys media_session`. iOS QP-05: `regression/player/play-pause.yaml` on the test iPhone (`scripts/iphone-device-test.sh QP-05`) or the simulator. On the test iPhone also run the iOS device cases QP-06, QP-07 and QP-08 (`scripts/iphone-device-test.sh QP-06 QP-07 QP-08`).
    - **The mapped agent cases:** each `agent` or `both` id in the case source that says `queued for Tier 2`, or that has no PASS on the release build yet. For `both`, run the agent part.
-   - **Stage 2, when a risk trigger fires:** read the fired triggers in the plan's Test cases section. Check them again against the diff (`docs/operations/verification-tiers.md` → "When to run the full regression (Stage 2)"). Interactive sprint: run the `agent` cases, and the agent part of the `both` cases, of each area that a fired trigger adds. Start with the regression suite (`maestro test --include-tags=regression .maestro/`, both platforms), then run the cases with no flow by their steps. **Policy mode: do not run this.** Write the trigger's Stage 2 case list for Step 6.6; the PR is held (Step 16). BrowserStack App Automate has no minutes, so write "BrowserStack: not run (no minutes)".
+   - **Stage 2, when a risk trigger fires:** read the fired triggers in the plan's Test cases section. Check them again against the diff (`docs/operations/verification-tiers.md` → "When to run the full regression (Stage 2)"). Interactive sprint: run the `agent` cases, and the agent part of the `both` cases, of each area that a fired trigger adds. Start with the regression suite (`maestro test --include-tags=regression .maestro/`, both platforms), then run the cases with no flow by their steps. **Policy mode runs this too** (`verify.stage2`), on the Pixel 3, the Galaxy A10s and the test iPhone. When the run cannot finish these cases inside its limits, write the rest as `NOT RUN — run limit`; the PR is held (Step 16). BrowserStack is out (owner, 2026-11-01).
 
    Write each result (id, platform, PASS, FAIL, `KNOWN` or `NOT RUN — <reason>`) into the retro (Step 7).
+   **Policy mode: keep the evidence for the Release Auditor.** Append one JSON line for each result to `~/qariah-releases/evidence/auto-<date>/results.ndjson`: `{case, device, build, result, artifact}`. `artifact` is the path of a screenshot or a log in that directory. The Auditor samples these at random, and a PASS with no artifact is a failed claim.
    - A known flow fault (#219, #259; catalog rule R6) is `KNOWN`, not a FAIL. Then run the case by its steps, and record that result.
    - An agent P0 FAIL is a stop condition, like `Overall: FAIL`.
    - An agent P0 case whose device is absent (for example the Pixel 3 for PERF-01) is `NOT RUN — no device`. Name it in GATE 2. In policy mode, it also holds the PR (Step 16).
+   - A case that changes a device setting does not run in a daily sprint: report `NOT RUN — weekly only` (catalog rule R8). It does not hold the PR.
    - For an agent P1 or P2 FAIL, add a TECH_DEBT row (Step 11) and name it in GATE 2. It does not block the beta.
 6. **Device acceptance-criteria verification.** **Use a RELEASE build for any responsiveness / UX / "does this feel good" check on a physical device (hard-rule #15)** — a debug-over-Metro build runs 5–10× slower + thrashes memory and reads as "unusable" on older low-RAM devices even when the code is fine, so it is only a valid signal for *functional* acceptance (the thing works), never for performance. If you leave a build on a real device for the user to try, leave a release build (standalone, no Metro) unless they're actively iterating on uncommitted JS.
 7. **Retrospective** at `planning/retro-sprint-{N}.md`. **Record which verification tier ran** (and the skip rationale if Tier 2 was skipped) per `docs/operations/verification-tiers.md`, with the case results from Step 5. **Also record whether the regression suite was extended** (Step 6.5) — which flows/catalog cases/probes were added or updated, or an explicit "no regression-suite change owed." Also record which owner case became an automated case, or why none could.
@@ -102,7 +104,7 @@ The owner runs the owner cases on the published beta. Give the owner only the ca
 3. For each risk trigger that fired (Step 5), add the `owner` and `both` cases of the areas it adds.
 4. Keep only the cases whose Who is `owner`, `both`, or a split value with an owner part. Remove duplicates.
 5. Find the build's QF environment. A build that is not from `qariah-main` uses QF prelive, and it is not the production candidate. For such a build, move each **RC only** case to a deferred list, "Run on the RC". Also move each case that the release test plan marks RC only. Do not put these cases in this build's owner list or in its time estimate, so the owner does not run them twice.
-6. Policy mode, when a trigger fired: add a third list, "Stage 2 held (<triggers>)", with the agent and owner case ids that the trigger adds.
+6. (Retired 2026-11-01: a fired trigger no longer gives a held list. Its agent cases run in Step 5.)
 7. **Run every case that an agent can run, before the owner sees the list (owner rule, 2026-10-29).** Use the attached devices: the test iPhone (`scripts/iphone-device-test.sh`, `scripts/iphone.sh`), the Pixel (`adb`, Maestro), the simulators and emulators, and read-only API checks (for example STB-01 and STB-08 read Sentry, PostHog and Play vitals). A case marked `owner` in the catalog is still the agent's job when no part of it needs a person. Record each result (id, platform, PASS / FAIL / NOT RUN — reason) in the retro. Keep for the owner only the cases that need one of these:
    - a password or a real account (a QF sign-in, a v1 restore, a reflection published from the user's account);
    - a physical action on the owner's own device (an upgrade from the App Store app, a TestFlight install, a second phone);
@@ -245,7 +247,7 @@ Required sections:
 - **Deferred to Sprint N+1** — the explicit pickup list. Bullet per item with enough context to act cold. **This is the primary input to the next kickoff.** Cross-ref TECH_DEBT row #s + the rationale.
 - **New standing rules** — anything worth promoting into CLAUDE.md hard-rules.
 - **Boot-gate result** — iOS + Android verification record, with the Step 5 case results.
-- **Owner test cases** — the Step 6.6 lists: the owner case ids with the time estimate, the "Run on the RC" list, and (policy mode) the "Stage 2 held" list.
+- **Owner test cases** — the Step 6.6 lists: the owner case ids with the time estimate, the "Run on the RC" list, and (policy mode) each case that Step 5 wrote as `NOT RUN`.
 - **TestFlight build** — if applicable, build number + delivery UUID + bundle ID variant (prod vs `.beta`).
 
 Then update `HANDOFF.md` to point at the new per-sprint file (one-line edit).
@@ -348,7 +350,7 @@ measures the wrong build (the 1718 omission on 2026-08-16).
    `docs/operations/active-rollout.json` (a JSON edit; keep the array sorted). Standing rule:
    a new build joins `buildsToWatch` the day it ships.
 5. **Audit.** Write `build/auto-sprint-last.json` (gitignored):
-   `{date, branch, sprintPr, builds:{ios,android}, deliveryUuid, playTrack, fixed:[n…], adopted:[pr…], held:[{n,question}], ownerCases:{owner:[id…], runOnRc:[id…], stage2Held:[id…]}, stampCommand, merged:false, mergeBlockedBy}`.
+   `{date, branch, sprintPr, builds:{ios,android}, deliveryUuid, playTrack, fixed:[n…], adopted:[pr…], held:[{n,question}], ownerCases:{owner:[id…], runOnRc:[id…], notRun:[id…]}, stampCommand, merged:false, mergeBlockedBy}`.
    The daily card's `SHIPPED` section reads it; Step 16 flips `merged` or sets `mergeBlockedBy`. `ownerCases` holds the Step 6.6 lists. `scripts/daily-card.mjs` does not print them yet, so the run prints them under the card (`qariah-sprint-run`, policy mode).
 6. Commit the ledger + rollout JSON on the sprint branch (they ride the sprint PR).
 
@@ -368,11 +370,11 @@ checklist; every item must be true, in this order, before the merge:
 
 1. Tier 1 green (Step 1) · 2. `/code-review` with no High (Step 2–3) · 3. Tier-2 release
 boot-gate `Overall: PASS` on both platforms (Step 5) · 4. iOS upload succeeded · 5. Android
-upload succeeded (Step 14) · 6. no hard-stop fired during the run · 7. no Stage 2 risk
-trigger fired (Step 5) · 8. no agent P0 case is `NOT RUN — no device` (Step 5).
+upload succeeded (Step 14) · 6. no hard-stop fired during the run · 7. every agent case of a
+fired Stage 2 risk trigger ran (Step 5) · 8. no agent P0 case is `NOT RUN — no device` (Step 5).
 
 Items 7 and 8 hold the PR for the owner; they are not failures. Set `mergeBlockedBy` in
-`build/auto-sprint-last.json` to `Stage 2 held (<triggers>)` or `P0 not run — no device
+`build/auto-sprint-last.json` to `Stage 2 not finished (<triggers>)` or `P0 not run — no device
 (<ids>)`, so the card's `SHIPPED` line names the reason. The Step 6.6 lists go to the owner.
 
 ```bash
@@ -392,6 +394,8 @@ it is not re-adopted) — say so.
 ---
 
 ## After GATE 2 — a public-beta or production release (owner-triggered, never in a sprint run)
+
+**A public beta on the autonomous path needs no session.** The Release Auditor posts READY, Omar replies on the Daily card, and the Promoter does steps 1 to 5 (`qariah-release-auditor`, `qariah-promoter`). The steps below stay the procedure for a release that a person runs, and for production until Phase 2.
 
 A sprint ends at the internal betas. When the owner promotes a build to the public beta (`scripts/ios-archive.sh --upload --public-beta`, the TestFlight group "Public Beta") or to production, do these steps for that release. The `qariah-publish-guard` hook blocks `--public-beta` and `--prod` in an autonomous run.
 

@@ -70,13 +70,14 @@ unchanged, including the marker, the publish ceiling, and every hard-stop.
    **The run executes agent cases only** (`verify.cases` in the policy file): Stage 1 and the
    agent cases of the mapped areas. Owner cases never block the internal beta. The run does
    not convert owner cases to flows (post-sprint Step 6.5 is for interactive sprints only).
-   **When a Stage 2 risk trigger fires, the run does not run the full regression, and it does
-   not merge** (`verify.stage2`). It still publishes the internal beta and opens the PR. Then
-   it holds the PR for the owner with the Stage 2 case list. An agent P0 case whose device is
-   absent is `NOT RUN — no device`, and it also holds the PR. Post-sprint Step 16 sets
-   `mergeBlockedBy`, so the card's `SHIPPED` line names the reason.
+   **When a Stage 2 risk trigger fires, the run executes the agent cases of the areas that the
+   trigger adds, on the attached devices** (`verify.stage2`). BrowserStack is out (owner,
+   2026-11-01). The run holds the PR for the owner only when it cannot finish those cases
+   inside its limits. An agent P0 case whose device is absent is `NOT RUN — no device`, and it
+   also holds the PR. Post-sprint Step 16 sets `mergeBlockedBy`, so the card's `SHIPPED` line
+   names the reason.
    Print the Step 6.6 lists under the card: `OWNER CASES <build>: <ids> — about <N> min ·
-   RUN ON THE RC: <ids> · STAGE 2 HELD (<triggers>): <ids>`. (`scripts/daily-card.mjs` does
+   RUN ON THE RC: <ids>`. (`scripts/daily-card.mjs` does
    not print `ownerCases` yet.) A production promotion still needs these cases.
 
 4. **Teardown (policy mode only).** After the card, shut down every device the run
@@ -87,8 +88,9 @@ unchanged, including the marker, the publish ceiling, and every hard-stop.
 Sprint identity in policy mode: branch `auto/<YYYY-MM-DD>`, worktree
 `../qariah-v2-auto-<YYYY-MM-DD>`, one `ACTIVE_SPRINTS.md` row (one line; pruned at 30 days
 like any other), plan at `planning/auto-sprints/<date>-plan.md`. Remove the worktree after the
-merge. The ceiling is unchanged: internal TestFlight + Play internal only; production
-promotion, public beta, and rollout percentages stay owner actions.
+merge. The ceiling is unchanged: internal TestFlight + Play internal only. A public beta goes through
+the Release Auditor and the Promoter, on Omar's reply (`qariah-release-auditor`,
+`qariah-promoter`). Production and rollout percentages stay owner actions.
 
 ## Autonomous-mode marker + the publish ceiling (hard-enforced)
 
