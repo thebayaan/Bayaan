@@ -8,7 +8,6 @@
 # `scripts/signals/check.mjs` compares YESTERDAY's snapshot with yesterday's
 # Daily card (the card posts about 40 minutes after this job) and writes
 # checks/<date>.json. Phase 1 is done when `check.mjs --streak` reaches 7.
-# Last, `scripts/signals/email-digest.mjs` emails the Overview numbers.
 #
 # SECRETS (repository): POSTHOG_PERSONAL_API_TOKEN, POSTHOG_PROJECT_ID,
 # SENTRY_READ_TOKEN, GOOGLE_PLAY_SA_JSON, APP_STORE_CONNECT_API_KEY_ID,
@@ -107,16 +106,6 @@ jobs:
           YESTERDAY=$(TZ=America/Los_Angeles date -d 'yesterday' +%F)
           node --dns-result-order=ipv4first scripts/signals/check.mjs --date="$YESTERDAY" --upload --allow-missing
           node --dns-result-order=ipv4first scripts/signals/check.mjs --streak --days=14
-
-      # The daily email of the Overview numbers (scripts/signals/email-digest.mjs).
-      # Only the password and the addresses reach this step.
-      - name: Email the numbers
-        if: ${{ !cancelled() && steps.snapshot.outcome == 'success' }}
-        env:
-          SIGNALS_EMAIL_FROM: metrics@qariah.org
-          SIGNALS_SMTP_PASSWORD: ${{ secrets.SIGNALS_SMTP_PASSWORD }}
-          SIGNALS_EMAIL_TO: ${{ secrets.BRIEF_RECIPIENTS }}
-        run: node scripts/signals/email-digest.mjs
 
       - name: Keep the file as an artifact
         if: ${{ !cancelled() }}
