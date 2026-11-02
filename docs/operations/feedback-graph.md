@@ -128,11 +128,11 @@ This section is the delta from the graph above. The graph above stays the as-bui
 |---|---|
 | exists | L1–L6 as drawn: collectors, triage, the Evidence gate, the draft loop, the policy-mode auto-sprint with its two-stage review per task, the internal publish, the self-merge (Step 16), the publish-guard hook. Clean runs on 2026-09-10 and 2026-09-24. |
 | exists | The cloud triage routine runs every day and posts the card. `owner-reply:` comments on the `Daily card` issue (#510) reach the next run. |
-| exists | The agent drives the Pixel 3 and the test iPhone: 13 P0 and 45 P1 agent cases, plus the agent half of 37 `both` cases. The Play rollout mirror follows iOS every 6 hours. |
+| exists | The agent drives the Pixel 3, the Galaxy A10s and the test iPhone. Since the R7 pass (2026-11-01), the Who column gives agents 83 of the 91 former owner cases; 36 of the 83 wait for an account or a first run (`planning/owner-cases-r7-pass-2026-11-01.md`). The Play rollout mirror follows iOS every 6 hours. |
 | off | The Mac fix loop (`qariah-daily-triage-fix-loop`) is disabled on the `omarzarka` account. The auto-sprint (`qariah-daily-auto-sprint`) is disabled since the vc2027 soak; its last plan is 2026-09-24. The soak reason is gone: 3.2.3 from `qariah-main` is in production on both stores. |
 | broken → fixed | The collectors (`diagnostics-watch.yml`) failed from 2026-10-25 to 2026-10-31: GitHub Actions did not start the job ("recent account payments have failed or your spending limit needs to be increased"), not code. The 2026-11-01 run succeeded and filed 8 issues (#717–#724). The card's `INTAKE starved` line clears with the next card. Follow-up: `check-ci-health.mjs` should read the job annotation and say `billing` instead of `failure`. |
 | missing → done | A fix record for builds 3402, 3747 and 3763. Done 2026-11-01: `stamp-fixed-in.mjs` stamps 0 for each (the Sprint 51 issues are recorded at 3718; PR #701 and #711 name TECH_DEBT rows, not issues), so the three builds are in `noFixBuilds` with a reason each (`owner-actions.json`). |
-| missing | 44 owner-only device cases (11 P0, 25 P1, 8 P2) and the owner part of 37 `both` cases. The production gate needs every P0 and P1. |
+| missing | 5 cases keep a person (AUTH-05, AUTH-10, BGA-04, PLY-12, EDG-20) and 3 CAR cases wait for O1 or O4. The production gate needs every P0 and P1. |
 | built, not yet run | A release auditor that verifies a candidate build independently of the agent that built it (`qariah-release-auditor`, 2026-11-01). |
 | built, not yet run | A promoter that reads the owner's approval and publishes a public beta without a live session (`qariah-promoter`, 2026-11-01). Production is Phase 2. |
 | missing | A ramp that fits a weekly production release. |
@@ -205,7 +205,7 @@ The device matrix is the Pixel 3, the test iPhone (iPhone 15 Pro) and the Samsun
 
 ### The owner cases
 
-Rule R7 already says: try the driver before you mark a case `owner`. Phase 1 runs that pass over all 44 owner-only cases and the owner half of the 37 `both` cases. Each case becomes `agent`, or gets one reason line from this list: a human ear, a physical accessory, a second real account, a store-signed install. The owner removes the last two by giving the agent a QF test account per environment and a store account on each test phone. The residual list (target: ten cases or fewer) is printed under the `READY production` line. The owner's `go prod` reply is the sign-off for the residual cases; the agent never runs them and never blocks on them.
+Rule R7 says: try the driver before you mark a case `owner`. The Phase 1 pass (2026-11-01, `planning/owner-cases-r7-pass-2026-11-01.md`) decided all 91 cases. 83 became `agent`, 5 keep a person, and 3 CAR cases wait for O1 or O4. The target was ten cases or fewer. 25 of the agent cases need a QF test account or a store account on the test phone; the owner creates those accounts. 37 cases did not run in the pass. The residual list is printed under the `READY production` line. The owner's `go prod` reply is the sign-off for the residual cases; the agent never runs them and never blocks on them.
 
 ### Phases
 
