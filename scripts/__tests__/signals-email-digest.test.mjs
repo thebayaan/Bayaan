@@ -121,8 +121,8 @@ test('digest: the people and listens groups name their unit', () => {
   const {text} = digest(snap(), byBuild());
   assert.match(text, /ACTIVE \(people\)\n/);
   assert.match(text, /LISTENS \(plays started\)\n/);
-  assert.match(text, /v1 app /);
-  assert.match(text, /v2 app /);
+  assert.match(text, /v1 app: /);
+  assert.match(text, /v2 app: /);
 });
 
 test('digest: a failed section prints its status, never a number', () => {
