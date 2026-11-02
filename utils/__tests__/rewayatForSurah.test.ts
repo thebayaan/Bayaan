@@ -47,6 +47,12 @@ describe('rewayatHasSurah', () => {
     const noList = {...hafs, surah_list: undefined} as unknown as Rewayat;
     expect(rewayatHasSurah(noList, 1)).toBe(true);
   });
+
+  it('counts a rewayah with an empty list as having no surah', () => {
+    // An empty list names no surah, so it has none. Only a MISSING list means
+    // all 114, as `getAvailableSurahs` in `utils/track.ts` reads it.
+    expect(rewayatHasSurah(rewayat('empty', []), 1)).toBe(false);
+  });
 });
 
 describe('findRewayatForSurah', () => {
@@ -62,6 +68,14 @@ describe('findRewayatForSurah', () => {
   it('gives undefined when no rewayah has the surah', () => {
     expect(findRewayatForSurah(multi, 2)).toBeUndefined();
     expect(findRewayatForSurah(reciter([]), 1)).toBeUndefined();
+  });
+
+  it('skips a rewayah with an empty list', () => {
+    const emptyFirst = reciter([rewayat('empty', []), rewayat('b', [1])]);
+    expect(findRewayatForSurah(emptyFirst, 1)?.id).toBe('b');
+    expect(
+      findRewayatForSurah(reciter([rewayat('empty', [])]), 1),
+    ).toBeUndefined();
   });
 
   it('honours the requested rewayah when it has the surah', () => {

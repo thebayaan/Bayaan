@@ -2071,3 +2071,17 @@ the changelog and the review pack are Qariah files, so they have no row here.
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
 | `utils/versionUtils.ts` (`hasVersionChanged`) + `components/modals/WhatsNewOnboarding/index.tsx` (1 call) + `config/branding.{js,d.ts}` `whatsNewOnPatchUpdate` | `hasVersionChanged({includePatch})` also reports a patch update; the update-page modal passes `branding.whatsNewOnPatchUpdate` (Qariah: `true`). Absent → upstream's rule (minor or major only) | Owner rule 2026-10-30: every release shows its release notes, with a feedback pointer | ✅ Yes — an additive option and a seam with upstream's default | Planned (upstream-able) | 3.2.3 |
+
+## #732: a reciter deep link plays the rewayah that has the surah (2026-11-02)
+
+Branch `qariah/fix-reciter-link-rewayah`, cut from `qariah-main` `17e11e5dd`. Issue #732: `qariah://reciter/<slug>/<surah>`
+names no rewayah, and the route fell back to `reciter.rewayat[0]`, which need not have the surah (Saima Yaqoob: Al-Fatihah
+is only in the Bazzi rewayah). The track then pointed at a file that does not exist. Upstream has the same fallback
+(`upstream/develop` line 39 of the route). The Qariah text lives in the `qariah` i18n namespace, so no upstream locale file
+changed. The Arabic of the two keys is a proposal in `planning/pass-c/arabic-review/ui-strings.csv` (rows 377–378).
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `app/reciter/[slug]/[surah].tsx` (upstream; byte-identical before; +26/−14) | The route picks the rewayah with `findRewayatForSurah(reciter, surahNum, rewayah)`: the requested rewayah when it has the surah, else the first rewayah that has it. When none has it, the route shows a toast (`qariah:deepLink.recitationUnavailableTitle` / `…Body`) and opens the profile with no track. On success the profile opens on the rewayah that plays (`rewayatId` param) | #732: a cold link to a surah that the first rewayah lacks gave a player that could not play | ✅ Yes — the guard and the helper go upstream as is, with the two keys under upstream's `common` namespace and the word "reciter". Qariah then keeps only the wording override ("qariah") in `i18n/overrides/<lang>.json`, and the `qariah:deepLink.*` keys retire | Upstream candidate (not posted). Until it merges, a sync that takes upstream's route must keep the guard (the route has a `#732` comment) | fix |
+| `utils/rewayatForSurah.ts` (NEW) + `utils/__tests__/rewayatForSurah.test.ts` (NEW) | `rewayatHasSurah(rewayat, surahId)` (no `surah_list` = complete, as `getAvailableSurahs` in `utils/track.ts` reads it; an empty list = no surahs) and `findRewayatForSurah(reciter, surahId, preferredId?)` | The route and `services/notifications/tapRouter.ts` need the same rule; a helper keeps it in one place | ✅ Yes — same files in the upstream PR above | Upstream candidate (not posted) | fix |
+| `i18n/locales/{en,ar}/qariah.json` — `deepLink.recitationUnavailableTitle`, `deepLink.recitationUnavailableBody` (generated from the review pack) | "Recitation not available" / "This surah is not available from this qariah." | The toast text of the guard; Qariah wording ("qariah") | ⚠️ Partial — the keys go upstream under `common` with "reciter"; the wording stays a Qariah override | Local-only until the upstream PR merges | fix |
