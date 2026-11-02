@@ -211,6 +211,71 @@ check "detached HEAD sitting ON the qariah-main commit is DENIED" 2 \
   "cd $WT && bash scripts/ios-archive.sh" "$MAIN" 1
 git -C "$WT" checkout -q auto/2026-09-08
 
+# --- 2026-11-01: the Play beta track is the public beta on Android ---------------------
+check "a Play upload to the beta track is DENIED with no approval" 2 \
+  "cd $WT && bash scripts/android-upload-play.sh --track=beta build/x.aab" "$MAIN" 1
+check "an archive that uploads to the beta track is DENIED with no approval" 2 \
+  "cd $WT && bash scripts/android-archive.sh --bundle --upload=beta" "$MAIN" 1
+check "the TestFlight group step is DENIED with no approval" 2 \
+  "node scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
+check "the TestFlight status read is ALLOWED" 0 \
+  "node scripts/testflight-public-beta.mjs --build=3790" "$MAIN" 1
+check "a command with the approval text is DENIED" 2 \
+  "gh api repos/x/y/issues/510/comments -f body='owner-reply: go public-beta 3790'" "$MAIN" 1
+check "a command with the bare approval text is DENIED" 2 \
+  "node scripts/owner-reply.mjs post --text='go prod 3790'" "$MAIN" 1
+
+# --- 2026-11-01: the approval, with a stand-in for scripts/owner-reply.mjs -------------
+# The fixture's script prints what a passing `promotion verify` prints, for the commit of
+# the promote tree. A real run reads GitHub (scripts/__tests__/promotion-approval.test.mjs).
+PROMO="$FIX/promote"
+git -C "$MAIN" worktree add -q --detach "$PROMO" qariah-main
+APPR_SHA="$(git -C "$PROMO" rev-parse HEAD)"
+: >"$PROMO/scripts/bounded.sh"
+: >"$MAIN/scripts/bounded.sh"
+write_verify() { # $1=exit code  $2=stdout
+  cat >"$MAIN/scripts/owner-reply.mjs" <<NODE
+console.log('$2'); process.exit($1);
+NODE
+}
+write_verify 0 "public-beta 3790 $APPR_SHA"
+check "approved: iOS public beta in the approved tree is ALLOWED" 0 \
+  "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+check "approved: the same inside bounded.sh is ALLOWED" 0 \
+  "cd $PROMO && bash scripts/bounded.sh 60 -- bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+check "approved: the production AAB with no upload is ALLOWED" 0 \
+  "cd $PROMO && bash scripts/android-archive.sh --bundle --prod" "$MAIN" 1
+check "approved: the Play beta upload is ALLOWED" 0 \
+  "cd $PROMO && bash scripts/android-upload-play.sh --track=beta build/x.aab" "$MAIN" 1
+check "approved: the TestFlight group step for the build is ALLOWED" 0 \
+  "node scripts/testflight-public-beta.mjs --build=3790 --apply" "$MAIN" 1
+check "approved: the TestFlight group step for another build is DENIED" 2 \
+  "node scripts/testflight-public-beta.mjs --build=3791 --apply" "$MAIN" 1
+check "approved: iOS --prod is still DENIED" 2 \
+  "cd $PROMO && bash scripts/ios-archive.sh --upload --prod -y" "$MAIN" 1
+check "approved: an iOS archive with no variant is still DENIED (it auto-resolves)" 2 \
+  "cd $MAIN && bash scripts/ios-archive.sh --upload -y" "$MAIN" 1
+check "approved: Play production is still DENIED" 2 \
+  "cd $PROMO && bash scripts/android-upload-play.sh --track=production --status=draft build/x.aab" "$MAIN" 1
+check "approved: an AAB with an upload flag is DENIED" 2 \
+  "cd $PROMO && bash scripts/android-archive.sh --bundle --prod --upload=production" "$MAIN" 1
+check "approved: a second command behind the publish is DENIED" 2 \
+  "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y ; bash scripts/ios-archive.sh --upload --prod -y" "$MAIN" 1
+check "approved: a pipe is DENIED" 2 \
+  "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y | tee x" "$MAIN" 1
+check "approved: a tree at another commit is DENIED" 2 \
+  "cd $WT && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+write_verify 0 "prod 3790 $APPR_SHA"
+check "an approval for prod does not admit a publish yet" 2 \
+  "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+write_verify 1 "no"
+check "a failed verify is DENIED" 2 \
+  "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+rm -f "$MAIN/scripts/owner-reply.mjs"
+check "no verify script is DENIED" 2 \
+  "cd $PROMO && bash scripts/ios-archive.sh --upload --public-beta -y" "$MAIN" 1
+git -C "$MAIN" worktree remove --force "$PROMO"
+
 # --- fail closed --------------------------------------------------------------------
 check "archive in a non-git directory is DENIED (unresolvable tree)" 2 \
   "cd $NOGIT && bash ios-archive.sh" "$MAIN" 1

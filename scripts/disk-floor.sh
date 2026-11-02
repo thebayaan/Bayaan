@@ -8,8 +8,10 @@
 # 09-10, 09-14 and 09-24. A skip day builds nothing, so run-start.sh checks only the
 # small `other` floor.
 #
-# For `build`: when free space is below the floor, it purges
-# ~/Library/Developer/Xcode/DerivedData/Qariah-* once, then checks again.
+# For `build`: when free space is below the floor, it purges what a build makes again by
+# itself, once, then checks again: DerivedData/Qariah-*, the Gradle transforms, the npm and
+# CocoaPods caches, and the `expo-sqlite-*` folders that a full Jest run leaves in $TMPDIR
+# (older than one hour, TECH_DEBT #317). The next build is slower. Nothing is lost.
 # Exit 0 = enough space. Exit 1 = stop the run with FAILED. Exit 2 = usage error.
 set -uo pipefail
 
@@ -41,8 +43,10 @@ if [ -z "$gb" ]; then
   exit 1
 fi
 if [ "$gb" -lt "$floor_gb" ] && [ "$kind" = build ]; then
-  echo "disk-floor: ${gb} GB free on \$HOME, below the ${floor_gb} GB build floor. Purging ~/Library/Developer/Xcode/DerivedData/Qariah-* once."
+  echo "disk-floor: ${gb} GB free on \$HOME, below the ${floor_gb} GB build floor. Purging the build caches once."
   rm -rf "$HOME"/Library/Developer/Xcode/DerivedData/Qariah-*
+  rm -rf "$HOME"/.gradle/caches/*/transforms "$HOME"/.npm/_cacache "$HOME"/Library/Caches/CocoaPods
+  find "${TMPDIR:-/tmp}" -maxdepth 1 -name 'expo-sqlite-*' -mmin +60 -exec rm -rf {} + 2>/dev/null
   gb="$(free_gb)"
 fi
 if [ "$gb" -lt "$floor_gb" ]; then

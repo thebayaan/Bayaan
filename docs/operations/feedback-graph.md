@@ -133,8 +133,8 @@ This section is the delta from the graph above. The graph above stays the as-bui
 | broken → fixed | The collectors (`diagnostics-watch.yml`) failed from 2026-10-25 to 2026-10-31: GitHub Actions did not start the job ("recent account payments have failed or your spending limit needs to be increased"), not code. The 2026-11-01 run succeeded and filed 8 issues (#717–#724). The card's `INTAKE starved` line clears with the next card. Follow-up: `check-ci-health.mjs` should read the job annotation and say `billing` instead of `failure`. |
 | missing → done | A fix record for builds 3402, 3747 and 3763. Done 2026-11-01: `stamp-fixed-in.mjs` stamps 0 for each (the Sprint 51 issues are recorded at 3718; PR #701 and #711 name TECH_DEBT rows, not issues), so the three builds are in `noFixBuilds` with a reason each (`owner-actions.json`). |
 | missing | 44 owner-only device cases (11 P0, 25 P1, 8 P2) and the owner part of 37 `both` cases. The production gate needs every P0 and P1. |
-| missing | A release auditor that verifies a candidate build independently of the agent that built it. |
-| missing | A promoter that reads the owner's approval and publishes public beta or production without a live session. |
+| built, not yet run | A release auditor that verifies a candidate build independently of the agent that built it (`qariah-release-auditor`, 2026-11-01). |
+| built, not yet run | A promoter that reads the owner's approval and publishes a public beta without a live session (`qariah-promoter`, 2026-11-01). Production is Phase 2. |
 | missing | A ramp that fits a weekly production release. |
 
 ### Roles
@@ -195,7 +195,9 @@ Today the owner approves a public beta or a production release in a chat message
 3. the comment is newer than the Auditor's `READY` line for that build;
 4. the comment is not older than 7 days.
 
-`scripts/owner-reply.mjs` already lists the comments. The new part is small: a `promotion` command that writes `.claude/.promotion-approval` (build, comment URL, time), and a guard check that reads it. Without that file the guard blocks exactly as today. This keeps the hard rule "no production promote from an automated node" true in substance: the node publishes, but only the owner's named build, after the owner's named reply.
+`scripts/owner-reply.mjs` already lists the comments. The new part is small: a `promotion` command that writes `.claude/.promotion-approval` (build, comment URL, time), and a guard check that reads it. Without that file the guard blocks exactly as today. The guard does not trust the file alone: it reads GitHub again for each publish command, and it requires a `promotion: STARTED` line for that reply, so one reply gives one publish. The whole comment must be the approval, and an edited comment does not count. `owner-reply: cancel <build>` stops an approval that has not started.
+
+**A limit that remains.** A session on the Mac uses the owner's `gh` login, so GitHub shows the same author for a session's comment and for the owner's. `owner-reply.mjs post` and the guard refuse the approval text, which stops an accident or an injected instruction. They do not stop an agent that sets out to forge a reply. A separate GitHub login for the agents closes this gap; it is an owner decision. This keeps the hard rule "no production promote from an automated node" true in substance: the node publishes, but only the owner's named build, after the owner's named reply.
 
 ### Devices
 
@@ -210,7 +212,7 @@ Rule R7 already says: try the driver before you mark a case `owner`. Phase 1 run
 | Phase | Outcome | Changes | Owner does |
 |---|---|---|---|
 | **0** (started 2026-11-01) | Signal and the daily internal beta run again | ~~fix `diagnostics-watch.yml`~~ (a billing block, cleared by itself 2026-11-01); ~~stamp 3402, 3747, 3763~~ (`noFixBuilds`, 2026-11-01); ~~enable both Mac tasks~~ (the fix loop enabled and the auto-sprint registered at 3pm PT, 2026-11-01); the first firings of 2026-11-01 are the supervised run; a week of daily internal betas measured | ~~reply `enable the loops`~~ ("Yes, start Phase 0", 2026-11-01) |
-| **1** (1–2 weeks) | A public beta every two days on an approval reply | the Release Auditor skill and task; `owner-reply.mjs promotion`; the guard check; the Promoter skill and task (`--public-beta` only); the R7 pass over the owner cases; the A10s in the matrix; `verify.stage2` → run locally | QF test accounts; store accounts on the test phones; `go public-beta <build>` replies |
+| **1** (started 2026-11-01) | A public beta every two days on an approval reply | ~~the Release Auditor skill and task~~ (`qariah-release-auditor`, `scripts/release-audit.mjs`); ~~`owner-reply.mjs promotion`~~; ~~the guard check~~; ~~the Promoter skill and task (`--public-beta` only)~~ (`qariah-promoter`, `scripts/testflight-public-beta.mjs`, `scripts/play-track.mjs`); the R7 pass over the owner cases; ~~the A10s in the matrix~~; ~~`verify.stage2` → run locally~~. The first run of the Auditor and the Promoter on a real candidate proves them | QF test accounts; store accounts on the test phones; `go public-beta <build>` replies |
 | **2** (2 weeks) | Weekly production on an approval reply, with the 3-day ramp | the Promoter `--prod` path (phased-release check, submission, Play 1 %, mirror, privacy, stamps); `rollout-health-gate.mjs`; pause and complete authority in the Watcher; `ramp` in `active-rollout.json`; `prod-close.mjs` after `complete` | `go prod <build>` replies; `resume <build>` after a pause |
 | **3** (later) | More throughput | a second runner for the device lanes, or the Auditor on a second Mac; cloud drafting for the Fixer | budget |
 

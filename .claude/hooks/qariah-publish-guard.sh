@@ -187,6 +187,71 @@ PY
 }
 
 
+# Is this command one of the exact public-beta publish commands? (2026-11-01, the Promoter.)
+# Prints "CMD|<script>" (and "BUILD|<n>" for the TestFlight step) when it is, or nothing. The
+# shapes are a closed list, because an approval admits only what it names: an iOS public-beta
+# upload, the QF-production AAB (no upload flag, so it publishes nothing by itself), a Play
+# upload to the beta track, and the TestFlight group step. Every other shape falls through to
+# the old deny.
+promotion_command() {
+  QP_CMD="$1" python3 - <<'PY'
+import os, re, shlex
+cmd = os.environ.get('QP_CMD', '').strip()
+if any(t in cmd for t in ('`', '$(', '<', '>', '|', ';', '\n', '(', ')', '{', '}')):
+    raise SystemExit(0)
+# [cd <dir> &&] [bash scripts/bounded.sh <m> --] [VERIFY_FIX=1] [bash] <script> <args>
+parts = cmd.split('&&')
+if len(parts) > 2:
+    raise SystemExit(0)
+inv = parts[-1].strip()
+if '&' in inv:
+    raise SystemExit(0)
+if len(parts) == 2 and not re.match(r'^\s*cd\s+\S+\s*$', parts[0]):
+    raise SystemExit(0)
+try:
+    toks = shlex.split(inv)
+except ValueError:
+    raise SystemExit(0)
+if len(toks) >= 2 and toks[0] in ('bash', 'sh', 'zsh') and toks[1].endswith('bounded.sh'):
+    toks = toks[1:]
+if toks and toks[0].endswith('bounded.sh'):
+    if len(toks) < 3 or not toks[1].isdigit() or toks[2] != '--':
+        raise SystemExit(0)
+    toks = toks[3:]
+if toks and toks[0] == 'VERIFY_FIX=1':
+    toks = toks[1:]
+if toks and toks[0] in ('bash', 'sh', 'zsh', 'node'):
+    toks = toks[1:]
+if not toks:
+    raise SystemExit(0)
+script, args = os.path.basename(toks[0]), toks[1:]
+ok = False
+if script == 'ios-archive.sh':
+    ok = sorted(args) == sorted(['--upload', '--public-beta', '-y'])
+elif script == 'android-archive.sh':
+    ok = sorted(args) == sorted(['--bundle', '--prod'])
+elif script == 'android-upload-play.sh':
+    ok = len(args) == 2 and '--track=beta' in args and \
+        [a for a in args if a != '--track=beta'][0].endswith('.aab')
+elif script == 'testflight-public-beta.mjs':
+    m = [a for a in args if re.fullmatch(r'--build=\d+', a)]
+    rest = [a for a in args if a not in m and a != '--apply' and not a.startswith('--whats-new-file=')]
+    ok = '--apply' in args and len(m) == 1 and not rest
+    if ok:
+        print('BUILD|' + m[0].split('=')[1])
+if ok:
+    print('CMD|' + script)
+PY
+}
+
+# Ask GitHub, through the committed script, for the started publish. Prints
+# "<action> <build> <sha>" on success. Fails closed: no script, no network, no approval.
+verified_promotion() {
+  local proj="${CLAUDE_PROJECT_DIR:-}"
+  [ -n "$proj" ] && [ -f "$proj/scripts/owner-reply.mjs" ] || return 1
+  node "$proj/scripts/owner-reply.mjs" promotion verify 2>/dev/null
+}
+
 deny() { echo "BLOCKED by qariah-publish-guard: $1" >&2; exit 2; }
 
 # 1) Always-banned, every mode.
@@ -208,8 +273,51 @@ if [ -f "$MARKER" ] || [ "${QARIAH_AUTONOMOUS:-}" = "1" ]; then
   #   promote-beta-to-prod (script OR workflow, incl. `gh workflow run`)
   #   asc-phased-release.mjs complete|resume  (pause stays allowed: de-escalatory)
   #   release-cadence.sh                       (its Step 5 promotes beta → prod)
-  printf '%s' "$cmd" | grep -Eq -- '--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod)([[:space:]]|$)|--upload[[:space:]=](production|prod)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh' \
-    && deny "AUTONOMOUS MODE: public-beta / production publishing needs human approval. An autonomous sprint may publish to internal TestFlight + Play internal/beta ONLY. The wrapper stops at the final gate for you to promote wider."
+  # Added 2026-11-01: --track=beta and --upload=beta. The Play beta track IS the public beta
+  # on Android, so the old ceiling let an autonomous run publish it with no approval.
+  # Also the TestFlight step that puts a build in front of the external group.
+  publish_re='--public-beta|(^|[[:space:]])--prod([[:space:]]|=|$)|promote-beta-to-prod|--track[[:space:]=](production|prod|beta)([[:space:]]|$)|--upload[[:space:]=](production|prod|beta)([[:space:]]|$)|asc-phased-release\.mjs([[:space:]]+[^[:space:]]+)*[[:space:]]+(complete|resume)([[:space:]]|$)|release-cadence\.sh|testflight-public-beta\.mjs[^;&|]*--apply'
+
+  # A session must not write Omar's approval. This stops an accident or an injected
+  # instruction. It does not stop a determined forger: see scripts/lib/promotion-approval.mjs.
+  printf '%s' "$cmd" | grep -Eqi -- 'owner-reply:[[:space:]]*(go|cancel)[[:space:]]|(^|[^a-z-])go[[:space:]]+(public-beta|prod)[[:space:]]+[0-9]+' \
+    && deny "AUTONOMOUS MODE: only Omar writes a release approval. Do not put the text of one in a command."
+
+  # The one way through: the exact publish commands, with a started publish that GitHub
+  # confirms, in a tree whose HEAD is the commit that the READY line named. Public beta only:
+  # the production path is Phase 2.
+  promo_admitted=0
+  if printf '%s' "$cmd" | grep -Eq -- "$publish_re"; then
+    promo="$(promotion_command "$cmd")"
+    if [ -n "$promo" ]; then
+      approved="$(verified_promotion)" \
+        || deny "AUTONOMOUS MODE: no started public-beta publish that GitHub confirms. Run 'owner-reply.mjs promotion next --action=public-beta --write', then 'promotion start'. Only Omar's reply makes one."
+      read -r appr_action appr_build appr_sha <<<"$approved"
+      [ "$appr_action" = public-beta ] \
+        || deny "AUTONOMOUS MODE: the approval is for $appr_action. Only public beta has a publish path today."
+      promo_script="$(printf '%s\n' "$promo" | sed -n 's/^CMD|//p')"
+      if [ "$promo_script" = testflight-public-beta.mjs ]; then
+        [ "$(printf '%s\n' "$promo" | sed -n 's/^BUILD|//p')" = "$appr_build" ] \
+          || deny "AUTONOMOUS MODE: the command names another build than the approved build $appr_build."
+      else
+        verdict="$(resolve_build_tree "$cmd" "$hook_cwd")"
+        case "$verdict" in
+          DENY\|*) deny "AUTONOMOUS MODE: refusing a public-beta command whose build tree cannot be read -- ${verdict#DENY|}." ;;
+        esac
+        while IFS= read -r _line; do
+          [ -z "$_line" ] && continue
+          tree="${_line#TREE|}"
+          [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" = "$appr_sha" ] \
+            || deny "AUTONOMOUS MODE: $tree is not at the approved commit $appr_sha."
+        done <<< "$verdict"
+      fi
+      promo_admitted=1
+    fi
+  fi
+  [ "$promo_admitted" = 1 ] && exit 0
+
+  printf '%s' "$cmd" | grep -Eq -- "$publish_re" \
+    && deny "AUTONOMOUS MODE: public-beta / production publishing needs human approval. An autonomous sprint may publish to internal TestFlight + Play internal ONLY. The wrapper stops at the final gate for you to promote wider."
 
   # A command that merely READS or STAGES one of those scripts is not a publish.
   # Deliberately narrow: ONE simple invocation of a command that cannot execute its

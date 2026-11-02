@@ -41,32 +41,16 @@ The agent cases gate the beta upload. The owner cases do not block the beta, bec
 
 ---
 
-## Stage 2 — Full regression (local first · BrowserStack for breadth)
+## Stage 2 — Full regression (on the attached devices)
 
-> ### ⚠️ BrowserStack App Automate: on the account, but no minutes (re-verified 2026-09-07)
->
-> The BrowserStack runner of this stage cannot run, and a harness fix does not change that. The local runner works: the emulator, the simulators and the Pixel 3.
->
-> - **App Automate** runs automated suites (Appium, Espresso, XCUITest, **Maestro**) through a REST API. `scripts/browserstack/run-maestro.sh` needs it. The account has it on the **Free** plan (`automate_plan: "Free"`, 5 parallel sessions). The trial minutes are spent.
-> - `POST /app-automate/upload` returns **HTTP 403 `BROWSERSTACK_TESTING_TIME_LIMIT_EXHAUSTED`** before it reads the file, so an empty POST reproduces it. The read-only endpoints (`plan.json`, `devices.json`, `maestro/v2/builds`) return 200. The block looks like a config fault, but it is an entitlement fault.
-> - **App Live** is one person who drives one cloud device in a browser. Its API can only upload (`POST /app-live/upload` → 200). No API starts a session, taps or runs a flow. Until App Automate has minutes, the fleet part of Stage 2 is manual in App Live:
->
-> ```bash
-> curl -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
->   -X POST https://api-cloud.browserstack.com/app-live/upload \
->   -F "file=@$HOME/qariah-releases/<build>.apk" -F 'data={"custom_id":"qariah-<version>"}'
-> ```
->
-> The `scripts/browserstack/` harness was repaired on first use (devices that do not exist, an Android/iOS build split, a vacuous-pass guard, `validate-device-sets.mjs`). It is ready when App Automate has minutes. What the fleet cannot reach is in [Device inventory and limits](#device-inventory-and-limits).
+**BrowserStack is out of the pipeline (owner, 2026-11-01).** Its App Automate has no minutes since 2026-09-07, and its fleet has no Galaxy A-series and no low-end phone. Breadth now comes from the Samsung Galaxy A10s and the Pixel 3. The harness in `scripts/browserstack/` stays in the repository, and nothing calls it.
 
 | | |
 |---|---|
-| **Runs** | at every publish, for the areas that the changed paths map to ([choose the cases](#choose-the-cases-for-a-change)). A risk trigger ([`verification-tiers.md`](./verification-tiers.md) → "When to run the full regression (Stage 2)") adds whole areas: that is the full regression. A production candidate runs every Stage 2 case with P0 or P1 ([Production promotion gate](#production-promotion-gate)). In policy mode, a fired trigger holds the PR for the owner instead (`auto-sprint-policy.json` → `verify.stage2`). |
-| **Where** | local first: the emulator `qariah_pixel_7`, the iOS simulators, and the Pixel 3 when it is attached. BrowserStack App Automate for fleet breadth when it has minutes. Owner cases on physical test phones ([device inventory](#device-inventory-and-limits)). |
-| **Devices (BS)** | The authority is [`scripts/browserstack/device-sets.json`](../../scripts/browserstack/device-sets.json) — validate it with `validate-device-sets.mjs` before a run. The sets are listed under [Device inventory and limits](#device-inventory-and-limits). |
+| **Runs** | at every publish, for the areas that the changed paths map to ([choose the cases](#choose-the-cases-for-a-change)). A risk trigger ([`verification-tiers.md`](./verification-tiers.md) → "When to run the full regression (Stage 2)") adds whole areas: that is the full regression. A production candidate runs every Stage 2 case with P0 or P1 ([Production promotion gate](#production-promotion-gate)). Policy mode runs it too (`auto-sprint-policy.json` → `verify.stage2`). |
+| **Where** | the Pixel 3, the Galaxy A10s and the test iPhone. The emulator `qariah_pixel_7` and the iOS simulators for what needs no physical device. Owner cases on physical test phones ([device inventory](#device-inventory-and-limits)). |
 | **Cases** | the `Stage 2` cases of the [case catalog](#case-catalog). The `flows/regression/*` Maestro suites automate the cases that name a flow in the Maestro column. |
-| **Instrumentation** | enable `appProfiling` → CPU / memory / FPS / app-size per session + **build-over-build trend comparison** (auto-flags a gross perf or memory regression). *Caveat: BrowserStack documents profiling for Appium/Espresso/XCUITest; confirm it captures for the Maestro runner — if not, rely on Stage-2 device logs + the Stage-3 field probes for the perf signal.* |
-| **Pass** | Every P0 case passes. An agent P0 FAIL stops the beta upload (a Tier-2 hard stop). An agent P0 case whose device is absent is `NOT RUN — no device`: report it in GATE 2 (in policy mode, it holds the PR). A P1 or P2 FAIL gets a TECH_DEBT row. On a production candidate, each P1 fail needs a written owner decision. No crash. Profiling within trend. |
+| **Pass** | Every P0 case passes. An agent P0 FAIL stops the beta upload (a Tier-2 hard stop). An agent P0 case whose device is absent is `NOT RUN — no device`: report it in GATE 2 (in policy mode, it holds the PR). A P1 or P2 FAIL gets a TECH_DEBT row. On a production candidate, each P1 fail needs a written owner decision. No crash. |
 
 ---
 
