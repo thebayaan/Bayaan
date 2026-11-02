@@ -2071,3 +2071,16 @@ the changelog and the review pack are Qariah files, so they have no row here.
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
 | `utils/versionUtils.ts` (`hasVersionChanged`) + `components/modals/WhatsNewOnboarding/index.tsx` (1 call) + `config/branding.{js,d.ts}` `whatsNewOnPatchUpdate` | `hasVersionChanged({includePatch})` also reports a patch update; the update-page modal passes `branding.whatsNewOnPatchUpdate` (Qariah: `true`). Absent → upstream's rule (minor or major only) | Owner rule 2026-10-30: every release shows its release notes, with a feedback pointer | ✅ Yes — an additive option and a seam with upstream's default | Planned (upstream-able) | 3.2.3 |
+
+### 2026-11-02 — Copy and Share as Text give plain translation text (#730)
+
+Branch `qariah/fix-copy-footnote-html`, cut from `qariah-main` `17e11e5dd`. Upstream has the same defect:
+`VerseActionsSheet.tsx` and `ShareContent.tsx` on `upstream/develop` read `getTranslationTextRaw` into the
+same `joinTranslationParts`, and `getTranslationText` does not strip the Saheeh International markers either
+(`getBundledTranslation` returns the stored `t`). The fix is one line in a file upstream has, with upstream's
+own `cleanTranslation`, so the hunk ports as is.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/share/rewayahVerseSelection.ts` (upstream; byte-identical before) | `joinTranslationParts` passes each translation through `cleanTranslation` (`services/widgets/widgetStaticData.ts`, upstream's helper for the widget data): the `<sup foot_note="…">1</sup>` marker and any other tag go, spaces collapse. One import and one call; the note lines do not change | #730: Copy and Share as Text put `Allāh<sup foot_note="226407">1</sup> -` on the clipboard for a verse with a footnote. The raw lookup came from upstream #147, where one memo fed both the rendered translation (footnotes as superscripts) and the clipboard; `TranslationContent.tsx` now strips its own text, so the raw text reached only the clipboard and the share message. The caller's `payload.translation` and a remote translation take the same path | ✅ Yes — same code and same helper upstream | Local-only; upstream PR owed | fix |
+| `components/share/__tests__/rewayahVerseSelection.test.ts` (upstream file; one case added) | `joinTranslationParts` gives plain text for the stored Saheeh 2:1 and 2:2 and the Clear Quran 1:2 forms; a marker-only translation counts as missing | Regression guard for #730 | ✅ Yes — with the fix | Local-only | fix |
