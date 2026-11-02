@@ -8,6 +8,7 @@
    - Decide EDG-20: an agent proves a driver for iPad Simulator window drags, or a physical iPad comes. Today no person can run it, because no physical iPad exists.
    - Decide AUTH-05 and AUTH-10: a second QF test account (AUTH-05), and a v1 file for the test email in R2 (AUTH-10). With both, the list loses 2 cases.
    - Run AUTH-05, AUTH-10, BGA-04 and PLY-12 from "The residual list" for a production candidate, about 21 min. BGA-04 and PLY-12 are the only two that a person always keeps.
+   - **Answered 2026-11-01, the same day:** the test accounts come on the weekend of 2026-11-07. EDG-20 runs on an iPad Simulator, so an agent proves the driver. AUTH-10 is not needed: no v1 file, and the case does not run. Device settings change only before the weekly production release (catalog rule R8). The person list is now AUTH-05 (until a second QF test account exists), BGA-04 and PLY-12, about 16 min.
 3. **Where each thing is:**
    - The catalog: `docs/operations/regression-test-plan.md` (the Who column, the Legend, rule R7, the QP intro).
    - This file: `planning/owner-cases-r7-pass-2026-11-01.md`.

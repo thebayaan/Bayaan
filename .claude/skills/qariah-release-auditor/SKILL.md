@@ -54,7 +54,7 @@ A gate that fails, or that does not run, makes the verdict NOT READY. Write the 
 The script chooses what you check, so that you do not choose only what looks good. It reads `~/qariah-releases/evidence/*/results.ndjson` since the last public beta.
 
 1. `node scripts/release-audit.mjs sample --kind=artifacts --n=5`. Open each one. It must show what its case claims, on the build it names. `NO ARTIFACT` is a FAIL of that claim.
-2. `node scripts/release-audit.mjs sample --kind=cases --n=5`. Run those five agent cases again on the candidate. A rerun that fails is a FAIL.
+2. `node scripts/release-audit.mjs sample --kind=cases --n=5`. Run those five agent cases again on the candidate. A rerun that fails is a FAIL. Do not change a device setting in this audit (catalog rule R8): when a sampled case needs that, or needs an account that does not exist yet, take the next case and name the skipped one in the report.
 3. With `no claims to sample`, write that in the report: the gate passes with nothing to check.
 
 ## 4. Verdict

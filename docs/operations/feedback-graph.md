@@ -132,7 +132,7 @@ This section is the delta from the graph above. The graph above stays the as-bui
 | off | The Mac fix loop (`qariah-daily-triage-fix-loop`) is disabled on the `omarzarka` account. The auto-sprint (`qariah-daily-auto-sprint`) is disabled since the vc2027 soak; its last plan is 2026-09-24. The soak reason is gone: 3.2.3 from `qariah-main` is in production on both stores. |
 | broken → fixed | The collectors (`diagnostics-watch.yml`) failed from 2026-10-25 to 2026-10-31: GitHub Actions did not start the job ("recent account payments have failed or your spending limit needs to be increased"), not code. The 2026-11-01 run succeeded and filed 8 issues (#717–#724). The card's `INTAKE starved` line clears with the next card. Follow-up: `check-ci-health.mjs` should read the job annotation and say `billing` instead of `failure`. |
 | missing → done | A fix record for builds 3402, 3747 and 3763. Done 2026-11-01: `stamp-fixed-in.mjs` stamps 0 for each (the Sprint 51 issues are recorded at 3718; PR #701 and #711 name TECH_DEBT rows, not issues), so the three builds are in `noFixBuilds` with a reason each (`owner-actions.json`). |
-| missing | 5 cases keep a person (AUTH-05, AUTH-10, BGA-04, PLY-12, EDG-20) and 3 CAR cases wait for O1 or O4. The production gate needs every P0 and P1. |
+| missing | 3 cases keep a person (AUTH-05 until a second QF test account exists, BGA-04, PLY-12) and 3 CAR cases wait for O1 or O4. AUTH-10 does not run, and EDG-20 runs on an iPad Simulator (owner, 2026-11-01). The production gate needs every P0 and P1. |
 | built, not yet run | A release auditor that verifies a candidate build independently of the agent that built it (`qariah-release-auditor`, 2026-11-01). |
 | built, not yet run | A promoter that reads the owner's approval and publishes a public beta without a live session (`qariah-promoter`, 2026-11-01). Production is Phase 2. |
 | missing | A ramp that fits a weekly production release. |
@@ -205,7 +205,7 @@ The device matrix is the Pixel 3, the test iPhone (iPhone 15 Pro) and the Samsun
 
 ### The owner cases
 
-Rule R7 says: try the driver before you mark a case `owner`. The Phase 1 pass (2026-11-01, `planning/owner-cases-r7-pass-2026-11-01.md`) decided all 91 cases. 83 became `agent`, 5 keep a person, and 3 CAR cases wait for O1 or O4. The target was ten cases or fewer. 25 of the agent cases need a QF test account or a store account on the test phone; the owner creates those accounts. 37 cases did not run in the pass. The residual list is printed under the `READY production` line. The owner's `go prod` reply is the sign-off for the residual cases; the agent never runs them and never blocks on them.
+Rule R7 says: try the driver before you mark a case `owner`. The Phase 1 pass (2026-11-01, `planning/owner-cases-r7-pass-2026-11-01.md`) decided all 91 cases. 83 became `agent`, 5 kept a person, and 3 CAR cases wait for O1 or O4. Owner decisions the same day: EDG-20 moves to an agent on a simulator, and AUTH-10 does not run, so 3 keep a person. The target was ten cases or fewer. 25 of the agent cases need a QF test account or a store account on the test phone; the owner creates those accounts. 37 cases did not run in the pass. The residual list is printed under the `READY production` line. The owner's `go prod` reply is the sign-off for the residual cases; the agent never runs them and never blocks on them.
 
 ### Phases
 
@@ -371,7 +371,7 @@ The graph will not: publish beyond internal TestFlight + Play internal without t
 - Mailbox type for the email lane (Google Workspace vs consumer forwarder) — decides the fetch adapter.
 - Reply policy for email (per-send permission vs scoped standing authorization).
 - Whether a `needs-info` question that expires closes as not planned or stays `investigating`.
-- Phase 1: which QF test accounts (prelive, production) and which store accounts go on the test phones.
+- Phase 1: which QF test accounts (prelive, production) and which store accounts go on the test phones. The owner brings them on the weekend of 2026-11-07. The public-beta gates do not need them.
 - Phase 2: the exact health-gate thresholds for the A10s-class population (the Play ANR rate sits near its privacy floor).
 
 ---
