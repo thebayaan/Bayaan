@@ -481,7 +481,13 @@ function RootLayout() {
     // @ai Qariah: Listen waits only for a reader that this effect pushes
     // (services/mushaf/readerRestoreGate.ts); every other path ends the wait.
     (async () => {
-      const onboarded = await (onboardedReadRef.current ?? isOnboarded()); // @ai
+      // @ai-start
+      // Only the first run reuses the boot's read. The effect runs again when
+      // a share intent ends, and the user can have finished onboarding by then.
+      const bootRead = onboardedReadRef.current;
+      onboardedReadRef.current = null;
+      const onboarded = await (bootRead ?? isOnboarded());
+      // @ai-end
       if (cancelled) return;
       if (!onboarded) {
         endReaderRestore(); // @ai
