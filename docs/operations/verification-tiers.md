@@ -46,7 +46,7 @@ Find the triggers in `git diff --name-only <base>..HEAD` and `git log --merges -
 | **Auth or sync change** | `services/auth/`, `services/userState/` | AUTH, UPG-05, EDG-06, EDG-08, EDG-10 |
 | **Production candidate build** | a `qariah-main` build for a production promotion | Every Stage 2 case with P0 or P1 (the production promotion gate in `regression-test-plan.md`) |
 
-**Policy mode.** The daily auto-sprint does not run the full regression of a fired trigger. It runs Stage 1 and the mapped agent cases that it can run. Then it opens the PR and holds it for the owner, with the Stage 2 case list (`auto-sprint-policy.json` → `verify.stage2`).
+**Policy mode.** The daily auto-sprint runs the agent cases of the areas that a fired trigger adds, on the attached devices (the Pixel 3, the Galaxy A10s, the test iPhone). It holds the PR for the owner only when it cannot finish them inside its limits (`auto-sprint-policy.json` → `verify.stage2`). BrowserStack is out (owner, 2026-11-01).
 
 **Owner cases.** Tier 2 runs agent cases only. An owner case never blocks a beta upload, because the owner runs it on the published beta. `qariah-post-sprint` Step 6.6 lists the owner cases of the mapped and triggered areas in the GATE 2 report. A production promotion needs them.
 

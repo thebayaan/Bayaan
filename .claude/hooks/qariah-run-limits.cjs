@@ -8,7 +8,7 @@
 //
 // THE HANDSHAKE (one state file for each session, so the 1pm loop and the 3pm sprint can
 // overlap in the same project directory)
-//   1. The run calls `bash scripts/run-start.sh <task>` (task = triage | drafts | autoSprint).
+//   1. The run calls `bash scripts/run-start.sh <task>` (task = triage | drafts | autoSprint | auditor | promoter).
 //      This hook sees that Bash call BEFORE it runs. It reads runLimits.<task> and writes
 //      <root>/.claude/.run-state/<session_id>.json = {task, startedAt, calls, limits, ...}.
 //      If it cannot read the limits, it denies run-start.sh (fail closed), so the run stops.
@@ -50,7 +50,7 @@ const path = require('path');
 const crypto = require('crypto');
 const {execFileSync} = require('child_process');
 
-const TASKS = ['triage', 'drafts', 'autoSprint'];
+const TASKS = ['triage', 'drafts', 'autoSprint', 'auditor', 'promoter'];
 const POLICY_REL = 'docs/operations/auto-sprint-policy.json';
 const ARCHIVE_SCRIPTS =
   /^(ios-archive\.sh|android-archive\.sh|android-upload-play\.sh)$/;
@@ -402,6 +402,10 @@ function decideLocked(input, file, dir, sid, tool, ti, cmd, isEnd) {
   st.last[agent] = hist;
   writeJson(file, st);
 
+  // A published build with no end line would look in progress for days. Let the Promoter
+  // write that line at a cap. Then run-end.sh ends the run.
+  if (cmd && /^\s*node\s+\S*owner-reply\.mjs\s+promotion\s+end\b[^;&|]*$/.test(cmd))
+    return {};
   const stop = which => ({
     deny: `RUN LIMIT: ${which} reached. Run scripts/run-end.sh ${st.task} STOPPED-LIMIT, then write the report.`,
   });

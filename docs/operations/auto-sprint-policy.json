@@ -7,11 +7,13 @@
     "triage": { "maxToolCalls": 150, "maxWallMinutes": 90 },
     "drafts": { "maxToolCalls": 200, "maxWallMinutes": 180 },
     "autoSprint": { "maxToolCalls": 350, "maxWallMinutes": 360 },
+    "auditor": { "maxToolCalls": 500, "maxWallMinutes": 480 },
+    "promoter": { "maxToolCalls": 250, "maxWallMinutes": 300 },
     "commandMinutes": { "default": 15, "build": 45, "upload": 60 },
     "boundedCommands": "xcodebuild|gradlew|maestro|eslint|jest|npm (run|test)|pod install|expo export",
     "repeatStop": { "sameCallInARow": 3, "sameAgentResultInARow": 3 },
     "diskFloorGB": { "build": 28, "other": 5 },
-    "staleMarkerHours": 8
+    "staleMarkerHours": 9
   },
   "_triageRunsInCloud": "The cutover switch of the cloud triage routine (planning/claude-cloud-migration-plan.md §12 Phase 1, docs/operations/cloud-triage.md). false (before the cutover, and during the shadow week 2026-09-28 to 2026-10-02): the local 1pm task qariah-daily-triage-fix-loop runs every step, and the cloud routine runs in shadow mode and posts to the issue 'Daily card (shadow)'. true (now, since the cutover on 2026-10-03, PR #526): the local task drops Part A and Steps 1.5, 2.5 and 4 and keeps Steps 3 and 3.5 only; the routine posts the card to 'Daily card'. To roll back, set it to false and pause the routine (docs/operations/cloud-triage.md §3). scripts/run-health.mjs reads it to know where the triage lines are.",
   "triageRunsInCloud": true,
@@ -105,10 +107,15 @@
       "run": "agent cases only: Stage 1 (the smoke suite, then QP-05 on both platforms — iOS through maestro --device <udid> on the simulator — and QP-08 on Android) and the agent cases of the areas that the changed paths map to (the Test cases section of the plan file). Pass --serial=<serial> to every scripts/with-device-lock.sh call",
       "blockOn": "an agent P0 case FAIL is a Tier-2 hard stop; a P1 or P2 FAIL gets a TECH_DEBT row and does not block; a known flow fault (#219, #259) is KNOWN, not a FAIL",
       "notRun": "an agent P0 case whose device is absent is 'NOT RUN — no device'; it holds the PR for the owner (merge.requiresAll)",
-      "ownerCases": "never run and never block the internal beta; write the owner, runOnRc and stage2Held lists to ownerCases in build/auto-sprint-last.json and print them under the card; a production promotion needs them",
+      "ownerCases": "never run and never block the internal beta; write the owner, runOnRc and notRun lists to ownerCases in build/auto-sprint-last.json and print them under the card; a production promotion needs them",
       "conversion": "qariah-post-sprint Step 6.5 owner-case conversion does not run in policy mode (owner decision 2026-10-17)"
     },
-    "stage2": "owner decision 2026-10-17: when any Stage 2 risk trigger fires (docs/operations/verification-tiers.md → When to run the full regression (Stage 2)), the run does NOT run the full regression and does NOT auto-merge. It runs Stage 1 and the mapped agent cases it can run, publishes the internal beta, opens the PR, and holds it for the owner with the Stage 2 case list (stage2Held, and mergeBlockedBy in build/auto-sprint-last.json). BrowserStack App Automate has no minutes (since 2026-09-07)"
+    "stage2": "owner decision 2026-11-01 (replaces the hold of 2026-10-17; BrowserStack is out): when a Stage 2 risk trigger fires (docs/operations/verification-tiers.md \u2192 When to run the full regression (Stage 2)), the run executes the agent cases of the areas that the trigger adds, on the attached devices: the Pixel 3, the Galaxy A10s and the test iPhone. An agent P0 FAIL is a hard stop. The PR is held for the owner only when the run cannot finish those cases inside its limits (mergeBlockedBy: Stage 2 not finished)"
+  },
+  "promotion": {
+    "_comment": "The public-beta path (docs/operations/feedback-graph.md \u2192 [Target 2026-11-01]). The Release Auditor posts READY on the Daily card, Omar replies, and the Promoter publishes. Read by scripts/release-audit.mjs.",
+    "publicBetaEveryDays": 2,
+    "devices": { "pixel3": "8BNX1CU9Z", "galaxyA10s": "R9AR20A7FPJ", "testIphone": "00008130-001675D43E98001C" }
   },
   "publish": {
     "ios": "scripts/ios-archive.sh --upload  (sprint branch → com.qariah.app.beta, TestFlight internal)",
@@ -131,7 +138,7 @@
       "iOS upload succeeded",
       "Android upload succeeded",
       "no hard stop fired",
-      "no Stage 2 risk trigger fired (else hold the PR for the owner)",
+      "every agent case of a fired Stage 2 risk trigger ran (else hold the PR for the owner)",
       "no agent P0 case is NOT RUN — no device (else hold the PR for the owner)"
     ],
     "onFailure": "leave the sprint PR open, do not merge, say why in the daily card"
