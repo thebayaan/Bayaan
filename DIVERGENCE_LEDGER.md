@@ -2071,3 +2071,11 @@ the changelog and the review pack are Qariah files, so they have no row here.
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
 | `utils/versionUtils.ts` (`hasVersionChanged`) + `components/modals/WhatsNewOnboarding/index.tsx` (1 call) + `config/branding.{js,d.ts}` `whatsNewOnPatchUpdate` | `hasVersionChanged({includePatch})` also reports a patch update; the update-page modal passes `branding.whatsNewOnPatchUpdate` (Qariah: `true`). Absent → upstream's rule (minor or major only) | Owner rule 2026-10-30: every release shows its release notes, with a feedback pointer | ✅ Yes — an additive option and a seam with upstream's default | Planned (upstream-able) | 3.2.3 |
+
+## Mushaf fallback fonts load once (2026-11-02)
+
+Upstream PR [thebayaan/Bayaan#493](https://github.com/thebayaan/Bayaan/pull/493) carries the same commit. When it merges and a sync takes it, delete this section.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `hooks/useMushafFontMgr.ts` + `hooks/__tests__/useMushafFontMgr.test.tsx` + `services/mushaf/MushafPreloadService.ts` (the text of 3 comment and log lines) | The hook no longer calls `useFonts` at each mount. It reads the preloaded provider, and it loads one shared fallback provider only after a failed preload | Each mount read 8.8 MB of fonts and discarded them: the largest part of the reader's memory growth | ✅ Yes | Upstream PR open | Off-sprint |
