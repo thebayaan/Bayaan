@@ -33,7 +33,7 @@ Every active sprint declares the following at kickoff:
 
 ## Active
 
-(none)
+- **auto/2026-11-03** — Status: `Active` · Branch: `auto/2026-11-03` · Worktree: `~/claude/qariah-v2-auto-2026-11-03` · Kickoff: 2026-11-03 (daily auto-sprint, policy mode) · Stories: adopt #735, #737, #738 (refs #732, #730, #731) · Footprint: `app/reciter/[slug]/[surah].tsx`, `components/share/*`, `config/branding.*`, `scripts/check-branding.sh`, `i18n/locales/*/qariah.json`, `DIVERGENCE_LEDGER.md` · External-state writes: internal TestFlight (`com.qariah.app.beta`) + Play internal only · Reserved counters: none · Beta: pending
 
 ---
 
