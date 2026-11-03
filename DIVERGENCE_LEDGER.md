@@ -2099,6 +2099,19 @@ own `cleanTranslation`, so the hunk ports as is.
 | `components/share/rewayahVerseSelection.ts` (upstream; byte-identical before) | `joinTranslationParts` passes each translation through `cleanTranslation` (`services/widgets/widgetStaticData.ts`, upstream's helper for the widget data): the `<sup foot_note="…">1</sup>` marker and any other tag go, spaces collapse. One import and one call; the note lines do not change | #730: Copy and Share as Text put `Allāh<sup foot_note="226407">1</sup> -` on the clipboard for a verse with a footnote. The raw lookup came from upstream #147, where one memo fed both the rendered translation (footnotes as superscripts) and the clipboard; `TranslationContent.tsx` now strips its own text, so the raw text reached only the clipboard and the share message. The caller's `payload.translation` and a remote translation take the same path | ✅ Yes — same code and same helper upstream | Local-only; upstream PR owed | fix |
 | `components/share/__tests__/rewayahVerseSelection.test.ts` (upstream file; one case added) | `joinTranslationParts` gives plain text for the stored Saheeh 2:1 and 2:2 and the Clear Quran 1:2 forms; a marker-only translation counts as missing | Regression guard for #730 | ✅ Yes — with the fix | Local-only | fix |
 
+## Fix #731: the "Share as Image" file carries the Qariah name (2026-11-02)
+
+Branch `qariah/fix-share-image-file-name`, cut from `qariah-main` `17e11e5dd`. GitHub #731: the iOS share
+sheet shows the file name of the PNG as its title, and `components/share/captureShareCard.ts` (byte-identical
+to upstream before this fix) wrote `bayaan-share.png`. `scripts/check-branding.sh` did not catch it: the lowercase
+name is not the word "Bayaan". The script (a Qariah file, no row) now also fails a `bayaan-<name>.<ext>` literal
+with a user-visible extension; `scripts/__tests__/check-branding.test.mjs` covers both sides.
+
+| File | Divergence | Reason | Upstream-able? | Status | Sprint |
+|---|---|---|---|---|---|
+| `components/share/captureShareCard.ts` (1 import + 1 line, `@ai`) + `config/branding.{js,d.ts}` `shareImageFileName` | The capture writes `${cacheDirectory}${branding.shareImageFileName}` (Qariah: `qariah-share.png`) instead of the literal `bayaan-share.png` | GitHub #731: the share sheet title read "bayaan-share" | ✅ Yes — the RFC-007 shape of the other brand values: a `Branding` field whose upstream default is `bayaan-share.png` | Planned (upstream-able) | fix |
+| `components/share/__tests__/captureShareCard.test.ts` (NEW) + one case in `config/__tests__/branding-invariants.test.ts` | The written URI ends in `branding.shareImageFileName`, and the field carries no upstream brand | Regression guard: a sync that restores the literal, or a branding edit that loses the field, fails | ❌ No | Local-only | fix |
+
 ## Mushaf fallback fonts load once (2026-11-02)
 
 Upstream PR [thebayaan/Bayaan#493](https://github.com/thebayaan/Bayaan/pull/493) carries the same commit. When it merges and a sync takes it, delete this section.
