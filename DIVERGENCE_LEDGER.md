@@ -2079,3 +2079,4 @@ Upstream PR [thebayaan/Bayaan#493](https://github.com/thebayaan/Bayaan/pull/493)
 | File | Divergence | Reason | Upstream-able? | Status | Sprint |
 |---|---|---|---|---|---|
 | `hooks/useMushafFontMgr.ts` + `hooks/__tests__/useMushafFontMgr.test.tsx` + `services/mushaf/MushafPreloadService.ts` (the text of 3 comment and log lines) | The hook no longer calls `useFonts` at each mount. It reads the preloaded provider, and it loads one shared fallback provider only after a failed preload | Each mount read 8.8 MB of fonts and discarded them: the largest part of the reader's memory growth | ✅ Yes | Upstream PR open | Off-sprint |
+| `components/player/v2/PlayerContent/Header.tsx` | The header reads `useMushafFontMgr` for `SurahNameQCF`, not its own `useFonts` | Each mount of the header read the 1.1 MB font file again | ✅ Yes | Local-only; the upstream change is not posted | Off-sprint |
